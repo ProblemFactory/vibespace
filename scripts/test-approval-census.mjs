@@ -632,6 +632,15 @@ const ROWS = [
   { id: 'agent-side', surface: 'an agent\'s own bearer routes (never a person\'s click)',
     doors: [['S', 'src/agent-routes.js', /^\/api\/agent\//], ['S', 'src/routes/browser.js', /^\/api\/agent\/browser\//], ['S', 'src/routes/window-targets.js', /^\/api\/agent\//]],
     a: [decl('the agent\'s own verbs; the approvals they lead to are the rows above')], b: [decl('—')], c: [decl('—')], d: [decl('—')], gate: [] },
+  // row B-3dc8 P2 U2b (lane bl-tests-chrome, 主开发 r8764 / r8782): A FRONTEND ASKS TO BE PAIRED — its key is pinned by ONE press, on the
+  // hub's own card page (public/card.html #frontend/<id>); the For-you item is a pointer to that card and decides nothing
+  { id: 'frontend-pair', surface: 'a paired frontend\'s request — «A frontend that calls itself “N” asks to be paired»; the card page compares its key words and holds «Pin this key» / «Refuse»',
+    doors: [['S', 'src/routes/frontends.js', /^\/api\/frontends\/requests\/:id\/pin$/], ['A', 'src/server/frontends-store.js', /^frontend-pair$/]],
+    a: [pin('src/server/frontends-store.js', /return \{ \.\.\.publicRequest\(q\), keyWords: q\.keyWords, state: q\.state,/, 'the card draws the request the pin acts on: the same id, its key words computed from the very key the pin then stores')],
+    b: [pin('src/server/frontends-store.js', /if \(!q \|\| q\.state !== 'pending'\) return Promise\.resolve\(\{ ok: false, code: 'request_ended'/, 'the press reads the request again by the hub\'s clock: an ended or decided one pins nothing («this request ended: add the frontend again»)')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'frontend-pair', identity: 'requestId', producer: 'src\/server\/frontends-store\.js',/, 'THE registry row: one producer, one identity (the request), a pointer (closer «Hide») whose door opens the card page')],
+    d: [decl('no agent wrote words here: the name and origin are the frontend\'s own, drawn as TEXT; the key words are the hub\'s own computation from the key it holds')],
+    gate: [['scripts/test-frontends-store.mjs', 'the limit the press set, who pinned']] },
   // B-5ce7 (lane bl-machines-a): a PARKED mount — its listing kept hanging while its provider answered — ONE item per mount; its
   // only door (Reconnect) runs the connect again on the record as it is now; nothing is granted
   { id: 'mount-reconnect', surface: 'a parked storage — "Storage <name> is disconnected: its listing hung <n> times in a row while <provider> answered — VibeSpace tries again by itself at <at> (try <t>)" (Reconnect in For you; one item per mount — B-edbe: updated in place by each try)',

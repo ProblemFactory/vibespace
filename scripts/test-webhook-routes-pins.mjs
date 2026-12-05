@@ -14,7 +14,7 @@ const AUTH_LINE = "  if (/^\\/hook(?:\\/|$)/.test(p) || (req.method === 'GET' &&
 const authSrc = fs.readFileSync(path.join(repo, 'src/door.js'), 'utf-8');   // the door class, lifted verbatim out of src/auth.js by B3a (its function body's indent)
 ok(authSrc.split('\n').filter((l) => l === AUTH_LINE).length === 1 && (authSrc.match(/\/\^\\\/hook/g) || []).length === 1, 'src/door.js (the door class, from src/auth.js) holds the webhook exemption as ONE line, verbatim (exactly /hook/<slug>, the caller\'s replies GET, the pairing POST)');
 const serverSrc = fs.readFileSync(path.join(repo, 'server.js'), 'utf-8');
-ok(serverSrc.includes("OWN_BODY_RE = /^\\/(?:proxy\\/|hook\\/|api\\/channels\\/webhook\\/[^/]+\\/pair$|api\\/feedback\\/forward$|api\\/peer-link\\/(?:pair|ask)$)/;") && serverSrc.includes('app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));'), 'server.js: the global JSON parser skips /hook/, the pairing route and the feedback forward door at the /proxy/ place');
+ok(serverSrc.includes("OWN_BODY_RE = /^\\/(?:proxy\\/|hook\\/|api\\/channels\\/webhook\\/[^/]+\\/pair$|api\\/feedback\\/forward$|api\\/peer-link\\/(?:pair|ask)$|api\\/frontend\\/pair$)/;") && serverSrc.includes('app.use((req, res, next) => (OWN_BODY_RE.test(req.path) || (persistenceRouter.ownsBody && persistenceRouter.ownsBody(req.path)) ? next() : jsonBody(req, res, next)));'), 'server.js: the global JSON parser skips /hook/, the pairing route and the feedback forward door at the /proxy/ place');
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

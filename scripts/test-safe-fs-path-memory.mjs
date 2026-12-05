@@ -1213,7 +1213,9 @@ console.log('①m r1396: no other site\'s page can send the mark — a preflight
   // is a row with its reason — a later change that grants a preflight anywhere is red by name
   const hub = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).filter((n) => /\.(c|m)?js$/.test(n)).map((n) => 'src/' + n)];
   const CORS = /access-control-allow-|\bcors\s*\(|require\(\s*['"]cors['"]\s*\)/i;
-  const ROWS = [['src/server/frame-host.js', "res.set('Access-Control-Allow-Origin', '*');", 'the preview folder\'s GET answers (its module scripts, fonts and fetch() from the opaque frame) — an origin and no header: no preflight for a custom header passes']];
+  const ROWS = [['src/server/frame-host.js', "res.set('Access-Control-Allow-Origin', '*');", 'the preview folder\'s GET answers (its module scripts, fonts and fetch() from the opaque frame) — an origin and no header: no preflight for a custom header passes'],
+    ['src/routes/frontend-door.js', "if (o) res.set('Access-Control-Allow-Origin', o);", 'the pair door (row B-3dc8 P2 U2b): the asking origin echoed on its own answer — the requester\'s own pairing state; never credentials, so no cookie rides it'],
+    ['src/routes/frontend-door.js', "'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'X-VibeSpace-Frontend, Content-Type'", 'the pair door\'s preflight (row B-3dc8 P2 U2b), answered from memory: POST with its own credential header and a JSON body — never Authorization, never the attended mark']];
   const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const censusOf = (rd) => { const hits = []; for (const f of hub) rd(f).split('\n').forEach((l, i) => { const t = l.trim(); if (!/^(\/\/|\*|\/\*)/.test(t) && CORS.test(l)) hits.push([f, i + 1, t]); }); return hits; };
   const hits = censusOf(read), strays = hits.filter(([f, , t]) => !ROWS.some(([rf, text]) => rf === f && t.includes(text))), dead = ROWS.filter(([rf, text]) => !hits.some(([f, , t]) => f === rf && t.includes(text)));

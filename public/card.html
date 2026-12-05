@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Yy34Erp1t0VILgJOEd9yPb49DU+nHOethx2t13XL7ZM='; style-src 'sha256-pKK+5KLFSV4Kylj5q0JNmP5SPBcDOcZXOjf5G9L//J8='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9tNPFv6qaq4yfVe/0nSD4X98/L7xHormv/HgClbGYwU='; style-src 'sha256-Pf1as/HjB+OA56hCBoirON/HPQS1xhchethHvDPBBJs='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -21,7 +21,7 @@ textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:
 .note.end{font-size:1.05rem;font-weight:600;color:var(--ink)}
 .vault-secret-form{display:contents}
 input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-radius:8px;margin:6px 0}
-.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}.act~.door{position:static;box-shadow:none}html{scroll-padding-bottom:7rem}</style>
+.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}.act~.door{position:static;box-shadow:none}html{scroll-padding-bottom:7rem}.keywords{font:600 1.7em/1.3 ui-monospace,monospace;letter-spacing:.06em;margin:10px 0 14px}.tick{display:block;margin:6px 0}</style>
 </head><body><main id="c"></main>
 <script>(() => {
   'use strict';
@@ -267,6 +267,20 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     vault_not_set_up: { en: 'The vault is not set up — set it up in VibeSpace.', zh: '保险库还没有设置 — 请在 VibeSpace 里设置。', ja: '保管庫はまだ設定されていません — VibeSpace で設定してください。' },
     bad_answer: { en: 'This card does not take that answer.', zh: '这张卡片不接受这个回答。', ja: 'このカードはその回答を受け付けません。' },
     human_only: { en: 'Only a person on this page may answer.', zh: '只有在这个页面上的人才能回答。', ja: 'このページにいる本人だけが回答できます。' },
+    request_ended: { en: 'This request ended: add the frontend again.', zh: '此请求已结束：请重新添加该前端。', ja: 'このリクエストは終了しました。もう一度フロントエンドを追加してください。' },
+    f_asks: { en: '“{name}” asks to be paired', zh: '“{name}” 请求配对', ja: '「{name}」がペアリングを求めています' },
+    f_asksNoName: { en: 'A frontend with no name asks to be paired', zh: '一个没有名字的前端请求配对', ja: '名前のないフロントエンドがペアリングを求めています' },
+    f_nameTaken: { en: 'A paired frontend already carries this name.', zh: '已有一个配对的前端使用这个名字。', ja: 'この名前はペアリング済みのフロントエンドがすでに使っています。' },
+    f_origin: { en: 'Its browser stated {origin}', zh: '它的浏览器声明的地址：{origin}', ja: 'ブラウザが示した送信元: {origin}' },
+    f_noOrigin: { en: 'Not a web page: no origin', zh: '不是网页：没有来源地址', ja: 'Web ページではありません: 送信元なし' },
+    f_compare: { en: 'Compare these key words with the ones the frontend shows on its own screen:', zh: '请把这些密钥词与该前端在它自己屏幕上显示的核对：', ja: 'この鍵の単語を、フロントエンド自身の画面に出ているものと照合してください:' },
+    f_reads: { en: 'Once pinned, it reads your For-you list and its items, as this page draws them, and nothing else.', zh: '固定后，它只读取你的“待你处理”列表及其中各项（按本页的画法），别无其他。', ja: '固定すると、「あなた宛て」リストとその各項目（このページの表示どおり）だけを読み、それ以外は読みません。' },
+    f_limit: { en: 'Requests a minute', zh: '每分钟请求数', ja: '1 分あたりのリクエスト数' },
+    f_ends: { en: 'This request ends in {n} min unless you decide.', zh: '如果你不作决定，此请求将在 {n} 分钟后结束。', ja: '決めなければ、このリクエストは {n} 分後に終わります。' },
+    f_pin: { en: 'Pin this key', zh: '固定这个密钥', ja: 'この鍵を固定' },
+    f_refuse: { en: 'Refuse', zh: '拒绝', ja: '拒否' },
+    f_pinned: { en: 'Pinned: it reads with its own id from now on.', zh: '已固定：从现在起，它用自己的 ID 读取。', ja: '固定しました。これからは自分の ID で読み取ります。' },
+    f_refused: { en: 'Refused — nothing was pinned.', zh: '已拒绝 — 没有固定任何密钥。', ja: '拒否しました — 何も固定していません。' },
   };
   // B-3dc8 U3: the vault cards' word keys — the app's OWN zh / ja (src/lib/i18n-zh.js, -ja.js; test-one-card-vault holds them equal): EVERY key a
   // value paste's card can be sent (r6520 1 — test-one-card-vault ③ builds every such card), the unlock's and the validator's words, the ends
@@ -347,7 +361,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     return t.replace(/\{(\w+)\}/g, (mm, n) => { const v = l.params && l.params[n]; return v == null ? mm : typeof v === 'object' ? vw(v) : String(v); }); };
   const ARM_MS = 700;
   const armVerdict = ({ armedAt = 0, now = Date.now(), trusted = true } = {}) => { const wait = Math.max(0, (Number(armedAt) || 0) - (Number(now) || 0)); return trusted ? { armed: wait === 0, waitMs: wait } : { armed: true, waitMs: 0 }; };
-  const CARD_RE = /^#(foryou|outbox|request)\/([A-Za-z0-9_-]{1,80})$/;
+  const CARD_RE = /^#(foryou|outbox|request|frontend)\/([A-Za-z0-9_-]{1,80})$/;
   const root = document.getElementById('c');
   document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : LANG;
   document.title = w('title');
@@ -401,6 +415,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   const STOOD = {
     foryou: ['agent_forbidden', 'todos-unread', 'not_found', 'changed_since_shown', 'reply_in_flight', 'bad_image', 'empty', 'too_long', 'no_live_session', 'not_chat', 'send_failed', 'resume_failed', 'decision_row', 'decision_final', 'too_large', 'input_rejected'],
     request: ['human_only', 'cross_site', 'bad-request', 'host-not-served', 'not-found', 'bad-state', 'expired', 'bad-grant'],   // U2: the decide route's
+    frontend: ['owner_only', 'no_press', 'request_ended', 'bad_limit', 'too_many'],   // P2 U2b
     outbox: ['not-found', 'bad-state', 'page-outdated', 'changed-since-shown', 'bad-proposal', 'wake-count-mismatch', 'rate-floor', 'mentions-changed', 'send-not-available', 'placement-not-offered', 'attachments-not-sendable', 'bad-request', 'host-not-served', 'unavailable'],
   };
   const stood = (r) => !r.net && (STOOD[m[1]] || []).includes(r.d.code);
@@ -863,8 +878,43 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     if (r.ok) { curR = r.d.request || {}; if (curR.status !== 'open') return renderR(); }
     return renderR(r0.net ? w('offlineStatus') : w('serverStatus', { why: W[r0.d.code] ? w(r0.d.code) : r0.d.error || r0.d.code || r0.status }), null, true);
   }
+  // P2 U2b: the frontend's pairing card, the ONE place its key is pinned
+  let curF = null;
+  const fbase = () => '/api/frontends/requests/' + encodeURIComponent(id);
+  async function loadF(note) {
+    const r = await api(fbase()), n = note ? [el('p', 'note', note)] : [];
+    if (r.status === 401) return draw(...n, el('p', 'note', w('signedOutBare')), signInLink());
+    if (r.status === 404) return draw(...n, el('p', 'note end', w('request_ended')), door());
+    if (!r.ok) return draw(...n, el('p', 'note', r.net ? w('readOffline') : named(r)), btn(w('retry'), () => loadF(note)), door());
+    curF = r.d.request || {}; renderF(note);
+  }
+  function renderF(note, hold) {
+    const q = curF || {}, P = (c, t) => el('p', c, t), parts = [];
+    if (q.state !== 'pending') return draw(P('note end', q.state === 'pinned' ? w('f_pinned') : w('f_refused')), ...(note ? [P('note', note)] : []), door());
+    parts.push(el('h1', null, q.name ? w('f_asks', { name: q.name }) : w('f_asksNoName')));
+    if (q.nameTaken) parts.push(P('note', w('f_nameTaken')));
+    const lim = el('input', 'limit'), ll = el('label', 'tick', w('f_limit') + ' '); lim.type = 'number'; lim.min = '1'; lim.max = '600'; lim.value = String(q.limitProposed || 60); ll.append(lim);
+    parts.push(P('detail', q.origin ? w('f_origin', { origin: q.origin }) : w('f_noOrigin')), P('note', w('f_compare')), P('keywords', q.keyWords || ''), P('note', w('f_reads')), ll,
+      P('note', w('f_ends', { n: Math.max(1, Math.ceil((q.endsAt - Date.now()) / 60000)) })));
+    const row = el('div', 'row act');
+    if (hold) row.append(btn(w('readAgain'), () => loadF(), 'main'));
+    else row.append(btn(w('f_refuse'), (ev) => pressF('refuse', ev, {})), btn(w('f_pin'), (ev) => pressF('pin', ev, { perMinute: Number(lim.value) }), 'main'));
+    if (note) row.append(P('note', note));
+    draw(...parts, row);
+  }
+  async function pressF(act, ev, body) {
+    if (busy || !curF) return;
+    if (!armed(ev)) return say(w('arming'), 'note armnote');
+    busy = true; const r = await api(fbase() + '/' + act, body); busy = false;
+    if (r.ok) return loadF();
+    if (r.status === 401) return draw(el('p', 'note', w('signedOutBare')), signInLink());
+    if (stood(r) && r.status < 500) return loadF(named(r));
+    const r2 = await api(fbase());   // an unknown fate: read, then hold
+    if (r2.ok) { curF = r2.d.request || {}; if (curF.state !== 'pending') return renderF(); }
+    renderF(r.net ? w('offlineStatus') : w('serverStatus', { why: W[r.d.code] ? w(r.d.code) : r.d.error || r.d.code || r.status }), true);
+  }
   draw(el('p', 'note', w('loading')));
-  if (kind === 'outbox') loadO(null, keptO && keptO.edit ? keptO.edit : null); else if (kind === 'request') loadR(); else load();
+  if (kind === 'outbox') loadO(null, keptO && keptO.edit ? keptO.edit : null); else if (kind === 'request') loadR(); else if (kind === 'frontend') loadF(); else load();
 })();
 </script>
 </body></html>

@@ -100,7 +100,7 @@ try {
   const docReq = reqs.slice(mark).find((r) => r.path === '/card.html' && r.type === 'Document');
   const h = (docReq && resp.get(docReq.id) && resp.get(docReq.id).headers) || {};
   const hv = (k) => h[Object.keys(h).find((x) => x.toLowerCase() === k)];
-  ok(hv('content-security-policy') === "frame-ancestors 'none'" && hv('referrer-policy') === 'no-referrer' && hv('cache-control') === 'no-store', 'the served page carries its three headers: frame-ancestors none, no Referer, no-store (item 3)', h);
+  ok(hv('content-security-policy') === "frame-ancestors 'none'" && hv('referrer-policy') === 'no-referrer' && hv('cache-control') === 'no-store' && hv('cross-origin-opener-policy') === 'same-origin', 'the served page carries its headers: frame-ancestors none, no Referer, no-store (item 3), and Cross-Origin-Opener-Policy same-origin (B-3dc8 P2 U2b — measured here with the sign-in road ① above still passing)', h);
   const loadAt = reqs.indexOf(docReq);
   ok(await press('Done') === true, 'a person\'s press on Done (the still door)', realClick.lastMiss);
   const done = await until(`document.body.innerText.includes('Marked done.') && [...document.querySelectorAll('button')].some((b) => b.textContent === 'Undo')`, { timeout: 10000 });

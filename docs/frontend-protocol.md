@@ -3,7 +3,7 @@
 This page is for whoever writes a frontend of their own for VibeSpace: a web page on another origin, a desktop or phone app, a
 command-line tool. The hub's rules live in `src/frontend-key.js` (PURE); its gate is `scripts/test-frontend-key.mjs`; the vectors a
 frontend runs its own code against are `scripts/fixtures/frontend-key-vectors.json`. The doors themselves (the pair door and the
-read verbs) arrive in later units, each after its own review: until then nothing below answers on a hub.
+read verbs) arrive unit by unit, each after its own review: the PAIR DOOR answers from row B-3dc8's U2b; the read verbs come later.
 
 ## Pairing, as the person sees it
 1. On the hub: Settings ▸ Paired frontends ▸ «Add a frontend» shows a ONE-TIME WORD (10 symbols in two groups of five, ten
@@ -36,3 +36,10 @@ read verbs) arrive in later units, each after its own review: until then nothing
 Only the hub's own JSON answer (a version and a code) says the door exists. A web page that gets no answer it may read cannot tell
 an older VibeSpace from another address or an offline hub, and should say so in those words; it never drops its pairing on a failed
 fetch.
+
+## The pair door (`POST /api/frontend/pair`)
+- The body is JSON, at most 2 KB: `{"op":"pair","word":"<the word>","pub":"<your key>","name":"<your name>"}` to ask, then `{"op":"status","pub":"<your key>"}` to read your own request (signed the same way, a fresh nonce each time; at most 60 a minute).
+- The answer is `{"v":1,"state":"pending","keyWords":…}` (show those key words: the person compares them with the hub's card page), `{"v":1,"state":"pinned","id":"fe-…"}` (keep the id: every later request carries it), or `{"v":1,"state":"gone"}` (refused or ended: ask the person for a new word). A refusal is `{"v":1,"code":…}`; `clock` carries the hub's `hubTime`.
+- A web page: send `Content-Type: application/json` and `X-VibeSpace-Frontend` with `credentials: 'omit'`; the hub answers the preflight for exactly those two headers. A page in a sandboxed frame (`Origin: null`) cannot pair.
+- The hub answers only while a word or a request is live; otherwise every request gets the same `pairing_closed`.
+

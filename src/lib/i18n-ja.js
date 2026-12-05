@@ -1387,6 +1387,13 @@ export default {
   "The limit is a whole number of requests a minute, from 1 to 600.": "上限は 1 分あたりのリクエスト数で、1 から 600 までの整数です。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "Revoke it first: a pinned frontend is not forgotten while it can still act.": "先に取り消してください: 固定されたフロントエンドは、まだ操作できる間は忘れられません。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "That frontend is no longer on the list.": "そのフロントエンドはもう一覧にありません。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "A paired frontend already carries this name.": "この名前はペアリング済みのフロントエンドがすでに使っています。",   // row B-3dc8 P2 U2b: the pairing request
+  "Compare the key and decide": "鍵を照合して決める",   // row B-3dc8 P2 U2b: the pairing request
+  "Asking to be paired": "ペアリングを求めています",   // row B-3dc8 P2 U2b: the pairing request
+  "A frontend that calls itself “{name}” asks to be paired": "「{name}」と名乗るフロントエンドがペアリングを求めています",   // row B-3dc8 P2 U2b: the pairing request
+  "A frontend with no name asks to be paired": "名前のないフロントエンドがペアリングを求めています",   // row B-3dc8 P2 U2b: the pairing request
+  "Compare its key words on the hub’s card page, then pin it or refuse it there. The request ends by itself ten minutes after its word was made.": "ハブのカードページで鍵の単語を照合し、そこで固定するか拒否してください。リクエストは単語の作成から 10 分で自動的に終わります。",   // row B-3dc8 P2 U2b: the pairing request
+  "Open the hub’s card page for this request: compare its key words with the frontend’s own, then pin it or refuse it there": "このリクエストのハブのカードページを開きます: 鍵の単語をフロントエンド自身の表示と照合し、そこで固定するか拒否してください",   // row B-3dc8 P2 U2b: the pairing request
   "Rename Session": "セッション名を変更",
   "Rename Task Group": "タスクグループ名を変更",
   "Rename…": "名前変更…",

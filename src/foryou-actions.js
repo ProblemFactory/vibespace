@@ -254,6 +254,7 @@ const ROWS = Object.freeze([
   // lane ui-needs-a-button pick 6: an ACCOUNT's pointer to its COMPOSED messages awaiting approval («New messages awaiting approval
   // on …» — a composed message has no conversation to open): one item per account (its adapterId); its door is THE Outbox
   { type: 'open-outbox', identity: 'adapterId', producer: 'src/server/channels-outbound.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', scope: 'group', door: Object.freeze({ opens: 'outbox', verb: i18nKey('Open the Outbox'), title: i18nKey('Approve, edit or reject each message there') }) },
+  { type: 'frontend-pair', identity: 'requestId', producer: 'src/server/frontends-store.js', waits: false, answer: 'reply', card: 'none', handled: true, chat: true, kind: 'approval', scope: 'group', closer: 'hide', door: Object.freeze({ opens: 'frontendCard', verb: i18nKey('Compare the key and decide'), title: i18nKey('Open the hub’s card page for this request: compare its key words with the frontend’s own, then pin it or refuse it there') }) },   // row B-3dc8 P2 U2b: a frontend asks to be paired — a POINTER to its card page (the press lives there alone), retracted by its store
   { type: 'channel-api-proposal', identity: 'id', producer: 'src/server/channel-api-cards.js', builtIn: 'src/channel-api-card.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: false, owner: 'the raw-API card the chat draws where it was proposed (B-2198) — src/lib/channel-api-card-view.js', on: 'the API card in this conversation', scope: 'group' },
   // 主开发 r5809's should (lane bl-proposals): ONE item a CARD OF MANY (two or more waiting calls of one conversation and account) — a
   // POINTER to the card (its only door opens the account's API access, where the card waits; its one closer hides it, nothing decided);
@@ -1462,6 +1463,7 @@ const FORYOU_HEADS = Object.freeze({
   'Machines': i18nKey('Machines'),
   'Manage Agents': i18nKey('Manage agents'),
   'Storage': i18nKey('Storage'),
+  'Paired frontends': i18nKey('Paired frontends'),   // row B-3dc8 P2 U2b: a pairing request's pointer
   'Voice input · Dropline': i18nKey('Voice input · Dropline'),
   'VibeSpace integration': i18nKey('VibeSpace integration'),
   'Usage': i18nKey('Usage'),

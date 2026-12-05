@@ -1,0 +1,128 @@
+'use strict';
+// THE PAIR DOOR (row B-3dc8 P2 U2b — lane bl-tests-chrome, 主开发 r8757 / r8764; the second ten lines, lines 2, 3 and 8):
+//   POST|OPTIONS /api/frontend/pair — a frontend of the person's own (an app, a command-line tool, a web page on another origin)
+//   asks to be paired, or reads its own request's state. It is a DOOR (src/door.js: method- and shape-exact): the cookie is never
+//   read here and the same-origin rule does not judge it; its credential is ITS OWN SIGNATURE in X-VibeSpace-Frontend (never
+//   Authorization), so the gate's «token» pass is unreachable from another origin.
+// THE ORDER (the webhook door's, src/webhook-auth.js) — EVERY refusal before a byte of the body is read:
+//   ① the method (POST; OPTIONS is the preflight, answered from memory) · ② the stranger gate per client address (counted on
+//   refusals only) · ③ the request line and the header's shape (bounded patterns, ≤ 400 characters; the pair road's id is «-»)
+//   · ④ the store held ⇒ ONE «try again later»; no live word and no live request ⇒ the door is SHUT: one fixed answer, nothing read
+//   · ⑤ the stamp within ±60 s (refused with the hub's own time) · ⑥ any Content-Encoding refused · ⑦ a declared length over 2 KB
+//   refused — THEN one bounded raw read of at most 2 KB (the door's own: no shared parser touches it, server.js OWN_BODY_RE), the
+//   sha256 of THOSE bytes, the key the body names (the pair road's key rides its body), the signature over the seven-line text
+//   (src/frontend-key.js), the nonce (noted only after the signature verified; a full memory refuses), the key's own rate, then
+//   the rest of the body.
+// WHAT IT ANSWERS: {v:1, state} — pending (with the key words the person will compare), pinned (with the hub's own id for it),
+// or gone (refused, ended or never: one word) — or {v:1, code}. An unknown, ended or spent word and a shut door are ONE answer.
+// CORS on this door only: the asking origin echoed (the answer is the requester's own state), Allow-Methods POST, Allow-Headers
+// X-VibeSpace-Frontend and Content-Type, Vary: Origin, and never credentials — a browser sends no cookie with it. An Origin of
+// «null» is never pinnable (refused by name); no Origin at all is «not a web page».
+// This file never reads the cookie, calls none of the person's verdicts, and hands its request to no shared function.
+const crypto = require('crypto');
+const FK = require('../frontend-key.js');
+const WA = require('../webhook-auth.js');      // the stranger gate and the client address: PURE, handed strings only
+const { normOrigin } = require('../write-origin.js');   // the origin's ONE normal form (the dial facts use it too)
+
+const HEADER = 'x-vibespace-frontend';
+const BODY_MAX = 2048;          // the pair road's body: an op, a word, a key and a name
+const RATE_PER_MIN = 60;        // one key's requests at this door a minute (its status reads while it waits)
+const STAMPS_MAX = 256;         // keys whose minute is remembered (a full table forgets only ended minutes, else refuses)
+const STATUS = Object.freeze({ rate: 429, request_line: 400, bad_header: 401, try_again: 503, pairing_closed: 403, clock: 401, encoding: 415, too_large: 413, bad_body: 400, bad_signature: 401, replayed: 401, busy: 503, frontend_limit: 429, origin_null: 403 });
+const BODY_KEYS = Object.freeze({ pair: ['op', 'word', 'pub', 'name'], status: ['op', 'pub'] });
+
+function register(app, { store, serverSetting = () => undefined, now = Date.now } = {}) {
+  const ipGate = WA.createIpGate();
+  const nonces = FK.createNonceMemory({ max: FK.nonceMaxFor(RATE_PER_MIN) * FK.WORD_MAX_PENDING });
+  const stamps = new Map();   // key → its admitted times this minute
+  const stats = { refusals: {}, bodyReads: 0, accepted: 0, last: null };
+  const originOf = (req) => req.headers.origin;   // a FACT for the echo and the row (never a rule: the signature decides)
+  const addrOf = (req) => WA.clientIp(req.socket && req.socket.remoteAddress, req.headers['x-forwarded-for'], serverSetting('webhook.trustProxyHops'));
+  const echo = (req, res) => {
+    res.set('Vary', 'Origin');
+    const o = normOrigin(originOf(req));
+    if (o) res.set('Access-Control-Allow-Origin', o);
+  };
+  const refuse = (res, code, step, extra = {}, headers = {}) => {
+    stats.refusals[step] = (stats.refusals[step] || 0) + 1;
+    stats.last = { step, code, at: now() };
+    res.set({ 'Cache-Control': 'no-store', Connection: 'close', ...headers });   // a body never read is never drained
+    res.status(STATUS[code] || 400).json({ v: 1, code, ...extra });
+  };
+  /** the door's OWN bounded read: at most BODY_MAX bytes, counted (a suite reads `bodyReads`) */
+  const readRaw = (req) => new Promise((resolve) => {
+    stats.bodyReads++;
+    const chunks = []; let n = 0, done = false;
+    const end = (v) => { if (!done) { done = true; resolve(v); } };
+    req.on('data', (c) => { if (done) return; n += c.length; if (n > BODY_MAX) { req.pause(); end({ err: 'too_large' }); return; } chunks.push(c); });
+    req.on('end', () => end({ body: Buffer.concat(chunks) }));
+    req.on('error', () => end({ err: 'bad_body' }));
+    req.on('close', () => end({ err: 'bad_body' }));
+  });
+  const keyRate = (pub, t) => {
+    const st = (stamps.get(pub) || []).filter((x) => x > t - 60000);
+    const v = FK.rateVerdict(st, t, RATE_PER_MIN);
+    if (!v.ok) return v;
+    if (!stamps.has(pub) && stamps.size >= STAMPS_MAX) { for (const [k, xs] of stamps) if (!xs.some((x) => x > t - 60000)) stamps.delete(k); if (stamps.size >= STAMPS_MAX) return { ok: false, why: 'busy' }; }
+    st.push(t); stamps.set(pub, st);
+    return v;
+  };
+
+  app.options('/api/frontend/pair', (req, res) => {
+    const line = FK.requestLineVerdict('OPTIONS', req.originalUrl);
+    echo(req, res);
+    res.set({ 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'X-VibeSpace-Frontend, Content-Type', 'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store' });
+    res.status(line.ok && line.door === 'pair' ? 204 : 400).end();
+  });
+
+  app.post('/api/frontend/pair', (req, res) => { door(req, res).catch(() => { if (!res.headersSent) refuse(res, 'bad_body', 'throw'); }); });
+
+  async function door(req, res) {
+    const t = now(), addr = addrOf(req);
+    echo(req, res);                                                                                          // the requester reads its own answer
+    if (ipGate.blocked(addr, t)) return refuse(res, 'rate', 'ip', {}, { 'Retry-After': '60' });             // ②
+    const line = FK.requestLineVerdict(req.method, req.originalUrl);                                         // ① ③
+    if (!line.ok || line.door !== 'pair') { ipGate.charge(addr, t); return refuse(res, 'request_line', 'line', { why: line.why || 'path' }); }
+    const h = FK.headerOf(req.headers[HEADER]);
+    if (!h.ok || h.id !== null) { ipGate.charge(addr, t); return refuse(res, 'bad_header', 'header'); }
+    if (store.held()) return refuse(res, 'try_again', 'held', {}, { 'Retry-After': '300' });               // ④
+    if (!store.doorOpen()) { ipGate.charge(addr, t); return refuse(res, 'pairing_closed', 'shut'); }
+    const tv = FK.timeVerdict(h.time, t);                                                                     // ⑤
+    if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
+    if (req.headers['content-encoding'] !== undefined) return refuse(res, 'encoding', 'encoding');           // ⑥
+    const cl = req.headers['content-length'];                                                                // ⑦
+    if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= BODY_MAX)) return refuse(res, 'too_large', 'length');
+    const rb = await readRaw(req);                                                                           // THE READ
+    if (rb.err) return refuse(res, rb.err, 'read');
+    const bodyHash = FK.bodyHashOf(new Uint8Array(rb.body), crypto);
+    let v = null;
+    try { v = JSON.parse(rb.body.toString('utf8')); } catch { v = null; }
+    if (!v || typeof v !== 'object' || Array.isArray(v) || !FK.isPub(v.pub)) return refuse(res, 'bad_body', 'parse');
+    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });
+    if (!text || !FK.verify({ pub: v.pub, text, sig: h.sig }, crypto)) { ipGate.charge(addr, t); return refuse(res, 'bad_signature', 'signature'); }
+    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify
+    if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
+    if (nc === 'full') return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' });
+    const rv = keyRate(v.pub, t);
+    if (!rv.ok) return rv.why === 'busy' ? refuse(res, 'busy', 'rate', {}, { 'Retry-After': '60' }) : refuse(res, 'frontend_limit', 'rate', { freesAt: rv.freesAt });
+    const keys = BODY_KEYS[v.op];
+    if (!keys || Object.keys(v).some((k) => !keys.includes(k))) return refuse(res, 'bad_body', 'parse', { why: keys ? 'field' : 'op' });
+    let r;
+    if (v.op === 'status') r = store.statusOf(v.pub);
+    else {
+      if (typeof v.word !== 'string' || (v.name != null && typeof v.name !== 'string')) return refuse(res, 'bad_body', 'parse', { why: 'field' });
+      const stated = originOf(req);
+      if (stated === 'null') return refuse(res, 'origin_null', 'origin');
+      const origin = stated === undefined ? null : normOrigin(stated);
+      if (stated !== undefined && !origin) return refuse(res, 'bad_body', 'origin');
+      r = store.fileRequest({ word: v.word, pub: v.pub, name: v.name == null ? null : v.name, origin });
+      if (!r.ok) return r.code === 'store_unreadable' ? refuse(res, 'try_again', 'held', {}, { 'Retry-After': '300' }) : refuse(res, r.code === 'pairing_closed' ? 'pairing_closed' : 'bad_body', 'word');
+    }
+    stats.accepted++;
+    res.set('Cache-Control', 'no-store');
+    res.json({ v: 1, state: r.state, ...(r.id ? { id: r.id } : {}), ...(r.keyWords ? { keyWords: r.keyWords } : {}), ...(r.endsAt ? { endsAt: r.endsAt } : {}) });
+  }
+  return { stats: () => JSON.parse(JSON.stringify(stats)), ipGate, nonces };
+}
+
+module.exports = { register, BODY_MAX, RATE_PER_MIN };

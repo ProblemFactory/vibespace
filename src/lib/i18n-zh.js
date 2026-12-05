@@ -1388,6 +1388,13 @@ export default {
   "The limit is a whole number of requests a minute, from 1 to 600.": "上限是每分钟的请求数，为 1 到 600 之间的整数。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "Revoke it first: a pinned frontend is not forgotten while it can still act.": "请先撤销：已固定的前端在仍能操作时不会被忘记。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "That frontend is no longer on the list.": "该前端已不在列表中。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "A paired frontend already carries this name.": "已有一个配对的前端使用这个名字。",   // row B-3dc8 P2 U2b: the pairing request
+  "Compare the key and decide": "核对密钥并决定",   // row B-3dc8 P2 U2b: the pairing request
+  "Asking to be paired": "请求配对",   // row B-3dc8 P2 U2b: the pairing request
+  "A frontend that calls itself “{name}” asks to be paired": "一个自称“{name}”的前端请求配对",   // row B-3dc8 P2 U2b: the pairing request
+  "A frontend with no name asks to be paired": "一个没有名字的前端请求配对",   // row B-3dc8 P2 U2b: the pairing request
+  "Compare its key words on the hub’s card page, then pin it or refuse it there. The request ends by itself ten minutes after its word was made.": "请在中心的卡片页上核对它的密钥词，然后在那里固定或拒绝它。此请求在配对词生成十分钟后自动结束。",   // row B-3dc8 P2 U2b: the pairing request
+  "Open the hub’s card page for this request: compare its key words with the frontend’s own, then pin it or refuse it there": "打开此请求在中心上的卡片页：将其密钥词与该前端自己显示的核对，然后在那里固定或拒绝它",   // row B-3dc8 P2 U2b: the pairing request
   "Rename Session": "重命名会话",
   "Rename Task Group": "重命名任务组",
   "Rename…": "重命名…",

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A stand-in frontend</title>
+<!-- row B-3dc8 P2 U2b (lane bl-tests-chrome): A STAND-IN FRONTEND — a fixture of scripts/test-frontends-chrome.mjs, served by that
+     suite on an origin that is NOT the hub's, never shipped in public/. It is what a frontend's author writes from
+     docs/frontend-protocol.md alone: its OWN Ed25519 key made in WebCrypto (the private half not extractable, kept in this origin's
+     IndexedDB), its key words computed by its OWN code, and the pair door asked with `credentials: 'omit'`. Its address carries
+     what the suite hands it: #hub=<the hub's origin>&word=<a one-time word>&name=<its name> (no word: it reads its own state). -->
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 28px; background: #fbfaf7; color: #1d1d1f; }
+  h1 { font-size: 20px; margin: 0 0 4px; } .who { color: #6b6b6b; margin: 0 0 18px; }
+  .kw { font: 600 30px/1.3 ui-monospace, monospace; letter-spacing: .06em; margin: 6px 0 14px; }
+  .state { padding: 10px 12px; border-radius: 8px; background: #efece4; max-width: 640px; }
+</style>
+</head>
+<body>
+<h1>A stand-in frontend</h1>
+<p class="who" id="who"></p>
+<p>Its key words — compare them with the hub's card page:</p>
+<p class="kw" id="kw">…</p>
+<p class="state" id="state">Making its key…</p>
+<script type="module">
+const q = new URLSearchParams(location.hash.slice(1));
+const HUB = q.get('hub') || '', WORD = q.get('word') || '', NAME = q.get('name') || 'A stand-in';
+const A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const enc = new TextEncoder();
+const out = window.__standin = { origin: location.origin, ed25519: null, extractable: null, idbStored: null, fromIdb: false, pub: null, keyWords: null, answers: [], errors: [], done: false };
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+/** THE KEY WORDS, this frontend's own code: the first 60 bits of sha256('vibespace-frontend-key/v1\n' + the raw key), 12 symbols */
+async function keyWordsOf(raw) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...enc.encode('vibespace-frontend-key/v1\n'), ...new Uint8Array(raw)])));
+  let w = '';
+  for (let i = 0; i < 12; i++) { const bit = 5 * i, byte = bit >> 3, off = bit & 7; w += A[(((d[byte] << 8) | d[byte + 1]) >> (11 - off)) & 31]; }
+  return `${w.slice(0, 4)}-${w.slice(4, 8)}-${w.slice(8)}`;
+}
+const db = () => new Promise((res, rej) => { const r = indexedDB.open('standin-frontend', 1); r.onupgradeneeded = () => r.result.createObjectStore('keys'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const kget = (d) => new Promise((res) => { const t = d.transaction('keys').objectStore('keys').get('key'); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); });
+const kput = (d, v) => new Promise((res) => { const t = d.transaction('keys', 'readwrite'); t.objectStore('keys').put(v, 'key'); t.oncomplete = () => res(true); t.onerror = () => res(false); });
+/** the pair road's request: the seven lines signed by this key, the body's bytes exactly as sent */
+async function ask(priv, body) {
+  const raw = enc.encode(JSON.stringify(body)), time = Math.floor(Date.now() / 1000), nonce = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const text = `vibespace-frontend/v1\npair\n-\npair\n${time}\n${nonce}\n${hex(await crypto.subtle.digest('SHA-256', raw))}\n`;
+  const header = `v1.-.${time}.${nonce}.${b64u(await crypto.subtle.sign({ name: 'Ed25519' }, priv, enc.encode(text)))}`;
+  try {
+    const r = await fetch(HUB + '/api/frontend/pair', { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-VibeSpace-Frontend': header }, body: raw });
+    const j = await r.json(); out.answers.push({ status: r.status, ...j }); return j;
+  } catch (e) { out.errors.push(String((e && e.message) || e)); return null; }
+}
+const say = (s) => { document.getElementById('state').textContent = s; };
+(async () => {
+  document.getElementById('who').textContent = `«${NAME}» at ${location.origin}`;
+  try {
+    const d = await db();
+    let k = await kget(d);
+    if (k) out.fromIdb = true;
+    else { k = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']); out.idbStored = await kput(d, k); }
+    out.ed25519 = true; out.extractable = k.privateKey.extractable;
+    const raw = await crypto.subtle.exportKey('raw', k.publicKey);
+    out.pub = b64u(raw); out.keyWords = await keyWordsOf(raw);
+    document.getElementById('kw').textContent = out.keyWords;
+    window.__standinKey = k.privateKey;   // the suite's measures sign with it (never serialised)
+    window.__standinAsk = ask;
+    const j = await ask(k.privateKey, WORD ? { op: 'pair', word: WORD, pub: out.pub, name: NAME } : { op: 'status', pub: out.pub });
+    say(!j ? 'No frontend door answered at this address (an older VibeSpace, another address, or offline).'
+      : j.state === 'pinned' ? `Pinned on the hub as ${j.id}: it reads with that id from now on.`
+      : j.state === 'pending' ? 'Waiting: compare these key words on the hub\'s card page, then press «Pin this key» there.'
+      : j.state === 'gone' ? 'Refused or ended: ask the person for a new word.' : `Refused by the hub: ${j.code}`);
+  } catch (e) {
+    if (out.ed25519 === null) out.ed25519 = false;
+    out.errors.push(String((e && e.message) || e));
+    say('This browser cannot make an Ed25519 key, so it cannot pair.');
+  }
+  out.done = true;
+})();
+</script>
+</body>
+</html>

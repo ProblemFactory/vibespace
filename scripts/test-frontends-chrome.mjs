@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// ROW B-3dc8 P2 U2a — «PAIRED FRONTENDS…» ON A REAL HUB WITH A REAL CHROME (lane bl-tests-chrome, 主开发 r8764: U2a is taken after
-// the coordinator's look at its pictures — en and zh: the list, the add dialog, a row at its limit, a revoked row, «could not be read»).
+// ROW B-3dc8 P2 U2a + U2b — «PAIRED FRONTENDS…» ON A REAL HUB WITH A REAL CHROME (lane bl-tests-chrome, 主开发 r8764 / r8782: U2a is
+// taken after the coordinator's look at its pictures — en and zh: the list, the add dialog, a row at its limit, a revoked row, «could
+// not be read»; U2b: a stand-in frontend on another origin pairs and the card page is compared and pressed).
 // HEAVY: a plain copy of this checkout (its bundle built here by esbuild) booted as a scratch hub with NO sign-in, its data folder
 // planted with three frontends (data/frontends.json: «Notes» pinned from a web page's origin, «Phone» pinned with no origin, «Old
 // tablet» revoked two hours ago). Headless Chrome over raw CDP, in en and in zh:
@@ -16,10 +17,27 @@
 //   ②b 主开发 r8901 (1): a REFUSED press (Rename with no name) keeps its answer on its row through the list's own redraw (a new row
 //      node, the same words) — red twin: the dialog opened afresh has no answer to show; a list read that FAILED (the read dropped,
 //      planted) is said «could not be read», never «No frontend is paired» — red twin: an empty list read says exactly that
+//   U2b — A STAND-IN FRONTEND (scripts/fixtures/frontend-standin.html, served by this suite, never shipped) on a SECOND ORIGIN: once
+//   another SITE (http://fe.localhost:<port>, a secure context Chrome resolves to this machine) and once the same site on another port
+//   (http://127.0.0.1:<port>). It makes its OWN Ed25519 key in WebCrypto (not extractable, kept in its origin's IndexedDB), computes its
+//   key words with its OWN code, and asks the pair door with credentials omitted:
+//   ⑦ pending, the hub's answer carrying the page's own key words; MEASURED (the plan check's list): Ed25519 in WebCrypto and IndexedDB,
+//      the preflight, what a page can read of a failed fetch, a credentialed request (the hub's Lax cookie rides it from the same site
+//      only, and neither page can read the answer: the door never answers credentials)
+//   ⑧ the person's dialog lists the request with the LINK «Compare the key and decide» (no pin button in the app); ONE For-you pointer
+//   ⑨ THE CARD PAGE (en): the key words LARGE = the stand-in's own, what it reads (one sentence, no tick: r8798), its limit; «Pin this key»
+//      ⇒ «Pinned: …», the hub's row with its own id; in zh, «Refuse» ⇒ «已拒绝 — 没有固定任何密钥。»
+//   ⑩ the stand-in again (its key read back from IndexedDB): its signed status read answers pinned with the hub's id; MEASURED: the card
+//      page opened from another site's page is cut from its opener (Cross-Origin-Opener-Policy same-origin); the refused one hears gone
+//   ⑪ a frontend that is no web page (this suite's own node code): pending, «not a web page: no origin»
 // PICTURES ($VS_UI_SHOTS_DIR, else none): frontends-list-{en,zh}.png, frontends-at-limit-{en,zh}.png, frontends-revoked-{en,zh}.png,
-// frontends-add-{en,zh}.png, frontends-unread-{en,zh}.png, frontends-refused-kept-{en,zh}.png, frontends-not-read-{en,zh}.png
+// frontends-add-{en,zh}.png, frontends-unread-{en,zh}.png, frontends-refused-kept-{en,zh}.png, frontends-not-read-{en,zh}.png; U2b:
+// frontends-standin-pending.png, frontends-request-{en,zh}.png, frontends-card-{en,zh}.png, frontends-card-pinned-en.png,
+// frontends-card-refused-zh.png, frontends-standin-pinned.png
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +51,7 @@ const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const VNC_ENV = await vncEnv();
-const [PORT, CDP_PORT] = await freePorts(2);
+const [PORT, CDP_PORT, SP, DEAD] = await freePorts(4);   // the hub, Chrome's CDP, the stand-in frontend's server, an address nobody answers
 const root = mintRoot('frontends-chrome'), wt = path.join(root, 't'), HOME = path.join(root, 'home'), PROFILE = path.join(root, 'chrome'), chromeHome = path.join(root, 'chrome-home');
 for (const d of [HOME, PROFILE, chromeHome]) fs.mkdirSync(d, { recursive: true });
 const { ok, report } = checker();
@@ -49,6 +67,7 @@ fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(require(path.join(repo, 'package.json')).version)};\n`);
 buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });   // the product's own build (scripts/client-bundle.mjs)
 const NOW = Date.now();
+const FK = require(path.join(repo, 'src/frontend-key.js'));
 const VEC = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/frontend-key-vectors.json'), 'utf8')).vectors;   // the published keys: their key words known
 const ROWS = [
   { id: 'fe-0a1b2c3d4e5f', pub: VEC[0].pub, state: 'pinned', name: 'Notes', origin: 'https://notes.example', pinnedAt: NOW - 3 * 86400000, pinnedBy: '0123456789ab', gen: 0, limitPerMinute: 60, lastSeen: Math.floor((NOW - 120000) / 60000) * 60000 },
@@ -65,8 +84,8 @@ if (!target) { ok(false, 'boot: a chrome page target'); report(); }
 const WebSocket = require('ws');
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
-let seq = 0; const pend = new Map();
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+let seq = 0; const pend = new Map(), events = [];
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent') && events.length < 5000) events.push(m); });
 const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, (m) => res(m)); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
@@ -171,6 +190,119 @@ try {
     await pg.shot(`frontends-unread-${lang}.png`);
     await pg.ev(unplant);
   }
+
+  // ── U2b: A STAND-IN FRONTEND ON A SECOND ORIGIN PAIRS; THE CARD PAGE IS COMPARED AND PRESSED ──
+  console.log('— U2b: a stand-in frontend pairs from another origin; the card page decides');
+  const standin = fs.readFileSync(path.join(repo, 'scripts/fixtures/frontend-standin.html'));
+  const sv = http.createServer((req, res) => { if (req.url === '/standin.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(standin); } else { res.writeHead(404); res.end(); } });
+  await new Promise((r) => sv.listen(SP, '127.0.0.1', r));
+  await cdp('Network.enable');
+  const HUB = hub.url(''), CROSS = `http://fe.localhost:${SP}`, SAME = `http://127.0.0.1:${SP}`;
+  const standinAt = (origin, h) => `${origin}/standin.html#${new URLSearchParams(h).toString()}`;
+  const visit = async (url) => { await cdp('Page.navigate', { url }); await sleep(300); };
+  const mintWord = async () => { const r = await ev("fetch('/api/frontends/word', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.json())"); return r && r.word; };
+  const STANDIN = '(() => { const s = window.__standin; return s && s.done ? JSON.parse(JSON.stringify(s)) : null; })()';
+  const evG = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }); return r.result && r.result.result ? r.result.result.value : null; };
+  /** a credentialed request from the page now shown (a simple one: no preflight) — can it read the answer, and did the hub's cookie ride it */
+  const cookieProbe = async () => {
+    const mark = events.length;
+    const read = await ev(`fetch(${J(HUB + '/api/frontend/pair')}, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'text/plain' }, body: 'probe' }).then(() => 'read', (e) => e.name)`);
+    await sleep(400);
+    const ids = events.slice(mark).filter((e) => e.method === 'Network.requestWillBeSent' && e.params.request.url === HUB + '/api/frontend/pair' && e.params.request.method === 'POST').map((e) => e.params.requestId);
+    const xs = events.slice(mark).filter((e) => e.method === 'Network.requestWillBeSentExtraInfo' && ids.includes(e.params.requestId));
+    return { read, seen: ids.length, cookie: xs.some((e) => Object.entries(e.params.headers || {}).some(([k, v]) => k.toLowerCase() === 'cookie' && /vs_probe=1/.test(String(v)))) };
+  };
+  const preflights = () => events.filter((e) => e.method === 'Network.requestWillBeSent' && e.params.request.url === HUB + '/api/frontend/pair' && (e.params.type === 'Preflight' || e.params.request.method === 'OPTIONS')).length;
+  await cdp('Network.setCookie', { name: 'vs_probe', value: '1', url: HUB + '/', sameSite: 'Lax' });
+
+  // ⑦ the stand-in on another SITE
+  await openPage('en');
+  const w1 = await mintWord();
+  await visit(standinAt(CROSS, { hub: HUB, word: w1, name: 'Notes on my phone' }));
+  const s1 = await until(() => ev(STANDIN), 20000);
+  const a1 = s1 && s1.answers[0];
+  check(`⑦ THE STAND-IN FRONTEND at ${CROSS} (another SITE): its own WebCrypto Ed25519 key (not extractable, kept in IndexedDB), its own key words «${s1 && s1.keyWords}» — the hub answers «pending» with the same words`,
+    !!s1 && s1.ed25519 === true && s1.extractable === false && s1.idbStored === true && !!a1 && a1.status === 200 && a1.state === 'pending' && a1.keyWords === s1.keyWords && s1.keyWords === FK.keyWordsOf(s1.pub, crypto), s1);
+  await shot('frontends-standin-pending.png');
+  const failed = await ev(`(async () => { const r = []; for (const u of [${J(`http://127.0.0.1:${DEAD}/api/frontend/pair`)}, ${J(HUB + '/api/frontends')}]) { try { await fetch(u, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: '{}' }); r.push('read'); } catch (e) { r.push(e.name + ': ' + e.message); } } return r; })()`);
+  check(`⑦ MEASURED: a page of another site cannot tell an address nobody answers from a hub route that answers no CORS — both «${failed && failed[0]}» (its words: «no frontend door answered at this address»)`, Array.isArray(failed) && failed.length === 2 && failed[0] === failed[1] && /^TypeError/.test(failed[0]), failed);
+  const ck1 = await cookieProbe();
+
+  // ⑧ the person's dialog, ⑨ the card page (en)
+  await openPage('en');
+  await ev('app._openFrontends(), true');
+  const REQ = `(() => { const d = document.getElementById('frontends-dialog'); const r = d && d.querySelector('.frontend-request'); return r ? { id: r.dataset.id, name: r.querySelector('.frontend-name')?.textContent || '', origin: r.querySelector('.frontend-origin')?.textContent || '', ends: r.querySelector('.frontend-ends')?.textContent || '', link: r.querySelector('.frontend-compare')?.textContent || '', href: r.querySelector('.frontend-compare')?.getAttribute('href') || '', pins: [...d.querySelectorAll('button')].filter((b) => /Pin this key|固定这个密钥/.test(b.textContent)).length } : null; })()`;
+  const dq = await until(() => ev(REQ), 15000);
+  check(`⑧ THE DIALOG lists the request: «${dq && dq.name}», «${dq && dq.origin}», «${dq && dq.ends}» and the LINK «${dq && dq.link}» to its card page — no pin button in the app`,
+    !!dq && dq.name === 'Calls itself “Notes on my phone”' && dq.origin === `Its browser stated ${CROSS}` && dq.link === 'Compare the key and decide' && dq.href === `/card.html#frontend/${dq.id}` && dq.pins === 0 && /^It ends at /.test(dq.ends), dq);
+  await shot('frontends-request-en.png');
+  const todos = await ev("fetch('/api/user-todos').then((r) => r.json())");
+  const open = (todos && todos.todos && todos.todos.open) || [];
+  check('⑧ ONE For-you pointer for it (frontend-pair: a door to the card page; it decides nothing)', open.filter((i) => i.action && i.action.type === 'frontend-pair' && dq && i.action.requestId === dq.id).length === 1, open.map((i) => i.action && i.action.type));
+  const CARD = "(() => { const b = [...document.querySelectorAll('button')].map((x) => x.textContent); return b.length >= 2 ? { h1: document.querySelector('h1')?.textContent || '', kw: document.querySelector('.keywords')?.textContent || '', buttons: b, ticks: document.querySelectorAll('input[type=checkbox]').length, limit: document.querySelector('input.limit')?.value || '', text: document.body.innerText } : null; })()";
+  await visit(`${HUB}/card.html#frontend/${dq && dq.id}`);
+  const card = await until(() => ev(CARD), 15000);
+  check(`⑨ THE CARD PAGE (en): «${card && card.h1}», the key words LARGE «${card && card.kw}» = the stand-in's own screen, what it reads (one sentence, no tick — r8798), its limit (60 proposed), «Pin this key» / «Refuse»`,
+    !!card && !!s1 && card.h1 === '“Notes on my phone” asks to be paired' && card.kw === s1.keyWords && card.ticks === 0 && card.text.includes('Once pinned, it reads your For-you list and its items, as this page draws them, and nothing else.') && card.limit === '60' && card.buttons.includes('Pin this key') && card.buttons.includes('Refuse') && card.text.includes(`Its browser stated ${CROSS}`), card);
+  await shot('frontends-card-en.png');
+  await sleep(800);   // past the page's arming window
+  await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Pin this key').click(), true");
+  const pinnedTxt = await until(() => ev("document.body.innerText.includes('Pinned: it reads with its own id from now on.') ? document.body.innerText : null"), 15000);
+  const row = (JSON.parse(await hubList()).frontends || []).find((r) => s1 && r.keyWords === s1.keyWords);
+  check('⑨ «Pin this key» pressed on the card page: «Pinned: it reads with its own id from now on.», the hub holds the frontend with its own id, the origin its browser stated, the limit 60 and both scopes',
+    !!pinnedTxt && !!row && row.state === 'pinned' && /^fe-[0-9a-f]{12}$/.test(row.id) && row.origin === CROSS && row.limitPerMinute === 60 && J(row.scopes) === '["foryou.list","foryou.read"]', row);
+  await shot('frontends-card-pinned-en.png');
+
+  // ⑩ the stand-in again: its key from IndexedDB, its state; the card page opened from it (COOP)
+  await visit(standinAt(CROSS, { hub: HUB, name: 'Notes on my phone' }));
+  const s2 = await until(() => ev(STANDIN), 20000);
+  const a2 = s2 && s2.answers[0];
+  check(`⑩ the stand-in again, its key read back from IndexedDB: its own signed status read answers «pinned» with the hub's id ${row && row.id}`, !!s2 && s2.fromIdb === true && !!s1 && s2.keyWords === s1.keyWords && !!a2 && a2.state === 'pinned' && !!row && a2.id === row.id, s2);
+  await shot('frontends-standin-pinned.png');
+  const coop = await evG(`(async () => { const w = window.open(${J(`${HUB}/card.html#frontend/${dq && dq.id}`)}, '_blank'); if (!w) return 'blocked'; for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (w.closed) return 'severed'; } return 'kept'; })()`);
+  check(`⑩ MEASURED: the card page opened from another site's page is cut from its opener (Cross-Origin-Opener-Policy same-origin): «${coop}»`, coop === 'severed', coop);
+  try { const tl = await cdp('Target.getTargets'); for (const t of ((tl.result && tl.result.targetInfos) || [])) if (t.type === 'page' && /\/card\.html#frontend\//.test(t.url) && t.targetId !== target.id) await cdp('Target.closeTarget', { targetId: t.targetId }); } catch { }
+
+  // ⑦ again from the same SITE (another port), ⑧ ⑨ in zh, the refusal
+  await openPage('zh');
+  const w2 = await mintWord();
+  await visit(standinAt(SAME, { hub: HUB, word: w2, name: 'Desk app' }));
+  const s3 = await until(() => ev(STANDIN), 20000);
+  const a3 = s3 && s3.answers[0];
+  const ck2 = await cookieProbe();
+  check(`⑦ the same from ${SAME} (the same SITE, another origin): its own key, «pending» with its own key words`, !!s3 && s3.ed25519 === true && !!a3 && a3.state === 'pending' && a3.keyWords === s3.keyWords && !!s1 && s3.keyWords !== s1.keyWords, s3);
+  check(`⑦ MEASURED: a credentialed request from either page cannot be read (the door never answers credentials) — the hub's Lax cookie rode it from the same site: ${ck2.cookie}, from another site: ${ck1.cookie}; preflights seen: ${preflights()}`,
+    ck1.read === 'TypeError' && ck2.read === 'TypeError' && ck1.seen >= 1 && ck2.seen >= 1, { ck1, ck2 });
+  await openPage('zh');
+  await ev('app._openFrontends(), true');
+  const dz = await until(() => ev(REQ), 15000);
+  check(`⑧ zh: the dialog lists «${dz && dz.name}», «${dz && dz.origin}» and the link «${dz && dz.link}»`, !!dz && dz.name === '自称“Desk app”' && dz.link === '核对密钥并决定' && dz.origin.endsWith(SAME) && dz.pins === 0, dz);
+  await shot('frontends-request-zh.png');
+  await visit(`${HUB}/card.html#frontend/${dz && dz.id}`);
+  const cz = await until(() => ev(CARD), 15000);
+  check(`⑨ zh: the card page «${cz && cz.h1}», its key words = the stand-in's own`, !!cz && !!s3 && cz.h1 === '“Desk app” 请求配对' && cz.kw === s3.keyWords && cz.buttons.includes('固定这个密钥') && cz.buttons.includes('拒绝'), cz);
+  await shot('frontends-card-zh.png');
+  await sleep(800);
+  await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === '拒绝').click(), true");
+  const refusedTxt = await until(() => ev("document.body.innerText.includes('已拒绝 — 没有固定任何密钥。') ? document.body.innerText : null"), 15000);
+  check('⑨ zh: «拒绝» (Refuse) pressed — «已拒绝 — 没有固定任何密钥。», and no row for that key on the hub', !!refusedTxt && !(JSON.parse(await hubList()).frontends || []).some((r) => s3 && r.keyWords === s3.keyWords), refusedTxt && refusedTxt.slice(0, 200));
+  await shot('frontends-card-refused-zh.png');
+  await visit(standinAt(SAME, { hub: HUB, name: 'Desk app' }));
+  const s4 = await until(() => ev(STANDIN), 20000);
+  check('⑩ the refused stand-in reads its state: «gone» (refused and ended are one word)', !!s4 && s4.fromIdb === true && s4.answers[0] && s4.answers[0].state === 'gone', s4 && s4.answers);
+
+  // ⑪ a frontend that is no web page: this suite's own node code
+  await openPage('en');
+  const w3 = await mintWord();
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const npub = FK.b64uOf(new Uint8Array(publicKey.export({ format: 'der', type: 'spki' }).subarray(12)));
+  const nraw = Buffer.from(JSON.stringify({ op: 'pair', word: w3, pub: npub, name: 'Shell tool' })), ntime = Math.floor(Date.now() / 1000), nnonce = FK.b64uOf(new Uint8Array(crypto.randomBytes(16)));
+  const ntext = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: ntime, nonce: nnonce, bodyHash: FK.bodyHashOf(new Uint8Array(nraw), crypto) });
+  const nr = await fetch(HUB + '/api/frontend/pair', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-VibeSpace-Frontend': `v1.-.${ntime}.${nnonce}.${FK.b64uOf(new Uint8Array(crypto.sign(null, Buffer.from(ntext, 'utf8'), privateKey)))}` }, body: nraw });
+  const nj = await nr.json().catch(() => null);
+  const nq = (JSON.parse(await hubList()).pairing || []).find((q) => q.name === 'Shell tool');
+  check('⑪ a frontend that is no web page (node): «pending» with its key words, its request «not a web page: no origin»', nr.status === 200 && !!nj && nj.state === 'pending' && nj.keyWords === FK.keyWordsOf(npub, crypto) && !!nq && nq.origin === null, { nj, nq });
+  sv.close();
   const words = hub.log().match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
   check('the journal names no one-time word', words.length === 0, words.slice(0, 2));
 } catch (e) {

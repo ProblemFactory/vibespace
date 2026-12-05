@@ -1405,7 +1405,18 @@ function pressCensus(override = {}) {
   ok('§2b r4 A PRESS IS NEVER REPLAYED: no press is handed on inside a timer (setTimeout / setInterval / setImmediate / schedule) — a replay later is never the person\'s act', PC.replayed.length === 0, PC.replayed.join(' | '));
   ok('§2b THE WALK: every attended site reaches its doors along the press hops, with no unreadable hop', PC.holes.length === 0 && verdictOf(Object.values(PC.walks).every((x) => x.size > 0)), PC.holes.join(' | '));
   ok('§2b THE FENCE: every DERIVED door refuses EVERY bearer before it mints the press (' + PC.doors.length + ' doors)', PC.doors.length >= 14 && verdictOf(PC.doors.every((d) => d.ok)), JSON.stringify(PC.doors.filter((d) => !d.ok)));
-  ok('§2b every press a door mints reaches an attended site (no decorative press)', PC.strayMints.length === 0, PC.strayMints.join(' | '));
+  // B-3dc8 P2 U2b (主开发 r8782 (1)): A PRESS THAT FENCES A STORE's ACT, NOT A TURN — the paired frontends' owner routes mint the press at
+  // their door and the store refuses every act without it (src/server/frontends-store.js noPress: isPress). It reaches no attended site, so it
+  // is no spend door: each row names its file and its ONE minting line, held right after the owner check (ownerPageWhy refuses every bearer by
+  // name, then the strict page verdict) — a mint anywhere else in that file, or the check moved, is red.
+  const ACT_PRESS_DOORS = [
+    ['src/routes/frontends.js', '    const pressed = WO.pressOf(req);', 'the paired frontends\' acts (a word, a rename, a limit, a revoke, a forget, a pin, a refusal): the store refuses each without isPress — no turn, no spend'],
+  ];
+  const actDoorWhy = (src, line) => { const L = src.split('\n'), at = L.indexOf(line); if (at < 0 || L.lastIndexOf(line) !== at) return 'its minting line is not there once'; if (L[at - 1] !== '    if (!owner(req, res)) return;') return 'not right after the owner check'; if ((src.match(/\bpressOf\(/g) || []).length !== 1) return 'a second mint in the file'; if (!/const why = WO\.ownerPageWhy\(req\);/.test(src)) return 'the owner check is not ownerPageWhy'; return null; };
+  const actBad = ACT_PRESS_DOORS.map(([f, line]) => [f, actDoorWhy(fs.readFileSync(path.join(REPO, f), 'utf8'), line)]).filter(([, why]) => why);
+  const stray = PC.strayMints.filter((k) => !ACT_PRESS_DOORS.some(([f]) => k.startsWith(f + ' ')));
+  ok('§2b every press a door mints reaches an attended site (no decorative press) — or fences a store\'s act from a named row (' + ACT_PRESS_DOORS.map(([f]) => f).join(', ') + '), minted right after the owner check', stray.length === 0 && actBad.length === 0, JSON.stringify({ stray, actBad }));
+  { const src = fs.readFileSync(path.join(REPO, ACT_PRESS_DOORS[0][0]), 'utf8'); ok('§2b CONTROL (B-3dc8 P2 U2b): the act door\'s mint with its owner check removed, or a second mint beside it, is red by name', verdictOf(actDoorWhy(src.replace('    if (!owner(req, res)) return;\n    const pressed', '    const pressed'), ACT_PRESS_DOORS[0][1]) === 'not right after the owner check') && verdictOf(actDoorWhy(src + '\nconst extra = WO.pressOf(req);\n', ACT_PRESS_DOORS[0][1]) === 'a second mint in the file')); }
   const derivedKeys = new Set(PC.doors.map((d) => d.f + ' ' + d.name));
   ok('§2b CONTROL (the hand-kept table — a control, never the census): the derived doors cover every row (' + CONTROL_DOORS.length + ', the 15th door and the live view included)', verdictOf(CONTROL_DOORS.every(([f, h]) => derivedKeys.has(f + ' ' + h))), JSON.stringify(CONTROL_DOORS.filter(([f, h]) => !derivedKeys.has(f + ' ' + h))));
   // MUTANT CONTROLS — the census over a patched copy of ONE file each (the rest from the cache)

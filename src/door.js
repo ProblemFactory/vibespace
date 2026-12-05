@@ -104,6 +104,11 @@ function doorClassOf(r, { enabled = true } = {}) {
   // method: a non-POST is its 405; /hook/<slug>/, /hook/<SLUG>, /hook/x/y are its misses — verify r1 #6, ONE shape), a
   // caller's GET of its own replies, and the pairing completion. Pinned by scripts/test-webhook-routes.mjs.
   if (/^\/hook(?:\/|$)/.test(p) || (req.method === 'GET' && /^\/api\/channels\/webhook\/[a-z0-9][a-z0-9-]{0,62}\/replies$/.test(p)) || (req.method === 'POST' && /^\/api\/channels\/webhook\/[a-z0-9][a-z0-9-]{0,62}\/pair$/.test(p))) return next();
+  // THE PAIR DOOR (row B-3dc8 P2 U2b, the second ten lines' line 2): a frontend of the person's own (an app, a command-line tool, a
+  // web page on another origin) proves ITS OWN key by its signature in X-VibeSpace-Frontend — src/routes/frontend-door.js judges it,
+  // every refusal before a byte of the body. POST and its preflight OPTIONS, the path exactly (never a prefix). Pinned by
+  // test-auth's DOORS row and test-door-class.
+  if ((req.method === 'POST' || req.method === 'OPTIONS') && p === '/api/frontend/pair') return next();
   // ── THE SAME-ORIGIN RULE — then the open instance, the login flow, and the cookie's pages ──
   const v = crossSiteVerdict({ method: req.method, headers: req.headers }, ownOriginOf(req.headers, { encrypted: !!(r && r.encrypted) }));
   if (!v.ok) return { kind: 'refused', verdict: v };

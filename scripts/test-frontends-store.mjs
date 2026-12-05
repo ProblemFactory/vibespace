@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
-// ROW B-3dc8 P2 U2a (lane bl-tests-chrome, 主开发 r8757 / r8764) — THE PAIRED FRONTENDS' STORE AND THE OWNER's ROUTES, in process:
+// ROW B-3dc8 P2 U2a + U2b (lane bl-tests-chrome, 主开发 r8757 / r8764 / r8782) — THE PAIRED FRONTENDS' STORE, THE OWNER's ROUTES AND THE
+// PAIR DOOR, in process:
 //   ① the store (src/server/frontends-store.js) over a scratch folder with a stand-in writer: missing ⇒ empty; planted rows read
 //      field by field; a revoked row past 30 days dropped; a row of another shape kept aside and written back, never served; a page
 //      is told the KEY WORDS and never the public key's bytes. RED: a copy whose page row carries the key
@@ -15,11 +16,32 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      page of another site refused owner_only; the switch frontends.pairing off (its default) refuses the word frontends_off; the
 //      address told is the instance's own record, never a Host. RED: the verdict line out of a copy — the token caller lists
 //   ⑦ the Settings row (off by default, its door «Paired frontends…» through the app's opener) and the census rows the store joins
-//   ⑧ 主开发 r8901: the address told is the instance's ONE resolver's (never the raw setting); the switch turned off drops every
+//   ⑧ U2b — THE PRESS (主开发 r8782 (1)): every act refused `no_press` without a press minted at its own door; RED: a copy of the store
+//      whose press check is gone acts without one
+//   ⑨ U2b — THE PAIRING REQUESTS: a live word spent by a proven key files ONE request (memory only) and ONE For-you pointer; the same
+//      key again is the same request; an unknown or spent word is `pairing_closed`; the card's read names no key bytes; the pin (a
+//      press, a limit; it reads the For-you list and its items — r8798) makes a row with the hub's own id and retracts the pointer, the request then answers
+//      «pinned» with that id; a refusal answers «gone»; an ended request retracts its pointer; a start retracts what an earlier run
+//      left; neither the word nor its hash reaches the disk, the item or the journal
+//   ⑩ THE PAIR DOOR (src/routes/frontend-door.js) over real HTTP: its line in src/door.js (POST and OPTIONS, the path exactly) and
+//      the global parser's skip (server.js OWN_BODY_RE)
+//   ⑪ THE ORDER: every refusal before a byte is read (the door's own `bodyReads` stays 0 for a 300 KB body): a request line with a
+//      query, no header, a shut door, a held store, a clock off (the hub's time in the answer), a Content-Encoding, a declared length
+//      over 2 KB; an undeclared 300 KB body is read to 2 KB and no further; the stranger gate answers 429 after 30 refusals
+//   ⑫ THE SIGNATURE: a frontend's own Ed25519 key signs the seven lines — pending with its key words; a wrong key, an altered body or a
+//      replayed nonce refused; RED: a copy that notes the nonce before the verify lets a forged request burn the real one
+//   ⑬ ITS STATE: the status read answers pending, then pinned with the hub's own id after the card's press, gone after a refusal
+//   ⑭ CORS on this door only: the preflight from memory (POST, X-VibeSpace-Frontend and Content-Type, Vary: Origin, never credentials),
+//      the asking origin echoed, «null» never echoed and refused for a pairing; no Origin = not a web page
+//   ⑮ THE DOOR's FILE: never the cookie, none of the person's verdicts, its request handed to no shared function; the app's bundle
+//      holds no call of the card's pin or refuse routes
+//   ⑯ 主开发 r8901: the address told is the instance's ONE resolver's (never the raw setting); the switch turned off drops every
 //      unspent word at the store's next touch; a revoked row past 30 days leaves at the list's read and the row of another shape is
 //      written back beside the rest; the dialog draws through no markup sink
 // Run: node scripts/test-frontends-store.mjs
 import fs from 'node:fs';
+import crypto from 'node:crypto';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -31,6 +53,10 @@ const { ok, report } = checker();
 const ROOT = scratchDir('frontends-store');
 const FS = require(path.join(REPO, 'src/server/frontends-store.js'));
 const FR = require(path.join(REPO, 'src/routes/frontends.js'));
+const WO = require(path.join(REPO, 'src/write-origin.js'));
+const FK = require(path.join(REPO, 'src/frontend-key.js'));
+/** a press as the owner's route mints it (the page verdict of a same-origin page), for THIS chain — minted right before each act */
+const press = () => WO.pressOf({ headers: { 'sec-fetch-site': 'same-origin' } });
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const J = (x) => JSON.stringify(x);
 const dirOf = (n) => { const d = path.join(ROOT, n); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -40,6 +66,15 @@ const quiet = { warn: () => { } };
 const T0 = 1796300000000;
 const PUB1 = '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo', WORDS1 = 'PCMK-G7N7-JP60';   // the published vectors' first key (RFC 8032 test 1)
 const PUB2 = 'ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ';
+const PUB3 = FK.b64uOf(new Uint8Array(crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).subarray(12)));
+/** a stand-in For-you store: what the pairing pointer is filed with, and its retractions */
+function fakeTodos({ held = false } = {}) {
+  const items = []; let seq = 0;
+  return { items, isHeldUnread: () => held, whenRead: () => { },
+    add: (key, o) => { const it = { id: 'ut-' + String(++seq).padStart(4, '0'), sessionKey: key, status: 'open', ...o }; items.push(it); return it; },
+    forSession: (keys) => items.filter((i) => keys.includes(i.sessionKey)),
+    setStatus: (id, status, by) => { const it = items.find((i) => i.id === id); if (it) { it.status = status; it.resolvedBy = by; } } };
+}
 const pinned = (id, pub, extra = {}) => ({ id, pub, state: 'pinned', name: 'Notes', origin: 'https://notes.example', pinnedAt: T0 - 3600000, pinnedBy: '0123456789ab', gen: 0, limitPerMinute: 60, lastSeen: null, ...extra });
 const plant = (dir, rows) => fs.writeFileSync(path.join(dir, 'frontends.json'), J({ v: 1, frontends: rows }));
 
@@ -67,7 +102,7 @@ console.log('— ② the store-read law: held');
   const D = dirOf('s2'); fs.mkdirSync(path.join(D, 'frontends.json'));
   const W = fakeWriter();
   const st = FS.create({ dataDir: D, wss: fakeWss(), writer: W, now: () => T0, log: quiet });
-  const acts = [st.mintWord(), await st.setName('fe-0123456789ab', 'x'), await st.setLimit('fe-0123456789ab', 5), await st.revoke('fe-0123456789ab'), await st.forget('fe-0123456789ab')];
+  const acts = [st.mintWord({ pressed: press() }), await st.setName('fe-0123456789ab', 'x', { pressed: press() }), await st.setLimit('fe-0123456789ab', 5, { pressed: press() }), await st.revoke('fe-0123456789ab', { pressed: press() }), await st.forget('fe-0123456789ab', { pressed: press() })];
   ok(st.health().readable === false && typeof st.list().unread === 'string' && acts.every((a) => !a.ok && a.code === 'store_unreadable') && W.calls.length === 0,
     '② a store that cannot be read is HELD: the list says so in the hold\'s own words; a word, a rename, a limit, a revoke and a forget each refused store_unreadable; nothing handed to the writer', acts.map((a) => a.code));
 }
@@ -77,16 +112,16 @@ console.log('— ③ the one-time word');
   const D = dirOf('s3'); const W = fakeWriter(), wss = fakeWss();
   let now = T0;
   const st = FS.create({ dataDir: D, wss, writer: W, now: () => now, log: quiet });
-  const a = st.mintWord();
+  const a = st.mintWord({ pressed: press() });
   const seen = J(st.list()) + wss.msgs.join('') + W.calls.map((c) => c.produce()).join('');
-  const more = [st.mintWord(), st.mintWord(), st.mintWord(), st.mintWord()];
+  const more = [st.mintWord({ pressed: press() }), st.mintWord({ pressed: press() }), st.mintWord({ pressed: press() }), st.mintWord({ pressed: press() })];
   now = T0 + 10 * 60000 + 1;
-  const after = st.mintWord();
+  const after = st.mintWord({ pressed: press() });
   ok(a.ok && /^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/.test(a.word) && a.endsAt === T0 + 600000 && !seen.includes(a.word) && !seen.includes(a.word.replace('-', '')) && W.calls.length === 0
     && more.slice(0, 3).every((m) => m.ok) && !more[3].ok && more[3].code === 'too_many_words' && after.ok && st.liveWords() === 1,
     '③ the word is shown once by the mint\'s answer (ten minutes) — never on disk, in the mirror or in the list, nothing written for it; at most 4 live, a fifth refused by name; ended words free their places', { word: a.word, fifth: more[3].code });
   const D2 = dirOf('s3b'); plant(D2, Array.from({ length: 32 }, (_, i) => pinned('fe-' + String(i).padStart(12, '0'), PUB1)));
-  const full = FS.create({ dataDir: D2, wss: fakeWss(), writer: fakeWriter(), now: () => T0, log: quiet }).mintWord();
+  const full = FS.create({ dataDir: D2, wss: fakeWss(), writer: fakeWriter(), now: () => T0, log: quiet }).mintWord({ pressed: press() });
   ok(!full.ok && full.code === 'too_many', '③ no word once 32 frontends are pinned', full);
 }
 
@@ -96,19 +131,19 @@ console.log('— ④ rename, limit, revoke, forget');
   const W = fakeWriter(), wss = fakeWss(), told = [];
   const st = FS.create({ dataDir: D, wss, writer: W, now: () => T0, log: quiet });
   st.onRevoke.push((id, gen) => told.push([id, gen]));
-  const rn = await st.setName('fe-0123456789ab', '  Phone\u0007  app '), rb = await st.setName('fe-0123456789ab', ' ​ '), ln = await st.setLimit('fe-0123456789ab', 120), lb = await st.setLimit('fe-0123456789ab', 0), lb2 = await st.setLimit('fe-0123456789ab', 1.5);
+  const rn = await st.setName('fe-0123456789ab', '  Phone\u0007  app ', { pressed: press() }), rb = await st.setName('fe-0123456789ab', ' \u200b ', { pressed: press() }), ln = await st.setLimit('fe-0123456789ab', 120, { pressed: press() }), lb = await st.setLimit('fe-0123456789ab', 0, { pressed: press() }), lb2 = await st.setLimit('fe-0123456789ab', 1.5, { pressed: press() });
   st.admit('fe-0123456789ab', T0); st.admit('fe-0123456789ab', T0 + 1000);
-  const fp = await st.forget('fe-0123456789ab');
-  const rv = await st.revoke('fe-0123456789ab');
+  const fp = await st.forget('fe-0123456789ab', { pressed: press() });
+  const rv = await st.revoke('fe-0123456789ab', { pressed: press() });
   const after = st.get('fe-0123456789ab');
-  const fg = await st.forget('fe-0123456789ab');
+  const fg = await st.forget('fe-0123456789ab', { pressed: press() });
   ok(rn.ok && rn.row.name === 'Phone app' && !rb.ok && rb.code === 'bad_name' && ln.ok && ln.row.limitPerMinute === 120 && !lb.ok && lb.code === 'bad_limit' && !lb2.ok
     && !fp.ok && fp.code === 'not_revoked' && rv.ok && rv.row.state === 'revoked' && after.gen === 1 && after.revokedAt === T0 && J(told) === '[["fe-0123456789ab",1]]' && rv.row.requests === null
     && fg.ok && st.get('fe-0123456789ab') === null && W.calls.every((c) => c.name === 'frontends.write' && c.mode === 0o600),
     '④ a rename (cleaned; nothing visible refused), a limit (a whole number 1-600), a revoke held at once (a new generation, its request memory dropped, the doors told), forget a revoked row only; every write through the store writer (0600)', { rn: rn.row && rn.row.name, told });
   const D2 = dirOf('s4b'); plant(D2, [pinned('fe-0123456789ab', PUB1)]);
   const stN = FS.create({ dataDir: D2, wss: fakeWss(), writer: fakeWriter({ landed: false }), now: () => T0, log: quiet });
-  const rvN = await stN.revoke('fe-0123456789ab');
+  const rvN = await stN.revoke('fe-0123456789ab', { pressed: press() });
   ok(!rvN.ok && rvN.code === 'not_written' && /stopped now, not yet saved/.test(rvN.error) && stN.get('fe-0123456789ab').state === 'revoked', '④ a revoke whose write has not landed holds in memory and SAYS so («stopped now, not yet saved»)', rvN);
 }
 
@@ -157,23 +192,269 @@ const OTHER = { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', 
   ok(res.statusCode === 200, '⑥ RED: with the verdict line out of a copy of the routes, the token caller lists the frontends (the leg above can fail)', res.statusCode);
 }
 
-console.log('— ⑧ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');
+console.log('— ⑧ U2b: the press (主开发 r8782 (1))');
+{
+  const D = dirOf('s8'); plant(D, [pinned('fe-0123456789ab', PUB1)]);
+  const W = fakeWriter();
+  const st = FS.create({ dataDir: D, wss: fakeWss(), writer: W, now: () => T0, log: quiet });
+  const forged = Object.freeze({ at: T0, route: 'POST /api/frontends/word', reqId: 1, toJSON: () => undefined });
+  const none = [st.mintWord(), st.mintWord({ pressed: forged }), st.mintWord({ pressed: true }), await st.setName('fe-0123456789ab', 'x'), await st.setLimit('fe-0123456789ab', 5), await st.revoke('fe-0123456789ab'), await st.forget('fe-0123456789ab'), await st.pin('fr-000000000000', { perMinute: 60 }), st.refuse('fr-000000000000')];
+  ok(none.every((a) => !a.ok && a.code === 'no_press') && W.calls.length === 0 && st.get('fe-0123456789ab').state === 'pinned' && st.get('fe-0123456789ab').name === 'Notes' && st.liveWords() === 0,
+    '⑧ every act — a word, a rename, a limit, a revoke, a forget, a pin, a refusal — refused no_press without a press minted at its door (none, a forged object, a literal true): nothing moved, nothing written', none.map((a) => a.code));
+  const M = mutantCopies('frontends-store-press', REPO);
+  const loose = M.load('src/server/frontends-store.js', anchored(read('src/server/frontends-store.js'), 'const noPress = (pressed) => (WO.isPress(pressed) ? null :', 'const noPress = (pressed) => (true ? null :', 'the press check gone'), 'pressless');
+  const sl = loose.create({ dataDir: dirOf('s8b'), wss: fakeWss(), writer: fakeWriter(), now: () => T0, log: quiet });
+  ok(sl.mintWord().ok === true, '⑧ RED: a copy of the store whose press check is gone mints a word with no press (the leg above can fail)');
+}
+
+console.log('— ⑨ U2b: the pairing requests, their pointer, the pin and the refusal');
+{
+  const D = dirOf('s9'); const W = fakeWriter(), wss = fakeWss(), T = fakeTodos(), logs = [];
+  let now = T0;
+  const st = FS.create({ dataDir: D, wss, writer: W, now: () => now, log: { warn: (l) => logs.push(String(l)) }, getUserTodos: () => T });
+  const closed = st.doorOpen();
+  const w1 = st.mintWord({ pressed: press() }), w2 = st.mintWord({ pressed: press() });
+  const open = st.doorOpen();
+  const f1 = st.fileRequest({ word: w1.word.toLowerCase().replace('-', ' '), pub: PUB1, name: 'Notes\u0007 app', origin: 'https://notes.example' });
+  const again = st.fileRequest({ word: 'ZZZZZ-ZZZZZ', pub: PUB1, name: 'x' });
+  const spent = st.fileRequest({ word: w1.word, pub: PUB2, name: 'Phone' });
+  const unknown = st.fileRequest({ word: '00000-00000', pub: PUB2 });
+  const L = st.list(), q = L.pairing[0];
+  const view = st.requestView(q.id);
+  const item = T.items[0];
+  ok(!closed && open && f1.ok && f1.state === 'pending' && f1.keyWords === WORDS1 && again.ok && again.state === 'pending' && !spent.ok && spent.code === 'pairing_closed' && !unknown.ok && unknown.code === 'pairing_closed'
+    && L.pairing.length === 1 && /^fr-[0-9a-f]{12}$/.test(q.id) && q.name === 'Notes app' && q.origin === 'https://notes.example' && !J(L).includes(PUB1)
+    && view.keyWords === WORDS1 && view.state === 'pending' && !J(view).includes(PUB1) && !('scopes' in view) && view.limitProposed === 60
+    && T.items.length === 1 && item.action.type === 'frontend-pair' && item.action.requestId === q.id && item.sessionKey === 'frontends' && item.i18n.text.params.name === 'Notes app',
+    '⑨ the door SHUT with no live word, open with one; a live word (any case, a space for its dash) spent by a proven key files ONE request and ONE For-you pointer; the same key again is that request; a spent or unknown word is pairing_closed; the list and the card read name it by its key words, never the key', { pairing: L.pairing, items: T.items.length });
+  const hidden = [w1.word, w1.word.replace('-', ''), FK.wordHashOf(w1.word, crypto), w2.word];
+  const surfaces = J(st.list()) + wss.msgs.join('') + W.calls.map((c) => c.produce()).join('') + J(T.items) + logs.join('');
+  ok(hidden.every((h) => !surfaces.includes(h)), '⑨ neither a word nor its hash reaches the disk, the mirror, the list, the For-you item or the journal');
+  const pinR = await st.pin(q.id, { perMinute: 30, by: '0123456789ab', pressed: press() });
+  const s1 = st.statusOf(PUB1), again2 = await st.pin(q.id, { perMinute: 30, pressed: press() });
+  const row = st.get(pinR.row && pinR.row.id);
+  ok(pinR.ok && /^fe-[0-9a-f]{12}$/.test(pinR.row.id) && !!row && row.pub === PUB1 && row.limitPerMinute === 30 && J(row.scopes) === '["foryou.list","foryou.read"]' && row.pinnedBy === '0123456789ab' && row.name === 'Notes app'
+    && s1.state === 'pinned' && s1.id === row.id && !again2.ok && again2.code === 'request_ended' && item.status === 'done' && st.list().pairing.length === 0 && W.calls.length === 1,
+    '⑨ «Pin this key»: a row with the HUB\'s own id, the limit the press set, who pinned, written — it reads the For-you list and its items (no tick: r8798); the pointer retracted; the frontend\'s status read answers pinned with that id; a second press finds the request ended', { row, s1 });
+  const w3 = st.mintWord({ pressed: press() });
+  const f3 = st.fileRequest({ word: w3.word, pub: PUB2, name: '' });
+  const q3 = st.list().pairing[0];
+  const rf = st.refuse(q3.id, { pressed: press() });
+  ok(f3.ok && q3.name === null && rf.ok && st.statusOf(PUB2).state === 'gone' && T.items[1].status === 'done' && W.calls.length === 1,
+    '⑨ «Refuse»: the request answers gone, its pointer retracted, nothing written', rf);
+  const w4 = st.mintWord({ pressed: press() });
+  st.fileRequest({ word: w4.word, pub: PUB3, name: 'Tablet' });
+  const q4 = st.list().pairing[0];
+  now = T0 + 10 * 60000 + 1;   // every word above was made at T0: their ten minutes have ended
+  const ended = st.list(), pinLate = await st.pin(q4.id, { perMinute: 60, pressed: press() });
+  ok(ended.pairing.length === 0 && T.items[2].status === 'done' && !pinLate.ok && pinLate.code === 'request_ended' && st.statusOf(PUB3).state === 'gone' && !st.doorOpen(),
+    '⑨ a request ends with its word\'s ten minutes by the hub\'s clock: its pointer retracted, a press then finds it ended, its frontend hears gone, the door shut again', { pin: pinLate.code });
+  const T2 = fakeTodos(); T2.items.push({ id: 'ut-old', sessionKey: 'frontends', status: 'open', action: { type: 'frontend-pair', requestId: 'fr-0123456789ab' } });
+  FS.create({ dataDir: dirOf('s9b'), wss: fakeWss(), writer: fakeWriter(), now: () => T0, log: quiet, getUserTodos: () => T2 });
+  await new Promise((r) => setImmediate(r));
+  ok(T2.items[0].status === 'done', '⑨ a start retracts every pointer an earlier run left (no request survives a start)', T2.items[0]);
+}
+
+{
+  const D = dirOf('r2'); const T = fakeTodos();
+  const st = FS.create({ dataDir: D, wss: fakeWss(), writer: fakeWriter(), now: () => T0, log: quiet, getUserTodos: () => T });
+  const H = harness(st);
+  const w = await H.call('POST /api/frontends/word', PAGE);
+  st.fileRequest({ word: w.body.word, pub: PUB1, name: 'Notes' });
+  const id = st.list().pairing[0].id;
+  const rd = await H.call('GET /api/frontends/requests/:id', PAGE, {}, { id }), rdB = await H.call('GET /api/frontends/requests/:id', BEARER, {}, { id }), gone = await H.call('GET /api/frontends/requests/:id', PAGE, {}, { id: 'fr-000000000000' });
+  const pB = await H.call('POST /api/frontends/requests/:id/pin', BEARER, { perMinute: 60 }, { id }), pO = await H.call('POST /api/frontends/requests/:id/pin', OTHER, { perMinute: 60 }, { id }), rB = await H.call('POST /api/frontends/requests/:id/refuse', BEARER, {}, { id });
+  const pin = await H.call('POST /api/frontends/requests/:id/pin', PAGE, { perMinute: 60 }, { id });
+  ok(w.body.ok && rd.statusCode === 200 && rd.body.request.keyWords === WORDS1 && !J(rd.body).includes(PUB1) && rdB.statusCode === 403 && gone.statusCode === 404 && gone.body.code === 'request_ended'
+    && [pB, pO, rB].every((r) => r.statusCode === 403 && r.body.code === 'owner_only') && pin.statusCode === 200 && pin.body.ok && st.statusOf(PUB1).state === 'pinned',
+    '⑥ the card page\'s three routes: the read names the key words (never the key) to the person\'s page; a bearer and a page of another site refused owner_only on the read, the pin and the refusal; the page\'s own press pins', { pin: pin.body.ok });
+  const M = mutantCopies('frontends-routes-press', REPO);
+  const mut = M.load('src/routes/frontends.js', anchored(read('src/routes/frontends.js'), '    const pressed = WO.pressOf(req);\n', '    const pressed = null;\n', 'the press not minted'), 'pressless');
+  const hs = {};
+  mut.register({ get: (p, h) => { hs['GET ' + p] = h; }, post: (p, h) => { hs['POST ' + p] = h; } }, { store: st, serverSetting: () => true });
+  const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+  await hs['POST /api/frontends/word']({ headers: PAGE, body: {}, params: {}, socket: {} }, res);
+  ok(res.statusCode === 403 && res.body.code === 'no_press', '⑥ RED: a copy of the routes that mints no press — the store refuses its word no_press (the route\'s own mint is what lets an act through)', res.body);
+}
+
+console.log('— ⑩ the pair door: its line and the parser\'s skip');
+const FD = require(path.join(REPO, 'src/routes/frontend-door.js'));
+const DC = require(path.join(REPO, 'src/door.js'));
+{
+  const cls = (method, p) => DC.doorClassOf({ method, path: p, headers: { origin: 'https://notes.example', 'sec-fetch-site': 'cross-site' } }).kind;
+  const own = (read('server.js').match(/OWN_BODY_RE = (\/.+\/);/) || [])[1] || '/^$/';
+  const OWN = new Function(`return ${own};`)();
+  ok(cls('POST', '/api/frontend/pair') === 'door' && cls('OPTIONS', '/api/frontend/pair') === 'door' && cls('GET', '/api/frontend/pair') !== 'door' && cls('POST', '/api/frontend/pair/') === 'refused' && cls('POST', '/api/frontend/pairx') === 'refused' && cls('POST', '/api/frontends/word') === 'refused'
+    && OWN.test('/api/frontend/pair') && !OWN.test('/api/frontends/word') && !OWN.test('/api/frontend/pair/x'),
+    '⑩ the door line: POST and OPTIONS on /api/frontend/pair exactly (another method, a trailing slash, a longer name and the owner\'s routes stay the same-origin rule\'s); the global parser skips that path alone');
+}
+/** a frontend of its own: an Ed25519 key, its raw public half, and a signer of the pair road's seven lines */
+function frontendKey() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pub = FK.b64uOf(new Uint8Array(publicKey.export({ format: 'der', type: 'spki' }).subarray(12)));
+  const sign = (body, { time = Math.floor(Date.now() / 1000), nonce = FK.b64uOf(new Uint8Array(crypto.randomBytes(16))), key = privateKey } = {}) => {
+    const raw = Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
+    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time, nonce, bodyHash: FK.bodyHashOf(new Uint8Array(raw), crypto) });
+    return { raw, header: `v1.-.${time}.${nonce}.${FK.b64uOf(new Uint8Array(crypto.sign(null, Buffer.from(text, 'utf8'), key)))}`, nonce };
+  };
+  return { pub, sign, privateKey };
+}
+/** a door on a real HTTP server over a scratch store → { store, door, ask, close } */
+async function doorServer(name, { held = false, mod = FD } = {}) {
+  const D = dirOf(name); if (held) fs.mkdirSync(path.join(D, 'frontends.json'));
+  const T = fakeTodos();
+  const store = FS.create({ dataDir: D, wss: fakeWss(), writer: fakeWriter(), log: quiet, getUserTodos: () => T });
+  const express = require(path.join(REPO, 'node_modules/express'));
+  const app = express();
+  const door = mod.register(app, { store, serverSetting: () => undefined });
+  const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
+  const ask = (pth, { method = 'POST', headers = {}, body = null, chunked = false } = {}) => new Promise((resolve) => {
+    const h = { ...headers }; if (body != null && !chunked && h['content-length'] === undefined) h['content-length'] = String(Buffer.byteLength(body));
+    const rq = http.request({ host: '127.0.0.1', port: srv.address().port, path: pth, method, headers: h }, (r) => { const cs = []; r.on('data', (c) => cs.push(c)); r.on('end', () => { let j = null; try { j = JSON.parse(Buffer.concat(cs).toString()); } catch { } resolve({ status: r.statusCode, h: r.headers, j }); }); });
+    rq.on('error', () => resolve({ status: 0, h: {}, j: null }));
+    if (body != null) { if (chunked) { for (let i = 0; i < body.length; i += 16384) rq.write(body.slice(i, i + 16384)); } else rq.write(body); }
+    rq.end();
+  });
+  return { store, door, T, ask, close: () => new Promise((r) => srv.close(r)) };
+}
+const BIG = 'x'.repeat(300 * 1024);
+const JSONH = { 'content-type': 'application/json' };
+
+console.log('— ⑪ the order: every refusal before a byte is read');
+{
+  const F = frontendKey();
+  const S = await doorServer('d1');
+  const good = F.sign({ op: 'status', pub: F.pub });
+  const shut = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': good.header }, body: BIG });
+  const query = await S.ask('/api/frontend/pair?x=1', { headers: { ...JSONH, 'x-vibespace-frontend': good.header }, body: BIG });
+  const noHeader = await S.ask('/api/frontend/pair', { headers: JSONH, body: BIG });
+  const auth = await S.ask('/api/frontend/pair', { headers: { ...JSONH, authorization: 'Bearer ' + ['vsst', 'standin0'].join('_') }, body: BIG });
+  const readsShut = S.door.stats().bodyReads;
+  S.store.mintWord({ pressed: press() });
+  const clock = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': F.sign({ op: 'status', pub: F.pub }, { time: Math.floor(Date.now() / 1000) - 120 }).header }, body: BIG });
+  const enc = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'content-encoding': 'gzip', 'x-vibespace-frontend': F.sign({ op: 'status', pub: F.pub }).header }, body: BIG });
+  const long = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': F.sign({ op: 'status', pub: F.pub }).header }, body: BIG });
+  const reads0 = S.door.stats().bodyReads;
+  const chunked = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': F.sign({ op: 'status', pub: F.pub }).header }, body: BIG, chunked: true });
+  const reads1 = S.door.stats().bodyReads;
+  ok(shut.status === 403 && shut.j.code === 'pairing_closed' && query.status === 400 && query.j.code === 'request_line' && query.j.why === 'query' && noHeader.status === 401 && noHeader.j.code === 'bad_header' && auth.status === 401 && auth.j.code === 'bad_header'
+    && clock.status === 401 && clock.j.code === 'clock' && Math.abs(clock.j.hubTime - Date.now() / 1000) < 5 && enc.status === 415 && enc.j.code === 'encoding' && long.status === 413 && long.j.code === 'too_large'
+    && readsShut === 0 && reads0 === 0 && chunked.status === 413 && reads1 === 1,
+    '⑪ each refusal before a byte of a 300 KB body is read (bodyReads 0): a shut door, a query, no header (an Authorization is no credential here), a clock off (the hub\'s time said), a Content-Encoding, a declared length over 2 KB; an undeclared body is read to 2 KB and refused there', { shut: shut.j, query: query.j, clock: clock.j, reads: [readsShut, reads0, reads1] });
+  await S.close();
+  const H = await doorServer('d1h', { held: true });
+  const held = await H.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': good.header }, body: BIG });
+  ok(held.status === 503 && held.j.code === 'try_again' && held.h['retry-after'] === '300' && H.door.stats().bodyReads === 0, '⑪ a store that cannot be read: ONE «try again later» (503, Retry-After), never unknown — nothing read', held.j);
+  await H.close();
+  const G = await doorServer('d1g');
+  let last = null; for (let i = 0; i < 31; i++) last = await G.ask('/api/frontend/pair', { headers: JSONH, body: '{}' });
+  ok(last.status === 429 && last.j.code === 'rate' && G.door.stats().bodyReads === 0, '⑪ the stranger gate: past 30 refusals a minute from one address, 429 before anything else', last.j);
+  await G.close();
+}
+
+console.log('— ⑫ the signature, the nonce, the body');
+{
+  const F = frontendKey(), X = frontendKey();
+  const S = await doorServer('d2');
+  const w = S.store.mintWord({ pressed: press() });
+  const body = { op: 'pair', word: w.word, pub: F.pub, name: 'Notes' };
+  const forged = X.sign(body);   // another key signs a body naming F's key
+  const bad = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': forged.header }, body: forged.raw });
+  const real = F.sign(body);
+  const altered = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': real.header }, body: Buffer.from(JSON.stringify({ ...body, name: 'Notez' })) });
+  const okR = await S.ask('/api/frontend/pair', { headers: { ...JSONH, origin: 'https://notes.example', 'x-vibespace-frontend': real.header }, body: real.raw });
+  const replay = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': real.header }, body: real.raw });
+  const odd = F.sign({ op: 'pair', word: w.word, pub: F.pub, name: 'Notes', extra: 1 });
+  const oddR = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': odd.header }, body: odd.raw });
+  const q = S.store.list().pairing;
+  ok(bad.status === 401 && bad.j.code === 'bad_signature' && altered.status === 401 && altered.j.code === 'bad_signature' && okR.status === 200 && okR.j.v === 1 && okR.j.state === 'pending' && okR.j.keyWords === FK.keyWordsOf(F.pub, crypto)
+    && replay.status === 401 && replay.j.code === 'replayed' && oddR.status === 400 && oddR.j.code === 'bad_body' && q.length === 1 && q[0].name === 'Notes' && q[0].origin === 'https://notes.example' && S.T.items.length === 1,
+    '⑫ the frontend\'s own key signs the seven lines: pending, with its key words, its request and ONE pointer filed (the origin as its browser stated it); another key, an altered body, a replayed nonce and an unknown field refused by name', { bad: bad.j, ok: okR.j, replay: replay.j, odd: oddR.j });
+  await S.close();
+  // RED: a copy that notes the nonce BEFORE the verify — a forged request carrying the real one's nonce burns it
+  const M = mutantCopies('frontend-door-nonce', REPO);
+  const src = read('src/routes/frontend-door.js');
+  const early = M.load('src/routes/frontend-door.js', anchored(anchored(src, "    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify\n", '', 'the commit moved'),
+    "    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });\n", "    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));\n    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });\n", 'the commit before the verify'), 'nonce-early');
+  const R = await doorServer('d2r', { mod: early });
+  const w2 = R.store.mintWord({ pressed: press() });
+  const real2 = F.sign({ op: 'pair', word: w2.word, pub: F.pub, name: 'Notes' });
+  const nonceOf = real2.header.split('.')[3];
+  const forged2 = X.sign({ op: 'pair', word: w2.word, pub: F.pub, name: 'Notes' }, { nonce: nonceOf });
+  await R.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': forged2.header }, body: forged2.raw });
+  const burnt = await R.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': real2.header }, body: real2.raw });
+  ok(burnt.status === 401 && burnt.j && burnt.j.code === 'replayed', '⑫ RED: a copy that notes the nonce before the verify lets a forged request burn the real one\'s nonce (the order above can fail)', burnt.j);
+  await R.close();
+}
+
+console.log('— ⑬ its state: pending, pinned with the hub\'s own id, gone');
+{
+  const F = frontendKey(), G2 = frontendKey();
+  const S = await doorServer('d3');
+  const w = S.store.mintWord({ pressed: press() }), w2 = S.store.mintWord({ pressed: press() });
+  const pair = (K, word) => { const x = K.sign({ op: 'pair', word, pub: K.pub, name: 'App' }); return S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': x.header }, body: x.raw }); };
+  const status = (K) => { const x = K.sign({ op: 'status', pub: K.pub }); return S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': x.header }, body: x.raw }); };
+  await pair(F, w.word); await pair(G2, w2.word);
+  const s0 = await status(F);
+  const [qF, qG] = ['App', 'App'].map((n, i) => S.store.list().pairing[i]);
+  const byPub = (pub) => S.store.list().pairing.find((x) => S.store.requestView(x.id).keyWords === FK.keyWordsOf(pub, crypto));
+  const idF = byPub(F.pub).id, idG = byPub(G2.pub).id;
+  const pinned = await S.store.pin(idF, { perMinute: 60, pressed: press() });
+  S.store.refuse(idG, { pressed: press() });
+  const s1 = await status(F), s2 = await status(G2);
+  ok(!!qF && !!qG && s0.j.state === 'pending' && pinned.ok && s1.j.state === 'pinned' && s1.j.id === pinned.row.id && /^fe-[0-9a-f]{12}$/.test(s1.j.id) && s2.j.state === 'gone' && !('keyWords' in s2.j),
+    '⑬ the status read (the frontend\'s own signature): pending, then pinned with the hub\'s own id after the card\'s press, gone after a refusal', { s0: s0.j, s1: s1.j, s2: s2.j });
+  await S.close();
+}
+
+console.log('— ⑭ CORS on this door only');
+{
+  const F = frontendKey();
+  const S = await doorServer('d4');
+  const pre = await S.ask('/api/frontend/pair', { method: 'OPTIONS', headers: { origin: 'https://notes.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, x-vibespace-attended, x-vibespace-frontend' } });
+  const preNull = await S.ask('/api/frontend/pair', { method: 'OPTIONS', headers: { origin: 'null', 'access-control-request-method': 'POST' } });
+  const w = S.store.mintWord({ pressed: press() });
+  const nul = F.sign({ op: 'pair', word: w.word, pub: F.pub, name: 'Sandboxed' });
+  const rNull = await S.ask('/api/frontend/pair', { headers: { ...JSONH, origin: 'null', 'x-vibespace-frontend': nul.header }, body: nul.raw });
+  const app = F.sign({ op: 'pair', word: w.word, pub: F.pub, name: 'CLI' });
+  const rApp = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': app.header }, body: app.raw });
+  const allow = String(pre.h['access-control-allow-headers'] || '').toLowerCase().split(',').map((x) => x.trim());
+  ok(pre.status === 204 && pre.h['access-control-allow-origin'] === 'https://notes.example' && pre.h['access-control-allow-methods'] === 'POST' && J(allow) === '["x-vibespace-frontend","content-type"]' && /\bOrigin\b/.test(pre.h.vary || '')
+    && !('access-control-allow-credentials' in pre.h) && !('access-control-allow-origin' in preNull.h) && rNull.status === 403 && rNull.j.code === 'origin_null' && !('access-control-allow-origin' in rNull.h)
+    && rApp.status === 200 && rApp.j.state === 'pending' && S.store.list().pairing[0].origin === null,
+    '⑭ the preflight from memory: the asking origin echoed, POST, only X-VibeSpace-Frontend and Content-Type (never Authorization, never the attended mark), Vary: Origin, never credentials; «null» never echoed and refused for a pairing; no Origin = not a web page', { pre: pre.h, null: rNull.j });
+  await S.close();
+}
+
+console.log('— ⑮ the door\'s file, and the app\'s bundle');
+{
+  const src = read('src/routes/frontend-door.js');
+  const code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/ .*$/, '')).join('\n');
+  const reqCalls = [...code.matchAll(/(\b[\w.]+)\(req\s*[,)]/g)].map((m) => m[1]);   // the request handed on WHOLE
+  const LOCAL = ['originOf', 'addrOf', 'echo', 'readRaw', 'door'];
+  const libs = fs.readdirSync(path.join(REPO, 'src/lib'), { recursive: true }).filter((n) => /\.(m|c)?js$/.test(n)).map((n) => [n, read('src/lib/' + n)]);
+  const callers = libs.filter(([, t]) => t.includes('/api/frontends/requests/')).map(([n]) => n);
+  ok(!/cookie/i.test(code) && !/\b(pressOf|ownerPageWhy|personVerdict|pageVerdict|crossSiteVerdict)\b/.test(code) && !/authorization/i.test(code) && reqCalls.every((n) => LOCAL.includes(n)) && callers.length === 0,
+    '⑮ the door\'s file reads no cookie, calls none of the person\'s verdicts, reads no Authorization, hands its request to its own helpers only; no file of the app\'s bundle calls the card\'s pin or refuse routes (the pin lives on the card page alone)', { reqCalls, callers });
+}
+
+console.log('— ⑯ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');
 {
   let on = true, now = T0;
-  const D = dirOf('s8'); const W = fakeWriter();
+  const D = dirOf('s16'); const W = fakeWriter();
   plant(D, [pinned('fe-0123456789ab', PUB1), pinned('fe-111111111111', PUB2, { state: 'revoked', revokedAt: T0 - 29 * 24 * 3600000, gen: 1 }), { id: 'fe-zz', future: true }]);
   const st = FS.create({ dataDir: D, wss: fakeWss(), writer: W, now: () => now, log: quiet, pairingOn: () => on });
-  const w1 = st.mintWord(), live1 = st.liveWords();
+  const w1 = st.mintWord({ pressed: press() }), live1 = st.liveWords();
   on = false; const offNow = st.liveWords();
   on = true; const backOn = st.liveWords();
-  ok(w1.ok && live1 === 1 && offNow === 0 && backOn === 0, '⑧ the switch turned off drops every unspent word at the store\'s next touch: none is live again when it comes back on (r8901 (3))', { live1, offNow, backOn });
+  ok(w1.ok && live1 === 1 && offNow === 0 && backOn === 0, '⑯ the switch turned off drops every unspent word at the store\'s next touch: none is live again when it comes back on (r8901 (3))', { live1, offNow, backOn });
   now = T0 + 2 * 24 * 3600000;   // the revoked row is now 31 days old
   const L = st.list();
   const doc = W.calls.length ? JSON.parse(W.calls[W.calls.length - 1].produce()) : null;
   ok(!L.frontends.some((r) => r.id === 'fe-111111111111') && !!doc && doc.frontends.some((r) => r.id === 'fe-zz' && r.future === true) && !doc.frontends.some((r) => r.id === 'fe-111111111111') && doc.frontends.some((r) => r.id === 'fe-0123456789ab'),
-    '⑧ a revoked row past its 30 days leaves at the list\'s read (not only at a start), and the written store keeps the row of another shape as it was', doc);
+    '⑯ a revoked row past its 30 days leaves at the list\'s read (not only at a start), and the written store keeps the row of another shape as it was', doc);
   const DLG = read('src/lib/frontends-dialog.js').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-  ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(DLG), '⑧ the dialog draws every string a frontend supplied through text, never a markup sink (a later innerHTML would be red here)');
+  ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(DLG), '⑯ the dialog draws every string a frontend supplied through text, never a markup sink (a later innerHTML would be red here)');
 }
 
 console.log('— ⑦ the Settings row and the census rows');

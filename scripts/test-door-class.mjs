@@ -60,7 +60,7 @@ console.log('— ① THE FUNCTION: five kinds, pure, its graph, the door lines v
   const inDoor = (src.match(/return next\(\);/g) || []).length;   // a door may span lines (the device bundles' door does): count its «through a door» calls
   const asrc = read('src/auth.js'), mwBody = asrc.slice(asrc.indexOf('  middleware() {'), asrc.indexOf('  /** Issue a login token'));
   const predicates = (mwBody.match(/\bp === '|\bp\.startsWith\(|\.test\(p\)/g) || []).length;
-  ok(inDoor === 16 && predicates === 0, `the middleware's door lines live in src/door.js (${inDoor} «through a door» calls) and src/auth.js middleware() holds no path predicate any more (${predicates})`);
+  ok(inDoor === 17 && predicates === 0, `the middleware's door lines live in src/door.js (${inDoor} «through a door» calls) and src/auth.js middleware() holds no path predicate any more (${predicates})`);
   const mw = read('src/auth.js');
   ok(/const d = doorClassOf\(\{ method: req\.method, path: req\.path, headers: req\.headers, encrypted: !!\(req\.socket && req\.socket\.encrypted\) \}, \{ enabled: this\.enabled \}\);/.test(mw), 'src/auth.js middleware() judges every request THROUGH doorClassOf (one source)');
 }
@@ -72,7 +72,7 @@ const TOKEN24 = 'AbCdEfGhIjKlMnOpQrStUvWx';
 const BASES = ['/dav', '/dav/a/b.txt', '/api/agent/msg', '/api/editor/open', '/agentd.js', '/agentd-install.sh', '/agentd-install.ps1', '/vibespace-device.js',
   '/vibespace-device-install.sh', '/vibespace-device-install.ps1', '/api/agentd-dial', '/vibespace-node/v24.22.1/node.tar.xz', '/api/telemetry/ingest',
   '/api/feedback/forward', '/api/feedback/forward/marks', '/api/csp-report', `/frame-host/f/${TOKEN24}/index.html`, '/svc', '/svc/app/x', '/otel/v1/logs',
-  '/p/pgabcdef1234/raw', '/api/channels/oauth/cb/slack', '/hook', '/hook/abc', '/api/channels/webhook/abc/replies', '/api/channels/webhook/abc/pair',
+  '/p/pgabcdef1234/raw', '/api/channels/oauth/cb/slack', '/hook', '/hook/abc', '/api/channels/webhook/abc/replies', '/api/channels/webhook/abc/pair', '/api/frontend/pair',
   '/login', '/api/login', '/api/clerk-login', '/api/logout', '/favicon.ico', '/', '/api/home', '/api/tasks', '/ws'];
 // THE VARIANTS of each: itself, a suffix, a trailing slash, upper case, a double slash, an encoded slash, dot segments, near-miss names
 const bump = (p) => p.replace(/[a-y](?=[^a-y]*$)/, (c) => String.fromCharCode(c.charCodeAt(0) + 1));

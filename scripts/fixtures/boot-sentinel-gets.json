@@ -232,6 +232,7 @@
   "/api/files",
   "/api/fonts",
   "/api/frontends",
+  "/api/frontends/requests/:id",
   "/api/home",
   "/api/home-folders",
   "/api/hosts",

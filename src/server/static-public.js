@@ -45,9 +45,12 @@ function ownStamp(publicDir, req) {
 /** THE HEADERS A META TAG CANNOT CARRY, per served file (row B-3dc8 U1, 主开发 r6400 item 3): the one-card page (public/card.html)
  *  holds its own meta policy (a hash: a static file carries no nonce), but a meta policy ignores frame-ancestors and no meta
  *  sets Cache-Control — so THIS table, inside create() (server.js's mount line is pinned by test-csp-report ⑨), sets them on
- *  that one file: never framed by another page, no Referer, never kept. Every other file is served as before. */
+ *  that one file: never framed by another page, no Referer, never kept. Every other file is served as before.
+ *  Row B-3dc8 P2 U2b (the second ten lines, line 10): + Cross-Origin-Opener-Policy same-origin — the page that pins a frontend's key
+ *  shares no window with a page of another origin that opened it (a frontend opening the card keeps no handle on it); measured in
+ *  test-one-card-chrome, its sign-in return a leg that must still pass. */
 const FILE_HEADERS = Object.freeze({
-  'card.html': Object.freeze({ 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }),
+  'card.html': Object.freeze({ 'Content-Security-Policy': "frame-ancestors 'none'", 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', 'Cross-Origin-Opener-Policy': 'same-origin' }),
 });
 /** express.static's setHeaders: the row of FILE_HEADERS for a file directly in publicDir, by its name. */
 function headersFor(publicDir, file, res) {

@@ -4,12 +4,16 @@
 //   · Each row: the name it calls itself, in quotes, as TEXT («a frontend with no name» when it gave none); the origin its browser
 //     stated, or «not a web page: no origin»; its KEY WORDS large; when it was pinned, or revoked; when it was last seen; its requests
 //     this minute against its limit, or «at its limit until …»; «Rename», «Limit», «Revoke» (a pinned one) or «Forget» (a revoked one).
-//   · THE PIN IS NOT HERE: a frontend's key is pinned only by a press on the hub's own card page (U2b); this page never pins.
+//   · A PAIRING REQUEST (U2b): «calls itself “N”» (marked when a paired frontend already carries the name), the origin as its
+//     browser stated it, when it ends, and the LINK «Compare the key and decide» to the hub's card page (/card.html#frontend/<id>).
+//   · THE PIN IS NOT HERE: a frontend's key is pinned only by a press on the hub's own card page; this bundle never calls the pin or
+//     refuse routes (a census leg in scripts/test-frontends-store.mjs ⑮).
+//   · Pairing off (the switch `frontends.pairing`): the list says so in its sentence, and «Add a frontend» is not drawn.
 //   · Held store: the dialog says «could not be read» in the store's own words, and offers no act. A list read that FAILED (a refusal,
 //     a dropped connection) is said the same way — never «No frontend is paired» (主开发 r8901 (1)).
 //   · A press's answer (refused, or done but not yet saved) is KEPT per row across the list's redraws, and a refusal is also a toast:
 //     the redraw after the press never erases what the hub said (r8901 (1)).
-//   · Each frontend is a BOUNDED row of its own (.frontend-row in public/style.css), so a person sees where one ends (r8901 (4)).
+//   · Each frontend — and each pairing request — is a BOUNDED row of its own (public/style.css), so a person sees where one ends (r8901 (4)).
 // Every string a frontend supplied (its name, its origin) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
@@ -71,6 +75,23 @@ function drawRow(r, refresh, kept) {
   return row;
 }
 
+/** one pairing request: who it says it is, where from, when it ends, and the way to the card page that decides it */
+function drawRequest(q) {
+  const row = el('div', 'frontend-request', '');
+  row.dataset.id = q.id;
+  const name = el('div', 'frontend-name', '');
+  name.textContent = q.name ? t('Calls itself “{name}”', { name: q.name }) : t('A frontend with no name');
+  const taken = q.nameTaken ? [el('div', 'bnew-hint frontend-name-taken', t('A paired frontend already carries this name.'))] : [];
+  const origin = el('div', 'bnew-hint frontend-origin', '');
+  origin.textContent = q.origin ? t('Its browser stated {origin}', { origin: q.origin }) : t('Not a web page: no origin');
+  const ends = el('div', 'bnew-hint frontend-ends', t('It ends at {time}.', { time: clock(q.endsAt) }));
+  const link = document.createElement('a');
+  link.className = 'frontend-compare'; link.href = `/card.html#frontend/${encodeURIComponent(q.id)}`; link.target = '_blank'; link.rel = 'noopener';
+  link.textContent = t('Compare the key and decide');
+  row.append(name, ...taken, origin, ends, link);
+  return row;
+}
+
 /** «Add a frontend»: the one-time word, shown ONCE in this dialog (never in a list, a mirror or a toast), with when it ends */
 function drawWord(host, a) {
   host.replaceChildren();
@@ -104,7 +125,10 @@ export function openFrontendsDialog() {
     list.replaceChildren();
     const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
     if (why || !r || !Array.isArray(r.frontends)) { list.append(el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: why || t('VibeSpace did not answer') }))); addBtn.hidden = true; return; }
-    addBtn.hidden = false;
+    addBtn.hidden = !!(r && r.on === false);   // off: its sentence below, never a control that cannot act
+    const asks = r && Array.isArray(r.pairing) ? r.pairing : [];
+    if (asks.length) list.appendChild(el('div', 'frontends-asking', t('Asking to be paired')));
+    for (const q of asks) list.appendChild(drawRequest(q));
     const rows = r && Array.isArray(r.frontends) ? r.frontends : [];
     for (const f of rows) list.appendChild(drawRow(f, refresh, kept));
     if (!rows.length) list.appendChild(el('div', 'bnew-hint', t('No frontend is paired.')));

@@ -420,7 +420,7 @@ console.log('⑨ 主开发 r6578: the locked card\'s own words, the action row i
   // (2) THE ANSWER LINE AND THE ACTION ROW, in view: one sticky row on every kind of card (the page-wide rule; the real height is the heavy leg's)
   const css = (HTML.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
   const P = await page({ answers: () => lockedRead(pasteItem()) }), a = P.act();
-  ok(/\.act\{position:sticky;bottom:0;[^}]*background:var\(--card\)/.test(css) && /main>\.door\{position:sticky;/.test(css) && !!a && a.children[0].classList.contains('answer') && a.children.slice(1).every((n) => n.tagName === 'BUTTON') && (SCRIPT.match(/el\('div', 'row act'\)/g) || []).length === 8 && /row\.append\(el\('p', 'note', note\)\)/.test(SCRIPT),
+  ok(/\.act\{position:sticky;bottom:0;[^}]*background:var\(--card\)/.test(css) && /main>\.door\{position:sticky;/.test(css) && !!a && a.children[0].classList.contains('answer') && a.children.slice(1).every((n) => n.tagName === 'BUTTON') && (SCRIPT.match(/el\('div', 'row act'\)/g) || []).length === 9 /* B-3dc8 P2 U2b: + the frontend card's one (its buttons, or its hold) */ && /row\.append\(el\('p', 'note', note\)\)/.test(SCRIPT),
     'r6578 (2): the answer line and the action row are ONE sticky row (the card\'s own ground behind it) — the vault card\'s, the plain ask\'s open and closed rows, and (r6635 S8, the meeting) the outbox card\'s three (its actions, its hold, its sign-in) and U2\'s request card\'s two (its actions; its hold or its sign-in) (its answer under its buttons, inside the row: unchanged where it fits); a lone door sticky the same', a && a.children.map((n) => n.className || n.tagName));
 }
 {

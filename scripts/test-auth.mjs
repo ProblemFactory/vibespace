@@ -509,6 +509,7 @@ const DOORS = [
   [/^\/svc(\/|$)/, 'path-mounted services: per mount — a private one asks requestAuthed (the same verdict)'],
   [/^\/p\//, 'published pages: per page — a private one asks requestAuthed (the same verdict)'],
   [/^\/api\/peer-link\/(pair|ask)$/, 'a linked VibeSpace (row B-98ea): the pair door judges a one-time code\'s proof, the ask door its vslk_ link secret by hash, both behind the stranger gate (src/routes/peer-link.js)'],
+  [/^\/api\/frontend\/pair$/, 'a paired frontend\'s pair door (row B-3dc8 P2 U2b): its own Ed25519 signature in X-VibeSpace-Frontend, every refusal before a byte of the body (src/routes/frontend-door.js); POST and its preflight only'],
   [/^\/api\/csp-report$/, 'the browser\'s CSP reports (lane app-page-csp): no cookie, and a sandboxed frame posts Origin null — the route judges its own: a report content type only, 32 KB, a per-address pace (src/server/csp-reports.js)'],
 ];
 const concrete = (p) => p.replace(/:[A-Za-z_]\w*(\([^)]*\))?\??/g, 'x').replace(/\*/g, 'x').replace(/\/+$/, '') || '/';
@@ -590,6 +591,7 @@ function beforeGate(src) {
     ['src/write-origin.js', 'THE rule'],
     ['src/agent-routes.js', /req\.headers\['sec-fetch-site'\]\)\) return res\.status\(403\)\.json\(\{ error: 'only the agent that (?:proposed it can withdraw|drafted it can ask to resend)/, 'a ROLE refusal, not an origin rule: a browser (the owner\'s own tab too) holds no agent identity — withdraw is the drafting agent\'s verb, refused by name (verify r2 LOW 6, test-channels-engine)'],
     ['src/server/mounts-plugins-wiring.js', /const origin = req\.headers\.origin \|\| /, 'a FACT, not a rule: the browser\'s Origin is the first dial-address row (test-dial-facts\' receiver census)'],
+    ['src/routes/frontend-door.js', /const originOf = \(req\) => req\.headers\.origin;/, 'a FACT, not a rule: the pair door echoes the asking origin on its own answer and records it on the request (the signature decides; «null» refused by name — row B-3dc8 P2 U2b)'],
     ['src/routes/channels.js', /const o = req\.headers && req\.headers\.origin;/, 'a FACT, not a rule: the address the browser used, carried in the Slack consent state so the relay sends the browser back (slack-manifest judges it again)'],
   ];
   const seen = [];

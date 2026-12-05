@@ -14,7 +14,8 @@
  *     changes nothing; a link from another site still opens a page)
  *   - not the cookie's authority ⇒ not judged: `Authorization: Bearer …` (the owner's / an agent's vsst_ / a job's jbt_
  *     token — a browser never attaches one by itself, and a cross-site script cannot without a CORS preflight this
- *     server never answers)
+ *     server never answers for any cookie door; the paired frontends' pair door answers its own, for its own header and
+ *     never Authorization — row B-3dc8 P2 U2b, src/routes/frontend-door.js)
  *   - `Sec-Fetch-Site` present ⇒ it decides: same-origin / none ⇒ allowed; same-site / cross-site ⇒ refused
  *   - else `Origin` present ⇒ allowed only when it IS this request's own origin (`null` never is)
  *   - neither header ⇒ allowed: not a browser (curl, node, the CLIs) — every browser sends one of them on a
@@ -153,7 +154,7 @@ const pageOfUpgrade = (req) => Object.freeze({ headers: Object.freeze({ ...((req
  *  same-origin — and that word decides alone, the origin unread (r1733 (3)); only where no site is stated must a stated origin be ours;
  *  where neither is stated (a plain-http LAN address, a same-origin read) nothing says foreign. → null (not foreign) | why: the stated site ('cross-site' / 'same-site' / 'none') or 'origin'. PURE. The files router's
  *  mark of a person's press asks it with the mark's own header — a custom header no other site's page can send without a preflight the
- *  hub never grants — and with no bearer: the strict `pageVerdict` would take every press away from a plain-http address. */
+ *  hub never grants for any cookie door (the pair door's own preflight admits only X-VibeSpace-Frontend and Content-Type) — and with no bearer: the strict `pageVerdict` would take every press away from a plain-http address. */
 function foreignPageWhy(headers = {}, own = '') {
   const h = headers || {};
   const site = String(h['sec-fetch-site'] || '').toLowerCase();

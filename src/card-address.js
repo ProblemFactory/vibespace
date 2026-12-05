@@ -5,7 +5,8 @@
 // pattern as a literal that scripts/test-one-card.mjs holds equal to this source. The fragment never reaches a server, a log or a
 // Referer; nothing else of an address is read.
 //   · U1: `foryou` (a For-you item; the vault's cards are For-you items too). U1b: `outbox` (an outbox draft, p-… ids). U2 adds `request`.
-const CARD_KINDS = Object.freeze(['foryou', 'outbox', 'request']);   // B-3dc8 U2: a reach (rq-) or wake (wr-) request
+//   · P2 U2b: `frontend` (a frontend's pairing request, fr-… ids — the ONE place its key is pinned).
+const CARD_KINDS = Object.freeze(['foryou', 'outbox', 'request', 'frontend']);   // B-3dc8 U2: a reach (rq-) or wake (wr-) request; P2 U2b: a pairing request
 const CARD_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const CARD_PAGE = '/card.html';
 const CARD_HASH_RE = new RegExp(`^#(${CARD_KINDS.join('|')})/([A-Za-z0-9_-]{1,80})$`);
