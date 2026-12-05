@@ -129,10 +129,28 @@ console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for e
   const PS = src('src/routes/peer-link.js'), CS = src('src/server/browser-peer-client.js');
   ok(PS.includes('res.json(PL.pairLine({ link: r.link, name: r.name, limits: LIMITS }))') && PS.includes("if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }))") && CS.includes('const pl = PL.readPairLine(j);') && !/asks: PL\.ASKS, limits: LIMITS \}/.test(PS),
     'THE ROUTE ANSWERS BY THE MAKERS and the client reads by the reader — no line written by hand on either side');
-  // RED: a maker that gains a field its reader does not read (planted), and a reader that reads a field no maker writes
-  const plantedPair = { ...pair, signedBy: 'a field added on one side alone' };
-  const plantedReader = (j) => ({ ...PL.readPairLine(j), exitCode: j.exitCode });
-  ok(keys(plantedPair) !== want('pair') && keys(plantedReader(pair)) !== want('pair'), 'RED as it must be: a field added to the maker alone, or read by the reader alone, is named by the census');
+  // 主开发 r9098 (2): ONE BOUND for a stated list — the reader at the pair and the client's store at its reload keep the same
+  const many = Array.from({ length: 50 }, (_, i) => 'verb' + i);
+  const kept = PL.readPairLine({ ...pair, verbs: [...many, 'x'.repeat(PL.LINE_WORD_MAX + 1)] }).verbs;
+  ok(PL.LINE_LIST_MAX === 40 && kept.length === PL.LINE_LIST_MAX && kept.join() === many.slice(0, 40).join() && PL.lineList(many).join() === kept.join() && pair.verbs.length <= PL.LINE_LIST_MAX
+    && CS.includes('verbs: PL.lineList(r.verbs), limits: PL.lineLimits(r.limits)') && !/LIST_MAX = |const listOf = /.test(CS),
+    `ONE BOUND (r9098 (2)): a list of 50 is kept as its first ${PL.LINE_LIST_MAX} at the pair, and the client's store reloads a row by the same lineList (a list kept at the pair is never cut at the next load); every stated verb fits`, { kept: kept.length });
+  // 主开发 r9098 (3): THE LIMITS are their named numbers only — at the maker, the reader and the reload
+  const RS = PS.match(/const LIMITS = Object\.freeze\(\{([^}]*)\}\)/), routeNames = RS ? [...RS[1].matchAll(/(\w+):/g)].map((m) => m[1]) : [];
+  const wild = { outBytes: 2048, commandMs: -1, asksPerMinute: 1.5, leasesPerLink: '8', idleCloseMs: 2 ** 60, secret: 'a word', nested: { a: 1 } };
+  const mk = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A', limits: wild }).limits, rd = PL.readStatusLine({ ...status, limits: wild }).limits;
+  ok(JSON.stringify(mk) === '{"outBytes":2048}' && JSON.stringify(rd) === '{"outBytes":2048}' && JSON.stringify(PL.lineLimits(null)) === '{}'
+    && routeNames.length === 5 && routeNames.every((n) => PL.LIMIT_NAMES.includes(n)),
+    `THE LIMITS (r9098 (3)): only a named number is kept (a safe whole number ≥ 0) by the maker and the reader alike — a negative, a fraction, a string, a number past the safe range and every unnamed key are not; the owning side's ${routeNames.length} limits are each named (${routeNames.join(' ')})`, { mk, rd, routeNames });
+  // RED: the MAKER gains a field its reader does not read, and the READER reads a field no maker writes — each a copy of the module
+  const census = (P) => { const a = P.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A' }), b = P.statusLine({}); const w = (f) => [...P.LINE_FIELDS[f]].sort().join(); return keys(a) === w('pair') && keys(b) === w('status') && keys(P.readPairLine(a)) === w('pair') && keys(P.readStatusLine(b)) === w('status'); };
+  const M4 = mutantCopies('peer-link-lines', REPO);
+  try {
+    const PLS = src('src/peer-link.js');
+    const makerRed = M4.load('src/peer-link.js', anchored(PLS, "asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };\n}\n/** the owning side's answer to a status ask */", "asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits), signedBy: 'a field added on one side alone' };\n}\n/** the owning side's answer to a status ask */", 'r9098-maker'), 'r9098-maker');
+    const readerRed = M4.load('src/peer-link.js', anchored(PLS, "verbs: lineList(o.verbs), limits: lineLimits(o.limits) };\n}\n/** the asking side's read of a status line", "verbs: lineList(o.verbs), limits: lineLimits(o.limits), exitCode: o.exitCode };\n}\n/** the asking side's read of a status line", 'r9098-reader'), 'r9098-reader');
+    ok(census(PL) && !census(makerRed) && !census(readerRed), 'RED (r9098 (4), the module changed, not a planted object): the pair line\'s maker with a field its reader does not read, and its reader with a field no maker writes — each turns the census red', { real: census(PL), maker: census(makerRed), reader: census(readerRed) });
+  } finally { try { fs.rmSync(M4.dir, { recursive: true, force: true }); } catch { } }
 }
 console.log('⑤ the pins — one pattern each; a link admits nothing');
 {

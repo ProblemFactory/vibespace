@@ -143,25 +143,34 @@ const LINE_FIELDS = Object.freeze({
   pair: Object.freeze(['ok', 'v', 'link', 'name', 'asks', 'verbs', 'limits']),
   status: Object.freeze(['ok', 'v', 'asks', 'verbs', 'limits']),
 });
-const VERB_MAX = 32;
-const listOfStrings = (x, max = 64) => (Array.isArray(x) ? x : []).filter((w) => typeof w === 'string' && w.length > 0 && w.length <= VERB_MAX).slice(0, max);
+/** 主开发 r9098 (2), (3): ONE BOUND for a stated list (asks, verbs) — the reader at the pair and the client's store at its reload keep
+ *  the same (a list kept at the pair is never cut at the next load); the limits are their NAMED NUMBERS only (a safe whole number
+ *  ≥ 0 each; any other key or value is not kept), at the maker, the reader and the reload alike */
+const LINE_LIST_MAX = 40, LINE_WORD_MAX = 32;
+const LIMIT_NAMES = Object.freeze(['commandMs', 'asksPerMinute', 'leasesPerLink', 'idleCloseMs', 'outBytes']);
+const lineList = (x) => (Array.isArray(x) ? x : []).filter((w) => typeof w === 'string' && w.length > 0 && w.length <= LINE_WORD_MAX).slice(0, LINE_LIST_MAX);
+function lineLimits(x) {
+  const o = x && typeof x === 'object' && !Array.isArray(x) ? x : {}, out = {};
+  for (const n of LIMIT_NAMES) if (Number.isSafeInteger(o[n]) && o[n] >= 0) out[n] = o[n];
+  return out;
+}
 /** the owning side's answer to a pair (its link made) */
 function pairLine({ link, name, limits = {} } = {}) {
-  return { ok: true, v: V, link: String(link || ''), name: clean(name, NAME_MAX), asks: [...ASKS], verbs: PV.offeredVerbs(), limits: limits && typeof limits === 'object' ? { ...limits } : {} };
+  return { ok: true, v: V, link: String(link || ''), name: clean(name, NAME_MAX), asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };
 }
 /** the owning side's answer to a status ask */
 function statusLine({ limits = {} } = {}) {
-  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: limits && typeof limits === 'object' ? { ...limits } : {} };
+  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: lineLimits(limits) };
 }
 /** the asking side's read of a pair line → exactly LINE_FIELDS.pair, each judged (an unknown ask dropped, a verb a bounded word) */
 function readPairLine(j) {
   const o = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
-  return { ok: o.ok === true, v: o.v, link: String(o.link || ''), name: clean(o.name, NAME_MAX), asks: listOfStrings(o.asks).filter((a) => ASKS.includes(a)), verbs: listOfStrings(o.verbs), limits: o.limits && typeof o.limits === 'object' && !Array.isArray(o.limits) ? o.limits : {} };
+  return { ok: o.ok === true, v: o.v, link: String(o.link || ''), name: clean(o.name, NAME_MAX), asks: lineList(o.asks).filter((a) => ASKS.includes(a)), verbs: lineList(o.verbs), limits: lineLimits(o.limits) };
 }
 /** the asking side's read of a status line → exactly LINE_FIELDS.status */
 function readStatusLine(j) {
   const o = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
-  return { ok: o.ok === true, v: o.v, asks: listOfStrings(o.asks).filter((a) => ASKS.includes(a)), verbs: listOfStrings(o.verbs), limits: o.limits && typeof o.limits === 'object' && !Array.isArray(o.limits) ? o.limits : {} };
+  return { ok: o.ok === true, v: o.v, asks: lineList(o.asks).filter((a) => ASKS.includes(a)), verbs: lineList(o.verbs), limits: lineLimits(o.limits) };
 }
 
 /** THE CODES the asking side (B) speaks from — its OWN words, never the other side's text (an English key each, worded by t()). */
@@ -223,5 +232,5 @@ function wordsOf(code) {
 
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
-  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, pairLine, statusLine, readPairLine, readStatusLine,
+  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, LINE_LIST_MAX, LINE_WORD_MAX, LIMIT_NAMES, lineList, lineLimits, pairLine, statusLine, readPairLine, readStatusLine,
 };

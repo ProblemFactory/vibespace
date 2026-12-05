@@ -19568,6 +19568,15 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   session over its scoped road (it ran `get box` on the CLI's default session over the RAW endpoint before). Words: «has just taken
   over» under a minute; the interrupted line promises no hand-back; the note box names 500 and refuses past it (validate).
 - **THE LINES BOTH SIDES READ (主开发 r9071, a train cure of row B-98ea).** 主开发 r9071: THE LINES BOTH SIDES READ — `LINE_FIELDS` {pair, status}, the makers `pairLine` / `statusLine` (the route answers by them; `verbs` from src/browser-peer-verbs.js `offeredVerbs`, which leaves out every NEVER verb) and the readers `readPairLine` / `readStatusLine` beside them (the client reads by them); a field on one side alone is red (test-peer-link ④c); the two real sides meet in test-browser-peer-door ⑯ (the real client against the real route, engine and door on loopback; RED: the pair line without verbs). The find it cured: the pair line stated no verbs while the client refused every run whose verb was not stated; and the client read the run line's exit from `code`, which the door never writes (`exit`).
+  主开发 r9098, AS IT STANDS: (1) THE STATUS LINE's VERBS ARE READ BY NOBODY — `readStatusLine` has no caller; the verbs are fixed at
+  the pair: a row paired before this cure (it stored no verbs), or an owning side that offers a new verb later, learns them only by
+  Remove and Add, or by unit 2d's re-read inside an agent's own ask of a form the stored line lacks — never from a timer, a clock or
+  the links list (a read that writes nothing). (2) ONE BOUND for a stated list: `lineList` keeps `LINE_LIST_MAX` 40 words of at most
+  `LINE_WORD_MAX` 32 characters — the reader at the pair and the client's store at its reload (fromDisk) alike, so a list kept at the
+  pair is never cut at the next load. (3) THE LIMITS are their named numbers only: `lineLimits` keeps each of `LIMIT_NAMES`
+  (commandMs, asksPerMinute, leasesPerLink, idleCloseMs, outBytes) that is a safe whole number ≥ 0, at the maker, the readers and
+  the reload; any other key or value is not kept. (4) test-peer-link ④c's REDs change the module (a copy whose maker writes a field
+  its reader does not read; one whose reader reads a field no maker writes), never a planted object.
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

@@ -382,6 +382,19 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
     'the keeper\'s LINKED hand-back is kept on that holder\'s record with the owner\'s words; a conversation\'s own hand-back and a takeover keep nothing', kept);
   const keptRed = keptBy(M.load('src/server/browser-peer-door.js', anchored(DSRC, "    if (typeof k.onInput === 'function' && typeof engine.noteHandback === 'function') k.onInput((ev) => {", "    if (false) k.onInput((ev) => {", 'no hand-back subscription'), 'u2c-no-handback-sub'));
   ok(keptRed.length === 0, 'RED (the door without its hand-back subscription): nothing is kept — ⑮b reads it', keptRed);
+  // r9069 (3): THE «never told» LINE WHEN IT IS TRUE — the door's lease subscription: a holder's lease detached, or dropped by the
+  // reconcile, hands its key to the engine's dropNote at once (the engine's own line: test-peer-link-engine ⑬); any other lease event
+  // and an event with no key hand nothing
+  const droppedBy = (mod) => {
+    const fns = [], dropped = [];
+    mod.create({ keeper: { onHolderUse: () => () => { }, onInput: () => () => { }, onLease: (fn) => { fns.push(fn); return () => { }; } }, engine: { holderUsed: () => true, noteHandback: () => true, dropNote: (bk) => { dropped.push(bk); return true; } }, now, log: quiet });
+    for (const fn of fns) { fn({ kind: 'detach', browserKey: 'bk-5eed0001', profileId: PID }); fn({ kind: 'lease-dropped', browserKey: 'bk-5eed0002', profileId: PID }); fn({ kind: 'attach', browserKey: 'bk-5eed0003', profileId: PID }); fn({ kind: 'detach', profileId: PID }); }
+    return dropped;
+  };
+  const dropped = droppedBy(PD);
+  ok(dropped.join() === 'bk-5eed0001,bk-5eed0002', 'r9069 (3): a holder\'s lease DETACHED or DROPPED hands its key to the engine at once (the waiting note leaves the record and its link says «never told»); an attach, and an event with no key, hand nothing', dropped);
+  const droppedRed = droppedBy(M.load('src/server/browser-peer-door.js', anchored(DSRC, "    if (typeof k.onLease === 'function' && typeof engine.dropNote === 'function') k.onLease((ev) => {", "    if (false) k.onLease((ev) => {", 'no drop subscription'), 'r9069-no-drop-sub'));
+  ok(droppedRed.length === 0, 'RED (the door without its lease subscription, as 2c had it): a dropped holder\'s note waits for that link\'s next ask — the drop leg reads it', droppedRed);
 }
 
 console.log('⑮c r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken only once an answer stands; put back when the answer cannot be sent; «not known» when it may not have arrived');

@@ -40,7 +40,6 @@ const ENTRY_PREFIX = 'peer-link:';
 const LOST_WORDS = 'the command may or may not have run on the page; read the page before repeating it';
 const OUT_MAX = 64 * 1024;          // a command's text toward an agent: the belt's block bound, a said cut line
 const LINKS_MAX = 16;               // this side's copies at most (a person adds each by a press)
-const LIST_MAX = 40;                // the asks / verbs a link may state
 const HANDLE_RE = /^peer:(pl-[0-9a-f]{8})\/(bp-[0-9a-f]{8})$/;   // a pointer to a profile of a linked VibeSpace — never a local label
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
@@ -111,10 +110,9 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     log: (s) => { try { log.warn('[peer-links] ' + s); } catch { } },
     onLift: (v) => { load(v); },
   });
-  const listOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x && x.length <= 80).slice(0, LIST_MAX) : []);
   function fromDisk(r) {
     if (!isObj(r) || !GM.PEER_LINK_RE.test(String(r.id || '')) || typeof r.address !== 'string' || typeof r.entry !== 'string' || !r.entry.startsWith(ENTRY_PREFIX)) return null;
-    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: listOf(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(r.verbs), limits: isObj(r.limits) ? r.limits : {}, addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
+    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: PL.lineList(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: PL.lineList(r.verbs), limits: PL.lineLimits(r.limits),   /* 主开发 r9098 (2), (3): the pair's own bounds */ addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
   }
   const pub = (r) => ({ id: r.id, name: r.name, address: r.address, host: (() => { try { return new URL(r.address).host; } catch { return ''; } })(), asks: [...r.asks], verbs: [...r.verbs], addedAt: r.addedAt, last: r.last });
   function load(doc) {
