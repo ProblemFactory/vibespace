@@ -319,7 +319,7 @@ const RUN_KINDS = Object.freeze(['t', 'a', 'at', 'code', 'b', 'i']);
  *  message's own formatted body (a mail's text/html part) — the window draws
  *  it in the sandboxed mail frame, never as a file chip, and an agent never
  *  sees it. Absent = an ordinary attachment. CLOSED. */
-const ATTACHMENT_ROLES = Object.freeze(['body']);
+const ATTACHMENT_ROLES = Object.freeze(['body', 'inline']);   // B-dbe2: 'inline' = a picture carried inside the formatted body (a derived part: fetched only when asked, never by itself)
 /** What a `sys` block is ABOUT — a closed vocabulary the client words in the
  *  device's language (the block's own `text` is the fallback). */
 const SYS_WHATS = Object.freeze(['system', 'sticker', 'share-chat', 'share-user', 'forward', 'deleted', 'location', 'call', 'calendar', 'todo', 'card', 'unknown']);

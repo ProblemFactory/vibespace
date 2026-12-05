@@ -6807,7 +6807,7 @@ function create(deps = {}) {
     if (AA.boundOf(autoSetting()) === 0) return { queued: 0, dropped: 0 };   // Off: nothing by itself
     const items = [];
     for (const r0 of Array.isArray(records) ? records : []) for (const a of (r0 && Array.isArray(r0.attachments) ? r0.attachments : [])) {
-      if (!a || !a.id || a.role === 'body' || !r0.vendorId) continue;   // never the formatted BODY (§25)
+      if (!a || !a.id || a.role === 'body' || a.role === 'inline' || !r0.vendorId) continue;   // never the formatted BODY (§25), nor a picture carried inside it (B-dbe2: fetched only when asked)
       if (!(Number(r0.at) > 0)) continue;   // r7437 (6): a file's place is its message's time — a stored record always has one (makeRecord refuses one without)
       items.push({ account: String(adapterId), conv: String(convId), msg: String(r0.vendorId), att: String(a.id), msgAt: Number(r0.at), stated: a.bytes == null ? null : Number(a.bytes), by });
     }

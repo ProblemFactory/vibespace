@@ -472,18 +472,142 @@ function parseAddress(s) {
   }
   return { id: raw.toLowerCase(), name: raw };
 }
-/** The words of an HTML-only mail (no text/plain part) — the record's `text`, an agent's read. ONE WALK, BOUNDED
- *  (security verify r2, 2026-09-28): the regex chain before it (`<[^>]+>`, `<style[\s\S]*?<\/style>`) re-scanned
- *  to the end for every `<` with no `>` / every `<style` with no closer — 64 KB of `<` was 1.2 s and 128 KB 4.7 s of
- *  the server's event loop AT INGEST, with no cap at all on the part (Gmail hands over megabytes). Now: the input is
- *  cut at STRIP_HTML_MAX (the record's text is bounded to MAX_TEXT after it anyway), a tag's `>` and a raw-text
- *  element's closer are each looked for ONCE (none ⇒ the rest is text / dropped, never re-walked). */
+// The read of a mail's formatted part: readHtml below (its bound, its one walk, B-dbe2's addresses and marks).
 const STRIP_HTML_MAX = 512 * 1024;
 const STRIP_RAW = /^(style|script|title|textarea|noscript|template)\b/i;
 const STRIP_BLOCK_CLOSE = /^(p|div|tr|li|h[1-6]|blockquote|pre|table|ul|ol|section|article|header|footer)$/i;
-function stripHtml(html) {
-  const s = String(html || '').slice(0, STRIP_HTML_MAX);
-  let out = '', i = 0;
+// B-dbe2 (主开发 r8797 / r8909 — the owner's QR code of 2026-12-03, a confirmation mail whose «Scan the QR code below» read as a
+// blank to an agent): what the text form KEEPS beside the words. Each link's address after its words; a MARK where each picture
+// stood (its alt words and where to reach it: a part of the mail by its attachment id, a remote picture by its address, a picture
+// carried inside the HTML as a derived attachment `inline:K`). Nothing is fetched because a mail arrived: an address is only
+// printed. Bounded: the same one walk, each tag's attributes read once inside that tag.
+const LINK_ADDRESS_MAX = 200;
+const PICTURE_MARK_MAX = 50;
+const ADDRESS_SHOWN_MAX = 2048;
+const ALT_MAX = 200;
+const INLINE_OFFER_MAX = 20;
+const INLINE_BYTES_MAX = 5 * 1024 * 1024;
+const INLINE_TYPES = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' });
+const SHOWN_SCHEME = /^(https?|mailto|tel):/i;
+/** The six entities the text decodes, in the text's own order. */
+function decodeEntities(t) {
+  return String(t).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+const wsCode = (c) => c === 32 || c === 9 || c === 10 || c === 13 || c === 12;
+/** A tag's attributes, read ONCE left to right inside the tag (never past its `>`): the first value of each name asked for. */
+function attrsOf(inner, names) {
+  const out = {};
+  const n = inner.length;
+  let i = 0;
+  while (i < n && !wsCode(inner.charCodeAt(i)) && inner[i] !== '/') i++;   // the tag's own name
+  while (i < n) {
+    while (i < n && (wsCode(inner.charCodeAt(i)) || inner[i] === '/')) i++;
+    const s0 = i;
+    while (i < n && !wsCode(inner.charCodeAt(i)) && inner[i] !== '/' && inner[i] !== '=') i++;
+    if (i === s0) { i++; continue; }   // a stray «=»
+    const name = inner.slice(s0, i).toLowerCase();
+    while (i < n && wsCode(inner.charCodeAt(i))) i++;
+    let value = null;
+    if (inner[i] === '=') {
+      i++;
+      while (i < n && wsCode(inner.charCodeAt(i))) i++;
+      const q = inner[i];
+      if (q === '"' || q === "'") { const e = inner.indexOf(q, i + 1); const end = e < 0 ? n : e; value = inner.slice(i + 1, end); i = end + 1; } else { const v0 = i; while (i < n && !wsCode(inner.charCodeAt(i))) i++; value = inner.slice(v0, i); }
+    }
+    if (value !== null && names.includes(name) && !(name in out)) out[name] = value;
+  }
+  return out;
+}
+/** An address as the text prints it — another party's text, riding the record's text through the one belt like the words around
+ *  it: entities decoded once, tabs and line breaks out, only http(s) / mailto / tel, and every character a reader could take for
+ *  something else (< > " ` spaces, control characters) percent-encoded. null = not printed; {long: n} = too long to print. */
+function addressShown(raw) {
+  const a = decodeEntities(raw == null ? '' : raw).replace(/[\t\n\r]/g, '').trim();
+  if (!a || !SHOWN_SCHEME.test(a)) return null;
+  const t = a.replace(/[<>"`\s\u0000-\u001f\u007f]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  return t.length > ADDRESS_SHOWN_MAX ? { long: t.length } : { text: t };
+}
+/** A picture's alt words: decoded, folded to one line, no brackets (the mark's own), at most ALT_MAX (never half a pair). */
+function altOf(raw) {
+  let t = decodeEntities(raw == null ? '' : raw).replace(/\s+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').trim();
+  if (t.length > ALT_MAX) { let n = ALT_MAX; const c = t.charCodeAt(n - 1); if (c >= 0xd800 && c <= 0xdbff) n--; t = t.slice(0, n) + '…'; }
+  return t;
+}
+/** A cid address's key, as walkParts' Content-ID is matched: %-escapes decoded, angle brackets off, lower case. */
+function cidKey(v) {
+  let t = String(v == null ? '' : v).trim();
+  try { t = decodeURIComponent(t); } catch {}
+  return t.replace(/^<|>$/g, '').trim().toLowerCase();
+}
+/** A data address's picture, COUNTED, never decoded here: its type, its bytes, and whether it is offered (a picture type, base64,
+ *  1 byte to INLINE_BYTES_MAX). */
+function dataPicture(src) {
+  const m = /^data:([a-z0-9.+-]{1,64}\/[a-z0-9.+-]{1,64})((?:;[^,;]{0,100}){0,4}),/i.exec(src.slice(0, 600));
+  if (!m) return { mime: null };
+  const mime = m[1].toLowerCase(), ext = INLINE_TYPES[mime];
+  if (!ext || !/;base64/i.test(m[2])) return { mime };
+  const b64 = src.slice(m[0].length).replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 === 1) return { mime };
+  const bytes = Math.floor((b64.length * 3) / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+  return bytes >= 1 && bytes <= INLINE_BYTES_MAX ? { mime, ext, bytes, offered: true } : { mime };
+}
+/** THE READ of a mail's formatted part (no text/plain part ⇒ the record's `text`, an agent's read). ONE WALK, BOUNDED
+ *  (security verify r2, 2026-09-28): the regex chain before it (`<[^>]+>`, `<style[\s\S]*?<\/style>`) re-scanned to the end for
+ *  every `<` with no `>` / every `<style` with no closer — 64 KB of `<` was 1.2 s and 128 KB 4.7 s of the server's event loop AT
+ *  INGEST, with no cap at all on the part (Gmail hands over megabytes). Now: the input is cut at STRIP_HTML_MAX (the record's
+ *  text is bounded to MAX_TEXT after it anyway), a tag's `>` and a raw-text element's closer are each looked for ONCE (none ⇒ the
+ *  rest is text / dropped, never re-walked). B-dbe2: a link's address and a picture's mark are held aside while the words are
+ *  walked and put in after the words' own decoding and folding (an address is never decoded twice). A tag the CUT left unfinished
+ *  is dropped, never printed, and the text says what was not read. `keep`: the fetch's own walk keeps each inline picture's data.
+ *  Returns {text, pictures (each mark, in order), picturesOver, inline (the derived rows), cut}. */
+function readHtml(html, { cids = null, keep = false } = {}) {
+  const whole = String(html || '');
+  const cut = whole.length > STRIP_HTML_MAX;
+  const s = whole.slice(0, STRIP_HTML_MAX).replace(/\u0000/g, '');
+  const pieces = [];
+  const put = (t) => { pieces.push(t); return ` \u0000${pieces.length - 1}\u0000 `; };
+  const pictures = [], inline = [];
+  let out = '', i = 0, link = null, links = 0, linksOver = 0, pics = 0, picsOver = 0, k = 0, offered = 0;
+  const closeLink = () => {
+    if (!link) return;
+    const words = decodeEntities(out.slice(link.at).replace(/\u0000\d+\u0000/g, 'x')).replace(/\s+/g, ' ').trim();
+    const a = addressShown(link.href);
+    link = null;
+    if (!a) return;
+    if (links >= LINK_ADDRESS_MAX) { linksOver++; return; }
+    links++;
+    if (a.long) { out += put(`(a link address of ${a.long} characters, not shown)`); return; }
+    if (words === a.text || words === a.text.replace(/^(mailto|tel):/i, '')) return;   // the words ARE the address: printed once
+    out += put(words ? `(${a.text})` : a.text);
+  };
+  const pictureOf = (at) => {
+    const src = decodeEntities(at.src == null ? '' : at.src).trim();
+    const data = /^data:/i.test(src);
+    if (data) k++;   // every picture carried inside, in the walk's order (the fetch walks the same way)
+    if (pics >= PICTURE_MARK_MAX) { picsOver++; return ' '; }
+    pics++;
+    let where = null;
+    if (data) {
+      const d = dataPicture(src);
+      if (d.offered && offered < INLINE_OFFER_MAX) {
+        offered++;
+        const name = `image-${k}.${d.ext}`;
+        inline.push({ k, id: `inline:${k}`, name, mime: d.mime, bytes: d.bytes, ...(keep ? { src } : {}) });
+        where = `attachment ${name}, id inline:${k}`;
+      } else where = `carried inside the mail${d.mime ? ` (${d.mime})` : ''}, not offered`;
+    } else if (/^cid:/i.test(src)) {
+      const c = cids && typeof cids.get === 'function' ? cids.get(cidKey(src.slice(4))) : null;
+      where = c ? `attachment ${c.name}, id ${c.id}` : 'a part this mail does not carry';
+    } else {
+      const a = addressShown(src);
+      if (a && a.long) where = `an address of ${a.long} characters, not shown`;
+      else if (a && /^https?:/i.test(a.text)) where = a.text;
+    }
+    const alt = altOf(at.alt);
+    const mark = `[image${alt ? `: ${alt}` : ''}${where ? ` — ${where}` : ''}]`;
+    pictures.push(mark);
+    return put(mark);
+  };
   while (i < s.length) {
     const lt = s.indexOf('<', i);
     if (lt < 0) { out += s.slice(i); break; }
@@ -492,7 +616,7 @@ function stripHtml(html) {
     if (s.startsWith('<!--', lt)) { const e = s.indexOf('-->', lt + 4); i = e < 0 ? s.length : e + 3; out += ' '; continue; }
     if (s[lt + 1] === '!' || s[lt + 1] === '?') { const e = s.indexOf('>', lt + 2); i = e < 0 ? s.length : e + 1; out += ' '; continue; }
     const gt = s.indexOf('>', lt + 1);
-    if (gt < 0) { out += s.slice(lt); break; }   // an unfinished tag: the rest is words (a browser's rule)
+    if (gt < 0) { if (!cut) out += s.slice(lt); break; }   // an unfinished tag: the rest is words (a browser's rule) — unless the CUT made it
     const inner = s.slice(lt + 1, gt);
     const nm = /^\/?([A-Za-z][A-Za-z0-9-]*)/.exec(inner);
     const name = nm ? nm[1].toLowerCase() : '';
@@ -506,12 +630,43 @@ function stripHtml(html) {
       out += ' ';
       continue;
     }
+    if (name === 'a') { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }
+    if (name === 'img' && !closing) {
+      const at = attrsOf(inner, ['src', 'alt', 'width', 'height']);
+      const pixel = at.width != null && at.height != null && parseFloat(at.width) <= 2 && parseFloat(at.height) <= 2;   // a tracking pixel: no mark
+      out += pixel ? ' ' : pictureOf(at);
+      i = gt + 1;
+      continue;
+    }
     if (name === 'br' || (closing && STRIP_BLOCK_CLOSE.test(name))) out += '\n'; else out += ' ';
     i = gt + 1;
   }
-  return out
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
-    .replace(/[ \t]+/g, ' ').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  closeLink();
+  let text = decodeEntities(out)
+    .replace(/[ \t]+/g, ' ').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    .replace(/\u0000(\d+)\u0000/g, (m0, n0) => pieces[Number(n0)] || '');
+  const notes = [];
+  if (linksOver) notes.push(`(${linksOver} more link address${linksOver === 1 ? '' : 'es'} not shown)`);
+  if (picsOver) notes.push(`(${picsOver} more picture${picsOver === 1 ? '' : 's'} not shown)`);
+  if (cut) notes.push(`(the rest of the formatted mail, past its first ${STRIP_HTML_MAX / 1024} KB, was not read)`);
+  if (notes.length) {
+    const tail = notes.join('\n');
+    if (text.length + tail.length + 2 > STRIP_HTML_MAX) text = text.slice(0, Math.max(0, STRIP_HTML_MAX - tail.length - 2));   // the text, notes and all, stays within the cut
+    text = (text ? `${text}\n\n` : '') + tail;
+  } else if (text.length > STRIP_HTML_MAX) text = text.slice(0, STRIP_HTML_MAX);
+  return { text, pictures, picturesOver: picsOver, inline, cut };
+}
+/** The words of an HTML-only mail (readHtml's text). */
+function stripHtml(html) {
+  return readHtml(html).text;
+}
+/** The K-th picture carried inside a mail's formatted part, decoded — the fetch of a derived row `inline:K` (the same walk as the
+ *  ingest's, so K names the same picture); null when that mail carries no such picture, or it is not offered. */
+function inlinePicture(html, k) {
+  const x = readHtml(html, { keep: true }).inline.find((e) => e.k === k);
+  if (!x || !x.src) return null;
+  const data = Buffer.from(x.src.slice(x.src.indexOf(',') + 1).replace(/\s+/g, ''), 'base64');
+  return data.length === x.bytes ? { data, mime: x.mime, name: x.name } : null;
 }
 /** Walk the MIME tree ONCE: the first text/plain body, the first text/html
  *  body, and every part that carries a filename (an attachment). */
@@ -563,7 +718,17 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
     parts.attachments.unshift(parts.htmlPart);
     if (parts.html && typeof onBody === 'function') { try { onBody(String(m.id || ''), parts.htmlPart.id, parts.html); } catch {} }
   }
-  const text = (parts.plain && parts.plain.trim()) ? parts.plain.trim() : (parts.html ? stripHtml(parts.html) : String(m.snippet || ''));
+  // B-dbe2: the formatted part READ (its links' addresses, a mark where each picture stood) with the mail's own parts named by their
+  // Content-ID; a mail with a plain part keeps it as written, and the pictures its formatted part holds follow it in one block (a
+  // plain part never carries a picture). A picture carried inside the HTML is a DERIVED row (`inline:K`, role 'inline'): fetched
+  // only when asked (never by itself), decoded from that message's formatted part on that ask
+  const cids = new Map();
+  for (const a of parts.attachments) if (a && a.cid && a.role !== 'body') cids.set(cidKey(a.cid), { id: a.id, name: a.name || 'image' });
+  const plain = parts.plain && parts.plain.trim() ? parts.plain.trim() : null;
+  const read = parts.html ? readHtml(parts.html, { cids }) : null;
+  let text = plain || (read ? read.text : String(m.snippet || ''));
+  if (plain && read && (read.pictures.length || read.picturesOver)) text += `\n\nPictures in the formatted mail:\n${read.pictures.join('\n')}${read.picturesOver ? `\n(${read.picturesOver} more picture${read.picturesOver === 1 ? '' : 's'} not shown)` : ''}`;
+  for (const x of read ? read.inline : []) parts.attachments.push({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' });
   const subject = header(headers, 'Subject') || null;
   // lane gmail-draft-not-a-message (fb-9aa1d3bd1e): THE KIND IS READ OFF THE LABELS — a message Gmail labels DRAFT is the
   // account's unsent draft, never a message of the thread (in the Trash / Spam: `draftState: 'trashed'`)
@@ -1903,6 +2068,20 @@ function create(record = {}, deps = {}) {
         const d = await api(`/messages/${encodeURIComponent(String(messageId))}/attachments/${encodeURIComponent(aid)}`, { what: 'gmail attachment' });
         return d && d.data ? Buffer.from(String(d.data).replace(/-/g, '+').replace(/_/g, '/'), 'base64') : Buffer.alloc(0);
       };
+      if (id.startsWith('inline:')) {
+        // B-dbe2 (主开发 r8909 (a)): a picture carried inside the formatted part — decoded ONLY from that message's formatted part on
+        // this ask: the body this adapter still holds from the ingest (no vendor unit), else that one message read (format=full, the
+        // ingest's own part: walkParts' html). The same walk as the ingest's names the same K; a K that is not offered, or a picture
+        // whose type or size is not the row's, is not found
+        const km = /^inline:([1-9][0-9]{0,3})$/.exec(id);
+        if (!km) throw new ChannelError('not-found', 'gmail: no such picture in this mail', { retryable: false });
+        let html = null;
+        for (const [hk, hv] of held) if (hk.startsWith(`${messageId}|`)) { html = hv.data.toString('utf-8'); break; }
+        if (html == null) html = walkParts((await api(`/messages/${encodeURIComponent(String(messageId))}?format=full`, { what: 'gmail message' })).payload).html;
+        const pic = html == null ? null : inlinePicture(html, Number(km[1]));
+        if (!pic || (mime && pic.mime !== String(mime).toLowerCase())) throw new ChannelError('not-found', `gmail: message ${messageId} carries no picture ${id} inside its formatted part`, { retryable: false });
+        return { data: pic.data, mime: pic.mime, name: pic.name };
+      }
       if (id.startsWith('part:')) {
         const partId = id.slice(5);
         const m = await api(`/messages/${encodeURIComponent(String(messageId))}?format=full`, { what: 'gmail message' });
@@ -1943,7 +2122,7 @@ async function integrationTest({ resolved } = {}) {
 module.exports = {
   kind: KIND, caps, create, manifest: MANIFEST, api: API_ROW, API_ROW, consent: CONSENT, label: LABEL, integration: INTEGRATION, integrationTest, OPTIONS, UNGATED, RATE_OK, clientTypeOf,
   EGRESS, SCOPE, SCOPE_SEND, SCOPE_COMPOSE, SCOPE_MODIFY, SCOPE_MAIL, sendVerbsOf, PROPOSAL_HEADER, PUBSUB_SCOPE, TOKEN_URL, AUTH_URL, API, MAILBOX_MEMO_MS, THREAD_MEMO_MS, META_PER_LIST, NAME_READ_UNITS, unitsFor, queryOf, scopeOf, effectiveOptions,
-  toRecord, walkParts, parseAddress, addressList, stripHtml, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
+  toRecord, walkParts, parseAddress, addressList, stripHtml, readHtml, inlinePicture, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
   rawRequest, JSON_RAW_MAX, UPLOAD_API,   // design 005 §2.B: the upload form past the JSON body's cap
   blocksOf, sendCapsOf,
   rawFacts, unavailableWords: UNAVAILABLE_WORDS,   // lane dc-channels-blocks

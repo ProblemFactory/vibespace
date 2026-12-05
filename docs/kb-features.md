@@ -3362,6 +3362,35 @@ the failure this design argues against.
   a title or a word (the owner: a number leaks too). «nothing matches» only for nothing. PURE `SR.searchAnswer` owns
   the words; gates test-channel-search §S, test-channels-agent-cli ㉒.
 
+### Channels: an agent reads an HTML mail's links and pictures (B-dbe2, 主开发 r8797 / r8909 — the owner's QR code of 2026-12-03)
+
+- **Why:** an agent read a parking confirmation mail through the channels read. Where the mail said «Scan the QR code below», it
+  got a blank, and it got the buttons' words without their addresses. The text form of an HTML-only mail dropped every tag, so
+  each link's address and each picture left nothing.
+- **What the text form keeps now** (`src/channels/gmail.js` readHtml, at ingest):
+  - **A link:** its address after its words, «Manage booking (https://…)», as Slack and Lark write theirs.
+    - Words that ARE the address are printed once; a link with no words prints its address alone.
+    - Only http, https, mailto and tel addresses are printed; any other scheme keeps the words only.
+  - **A picture: a MARK where it stood**, «[image: <alt> — <where>]»:
+    - a part of the mail (a cid picture) names its attachment and its id (`part:N`, the id the read prints on that part's attachment line, so the attachment verb fetches it);
+    - a remote picture gives its address. It is only printed, never fetched: nothing is fetched because a mail arrived.
+    - a picture carried INSIDE the HTML (a data address of png, jpeg, gif or webp, 1 byte to 5 MB) becomes a DERIVED attachment row, `inline:K` (image-K.png, role `inline`). It is decoded only from that message's formatted part, on an ask for it: the body the adapter still holds from the ingest, else one message read. The fetch by itself (the owner's automatic attachment keep) never takes one.
+    - any other data address, one over the bound, or one that does not decode is said in its mark as «carried inside the mail (its type), not offered» and gets NO row (never offered and then refused).
+    - a tracking pixel (width and height both 2 or less) gets no mark.
+- **A mail with a plain part** keeps the plain part as written. The pictures its formatted part holds follow it in one block, «Pictures in the formatted mail:», one mark a line. Links are not repeated: a plain part carries its own.
+- **Bounds:**
+  - the same one walk of the formatted part, cut at 512 KB; each tag's attributes are read once, inside the tag;
+  - 200 link addresses and 50 marks a mail, then one «(N more … not shown)»;
+  - an address over 2048 characters is said as too long; an alt is cut at 200 characters;
+  - at most 20 derived pictures a mail;
+  - a part past 512 KB ends at the cut: a tag the cut left unfinished is dropped (never printed), and the text says the rest was not read.
+- **An address is another party's text.**
+  - It rides the record's text through the one belt. The census row is «src/server/channels-engine.js :: agentCopy(»: the agent's copy is re-judged at read through agentText.
+  - Its < > " ` spaces and control characters are percent-encoded.
+  - A line that is only an address is a line of text to the agent, never an instruction.
+- **The raw HTML never reaches an agent:** only the words, the addresses and the marks. The formatted body stays the hidden body attachment the person's window draws.
+- **A mail stored BEFORE this release keeps its old text for agents.** The person's window still shows it whole. A record's text is written once at ingest, and the read hands the stored text back. So the owner's earlier mail is not cured by this release itself. A re-read of old records is not in this unit; it is named for the owner's word.
+
 ### Channels: a Gmail draft is never a message of its thread (lane gmail-draft-not-a-message, .346; fleet feedback fb-9aa1d3bd1e)
 
 - A record's KIND is read off the vendor's labels: a message Gmail labels DRAFT is `kind: 'draft'` (`draftState`
