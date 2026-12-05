@@ -28,7 +28,6 @@ const WEIGHT_NODES_MAX = 100000;
 // budget lands (lane bl-chat-a's chain) the row prints it as «proposed: …; not enforced: measuring only».
 const HISTORY_LOADED_PROPOSED_CHARS = 256 * 1048576;
 const LARGEST_N = 3;
-const NOT_ENFORCED = 'not enforced: measuring only — the proposed number is the owner\'s to choose from this row\'s first reading (a release of loaded histories by a budget is lane bl-chat-a\'s chain)';
 
 /** ONE record → the characters of its string leaves (a string record: its own length). Keys, numbers, booleans and null
  *  weigh 0; a typed array or a Buffer is not walked (it is not text). Arrays and objects are entered down to WEIGHT_DEPTH; a
@@ -80,4 +79,4 @@ function historyCensus(sessions) {
     ceiling: HISTORY_LOADED_PROPOSED_CHARS, proposed: false, enforced: { by: ['src/server/history-release.js#releaseHistory'], when: 'past the budget, by the memory census tick: the least recently shown history off every page for ten minutes is drawn from its output ring until shown (C3, lane bl-chat-a, 主开发 r8894: VIBESPACE_HISTORY_BUDGET sets it; 0 = off)' } };
 }
 
-module.exports = { recordWeight, historyCensus, WEIGHT_DEPTH, WEIGHT_NODES_MAX, HISTORY_LOADED_PROPOSED_CHARS, LARGEST_N, NOT_ENFORCED };
+module.exports = { recordWeight, historyCensus, WEIGHT_DEPTH, WEIGHT_NODES_MAX, HISTORY_LOADED_PROPOSED_CHARS, LARGEST_N };

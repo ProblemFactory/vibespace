@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync, execFile } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { mutantCopies } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';   // C3's red control of the held rule (the census of unanchored edits); scratch.mjs is already loaded through mutant-copy.mjs
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -260,13 +261,13 @@ console.log('§4b B-360d (A) (主开发 r1358): a stated ceiling is enforced whe
   const pageSock = {};
   const sessions = new Map([['s-open', { claudeSessionId: 't0', clients: new Map([[pageSock, {}]]), _shown: { by: new Set([pageSock]), endAt: 0, startAt: 1 } }], ['s-turn', { claudeSessionId: 't1', _isStreaming: true, clients: new Map() }], ['s-shut', { claudeSessionId: 't3', clients: new Map() }], ['s-hidden', { claudeSessionId: 't4', clients: new Map([[{}, {}]]), _shown: { by: new Set(), endAt: 5, startAt: 1 } }]]);
   const sock = {};
-  fill(); SS.jsonlCacheTestPut('t4', 32 * MB); SS.noteJsonlView(sock, 't2', 'view-t2');
+  fill(); SS.noteJsonlView(sock, 't2', 'view-t2');   // t4: one of fill()'s oldest 32 MiB tails, as t0..t3
   const kept = ME.tick({ activeSessions: sessions, now: later });
   const heldAfter = ['t0', 't1', 't2', 't3', 't4'].map((k) => SS.jsonlHas(k));
   // RED CONTROL: a copy of the enforcer with the release's rule (a client attached holds) keeps the hidden window's tail — C3 changed it
   const meSrc = fs.readFileSync(path.join(REPO, 'src/server/memory-enforce.js'), 'utf8');
   const RULE = "      if (!(s._isStreaming === true || shownNow(s))) continue;\n";
-  const MEold = meSrc.includes(RULE) ? mutantCopies('cachebounds-held', REPO).load('src/server/memory-enforce.js', meSrc.replace(RULE, () => "      if (!(s._isStreaming === true || (s.clients && typeof s.clients.size === 'number' && s.clients.size > 0))) continue;\n"), 'client-attached') : null;
+  const MEold = mutantCopies('cachebounds-held', REPO).load('src/server/memory-enforce.js', anchored(meSrc, RULE, "      if (!(s._isStreaming === true || (s.clients && typeof s.clients.size === 'number' && s.clients.size > 0))) continue;\n", 'client-attached'), 'client-attached');
   const oldRule = !!MEold && MEold.heldOf(new Map([['s-hidden', sessions.get('s-hidden')]])).has('t4');
   ok(JSON.stringify(heldAfter) === '[true,true,true,false,false]' && kept.tails.evicted > 0 && oldRule === true, `HELD through the tick: a window SHOWN on a page (t0), a turn running (t1), a history window of an open socket (t2) keep their tails; a session with nothing open (t3) and a window attached but OFF SCREEN (t4, C3 r8894) do not — ${JSON.stringify(heldAfter)}; RED CONTROL (the release's rule, a client attached): it kept t4 — ${oldRule}`);
   fill(); SS.dropJsonlViews(sock); ME.tick({ activeSessions: new Map(), now: later });

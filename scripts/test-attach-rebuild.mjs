@@ -1907,7 +1907,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const R2 = plan(red("  if (heldChars > budget) return out('held-over');", "  /* C3 RED: no held-over stop */", 'c3-no-held-over'), 600);
   const R3 = plan(red("  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';", "  if (since == null) return 'recent';   // C3 RED: no floor", 'c3-no-floor'), 1000);
   const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || 0;\n  return at > 0 ? at : null;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
-  const R5 = plan(red("      if (!(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "      if (!c) return 'old-page';   // C3 RED: the caps word not read", 'c3-no-caps'), 1000);
+  const R5 = plan(red("for (const c of s.clients.values()) if (!(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "for (const c of s.clients.values()) if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
   ok(JSON.stringify(R1.order) === '["b","a","d"]' && R2.stop === null && R2.order.length === 3 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
     'C3 RED CONTROLS: newest first lets go of the window hidden last; without the held-over stop every hidden window goes; without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
     JSON.stringify({ R1: R1.order, R2: [R2.stop, R2.order], R3: R3.order, R4: R4.order, R5: R5.order }));

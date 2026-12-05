@@ -73,6 +73,9 @@ async function releaseHistory(session, sid) {
 async function pass() {
   if (!deps) return { stop: 'unwired' };
   const sessions = deps.activeSessions;
+  // a loaded history with no load moment and no showing's end (a conversation BORN here — ws-create marks it loaded at its birth):
+  // its moment is the first pass that sees it, so the floor counts from then (later, never earlier, than its birth)
+  for (const s of sessions.values()) if (s && s._historyLoaded === true && !(Number(s._loadedAt) > 0) && !(s._shown && Number(s._shown.endAt) > 0)) s._loadedAt = now();
   const plan = SHOWN.releaseOrder(sessions.values(), now(), { budget, floorMs, weightOf, ringOk });
   let loaded = plan.loadedChars, stop = plan.stop, n = 0;
   if (!stop) {
