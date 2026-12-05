@@ -33,7 +33,8 @@ async function fakeBrowser({ pages = [{ targetId: 'T0', type: 'page', url: 'abou
   const f = { calls: [], conns: 0, sockets: [], gone: 0, mode: { place: 'ok', close: 'ok', autoAttach: 'ok' }, refuseConnect: false, sid: 0, targets: new Map(pages.map((p) => [p.targetId, { ...p }])), closed: [], paused: new Set(), sessions: new Map() };   // paused: the targets a dead socket left paused (attached again «waiting»)
   f.url = `ws://127.0.0.1:${wss.address().port}/devtools/browser/fake`;
   f.sent = 0;   // r6534 (B-3dbd, lane bl-tests-a): every message the hold SENDS on a socket of f.WS, counted — a leg judges once each one reached this browser
-  f.WS = class extends WebSocket { send(d, ...a) { f.sent++; return super.send(d, ...a); } };
+  f.wsN = [];   // 主开发 r9022: each socket of f.WS in the order it was made (connection k is f.wsN[k - 1]), with what IT sent (sentN)
+  f.WS = class extends WebSocket { constructor(...a) { super(...a); this.sentN = 0; f.wsN.push(this); } send(d, ...a) { f.sent++; this.sentN++; return super.send(d, ...a); } };
   wss.on('connection', (ws) => {
     if (f.refuseConnect) { ws.terminate(); return; }
     f.conns++; f.sockets.push(ws); ws.on('close', () => { f.gone++; });
@@ -202,7 +203,7 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     const f = await fakeBrowser();
     const e7 = [];
     const SITE = 'http://127.0.0.1:9';
-    const h = G.create({ WebSocketImpl: WebSocket, log: quiet, boundMs: 600, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => e7.push(e) });
+    const h = G.create({ WebSocketImpl: f.WS, log: quiet, boundMs: 600, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => e7.push(e) });   // 主开发 r9022: f.WS — what the hold sent is counted
     f.mode.place = 'delay'; f.placeDelayMs = 150;   // the browser answers each place 150 ms late: a grant sent before that answer is seen
     const r = await h.arm('bp-0000000b', { url: () => f.url, plan: { ...PLACE, sites: [SITE + '/a/path', SITE] } });
     const iPlace = idx(f, 'Emulation.setGeolocationOverride'), iDeny = idx(f, 'Browser.setPermission', (c) => c.params.setting === 'denied' && !c.params.origin), iGrant = idx(f, 'Browser.setPermission', (c) => c.params.setting === 'granted');
@@ -222,14 +223,25 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     f.mode.place = 'ok';
     const n0 = f.calls.length;
     f.paused.add('T0');   // r1898 (7): a tab the dead socket left PAUSED
+    if (heldIn) f.heldIn = heldIn;   // 主开发 r9022 PLACED (the twin's control): the re-arm's releases taken in late
     f.dropAll();
     await until(() => e7.some((e) => e.kind === 'held' && e.after === 'lost'), 2000);
-    const again = f.calls.slice(n0).filter((c) => c.conn === 2);
-    const aPlaceLast = again.map((c) => c.method).lastIndexOf('Emulation.setGeolocationOverride'), aGrantFirst = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted');
-    out.sitesRearm = aGrantFirst > aPlaceLast && aPlaceLast >= 0;
-    const aRel = again.map((c, i) => (c.method === 'Runtime.runIfWaitingForDebugger' ? i : -1)).filter((i) => i >= 0);
-    const ctxOf = (sid) => String((f.sessions.get(String(sid)) || {}).browserContextId || '');
-    out.sitesRearmRelease = aGrantFirst >= 0 && aRel.length > 0 && aRel.every((i) => { const cx = ctxOf(again[i].sessionId); const g = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted' && String(c.params.browserContextId || '') === cx); return g >= 0 && i > g; });   // each paused tab released only once ITS context's grants are set
+    // 主开发 r9022 (hosted run 47528014007, a first try): «held» is said right after the releases are SENT (a release has no answer
+    // the hold waits for), and this browser reads them on a later turn of the loop: a 10-ms poll falling due between the two read
+    // none (the flag false, the order right). The verdict waits on its FACT, r6534's form: every call the hold sent on its new
+    // socket reached this browser
+    const rearmOf = () => {
+      const again = f.calls.slice(n0).filter((c) => c.conn === 2);
+      const aPlaceLast = again.map((c) => c.method).lastIndexOf('Emulation.setGeolocationOverride'), aGrantFirst = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted');
+      const aRel = again.map((c, i) => (c.method === 'Runtime.runIfWaitingForDebugger' ? i : -1)).filter((i) => i >= 0);
+      const ctxOf = (sid) => String((f.sessions.get(String(sid)) || {}).browserContextId || '');
+      return { order: aGrantFirst > aPlaceLast && aPlaceLast >= 0, release: aGrantFirst >= 0 && aRel.length > 0 && aRel.every((i) => { const cx = ctxOf(again[i].sessionId); const g = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted' && String(c.params.browserContextId || '') === cx); return g >= 0 && i > g; }) };   // each paused tab released only once ITS context's grants are set
+    };
+    out.sitesRearmReleaseAtHeld = rearmOf().release;   // the form read at «held» (kept for its placed control)
+    out.sitesRearmArrived = await until(() => { const w2 = f.wsN[1]; return !!w2 && f.calls.filter((c) => c.conn === 2).length >= w2.sentN; }, 5000);
+    const ra = rearmOf();
+    out.sitesRearm = ra.order;
+    out.sitesRearmRelease = out.sitesRearmArrived && ra.release;
     out.noOriginInEvents = !e7.some((e) => /127\.0\.0\.1:9/.test(J(e)));
     h.dispose(); await f.close();
   }
@@ -437,5 +449,10 @@ for (const [o, bad, name] of await Promise.all(BRED.map(async ([p, bad, name]) =
 // arm's answer) reads that copy GREEN; the leg as it is (judged once every call the hold sent reached the browser) reads it red
 const placedTaint = await legsOf(seedEmpty, ['taintD'], { heldIn: { method: 'Browser.setPermission', ms: 1000 } });
 ok(placedTaint.taintDefaultAtAnswer === true && placedTaint.taintDArrived === true && placedTaint.taintDefault === false, 'RED CONTROL (the release\'s form of the taint leg, judged at the arm\'s answer): the empty-name copy\'s grant calls taken in 1000 ms late (past their 300 ms bound) read that copy GREEN; judged once every call the hold sent reached the browser, it reads red', placedTaint);
+// 主开发 r9022 PLACED (hosted run 47528014007's first-try red, the re-arm leg): the re-arm's releases taken in 200 ms late. Read at
+// «held» (the form before) the paused tab's release is not there yet; the wait for every call the hold sent on its new socket
+// reads it, after its context's grants (the real hold, nothing cut)
+const placedRearm = await legsOf(GH, ['sites'], { heldIn: { method: 'Runtime.runIfWaitingForDebugger', ms: 200 } });
+ok(placedRearm.sitesRearmReleaseAtHeld === false && placedRearm.sitesRearmArrived === true && placedRearm.sitesRearmRelease === true, 'RED CONTROL (the re-arm\'s release judged at «held»): the releases taken in 200 ms late read none there (hosted run 47528014007\'s first try); judged once every call the hold sent on its new socket reached the browser, each comes after its context\'s grants', { atHeld: placedRearm.sitesRearmReleaseAtHeld, arrived: placedRearm.sitesRearmArrived, release: placedRearm.sitesRearmRelease });
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { label: 'geo hold REDs: ' })) ok(c.pass, c.name, c.detail);
 report();

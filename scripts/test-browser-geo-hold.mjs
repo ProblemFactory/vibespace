@@ -41,7 +41,8 @@ async function fakeBrowser({ pages = [{ targetId: 'T0', type: 'page', url: 'abou
   const f = { calls: [], conns: 0, sockets: [], gone: 0, mode: { place: 'ok', close: 'ok', autoAttach: 'ok' }, refuseConnect: false, sid: 0, targets: new Map(pages.map((p) => [p.targetId, { ...p }])), closed: [], paused: new Set(), sessions: new Map() };   // paused: the targets a dead socket left paused (attached again «waiting»)
   f.url = `ws://127.0.0.1:${wss.address().port}/devtools/browser/fake`;
   f.sent = 0;   // r6534 (B-3dbd, lane bl-tests-a): every message the hold SENDS on a socket of f.WS, counted — a leg judges once each one reached this browser
-  f.WS = class extends WebSocket { send(d, ...a) { f.sent++; return super.send(d, ...a); } };
+  f.wsN = [];   // 主开发 r9022: each socket of f.WS in the order it was made (connection k is f.wsN[k - 1]), with what IT sent (sentN)
+  f.WS = class extends WebSocket { constructor(...a) { super(...a); this.sentN = 0; f.wsN.push(this); } send(d, ...a) { f.sent++; this.sentN++; return super.send(d, ...a); } };
   wss.on('connection', (ws) => {
     if (f.refuseConnect) { ws.terminate(); return; }
     f.conns++; f.sockets.push(ws); ws.on('close', () => { f.gone++; });
@@ -210,7 +211,7 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     const f = await fakeBrowser();
     const e7 = [];
     const SITE = 'http://127.0.0.1:9';
-    const h = G.create({ WebSocketImpl: WebSocket, log: quiet, boundMs: 600, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => e7.push(e) });
+    const h = G.create({ WebSocketImpl: f.WS, log: quiet, boundMs: 600, closeMs: 300, armMs: 3000, rearmMs: [40, 80], onEvent: (e) => e7.push(e) });   // 主开发 r9022: f.WS — what the hold sent is counted
     f.mode.place = 'delay'; f.placeDelayMs = 150;   // the browser answers each place 150 ms late: a grant sent before that answer is seen
     const r = await h.arm('bp-0000000b', { url: () => f.url, plan: { ...PLACE, sites: [SITE + '/a/path', SITE] } });
     const iPlace = idx(f, 'Emulation.setGeolocationOverride'), iDeny = idx(f, 'Browser.setPermission', (c) => c.params.setting === 'denied' && !c.params.origin), iGrant = idx(f, 'Browser.setPermission', (c) => c.params.setting === 'granted');
@@ -230,14 +231,25 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     f.mode.place = 'ok';
     const n0 = f.calls.length;
     f.paused.add('T0');   // r1898 (7): a tab the dead socket left PAUSED
+    if (heldIn) f.heldIn = heldIn;   // 主开发 r9022 PLACED (the twin's control): the re-arm's releases taken in late
     f.dropAll();
     await until(() => e7.some((e) => e.kind === 'held' && e.after === 'lost'), 2000);
-    const again = f.calls.slice(n0).filter((c) => c.conn === 2);
-    const aPlaceLast = again.map((c) => c.method).lastIndexOf('Emulation.setGeolocationOverride'), aGrantFirst = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted');
-    out.sitesRearm = aGrantFirst > aPlaceLast && aPlaceLast >= 0;
-    const aRel = again.map((c, i) => (c.method === 'Runtime.runIfWaitingForDebugger' ? i : -1)).filter((i) => i >= 0);
-    const ctxOf = (sid) => String((f.sessions.get(String(sid)) || {}).browserContextId || '');
-    out.sitesRearmRelease = aGrantFirst >= 0 && aRel.length > 0 && aRel.every((i) => { const cx = ctxOf(again[i].sessionId); const g = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted' && String(c.params.browserContextId || '') === cx); return g >= 0 && i > g; });   // each paused tab released only once ITS context's grants are set
+    // 主开发 r9022 (hosted run 47528014007, a first try): «held» is said right after the releases are SENT (a release has no answer
+    // the hold waits for), and this browser reads them on a later turn of the loop: a 10-ms poll falling due between the two read
+    // none (the flag false, the order right). The verdict waits on its FACT, r6534's form: every call the hold sent on its new
+    // socket reached this browser
+    const rearmOf = () => {
+      const again = f.calls.slice(n0).filter((c) => c.conn === 2);
+      const aPlaceLast = again.map((c) => c.method).lastIndexOf('Emulation.setGeolocationOverride'), aGrantFirst = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted');
+      const aRel = again.map((c, i) => (c.method === 'Runtime.runIfWaitingForDebugger' ? i : -1)).filter((i) => i >= 0);
+      const ctxOf = (sid) => String((f.sessions.get(String(sid)) || {}).browserContextId || '');
+      return { order: aGrantFirst > aPlaceLast && aPlaceLast >= 0, release: aGrantFirst >= 0 && aRel.length > 0 && aRel.every((i) => { const cx = ctxOf(again[i].sessionId); const g = again.findIndex((c) => c.method === 'Browser.setPermission' && c.params.setting === 'granted' && String(c.params.browserContextId || '') === cx); return g >= 0 && i > g; }) };   // each paused tab released only once ITS context's grants are set
+    };
+    out.sitesRearmReleaseAtHeld = rearmOf().release;   // the form read at «held» (kept for its placed control)
+    out.sitesRearmArrived = await until(() => { const w2 = f.wsN[1]; return !!w2 && f.calls.filter((c) => c.conn === 2).length >= w2.sentN; }, 5000);
+    const ra = rearmOf();
+    out.sitesRearm = ra.order;
+    out.sitesRearmRelease = out.sitesRearmArrived && ra.release;
     out.noOriginInEvents = !e7.some((e) => /127\.0\.0\.1:9/.test(J(e)));
     h.dispose(); await f.close();
   }
@@ -421,7 +433,7 @@ ok(R.taintBound, `r2497 (4) the take-back's calls share ONE deadline: five liste
 ok(R.regrantGrants && R.regrantNotHeld, 'r2311 (i) the hold GRANTS AGAIN on its own live socket (the every-origin denial, then the listed origin) — after another client reset or left; a hold not held, or none, does nothing', R);
 ok(R.grantsTold, 'r2311 (ii) after every grant job with a list: how many sites were not given the place, told (0 at a good arm, 1 when the browser refused) — never an origin', R);
 ok(R.regrantTaint, 'r2767 REQUIRED: a context once granted on this socket is ALWAYS taken back when tainted — a regrant in flight had cleared the jobs, a tab there neither placed nor closed: its listed origin set back to «denied»', R);
-ok(R.sitesRearmRelease, '(B) r1898 (7) the hold armed again: a tab its dead socket left PAUSED is released only AFTER its context\'s grants (released at its place, a listed site read «denied» on a real browser)', R);
+ok(R.sitesRearmRelease, '(B) r1898 (7) the hold armed again: a tab its dead socket left PAUSED is released only AFTER its context\'s grants (released at its place, a listed site read «denied» on a real browser) — judged once every call the hold sent on its new socket reached the browser (r9022)', R);
 ok(R.sitesRearm && R.noOriginInEvents, '(B) the hold armed again: on its new socket every place BEFORE its grants (between the death and then, «denied»); no event names a site', R);
 ok(R.refusedArm, 'an arm with no loopback address, nothing to hold, or «blocked» ⇒ refused by name (place_not_held), nothing held', R);
 
