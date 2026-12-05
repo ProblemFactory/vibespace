@@ -309,8 +309,13 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   // container query). Row 2 (task board only, via showCwd): the session's own
   // cwd, left-truncated. Left control icons center across the rows.
   const cwdText = s.cwd ? escHtml(s.cwd.replace(/^\/home\/[^/]+/, '~')) : '';
-  const connLabel = s.status !== 'stopped' && app?._endingIds?.has?.(s.webuiId) ? tr('Ending…')   // B-318f (主开发 r8920 (2)): this page's End was taken; the hub answers once its processes are gone
-    : s.status === 'stopped' && s.liveness === 'unknown' ? tr('Stopped (still checking)') // B-f64b: codex's liveness walk has not answered yet
+  // B-318f (主开发 r8920 (2); 主开发 r8995, B-318f's full round (b)): ONE visible mark of an end, the sub-line below — «Ending…» while this
+  // page's press waits or the hub's end runs, «Ended, not proven gone» for as long as the hub keeps a row it could not prove gone (the
+  // active list's `ending` fact); the connection label stays the connection's
+  const endingWords = s.status === 'stopped' ? ''
+    : app?._endingIds?.has?.(s.webuiId) || s.ending === 'ending' ? tr('Ending…')
+    : s.ending === 'not-proven-gone' ? tr('Ended, not proven gone') : '';
+  const connLabel = s.status === 'stopped' && s.liveness === 'unknown' ? tr('Stopped (still checking)') // B-f64b: codex's liveness walk has not answered yet
     : { live: tr('LIVE'), tmux: tr('TMUX'), external: tr('External'), stopped: tr('Stopped') }[s.status] || tr('Stopped');
   card.innerHTML = `<div class="session-card-row">
     <div class="session-card-lines">
@@ -355,7 +360,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       ${showCwd && cwdText ? `<div class="session-card-sub"><span class="session-card-cwd" data-tip="${escHtml(s.cwd)}">${cwdText}</span></div>` : ''}
       ${stoppedWhyOf(s) ? `<div class="session-card-sub session-card-why" data-stop-reason="${escHtml(s.stopReason)}">${escHtml(stoppedWhyOf(s))}</div>` : ''}
       ${s.status === 'stopped' && s.waiting && waitingWords(s.waiting, when) ? `<div class="session-card-sub session-card-waiting">${escHtml(waitingWords(s.waiting, when))}</div>` : ''}
-      ${s.status !== 'stopped' && app?._endingIds?.has?.(s.webuiId) ? `<div class="session-card-sub session-card-ending">${escHtml(tr('Ending…'))}</div>` : ''}
+      ${endingWords ? `<div class="session-card-sub session-card-ending">${escHtml(endingWords)}</div>` : ''}
     </div>
   </div>`;
   const row = card.querySelector('.session-card-row');

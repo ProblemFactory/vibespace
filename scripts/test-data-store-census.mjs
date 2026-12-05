@@ -516,7 +516,7 @@ const DELETION_CALLS = Object.freeze({
   'src/remote-fs.js': 1, /* r7308 (lane card-door-in-chat): a Windows fetch's own local copy removed when its bytes were not read whole */
   'src/transcript-service.js': 4, /* r7308: + the rescue's temp removed when the stream did not carry the whole file */ 'src/usage-cache-write.js': 1, 'src/usage-hold-road.js': 1, 'src/usage-ledger-dedup.js': 4,
   'src/user-todos.js': 1, 'src/vnc.js': 1, 'src/webdav.js': 7, 'src/ws-create.js': 2,
-  'src/ws-handler.js': 5,   /* lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (6)): + a Stop of a survivor listed while its files were read removes its OWN wrapper files (the id its record names) — THE ONE LIST (wrapper-files.js), as the kill's own call */
+  'src/ws-handler.js': 6,   /* B-318f (主开发 r8995, its full round's MUST 1): + the socket's unlink in the end's later look, once nothing the end named stands */   /* lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (6)): + a Stop of a survivor listed while its files were read removes its OWN wrapper files (the id its record names) — THE ONE LIST (wrapper-files.js), as the kill's own call */
 });
 
 // ── the tree ───────────────────────────────────────────────────────────────────────────────────────────────────────

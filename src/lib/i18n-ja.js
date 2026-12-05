@@ -17798,4 +17798,7 @@ export default {
   "{name}: its borrowed network was ended — its folder could not be read": "{name}：借りていたネットワークは終了しました — フォルダーを読み取れませんでした",
   "The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.": "会話は終了しましたが、そのプロセスのうち {n} 個がまだ動いている可能性があります（pid {pids}）。VibeSpace が 2 分間もう一度確かめ、終わり次第この会話を取り除きます。",   // B-318f (主开发 r8919 / r8920): a Terminate that could not prove every process gone
   "Ending…": "終了中…",
+  "Ended, not proven gone": "終了済み・停止を確認できず",   // B-318f (主开发 r8995, B-318f's full round)
+  "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "「{name}」は終了しましたが、2 分たっても {n} 個のプロセスが終わったと確かめられません（pid {pids}）。行は残ります。このマシンでそれらを終了するか、もう一度「終了」を押してください。",
+  "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "会話の終了が途中で失敗しました。プロセスの一部がまだ動いている可能性があります。もう一度「終了」を押してください。",
 };

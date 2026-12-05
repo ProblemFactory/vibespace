@@ -84,6 +84,9 @@ const SESSION_POLL_STALE_AFTER = 3;
 const LIVE_SESSION_FACTS = Object.freeze({
   hostRealCwd: { digest: (v) => v || '' },            // B-16d7: another machine's own real folder (Task Group membership, task-membership membershipCwds)
   remoteState: { digest: (v) => v || '' },            // 2.219.1 "host unreachable" chip
+  // B-318f (主开发 r8995, B-318f's full round (b)): what an end holding the row says — 'ending' | 'not-proven-gone' | null; the card's one
+  // end sub-line draws it, so it GATES (a scalar that moves at most twice an end)
+  ending: { digest: (v) => v || '' },
   accountId: { digest: null }, accountName: { digest: null }, accountTail: { digest: null },
   auth: { digest: null },                             // object (source/name/poolTarget)
   todo: { digest: null },                             // object, changes per TodoWrite

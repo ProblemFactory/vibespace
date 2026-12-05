@@ -21,7 +21,7 @@ const { get: harnessOf, spawnOf, list: harnessList } = require('./harnesses'); /
 const { capsOf } = require('./backend-caps');
 const ConversationOps = require('./server/conversation-ops.js'); // design q-046: the conversations' server-side ops (the ws case and the automation door share them)      // inputModes.queueVerbs / review / renameWriteback gates (never a backend-id branch)
 const { noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
-const { pidsMatchingCmdline } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork
+const { pidsMatchingCmdline, procCmdline } = require('./cli-identity'); // THE process reader: the kill path's `pgrep -f` without the fork; a pid's own argv (B-318f: the scan takes only a dtach of the socket)
 const PI = require('./proc-identity'); // the ssh kill compares the meta's recorded birth (vs_same_proc, B-5ee1)
 const { shrinkVerdict, windowIds, layerGate } = require('./lib/desktop-record.js'); // PURE (userW inc-mun7qjmw-iksh): the layout-sync shrink belt + the layer gate (design q-039 P1)
 const { staleVerdict, keepIdentities } = require('./lib/desktop-record.js'); // PURE (lane layout-stale-record-sync): a record never goes backwards; a write never forgets who a window is
@@ -307,9 +307,21 @@ function killPressAsk(pre, press, ask) {
 }
 // B-318f (主开发 r8919 / r8920): THE BOUNDS OF A LOCAL dtach CONVERSATION's END (endSessionBody below): the holder's hangup, then its end by
 // force; the masters' stop, then the end by force of every process the scan named. Each wait is a poll on a timer (`pollMs`; where no
-// /proc is, each look is a `ps` run: `noProcPollMs`), never the loop's own time. What still stands after the end by force is NOT PROVEN GONE: its later look reads it again every `lookEveryMs` for
-// `lookForMs`, then leaves the row (no start lists it again: its socket is gone).
+// /proc is, each look is ONE `ps` listing for every identity, off the loop: `noProcPollMs`), never the loop's own time. What still stands after the end by force is NOT PROVEN GONE: its later look reads it again every `lookEveryMs` for
+// `lookForMs`; its socket and its record stay until it is proven gone (主开发 r8995, B-318f's full round: a start lists it again — the truth).
 const END_BOUNDS = { holderMs: 2000, holderHardMs: 1000, namedMs: 2000, namedHardMs: 1000, pollMs: 25, noProcPollMs: 250, lookEveryMs: 5000, lookForMs: 120000 };
+// B-318f (主开发 r8995, B-318f's full round (c)): IS THIS argv A dtach OF THIS SOCKET — its program the configured dtach (argv[0]'s base name
+// is DTACH_CMD's) and the path its OWN socket argument (the word right after -c / -A / -n / -a). Any other process whose argument list
+// merely holds the path is never the conversation's. Where no /proc is, `ps` gives the argv as one text split at spaces (cli-identity
+// readPsIdentity): there a path holding a space is matched on the joined words. PURE.
+const DTACH_SOCK_FLAGS = ['-c', '-A', '-n', '-a'];
+function dtachOfSocket(argv, sock, dtachCmd, { joined = false } = {}) {
+  const base = (p) => { const t = String(p == null ? '' : p); return t.slice(t.lastIndexOf('/') + 1); };
+  if (!Array.isArray(argv) || argv.length < 3 || !sock || !base(dtachCmd) || base(argv[0]) !== base(dtachCmd)) return false;
+  if (argv.some((w, i) => i > 0 && DTACH_SOCK_FLAGS.includes(w) && argv[i + 1] === String(sock))) return true;
+  const all = ` ${argv.join(' ')} `;
+  return joined && DTACH_SOCK_FLAGS.some((f) => all.includes(` ${f} ${sock} `));
+}
 
 function createViewWaiters({ max = 4096 } = {}) {
   const byId = new Map();
@@ -513,6 +525,9 @@ function registerWsHandler(wss, ctx) {
   const sayUnreadStop = (s) => { const nm = s._metaUnread.sock, files = s._metaUnread.why === 'files', w = files ? filesWords(s._metaUnread.remote ? FILES_PENDING_STOP_REMOTE : FILES_PENDING_STOP, s._metaUnread) : { key: META_UNREAD_STOP, params: { name: nm }, text: META_UNREAD_STOP.replace('{name}', nm) }; try { ctx.serverNotice?.(`meta-unread-stop:${nm}`, w.text, { level: 2, i18n: { key: w.key, params: w.params } }); } catch { } };   // r3245 (1) / r3749: a LISTED conversation whose record could not be read — its Stop alone names its socket (its process ended) and its record (the removal remembered for its read), and tells the person what may still run elsewhere
   const META_UNREAD_ACT = i18nKey('“{name}”: its record could not be read — this change is refused, because it would be lost at the next start. Stop ends the conversation.');   // r3920: the words the asking page shows for a refused act (zh / ja rows)
   const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv)
+  // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
+  // once where notices are read (the end's own notice road), by name and pids (zh / ja rows)
+  const END_NOT_GONE = i18nKey('“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.');
   const endSessionBody = async (data, { reply, actBy, endTree = false } = {}) => {
     // Stale-serverId robustness (2.179.0): after a server restart the
     // client can hold an OLD webui id — a kill that silently no-ops
@@ -606,20 +621,45 @@ function registerWsHandler(wss, ctx) {
       const hp = session.pty && !session.pty._daemon && !session.pty._pipe && Number(session.pty.pid) > 1 ? Number(session.pty.pid) : 0;   // the hub's OWN child (a device's shim keeps its own handle's kill)
       const holderOwn = localDtach && hp > 0;
       const standingOf = (ids) => ids.filter((m) => PI.aliveIdentity(m) !== false);   // alive, or not provable either way: NOT PROVEN GONE
-      const endWait = async (ids, ms) => { const t0 = Date.now(), every = PI.hasProc() ? END_BOUNDS.pollMs : END_BOUNDS.noProcPollMs; let left = standingOf(ids); while (left.length && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, every)); left = standingOf(left); } return left; };
-      let endSettle = null;   // the ending's one answer: a kill meanwhile joins it
+      // 主开发 r8995 (B-318f's full round (d)): WHERE NO /proc IS, a look is ONE awaited listing a tick for every identity still held —
+      // proc-identity's processListing (one `ps` off the loop, bounded: the reader tokenVerdicts uses), compared as judge compares a `ps`
+      // birth: gone when a listing that answered lacks the pid, another process when its start differs, a zombie gone; a listing that
+      // failed proves nothing (standing). Where /proc is: aliveIdentity, as before (no child at all)
+      const standingNow = async (ids) => {
+        if (!ids.length || PI.hasProc()) return standingOf(ids);
+        let rows = null; try { rows = await PI.processListing(); } catch { rows = null; }
+        const norm = (t) => String(t || '').trim().replace(/\s+/g, ' ');
+        return ids.filter((m) => {
+          if (!m || m.lform !== 'u' || !m.lstart) return PI.aliveIdentity(m) !== false;   // a record of another form: its own reader
+          if (!(rows instanceof Map) || !rows.size) return true;   // not read: NOT PROVEN GONE
+          const row = rows.get(Number(m.pid));
+          return !!row && norm(row.lstart) === norm(m.lstart) && !/^Z/.test(String(row.stat || ''));
+        });
+      };
+      const endWait = async (ids, ms) => { const t0 = Date.now(), every = PI.hasProc() ? END_BOUNDS.pollMs : END_BOUNDS.noProcPollMs; let left = await standingNow(ids); while (left.length && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, every)); left = await standingNow(left); } return left; };
+      let endSettle = null;   // the ending's one answer: a kill meanwhile joins it (→ true once, when it settles; false after)
       const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
         const what = `conversation ${data.sessionId}`, named = [], standing = [];
         // the ending is MARKED (a kill meanwhile joins it, at the body's head) and SAID to the conversation's pages before the first wait
-        session._ending = new Promise((res) => { endSettle = res; });
+        session._ending = new Promise((res) => { let done = false; endSettle = (a) => { if (done) return false; done = true; res(a); return true; }; });
+        session._endSettle = endSettle;   // 主开发 r8995 (a): the one end door (endSessionSettled, below the body) settles it by name if the body throws
+        session._endState = 'ending';   // (b): the ROW says what it is (the list's `ending` fact): every page draws «Ending…»
         try { broadcastToSession(session, data.sessionId, { type: 'session-ending', sessionId: data.sessionId }); } catch { }
+        try { broadcastActiveSessions(); } catch { }
         try {
           // the holder: the create's record of its own child, read at the spawn; else (a restored or re-attached pty) read now off the handle the hub holds
-          const holder = holderOwn ? (session._holderId && Number(session._holderId.pid) === hp ? session._holderId : PI.identityOf(hp)) : null;
+          // 主开发 r8995 (B-318f's full round, MUST 2): that read is KEPT on the conversation (a later end judges the record: gone or
+          // recycled, never signalled), and a handle whose holder was proven gone — or read gone — is LET GO: no later end reads an
+          // identity off a handle whose exit was seen (its number may name a stranger by then; onExit stood aside, so the handle stays)
+          const letGo = holderOwn && session._holderLetGo === session.pty;
+          const holder = holderOwn && !letGo ? (session._holderId && Number(session._holderId.pid) === hp ? session._holderId : PI.identityOf(hp)) : null;
+          if (holder) session._holderId = holder;
+          else if (holderOwn) session._holderLetGo = session.pty;
           if (holder) {
             PI.signalIdentity(holder, 'SIGHUP', { what: `the holder of ${what}` });
             let left = await endWait([holder], END_BOUNDS.holderMs);
             if (left.length) { PI.signalIdentity(holder, 'SIGKILL', { what: `the holder of ${what}` }); left = await endWait(left, END_BOUNDS.holderHardMs); }
+            if (!left.length) session._holderLetGo = session.pty;   // proven gone: its handle is let go
             standing.push(...left);
           }
           const masters = [];
@@ -627,6 +667,10 @@ function registerWsHandler(wss, ctx) {
             if (!(dpid > 1) || dpid === hp || dpid === process.pid) continue;
             const mid = PI.identityOf(dpid);   // its identity NOW, in the scan's own pass: signalled only while it is still that process
             if (!mid) continue;
+            // 主开发 r8995 (c) + (d): only a dtach of THIS socket (its program DTACH_CMD's, the path its own socket argument) and its
+            // children — its argv read AFTER its identity (where no /proc is, the match and the identity are two reads apart): a pid
+            // handed on between them reads another program, or another start at the signal
+            if (!dtachOfSocket(procCmdline(dpid), session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;
             if (ownTree) readTree(dpid);   // B-c134: its tree read first
             const under = new Map(), kids = PI.treeOf([dpid], { since: Number(mid.starttime) || 0, under }).filter((m) => under.get(m.pid) === dpid);   // its wrapper: the master's own children, named before the first signal
             masters.push(mid); named.push(mid, ...kids);
@@ -635,7 +679,7 @@ function registerWsHandler(wss, ctx) {
           let left = await endWait(named, END_BOUNDS.namedMs);
           if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
           standing.push(...left);
-        } catch (e) { console.warn(`[session] ${data.sessionId}: its end's order broke (${(e && e.message) || e}) — what it named is judged as it stands`); for (const m of standingOf(named)) if (!standing.includes(m)) standing.push(m); }
+        } catch (e) { console.warn(`[session] ${data.sessionId}: its end's order broke (${(e && e.message) || e}) — what it named is judged as it stands`); for (const m of await standingNow(named)) if (!standing.includes(m)) standing.push(m); }
         return standing;
       };
       // a remote conversation's LOCAL half (its dtach runs the ssh) keeps its one-turn road: the scan, each master signalled in the same pass
@@ -669,7 +713,7 @@ function registerWsHandler(wss, ctx) {
       let standing = [];   // B-318f: what the end named and could not prove gone
       if (session.socketPath) {
         if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();   // B-318f: both above (a local one waits, a remote one's local half does not)
-        try { fs.unlinkSync(session.socketPath); } catch {}
+        if (!standing.length) { try { fs.unlinkSync(session.socketPath); } catch {} }   // 主开发 r8995 (MUST 1): only once nothing stands — else its later look
       }
       if (localPty) readTree(localPty);   // B-c134: read before the pty's kill
       if (treeRoots.length || treeCut) {   // cure 2 (its reading): a walk cut before its first row still speaks
@@ -681,7 +725,7 @@ function registerWsHandler(wss, ctx) {
         t.unref?.();
       }
       if (session.pty && !holderOwn) session.pty.kill();   // B-318f: a local dtach conversation's holder was ended by its identity, first (above)
-      if (session.sockName) deleteSessionMeta(session.sockName);
+      if (session.sockName && !standing.length) deleteSessionMeta(session.sockName);   // 主开发 r8995 (MUST 1): the record as the socket
       // Clean up wrapper buffer files — THE ONE LIST (src/server/wrapper-files.js, lane human-cli r5): .buf, .json, and the
       // .receipts a wrapper killed past its own exit handler leaves (off the loop). B-318f: only once every process the end named is
       // proven gone — a conversation NOT PROVEN GONE keeps them (no file is removed under a writer that may live); its later look takes them
@@ -816,27 +860,51 @@ function registerWsHandler(wss, ctx) {
       };
       if (standing.length) {
         // B-318f: NOT PROVEN GONE — something the end named still stands after its end by force (or cannot be read either way). The answer
-        // says so with the pids alone (the asking page tells the person); the row and the wrapper's files are KEPT, and a LATER LOOK reads
-        // those identities again: all gone, the files go, the pages hear 'exited' and the row goes; still there when the look ends, the row
-        // stays for this hub's life (no start lists it again: its socket is gone; the age sweep takes its files) and a new Terminate is a
-        // new end. A kill meanwhile joins this answer
+        // says so with the pids alone (the asking page tells the person); the row, its SOCKET, its RECORD and the wrapper's files are KEPT
+        // (主开发 r8995, B-318f's full round, MUST 1: the socket is the conversation — a master that stands is reached by it, and a start
+        // lists it again), and a LATER LOOK reads those identities again: all gone, the socket, the record and the files go, the pages hear
+        // 'exited' and the row goes; still there when the look ends, the person is told ONCE where notices are read (by name, with the
+        // pids), the row stays marked «ended, not proven gone» (the list's `ending` fact) and a new Terminate is a new end. A kill
+        // meanwhile joins this answer
         const pids = standing.map((m) => Number(m.pid)), answer = { type: 'killed', resolvedId: data.sessionId, ok: false, reason: 'not-proven-gone', pids };
-        console.warn(`[session] ${data.sessionId} "${session.name || ''}": ended, but ${pids.length} of its processes are not proven gone (pid ${pids.join(', ')}) — its row and its files are kept, looked at again every ${END_BOUNDS.lookEveryMs / 1000} s for ${END_BOUNDS.lookForMs / 1000} s`);
+        console.warn(`[session] ${data.sessionId} "${session.name || ''}": ended, but ${pids.length} of its processes are not proven gone (pid ${pids.join(', ')}) — its row, its socket and its files are kept, looked at again every ${END_BOUNDS.lookEveryMs / 1000} s for ${END_BOUNDS.lookForMs / 1000} s`);
+        session._endState = 'not-proven-gone';
         try { reply({ type: 'killed', sessionId: requestedKillId, ...answer }); } catch { }
         if (endSettle) endSettle(answer);
+        try { broadcastActiveSessions(); } catch { }
+        // (d): each look ONE awaited read of every identity (standingNow) — never two at once; (a): a throw in it clears the end, said
+        let looking = false;
         const since = Date.now(), look = setInterval(() => {
+          if (looking) return;
           if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
-          if (!standingOf(standing).length) {
-            clearInterval(look);
-            console.log(`[session] ${data.sessionId}: what its end left is gone now — its files and its row go`);
-            dropFiles();
-            try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
-            finish();
-          } else if (Date.now() - since >= END_BOUNDS.lookForMs) {
-            clearInterval(look);
-            session._ending = null;   // a new Terminate is a new end
-            console.warn(`[session] ${data.sessionId}: still not proven gone after ${END_BOUNDS.lookForMs / 1000} s (pid ${standingOf(standing).map((m) => m.pid).join(', ')}) — its row stays until this hub's next start, its files for the age sweep`);
-          }
+          looking = true;
+          standingNow(standing).then((left) => {
+            looking = false;
+            if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
+            if (!left.length) {
+              clearInterval(look);
+              console.log(`[session] ${data.sessionId}: what its end left is gone now — its socket, its record, its files and its row go`);
+              if (session.socketPath) fs.unlink(session.socketPath, () => { });   // MUST 1: the socket and the record only now (off the loop: a timer's turn)
+              if (session.sockName) deleteSessionMeta(session.sockName);
+              dropFiles();
+              try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
+              finish();
+            } else if (Date.now() - since >= END_BOUNDS.lookForMs) {
+              clearInterval(look);
+              session._ending = null; session._endSettle = null;   // a new Terminate is a new end (the row keeps its word)
+              const still = left.map((m) => Number(m.pid)), name = session.name || data.sessionId;
+              console.warn(`[session] ${data.sessionId}: still not proven gone after ${END_BOUNDS.lookForMs / 1000} s (pid ${still.join(', ')}) — its row, its socket and its record stay (a start lists it again), its files for the age sweep; told once where notices are read`);
+              // (b) THE LOOK NEVER GIVES UP SILENTLY: said ONCE to the person, by name and pids (level 2: the page's warning toast; never a
+              // key kept for the hub's life — each look gives up once, and a later end's look is a new word)
+              const params = { name, n: still.length, pids: still.join(', ') };
+              try { ctx.serverNotice?.(`end-not-gone:${data.sessionId}`, END_NOT_GONE.replace('{name}', name).replace('{n}', String(still.length)).replace('{pids}', params.pids), { level: 2, keep: false, i18n: { key: END_NOT_GONE, params } }); } catch { }
+              try { broadcastActiveSessions(); } catch { }
+            }
+          }).catch((e) => {
+            looking = false; clearInterval(look);
+            session._ending = null; session._endSettle = null;
+            console.warn(`[session] ${data.sessionId}: its later look broke (${(e && e.message) || e}) — the end is cleared (a new Terminate is a new end), its row, socket and record kept`);
+          });
         }, END_BOUNDS.lookEveryMs);
         look.unref?.();
         return;
@@ -848,9 +916,24 @@ function registerWsHandler(wss, ctx) {
       finish();
     }
   };
+  // B-318f (主开发 r8995, B-318f's full round (a)): THE END's PROMISE ALWAYS SETTLES. A throw anywhere after an end's mark (a wait, a file,
+  // a teardown step) answers the press BY NAME — {ok:false, reason:'end-broke'} — and every kill joined to it the same, and clears the
+  // mark and the row's word (a new Terminate is a new end): never a wait that does not end. A throw with no end pending: as before
+  const endSessionSettled = async (data, o = {}) => {
+    const asked = data && data.sessionId;
+    try { return await endSessionBody(data, o); } catch (e) {
+      const sid = data && data.sessionId, s = activeSessions.get(sid), answer = { type: 'killed', resolvedId: sid, ok: false, reason: 'end-broke' };
+      if (!(s && typeof s._endSettle === 'function' && s._endSettle(answer))) throw e;
+      console.warn(`[session] ${sid}: its end broke after its mark (${(e && e.message) || e}) — answered by name (end-broke), the end cleared`);
+      s._ending = null; s._endSettle = null; s._endState = null;
+      try { if (typeof o.reply === 'function') o.reply({ type: 'killed', sessionId: asked, ...answer }); } catch { }
+      try { broadcastActiveSessions(); } catch { }
+      return undefined;
+    }
+  };
   const byOfWs = (ws) => ({ kind: 'human', actBy: ws && typeof ws._actBy === 'string' ? ws._actBy : null, ...(ws && ws._personPage === true ? { personPage: true } : {}) }); // a browser sign-in's subject (device-audit byOfReq); personPage: a person's own page (personOfUpgrade — B-87fd r6166 (3))
   const convOpsOwn = {
-    handleCreate, endSession: endSessionBody, activeSessions, getSessionKey, WS_OPEN,
+    handleCreate, endSession: endSessionSettled, activeSessions, getSessionKey, WS_OPEN,   // B-318f (a): the body, its end always settled
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),
   };
   ConversationOps.provide(convOpsOwn); // the routes' and the automation engine's seams reach THIS server's create / rename / end

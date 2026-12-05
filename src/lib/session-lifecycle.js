@@ -792,19 +792,24 @@ export function installSessionLifecycle(App, ctx = {}) {
     // B-318f (主开发 r8920 (2)): the press is TAKEN where it was pressed — the row says «Ending…» until the hub answers (the hub waits for the
     // conversation's processes before it does; a second press joins the first end there)
     const ending = this._endingIds || (this._endingIds = new Set());
+    // 主开发 r8995 (B-318f's full round (b)): the mark comes down at the hub's answer AND when the ask gives up (its timeout cancels it) —
+    // never left drawn until a reload; the row's word after a not-proven-gone answer is the hub's own (the list's `ending` fact)
+    const down = () => { if (ending.delete(webuiId)) { try { this.sidebar?._render?.(); } catch { } } };
     ending.add(webuiId); try { this.sidebar?._render?.(); } catch { }
     const settles = (m) => {   // the hub's answer to this press (or its 'exited'): the row's mark comes down; a not-proven-gone end is said
       const hit = (m.type === 'killed' || m.type === 'exited') && m.sessionId === webuiId;
-      if (hit && ending.delete(webuiId)) { try { this.sidebar?._render?.(); } catch { } }
+      if (hit) down();
       // B-318f (主开发 r8919 / r8920): the hub ended the conversation but could not prove every process of it gone — said where the
       // person pressed (the pids alone; the hub keeps the row and its files and looks again, removing them once those processes are gone)
       if (hit && m.type === 'killed' && m.ok === false && m.reason === 'not-proven-gone') {
         const pids = (Array.isArray(m.pids) ? m.pids : []).filter((p) => Number.isInteger(p) && p > 1).slice(0, 8);
         showToast(t('The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.', { n: pids.length, pids: pids.join(', ') }), { type: 'warn', duration: 12000 });
       }
+      // 主开发 r8995 (a): the hub's end broke after its mark — said by name where the person pressed (never a silent «ended»)
+      if (hit && m.type === 'killed' && m.ok === false && m.reason === 'end-broke') showToast(t('Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.'), { type: 'error', duration: 12000 });
       return hit;
     };
-    const cancel = this.ws.request(msg, settles, { resend: true, timeoutMs: 180000, onTimeout: () => cancel() });
+    const cancel = this.ws.request(msg, settles, { resend: true, timeoutMs: 180000, onTimeout: () => { cancel(); down(); } });
   },
 
   // ONE-CLICK RESTART (owner UX, 2.369.8: applying a "next resume" pick —

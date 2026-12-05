@@ -29,6 +29,17 @@
 // RED CONTROLS (copies of src/ws-handler.js, scripts/mutant-copy.mjs, each anchored): THE RELEASE's ORDER (the one scan, the stop by
 // number, the pty's hangup, the files, the answer, one turn) shows window A's master and wrapper standing after the answer and its
 // file written after it, window B's file left, the stranger signalled; THE JOIN CUT shows a second hangup to the holder.
+// THE ROUND's CURE (主开发 r8995, B-318f's full round), each with its RED (an anchored copy): ⑤ MUST 1 — while not proven gone the socket
+// stand-in and the conversation's record stay (at the answer, after a look that gives up) and go after the look that sees all gone (RED:
+// the unlink outside its guard); ⑥ MUST 2 — a conversation with no kept holder identity (restored): its first end keeps the one it read
+// and lets the handle go; the handle's number then names a stand-in started AFTER that holder (what a reused pid is — this suite cannot
+// make the kernel hand a number on): a second end never signals it (RED: the copy without the let-go); ⑦ (c) a process whose argument
+// list merely holds the socket's path is never signalled — the scan takes a dtach (argv[0]) of its socket argument only (RED: the scan
+// by substring); ⑧ (a) a throw after the mark answers the press and the kill joined to it BY NAME (RED: the door without its settle —
+// the joined kill is never answered); ⑨ (e) the automation end's not_proven_gone with its pid; session-stdout's onExit and
+// reattachLocalPty stand aside under an end (RED each: the copy without its guard); the page's «Ending…» mark drawn and taken down at
+// the answer and at the ask's timeout (killSession's own text run over a stand-in socket, no DOM; RED: the release's timeout), the
+// card's one mark and the row's word by text. The give-up's one notice and the row's word ride ④'s look.
 // FAST, in-process + node children: every file under its own scratch folder, every process it started ended by identity in a finally.
 import './scratch.mjs';   // FIRST (B-ba47): the re-home comes before any of its code (it loads the hub's ws handler)
 import fs from 'node:fs';
@@ -80,7 +91,8 @@ const heldOn = (gate, then) => { if (!gate || !fs.existsSync(gate)) return false
 `;
 const STAND_INS = {
   // the HOLDER (dtach -c): held before its fork on VS_GATE1, a hangup or a stop KEPT while held (only a SIGKILL ends it); then the
-  // detached MASTER (its own session, the socket path on its command line), and its own end if it kept a signal; unheld, a hangup or
+  // detached MASTER (its own session, the socket path on its command line after -c, its program name `dtach` as dtach's forked master
+  // has it — 主开发 r8995 (c): the end takes only a dtach of its socket), and its own end if it kept a signal; unheld, a hangup or
   // a stop ends it (dtach's attach side)
   holder: HEAD + `const { sock, rest } = argOf();
 let held = true, kept = 0;
@@ -88,7 +100,7 @@ for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => { note('holder.sigs',
 mark('holder.json', { pid: process.pid, start: startOf() });
 const fork = () => {
   held = false;
-  const m = spawn(process.execPath, [E.VS_MASTER_JS, '-c', sock, '-E', '-r', 'none', ...rest], { detached: true, stdio: 'ignore', cwd: D });
+  const m = spawn(process.execPath, [E.VS_MASTER_JS, '-c', sock, '-E', '-r', 'none', ...rest], { detached: true, stdio: 'ignore', cwd: D, argv0: 'dtach' });
   m.unref();
   mark('holder.forked', { master: m.pid });
   if (kept) process.exit(129);
@@ -119,9 +131,22 @@ fs.writeFileSync(buf, 'a stand-in buffer\\n');
 mark('wrapper.json', { pid: process.pid, start: startOf() });
 setInterval(() => { if (process.ppid !== master) process.exit(129); }, 20);
 `,
-  // a STRANGER: its command line carries the conversation's socket path (the scan names it); it records what it hears and runs on
+  // a STRANGER: its command line is a dtach of the conversation's socket (`dtach … -c <socket>`: the scan names it); it records what it
+  // hears and runs on
   stranger: HEAD + `for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('stranger.sigs', s));
 mark('stranger.json', { pid: process.pid, start: startOf() });
+setInterval(() => { }, 1 << 30);
+`,
+  // a BYSTANDER (主开发 r8995 (c)): its argument list merely HOLDS the socket's path — not a dtach, not its socket argument; it records
+  // what it hears and runs on
+  bystander: HEAD + `for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => note('bystander.sigs', s));
+mark('bystander.json', { pid: process.pid, start: startOf() });
+setInterval(() => { }, 1 << 30);
+`,
+  // a LATECOMER (主开发 r8995, MUST 2): started AFTER a holder that is gone — the process a number handed on names; it records a signal
+  // and ends on it (a red copy's hangup is then over at once)
+  latecomer: HEAD + `for (const s of ['SIGHUP', 'SIGTERM']) process.on(s, () => { note('latecomer.sigs', s); process.exit(129); });
+mark('latecomer.json', { pid: process.pid, start: startOf() });
 setInterval(() => { }, 1 << 30);
 `,
 };
@@ -130,43 +155,49 @@ for (const [n, t] of Object.entries(STAND_INS)) { BINS[n] = path.join(BIN, n + '
 
 // ── THE MARKERS: each stand-in's own pid and start, as identities; what each one heard ───────────────────────────────────────────────
 const BOOT = PI.bootIdOf();
-const PARTS = ['holder', 'master', 'wrapper', 'stranger'], OWN = ['holder', 'master', 'wrapper'];
+const PARTS = ['holder', 'master', 'wrapper', 'stranger', 'bystander', 'latecomer'], OWN = ['holder', 'master', 'wrapper'];
 const SEEN = new Map();   // every identity a marker gave, kept in memory: the exit's own end reads it (the scratch folder may be gone by then)
 const markOf = (dir, name) => { try { const o = JSON.parse(fs.readFileSync(path.join(dir, name + '.json'), 'utf8')); const id = o && o.pid > 1 ? { pid: o.pid, starttime: o.start, bootId: BOOT } : null; if (id) SEEN.set(path.join(dir, name), id); return id; } catch { return null; } };
 const sigsOf = (dir, name) => { try { return fs.readFileSync(path.join(dir, name + '.sigs'), 'utf8').split('\n').filter(Boolean); } catch { return []; } };
 const standingIn = (dir, parts = OWN) => parts.filter((p) => { const m = markOf(dir, p); return !!m && REAL.alive(m) === true; });
 const lift = (f) => { try { fs.unlinkSync(f); } catch { } };
+// 主开发 r8995 (B-318f's full round): the words the cure added (the give-up's notice, the broken end's toast)
+const END_NOT_GONE_KEY = "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.";
+const BROKE_KEY = 'Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.';
 const sameAnswer = (x, y) => { const k = (o) => JSON.stringify(Object.keys(o || {}).sort().map((n) => [n, o[n]])); return !!x && !!y && k(x) === k(y); };
 
 // ── THE HUB's WS HANDLER (the real one, and its copies), over one map of live sessions ─────────────────────────────────────────────────
 const activeSessions = new Map(), EVENTS = [], SCENES = new Map();
+const NOTICES = [], METAS_GONE = new Set();   // 主开发 r8995: the hub's notices (the give-up's one word) and the records it deleted (MUST 1)
 const answered = (m) => {
   if (!m || m.type !== 'killed') return;
   const sc = SCENES.get(m.resolvedId) || SCENES.get(m.sessionId);
   if (!sc) return;
-  sc.answers.push({ at: Date.now(), m, standing: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) } });   // AT the answer
+  sc.answers.push({ at: Date.now(), m, standing: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) },   // AT the answer
+    sock: fs.existsSync(sc.sock), meta: METAS_GONE.has(sc.sockName), state: sc.session ? sc.session._endState : undefined });   // MUST 1 / (b): the socket, the record, the row's word
   EVENTS.push({ at: Date.now(), id: sc.id, type: 'answer' });
 };
 function handlerOf(WSH, tag) {
-  const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: SOCKS, DTACH_CMD: BINS.holder, NODE_CMD: process.execPath, fs, path, os,
-    telemetry: { record() { } }, serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, refreshWebuiPids() { }, deleteSessionMeta() { },
+  // DTACH_CMD: the program the end's scan takes (argv[0]'s base name — the master stand-in runs as `dtach`); the create is not driven
+  const ctx = new Proxy({ activeSessions, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: SOCKS, DTACH_CMD: path.join(BIN, 'dtach'), NODE_CMD: process.execPath, fs, path, os,
+    telemetry: { record() { } }, serverNotice: (id, text, o) => { NOTICES.push({ id, text, o, via: tag }); return 1; }, activeSessionsPayload: () => [], broadcastActiveSessions() { }, refreshWebuiPids() { }, deleteSessionMeta: (n) => { METAS_GONE.add(n); },
     broadcastToSession: (s, id, m) => EVENTS.push({ at: Date.now(), id, type: m && m.type, via: tag }),
     readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), readLayouts: () => ({}), writeLayouts() { } },
     { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
-  WSH.registerWsHandler(wss, ctx);
+  const own = WSH.registerWsHandler(wss, ctx);
   const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => { let m = null; try { m = JSON.parse(t); } catch { m = null; } answered(m); }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
   wss.clients.add(sock); on.connection(sock);
-  return { tag, kill: (frame) => h.message(JSON.stringify({ type: 'kill', ...frame })) };
+  return { tag, kill: (frame) => h.message(JSON.stringify({ type: 'kill', ...frame })), convOps: own && own.convOps };   // convOps: the automation door (⑨)
 }
 
 // ── ONE CONVERSATION: its holder spawned as the create spawns it, its session shaped as the create shapes it ─────────────────────────
 const ENV0 = { PATH: process.env.PATH || '/usr/bin:/bin', HOME: process.env.HOME || ROOT };
 let seq = 0;
-async function scene(tag, H, { gate1 = false, gate2 = false, stranger = false } = {}) {
+async function scene(tag, H, { gate1 = false, gate2 = false, stranger = false, bystander = false, restored = false } = {}) {
   const num = 7101 + seq++, id = `sess-${num}-1800000000000`, sockName = `cw-${num}-1800000000000`;
   const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
-  const sc = { tag, id, dir, H, sock: path.join(SOCKS, sockName), json: path.join(BUF, id + '.json'), buf: path.join(BUF, id + '.buf'), g1: path.join(dir, 'gate1'), g2: path.join(dir, 'gate2'), answers: [], ptyKills: [], kids: [] };
+  const sc = { tag, id, dir, H, sockName, sock: path.join(SOCKS, sockName), json: path.join(BUF, id + '.json'), buf: path.join(BUF, id + '.buf'), g1: path.join(dir, 'gate1'), g2: path.join(dir, 'gate2'), answers: [], ptyKills: [], kids: [] };
   if (gate1) fs.writeFileSync(sc.g1, '');
   if (gate2) fs.writeFileSync(sc.g2, '');
   SCENES.set(id, sc);
@@ -177,12 +208,16 @@ async function scene(tag, H, { gate1 = false, gate2 = false, stranger = false } 
   // node-pty's kill is a hangup to its child through the handle — the release's road (the cure ends the holder by its identity instead)
   const duck = { pid: holder.pid, onData: () => ({ dispose() { } }), onExit: () => ({ dispose() { } }), write() { }, resize() { },
     kill: (sig) => { sc.ptyKills.push(sig || 'SIGHUP'); try { holder.kill(sig || 'SIGHUP'); } catch { } } };
-  if (stranger) sc.kids.push(spawn(process.execPath, [BINS.stranger, '--near', sc.sock], { cwd: dir, env, stdio: 'ignore' }));
-  const want = ['holder', ...(gate1 ? [] : ['master', ...(gate2 ? [] : ['wrapper'])]), ...(stranger ? ['stranger'] : [])];
+  // the stranger: a dtach of this socket by its argument list (`dtach … -c <socket>`) — only its identity tells it is not the conversation's
+  if (stranger) sc.kids.push(spawn(process.execPath, [BINS.stranger, '-c', sc.sock], { cwd: dir, env, stdio: 'ignore', argv0: 'dtach' }));
+  // the bystander (主开发 r8995 (c)): a node whose argument list merely holds the socket's path
+  if (bystander) sc.kids.push(spawn(process.execPath, [BINS.bystander, '--near', sc.sock], { cwd: dir, env, stdio: 'ignore' }));
+  const want = ['holder', ...(gate1 ? [] : ['master', ...(gate2 ? [] : ['wrapper'])]), ...(stranger ? ['stranger'] : []), ...(bystander ? ['bystander'] : [])];
   sc.ready = await waitFor(() => want.every((p) => !!markOf(dir, p)), 8000) && !!holderId;
   sc.want = want;
   if (stranger) { const s = markOf(dir, 'stranger'); if (s) STALE.add(keyOf(s)); }
-  sc.session = { name: `end holder ${tag}`, mode: 'terminal', backend: 'claude', cwd: dir, clients: new Map(), buffer: '', createdAt: Date.now(), sockName, socketPath: sc.sock, pty: duck, _holderId: holderId };
+  // restored (MUST 2): a conversation restored at a start or attached again keeps no holder identity — its end reads it off the handle
+  sc.session = { name: `end holder ${tag}`, mode: 'terminal', backend: 'claude', cwd: dir, clients: new Map(), buffer: '', createdAt: Date.now(), sockName, socketPath: sc.sock, pty: duck, ...(restored ? {} : { _holderId: holderId }) };
   activeSessions.set(id, sc.session);
   sc.end = (extra = {}) => H.kill({ sessionId: id, ...extra });
   return sc;
@@ -205,10 +240,27 @@ const relSrc = anchored(anchored(WS_SRC, 'if (localDtach) standing = await endLo
   'if (session.pty && !holderOwn) session.pty.kill();', 'if (session.pty) session.pty.kill();', 'the release order: the pty\'s hangup after the scan');   // stale-pins: kept (the release's own text, the red copy's replacement)
 const joinSrc = anchored(WS_SRC, 'if (js && js._ending) {', 'if (false && js) {', 'the join cut');
 const lookSrc = anchored(WS_SRC, 'lookEveryMs: 5000, lookForMs: 120000 }', 'lookEveryMs: 40, lookForMs: 600 }', 'the later look\'s pace (its only edit)');
+// 主开发 r8995 (B-318f's full round): the cure's REDs, each one anchored edit (the look's pace beside where a leg waits for the look)
+const sockSrc = anchored(WS_SRC, 'if (!standing.length) { try { fs.unlinkSync(session.socketPath); } catch {} }', 'try { fs.unlinkSync(session.socketPath); } catch {}', 'MUST 1: the unlink outside its guard');
+const lateCutSrc = anchored(lookSrc, 'const letGo = holderOwn && session._holderLetGo === session.pty;', 'const letGo = false;', 'MUST 2: no let-go (the look\'s pace kept)');
+const scanCutSrc = anchored(WS_SRC, "if (!dtachOfSocket(procCmdline(dpid), session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;", '/* the scan by substring */', '(c): the scan by substring');
+const BROKE_AT = 'if (localDtach) standing = await endLocalDtach(); else await endRemoteHalf();';
+const brokeSrc = anchored(WS_SRC, BROKE_AT, `${BROKE_AT} if (localDtach) throw new Error('the suite planted a throw after the mark');`, '(a): a throw after the mark (the cure\'s door kept)');
+const brokeCutSrc = anchored(brokeSrc, 'handleCreate, endSession: endSessionSettled, activeSessions,', 'handleCreate, endSession: endSessionBody, activeSessions,', '(a): the door without its settle');   // stale-pins: kept (the release's own text, a red copy's replacement)
 const H_REAL = handlerOf(require(path.join(REPO, WS_REL)), 'real');
 const H_REL = handlerOf(M.load(WS_REL, relSrc, 'release-order'), 'release');
 const H_JOIN = handlerOf(M.load(WS_REL, joinSrc, 'join-cut'), 'join-cut');
 const H_LOOK = handlerOf(M.load(WS_REL, lookSrc, 'look-pace'), 'look-pace');
+const H_SOCK = handlerOf(M.load(WS_REL, sockSrc, 'sock-cut'), 'sock-cut');
+const H_LATE_CUT = handlerOf(M.load(WS_REL, lateCutSrc, 'let-go-cut'), 'let-go-cut');
+const H_SCAN = handlerOf(M.load(WS_REL, scanCutSrc, 'scan-cut'), 'scan-cut');
+const H_BROKE = handlerOf(M.load(WS_REL, brokeSrc, 'broke'), 'broke');
+const H_BROKE_CUT = handlerOf(M.load(WS_REL, brokeCutSrc, 'broke-cut'), 'broke-cut');
+// session-stdout (⑨): the onExit's and the one re-attach's stand-aside, each guard cut in its own copy
+const SS_REL = 'src/server/session-stdout.js', SS_SRC = read(SS_REL);
+const exitCutSrc = anchored(SS_SRC, '    if (session._ending) return;\n    const isCurrent = session.pty === ptyProcess;', '    const isCurrent = session.pty === ptyProcess;', '(e): onExit without its stand-aside');
+const reattachCutSrc = anchored(SS_SRC, '  if (session._ending) return false;   // B-318f: never under an end that is under way (its holder is being ended on purpose)\n', '', '(e): the re-attach without its stand-aside');
+const SO_REAL = require(path.join(REPO, SS_REL)), SO_EXIT_CUT = M.load(SS_REL, exitCutSrc, 'exit-cut'), SO_REATTACH_CUT = M.load(SS_REL, reattachCutSrc, 'reattach-cut');
 
 // ── THE WIRING, read off the product's text ──────────────────────────────────────────────────────────────────────────────────────────
 console.log('§0 the wiring');
@@ -231,12 +283,13 @@ console.log('§0 the wiring');
 
 // ── THE LEGS ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const timed = async (name, fn) => { const t = Date.now(); const r = await fn(); r.legMs = Date.now() - t; r.name = name; return r; };
-const legOrdinary = () => timed('① ordinary', async () => {
-  const sc = await scene('ordinary', H_REAL, { stranger: true });
+const legOrdinary = (name = '① ordinary', tag = 'ordinary', H = H_REAL, opts = { stranger: true, bystander: true }) => timed(name, async () => {
+  const sc = await scene(tag, H, opts);
   const at = Date.now(); await sc.end({ endTree: true });
   const a = sc.answers[0];
   return { sc, a, ms: a ? a.at - at : null, ev: EVENTS.filter((e) => e.id === sc.id).map((e) => e.type), row: activeSessions.has(sc.id), after: standingIn(sc.dir), files: { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) },
-    stranger: { alive: REAL.alive(markOf(sc.dir, 'stranger')) === true, heard: sigsOf(sc.dir, 'stranger') } };
+    stranger: { alive: REAL.alive(markOf(sc.dir, 'stranger')) === true, heard: sigsOf(sc.dir, 'stranger') },
+    bystander: { alive: REAL.alive(markOf(sc.dir, 'bystander')) === true, heard: sigsOf(sc.dir, 'bystander') } };
 });
 const legA = (name, tag, H, { second = false, stranger = false } = {}) => timed(name, async () => {
   const sc = await scene(tag, H, { gate1: true, stranger });
@@ -264,7 +317,7 @@ const legNotGone = (name, tag, H, { then = 'join' } = {}) => timed(name, async (
   const w = markOf(sc.dir, 'wrapper');
   if (w) STUCK.add(keyOf(w));   // THE SEAM: the identity reader answers «alive» for the wrapper
   const at = Date.now(); await sc.end();
-  const a = sc.answers[0], out = { sc, w, a, ms: a ? a.at - at : null, rowAtAnswer: activeSessions.get(sc.id) === sc.session, ending: !!(sc.session._ending && typeof sc.session._ending.then === 'function') };
+  const a = sc.answers[0], out = { sc, w, a, ms: a ? a.at - at : null, rowAtAnswer: activeSessions.get(sc.id) === sc.session, ending: !!(sc.session._ending && typeof sc.session._ending.then === 'function'), stateAtAnswer: sc.session._endState };
   if (then === 'join') {
     await sc.end();
     out.join = { m: sc.answers[1] ? sc.answers[1].m : null, endings: EVENTS.filter((e) => e.id === sc.id && e.type === 'session-ending').length };
@@ -274,14 +327,61 @@ const legNotGone = (name, tag, H, { then = 'join' } = {}) => timed(name, async (
     out.removed = await waitFor(() => !activeSessions.has(sc.id), 2500);
     const mine = EVENTS.filter((e) => e.id === sc.id).map((e) => e.type);
     out.exitedAfter = mine.indexOf('exited') > mine.indexOf('answer') && mine.indexOf('answer') >= 0;   // by the order of what was said, never by the clock
-  } else {
+    out.sockGone = await waitFor(() => !fs.existsSync(sc.sock), 1000);   // MUST 1: the socket goes here (its unlink is off the loop)
+    out.metaGone = METAS_GONE.has(sc.sockName);
+  } else if (then === 'out') {
     out.cleared = await waitFor(() => sc.session._ending === null, 2500);
     out.exited = EVENTS.some((e) => e.id === sc.id && e.type === 'exited');
-  }
+    out.sockAfter = fs.existsSync(sc.sock); out.metaAfter = METAS_GONE.has(sc.sockName); out.state = sc.session._endState;   // MUST 1 / (b)
+    out.notices = NOTICES.filter((n) => n.id === `end-not-gone:${sc.id}`);
+  }   // 'answer': the answer alone (a red copy's)
   out.row = activeSessions.get(sc.id) === sc.session;
   out.files = { json: fs.existsSync(sc.json), buf: fs.existsSync(sc.buf) };
   if (w) STUCK.delete(keyOf(w));
   return out;
+});
+
+// ⑥ MUST 2: a restored conversation (no kept holder identity) ended not proven gone, its look given up (a pace-only copy); then the
+// handle's number names a LATECOMER (started after that holder) and a second end is asked
+const legLatecomer = (name, tag, H) => timed(name, async () => {
+  const sc = await scene(tag, H, { restored: true });
+  const w = markOf(sc.dir, 'wrapper'), holder = markOf(sc.dir, 'holder');
+  if (w) STUCK.add(keyOf(w));   // the first end answers not proven gone
+  await sc.end();
+  const first = sc.answers[0] ? sc.answers[0].m : null;
+  const kept = !!holder && !!sc.session._holderId && keyOf(sc.session._holderId) === keyOf(holder), letGo = sc.session._holderLetGo === sc.session.pty;
+  const cleared = await waitFor(() => sc.session._ending === null, 2500);   // the look gave up: a new Terminate is a new end
+  if (w) STUCK.delete(keyOf(w));
+  const late = spawn(process.execPath, [BINS.latecomer], { cwd: sc.dir, env: { ...ENV0, VS_SCENE_DIR: sc.dir }, stdio: 'ignore' });
+  sc.kids.push(late);
+  const lateUp = await waitFor(() => !!markOf(sc.dir, 'latecomer'), 4000);
+  sc.session.pty.pid = late.pid;   // THE NUMBER HANDED ON: the dead handle's number names the latecomer now
+  await sc.end();
+  const second = sc.answers[1] ? sc.answers[1].m : null;
+  await sleep(100);
+  const lm = markOf(sc.dir, 'latecomer');
+  return { sc, first, second, kept, letGo, cleared, lateUp, late: { alive: !!lm && REAL.alive(lm) === true, heard: sigsOf(sc.dir, 'latecomer') } };
+});
+// ⑧ (a): a planted throw after the mark (the copy's only edit); a second kill sent while the first waits on its held holder joins it
+const legBroke = (name, tag, H) => timed(name, async () => {
+  const sc = await scene(tag, H, { gate1: true });
+  const p1 = sc.end();
+  await sleep(150);
+  sc.end();   // joins the first end (its mark stands) — never awaited: in the red copy it waits for good
+  await p1;
+  const both = await waitFor(() => sc.answers.length >= 2, 1500);
+  lift(sc.g1);
+  return { sc, both, answers: sc.answers.map((x) => x.m), cleared: sc.session._ending === null, state: sc.session._endState, row: activeSessions.get(sc.id) === sc.session };
+});
+// ⑨ (e): the automation door's end of a conversation not proven gone (conversation-ops endConversation, its automation branch)
+const legAuto = (name, tag, H) => timed(name, async () => {
+  const sc = await scene(tag, H);
+  const w = markOf(sc.dir, 'wrapper');
+  if (w) STUCK.add(keyOf(w));
+  let r = null, threw = null;
+  try { r = await H.convOps.endConversation({ webuiId: sc.id }, { kind: 'automation', key: 'k-end-holder-window' }); } catch (e) { threw = String((e && e.message) || e); }
+  if (w) STUCK.delete(keyOf(w));
+  return { sc, w, r, threw, row: activeSessions.get(sc.id) === sc.session };
 });
 
 const endAll = () => {
@@ -301,13 +401,18 @@ try {
     legNotGone('④ the later look, gone', 'look-gone', H_LOOK, { then: 'gone' }), legNotGone('④ the later look, still there', 'look-out', H_LOOK, { then: 'out' })];
   await sleep(600);
   const short = [legOrdinary(), legA('RED the release, window A', 'a-release', H_REL, { stranger: true }), legB('RED the release, window B', 'b-release', H_REL)];
-  for (const s of await Promise.allSettled([...long, ...short])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
+  await sleep(600);
+  // 主开发 r8995 (B-318f's full round): the cure's legs and their REDs, a third wave (the box's load spread over the bounds' waits)
+  const round = [legNotGone('⑤ RED the unlink outside its guard', 'sock-cut', H_SOCK, { then: 'answer' }), legLatecomer('⑥ a number handed on after its holder was let go', 'late', H_LOOK),
+    legLatecomer('⑥ RED no let-go', 'late-cut', H_LATE_CUT), legOrdinary('⑦ RED the scan by substring', 'scan-cut', H_SCAN, { bystander: true }),
+    legBroke('⑧ a throw after the mark', 'broke', H_BROKE), legBroke('⑧ RED the door without its settle', 'broke-cut', H_BROKE_CUT), legAuto('⑨ the automation end', 'auto', H_REAL)];
+  for (const s of await Promise.allSettled([...long, ...short, ...round])) { if (s.status === 'fulfilled') R[s.value.sc.tag] = s.value; else threw.push(String((s.reason && s.reason.stack) || s.reason)); }
 } finally {
   endAll();
   await waitFor(() => [...SCENES.values()].every((sc) => standingIn(sc.dir, PARTS).length === 0), 3000);
 }
-ok(threw.length === 0 && Object.keys(R).length === 9, `every leg ran to its end (${Object.keys(R).length} of 9)`, threw);
-if (threw.length || Object.keys(R).length !== 9) { endAll(); report(); }
+ok(threw.length === 0 && Object.keys(R).length === 16, `every leg ran to its end (${Object.keys(R).length} of 16)`, threw);
+if (threw.length || Object.keys(R).length !== 16) { endAll(); report(); }
 for (const r of Object.values(R)) console.log(`  · ${r.name}: the leg ${r.legMs} ms${r.ms != null ? `, the answer ${r.ms} ms after its kill` : ''}`);
 const fixtures = Object.values(R).filter((r) => !r.sc.ready).map((r) => `${r.sc.tag} (wanted ${r.sc.want.join(', ')})`);
 ok(fixtures.length === 0, 'fixture: every scene\'s stand-ins recorded themselves before its end was asked', fixtures);
@@ -321,6 +426,10 @@ console.log('§2 ① an ordinary conversation');
   const iE = r.ev.indexOf('session-ending'), iX = r.ev.indexOf('exited'), iA = r.ev.indexOf('answer');
   ok(iE >= 0 && iX > iE && iA > iX, 'its pages hear the ending first, then \'exited\'; the answer comes last', r.ev);
   ok(r.stranger.alive && r.stranger.heard.length === 0, 'a stranger whose pid was reused between the scan and the signal (its identity read is an earlier process\'s) is never signalled', r.stranger);
+  // ⑦ 主开发 r8995 (c): the scan takes a dtach (argv[0]: DTACH_CMD's base name) whose own socket argument is the path, and its children
+  ok(r.bystander.alive && r.bystander.heard.length === 0, '⑦ (c) a process whose argument list merely HOLDS the socket\'s path (not a dtach, not its socket argument) is never signalled', r.bystander);
+  const x = R['scan-cut'];
+  ok(!!x.a && x.bystander.heard.includes('SIGTERM'), 'RED CONTROL (the scan by substring, a copy): that process is taken for a master and signalled', x.bystander);
 }
 
 console.log('§3 ② window A — the holder held at its fork');
@@ -360,6 +469,102 @@ console.log('§5 ④ not proven gone — the identity reader answers «alive» f
   ok(!!g.a && g.a.m.reason === 'not-proven-gone' && g.removed && !g.row && !g.files.json && !g.files.buf && g.exitedAfter, 'THE LATER LOOK (its pace sped in a copy): once the wrapper reads gone, its files and its row go and its pages hear \'exited\'', { removed: g.removed, files: g.files, exited: g.exitedAfter });
   const o = R['look-out'];
   ok(!!o.a && o.a.m.reason === 'not-proven-gone' && o.cleared && o.row && o.files.json && o.files.buf && !o.exited, '…still «alive» at the look\'s end: the row and its files stay, the ending is cleared (a new Terminate is a new end)', { cleared: o.cleared, row: o.row, files: o.files });
+  // ⑤ 主开发 r8995 (B-318f's full round, MUST 1): THE SOCKET AND THE CONVERSATION's RECORD GO ONLY ONCE IT IS PROVEN GONE
+  ok(!!a && a.sock && !a.meta && a.state === 'not-proven-gone', '⑤ MUST 1: at the not-proven-gone answer its SOCKET and its RECORD stay (a master that stands is reached by it; a start lists it again) — the row says «ended, not proven gone»', a && { sock: a.sock, meta: a.meta, state: a.state });
+  ok(g.sockGone && g.metaGone, '⑤ …they go with the look that sees all gone', { sockGone: g.sockGone, metaGone: g.metaGone });
+  ok(o.sockAfter && !o.metaAfter && o.state === 'not-proven-gone', '⑤ …after a look that gives up they still stand (the next start lists it again — the truth), and the row still says what it is', { sock: o.sockAfter, meta: o.metaAfter, state: o.state });
+  const k = R['sock-cut'];
+  ok(!!k.a && k.a.m.reason === 'not-proven-gone' && !k.a.sock, 'RED CONTROL (the unlink outside its guard, a copy): the socket is gone at the not-proven-gone answer', k.a && { sock: k.a.sock, reason: k.a.m.reason });
+  // (b) 主开发 r8995: THE LATER LOOK NEVER GIVES UP SILENTLY — one notice where notices are read, by name and pids
+  const n0 = o.notices[0], ni = n0 && n0.o && n0.o.i18n;
+  ok(o.notices.length === 1 && n0.o.level === 2 && !!ni && ni.key === END_NOT_GONE_KEY && ni.params.name === o.sc.session.name && ni.params.n === 1 && ni.params.pids === String(o.w && o.w.pid) && n0.text.includes(o.sc.session.name),
+    '(b) the look that gives up tells the person ONCE where notices are read (level 2, its key and params): the conversation\'s name and the pid still standing', o.notices);
+}
+
+console.log('§5b ⑥ MUST 2 — a number handed on after its holder was proven gone (a restored conversation)');
+{
+  const r = R.late, x = R['late-cut'];
+  ok(!!r.first && r.first.reason === 'not-proven-gone' && r.kept && r.letGo && r.cleared, 'no holder identity kept: the first end reads it off the handle and KEEPS it on the conversation; the holder proven gone, its handle is LET GO; that end answers not proven gone and its look gives up', { first: r.first, kept: r.kept, letGo: r.letGo, cleared: r.cleared });
+  ok(r.lateUp && !!r.second && r.second.ok === true && r.late.alive && r.late.heard.length === 0, 'a second end, the handle\'s number naming a process started AFTER that holder: never signalled (no identity is read off a let-go handle)', { second: r.second, late: r.late });
+  ok(x.lateUp && x.late.heard.includes('SIGHUP'), 'RED CONTROL (no let-go, a copy): the second end reads the latecomer\'s identity off the handle\'s number and hangs it up', x.late);
+}
+
+console.log('§5c ⑧ (a) the end\'s promise always settles');
+{
+  const r = R.broke, x = R['broke-cut'], [a1, a2] = r.answers;
+  ok(r.both && !!a1 && a1.ok === false && a1.reason === 'end-broke' && sameAnswer(a1, a2) && r.cleared && r.state === null && r.row,
+    'a throw after the mark: the press AND the kill joined to it are answered by name (end-broke), the same answer; the mark and the row\'s word cleared (a new Terminate is a new end)', { answers: r.answers, cleared: r.cleared, state: r.state });
+  ok(!x.both && x.answers.length === 0, 'RED CONTROL (the door without its settle, a copy): no «killed» answer comes — the joined kill waits for good', x.answers);
+}
+
+console.log('§5d ⑨ (e) the automation end, the stand-asides, the page\'s mark');
+{
+  const r = R.auto;
+  ok(!r.threw && !!r.r && r.r.ok === false && r.r.code === 'not_proven_gone' && r.r.sessionId === r.sc.id && JSON.stringify(r.r.pids) === JSON.stringify([r.w && r.w.pid]) && r.row,
+    'the automation door\'s end of a conversation not proven gone: refused not_proven_gone with its pid (never «not found»), its row kept', { r: r.r, threw: r.threw });
+}
+{
+  // session-stdout's own create() over stand-ins; a re-attach that reaches its spawn is stopped by the suite's env seam, before it
+  const t0 = Date.now(), SO_META = path.join(ROOT, 'meta'), SPAWN_STOP = 'the suite stops a re-attach before its spawn';
+  fs.mkdirSync(SO_META, { recursive: true });
+  const anyFn = () => new Proxy(function () { }, { get: (t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : anyFn()), apply: () => undefined });
+  const ENGINE = new Proxy({ _vsuPending: new Map() }, { get: (t, k) => (k in t ? t[k] : anyFn()), has: () => true });
+  let soSeq = 0;
+  const standAside = (mod, { reattach = false } = {}) => {
+    const am = new Map(), id = `sess-${7301 + soSeq}-1800000000000`, sock = path.join(SOCKS, `cw-so-${++soSeq}`);
+    fs.writeFileSync(sock, '');   // the socket stand-in, THERE (the onExit's detach road reads it; an end not proven gone keeps it)
+    let envAsked = 0, onExit = null;
+    const SO = mod.create({ rootDir: ROOT, BUFFERS_DIR: BUF, META_DIR: SO_META, DTACH_CMD: path.join(BIN, 'dtach'), USAGE_SCANNER_PATH: path.join(ROOT, 'none'), CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: am, engine: ENGINE,
+      checkClaudeGoalStatus() { }, broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null,
+      getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => ({ stashFor: () => ({}) }), getBrain: () => anyFn(), getPages: () => null, getPermissionRules: () => null,
+      agentEnv: () => { envAsked++; throw new Error(SPAWN_STOP); } });
+    const kills = [], duck = { onData: () => ({ dispose() { } }), onExit: (cb) => { onExit = cb; return { dispose() { } }; }, write() { }, resize() { }, kill: (sig) => { kills.push(sig || 'SIGHUP'); } };
+    const session = { name: 'stand aside', mode: 'terminal', backend: 'claude', cwd: ROOT, clients: new Map(), buffer: '', createdAt: Date.now(), sockName: path.basename(sock), socketPath: sock, _ending: new Promise(() => { }) };
+    am.set(id, session);
+    SO.setupSessionPty(session, id, duck);
+    const out = { armed: typeof onExit === 'function' };
+    if (!reattach) { try { if (onExit) onExit({ exitCode: 0, signal: 1 }); } catch (e) { out.threw = String((e && e.message) || e); } }
+    else { try { out.r = SO.reattachLocalPty(id, session, 'the suite asks a re-attach'); } catch (e) { out.threw = String((e && e.message) || e); } }
+    Object.assign(out, { pty: session.pty === duck, attempts: session._reattachAttempts || 0, kills: kills.slice(), envAsked, row: am.get(id) === session });
+    am.delete(id);   // a ladder a red copy armed finds the row gone and stops
+    return out;
+  };
+  const e1 = standAside(SO_REAL), e0 = standAside(SO_EXIT_CUT), r1 = standAside(SO_REAL, { reattach: true }), r0 = standAside(SO_REATTACH_CUT, { reattach: true });
+  ok(e1.armed && !e1.threw && e1.pty && e1.attempts === 0 && e1.row, 'session-stdout onExit under an end: the holder\'s exit stands aside — the handle kept, no re-attach ladder, no teardown', e1);
+  ok(e0.armed && !e0.pty && e0.attempts === 1, 'RED CONTROL (onExit without its stand-aside, a copy): the holder\'s exit drops the handle and starts the re-attach ladder', e0);
+  ok(r1.r === false && !r1.threw && r1.kills.length === 0 && r1.envAsked === 0 && r1.pty, 'session-stdout reattachLocalPty under an end: refused — the handle not hung up, no attach started', r1);
+  ok(r0.threw === SPAWN_STOP && r0.kills.length === 1 && r0.envAsked === 1, 'RED CONTROL (the re-attach without its stand-aside, a copy): it hangs up the holder\'s handle and reaches the spawn of a new attach', r0);
+  console.log(`  · ⑨ the two stand-asides and their REDs: ${Date.now() - t0} ms`);
+}
+{
+  // the page: killSession's OWN text (src/lib/session-lifecycle.js) run over a stand-in socket and sidebar — no DOM; the card by text
+  const t0 = Date.now(), lc = read('src/lib/session-lifecycle.js'), head = '  killSession(webuiId, backendSessionId) {', i = lc.indexOf(head), j = i >= 0 ? lc.indexOf('\n  },', i) : -1;
+  const body = i >= 0 && j > i ? lc.slice(i + head.length, j) : '', TIMEOUT_AT = 'onTimeout: () => { cancel(); down(); }', toasts = [];
+  const tr = (k, p) => (p ? Object.entries(p).reduce((x, [a, b]) => x.split(`{${a}}`).join(String(b)), k) : k);
+  const build = (text) => { try { return new Function('showToast', 't', `return function (webuiId, backendSessionId) {${text}\n};`)((m, o) => { toasts.push({ m, o }); }, tr); } catch { return null; } };
+  const page = () => { const reqs = [], renders = []; return { reqs, renders, ws: { send() { }, request: (msg, match, opts) => { const r = { msg, match, opts, cancelled: 0 }; reqs.push(r); return () => { r.cancelled++; }; } }, sidebar: { _render: () => { renders.push(1); } } }; };
+  const kill = body.includes(TIMEOUT_AT) ? build(body) : null, killRel = kill ? build(anchored(body, TIMEOUT_AT, 'onTimeout: () => cancel()', 'the release\'s timeout')) : null;   // stale-pins: kept (the release's own text, a red copy's replacement)
+  const run = (fn, id, then) => { const app = page(); fn.call(app, id, null); const drawn = !!app._endingIds && app._endingIds.has(id) && app.renders.length === 1, r = app.reqs[0]; if (r) then(r); return { drawn, after: !!app._endingIds && app._endingIds.has(id), renders: app.renders.length, cancelled: r ? r.cancelled : -1 }; };
+  ok(!!kill && !!killRel, 'the page\'s killSession text builds (and its release-timeout copy)');
+  if (kill && killRel) {
+    const ans = run(kill, 'sess-9301-1', (r) => r.match({ type: 'killed', sessionId: 'sess-9301-1', ok: true }));
+    const late = run(kill, 'sess-9302-1', (r) => r.opts.onTimeout());
+    const rel = run(killRel, 'sess-9303-1', (r) => r.opts.onTimeout());
+    ok(ans.drawn && !ans.after && ans.renders === 2, 'the page\'s «Ending…» mark is drawn at the press and taken down at the hub\'s answer', ans);
+    ok(late.drawn && !late.after && late.cancelled === 1, '…and taken down when the ask times out (cancelled) — never left drawn until a reload', late);
+    ok(rel.drawn && rel.after && rel.cancelled === 1, 'RED CONTROL (the release\'s timeout, a copy of the text): the ask cancelled, the mark stays drawn', rel);
+    toasts.length = 0;
+    run(kill, 'sess-9304-1', (r) => r.match({ type: 'killed', sessionId: 'sess-9304-1', ok: false, reason: 'not-proven-gone', pids: [4242] }));
+    run(kill, 'sess-9305-1', (r) => r.match({ type: 'killed', sessionId: 'sess-9305-1', ok: false, reason: 'end-broke' }));
+    ok(toasts.length === 2 && toasts[0].o.type === 'warn' && toasts[0].m.includes('(pid 4242)') && toasts[1].o.type === 'error' && toasts[1].m === BROKE_KEY,
+      'the answers are said where the person pressed: not proven gone (its pid, a warning), an end that broke (by name, an error)', toasts);
+  }
+  const card = read('src/lib/session-card.js'), side = read('src/lib/sidebar.js'), srv = read('server.js'), zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  ok((card.match(/tr\('Ending…'\)/g) || []).length === 1 && (card.match(/session-card-ending/g) || []).length === 1 && card.includes("s.ending === 'not-proven-gone' ? tr('Ended, not proven gone')") && /\n  const connLabel = s\.status === 'stopped' && s\.liveness === 'unknown'/.test(card),
+    'the card (by text): ONE visible mark of an end — its sub-line, «Ending…» or «Ended, not proven gone»; the connection label carries no end word');
+  ok(srv.includes('createdAt: s.createdAt, ending: s._endState || null,') && side.includes("  ending: { digest: (v) => v || '' },") && [END_NOT_GONE_KEY, BROKE_KEY, 'Ended, not proven gone'].every((k) => zh.includes(JSON.stringify(k) + ':') && ja.includes(JSON.stringify(k) + ':')),
+    'the row\'s word rides the active list (server.js `ending`, on an existing line; the sidebar carries it and gates its render on it); its words, the notice\'s and the broken end\'s have zh and ja rows');
+  console.log(`  · ⑨ the page's mark and the card's pins: ${Date.now() - t0} ms`);
 }
 
 console.log('§6 the copies and the processes');

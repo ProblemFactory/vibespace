@@ -1405,7 +1405,7 @@ function activeSessionsPayload() {
       // wrapper is alive but whose HOST is unreachable used to show a plain
       // LIVE card — user read it as "conversable" while every input queued
       remoteState: s._vaultWait ? 'vault-locked' : (s._remoteState && s._remoteState.state !== 'connected') ? s._remoteState.state : null,   // r2: waiting for the vault (a state)
-      createdAt: s.createdAt,
+      createdAt: s.createdAt, ending: s._endState || null, // B-318f (主开发 r8995, B-318f's full round (b)): what an end holding the row says ('ending' | 'not-proven-gone') — the card's one end sub-line
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),

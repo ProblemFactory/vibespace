@@ -395,6 +395,8 @@ function opsOver(getDeps) {
       // B-318f (主开发 r8920 (3)): ended, but not every process of it is proven gone — said as that (the pids alone), never «not found»;
       // the hub keeps its row and looks again
       if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`), sessionId: hit.id, pids: a.pids || [] };
+      // 主开发 r8995 (B-318f's full round (a)): an end that broke after its mark is said by name, never «not found»
+      if (a && a.reason === 'end-broke') return { ...refusal('end_broke', 'the end broke partway — some of its processes may still run; end it again'), sessionId: hit.id };
       return a && a.ok ? { ok: true, sessionId: hit.id } : refusal('not_found', 'no live conversation by that id');
     }
     // the session the kill body will end: the id as sent, else (a stale page id) the live session that ADDRESSES the conversation
