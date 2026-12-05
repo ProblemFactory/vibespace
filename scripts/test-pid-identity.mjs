@@ -984,7 +984,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     };
     // r8939 (2): A BROWSER START counts too — the door's launchChrome (where the file defines no launchChrome of its own), doorLaunchChrome,
     // and a spawn of the Chrome program itself; a facts or runtime object handed its own execFileImpl starts nothing (a leg's stand-in)
-    const isBrowser = (name, t, s = '') => name === 'doorLaunchChrome' || (name === 'launchChrome' ? !/(?:async\s+)?function\s+launchChrome\b|const\s+launchChrome\s*=/.test(s) : /^\s*(CHROME|INNER_CHROME)\b/.test(t.slice(t.indexOf('(') + 1)));
+    const isBrowser = (name, t, s = '') => name === 'doorLaunchChrome' || (name === 'launchChrome' ? !/(?:async\s+)?function\s+launchChrome\b|const\s+launchChrome\s*=/.test(s) : /^\s*(CHROME|INNER_CHROME|HUMAN)\b/.test(t.slice(t.indexOf('(') + 1)));
     const isStart = (name, t, s = '') => { if (name === 'launchChrome' || name === 'doorLaunchChrome') return isBrowser(name, t, s); if (name === 'createBrowserRuntime' || name === 'createBrowserFacts') return !/\bexecFileImpl\s*:/.test(t); const args = t.slice(t.indexOf('(') + 1); if (DRIVER_ARG.test(args)) return true; const head = args.slice(0, 400); return head.includes('vibespace-browser') || head.includes("'server.js'") || isBrowser(name, t, s); };
     const envOf = (t) => {
       const m = /\benv\s*:\s*/.exec(t);
@@ -1130,6 +1130,50 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(noEnds.length === 0 && Object.keys(ENDLESS).every((f) => ROWS.includes(f)), `THE END SAYS WHAT STOOD (B-1279, 主开发 r8939 (7)): every box-row suite that starts the driver or a browser ends by its held set and judges its verdict (${ROWS.length - Object.keys(ENDLESS).length} suites; named apart: ${Object.entries(ENDLESS).map(([f, w]) => `${f.split('/').pop()} — ${w}`).join('; ')})`, noEnds);
     ok(unjudged({ ...rowTexts, [LV]: rowTexts[LV].split('verdictJudged(').join('verdictSaid(') }).length === 1 && unjudged({ ...rowTexts, [LV]: rowTexts[LV].split('endHeld(').join('endNothing(') }).length === 1,
       'RED (a box-row suite whose verdict is only said, one that never ends what it holds) — each counted');
+    // r8964 (A): THE RUNNER's OWN NAMES — every environment that reaches a hub, a browser, the driver or a probe in the sixteen box-row
+    // suites is built with the runner's VIBESPACE_* names dropped: driverEnv's runnerNames:false, or the runner's environment filtered of
+    // them where it is taken (the filter before the call). A name is followed through EVERY one of its definitions in its file. 44 starts
+    // (live-fit, live, mediation-chrome) kept them at 3336de0d7
+    const RAW_ENV = /process\.env(?!\s*\.\s*\w|\s*\[)/;
+    const stripFiltered = (t) => { let out = t; for (const m of t.matchAll(/Object\.entries\(\s*process\.env\s*\)\.filter\(/g)) { const at = m.index + m[0].length - 'filter('.length, seg = callText(t, at); if (seg.includes("startsWith('VIBESPACE_')")) out = out.replace(t.slice(m.index, at + seg.length), 'FILTERED_ENV'); } return out; };
+    const runnerFree = (s, e, seen = new Set()) => {
+      if (!e) return true;
+      if (/\brunnerNames\s*:\s*false/.test(e)) return true;
+      const t = stripFiltered(e);
+      if (RAW_ENV.test(t)) return false;
+      const names = new Set([...[...t.matchAll(/\.\.\.\(?\s*([A-Za-z_]\w*)\b(?!\s*[.(])/g)].map((x) => x[1]), ...[...t.matchAll(/driverEnv\(\s*([A-Za-z_]\w*)\s*[,)]/g)].map((x) => x[1])]);
+      const bare = /^\s*([A-Za-z_]\w*)\s*$/.exec(t); if (bare) names.add(bare[1]);
+      const ar = /^\s*\(\)\s*=>\s*(\w+)\s*$/.exec(t); if (ar) names.add(ar[1]);
+      for (const nm of names) {
+        if (seen.has(nm) || nm === 'process') continue; seen.add(nm);
+        for (const d of declsOf(s, nm)) if (!runnerFree(s, s.slice(d.index + d[0].length, d.index + d[0].length + 900).split('\n')[0], seen)) return false;
+      }
+      return true;
+    };
+    const runnerKept = (txts) => {
+      const out = [];
+      for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
+        const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
+        if (ln.startsWith('//') || ln.startsWith('*')) continue;
+        const t = callText(s, m.index); if (!isStart(m[1], t, s)) continue;
+        if (!runnerFree(s, envOf(t))) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
+      }
+      return out;
+    };
+    const kept = runnerKept(rowTexts);
+    ok(kept.length === 0, `THE RUNNER's OWN NAMES (B-1279, 主开发 r8964 (A)): every environment that reaches a hub, a browser, the driver or a probe in the ${ROWS.length} box-row suites is built with the runner's VIBESPACE_* names dropped (runnerNames:false, or the filter where the runner's environment is taken)`, kept);
+    ok(runnerKept(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 1
+      && runnerKept(plantText("const pEnvK = driverEnv({ ...process.env, PATH: '/stand-in/bin' }, { roots: [ROOT] }); spawn(CHROME, ['about:blank'], { env: { ...pEnvK, HOME: H } });")).length === 1
+      && runnerKept(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p'), runnerNames: false }) });")).length === 0
+      && runnerKept(plantText("const pEnvF = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }); spawn(CHROME, ['about:blank'], { env: { ...pEnvF, HOME: H } });")).length === 0,
+      'RED (a planted probe on the runner\'s whole environment, a planted Chrome on a copy spread from it) — each counted; one with runnerNames:false, one filtered where taken, are not');
+    // r8964 (C): driverEnv's home — given with no roots REFUSED; a relative one set resolved; one whose existing part is reached through a
+    // link (KR/lnk is one) REFUSED before anything is made
+    let noRootsHome = null; try { K.driverEnv({}, { home: path.join(KR, 'h-no-roots') }); } catch (e) { noRootsHome = e && e.code; }
+    const relHome = path.relative(process.cwd(), path.join(KR, 'rel-home')), dRel = K.driverEnv({}, { roots: KR, home: relHome });
+    let viaLink = null; try { K.driverEnv({}, { roots: KR, home: path.join(KR, 'lnk', 'via-link-home') }); } catch (e) { viaLink = e && e.code; }
+    ok(noRootsHome === 'not-own-home' && !fs.existsSync(path.join(KR, 'h-no-roots')) && dRel.HOME === path.join(KR, 'rel-home') && viaLink === 'not-own-home' && !fs.existsSync(path.join(SOCK, 'via-link-home')),
+      'r8964 (C): driverEnv\'s home — given with no roots REFUSED (nothing made); a relative one set resolved; one whose existing part is reached through a link REFUSED before anything is made', { noRootsHome, dRelHome: dRel.HOME, viaLink });
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });

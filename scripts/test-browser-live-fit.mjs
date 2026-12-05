@@ -77,7 +77,7 @@ const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
 const ROAD = nameRoad(held, "the hub's own stop of every browser its keeper names (hubStopAll), before the hub is ended");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [scratch('browser-live-fit')], home: path.join(scratch('browser-live-fit'), 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names (ROOT's own path, made before ROOT is set)
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: (() => { const r = scratch('browser-live-fit'); fs.mkdirSync(r, { recursive: true, mode: 0o700 }); return driverEnv(process.env, { roots: [r], home: path.join(r, 'probe-home'), runnerNames: false }); })(), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names (ROOT's own path, made before ROOT is set)
 const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
 let dtachOk = false; try { execFileSync('which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) { skip('no chrome/chromium for the client'); done(); }
@@ -131,7 +131,7 @@ function endAll() {
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }   // the hub and the client by their handles, after their trees were read
   try { holdHub(); } catch { /* best effort */ }   // what the hub recorded in its last moment, read once more
   let ended = { signalled: [], hard: [] };
-  try { holdSocketDaemons(held, { bin: REAL_AB, env: withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), roots: [ROOT, XDG].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: withoutSession(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), roots: [ROOT, XDG].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
   try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
   for (const r of [ROOT, HOME, XDG]) { try { endRootedProcesses(r); } catch (e) { console.error(`  the shared end: ${e && e.message}`); } }
   return { ended, v: verdict(held) };
@@ -196,7 +196,7 @@ await (async () => {
   for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
   fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
   const PATHX = `${BIN}:${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
-  const baseEnv = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY' && k !== 'DISPLAY')), { roots: [ROOT, XDG], tmp: RUN_TMP });
+  const baseEnv = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k, v]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY' && k !== 'DISPLAY')), { roots: [ROOT, XDG], tmp: RUN_TMP });
   Object.assign(baseEnv, { PATH: PATHX, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' });   // B-1279: the run's own runtime folder
   const PORT = await freePort(), CDP = await freePort();
   hubStop = () => hubStopAll(async (method, p) => { const res = await fetch(`http://127.0.0.1:${PORT}${p}`, { method }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; });   // B-1279: its own hub's stop

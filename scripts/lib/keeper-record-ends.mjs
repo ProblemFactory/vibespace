@@ -399,14 +399,18 @@ export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home =
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
   if (home) {
-    // under a root by its path first (a home not made yet is judged as written), made, then under it through no link (its segments read)
-    const rs = [].concat(roots || []);
-    const refuse = () => Object.assign(new Error(`keeper-record-ends: driverEnv refuses the home ${JSON.stringify(String(home))} — not under ${rs.join(' or ')} (主开发 r8939: one home rule, under the run's own folder)`), { code: 'not-own-home' });
-    const written = rs.some((r) => { const rel = path.relative(path.resolve(String(r)), path.resolve(String(home))); return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel)); });
-    if (rs.length && !written) throw refuse();
-    try { fs.mkdirSync(home, { recursive: true, mode: 0o700 }); } catch { /* the program says what it could not do */ }
-    if (rs.length && !own(home)) throw refuse();
-    o.HOME = home;
+    // 主开发 r8939 / r8964 (C): a home is given with roots (none: refused), set resolved; under a root by its path; the part of it that
+    // exists read under a root through no link BEFORE anything is made; made; then the whole of it read under the root through no link
+    const rs = [].concat(roots || []), want = path.resolve(String(home));
+    const refuse = () => Object.assign(new Error(`keeper-record-ends: driverEnv refuses the home ${JSON.stringify(want)} — not under ${rs.length ? rs.join(' or ') : 'any root (none handed)'} (主开发 r8939 / r8964: one home rule, under the run's own folder)`), { code: 'not-own-home' });
+    if (!rs.length) throw refuse();
+    const written = rs.some((r) => { const rel = path.relative(path.resolve(String(r)), want); return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel)); });
+    if (!written) throw refuse();
+    let ex = want; while (!fs.existsSync(ex) && path.dirname(ex) !== ex) ex = path.dirname(ex);
+    if (!own(ex)) throw refuse();
+    try { fs.mkdirSync(want, { recursive: true, mode: 0o700 }); } catch { /* the program says what it could not do */ }
+    if (!own(want)) throw refuse();
+    o.HOME = want;
   }
   return o;
 }

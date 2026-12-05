@@ -61,7 +61,13 @@ const holdWorld = (w) => {
 // B-1279 (主开发 r8939 (4)): THE RUN's OWN ROWS — the worlds' processes held first (each keeper record, each world's own session by
 // the driver's word), then a row for each held process still that identity; a stranger's environment is never opened
 const HELD_ROWS = heldTable(held);
-const ownRows = async (worlds) => { for (const w of [].concat(worlds || [])) holdWorld(w); return HELD_ROWS(); };
+// 主开发 r8964 (B): the watch's read holds each world's keeper record (a file read) and asks a world's own session ONCE, after its
+// verb — never a command every five seconds through the watch whose law is no command for 130 s; then the held identities re-read
+const holdForRows = (w) => {
+  try { holdBrowserRecords(held, ROOT, [w.dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+  if (w.closeEnv && !w.askedOnce) { w.askedOnce = true; try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } }
+};
+const ownRows = async (worlds) => { for (const w of [].concat(worlds || [])) holdForRows(w); return HELD_ROWS(); };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 // the session bus, the display and every VibeSpace / agent-browser setting of the shell this runs in are never handed on

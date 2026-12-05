@@ -142,7 +142,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // answer about it (session info) is tied by that path — the end opens no process's environment
 const XDG0 = scratch('mcx'); fs.mkdirSync(XDG0, { recursive: true, mode: 0o700 });
 const FACTS = require('../src/browser-facts.js');   // B-1279: the module's own reference (each leg's `Ff` is block-scoped)
-const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')))), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own
+const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own
 const ROOT = scratch('browser-mediation-chrome');
 /** B-1279 (主开発 r8537 F3): a keeper's stop with the suite's own bound (30 s), said when it runs out or fails; `must` keeps a leg's
  *  own red (a late or failed stop throws into the leg, as an unbounded throwing stop did) */
@@ -338,7 +338,7 @@ let AB = null;
 async function launchChrome() {
   const port = await freePort();
   const dir = path.join(ROOT, 'chrome'); fs.mkdirSync(dir, { recursive: true });
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: driverEnv(process.env, { roots: [ROOT], home: CHROME_HOME, runnerNames: false }) });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
+  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: driverEnv(process.env, { roots: [ROOT], tmp: CHROME_HOME, home: CHROME_HOME, runnerNames: false }) });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
   procs.add(c);
   let err = ''; c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
   let ver = null;
@@ -1238,7 +1238,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       holdWorld(KR); await stopBounded(kk, bank.id);
       const HUMAN = fs.existsSync('/opt/google/chrome/chrome') ? '/opt/google/chrome/chrome' : CHROME;
       const lockPid = (dir) => { try { return Number((/-(\d+)$/.exec(fs.readlinkSync(path.join(dir, 'SingletonLock'))) || [])[1]) || null; } catch { return null; } };
-      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true, env: withoutSession(process.env) }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
+      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'human-home'), runnerNames: false }) }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
       const killHuman = async (h) => { holdKid(h, 'the person\'s Chrome'); endChild(h, 'SIGKILL', { group: true }); for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
       const h1 = await humanOn(bank.dir);
       let eH = null; try { await kk.start(bank.id, { why: 'the agent\'s next verb' }); } catch (e) { eH = e; }

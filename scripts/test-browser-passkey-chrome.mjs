@@ -65,8 +65,8 @@ const held = createHeld({ say: (m) => console.error(`  ${m}`) });   // B-1279 (�
 const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
 // B-1279 (主开发 r8939 (2)): THE ONE SCRUB — none of the session's seven names (its bus and runtime folder among them), none of the runner's
 // own names; every Chrome the run starts (the driver's headed one through the keeper, the store legs' own) off any session bus
-const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
-fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
+fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8964 (C)): the temp folder every program of the run is handed
 let cleaned = false;
 const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
@@ -105,7 +105,7 @@ async function storeLegs() {
   const S = path.join(ROOT, 'pkstore'); for (const d of ['home', 'prof', 'mut/src/server']) fs.mkdirSync(path.join(S, d), { recursive: true });
   const disp = ':' + (47400 + (process.pid % 500));
   const kids = [];
-  const xv = spawn('/usr/bin/Xvfb', [disp, '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], { stdio: 'ignore', detached: true }); kids.push(xv);
+  const xv = spawn('/usr/bin/Xvfb', [disp, '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], { stdio: 'ignore', detached: true, env: BASE_ENV }); kids.push(xv); holdKid(xv, 'the store legs\' own Xvfb');   // B-1279 (主开发 r8964 (C)): through the one scrub, held by identity
   await sleep(800);
   const pg = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(`<!doctype html>${String(q.url || '').startsWith('/untitled') ? '' : '<title>PKS</title>'}<input autocomplete="username webauthn"><script>
 const ch=()=>crypto.getRandomValues(new Uint8Array(32));
