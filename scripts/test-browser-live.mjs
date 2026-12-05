@@ -92,6 +92,10 @@
 //      same lane H world with the person in ANOTHER window of this desk when the
 //      agent's browser starts ⇒ no live view, the chat's box unchanged, the chat's
 //      taskbar badge; the status-bar chip's "Open live view" opens it + focuses it.
+//   ⑭ row B-98ea unit 2c (主开发 r8978, the box leg): A REAL LINKED HOLDER — a hub with sign-in ON and the real agent-browser, the
+//      suite playing the other VibeSpace through the product's own doors (the owner's code, the pair, the grant, the linked asks):
+//      a FRAME of the holder's tab in the owner's watch (the holder shape), the owner's takeover (the linked side's next command:
+//      browser_paused with its two instants), the hand-back with a note (its next answer carries it once, with the owner's words).
 // Heavy: chrome + a worktree server + (optionally) a real chromium; free ports,
 // per-pid scratch paths only.
 import fs from 'node:fs';
@@ -2578,8 +2582,101 @@ await (async () => {
   }
 })().catch((e) => ok(false, '⑤ the real-rung leg threw', e && (e.stack || e.message)));
 
+// ═══ ⑭ ROW B-98ea UNIT 2c (主开发 r8978, THE BOX LEG): A REAL LINKED HOLDER — one hub with sign-in ON (the linked doors refuse a hub
+// without one) and the REAL agent-browser; the suite plays the other VibeSpace through the product's own doors (the owner's code, the
+// other side's pair with a made secret, the owner's grant to that link, the linked asks with the link's secret). (a) A FRAME of the
+// holder's tab in the owner's watch (the holder shape, the owner's own page: Origin + cookie); (b) the owner TAKES OVER — the linked
+// conversation's next command answers browser_paused with the takeover's instant and the owning side's own clock; (c) HAND BACK with a
+// note — its next command runs and its answer carries the hand-back ONCE, with the owner's words. The X-road watch: this profile draws
+// by the page's own picture — named owed in the leg's own words. ═══
+async function legLinkedHolder() {
+  console.log('— ⑭ row B-98ea unit 2c: a REAL linked holder — its frame in the owner\'s watch, take over, hand back with a note (the linked side told)');
+  const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+  if (!REAL_AB || !abVer) return skip(`${DRIVER.skip} ⑭ the real agent-browser is not resolvable here (${REAL_AB || 'nothing on PATH'})`);
+  const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
+  const HOME14 = scratchHome('browser-live-holder', fs);
+  fs.mkdirSync(path.join(HOME14, '.agent-browser'), { recursive: true });
+  if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(HOME14, '.agent-browser', 'browsers'));   // the installed browser, read-only use
+  const wt = path.join(ROOT, 'wt14');
+  const procs14 = []; let ws = null;
+  try {
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', env: gitEnvFrom(process.env) }); worktrees.add(wt);
+    for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+    const PORT = await freePort(), origin = `http://127.0.0.1:${PORT}`, PASS = 'holder-leg-sign-in-14';
+    const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY') env[k] = v;
+    Object.assign(env, { ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin, PORT: String(PORT) });
+    let journal = '';
+    const srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.add(srv); procs14.push(srv);
+    srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
+    if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 40000, 100)), '⑭ the hub booted — sign-in ON, its address named, the real agent-browser on its PATH', journal.slice(-600))) return;
+    // the owner signs in (POST /api/login): the vs_token cookie rides every owner ask and the watch's handshake
+    const lr = await fetch(`${origin}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ password: PASS }) });
+    const cookie = String(lr.headers.get('set-cookie') || '').split(';')[0];
+    if (!ok(lr.ok && /^vs_token=/.test(cookie), '⑭ the owner signed in (POST /api/login: the vs_token cookie)', { status: lr.status })) return;
+    const owner = async (method, url, body) => { const r = await fetch(origin + url, { method, headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: cookie }, ...(body ? { body: JSON.stringify(body) } : {}) }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, j }; };
+    let made = null;
+    for (let i = 0; i < 40 && !(made && made.j && made.j.profile); i++) { made = await owner('POST', '/api/browser/profiles', { label: 'work' }); if (!(made.j && made.j.profile)) await sleep(250); }   // asked again while the hub's browser side starts
+    const PID = made && made.j && made.j.profile ? made.j.profile.id : null;
+    if (!ok(/^bp-[0-9a-f]{8}$/.test(String(PID || '')), `⑭ the owner made the profile "work" (${PID})`, made)) return;
+    // THE OTHER VIBESPACE, played by the suite through the product's own doors: the code minted at the owner's door, decoded, paired
+    const PLINK = require('../src/peer-link.js');
+    const minted = await owner('POST', '/api/peer-link/codes', { name: 'Desk B' });
+    const code = minted.j && minted.j.code;
+    const dc = code ? PLINK.decodeCode(code, { now: Date.now() }) : { ok: false };
+    const secret = PLINK.LINK_SECRET_PREFIX + crypto.randomBytes(32).toString('base64url');
+    let pr = null;
+    if (dc.ok) { const r = await fetch(`${origin}/api/peer-link/pair`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: 1, nonce: dc.n, proof: crypto.createHash('sha256').update(secret).digest('hex'), name: 'Desk A' }) }); let j = null; try { j = await r.json(); } catch { j = null; } pr = { status: r.status, j }; }
+    const LINK = pr && pr.j ? pr.j.link : null;
+    if (!ok(/^pl-[0-9a-f]{8}$/.test(String(LINK || '')), `⑭ a link made by the product's doors (the owner's code, the other side's pair): ${LINK}`, { minted: minted.status, decoded: dc.ok, pr })) return;
+    const use = await owner('GET', `/api/browser/profiles/${PID}/use`);
+    const granted = await owner('PATCH', `/api/browser/profiles/${PID}`, { use: { mode: 'only', who: [{ kind: 'peer', peer: LINK, of: 'everyone' }] }, base: use.j ? use.j.base : null });
+    if (!ok(granted.status === 200, '⑭ "work" granted to the link (all its conversations)', granted)) return;
+    const ask = async (argv) => { const r = await fetch(`${origin}/api/peer-link/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ v: 1, ask: 'browser.run', conversation: { key: 'conv-b-14', name: 'Planner' }, profile: PID, argv }) }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, j }; };
+    // the linked conversation's first command: the keeper attaches its holder and starts the profile's browser
+    const a1 = await ask(['get', 'title']);
+    const links = await owner('GET', '/api/peer-link/links');
+    const BK = ((((links.j && links.j.links) || []).find((l) => l.id === LINK) || {}).holders || []).map((h) => h.browserKey)[0] || null;
+    if (!ok(a1.status === 200 && !!a1.j && a1.j.ok === true && /^bk-[0-9a-f]{8}$/.test(String(BK || '')), `⑭ the linked conversation's first command ran on the real browser (its holder ${BK})`, { a1, links: links.j })) return;
+    // (a) THE OWNER's WATCH of that holder: the holder shape on the real bridge, the owner's own page (Origin + cookie, no bearer)
+    const got = [];
+    ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/browser/stream?holder=${BK}&profile=${PID}`, { headers: { Origin: origin, Cookie: cookie } });
+    ws.on('message', (m, isBinary) => { if (isBinary) { got.push({ type: 'binary-frame' }); return; } try { got.push(JSON.parse(String(m))); } catch { /* not a record */ } });
+    const opened = await new Promise((r) => { ws.on('open', () => r(true)); ws.on('error', () => r(false)); ws.on('unexpected-response', (_q, res) => r(`refused ${res && res.statusCode}`)); setTimeout(() => r(false), 15000); });
+    const hello = await until(() => got.some((m) => m.type === 'hello'), 15000, 50);
+    const framed = await until(() => got.some((m) => m.type === 'frame' || m.type === 'binary-frame'), 30000, 50);
+    const hm = got.find((m) => m.type === 'hello') || {};
+    const frames = got.filter((m) => m.type === 'frame' || m.type === 'binary-frame').length;
+    ok(opened === true && hello && hm.linked === true && framed, `⑭ (a) THE FRAME OF A REAL LINKED HOLDER in the owner's watch: the socket opened on the holder shape, its hello says linked, the holder's tab was drawn (${frames} frame(s))`,
+      { opened, hello: !!hello, linked: hm.linked, kinds: [...new Set(got.map((m) => m.type))], errors: got.filter((m) => m.type === 'status' && m.state === 'error') });
+    if (opened !== true) return;
+    // (b) TAKE OVER: the owner drives; the linked conversation's next command answers browser_paused with its two instants
+    const n0 = got.length; ws.send(JSON.stringify({ type: 'takeover' }));
+    const took = await until(() => got.slice(n0).some((m) => m.type === 'mode-ack' && m.ok), 15000, 50);
+    const a2 = await ask(['get', 'title']);
+    ok(took && a2.status === 409 && !!a2.j && a2.j.code === 'browser_paused' && Number.isFinite(a2.j.since) && Number.isFinite(a2.j.at) && a2.j.at >= a2.j.since,
+      '⑭ (b) the owner TAKES OVER a real linked holder\'s tab; the linked conversation\'s next command answers browser_paused with the takeover\'s instant and the owning side\'s own clock', { took: !!took, a2, refusals: got.slice(n0).filter((m) => m.type === 'refused') });
+    // (c) HAND BACK WITH A NOTE: the linked side's next command runs; its answer carries the hand-back ONCE, with the owner's words
+    const NOTE = 'the cart is ready — pay now';
+    const n1 = got.length; ws.send(JSON.stringify({ type: 'handback', note: NOTE }));
+    const back = await until(() => got.slice(n1).some((m) => m.type === 'mode-ack' && m.ok), 15000, 50);
+    const a3 = await ask(['get', 'title']), a4 = await ask(['get', 'title']);
+    ok(back && a3.status === 200 && !!a3.j && a3.j.ok === true && !!a3.j.handedBack && a3.j.handedBack.text === NOTE && Number.isFinite(a3.j.handedBack.now) && a4.status === 200 && !!a4.j && !a4.j.handedBack,
+      '⑭ (c) HAND BACK with a note: the linked conversation\'s next command runs and its answer carries the hand-back ONCE, with the owner\'s words; the one after carries none', { back: !!back, a3: a3.j && a3.j.handedBack, a4: a4.j && a4.j.handedBack });
+    console.log('    (⑭ the watch on a profile drawn on its own display — the X road: this leg\'s profile draws by the page\'s own picture; that watch stays owed, as 主开发 r8978 named it)');
+  } finally {
+    try { if (ws) ws.close(); } catch { /* closed */ }
+    for (const p of procs14.reverse()) { try { p.kill('SIGKILL'); } catch { /* gone */ } }
+    reapDaemons(new Set(), { cwdUnder: wt });   // the real daemons and browsers this leg's hub started (their cwd is the leg's worktree)
+    try { fs.rmSync(HOME14, { recursive: true, force: true }); } catch { /* */ }
+  }
+}
+
 await legSharedFreeze(); // ⑩ lane browser-shared-profile-freeze
 await legAttach(); // ⑨ lane one-browser-b1
 await legPasskeyRoads(); // ⑪ lane passkey-browse-yourself
 await legTypedKinds(); // ⑫ lane digit-zero
+await legLinkedHolder(); // ⑭ row B-98ea unit 2c (主开发 r8978): a real linked holder's frame in the owner's watch, take over, hand back
 done();
