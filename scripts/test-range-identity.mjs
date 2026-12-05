@@ -38,6 +38,7 @@ const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 const SEAM = require(path.join(REPO, 'src/history-seam.js'));
+const PASS = require(path.join(REPO, 'src/history-pass.js'));
 const { isSubagentMessage } = require(path.join(REPO, 'src/session-store.js'));
 
 // ── the stand-ins' records (made-up ids keep the minted shapes: a uuid's body hex, never a placeholder's run of zeros) ──
@@ -61,6 +62,7 @@ function maker() {
     said: (mid, block, name) => put({ ...base(), type: 'assistant', message: { id: mid, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [block] } }, name),
     result: (toolId, t, name) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: toolId, type: 'tool_result', content: t }] } }, name),
     queued: (prompt, origin, name) => put({ ...base(), type: 'attachment', attachment: { type: 'queued_command', prompt, ...(origin ? { origin } : {}) } }, name),
+    raw: (o, name) => { if (name) mark[name] = recs.length; recs.push(o); return recs.length - 1; },   // a record as given: no uuid, no message id
   };
 }
 function convA() {
@@ -69,6 +71,7 @@ function convA() {
   c.said('msg_e4a0000001', think('looking at the folder'), 'r1'); c.said('msg_e4a0000001', text('I will list them.')); c.said('msg_e4a0000001', call('toolu_e4a0000001', 'ls -la'));
   c.result('toolu_e4a0000001', 'a.txt b.txt');
   c.said('msg_e4a0000002', text('Two files.'));
+  c.raw({ type: 'system', subtype: 'informational', level: 'info', content: 'a notice with neither a uuid nor a message id', timestamp: iso(5000) }, 'keyless');   // its card's id: the hash of its own bytes
   c.person('second ask: count the lines', 'p2');
   c.said('msg_e4a0000003', text('Counting.')); c.said('msg_e4a0000003', call('toolu_e4a00000fa', 'wc -l *'), 'farCall');
   for (let i = 0; i < 6; i++) { c.person(`a side question ${i}`); c.said(`msg_e4a00001${i}0`, text(`a side answer ${i} ${'·'.repeat(40)}`)); }
@@ -154,8 +157,13 @@ function e1Slab(L, fromLine, toLine) {
   if (runCut) messages = messages.map((m) => { const id = SEAM.exitId(m.id, PREFIX, runCut.key, runCut.line); return id === m.id ? m : { ...m, id }; });
   return { messages: messages.filter((m) => !HUB_ONLY.test(m.id)), from, to: toLine, runCut };
 }
-// stage 1 adds { name: 'the range op', read: <its reader>, equal: true } — judged on the same ranges and witnesses
-const READERS = [{ name: 'E1\'s slab (today)', read: e1Slab, equal: false }];
+// STAGE 1: THE RANGE OP (src/history-pass.js) — one pass a stand-in at a given checkpoint spacing, then rangeAt; equal everywhere
+const entriesOf = (L) => { let at = 0; return L.map((l, k) => { const start = at; at += Buffer.byteLength(l) + 1; let rec = null; try { rec = JSON.parse(l); } catch { } return rec ? { line: k, start, rec } : null; }); };
+const passes = new Map();
+const passOf = (L, every) => { const key = `${every}:${L.length}:${L[0] && L[0].length}`; if (!passes.has(key)) { const E = entriesOf(L); passes.set(key, { E, pass: PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every }).feed(E.filter(Boolean)).finish() }); } return passes.get(key); };   // .finish(): the file's real end, the whole's one end
+const rangeReader = (every) => (L, a, b) => { const { E, pass } = passOf(L, every); const r = PASS.rangeAt(pass, (k) => E[k] || null, a, b); return { messages: r.messages.filter((m) => !HUB_ONLY.test(m.id)), from: r.from, to: r.to, runCut: null }; };
+const READERS = [{ name: 'E1\'s slab (today)', read: e1Slab, equal: false },
+  { name: 'the range op (a checkpoint every 512 B)', read: rangeReader(512), equal: true }, { name: 'the range op (a checkpoint every 3 KiB)', read: rangeReader(3 * 1024), equal: true }];
 
 // ── THE COMPARISON on what a person sees (§3) ──
 const FIELDS = ['role', 'status', 'turnIndex', 'rewound', 'noticeKind', 'originKind', 'peerFrom', 'content', 'taskInfo'];
@@ -187,6 +195,8 @@ console.log('§1 the stand-ins, written at run time — each class formed in the
   const longBytes = A.L.slice(A.mark.longRun, A.mark.longEnd).reduce((s, l) => s + Buffer.byteLength(l) + 1, 0);
   ok(A.mark.longEnd - A.mark.longRun === 40 && longBytes > Math.ceil(fs.statSync(A.fp).size / 9),
     `A: one message's run of 40 lines (${longBytes} bytes) is longer than the smallest range bound (${Math.ceil(fs.statSync(A.fp).size / 9)} bytes)`);
+  const kl = bornAt(A.W, A.mark.keyless);
+  ok(kl.some((m) => m.id.includes(':h:')), `A: a record with neither a uuid nor a message id mints its card in the whole, its id the hash of its own bytes (${kl.map((m) => m.id.slice(PREFIX.length)).join(', ')})`, kl.map(view));
   ok(A.mark.recur - A.mark.r1 > 60 && SEAM.runKeyOf(JSON.parse(A.L[A.mark.recur])) === SEAM.runKeyOf(JSON.parse(A.L[A.mark.r1])),
     `A: the first message's id recurs ${A.mark.recur - A.mark.r1} lines below its first run (lines ${A.mark.r1} and ${A.mark.recur})`);
   const dedupCards = bornAt(B.W, B.mark.dedup), peer1 = bornAt(B.W, B.mark.peer1), peer2 = bornAt(B.W, B.mark.peer2), cont = bornAt(B.W, B.mark.cont);
@@ -215,6 +225,7 @@ const WITNESSES = [
   { cls: 'a far result', S: A, from: A.mark.p2, to: A.mark.farResult, red: (d) => d.some((x) => x.kind === 'field' && x.field === 'status' && x.id === `${PREFIX}:t:toolu_e4a00000fa` && x.range === 'pending') },
   { cls: 'a run longer than a range (E1\'s exit)', S: A, from: A.mark.longMid, to: A.mark.longMid + 8, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000005')) },
   { cls: 'a message id that recurs', S: A, from: A.mark.p4, to: A.L.length, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes('m:msg_e4a0000001')) },
+  { cls: 'a key-less record (its id the hash of its bytes)', S: A, from: A.mark.keyless, to: A.mark.p2 + 1, red: (d) => d.some((x) => (x.kind === 'missing' || x.kind === 'extra') && x.id.includes(':h:')) },
   { cls: 'the 12-card look', S: B, from: B.mark.r1, to: B.mark.peer1, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.dedup]).uuid}`) },
   { cls: 'a peer\'s message id twice', S: B, from: B.mark.peer2, to: B.L.length, red: (d) => d.some((x) => x.kind === 'extra' && x.id === `${PREFIX}:u:${JSON.parse(B.L[B.mark.peer2]).uuid}`) },
   { cls: 'the turns below the first range', S: C, from: C.mark.p4, to: C.L.length, red: (d) => d.length > 0 && d.every((x) => x.kind === 'field' && x.field === 'turnIndex') },
@@ -255,7 +266,7 @@ for (const R of READERS) {
       shapeOk = shapeOk && rs.length >= 2 && rs[0][0] === 0 && rs[rs.length - 1][1] === St.L.length && rs.every(([a, b], i) => a < b && starts.includes(a) && (i === 0 || rs[i - 1][1] === a));
       const all = [];
       for (const [a, b] of rs) { const got = R.read(St.L, a, b); all.push(...compare(wholeIn(St.W, got.from, got.to), got.messages)); n++; }
-      tally.push({ at: `${St.name} /${div}`, ranges: rs.length, diffs: all.length, kinds: kindsOf(all) });
+      tally.push({ at: `${St.name} /${div}`, ranges: rs.length, diffs: all.length, kinds: kindsOf(all), first: all[0] || null });
     }
   }
   console.log('    ' + tally.map((t) => `${t.at}: ${t.ranges} ranges, ${t.diffs} differences ${J(t.kinds)}`).join('\n    '));
