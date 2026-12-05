@@ -88,6 +88,44 @@ async function fakeUpstream({ fps = 4 } = {}) {
   return { port, clients, close() { if (timer) clearInterval(timer); for (const c of clients) { try { c.terminate(); } catch { } } return new Promise((r) => wss.close(() => r())); } };
 }
 
+/** THE CDP CLIENT, BOUNDED (主开发 r8962, lane bl-windows — the train's hosted run hung its FIRST try 900 s at ⑤'s Target.createTarget:
+ *  chrome had exited, its socket had closed, and the ask waited for an answer that could not come — the suite's main idle, no chrome
+ *  among its children). Every ask is answered or ends BY NAME: no answer in `sendMs` («<label>: CDP <method> got no answer in N ms»),
+ *  the socket closing with asks pending («the CDP socket of <label> closed with N ask(s) pending: <methods>»), the socket not open in
+ *  `openMs` — each with `who()`: the browser's state (exited by code / signal, or still running) and its last words.
+ *  `bounded: false` is the release's client, for ⓪'s red control only. */
+const cdpClient = async (wsUrl, { label = 'a page', sendMs = 30000, openMs = 10000, who = () => '', bounded = true } = {}) => {
+  const cdp = new WebSocket(wsUrl, { maxPayload: 64 * 1024 * 1024 });
+  await new Promise((r, e) => { const t = bounded ? setTimeout(() => e(new Error(`${label}: its CDP socket did not open in ${openMs} ms — ${who()}`)), openMs) : null; cdp.on('open', () => { if (t) clearTimeout(t); r(); }); cdp.on('error', (x) => { if (t) clearTimeout(t); e(x); }); });
+  let seq = 0; const pend = new Map();
+  cdp.on('message', (d) => { const m = JSON.parse(d); const q = m.id ? pend.get(m.id) : null; if (q) { pend.delete(m.id); if (q.t) clearTimeout(q.t); q.r(m); } });
+  if (bounded) cdp.on('close', () => { const left = [...pend.values()]; pend.clear(); for (const q of left) { if (q.t) clearTimeout(q.t); q.e(new Error(`the CDP socket of ${label} closed with ${left.length} ask(s) pending: ${left.map((x) => x.method).join(', ')} — ${who()}`)); } });
+  const send = (method, params = {}) => new Promise((r, e) => { const id = ++seq; const q = { r, e, method, t: null }; if (bounded) q.t = setTimeout(() => { pend.delete(id); e(new Error(`${label}: CDP ${method} got no answer in ${sendMs} ms — ${who()}`)); }, sendMs); pend.set(id, q); cdp.send(JSON.stringify({ id, method, params })); });
+  const evaluate = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'eval threw'); return r.result?.result?.value; };
+  return { cdp, send, evaluate, close: () => { try { cdp.close(); } catch { } } };
+};
+// ── ⓪ THE CDP CLIENT IS BOUNDED (主开发 r8962): a page that never answers, and a socket that closes with an ask pending — each ends
+// the ask BY NAME, inside its bound; RED: the release's client (unbounded) leaves the same ask pending after the browser has gone
+{
+  console.log('— ⓪ the CDP client: every ask is answered or ends by name');
+  const wss0 = new WebSocketServer({ host: '127.0.0.1', port: 0 }); await new Promise((r) => wss0.on('listening', r));
+  const socks = []; wss0.on('connection', (k) => socks.push(k));   // a stand-in browser that never answers
+  const url0 = `ws://127.0.0.1:${wss0.address().port}/`, gone = () => { for (const k of socks) { try { k.terminate(); } catch { } } };
+  const settle = (p, ms) => Promise.race([p.then(() => 'answered', (e) => `rejected: ${e.message}`), sleep(ms).then(() => 'still pending')]);
+  const X = await cdpClient(url0, { label: 'a stand-in page', sendMs: 300, who: () => 'the stand-in browser' });
+  const slow = await settle(X.send('Target.createTarget', { url: 'about:blank' }), 3000);
+  const Y = await cdpClient(url0, { label: 'a stand-in page', sendMs: 60000, who: () => 'the stand-in browser' });
+  const pendY = Y.send('Target.createTarget', { url: 'about:blank' }); await sleep(50); gone();   // the browser goes away with the ask pending
+  const closed = await settle(pendY, 3000);
+  const R = await cdpClient(url0, { label: 'a stand-in page', bounded: false });
+  const pendR = R.send('Target.createTarget', { url: 'about:blank' }); await sleep(50); gone();
+  const red = await settle(pendR, 1500);
+  ok(/^rejected: a stand-in page: CDP Target\.createTarget got no answer in 300 ms — the stand-in browser$/.test(slow), `⓪ r8962: an ask with no answer ends BY NAME in its bound — «${slow}»`);
+  ok(/^rejected: the CDP socket of a stand-in page closed with 1 ask\(s\) pending: Target\.createTarget — the stand-in browser$/.test(closed), `⓪ r8962: the socket closing with an ask pending ends it BY NAME at once (not after the bound) — «${closed}»`);
+  ok(red === 'still pending', `RED (the release's client — no bound, no close): the same ask is still pending after the browser has gone (${red}) — the hosted first try's 900 s hang at ⑤`);
+  for (const c of [X, Y, R]) c.close(); await new Promise((r) => wss0.close(() => r()));
+}
+
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 let dtachOk = false; try { execFileSync('/usr/bin/which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) skip('no chrome/chromium on this box — every leg needs one');
@@ -161,20 +199,14 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   procs.add(chrome);
   chrome.stderr.on('data', (d) => { if (chromeLog.length < 40) chromeLog.push(d.toString()); });
   let target = null;
-  for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
+  for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
   if (!ok(!!target, 'chrome exposed a CDP page target', chromeLog.join('').slice(0, 800))) return;
-  /** A CDP client for a page target. */
-  const client = async (wsUrl) => {
-    const cdp = new WebSocket(wsUrl, { maxPayload: 64 * 1024 * 1024 });
-    await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
-    let seq = 0; const pend = new Map();
-    cdp.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
-    const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
-    const evaluate = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'eval threw'); return r.result?.result?.value; };
-    await send('Page.enable'); await send('Runtime.enable');
-    return { cdp, send, evaluate, close: () => { try { cdp.close(); } catch { } } };
-  };
-  const A = await client(target.webSocketDebuggerUrl);
+  // r8962: the browser's state, said with every ask that ends unanswered (exited by code / signal, or still running, and its last words)
+  let chromeGone = null; chrome.on('exit', (code, signal) => { chromeGone = { code, signal }; });
+  const who = () => `chrome ${chromeGone ? `EXITED (code ${chromeGone.code}, signal ${chromeGone.signal})` : 'still running'}${chromeLog.length ? ` — its last words: ${chromeLog.join('').slice(-300).replace(/\s+/g, ' ')}` : ''}`;
+  /** A CDP client for a page target — bounded (cdpClient, ⓪). */
+  const client = async (wsUrl, label = 'a page') => { const X = await cdpClient(wsUrl, { label, who }); await X.send('Page.enable'); await X.send('Runtime.enable'); return X; };
+  const A = await client(target.webSocketDebuggerUrl, 'the desktop page');
   await A.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47: the first-run wizard would cover the chrome on an empty runner
   await A.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   await A.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
@@ -361,9 +393,9 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     ok(gateOf(saved) && gateOf(disk) && disk.layout === 'split' && gateOf(disk.split) && disk.split.pair[0] === chatIdNow && disk.split.pair[1] === liveId && typeof disk.split.ratio === 'number', 'data/layouts.json carries the chain with layout: split, the pair and the ratio (through writeLayouts)', JSON.stringify(disk));
     // the phone: a second page, 390×844, iPhone UA, touch
     const created = await A.send('Target.createTarget', { url: 'about:blank' });
-    let pt = null; for (let i = 0; i < 40 && !pt; i++) { try { pt = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page' && t.id === created.result.targetId); } catch { } if (!pt) await sleep(150); }
+    let pt = null; for (let i = 0; i < 40 && !pt; i++) { try { pt = (await (await fetch(`http://127.0.0.1:${CDP}/json`, { signal: AbortSignal.timeout(5000) })).json()).find((t) => t.type === 'page' && t.id === created.result.targetId); } catch { } if (!pt) await sleep(150); }
     if (!ok(!!pt, 'a second page target for the phone')) return;
-    const P = await client(pt.webSocketDebuggerUrl);
+    const P = await client(pt.webSocketDebuggerUrl, 'the phone page');
     await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); // §47
     await P.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await P.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
@@ -438,7 +470,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     const TAB_DOOR = (id) => `(() => { const l = wm.windows.get(${JSON.stringify(id)}); const ch = l._tabChain; return ch ? wm.windows.get(ch.tabs[0]).titleBar.querySelector('.tab-item[data-win-id="' + l.id + '"] .tab-door') : null; })()`;
     const toastText = () => ev(A, `return [...document.querySelectorAll('#global-toasts > *')].map((x) => x.textContent).join(' | ');`);
     // ONE client from here: ⑤'s phone page saves its own (older) group — a record re-applied mid-leg moves the strip under the press
-    for (const tg of (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).filter((x) => x.type === 'page' && x.id !== target.id)) await A.send('Target.closeTarget', { targetId: tg.id });
+    for (const tg of (await (await fetch(`http://127.0.0.1:${CDP}/json`, { signal: AbortSignal.timeout(5000) })).json()).filter((x) => x.type === 'page' && x.id !== target.id)) await A.send('Target.closeTarget', { targetId: tg.id });
     // the auto-bind's shape again: the chat hosts, the live view its split pane (wherever ①–⑥ left them)
     await ev(A, `const l = live(), c = chat(); if (l._tabChain !== c._tabChain || !c._tabChain || c._tabChain.layout !== 'split' || c._tabChain.tabs[0] !== c.id) { if (l._tabChain) wm._detachFromChain(l._tabChain, l.id); wm.bindSplit(c, l, { side: 'right' }); } return 1;`);
     liveId = await ev(A, 'return live().id;');
