@@ -1329,20 +1329,31 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     return out;
   };
   const frameRec = (data) => JSON.stringify({ type: 'frame', data, metadata: { deviceWidth: 10, deviceHeight: 10 } });
+  // B-7e49 (主开发 r8972, lane bl-ci): AN ABSENCE ENDS ON THE ROAD's OWN TERMINAL FACT, then a short quiet window — never a bound
+  // waited out for an effect a copy never makes. `turnDone`: the current turn and its microtasks drained (a road judged inside a
+  // synchronous call asks its follow there); QUIET_MS: the window after the fact in which the effect, if the road made it, lands
+  const turnDone = () => new Promise((z) => setImmediate(z));
+  const QUIET_MS = 300;
   const followScene = async ({ br, ws, got, follows, relayOf, note, up }) => {
     const nAgree = note(A1); await sleep(150);
     const agreeFollows = follows.length;
+    const n0 = follows.length;
     note(A2); // the agent's `window new`: the CLI reports tab 2 while the stream still names tab 1 active
     up().send(frameRec('T0xE')); // a frame of the OLD tab while the move lands
-    const said = await until(() => got.some((m) => m.type === 'agent-tab-followed'), 3000);
-    await until(() => String((relayOf() || {}).activeTarget || '').toUpperCase() === A2, 2000);
+    // r8972: the report's road ends where it is JUDGED — judgeFollow runs inside noteAgentTab and asks its follow in this turn's
+    // microtasks; a report judged with no follow asked makes no follow record and moves no tab (the stream's next tabs record is the
+    // only other road, and only a follow brings one here): then the quiet window alone, where the bridge's own follow is waited for
+    await turnDone();
+    const asked = follows.length > n0;
+    const said = await until(() => got.some((m) => m.type === 'agent-tab-followed'), asked ? 3000 : QUIET_MS);
+    if (asked) await until(() => String((relayOf() || {}).activeTarget || '').toUpperCase() === A2, 2000);
     up().send(frameRec('TkVX')); // the new tab's first frame
     await sleep(300);
     const frames = got.filter((m) => m.type === 'frame').map((m) => m.data);
     ws.send(JSON.stringify({ type: 'takeover' }));
     await until(() => got.some((m) => m.type === 'mode-ack' || m.type === 'refused'), 2000);
     const r = relayOf();
-    return { nAgree, agreeFollows, follows: [...follows], said: !!said, rec: got.find((m) => m.type === 'agent-tab-followed') || null, frames, anchor: r && r.anchor ? r.anchor.target : null };
+    return { nAgree, agreeFollows, follows: [...follows], said: !!said, asked, rec: got.find((m) => m.type === 'agent-tab-followed') || null, frames, anchor: r && r.anchor ? r.anchor.target : null };
   };
   const B0 = require('../src/server/browser-stream.js');
   const f = await bridgeRun(B0, followScene);
@@ -1398,23 +1409,28 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   ok(hhRed.hung && hhRed.code === 'tab_unresponsive', `③e M1 RED (the bridge as it stood — the verdict's fact never on the relay's own record): the same tab's takeover refused «${hhRed.code}» while the view says «bring it forward»`, hhRed);
   // M2 (r7948): A MOVE THAT FAILED IS SAID, AND THE REPORTED TAB FORGOTTEN — the agent's reported tab (closed since; no report says it):
   // the first press «moving», the failure said in one record, the second press refused by name. RED: the bridge as it stood («moving» for ever)
-  const failedMove = async (Bmod) => { const clk = { skew: 0 }, vis = { v: 'none' }, tried = [];
-    return bridgeRun(Bmod, async ({ ws, got, note }) => {
+  const failedMove = async (Bmod) => { const clk = { skew: 0 }, vis = { v: 'none' }, tried = []; let answered = false;
+    return bridgeRun(Bmod, async ({ ws, got, note, relayOf }) => {
       const hung = await hungUntil(clk, got);
       note(A2);
       const p1 = await press(ws, got);
-      const said = await until(() => got.some((m) => m.type === 'agent-tab-follow-failed'), 3000);
+      // r8972: the failure's road ends at the failed move's ANSWER — the bridge says the failure in that answer's own continuation
+      // (this turn's microtasks), forgetting the reported tab in the same line: the answer, the turn drained; a road that said it
+      // (the reported tab forgotten) is waited for its record as before, one that did not gets the quiet window alone
+      const answer = !!(await until(() => answered, 3000)); await turnDone();
+      const forgot = (relayOf() || {}).agentTab == null;
+      const said = await until(() => got.some((m) => m.type === 'agent-tab-follow-failed'), forgot ? 3000 : QUIET_MS);
       await sleep(100);
       const p2 = await press(ws, got);
       const f = got.find((m) => m.type === 'agent-tab-follow-failed') || null;
-      return { hung, p1, p2, said: !!said, failed: f ? { to: f.to, code: f.code } : null, tried: [...tried] };
-    }, { extra: hungExtra(vis, { agentTabFollow: async ({ targetId }) => { tried.push(targetId); await sleep(300); return { ok: false, code: 'no_such_tab', error: 'that tab is gone' }; } }), opts: hungOpts(clk) }); };
+      return { hung, p1, p2, answer, said: !!said, failed: f ? { to: f.to, code: f.code } : null, tried: [...tried] };
+    }, { extra: hungExtra(vis, { agentTabFollow: async ({ targetId }) => { tried.push(targetId); await sleep(300); answered = true; return { ok: false, code: 'no_such_tab', error: 'that tab is gone' }; } }), opts: hungOpts(clk) }); };
   const FAILED_LINE = "      if (!r || !r.ok) { if (relay.agentTab === want) { relay.agentTab = null; relay.agentTabFresh = false; } for (const v of relay.viewers.values()) send(v.ws, { type: 'agent-tab-follow-failed', to: want, code: String((r && r.code) || 'failed') }); }\n";
   const Bm2 = M.load('src/server/browser-stream.js', editAnchor(BSRC, FAILED_LINE, '', 'src/server/browser-stream.js'), 'b1202-m2-not-said');
   const [fm, fmRed] = [await failedMove(B0), await failedMove(Bm2)];
   ok(fm.hung && fm.p1 === 'tab_moving' && fm.said && !!fm.failed && String(fm.failed.to).toUpperCase() === A2 && fm.failed.code === 'no_such_tab' && fm.p2 === 'tab_unresponsive' && J(fm.tried) === J([A2]),
     '③e M2 (r7948): the agent\'s reported tab cannot be reached — the first press «moving» (the move asked once), the failure SAID to the view (agent-tab-follow-failed, its reason), and the reported tab forgotten: the second press is refused by name (tab_unresponsive)', fm);
-  ok(fmRed.hung && fmRed.p1 === 'tab_moving' && !fmRed.said && fmRed.p2 === 'tab_moving', `③e M2 RED (the bridge as it stood): the failure said to nobody and the second press «${fmRed.p2}» again — a door that never opens`, fmRed);
+  ok(fmRed.hung && fmRed.answer && fmRed.p1 === 'tab_moving' && !fmRed.said && fmRed.p2 === 'tab_moving', `③e M2 RED (the bridge as it stood): the failure said to nobody and the second press «${fmRed.p2}» again — a door that never opens; its wait ended on the failed move's ANSWER, then ${QUIET_MS} ms quiet`, fmRed);
   // M2: where the hub cannot move the session at all (the keeper's road verdict: a mediated browser, one on another machine), no move is
   // tried and «moving» is never said — the press is judged by what stands
   const cannot = await (async () => { const clk = { skew: 0 }, vis = { v: 'none' }, tried = [];
@@ -1453,18 +1469,21 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   // r8117 (3): A MOVE DROPPED AS SUPERSEDED JUDGES THE NEWER REPORT AT ONCE — the agent's newer report came while the move was in flight
   // (the verdict waited for it); no tabs record is needed to move there. RED: the bridge before r8117 (the newer report waits for a
   // record; none comes here)
-  const supersededNext = async (Bmod) => { const tried = [];
+  const supersededNext = async (Bmod) => { const tried = []; let dropped = false;
     return bridgeRun(Bmod, async ({ note }) => {
       note(A2); await until(() => tried.length >= 1, 2000);
       note(A3);
-      await until(() => tried.length >= 2, 1500);
-      return { tried: [...tried] };
-    }, { extra: { agentTabFollow: async ({ targetId }) => { tried.push(targetId); if (tried.length === 1) { await sleep(250); return { ok: false, code: 'superseded', error: 'a newer report came first' }; } return { ok: true, targetId }; } } }); };
+      // r8972: the newer report's road ends at the dropped move's ANSWER — the bridge judges the newer report in that answer's own
+      // continuation (this turn's microtasks): the answer, the turn drained, then the quiet window where its second ask lands
+      const answer = !!(await until(() => dropped, 1500)); await turnDone();
+      await until(() => tried.length >= 2, QUIET_MS);
+      return { answer, tried: [...tried] };
+    }, { extra: { agentTabFollow: async ({ targetId }) => { tried.push(targetId); if (tried.length === 1) { await sleep(250); dropped = true; return { ok: false, code: 'superseded', error: 'a newer report came first' }; } return { ok: true, targetId }; } } }); };
   const SUPERSEDED_CALL = " judgeFollow(relay, 'a newer report, after a dropped move'); return; }";
   const Bsup = M.load('src/server/browser-stream.js', editAnchor(BSRC, SUPERSEDED_CALL, ' return; }', 'src/server/browser-stream.js'), 'b1202-superseded-waits');
   const [sn, snRed] = [await supersededNext(B0), await supersededNext(Bsup)];
   ok(J(sn.tried) === J([A2, A3]), '③e r8117 (3): a move dropped as superseded judges the newer report at once — the session moves to the newer tab with no new tabs record', sn);
-  ok(J(snRed.tried) === J([A2]), '③e r8117 (3) RED (the bridge before r8117): the newer report waits for the next tabs record — none comes, nothing moves', snRed);
+  ok(snRed.answer && J(snRed.tried) === J([A2]), `③e r8117 (3) RED (the bridge before r8117): the newer report waits for the next tabs record — none comes, nothing moves; its wait ended on the dropped move's ANSWER, then ${QUIET_MS} ms quiet`, snRed);
   // r7650 (5): THE ADDRESS BESIDE A PICTURE is that picture's tab's — PURE shownAddress, its red, and the page's wiring
   const WINx = require('../src/browser-windows.js');
   const tabsA = [{ targetId: A1, url: 'about:blank', active: true }, { targetId: A2, url: 'https://signin.example/', active: false }];
@@ -1532,7 +1551,7 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   const Bred = M.load('src/server/browser-stream.js', editAnchor(editAnchor(bsrc, cut1, '', 'src/server/browser-stream.js'), cut2, '', 'src/server/browser-stream.js'), 'b1202-no-follow');
   const fr = await bridgeRun(Bred, followScene);
   ok(fr.follows.length === 0 && fr.said === false && fr.frames.includes('T0xE') && String(fr.anchor || '').toUpperCase() === A1,
-    '③e RED (today\'s bridge: no follow): the view stays on the dead first tab, its frame handed as now, and Take over anchors there', fr);
+    `③e RED (today's bridge: no follow): the view stays on the dead first tab, its frame handed as now, and Take over anchors there — its wait ended on the report JUDGED with no follow asked (${fr.asked ? 'a follow WAS asked' : 'none'}), then ${QUIET_MS} ms quiet`, fr);
 }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 5, label: '① ' })) ok(verdictOf(r.pass), r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tabs: ${pass} passed, ${fail} failed`);

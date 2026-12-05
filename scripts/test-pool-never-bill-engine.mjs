@@ -725,6 +725,24 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const countOfKey = (w, key) => { const v = w.eng.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.counts ? v.counts.hour : -1; };
   const countOf = (w, sid) => countOfKey(w, w.am.poolCurrentFor(w.P, sid));
   const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 25)); } return fn(); };
+  // B-7e49 (主开发 r8972, lane bl-ci — THE MONEY SUITE APART): an absence here is NO BILLED TURN STARTED. Its wait ends on the ENGINE's
+  // OWN DECISION SAID — the hub restart road's journal line for that conversation («its move was not made …», «restarted by the hub
+  // on …», «… ended as that person's end», «the hub's restart … did not end it») — then a quiet window never shorter than that road's
+  // longest deferral: restartExitWaitMs (300 ms in this world; restartSettleMs 0; the resume line has no idle clock — the next place
+  // starts when the one before it ended). The old bound stays the ceiling; a red whose effect IS made sees it inside the same wait
+  const ROAD_QUIET_MS = 300;
+  const roadSaid = [];
+  { const log0 = console.log; console.log = (...a) => { const l = a.map(String).join(' '); if (l.startsWith('[pool] restart ')) roadSaid.push(l); return log0(...a); }; }
+  const roadDecided = async (n0, sid, effect, ceilingMs) => {
+    const line = () => roadSaid.slice(n0).find((l) => l.includes(`/${sid}: `)) || null;
+    await until(() => effect() || !!line(), ceilingMs);
+    const said = line();
+    if (said && !effect()) await until(effect, ROAD_QUIET_MS);
+    return { fact: said ? said.replace(/^\[pool\] restart [^ ]*?: /, '') : null, effect: effect() };
+  };
+  // the decision NAMED from a fixed set (the line itself carries the world's ids: a check's name stays the same run to run)
+  const DECISIONS = [[/its move was not made/, 'its move was not made'], [/restarted by the hub/, 'restarted by the hub'], [/ended as that person's end/, 'ended as that person\'s end'], [/did not end it|ended it but its resume did not answer/, 'the hub\'s restart did not finish']];
+  const factWords = (d) => { const name = d && d.fact ? (DECISIONS.find(([re]) => re.test(d.fact)) || [null, 'another line of its road'])[1] : null; return name ? `its wait ended on the engine's own line «${name}», then ${ROAD_QUIET_MS} ms quiet (the road's longest deferral: its exit wait)` : 'NO line of the engine said for it: the old bound ended its wait'; };
   const page = () => ({ readyState: 1, sent: [], send(x) { this.sent.push(String(x)); } });
   const restartedSaid = (w) => w.notices.some((n) => /^pool-restart-.*-restarted-\d+$/.test(n.key));
   // the page that has it open — and a second connected page that does not
@@ -945,15 +963,15 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       w.sessions.set(NEW, { ...s, _webuiId: NEW, sockName: 'cw-rs-press2-new', clients: new Map() });   // the reopened conversation, live
       await press(ops, sid);   // the person's press on the window it had (its old id), while the reopen is in flight
       return { ok: true, sessionId: NEW }; };
-    quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
-    await until(() => holder.road.reopened.length > 0); await until(() => !w.sessions.has(NEW), 1500);
-    return { w, sid, kept, live: w.sessions.has(NEW) }; };
+    const n0 = roadSaid.length; quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
+    await until(() => holder.road.reopened.length > 0); const dec = await roadDecided(n0, sid, () => !w.sessions.has(NEW), 1500);
+    return { w, sid, kept, dec, live: w.sessions.has(NEW) }; };
   { const c = await reopenPressScene(engMod);
     ck(`㉔ (r6083 (a)) a press while the REOPEN is in flight is not lost: read again at the reopen's return, the reopened conversation is ended as that person's end (still live: ${c.live}; records ${c.kept.map((k) => k.kind).join(' → ')})`,
       !c.live && c.kept.map((k) => k.kind).join() === 'restart,person', { kept: c.kept });
     const noLate = M.load(ENG_REL, anchored(engText, "    if (res.sessionId && !res.already) { try { late = typeof road.personEnded === 'function' ? await road.personEnded(s, t.serverId, endAt, { keep: false }) : null; } catch { late = null; } }\n", '', 'the read at the reopen\'s return'), 'restart-late-press-lost');
     const r = await reopenPressScene(noLate);
-    ck(`㉔ RED: without the read at the reopen's return the press inside the reopen is lost — the reopened conversation runs on (still live: ${r.live})`, r.live === true, { kept: r.kept }); }
+    ck(`㉔ RED: without the read at the reopen's return the press inside the reopen is lost — the reopened conversation runs on (still live: ${r.live}) — ${factWords(r.dec)}`, r.live === true, { kept: r.kept }); }
   // 主开发 r6039 (2): THE LINK IS RE-POINTED ONLY WHEN THE ROAD TOOK THE MOVE — a cross move with no page, its hub start refused (this hour's
   // limit): the move answers pending, and nothing is re-pointed or carried; an end not confirmed AFTER the move was made: the move undone
   const dX = (w) => ({ to: w.id.Q, cross: { from: 'Claude subscription', fromId: 'claude', to: 'DeepSeek', toId: 'pv-deepseek', model: OPUS, toModel: 'deepseek-chat' } });
@@ -999,10 +1017,10 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     quietSync(() => w.eng.sendColdRestart(w.P, target(a))); await until(() => holder.road.reopened.length === 1);
     const r = quietSync(() => w.eng.applyCrossMove(w.P, b, sb, w.id.D, dX(w)));   // b's move takes its place behind a's
     w.am.ensureSessionPoolLink(w.P, b, w.id.R, { why: 'per-session-switch' });   // ANOTHER writer moves b's link to R meanwhile (the pool's own re-point: no pin — the pin check's legs are M1's)
-    release(); await until(() => holder.road.ended.length > 1, 600);
-    return { w, b, r, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice() }; };
+    const n0 = roadSaid.length; release(); const dec = await roadDecided(n0, b, () => holder.road.ended.length > 1, 600);
+    return { w, b, r, dec, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice() }; };
   { const c = await pinWhileWaiting(engMod);
-    ck(`㉔ (r6083 (d), restated r6190) a link another writer moved while the move waited in the line: its go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), that link stands (${c.w.tagOf(c.link)})`,
+    ck(`㉔ (r6083 (d), restated r6190) a link another writer moved while the move waited in the line: its go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), that link stands (${c.w.tagOf(c.link)}) — ${factWords(c.dec)}`,
       c.r.pending === true && !c.ended.includes(c.b) && c.link === c.w.id.R, { r: c.r });
     const overPin = M.load(ENG_REL, anchored(engText, "      if (linkNow !== prevLink) {", "      if (false) {", 'the go\'s link check'), 'go-over-link');   // the link check ALONE (no pin in this scene: it bites alone)
     const r = await pinWhileWaiting(overPin);
@@ -1016,12 +1034,12 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     quietSync(() => w.eng.sendColdRestart(w.P, target(a))); await until(() => holder.road.reopened.length === 1);
     const r = quietSync(() => w.eng.applyCrossMove(w.P, b, sb, w.id.D, dX(w)));   // b's move takes its place behind a's
     sb._poolPin = how === 'clear' ? null : { memberId: w.id.D, at: Date.now(), by: 'user' };   // the person: «stay on D» / the pin cleared
-    release(); await until(() => holder.road.ended.length > 1, 600);
-    return { w, b, r, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice(), carry: w.eng._crossPlacementOwed.has('c-' + b) }; };
+    const n0 = roadSaid.length; release(); const dec = await roadDecided(n0, b, () => holder.road.ended.length > 1, 600);
+    return { w, b, r, dec, link: w.am.poolCurrentFor(w.P, b), ended: holder.road.ended.slice(), carry: w.eng._crossPlacementOwed.has('c-' + b) }; };
   const noPinCheck = M.load(ENG_REL, anchored(engText, "      if (atNow !== pinAt0 && !(p && p.memberId === d.to)) {", "      if (false) {", 'the go\'s pin check'), 'go-over-same-pin');
   for (const how of ['same', 'clear']) {
     const c = await pinKept(engMod, how);
-    ck(`㉔ (r6166 M1) the person ${how === 'same' ? 'pins the member the link already names' : 'clears the pin that asked the move'} while its place waits: the go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), the link on ${c.w.tagOf(c.link)}, nothing carried`,
+    ck(`㉔ (r6166 M1) the person ${how === 'same' ? 'pins the member the link already names' : 'clears the pin that asked the move'} while its place waits: the go REFUSES — nothing ended for it (the hub ended ${c.ended.join(',')}), the link on ${c.w.tagOf(c.link)}, nothing carried — ${factWords(c.dec)}`,
       c.r.pending === true && !c.ended.includes(c.b) && c.link === c.w.id.D && !c.carry, { r: c.r });
     const r = await pinKept(noPinCheck, how);
     ck(`㉔ RED: a go that asks only the link restarts it onto the other provider against the person's ${how === 'same' ? 'pin' : 'clear'} (the hub ended ${r.ended.join(',')}, the link on ${r.w.tagOf(r.link)})`, r.ended.includes(r.b) && r.link === r.w.id.Q, { r: r.r });
