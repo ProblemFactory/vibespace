@@ -386,7 +386,8 @@ class UsageHoldRoad {
     if (unread <= (ix.size > 0 ? (this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES) : Math.min(WARM_SLICE_BYTES, this.ingestIndexInlineBytes || INGEST_IX_INLINE_BYTES))) {
       // r7308 (the short-read law): a read the shard answered short is «not read» — the index is dropped and read again at the next
       // ingest (its asynchronous twin below does the same), never an index missing the rows it did not read
-      try { ix.size = this._readRids(shard, ix, ix.size, st.size); } catch (e) { console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); return false; }
+      try { ix.size = this._readRids(shard, ix, ix.size, st.size); } catch (e) { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'EREAD', at: Date.now() }); console.warn(`[usage] the ingest index of ${path.basename(shard)} could not be read: ${(e && e.message) || e} — read again at the next ingest`); this._ingestIx.delete(shard); return false; }   // r8950 (4) on this road too: said «could not be read», never «reading» for ever
+      if (this._ixFails) this._ixFails.delete(shard);
       return true;
     }
     ix.loading = LD.eachLineAsync(shard, ix.size, (buf, a, b) => { const rid = LD.ridAt(buf, a, b); if (rid && rid.startsWith('h:') && !ix.over) { ix.rows = (ix.rows || 0) + 1; ix.rids.add(rid); if (ix.rids.size > LD.MAX_IDS) ix.over = true; } })

@@ -83,7 +83,6 @@ const DEBT = {
   'src/server/cli-model-catalog.js readBinary': [2, 'loop', 'subarray'],   // the Claude Code CLI binary
   'src/store-exit-keeper.js speak': [1, 'single', 'subarray'],   // its own /proc/self/mem
   'src/sysinfo.js cmdlineHead': [1, 'single', 'subarray'],   // a process's /proc cmdline
-  'src/usage-ledger-dedup.js shapeOf': [1, 'loop', 'subarray'],   // a usage ledger file's sample windows
   // YES: the count is checked before the bytes are used (the form only: these read through no counted reader yet)
   'src/routes/files.js zeroHasBytes': [1, 'single', 'yes'],   // one byte of a file that states its size 0 (sequential), its count checked — seen since r8661 (4)
   'src/channel-cold-worker.js readRange': [1, 'loop', 'yes'],   // a channel\'s cold archive, a byte range, short ⇒ ESHORT (a person\'s data; on the train since the base)
@@ -107,7 +106,6 @@ const DEBT = {
   'src/usage-estimator.js read': [1, 'single', 'yes'],   // the usage anchor file (pass-through)
   'src/usage-history.js _walkAndAppend': [1, 'loop', 'yes'],   // a usage ledger shard's tail
   'src/usage-history.js probeHolds': [1, 'single', 'yes'],   // a usage ledger shard's append-proof bytes
-  'src/usage-ledger-dedup.js readExact': [1, 'loop', 'yes'],   // a usage ledger file
   'src/weekly-lanes-unfold.js tailLines': [1, 'loop', 'yes'],   // a session's output buffer tail (a person's data)
 };
 const DEBT_MAX = Object.values(DEBT).reduce((a, [n]) => a + n, 0);

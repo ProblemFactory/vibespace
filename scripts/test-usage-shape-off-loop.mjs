@@ -20,6 +20,8 @@
 //      the read lands and the month in shape resumes. RED (a copy whose made-up verdict carries no judging mark): a dedup starts
 //   ⑧ r8950 (3): past four waiting months the window COUNTS the rest — never a smaller number in silence
 //   ⑨ r8950 (4): a first index read that fails again and again: the month's wait is said «could not be read» with its code
+//   ⑨b at the train (its r7308 catch on the index's INLINE read): a first read that fails THERE is «could not be read» too. RED (a
+//      copy whose inline catch keeps no failure): «reading»
 //   ⑦ (r9014 MUST): the waiting mark is read where the WINDOW, the NOTICE and the JOURNAL read it — the stored record (the paused
 //      list's entry), never the copy the call returns. RED (today's line: the mark set on the returned copy): the list unmarked
 //   ⑪ r9014 (a): a dedup that RENAMED the file while a read of the old one ran — the landing never joins that same read again: the
@@ -264,6 +266,24 @@ try {
     asyncFail = null;
     const w = uh.ingestWaiting();
     ok(a1.ack === false && a2.ack === false && w.length === 1 && w[0].why === 'unread' && w[0].code === 'EIO', `the first read failed: the next ask says the month's file «could not be read» (${w[0] && w[0].why} ${w[0] && w[0].code}), never «reading» for ever`, { a1, a2, w });
+  }
+
+  console.log('⑨b the index\'s INLINE first read failing (the train\'s r7308 catch) — «could not be read» too');
+  {
+    const leg9b = async (tag, Cls) => {
+      const { d, sh } = ledger(tag, 256 * 1024);   // under one slice: the index's first read is INLINE
+      const uh = history(d, Cls); uh.shapeRatioMinBytes = 64 * MiB;   // the product's rule: no sample — only its index
+      const sync0 = fs.openSync;
+      fs.openSync = function (p, ...x) { if (String(p) === sh) throw Object.assign(new Error('made-up failure (EIO)'), { code: 'EIO' }); return sync0.call(this, p, ...x); };
+      let a1, a2;
+      try { [a1] = await quiet(() => uh.ingestRemoteEvents(HOST, NAME, batchOf(300000, 3))); [a2] = await quiet(() => uh.ingestRemoteEvents(HOST, NAME, batchOf(300000, 3))); } finally { fs.openSync = sync0; }
+      return { a1, a2, w: uh.ingestWaiting() };
+    };
+    const r = await leg9b('ix-inline-fails');
+    ok(r.a1.ack === false && r.a2.ack === false && r.w.length === 1 && r.w[0].why === 'unread' && r.w[0].code === 'EIO', `the inline first read failed: the month's file «could not be read» (${r.w[0] && r.w[0].why} ${r.w[0] && r.w[0].code}), never «reading» for ever`, r);
+    const KEEPS = anchored(HR_SRC, "} catch (e) { (this._ixFails || (this._ixFails = new Map())).set(shard, { code: (e && e.code) || 'EREAD', at: Date.now() }); console.warn(", '} catch (e) { console.warn(', 'the inline catch keeps no failure');
+    const rr = await leg9b('ix-inline-fails-red', withCopy('_ingestIndex', KEEPS, 'inline-no-fail'));
+    ok(rr.w.length === 1 && rr.w[0].why !== 'unread', `RED (a copy whose inline catch keeps no failure): the month said «${rr.w[0] && rr.w[0].why}»`, rr.w);
   }
 
   console.log('⑪ r9014 (a): a dedup that renamed the file while the old file\'s read ran — the new file is read, the month resumes');

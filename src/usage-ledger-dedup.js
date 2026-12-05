@@ -25,6 +25,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { readExactSync, readExact: readExactAsync } = require('./read-exact.js');   // r7700 / r7712: the hub's one counted reader — this file's reads moved onto it by the unit that touched it (record 3128's hole, lane hub-loop-stalls)
 
 const STEP_BYTES = 1024 * 1024;        // one read step (the warm's MiB)
 const LINE_MAX = STEP_BYTES;           // no ledger row is near a MiB: bytes with no newline within it are no row (a sparse /
@@ -107,7 +108,7 @@ function shapeOf(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTES } = {}) {
   try {
     for (let k = 0; k < samples; k++) {
       const at = Math.floor(k * (st.size - sampleBytes) / (samples - 1));
-      const got = fs.readSync(fd, buf, 0, sampleBytes, at);
+      const got = readExactSync(fd, buf, 0, sampleBytes, at);   // the count is the window: only what came is used (a file shrunk under it samples less)
       if (got <= 0) continue;
       out.sampled += got; out.windows.push(at);
       // a window that does not start the file starts mid-row: its first (cut) line is skipped, and so is its last
@@ -129,12 +130,8 @@ function shapeOf(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTES } = {}) {
  *  it is «not read» (ESHORTREAD, naming the file), never a shorter whole: no row is judged, copied or renamed from an unread
  *  part of a buffer. → `want`. */
 function readExact(fd, buf, want, pos, file) {
-  let got = 0;
-  while (got < want) {
-    const n = fs.readSync(fd, buf, got, want - got, pos + got);
-    if (!(n > 0)) throw Object.assign(new Error(`${path.basename(String(file))}: ${got} of ${want} bytes read at ${pos} — not read`), { code: 'ESHORTREAD', path: file });
-    got += n;
-  }
+  const got = readExactSync(fd, buf, 0, want, pos);   // the counted reader loops to the ask or the first zero count; the count judged here
+  if (got < want) throw Object.assign(new Error(`${path.basename(String(file))}: ${got} of ${want} bytes read at ${pos} — not read`), { code: 'ESHORTREAD', path: file });
   return got;
 }
 /** Every whole line of [from, to) of a file, read in `step`-byte slices (one reused buffer; a line longer than a slice is
@@ -425,8 +422,7 @@ async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTE
     const buf = Buffer.alloc(whole ? st.size : sampleBytes);
     for (let k = 0; k < (whole ? 1 : samples); k++) {
       const at = whole ? 0 : Math.floor(k * (st.size - sampleBytes) / (samples - 1));
-      let got = 0;
-      for (;;) { const { bytesRead } = await fh.read(buf, got, buf.length - got, at + got); if (!bytesRead) break; got += bytesRead; if (got >= buf.length) break; }
+      const got = await readExactAsync(fh, buf, 0, buf.length, at);   // shapeOf's window, off the loop: only what came is used
       if (got <= 0) continue;
       out.sampled += got; out.windows.push(at);
       // a window that does not start the file starts mid-row: its first (cut) line is skipped, and so is its last (shapeOf's rule)
