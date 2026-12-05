@@ -42,7 +42,9 @@
 //        data/grants.json written unparsable while the hub is down, the hub started again over it (24-*-PLANT). TWO SCENES NEED
 //        LANE B's commits (the browser route's four bracket helpers exported, resolveUseRows passing a {kind:'peer'} row): S2b the
 //        tick SAVED and read back (21b-*) and S5 a holder's newest commands in «Linked VibeSpaces» after three asks of its
-//        conversation (23-*), and S5b (row B-98ea unit 2b) «Watch» on that row, pressed: the owner's own window of the holder, watch only (23b-*).
+//        conversation (23-*), and S5b (row B-98ea unit 2b) «Watch» on that row, pressed: the owner's own window of the holder, watch only (23b-*);
+//        主开发 r8932 (3): that window kept in the layout with its names, the page reloaded (23c-*), and one replayed with none reads them
+//        from the links list.
 //        The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
 //        hold, ONE named skip line each says which part is missing.
 // Artifacts: PNG + JSON per leg under <tmpdir>/vibespace-who-shots/run-<pid>-<time>/ (the newest three kept;
@@ -873,14 +875,33 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           const wb = await until(() => p3.ev(`(() => { const b = document.querySelector('.bprof-linked-watch'); return b ? b.textContent : null; })()`), 5000, 80);
           ok(linkedVerdict(wb === watchWord), `⑪ S5b ${lang}: the holder's row offers «${watchWord}» beside «${w('Close its tab')}»`, wb);
           ok(linkedVerdict(await press('watch', `document.querySelector('.bprof-linked-watch')`)), `⑪ S5b ${lang}: «${watchWord}» pressed (a real mouse)`);
-          const wv = await until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); const root = win && win.querySelector('.browser-live'); if (!root) return null; win.setAttribute('data-who-test', 'watchwin'); const badge = root.querySelector('.browser-live-mode'); const drive = [...root.querySelectorAll('.browser-live-mode-btn')].filter((b) => b.style.display !== 'none' && b.offsetParent !== null).map((b) => b.textContent); return { badge: badge ? badge.textContent : null, drive }; })()`), 10000, 120);
-          ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.length === 0), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCH ONLY — its badge «${wv && wv.badge}», no control that drives (${J(wv && wv.drive)})`, wv);
+          const wv = await until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); const root = win && win.querySelector('.browser-live'); if (!root) return null; win.setAttribute('data-who-test', 'watchwin'); const badge = root.querySelector('.browser-live-mode'); const drive = [...root.querySelectorAll('.browser-live-mode-btn')].filter((b) => b.style.display !== 'none' && b.offsetParent !== null).map((b) => b.textContent); const tb = root.querySelector('.browser-live-side-btn[data-pane="tabs"]'); return { badge: badge ? badge.textContent : null, drive, tabsPane: !!(tb && tb.offsetParent !== null) }; })()`), 10000, 120);
+          ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.length === 0 && wv.tabsPane === false), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCH ONLY — its badge «${wv && wv.badge}», no control that drives (${J(wv && wv.drive)}), no Tabs pane (r8932 (1))`, wv);
           await p3.frames();
           const settled = await until(() => p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const t = win && win.querySelector('.window-title'); return t && t.textContent === ${J(watchingTitle)} ? t.textContent : null; })()`), 3000, 100);
           ok(linkedVerdict(settled === watchingTitle), `⑪ S5b ${lang}: once the stream has answered, the window still says whose use it watches ("${settled}")`, settled);
           await p3.shot(`23b-${lang}-linked-watch`, '[data-who-test="watchwin"]');
-          await p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const x = win && win.querySelector('.win-close'); if (x) x.click(); return !!x; })()`);
-          await until(() => p3.ev(`!document.querySelector('[data-who-test="watchwin"]')`), 5000, 100);
+          // ── S5b (主开发 r8932 (3)): RELOADED, the watch window keeps whose use it watches — its names are stored with it (the layout's
+          //    own record read back first), the page is reloaded and the layout replays it; then a window replayed with NO names (an
+          //    older layout's record, another client's) reads them from the links list ──
+          const closeWatch = async () => { await p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const x = win && win.querySelector('.win-close'); if (x) x.click(); return !!x; })()`); await until(() => p3.ev(`!document.querySelector('[data-who-test="watchwin"]')`), 5000, 100); };
+          const watchTitled = (ms) => until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); if (!win || !win.querySelector('.browser-live')) return null; win.setAttribute('data-who-test', 'watchwin'); return t.textContent; })()`), ms, 150);
+          const findSpec = `fetch('/api/layouts').then((r) => r.json()).then((j) => { let f = null; const walk = (o) => { if (f || !o || typeof o !== 'object') return; if (o.action === 'openBrowserLive' && o.linked) { f = o; return; } for (const v of Object.values(o)) walk(v); }; walk(j); return f; }).catch(() => null)`;
+          const spec = await until(async () => { const f = await p3.ev(findSpec); return f && f.who === 'Planner' && f.name === L.main ? f : null; }, 10000, 250);
+          ok(linkedVerdict(!!spec), `⑪ S5b ${lang}: the layout keeps the watch window WITH whose use it watches (${J(spec && { who: spec.who, name: spec.name })})`, spec);
+          if (spec) {
+            await p3.load(lang, 1280, 800);
+            const rl = await watchTitled(15000);
+            await p3.frames();
+            const rl2 = await until(() => p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const t = win && win.querySelector('.window-title'); return t && t.textContent === ${J(watchingTitle)} ? t.textContent : null; })()`), 3000, 100);
+            ok(linkedVerdict(rl === watchingTitle && rl2 === watchingTitle), `⑪ S5b ${lang}: the page reloaded, the replayed watch window still says "${rl2}"`, { rl, rl2 });
+            await p3.shot(`23c-${lang}-linked-watch-reloaded`, '[data-who-test="watchwin"]');
+            await closeWatch();
+            await p3.ev(`(() => { window.app.openBrowserLinked({ profileId: ${J(spec.profileId)}, key: ${J(spec.linked)} }); return true; })()`);
+            const ln = await watchTitled(10000);
+            ok(linkedVerdict(ln === watchingTitle), `⑪ S5b ${lang}: a watch window replayed with no names reads them from the links list ("${ln}")`, ln);
+          }
+          await closeWatch();
         }
 
         // the link S4 ends under its plant: made the same way (the owner's code door, from this page; the other side's pair)

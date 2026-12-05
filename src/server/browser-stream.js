@@ -205,7 +205,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (!ev || (ev.kind !== 'detach' && ev.kind !== 'lease-dropped') || !ev.profileId || ev.ephemeral) return;
     for (const r of [...relays.values()]) {
       if (r.browserKey !== ev.browserKey || (r.target.profileId || null) !== ev.profileId) continue;
-      endRelay(r, 1000, ev.kind === 'detach' ? 'this conversation no longer holds that browser profile' : 'the lease on that browser profile was dropped');
+      endRelay(r, 1000, isHolder(r) ? HOLDER_ENDED : ev.kind === 'detach' ? 'this conversation no longer holds that browser profile' : 'the lease on that browser profile was dropped');   // r8932 (5): a holder's watch ends BY the event, in its own words
     }
   }) : null;
   const unsubConfirm = keeper && typeof keeper.onConfirmation === 'function' ? keeper.onConfirmation((ev) => {
@@ -231,10 +231,13 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   const isHuman = (relay) => !!(relay && relay.target && relay.target.kind === 'human');
   /** Row B-98ea unit 2b: A's own watch of a linked VibeSpace's holder — a relay of its own kind, keyed by the holder and the profile */
   const isHolder = (relay) => !!(relay && relay.target && relay.target.holder === true);
+  const holderAlive = (relay) => { try { return !!(keeper && typeof keeper.holderLive === 'function' && keeper.holderLive(relay.target.holderKey, relay.target.profileId)); } catch { return false; } };
   /** 2b is WATCH ONLY (主开发 r8725): what a holder relay's viewer may send — the picture's pace, a fresh picture, a ping, its own
    *  chip's view; a pane report is IGNORED (the linked agent's page keeps its own size); everything else is refused by name */
-  const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping', 'watch-tab']);
+  const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping']);   // r8932 (1): no watch-tab — a window titled «watching X» never shows another tab of that browser
   const HOLDER_WATCH_ONLY = 'this window watches a linked VibeSpace\'s use of the profile — it does not drive, answer or resize it';
+  /** r8932 (5): the unit's own end words — said whichever road ends the watch (the lease's event, the link engine's word, an upstream that closed) */
+  const HOLDER_ENDED = 'the linked VibeSpace\'s use of this profile ended';
   /** → true (and the viewer told, by name) when `relay` is a holder's watch: every answer, prompt, passkey and ticket handler asks it first */
   const holderRefused = (relay, viewer) => { if (!isHolder(relay)) return false; send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_WATCH_ONLY }); return true; };
   // B-1327 (主开发 03:40Z: the law is wider than the row) — ONE verdict for every act a live view makes AS THE USER: a sign-in
@@ -732,7 +735,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       // process NOW, so its holder row leaves at once (and the viewer's 1 s reconnect is refused browser_stopped, never a CLI ask)
       if (relay.target.kind === 'ephemeral' && keeper && typeof keeper.noteStreamClosed === 'function') { try { keeper.noteStreamClosed(relay.target); } catch (e) { log.warn?.(`[browser-live] ${relay.key}: keeper.noteStreamClosed failed — ${e && e.message}`); } }
       broadcast(relay, { type: 'status', state: 'upstream-closed', code: Number(code) || 0 });
-      endRelay(relay, 1001);
+      endRelay(relay, 1001, isHolder(relay) && !holderAlive(relay) ? HOLDER_ENDED : null);   // r8932 (5): a holder's watch whose upstream closed first says why when its holder is gone
     });
   }
 
@@ -741,7 +744,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (t - relay.lastLiveCheck > LIVE_CHECK_MS) {
       relay.lastLiveCheck = t;
       // row B-98ea unit 2b: a holder's watch lives while the keeper holds that holder's lease on that profile (no session of this VibeSpace)
-      if (isHolder(relay)) { let alive = false; try { alive = !!(keeper && keeper.holderLive(relay.target.holderKey, relay.target.profileId)); } catch { alive = false; } if (!alive) { endRelay(relay, 1001, 'the linked VibeSpace\'s use of this profile ended'); return; } }
+      if (isHolder(relay)) { if (!holderAlive(relay)) { endRelay(relay, 1001, HOLDER_ENDED); return; } }
       else if (!isHuman(relay) && !activeSessions.has?.(relay.sessionId)) { closeForSession(relay.sessionId, 'the session ended'); return; } // BROWSE YOURSELF: his window has no session
     }
     if (isBinary) { for (const v of relay.viewers.values()) send(v.ws, d); applyBackpressure(relay); return; }

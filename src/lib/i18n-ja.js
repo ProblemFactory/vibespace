@@ -6458,6 +6458,7 @@ export default {
   "Watching": "見ています",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "{label} · watching {who} of {name}": "{label} · {name} の {who} を見ています",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Watching {who} of {name} use this profile — this window does not drive it": "{name} の {who} がこのプロファイルを使うのを見ています — このウィンドウは操作しません",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "このブラウザは自分のディスプレイに描いています — 見るのはタブそのものの画面で、ディスプレイは決して映しません",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",
   "Run the browser command “{verb}”": "ブラウザコマンド「{verb}」を実行",

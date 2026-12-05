@@ -19474,14 +19474,21 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   in any cell, each red one line of the function put back.
 - **The owner's watch of a linked holder (row B-98ea unit 2b, 主开发 r8725 / r8729).** src/browser-stream.js `holderTarget` (PURE: an
   attachment-shaped target, `holder: true`, keyed by the holder key, session name `vs-<key>`); src/server/browser-keeper.js
-  `holderTargetFor` / `holderLive` (a lease of that key on that profile with its peer facts, AND the link engine's `held`); src/server/
+  `holderTargetFor` / `holderLive` (a lease of that key on that profile with its peer facts, AND the link engine's `held`, AND — the
+  follow, r8932 (4) — the engine's own `live(key, facts)`: the link stands, the facts match, the idle bound); src/server/
   browser-stream.js: the `holder` query shape, ONE GATE before `wss.handleUpgrade` on that shape only (pressBearer — every bearer — or a
   failed pageVerdict over the handshake's headers ⇒ 403; the session and browse shapes unchanged), `attachHolderViewer` (relay key
   `holder:<key>|<profile>`, sessionId null, hello `linked: true`), the liveness check by `holderLive` (its end words), closeForSession
-  never ends a holder relay, and WATCH ONLY (HOLDER_VIEW_KINDS: config, refresh, ack, ping, watch-tab; a fit report ignored; the rest
-  refused `watch_only`). Client: src/lib/browser-live-window.js `openBrowserLinked` (LK mode: no Take over / Hand back), src/lib/
+  never ends a holder relay, and WATCH ONLY (HOLDER_VIEW_KINDS: config, refresh, ack, ping — the follow took watch-tab off; a fit
+  report ignored; the rest, the passkey's cancel and retry and the x-ticket included, refused `watch_only`). THE END (r8932 (5)):
+  `HOLDER_ENDED` is said on each road — the keeper's `onLease` detach / lease-dropped event, the liveness check, an upstream that
+  closed while its holder is gone (`up.on('close')`); no timer. Client: src/lib/browser-live-window.js `openBrowserLinked` (LK mode: no
+  Take over / Hand back, no tab row, no Tabs pane, no x-ticket — `renderPicture` returns before the ask and says the display sentence once; the open
+  spec stores `who` / `name`, the replay passes them; a spec without them reads `/api/peer-link/links` once), src/lib/
   browser-trace-view.js «Watch» on the holder row. Judged by scripts/test-browser-peer-holder.mjs ⑦ (the real keeper's asks, the real
-  bridge over a stand-in upstream, three reds). The takeover, the hand-back and the holder's trace tap come next (2c).
+  bridge over a stand-in upstream, seven reds: the held word, the live verdict, the gate, the watch-only block, the close guard, the
+  lease event's words, the upstream close's words) and the heavy scripts/test-browser-who-ui.mjs S5b (23b-*, the reloaded window
+  23c-*, the links-list replay). The takeover, the hand-back and the holder's trace tap come next (2c).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

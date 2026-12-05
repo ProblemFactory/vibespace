@@ -343,7 +343,7 @@ export function openBrowserLinked(app, { profileId, key, name = '', who = '', la
   if (existing && existing._browserLive) { goToWin(app, existing.id); return existing; }
   app._hideWelcome?.();
   const title = t('{label} · watching {who} of {name}', { label: label || profileId, who: who || '?', name: name || '?' });
-  const winInfo = app.wm.createWindow({ title, type: 'browser-live', syncId: id, openSpec: { action: 'openBrowserLive', profileId, linked: key } });
+  const winInfo = app.wm.createWindow({ title, type: 'browser-live', syncId: id, openSpec: { action: 'openBrowserLive', profileId, linked: key, who: who || '', name: name || '' } });   // r8932 (3): whose use it watches is stored with the window
   const L = createLiveView(app, winInfo, { sessionId: null, profileId, linked: { key, name, who, label } });
   winInfo._browserLive = L;
   winInfo.onClose = () => L.dispose();
@@ -401,6 +401,14 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   // row B-98ea unit 2b: `linked` = {key, name, who, label} — the owner WATCHES a linked VibeSpace's holder (watch only: the server
   // refuses every drive, answer and size message on that socket by name; this view offers none of them)
   const LK = !H && linked && typeof linked === 'object' ? { key: String(linked.key || ''), name: String(linked.name || ''), who: String(linked.who || ''), label: String(linked.label || '') } : null;
+  // r8932 (3): a window replayed without its names (an older layout, another client) reads them from the links list, once
+  if (LK && (!LK.who || !LK.name)) {
+    fetchJson('/api/peer-link/links').then((r) => {
+      const links = r && !r.error && Array.isArray(r.links) ? r.links : [];
+      for (const l of links) for (const h of Array.isArray(l.holders) ? l.holders : []) if (h && h.browserKey === LK.key) { LK.name = LK.name || String(l.name || ''); LK.who = LK.who || String(h.name || ''); }
+      try { renderTitle(); renderMode(); } catch { /* the view is still being built or is gone */ }
+    }).catch(() => { /* the title keeps its «?» */ });
+  }
   const takeFlag = !!takeOnOpen && !H; // lane browser-takeover-queue: the queue's Take over (an agent's view only)
   const st = {
     sessionId, profileRef: profileId || '', ws: null, closed: false, connected: false,
@@ -494,6 +502,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   // P5 (D7): the RECORDING indicator reads the profile digest (`recording[profileId]` rides `browser-profiles-updated`); click = the Browser profiles panel where the per-profile opt-in lives
   const recEl = document.createElement('button'); recEl.className = 'file-tool-btn browser-live-rec'; recEl.textContent = t('Video off');
   const tabsBtn = document.createElement('button'); tabsBtn.className = 'file-tool-btn browser-live-side-btn'; tabsBtn.dataset.pane = 'tabs';
+  if (LK) tabsBtn.style.display = 'none';   // r8932 (1): the owner's watch lists no other tab of that browser — no Tabs pane (its rows would be every tab the stream reports)
   const consBtn = document.createElement('button'); consBtn.className = 'file-tool-btn browser-live-side-btn'; consBtn.dataset.pane = 'console';
   // P5 (§4.5 / D35): the ACTIONS pane — the timeline of the pane you are looking at
   const traceBtn = document.createElement('button'); traceBtn.className = 'file-tool-btn browser-live-side-btn'; traceBtn.dataset.pane = 'trace';
@@ -776,6 +785,9 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     // BROWSE YOURSELF (B-6ae8) keeps the page's picture in this lane: his window is built on it — its own address row, its tab
     // row, his input mapped through the picture's geometry (test-browser-human-ui); his window on the X road is a follow-up
     if (H) { if (xp.view) unmountX(); return; }
+    // r8932 (2): the owner's watch keeps the page's own picture too — it asks for no ticket (its socket would refuse one), and on a
+    // profile whose picture comes by the display it says so once, in its own words
+    if (LK) { if (xp.view) unmountX(); let v0 = null; try { v0 = pictureNow(); } catch { v0 = null; } if (v0 && v0.source === 'x' && !st.lkXSaid) { st.lkXSaid = true; setStatus(t('This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display')); } return; }
     const v = pictureNow();
     const was = st.pictureSource && st.pictureSource.source;
     st.pictureSource = v;
@@ -1545,7 +1557,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const driving = st.mode === 'takeover' && st.mine;
     const m = tabRowModel({ tabs: st.tabs, stale: !!st.tabsStale, owners: st.tabOwners, viewer: { human: !!H }, driving, mediated: st.tabMediated, adoptable: st.tabAdoptable, titles: st.tabTitles, windows: st.tabWindows, leases: tabLeasesNow(), names: tabNamesNow(), front: st.tabFront, made: st.tabMade }, t);
     st.tabRow = m;
-    const show = m.rows.length > 0 && !st.stopped && !st.hollow && !st.sessionEnded;
+    const show = !LK && m.rows.length > 0 && !st.stopped && !st.hollow && !st.sessionEnded;   // r8932 (1): the owner's watch draws no tab chips — it stays on its holder's tab
     const want = show ? '' : 'none';
     if (tabRow.style.display !== want) tabRow.style.display = want;
     // the take-over toggle names what taking over adds here (a hint on a WORKING control, never on a greyed one)
@@ -2816,7 +2828,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     // BROWSE YOURSELF: "Browse again" is a new press (a POST — a user act; a view never starts a browser)
     if (H && H.ended) { if (H.ended !== 'deleted') browseYourself(app, profileId, { label: humanLabel() }); return; }
     st.reconnects = 0; const f = st.fact || factNow(); const plan = liveFollowPlan({ view: viewFacts(), prev: f, next: f, force: true }); if (plan.act === 'retarget') { st.followed++; switchTo(plan.ref); } else connect(); };
-  tabsBtn.onclick = () => { st.sideUser = true; st.sidePane = st.sidePane === 'tabs' ? null : 'tabs'; renderSide(); };
+  tabsBtn.onclick = () => { if (LK) return; st.sideUser = true; st.sidePane = st.sidePane === 'tabs' ? null : 'tabs'; renderSide(); };
   consBtn.onclick = () => { st.sideUser = true; st.sidePane = st.sidePane === 'console' ? null : 'console'; renderSide(); };
   traceBtn.onclick = () => { st.sideUser = true; st.sidePane = st.sidePane === 'trace' ? null : 'trace'; renderSide(); };
   // P3 (§4.3): the three modes behind ONE toggle (lane I). Take over asks
@@ -3466,5 +3478,5 @@ registerWindowType({
   type: 'browser-live', label: 'Agent browser (live)',
   icon: UI_ICONS.browserLive, // the ONE agent-browser glyph (icons.js; design-browser-faces direction B)
   // BROWSE YOURSELF (B-6ae8): `human:true` replays HIS own browsing window (no token: the keeper decides who holds his tab; no apostrophe here: test-window-types parses this literal string-aware)
-  action: 'openBrowserLive', replay: (app, spec, { syncId } = {}) => (spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, syncId }) : spec.human ? app.openBrowserHuman({ profileId: spec.profileId, syncId }) : app.openBrowserLive({ sessionId: spec.sessionId, profileId: spec.profileId || null, syncId })),
+  action: 'openBrowserLive', replay: (app, spec, { syncId } = {}) => (spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, who: spec.who || '', name: spec.name || '', syncId }) : spec.human ? app.openBrowserHuman({ profileId: spec.profileId, syncId }) : app.openBrowserLive({ sessionId: spec.sessionId, profileId: spec.profileId || null, syncId })),
 });

@@ -6843,6 +6843,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const l = (reg.leases || []).find((x) => x && x.browserKey === k && x.profileId === pid && x.peer) || null;
     if (!l || !B.leasePeerOf(l)) return null;
     try { if (!peerHolders || typeof peerHolders.held !== 'function' || !peerHolders.held(k)) return null; } catch { return null; }
+    try { if (typeof peerHolders.live !== 'function' || !peerHolders.live(k, B.leasePeerOf(l))) return null; } catch { return null; }   // r8932 (4): the engine's OWN rule (the link stands, the facts match, the idle bound)
     return l;
   }
   function holderTargetFor(holderKey, profileId) {
