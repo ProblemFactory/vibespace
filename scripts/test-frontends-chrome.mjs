@@ -355,6 +355,48 @@ try {
   const nq = (JSON.parse(await hubList()).pairing || []).find((q) => q.name === 'Shell tool');
   check('⑪ a frontend that is no web page (node): «pending» with its key words, its request «not a web page: no origin»', nr.status === 200 && !!nj && nj.state === 'pending' && nj.keyWords === FK.keyWordsOf(npub, crypto) && !!nq && nq.origin === null, { nj, nq });
   sv.close();
+  // ── B-8b15 (主开发 r9047 / r9050): THE TELLING MEASURE on this real Chrome — measured, judged nothing. A tab's virtual authenticator
+  // added on one session of the tab (socket A, attached flat); then a SECOND connection to the tab's OWN target (a browser socket
+  // attached flat, or the tab's page socket), let go CLEANLY (the detach answered; the page socket closed) or ENDED HARD (terminate).
+  // At that connection's close, SEEN, the old authenticator is read back on A, then every 5 ms up to 2 s: the browser's own time to let
+  // go. A second trial pairs a new one at once at the close and watches it 1 s: is a pairing made at once lost again? The line takes
+  // the watch's door bound (lateReadMs) from these numbers.
+  {
+    const ver = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json();
+    const open = (url) => new Promise((res) => {
+      const s = new WebSocket(url, { maxPayload: 8 * 1024 * 1024 }); let n = 0; const p2 = new Map();
+      const closed = new Promise((r) => s.on('close', () => r(Date.now())));
+      s.on('message', (d) => { const m = JSON.parse(d); if (m.id && p2.has(m.id)) { p2.get(m.id)(m); p2.delete(m.id); } });
+      s.on('error', () => { });
+      s.on('open', () => res({ s, closed, ask: (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; p2.set(id, r); s.send(J({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }) }));
+    });
+    const A = await open(ver.webSocketDebuggerUrl);
+    const sidA = (await A.ask('Target.attachToTarget', { targetId: target.id, flatten: true })).result.sessionId;
+    const pair = async () => { await A.ask('WebAuthn.enable', { enableUI: false }, sidA); const a = await A.ask('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: true } }, sidA); return a.result ? a.result.authenticatorId : null; };
+    const known = async (auth) => !!auth && !(await A.ask('WebAuthn.getCredentials', { authenticatorId: auth }, sidA)).error;
+    const second = async (kind, end) => {   // → the second connection's close, SEEN (its time)
+      const B = await open(kind === 'page' ? target.webSocketDebuggerUrl : ver.webSocketDebuggerUrl);
+      if (kind === 'browser') { const sid = (await B.ask('Target.attachToTarget', { targetId: target.id, flatten: true })).result.sessionId; await B.ask('DOM.enable', {}, sid); if (end === 'clean') await B.ask('Target.detachFromTarget', { sessionId: sid }); }
+      else await B.ask('Page.getLayoutMetrics', {});
+      if (end === 'hard') B.s.terminate(); else B.s.close(1000);
+      return B.closed;
+    };
+    const rows20 = [];
+    for (const [kind, end] of [['browser', 'clean'], ['browser', 'hard'], ['page', 'clean'], ['page', 'hard']]) {
+      const old = await pair();
+      const seenAt = await second(kind, end);
+      const atSeen = await known(old);
+      let dropMs = atSeen ? null : 0;
+      while (dropMs === null && Date.now() - seenAt < 2000) { await sleep(5); if (!(await known(old))) dropMs = Date.now() - seenAt; }
+      const fresh = await pair(), seen2 = await second(kind, end), atOnce = await pair();   // a pairing made at once at the close
+      let lostAgainMs = null;
+      while (lostAgainMs === null && Date.now() - seen2 < 1000) { await sleep(5); if (!(await known(atOnce))) lostAgainMs = Date.now() - seen2; }
+      rows20.push({ kind, end, atSeen, dropMs, pairedAtOnce: !!atOnce, lostAgainMs, freshGoneToo: !(await known(fresh)) });
+    }
+    try { A.s.close(1000); } catch { }
+    console.log(`  · ⑳ THE TELLING MEASURE (B-8b15, r9047 / r9050), this Chrome — measured, judged nothing: ${J(rows20)}`);
+    check('⑳ the telling measure ran: four connections to the tab\'s own target (a browser socket and a page socket, each let go cleanly and ended hard), each read back from the close SEEN', rows20.length === 4 && rows20.every((r) => r.pairedAtOnce), rows20);
+  }
   const words = hub.log().match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
   check('the journal names no one-time word', words.length === 0, words.slice(0, 2));
 

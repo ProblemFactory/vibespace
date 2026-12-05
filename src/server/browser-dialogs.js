@@ -180,7 +180,7 @@ function tabName({ title = '', url = '' } = {}) {
 }
 
 function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.now,
-  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, coverReadMs = 600 /* row B-8b15: the cover read's bound, measured on the box leg */, beltReadMs = 600 /* B-8b15 stage 1 (主开发 r9031): the belt's ONE read-back on the same socket — the cover read's bound */, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
+  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, coverReadMs = 600 /* row B-8b15: the cover read's bound, measured on the box leg */, beltReadMs = 600 /* B-8b15 stage 1 (主开发 r9031): the belt's ONE read-back on the same socket — the cover read's bound */, lateReadMs = 300 /* B-8b15 (主开发 r9047 / r9050 (1)): after a connection that ended HARD, the door reads once more this late before it returns; the telling measure (test-frontends-chrome, real Chrome) prints the browser's own time to let go after a hard end */, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
   tabsOf = null, holdersOf = null, leaseCountOf = null, labelOf = null, notice = null, withdraw = null, forYou = null, rearmMs = REARM_MS /* lane passkey-browse-yourself */,
   promptAskMs = ST.PROMPT_ASK_MS, authHoldMaxMs = ST.AUTH_HOLD_MAX_MS,
   boundScale = 1, // r4176 (c): a fast gate's seam — every call bound of this watch × this, so a leg judges the product's own lines in milliseconds
@@ -2049,10 +2049,10 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;
       else return out({});
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
-      let ranOut = false; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
+      let ranOut = false, resolveEnd = null; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
       if (!entry && specs && specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
-        if (e.pk && e.pk.auth) await pkRevive(w, e, 'after a ref\'s resolution'); // B-8b15 stage 1: the resolve keeps its short socket (test-browser-login N2: an AX reply past 4 MiB never reaches the watch's socket) — its close took the tab's authenticator, paired again before the read goes on
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes, onClosed: (x) => { resolveEnd = x; } }).catch(() => null);
+        await tabLetGo(pid, e.targetId, 'a ref\'s resolution', { hard: !!(resolveEnd && resolveEnd.hard) }); // B-8b15 stage 1 (r9050): the resolve keeps its short socket (test-browser-login N2: an AX reply past 4 MiB never reaches the watch's socket); its close, SEEN, took the tab's authenticator — the ONE door pairs it again before the read goes on
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
         ranOut = !!(rr && rr.reason === 'ax_timeout');
       }
@@ -2610,6 +2610,23 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!pks || w.state !== 'open' || w.mode === 'person') return;
     const tabs = [...w.targets.values()].filter((e) => e.sid && e.pk && e.pk.auth);
     if (tabs.length) await Promise.all(tabs.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
+  }
+  // ── B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's OWN target has CLOSED, its close SEEN ──
+  // The tab's authenticator is read back on the watch's own session and paired again when the browser no longer knows it, said once
+  // with the tab, BEFORE the road returns to its caller. A close let go by its answered detach is final: the browser dropped the
+  // environment before it answered. A connection that ended HARD (a time-out, a reply too large, a socket ended under it) may be let
+  // go by the browser AFTER we saw it close: when the first read finds the authenticator still there, the door waits lateReadMs and
+  // reads once more (that road is a failed read anyway). Stage 1's callers: the ref resolve's short socket (the cover read's, the vault
+  // fill's). Stage 2 adds callers only (the keeper's page sockets, the geo hold). → true when it paired again
+  async function tabLetGo(profileId, targetId, road, { hard = false } = {}) {
+    const w = watches.get(String(profileId || ''));
+    const e = w && w.state === 'open' ? w.targets.get(String(targetId || '')) : null;
+    if (!e || !e.pk || !e.pk.auth) return false;
+    const why = `after ${road}`;
+    if (await pkRevive(w, e, why)) return true;
+    if (!hard) return false;
+    await new Promise((r) => { const t = setTimeout(r, lateReadMs); if (t.unref) t.unref(); });
+    return w.state === 'open' && !!e.pk.auth && (await pkRevive(w, e, why)) === true;
   }
   // B-8b15 stage 1 (主开发 r9031 (a)): THE WATCH's OWN SESSION of a tab for a read that must never open a second one there (the cover
   // read; the ref resolve keeps its short socket for N2's 4 MiB bound and is paired again at its close) — src/server/browser-login-fill.js standingCdpSession; the tab's share keeps what those reads
@@ -6015,6 +6032,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         refEntry = snapAtCall.map.get(tgtStr) || null;
       } else if (snapFresh && snapAtCall.specs && snapAtCall.specs.has(tgtStr)) {
         const specItem = snapAtCall.specs.get(tgtStr);
+        let resolveEnd = null;   // B-8b15 (r9050): how the resolve's short socket ended, once its close was seen
         const rr = await LF().resolveSnapshotRef({
           wsUrl: w.url || '',
           WebSocketImpl,
@@ -6024,8 +6042,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           maxPayloadBytes: axMaxPayloadBytes,
           timeoutMs: axQueryTimeoutMs,
           maxNodes: axMaxNodes,
+          onClosed: (x) => { resolveEnd = x; },
         });
-        if (e.pk && e.pk.auth) await pkRevive(w, e, 'after a ref\'s resolution'); // B-8b15 stage 1: its short socket (N2's bound) took the tab's authenticator at its close — paired again before the fill goes on
+        await tabLetGo(w.profileId, e.targetId, 'a ref\'s resolution', { hard: !!(resolveEnd && resolveEnd.hard) }); // B-8b15 stage 1 (r9050): its short socket (N2's bound), its close SEEN, took the tab's authenticator — the ONE door pairs it again before the fill goes on
         if (!rr || !rr.ok || !rr.entry) {
           return {
             ok: false,
@@ -6405,6 +6424,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   try { keeper?.mediator?.()?.setLoginFence?.({ liveFillTarget: liveFillOnTarget, allowVerbInFlight, noteActiveTarget, scrubText, scrubCdpFrame, scrubCdpFrameAsync, fillEpochOf, isCredRequestId, bodyCarriesCred, hasActiveFillOnProfile, hasPostLiftGuard, recheckPostLift, navShowsValue, filledBoxLookDue, lookAtFilledBox: lookAtFilledBoxOn }); } catch { /* optional */ }
   return { arm, disarm, factFor, openOn, stuckForKey, pageStuckMap, waitForOpen, waitSettled /* int347: the alert race */, answer, noteOutcome, resetOutcomes, verbStarted, verbEnded, verbRunning, scopeFor, onChange, setTabsOf, stats, bindTab, orphansOf, // verify r4 #1: the `tab new` ack binds
     ownsTab, pickTab, stopTab, closeTab, captureTab, noteCut, busyFor, // lane site-reset: a looping tab never disables the browser
+    tabLetGo, // B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's own target closed (stage 2 adds callers)
     coverAt, noteFrameVerb, noteFrameVerbEnd, // row B-8b15 (主开发 r8038): the press's target read before the driver runs; the driver's frame scope
     pageAnswers, // lane browser-shared-profile-freeze: the verb's own tab asked first, bounded (a silent page answered page_busy by name)
     ownTabs, clearSite, // lane site-reset step 2: one site's stored login, cleared

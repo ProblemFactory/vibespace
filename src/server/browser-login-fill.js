@@ -1545,6 +1545,7 @@ function openShortCdpSession({
     let idSeq = 0;
     const pending = new Map();
     const attachedSids = new Set();
+    const closeWaiters = []; // B-8b15 (主开发 r9050 (1)): a close is SEEN at the socket's close event, never at its asking
 
     const terminateSocket = () => {
       if (!ws) return;
@@ -1639,6 +1640,7 @@ function openShortCdpSession({
     });
     ws.on('close', (code) => {
       closed = true;
+      for (const r of closeWaiters.splice(0)) { try { r(); } catch { /* */ } }
       if (code === 1009) tooLarge = true;
       failPending(tooLarge ? { tooLarge: true, error: { message: 'Max payload size exceeded' } } : { error: { message: 'ws closed' } });
       if (!settled) {
@@ -1658,16 +1660,26 @@ function openShortCdpSession({
         return;
       }
       attachedSids.add(sid);
+      // → { seen, hard }: `seen` the socket's close event came (within 1500 ms); `hard` it was not let go by its detaches answered
+      // and a clean close (a time-out, a reply too large, a socket already ended): the browser may let go of the tab AFTER we saw it
       const close = async () => {
         clearTimeout(deadline);
+        let hard = timedOut || tooLarge;
+        const seen = new Promise((r) => { if (closed || !ws) r(); else closeWaiters.push(r); });
         if (!closed && ws && ws.readyState === 1) {
           for (const s of [...attachedSids]) {
-            try { await rawCall('Target.detachFromTarget', { sessionId: s }, null, 250); } catch { /* */ }
+            try { const d = await rawCall('Target.detachFromTarget', { sessionId: s }, null, 250); if (!d || d.error || d.timeout) hard = true; } catch { hard = true; }
           }
-          try { ws.close(1000); } catch { terminateSocket(); }
+          try { ws.close(1000); } catch { hard = true; terminateSocket(); }
         } else if (!closed) {
+          hard = true;
           terminateSocket();
         }
+        let t = null;
+        const inTime = await Promise.race([seen.then(() => true), new Promise((r) => { t = setTimeout(() => r(false), 1500); if (t.unref) t.unref(); })]);
+        if (t) clearTimeout(t);
+        if (!inTime) { hard = true; terminateSocket(); }
+        return { seen: inTime, hard };
       };
       if (!settled) {
         settled = true;
@@ -1782,6 +1794,7 @@ async function resolveSnapshotRef({
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   maxNodes = DEFAULT_AX_MAX_NODES,
   standing = null, // B-8b15 stage 1: the watch's own session of the tab (standingCdpSession) — no second session where it stands
+  onClosed = null, // B-8b15 (主开发 r9050): told { seen, hard } once its short socket's close is SEEN — the watch's door reads the tab back then
 } = {}) {
   if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) {
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: 'missing snapshot ref descriptor' };
@@ -1902,7 +1915,8 @@ async function resolveSnapshotRef({
       error: `element ${key} is no longer present in the current tab — run \`vibespace-browser snapshot -i\` and retry`,
     };
   } finally {
-    await shortSess.close();
+    const end = await shortSess.close();
+    if (typeof onClosed === 'function') { try { onClosed(end || {}); } catch { /* the caller's */ } }
   }
 }
 
