@@ -194,7 +194,7 @@ ok(re.unseen === 2 && re.lookCut === true && !!re.walkCut === !!R2.walkCutSeen, 
 ok(R2.logs.some((l) => l.includes('its stop could not look at') && l.includes('its stop could not check the whole machine for a process that left it at once')), 'the journal says both, one sentence a cause', R2.logs.filter((l) => /could not/.test(l)));
 ok(R2.snap.run && R2.snap.run.reach && R2.snap.run.reach.lookCut === true && R2.snap.run.reach.unseen === re.unseen, 'the snapshot hands the run\'s line its facts', R2.snap.run && R2.snap.run.reach);
 ok(/\[job-wrapper\] stop: its stop could not look at 2 processes it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
-const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut \|\| RECORD\.doubtLeft\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');
+const noReach = anchored(WORDS, /, \.\.\.\(stopping && \(RECORD\.unseen \|\| RECORD\.cut \|\| LAST_LOOK\.cut \|\| RECORD\.doubtLeft\) \? \{ reach: [^]*?\} : \{\}\)(?=\}\);)/, '', 'the exit record without its reach');   // r9010: the reach on both rungs
 // 主开发 r7534 (c): A MEMBER THE STOP's REACH SIGNALLED IS NEVER COUNTED — a copy whose stop ALSO reaches the members past the rows
 // (planted into its tree, as an engine's tree read before its signal would hold them) and members that OUTLIVE a SIGTERM (`trap`): the
 // SIGTERM lands, the members stay alive — the count must still say nothing of them (they were looked at); its RED, the count before

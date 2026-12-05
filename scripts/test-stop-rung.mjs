@@ -365,11 +365,11 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.hubShapedIn = (p) => !!shapes[p]; PI.keptByChain = () => false;
     try { jm._killTree(job, { pid: WR, starttime: 1 }, { group: false }); } finally { Object.assign(PI, keep); }
     try { jm.shutdown(); } catch { }
-    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup };
+    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup, held: job._treeHubHeld };
   };
   const tree = [[J, WR, J, 'node'], [H, J, H, 'claude'], [P, WR, P, 'sleep']];
   const e = await hardStep('e', { members: tree, shapes: { [J]: true } }), er = await hardStep('e-red', { members: tree, shapes: {} });
-  ok(e.sent.join() === '3' && /left alone 2 processes: a VibeSpace hub started inside the job and what it runs/.test(e.said), '(e) THE ENGINE\'s HARD STEP judges its tree by its listing: J (a hub of this checkout by its shape, standing) and H (listed under it) are never killed — P is; said in the job\'s log', e);
+  ok(e.sent.join() === '3' && /left alone 2 processes: a VibeSpace hub started inside the job and what it runs/.test(e.said) && e.held === true && er.held === false, '(e) THE ENGINE\'s HARD STEP judges its tree by its listing: J (a hub of this checkout by its shape, standing) and H (listed under it) are never killed — P is; said in the job\'s log; and it tells the scope\'s kill to go AROUND the hub (held)', e);
   ok(er.sent.includes(1) && er.sent.includes(2), 'RED (the shape rule\'s input taken away — no hub by its shape): the hard step kills the hub and its conversation (the law above bites)', er);
   const g = await hardStep('e-group', { members: [[J, WR, WR, 'node'], [H, J, H, 'claude'], [G, WR, WR, 'sleep']], shapes: { [J]: true } });
   ok(g.hubInGroup === true && g.sent.join() === '4', '(e) A HUB IN THE JOB\'s GROUP: the group\'s members killed one by one (G), the hub and H left — and the group\'s SIGKILL goes to the leader alone (_killGroup reads it)', g);

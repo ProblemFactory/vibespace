@@ -26,7 +26,7 @@ const scanOf = (src) => {
 /** B-d8f4 (主开发 r2215): the scan reads the shipped twin's ONE rule, envOf (the engine's membersOf reads the same text) — taken from the
  *  same source as the scan and run over the same placed fs; RED by name if the twin moved */
 const envOfText = (src) => { const a = src.indexOf('function envOf(root, pid, rest) {'), b = a < 0 ? -1 : src.indexOf('\n// ── SHIPPED TWIN (B-c134) END ──', a); if (a < 0 || b < a) throw new Error('ANCHOR GONE: the twin\'s envOf (B-d8f4, r2215) — move this suite with it'); return src.slice(a, b); };
-const build = (src) => new Function('fs', 'statOf', 'MARK', 'MARK_RUN', 'stamp', 'process', 'keptTest', 'keptOutHere', 'Date', envOfText(src) + '\n' + scanOf(src) + '\nreturn escapedOf;');
+const build = (src) => new Function('fs', 'statOf', 'MARK', 'MARK_RUN', 'stamp', 'process', 'keptTest', 'keptOutHere', 'Date', 'statRow', envOfText(src) + '\n' + scanOf(src) + '\nreturn escapedOf;');
 const WPID = 4000, START = 1000, MARK = 'VIBESPACE_JOB_MARK=jb-5ca0001', MARK_RUN = 'VIBESPACE_JOB_RUN=7';
 /** a /proc/<pid>/stat as the wrapper splits it after «) »: [state, ppid, pgrp, …, starttime at 19] */
 const statRow = (state, pgrp, start) => { const a = Array(22).fill('0'); a[0] = state; a[1] = '1'; a[2] = String(pgrp); a[19] = String(start); return a; };
@@ -44,7 +44,7 @@ const scan = (src, rows, { msPerStat = 1 } = {}) => {
     },
   };
   const statOf = (pid) => { clock.t += msPerStat; stats.push(Number(pid)); const r = placed.get(Number(pid)); return r ? statRow(r.state, r.pgrp, r.start) : null; };
-  const out = build(src)(fsStub, statOf, MARK, MARK_RUN, { starttime: START }, { pid: WPID }, () => null, () => [], { now: () => clock.t })();
+  const out = build(src)(fsStub, statOf, MARK, MARK_RUN, { starttime: START }, { pid: WPID }, () => null, () => [], { now: () => clock.t }, statOf)();   // r9010: statRow — the scan's stat read keeps its row's command
   return { out: out.map(([pid, start, run]) => ({ pid, start, run })), cut: !!out.cut, none: out.none || null, reads, blocked, stats: stats.length, cost: out.cut ? { listed: out.listed, reads: out.reads, ms: out.ms } : null };
 };
 const env = (marked, run = false) => ['PATH=/usr/bin', ...(marked ? [MARK] : []), ...(run ? [MARK_RUN] : [])].join('\0');

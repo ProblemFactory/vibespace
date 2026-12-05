@@ -343,10 +343,11 @@ console.log('§7 B-c134 cure MUST B — A STOP THAT COULD NOT END EVERYTHING TEL
   // the job's door: a refused signal named, a cut said, the line into the job's own log (the force stop's wrapper is dead)
   const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
   const drive = (fn) => {
-    const said = [], into = [], sig0 = PI.signalIdentity, tree0 = PI.treeOf;
+    const said = [], into = [], sig0 = PI.signalIdentity, tree0 = PI.treeOf, shape0 = PI.hubShapedIn;
+    PI.hubShapedIn = () => false;   // r9010 (e): no member is a hub by its shape here (never a read of the machine)
     PI.treeOf = () => Object.assign([{ pid: 9101, starttime: 1, pgid: 9101, comm: 'make' }, { pid: 9102, starttime: 1, pgid: 9102, comm: 'sleep' }, { pid: 9103, starttime: 1, pgid: 9103, comm: 'cc1' }], { cut: true, pruned: 0, keptOut: [] });   // cc1: its pid recycled (it had ended)
     PI.signalIdentity = (m) => (m.comm === 'make' ? { ok: false, why: 'not-ours' } : m.comm === 'cc1' ? { ok: false, why: 'pid-recycled' } : { ok: true });
-    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l) }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; }
+    try { fn.call({ d: { log: (l) => said.push(l) }, _runLogFile: () => '/the/run/current.log', _runLogLine: (f, l) => into.push(l), _hubTest: () => () => false, _hubShapeRoot: () => () => false }, { id: 'jb-t' }, { pid: 9100, starttime: 1 }); } finally { PI.signalIdentity = sig0; PI.treeOf = tree0; PI.hubShapedIn = shape0; }
     return { said: said.join(' | '), into: into.join(' | ') };
   };
   const kt = drive(JobManager.prototype._killTree);

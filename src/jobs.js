@@ -2604,11 +2604,11 @@ class JobManager {
     // B-25a2's round (主开发 r9010 (e)): THE SAME RULE AS THE WRAPPER's — a member is judged by THIS listing: a hub of this checkout by its
     // shape (started inside the job, standing) and every member LISTED under one are no stop's, never killed here (the fresh chain, the
     // engine's hub test, a second keep); a hub in the job's group makes the group's kill go member by member (the caller's word)
-    const shapeM = new Map(), isHubM = (pid) => { if (!shapeM.has(pid)) shapeM.set(pid, PI.hubShapedIn(pid, HUB_CHECKOUT)); return shapeM.get(pid); };
+    const isHubM = this._hubShapeRoot();   // the shape read once a pass (_hubShapeRoot)
     const heldOf = (m) => { for (let q = m, hop = 0; q && hop < 64; q = listed.get(q.ppid), hop++) if (isHubM(q.pid)) return true; return hubT(m.pid); };
     const held = new Set(t.filter(heldOf).map((m) => m.pid)), hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid));
     const tree = (group || hubInGroup ? t : t.filter((m) => m.pgid !== Number(stamp.pid))).filter((m) => !held.has(m.pid));
-    job._treeHubInGroup = hubInGroup;   // read by _killGroup in the same tick: its group's SIGKILL goes to the leader alone   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
+    job._treeHubInGroup = hubInGroup; job._treeHubHeld = held.size > 0;   // read in the same tick: the group's SIGKILL to the leader alone (_killGroup); the scope killed around the hub (_escalate)   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
     const killed = [], refused = [];
     let unjudged = 0;
     for (const m of tree) { const r = PI.signalIdentity(m, 'SIGKILL', { what: `job ${job.id}'s tree` }); if (r.ok) killed.push(m.comm); else if (r.why === 'not-ours') refused.push(m.comm); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++; }   // a recycled pid: that member had ended
@@ -2784,10 +2784,7 @@ class JobManager {
       if (typeof this.d.hubCgroup === 'string') this._hubCg = this.d.hubCgroup;
       else this._hubCg = await fs.promises.readFile('/proc/self/cgroup', 'utf8').then((t) => { const l = t.split('\n').find((x) => x.startsWith('0::')); return l ? l.slice(3).trim() : ''; }, () => '');
     }
-    if (this._hubCg && (this._hubCg === scope.cg || this._hubCg.startsWith(scope.cg + '/'))) return true;
-    // B-25a2's round (主开发 r9010 (e)): a hub of THIS checkout by its shape in the job's scope (started inside it) — never killed whole either
-    const pids = await this._scopeProcs(scope);
-    return !!pids && pids.some((q) => PI.hubShapedIn(q, HUB_CHECKOUT));
+    return !!this._hubCg && (this._hubCg === scope.cg || this._hubCg.startsWith(scope.cg + '/'));
   }
   /** B-2c5c: the job's processes of a scope that holds this hub, by force, one by one (identity re-read at the act) — never the hub's
    *  own subtree → 'hub'; `out.hub` = { killed, kept } */
@@ -2871,9 +2868,11 @@ class JobManager {
     }
     if (k && !['refused', 'unread', 'nokill'].includes(k.r)) return true; // its kill in flight or landed: the next rung waits its step
     const rec = job._scopeKilled = { unit: scope.unit, at: k ? k.at : now() };
+    job._treeHubHeld = false;
     if (!k) { const st = this._readStamp(job); if (this._verifyAlive(st)) this._killTree(job, st); }   // B-c134: what moved out of the scope dies with it (read first)
     const ko = {};
-    this._killScope(scope, ko, this._runWrapper(job, run)).then((r) => { rec.r = r; if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); });   // B-2c5c
+    // r9010 (e): the tree held a hub of this checkout by its shape (started inside the job, standing) — its scope is killed AROUND it, never whole
+    (job._treeHubHeld ? this._killAroundHub(scope, ko, this._runWrapper(job, run)) : this._killScope(scope, ko, this._runWrapper(job, run))).then((r) => { rec.r = r; if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); });   // B-2c5c
     return true;
   }
   /** a run's SIGTERM — a stop's, a timeout's, an until-marker's — and (round 7) the STOP'S INTENT before it, beside the run's
