@@ -518,7 +518,7 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
-  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\) \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
+  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
     'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is not off; its word said, OFF none');
 }
 
@@ -652,6 +652,57 @@ console.log('§17 THE LANE EXISTS IN THE POOL (src/safe-fs.js LANES; the heavy r
   const CXs = read('src/adapters/codex.js');
   ok(!err && !!lane && lane.name === 'transcript-convert' && /laneFor: \(op, p\) => \(op === 'convert' \? 'convert' :/.test(CXs), `the transcript pool opens its lane 'convert' (${lane ? lane.name : err && err.message}), and the convert op is sent there`);
   try { pool.close(); } catch { }
+}
+
+console.log('§18 THE ROUND (主开发 r9089 (1)–(4)): whole lines only, one walk a file, the bound counts what it holds, no words twice at the seam');
+{
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), SP = require(path.join(REPO, 'src/sent-provenance.js'));
+  const PG = { bytes: 4096, ms: 60000 };
+  const ask = (fp, q) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, ...q }, page: PG }).result; if (!(x && x.__foldMore)) break; } return x; };
+  CX._passesForTest(null, null).clear(); CX._overForTest().clear();
+  // (1) A LAST LINE CUT IN HALF (its writer still writing it), then whole: the walk stops before it and feeds it whole
+  const fpH = path.join(HOME, 'a-half.jsonl'), full = A.L.join('\n') + '\n', last = A.L[A.L.length - 1], cut = full.length - 1 - Math.floor(last.length / 2);
+  fs.writeFileSync(fpH, full.slice(0, cut));
+  const w1 = ask(fpH, { kind: 'pass' });
+  fs.appendFileSync(fpH, full.slice(cut));
+  const w2 = ask(fpH, { kind: 'pass' }), n = A.L.length, a0 = runStarts(A.L).filter((k) => k < n - 1).pop();
+  const lane = (ask(fpH, { kind: 'range', a: a0, b: n }).messages || []).filter((m) => !HUB_ONLY.test(m.id));
+  const dHalf = compare(wholeIn(A.W, a0, n), lane).filter((y) => !(y.kind === 'field' && y.field === 'status'));   // the file's end is the resident's (as §8)
+  // RED: the walk that went past the half line for good (the line fed as a broken record, then never again)
+  const En = entriesOf(A.L), PR = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter((e, k) => e && k !== n - 1)).finish();
+  const dRed = compare(wholeIn(A.W, a0, n), PASS.rangeAt(PR, (k) => (k === n - 1 ? null : En[k] || null), a0, n).messages.filter((m) => !HUB_ONLY.test(m.id)));
+  ok(!!w1 && w1.done === false && w1.at === n - 1 && !!w2 && w2.done === true && w2.at === n && dHalf.length === 0 && dRed.length > 0,
+    `a last line cut in half: the walk stops before it (at ${w1 && w1.at} of ${n}, not done), then feeds it whole (at ${w2 && w2.at}); the range over it equals the whole — RED (walked past it for good): ${dRed.length} differences`, { w1, w2, dHalf: dHalf.slice(0, 2) });
+  // (2) ONE WALK A FILE, PREFIX AND THREAD: a send never starts a walk again; a flipped empty-hooks setting does
+  const E = written('e-inputs', convE()), En2 = entriesOf(E.L), lastAt = Date.parse(JSON.parse(E.L[E.L.length - 1]).timestamp);
+  const R1 = [], R2 = [SP.rowOf('a message sent after every record of the file', 'typed', lastAt + 60000)];
+  CX._passesForTest(null, null).clear();
+  const w0 = CX._walksForTest();
+  const r1 = ask(E.fp, { kind: 'range', a: 0, b: 4, sent: R1 }), r2 = ask(E.fp, { kind: 'range', a: 0, b: 4, sent: R2 }), wSend = CX._walksForTest() - w0;
+  const r3 = ask(E.fp, { kind: 'range', a: 0, b: 4, sent: R2, hideEmptyHooks: false }), wFlip = CX._walksForTest() - w0;
+  const W2 = PASS.withInputs({ sent: R2, hideEmptyHooks: true }, () => wholeOf(E.L));
+  const dSend = compare(wholeIn(W2, 0, 4), (r2.messages || []).filter((m) => !HUB_ONLY.test(m.id)));
+  ok(wSend === 1 && wFlip === 2 && dSend.length === 0 && PASS.inputsSig({ sent: R1 }) !== PASS.inputsSig({ sent: R2 }) && Array.isArray(r1.messages) && Array.isArray(r3.messages),
+    `a new sent row is handed to the one walk (walks: ${wSend}, its range still the whole's — RED: the rows' mark changed, «${PASS.inputsSig({ sent: R1 })}» → «${PASS.inputsSig({ sent: R2 })}», which started a walk before); the empty-hooks setting flipped starts it again (walks: ${wFlip})`, { wSend, wFlip, dSend: dSend.slice(0, 2) });
+  // (3) THE BOUND COUNTS WHAT IS HELD: a window card's content, never a flat figure a card
+  const big = maker(); big.person('one big result'); big.said('msg_e4big0000001', call('toolu_e4big0000001', 'cat big'));
+  big.result('toolu_e4big0000001', 'x'.repeat(1 << 20)); big.said('msg_e4big0000002', text('Read it.'));
+  const B = written('big-result', big);
+  CX._passesForTest(null, null).clear();
+  ask(B.fp, { kind: 'pass' });
+  const stB = TW.runOp('convert', { fp: B.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result;
+  ok(!!stB && stB.bytes >= 2 * (1 << 20), `a walk holding a card of a 1 MiB result counts ${stB && stB.bytes} bytes (its content, two bytes a character) — RED: the flat figure a card counted it as ${4 * 2048} bytes`, stB);
+  CX._passesForTest(null, null).clear();
+  // (4) NO WORDS TWICE AT THE SEAM: a resident whose stamp falls between two text records of one message (A's long answer, step 21 | 22)
+  const L4 = A.mark.longRun + 22, a4 = runStarts(A.L).filter((k) => k < A.mark.longRun).pop(), En4 = entriesOf(A.L);
+  const P4 = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En4.filter(Boolean)).finish();
+  const txt = (m) => (m.content || []).map((b) => (b && b.text) || '').join('');
+  const res = createMessageManager('claude', PREFIX, { threadId: SID }); res.convertHistory(A.L.slice(L4).map((l) => JSON.parse(l)));
+  const resWords = res.messages.filter((m) => m.role === 'assistant').map(txt).filter(Boolean);
+  const seamed = PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4, { ceil: L4 }).messages.map(txt), loose = PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4).messages.map(txt);
+  const twice = (words) => words.filter((w) => resWords.includes(w));
+  ok(resWords.length > 0 && twice(seamed).length === 0 && twice(loose).length > 0,
+    `an unseeded resident beginning between two text records of one message: the range before it never draws the resident's words (${twice(seamed).length} twice) — RED (the range fed past the seam): ${twice(loose).length} card(s) of the resident's words drawn twice («${(twice(loose)[0] || '').slice(0, 40)}»)`);
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);

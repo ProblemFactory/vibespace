@@ -198,7 +198,7 @@ function setup(ctx) {
     // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
     // answer says which (`cards`: 'range', or the slab's reason); OFF it is E1's answer byte for byte
     const rangeOn = typeof serverSetting === 'function' && serverSetting('history.rangeCards') !== false;
-    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded) } : {}) }); }
+    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded), ceilLine: gap.tailStartLine } : {}) }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
     res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : {}) });
   });

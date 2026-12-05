@@ -451,12 +451,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, rangeWaitMs = RANGE_WAIT_MS } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null } = {}) {
     // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
-      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, waitMs: rangeWaitMs });
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, waitMs: rangeWaitMs, ceil: Number.isFinite(ceilLine) ? ceilLine : null });
       if (rc && Array.isArray(rc.messages)) return { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
       cards = (rc && rc.notHere) || 'slab';
     }
@@ -499,10 +499,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
    *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
    *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
-  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS } = {}) {
+  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
     if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
-    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);
     ask.catch(() => { });   // an answer no longer waited for: its failure is the next ask's own
     let timer = null;

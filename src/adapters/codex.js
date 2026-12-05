@@ -866,15 +866,20 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
 const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
-const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 2048;
+const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 512;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 // 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
 // counts and its ledger are about 24.5 MiB a GiB: the probe's) is STOPPED and its memory let go; the file is remembered (dev, ino) and
 // every later ask of it answers «over-budget» at once — its older pages are E1's slab, said on the page (stage 2's re-walk is stage 2's)
 const OVER = new Map(), OVER_MAX = 256;
+const WALKS = { n: 0 };   // the walks started since load (a leg counts them)
 function noteOver(key, e) { OVER.delete(key); OVER.set(key, { dev: e.dev, ino: e.ino, at: Date.now() }); if (OVER.size > OVER_MAX) OVER.delete(OVER.keys().next().value); }
 const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bound is the counted bytes above
-const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + e.pass.mm.messages.length * CARD_BYTES;
+// (主开发 r9089 (3)) THE BOUND COUNTS WHAT IS HELD: each full card of the window by its own content — the characters of its string
+// leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
+const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
+const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
+const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages);
 function passTrim(keep) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
@@ -904,7 +909,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
-  const key = `${fp}\n${prefix}\n${threadId || ''}\n${HP.inputsSig(inputs)}`;   // one pass a file, ids and inputs: a live window and a history view of one file never restart each other's
+  const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
   const over = OVER.get(key);
   if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
   let e = PASSES.get(key);
@@ -912,16 +917,23 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try {
     const head = headOf(fd0, Math.min(4096, st.size));
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(key); e = null; }
-    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
+    else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
+    if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
   if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
-  const target = ent.totalLines;   // a range, a seed: the pass walks the file to its end first (the records after b, a far result's line)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');
+  // (主开发 r9089 (1)) ONLY WHOLE LINES ARE FED: the index counts a last line with no line end (its writer is still writing it) as a line;
+  // the walk stops before it and feeds it when it is whole — never past it for good (its records, its result, its turn)
+  let whole;
+  try { whole = ent.size > 0 && (() => { const b1 = Buffer.alloc(1); return readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a; })() ? ent.totalLines - 1 : ent.totalLines; }
+  catch (err) { fs.closeSync(fd); throw err; }
+  const target = whole;   // a range, a seed: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
   const lineAt = (k) => {
-    if (k < 0 || k >= ent.totalLines) return null;
+    if (k < 0 || k >= whole) return null;
     const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size, buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
     if (got < b - a) throw Object.assign(new Error(`a short read of the transcript (line ${k}: ${got} of ${b - a} bytes at ${a}) — not read`), { code: FOLDS.SHORT });   // the driver asks once more, then refuses by name
     const t = buf.toString('utf8', 0, got).trim(); if (!t) return null;
@@ -935,26 +947,30 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
     }
-    e.atEnd = e.pos >= ent.totalLines;
+    e.atEnd = e.pos >= whole;
     passTrim(e);
     if (e.over) return { overBudget: true };
     if (kind === 'range') {
-      let a = Math.max(0, Math.min(ent.totalLines, Number(q.a) || 0)), b = Math.max(a, Math.min(ent.totalLines, Number(q.b) || 0));
+      let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
       // its end and moves its start down the file, a downward read (q.down) keeps its start; the answer says the lines it covers
       const lim = Number(q.maxBytes) > 0 ? Number(q.maxBytes) : Infinity, endOf = (k) => (k < ent.totalLines ? ent.offsets[k] : ent.size);
+      // (主开发 r9089 (4)) NO WORDS TWICE AT THE SEAM: the records at and past the resident's start (q.ceil: its stamp's line) are the
+      // resident's — a range never feeds them to close its own card (an unseeded resident draws them in its own); a call's far result
+      // is still paired (the resident draws no card for a result whose call it never saw)
+      const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
-      const r = HP.rangeAt(e.pass, lineAt, a, b);
+      const r = HP.rangeAt(e.pass, lineAt, a, b, ceil != null ? { ceil } : undefined);
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
     if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start; q.ino: the stamp's file)
       if (q.ino != null && String(q.ino) !== String(st.ino)) return { notThisFile: true };   // a stamp of a file since replaced: no seed
-      const byte = Math.max(0, Number(q.byte) || 0); let L = 0, hi = ent.totalLines;
+      const byte = Math.max(0, Number(q.byte) || 0); let L = 0, hi = whole;
       while (L < hi) { const m = (L + hi) >>> 1; if (ent.offsets[m] < byte) L = m + 1; else hi = m; }
-      if (L >= ent.totalLines || ent.offsets[L] !== byte) return { notALine: true, byte };   // a stamp that is no line's start: no seed (said)
-      return { seed: HP.seedAt(e.pass, lineAt, L, ent.totalLines) };
+      if (L >= whole || ent.offsets[L] !== byte) return { notALine: true, byte };   // a stamp that is no line's start: no seed (said)
+      return { seed: HP.seedAt(e.pass, lineAt, L, whole) };
     }
-    return { at: e.pos, lines: ent.totalLines, done: e.pos >= ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
+    return { at: e.pos, lines: whole, done: e.pos >= whole && whole === ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
   } finally { fs.closeSync(fd); }
 }
 /** THE CENSUS ROW (主开发 r8154): this worker's passes, by counted bytes against the one budget — null when it holds none */
@@ -2347,7 +2363,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER,
+  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

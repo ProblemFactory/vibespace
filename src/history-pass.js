@@ -301,8 +301,10 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
  *  pairing). `entryAt(line)` → that line's { line, start, rec } or null (a blank or broken line). The checkpoint is the nearest at or
  *  below a; the lines from it to a are fed with their cards not answered. A call minted in the range whose result lies at or past b
  *  is paired by feeding its result line once (its own cards not answered). */
-function rangeAt(pass, entryAt, a, b) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b)); }
-function rangeIn(pass, entryAt, a, b) {
+function rangeAt(pass, entryAt, a, b, opts) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b, opts)); }
+/** opts.ceil: the resident's first line — the records at and past it are the resident's; the range never feeds them to close its own
+ *  card (r9089 (4): no words twice at the seam); its last card is closed as the whole would close it there */
+function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
@@ -323,8 +325,10 @@ function rangeIn(pass, entryAt, a, b) {
     return false;
   };
   let k = b;
-  while (!frozen() && k <= pass.lastLine) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); k++; }
-  if (!frozen() && pass.done && k > pass.lastLine) mm._finishHistory();
+  const stop = ceil != null ? Math.min(ceil - 1, pass.lastLine) : pass.lastLine;
+  while (!frozen() && k <= stop) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); k++; }
+  if (!frozen() && ceil != null && k >= ceil) mm._finalizeStreaming(false);   // the resident's words stay the resident's: this card closes at the seam
+  else if (!frozen() && pass.done && k > pass.lastLine) mm._finishHistory();
   const minted = mm.messages.filter((m) => inRange.has(m.id));
   const far = [...new Set(minted.filter((m) => m.role === 'tool' && m.status === 'pending' && m.toolCallId && pass.results.has(m.toolCallId)).map((m) => pass.results.get(m.toolCallId)).filter((l) => l >= k))].sort((x, y) => x - y);
   for (const l of far) { const r = fresh(entryAt(l)); if (r) feedOne(mm, r); }
