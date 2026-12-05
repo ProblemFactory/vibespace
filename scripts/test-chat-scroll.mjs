@@ -464,9 +464,14 @@ try {
   // each pass, always before that card), pressed twice through the real-click door (measured, hit-tested at the press, aimed
   // 40 px in, never scrolled: it is in view). The base re-found «the last header in view» for the close — the stream can add a
   // newer run in the 700 ms between, so the second press OPENED that one (no runClose in the fine trace, 1 red in 11) — and
-  // pressed where the header HAD been while the pinned list moved under it
+  // pressed where the header HAD been while the pinned list moved under it. 主开发 r8922 (the 432 proof's first try: false → false →
+  // true, the trace runOpen twice): the run pressed must NOT be the list's LAST run — opening the live tail's run while pinned is by
+  // design «watching» (src/lib/chat-view.js, the 2.227.x re-fold: it re-folds by itself once the busy stream starts a newer run), so
+  // the stream closed it between the presses. A run before the last is a deliberate open the view keeps (_runStickyOpen); the leg
+  // waits, bounded, for one in view (never a fixed sleep)
   m11 = await seq2();
-  const runMid = await evalJs(`(() => { const l = ${L2}, lr = l.getBoundingClientRect(); const hs = [...l.querySelectorAll('.chat-run-header')].filter((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 && h.nextElementSibling && h.nextElementSibling.dataset.msgId; }); const h = hs[hs.length - 1]; return h ? h.nextElementSibling.dataset.msgId : null; })()`);
+  await waitFor(`(() => { const l = ${L2}, lr = l.getBoundingClientRect(); const hs = [...l.querySelectorAll('.chat-run-header')].filter((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 && h.nextElementSibling && h.nextElementSibling.dataset.msgId; }); const all = [...l.querySelectorAll('.chat-run-header')], h = hs.filter((x) => x !== all[all.length - 1]).pop(); return h ? h.nextElementSibling.dataset.msgId : null; })()`, 15000);   // r8922: a run BEFORE the last, in view (the stream lays down a newer run within seconds)
+  const runMid = await evalJs(`(() => { const l = ${L2}, lr = l.getBoundingClientRect(); const hs = [...l.querySelectorAll('.chat-run-header')].filter((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 && h.nextElementSibling && h.nextElementSibling.dataset.msgId; }); const all = [...l.querySelectorAll('.chat-run-header')], h = hs.filter((x) => x !== all[all.length - 1]).pop(); return h ? h.nextElementSibling.dataset.msgId : null; })()`);
   check('a run header is in view to press', !!runMid, runMid);
   const RUN_HDR = `([...${L2}.querySelectorAll('.chat-run-header')].find((h) => h.nextElementSibling && h.nextElementSibling.dataset.msgId === ${JSON.stringify(runMid)}) || null)`;
   const runIsOpen = () => evalJs(`(() => { const h = ${RUN_HDR}; return h ? h.classList.contains('open') : null; })()`);
