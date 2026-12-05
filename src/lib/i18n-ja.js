@@ -10534,6 +10534,7 @@ export default {
   "The parts add up to the anonymous memory ({anon}); RSS also counts the program and mapped files.": "上の各項目の合計が匿名メモリ（{anon}）です。RSS にはプログラム本体とマップされたファイルも含まれます。",
   "No smaps here: the parts add up to the RSS.": "ここでは smaps が読めません：上の各項目の合計が RSS です。",
   "Caches in the main heap": "メインヒープ内のキャッシュ",
+  "A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.": "ここにある {mib} MiB のレコードは表示されません：大きすぎて読み込めません。前後のメッセージは表示されます。",
   "older-message walks: {n}, {size} of {ceiling}": "古いメッセージの走査：{n} 件、{size} / {ceiling}",
   "{n} conversations too large for it: their older pages are drawn page by page": "{n} 件の会話が上限を超えています：古いページはページごとに描かれます",
   "{n} rows from a missing ledger file were not counted — the ledger is being rebuilt": "台帳ファイルが見つからないため {n} 行を集計していません — 台帳を再構築しています",

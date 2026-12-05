@@ -10535,6 +10535,7 @@ export default {
   "The parts add up to the anonymous memory ({anon}); RSS also counts the program and mapped files.": "以上各项相加等于匿名内存（{anon}）；RSS 还包括程序本身和映射的文件。",
   "No smaps here: the parts add up to the RSS.": "这里没有 smaps：以上各项相加等于 RSS。",
   "Caches in the main heap": "主堆里的缓存",
+  "A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.": "此处有一条 {mib} MiB 的记录未显示：它太大，无法读取。它前后的消息照常显示。",
   "older-message walks: {n}, {size} of {ceiling}": "较早消息的遍历：{n} 个，{size} / {ceiling}",
   "{n} conversations too large for it: their older pages are drawn page by page": "{n} 个会话超出它的上限：它们较早的页逐页绘制",
   "{n} rows from a missing ledger file were not counted — the ledger is being rebuilt": "有 {n} 行用量记录所在的账本文件不见了，这次没有计入——账本正在重建",

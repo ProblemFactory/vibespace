@@ -1044,6 +1044,7 @@ class MessageManager extends MessageWindow {
   // (values under token/secret/key/… keys masked).
   _noteShapeDrift(raw, emit) {
     if (this._unknownCarded === raw) { this._unknownCarded = null; return; } // the fall-back card owns it
+    if (raw && raw.type === 'system' && raw.subtype === 'vs_record_not_read') return;   // the hub's own stand-in (r9142), never a CLI record that grew
     let drift = null;
     try { drift = shapeUnknownFields('claude', shapeCarrierOf('claude', raw), raw); } catch { return; }
     if (!drift) return;
@@ -1240,6 +1241,14 @@ class MessageManager extends MessageWindow {
 
   _processSystem(raw, emit) {
     // (see the unhandled-subtype breadcrumb at the tail of this method)
+    // 主开发 r9142 (2): NOT READ IS NEVER EMPTY — the HUB's own stand-in for a transcript record past the line bound
+    // (src/adapters/codex.js LINE_BOUND; never the CLI's record): ONE card in its place, its size in MiB
+    if (raw.subtype === 'vs_record_not_read') {
+      const mib = Math.round((Number(raw.bytes) || 0) / 104857.6) / 10;
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text: `A record of ${mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.`, level: 'notice', say: 'record-not-read', params: { mib } }] });
+      if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
     if (raw.subtype === 'init') {
       // THE TURN'S STAMPS (lane claude-steer-inject r8): the client uuids this turn consumed, said by the CLI itself — frames
       // run together as ONE record are ALL named here, in their order (measured on 2.1.308 and 2.1.312: [C, D] for the one

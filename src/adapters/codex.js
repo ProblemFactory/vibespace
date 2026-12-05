@@ -748,6 +748,16 @@ function readJsonlTail(fp, prev, opts = {}) {
 const LINE_INDEX_CHUNK = 16 * 1024 * 1024;   // the full-file search's chunk (searchJsonlFull, searchJsonlFullStream)
 const FOLDS = require('../transcript-folds.js');
 const _folds = FOLDS.create();   // THIS module copy's folds (a suite's mutant copy of this file judges with its own)
+// 主开发 r9142 (1)–(3): THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse: not by the walk
+// (transcriptConvert's lineAt) and not by the slab it falls back to (readJsonlLineRange). Its length is read off the line index,
+// its bytes are never read, and ONE stand-in record takes its place — the hub's own, never the CLI's («system» /
+// «vs_record_not_read», its line and its size; keyed by its own uuid, so the walk's card and the slab's are one id) — which the
+// manager draws as one card saying a record of that size is not shown here. 64 MiB: the coordinator's word (the kb says why).
+const LINE_BOUND = 64 * 1024 * 1024;
+let lineBound = LINE_BOUND;   // tests only (_setLineBoundForTest)
+const PARSES = { n: 0, max: 0 };   // the lines these two readers handed to the parse, and the longest (a leg counts them)
+const notReadRecord = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });
+const parseCounted = (t) => { PARSES.n++; if (t.length > PARSES.max) PARSES.max = t.length; return JSON.parse(t); };
 
 function getJsonlLineIndex(fp) { return _folds.index(plainJsonlPath(fp)); }
 
@@ -934,10 +944,12 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const target = whole;   // a range, a seed: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
   const lineAt = (k) => {
     if (k < 0 || k >= whole) return null;
-    const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size, buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
+    const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size;
+    if (b - a > lineBound) return { line: k, start: a, rec: notReadRecord(k, b - a) };   // r9142: past the line bound — never read, never parsed; its card in its place
+    const buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
     if (got < b - a) throw Object.assign(new Error(`a short read of the transcript (line ${k}: ${got} of ${b - a} bytes at ${a}) — not read`), { code: FOLDS.SHORT });   // the driver asks once more, then refuses by name
     const t = buf.toString('utf8', 0, got).trim(); if (!t) return null;
-    try { return { line: k, start: a, rec: JSON.parse(t) }; } catch { return null; }
+    try { return { line: k, start: a, rec: parseCounted(t) }; } catch { return null; }
   };
   try {
     let spent = 0;
@@ -1827,27 +1839,39 @@ function readJsonlLineRange(fp, startLine, endLine) {
   const s = Math.max(0, Math.min(startLine, totalLines));
   const e = Math.max(s, Math.min(endLine, totalLines));
   if (e <= s) return [];
-  const startByte = offsets[s];
-  const endByte = e < totalLines ? offsets[e] : size;
-  const len = endByte - startByte;
-  if (len <= 0) return [];
+  const endOf = (k) => (k < totalLines ? offsets[k] : size);
   const fd = fs.openSync(fp, 'r');
   try {
-    const buf = Buffer.alloc(len);
-    // 主开发 r7299 (1) (lane lg-store-writes' find, in E1's hunk): A SHORT READ IS NEVER TAKEN FOR THE WHOLE — the release read once and
-    // parsed what came back: a transcript cut or rewritten between its line index and this read handed half a slab as the whole. The
-    // count is checked; a short one is «not read» (ESHORTREAD — the route answers transcript-unreadable), never a shorter slab
-    let n;
-    try { n = readWholeSync(fd, buf, 0, len, startByte); } catch (e) { throw e && e.code === 'ESHORTREAD' ? Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' }) : e; }   // r7700 / r7717 / r8702: ONE call of the whole reader (it loops to the ask itself) — a short window is «not read» in the route's code and words
-    const text = buf.toString('utf-8', 0, n);
     const records = [];
-    let li = s;
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      const curLine = li++;
-      if (!trimmed) continue;
-      try { const rec = JSON.parse(trimmed); rec.__line = curLine; records.push(rec); } catch {}
+    // the lines [a, b) read at once and parsed, as before
+    const run = (a, b) => {
+      const startByte = offsets[a], len = endOf(b) - startByte;
+      if (b <= a || len <= 0) return;
+      const buf = Buffer.alloc(len);
+      // 主开发 r7299 (1) (lane lg-store-writes' find, in E1's hunk): A SHORT READ IS NEVER TAKEN FOR THE WHOLE — the release read once and
+      // parsed what came back: a transcript cut or rewritten between its line index and this read handed half a slab as the whole. The
+      // count is checked; a short one is «not read» (ESHORTREAD — the route answers transcript-unreadable), never a shorter slab
+      let n;
+      try { n = readWholeSync(fd, buf, 0, len, startByte); } catch (e) { throw e && e.code === 'ESHORTREAD' ? Object.assign(new Error('the transcript changed while its lines were read — read it again'), { code: 'ESHORTREAD' }) : e; }   // r7700 / r7717 / r8702: ONE call of the whole reader (it loops to the ask itself) — a short window is «not read» in the route's code and words
+      const text = buf.toString('utf-8', 0, n);
+      let li = a;
+      for (const line of text.split('\n')) {
+        const trimmed = line.trim();
+        const curLine = li++;
+        if (!trimmed) continue;
+        try { const rec = parseCounted(trimmed); rec.__line = curLine; records.push(rec); } catch {}
+      }
+    };
+    // 主开发 r9142 (1): a line past the bound is never read and never parsed — the stand-in takes its place (the walk's own, one id)
+    let from = s;
+    for (let k = s; k < e; k++) {
+      const len = endOf(k + 1) - offsets[k];
+      if (len <= lineBound) continue;
+      run(from, k);
+      const rec = notReadRecord(k, len); rec.__line = k; records.push(rec);
+      from = k + 1;
     }
+    run(from, e);
     return records;
   } finally { fs.closeSync(fd); }
 }
@@ -2363,7 +2387,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n,
+  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

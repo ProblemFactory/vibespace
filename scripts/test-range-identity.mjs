@@ -751,5 +751,52 @@ console.log('§19 THE WALK GOES ON AFTER A LATE PAGE (主开发 r9089 (8)): the 
     `a late page (its walk queued behind the lane's held worker, the wait 30 ms): «${g.l1}»; the walk went on alone to the file's end (its answer ${g.settled && g.settled.ok ? 'given' : 'not given'}, at line ${g.st && g.st.at} of ${g.n}) and the page above came from it: «${g.l2}» — RED (the door stops the walk when its wait ends): ${JSON.stringify(r.settled)}, at line ${r.st && r.st.at} of ${r.n}, the page above «${r.l2}»`, { g, r });
 }
 
+console.log('§20 THE LINE BOUND (主开发 r9142 (1), (2), (4)): a record past it is never handed to a parse — not by the walk, not by the slab it falls back to; ONE card in its place, the next record drawn');
+{
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js'));
+  const PG = { bytes: 4096, ms: 60000 }, B = 64 * 1024;   // the bound handed small for the leg (the product's is CX.LINE_BOUND, 64 MiB)
+  const ask = (fp, q) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, ...q }, page: PG }).result; if (!(x && x.__foldMore)) break; } return x; };
+  // a record just past the bound, put before one of A's run starts: the records before and after it stay whole
+  const rs = runStarts(A.L), k = rs[Math.floor(rs.length / 2)];
+  const big = JSON.stringify({ type: 'assistant', message: { id: 'msg_e4bound000001', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'x'.repeat(B) }], usage: { input_tokens: 1, output_tokens: 1 } }, uuid: 'e4e40000-0000-4000-8000-00000000b0b1', timestamp: JSON.parse(A.L[k]).timestamp });
+  const LB = [...A.L.slice(0, k), big, ...A.L.slice(k)], fpB = path.join(HOME, 'a-bound.jsonl'); fs.writeFileSync(fpB, LB.join('\n') + '\n');
+  const a0 = rs.filter((x) => x < k).pop(), b0 = Math.min(LB.length, k + 8);
+  const isNote = (m) => m && m.role === 'system' && m.content && m.content[0] && m.content[0].say === 'record-not-read';
+  const walkOf = (bound) => {
+    CX._setLineBoundForTest(bound); CX._passesForTest(null, null).clear(); CX._overForTest().clear();
+    const P = CX._parsesForTest(); P.n = 0; P.max = 0;
+    try {
+      const done = ask(fpB, { kind: 'pass' }), r = ask(fpB, { kind: 'range', a: a0, b: b0 });
+      return { done, cards: (r && r.messages) || [], max: P.max };
+    } finally { CX._setLineBoundForTest(null); CX._passesForTest(null, null).clear(); }
+  };
+  const slabOf = (bound) => {
+    CX._setLineBoundForTest(bound); const P = CX._parsesForTest(); P.n = 0; P.max = 0;
+    try {
+      const recs = CX.readJsonlLineRange(fpB, a0, b0), mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.convertHistory(recs);
+      return { recs, cards: mm.tail(mm.total), max: P.max };
+    } finally { CX._setLineBoundForTest(null); }
+  };
+  const w = walkOf(B), sl = slabOf(B), wr = walkOf(Infinity), sr = slabOf(Infinity);
+  const wn = w.cards.filter(isNote), sn = sl.cards.filter(isNote), after = JSON.parse(A.L[k]);
+  const afterDrawn = (cards) => cards.some((m) => (m.content || []).some((b) => typeof b.text === 'string' && typeof after.message.content === 'string' && b.text === after.message.content) || m.uuid === after.uuid);
+  ok(!!w.done && w.done.done === true && wn.length === 1 && wn[0].srcLine === k && w.max < B && afterDrawn(w.cards)
+     && sn.length === 1 && sl.recs.some((x) => x.subtype === 'vs_record_not_read' && x.__line === k) && sl.max < B && afterDrawn(sl.cards) && wn[0].id === sn[0].id
+     && /is not shown here/.test(wn[0].content[0].text) && wn[0].content[0].params.mib === 0.1
+     && wr.max >= B && wr.cards.filter(isNote).length === 0 && sr.max >= B && sr.cards.filter(isNote).length === 0,
+    `a record of ${Buffer.byteLength(big)} bytes past the bound (${B}) at line ${k}: the walk parsed nothing that long (its longest ${w.max}) and drew ONE card in its place (line ${wn[0] && wn[0].srcLine}, «${wn[0] && wn[0].content[0].text}»), the slab the same card, one id (${wn[0] && sn[0] && wn[0].id === sn[0].id}), the record after it drawn by both — RED (no bound): the walk parsed ${wr.max} characters, the slab ${sr.max}, no card`,
+    { w: { max: w.max, notes: wn.length }, s: { max: sl.max, notes: sn.length } });
+}
+console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): the convert lane\'s own words, every other lane as before');
+{
+  const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
+  const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
+  const held = async (L) => { const sab = new SharedArrayBuffer(4); let err = null; try { await L.call('__hold', { sab, ms: 3000 }); } catch (e) { err = e; } Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); return err; };
+  let lane = null, main = null;
+  try { lane = await held(pool.lane('convert')); main = await held(pool); } finally { try { pool.close(); } catch { } }
+  ok(!!lane && lane.status === 503 && lane.message === 'the history read did not answer in 0.08 s' && !!main && main.message === 'Storage not responding (operation timed out).',
+    `the convert lane's call past its deadline: «${lane && lane.message}»; the pool's own: «${main && main.message}»`);
+}
+
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

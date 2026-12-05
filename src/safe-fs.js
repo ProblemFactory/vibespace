@@ -177,7 +177,7 @@ const LANES = {
   // E4 stage 1 (主开发 r8154; the ten lines §7): THE CONVERTER's OWN PASS in a lane of its own — one worker, its passes resident between
   // pages (the transcript pool's `laneFor` names it for the convert op); a page's deadline is its caller's to say (the fold lanes' rule:
   // it asks the hung memory, never adds to it)
-  convert: { poolSize: 1, noteHung: false, busy: { message: "another conversation's older messages are being read — try again in a moment", code: 'convert_busy' } },
+  convert: { poolSize: 1, noteHung: false, busy: { message: "another conversation's older messages are being read — try again in a moment", code: 'convert_busy' }, deadline: { message: 'the history read did not answer in {s} s' } },   // r9142 (6): its deadline in true words
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
@@ -636,7 +636,7 @@ class SafeFs {
     if (rec.looking === id) rec.looking = 0;
     this._timeouts++;
     try { global.__vsMetric?.('srv-safefs-timeout', 1); } catch {}
-    const e = new Error('Storage not responding (operation timed out).');
+    const e = new Error(this._serial && this._serial.deadline ? this._serial.deadline.message.replace('{s}', String(+((call.timeoutMs || 0) / 1000).toFixed(2))) : 'Storage not responding (operation timed out).');   // a lane may say what did not answer (r9142 (6))
     e.status = 503;
     e.safeFsTimeout = true;
     e.deadline = true;   // the call RAN in a worker and overran its deadline (never a missing worker)
