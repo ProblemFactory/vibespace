@@ -730,7 +730,12 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   // on …», «… ended as that person's end», «the hub's restart … did not end it») — then a quiet window never shorter than that road's
   // longest deferral: restartExitWaitMs (300 ms in this world; restartSettleMs 0; the resume line has no idle clock — the next place
   // starts when the one before it ended). The old bound stays the ceiling; a red whose effect IS made sees it inside the same wait
-  const ROAD_QUIET_MS = 300;
+  // 主开发 r9030: the window is TWICE the road's longest deferral, both read from the world's own values (never typed as one of
+  // them, no margin); these scenes' world takes a shorter exit wait (100 ms; its settle 0) so the row stays under ten seconds — the
+  // ends here confirm at once (the end road deletes the conversation in its own call), so the exit wait is only the road's ceiling
+  const SCENE_EXIT_WAIT_MS = 100, SCENE_SETTLE_MS = 0;
+  const sceneWorld = Object.freeze({ restartExitWaitMs: SCENE_EXIT_WAIT_MS, restartSettleMs: SCENE_SETTLE_MS });
+  const ROAD_QUIET_MS = 2 * Math.max(sceneWorld.restartExitWaitMs, sceneWorld.restartSettleMs);
   const roadSaid = [];
   { const log0 = console.log; console.log = (...a) => { const l = a.map(String).join(' '); if (l.startsWith('[pool] restart ')) roadSaid.push(l); return log0(...a); }; }
   const roadDecided = async (n0, sid, effect, ceilingMs) => {
@@ -742,7 +747,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   };
   // the decision NAMED from a fixed set (the line itself carries the world's ids: a check's name stays the same run to run)
   const DECISIONS = [[/its move was not made/, 'its move was not made'], [/restarted by the hub/, 'restarted by the hub'], [/ended as that person's end/, 'ended as that person\'s end'], [/did not end it|ended it but its resume did not answer/, 'the hub\'s restart did not finish']];
-  const factWords = (d) => { const name = d && d.fact ? (DECISIONS.find(([re]) => re.test(d.fact)) || [null, 'another line of its road'])[1] : null; return name ? `its wait ended on the engine's own line «${name}», then ${ROAD_QUIET_MS} ms quiet (the road's longest deferral: its exit wait)` : 'NO line of the engine said for it: the old bound ended its wait'; };
+  const factWords = (d) => { const name = d && d.fact ? (DECISIONS.find(([re]) => re.test(d.fact)) || [null, 'another line of its road'])[1] : null; return name ? `its wait ended on the engine's own line «${name}», then ${ROAD_QUIET_MS} ms quiet (twice the road's longest deferral: its exit wait ${sceneWorld.restartExitWaitMs} ms in this world, its settle ${sceneWorld.restartSettleMs} ms)` : 'NO line of the engine said for it: the old bound ended its wait'; };
   const page = () => ({ readyState: 1, sent: [], send(x) { this.sent.push(String(x)); } });
   const restartedSaid = (w) => w.notices.some((n) => /^pool-restart-.*-restarted-\d+$/.test(n.key));
   // the page that has it open — and a second connected page that does not
@@ -955,7 +960,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     ck(`㉔ (r6166 (3)) a frame on the socket that is NOT a person's page is never noted as a person's end: the restart goes on (reopened ${n.reopened})`, n.reopened === 1 && !n.kept.some((k) => k.kind === 'person'), { kept: n.kept }); }
   // r6083 (a): THE WINDOW ENDS AT THE REOPEN's RETURN, AND A PRESS INSIDE THE REOPEN IS NOT LOST — the page's press placed while the reopen
   // is in flight: read once more at the reopen's return; the reopened conversation is then ended AS THAT PERSON's END (its record the person's)
-  const reopenPressScene = async (E) => { const w = cold(E), sid = 'sess-rs-press2'; const s = conv(w, sid); s.sockName = 'cw-rs-press2';
+  const reopenPressScene = async (E) => { const w = cold(E, { extra: sceneWorld }), sid = 'sess-rs-press2'; const s = conv(w, sid); s.sockName = 'cw-rs-press2';
     const kept = [], ops = endRoad(w, kept), NEW = 'sess-rs-press2-new';
     holder.road.end = async (t, by) => { holder.road.ended.push(t.sessionId); holder.road.bys.push(by || null); await ops.endConversation(t, by); };
     holder.road.personEnded = (s2, id, at, o) => ops.personEndDuring(s2, id, at, o);
@@ -1011,7 +1016,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     ck(`㉔ RED: a page road that asks its page whatever its go answered sends the restart of a move that was not made (sent ${r.sent}) and counts it`, r.sent === 1, { r: r.r }); }
   // r6083 (d): A GO NEVER WRITES OVER A PERSON's PIN — (i) a person's pin while the move waited in the line: its go REFUSES (a wait), the pin's
   // link stands; (ii) a person's pin to the move's member during its end, the end then not confirmed: the undo leaves the person's link
-  const pinWhileWaiting = async (E) => { const w = cold(E, { scene: { D: LIVE, Q: LIVE, R: LIVE }, road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-pw1', b = 'sess-rs-pw2';
+  const pinWhileWaiting = async (E) => { const w = cold(E, { scene: { D: LIVE, Q: LIVE, R: LIVE }, road: { maxStarts: 1, perAskerMax: 5 }, extra: sceneWorld }), a = 'sess-rs-pw1', b = 'sess-rs-pw2';
     conv(w, a); const sb = conv(w, b);
     let release = null; holder.road.reopen = (item) => new Promise((res) => { holder.road.reopened.push({ key: item.sessionKey }); release = () => res({ ok: true }); });
     quietSync(() => w.eng.sendColdRestart(w.P, target(a))); await until(() => holder.road.reopened.length === 1);
@@ -1027,7 +1032,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     ck(`㉔ RED: a go that does not ask the link again writes over the link another writer set (the link on ${r.w.tagOf(r.link)})`, r.link === r.w.id.Q, { r: r.r }); }
   // 主开发 r6166 M1: …NOR A PERSON's PIN THE LINK DOES NOT SHOW — while the move's place waits, the person pins the member the link already
   // names (it stays where it is), or clears the pin that asked the move: the go refuses, nothing re-pointed, nothing ended for it
-  const pinKept = async (E, how) => { const w = cold(E, { road: { maxStarts: 1, perAskerMax: 5 } }), a = 'sess-rs-pk1', b = 'sess-rs-pk2';
+  const pinKept = async (E, how) => { const w = cold(E, { road: { maxStarts: 1, perAskerMax: 5 }, extra: sceneWorld }), a = 'sess-rs-pk1', b = 'sess-rs-pk2';
     conv(w, a); const sb = conv(w, b);
     if (how === 'clear') sb._poolPin = { memberId: w.id.Q, at: Date.now() - 1000, by: 'user' };   // the pin that asked the move (onto Q)
     let release = null; holder.road.reopen = (item) => new Promise((res) => { holder.road.reopened.push({ key: item.sessionKey }); release = () => res({ ok: true }); });
