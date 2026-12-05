@@ -272,7 +272,8 @@ async function outcome(w, hid, id, a, { mark = 0, expect = 'withdrawn' } = {}) {
   const it = a.item ? w.todos.get(a.item.id) : null, resolvedBy = it ? it.resolvedBy : null;
   let usedBy = null; try { usedBy = w.ex.view(hid).usedBy; } catch { usedBy = { use: [], run: [], gone: true }; }
   const pair = await auth(a.port, a.cr);
-  return { cut, bytes: after.includes('EX:two'), code: r ? (r.e ? r.e.code : r.waiting ? 'waiting' : 'ran') : null, resolvedBy, listed: usedBy.use.some((u) => u.sessionId === id), asks: usedBy.run.filter((k) => k.sessionId === id).length, pair };
+  // 主开发 r8967 (1): the facts NAME their asks — the hosted red read an item «revoked» beside a still-filed ask; a recurrence says which
+  return { cut, bytes: after.includes('EX:two'), code: r ? (r.e ? r.e.code : r.waiting ? 'waiting' : 'ran') : null, resolvedBy, listed: usedBy.use.some((u) => u.sessionId === id), asks: usedBy.run.filter((k) => k.sessionId === id).length, pair, itemAsk: a.item && a.item.action ? a.item.action.askId : null, askIds: usedBy.run.filter((k) => k.sessionId === id).map((k) => k.askId) };
 }
 const withdrawn = (x, askCode, resolvedBy) => x.cut && !x.bytes && (askCode === null || (x.code === askCode && x.resolvedBy === resolvedBy)) && !x.listed && x.asks === 0 && x.pair !== 0;
 async function leg(name, { setup, event, askCode = 'not_granted', resolvedBy = 'revoked', ask = true, Mgr, expect = 'withdrawn' }) {
