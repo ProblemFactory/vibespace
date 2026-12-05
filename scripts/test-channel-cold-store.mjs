@@ -581,7 +581,7 @@ try {
       ok(m.size === 2 && m.get('c1').title === 'Made-up thread 1' && !m.has('nope'), `THE BATCH: ${m.size} rows in one reader call, an unknown key absent`);
       // the bound of four: a reader copy whose keyed read takes 200 ms; eight lookups asked at once — four calls in flight
       const four = async (mod, leg) => {
-        const slowRows = workerCopy(anchored(WORKER_SRC, '  async rows(m) {\n    const out = [];\n', '  async rows(m) {\n    await new Promise((z) => setTimeout(z, 200));\n    const out = [];\n', 'a slow keyed read'), 'slow-rows');
+        const slowRows = workerCopy(anchored(WORKER_SRC, '  async rows(m) {\n    const out = new Array(m.reads.length).fill(null)', '  async rows(m) {\n    await new Promise((z) => setTimeout(z, 200));\n    const out = new Array(m.reads.length).fill(null)', 'a slow keyed read'), 'slow-rows');   // C4b: the anchor moved with rows' one open a segment
         const sb = storeAt(leg, { workerPath: slowRows }, mod).start(); await sb.ready(ACCT, KNOWN); await sb.land(ACCT, range(0, 8)); await sb.settled(ACCT);
         const asks = range(0, 8).map((x) => sb.lookup(ACCT, x.id));
         for (let k = 0; k < 8; k++) await t3();

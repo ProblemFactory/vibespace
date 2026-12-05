@@ -4145,14 +4145,14 @@ function create(deps = {}) {
    *  that time, every key at it after the cursor), the accounts read late «pending» and the rest «failed» with the code: the end row
    *  says why. Never the whole page refused for one archive's read. */
   function stuckPage(plan, code) {
-    const hot2 = rows(plan.args);
-    if (!hot2.ok) return hot2;
+    const hotNow = rows(plan.args);   // the hot page taken again (its own refusal if the index is held now)
+    if (!hotNow.ok) return hotNow;
     let cut = -Infinity;
     for (const a of plan.all) for (const o of a.c.ords) if (o.lastAt > cut) cut = o.lastAt;
-    const page = hot2.rows.filter((r) => Number(r.lastAt) > cut);
+    const page = hotNow.rows.filter((r) => Number(r.lastAt) > cut);
     const last = page.length ? page[page.length - 1] : null;
-    const next = last ? (cut > -Infinity || hot2.next != null || page.length < hot2.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
-    let total = hot2.total;
+    const next = last ? (cut > -Infinity || hotNow.next != null || page.length < hotNow.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
+    let total = hotNow.total;
     for (const a of plan.all) { const k = store.cold.counts(a.rec.id); if (k) total += k.live; }
     const state = code === 'archive-not-ready' ? 'pending' : 'failed';
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts.map((x) => (x.state === 'ready' ? { id: x.id, state, code } : x)) } };
@@ -12595,7 +12595,7 @@ function create(deps = {}) {
     CENSUS_INDEX_PROOF: ['allow', 'const', 'a constant — answers the same held or not'],
     schedulerIndexed: ['refused', 'sync', 'refused while paused (no allow row): clockIndexed builds from an index read channels-engine.js:9626, 4311'],
     rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
-    rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the search\'s awaited ask'],
+    rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the awaited ask of a search'],
     searchStats: ['allow', 'sync', 'B-f37d C4b: counters of the search over older mail (memory only, no index read)'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
