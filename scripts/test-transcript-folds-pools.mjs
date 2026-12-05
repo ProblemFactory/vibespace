@@ -216,11 +216,12 @@ console.log('F17 a range of large lines');
   // conversation in Chinese: three bytes a character, two in the heap) decodes INTO the heap: two lines of 96 MiB of CJK text are a
   // 128 MiB string there. Written in pieces (no such string on this thread before the answer)
   // 主开发 r9142: a line past the 64 MiB LINE BOUND is never parsed (its card stands in its place — test-range-identity §20), so the
-  // large lines are 60 MiB, just under it: two of them still decode a 120 MiB range INTO the heap (a 40 MiB string a line, twice)
+  // large lines are 60 MiB, just under it, and THREE of them: their range decodes INTO the heap as a 120 MiB string, past the red's
+  // 96 MB cap as the release's two of 96 MiB were (128 MiB) — two of 60 MiB were answered under that cap (b8d2ed08c-20261205232124h-box)
   const LINE = 60 * 1048576, CHARS = LINE / 3, fp = path.join(DIR, 'large-lines.jsonl');
   { const fd = fs.openSync(fp, 'w'); try {
       const fill = Buffer.alloc(LINE, Buffer.from('中'));
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         fs.writeSync(fd, `{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_${i}","type":"tool_result","content":"`);
         fs.writeSync(fd, fill);
         fs.writeSync(fd, `"}]},"uuid":"${uid(70000 + i)}","timestamp":"${iso(i)}"}\n`);
@@ -229,13 +230,13 @@ console.log('F17 a range of large lines');
     } finally { fs.closeSync(fd); } }
   const read = async (P) => {
     C._setTranscriptPoolForTest(P);
-    try { const r = await C.readJsonlLineRangeAsync(fp, 0, 2); return { n: r.length, whole: r.every((x) => x.message.content[0].content.length === CHARS && x.message.content[0].content.charCodeAt(CHARS - 1) === 0x4e2d) }; }
+    try { const r = await C.readJsonlLineRangeAsync(fp, 0, 3); return { n: r.length, whole: r.every((x) => x.message.content[0].content.length === CHARS && x.message.content[0].content.charCodeAt(CHARS - 1) === 0x4e2d) }; }
     catch (e) { return { e }; }
     finally { C._setTranscriptPoolForTest(null); }
   };
   const P = mkPool(SF, 'folds-f17', { lineRange: 60000, gapInfo: 60000 });
   const got = await read(P), restarts = P.lane(FOLDS.laneOf(fp)).stats().restarts; P.close();
-  ok(!got.e && got.n === 2 && got.whole && restarts === 0, `F17 THE MUST: a range of two lines of ${LINE / 1048576} MiB of Chinese text each, read on the file's fold lane with the reader's own lane options (${J(FOLD_LANE)}): answered whole, no worker ended${got.e ? ` — ${got.e.code}: ${got.e.message}` : ''}`);
+  ok(!got.e && got.n === 3 && got.whole && restarts === 0, `F17 THE MUST: a range of three lines of ${LINE / 1048576} MiB of Chinese text each, read on the file's fold lane with the reader's own lane options (${J(FOLD_LANE)}): answered whole, no worker ended${got.e ? ` — ${got.e.code}: ${got.e.message}` : ''}`);
   // RED CONTROL in a CHILD process (MEASURED at 2f48a4de8, run 2f48a4de8-20261202074023h-box: in this process the capped worker's heap
   // limit ended the WHOLE process — «FATAL ERROR: Reached heap limit Allocation failed», SIGABRT — four times of four): the same range
   // through a pool whose fold lanes carry 4a7bd1078's cap; its core dumps off, its cwd the scratch folder (an abort leaves no file)
@@ -249,7 +250,7 @@ const Q = new SF.SafeFs({ workerPath: path.join(repo, 'src/transcript-worker.js'
   laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null), laneOpts: { fold: CAP, fold2: CAP }, timeouts: { default: 10000, lineRange: 60000, gapInfo: 60000 } });
 C._setTranscriptPoolForTest(Q);
 const keep = setInterval(() => { }, 1000);
-C.readJsonlLineRangeAsync(fp, 0, 2).then((r) => console.log('ANSWERED ' + r.length),
+C.readJsonlLineRangeAsync(fp, 0, 3).then((r) => console.log('ANSWERED ' + r.length),
   (e) => console.log('REFUSED ' + JSON.stringify({ code: e && e.code, restarts: Q.lane(FOLDS.laneOf(fp)).stats().restarts })))
   .finally(() => { clearInterval(keep); Q.close(); setTimeout(() => process.exit(0), 50); });
 `);
