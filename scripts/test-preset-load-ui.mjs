@@ -92,7 +92,7 @@ await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, devi
 await cdp('Page.enable'); await cdp('Runtime.enable');   // the domains on BEFORE the new-document preset (without them the first-run wizard covers every press)
 await cdp('Network.enable'); await cdp('Network.setCacheDisabled', { cacheDisabled: true });   // ⑤'s bundle is read again from the tree
 const up = await hub.ready() === true;   // the hub's own listening line, then an answer on /api/home
-ok(up, 'the hub is up before the page is loaded');
+ok(up, 'the hub is up before the page is loaded', { notReady: hub.notReady || null, tail: hub.log().slice(-1500) });   // a hub that is not up says WHY (its end, or no listening line) — the box's alone re-read met one with no word
 if (!up) report();
 
 // ── the live conversation, through the hub's own ws create ──
@@ -208,8 +208,11 @@ for (const lang of ['en', 'zh']) {
   fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8')).version)};\n`);
   // THE ONE SUITE-BUILT CLIENT BUNDLE (scripts/client-bundle.mjs: the product's own esbuild arguments, read from package.json), the
   // release's preset load resolved in place of layout.js by a plugin
-  const built = await buildClientBundleApi({ repo: wt, outFile: path.join(wt, 'public/bundle.js'),
-    plugins: [{ name: 'preset-release-layout', setup(b) { b.onResolve({ filter: /(^|\/)layout\.js$/ }, (a) => (a.importer === RED ? undefined : { path: RED })); } }] });
+  let built = null;
+  try {
+  built = await buildClientBundleApi({ repo: wt, outFile: path.join(wt, 'public/bundle.js'),
+    plugins: [{ name: 'preset-release-layout', setup(b) { b.onResolve({ filter: /(^|\/)layout\.js$/ }, (a) => (a.importer !== RED && path.resolve(a.resolveDir, a.path) === LF ? { path: RED } : undefined)); } }] });   // the PRODUCT's src/lib/layout.js only (gate 2's red: a package's own util/layout.js was taken for it)
+  } catch (e) { ok(false, '⑤ the red bundle is built (scripts/client-bundle.mjs, the release\'s preset load in place of src/lib/layout.js)', { error: String(e && e.message || e).slice(0, 1500) }); report(); }
   console.log(`  · the red bundle: ${built.bytes} bytes in ${built.ms} ms (minified ${built.minified})`);
   await load('en');
   ok(await evalJs('globalThis.__vsPresetRed === true') === true, '⑤ the page runs the red bundle (its own mark read)');
