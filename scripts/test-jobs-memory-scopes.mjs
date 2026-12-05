@@ -206,6 +206,16 @@ const selfCgroup = (() => { try { return (fs.readFileSync('/proc/self/cgroup', '
 const bumpGroupKill = (cg) => { const p = path.join(cg, 'memory.events'), t = fs.readFileSync(p, 'utf8'); fs.writeFileSync(p, t.replace(/^oom_group_kill (\d+)$/m, (_, n) => `oom_group_kill ${Number(n) + 1}`)); };
 const legs = [];
 const leg = (title, body) => legs.push({ title, body, rows: [] });
+// 主开发 r8951 (the train's hosted run 47510785866, red on both tries): THE LEGS THAT JUDGE A PRODUCT BOUND RUN APART FROM THE CROWD.
+// Every leg runs at once (one Promise.all); the train added ㊿ (B-e212: ten engines on a 2 s grace) and ㊿L ((l): six on a 3 s grace)
+// beside the 38 the release ran. On the hosted runner that crowd's own wrappers, walks and /proc reads starved five legs whose verdict
+// rides a bound the product sets — the engine's kill step a second past the grace (㉟, ㊱: the wrapper killed mid-drain, no exit.json),
+// the end scan's 250 ms (㉓: the placed child never read, no `left`) and the clear's walk answering whole (⑫ (d), ㉔: a cut walk
+// stamps the record and says no line). They run second, at once among themselves — five of the release's own legs, which the hosted
+// runner read green inside the release's crowd, now with none of the other 35 beside them; every head names exactly one leg (a renamed
+// one would rejoin the crowd unseen)
+const APART = ['§3 REAL ⑫ ', '§3 REAL ㉓ ', '§3 REAL ㉔ ', '§3 REAL ㉟ ', '§3 REAL ㊱ '];
+const apart = (g) => APART.some((h) => g.title.startsWith(h));
 
 leg('§3 REAL ① the cgroup rung — proven before the job runs, the bound enforced, the end named', async (ok) => {
   if (!userSystemd) { skip++; ok.say('  - SKIP the cgroup rung: no user systemd with a memory controller answers here (a fleet pod, a CI runner) — the rlimit rung (②) is this host\'s'); return; }
@@ -1631,12 +1641,18 @@ const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main
 });
 
 try {
-  await Promise.all(legs.map(async (g) => {
+  const runLeg = async (g) => {
     const rec = (c, n, e) => g.rows.push(['row', c, n, e]);
     rec.say = (line) => g.rows.push(['say', line]);
     try { await g.body(rec); } catch (e) { g.rows.push(['row', false, `${g.title.slice(0, 14)}: the leg threw`, String(e && e.stack || e).slice(0, 400)]); }
-  }));
+  };
+  const t0 = Date.now();
+  await Promise.all(legs.filter((g) => !apart(g)).map(runLeg));   // THE CROWD — every leg judged by an order or a fact
+  const t1 = Date.now();
+  await Promise.all(legs.filter(apart).map(runLeg));   // r8951: THE BOUNDED, second — never beside the crowd
+  const t2 = Date.now();
   for (const g of legs) { console.log(g.title); for (const [k, a, b, c] of g.rows) if (k === 'say') console.log(a); else ok(a, b, c); }
+  { const heads = APART.map((h) => [h.trim(), legs.filter((g) => g.title.startsWith(h)).length]); ok(heads.every(([, n]) => n === 1), `r8951 THE BOUNDED LEGS RUN APART: ${heads.map(([h]) => h.replace('§3 REAL ', '')).join(' ')} ran second, at once among themselves (${t2 - t1} ms), after the other ${legs.length - APART.length} legs at once (${t1 - t0} ms) — each head names exactly one leg`, heads); }
   ok(!SS.expired.length, 'r4341 HARNESS: every wait after a stop or a run\'s end met its fact inside its bound — a process read gone or quiet, the stop\'s answer first; an expiry is NAMED here, never read silently', SS.expired);
 } finally {
   // nothing this suite started outlives it — a live job group (a RED run on a base that replays blind) is killed by its stamp
