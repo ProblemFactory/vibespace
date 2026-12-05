@@ -539,10 +539,13 @@ console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and no road pass
   ok(dOther.length > 0 && !other._residentStart.seeded && dNone.length > 0 && !none._residentStart.seeded, `RED: a seed taken for another byte is not applied (${dOther.length} differences, unseeded), nor is none (${dNone.length})`);
   // NO ROAD SEEDS A RESIDENT (r9089): no rebuild is handed a seed anywhere in the tree; a page socket's close asks nothing of the history
   const srcs = ['src/ws-handler.js', 'src/normalizers.js', 'src/server/history-release.js', 'src/transcript-service.js', 'src/routes/sessions.js'].map((f) => [f, read(f)]);
-  const seededCall = srcs.filter(([, t]) => /rebuildHistory\([^)]*\bseed\b/.test(t)).map(([f]) => f);
+  // each CALL of rebuildHistory (never its definition: «function rebuildHistory(…, seed = null)»), its own arguments read to their closing paren
+  const callsOf = (t) => { const out = []; let i = -1; while ((i = t.indexOf('rebuildHistory(', i + 1)) >= 0) { if (t.slice(Math.max(0, i - 9), i) === 'function ') continue; let d = 0, k = i + 'rebuildHistory'.length; for (; k < t.length; k++) { if (t[k] === '(') d++; else if (t[k] === ')' && --d === 0) break; } out.push(t.slice(i, k + 1)); } return out; };
+  const calls = srcs.flatMap(([f, t]) => callsOf(t).map((c) => [f, c]));
+  const seededCall = calls.filter(([, c]) => /\bseed\b/.test(c)).map(([f]) => f);
   const WSs = read('src/ws-handler.js'), closeBlock = WSs.slice(WSs.indexOf("ws.on('close', () => {"), WSs.indexOf("ws.on('close', () => {") + 1200);
-  ok(seededCall.length === 0 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
-    `no road hands a rebuild a seed (${seededCall.join(', ') || 'none'}), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
+  ok(calls.length >= 3 && seededCall.length === 0 && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
+    `no road hands a rebuild a seed (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
 }
 
 
@@ -579,7 +582,7 @@ console.log('§14 THE MEMORY CENSUS ROW (主开发 r8154): the convert lane\'s c
   ok(!!answered && !!answered.mem && !!answered.mem.counted && answered.mem.counted.bytes === row.bytes && !!w && !!w.counted && w.counted.bytes === row.bytes && /; in the workers: transcript#3 convert passes [\d.]+\/64 MB \(1 pass\)/.test(MC.cachesText(c)),
     `the worker's memory answer carries the row; the census keeps it on that worker (${w && w.counted && w.counted.bytes} bytes) and the hour's line says it («${MC.cachesText(c).trim()}»)`, { counted: answered && answered.mem && answered.mem.counted, line: MC.cachesText(c) });
   const SRs = read('src/lib/sidebar-rail.js'), TWs = read('src/transcript-worker.js');
-  ok(/w\.counted \? `\$\{w\.counted\.name\} \$\{fmt\(w\.counted\.bytes\)\}/.test(SRs) && /setCounted\(\(\) => \{ const C = require\.cache\[require\.resolve\('\.\/adapters\/codex'\)\] \? _codex\(\) : null;/.test(TWs),
+  ok(/w\.counted \? tr\(MEMORY_WORDS\.countedRow, \{ n: w\.counted\.count, size: fmt\(w\.counted\.bytes\)/.test(SRs) && /setCounted\(\(\) => \{ const C = require\.cache\[require\.resolve\('\.\/adapters\/codex'\)\] \? _codex\(\) : null;/.test(TWs),
     'the System window draws it on the worker\'s row; the transcript worker hands it (none before its lane loaded the converter)');
   CX._passesForTest().clear();
 }
