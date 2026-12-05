@@ -109,6 +109,9 @@ function doorClassOf(r, { enabled = true } = {}) {
   // every refusal before a byte of the body. POST and its preflight OPTIONS, the path exactly (never a prefix). Pinned by
   // test-auth's DOORS row and test-door-class.
   if ((req.method === 'POST' || req.method === 'OPTIONS') && p === '/api/frontend/pair') return next();
+  // THE VERB DOOR (row B-3dc8 P2 U3): a PINNED frontend's signed read — POST and its preflight, the verb by the same bounded pattern
+  // as src/frontend-key.js VERB_RE (never a prefix). Pinned by test-auth's DOORS row and test-door-class.
+  if ((req.method === 'POST' || req.method === 'OPTIONS') && /^\/api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$/.test(p)) return next();
   // ── THE SAME-ORIGIN RULE — then the open instance, the login flow, and the cookie's pages ──
   const v = crossSiteVerdict({ method: req.method, headers: req.headers }, ownOriginOf(req.headers, { encrypted: !!(r && r.encrypted) }));
   if (!v.ok) return { kind: 'refused', verdict: v };

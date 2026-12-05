@@ -1412,6 +1412,7 @@ export default {
   "A frontend with no name asks to be paired": "一个没有名字的前端请求配对",   // row B-3dc8 P2 U2b: the pairing request
   "Compare its key words on the hub’s card page, then pin it or refuse it there. The request ends by itself ten minutes after its word was made.": "请在中心的卡片页上核对它的密钥词，然后在那里固定或拒绝它。此请求在配对词生成十分钟后自动结束。",   // row B-3dc8 P2 U2b: the pairing request
   "Open the hub’s card page for this request: compare its key words with the frontend’s own, then pin it or refuse it there": "打开此请求在中心上的卡片页：将其密钥词与该前端自己显示的核对，然后在那里固定或拒绝它",   // row B-3dc8 P2 U2b: the pairing request
+  "Vault locked. Paired frontends that keep working: {n} — they read For you only.": "保险库已锁定。仍在工作的已配对前端：{n} 个 — 它们只读取“待你处理”。",   // row B-3dc8 P2 U3: the lock toast (主开发 r8980 (1))
   "Rename Session": "重命名会话",
   "Rename Task Group": "重命名任务组",
   "Rename…": "重命名…",

@@ -137,7 +137,7 @@ const IDLE_HOURS = [0, 1, 4, 8, 24];
 /** THE HEADER (lane vault-one-door): the old ⚙ System ▸ Vault… dialog, whole — the state line, the doors by state (修改第二密码…
  *  while locked too, as the dialog had it: the change rewraps under the old password), the idle lock. Redrawn from the facts
  *  at every door's answer and every `vault-state` broadcast (vault-unlock.js onVaultFacts). → { head, draw } */
-function vaultHead() {
+function vaultHead(app = null) {
   const head = vwEl('div', 'vw-head');
   const draw = () => {
     const f = vaultFacts(), state = (f && f.state) || '';
@@ -158,7 +158,7 @@ function vaultHead() {
     const btn = (label, cls, fn) => { const b = vwEl('button', cls, label); b.type = 'button'; b.onclick = fn; acts.append(b); };
     if (state === 'not_set_up') btn(t('Set a second password…'), 'btn-create vault-do-setup', () => showSetup());
     if (state === 'locked') btn(t('Unlock…'), 'btn-create vault-do-unlock', () => showUnlock());
-    if (state === 'unlocked') btn(t('Lock now'), 'btn-cancel vault-do-lock', () => lockNow());
+    if (state === 'unlocked') btn(t('Lock now'), 'btn-cancel vault-do-lock', () => lockNow({ openFrontends: app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null }));   // row B-3dc8 P2 U3: the toast's one press opens the Paired frontends list
     if (state !== 'not_set_up') btn(t('Change the second password…'), 'btn-cancel vault-do-change', () => showChange());
     head.append(line);
     if (state === 'not_set_up') { head.append(acts); return; }
@@ -223,7 +223,7 @@ export function openVaultWindow(app, { syncId, focus = null } = {}) {
   const rowEls = new Map(), headEls = new Map(), railEls = new Map(), bandEls = new Map();
 
   const root = vwEl('div', 'vw');
-  const hd = vaultHead();   // lane vault-one-door: the old ⚙ dialog, as this window's header
+  const hd = vaultHead(app);   // lane vault-one-door: the old ⚙ dialog, as this window's header
   // 「需要你」 (design q-047 §3.4)
   const band = vwEl('div', 'vw-band');
   band.hidden = true;

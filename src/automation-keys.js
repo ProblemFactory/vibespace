@@ -855,6 +855,7 @@ function auditLine({ at, keyId = null, subject = '', verb = '', args = null, ok 
 }
 
 module.exports = {
+  argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, reachVerdict,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify

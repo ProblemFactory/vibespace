@@ -33,7 +33,8 @@
 // PICTURES ($VS_UI_SHOTS_DIR, else none): frontends-list-{en,zh}.png, frontends-at-limit-{en,zh}.png, frontends-revoked-{en,zh}.png,
 // frontends-add-{en,zh}.png, frontends-unread-{en,zh}.png, frontends-refused-kept-{en,zh}.png, frontends-not-read-{en,zh}.png; U2b:
 // frontends-standin-pending.png, frontends-request-{en,zh}.png, frontends-card-{en,zh}.png, frontends-card-pinned-en.png,
-// frontends-card-refused-zh.png, frontends-standin-pinned.png
+// frontends-card-refused-zh.png, frontends-standin-pinned.png; U3: frontends-standin-reads.png (⑬ the read verbs after the pin),
+// frontends-lock-toast-en.png (⑭ the Lock toast: how many keep working, one press to the list)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -260,9 +261,38 @@ try {
   const a2 = s2 && s2.answers[0];
   check(`⑩ the stand-in again, its key read back from IndexedDB: its own signed status read answers «pinned» with the hub's id ${row && row.id}`, !!s2 && s2.fromIdb === true && !!s1 && s2.keyWords === s1.keyWords && !!a2 && a2.state === 'pinned' && !!row && a2.id === row.id, s2);
   await shot('frontends-standin-pinned.png');
+  // ⑬ U3 (主开发 r8980): THE READ VERBS from the stand-in's own page (another origin), signed by its key with the id the pin handed it:
+  // hello names the id and the three verbs; foryou.list answers the open items as the card page draws them, and its own mark again
+  // answers «unchanged» (a bounded poll)
+  const id1 = row && row.id;
+  const reads = await evG(`(async () => { if (location.origin !== ${J(CROSS)}) return { notHere: location.origin }; const k = window.__standinKey, V = window.__standinVerb;
+    const h = await V(k, ${J(id1)}, 'hello', null), l = await V(k, ${J(id1)}, 'foryou.list', null), again = await V(k, ${J(id1)}, 'foryou.list', { mark: l.mark });
+    window.__standinSay('Pinned as ' + h.id + ' — hello: VibeSpace ' + h.version + '; For you holds ' + l.total + ' open item(s); asked again with its mark: ' + (again.unchanged ? 'unchanged' : 'changed') + '.');
+    return { h: { status: h.status, id: h.id, verbs: (h.verbs || []).map((x) => x.verb), scopes: h.scopes }, l: { status: l.status, total: l.total, kinds: (l.items || []).map((i) => i.kind), mark: l.mark }, again: { status: again.status, unchanged: again.unchanged === true } }; })()`);
+  check(`⑬ U3: the stand-in READS after its pin, from its own origin: hello names its id «${id1}» and the three verbs; foryou.list answers ${reads && reads.l && reads.l.total} open item(s) as the card page draws them; its own mark again answers «unchanged»`,
+    !!reads && !!reads.h && reads.h.status === 200 && reads.h.id === id1 && J(reads.h.verbs) === J(['hello', 'foryou.list', 'foryou.read']) && reads.l.status === 200 && Number.isInteger(reads.l.total) && /^[0-9a-f]{64}$/.test(String(reads.l.mark)) && reads.again.status === 200 && reads.again.unchanged, reads);
+  await shot('frontends-standin-reads.png');
   const coop = await evG(`(async () => { if (location.origin !== ${J(CROSS)}) return 'not on the stand-in: ' + location.origin; const w = window.open(${J(`${HUB}/card.html#frontend/${dq && dq.id}`)}, '_blank'); if (!w) return 'blocked'; for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (w.closed) return 'severed'; } return 'kept'; })()`);
   check(`⑩ MEASURED: the card page opened from another site's page is cut from its opener (Cross-Origin-Opener-Policy same-origin): «${coop}»`, coop === 'severed', coop);
   try { const tl = await cdp('Target.getTargets'); for (const t of ((tl.result && tl.result.targetInfos) || [])) if (t.type === 'page' && /\/card\.html#frontend\//.test(t.url) && t.targetId !== target.id) await cdp('Target.closeTarget', { targetId: t.targetId }); } catch { }
+
+  // ⑭ U3 (主开发 r8980 (1), choice (B)): THE LOCK TOAST — the vault set up from the person's own page, the Vault window's «Lock now»
+  // pressed: with paired frontends pinned the toast says how many keep working (the hub's own count) and that they read For you only,
+  // with ONE press that opens the Paired frontends list
+  await openPage('en');
+  const setup12 = await ev("fetch('/api/vault/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'the frontends suite second password' }) }).then((r) => r.status)");
+  await ev("app.replayOpenSpec({ action: 'openVault' }), true");
+  const unlocked12 = await until(() => ev("document.querySelector('.vw-head') && document.querySelector('.vw-head').dataset.state === 'unlocked' ? true : null"), 15000);
+  const pinnedNow = (JSON.parse(await hubList()).pinned);
+  await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
+  const toast12 = await until(() => ev("(() => { const b = [...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent).find((x) => x.includes('Paired frontends that keep working')); const a = [...document.querySelectorAll('.global-toast-action')].map((x) => x.textContent); return b ? { text: b, actions: a } : null; })()"), 15000);
+  await shot('frontends-lock-toast-en.png');
+  check(`⑭ U3: THE LOCK TOAST (the vault set up ${setup12}, the Vault window's «Lock now»): «${toast12 && toast12.text}» — the hub's own count (${pinnedNow}) and ONE press «Paired frontends…»`,
+    setup12 === 200 && unlocked12 === true && Number.isInteger(pinnedNow) && pinnedNow >= 1 && !!toast12 && toast12.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedNow} — they read For you only.`) && toast12.actions.filter((x) => x === 'Paired frontends…').length === 1, { setup12, unlocked12, pinnedNow, toast12 });
+  await ev("[...document.querySelectorAll('.global-toast-action')].find((x) => x.textContent === 'Paired frontends…').click(), true");
+  const list12 = await until(() => ev("document.getElementById('frontends-dialog') ? true : null"), 15000);
+  check('⑭ …its ONE press opens the Paired frontends list, where each is revoked', list12 === true);
+  await ev("(() => { const d = document.getElementById('frontends-dialog'); const x = d && d.querySelector('.dialog-close, .modal-close, [data-close]'); if (x) x.click(); return true; })()");
 
   // ⑦ again from the same SITE (another port), ⑧ ⑨ in zh, the refusal
   await openPage('zh');

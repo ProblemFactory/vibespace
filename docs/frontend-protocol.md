@@ -3,7 +3,7 @@
 This page is for whoever writes a frontend of their own for VibeSpace: a web page on another origin, a desktop or phone app, a
 command-line tool. The hub's rules live in `src/frontend-key.js` (PURE); its gate is `scripts/test-frontend-key.mjs`; the vectors a
 frontend runs its own code against are `scripts/fixtures/frontend-key-vectors.json`. The doors themselves (the pair door and the
-read verbs) arrive unit by unit, each after its own review: the PAIR DOOR answers from row B-3dc8's U2b; the read verbs come later.
+read verbs) arrive unit by unit, each after its own review: the PAIR DOOR answers from row B-3dc8's U2b, the READ VERBS from its U3.
 
 ## Pairing, as the person sees it
 1. On the hub: Settings ▸ Paired frontends ▸ «Add a frontend» shows a ONE-TIME WORD (10 symbols in two groups of five, ten
@@ -43,3 +43,23 @@ fetch.
 - A web page: send `Content-Type: application/json` and `X-VibeSpace-Frontend` with `credentials: 'omit'`; the hub answers the preflight for exactly those two headers. A page in a sandboxed frame (`Origin: null`) cannot pair.
 - The hub answers only while a word or a request is live; otherwise every request gets the same `pairing_closed`.
 
+## The read verbs (`POST /api/frontend/v1/<verb>`)
+- Only a PINNED frontend: the header carries the id the pin handed you, and the signed text's second line is `verb`, its fourth the verb's name (`hello`, `foryou.list`, `foryou.read`).
+- The body is JSON of the verb's arguments, at most 4 KB, or empty for none. An argument the verb does not name is refused (`bad_args`, with why).
+- THE VERBS (every one READS; none writes, wakes, decides or bills):
+  - `hello` `{}` → `{v: 1, version, verbs: [{verb, args}], id, name, limitPerMinute, scopes}` — the hub's version, this table, and your own row.
+  - `foryou.list` `{mark?, page?}` → `{v: 1, items, page, pages, total, mark}` — the OPEN For-you items, 50 a page from page 0, in For you's own order.
+  - `foryou.read` `{id, mark?}` → `{v: 1, item, mark}` — one item; `404 not_found` when it is gone.
+- AN ITEM is what the hub's one-card page draws, in a closed list of fields:
+  - a PLAIN ASK whole: `{id, kind: 'ask', who, text, detail, createdAt, status, chips, shown}`;
+  - every other item as its door: `{id, kind: 'door' | 'request' | 'vault', title, titleKey?, createdAt, status, card}`. `card` is the item's card page on the hub (the person answers there); a vault item adds `onHub: true` and says nothing of the vault.
+  - YOU READ THE TITLE OF EVERY OPEN ITEM, and a title can name a conversation or an account. That is what the card page draws and what the person agreed to at the pin.
+- THE MARK: For you keeps no revision, so every answer carries `mark`, the sha256 of what it carried. Send it back: an equal mark answers `{v: 1, unchanged: true, mark}`. Poll within your limit; there is no socket.
+- YOUR SCOPES: `hello` always; the two For-you verbs while your row holds them (a pin grants both). Otherwise `403 not_granted`.
+- REFUSALS `{v: 1, code}`, in the door's order, before any answer:
+  - `429 rate` (the address's stranger gate), `400 request_line`, `401 bad_header`, `503 try_again` (the hub cannot read its table right now), `401 unknown_frontend` (no such id), `403 frontend_revoked` (also when a revoke lands while your request is answered: no body then);
+  - `401 clock` (with `hubTime`), `415 encoding`, `413 too_large`, `401 bad_signature`, `429 frontend_limit` (with `freesAt`) or `429 limit_unset`, `401 replayed`, `503 busy`;
+  - then `404 unknown_verb`, `403 not_granted`, `400 bad_body`, `400 bad_args`, and the verb's own (`404 not_found`, `503 try_again`).
+  - The stranger gate is charged for every refusal up to and including the rate, but not for a replay.
+- A web page: the hub answers the preflight with the allow lines ONLY for the origin your frontend stated when it was pinned; any other origin gets none (and is counted against its address). The answer echoes your own stated origin, never another.
+- AFTER THE PERSON's LOCK you keep reading (For you only; nothing of the vault was ever yours to read). The person's Lock toast says how many paired frontends keep working, with the list where each is revoked.

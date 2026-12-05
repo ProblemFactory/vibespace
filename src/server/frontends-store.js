@@ -334,6 +334,11 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
       q.state = 'refused'; q.until = Math.max(q.until, now() + DECIDED_KEEP_MS); arm(q); retract(q); tick();
       return { ok: true, refused: q.id };
     },
+    // ── THE VERB DOOR's side (src/routes/frontend-door.js, U3) ──
+    /** what the verb door judges by: the row's key, generation, state, stated origin, limit and scopes — or null (no such id) */
+    forDoor(id) { const r = rows.get(String(id)); return r ? { id: r.id, pub: r.pub, gen: r.gen, state: r.state, origin: r.origin, name: r.name, limitPerMinute: r.limitPerMinute, scopes: r.scopes || [] } : null; },
+    /** the origins pinned frontends stated (the verb door's preflight answers only these) */
+    pinnedOrigins() { return new Set([...rows.values()].filter((r) => r.state === 'pinned' && r.origin).map((r) => r.origin)); },
     onRevoke: [],
     health: () => ({ readable: !unread(), rows: rows.size, pinned: pinnedCount(), unreadable: kept.length, words: words.size, pairing: pairing.size }),
     sync, file: FILE,

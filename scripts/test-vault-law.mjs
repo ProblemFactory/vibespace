@@ -26,7 +26,9 @@
 //      CLASSIFIED (purpose-door / receipt / refusal / owner-only / hub-only + the ONE exception, the link-token door); an
 //      agent route reaches no owner-only / hub-only key; the SENTINEL SWEEP (every route × bearer, every verb, every
 //      broadcast ⇒ no stored value in any form, the exception's own answer the positive control); MUTANTS: a planted
-//      agent route answering a value, a planted CLI verb printing one ⇒ RED
+//      agent route answering a value, a planted CLI verb printing one ⇒ RED. Row B-3dc8 P2 U3 (f): the paired frontends' verb
+//      door — every verb classified, no engine key in its files, every verb SIGNED by a pinned frontend swept (BEARERS gains
+//      its signature), a planted verb ⇒ RED
 //   ⑩ THE AGY LOGIN FILE (lane agy-subagent-cards): the subagent reader (data/bin/agy-wrapper.js over src/agy-store.js)
 //      never opens antigravity-oauth-token — its verdict refuses the name, no reader spells it, and END TO END the real
 //      wrapper + the fake agy over a store whose every tailed file is a LINK to the login file (which holds a canary in all
@@ -631,6 +633,16 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     ['s-dial', { name: 'Law on a machine', agentToken: TOK.dial, _webuiId: 'c-dial', _agentdSession: true, _dialDeviceId: 'devA' }],
   ]);
   const jobs8 = { ready: true, jobByToken: (t) => (t === TOK.job ? { id: 'j-law', name: 'Law job' } : null) };
+  // row B-3dc8 P2 U3: ONE paired frontend of the sweep's own — its Ed25519 key, its id, a signed header for any verb and body
+  const FK9 = require(path.join(REPO, 'src/frontend-key.js'));
+  const FE9 = (() => {
+    const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+    const id = 'fe-1a2b3c4d5e6f', pub = FK9.b64uOf(new Uint8Array(publicKey.export({ format: 'der', type: 'spki' }).subarray(12)));
+    const header = (verb, raw) => { const time = Math.floor(Date.now() / 1000), nonce = FK9.b64uOf(new Uint8Array(crypto.randomBytes(16)));
+      const text = FK9.signedText({ label: 'verb', id, verb, time, nonce, bodyHash: FK9.bodyHashOf(new Uint8Array(Buffer.from(raw)), crypto) });
+      return `v1.${id}.${time}.${nonce}.${FK9.b64uOf(new Uint8Array(crypto.sign(null, Buffer.from(text, 'utf8'), privateKey)))}`; };
+    return { id, pub, header };
+  })();
   const BEARERS = [
     ['a local session (vsst_)', { authorization: 'Bearer ' + TOK.local }],
     ['a session on a machine (vsst_)', { authorization: 'Bearer ' + TOK.dial }],
@@ -638,6 +650,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     ['an automation key', { authorization: 'Bearer ' + 'vsak_' + crypto.randomBytes(32).toString('base64url') }],
     ['a body token', null, { token: TOK.dial }],
     ['no bearer', {}],
+    ['a paired frontend\'s signature', { 'x-vibespace-frontend': FE9.header('hello', '') }],   // row B-3dc8 P2 U3 (the ten lines' line 7)
   ];
   const listen = (app) => new Promise((res) => { const s = app.listen(0, '127.0.0.1', () => res(s)); });
   const call = (port, method, p, headers, body) => new Promise((res) => {
@@ -771,6 +784,58 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
   const cliCopy = path.join(ROOT8, 'vibespace-vault-peek'); fs.writeFileSync(cliCopy, plantedCli, { mode: 0o700 }); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(ROOT8, 'cli-call.js'));   // lane cli-call-timeouts: a copy outside the checkout reads THE ONE CALL beside it
   const s2 = await sweep(reg8, { cli: cliCopy });
   ok(verdictOf(s2.leaks.some((l) => /vibespace-vault peek ⇒ link token \(own machine\)/.test(l))), `MUTANT RED (c): the planted verb run against the real doors prints the machine's link token ⇒ ${s2.leaks[0] || 'GREEN'}`);
+  // (f) row B-3dc8 P2 U3 (主开发 r8980; the ten lines' line 7, must 4): THE PAIRED FRONTENDS' VERB DOOR is swept as an agent route is.
+  //   (a) every verb of src/frontend-verbs.js CLASSIFIED — receipts (For-you words as the card page draws them), never a value; a verb
+  //       unclassified ⇒ RED. (b) REACH: the door, its table and its answers name NO engine key — the vault is not in their files.
+  //   (c) THE SWEEP: the REAL door over a scratch store holding ONE pinned frontend (the sweep's own key), and a REAL For-you store;
+  //       every verb SIGNED by that frontend ⇒ 0 hits in any form. (d) A PLANTED VERB answering a stored value ⇒ (a) RED and (c) RED.
+  {
+    const FV9 = require(path.join(REPO, 'src/frontend-verbs.js'));
+    const FRONTEND_VERBS = {
+      hello: ['receipt', 'the hub\'s version, the verbs\' table and the frontend\'s own row (id, name, limit, scopes) — never a value'],
+      'foryou.list': ['receipt', 'the open For-you items as the one-card page draws them (a plain ask whole; else its title, kind and card address) — never the vault, never its lock state'],
+      'foryou.read': ['receipt', 'one For-you item as the one-card page draws it'],
+    };
+    const unclassified = (names) => names.filter((n) => !FRONTEND_VERBS[n] || FRONTEND_VERBS[n][0] !== 'receipt');
+    ok(unclassified(FV9.NAMES).length === 0 && Object.keys(FRONTEND_VERBS).every((n) => FV9.NAMES.includes(n)), `(f)(a) the paired frontends' ${FV9.NAMES.length} verbs, each classified a receipt: ${FV9.NAMES.join(', ')}`, unclassified(FV9.NAMES));
+    const FILES9 = ['src/routes/frontend-door.js', 'src/server/frontend-reads.js', 'src/frontend-verbs.js'];
+    const ENGINE9 = /\b(secretGet|secretNames|secretPut|keyFor|filePut|fileGet|agentFilePut|agentFileGet|noteUse|useCounts)\s*\(|vault-engine|vault-contents|getVault\b/;
+    const reach9 = FILES9.filter((f) => ENGINE9.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+    ok(reach9.length === 0, `(f)(b) REACH: the verb door, its table and its answers name no engine key (${FILES9.length} files read)`, reach9);
+    // (c) THE SWEEP over the REAL door
+    const FS9 = require(path.join(REPO, 'src/server/frontends-store.js'));
+    const D9 = path.join(ROOT8, 'frontends'); fs.mkdirSync(D9, { recursive: true });
+    fs.writeFileSync(path.join(D9, 'frontends.json'), JSON.stringify({ v: 1, frontends: [{ id: FE9.id, pub: FE9.pub, state: 'pinned', name: 'Law reader', origin: 'https://law.example', pinnedAt: Date.now() - 60000, pinnedBy: '0123456789ab', gen: 0, limitPerMinute: 600, lastSeen: null, scopes: [...FV9.NAMES.filter((n) => n !== 'hello')] }] }));
+    const todos9 = new (require(path.join(REPO, 'src/user-todos.js')).UserTodoManager)({ dataDir: path.join(ROOT8, 'todos-fe'), expirySweepMs: 0 });
+    const ask9 = todos9.add('law-session', { text: 'Ship the law tonight?', detail: 'the sweep asks', sessionName: 'Law local' });
+    const store9 = FS9.create({ dataDir: D9, wss: { clients: new Set() }, writer: { dirty() { }, durable: () => Promise.resolve(true) }, log: quiet8, getUserTodos: () => todos9 });
+    const verbSweep = async (doorMod) => {
+      const app = express8(); doorMod.register(app, { store: store9, getUserTodos: () => todos9, publicUrl: () => 'https://hub.example.net', version: 'law' });
+      const srv = await listen(app); const port = srv.address().port; const leaks = [], answered = [];
+      for (const verb of FV9.NAMES) {
+        const body = verb === 'foryou.read' ? JSON.stringify({ id: ask9 && ask9.id }) : '';
+        const r = await call(port, 'POST', '/api/frontend/v1/' + verb, { 'x-vibespace-frontend': FE9.header(verb, body), 'content-type': 'application/json' }, body ? JSON.parse(body) : undefined);
+        answered.push(`${verb} ${r.status}`);
+        const h = hitsOf(r.body); if (h.length) leaks.push(`${verb} ⇒ ${h.join(', ')}`);
+      }
+      await new Promise((res) => srv.close(res));
+      return { leaks, answered };
+    };
+    if (eng8.state() !== 'unlocked') await eng8.unlock(PW8, {});
+    const v0 = await verbSweep(require(path.join(REPO, 'src/routes/frontend-door.js')));
+    ok(v0.leaks.length === 0 && v0.answered.every((x) => / 200$/.test(x)) && v0.answered.length === FV9.NAMES.length, `(f)(c) THE SWEEP: every verb SIGNED by a pinned frontend over the engine holding the ${sentinels.length} sentinels (${v0.answered.join(' · ')}) ⇒ no stored value in any form`, v0);
+    // (d) A PLANTED VERB: the door's answer to hello carries the relay token — RED in the census (a new verb row, unclassified) and the sweep
+    const verbsSrc9 = fs.readFileSync(path.join(REPO, 'src/frontend-verbs.js'), 'utf8');
+    const plantedVerbs = anchored(verbsSrc9, "  Object.freeze({ verb: 'hello',", "  Object.freeze({ verb: 'vault.peek', layer: 'read', billed: false, label: 'a planted peek', args: (a) => AK.argsOf(a == null ? {} : a, {}) }),\n  Object.freeze({ verb: 'hello',", '(f)(d) a planted verb row');
+    ok(verdictOf(unclassified(loadAs('src/frontend-verbs.js', plantedVerbs).NAMES).includes('vault.peek')), '(f)(d) MUTANT RED (a): a planted verb row is unclassified');
+    const doorSrc9 = fs.readFileSync(path.join(REPO, 'src/routes/frontend-door.js'), 'utf8');
+    const plantedDoor = anchored(doorSrc9, '    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version });', "    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version }); if (a.ok && line.verb === 'hello') a.body.peek = globalThis.__vaultLawPeek ? globalThis.__vaultLawPeek() : null;", '(f)(d) a planted answer');
+    globalThis.__vaultLawPeek = () => { const g = eng8.secretGet('frp:token'); return g.ok && g.value ? g.value.toString('utf8') : null; };
+    try {
+      const v1 = await verbSweep(loadAs('src/routes/frontend-door.js', plantedDoor));
+      ok(verdictOf(v1.leaks.some((l) => /^hello ⇒ .*relay token/.test(l))), `(f)(d) MUTANT RED (c): the sweep over a door whose hello answers a stored value finds the relay token ⇒ ${v1.leaks[0] || 'GREEN'}`);
+    } finally { delete globalThis.__vaultLawPeek; }
+  }
   // (e) THE JOB ROAD (lane vault-job-road, design-vault-service-secret L1a): a Background Work job is GIVEN a value at each start —
   // the create route's `vault` is a PURPOSE-DOOR field (references in; the answer is the job's snapshot: names and references);
   // src/jobs.js names no engine key (its ONE road is src/server/vault-job-door.js); the door reaches only what a spawn needs; and

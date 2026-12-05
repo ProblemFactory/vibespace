@@ -7,7 +7,8 @@
      suite on an origin that is NOT the hub's, never shipped in public/. It is what a frontend's author writes from
      docs/frontend-protocol.md alone: its OWN Ed25519 key made in WebCrypto (the private half not extractable, kept in this origin's
      IndexedDB), its key words computed by its OWN code, and the pair door asked with `credentials: 'omit'`. Its address carries
-     what the suite hands it: #hub=<the hub's origin>&word=<a one-time word>&name=<its name> (no word: it reads its own state). -->
+     what the suite hands it: #hub=<the hub's origin>&word=<a one-time word>&name=<its name> (no word: it reads its own state).
+     U3: once pinned, its read verbs (`__standinVerb`: hello, foryou.list, foryou.read) signed with its id, the same way. -->
 <style>
   body { font: 16px/1.5 system-ui, sans-serif; margin: 28px; background: #fbfaf7; color: #1d1d1f; }
   h1 { font-size: 20px; margin: 0 0 4px; } .who { color: #6b6b6b; margin: 0 0 18px; }
@@ -50,6 +51,18 @@ async function ask(priv, body) {
   } catch (e) { out.errors.push(String((e && e.message) || e)); return null; }
 }
 const say = (s) => { document.getElementById('state').textContent = s; };
+/** U3: a PINNED frontend's read verb — the seven lines with its id and the verb's name, the body's bytes exactly as sent (none: {}) */
+async function verb(priv, id, name, args) {
+  const raw = args ? enc.encode(JSON.stringify(args)) : new Uint8Array(0), time = Math.floor(Date.now() / 1000), nonce = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const text = `vibespace-frontend/v1\nverb\n${id}\n${name}\n${time}\n${nonce}\n${hex(await crypto.subtle.digest('SHA-256', raw))}\n`;
+  const header = `v1.${id}.${time}.${nonce}.${b64u(await crypto.subtle.sign({ name: 'Ed25519' }, priv, enc.encode(text)))}`;
+  try {
+    const r = await fetch(HUB + '/api/frontend/v1/' + name, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-VibeSpace-Frontend': header }, body: raw });
+    return { status: r.status, ...(await r.json()) };
+  } catch (e) { return { error: String((e && e.message) || e) }; }
+}
+window.__standinVerb = verb;
+window.__standinSay = say;
 (async () => {
   document.getElementById('who').textContent = `«${NAME}» at ${location.origin}`;
   try {

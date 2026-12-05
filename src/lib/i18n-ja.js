@@ -1411,6 +1411,7 @@ export default {
   "A frontend with no name asks to be paired": "名前のないフロントエンドがペアリングを求めています",   // row B-3dc8 P2 U2b: the pairing request
   "Compare its key words on the hub’s card page, then pin it or refuse it there. The request ends by itself ten minutes after its word was made.": "ハブのカードページで鍵の単語を照合し、そこで固定するか拒否してください。リクエストは単語の作成から 10 分で自動的に終わります。",   // row B-3dc8 P2 U2b: the pairing request
   "Open the hub’s card page for this request: compare its key words with the frontend’s own, then pin it or refuse it there": "このリクエストのハブのカードページを開きます: 鍵の単語をフロントエンド自身の表示と照合し、そこで固定するか拒否してください",   // row B-3dc8 P2 U2b: the pairing request
+  "Vault locked. Paired frontends that keep working: {n} — they read For you only.": "保管庫をロックしました。動き続けるペアリング済みフロントエンド: {n} — 「あなた宛て」だけを読みます。",   // row B-3dc8 P2 U3: the lock toast (主开发 r8980 (1))
   "Rename Session": "セッション名を変更",
   "Rename Task Group": "タスクグループ名を変更",
   "Rename…": "名前変更…",

@@ -228,6 +228,7 @@ const PURE = new Set(['src/read-stood-whole.js' /* r7522 (lane card-door-in-chat
   // row B-3dc8 U1 (lane bl-tests-chrome, 主开发 r8757 / r8764): a paired frontend's PURE rules — the one-time word, the signed text,
   // the key words, its own verify (node's crypto handed in), the nonce memory, the rate — imports nothing, no Buffer
   'src/frontend-key.js',
+  'src/frontend-verbs.js',   // row B-3dc8 P2 U3: the read verbs' closed table (it requires the automation keys' PURE validators only)
   // AGENT BROWSER P4 second half (design §7.4/§7.5/§7.6): the live backend SWITCH and the
   // key-consumer half as DECISIONS — version ladder, seats in three states, the six rows'
   // vendor env / launch args / derived test host, site hints, the blocked claim, the gate

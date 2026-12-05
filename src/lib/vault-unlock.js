@@ -199,11 +199,20 @@ export const vaultFacts = () => facts;
 export function onVaultFacts(fn) { factsListeners.add(fn); return () => factsListeners.delete(fn); }
 /** Read the state now (the Vault window's header, when the window opens). */
 export async function refreshVaultFacts() { const f = await fetchJson('/api/vault/state'); if (f && f.state) applyVaultFacts(f); return facts; }
-/** 立即锁定 (the Vault window's header). A lock signs every login out (vault-e2e-password-fix-r2): the page may land on the sign-in. */
-export async function lockNow() {
+/** 立即锁定 (the Vault window's header). A lock signs every login out (vault-e2e-password-fix-r2): the page may land on the sign-in.
+ *  row B-3dc8 P2 U3 (主开发 r8764 choice (B), r8980 (1)): paired frontends KEEP WORKING after the person's Lock (they read For you only,
+ *  nothing of the vault) — so when one or more are pinned the toast says how many, with ONE press that opens the Paired frontends list
+ *  (`openFrontends`, the app's opener — the Vault window always hands it), where each is revoked. A start's own lock says nothing new. */
+export async function lockNow({ openFrontends = null } = {}) {
   const r = await post('/api/vault/lock');
-  if (r && r.ok) { applyVaultFacts(r); showToast(t('Vault locked')); } else showToast(vaultWords(r), { type: 'error' });
+  if (r && r.ok) { applyVaultFacts(r); await sayLocked(openFrontends); } else showToast(vaultWords(r), { type: 'error' });
   return r;
+}
+async function sayLocked(openFrontends) {
+  const f = await fetchJson('/api/frontends');
+  const n = f && typeof f.error !== 'string' && Number.isInteger(f.pinned) ? f.pinned : 0;   // a read that failed: the plain words (never a guessed count)
+  if (!n) { showToast(t('Vault locked')); return; }
+  showToast(t('Vault locked. Paired frontends that keep working: {n} — they read For you only.', { n }), typeof openFrontends === 'function' ? { action: { label: t('Paired frontends…'), run: openFrontends } } : {});
 }
 /** 闲置后锁定 (the Vault window's header): hours, 0 = never. The door answers `{ok, idleLockHours}` — merged into the facts. */
 export async function setIdleHours(hours) {

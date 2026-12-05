@@ -25,28 +25,34 @@
 // This file never reads the cookie, calls none of the person's verdicts, and hands its request to no shared function.
 const crypto = require('crypto');
 const FK = require('../frontend-key.js');
+const FV = require('../frontend-verbs.js');
+const FR = require('../server/frontend-reads.js');   // what a read verb answers: a closed list of fields (U3)
 const WA = require('../webhook-auth.js');      // the stranger gate and the client address: PURE, handed strings only
 const { normOrigin } = require('../write-origin.js');   // the origin's ONE normal form (the dial facts use it too)
 
 const HEADER = 'x-vibespace-frontend';
 const BODY_MAX = 2048;          // the pair road's body: an op, a word, a key and a name
+const VERB_BODY_MAX = 4096;     // a read verb's body: a mark and an id (U3)
 const RATE_PER_MIN = 60;        // one key's requests at this door a minute (its status reads while it waits)
 const STAMPS_MAX = 256;         // keys whose minute is remembered (a full table forgets only ended minutes, else refuses)
-const STATUS = Object.freeze({ gone: 200, rate: 429, request_line: 400, bad_header: 401, try_again: 503, pairing_closed: 403, clock: 401, encoding: 415, too_large: 413, bad_body: 400, bad_signature: 401, replayed: 401, busy: 503, frontend_limit: 429, origin_null: 403 });
+const STATUS = Object.freeze({ gone: 200, unknown_frontend: 401, frontend_revoked: 403, limit_unset: 429, not_granted: 403, unknown_verb: 404, bad_args: 400, not_found: 404, vault_locked_by_you: 423, rate: 429, request_line: 400, bad_header: 401, try_again: 503, pairing_closed: 403, clock: 401, encoding: 415, too_large: 413, bad_body: 400, bad_signature: 401, replayed: 401, busy: 503, frontend_limit: 429, origin_null: 403 });
 const BODY_KEYS = Object.freeze({ pair: ['op', 'word', 'pub', 'name'], status: ['op', 'pub'] });
 
-function register(app, { store, serverSetting = () => undefined, now = Date.now } = {}) {
+function register(app, { store, serverSetting = () => undefined, now = Date.now, getUserTodos = () => null, publicUrl = () => null, version = null, lockedByPerson = () => false } = {}) {
   const ipGate = WA.createIpGate();
   const nonces = FK.createNonceMemory({ max: FK.nonceMaxFor(RATE_PER_MIN) * FK.WORD_MAX_PENDING });
   const stamps = new Map();   // key → its admitted times this minute
   const stats = { refusals: {}, bodyReads: 0, accepted: 0, last: null };
   const originOf = (req) => req.headers.origin;   // a FACT for the echo and the row (never a rule: the signature decides)
   const addrOf = (req) => WA.clientIp(req.socket && req.socket.remoteAddress, req.headers['x-forwarded-for'], serverSetting('webhook.trustProxyHops'));
-  const echo = (req, res) => {
+  // the asking origin echoed — every origin at the pair door (its answer is the requester's own state); at the verb door only the
+  // frontend's OWN stated origin (`only`)
+  const echo = (req, res, only = null) => {
     res.set('Vary', 'Origin');
     const o = normOrigin(originOf(req));
-    if (o) res.set('Access-Control-Allow-Origin', o);
+    if (o && (!only || only(o))) res.set('Access-Control-Allow-Origin', o);
   };
+  const preflightAllow = (res) => res.set({ 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'X-VibeSpace-Frontend, Content-Type', 'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store' });
   const refuse = (res, code, step, extra = {}, headers = {}) => {
     stats.refusals[step] = (stats.refusals[step] || 0) + 1;
     stats.last = { step, code, at: now() };
@@ -54,11 +60,11 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now 
     res.status(STATUS[code] || 400).json({ v: 1, code, ...extra });
   };
   /** the door's OWN bounded read: at most BODY_MAX bytes, counted (a suite reads `bodyReads`) */
-  const readRaw = (req) => new Promise((resolve) => {
+  const readRaw = (req, max = BODY_MAX) => new Promise((resolve) => {
     stats.bodyReads++;
     const chunks = []; let n = 0, done = false;
     const end = (v) => { if (!done) { done = true; resolve(v); } };
-    req.on('data', (c) => { if (done) return; n += c.length; if (n > BODY_MAX) { req.pause(); end({ err: 'too_large' }); return; } chunks.push(c); });
+    req.on('data', (c) => { if (done) return; n += c.length; if (n > max) { req.pause(); end({ err: 'too_large' }); return; } chunks.push(c); });
     req.on('end', () => end({ body: Buffer.concat(chunks) }));
     req.on('error', () => end({ err: 'bad_body' }));
     req.on('close', () => end({ err: 'bad_body' }));
@@ -75,7 +81,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now 
   app.options('/api/frontend/pair', (req, res) => {
     const line = FK.requestLineVerdict('OPTIONS', req.originalUrl);
     echo(req, res);
-    res.set({ 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'X-VibeSpace-Frontend, Content-Type', 'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store' });
+    preflightAllow(res);
     res.status(line.ok && line.door === 'pair' ? 204 : 400).end();
   });
 
@@ -130,7 +136,74 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now 
     res.set('Cache-Control', 'no-store');
     res.json({ v: 1, state: r.state, ...(r.id ? { id: r.id } : {}), ...(r.keyWords ? { keyWords: r.keyWords } : {}), ...(r.endsAt ? { endsAt: r.endsAt } : {}) });
   }
+
+  // ── THE VERB DOOR (U3): POST|OPTIONS /api/frontend/v1/<verb> — a PINNED frontend's signed read; the pair door's order with an id ──
+  const memories = new Map();   // frontend id → its nonce memory (sized by its own limit; dropped at its revoke)
+  store.onRevoke.push((id) => { memories.delete(id); });
+  const memoryOf = (row) => { let m = memories.get(row.id); if (!m) { m = FK.createNonceMemory({ max: FK.nonceMaxFor(row.limitPerMinute || 1) }); memories.set(row.id, m); } return m; };
+  // SWITCH (A) of r8764 / r8980 (1), OFF: true ⇒ every verb refused `vault_locked_by_you` while the PERSON's own Lock stands. Its fact
+  // (`lockedByPerson`) is the vault's lock hook (vault-engine onLock with why 'door', onUnlock) — not handed in while the switch is off
+  const HOLD_ON_PERSONS_LOCK = false;
+  // THE PREFLIGHT (r8980 (2)): the stranger gate first; only an origin some pinned frontend stated gets the allow lines; any other is
+  // CHARGED and gets none — the door is no free oracle of which origins are pinned
+  app.options('/api/frontend/v1/:verb', (req, res) => {
+    const t = now(), addr = addrOf(req);
+    if (ipGate.blocked(addr, t)) return refuse(res, 'rate', 'ip', {}, { 'Retry-After': '60' });
+    const line = FK.requestLineVerdict('OPTIONS', req.originalUrl);
+    const o = normOrigin(originOf(req));
+    if (!line.ok || line.door !== 'verb' || !o || !store.pinnedOrigins().has(o)) { ipGate.charge(addr, t); res.set({ Vary: 'Origin', 'Cache-Control': 'no-store' }); return res.status(204).end(); }
+    echo(req, res);
+    preflightAllow(res);
+    res.status(204).end();
+  });
+
+  app.post('/api/frontend/v1/:verb', (req, res) => { verbDoor(req, res).catch(() => { if (!res.headersSent) refuse(res, 'bad_body', 'throw'); }); });
+
+  async function verbDoor(req, res) {
+    const t = now(), addr = addrOf(req);
+    if (ipGate.blocked(addr, t)) return refuse(res, 'rate', 'ip', {}, { 'Retry-After': '60' });
+    const line = FK.requestLineVerdict(req.method, req.originalUrl);
+    if (!line.ok || line.door !== 'verb') { ipGate.charge(addr, t); return refuse(res, 'request_line', 'line', { why: line.why || 'path' }); }
+    const h = FK.headerOf(req.headers[HEADER]);
+    if (!h.ok || h.id === null) { ipGate.charge(addr, t); return refuse(res, 'bad_header', 'header'); }
+    if (store.held()) return refuse(res, 'try_again', 'held', {}, { 'Retry-After': '300' });
+    const row = store.forDoor(h.id);
+    if (!row) { ipGate.charge(addr, t); return refuse(res, 'unknown_frontend', 'unknown'); }
+    echo(req, res, (o) => !!row.origin && o === row.origin);   // its OWN stated origin only (a revoked row too, for its one answer)
+    if (row.state !== 'pinned') { ipGate.charge(addr, t); return refuse(res, 'frontend_revoked', 'revoked'); }
+    const tv = FK.timeVerdict(h.time, t);
+    if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
+    if (req.headers['content-encoding'] !== undefined) return refuse(res, 'encoding', 'encoding');
+    const cl = req.headers['content-length'];
+    if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= VERB_BODY_MAX)) return refuse(res, 'too_large', 'length');
+    const rb = await readRaw(req, VERB_BODY_MAX);                                                            // THE READ
+    if (rb.err) return refuse(res, rb.err, 'read');
+    const bodyHash = FK.bodyHashOf(new Uint8Array(rb.body), crypto);
+    const text = FK.signedText({ label: 'verb', id: row.id, verb: line.verb, time: h.time, nonce: h.nonce, bodyHash });
+    if (!text || !FK.verify({ pub: row.pub, text, sig: h.sig }, crypto)) { ipGate.charge(addr, t); return refuse(res, 'bad_signature', 'signature'); }
+    const rv = store.admit(row.id, t);                                                                       // its OWN limit
+    if (!rv.ok) { ipGate.charge(addr, t); return refuse(res, rv.why === 'limit_unset' ? 'limit_unset' : 'frontend_limit', 'rate', rv.freesAt ? { freesAt: rv.freesAt } : {}); }
+    const nc = memoryOf(row).commit(h.nonce, h.time, Math.floor(t / 1000));
+    if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
+    if (nc === 'full') { ipGate.charge(addr, t); return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' }); }
+    if (HOLD_ON_PERSONS_LOCK && lockedByPerson()) return refuse(res, 'vault_locked_by_you', 'lock');
+    const vr = FV.rowOf(line.verb);
+    if (!vr) return refuse(res, 'unknown_verb', 'verb');
+    if (!FV.allowed(line.verb, row.scopes)) return refuse(res, 'not_granted', 'scope');
+    let raw = null;
+    if (rb.body.length) { try { raw = JSON.parse(rb.body.toString('utf8')); } catch { return refuse(res, 'bad_body', 'parse'); } }
+    const av = vr.args(raw);
+    if (!av.ok) return refuse(res, 'bad_args', 'args', { why: av.why });
+    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version });
+    // A REVOKE MID-REQUEST: the generation read again right before the answer is sent — revoked or changed ⇒ no body
+    const again = store.forDoor(row.id);
+    if (!again || again.state !== 'pinned' || again.gen !== row.gen) return refuse(res, 'frontend_revoked', 'revoked-late');
+    if (!a.ok) return refuse(res, a.code, 'answer', {}, a.code === 'try_again' ? { 'Retry-After': '30' } : {});
+    stats.accepted++;
+    res.set('Cache-Control', 'no-store');
+    res.json(a.body);
+  }
   return { stats: () => ({ ...JSON.parse(JSON.stringify(stats)), stamps: stamps.size, nonces: nonces.size }), ipGate, nonces };
 }
 
-module.exports = { register, BODY_MAX, RATE_PER_MIN };
+module.exports = { register, BODY_MAX, VERB_BODY_MAX, RATE_PER_MIN };

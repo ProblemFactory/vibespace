@@ -90,6 +90,7 @@ module.exports = (Auth) => function () {
         // caller's GET of its own replies, and the pairing completion. Pinned by scripts/test-webhook-routes.mjs.
         if (/^\/hook(?:\/|$)/.test(p) || (req.method === 'GET' && /^\/api\/channels\/webhook\/[a-z0-9][a-z0-9-]{0,62}\/replies$/.test(p)) || (req.method === 'POST' && /^\/api\/channels\/webhook\/[a-z0-9][a-z0-9-]{0,62}\/pair$/.test(p))) return next();
         if ((req.method === 'POST' || req.method === 'OPTIONS') && p === '/api/frontend/pair') return next();
+        if ((req.method === 'POST' || req.method === 'OPTIONS') && /^\/api\/frontend\/v1\/[a-z]{2,16}(?:\.[a-z]{2,16})?$/.test(p)) return next();
         // ── THE SAME-ORIGIN RULE (lane owner-write-origin, B-6b2b): every other write rides the owner's cookie — or, on an
         // instance nobody signs in to, its open door — and must come from VibeSpace's own page; a page on another site
         // (a same-site sibling too: the fleet's pods share one domain) is refused by name, before any router ──
