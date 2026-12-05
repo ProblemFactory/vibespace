@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { PI, endId } from './lib/ends-by-identity.mjs';   // 主开发 r9023: the epipe scene's transport ended by identity
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const KEEPER = path.join(dir, '..', 'data', 'bin', 'vibespace-remote-keeper');
 const WRAPPER = path.join(dir, '..', 'data', 'bin', 'codex-chat-wrapper.js');
@@ -164,7 +165,16 @@ setInterval(() => {}, 1e3);
       code = w.exitCode;
     }
     let journal = ''; try { journal = fs.readFileSync(path.join(d, 'codex-chat-wrapper.log'), 'utf8'); } catch { }
+    // THE SCENE's END (主开发 r9023, the train's second hosted run: ENOTEMPTY at this suite's removal of epipe-real's folder): what writes
+    // into the folder is the wrapper's TRANSPORT — the shell around the stand-in responder, and the responder — the wrapper's OWN children,
+    // which the wrapper's end does not reach: they outlive it, the responder reads the dead wrapper's end of input and ends, and the shell
+    // then writes its `closed` marker HERE (and lives 1.5 s more). So they are named by their identities while the wrapper still runs, ended
+    // by identity after it, and the scene returns only once each is gone — the folder is removed after what writes into it has ended
+    const wid = w.exitCode === null ? PI.identityOf(w.pid) : null;
+    const transport = wid ? PI.treeOf([w.pid], { since: Number(wid.starttime) || 0 }).filter((m) => m && Number(m.pid) !== Number(w.pid)) : [];
     if (w.exitCode === null) { try { w.kill('SIGKILL'); } catch { } await ended; }   // this suite's own wrapper, by its handle
+    for (const id of transport) endId(id, 'SIGKILL');
+    for (let i = 0; i < 100 && transport.some((id) => PI.aliveIdentity(id) === true); i++) await sleep(30);   // each gone, by identity (3 s at most)
     let runs = 0; try { runs = fs.readFileSync(path.join(d, 'runs'), 'utf8').length; } catch { }
     return { closed, delivered, code, runs, said: /transport input: EPIPE — the line is queued for the reconnect/.test(journal), tail: journal.slice(-300) };
   };
