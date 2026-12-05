@@ -211,7 +211,7 @@ console.log('⑧ the cap counts holders that LIVE (主开发 r7319 M3)');
   const full = await e.holderFor({ link: pr.link, key: 'conv-i-16' });
   ok(!full.ok && full.code === 'peer_lease_cap', `eight holders that live still fill the cap (${full.code})`);
   const SRC = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');
-  const RED = anchored(SRC, '    for (const [bk] of idle) delete st.holders[bk];\n', '', 'the idle drop');
+  const RED = anchored(SRC, '    for (const [bk] of idle) { untoldOf(bk, t); delete st.holders[bk]; }\n', '', 'the idle drop');   // row B-98ea unit 2c: the drop leaves an untold note's line first
   const { e: er } = await mk('idle-red', { mod: M.load('src/server/peer-link-engine.js', RED, 'never-freed') });
   const mr = await er.mint({ address: ADDR, name: 'Studio A' });
   const prr = await er.pair({ body: { v: 1, nonce: nonceOf(mr.code), proof: sha(secretOf(23)), name: 'Desk B' } });
