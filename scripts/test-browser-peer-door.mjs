@@ -412,14 +412,15 @@ await (async () => {
   const RT = require('../src/routes/peer-link.js');
   const SECRET = 'vslk_' + 'x'.repeat(43);
   const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((res) => setTimeout(res, 20)); } return !!fn(); };   // a wait's bound, never a verdict
-  const routeRun = async (scene) => {
+  const RTSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
+  const routeRun = async (scene, { RTmod = RT, waitMs = 5000 } = {}) => {
     const putBack = [], unknown = []; let release = null; const gate = new Promise((res) => { release = res; }); let inDoor = false, serverClosed = false, ended = false;
     const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: (bk, n) => { putBack.push({ bk, n }); return true; }, noteUnknown: (bk, n) => { unknown.push({ bk, n }); return true; } };
     const big = scene === 'closed' ? 'y'.repeat(24 * 1024 * 1024) : 'small';
     const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }),
       run: async () => { inDoor = true; await gate; const a = { ok: true, v: 1, exit: 0, out: big, handedBack: { at: 1, heldMs: 2, text: 'kept', now: 3 } }; Object.defineProperty(a, PD.TOLD, { value: { browserKey: 'bk-5eed0001', note: { at: 1, heldMs: 2, text: 'kept' } }, enumerable: false }); return a; } };
-    const app = express(); app.use((req, res, next) => { req.on('close', () => { serverClosed = true; }); next(); });
-    app.use(RT.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
+    const app = express(); app.use((req, res, next) => { req.socket.once('close', () => { serverClosed = true; }); next(); });   // the SOCKET's close: the request's own 'close' fires once its body is read (Node 16 on), long before the asking side goes
+    app.use(RTmod.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
     const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));
     try {
       const body = JSON.stringify({ v: 1, ask: 'browser.run', conversation: CONV, profile: PID, argv: ARGV });
@@ -430,13 +431,18 @@ await (async () => {
       if (scene === 'gone') { req.destroy(); await until(() => serverClosed); }
       release();
       // the road's own terminal fact: the asking side read the whole answer (sent), or the route wrote its line (gone, closed)
-      if (scene === 'sent') { await until(() => ended); await new Promise((res) => setImmediate(res)); } else await until(() => putBack.length + unknown.length > 0);
+      if (scene === 'sent') { await until(() => ended); await new Promise((res) => setImmediate(res)); } else await until(() => putBack.length + unknown.length > 0, waitMs);
       return { putBack: putBack.length, unknown: unknown.length };
     } finally { srv.closeAllConnections?.(); await new Promise((res) => srv.close(() => res())); }
   };
   const gone = await routeRun('gone'), closed = await routeRun('closed'), sent = await routeRun('sent');
   ok(gone.putBack === 1 && gone.unknown === 0 && closed.unknown === 1 && closed.putBack === 0 && sent.putBack === 0 && sent.unknown === 0,
     'THE ROUTE: the asking side gone before the answer — the note PUT BACK on the record; the socket closed before the answer was finished — one «not known» line on the link; an answer sent whole — neither', { gone, closed, sent });
+  // RED: the route without its hand-back's line (the answer's TOLD record never read) — the asking side gone, the note is lost with no trace;
+  // the socket closed early, nothing is said on the link (a bounded wait: the red's line never comes)
+  const RTred = M.load('src/routes/peer-link.js', anchored(RTSRC, '    const told = a && door.TOLD ? a[door.TOLD] : null;\n', '    const told = null;\n', 'the route reads no TOLD'), 'r9069-route-no-told');
+  const goneR = await routeRun('gone', { RTmod: RTred, waitMs: 800 }), closedR = await routeRun('closed', { RTmod: RTred, waitMs: 800 });
+  ok(goneR.putBack === 0 && goneR.unknown === 0 && closedR.putBack === 0 && closedR.unknown === 0, 'RED (the route that never reads the answer\'s hand-back record): the asking side gone — the owner\'s words lost; closed early — nothing said on the link — THE ROUTE reads it', { goneR, closedR });
 })().catch((e) => ok(false, '⑮c threw', e && (e.stack || e.message)));
 
 console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
