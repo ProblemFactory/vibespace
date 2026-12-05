@@ -1932,7 +1932,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       ]);
       const uaR = asIs ? await realTry('went-on', asIs, { bumpFails: true }) : null, ubR = asIs ? await realTry('known-marked', asIs, { bumpFails: true }) : null;
       ck(`mark try RED (r9033 (a), the verdict as it stood): the unconfirmed switch's served turn reads «served» and confirms Home's week — the pool would move onto it (${J(uaR)})`, !!uaR && uaR.unconfirmed && uaR.rec === 'served' && uaR.confirmed === true);
-      ck(`mark try RED (r9033 (b), the verdict as it stood): the refusal booked on no account reads «failed» on Home with the vendor's words (${J(ubR)})`, !!ubR && ubR.held && ubR.rec === 'failed');
+      ck(`mark try RED (r9033 (b), the verdict as it stood): the refusal booked on no account reads «failed» on Home, its press the undo that would end a correct mark (${J(ubR)})`, !!ubR && ubR.held && ubR.rec === 'failed' && J(ubR.presses) === J(['undo']));
       // ══ 主开发 r8871 (the follow of record 3131): (1) a NAMED part outranks one that is not; (2) a turn that went on is a refusal only by a
       // KNOWN, MARKED part — each through the real capture, each with its red (the a90c11b86 rule) ══
       const ng = await realTry('named-and-general'), wo = await realTry('went-on');
