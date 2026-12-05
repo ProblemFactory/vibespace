@@ -2467,7 +2467,13 @@ await (async () => {
       // a rung proves the old mapping wrong when its press DROPS, or lands where the old geometry predicts (within 3 px) and that point is
       // off the cell by more than twice the fixed mapping's 2-px tolerance — the claim-vs-picture ratio's own miss, measured per rung
       const oldWrong = (p) => p.dropped || (!p.lost && p.exp > 4 && Math.abs(p.off - p.exp) <= 3);
-      ok(verdictOf(mine.every((r) => oldWrong(r.pre))), `⑤ ${shape.name}: control — the PRE-FIX mapping (the claim ${[...new Set(mine.map((r) => r.pre.claim).filter(Boolean))].join(' / ') || shape.claim} over the picture ${[...new Set(mine.map((r) => r.pre.pic).filter(Boolean))].join(' / ')}) lands where its own geometry puts it — off the cell by that geometry's miss (each rung > 4 px, within 3 px of its prediction) — or drops the click (rungs ${mine.map((r) => (r.pre.dropped ? 'dropped' : r.pre.lost ? 'LOST' : `${r.pre.off.toFixed(0)}≈${r.pre.exp.toFixed(0)}`)).join(', ')})`, JSON.stringify(mine.map((r) => r.pre)));
+      // 主开发 r9188 (2): THE CONTROL NEEDS A MISS TO SHOW — the pre-fix mapping scales by the stream's CLAIM; when the claim equals the
+      // picture at every rung (row 2589: the driver's stream sent the page's own 1265×1277 under a claim of the same size, where rows
+      // 2581 / 2585 had 713×720 under the configured 1280×720) the old mapping has no miss to show: the control did not form, said
+      // in the tree's skipped-leg form, never a red with nothing wrong
+      const claimIsPicture = mine.length > 0 && mine.every((r) => !!r.pre.claim && r.pre.claim === r.pre.pic);
+      if (claimIsPicture) skip(`⑤ ${shape.name}: control — NOT FORMED: the stream's claim equals its picture at every rung (${[...new Set(mine.map((r) => r.pre.claim))].join(' / ')}), so the PRE-FIX mapping has no miss to show; the fixed mapping is judged above`);
+      else ok(verdictOf(mine.every((r) => oldWrong(r.pre))), `⑤ ${shape.name}: control — the PRE-FIX mapping (the claim ${[...new Set(mine.map((r) => r.pre.claim).filter(Boolean))].join(' / ') || shape.claim} over the picture ${[...new Set(mine.map((r) => r.pre.pic).filter(Boolean))].join(' / ')}) lands where its own geometry puts it — off the cell by that geometry's miss (each rung > 4 px, within 3 px of its prediction) — or drops the click (rungs ${mine.map((r) => (r.pre.dropped ? 'dropped' : r.pre.lost ? 'LOST' : `${r.pre.off.toFixed(0)}≈${r.pre.exp.toFixed(0)}`)).join(', ')})`, JSON.stringify(mine.map((r) => r.pre)));
       if (shape.key === 'hl') {
         // the ephemeral browser's viewport after the agent opens a tab and after it resizes the page
         await q('L.send({ type: "handback" }); return true;');
@@ -2689,6 +2695,14 @@ async function legLinkedHolder() {
       console.error(`    ⑭ the first command's reply, whole: ${JSON.stringify(a1)}`);
       console.error(`    ⑭ the links' reply, whole: ${JSON.stringify(links)}`);
       console.error(`    ⑭ its hub's own output, the last 3000 characters:\n${journal14.slice(-3000)}`);
+      // 主开发 r9188 (1b): THE LAUNCH's OWN REASON — a named profile's failed launch writes no journal line; its record keeps it
+      // (state, lastError) and the OWNER's own profiles row shows that record: read through the owner's door, never the store.
+      // (1a): what the hub's driver home holds of the installed browsers (the link the leg makes when the suite's home has them)
+      try { const pr = await owner('GET', '/api/browser/profiles'); const b = pr.j && pr.j.browsers ? pr.j.browsers[PID] || null : null;
+        console.error(`    ⑭ the launch's own reason, the owner's profiles row: ${JSON.stringify(b ? { state: b.state, lastError: b.lastError, launch: b.launch || null, launchWhy: b.launchWhy || null, browserChoice: b.browserChoice || null, cli: b.cli || null } : { status: pr.status, browser: null })}`); }
+      catch (e) { console.error(`    ⑭ the launch's own reason: the owner's profiles row could not be read (${(e && e.message) || e})`); }
+      { const bd = path.join(HOME14, '.agent-browser', 'browsers'); let ls = null, to = null; try { to = fs.readlinkSync(bd); } catch { to = null; } try { ls = fs.readdirSync(bd); } catch (e) { ls = `none (${(e && e.code) || e})`; }
+        console.error(`    ⑭ its hub's driver home, the installed browsers: ${JSON.stringify({ at: bd, linkTo: to, builds: ls })}`); }
       return;
     }
     // 主开发 r9130: THE DOORS' FORM of test-browser-profiles' leg ⑲, for a hub (a separate process: its own makes are not seen here):
