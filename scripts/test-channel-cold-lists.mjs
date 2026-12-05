@@ -28,7 +28,8 @@
 //   ⑪ THE CURE (主开发 r8627 MUST): a SHORT merged page never ends the list — a deep walk over an archive one of whose segments lost
 //      its file reaches every readable thread, the segment marked torn as the build marks it (out of every count and page, the
 //      manifest says so). RED: the guard that asked «a full page»
-//   ⑫ keys= under an archive not read: the key's code; a FILTER with an archive in scope: the hot list and searched:false
+//   ⑫ keys= under an archive not read: the key's code; a FILTER with an archive in scope: the hot match at once and «searching»
+//      (C4b, 主开发 r8892: the search over older mail is test-channel-cold-search's)
 //   ⑬ THE TABLE THAT WALKS (主开发 r8638): small worlds, GENERATED and EXHAUSTIVE (no draw) — three accounts (a READY archive, none, a
 //      PENDING archive), up to eight threads each, times that interleave and tie, pages of one to three, and ONE loss of each kind at
 //      EACH position of the walk (a line unread by a failed read, a line torn, a thread promoted between the two steps, a hot row
@@ -311,7 +312,7 @@ try {
     const R = await import(pathToFileURL(path.join(REPO, 'src/lib/channel-rows.js')).href);
     const dict = (f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf8').replace(/\\'/g, "'"); const out = {}; for (const m of t.matchAll(/^\s+"((?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)",/gm)) out[JSON.parse(`"${m[1]}"`)] = JSON.parse(`"${m[2]}"`); return out; };
     const zh = dict('src/lib/i18n-zh.js'), ja = dict('src/lib/i18n-ja.js');
-    const KEYS = ['older mail', 'older mail — checked for new mail once it is opened', 'Older mail is being read…', 'The older mail of this account cannot be read now', 'Older mail is not searched here yet', '{n} older threads could not be read now'];
+    const KEYS = ['older mail', 'older mail — checked for new mail once it is opened', 'Older mail is being read…', 'The older mail of this account cannot be read now', 'Searching older mail…', '{n} older threads could not be read now'];   // C4b: «not searched here yet» left with its road
     const short = caps.freshnessText({ state: 'older' }, { short: true }), long = caps.freshnessText({ state: 'older' });
     ok(short === 'older mail' && long === 'older mail — checked for new mail once it is opened' && KEYS.every((k) => zh[k] && ja[k]), `the pill «${short}» (its tooltip «${long}»); every new sentence has its zh and ja rows (${KEYS.filter((k) => zh[k] && ja[k]).length} of ${KEYS.length})`);
     const CSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
@@ -349,7 +350,7 @@ try {
     ok(!r.m.keys.includes(`${A}/arch_29`) && r.m.keys.length < 26, `RED (the guard that asked «a full page», in a copy): the walk ends at the short page — ${r.m.keys.length} of 26 reached, every older thread after it lost to the list`);
   }
 
-  console.log('⑫ keys= under an archive not read says its code; a filter with an archive in scope: the hot list, searched:false');
+  console.log('⑫ keys= under an archive not read says its code; a filter with an archive in scope: the hot match at once, «searching»');
   {
     const ARCH = Array.from({ length: 5 }, (_, i) => arch(i));
     const w = await world('keys-pending', { archive: ARCH, hot: [hotT(0, T0 - 1000)] });
@@ -361,8 +362,8 @@ try {
     const wr = await world('filter', { archive: ARCH, hot: [hotT(0, T0 - 1000), hotT(1, T0 - 2000)] });
     await wr.e.coldDoors.coldReady(wr.rec());
     const f = await (await serve(wr.e))(`/api/channels/rows?q=${encodeURIComponent('hot thread 1')}`);
-    ok(f.status === 200 && f.body.rows.length === 1 && f.body.rows[0].key === `${A}/hot_1` && f.body.total === 1 && f.body.archive && f.body.archive.searched === false && f.body.rows.every((x) => !x.older),
-      `a filter with an archive in scope: the hot match (${f.body.rows.map((x) => x.key).join()}), its own total ${f.body.total}, and searched:false — the end row says older mail is not searched here yet`);
+    ok(f.status === 200 && f.body.rows.length === 1 && f.body.rows[0].key === `${A}/hot_1` && f.body.total === 1 && f.body.archive && f.body.archive.state === 'searching' && f.body.archive.open === true && f.body.next === null && f.body.rows.every((x) => !x.older),
+      `a filter with an archive in scope: the hot match at once (${f.body.rows.map((x) => x.key).join()}), its own total ${f.body.total} said open, «${f.body.archive && f.body.archive.state}» — C4b's search reads the older mail behind it (test-channel-cold-search)`);
   }
   console.log('⑬ THE TABLE THAT WALKS (主开发 r8638): small worlds, generated and exhaustive — one loss of each kind at each position of each walk');
   {

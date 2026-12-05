@@ -11,9 +11,15 @@
 //      be read now» (fake-push held); the account card opened from the attention view: its rows wear the pill «older mail»
 //                                                                                                          pictures 2, 3 (en), 7, 8 (zh)
 //   ③ scrolled into the older mail: All's own end loads itself, page after page — no row twice             picture 4 (en)
-//   ④ a filter: the end row «Older mail is not searched here yet»                                          picture 5 (en), 9 (zh)
+//   ④ (C4b) a filter searches older mail — the scenes are ⑦'s
 //   ⑤ a stored id (the chat card's door: rows?conv= then openChannel): the archived thread opens as a window, born hot by C3's door
 //                                                                                                          picture 6 (en)
+//   ⑦ B-f37d C4b (主开发 r8892 line 8, r8898 (3)): THE SEARCH OVER OLDER MAIL, its four sentences — at a desk's width (1400) and a
+//      phone's (390), en and zh, each its own picture: «Searching older mail…» (the scan held by the suite's mark), «Many searches are
+//      running…» (three more requesters' scans held: the panel's newer query waits its turn), «Older mail further down is searched as
+//      you scroll» (the scan's bound placed at nought by the suite's mark), «Part of the older mail could not be searched (1 of n
+//      parts)» (one segment's file removed, its folder standing: marked torn and counted) — and at a desk's width the no-match
+//      sentence, drawn only at «done»                                     pictures 10–17 (en), 18–25 (zh), 26 (en), 27 (zh)
 // All's rows (.chan-groups .chan-grow) wear no freshness pill, hot or older (the release's look): the pill is the account card's rows'
 // (.chan-row) and the thread window's. All's older rows are told by key — the threads the preload landed (ARCHIVED_RE).
 // Shots: OLDER_MAIL_SHOTS, else the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<leg>-<lang>.png, the run's words beside them (run.log).
@@ -49,6 +55,7 @@ const SHOTS = process.env.OLDER_MAIL_SHOTS ? path.resolve(process.env.OLDER_MAIL
 fs.mkdirSync(SHOTS, { recursive: true });
 process.on('exit', () => { try { fs.writeFileSync(path.join(SHOTS, 'run.log'), TRANSCRIPT.join('\n') + '\n'); } catch { } });
 const HOLD = path.join(ROOT, 'hold-fake-poll'), DONE = path.join(ROOT, 'seeded'), PRELOAD = path.join(ROOT, 'older-mail-preload.cjs');
+const SCANHOLD = path.join(ROOT, 'hold-scan'), OVER = path.join(ROOT, 'scan-bound-nought'), COLDDIR = path.join(ROOT, 'cold-dir');   // C4b's marks
 
 // ── THE SUITE-OWNED PRELOAD: the product's own roads, started by the suite (never by product code) ──
 fs.writeFileSync(PRELOAD, `'use strict';
@@ -56,7 +63,7 @@ fs.writeFileSync(PRELOAD, `'use strict';
 // the cold store started HERE (no product code starts it: the units' order), made-up threads landed by its own land()
 const Module = require('module'), path = require('path'), fs = require('fs');
 const WT = process.cwd(), ENG = path.join(WT, 'src/server/channels-engine.js');
-const HOLD = ${JSON.stringify(HOLD)}, DONE = ${JSON.stringify(DONE)};
+const HOLD = ${JSON.stringify(HOLD)}, DONE = ${JSON.stringify(DONE)}, SCANHOLD = ${JSON.stringify(SCANHOLD)}, OVER = ${JSON.stringify(OVER)}, COLDDIR = ${JSON.stringify(COLDDIR)};
 const sleep = (ms) => new Promise((z) => setTimeout(z, ms));
 const orig = Module._load;
 let wrapped = false, seeded = false;
@@ -64,11 +71,11 @@ Module._load = function (request, parent, isMain) {
   const m = orig.apply(this, arguments);
   if (!wrapped && m && typeof m.create === 'function') {
     let f = null; try { f = Module._resolveFilename(request, parent, isMain); } catch { }
-    if (f === ENG) { wrapped = true; const c0 = m.create; m.create = function (...a) { const e = c0.apply(this, a); if (seeded) return e; seeded = true; seed(e).catch((err) => { try { fs.writeFileSync(DONE, 'FAILED ' + ((err && err.stack) || err)); } catch { } }); return e; }; }
+    if (f === ENG) { wrapped = true; const c0 = m.create; m.create = function (...a) { const e = c0.apply(this, a); if (seeded) return e; seeded = true; seed(e, a[0] && a[0].dataDir).catch((err) => { try { fs.writeFileSync(DONE, 'FAILED ' + ((err && err.stack) || err)); } catch { } }); return e; }; }
   }
   return m;
 };
-async function seed(e) {
+async function seed(e, dataDir) {
   const CD = require(path.join(WT, 'src/server/channels-cold-doors.js'));
   const recOf = (id) => e.adapterRecords().adapters.find((r) => r.id === id);
   for (let i = 0; i < 600 && !(recOf('fake-poll') && recOf('fake-push')); i++) await sleep(100);
@@ -77,15 +84,19 @@ async function seed(e) {
   e.store.cold.start();
   const th = (i) => ({ id: 'old' + String(i).padStart(4, '0'), title: 'Older thread ' + i, participants: 'userL, userW', lastAt: OLD - i * 3600e3 });
   await e.store.cold.ready('fake-poll', { owner: CD.ownerOf(recOf('fake-poll')), linkedAt: recOf('fake-poll').linkedAt });
-  await e.store.cold.land('fake-poll', Array.from({ length: 260 }, (_, i) => th(i)));
-  await e.store.cold.settled('fake-poll');
+  for (let s = 0; s < 5; s++) { await e.store.cold.land('fake-poll', Array.from({ length: 52 }, (_, k) => th(s * 52 + k))); await e.store.cold.settled('fake-poll'); }   // C4b: five segments (a scene tears one)
+  fs.writeFileSync(COLDDIR, path.join(dataDir, 'channels', 'fake-poll', 'cold'));
   await e.store.cold.ready('fake-push', { owner: CD.ownerOf(recOf('fake-push')), linkedAt: recOf('fake-push').linkedAt });
   await e.store.cold.land('fake-push', [0, 1, 2].map((i) => ({ ...th(i), id: 'held' + i, title: 'Held thread ' + i })));
   await e.store.cold.settled('fake-push');
-  await e.store.adapters.update(() => { const all = e.store.adapters.live().adapters; all.find((x) => x.id === 'fake-poll').archive = { next: 1, rows: 260 }; const p = all.find((x) => x.id === 'fake-push'); p.archive = { next: 1, rows: 3 }; p.identity = { email: 'another-mailbox@example.invalid' }; });
+  await e.store.adapters.update(() => { const all = e.store.adapters.live().adapters; all.find((x) => x.id === 'fake-poll').archive = { next: 5, rows: 260 }; const p = all.find((x) => x.id === 'fake-push'); p.archive = { next: 1, rows: 3 }; p.identity = { email: 'another-mailbox@example.invalid' }; });
   await e.store.cold.forgetMemory('fake-poll'); await e.store.cold.forgetMemory('fake-push');   // nobody asked yet: the first list KICKS the read
   const real = e.store.cold.ready;
   e.store.cold.ready = async (acct, o) => { while (acct === 'fake-poll' && fs.existsSync(HOLD)) await sleep(100); return real(acct, o); };
+  // C4b: THE SEARCH's TWO MARKS — a scan waits while HOLD-SCAN stands (it counts as running: the hub's bound sees it); its bound is
+  // placed at nought while SCAN-BOUND-NOUGHT stands (the product's own parameter: the scan stops at its first segment, «over»)
+  const realScan = e.store.cold.scanSteps;
+  e.store.cold.scanSteps = async (w, q, o = {}) => { while (fs.existsSync(SCANHOLD)) await sleep(100); return realScan(w, q, fs.existsSync(OVER) ? { ...o, boundMs: 0 } : o); };
   fs.writeFileSync(DONE, 'SEEDED');
 }
 `);
@@ -165,9 +176,9 @@ const openCard = (olderWord) => evaljs(`(async () => { const sleep = (ms) => new
 const allView = () => evaljs(`(() => { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (!b) return false; b.click(); return true; })()`);
 async function openAll() { return evaljs(`(async () => { const sb = window.app.sidebar; if (!sb._railEl) return false; sb._railGo('channels'); for (let i = 0; i < 80; i++) { const b = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (b) { b.click(); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`); }
 async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let f = null; for (;;) { f = await facts(olderWord); if (f && cond(f)) return { ok: true, f }; if (Date.now() - t0 > ms) return { ok: false, f }; await sleep(250); } }
-const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', notSearched: 'Older mail is not searched here yet' } };
+const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', searching: 'Searching older mail…', busy: 'Many searches are running — older mail is searched when one ends', over: 'Older mail further down is searched as you scroll', unread: 'Part of the older mail could not be searched', none: 'No conversation matches' } };
 const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
-W.zh = { older: zhRow('older mail'), cannot: zhRow('The older mail of this account cannot be read now'), notSearched: zhRow('Older mail is not searched here yet') };
+W.zh = { older: zhRow('older mail'), cannot: zhRow('The older mail of this account cannot be read now'), searching: zhRow('Searching older mail…'), busy: zhRow('Many searches are running — older mail is searched when one ends'), over: zhRow('Older mail further down is searched as you scroll'), unread: (zhRow('Part of the older mail could not be searched ({n} of {m} parts)') || '').split('（')[0], none: (zhRow('No conversation matches "{q}".') || '').split('{q}')[0].replace(/[“"「]$/, '') };
 const filter = (words) => evaljs(`(() => { const i = document.querySelector('.rail-panel-channels .chan-find-input'); if (!i) return false; i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 
 try {
@@ -205,13 +216,6 @@ try {
   ok(!!r3 && r3.older.length >= 200 && twice === 0 && r3.older.includes('fake-poll/old0199'), `${r3 && r3.older.length} older rows in All read by scrolling its own end (the oldest reached, old0199: ${!!r3 && r3.older.includes('fake-poll/old0199')}), ${r3 && r3.all.length} rows, ${twice} twice`, { first: r3 && r3.all.slice(0, 3), last: r3 && r3.all.slice(-3), page: PAGE_SAYS.slice(-8) });
   await shot('4-scrolled-en');
 
-  console.log('④ a filter: older mail is not searched here yet — said');
-  ok(verdictOf(await filter('thread')), 'the filter took the words');
-  const r4 = await waitFor(W.en.older, (f) => f.notes.some((n) => n.includes(W.en.notSearched)));
-  ok(r4.ok, `the end row «${W.en.notSearched}» under the filter`, r4.f && r4.f.notes);
-  await shot('5-filter-en');
-  await filter('');
-
   console.log('⑤ a stored id: the chat card\'s door (rows?conv=, then openChannel) opens the archived thread as a window');
   const opened = await evaljs(`(async () => { const d = await (await fetch('/api/channels/rows?conv=old0123')).json(); const hit = d && d.rows && d.rows[0]; if (!hit) return { hit: null, d }; window.app.openChannel(hit.adapterId, hit.id);
     for (let i = 0; i < 80; i++) { if ([...document.querySelectorAll('.window')].some((w) => w.textContent.includes('Older thread 123'))) return { hit: { key: hit.key, older: !!hit.older }, open: true }; await new Promise((r) => setTimeout(r, 250)); } return { hit: { key: hit.key }, open: false }; })()`);
@@ -230,10 +234,57 @@ try {
   ok(!!(c6 && c6.row && c6.inView), `zh: the attention view, fake-poll's card open (the fold the person chose, kept): its row ${c6 && c6.row} wears «${W.zh.older}», in view at the shot`, c6);
   await shot('8-older-pill-zh');
   ok(verdictOf(await allView()), 'back on the All list (zh)');
-  ok(verdictOf(await filter('thread')), 'the filter took the words (zh)');
-  const r7 = await waitFor(W.zh.older, (f) => f.notes.some((n) => n.includes(W.zh.notSearched)));
-  ok(r7.ok, `zh: the end row «${W.zh.notSearched}» under the filter`, r7.f && r7.f.notes);
-  await shot('9-filter-zh');
+
+  console.log('⑦ C4b: THE SEARCH OVER OLDER MAIL — its four sentences at a desk\'s width and a phone\'s, en and zh');
+  const coldDir = fs.readFileSync(COLDDIR, 'utf8');
+  /** the panel's end row brought into view (a phone's screen is short), then the picture */
+  const shotNote = async (name) => { await evaljs(`(() => { const n = document.querySelector('.rail-panel-channels .chan-list-note'); if (n) n.scrollIntoView({ block: 'center' }); return !!n; })()`); await sleep(300); return shot(name); };
+  const sizes = [['desk', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false }], ['phone', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }]];
+  let pic = 10, tear = 1, words = 0;
+  for (const lang of ['en', 'zh']) for (const [size, metrics] of sizes) {
+    const w = W[lang];
+    await cdp('Emulation.setDeviceMetricsOverride', metrics);
+    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang} at a ${size}'s width (${metrics.width}): the app and the Channels rail's All list`);
+    words++;
+    // (1) searching: the scan held by the suite's mark
+    fs.writeFileSync(SCANHOLD, 'held by the suite\n');
+    ok(verdictOf(await filter(`older thread ${words}`)), `${lang}/${size}: the filter took the words`);
+    const s1 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.searching)));
+    ok(s1.ok, `${lang}/${size}: «${w.searching}» while the scan runs`, s1.f && s1.f.notes);
+    await shotNote(`${pic++}-searching-${size}-${lang}`);
+    // (2) busy: three more requesters' scans held (four run), the panel's newer words wait their turn
+    for (let k = 0; k < 3; k++) await api(`/api/channels/rows?q=${encodeURIComponent('older thread')}&who=${lang}-${size}-x${k}`);
+    ok(verdictOf(await filter(`older thread ${words}0`)), `${lang}/${size}: newer words while four scans run`);
+    const s2 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.busy)));
+    ok(s2.ok, `${lang}/${size}: «${w.busy}» — the newer words wait their turn`, s2.f && s2.f.notes);
+    await shotNote(`${pic++}-busy-${size}-${lang}`);
+    fs.rmSync(SCANHOLD, { force: true });
+    const s2b = await waitFor(w.older, (f) => f.older.length >= 1 && !f.notes.some((n) => n.includes(w.busy) || n.includes(w.searching)));
+    ok(s2b.ok, `${lang}/${size}: the mark lifted, the waiting search ran in its turn: ${s2b.f && s2b.f.older.length} older row(s)`, s2b.f && s2b.f.notes);
+    // (3) over: the scan's bound placed at nought — it stops at its first segment, the cursor at the time searched down to
+    fs.writeFileSync(OVER, 'the scan bound at nought\n');
+    ok(verdictOf(await filter(`older thread 25${words}`)), `${lang}/${size}: the filter took the words (the bound at nought)`);
+    const s3 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.over)));
+    ok(s3.ok, `${lang}/${size}: «${w.over}»`, s3.f && s3.f.notes);
+    await shotNote(`${pic++}-over-${size}-${lang}`);
+    fs.rmSync(OVER, { force: true });
+    // (4) a part not searched: one segment's file removed, its folder standing — marked torn, counted
+    const gone = `seg-${String(tear++).padStart(6, '0')}.vsc`;   // the second segment first (the first one stays whole)
+    fs.rmSync(path.join(coldDir, gone));
+    ok(verdictOf(await filter('older thread 5')), `${lang}/${size}: the filter took the words (${gone} removed; eleven threads match, so every segment is read)`);
+    const s4 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.unread)));
+    ok(s4.ok && !(s4.f.notes || []).some((n) => n.includes(w.none)), `${lang}/${size}: «${s4.f && (s4.f.notes || []).find((n) => n.includes(w.unread))}» — never «${w.none}»`, s4.f && s4.f.notes);
+    await shotNote(`${pic++}-unread-${size}-${lang}`);
+  }
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  for (const lang of ['en', 'zh']) {
+    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app at a desk's width again`);
+    ok(verdictOf(await filter('zzzz-no-such-words')), `${lang}: words nothing matches`);
+    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } return { none: false }; })()`);
+    ok(!!(none && none.none && !none.searching), `${lang}: «${W[lang].none}…» drawn — at «done» only, nothing searching beside it`, none);
+    await shot(`${pic++}-no-match-${lang}`);
+    await filter('');
+  }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally { try { ws.close(); } catch { } }
 say(`pictures: ${SHOTS}`);
