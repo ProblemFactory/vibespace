@@ -514,4 +514,4 @@ function turnsIn(list, from = 0, to = Infinity) {
   return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };
 }
 
-module.exports = { create, paged, turnsIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, _setForTest };
+module.exports = { create, paged, turnsIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, more, _setForTest };   // `more`: E4's convert op ends its page with the same word

@@ -125,7 +125,7 @@ function parseTailLine(line, dropSub) {
 function runOp(op, payload = {}) {
   // E3 (lane lg-store-writes, 主开发 r7082 / r7106): a FOLD op asked with its page (codex.js foldedCall) runs as ONE page — its internal
   // «more» is an answer the driver asks again, never an error (src/transcript-folds.js paged)
-  if (payload && payload.page && !payload.__paged && require('./transcript-folds.js').FOLD_OPS.has(op)) return _codex().pagedOp(payload, (p) => runOp(op, p));   // r7410 (7): the fold ops only — never another op whose payload happens to carry a `page`
+  if (payload && payload.page && !payload.__paged && (require('./transcript-folds.js').FOLD_OPS.has(op) || op === 'convert')) return _codex().pagedOp(payload, (p) => runOp(op, p));   // E4: the convert op pages the same way   // r7410 (7): the fold ops only — never another op whose payload happens to carry a `page`
   switch (op) {
     case 'boundedParsedPage': {
       // a big tail's records handed back in PAGES (lane resume-all-paced, L2 — measured: ONE structured clone of 68 000 records was
@@ -364,6 +364,9 @@ function runOp(op, payload = {}) {
     }
     case 'folds': { // E3 (主开发 r7106): the transcript's folds — a range's seed (turnsIn), its cut rows (cutsIn), what this worker holds (status)
       return { result: _codex().transcriptFolds(payload.fp, payload.backend, payload.q || {}, payload.sent || null) };
+    }
+    case 'convert': { // E4 stage 1 (主开发 r8154): the converter's own pass, resident in the lane 'convert' — a page of it, a range, its status
+      return { result: _codex().transcriptConvert(payload.fp, payload.backend, payload.q || {}, payload.page || null) };
     }
     case 'foldLine': { // E3 (r7106 (C)): ONE long line judged on the release's own road (the general pool's parse; in place on a device)
       return { result: _codex().foldLineJudged(payload) };

@@ -317,6 +317,35 @@ console.log('§7 D «a rewind reaching back»: a cut whose target lies past any 
   }
 }
 
+console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as src/transcript-worker.js runs it): paged, resident, its ranges');
+{
+  const TW = require(path.join(REPO, 'src/transcript-worker.js'));
+  const fp = path.join(HOME, 'd-lane.jsonl'); fs.writeFileSync(fp, D.L.join('\n') + '\n');
+  const PG = { bytes: 4096, ms: 60000 }, ask = (q) => TW.runOp('convert', { fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, ...q }, page: PG }).result;
+  let r = null, mores = 0; for (let g = 0; g < 2000; g++) { r = ask({ kind: 'pass' }); if (r && r.__foldMore) { mores++; continue; } break; }
+  ok(!!r && r.done === true && r.lines === D.L.length && mores >= 3, `the pass in pages of 4 KiB: «more» ${mores} times, then done at line ${r && r.at} of ${D.L.length} (${r && r.checkpoints} checkpoints, ${r && r.bytes} bytes counted)`, r);
+  const E = entriesOf(D.L), PD = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(E.filter(Boolean));
+  const cutLine = D.mark.cut, DUP = `${PREFIX}:t:toolu_e4d000000dup`, rs = rangesAt(D.L, runStarts(D.L), Math.ceil(fs.statSync(D.fp).size / 5));
+  const bad = [];
+  for (const [a, b] of rs) {
+    let x = null; for (let g = 0; g < 200; g++) { x = ask({ kind: 'range', a, b }); if (x && x.__foldMore) continue; break; }
+    const mine = PASS.rangeAt(PD, (k) => E[k] || null, a, b), d1 = compare(mine.messages, x.messages || []);
+    let d2 = compare(wholeIn(D.W, a, b), (x.messages || []).filter((m) => !HUB_ONLY.test(m.id)));
+    if (b <= cutLine) d2 = d2.filter((y) => !(y.kind === 'field' && y.field === 'rewound') && y.id !== DUP);
+    if (b === D.L.length) d2 = d2.filter((y) => !(y.kind === 'field' && y.field === 'status'));   // the file's end is the resident's (the lane's pass never ends a live file)
+    if (d1.length || d2.length) bad.push({ at: `${a}–${b}`, lane: d1.slice(0, 2), whole: d2.slice(0, 2) });
+  }
+  ok(bad.length === 0 && rs.length >= 4, `every range the lane answers (${rs.length} at one bound) equals the in-process pass's, and the whole's (stage 2's forward edits held as in §7)`, bad.slice(0, 3));
+  // a grown file RESUMES (the same pass, further); a replaced one STARTS AGAIN
+  const before = ask({ kind: 'status' });
+  fs.appendFileSync(fp, JSON.stringify({ type: 'user', uuid: U(9001), parentUuid: null, isSidechain: false, timestamp: iso(9001), sessionId: SID, message: { role: 'user', content: 'one more ask' } }) + '\n');
+  let g2 = null; for (let g = 0; g < 200; g++) { g2 = ask({ kind: 'pass' }); if (g2 && g2.__foldMore) continue; break; }
+  ok(!!g2 && g2.done && g2.at === D.L.length + 1 && g2.checkpoints >= before.checkpoints, `an append resumes the same pass (at ${g2 && g2.at}, its ${g2 && g2.checkpoints} checkpoints kept)`, { before, after: g2 });
+  fs.writeFileSync(fp, C.L.join('\n') + '\n');
+  let g3 = null; for (let g = 0; g < 200; g++) { g3 = ask({ kind: 'pass' }); if (g3 && g3.__foldMore) continue; break; }
+  ok(!!g3 && g3.done && g3.at === C.L.length, `a file replaced under its name starts the pass again (done at ${g3 && g3.at}, C's ${C.L.length} lines)`, g3);
+}
+
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
 {
   // the stated cost (主开发 r8358, corrected): the later key's cards count one higher than a full load — the same cards, the same words,
