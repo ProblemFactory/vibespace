@@ -502,4 +502,116 @@ console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by t
   const noGroup = anchored(WRAP, "  const judge = kept && kept.listing ? kept.listing(seen) : kept;   // B-25a2: judged by this listing, after it\n", "  const judge = kept;   /* MUTANT: the fresh chain only */\n", 'groupLeft without its listing');
   ok(census(noGroup).join() === 'function groupLeft(', 'RED (groupLeft without its listing judge): the census names it (the law above bites)', census(noGroup));
 }
+// ════════ §7 B-25a2's round (主开发 r9010) — EVERY JUDGE AFTER A LISTING, DRIVEN ════════
+// The wrapper's OWN functions, compiled from its text (as test-stop-tree drives the drain), over a made-up process table: every read
+// answered by the table (no machine read), every number 2^22 or above (the kill law), every kill a NOTE (killNow, the manager's kill and
+// a write of cgroup.kill are the world's own stubs). Each law with its RED: an anchored copy of the wrapper, compiled the same way
+console.log('§7 B-25a2\'s round (主开发 r9010): every judge after a listing judges by it — the cgroup rung\'s END and FORCE (THE MUST), the scope\'s rows, the drain\'s own, the group\'s rows and the escapee scan, each with its red; a hub stays a hub while the stop ends it; what cannot be a hub is never a doubt; the stop\'s own doing by identity; what is left said with its numbers');
+const fnOf7 = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('§7: not found: ' + head); for (let k = src.indexOf(') {', i) + 2, d = 0; k < src.length; k++) {   // the BODY's brace (a destructured parameter has its own)
+  if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } } throw new Error('§7: unclosed: ' + head); };
+const lineOf7 = (src, head) => { const i = src.indexOf(head); if (i < 0) throw new Error('§7: not found: ' + head); return src.slice(i, src.indexOf('\n', i)); };
+const FNS7 = ['function statRow(pid) {', 'function startOf(pid) {', 'function listingOf(pids) {', 'function pidsSaid(pids, n) {', 'function shapeAt(pid, start, comm) {', 'function hubShape3(pid, start = 0) {', 'function doubtOf(r, start = 0) {', 'function hubShaped(pid) {', 'function nodeOrUnknown(pid) {', 'function keptByChain(pid, keep, {', 'function hubChain(hub, {', 'function keptTest() {', 'function scopeRows() {', 'function procsOf(dir) {', 'function procsOrNull(dir) {', 'async function forceScope(why) {', 'async function drainScope() {', 'function groupLeft() {', 'function keptAncestors() {', 'function envOf(root, pid, rest) {', 'function endingOf(root, pid, rest) {', 'function escapedOf() {'];
+const CONSTS7 = ['const GONE_LIST = new Set(', 'const statOf = (pid) =>', 'const termKey = ([pid, st]) =>', 'const rowOf = (pid) =>', 'const same = ([pid, st]) =>'];
+const M7 = (k) => NEVER_A_PID + 7000 + k, W7 = M7(0);   // W7: the made-up wrapper
+const ST7 = (pid, comm, ppid, pgid, start, exiting = false) => `${pid} (${comm}) ${exiting ? 'R' : 'S'} ${ppid} ${pgid} ${pgid} 0 -1 ${exiting ? 4194560 | 4 : 4194560} 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 0 0`;
+const row7 = (pid, comm, ppid, pgid, start, o = {}) => ({ pid, stat: ST7(pid, comm, ppid, pgid, start, !!o.exiting), cmdline: o.exiting ? '' : (o.cmdline ?? `${comm}\0`), exe: o.exiting ? '' : (o.exe ?? `/usr/bin/${comm}`), cwd: o.cwd ?? '/', environ: o.environ ?? 'HOME=/nowhere\0' });
+const hub7 = (pid, ppid, pgid, start, o = {}) => row7(pid, 'node', ppid, pgid, start, { cmdline: '/usr/bin/node\0/co/server.js\0', exe: '/usr/bin/node', ...o });
+const world7 = (src, { rows, scope = null, kept = [], termedK = [], killedKs = [], main = null, mark = '', stopping = 'SIGTERM', keeps = false } = {}) => {
+  const T = new Map(rows.map((r) => [r.pid, r])), notes = { killNow: [], scopeKill: [], termOnce: [], sayKept: [] };
+  const enoent = () => Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  const fsx = {
+    readFileSync: (p) => { p = String(p); if (scope && p === `${scope.dir}/cgroup.procs`) return scope.list.join('\n') + '\n'; const m = /^\/proc\/(\d+)\/(stat|cmdline|environ)$/.exec(p), r = m && T.get(Number(m[1])), f = r && r[m[2]]; if (f === undefined || f === null) throw enoent(); return f; },
+    readlinkSync: (p) => { const m = /^\/proc\/(\d+)\/(exe|cwd)$/.exec(String(p)), r = m && T.get(Number(m[1])), f = r && r[m[2]]; if (!f) throw enoent(); return f; },
+    readdirSync: (p) => (String(p) === '/proc' ? [...T.keys()].map(String) : []),
+    existsSync: () => false, statSync: () => { throw enoent(); }, writeFileSync: (p) => { notes.scopeKill.push(String(p).split('/').pop()); },
+  };
+  const env = {
+    fs: fsx, path, process: { pid: W7, getuid: () => -1 }, RECORD: { kept: new Set(kept), doubt: new Set(), keptMax: 4096 }, HUBSEEN: { hub: new Set(), seen: new Map(), max: 65536 },
+    termed: new Map(termedK.map((k) => [k, { at: 0, pass: 'stop', ok: true }])), killedK: new Set(killedKs), child: main ? { pid: main[0] } : null, mainStart: main ? main[1] : 0,
+    CHECKOUT: '/co', SERVER_JS: '/co/server.js', scopeDir: scope ? scope.dir : '/nowhere', isKeeper: () => false, keptInScope: () => 0, keptOutHere: () => Object.assign([], { hub: 0 }),
+    sayKept: (n) => notes.sayKept.push(n), killNow: (p) => { notes.killNow.push(p[0]); return true; }, scopeKill: async (sig) => { notes.scopeKill.push(sig); return true; }, termOnce: (p) => { notes.termOnce.push(p[0]); return true; },
+    scopeTerm: async () => false, stopping, keeps, stamp: { starttime: 0 }, stopAt: 0, stopMs: 1, rung: { policy: true }, keeper: null, keeperSaid: null, mainWasHub: false, nap: async () => { }, stopTree: [], bootId: () => 'b', MARK: mark, MARK_RUN: '',
+  };
+  const body = `let listUnread = '', forced = '';\n${CONSTS7.map((h) => lineOf7(src, h)).join('\n')}\n${FNS7.map((h) => fnOf7(src, h)).join('\n')}\nreturn { keptTest, scopeRows, forceScope, drainScope, groupLeft, escapedOf, listingOf, pidsSaid, RECORD, HUBSEEN };`;
+  return { ...new Function(...Object.keys(env), body)(...Object.values(env)), notes, T };   // eslint-disable-line no-new-func
+};
+const red7 = (a, b, why) => anchored(WRAP, a, b, why);
+const k7 = (pid, start) => `${pid}:${start}`;
+// THE SCENE of the must (the round's, no race): a hub the job started ran a conversation H in the job's scope; the stop's listing kept H
+// (its identity in RECORD.kept); the hub ended and H was re-parented (its parent now 1, its own group). P: a job process deaf to the stop
+const [H7, P7] = [M7(1), M7(2)], SCOPE7 = { dir: '/fake/scope7' };
+const mustRows = (withP) => [row7(H7, 'claude', 1, H7, 701), ...(withP ? [row7(P7, 'sleep', W7, W7, 702)] : [])];
+{
+  const RED_HELD = red7("  const judge = list && kept && kept.listing ? kept.listing(listingOf(list)) : kept;\n  const held = list === null ? keptInScope() : judge ? list.filter((p) => judge(p)).length : 0;", "  const held = list === null ? keptInScope() : kept ? list.filter((p) => kept(p)).length : 0;", 'the force counted by the fresh chain (the train\'s)');
+  const RED_END = red7('  const finJudge = !unread && kept && kept.listing ? kept.listing(listingOf(fin)) : kept;', '  const finJudge = kept;', 'the end judged by the fresh chain (the train\'s)');
+  const f = world7(WRAP, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)] }); await f.forceScope('it did not end in 0.3 s — its scope was killed');
+  const fr = world7(RED_HELD, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)] }); await fr.forceScope('it did not end in 0.3 s — its scope was killed');
+  ok(f.notes.killNow.join() === String(P7) && !f.notes.scopeKill.length && f.notes.sayKept.join() === '1', 'THE MUST, its FORCE: a deaf job process ran the grace out beside H (kept by the stop\'s listing, its hub gone, re-parented) — the force counts H held and goes ONE BY ONE: P killed, H never, the scope never killed whole', f.notes);
+  ok(fr.notes.scopeKill.includes('SIGKILL') && !fr.notes.killNow.length, 'RED (the force counted by the fresh chain — the train\'s): H\'s chain reaches no hub, nothing held, the WHOLE scope killed — H with it (the law above bites)', fr.notes);
+  const e = world7(WRAP, { rows: mustRows(false), scope: { ...SCOPE7, list: [H7] }, kept: [k7(H7, 701)] }), er = world7(RED_END, { rows: mustRows(false), scope: { ...SCOPE7, list: [H7] }, kept: [k7(H7, 701)] });
+  const ed = await e.drainScope(), erd = await er.drainScope();
+  ok(ed.scopeEmpty === true, 'THE MUST, its END: the job\'s processes gone, H still in the scope — the end judged by its listing writes the scope EMPTY FOR THE JOB (the engine reaps nothing over H)', ed);
+  ok(erd.scopeEmpty === false, 'RED (the end judged by the fresh chain — the train\'s): «not empty» — the engine\'s reap would write cgroup.kill over H (the law above bites)', erd);
+  // the scope's rows and the drain's own, each with its red: the same H, the same P
+  const RED_ROWS = red7('  const judge = kept && kept.listing ? kept.listing(seen) : kept;\n  return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);', '  const judge = kept;\n  return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);', 'the scope\'s rows by the fresh chain');
+  const s = world7(WRAP, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)] }).scopeRows(), sr = world7(RED_ROWS, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)] }).scopeRows();
+  ok(s.map((r) => r[0]).join() === String(P7) && sr.map((r) => r[0]).includes(H7), 'THE SCOPE\'s ROWS judged by their listing: P only — H, kept once, never a row of the stop; RED (the fresh chain): H a row (the law above bites)', { cure: s.map((r) => r[0] - NEVER_A_PID), red: sr.map((r) => r[0] - NEVER_A_PID) });
+  const RED_OWN = red7('own = () => { const ps = procsOf(scopeDir), seen = listingOf(ps); const judge = kept && kept.listing ? kept.listing(seen) : kept; return ps.filter((p) => !(judge && judge(p))); };', 'own = () => { const ps = procsOf(scopeDir); return ps.filter((p) => !(kept && kept(p))); };', 'the drain\'s own by the fresh chain');
+  const o = await world7(WRAP, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)], stopping: null }).drainScope(), or = await world7(RED_OWN, { rows: mustRows(true), scope: { ...SCOPE7, list: [H7, P7] }, kept: [k7(H7, 701)], stopping: null }).drainScope();
+  ok(o.left && o.left.n === 1 && or.left && or.left.n === 2, `THE DRAIN's OWN judged by its listing: what the run left is P alone (${o.left && o.left.n}); RED (the fresh chain): H counted the job's (${or.left && or.left.n}) (the law above bites)`, { cure: o.left, red: or.left });
+}
+{
+  // the group's rows: H in the job's GROUP (a conversation its hub started there), its hub gone — kept by the stop's listing
+  const rows = [row7(H7, 'claude', 1, W7, 701), row7(P7, 'sleep', W7, W7, 702)];
+  const RED_GL = red7('  const judge = kept && kept.listing ? kept.listing(seen) : kept;   // B-25a2: judged by this listing, after it', '  const judge = kept;', 'the group\'s rows by the fresh chain');
+  const g = world7(WRAP, { rows, kept: [k7(H7, 701)] }).groupLeft(), gr = world7(RED_GL, { rows, kept: [k7(H7, 701)] }).groupLeft();
+  ok(g.map((r) => r[0]).join() === String(P7) && gr.map((r) => r[0]).includes(H7), 'THE GROUP\'s ROWS (groupLeft) judged by their listing: P only; RED (the fresh chain): H a row of the drain (the law above bites)', { cure: g.map((r) => r[0] - NEVER_A_PID), red: gr.map((r) => r[0] - NEVER_A_PID) });
+  // the escapee scan: H carries the job's mark (its hub was the job's), outside the group, its hub gone — kept by the stop's listing; E a true escapee
+  const E7 = M7(3), MARK7 = 'VIBESPACE_JOB_ID=jb-made-up-7', env7 = `HOME=/nowhere\0${MARK7}\0`;
+  const er = [row7(H7, 'claude', 1, H7, 701, { environ: env7 }), row7(E7, 'sleep', 1, E7, 703, { environ: env7 })];
+  const RED_ESC = red7("  if (kept && kept.listing && out.length) { const lk = kept.listing(seen); for (let i = out.length - 1; i >= 0; i--) if (lk(out[i][0])) { out.parents.delete(out[i][0]); out.splice(i, 1); } }", '', 'the escapee scan without its listing');
+  const x = world7(WRAP, { rows: er, kept: [k7(H7, 701)], mark: MARK7 }).escapedOf(), xr = world7(RED_ESC, { rows: er, kept: [k7(H7, 701)], mark: MARK7 }).escapedOf();
+  ok(x.map((r) => r[0]).join() === String(E7) && xr.map((r) => r[0]).includes(H7), 'THE ESCAPEE SCAN judged by its listing: the true escapee E only; RED (its listing not read): H an escapee of the job (the law above bites)', { cure: x.map((r) => r[0] - NEVER_A_PID), red: xr.map((r) => r[0] - NEVER_A_PID) });
+}
+{
+  // (a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: J, a hub the job's shell started IN THE JOB's GROUP, and its conversation H. The stop's
+  // first listing reads J a hub; the engine's group signal reaches J — at the next listing J is in its exit instant (unreadable as a hub)
+  const J7 = M7(4), rowsUp = [hub7(J7, W7, W7, 710), row7(H7, 'claude', J7, H7, 711)], rowsEnding = [hub7(J7, W7, W7, 710, { exiting: true }), row7(H7, 'claude', J7, H7, 711)];
+  const twice = (src) => { const w = world7(src, { rows: rowsUp }), first = w.keptTest().listing(w.listingOf([J7, H7]))(H7); for (const r of rowsEnding) w.T.set(r.pid, r); return { first, second: w.keptTest().listing(w.listingOf([J7, H7]))(H7) }; };
+  const a = twice(WRAP), ar = twice(red7('  if (HUBSEEN.hub.has(k)) return true;\n', '', 'a hub read again at every listing'));
+  ok(a.first && a.second, '(a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: J (in the job\'s group, read a hub at the first listing) is in its exit instant at the next — H, listed under it, is still kept', a);
+  ok(ar.first && !ar.second, 'RED (the hub read again at every listing): J unreadable and in the job\'s group — the walk passes it, H judged the job\'s (the law above bites)', ar);
+}
+{
+  // (b) AN ANCESTOR THAT CANNOT BE A HUB IS NEVER A DOUBT: the job runs `script` (its own session); the stop's cascade ends it (the pty's
+  // hangup) — at the judge it is exiting; Q, its child, is the job's
+  const S7 = M7(5), Q7 = M7(6), rows = [row7(S7, 'script', W7, S7, 720, { exiting: true }), row7(Q7, 'sleep', S7, S7, 721)];
+  const judgeQ = (src) => { const w = world7(src, { rows }); const v = w.keptTest().listing(w.listingOf([S7, Q7]))(Q7); return { kept: v, doubt: [...w.RECORD.doubt].map((k) => Number(k.split(':')[0]) - NEVER_A_PID) }; };
+  const b = judgeQ(WRAP), br = judgeQ(red7("  if (known && !/node/i.test(comm)) return false;\n", '', 'a listed command not read'));
+  ok(!b.kept && !b.doubt.length, '(b) AN ANCESTOR THAT CANNOT BE A HUB IS NEVER A DOUBT: `script` (listed: not node) caught exiting at the judge — Q under it is the job\'s, stopped', b);
+  ok(br.kept && br.doubt.includes(Q7 - NEVER_A_PID), 'RED (the listed command not read): Q kept as a DOUBT, left running (the law above bites)', br);
+}
+{
+  // THE STOP's OWN DOING, each exemption with its red: X a node process caught exiting at the judge (no hub read can be made), R under it
+  const X7 = M7(7), R7 = M7(8);
+  const scene = (src, { group = false, main = null, termedK = [], killedKs = [] } = {}) => { const w = world7(src, { rows: [row7(X7, 'node', W7, group ? W7 : X7, 730, { exiting: true }), row7(R7, 'sleep', X7, X7, 731)], main, termedK, killedKs }); const v = w.keptTest().listing(w.listingOf([X7, R7]))(R7); return { kept: v, doubt: w.RECORD.doubt.size }; };
+  const MAIN = "(child && p === child.pid && (!mainStart || start === mainStart)) || ";
+  const cuts = [
+    ['the job\'s MAIN, by its identity', { main: [X7, 730] }, red7(MAIN, '', 'no main exemption')],
+    ['a member of the job\'s GROUP', { group: true }, red7('Number(lp[2]) === process.pid || ', '', 'no group exemption')],
+    ['one this stop SIGNALLED (its table)', { termedK: [k7(X7, 730)] }, red7(' || termed.has(k) || killedK.has(k)', ' || killedK.has(k)', 'no signalled exemption')],
+    ['one the drain\'s KILL ended (r9010 (d))', { killedKs: [k7(X7, 730)] }, red7(' || termed.has(k) || killedK.has(k)', ' || termed.has(k)', 'no killed exemption')],
+  ];
+  for (const [what, o, red] of cuts) { const c = scene(WRAP, o), r = scene(red, o); ok(!c.kept && !c.doubt && r.kept && r.doubt === 1, `THE STOP's OWN DOING — ${what}: X ended by the stop, R under it the job's, stopped; RED (that exemption cut): R kept as a doubt (the law above bites)`, { cure: c, red: r }); }
+  const other = scene(WRAP, { main: [X7, 999] }), otherBare = scene(red7(MAIN, '(child && p === child.pid) || ', 'the main by its number'), { main: [X7, 999] });
+  ok(other.kept && other.doubt === 1 && !otherBare.kept, '(d) THE MAIN BY ITS IDENTITY: a process holding the main\'s number with another start is NOT the main — R left alone as a doubt; RED (the main by its number): walked past, R stopped (the law above bites)', { cure: other, red: otherBare });
+}
+{
+  // (c) WHAT IS LEFT, SAID WITH ITS NUMBERS: at most eight, then the count of the rest — the job's log, the journal's words, the card
+  const w = world7(WRAP, { rows: [] }), ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(M7);
+  const said = w.pidsSaid(ten.slice(0, 8), 10), rec = M.reachRecord({ doubt: 10, doubtPids: ten }), two = M.reachRecord({ doubt: 2, doubtPids: [M7(1), M7(2)] });
+  ok(said === `pid ${ten.slice(0, 8).join(', ')} and 2 more` && rec.doubtPids.length === 8 && M.reachWords(rec) === `10 processes not stopped: not proven the job's (listed under one that was ending: pid ${ten.slice(0, 8).join(', ')} and 2 more) — they may still be running`, '(c) THE NUMBERS: the job\'s log and the journal name at most eight, then the count of the rest', { said, words: M.reachWords(rec) });
+  ok(L.runReachWords({ reach: two }, tEn) === `2 processes not stopped (pid ${M7(1)}, ${M7(2)}): not proven the job's — they may still be running` && L.runReachWords({ reach: rec }, tEn).includes(`(pid ${ten.slice(0, 8).join(', ')}, …)`) && L.runReachWords({ reach: { doubt: 2 } }, tEn) === '2 processes not stopped: not proven the job\'s — they may still be running', '(c) THE CARD says them (an older record without numbers keeps its words); zh and ja carry both keys', { two: L.runReachWords({ reach: two }, tEn) });
+  ok(["1 process not stopped (pid {pids}): not proven the job's — it may still be running", "{n} processes not stopped (pid {pids}): not proven the job's — they may still be running"].every((k) => typeof ZH[k] === 'string' && ZH[k].includes('{pids}') && typeof JA[k] === 'string' && JA[k].includes('{pids}')), '(c) zh and ja: both keys, each with its numbers');
+}
 report();

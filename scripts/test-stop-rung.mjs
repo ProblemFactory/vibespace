@@ -336,6 +336,44 @@ console.log('§12 主开发 r8122 — a write into the job\'s input whose reader
   ok(I.up && I.ended && I.exit && I.code === 0 && I.state === 'done' && !I.epipe, 'r8122: an answer written into an input its job had closed — the wrapper\'s write meets EPIPE on the stream, and the run still ends as its child ends: exit record written, code 0, done, no stack in its log', I);
   ok(Ir.up && !Ir.exit, 'RED (the input without its error listener): the wrapper dies of the write\'s error — no exit record (the law above bites)', Ir);
 }
+console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP — a hub of this checkout the job started (by its shape) and what is listed under it are no stop\'s; the shape test itself over a scratch process folder');
+{
+  // the shape test (PI.hubShapedIn) over a SCRATCH folder of made-up process files — never the machine's; every number 2^22 or above
+  const FP = path.join(D, 'shape-proc'), CO = '/made-up/checkout';
+  const proc = (pid, { cmdline, exe = null, cwd = null }) => { const d = path.join(FP, String(pid)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'cmdline'), cmdline); if (exe) fs.symlinkSync(exe, path.join(d, 'exe')); if (cwd) fs.symlinkSync(cwd, path.join(d, 'cwd')); };
+  const [SA1, SB1, SC1, SE1, SF1] = [11, 12, 13, 14, 15].map((k) => 4194304 + 9000 + k);
+  proc(SA1, { cmdline: `/usr/bin/node\0${CO}/server.js\0`, exe: '/usr/bin/node' });         // by its argv
+  proc(SB1, { cmdline: 'node\0server.js\0', exe: '/usr/bin/node', cwd: CO });                 // server.js, the checkout its cwd
+  proc(SC1, { cmdline: 'node\0server.js\0', exe: '/usr/bin/node', cwd: '/elsewhere' });      // server.js in another folder
+  proc(SE1, { cmdline: `/usr/bin/tail\0-f\0${CO}/server.js\0`, exe: '/usr/bin/tail' });     // not node
+  proc(SF1, { cmdline: `node\0${CO}/tools/lint.js\0`, exe: '/usr/bin/node' });               // node, another script
+  const at = (p) => PI.hubShapedIn(p, CO, { procRoot: FP });
+  ok(at(SA1) && at(SB1) && !at(SC1) && !at(SE1) && !at(SF1), 'PI.hubShapedIn — the wrapper\'s hubShaped for the engine: node with <checkout>/server.js by its argv, or server.js with the checkout as its cwd; never another folder\'s, a reader that is not node, or another script', { byArgv: at(SA1), byCwd: at(SB1), elsewhere: at(SC1), notNode: at(SE1), other: at(SF1) });
+}
+{
+  // the hard step over a STUBBED tree (as §2's mark kill): its listing — J a hub by its shape under the wrapper, H a conversation listed
+  // under J, P a plain job process; G a plain member of the job's group (the group's case). Every signal a note, nothing real signalled
+  const WR = 4194304 + 9100, J = WR + 1, H = WR + 2, P = WR + 3, G = WR + 4;
+  const hardStep = async (tag, { members, shapes }) => {
+    const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
+    const logs = [], sent = [];
+    const jm = new (require(path.join(ROOT, 'src/jobs.js')).JobManager)({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
+    jm._hubAncestors = () => new Set(); jm._runLogLine = () => { }; jm._runLogFile = () => null;   // (the suite reads no machine chain, writes no run log)
+    const job = { id: `jb-r9010-${tag}`, kind: 'task', runs: [] };
+    const keep = {}; for (const k of ['treeOf', 'signalIdentity', 'keptOut', 'hubShapedIn', 'keptByChain']) keep[k] = PI[k];
+    PI.treeOf = () => Object.assign(members.map(([pid, ppid, pgid, comm]) => ({ pid, starttime: 5, bootId: 'b', comm, pgid, ppid })), { cut: false, pruned: 0 });
+    PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.hubShapedIn = (p) => !!shapes[p]; PI.keptByChain = () => false;
+    try { jm._killTree(job, { pid: WR, starttime: 1 }, { group: false }); } finally { Object.assign(PI, keep); }
+    try { jm.shutdown(); } catch { }
+    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup };
+  };
+  const tree = [[J, WR, J, 'node'], [H, J, H, 'claude'], [P, WR, P, 'sleep']];
+  const e = await hardStep('e', { members: tree, shapes: { [J]: true } }), er = await hardStep('e-red', { members: tree, shapes: {} });
+  ok(e.sent.join() === '3' && /left alone 2 processes: a VibeSpace hub started inside the job and what it runs/.test(e.said), '(e) THE ENGINE\'s HARD STEP judges its tree by its listing: J (a hub of this checkout by its shape, standing) and H (listed under it) are never killed — P is; said in the job\'s log', e);
+  ok(er.sent.includes(1) && er.sent.includes(2), 'RED (the shape rule\'s input taken away — no hub by its shape): the hard step kills the hub and its conversation (the law above bites)', er);
+  const g = await hardStep('e-group', { members: [[J, WR, WR, 'node'], [H, J, H, 'claude'], [G, WR, WR, 'sleep']], shapes: { [J]: true } });
+  ok(g.hubInGroup === true && g.sent.join() === '4', '(e) A HUB IN THE JOB\'s GROUP: the group\'s members killed one by one (G), the hub and H left — and the group\'s SIGKILL goes to the leader alone (_killGroup reads it)', g);
+}
 ok(!expired.length, 'r4294 HARNESS: every wait of the stop scenes met its fact inside its bound — a process read gone or quiet, the forced end\'s sentences in the job\'s log; an expiry is NAMED here, never read silently', expired);
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
