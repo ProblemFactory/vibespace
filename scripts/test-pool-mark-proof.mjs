@@ -1004,10 +1004,12 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const sent = g ? await v.deliver('a') : false;
         if (how === 'known-marked') v.capture(s, 'seven_day');
         else if (how === 'known-other') v.capture(s, 'five_hour');
+        else if (how === 'named-and-general') v.capture(s, 'five_hour', { banner: "You've reached your usage limit" });   // r8871 (1): ONE turn, the event names the five-hour limit, the banner names none
+        else if (how === 'went-on') v.cap(() => { v.eng.markLimitBanner(s, "You've reached your usage limit"); v.eng.noteSessionProduced(s); v.eng.noteSessionProduced(s); v.eng.noteServedModel(s, 'sonnet'); v.eng.noteTurnEnd(s); });   // r8871 (2): a banner-shaped sentence, then the turn worked on to its end
         else v.capture(s, null, { banner: "You've reached your usage limit" });   // not known: the wording names no limit (the adapter's guess)
         await new Promise((res) => setImmediate(res));
         const row = v.eng.markTryRowFor(v.M) || {}, st = RCS.at(v.dataDir), c = st.get(v.M);
-        return { code: r0.code || null, gate: g, sent, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
+        return { code: r0.code || null, gate: g, sent, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
       };
       const km = await realTry('known-marked'), ko = await realTry('known-other'), nk = await realTry('not-known');
       console.log(`  THE REAL CAPTURE (r8868): known and marked ${J(km)} · known, not marked ${J(ko)} · not known ${J(nk)}`);
@@ -1017,13 +1019,27 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!ko && ko.sent === true && ko.row === 'refused-other' && ko.limit === 'plan:5h' && J(ko.presses) === J(['retry']) && ko.record === false);
       ck(`mark try (r8868 (2)) a refusal whose part NO signal names (a banner of unknown wording, the adapter's guess): the use of the account failed — «the last use failed», no part named, never «a limit your mark did not name» (${J(nk)})`,
         !!nk && nk.sent === true && nk.row === 'failed' && nk.limit === null && nk.record === false);
-      const lfo = (() => { const E = engRed('lane-field-only', [["  const parts = onM.map(refusedPartOf), refusedLanes = [...new Set(parts.filter(Boolean))];", "  const parts = onM.map((s2) => (s2.lane ? String(s2.lane) : null)), refusedLanes = [...new Set(parts.filter(Boolean))];"], ["  const unknown = !onM.length || parts.some((l) => !l);   // r8868 (2): a part no signal names for sure", "  const unknown = false;   // RED: the release's reader — the lane field alone"]]); return E; })();
+      const lfo = (() => { const E = engRed('lane-field-only', [["  const parts = onM.map(refusedPartOf), refusedLanes = [...new Set(parts.filter(Boolean))];", "  const parts = onM.map((s2) => (s2.lane ? String(s2.lane) : null)), refusedLanes = [...new Set(parts.filter(Boolean))];"], ["  const unknown = !refusedLanes.length;   // r8871 (1): «not known» only when NO signal of it on the member names a part — the named parts decide", "  const unknown = false;   // RED: the release's reader — the lane field alone"]]); return E; })();
       const kmR = lfo ? await realTry('known-marked', lfo) : null;
       ck(`mark try RED (r8868, the release's reader: the signal's lane field alone): the real capture's refusal of the marked week reads «a limit your reset mark did not name» (${J(kmR)})`,
         !!kmR && kmR.rec === 'refused-other');   // the store's ONE row record (the page hides a «refused-other» row once the refusal ended the mark)
+      // ══ 主开发 r8871 (the follow of record 3131): (1) a NAMED part outranks one that is not; (2) a turn that went on is a refusal only by a
+      // KNOWN, MARKED part — each through the real capture, each with its red (the a90c11b86 rule) ══
+      const ng = await realTry('named-and-general'), wo = await realTry('went-on');
+      console.log(`  THE REAL CAPTURE (r8871): a named event beside a general banner ${J(ng)} · a banner-shaped sentence, then work to a served end ${J(wo)}`);
+      ck(`mark try (r8871 (1)) ONE turn: the event names the five-hour limit, a general banner names none — the named part decides: said as the five-hour limit, «Try again»; never «failed» with an undo of the correct week (${J(ng)})`,
+        !!ng && ng.sent === true && ng.rec === 'refused-other' && ng.limit === 'plan:5h' && J(ng.presses) === J(['retry']));
+      ck(`mark try (r8871 (2)) a banner-shaped sentence (no part named) and the turn worked on to its served end: SERVED, the week confirmed, the pool free to move (${J(wo)})`,
+        !!wo && wo.sent === true && wo.rec === 'served' && wo.confirmed === true);
+      const unknownWins = engRed('unknown-wins', [["  const unknown = !refusedLanes.length;   // r8871 (1): «not known» only when NO signal of it on the member names a part — the named parts decide", "  const unknown = !onM.length || parts.some((l) => !l);   // RED: a90c11b86 — any signal that names no part makes the refusal «not known»"]]);
+      const ngR = unknownWins ? await realTry('named-and-general', unknownWins) : null;
+      ck(`mark try RED (r8871 (1), a90c11b86's rule: any unnamed signal wins): the named five-hour refusal beside a general banner reads «failed» (${J(ngR)})`, !!ngR && ngR.rec === 'failed');
+      const unknownRefuses = engRed('went-on-unknown', [["return !!l && (mp.lanes || []).includes(l); });   // r8871 (2)", "return !l || (mp.lanes || []).includes(l); });   // RED: a90c11b86 — r8871 (2)"]]);
+      const woR = unknownRefuses ? await realTry('went-on', unknownRefuses) : null;
+      ck(`mark try RED (r8871 (2), a90c11b86's went-on rule: a part not known refuses): the served turn reads «failed» and the week is never confirmed (${J(woR)})`, !!woR && woR.rec === 'failed' && woR.confirmed === false);
     }
   }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 21, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 23, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

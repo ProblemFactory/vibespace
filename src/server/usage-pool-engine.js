@@ -5188,9 +5188,11 @@ function refusedPartOf(s2) {
   return wallLaneOf(s2.bucket || 'fiveHour', s2.scopedName, !!s2.guessed);
 }
 /** a refusal of the try's turn on M (主开发 r8868 (2)) — THREE CASES, the try spent by its sending in all three (LAW A): a refused part KNOWN and
- *  MARKED ⇒ «the last use failed», the vendor's words (its press: the undo while a part stands, else Dismiss); KNOWN and NOT marked (every
- *  signal names its part, none of them marked) ⇒ said as that; NOT KNOWN (a signal of it names no part for sure) ⇒ the use of the account
- *  DID fail: «the last use failed» with the vendor's words, no part named — never «a limit your mark did not name» on a guess */
+ *  MARKED ⇒ «the last use failed», the vendor's words (its press: the undo while a part stands, else Dismiss); KNOWN and NOT marked (the
+ *  parts its signals name, none of them marked) ⇒ said as that; NOT KNOWN (NO signal of it on the member names a part) ⇒ the use of the
+ *  account DID fail: «the last use failed» with the vendor's words, no part named — never «a limit your mark did not name» on a guess.
+ *  r8871 (1): A PART THAT IS NAMED OUTRANKS ONE THAT IS NOT — a general banner beside a named event never turns «the five-hour limit» into
+ *  «failed» (whose undo would end a correct mark) */
 function markTryRefused(sid, session, mp, demoted, sigs, said) {
   const on = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
   if (on !== mp.member) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; }
@@ -5198,7 +5200,7 @@ function markTryRefused(sid, session, mp, demoted, sigs, said) {
   const parts = onM.map(refusedPartOf), refusedLanes = [...new Set(parts.filter(Boolean))];
   const words = String(said || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const marked = refusedLanes.filter((l) => (mp.lanes || []).includes(l));
-  const unknown = !onM.length || parts.some((l) => !l);   // r8868 (2): a part no signal names for sure
+  const unknown = !refusedLanes.length;   // r8871 (1): «not known» only when NO signal of it on the member names a part — the named parts decide
   if (!marked.length && !unknown) {
     const lane = refusedLanes[0] || null;
     _markProofs.delete(sid);   // r8829 (4): it went — the mark's one proof stays spent (no wall or start sends a second by itself); a person's press tries again
@@ -5214,7 +5216,7 @@ function markTryRefused(sid, session, mp, demoted, sigs, said) {
 }
 /** the try's turn ended without a refusal: commit B decides «served»; until it does, the turn told nothing the row can say */
 function markTryAnswered(sid, session, mp, { sigs = [], slot = null, said = null } = {}) {
-  const marked = (sigs || []).filter((s2) => { if (!s2 || s2.key !== mp.member) return false; const l = refusedPartOf(s2); return !l || (mp.lanes || []).includes(l); });   // r8868 (1): the one reader — a marked part, or one no signal names
+  const marked = (sigs || []).filter((s2) => { if (!s2 || s2.key !== mp.member) return false; const l = refusedPartOf(s2); return !!l && (mp.lanes || []).includes(l); });   // r8871 (2): a turn that went on and ended is a refusal only by a KNOWN, MARKED part (the one reader); the walled end keeps its three cases
   if (marked.length) { markTryRefused(sid, session, mp, null, sigs, said); return; }   // r8808 (6): refused, then went on working: a refusal
   // SERVED (主开发 r8810 (a)): that model — every family the turn served is the try's own, no fallback; that member — the turn's own slot,
   // resolved once at the turn, is M, and the link did not move from the send to the end; decided now from what is in hand (never a late row)
