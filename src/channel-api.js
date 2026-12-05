@@ -420,6 +420,10 @@ function apiGrant({ principal, cred, tier, perDay = null, at = null, by = 'user'
 //    is never asked again by itself. Its deadlines (never a timer that asks again): the vendor's head within the call's own 30 s, and a
 //    body that sends nothing for STREAM_IDLE_MS is broken.
 const STREAM_IDLE_MS = 30e3;
+// B-3774 (b)'s full round, MUST 1 (主开发 r9037): a streamed read's WHOLE time is bounded too — the hub ends it at STREAM_TOTAL_MS and says
+// so by name (nothing kept), so the CLI's own budget for the streamed call (data/bin/vibespace-channels STREAM_CALL_MS, larger by a
+// margin: test-channel-api-stream pins the two) always meets the hub's answer, never its own expiry
+const STREAM_TOTAL_MS = 50 * 60e3;
 const STREAM_NAME_MAX = 120;
 const MB_BYTES = 1048576;
 const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / MB_BYTES))} MB`);
@@ -434,6 +438,10 @@ function streamRefusal(cls, bound) {
 function streamTooLarge(bound, { stated = null, received = null } = {}) {
   const over = `the ${sizeWords(bound)} the user set for files fetched by themselves — nothing was kept; the user can raise that size in Settings`;
   return refuse('api_stream_too_large', Number(stated) > 0 ? `the vendor says the file is ${sizeWords(Number(stated))}, over ${over}` : `the file ran past ${over}`, { bound, ...(Number(received) > 0 ? { received: Number(received) } : {}) });
+}
+/** A body that did not finish within the read's whole bound (`ms`): its words (nothing kept). */
+function streamTooSlow(ms, { received = null } = {}) {
+  return refuse('api_stream_slow', `the file did not finish coming within ${Math.round(Number(ms) / 60e3)} minutes — nothing was kept; the vendor answered too slowly for one read`, Number(received) > 0 ? { received: Number(received) } : {});
 }
 /** The kept file's NAME (shown to the agent; the path on disk is the hub's own) and type, from the vendor's answer and the call. */
 function keptNameOf(req, headers) {
@@ -455,5 +463,5 @@ module.exports = {
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
-  STREAM_IDLE_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, keptNameOf,   // B-3774 (b): the streamed read
+  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
 };

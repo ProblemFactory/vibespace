@@ -77,6 +77,20 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
   const where = '[channels] a kept file';
   const sameIdentity = (r, s) => !!r && r.id === String(s.att) && r.msg === String(s.msg) && r.conv === String(s.conv) && r.account === String(s.account);
   const unlinkQuiet = async (p) => { try { await fs.promises.unlink(p); } catch { /* gone already */ } };
+  // B-3774 (b)'s full round, fold (d) (主开发 r9037): an API call's folders after a refusal or a sweep — its OWN message folder (only
+  // that call's _about and .part ever stand there) goes; then the month's folder and the conversation's when nothing else stands in
+  // them (the conversation's _about.json is its only content then). Never recursive above the call's own folder: a sibling a
+  // concurrent keep made stays (rmdir refuses a folder that is not empty); the account's api folder too, when it was the last
+  async function dropApiFolders(L) {
+    try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); } catch { return; }
+    try { await fs.promises.rmdir(path.dirname(L.msgDir)); } catch { return; }
+    let left = null;
+    try { left = await fs.promises.readdir(L.convDir); } catch { return; }
+    if (left.length !== 1 || left[0] !== '_about.json') return;
+    await unlinkQuiet(path.join(L.convDir, '_about.json'));
+    try { await fs.promises.rmdir(L.convDir); } catch { return; /* a keep of this conversation began meanwhile: its folder stays */ }
+    try { await fs.promises.rmdir(L.accountDir); } catch { /* another conversation's files stand there */ }
+  }
   // A PURGE THAT LANDED WHILE A WRITER WORKED (the fresh read's should 5): the account's WHOLE kept folder goes again — the files, the
   // records and the index files with a peer's words (the purge's own look ran before this writer made them)
   // where a record says its file stands — ONLY inside its own message folder (a stray or restored record never names another's file)
@@ -161,7 +175,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
       }
       if (!out) { try { await fh.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, where, say)) throw e; } }
       open = false; await fh.close();
-      if (out) { await unlinkQuiet(tmp); return out; }
+      if (out) { await unlinkQuiet(tmp); if (kindOf(s.kind) === API_KIND) await dropApiFolders(L); return out; }
       if (purged(account)) { await unlinkQuiet(tmp); await dropLate(L, account); return { gone: true }; }
       // THE RECORD BEFORE THE NAME (the fresh read's MUST 2): a file that took its name and then lost its record write (a full disk,
       // a restart) stood with no record — every later open fetched it again and met «kept-name-stands» for good. Now the identity
@@ -184,6 +198,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     } catch (e) {
       if (open) { try { await fh.close(); } catch (ce) { say(`${where}: its temp's close after a failure did not answer (${(ce && ce.code) || 'failed'})`); } }   // a failed close is said, never swallowed (the fd-close census)
       await unlinkQuiet(tmp);
+      if (kindOf(s.kind) === API_KIND) await dropApiFolders(L);
       throw e;
     }
   }
@@ -365,6 +380,7 @@ function createChannelFiles({ root, purged = () => false, say = () => {}, roomEv
     let L;
     try { L = layoutOf(root, { account, kind: API_KIND, conv, msg, msgAt, att: 'body' }); } catch (e) { return { removed: false, code: (e && e.code) || 'files_identity' }; }
     try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); } catch (e) { return { removed: false, code: (e && e.code) || 'failed' }; }
+    await dropApiFolders(L);   // fold (d): its month's and conversation's folders when nothing else stands in them
     const k = tallyKey(account, API_KIND); tallies.delete(k); tallyStale.add(k);
     return { removed: true };
   }

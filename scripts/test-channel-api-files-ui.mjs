@@ -15,6 +15,8 @@
 //   ⑤ CONTROL: the bundle rebuilt without the card's agents line — the card shows one figure while the hub holds two (④'s card leg red)
 //   ⑥ the person's press: Settings' Remove… → Delete removes exactly the three (the files gone, the line empty, the card's line gone,
 //      the attachments kept)
+//   ⑦ the full round's fold (c) (主开发 r9037): the hub's two orphans answers stood in at the page — a list that could not be made, and
+//      entries that could not be judged, SAY «could not check»; a sweep that leaves files says how many and draws its line again
 // VS_UI_SHOTS_DIR=<dir> (the kit's --shots, 主开发 r7094) writes, in its test-channel-api-files-ui folder, <scene>-<lang>-<width>.png for
 // the scenes card, remove, settings and settings-remove (the pictures of the line, 主开发 r7403 (1)). Its FAST TWIN: test-channel-api-stream ⑤.
 import { execSync } from 'node:child_process';
@@ -115,7 +117,9 @@ if (!target || !target.webSocketDebuggerUrl) report();
 const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => sock.on('open', r));
 let seq = 0; const pend = new Map();
-sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+// ⑦ (the full round's fold (c)): a page event's own handler (Fetch.requestPaused), beside each call's answer
+const on = new Map();
+sock.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && on.has(m.method)) on.get(m.method)(m.params); });
 const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result))); sock.send(JSON.stringify({ id, method, params })); });
 const evalJs = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text)); return r.result.value; };
 const waitFor = async (expr, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { /* not yet */ } await sleep(150); } return false; };
@@ -281,6 +285,50 @@ console.log('⑥ the person\'s press: Settings\' Remove… → Delete takes exac
   ok(await until(async () => { const a = await acctOf(); return !!a && !(a.auto && a.auto.agents); }, 20000), 'the account\'s «fetched by agents» figure is gone from the digest');
   const c = await evalJs(CARD);
   ok(!c.fail && c.agents === null, 'the card draws no agents\' line any more', c);
+}
+
+console.log('⑦ the full round\'s fold (c) (主开发 r9037): the orphans row SAYS «could not check» — never nothing — and a sweep that could not take every file says how many stayed and draws its line again');
+{
+  // the hub's two answers stood in at the page (request interception): the row's words are the page's own, read as a person sees them
+  const ans = { list: null, remove: null };
+  on.set('Fetch.requestPaused', (q) => {
+    const body = /\/orphans\/remove/.test(q.request.url) ? ans.remove : ans.list;
+    cdp('Fetch.fulfillRequest', { requestId: q.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }).catch(() => {});
+  });
+  await metrics('desk');
+  ok(await open('en'), '⑦: the page booted');
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/channels/api/files/orphans*', requestStage: 'Request' }] });
+  const ROW = `(async () => { ${WHOLE} ${ON_TOP}
+    window.app._settingsUI.open({ focusKey: 'chat.uploadDir' });
+    let u = null;
+    for (let i = 0; i < 120; i++) { u = document.querySelector('[data-kept-api-unchecked]'); if (u && u.textContent.trim()) break; await new Promise((z) => setTimeout(z, 250)); }
+    if (!u || !u.textContent.trim()) return { fail: 'no «could not check» line' };
+    u.scrollIntoView({ block: 'center' });
+    await new Promise((z) => requestAnimationFrame(() => requestAnimationFrame(z)));
+    const l = document.querySelector('[data-kept-api-orphans]');
+    return { text: u.textContent, whole: whole(u), top: onTop(u), line: l ? l.textContent : null };
+  })()`;
+  // (1) the list could not be made (the records could not be read): the row says so, no orphans line
+  ans.list = { conversations: 0, files: 0, bytes: 0, ids: [], unchecked: 0, why: 'records-unreadable' };
+  const r1 = await evalJs(ROW);
+  ok(!r1.fail && r1.text === 'Could not check which files agents fetched belong to conversations that no longer exist — they are kept' && r1.whole === true && r1.top === true && !(r1.line && r1.line.trim()), `⑦ a list that could not be made says «${r1.text}» (whole, on top), and offers nothing to remove`, r1);
+  await shot('settings-unchecked-en-desk');
+  await evalJs(CLOSE_SETTINGS);
+  // (2) two entries could not be judged, three are listed; the sweep takes two and one stays: said, and the line drawn again from what stands
+  ans.list = { conversations: 2, files: 3, bytes: 3 * 1048576, ids: ['api-a', 'api-b', 'api-c'], unchecked: 2 };
+  ans.remove = { conversations: 2, files: 2, bytes: 2 * 1048576, left: 1 };
+  const r2 = await evalJs(ROW);
+  ok(!r2.fail && r2.text === 'Could not check whether 2 conversations that agents fetched files for still exist — their files are kept' && /Files agents fetched for conversations that no longer exist: 3 files/.test(r2.line || ''), `⑦ entries that could not be judged are said («${r2.text}») beside the listed ones`, r2);
+  ans.list = { conversations: 1, files: 1, bytes: 1048576, ids: ['api-c'], unchecked: 2 };   // what stands after the sweep, as the hub would list it
+  const sw = await evalJs(SWEEP_OPEN);
+  const pressed = !sw.fail && await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => x.getClientRects().length && x.querySelector('.dialog-footer .btn-create')); if (!d) return false; d.querySelector('.dialog-footer .btn-create').click(); return true; })()`);
+  ok(pressed === true, '⑦ Delete pressed', sw);
+  ok(await waitFor(`(() => { const t = document.getElementById('global-toasts'); return !!t && /Removed 2 files \\(2\\.0 MB\\); 1 could not be removed now/.test(t.textContent); })()`, 10000), '⑦ the sweep that could not take every file says «Removed 2 files (2.0 MB); 1 could not be removed now»');
+  ok(await waitFor(`(() => { const l = document.querySelector('[data-kept-api-orphans]'); return !!l && /: 1 files, 1\\.0 MB/.test(l.textContent); })()`, 10000), '⑦ its line is drawn again from what stands (1 file), never cleared while files remain');
+  await shot('settings-left-en-desk');
+  await cdp('Fetch.disable');
+  on.delete('Fetch.requestPaused');
+  await evalJs(CLOSE_SETTINGS);
 }
 
 try { sock.close(); } catch { /* ended */ }

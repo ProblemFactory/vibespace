@@ -17646,6 +17646,10 @@ export default {
   "Attachments kept: {n} files · {size}": "已保留的附件：{n} 个文件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "History not read: 1 conversation — its files are not fetched by themselves": "无法读取的历史：1 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
   "History not read: {n} conversations — their files are not fetched by themselves": "无法读取的历史：{n} 个会话——其中的附件不会自动下载",   // the form's follow (r8539 (1)): the card's «not read» line
+  "Could not check which files agents fetched belong to conversations that no longer exist — they are kept": "无法确认代理抓取的文件中哪些属于已不存在的会话——这些文件会保留",
+  "Could not check whether 1 conversation that agents fetched files for still exists — its files are kept": "无法确认代理为其抓取文件的 1 个会话是否仍然存在——它的文件会保留",
+  "Could not check whether {n} conversations that agents fetched files for still exist — their files are kept": "无法确认代理为其抓取文件的 {n} 个会话是否仍然存在——它们的文件会保留",
+  "Removed {n} files ({size}); {left} could not be removed now": "已删除 {n} 个文件（{size}）；{left} 个现在无法删除",
   "Fetched by agents: 1 file · {size}": "代理抓取的文件：1 个 · {size}",
   "Fetched by agents: {n} files · {size}": "代理抓取的文件：{n} 个 · {size}",
   "Files agents fetched for conversations that no longer exist: {n} files, {size}": "代理为已不存在的会话抓取的文件：{n} 个，{size}",

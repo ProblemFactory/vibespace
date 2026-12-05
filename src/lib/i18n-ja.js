@@ -17645,6 +17645,10 @@ export default {
   "Attachments kept: {n} files · {size}": "保存済みの添付ファイル：{n} 件 · {size}",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "History not read: 1 conversation — its files are not fetched by themselves": "読み取れない履歴：1 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
   "History not read: {n} conversations — their files are not fetched by themselves": "読み取れない履歴：{n} 件の会話 — その添付ファイルは自動では取得しません",   // the form's follow (r8539 (1)): the card's «not read» line
+  "Could not check which files agents fetched belong to conversations that no longer exist — they are kept": "エージェントが取得したファイルのうち、存在しなくなった会話のものを確認できませんでした — ファイルは保持されます",
+  "Could not check whether 1 conversation that agents fetched files for still exists — its files are kept": "エージェントがファイルを取得した 1 件の会話がまだ存在するか確認できませんでした — そのファイルは保持されます",
+  "Could not check whether {n} conversations that agents fetched files for still exist — their files are kept": "エージェントがファイルを取得した {n} 件の会話がまだ存在するか確認できませんでした — そのファイルは保持されます",
+  "Removed {n} files ({size}); {left} could not be removed now": "{n} 件のファイル（{size}）を削除しました。{left} 件は今は削除できませんでした",
   "Fetched by agents: 1 file · {size}": "エージェントが取得したファイル: 1 件 · {size}",
   "Fetched by agents: {n} files · {size}": "エージェントが取得したファイル: {n} 件 · {size}",
   "Files agents fetched for conversations that no longer exist: {n} files, {size}": "存在しなくなった会話のためにエージェントが取得したファイル: {n} 件、{size}",

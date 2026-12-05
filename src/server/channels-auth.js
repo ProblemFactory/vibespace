@@ -1209,10 +1209,13 @@ function create(engineCtx) {
     // `note`: a LOG-GRADE field, English only (主开发 r2455) — the panel words journalOwed from its own tr() key, in every language
     // 主开发 r2878 + r2943: part of its local copy COULD NOT be removed now — the person is told what is left (its kinds) and that the
     // Channels panel lists it with «Try again» (nothing removes it by itself), or that it could not be noted there (markUnwritten)
-    if (purged && Array.isArray(purged.left) && purged.left.length) return { ok: true, removed: true, id: rec.id, purgeLeft: purged.left.slice(), ...(purged.journalClean === false ? { journalOwed: true } : {}), ...(purged.markUnwritten ? { markUnwritten: true } : {}), note: purged.markUnwritten ? 'removed — part of its local copy could not be removed now, and it could not be noted for the Channels panel (purge-pending.json not written)' : 'removed — part of its local copy could not be removed now; the Channels panel lists it with Try again' };
-    if (purged && purged.purged && purged.stampsHeld) return { ok: true, removed: true, id: rec.id, stampsHeld: purged.stampsHeld, note: 'removed — its poll times are not erased from disk yet: their file (or the conversation list) could not be read at this start; they are erased after the next start that reads it' };   // r5016 (1)
-    if (purged && purged.purged && purged.journalClean === false) return { ok: true, removed: true, id: rec.id, journalOwed: true, note: 'removed — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write' };
-    return { ok: true, removed: true, id: rec.id };
+    // B-3774 (b)'s full round, MUST 2 (主开发 r9037): the agents' files that could NOT go with the account are SAID on EVERY answer —
+    // removeRecord's flag (the dialog's warning toast reads it), never a plain «Removed» while their bytes stay with no card to show them
+    const apiLeft = purged && purged.apiLeft ? { apiLeft: true } : {};
+    if (purged && Array.isArray(purged.left) && purged.left.length) return { ok: true, removed: true, id: rec.id, purgeLeft: purged.left.slice(), ...(purged.journalClean === false ? { journalOwed: true } : {}), ...(purged.markUnwritten ? { markUnwritten: true } : {}), note: purged.markUnwritten ? 'removed — part of its local copy could not be removed now, and it could not be noted for the Channels panel (purge-pending.json not written)' : 'removed — part of its local copy could not be removed now; the Channels panel lists it with Try again', ...apiLeft };
+    if (purged && purged.purged && purged.stampsHeld) return { ok: true, removed: true, id: rec.id, stampsHeld: purged.stampsHeld, note: 'removed — its poll times are not erased from disk yet: their file (or the conversation list) could not be read at this start; they are erased after the next start that reads it', ...apiLeft };   // r5016 (1)
+    if (purged && purged.purged && purged.journalClean === false) return { ok: true, removed: true, id: rec.id, journalOwed: true, note: 'removed — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write', ...apiLeft };
+    return { ok: true, removed: true, id: rec.id, ...apiLeft };
   }
   /** Remove ONE account: its live entry, its pending wake windows, its index
    *  rows and its adapter record — through the two serialized doors, nothing

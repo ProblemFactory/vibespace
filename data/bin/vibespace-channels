@@ -992,8 +992,12 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
   // names the vendor's own reference — VibeSpace keeps no mapping of its paths.
   if (verb === 'api') {
     const sub = args[1];
-    const apiReq = async (method, p, body) => {
-      const res = await CC.call(API + p, { ...(method !== 'GET' ? { cls: 'wake' } : {}), method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SESS }, body: body === undefined ? undefined : JSON.stringify(body) }).catch((e) => ({ _neterr: e.message }));
+    // B-3774 (b)'s full round, MUST 1 (主开发 r9037): the streamed call has its OWN budget — the hub answers it only once the whole file is
+    // kept, and bounds that read itself at 50 minutes (src/channel-api.js STREAM_TOTAL_MS), so this one waits that long and a margin:
+    // the hub's answer (kept, or refused by name) always comes first — the class budget of a minute cut any longer transfer
+    const STREAM_CALL_MS = 55 * 60e3;
+    const apiReq = async (method, p, body, callOpts = {}) => {
+      const res = await CC.call(API + p, { ...(method !== 'GET' ? { cls: 'wake' } : {}), ...callOpts, method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + SESS }, body: body === undefined ? undefined : JSON.stringify(body) }).catch((e) => ({ _neterr: e.message }));
       if (res._neterr) return { error: 'vibespace-channels: server unreachable (' + res._neterr + ')', code: 'unreachable' };
       try { return await answerOf(res); } catch { return { error: 'the server answered something that is not JSON (HTTP ' + res.status + ')', code: 'bad-answer' }; }
     };
@@ -1023,7 +1027,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       // B-3774 (b): --stream = a READ kept as a FILE by the hub (up to the user's size for files fetched by themselves), then fetched below by
       // the attachment verb's road — never a body in the reply; it needs --out
       if (args.includes('--stream') && !flag('--out')) { console.error('--stream keeps the answer as a file: give --out <file> (under this project, the temp dir or ~/Downloads)'); process.exit(1); }
-      r = await apiReq('POST', '/api/agent/channels/api', { cred, method, path: p, host: flag('--host') || undefined, headers, ...(args.includes('--stream') ? { stream: true } : {}), ...(flag('--why') ? { why: flag('--why') } : {}), ...(body ? { bodyBase64: body.toString('base64') } : {}), collect: args.includes('--wait') });
+      r = await apiReq('POST', '/api/agent/channels/api', { cred, method, path: p, host: flag('--host') || undefined, headers, ...(args.includes('--stream') ? { stream: true } : {}), ...(flag('--why') ? { why: flag('--why') } : {}), ...(body ? { bodyBase64: body.toString('base64') } : {}), collect: args.includes('--wait') }, args.includes('--stream') ? { ms: STREAM_CALL_MS } : {});
       if (r.code === 'api_pending' && r.proposal) pid = r.proposal.id;
     }
     if (pid && (sub === 'wait' || args.includes('--wait'))) {

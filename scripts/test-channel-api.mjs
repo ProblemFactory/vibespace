@@ -1071,7 +1071,7 @@ console.log('⑨ the API receipt road (lane inline-receipts-compose-api): api �
     // RED CONTROL (the base): the base CLI's wait (no collect on the call, no collect door) ⇒ the outcome it printed ALSO
     // arrives as a receipt message on the next turn
     const CLI_SRC = fs.readFileSync(CLI, 'utf-8');
-    const baseCli = CLI_SRC.replace(", collect: args.includes('--wait') });", ' });').replace("/api/agent/channels/api/proposals/${encodeURIComponent(pid)}?collect=1`", '/api/agent/channels/api/proposals/${encodeURIComponent(pid)}`');
+    const baseCli = CLI_SRC.replace(", collect: args.includes('--wait') }, args.includes('--stream') ? { ms: STREAM_CALL_MS } : {});", " }, args.includes('--stream') ? { ms: STREAM_CALL_MS } : {});").replace("/api/agent/channels/api/proposals/${encodeURIComponent(pid)}?collect=1`", '/api/agent/channels/api/proposals/${encodeURIComponent(pid)}`');
     ok(baseCli.split('collect').length < CLI_SRC.split('collect').length - 1, 'the control CLI drops exactly the api verb\'s two collect points');
     const S = await roadServer();
     const [c, approve] = await Promise.all([S.run(MUT.write('data/bin/vibespace-channels', baseCli, 'api-no-collect'), [...WRITE, '--wait', '--timeout', '30'], '{"title":"twice"}'), S.approveWhenWaiting()]);
