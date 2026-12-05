@@ -15,7 +15,7 @@
 // The hub's journal names B by its id only, never by its title. Pictures (VS_UI_SHOTS_DIR): B's line at its showing, B loaded with
 // its draft. EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-release-chrome.mjs
-import { execSync, spawn } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { startChrome } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -84,8 +85,8 @@ const BUDGET = Math.ceil(W.a + W.c + W.b / 2);
 console.log(`  the histories weigh A ${W.a}, B ${W.b}, C ${W.c} characters; the hub's budget ${BUDGET} (A + C + half of B), its floor 2 s`);
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || ''), VIBESPACE_HISTORY_BUDGET: String(BUDGET), VIBESPACE_HISTORY_FLOOR_MS: '2000' } });
-const client = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { stdio: 'ignore', env: { ...process.env, HOME: chromeHome } });
-process.on('exit', () => { try { client.kill('SIGKILL'); } catch { } try { fs.rmSync(chromeRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } });
+let client = null;
+process.on('exit', () => { try { client && client.kill('SIGKILL'); } catch { } try { fs.rmSync(chromeRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { } });
 
 // THE PAGE's WITNESSES (a script the page runs before its own): every attach frame the socket sends (its caps as SENT — while
 // window.__stripLetGo is on, the caps word «history-let-go» is LEFT OUT: the older page of C), every «history-let-go» it hears,
@@ -142,8 +143,11 @@ try {
   const up = await hub.ready({ ms: 120000 });
   check('the scratch hub answers', !!up, String(hub.log() || '').slice(-600));
   if (!up) throw new Error('no hub');
-  const ver = await until(async () => (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json(), 30000);
-  cdp = new WebSocket(ver.webSocketDebuggerUrl);
+  const chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { suite: 'test-history-release-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...process.env, HOME: chromeHome } });
+  client = chrome.child;
+  check('the browser door answered with the browser socket', !!chrome.target && typeof chrome.target.webSocketDebuggerUrl === 'string', chrome.target);
+  if (!chrome.target || !chrome.target.webSocketDebuggerUrl) throw new Error('no browser');
+  cdp = new WebSocket(chrome.target.webSocketDebuggerUrl);
   await new Promise((r, e) => { cdp.on('open', r); cdp.on('error', e); });
   cdp.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
   const P = await newPage();
