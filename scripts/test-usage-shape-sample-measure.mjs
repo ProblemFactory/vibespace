@@ -9,8 +9,9 @@
 //   1. the stand-in: rows, bytes, the share repeated
 //   2. A FIRST BATCH AFTER A START (no kept shape, the month's index not read): the batch's own call — the shard's stats, opens and
 //      reads on the loop, the call's time (the loop is held for all of it), the answer
-//   3. THE INDEX's READ that the batch waits for (in steps): its reads on the loop, the loop's longest hold, its time
-//   4. THE SAME BATCH AGAIN (the index read): what it reads, the answer
+//   3. THE SAME BATCH ASKED AGAIN UNTIL IT IS ACKED (as its device does), what it waits for read meanwhile — the release: the
+//      month's index in steps; the cure: the sample and the index off the loop — the asks, the loop's longest hold over the whole
+//      road, the reads on the loop and off it, the time to the ack
 //   5. A STEADY PASS TEN MINUTES ON (the kept shape's time moved back by SHAPE_RESAMPLE_MS — the stand-in for the clock) with a
 //      grown shard: what it reads on the loop, the call's time
 // each with no delay, then with the delay (a fresh history over the same folder: nothing of the first run kept in memory).
@@ -94,11 +95,22 @@ async function run(delay) {
   const sync = async (what, fn) => { const c0 = counts(), t = Date.now(); let a = fn(); const took = Date.now() - t; if (a && typeof a.then === 'function') a = await a; say(what, `the call held the loop ${took} ms; ${diff(c0, counts())}; answer ${answerOf(a)}`); return a; };
   // 2. a first batch after a start
   await sync('2. a first batch after a start (no kept shape, no index)', () => uh.ingestRemoteEvents(HOST, HOST_NAME, batch(50)));
-  // 3. the index's read in steps, the loop's longest hold
-  { const h = monitorEventLoopDelay({ resolution: 10 }); h.enable(); const c0 = counts(), t = Date.now(); await uh.ingestIndexSettled(); h.disable(); say('3. the month\'s index read in steps', `${Date.now() - t} ms; the loop's longest hold ${(h.max / 1e6).toFixed(0)} ms; ${diff(c0, counts())}`); }
-  // 4. the same batch again
-  next -= 50;
-  await sync('4. the same batch again (the index read)', () => uh.ingestRemoteEvents(HOST, HOST_NAME, batch(50)));
+  // 3. the same batch asked again until acked; the loop's longest hold over the whole road
+  {
+    const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
+    const c0 = counts(), t = Date.now();
+    let asks = 0, longest = 0, a = null;
+    const settle = async () => { await uh.ingestIndexSettled(); if (uh._shapeReads) await Promise.all([...uh._shapeReads.values()].map((x) => x.p)); await new Promise((z) => setImmediate(z)); };
+    for (; asks < 20; ) {
+      await settle();
+      next -= 50; asks++;
+      const t1 = Date.now(); a = uh.ingestRemoteEvents(HOST, HOST_NAME, batch(50)); longest = Math.max(longest, Date.now() - t1);
+      if (a && typeof a.then === 'function') a = await a;
+      if (a && a.ack) break;
+    }
+    h.disable();
+    say('3. the same batch asked again until acked (what it waited for, read meanwhile)', `${asks} more ask(s), ${Date.now() - t} ms to the ack; the loop's longest hold ${(h.max / 1e6).toFixed(0)} ms (the longest ask ${longest} ms); ${diff(c0, counts())}; answer ${answerOf(a)}`);
+  }
   // 5. a steady pass ten minutes on, the shard grown
   const kept = uh._shapes && uh._shapes.get(SHARD);
   if (kept) kept.at -= RESAMPLE_MS + 1; else say('5', 'no kept shape (the release keeps one at its first sample): the steady pass below reads as the tree has it');
