@@ -121,8 +121,9 @@ function signedText({ label, id = null, verb, time, nonce, bodyHash } = {}) {
   if (!Number.isInteger(time) || !TIME_RE.test(String(time)) || !NONCE_RE.test(String(nonce)) || !HASH_RE.test(String(bodyHash))) return null;
   return `${LABEL}\n${label}\n${idPart}\n${verb}\n${time}\n${nonce}\n${bodyHash}\n`;
 }
-/** the sha256 hex of the raw body bytes the door read (never of a parsed object) */
-const bodyHashOf = (bytes, crypto) => hex(need(crypto, 'createHash').createHash('sha256').update(bytes instanceof Uint8Array ? bytes : new Uint8Array(0)).digest());
+/** the sha256 hex of the raw body bytes the door read (never of a parsed object) — anything but bytes is null, so the signed text
+ *  refuses it: never the empty body's hash in its place (a string handed in would let any body ride one signature) */
+const bodyHashOf = (bytes, crypto) => (bytes instanceof Uint8Array ? hex(need(crypto, 'createHash').createHash('sha256').update(bytes).digest()) : null);
 
 /** the stamp within the window of the hub's clock — else `clock`, with the hub's own time for the frontend to correct by */
 function timeVerdict(time, nowMs, windowSec = WINDOW_SEC) {

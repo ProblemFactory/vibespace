@@ -5,7 +5,11 @@
 //     stated, or «not a web page: no origin»; its KEY WORDS large; when it was pinned, or revoked; when it was last seen; its requests
 //     this minute against its limit, or «at its limit until …»; «Rename», «Limit», «Revoke» (a pinned one) or «Forget» (a revoked one).
 //   · THE PIN IS NOT HERE: a frontend's key is pinned only by a press on the hub's own card page (U2b); this page never pins.
-//   · Held store: the dialog says «could not be read» in the store's own words, and offers no act.
+//   · Held store: the dialog says «could not be read» in the store's own words, and offers no act. A list read that FAILED (a refusal,
+//     a dropped connection) is said the same way — never «No frontend is paired» (主开发 r8901 (1)).
+//   · A press's answer (refused, or done but not yet saved) is KEPT per row across the list's redraws, and a refusal is also a toast:
+//     the redraw after the press never erases what the hub said (r8901 (1)).
+//   · Each frontend is a BOUNDED row of its own (.frontend-row in public/style.css), so a person sees where one ends (r8901 (4)).
 // Every string a frontend supplied (its name, its origin) is drawn as TEXT (textContent), never markup.
 import { t } from './i18n.js';
 import { fetchJson, showToast, createModalShell, getStateSync } from './utils.js';
@@ -16,6 +20,14 @@ const post = (url, body) => fetchJson(url, { method: 'POST', headers: { 'Content
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
 const clock = (ms) => (Number.isFinite(ms) ? clockOf(ms) : '');
 
+/** a refusal the hub names by its code, in this page's words (the hub's own sentence is the fallback) */
+const REFUSED = {
+  bad_name: () => t('A name needs at least one visible character.'),
+  bad_limit: () => t('The limit is a whole number of requests a minute, from 1 to 600.'),
+  not_revoked: () => t('Revoke it first: a pinned frontend is not forgotten while it can still act.'),
+  no_such_frontend: () => t('That frontend is no longer on the list.'),
+};
+
 /** the words of one row's request count (U3 feeds it): «12 of 60 requests this minute» / «at its limit until 14:05» / none */
 function requestWords(r) {
   const q = r && r.requests;
@@ -23,7 +35,7 @@ function requestWords(r) {
   return q.freesAt ? t('At its limit until {time}', { time: clock(q.freesAt) }) : t('{count} of {limit} requests this minute', { count: q.count, limit: q.limit });
 }
 
-function drawRow(r, refresh) {
+function drawRow(r, refresh, kept) {
   const row = el('div', 'frontend-row' + (r.state === 'revoked' ? ' revoked' : ''), '');
   row.dataset.id = r.id;
   const name = el('div', 'frontend-name', '');
@@ -37,7 +49,13 @@ function drawRow(r, refresh) {
   const reqs = el('div', 'bnew-hint frontend-requests' + (r.requests && r.requests.freesAt ? ' at-limit' : ''), ''); reqs.textContent = requestWords(r);
   const acts = el('div', 'frontend-acts', '');
   const said = el('div', 'bnew-hint frontend-said', '');
-  const say = (a, ok) => { said.textContent = a && a.ok ? ok : a && a.code === 'not_written' ? t('Done here, not yet saved: VibeSpace writes it again by itself.') : (a && a.error) || t('That did not go through.'); refresh(); };
+  said.textContent = kept.get(r.id) || '';   // the last answer this dialog got for this row, kept across the redraws
+  const say = (a, ok) => {
+    const text = a && a.ok ? ok : a && a.code === 'not_written' ? t('Done here, not yet saved: VibeSpace writes it again by itself.') : (a && REFUSED[a.code] && REFUSED[a.code]()) || (a && a.error) || t('That did not go through.');
+    kept.set(r.id, text); said.textContent = text;
+    if (!(a && a.ok)) showToast(text, { type: a && a.code === 'not_written' ? 'warning' : 'error' });
+    refresh();
+  };
   if (r.state === 'pinned') {
     const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 40; nameIn.className = 'frontend-name-input'; nameIn.value = r.name || ''; nameIn.setAttribute('aria-label', t('Its name here'));
     const limitIn = document.createElement('input'); limitIn.type = 'number'; limitIn.min = '1'; limitIn.max = '600'; limitIn.className = 'frontend-limit-input'; limitIn.value = r.limitPerMinute ? String(r.limitPerMinute) : ''; limitIn.setAttribute('aria-label', t('Requests a minute'));
@@ -68,6 +86,7 @@ function drawWord(host, a) {
 
 export function openFrontendsDialog() {
   const ss = getStateSync();
+  const kept = new Map();   // row id → the last answer a press got here (r8901 (1): a redraw never erases it)
   let live = true;
   const onAny = () => { refresh(); };
   // one subject: the person's one list of paired frontends — whichever door opens it, it is the same list
@@ -83,14 +102,15 @@ export function openFrontendsDialog() {
     const r = await fetchJson('/api/frontends');
     if (!live) return;
     list.replaceChildren();
-    if (r && r.unread) { list.append(el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: r.unread }))); addBtn.hidden = true; return; }
+    const why = r && (r.unread || r.error);   // the store held, or the read itself failed: said as NOT READ, never as an empty list
+    if (why || !r || !Array.isArray(r.frontends)) { list.append(el('div', 'bwho-refusal frontends-unread', t('The paired frontends could not be read: {why}', { why: why || t('VibeSpace did not answer') }))); addBtn.hidden = true; return; }
     addBtn.hidden = false;
     const rows = r && Array.isArray(r.frontends) ? r.frontends : [];
-    for (const f of rows) list.appendChild(drawRow(f, refresh));
+    for (const f of rows) list.appendChild(drawRow(f, refresh, kept));
     if (!rows.length) list.appendChild(el('div', 'bnew-hint', t('No frontend is paired.')));
     if (r && r.on === false) list.appendChild(el('div', 'bnew-hint frontends-off', t('Pairing is off, so no word can be made.')));
   }
-  try { ss?.init?.('frontends').then(() => ss?.on?.('frontends', '*', onAny)).catch(() => {}); } catch { /* the list reads by itself */ }
+  try { ss?.init?.('frontends').then(() => { if (live) ss?.on?.('frontends', '*', onAny); }).catch(() => {}); } catch { /* the list reads by itself */ }   // closed before the mirror answered: no listener is left behind
   refresh();
   return shell;
 }

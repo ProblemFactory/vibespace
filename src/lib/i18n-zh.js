@@ -1383,6 +1383,11 @@ export default {
   "Paired frontends (an app or a page of your own on another address)": "已配对的前端（你自己在另一个地址上的应用或网页）",   // row B-3dc8 P2 U2a: paired frontends
   "ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.": "开：你可以用一次性配对词配对你自己的前端（另一个地址上的应用、命令行工具或网页）。关（默认）：不生成配对词；已固定的前端在你撤销之前仍可读取。",   // row B-3dc8 P2 U2a: paired frontends
   "your paired frontends": "你已配对的前端",   // row B-3dc8 P2 U2a: paired frontends
+  "VibeSpace did not answer": "VibeSpace 没有回应",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "A name needs at least one visible character.": "名字至少需要一个可见字符。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "The limit is a whole number of requests a minute, from 1 to 600.": "上限是每分钟的请求数，为 1 到 600 之间的整数。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "Revoke it first: a pinned frontend is not forgotten while it can still act.": "请先撤销：已固定的前端在仍能操作时不会被忘记。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "That frontend is no longer on the list.": "该前端已不在列表中。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "Rename Session": "重命名会话",
   "Rename Task Group": "重命名任务组",
   "Rename…": "重命名…",

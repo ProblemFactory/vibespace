@@ -35,7 +35,7 @@ class FrontendsSync extends SyncStore {
   flush() { /* the store writer owns the file: nothing is pending here */ }
 }
 
-function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Date.now, cryptoImpl = crypto, log = console } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Date.now, cryptoImpl = crypto, log = console, pairingOn = () => true } = {}) {
   if (!dataDir) throw new Error('frontends-store: dataDir is required');
   const FILE = path.join(dataDir, 'frontends.json');
   const rows = new Map();     // id → the row
@@ -102,10 +102,15 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
   const heldRefusal = () => ({ ok: false, code: 'store_unreadable', error: unread() || 'the paired frontends cannot be read right now; nothing was written' });
   const answer = (row, extra = {}) => land().then((landed) => (landed ? { ok: true, row: publicRow(row), ...extra } : { ok: false, code: 'not_written', row: publicRow(row), ...extra, error: 'kept, but not yet on disk: VibeSpace writes it again by itself' }));
   const pinnedCount = () => [...rows.values()].filter((r) => r.state === 'pinned').length;
-  const sweepWords = () => { const t = now(); for (const [h, w] of words) if (w.endsAt <= t) words.delete(h); };
+  /** a revoked row past its 30 days leaves at the list's read too (a long-running hub honours «kept 30 days»), written at the store's pace */
+  const dropAged = () => { let n = 0; for (const row of [...rows.values()]) if (aged(row)) { rows.delete(row.id); sync.delete(row.id); n++; } if (n && !unread()) land({ durable: false }); };
+  // THE SWITCH (主开发 r8901 (3)): the store reads `frontends.pairing` ITSELF at every touch — while it is off every unspent word is
+  // dropped (nothing can be paired with a word made before the switch went off), and a mint is refused at the route
+  const switchOn = () => { try { return pairingOn() !== false; } catch { return false; } };
+  const sweepWords = () => { if (!switchOn()) { words.clear(); return; } const t = now(); for (const [h, w] of words) if (w.endsAt <= t) words.delete(h); };
 
   const api = {
-    list: () => ({ frontends: [...rows.values()].map(publicRow), pinned: pinnedCount(), max: LIMITS.pinned, ...(unread() ? { unread: unread() } : {}), ...(kept.length ? { unreadable: kept.length } : {}) }),
+    list: () => (dropAged(), { frontends: [...rows.values()].map(publicRow), pinned: pinnedCount(), max: LIMITS.pinned, ...(unread() ? { unread: unread() } : {}), ...(kept.length ? { unreadable: kept.length } : {}) }),
     get: (id) => { const r = rows.get(String(id)); return r ? { ...r } : null; },
     /** THE ONE-TIME WORD (the person's «Add a frontend»): minted, shown ONCE by the caller's answer, only its hash kept here for
      *  ten minutes; at most 4 live; none while the store is held or 32 frontends are pinned. Nothing accepts a word until U2b. */

@@ -162,15 +162,26 @@ console.log('— ⑩ the published vectors');
     const bodyHash = FK.bodyHashOf(new TextEncoder().encode(v.body), crypto);
     const text = FK.signedText({ label: v.label, id: v.id, verb: v.verb, time: v.time, nonce: v.nonce, bodyHash });
     const sig = text ? signB64u(k.priv, text) : null;
-    return { ...v, pub: k.pub, keyWords: FK.keyWordsOf(k.pub, crypto), bodyHash, sig, header: `v1.${v.id || '-'}.${v.time}.${v.nonce}.${sig}`, verified: !!text && FK.verify({ pub: k.pub, text, sig }, crypto) };
+    return { ...v, pub: k.pub, keyWords: FK.keyWordsOf(k.pub, crypto), bodyHash, text, sig, header: `v1.${v.id || '-'}.${v.time}.${v.nonce}.${sig}`, verified: !!text && FK.verify({ pub: k.pub, text, sig }, crypto) };
   });
-  const differs = computed.filter((c, i) => ['pub', 'keyWords', 'bodyHash', 'sig', 'header'].some((f) => file.vectors[i][f] !== c[f]));
+  const differs = computed.filter((c, i) => ['pub', 'keyWords', 'bodyHash', 'text', 'sig', 'header'].some((f) => file.vectors[i][f] !== c[f]));
   ok(computed.length === 3 && computed.every((c) => c.verified && FK.headerOf(c.header).ok) && differs.length === 0,
-    `⑩ the published vectors (${computed.length}): each key from its seed, its key words, its body's digest, its signature and header equal to what this module and node compute, and each verifies`,
+    `⑩ the published vectors (${computed.length}): each key from its seed, its key words, its body's digest, its SIGNED TEXT (the round's should: a frontend diffs its own), its signature and header equal to what this module and node compute, and each verifies`,
     differs.length ? { theFileMustRead: { ...file, vectors: computed.map(({ verified, ...c }) => c) } } : undefined);
   if (differs.length) console.log('  [vectors] THE FILE MUST READ:\n' + JSON.stringify({ ...file, vectors: computed.map(({ verified, ...c }) => c) }, null, 2));
 }
 
+console.log('— ⑫ the clock window and the body\'s digest (the U0–U2a round, lens three)');
+{
+  const now = 1796300000 * 1000;
+  const v = [FK.timeVerdict(1796300000 - 60, now), FK.timeVerdict(1796300000 + 60, now), FK.timeVerdict(1796300000 - 61, now), FK.timeVerdict(1796300000 + 61, now), FK.timeVerdict(1796300000.5, now)];
+  ok(v[0].ok && v[1].ok && !v[2].ok && v[2].why === 'clock' && v[2].hubTime === 1796300000 && !v[3].ok && !v[4].ok, '⑫ the stamp within ±60 s of the hub\'s clock passes; 61 s either way, or a fraction, is refused by name with the hub\'s own time', v);
+  const M = mutantCopies('frontend-key-clock', REPO);
+  const flipped = M.load('src/frontend-key.js', anchored(src('src/frontend-key.js'), 'Math.abs(now - time) <= windowSec', 'Math.abs(now - time) >= windowSec', 'the window flipped'), 'clock');
+  ok(flipped.timeVerdict(1796300000 + 61, now).ok === true, '⑫ RED: a copy with the window flipped admits a stamp 61 s off (the leg above can fail)');
+  ok(FK.bodyHashOf('{"op":"pair"}', crypto) === null && FK.bodyHashOf(undefined, crypto) === null && FK.signedText({ label: 'pair', id: null, verb: 'pair', time: 1796300000, nonce: 'C'.repeat(22), bodyHash: FK.bodyHashOf('x', crypto) }) === null && FK.bodyHashOf(new Uint8Array(0), crypto) === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    '⑫ the body\'s digest is of BYTES only: a string or nothing is null and the signed text then refuses it — never the empty body\'s hash in its place');
+}
 console.log('— ⑪ the pins');
 {
   const s = src('src/frontend-key.js');

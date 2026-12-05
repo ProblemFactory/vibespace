@@ -9003,6 +9003,18 @@ label.chan-cap-row { cursor: default; }
 .bwho-lose, .bwho-refusal, .bproxy-legacy { display: flex; align-items: flex-start; gap: 4px; font-size: 11px; line-height: 1.4; }   /* ONE rule for a dialog note's mark (主开发 18:36Z: the legacy note too) */
 .bwho-lose > .chan-ic, .bwho-refusal > .chan-ic, .bproxy-legacy > .chan-ic { margin-top: 2px; }
 .bwho-lose > span:not(.chan-ic), .bwho-refusal > span:not(.chan-ic), .bproxy-legacy > span:not(.chan-ic) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+/* row B-3dc8 P2 («Paired frontends…», 主开发 r8901 (4)): each frontend — and each pairing request — a BOUNDED row of its own, so a
+   person sees where one ends and the next begins; the key words and the one-time word in a fixed-width face */
+.frontends-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.frontend-row, .frontend-request { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.frontend-row.revoked { opacity: 0.75; }
+.frontend-request { border-style: dashed; }
+.frontend-name { font-weight: 600; }
+.frontend-keywords, .frontend-word { font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace); letter-spacing: 0.06em; }
+.frontend-word { font-size: 22px; margin: 6px 0; }
+.frontend-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.frontend-name-input { width: 14em; }
+.frontend-limit-input { width: 6em; }
 .bwho-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .bwho-footer .mounts-btn { min-height: 28px; padding: 4px 14px; font-size: 12px; }
 /* lane browser-admin: THE New profile… dialog (src/lib/browser-new-profile.js) — the who dialog's shell + answer rows,

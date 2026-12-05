@@ -13,6 +13,7 @@
       "pub": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
       "keyWords": "PCMK-G7N7-JP60",
       "bodyHash": "de2763f2dd57e07ad65ec24f54630b04cfc5ef23467b73980ce3a8d6692c689f",
+      "text": "vibespace-frontend/v1\npair\n-\npair\n1796300000\nAAAAAAAAAAAAAAAAAAAAAA\nde2763f2dd57e07ad65ec24f54630b04cfc5ef23467b73980ce3a8d6692c689f\n",
       "sig": "CZ7BdXzxeLfMF1r7pn-C-0CxDAD_sRMSfbh6_ijjUwmH2spSJgEApVNIFHdSF7gDN_Nrsp-EpTvunGHAwIoRCQ",
       "header": "v1.-.1796300000.AAAAAAAAAAAAAAAAAAAAAA.CZ7BdXzxeLfMF1r7pn-C-0CxDAD_sRMSfbh6_ijjUwmH2spSJgEApVNIFHdSF7gDN_Nrsp-EpTvunGHAwIoRCQ"
     },
@@ -28,6 +29,7 @@
       "pub": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
       "keyWords": "PCMK-G7N7-JP60",
       "bodyHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "text": "vibespace-frontend/v1\nverb\nfe-0123456789ab\nforyou.list\n1796300060\nZmVuY2Vfbm9uY2VfMDAwMQ\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\n",
       "sig": "8rJs88pMYOusfYbvttVq8F_wkKD5YXgADQ4SspfKVjzj9Pw0VCGez567JsmS5OCd_JD1w7KRPx9FbpLIkRKCDA",
       "header": "v1.fe-0123456789ab.1796300060.ZmVuY2Vfbm9uY2VfMDAwMQ.8rJs88pMYOusfYbvttVq8F_wkKD5YXgADQ4SspfKVjzj9Pw0VCGez567JsmS5OCd_JD1w7KRPx9FbpLIkRKCDA"
     },
@@ -43,6 +45,7 @@
       "pub": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
       "keyWords": "525C-VR85-CPT6",
       "bodyHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "text": "vibespace-frontend/v1\nverb\nfe-ba9876543210\nhello\n1796300100\nc2Vjb25kX2tleV9ub25jZQ\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n",
       "sig": "MW0_beVKpHl3t7M8kvX66z4edxO1WS3dst_W91h36SyFdGr12UuE1lmKh01qvCBABWHL9bFrl3fUXg_fdeIXDQ",
       "header": "v1.fe-ba9876543210.1796300100.c2Vjb25kX2tleV9ub25jZQ.MW0_beVKpHl3t7M8kvX66z4edxO1WS3dst_W91h36SyFdGr12UuE1lmKh01qvCBABWHL9bFrl3fUXg_fdeIXDQ"
     }

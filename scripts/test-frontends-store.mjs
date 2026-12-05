@@ -15,6 +15,9 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      page of another site refused owner_only; the switch frontends.pairing off (its default) refuses the word frontends_off; the
 //      address told is the instance's own record, never a Host. RED: the verdict line out of a copy — the token caller lists
 //   ⑦ the Settings row (off by default, its door «Paired frontends…» through the app's opener) and the census rows the store joins
+//   ⑧ 主开发 r8901: the address told is the instance's ONE resolver's (never the raw setting); the switch turned off drops every
+//      unspent word at the store's next touch; a revoked row past 30 days leaves at the list's read and the row of another shape is
+//      written back beside the rest; the dialog draws through no markup sink
 // Run: node scripts/test-frontends-store.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -125,7 +128,7 @@ console.log('— ⑥ the routes: the person\'s own page only');
 function harness(store, { on = true, address = '' } = {}) {
   const handlers = {};
   const app = { get: (p, h) => { handlers['GET ' + p] = h; }, post: (p, h) => { handlers['POST ' + p] = h; } };
-  FR.register(app, { store, serverSetting: (k) => (k === 'frontends.pairing' ? on : k === 'agentd.publicUrl' ? address : undefined) });
+  FR.register(app, { store, serverSetting: (k) => (k === 'frontends.pairing' ? on : k === 'agentd.publicUrl' ? 'http://old.lan.example:3456' : undefined), publicUrl: () => address });   // the raw setting says another address: only the resolver's is told
   const call = async (key, headers, body = {}, params = {}) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await handlers[key]({ headers, body, params, socket: {} }, res); return res; };
   return { call, handlers };
 }
@@ -144,7 +147,7 @@ const OTHER = { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', 
   ok(g.statusCode === 200 && g.body.on === true && g.body.frontends.length === 1 && [gB, gN, gO, wB, ...acts].every((r) => r.statusCode === 403 && r.body.code === 'owner_only'),
     '⑥ the person\'s own page lists; a bearer, a header-less call and a page of another site are refused owner_only — on the list read and on every act', [gB, gN, gO].map((r) => r.statusCode));
   ok(w.statusCode === 200 && w.body.ok && w.body.address === 'https://hub.example.net' && wO.statusCode === 409 && wO.body.code === 'frontends_off' && gOff.body.on === false,
-    '⑥ the word: the instance\'s own address record told beside it (never a Host); the switch off (its default) refuses it frontends_off and the list says off', { address: w.body.address, off: wO.body.code });
+    '⑥ the word: the instance\'s ONE resolver\'s address told beside it (the raw setting says another; never a Host — r8901 (2)); the switch off (its default) refuses it frontends_off and the list says off', { address: w.body.address, off: wO.body.code });
   const M = mutantCopies('frontends-routes', REPO);
   const mut = M.load('src/routes/frontends.js', anchored(read('src/routes/frontends.js'), '    const why = WO.ownerPageWhy(req);\n', '    const why = null;\n', 'the verdict line out'), 'ownerless');
   const handlers = {};
@@ -152,6 +155,25 @@ const OTHER = { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', 
   const res = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json() { return this; } };
   await handlers['GET /api/frontends']({ headers: BEARER, socket: {} }, res);
   ok(res.statusCode === 200, '⑥ RED: with the verdict line out of a copy of the routes, the token caller lists the frontends (the leg above can fail)', res.statusCode);
+}
+
+console.log('— ⑧ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');
+{
+  let on = true, now = T0;
+  const D = dirOf('s8'); const W = fakeWriter();
+  plant(D, [pinned('fe-0123456789ab', PUB1), pinned('fe-111111111111', PUB2, { state: 'revoked', revokedAt: T0 - 29 * 24 * 3600000, gen: 1 }), { id: 'fe-zz', future: true }]);
+  const st = FS.create({ dataDir: D, wss: fakeWss(), writer: W, now: () => now, log: quiet, pairingOn: () => on });
+  const w1 = st.mintWord(), live1 = st.liveWords();
+  on = false; const offNow = st.liveWords();
+  on = true; const backOn = st.liveWords();
+  ok(w1.ok && live1 === 1 && offNow === 0 && backOn === 0, '⑧ the switch turned off drops every unspent word at the store\'s next touch: none is live again when it comes back on (r8901 (3))', { live1, offNow, backOn });
+  now = T0 + 2 * 24 * 3600000;   // the revoked row is now 31 days old
+  const L = st.list();
+  const doc = W.calls.length ? JSON.parse(W.calls[W.calls.length - 1].produce()) : null;
+  ok(!L.frontends.some((r) => r.id === 'fe-111111111111') && !!doc && doc.frontends.some((r) => r.id === 'fe-zz' && r.future === true) && !doc.frontends.some((r) => r.id === 'fe-111111111111') && doc.frontends.some((r) => r.id === 'fe-0123456789ab'),
+    '⑧ a revoked row past its 30 days leaves at the list\'s read (not only at a start), and the written store keeps the row of another shape as it was', doc);
+  const DLG = read('src/lib/frontends-dialog.js').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(DLG), '⑧ the dialog draws every string a frontend supplied through text, never a markup sink (a later innerHTML would be red here)');
 }
 
 console.log('— ⑦ the Settings row and the census rows');

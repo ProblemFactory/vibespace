@@ -6,7 +6,7 @@
 // can never list, add, rename, limit, revoke or forget frontends (its door, U2b / U3, is another file that calls none of these).
 // No press is minted here: nothing on these routes starts a turn.
 //   GET  /api/frontends              → { on, frontends: [publicRow…], pinned, max, unread?, unreadable? }
-//   POST /api/frontends/word         → { ok, word, endsAt } — «Add a frontend»: the ONE-TIME WORD, shown once (only its hash kept,
+//   POST /api/frontends/word         → { ok, word, endsAt, address } — «Add a frontend»: the ONE-TIME WORD, shown once (only its hash kept,
 //                                      ten minutes); the switch `frontends.pairing` (off by default) refuses it `frontends_off`
 //   POST /api/frontends/:id/rename   { name } → { ok, row }
 //   POST /api/frontends/:id/limit    { perMinute } → { ok, row } — a whole number from 1 to 600
@@ -16,10 +16,11 @@ const WO = require('../write-origin.js');
 
 const STATUS = Object.freeze({ frontends_off: 409, too_many: 409, too_many_words: 409, no_such_frontend: 404, not_revoked: 409, bad_name: 400, bad_limit: 400, store_unreadable: 503, not_written: 503 });
 
-function register(app, { store, serverSetting = () => undefined } = {}) {
+function register(app, { store, serverSetting = () => undefined, publicUrl = () => null } = {}) {
   const on = () => { try { return serverSetting('frontends.pairing') === true; } catch { return false; } };
-  // the hub's address a frontend is told: the instance's OWN record (agentd.publicUrl), never a request's Host — none ⇒ said so
-  const address = () => { try { const v = serverSetting('agentd.publicUrl'); return typeof v === 'string' && /^https?:\/\/[^\s]+$/.test(v) ? v.replace(/\/+$/, '') : null; } catch { return null; } };
+  // the hub's address a frontend is told: the instance's ONE resolver (src/server/instance-url.js url(): a Publish, the setting, the
+  // cluster's default, the hub's https address — 主开发 r8901 (2)), never the raw setting and never a request's Host — none ⇒ said so
+  const address = () => { try { const v = publicUrl(); return typeof v === 'string' && /^https?:\/\/[^\s]+$/.test(v) ? v.replace(/\/+$/, '') : null; } catch { return null; } };
   const owner = (req, res) => {
     const why = WO.ownerPageWhy(req);
     if (!why) return true;
