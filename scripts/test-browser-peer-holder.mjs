@@ -555,6 +555,43 @@ console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; it
   const r4 = await drive(K, 'drive-red-door', M.load('src/server/browser-peer-door.js', anchored(DSRC, '\n  armUse();\n', '\n', 'u2c-door-arm'), 'u2c-door-arm'));
   ok(!r4.armed && r4.engineUses === 0, 'RED (the door armed only at an ask): an owner\'s takeover before any ask is never told to the engine — (d) reads it', r4);
 }
+// ═══ ⑨ ROW B-98ea UNIT 2c (r8718 line 1, moved from 2b): THE HOLDER TAP — the REAL recorder over a stand-in keeper and bridge: a linked
+// holder's attach arms its tap on its own relay (holder:<key>|<profile>), its detach lets it go; a key the keeper does not call a live
+// holder arms nothing; a browser that stops lets it go. RED: the recorder without its holder branch ═══
+console.log('⑨ unit 2c: the holder tap — a linked holder\'s acts recorded in the person\'s own tap\'s shape');
+{
+  const TSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-trace.js'), 'utf8');
+  /** the recorder `Tmod` over stand-ins → what the bridge was asked */
+  const tapRun = async (Tmod, tag) => {
+    const fns = [], tapped = [], untapped = [];
+    const PID = 'bp-0000a002';
+    const keeper = { onLease: (fn) => { fns.push(fn); return () => { }; }, holderLive: (bk, pid) => bk === HOLDER && pid === PID, profile: (id) => ({ id, label: 'Linked use' }), leasesOn: () => [], _reg: () => ({ leases: [], browsers: {}, profiles: [] }) };
+    const bridge = { _relays: new Map(), broadcastTo: () => 0, tapHolder: async (hk, pid, fn) => { tapped.push(`${hk}|${pid}`); return { ok: true, key: `holder:${hk}|${pid}`, untap: () => untapped.push(`${hk}|${pid}`), target: { kind: 'attachment', holder: true, profileId: pid, holderKey: hk, browserKey: hk } }; } };
+    const D = path.join(ROOT, 'trace-' + tag); fs.mkdirSync(D, { recursive: true });
+    const tr = Tmod.create({ dataDir: D, homeDir: HOME, keeper, bridge, serverSetting: () => undefined, broadcast: () => { }, log: quiet });
+    tr.install();
+    const emit = async (ev) => { for (const fn of fns) { try { await fn(ev); } catch { /* the recorder's own */ } } };
+    await emit({ kind: 'attach', browserKey: HOLDER, profileId: PID, sessionId: null });
+    await emit({ kind: 'attach', browserKey: LOCAL, profileId: PID, sessionId: null });   // no live holder: nothing
+    const armed = tapped.slice();
+    await emit({ kind: 'detach', browserKey: HOLDER, profileId: PID, sessionId: null });
+    const afterDetach = untapped.slice();
+    await emit({ kind: 'attach', browserKey: HOLDER, profileId: PID, sessionId: null });
+    await emit({ kind: 'browser-stopped', profileId: PID });
+    try { tr.shutdown(); } catch { /* */ }
+    return { armed, afterDetach, untapped: untapped.slice(), tapped: tapped.slice() };
+  };
+  const g = await tapRun(require(path.join(REPO, 'src/server/browser-trace.js')), 'u2c');
+  ok(g.armed.join() === `${HOLDER}|bp-0000a002` && g.afterDetach.join() === `${HOLDER}|bp-0000a002` && g.tapped.length === 2 && g.untapped.length === 2,
+    '(a) a linked holder\'s attach arms ITS tap (its own relay), a key no live holder carries arms nothing; its detach lets the tap go; armed again, a browser that stops lets it go', g);
+  const r = await tapRun(M.load('src/server/browser-trace.js', anchored(TSRC, " : ev.browserKey && holderLeaseLive(ev.browserKey, ev.profileId) ? watchHolder({ holderKey: ev.browserKey, profileId: ev.profileId }).catch(() => null) : null;", ' : null;', 'u2c-no-holder-tap'), 'u2c-no-holder-tap'), 'u2c-red');
+  ok(r.tapped.length === 0, 'RED (the recorder that arms only a conversation\'s tap): a linked holder\'s acts are never recorded — (a) reads it', r);
+  const BS = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8'), LW8 = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  ok(BS.includes('  async function tapHolder(holderKey, profileId, fn) {') && BS.includes('tap, tapHuman, tapHolder, broadcastTo')
+    && TSRC.includes("      if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId,")
+    && LW8.includes('createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null })'),
+    '(b) the bridge\'s tapHolder (the person\'s tap\'s shape, by the keeper\'s holderTargetFor); a holder\'s step never rides the profile-wide sessionless send; the holder window\'s Actions pane reads that holder\'s steps by its key');
+}
 reapAll();
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {

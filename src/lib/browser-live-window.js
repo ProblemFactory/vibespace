@@ -506,7 +506,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const consBtn = document.createElement('button'); consBtn.className = 'file-tool-btn browser-live-side-btn'; consBtn.dataset.pane = 'console';
   // P5 (§4.5 / D35): the ACTIONS pane — the timeline of the pane you are looking at
   const traceBtn = document.createElement('button'); traceBtn.className = 'file-tool-btn browser-live-side-btn'; traceBtn.dataset.pane = 'trace';
-  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : null }); // BROWSE YOURSELF: his window's Actions pane = HIS recorded acts (by his key)
+  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null }); // BROWSE YOURSELF: his window's Actions pane = HIS recorded acts (by his key); row B-98ea unit 2c: a holder window's = that holder's (the holder tap)
   const reBtn = document.createElement('button'); reBtn.className = 'file-tool-btn browser-live-reconnect'; reBtn.textContent = t('Reconnect'); reBtn.style.display = 'none';
   // B-8703 unit 2 (主开发 r700): a browser VibeSpace stopped starting is stopped in «Agent browser…» — that door stands on this window's
   // bar beside the status that names it (the gear menu's own item: app.openBrowserProfiles), never a path to it

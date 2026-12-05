@@ -523,7 +523,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     const bs = sessionForTap(tp); // 2026-09-27: the browser session this action belongs to (an action with none opens one)
     const isFit = String(p.command.action || '').toLowerCase() === T.FIT_ACTION;
     const said = (entry, replaced) => {
-      if (!tp.childKey) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId, { type: 'trace', entry, ...(replaced ? { replaced: true } : {}) }); } catch { /* optional */ } } // a sub-agent's browser has no live view of its own
+      if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId, { type: 'trace', entry, ...(replaced ? { replaced: true } : {}) }); } catch { /* optional */ } } // a sub-agent's browser has no live view of its own; row B-98ea unit 2c: a holder's step never rides the profile-wide sessionless send
       bc({ type: 'browser-trace-appended', sessionId: tp.sessionId, profileId: tp.profileId, browserKey: tp.browserKey, entry: { id: entry.id, at: entry.at, action: entry.action, kind: entry.kind, text: entry.text, ok: entry.ok, scope, browserSession: entry.browserSession, ...(isFit ? { n: entry.n, lastAt: entry.lastAt } : {}), ...(replaced ? { replaced: true } : {}) } });
     };
     // lane trace-fits (F1, the owner 2026-10-01): a re-fit of the live view landing within FIT_COALESCE_MS of this tap's
@@ -638,6 +638,34 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     })().finally(() => { tp.arming = null; });
     return tp.arming;
   }
+  /** row B-98ea unit 2c (r8718 line 1, moved from 2b): THE HOLDER TAP — a linked VibeSpace's holder's own acts on this profile, recorded
+   *  in the person's own tap's shape: its relay `holder:<key>|<profile>`, armed while the keeper holds that holder's lease (its attach,
+   *  a browser ready again, a restart's adoption) and let go at its detach / lease drop / browser stop. Its steps are said only by the
+   *  hub-wide record (`browser-trace-appended`, keyed by its browserKey) — never by the profile-wide live send (a sessionless send
+   *  reaches every sessionless window of that profile: the person's own, another holder's). Its writes are the recorder's own. */
+  const holderTapKey = (hk, pid) => `holder:${hk}|${pid}`;
+  const holderLeaseLive = (bk, pid) => { try { return !!(keeper && typeof keeper.holderLive === 'function' && keeper.holderLive(bk, pid)); } catch { return false; } };
+  function watchHolder({ holderKey, profileId } = {}) {
+    if (!enabled()) return Promise.resolve(offRefusal());
+    if (!bridge || typeof bridge.tapHolder !== 'function') return Promise.resolve({ ok: false, code: 'unavailable', error: 'the stream bridge is not wired' });
+    const k = holderTapKey(holderKey, profileId);
+    const had = taps.get(k);
+    if (had) return had.arming ? had.arming.then((r) => (r && r.ok ? { ...r, already: true } : r)) : Promise.resolve({ ok: true, key: k, already: true });
+    const tp = tapState(k, { sessionId: null, profileId, browserKey: holderKey, target: null });
+    tp.holder = true;
+    taps.set(k, tp);
+    tp.arming = (async () => {
+      let r;
+      try { r = await bridge.tapHolder(holderKey, profileId, (msg, _text, relay) => onRecord(tp, msg, relay)); } catch (e) { r = { ok: false, code: 'internal', error: String(e && e.message) }; }
+      if (!r || !r.ok) { if (taps.get(k) === tp) taps.delete(k); try { r && r.untap && r.untap(); } catch { /* */ } return { ok: false, code: (r && r.code) || 'refused', error: (r && r.error) || 'tap refused' }; }
+      if (taps.get(k) !== tp) { try { r.untap && r.untap(); } catch { /* */ } return { ok: false, code: 'ended', error: 'disarmed while the tap was connecting' }; }
+      tp.untap = r.untap;
+      tp.target = r.target || null;
+      log.log?.(`[browser-trace] recording the linked holder ${holderKey} on ${profileId}`);
+      return { ok: true, key: k };
+    })().finally(() => { tp.arming = null; });
+    return tp.arming;
+  }
   function unwatchKey(k) {
     armFailedAt.delete(k); armFailSaid.delete(k);
     const tp = taps.get(k);
@@ -649,6 +677,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     return true;
   }
   const unwatchHuman = (key) => unwatchKey('human:' + key);
+  const unwatchHolder = (holderKey, profileId) => unwatchKey(holderTapKey(holderKey, profileId));   // row B-98ea unit 2c
   function unwatch({ sessionId, profileId = null, childKey = null } = {}) {
     const key = tapKey(sessionId, profileId, childKey);
     armFailedAt.delete(key); armFailSaid.delete(key);
@@ -664,7 +693,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
   function armProfile(profileId) {
     if (!keeper) return Promise.resolve([]);
     const ps = [];
-    for (const l of keeper.leasesOn(profileId)) if (l.sessionId) ps.push(watch({ sessionId: l.sessionId, profileId }).catch(() => null));
+    for (const l of keeper.leasesOn(profileId)) {
+      if (l.sessionId) ps.push(watch({ sessionId: l.sessionId, profileId }).catch(() => null));
+      else if (l.peer && holderLeaseLive(l.browserKey, profileId)) ps.push(watchHolder({ holderKey: l.browserKey, profileId }).catch(() => null));   // row B-98ea unit 2c
+    }
     return Promise.all(ps);
   }
   /** Lane H: the tap on a conversation's managed EPHEMERAL browser (scope
@@ -736,10 +768,11 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       if ((ev.kind === 'browser-stopped' || ev.kind === 'lease-dropped' || ev.kind === 'detach') && ev.sessionId) unwatch({ sessionId: ev.sessionId, profileId: null, childKey: ev.child && B.isChildKey(ev.browserKey) ? ev.browserKey : null });
       return null;
     }
-    if (ev.kind === 'attach') { const p = ev.sessionId ? watch({ sessionId: ev.sessionId, profileId: ev.profileId }).catch(() => null) : null; maybeStartRecording(ev.profileId, ev.browserKey, ev.sessionId).catch(() => { }); return p; }
+    if (ev.kind === 'attach') { const p = ev.sessionId ? watch({ sessionId: ev.sessionId, profileId: ev.profileId }).catch(() => null) : ev.browserKey && holderLeaseLive(ev.browserKey, ev.profileId) ? watchHolder({ holderKey: ev.browserKey, profileId: ev.profileId }).catch(() => null) : null;   // row B-98ea unit 2c: a linked holder's attach arms its tap
+ maybeStartRecording(ev.profileId, ev.browserKey, ev.sessionId).catch(() => { }); return p; }
     else if (ev.kind === 'browser-ready') { const p = armProfile(ev.profileId); for (const l of keeper ? keeper.leasesOn(ev.profileId) : []) maybeStartRecording(ev.profileId, l.browserKey, l.sessionId).catch(() => { }); return p; }
-    else if (ev.kind === 'detach' || ev.kind === 'lease-dropped') { if (ev.sessionId) unwatch({ sessionId: ev.sessionId, profileId: ev.profileId }); stopRecording(ev.profileId, ev.browserKey, ev.kind).catch(() => { }); }
-    else if (ev.kind === 'browser-stopped') { for (const tp of [...taps.values()]) if (tp.profileId === ev.profileId) { if (tp.human) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } for (const k of [...recordings.keys()]) if (k.startsWith(ev.profileId + '|')) recordings.delete(k); }
+    else if (ev.kind === 'detach' || ev.kind === 'lease-dropped') { if (ev.sessionId) unwatch({ sessionId: ev.sessionId, profileId: ev.profileId }); else if (ev.browserKey) unwatchHolder(ev.browserKey, ev.profileId); stopRecording(ev.profileId, ev.browserKey, ev.kind).catch(() => { }); }
+    else if (ev.kind === 'browser-stopped') { for (const tp of [...taps.values()]) if (tp.profileId === ev.profileId) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } for (const k of [...recordings.keys()]) if (k.startsWith(ev.profileId + '|')) recordings.delete(k); }
     else if (ev.kind === 'profile-updated' && ev.changed && ev.changed.record) { if (ev.changed.record.now) { for (const l of keeper ? keeper.leasesOn(ev.profileId) : []) maybeStartRecording(ev.profileId, l.browserKey, l.sessionId).catch(() => { }); } else { for (const k of [...recordings.keys()]) if (k.startsWith(ev.profileId + '|')) stopRecording(ev.profileId, k.slice(ev.profileId.length + 1), 'record off').catch(() => { }); } }
     return null;
   }
@@ -1224,6 +1257,7 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
       // on THAT browser; never a screencast (a per-profile opt-in), never a sub-agent's (its pairs are not its session's)
       for (const l of reg.leases) {
         const rec = reg.browsers[l.profileId];
+        if (rec && rec.state === 'ready' && !l.sessionId && l.peer && holderLeaseLive(l.browserKey, l.profileId)) { const r = await watchHolder({ holderKey: l.browserKey, profileId: l.profileId }); if (r && r.ok) armed++; continue; }   // row B-98ea unit 2c: a linked holder adopted across a restart
         if (!rec || rec.state !== 'ready' || !l.sessionId) continue;
         if (typeof keeper.isEphemeral === 'function' && keeper.isEphemeral(l.profileId)) { const r = await watch({ sessionId: l.sessionId, profileId: null, browserKey: l.browserKey, child: B.isChildKey(l.browserKey) }); if (r.ok) armed++; continue; } // naive study 2: a sub-agent's too
         const r = await watch({ sessionId: l.sessionId, profileId: l.profileId }); if (r.ok) armed++; maybeStartRecording(l.profileId, l.browserKey, l.sessionId).catch(() => { });
@@ -1296,10 +1330,10 @@ function create({ dataDir, homeDir = os.homedir(), keeper = null, bridge = null,
     if (keeper && typeof keeper.addDigest === 'function') keeper.addDigest(digest);
     if (keeper && typeof keeper.setInFlightReader === 'function') keeper.setInFlightReader(inFlightFor); // the owner's ruling (2026-09-27)
   }
-  function shutdown() { sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); try { fs.unlinkSync(rw.tmp); } catch { /* not written yet, or renamed already */ } const lines = rw.flushing.concat(rw.held); try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite in flight never renames (sweepStopped) — its held appends are written NOW to the index that stands and its temp file removed. r4703 (the stop's two windows): the temp file goes FIRST — a rename still in the thread pool then fails and the old index stands, or it ran already and the lines land in the new one; a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; }
+  function shutdown() { sweepStopped = true; for (const [sc, rw] of [...rewriting]) { rewriting.delete(sc); try { fs.unlinkSync(rw.tmp); } catch { /* not written yet, or renamed already */ } const lines = rw.flushing.concat(rw.held); try { if (lines.length) fs.appendFileSync(rw.file, lines.join(''), { mode: FILE_MODE }); } catch (e) { log.warn?.(`[browser-trace] ${lines.length} held index line(s) not written at the stop (${sc}): ${e && e.code}`); } } /* r4522 (B-360d): at the hub's stop, a rewrite in flight never renames (sweepStopped) — its held appends are written NOW to the index that stands and its temp file removed. r4703 (the stop's two windows): the temp file goes FIRST — a rename still in the thread pool then fails and the old index stands, or it ran already and the lines land in the new one; a batch whose append is in flight is written again (a later line of an id supersedes the earlier) */ fgHold.stop(); if (timer) clearInterval(timer); timer = null; for (const tp of [...taps.values()]) { if (tp.human || tp.holder) unwatchKey(tp.key); else unwatch({ sessionId: tp.sessionId, profileId: tp.profileId }); } try { unsubLease?.(); } catch { /* */ } unsubLease = null; }
 
   return {
-    enabled, traceHeld /* r3941 (3) */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, list, entry, framePath, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
+    enabled, traceHeld /* r3941 (3) */, settingsLifted /* r3941 (2) */, watch, unwatch, watchHuman, unwatchHuman, watchHolder, unwatchHolder, list, entry, framePath, sweep, housekeeping, sessions, sessionEntries, chatCardsFor, startSession, endSession, usageOf, bytesLimit, orphans, forgetProfile, forgetOrphan, deleteForgotten, adoptOrphan,
     maybeStartRecording, stopRecording, recordingsOf, recordingPath, digest, boot, install, shutdown, inFlightFor,
     traceRoot, recRoot, forgottenFile, abBase, sweepRunningSince, sweepPressBound /* r4703: the sweep-now route's «still running» */, _replaceIndex: replaceIndex /* r4739: the suite's seam for a replace */, _appendIndex: appendIndex /* r4522 (B-360d): the suite's seam — an action's own append road (appendIndex), asked while a sweep is held */, _forgottenHold: fgHold /* r3008: a suite asks its read again (the ladder's try, never a clock) */, _taps: taps, _recordings: recordings, _onRecord: onRecord, _lastSweep: () => lastSweep, _openSessions: openSessions,
   };

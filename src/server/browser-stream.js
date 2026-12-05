@@ -2168,6 +2168,28 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (relays.get(rk) !== relay) return { ok: false, code: 'ended', error: 'the relay ended while its upstream was connected', untap };
     return { ok: true, key: rk, untap, target: { kind: 'human', profileId: target.profileId, key: target.key, browserKey: target.key } };
   }
+  /** row B-98ea unit 2c (r8718 line 1): THE HOLDER TAP — the recorder's seam on a linked VibeSpace's holder's own relay
+   *  (`holder:<key>|<profile>`), the person's own tap's shape: the keeper names the target (holderTargetFor — its lease, its peer
+   *  facts, the link engine's live word), a tap keeps the relay with no viewer, the relay's own witness ends it (a tap-end) */
+  async function tapHolder(holderKey, profileId, fn) {
+    if (!keeper || typeof keeper.holderTargetFor !== 'function') return { ok: false, code: 'unavailable', error: 'not available' };
+    const target = keeper.holderTargetFor(holderKey, profileId);
+    if (!target || !target.ok) return { ok: false, code: (target && target.code) || 'not-found', error: (target && target.error) || 'not holding' };
+    const rk = relayKeyFor(null, target);
+    let relay = relays.get(rk);
+    if (!relay) { relay = createRelay(rk, null, target); relays.set(rk, relay); }
+    relay.taps.add(fn);
+    if (!relay.viewers.size) pushMaxFps(relay);
+    const untap = () => {
+      if (!relay.taps.delete(fn)) return;
+      if (relays.get(rk) !== relay) return;
+      if (!relay.viewers.size && !relay.taps.size) endRelay(relay);
+      else pushMaxFps(relay);
+    };
+    await relay.ensureUpstream();
+    if (relays.get(rk) !== relay) return { ok: false, code: 'ended', error: 'the relay ended while its upstream was connected', untap };
+    return { ok: true, key: rk, untap, target: { kind: 'attachment', holder: true, profileId: target.profileId, holderKey: target.holderKey, browserKey: target.browserKey } };
+  }
   /** Send one JSON record to every viewer of the relays on (session, profileId|null). */
   function broadcastTo(sessionId, profileId, obj) {
     let n = 0;
@@ -2223,7 +2245,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   try { keeper?.setViewerAlive?.(viewerAlive); } catch { /* optional */ }
   return { handleUpgrade, closeForSession, viewerCount, stats, shutdown, setFixed, STREAM_PATH: S.STREAM_PATH, _relays: relays, _fitStates: fitStates,
     viewportRuling, agentViewport, // lane browser-viewport-answer: a pin rules an agent's raw set; the set answers with the page's size + one trace row
-    tap, tapHuman, broadcastTo, TAP_FPS, viewerAlive, // P5: the recorder's seam (+ BROWSE YOURSELF: the user's own relay)
+    tap, tapHuman, tapHolder, broadcastTo, TAP_FPS, viewerAlive, // P5: the recorder's seam (+ BROWSE YOURSELF: the user's own relay)
     tapCoverAct, tapCoverNote, // row B-8b15 (主开发 r8038): a refused press's step, a not-judged press's note — the recorder's taps only
     activeTargetsFor, tapDialogAct, // lane browser-stuck: the watch's scope (the tab each relay shows) + the agent's dialog act on the trace
     noteAgentTab, // row B-1202: the tab the CLI reported — the view follows it by the session's own tab verb

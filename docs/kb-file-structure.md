@@ -19527,8 +19527,15 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   carries it for a peer lease); the door's create subscribes to a peer hand-back → engine `noteHandback` (on the holder record, bounded
   500; `untoldOf` leaves one line on the link when the holder ends first); `run()` wraps `runAsk()` and hands the note ONCE as
   `handedBack` (engine `takeNote`); the client's `handedBackLine` says it, belted (test-peer-text-census JUDGED_DOORS row). Tests:
-  peer-door ⑮b, peer-link-client ⑦b / ⑦c, peer-link ④b, peer-link-engine ⑬, peer-holder ⑧ (e). The restart and the holder's trace
-  tap come next (C3).
+  peer-door ⑮b, peer-link-client ⑦b / ⑦c, peer-link ④b, peer-link-engine ⑬, peer-holder ⑧ (e) / (f) (the restart's viewer-left).
+  THE HOLDER TAP (C3, moved from 2b): src/server/browser-stream.js `tapHolder(holderKey, profileId, fn)` (the person's tap's shape, the
+  keeper's holderTargetFor, the relay `holder:<key>|<profile>` kept by a tap with no viewer, ended by its own witness);
+  src/server/browser-trace.js `watchHolder` / `unwatchHolder` — armed on a linked holder's attach (`holderLive`), a browser ready again
+  (armProfile) and a restart's adoption (armRunning), let go at its detach / lease drop / browser stop / shutdown; its step is said by
+  `browser-trace-appended` only (never the profile-wide sessionless `broadcastTo`). The live window's timeline is keyed by LK.key.
+  THE WRITES: the holder tap's steps are written by the recorder's own writes (frame files, the entry JSON, index.ndjson appended —
+  synchronous, the person's own tap's road), NOT the store writer: a debt of the recorder, its per-step cost not yet measured here.
+  Judged by test-browser-peer-holder ⑨ (RED: no holder branch).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:
