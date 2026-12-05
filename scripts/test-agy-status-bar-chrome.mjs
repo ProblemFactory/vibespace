@@ -538,6 +538,13 @@ try {
   await cdp('Page.reload', {});
   await waitApp();
   await sleep(800);
+  // the reload restores the earlier scenes' stopped windows: the Resume-all offer may open over the page (the after-error rows are in it;
+  // an end BY ITSELF is not, 主开发 r9147) — declined, as a person would, so the pictures show the window (none ⇒ nothing pressed)
+  for (let i = 0; i < 30; i++) {
+    const seen = await evalJs(`(() => { const d = [...document.querySelectorAll('.dialog')].find((x) => /Resume interrupted sessions/.test(x.textContent)); if (!d) return false; const b = [...d.querySelectorAll('button')].find((x) => !/Resume all/.test(x.textContent)); if (b) b.click(); return true; })()`);
+    if (seen) { await sleep(300); break; }
+    await sleep(100);
+  }
   await byItselfScene('en');
   check('no page error on the way', pageErrors.length === 0, pageErrors);
 } catch (e) {

@@ -382,6 +382,11 @@ console.log('⑦ THE FRAME (主开发 r9147 (8)): the \'exited\' frame\'s `ended
   const CV = src('src/lib/chat-view.js'), TM = src('src/lib/terminal.js'), API = src('docs/kb-api.md');
   ok(CV.includes('this._renderers.appendSystem(exitedLineOf(msg));') && TM.includes("const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence(msg.ended) : '';") && /`exited` also carries `ended`/.test(API),
     'the window\'s doors read it (chat-view through exitedLineOf, the terminal through the same sentence); docs/kb-api.md documents the field', null);
+  // the page's Resume-all offer is for what a RESTART interrupted («the server or a machine restarted»): an end BY ITSELF is never in it —
+  // its own filter line, after the ended / may-run one and before the offer's count rule (the drawn offer: test-agy-status-bar-chrome ⑧'s reload)
+  const LAY = src('src/lib/layout.js');
+  const iA = LAY.indexOf("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');"), iB = LAY.indexOf("    stopped = stopped.filter((d) => reasonOf(d) !== 'exited-by-itself');"), iC = LAY.indexOf('    if (stopped.length < 2) return;');
+  ok(iA > 0 && iB > iA && iC > iB, 'the Resume-all offer («interrupted: the server or a machine restarted») leaves out an end BY ITSELF — its row says how it ended, a person resumes it there', { iA, iB, iC });
 }
 
 console.log('⑧ EVERY PAGE (主开发 r9147 (7)): the list\'s own broadcast goes AFTER the record landed');
@@ -402,7 +407,7 @@ console.log('⑨ NEVER ON THE LOOP (主开发 r9147 (9)): one teardown\'s turn, 
   }
   const med = (a) => [...a].sort((x, y) => x - y)[1];
   const fmt = (a) => a.map((x) => x.toFixed(2)).join(' / ');
-  console.log(`  ⏱ one teardown's turn (session-stdout's onExit, a finalized record, real files): the release copy ${fmt(runs.release)} ms (median ${med(runs.release).toFixed(2)}), the cure ${fmt(runs.cure)} ms (median ${med(runs.cure).toFixed(2)}) — the cure's keep is the store writer's, awaited off this turn`);
+  console.log(`  NOTE ⏱ one teardown's turn (session-stdout's onExit, a finalized record, real files): the release copy ${fmt(runs.release)} ms (median ${med(runs.release).toFixed(2)}), the cure ${fmt(runs.cure)} ms (median ${med(runs.cure).toFixed(2)}) — the cure's keep is the store writer's, awaited off this turn`);
   ok([...runs.release, ...runs.cure].every((x) => Number.isFinite(x) && x >= 0) && td['exit 1'].liveAtTurnEnd === true,
     'both measured and printed; the keep and the live record\'s delete ran AFTER the teardown\'s turn (the live record still on disk at its end) — nothing synchronous added to it but the record\'s object', runs);
 }
