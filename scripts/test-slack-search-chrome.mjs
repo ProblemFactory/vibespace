@@ -235,7 +235,10 @@ const r4b = await api('GET', `/api/channels/search/full?adapter=${encodeURICompo
 ok(gateOf(r4b.json) && r4b.json.ok === false && searches() - b4 === 1, 'asked again inside the wait: refused here, Slack asked nothing more', r4b.json);
 setMode({ slackScopes: `${SV.FX.scopesHeader},search:read` });
 
-ok(verdictOf(calls().every((c) => c.host === 'slack.com')), 'every intercepted vendor call went to the stub (slack.com only)');
+// 主开发 r8958 (the same pin as test-channel-api-chrome's, restated with it): the stub's Slack hosts are its Web API AND its files
+// (files.slack.com: the fetch of attachments by itself, B-5ab4 part B unit 2, on by default) — a miss NAMES each call by host, path and caller
+const offSlack = calls().filter((c) => c.host !== 'slack.com' && c.host !== 'files.slack.com').map((c) => ({ host: c.host, path: c.path, method: c.method, by: Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame' }));
+ok(verdictOf(offSlack.length === 0), `every intercepted vendor call went to the stub's Slack hosts (slack.com, files.slack.com): ${calls().length} call(s)`, offSlack.length ? { misses: offSlack } : undefined);
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 if (fail && process.env.SLACK_SEARCH_DEBUG) console.error(srvLog.join('').slice(-3000));

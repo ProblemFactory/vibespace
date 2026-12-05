@@ -12,7 +12,8 @@
 //
 // <dir>/mode.json (re-read on every call) steers it: {email, refresh:
 // 'ok'|'invalid_grant', expiresIn}; <dir>/calls.ndjson records every
-// intercepted call as {at, method, host, path} — never a body, never a token.
+// intercepted call as {at, method, host, path, by} — never a body, never a token;
+// `by` = the product's own frames (src/…:line, the nearest first) that asked the fetch, so a red names its caller (主开发 r8958).
 // Never loaded by product code. Slack (design 012): slack.com + files.slack.com through scripts/fixtures/slack-vendor.cjs.
 'use strict';
 const fs = require('fs');
@@ -41,12 +42,14 @@ const b64u = (s) => Buffer.from(s, 'utf-8').toString('base64').replace(/\+/g, '-
 const message = (t, full) => ({ id: `${t.id}-m1`, threadId: t.id, internalDate: String(Date.now() - 120000), snippet: t.text,
   payload: { mimeType: full ? 'text/plain' : 'multipart/alternative', headers: [{ name: 'Subject', value: t.subject }, { name: 'From', value: t.from }, { name: 'Date', value: new Date().toUTCString() }], body: full ? { data: b64u(t.text) } : {} } });
 
+// the caller, named: the frames under the tree's src/ in the asking stack (node_modules aside), at most four, the nearest first
+const byOf = (stack) => String(stack || '').split('\n').slice(1).filter((l) => !/node_modules/.test(l)).map((l) => /\bat (?:async )?(?:([^\s(]+) )?\(?.*?[\\/](src[\\/][^\s:)]+:\d+)/.exec(l)).filter(Boolean).slice(0, 4).map((m) => (m[1] ? `${m[1]} ${m[2]}` : m[2]));
 globalThis.fetch = async function stubFetch(url, init = {}) {
   let u;
   try { u = new URL(String(url && url.url ? url.url : url)); } catch { return real(url, init); }
   if (!HOSTS.has(u.hostname)) return real(url, init);
   const m = mode();
-  if (DIR) { try { fs.appendFileSync(path.join(DIR, 'calls.ndjson'), JSON.stringify({ at: Date.now(), method: (init && init.method) || 'GET', host: u.hostname, path: u.pathname }) + '\n'); } catch {} }
+  if (DIR) { try { fs.appendFileSync(path.join(DIR, 'calls.ndjson'), JSON.stringify({ at: Date.now(), method: (init && init.method) || 'GET', host: u.hostname, path: u.pathname, by: byOf(new Error().stack) }) + '\n'); } catch {} }
   if (u.hostname === 'slack.com' || u.hostname === 'files.slack.com') { slackMode.scopes = m.slackScopes || undefined; slackMode.status429 = m.slack429 || undefined; return slackFake.fetchFn(url, init); }
   if (u.hostname === 'oauth2.googleapis.com' && u.pathname === '/token') {
     const form = new URLSearchParams(String((init && init.body) || ''));

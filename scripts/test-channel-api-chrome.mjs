@@ -368,7 +368,21 @@ const d10 = await dialogOf(p10);
 ok(gateOf(d10) && gateOf(d10.note) && d10.noteRight <= d10.vw + 0.5, `390 px: the 完全信任 row and its note fit (note right ${d10 && Math.round(d10.noteRight)} ≤ ${d10 && d10.vw})`, d10);
 ok(verdictOf(await p10.shot('dialog-phone.png', '#chan-api-dialog .modal-content, #chan-api-dialog > *')), 'dialog-phone.png');
 p10.close();
-ok(!fs.readFileSync(path.join(STUB, 'calls.ndjson'), 'utf-8').split('\n').filter(Boolean).some((l) => !/"host":"slack.com"/.test(l)), 'every intercepted vendor call went to the stub (slack.com only)');
+// 主开发 r8958 (a train cure): the hosts the stub answers for this Slack account — its Web API (slack.com) AND its files (files.slack.com:
+// the fetch of attachments by itself, B-5ab4 part B unit 2, takes the planted history's files there through the adapter, on by default
+// since that unit). Anything else is a miss, and the miss NAMES each call: its host, path, method and the product's frames that asked it
+const callsOf = (text) => String(text).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { unparsable: l.slice(0, 160) }; } });
+const SLACK_HOSTS = new Set(['slack.com', 'files.slack.com']);
+const callerOf = (c) => (Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame');
+const missesOf = (calls) => calls.filter((c) => !SLACK_HOSTS.has(c.host)).map((c) => ({ host: c.host, path: c.path, method: c.method, by: callerOf(c), unparsable: c.unparsable }));
+const stubCalls = callsOf(fs.readFileSync(path.join(STUB, 'calls.ndjson'), 'utf-8'));
+const offHost = missesOf(stubCalls), fileCalls = stubCalls.filter((c) => c.host === 'files.slack.com');
+ok(offHost.length === 0, `every intercepted vendor call went to the stub's Slack hosts (slack.com, files.slack.com): ${stubCalls.length} call(s), ${fileCalls.length} to files.slack.com${fileCalls.length ? ` — ${[...new Set(fileCalls.map((c) => `${c.path} by ${callerOf(c)}`))].join('; ')}` : ''}`,
+  offHost.length ? { misses: offHost } : undefined);
+// its RED CONTROL: one planted record off the Slack hosts — the same judge names it by host, path and caller
+const planted = missesOf(callsOf(JSON.stringify({ at: 1, method: 'GET', host: 'gmail.googleapis.com', path: '/gmail/v1/users/me/messages', by: ['plantedCaller src/planted.js:1'] })));
+ok(planted.length === 1 && planted[0].host === 'gmail.googleapis.com' && planted[0].path === '/gmail/v1/users/me/messages' && planted[0].by === 'plantedCaller src/planted.js:1',
+  'RED CONTROL: a call the stub took off the Slack hosts is a miss NAMED by its host, path and caller (gmail.googleapis.com /gmail/v1/users/me/messages by plantedCaller src/planted.js:1)', planted);
 
 // ⑩ THE API LOG IS NEVER BLANK (lane channel-api-log-blank) — the hub's shape, a roster at the picker's cap
 console.log('⑩ the API log is never blank: the hub\'s shape under a full roster, «Loading…», the error line, the empty state, keyed rows');
