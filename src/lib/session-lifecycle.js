@@ -793,7 +793,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     // conversation's processes before it does; a second press joins the first end there)
     const ending = this._endingIds || (this._endingIds = new Set());
     ending.add(webuiId); try { this.sidebar?._render?.(); } catch { }
-    const cancel = this.ws.request(msg, (m) => {
+    const settles = (m) => {   // the hub's answer to this press (or its 'exited'): the row's mark comes down; a not-proven-gone end is said
       const hit = (m.type === 'killed' || m.type === 'exited') && m.sessionId === webuiId;
       if (hit && ending.delete(webuiId)) { try { this.sidebar?._render?.(); } catch { } }
       // B-318f (主开发 r8919 / r8920): the hub ended the conversation but could not prove every process of it gone — said where the
@@ -803,7 +803,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         showToast(t('The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.', { n: pids.length, pids: pids.join(', ') }), { type: 'warn', duration: 12000 });
       }
       return hit;
-    }, { resend: true, timeoutMs: 180000, onTimeout: () => cancel() });
+    };
+    const cancel = this.ws.request(msg, settles, { resend: true, timeoutMs: 180000, onTimeout: () => cancel() });
   },
 
   // ONE-CLICK RESTART (owner UX, 2.369.8: applying a "next resume" pick —

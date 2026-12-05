@@ -214,7 +214,7 @@ const strip = (msgs) => JSON.stringify(msgs.map((m) => ({ ...m, ts: undefined })
   const ts = fs.readFileSync(path.join(REPO, 'src/transcript-service.js'), 'utf8');
   ok(gateOf(/await session\._rebuildPromise/.test(ts)) && gateOf(/await (?:gateRun\(r, \(\) => )?mm\.convertHistoryAsync\(sm\.raw\(\)\)/.test(ts)) && !/mm\.convertHistory\(sm\.raw\(\)\)/.test(ts), 'transcript-service.view joins an in-flight rebuild and never converts a whole transcript synchronously (the HTTP re-entry of the stall)');
   const sl = fs.readFileSync(path.join(REPO, 'src/lib/session-lifecycle.js'), 'utf8');
-  ok(/killSession\(webuiId, backendSessionId\) \{[\s\S]{0,900}resend: true/.test(sl), 'client killSession = ws.request with resend:true (re-sent on every reconnect until acknowledged)');
+  ok(/killSession\(webuiId, backendSessionId\) \{[\s\S]{0,2600}resend: true/.test(sl), 'client killSession = ws.request with resend:true (re-sent on every reconnect until acknowledged)');   // B-318f: the window holds the press's «Ending…» mark and its answer's words
   ok(/const cancel = this\.ws\.request\(msg[\s\S]{0,200}onTimeout: \(\) => cancel\(\)/.test(sl), 'the kill watchdog DISARMS the request (ws.request leaves the handler live on timeout)');
   ok(/if \(backendSessionId\) this\.ws\.send\(\{ type: 'kill', sessionId: webuiId, backendSessionId, press, \.\.\.tree \}\);/.test(sl) && /const msg = \{ type: 'kill', sessionId: webuiId, press, \.\.\.tree \};/.test(sl), 'the backendSessionId (stale-id fallback) frame is a ONE-SHOT — only the plain kill rides the resend chase, so a resend can never kill a resumed successor');   // B-c134 cure: both frames carry the door's endTree
   const cvsrc = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');

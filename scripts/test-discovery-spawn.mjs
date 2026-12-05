@@ -566,10 +566,15 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
   // one builds a body full of names this leg does not inject, i.e. a red that
   // says nothing about the fork under test.
   const KILL_ANCHOR = '// Kill the dtach session process (which kills claude as its child)';
+  // B-318f (主开发 r8920): the one scan now lives in the end's helpers — a local dtach conversation's own order (holder first, then the
+  // scan) and the remote half's one-turn road share the SAME reader and the SAME pass; this leg slices the remote half's body (the scan
+  // and its stop by identity, no wait to inject), and the pre-fix control keeps the release's anchor
+  const HALF_ANCHOR = 'const endRemoteHalf = async () => {';
   const sliceKillBody = (text) => {
-    const a = text.indexOf(KILL_ANCHOR);
+    const h = text.indexOf(HALF_ANCHOR);
+    const a = h >= 0 ? h : text.indexOf(KILL_ANCHOR);
     if (a < 0) return null;
-    const i = text.indexOf('if (session.socketPath) {', a);
+    const i = h >= 0 ? h : text.indexOf('if (session.socketPath) {', a);
     if (i < 0) return null;
     const t = text.indexOf('try {', i);
     if (t < 0) return null;
@@ -613,17 +618,18 @@ const hasTmux = !!require(path.join(REPO, 'src/session-store.js')).tmuxOnPath();
     if (!src) return { error: `no kill-path body to run (${label})` };
     const killed = [];
     const fakeProcess = { kill: (pid) => { killed.push(pid); } };   // NEVER signals anything
+    const fakePI = { identityOf: (pid) => ({ pid: Number(pid), starttime: 1 }), signalIdentity: (id) => { killed.push(id.pid); return { ok: true }; } };   // B-318f: the stop by identity, NEVER signals anything
     const execFileAsync = (cmd, args, opts) => new Promise((res, rej) =>
       CP.execFile(cmd, args, opts || {}, (e, out) => (e && !out ? rej(e) : res(out))));
     let fn;
     try {
-      fn = new Function('session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
+      fn = new Function('session', 'pidsMatchingCmdline', 'execFileAsync', 'process', 'fs', 'ownTree', 'readTree', 'PI', 'data',   // B-c134's tree read on the kill path: off here (a person's Terminate asks it; this leg measures the fork)
         `return (async () => {${src}})();`);
     } catch (e) { return { error: `could not build the sliced body: ${e.message}` }; }
     censusStart();
     const t0 = process.hrtime.bigint();
     try {
-      await fn({ socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { });
+      await fn({ socketPath: NEEDLE, pty: { pid: PTY_PID } }, ident.pidsMatchingCmdline, execFileAsync, fakeProcess, fs, false, () => { }, fakePI, { sessionId: 'cw-kill-fixture' });
     } catch (e) { censusStop(); return { error: `the sliced body threw: ${e.message}` }; }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const tally = censusStop();
