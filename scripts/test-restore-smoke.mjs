@@ -6,7 +6,8 @@
 // (it caught the deviceMgr live-read gap the empty-data boot smoke could not).
 // NEVER run server.js from the repo dir for smokes: the repo's data/ is
 // PRODUCTION and restoreSessions would attach to live sessions (#127 class).
-import { vncEnv, scratch, endRootedProcesses } from './scratch.mjs';
+import { vncEnv, scratch, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { WebSocket } from 'ws';
 import { spawn, execFileSync } from 'child_process';
 import fs from 'fs';
@@ -49,7 +50,12 @@ const cleanup = () => {
 };
 process.on('exit', cleanup);
 
-const boot = () => spawn('node', ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// 主开发 r9160 (1): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB (keeper-record-ends driverEnv: the run's roots, its own TMPDIR and
+// runtime folder, the session names, the vendor keys and the runner's own names dropped; a Chrome's HOME under the run's folder;
+// the hub's loopback named): no hub of this suite names the user's own runtime folder, no Chrome starts with the process's whole env
+const RUN_TMP = path.join(home, 'tmp'), RUN_XDG = path.join(home, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });   // under the hub's own HOME: one of its roots
+const hubEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUN_XDG });
+const boot = () => spawn('node', ['server.js'], { cwd: wt, env: { ...hubEnv, ...VNC_ENV, HOME: home, HOST: '127.0.0.1', PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
 const waitReady = (p) => new Promise((res, rej) => {
   let out = '';
   p.stdout.on('data', (d) => { out += d; if (out.includes('Ready.')) res(out); });
