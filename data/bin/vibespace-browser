@@ -357,22 +357,29 @@ function navFacts(outText) {
  *  output_cut) — never a short answer handed back as a whole one. done(code, signal, cut) runs ONCE. */
 const PIPE_GRACE_MS = 2000;
 const PIPE_CUT_WORDS = `vibespace-browser: the browser CLI's output was cut ${PIPE_GRACE_MS / 1000} s after it exited: a process it left behind held its output open — what is shown may lack its end [output_cut]`;
-function onChildRead(c, done, graceMs = PIPE_GRACE_MS) {
-  let t = null, fired = false;
+// B-d448's follow (主开发 r9112 (1)): a caller's own bound that ends AFTER the child's exit is a cut too (a stray held the pipe), said at that bound
+const boundCutWords = (ms) => `vibespace-browser: the browser CLI's output was cut at its ${ms / 1000} s bound, after it exited: a process it left behind held its output open — what is shown may lack its end [output_cut]`;
+/** …→ {exited(), exit()}: whether the child has exited, and its {code, signal}. r9112 (2): THE CHILD IS DONE AT ITS EXIT — `onExit`
+ *  runs at the exit for what waits on the child itself (a long poll, a picture's clock); only the READ waits for the close. */
+function onChildRead(c, done, graceMs = PIPE_GRACE_MS, onExit = null) {
+  let t = null, fired = false, ex = null;
   const fin = (code, signal, cut) => { if (fired) return; fired = true; if (t) clearTimeout(t); done(code, signal, cut); };
   c.on('close', (code, signal) => fin(code, signal, false));
-  c.on('exit', (code, signal) => { t = setTimeout(() => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } fin(code, signal, true); }, graceMs); });
+  c.on('exit', (code, signal) => { ex = { code, signal }; if (onExit) { try { onExit(code, signal); } catch { /* its own */ } } t = setTimeout(() => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } fin(code, signal, true); }, graceMs); });
+  return { exited: () => ex !== null, exit: () => ex };
 }
 /** lane digit-zero: one more driver command on the SAME session (the read-back's `eval`), bounded, never printed →
  *  { code, out, err } (a spawn that fails or overruns its bound answers a non-zero code). */
 function runBinQuiet(bin, args, { env, cwd, ms = 10000 }) {
   return new Promise((resolve) => {
-    let out = '', err = '', c = null;
+    let out = '', err = '', c = null, w = null;
     try { c = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env, cwd }); } catch (e) { return resolve({ code: 127, out: '', err: String(e && e.message) }); }
-    const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve({ code: 124, out, err: err + ' (no answer within the read-back bound)' }); }, ms);
+    const cutBy = (code, words) => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } return { code: code == null ? 1 : code, out, err: err + (err && !err.endsWith('\n') ? '\n' : '') + words, cut: true }; };
+    // r9112 (1): the bound ending AFTER the child's exit is a cut (a stray held the pipe), never «no answer»
+    const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve(w && w.exited() ? cutBy(w.exit().code, boundCutWords(ms)) : { code: 124, out, err: err + ' (no answer within the read-back bound)' }); }, ms);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('error', (e) => { clearTimeout(t); resolve({ code: 127, out, err: String(e && e.message) }); });
-    onChildRead(c, (code, signal, cut) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err: cut ? err + (err && !err.endsWith('\n') ? '\n' : '') + PIPE_CUT_WORDS : err, ...(cut ? { cut: true } : {}) }); });
+    w = onChildRead(c, (code, signal, cut) => { clearTimeout(t); resolve(cut ? cutBy(code, PIPE_CUT_WORDS) : { code: code == null ? 1 : code, out, err }); });
   });
 }
 function tabNewAck(outText, { bin, env, cwd, wantsJson }) {
@@ -1468,7 +1475,7 @@ async function runPage(c) {
     if (interrupted) { printInterrupted(interrupted, code); process.exit(1); }
     if (cls.size !== undefined && code === 0) process.exit(await applySize(cls.size, profileId || handle || null)); // lane launch-picture-size: `open … --size` — the browser runs now
     process.exit(code == null ? 1 : code);
-  });
+  }, PIPE_GRACE_MS, () => { childDone = true; pollAbort.abort(); if (shotTimer) clearTimeout(shotTimer); });   // r9112 (2): the child is done AT ITS EXIT for the long poll and the picture's clock — a picture taken is never said as none because a stray held the pipe
 }
 
 /** lane launch-picture-size: the conversation's FIXED picture size — `size <WxH|auto>`, and `open … --size` once its open ran.

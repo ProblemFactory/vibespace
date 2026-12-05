@@ -367,7 +367,7 @@ function wiringFindings(src) {
   if (!(exitAt > 0 && rbAt > exitAt && auditAt > rbAt)) bad.push('the read-back does not run in the exit handler before the audit');
   if (!/if \(code === 0 && readPlan && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit\)/.test(src)) bad.push('the read-back is not limited to a 0 answer with no dialog / loop / passkey / prompt');
   if (!/else if \(rb\) \{ outText = rb\.out; errText = rb\.err; code = rb\.code; \}/.test(src)) bad.push('the read-back\'s answer does not replace the driver\'s');
-  if (!/function runBinQuiet\(bin, args, \{ env, cwd, ms = 10000 \}\)/.test(src) || !/setTimeout\(\(\) => \{ try \{ c\.kill\('SIGKILL'\); \} catch \{ \/\* ended \*\/ \} resolve\(\{ code: 124/.test(src)) bad.push('the read-back\'s driver call is not bounded');
+  if (!/function runBinQuiet\(bin, args, \{ env, cwd, ms = 10000 \}\)/.test(src) || !/setTimeout\(\(\) => \{ try \{ c\.kill\('SIGKILL'\); \} catch \{ \/\* ended \*\/ \} resolve\(w && w\.exited\(\) \? cutBy\(w\.exit\(\)\.code, boundCutWords\(ms\)\) : \{ code: 124/.test(src)) bad.push('the read-back\'s driver call is not bounded');
   if (!/run: \(args, o\) => runBinQuiet\(bin\.path, .*?, \{ env, cwd: runCwd\.dir, ms: o && o\.ms > 0 \? Math\.min\(o\.ms, 10000\) : 10000 \}\)/.test(src)) bad.push('each read-back run is not handed what is left of the ONE bound');
   return bad;
 }
@@ -449,7 +449,7 @@ console.log('⑧ B-d448 (主开发 r8970): the driver child\'s output is read to
   fs.mkdirSync(D448, { recursive: true });
   const fnOf = (src, name) => { const a = src.indexOf(`\nfunction ${name}(`); const b = a < 0 ? -1 : src.indexOf('\n}\n', a + 1); return a < 0 || b < 0 ? '' : src.slice(a + 1, b + 2); };
   const lineOf = (src, head) => { const a = src.indexOf(`\n${head}`); return a < 0 ? '' : src.slice(a + 1, src.indexOf('\n', a + 1)); };
-  const toolOf = (src, spawnFn, graceMs) => new Function('spawn', 'PIPE_GRACE_MS', `${lineOf(src, 'const PIPE_CUT_WORDS = ')}\n${fnOf(src, 'onChildRead')}\n${fnOf(src, 'runBinQuiet')}\nreturn { onChildRead, runBinQuiet, PIPE_CUT_WORDS };`)(spawnFn, graceMs);
+  const toolOf = (src, spawnFn, graceMs) => new Function('spawn', 'PIPE_GRACE_MS', `${lineOf(src, 'const PIPE_CUT_WORDS = ')}\n${lineOf(src, 'const boundCutWords = ')}\n${fnOf(src, 'onChildRead')}\n${fnOf(src, 'runBinQuiet')}\nreturn { onChildRead, runBinQuiet, PIPE_CUT_WORDS };`)(spawnFn, graceMs);
   // the child: part A (more than a pipe holds), its marker, then — once the leg's gate file stands — part B and the end, and it exits
   const A_BYTES = 200000, B_BYTES = 30000;
   const writer = (gate) => `const fs = require('fs'); process.stdout.write(Buffer.alloc(${A_BYTES}, 0x61)); process.stdout.write('\\nA-DONE\\n'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(gate)})) { clearInterval(t); process.stdout.write(Buffer.alloc(${B_BYTES}, 0x62)); process.stdout.write('\\nEND\\n'); } }, 5);`;
@@ -471,7 +471,7 @@ console.log('⑧ B-d448 (主开发 r8970): the driver child\'s output is read to
   ok(r1.code === 0 && r1.log.paused === true && r1.log.exited === true && r1.out.endsWith('\nEND\n') && bs(r1.out) === B_BYTES && !r1.cut,
     `B-d448 (b) runBinQuiet: a driver child that writes more than a pipe holds exits while the reader is held (a stall placed at its marker) — the WHOLE output arrives (${r1.out.length} characters, ${bs(r1.out)} of part B's ${B_BYTES}, its end «END»)`, { code: r1.code, len: r1.out.length, b: bs(r1.out), log: r1.log });
   // RED: the release's reader (it answered at the child's exit)
-  const RELEASE = anchored(CLI_SRC, "    onChildRead(c, (code, signal, cut) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err: cut ? err + (err && !err.endsWith('\\n') ? '\\n' : '') + PIPE_CUT_WORDS : err, ...(cut ? { cut: true } : {}) }); });", "    c.on('exit', (code) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err }); });", 'B-d448 the release\'s runBinQuiet');   // stale-pins: kept — the RED's replacement, the reader as it stood before B-d448
+  const RELEASE = anchored(CLI_SRC, "    w = onChildRead(c, (code, signal, cut) => { clearTimeout(t); resolve(cut ? cutBy(code, PIPE_CUT_WORDS) : { code: code == null ? 1 : code, out, err }); });", "    c.on('exit', (code) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err }); });", 'B-d448 the release\'s runBinQuiet');   // stale-pins: kept — the RED's replacement, the reader as it stood before B-d448
   const r1r = await RUN(RELEASE, path.join(D448, 'gate-1r'), writer(path.join(D448, 'gate-1r')));
   ok(r1r.code === 0 && r1r.log.exited === true && !r1r.out.endsWith('\nEND\n') && bs(r1r.out) < B_BYTES,
     `RED CONTROL (b) (the release's runBinQuiet, the same held child): it answers at the exit and LOSES the end — ${bs(r1r.out)} of part B's ${B_BYTES}, no «END»`, { len: r1r.out.length, b: bs(r1r.out) });
@@ -491,9 +491,31 @@ console.log('⑧ B-d448 (主开发 r8970): the driver child\'s output is read to
   ok(g1.code === 0 && g1.cut === true && g1.gp > 0 && g1.aliveAtAnswer === true && /held by \d+/.test(g1.out) && /cut 0\.15 s after it exited: a process it left behind held its output open — what is shown may lack its end \[output_cut\]$/.test(g1.err),
     `B-d448 (b) THE GRACE: a grandchild holds the driver's pipe open past it — the answer comes at the grace (the grandchild still alive) and SAYS it was cut: «${String(g1.err).trim().split('\n').pop()}»`, { code: g1.code, cut: g1.cut, gp: g1.gp, alive: g1.aliveAtAnswer, err: g1.err });
   // RED: a reader with no grace (the exit's timer taken out) waits for the stray: it answers only once the grandchild is gone, cut unsaid
-  const NOGRACE = anchored(CLI_SRC, "  c.on('exit', (code, signal) => { t = setTimeout(() => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } fin(code, signal, true); }, graceMs); });\n", '', 'B-d448 a reader with no grace');
+  const NOGRACE = anchored(CLI_SRC, "  c.on('exit', (code, signal) => { ex = { code, signal }; if (onExit) { try { onExit(code, signal); } catch { /* its own */ } } t = setTimeout(() => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } fin(code, signal, true); }, graceMs); });\n", '', 'B-d448 a reader with no grace');
   const g1r = await graceRun(NOGRACE, 'red');
   ok(g1r.gp > 0 && g1r.aliveAtAnswer === false && !g1r.cut && !/\[output_cut\]/.test(g1r.err), `RED CONTROL (b) (no grace): the answer waits for the stray grandchild — it came only once it was gone (${HOLD_MS} ms), the cut unsaid`, { gp: g1r.gp, alive: g1r.aliveAtAnswer, cut: g1r.cut });
+  // B-d448's follow (主开发 r9112): (1) A BOUND THAT ENDS AFTER THE EXIT IS A CUT — runBinQuiet's own bound, the child exited, a stray
+  // grandchild still holding the pipe: the answer comes at the bound and says it was cut there (never «no answer»); (2) THE CHILD IS
+  // DONE AT ITS EXIT — onChildRead's onExit runs at the exit while the read still waits for the close (the driver's run hands it the
+  // long poll's end and the picture's clock); only the read waits
+  const holderFor = (done, holdMs) => { const g = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(done)}, '1'), ${holdMs})`; return `const { spawn } = require('child_process'); const g = spawn(process.execPath, ['-e', ${JSON.stringify(g)}], { stdio: ['ignore', 'inherit', 'inherit'] }); g.unref(); process.stdout.write('held by ' + g.pid + '\\n');`; };
+  const boundRun = async (src, tag) => { const done = path.join(D448, `bound-${tag}`); const r = await toolOf(src, (...x) => cpm.spawn(...x), 2000).runBinQuiet(process.execPath, ['-e', holderFor(done, 2000)], { env: process.env, cwd: D448, ms: 1200 }); return { r, heldAtAnswer: !fs.existsSync(done), done }; };
+  const b1 = await boundRun(CLI_SRC, 'cure');
+  ok(b1.r.code === 0 && b1.r.cut === true && b1.heldAtAnswer === true && /cut at its 1\.2 s bound, after it exited: a process it left behind held its output open — what is shown may lack its end \[output_cut\]$/.test(b1.r.err) && /held by \d+/.test(b1.r.out),
+    `B-d448 follow (1) runBinQuiet: its 1.2 s bound ends after the child's exit (a grandchild still holding the pipe, before the 2 s grace) — a CUT said at the bound: «${String(b1.r.err).trim().split('\n').pop()}» (its exit code ${b1.r.code}, never 124)`, b1.r);
+  const BOUND_OLD = anchored(CLI_SRC, "    const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve(w && w.exited() ? cutBy(w.exit().code, boundCutWords(ms)) : { code: 124, out, err: err + ' (no answer within the read-back bound)' }); }, ms);", "    const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve({ code: 124, out, err: err + ' (no answer within the read-back bound)' }); }, ms);", 'B-d448 follow: the bound as it stood');   // stale-pins: kept — the RED's replacement, the bound before r9112
+  const b1r = await boundRun(BOUND_OLD, 'red');
+  ok(b1r.r.code === 124 && b1r.r.cut !== true && /no answer within the read-back bound/.test(b1r.r.err), `RED CONTROL (follow (1)): the bound as it stood says «no answer» (code ${b1r.r.code}) of a child that had exited and answered`, b1r.r);
+  const exitRun = async (src, tag) => { const done = path.join(D448, `exit-${tag}`); const ch = cpm.spawn(process.execPath, ['-e', holderFor(done, 900)], { stdio: ['ignore', 'pipe', 'pipe'] }); const f = new Function('PIPE_GRACE_MS', `${fnOf(src, 'onChildRead')}\nreturn onChildRead;`)(150); return new Promise((res) => { const at = { exit: null, held: null, done: null }; ch.stdout.on('data', () => { }); f(ch, (code, signal, cut) => { at.done = Date.now(); res({ ...at, cut }); }, 150, () => { at.exit = Date.now(); at.held = !fs.existsSync(done); }); }); };
+  const x1 = await exitRun(CLI_SRC, 'cure');
+  ok(x1.exit !== null && x1.held === true && x1.done !== null && x1.exit < x1.done && x1.cut === true,
+    `B-d448 follow (2) onChildRead: onExit runs AT THE EXIT (${x1.done - x1.exit} ms before the read ends at its grace, the grandchild still holding the pipe) — what waits on the child itself never waits for a stray`, x1);
+  const NOEXIT = anchored(CLI_SRC, "ex = { code, signal }; if (onExit) { try { onExit(code, signal); } catch { /* its own */ } } ", 'ex = { code, signal }; ', 'B-d448 follow: no exit hook');
+  const x1r = await exitRun(NOEXIT, 'red');
+  ok(x1r.exit === null && x1r.done !== null, 'RED CONTROL (follow (2)): a reader with no exit hook — what waited on the child waited for the read\'s end', x1r);
+  ok(/\n  \}, PIPE_GRACE_MS, \(\) => \{ childDone = true; pollAbort\.abort\(\); if \(shotTimer\) clearTimeout\(shotTimer\); \}\);/.test(CLI_SRC),
+    'B-d448 follow (2) the driver\'s run hands onChildRead its exit: the long poll ends and the picture\'s clock stops AT THE EXIT — a picture taken is never said as none because a stray held the pipe');
+  for (let i = 0; i < 200 && !['bound-cure', 'bound-red', 'exit-cure', 'exit-red'].every((n) => fs.existsSync(path.join(D448, n))); i++) await new Promise((r) => setTimeout(r, 25));   // the grandchildren gone before their folder
   for (let i = 0; i < 100 && !fs.existsSync(path.join(D448, 'held-cure')); i++) await new Promise((r) => setTimeout(r, 20));   // the cure's grandchild gone before its folder
   try { fs.rmSync(D448, { recursive: true, force: true }); } catch { /* best effort */ }
 }
