@@ -745,7 +745,7 @@ const hookCensus = (src) => {
 {
   const eng = read('src/server/usage-pool-engine.js');
   const c = hookCensus(eng);
-  ok(c.calls === 1 && c.shapeOk && c.handsOver && c.rekey === 0 && c.guardNext && c.runs === 6 && c.after, 'the engine hands the check ONE call: the slot + the window + whether / WHICH token + the witness eligibility; its answer unused; the guard and the write are unchanged — and it runs AFTER them and the witness ring, at each of the three exits (archived, unknown type, filed — fix r2 F-C)', c);
+  ok(c.calls === 1 && c.shapeOk && c.handsOver && c.rekey === 0 && c.guardNext && c.runs === 7 && c.after,   /* seven exits: the five-hour hotfix's (h5) and the turn wall's take-back, each one on the same five */ 'the engine hands the check ONE call: the slot + the window + whether / WHICH token + the witness eligibility; its answer unused; the guard and the write are unchanged — and it runs AFTER them and the witness ring, at each of the three exits (archived, unknown type, filed — fix r2 F-C)', c);
   const planted = eng.replace(/    const postCheck = \(\) => \{ if \(win\) \{ try \{ oatIdentity\.onReading\(/, "    key = (oatIdentity.onReading(slotKey, { window: win }).others || [])[0] || key;\n    const postCheck = () => { if (win) { try { oatIdentity.onReading(");
   const early = eng.replace(/(    const postCheck = [^\n]*\n)/, '$1    postCheck();\n');
   const ce = hookCensus(early);

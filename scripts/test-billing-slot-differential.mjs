@@ -812,18 +812,19 @@ ck('COST (the cure): the line, found or not found, names what the process really
   ck(`COST (item 4's fact): on the release a request before a conversation's FIRST line is counted under that line's account within 10 minutes of it (${inGrace}), else under the machine's own login (${older === null ? 'null' : older}); a conversation with no line at all is counted under the machine's own login (${noLine === null ? 'null' : noLine}) — so «no line» for a process not found moves its requests there unless a later line comes within 10 minutes`, inGrace === 'm-1' && older === null && noLine === null, { inGrace, older, noLine }); }
 
 // ── THE READINGS STAGE (主开发 r6623): THE READING — tests only; no cure here ──
-// The 45 rows of the readings stage, read from the parity table: where a usage reading, a wall or a request is FILED, and the account a
+// The 47 rows of the readings stage, read from the parity table: where a usage reading, a wall or a request is FILED, and the account a
 // live quota probe or a wall's verdict reads. Each row is asked for the live conversation in the nine scenes and set against the one
 // answer (the one reply's own order, r6511: the process's hold first, then the record). A row whose subject is not the live conversation
 // (a person's press for a pool, an ended conversation's payer, an account's probe, a helper) is HANDED: printed, not judged.
-console.log('THE READINGS STAGE (r6623): the 45 rows against the one answer, scene by scene');
+console.log('THE READINGS STAGE (r6623): the 47 rows against the one answer, scene by scene');
 const READ_ROWS = [];
 for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'readings') READ_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 45, READ_ROWS.length);
+ck(`the readings stage's rows are read from test-billing-slot-parity's ROWS (${READ_ROWS.length})`, READ_ROWS.length === 47, READ_ROWS.length);   // + the turn wall's two (wallSlotFor@guardReadingTarget, heldPoolMemberFor@rejectionStampFor)
 const RS = (s) => ({ ...s });   // each probe asks its own copy (readingSlotFor stamps the turn's reading slot on the session it is handed)
 const RUN_R = {
   sessionBillingMember: RUN.sessionBillingMember, creditIdentityFor: RUN.creditIdentityFor, liveQuotaKeyFor: RUN.liveQuotaKeyFor, _wallScope: RUN._wallScope,
   readingSlotFor: (w, s) => (w.eng.readingSlotFor(RS(s)) || {}).key ?? null,
+  heldPoolMemberFor: RUN.heldPoolMemberFor,   // the turn wall's L2 row (rejectionStampFor): the member the process holds, else it abstains
   rejectionSlotFor: (w, s) => (w.eng.rejectionSlotFor(RS(s)) || {}).key ?? null,
   requestSlotFor: (w, s) => (w.eng.requestSlotFor({ ...s, _lastRequestOutAt: Date.now() - 1 }) || {}).key ?? null,   // a request that left just now
   wallSlotFor: (w, s) => (w.eng.wallSlotFor(RS(s)) || {}).key ?? null,
