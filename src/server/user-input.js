@@ -68,7 +68,7 @@ const STOP_SETTLE_MS = 35 * 1000;
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames') }) {
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames') }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -208,6 +208,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // (a steer, a dispatch) nothing goes out now — the wrapper holds the frame, a steer rides the next tool result (that
     // record re-stamps) — so the flag writer, which keeps the instant; else the request goes out NOW
     (wasInFlight ? noteTurnFlight : noteRequestSent)(session, Date.now());
+    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }   // 主开发 r8941 (1): a reset mark's start is SENT at its first message's sending (the engine's)
     // WORK (the default classification, round 4): the user took the
     // conversation over by hand — the one non-turn signal allowed to
     // clear the loop breaker, because a human at the keyboard is

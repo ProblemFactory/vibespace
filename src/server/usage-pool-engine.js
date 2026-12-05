@@ -51,6 +51,8 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // appears or clears moves the sidebar card's chip and the filter's count; debounced here, one broadcast per burst
   // B-9a24 U2: the offer pacer's timing — null = the shape's own (2500 ms after a gate, a 90 s gate bound, one walk per account per 20 s); a suite hands short ones
   offerTiming = null,
+  // 主开发 r8941 (1): the bound of a wall's or an attended try's spent-fact write before its continue is handed (a suite hands a short one)
+  markProofSpendWaitMs = 10e3,
   onSessionListChange = () => { }}) {
   // B-360d part 3 U3: THE FOLDER'S ONE READER OFF THE LOOP — its first fill is the boot's one synchronous pass; then the
   // refreshes (fs.promises: usage-routes' 30-s pass, a request's, this engine's sweep) whose reply the groups read; the hub's own
@@ -5318,15 +5320,49 @@ function markProofStartWhyNot(poolId, d, { forDefault = false, model = null } = 
 function markProofSpentOnDisk(p, at) {
   try { const st = resetClaimsStore(); if (st && typeof st.noteSpent === 'function') st.noteSpent(p.member, p.parts || {}, at); } catch (e) { console.warn(`[pool] the reset mark's spent fact on ${p.member} could not be written: ${e.message}`); }
 }
+/** 主开发 r8941 (1): LAW A WHOLE on the wall's and an attended try's road — the spent fact ON DISK BEFORE ITS CONTINUE IS HANDED, as the
+ *  press's markTrySending lays it: the gate answers yes only once the store's write is durable, within its bound; a write that does not
+ *  land (or the bound) hands nothing — the try ends «not tried» (not-durable), the parts it stamped fresh again; parts a reading already
+ *  answered end it as settled. The press's own try and a start's are not this road's (true) */
+async function markProofSpentFirst(id, mp, now = Date.now()) {
+  if (!mp || mp.cause === 'press' || mp.cause === 'start' || mp.sentAt || mp.spentAt) return true;
+  let st = null; try { st = resetClaimsStore(); } catch { st = null; }
+  let stamped = false; try { stamped = !!(st && typeof st.noteSpent === 'function' && st.noteSpent(mp.member, mp.parts || {}, now)); } catch { stamped = false; }
+  if (!stamped) {
+    let c = null; try { c = st ? st.get(mp.member) : null; } catch { c = null; }
+    const open = !!c && Object.keys(mp.parts || {}).some((l) => { const e = c.lanes && c.lanes[l]; return !!e && !e.servedAt && !e.triedAt; });
+    if (_markProofs.get(id) === mp) markProofEnded(id, mp, open ? 'not-durable' : 'settled');
+    return false;
+  }
+  let timer = null;
+  const bound = new Promise((res) => { timer = setTimeout(() => res('bound'), markProofSpendWaitMs); if (timer.unref) timer.unref(); });
+  let durable = false;
+  try { const r = await Promise.race([Promise.resolve(st.persisted()), bound]); durable = r !== false && r !== 'bound'; } catch { durable = false; } finally { clearTimeout(timer); }
+  if (!durable || _markProofs.get(id) !== mp) {   // not on disk within the bound, or the try ended in the wait (an undo, a stop): nothing is handed
+    try { st.unspend(mp.member, mp.parts || {}, now); } catch { }
+    if (_markProofs.get(id) === mp) markProofEnded(id, mp, 'not-durable');
+    if (!durable) console.warn(`[pool] ${id}: the reset mark's spent fact on ${mp.member} did not reach the disk within ${Math.round(markProofSpendWaitMs / 1000)} s — its continue is not handed (not tried)`);
+    return false;
+  }
+  mp.spentAt = now;   // on disk: the continue may be handed (its delivery stamps it SENT in memory)
+  return true;
+}
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {
   if (!p || p.cause !== 'start' || p.sentAt || !(told || (live && live._isStreaming === true))) return;
   p.sentAt = now; markProofSpend(p.keys); markProofSpentOnDisk(p, now);
   console.log(`[pool] ${sid}: the reset mark's proof — the new conversation's first turn runs on ${p.member}; the mark is spent now (one turn tells)`);
 }
+/** 主开发 r8941 (1): A START's FIRST MESSAGE IS SENDING (user-input's send that starts a request): its proof is SENT now and its spent
+ *  fact laid on disk at that sending, before any record of its turn. Not awaited: a person's own message is never held on a disk write */
+function noteTurnSending(session, now = Date.now()) {
+  const sid = session && session._webuiId; if (!sid) return;
+  const mp = _markProofs.get(sid);
+  if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(sid, mp, session, now, true);
+}
 /** 主开发 r7397 (3): THE START's PROOF, BOUND to its conversation at its created frame (ws-create) — the reservation of the member this new
  *  conversation's link names becomes its proof, UNSENT, held as any unsent proof (its hold, then «not tried», the mark given back)
  *  → { member, name } (created.billing.proof: the page says it) | null */
-function markProofStartBind(session, { startProofId = null, end = false } = {}, now = Date.now()) {
+function markProofStartBind(session, { startProofId = null, end = false, sent = false } = {}, now = Date.now()) {
   try {
     if (end) {   // 主开发 r8899 (3): the create ENDED (ws-create's finally) — a reservation of THIS create still unbound never binds: dropped, no lapse
       for (const [m, r] of [..._markProofStartRes]) if (startProofId && r && r.startProofId === startProofId) { _markProofStartRes.delete(m); console.log(`[pool] ${m}'s reset mark: its reservation for a new conversation is dropped — that create ended without binding it (no lapse)`); }
@@ -5346,6 +5382,7 @@ function markProofStartBind(session, { startProofId = null, end = false } = {}, 
     const name = accounts.get(on)?.name || on;
     session._markProofStart = { name };   // the Billing row's sentence (server.js poolAuth), cleared when the proof ends
     console.log(`[pool] ${sid}: a new conversation started on ${on} as its reset mark's one proof — said on the page; the mark is spent when its first turn runs`);
+    if (sent) markProofStartRuns(sid, _markProofs.get(sid), session, now, true);   // 主开发 r8941 (1): its first message went with its start (an initial prompt): spent now
     return { member: on, name };
   } catch { return null; }
 }
@@ -5367,6 +5404,7 @@ function markProofEnded(sid, p, why) {
   // journal only, and the mark keeps its one proof
   if (p.sentAt) { console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} was sent and ended (${MARK_PROOF_WHY[why] || why}) — the mark keeps its one proof; nothing is said in the conversation`); markTryRow(p.member, { kind: 'no-answer', why: why === 'gone' ? 'gone' : 'lost', title: p.title || null }); return; }   // r8865: its end on the row
   markProofSpend(p.keys, false);
+  if (p.spentAt) { try { resetClaimsStore().unspend(p.member, p.parts || {}, p.spentAt); } catch { } p.spentAt = null; }   // 主开发 r8941 (1): the spent fact its gate laid, nothing handed — fresh again
   if (p.cause === 'start') markProofLapse(p.member, p.keys, why);   // r8865 (4): a bound start that sent no turn — unspent; its second lapse rests
   else markTryRow(p.member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold', title: p.title || null });   // r8865 (5): its end on the row, «Try again»
   console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent (${MARK_PROOF_WHY[why] || why}) — the mark may ask again`);
@@ -5986,7 +6024,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
         if (_markProofs.get(id) !== mp) return false;   // ended meanwhile (an undo, its hold)
         return markProofGate(id, session, mp);   // false: markProofGate ended it (link back, «not tried») — NEVER the pool's own gate
       }
-      if (mp && markProofGate(id, session, mp)) return true; }   // 主开发 r6978: the reset mark's proof — its own gate (no pool pass, no probe: its turn is the test)
+      if (mp && markProofGate(id, session, mp)) return await markProofSpentFirst(id, mp); }   // 主开发 r6978: the reset mark's proof — its own gate (no pool pass, no probe: its turn is the test)
     const now = Date.now();
     const model = sessionModelFor(session);
     const scope = _wallScope(session);
@@ -6028,7 +6066,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // a HELD process (r4) is continued only on a POSITIVE answer about the login
     // it holds: its verdict is that one member's, and "cannot tell" is not a go
     if (v.usable === false || (v.held && v.usable !== true)) {
-      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }   // 主开发 r8865 (5): a person's Continue is the wall's proof, placed now
+      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }   // 主开发 r8865 (5): a person's Continue is the wall's proof, placed now
       // HELD AND SAID (acceptance r3): no member can serve on the reading after the probe — the journal names the wall
       if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${a.name || scope} can serve on the reading after the probe (${String(v.reason || '').slice(0, 400)})`);
       if (v.blockedUntil > Date.now()) getAutoResume()?.armIfEnabled?.(id, session, v.blockedUntil, 're-armed at fire: ' + v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) });
@@ -12221,7 +12259,7 @@ function maybeStopOnFallback(session, id, from, to) {
     noteSessionProduced, noteTurnEnd, noteWallSignal, beforeAutoResumeFire, beforeClaimFire, markProofDelivered, markProofStartBind,
     _paceContinue: (id, member, kind, why, cause) => { const ok = paceContinue(id, member, kind, why, cause); if (ok) offerNext(); return ok; },   // r8387 (d) / r8449: the move roads' own two steps (queued, then asked), for the legs
     _offerIdle: () => !_offerBusy && !_offerQueue.length && !_offerWalkTimer.size,   // r6432 (2): the one queue's own empty mark (a leg waits on the fact that it drained) — r6466 (c): an offer walk waiting out its floor counts too
-    noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
+    noteStoppedBy, clearStoppedBy, noteTurnRunning, noteTurnStart, noteTurnSending, noteTurnError, sessionWallVerdict, // lane auto-resume-bulk: WHY a session stopped — the fact's writer/clearer, the turn-start + typed-error hooks the stdout consumers call, and the pool's live answer the bulk resume skips by
     noteStreamRecord, recordIsLate, liveFactVerdict, // a LATE record is not a live fact (lane-hot-switch): both feeds show every record to noteStreamRecord first
     laneIsProvisional, laneFromBanner, unscopedLaneVerdict, settleTurnLane, pendingLaneDeferrals, deferTurnLane, // the per-turn LANE decision (2026-09-13): a model-cap rejection arrives on the unscoped weekly lane (r3 exports `deferTurnLane` so its CAP — which drops a wall — can be driven; see the reachability note at LANE_DEFER_MAX)
  quotaVerdictFor, probeUsageViaSession, recordRateLimitEvent, recordCodexQuotaSignal, resolveUsageKey,

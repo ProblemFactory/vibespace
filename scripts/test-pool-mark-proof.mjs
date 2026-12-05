@@ -63,8 +63,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.',
     notDelivered: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.' };
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
-  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), readY = reading({ days: 4 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null, probeAsks = null } = {}) => {
-    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer, probeAsks });
+  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), readY = reading({ days: 4 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null, probeAsks = null, spendWaitMs = null } = {}) => {
+    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer, probeAsks, spendWaitMs });
     const root = fs.mkdtempSync(path.join(scr, 'w-')), dataDir = path.join(root, 'data');
     const am = new AccountManager({ dataDir });
     if (!am.poolSupported()) return null;
@@ -81,10 +81,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
     if (mark) fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: Object.fromEntries(Object.entries(mark).map(([l, b]) => [l, { at: Date.now() - 60000, by: 'person', before: b, ...(l.startsWith('model:') ? { name: l.slice(6).replace(/^./, (c) => c.toUpperCase()) } : {}) }])) } }, outcomes: {}, seen: {} }));
     let links = 0; const realLink = am.ensureSessionPoolLink.bind(am); am.ensureSessionPoolLink = (...a) => { links++; return realLink(...a); };
-    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut, batchAnswer, probeAsks });
+    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut, batchAnswer, probeAsks, spendWaitMs });
   };
   // the engine (and its auto-resume stand-in) over a world's stores — a FRESH one over the same stores is the hub after a restart
-  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null, probeAsks = null } = {}) => {
+  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null, probeAsks = null, spendWaitMs = null } = {}) => {
     const { root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink } = st;
     const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [];
     let on_ = arOn;
@@ -99,6 +99,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, key: (o && o.i18n && o.i18n.key) || null }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => ar, getQuotaProbe: () => { if (probeAsks) probeAsks.push(Date.now()); return null; }, getSessionMetaStore: () => null,   // probeAsks: every ask of the usage door's probe
+      ...(spendWaitMs ? { markProofSpendWaitMs: spendWaitMs } : {}),   // 主开发 r8941 (1): the spent fact's bound, short in the scene that holds the write for ever
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });
@@ -724,7 +725,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const cUnR = noBack ? await contScene(noBack, 'unsent') : null;
       ck(`mark try RED (the round's lens three: markProofEnded's link back without its attended case): the passed-over Continue stays on Home — its link not put back (${J(cUnR && { end: cUnR.end, on: cUnR.on })})`, !!cUnR && !!cUnR.end && cUnR.end.kind === 'not-run' && cUnR.on === 'M');
     }
-    const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }", '      /* RED: the attended branch removed */']]);
+    const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }", '      /* RED: the attended branch removed */']]);
     const c0R = noAttended ? await contScene(noAttended) : null;
     ck(`mark try RED (r8865 (5), the attended branch removed): the person's Continue is held on Work's wait — nothing tried, no row (${J(c0R)})`, !!c0R && c0R.gate === false && c0R.placed === 'X' && c0R.tries === 0 && c0R.row === null);
     const refUnsaid = engRed('refused-unsaid', [["markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');", '/* RED: the refusal said in the journal alone */']]);
@@ -957,6 +958,103 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const sgoR = holdAlways ? startGone(holdAlways) : null;
       ck(`mark try (r8899 (e)) a bound start whose conversation is gone before its first turn: the row says «not tried» for its own reason, gone (${J(sgo)})`, !!sgo && sgo.bound && !!sgo.row && sgo.row.kind === 'not-run' && sgo.row.why === 'gone');
       ck(`mark try RED (r8899 (e), the lapse's row reason fixed to «hold»): the gone start reads as its hold (${J(sgoR && sgoR.row)})`, !!sgoR && !!sgoR.row && sgoR.row.kind === 'not-run' && sgoR.row.why === 'hold');
+    }
+    // ── 主开发 r8941 (1): LAW A WHOLE on the three roads the cure gave a disk fact. The gate of a wall's and of an attended try answers yes
+    // only once the spent fact is ON DISK (the store's write awaited, bounded): a restart placed in the gap (the gate answered, nothing handed
+    // yet) reads it from the FILE and places no second try; a write that does not land, or one past its bound, hands nothing — «not tried»,
+    // the parts fresh again. One held write (the store's persisted() held, then let go), no load. A start's is laid at its first message's
+    // sending: the REAL user-input send, before any record of its turn
+    {
+      const fileLane = (v) => { try { const j = JSON.parse(fs.readFileSync(RCS.at(v.dataDir).file, 'utf8')); const c = j && j.claims && j.claims[v.M]; return (c && c.lanes && c.lanes['plan:7d']) || null; } catch { return null; } };
+      const memLane = (v) => { const c = RCS.at(v.dataDir).get(v.M); return (c && c.lanes && c.lanes['plan:7d']) || null; };
+      // hold: 'land' (held, then let go), 'fail' (the write answers false), 'hang' (it never answers: the bound decides)
+      const lawA = async (E, { road = 'wall', hold = 'land' } = {}) => {
+        const v = world({ E, ...(hold === 'hang' ? { spendWaitMs: 60 } : {}) }); if (!v) return null;
+        const st = RCS.at(v.dataDir), realP = st.persisted;
+        let letGo = null; const held = new Promise((res) => { letGo = res; });
+        st.persisted = () => held.then((ok) => (ok ? realP() : false));
+        try {
+          let s = v.mk('s'), opts;
+          if (road === 'wall') v.wall(s, v.X); else { s = stop(s, v.X, 1); opts = { personAsked: true }; }
+          let answered = false;
+          const gp = v.capA(() => v.eng.beforeAutoResumeFire('s', s, opts)).then((g) => { answered = true; return g; });
+          for (let k = 0; k < 6; k++) await new Promise((res) => setImmediate(res));
+          const inHold = { answered, on: v.on('s'), row: (rowOf(v) || {}).kind || null };
+          if (hold === 'land') letGo(true); else if (hold === 'fail') letGo(false);
+          const g = await Promise.race([gp, new Promise((res) => setTimeout(() => res('no-answer'), 1500))]);
+          await realP();   // the gap: the gate answered, nothing handed yet — what a restart reads now is the FILE
+          const f = fileLane(v), m = memLane(v);
+          const out = { inHold, gate: g, fileTried: !!(f && Number(f.triedAt) > 0), memTried: !!(m && Number(m.triedAt) > 0), row: rowOf(v), on: v.on('s') };
+          if (g === true) { const fresh = world({ E, reuse: v }); const t = fresh.mk('t'); fresh.wall(t, fresh.X); out.second = fresh.proofArms('t').length; }
+          return out;
+        } finally { st.persisted = realP; letGo(false); }
+      };
+      // THE RED: the cure's order (8/n) — the gate answers at once, the spent fact laid only at the delivery
+      const handFirst = engRed('hand-before-the-disk', [
+        ['      if (mp && markProofGate(id, session, mp)) return await markProofSpentFirst(id, mp); }', '      if (mp && markProofGate(id, session, mp)) return true; }   /* RED: the gate answers before the disk */'],
+        ['return !!mpA && markProofGate(id, session, mpA, at) && await markProofSpentFirst(id, mpA); }', 'return !!mpA && markProofGate(id, session, mpA, at); }   /* RED: the gate answers before the disk */'],
+      ]);
+      const wl = await lawA(engReal), wlR = handFirst ? await lawA(handFirst) : null;
+      ck(`mark proof (r8941 (1)) the wall's try: its gate waits for the spent fact's write (not answered while held), answers once it lands, and the FILE holds triedAt before anything is handed — a restart in that gap places no second try (${J(wl)})`,
+        !!wl && wl.inHold.answered === false && wl.gate === true && wl.fileTried && wl.memTried && wl.second === 0);
+      ck(`mark proof RED (r8941 (1), the gate answering before the disk): answered while the write is held, nothing on the file at the gap — the restart places a second try (${J(wlR)})`,
+        !!wlR && wlR.inHold.answered === true && wlR.gate === true && !wlR.fileTried && wlR.second === 1);
+      const al = await lawA(engReal, { road: 'attended' }), alR = handFirst ? await lawA(handFirst, { road: 'attended' }) : null;
+      ck(`mark proof (r8941 (1)) a person's Continue placed as the wall's try: placed on Home, its gate waits for the write, and the FILE holds triedAt at the gap — no second try (${J(al)})`,
+        !!al && al.inHold.answered === false && al.inHold.on === 'M' && al.gate === true && al.fileTried && al.second === 0);
+      ck(`mark proof RED (r8941 (1), the attended gate answering before the disk): nothing on the file at the gap — a second try (${J(alR)})`,
+        !!alR && alR.inHold.answered === true && !alR.fileTried && alR.second === 1);
+      const wf = await lawA(engReal, { hold: 'fail' }), af = await lawA(engReal, { road: 'attended', hold: 'fail' });
+      const wfR = handFirst ? await lawA(handFirst, { hold: 'fail' }) : null;
+      ck(`mark proof (r8941 (1)) a spent fact that does not land hands nothing: the gate says no, the row «not tried» (not-durable), triedAt cleared — and a person's Continue goes back to Work (${J({ wf, af })})`,
+        !!wf && wf.gate === false && !!wf.row && wf.row.kind === 'not-run' && wf.row.why === 'not-durable' && !wf.memTried
+        && !!af && af.gate === false && !!af.row && af.row.kind === 'not-run' && af.row.why === 'not-durable' && !af.memTried && af.on === 'X');
+      ck(`mark proof RED (r8941 (1), the gate answering before the disk): a write that fails still lets the continue go (${J(wfR)})`, !!wfR && wfR.gate === true);
+      const wh = await lawA(engReal, { hold: 'hang' });
+      ck(`mark proof (r8941 (1)) a write that never answers: the gate says no at its bound (a short one handed here), «not tried» (not-durable), nothing handed (${J(wh)})`,
+        !!wh && wh.gate === false && !!wh.row && wh.row.kind === 'not-run' && wh.row.why === 'not-durable' && !wh.memTried);
+      if (POOL_MARK_PROOF_AXIS) {   // the bound's own red: the write awaited with no bound — the gate never answers (1.5 s of the twin's time)
+        const noBound = engRed('spent-fact-unbounded', [['const r = await Promise.race([Promise.resolve(st.persisted()), bound]);', 'const r = await Promise.resolve(st.persisted());   /* RED: no bound */']]);
+        const whR = noBound ? await lawA(noBound, { hold: 'hang' }) : null;
+        ck(`mark proof RED (r8941 (1), the write awaited with no bound): a write that never answers leaves the gate unanswered (${J(whR)})`, !!whR && whR.gate === 'no-answer');
+      }
+      // THE START: its first message's sending through the REAL user-input send lays the spent fact on the FILE, before any record of its turn
+      const ADAPTERS = require(path.resolve('src/adapters/index.js')).createAdapterRegistry({});
+      const startSend = async (E, UIM) => {
+        const v = world({ E }); if (!v) return null;
+        const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+        const n1 = v.mk('n1', first || v.X); const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
+        Object.assign(n1, { backend: 'claude', mode: 'chat', pty: { write: () => { } }, socketPath: null, _isStreaming: false, _turnState: null });
+        const BUF = fs.mkdtempSync(path.join(scr, 'ui-'));
+        const sender = UIM.createUserInputSender({ activeSessions: v.sessions, adapterRegistry: ADAPTERS, BUFFERS_DIR: BUF, broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => 0, log: () => { }, noteTurnSending: (x) => v.eng.noteTurnSending(x) });
+        const before = { fileTried: !!(fileLane(v) && Number(fileLane(v).triedAt) > 0) };
+        const r = v.cap(() => sender.send('n1', 'Start here.', { msgId: 'm-1', origin: 'ws' }));
+        await RCS.at(v.dataDir).persisted();
+        const f = fileLane(v);
+        return { bound: !!bound && bound.member === v.M, sent: !!r && r.ok !== false, before, fileTried: !!(f && Number(f.triedAt) > 0) };
+      };
+      const UI_SRC = fs.readFileSync('src/server/user-input.js', 'utf8');
+      const UI_TELL = "    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }";
+      const ss = await startSend(engReal, require(path.resolve('src/server/user-input.js')));
+      const uiUntold = UI_SRC.split(UI_TELL).length === 2 ? MPM.load('src/server/user-input.js', anchored(UI_SRC, UI_TELL, '    /* RED: the send tells nothing */', 'send-untold'), 'send-untold') : null;
+      const ssR = uiUntold ? await startSend(engReal, uiUntold) : null;
+      ck(`mark proof (r8941 (1)) a start's first message sent through the real user-input send: the spent fact is on the FILE at that sending, before any record of its turn (${J(ss)})`,
+        !!ss && ss.bound && ss.sent && !ss.before.fileTried && ss.fileTried);
+      ck(`mark proof RED (r8941 (1), the send telling the engine nothing): no spent fact until a record of its turn comes (${J(ssR)})`, !!ssR && ssR.bound && ssR.sent && !ssR.fileTried);
+      // …and a create that carried its first message (an initial prompt rides the CLI's start): spent at its bind
+      const bindSent = async (E) => {
+        const v = world({ E }); if (!v) return null;
+        const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+        const n1 = v.mk('n1', first || v.X); const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1', sent: true }));
+        await RCS.at(v.dataDir).persisted();
+        const f = fileLane(v);
+        return { bound: !!bound && bound.member === v.M, fileTried: !!(f && Number(f.triedAt) > 0) };
+      };
+      const bs = await bindSent(engReal);
+      const bindQuiet = engRed('bind-sent-unheard', [["    if (sent) markProofStartRuns(sid, _markProofs.get(sid), session, now, true);", '    /* RED: the bind hears nothing of its first message */']]);
+      const bsR = bindQuiet ? await bindSent(bindQuiet) : null;
+      ck(`mark proof (r8941 (1)) a create whose first message went with its start (an initial prompt): its bind lays the spent fact on the FILE (${J(bs)}); RED, the bind hearing nothing: none (${J(bsR)})`,
+        !!bs && bs.bound && bs.fileTried && !!bsR && bsR.bound && !bsR.fileTried);
     }
     // ── r7877 (2): THE START's PROMISE — «waiting» is said only where a new conversation would start on the mark: a pool whose own verdict
     // has a member usable (its default serves the start) promises none. RED: the release's promise (the placing's gates alone)
@@ -1807,7 +1905,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 96 : 61, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 100 : 64, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

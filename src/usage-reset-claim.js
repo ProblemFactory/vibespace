@@ -372,8 +372,6 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     save({ act: true });
     return true;
   }
-  /** (主开发 r8830 LAW A) THE SENDING: the try's record says it went AND every part it carries is SPENT (`triedAt`) — one act, ON DISK BEFORE THE
-   *  CONTINUE LEAVES (the caller awaits persisted()). No end of the try writes «spent»: it is the sending's fact. → true | false */
   /** 主开发 r8899 (4): a wall's, a start's or an attended try's SENDING — the spent fact on disk (triedAt) on the parts it carried, each against
    *  its own stamp, never over an earlier triedAt (as noteSent writes it for the press's try) → true when a part was stamped */
   function noteSpent(key, parts, sentAt = now()) {
@@ -385,6 +383,18 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     if (n) save({ act: true });
     return n > 0;
   }
+  /** 主开发 r8941 (1): the spent fact a sending laid when nothing was handed after all (its write did not land, the try ended unsent):
+   *  the parts stamped at that sending are fresh again → true when a part was cleared */
+  function unspend(key, parts, sentAt) {
+    const c = state.claims[String(key || '')];
+    if (!c || !c.lanes) return false;
+    let n = 0;
+    for (const l of Object.keys(parts || {})) { const e = c.lanes[l]; if (e && !e.servedAt && Number(e.triedAt) === Number(sentAt)) { delete e.triedAt; n++; } }
+    if (n) save({ act: true });
+    return n > 0;
+  }
+  /** (主开发 r8830 LAW A) THE SENDING: the try's record says it went AND every part it carries is SPENT (`triedAt`) — one act, ON DISK BEFORE THE
+   *  CONTINUE LEAVES (the caller awaits persisted()). No end of the try writes «spent»: it is the sending's fact. → true | false */
   function noteSent(key, sid, sentAt = now()) {
     if (isHeld()) return false;
     const c = state.claims[String(key || '')];
@@ -481,7 +491,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
   /** Is any of these accounts claimed now? (the pool asks before it weighs whether a claim decided a placement) */
   const anyClaimed = (ids) => (Array.isArray(ids) ? ids : []).some((id) => { const c = state.claims[String(id)]; return !!(c && Object.keys(c.lanes || {}).length); });   // a claim kept only for its try on record claims nothing
   return {
-    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, noteSent, noteSpent, unsend, joinTry, clearTry, tryOf, tryBySid, noteTryRow, tryRowOf, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
+    claim, viewOf, settle, noteLanesRead, dismiss, withdraw, noteTry, noteSent, noteSpent, unspend, unsend, joinTry, clearTry, tryOf, tryBySid, noteTryRow, tryRowOf, confirmLanes, forClients, noteResetSeen, noteFallHeld, persisted, anyClaimed, file,
     // r3003 (b): the hold — the person's words while held (null: read), its facts, a torn lift's copy, one read again
     unreadWords: () => (hold ? hold.words() : null), heldFacts: () => (hold ? hold.held() : null), tornCopy: () => { const t = hold && hold.torn(); return t ? t.copy : null; }, readAgain: () => (hold ? hold.again() : Promise.resolve(false)),
     get: (key) => state.claims[String(key)] || null,
