@@ -1078,8 +1078,9 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // lane's own stopping and the placed late wait are judged in test-range-identity §16.
 // (g) 主开发 r9089 (6): THE SLAB FIRST, THE RANGE AFTER — one card drawn by E1's real slab (history.rangeCards set OFF on this hub for
 // that ask: the far call «running…»), its Input part opened; the setting back ON, the next older page's range answer carries the
-// range's own copy of that card (THE PLANT, said: the page's fetch adds the copy the hub answers for the slab's lines, as an answer fed
-// past its end carries a card the page holds). It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
+// range's own copy of that card (THE PLANT, said: the page's fetch adds the copy the hub answers for the slab's lines, UNDER THE ID THE
+// PAGE DREW — the slab's seam page renames its cut run's ids, E1's exit rename, and no road delivers that card again, so the plant names
+// it, as an answer fed past its end carries a card the page holds). It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
 // page above is drawn above the slab's first card (the place to insert taken after the replace).
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
@@ -1371,15 +1372,17 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       g.asked++; if (g.asked === 1) { g.first = u; return window.__vsFetch0(u, o); }
       const r = await window.__vsFetch0(u, o); if (g.asked !== 2) return r;
       const j = await r.clone().json().catch(() => null), j1 = await window.__vsFetch0(g.first).then((x) => x.json()).catch(() => null);
-      const far = j1 && Array.isArray(j1.messages) ? j1.messages.find((m) => String(m && m.id).includes('toolu_e4far_0001')) : null;
-      g.carried = { page: j && j.cards, slabLines: j1 && j1.cards, far: far ? far.status || 'no status' : null };
+      const far0 = j1 && Array.isArray(j1.messages) ? j1.messages.find((m) => String(m && m.id).includes('toolu_e4far_0001')) : null;
+      // under the id the page DREW: the slab's seam page renames its cut run's ids (E1's exit rename) — no road delivers that card again, so the plant names it
+      const far = far0 && g.heldId ? { ...far0, id: g.heldId } : far0;
+      g.carried = { page: j && j.cards, slabLines: j1 && j1.cards, far: far ? far.status || 'no status' : null, heldId: g.heldId || null, rangeId: far0 ? far0.id : null };
       if (!j || !Array.isArray(j.messages) || !far) return r;
       return new Response(JSON.stringify({ ...j, messages: [...j.messages, far] }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`;
     // the person's act on the slab's copy: its Input part opened; the element, its neighbour and the slab's first card noted
     // (its neighbours: the nearest older-page cards before and after it — a runs pass's header between is no card)
     const NEAR = `const near = (el, dir) => { let x = el[dir]; while (x && !(x.dataset && x.dataset.gapId)) x = x[dir]; return x || null; };`;
     const G_NOTE = `(() => { ${NEAR} const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (!c) return null; const g = window.__e4g || (window.__e4g = {});
-      c.__e4old = true; g.prev = near(c, 'previousElementSibling'); g.next = near(c, 'nextElementSibling'); g.firstCard = c.parentNode.querySelector(':scope > .chat-gap-msg[data-line]');
+      c.__e4old = true; g.heldId = c.dataset.gapId || null; g.prev = near(c, 'previousElementSibling'); g.next = near(c, 'nextElementSibling'); g.firstCard = c.parentNode.querySelector(':scope > .chat-gap-msg[data-line]');
       const d = c.querySelector('details.chat-diff'); if (d) d.open = true;
       c.scrollIntoView({ block: 'center' }); return { input: !!d, prev: !!g.prev, first: !!g.firstCard }; })()`;
     const G_READ = (sid) => `(() => { ${NEAR}
