@@ -1837,7 +1837,7 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     'scripts/test-mac-ard-signin-chrome.mjs': ['front', "desk is the only test tab for its shots and is closed before the phone page opens", "const phone = await page(390, 844, `http://${IP}:${PORT}/`);"],
     'scripts/test-machine-app-chrome.mjs': ['front', "one page a section, opened and shot before the next page()", "async function page(w, h, winCss) {"],
     'scripts/test-machine-desktop-apps-chrome.mjs': ['front', "each shot is of the page just opened", "async function page(w, h) {"],
-    'scripts/test-phone-composer-chrome.mjs': ['front', "every shot is of the newest page() (its close() drops only the socket, but no older page is shot again)", "async function page(w, h, { phone, theme = 'dark', css = 'real' })"],
+    'scripts/test-phone-composer-chrome.mjs': ['front', "every shot is of the newest page() (its close() drops only the socket, but no older page is shot again)", "async function page(w, h, { phone, theme = 'dark', css = 'real', lang = 'zh' })"],
     'scripts/test-refresh-note-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
     'scripts/test-remoteapp-card.mjs': ['front', "every shot is of the newest page(): p, then ph, then en", "const p = await page(1100, 1700, 'zh');"],
     'scripts/test-resume-account-chrome.mjs': ['front', OWN_WINDOW, "Target.createTarget', { url: 'about:blank', newWindow: true }"],
