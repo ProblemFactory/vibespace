@@ -108,7 +108,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const wall = (s, key, bucket = 'sevenDay') => cap(() => { eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket, key, slot: true }); eng.noteTurnEnd(s); });
     // 主开发 r8868 (3): A TRY's REFUSAL FORMS THROUGH THE REAL CAPTURE — Claude's rate-limit event (its own type) and the turn's end, the
     // banner where the banner is the source (a cap's name; an unknown wording); never a field the capture does not write (no `lane`)
-    const capture = (s, type, { banner = null } = {}) => cap(() => { if (type) eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: type, resetsAt: nowS() + (type === 'five_hour' ? 3600 : 3 * 86400) } }); if (banner) eng.markLimitBanner(s, banner); eng.noteTurnEnd(s); });
+    // the form (record 3110 on 3131): an unscoped weekly refusal with no banner states its own week used up (the vendor's record carries the
+    // window, so the plan week is PROVED); `week` < 1 states it not used up (then the family's cap is a guess, a different cell)
+    const capture = (s, type, { banner = null, week = type === 'seven_day' && !banner ? 1 : null } = {}) => cap(() => { const rs = nowS() + (type === 'five_hour' ? 3600 : 3 * 86400); if (type) eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: type, resetsAt: rs, ...(week != null ? { utilization: week, unifiedWindows: { seven_day: { utilization: week, resetsAt: rs } } } : {}) } }); if (banner) eng.markLimitBanner(s, banner); eng.noteTurnEnd(s); });
     const on = (sid) => { const id = am.poolCurrentFor(P, sid); return id === X ? 'X' : id === M ? 'M' : id === Y ? 'Y' : String(id); };
     const proofArms = (sid) => arms.filter((a) => a.id === sid && a.cause && a.cause.kind === 'mark-proof');
     const said = (k) => notices.filter((n) => n.key === KEYS[k]).length;

@@ -5323,7 +5323,9 @@ function markProofRefused(session, demoted, sigs, said = null) {
   if (mp.cause === 'press') { markTryRefused(id, session, mp, demoted, sigs, said); return; }
   markProofStartRuns(id, mp, session, Date.now(), true);
   if (mp.cause === 'start') session._markProofStart = null;
-  { const kept0 = markLaneStands(mp), on0 = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
+  { const on0 = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
+    const markedRefused = (sigs || []).some((s2) => s2 && (!s2.key || s2.key === mp.member) && (mp.lanes || []).includes(refusedPartOf(s2)));   // the form: the card by the refused part (the one reader)
+    const kept0 = !markedRefused && markLaneStands(mp);
     markTryRefused(id, session, mp, demoted, sigs, said);   // r8865: ONE answer for every road's try — the row says it
     if (on0 === mp.member) markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');
     return; }
@@ -5346,7 +5348,10 @@ function markProofWaits(key, lanes) {
     // start proves a mark only when no other member of its pool can serve it): a mark whose one proof is out, spent, or rests (two lapsed
     // reservations) promises no start; nor a pool whose own verdict, the mark NOT laid on, has a member usable (its default serves the
     // start — the second press of the camera's scene 9 promised a start that went to Work)
-    if (!standingPlanMark(key) || markProofOutFor(key) || markProofFiresOut(key) || markProofRests(key)) return false;
+    // the form: these two judges are the plan's (r7877 (2) / r8033 L3 were built when a cap took no try): a mark with a cap part keeps the
+    // release's promise (r8794 (5); THE TABLE's cap and both cells)
+    if (!standingPlanMark(key) || lanesIn.some((l) => l.startsWith('model:'))) return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));   // r8794 (5): a cap's mark — the next conversation OF THAT MODEL
+    if (markProofOutFor(key) || markProofFiresOut(key) || markProofRests(key)) return false;
     // 主开发 r8033 L3: the pool's own verdict was a second judge — the camera's second press promised a start that the start's decision gave
     // to the default (the first start still held the member in flight). The sentence now asks THE START's OWN DECISION (startTakesTry) too
     if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;
