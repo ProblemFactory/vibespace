@@ -1042,6 +1042,7 @@
 - A SUITE's EXIT HOOK HID ITS OWN PROCESSES FROM ITS END (主开发 r8930 (b), lane bl-windows): test-stop-record removed its scratch folder — its /proc stand-in's table — before the hook that ends what its scenes set free; 5 a zone were left a whole tier. End first, then remove (kb-bugfix-invariants)
 - test-stop-record's 431 FIRST-TRY RED, NOT PLACED (主开发 r8945 / r8947, lane bl-windows): time between the scene's forming and the count ruled out by a probe; a torn stand-in table would form it; a belt (written whole, an unparsed table NOT READ) and a leg that names its miss (kb-bugfix-invariants)
 - A SUITE's CDP ASK WAITED FOR A BROWSER THAT HAD GONE (主开发 r8962, lane bl-windows): test-window-binding's first try hung 900 s at ⑤'s Target.createTarget — chrome had exited, its socket closed, the ask had no bound and no close. Every ask bounded and ended by name (kb-bugfix-invariants)
+- A RED CONTROL THAT DID NOT FORM, SAID AS A VERDICT (主开发 r8999, lane bl-windows): test-device-install-check's CONTROL (p) read red on a 2.369.435 hosted first try — its copy never dialed (up false); the restart waited for the old agent's dial link, not its exit (kb-bugfix-invariants)
 
 ## A REFUSED TRY WAS NEVER SAID «FAILED» ON A REAL HUB (主开发 r8868, lane bl-accounts, the hotfix after .433; found by the train's move form's rebuilt table)
 
@@ -11361,3 +11362,15 @@ THE PLACE, by the code: the suite's own CDP client answered an ask only by its r
 THE CURE (tests only): one top-level `cdpClient` — every ask answered or rejected BY NAME (no answer in its bound; the socket closing with asks pending, at once; the socket not open in its bound), each with the browser's state (exited by code / signal, or still running) and its last words; every `/json` read bounded (5 s). A miss now ends the chrome leg with a red line naming what it waited for. Leg ⓪ (no chrome): a stand-in browser that never answers, then goes away; RED: the release's client leaves the ask pending.
 
 THE INVARIANT: a suite's driver never waits on a socket with no bound: each ask has its own deadline, and a socket's close ends every ask still pending, by name.
+
+## A RED CONTROL THAT DID NOT FORM, SAID AS A VERDICT (主开发 r8999, lane bl-windows, 2026-12-05)
+
+THE SCENE: the 2.369.435 release's hosted run (heavy 7 of 7), test-device-install-check's FIRST try, green on its retry: one red line, «CONTROL (p): a daemon that does not keep the hello's hub never learns it — R-12 goes red», its detail `{"up":false,"hello":false,"hub":null}` — the patched copy NEVER dialed in (no connection line of it in the log).
+
+THE ROADS, by the code: an agent learns its hub by ONE road — the dial link's `onAuthed` → `learnHub` (src/agentd/agentd.js); the install's own road (the dial-check probe's hub written into dial.json) is closed by the scene (it deletes `hub` before the restart). The control's copy removes that one road: formed, it proves what it says — no second road, nothing for the product.
+
+THE PLACE: the scene's restart waited only for the old agent's dial link to drop at the hub (`!DP.agentdDials.has`), never for that agent to EXIT and free its lock; an agent still alive holding the lock refuses the next start («vibespace-device: already running», exit 3) — the copy never dials. The copy's own words went to `stdio: 'ignore'`, so the log could not show it: the road by the code, the window by the shape. And the leg then said the formed verdict («R-12 goes red») of a scene that never formed.
+
+THE CURE (tests only): `stopRoot` waits (bounded) for the old pid's exit and its lock freed; `learn()` keeps the copy's stderr and exit; R-12 and CONTROL (p) say «… DID NOT FORM …» with the exit, the last words and whether the previous agent had exited. Legs: each daemon of ② started clean; a stand-in agent lingering 1.5 s after SIGTERM is waited for; RED: the release's wait returns at once with it alive.
+
+THE INVARIANT: a scene that restarts an agent waits for the old one's EXIT, not for one of its links to drop; a control whose scene did not form says so by its own name, never with the verdict's words.

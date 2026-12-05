@@ -358,7 +358,12 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
   const installIn = (w, script = path.join(REPO, 'scripts/vibespace-agentd-install.sh'), extra = []) => run(['bash', script, '--bundle-url', `${BASE}/vibespace-device.js`, '--node', process.execPath, '--dial', DIAL, ...extra],
     { env: { HOME: w.h, PATH: `${path.dirname(w.stub.log)}:${process.env.PATH}`, XDG_RUNTIME_DIR: '', DBUS_SESSION_BUS_ADDRESS: '', VIBESPACE_DEVICE_ROOT: '', VIBESPACE_AGENTD_ROOT: '', VIBESPACE_DIAL_TOKEN: pair.dialToken, VIBESPACE_HOST_TOKEN: HOST_TOKEN } });
   const rootLock = (w) => { try { return Number(fs.readFileSync(path.join(w.root, 'state', 'agentd.lock'), 'utf8').trim()); } catch { return 0; } };
-  const stopRoot = async (w) => { const p = rootLock(w); if (p) { pids.push(p); try { process.kill(p, 'SIGTERM'); } catch { } } await waitFor(() => !DP.agentdDials.has('icdev'), 10000); };
+  // r8999 (主开发, lane bl-windows — the 2.369.435 hosted run's first-try red of CONTROL (p), placed): the wait before a restart is the
+  // old agent's EXIT and its lock freed, not only its dial link's drop at the hub — an agent still alive holding the lock refuses the
+  // next start («already running», exit 3: it never dials). `waitExit: false` is the release's wait, for the red control only
+  const stopRoot = async (w, { waitExit = true } = {}) => { const p = rootLock(w); if (p) { pids.push(p); try { process.kill(p, 'SIGTERM'); } catch { } } await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
+    if (!waitExit || !p) return { pid: p, gone: !p };
+    return { pid: p, gone: !!(await waitFor(() => !alive(p) && rootLock(w) !== p, 10000)) }; };
   const dis = (w) => path.join(w.vs, 'disabled-launchagents');
 
   // ① the re-pair
@@ -400,30 +405,60 @@ console.log('a re-pair retires the older installs of the SAME hub, after the new
 
   // ② the daemon learns its hub at its first ACCEPTED dial (an older install learns it when it next dials in): the new root's
   // dial.json without `hub`, the daemon restarted, the hub's own device client says hello (src/agentd/client.js, `hub`)
-  const learn = async (script) => {
-    await stopRoot(w);
+  const learn = async (script, tag = 'learn') => {
+    const was = await stopRoot(w);
     const dj = path.join(w.root, 'state', 'dial.json'); const cfg = JSON.parse(fs.readFileSync(dj, 'utf8')); delete cfg.hub;
     fs.writeFileSync(dj, JSON.stringify(cfg), { mode: 0o600 });
-    const d = spawn(process.execPath, [script], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: w.h, VIBESPACE_DEVICE_ROOT: w.root, VIBESPACE_AGENTD_ROOT: w.root } }); d.unref(); pids.push(d.pid);
+    // r8999: the daemon's own last words and its exit are KEPT (a scene that does not form names why — the hosted copy's went to «ignore»)
+    const errFile = path.join(w.h, `${tag}.err`), errFd = fs.openSync(errFile, 'w');
+    const d = spawn(process.execPath, [script], { detached: true, stdio: ['ignore', 'ignore', errFd], env: { ...process.env, HOME: w.h, VIBESPACE_DEVICE_ROOT: w.root, VIBESPACE_AGENTD_ROOT: w.root } }); fs.closeSync(errFd); d.unref(); pids.push(d.pid);
+    let exit = null; d.on('exit', (code, signal) => { exit = { code, signal }; });
     const up = await waitFor(() => DP.agentdDials.has('icdev'), 20000);
     let dm = null; try { dm = await DP.deviceForDial('icdev'); } catch (e) { dm = { error: e.message }; }
     const hub = await waitFor(() => { try { return JSON.parse(fs.readFileSync(dj, 'utf8')).hub || null; } catch { return null; } }, 6000, 200);
     try { dm && dm.stop && dm.stop(); } catch { }
     try { process.kill(d.pid, 'SIGTERM'); } catch { }
     await waitFor(() => !DP.agentdDials.has('icdev'), 10000);
-    return { up: !!up, hello: !!(dm && !dm.error), hub, cfg: JSON.parse(fs.readFileSync(dj, 'utf8')) };
+    let said = ''; try { said = fs.readFileSync(errFile, 'utf8').trim().split('\n').slice(-2).join(' / ').slice(-300); } catch { }
+    return { up: !!up, hello: !!(dm && !dm.error), hub, cfg: JSON.parse(fs.readFileSync(dj, 'utf8')), cleanStart: was.gone, exit, said };
   };
-  const L1 = await learn(bundle);
-  ok(gateOf(L1.up) && gateOf(L1.hello) && L1.hub === HUB && L1.cfg.url === DIAL && L1.cfg.token === pair.dialToken, 'R-12: an install that never learned its hub learns it at its next ACCEPTED dial — the hello (the host token proved the hub) names it, and dial.json keeps url + token beside it', L1);
+  // r8999: a scene that does not FORM is said BY ITS OWN NAME — never as the verdict the formed scene would give
+  const formedL = (L) => L.up && L.hello;
+  const notFormed = (L, what) => `${what} DID NOT FORM: the daemon never dialed in within its 20 s (up ${L.up}, hello ${L.hello}) — ${L.exit ? `it EXITED (code ${L.exit.code}, signal ${L.exit.signal})` : 'it was still running'}${L.said ? `, its last words «${L.said}»` : ''}${L.cleanStart ? '' : ' — the root\'s previous agent had NOT exited at its start'}`;
+  const L1 = await learn(bundle, 'learn-bundle');
+  if (!formedL(L1)) ok(false, notFormed(L1, 'R-12\'s scene'), L1);
+  else ok(L1.hub === HUB && L1.cfg.url === DIAL && L1.cfg.token === pair.dialToken, 'R-12: an install that never learned its hub learns it at its next ACCEPTED dial — the hello (the host token proved the hub) names it, and dial.json keeps url + token beside it', L1);
   {
     const { mutantCopies, copiesCensus } = await import('./mutant-copy.mjs');
     const M = mutantCopies('installlearn', REPO);
     const asrc = fs.readFileSync(path.join(REPO, 'src/agentd/agentd.js'), 'utf8');
     const deaf = editAnchor(asrc, "serveConnection(ws, { dialed: true, onAuthed: (m) => learnHub(m && m.hub, via) });", 'serveConnection(ws, { dialed: true });', "src/agentd/agentd.js");
     ok(deaf !== asrc, '(p) the patch applies');
-    const L2 = await learn(M.write('src/agentd/agentd.js', deaf, 'nolearn'));
-    ok(gateOf(L2.up) && gateOf(L2.hello) && L2.hub === null, 'CONTROL (p): a daemon that does not keep the hello\'s hub never learns it — R-12 goes red', L2);
+    const L2 = await learn(M.write('src/agentd/agentd.js', deaf, 'nolearn'), 'learn-nolearn');
+    if (!formedL(L2)) ok(false, notFormed(L2, 'CONTROL (p)\'s scene'), L2);
+    else ok(L2.hub === null, 'CONTROL (p): a daemon that does not keep the hello\'s hub never learns it — R-12 goes red', L2);
+    ok(gateOf(L1.cleanStart) && verdictOf(L2.cleanStart), 'r8999: each daemon of ② started after the root\'s previous agent had EXITED and freed its lock (never inside the window a start is refused in)', { L1: L1.cleanStart, L2: L2.cleanStart });
     for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 1, label: 'mutant-copy: ' })) ok(verdictOf(x.pass), x.name, x.detail);
+  }
+  // r8999: a scene that does not form names WHY — the hosted try's own shape (no dial, the copy refused at its start); the release said
+  // «R-12 goes red» of a scene that never formed, and its copy's own words went to «ignore»
+  {
+    const nf = notFormed({ up: false, hello: false, exit: { code: 3, signal: null }, said: 'vibespace-device: already running (pid 4242, root /x)', cleanStart: false }, 'CONTROL (p)\'s scene');
+    ok(/^CONTROL \(p\)'s scene DID NOT FORM: the daemon never dialed in within its 20 s \(up false, hello false\) — it EXITED \(code 3, signal null\), its last words «vibespace-device: already running \(pid 4242, root \/x\)» — the root's previous agent had NOT exited at its start$/.test(nf), `r8999: a control whose scene did not form says so by its own name — «${nf}»`);
+  }
+  // r8999: THE WAIT BEFORE A RESTART IS THE OLD AGENT's EXIT — a stand-in agent of a scratch root holds the lock and lingers 1.5 s
+  // after its SIGTERM (as an agent ending its sessions does): stopRoot returns only once it has exited and freed the lock; RED: the
+  // release's wait (the hub's dial link only) returns at once with the stand-in still alive — the window a new agent is refused in
+  {
+    const SR = path.join(S, 'linger-root'); fs.mkdirSync(path.join(SR, 'state'), { recursive: true });
+    const lockF = path.join(SR, 'state', 'agentd.lock');
+    const lingerJs = `const fs = require('fs'); fs.writeFileSync(${JSON.stringify(lockF)}, String(process.pid)); process.on('SIGTERM', () => setTimeout(() => { try { fs.unlinkSync(${JSON.stringify(lockF)}); } catch { } process.exit(0); }, 1500)); setInterval(() => { }, 1e6);`;
+    const lingerOf = async () => { const c = spawn(process.execPath, ['-e', lingerJs], { stdio: 'ignore' }); pids.push(c.pid); await waitFor(() => rootLock({ root: SR }) === c.pid, 5000, 50); return c; };
+    const a1 = await lingerOf(), t1 = Date.now(), s1 = await stopRoot({ root: SR }), ms1 = Date.now() - t1;
+    ok(gateOf(s1.gone) && !alive(a1.pid) && ms1 >= 1000, `r8999: the wait before a restart is the old agent's EXIT — stopRoot returned after ${ms1} ms, the lingering stand-in gone and its lock freed`, { s1, ms1 });
+    const b1 = await lingerOf(), s2 = await stopRoot({ root: SR }, { waitExit: false }), stillUp = alive(b1.pid);
+    ok(stillUp, 'RED (the release\'s wait — the hub\'s dial link only): stopRoot returns at once while the old agent still lives — a restart there is refused («already running», exit 3) and never dials', { s2, stillUp });
+    await waitFor(() => !alive(b1.pid), 5000, 50);
   }
 
   // ③ RED CONTROL: the installer without the retire step (the base) — the same five siblings, nothing retired
