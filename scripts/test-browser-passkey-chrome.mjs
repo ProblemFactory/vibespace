@@ -705,7 +705,7 @@ async function world(tag, { Dmod = D } = {}) {
  *  the world's dialogs disarmed, its routes and stuck source swapped to this one (lane bl-vault's r9029 shape), its watch armed: it
  *  pairs the tab's EMPTY authenticator at the attach, as production does. Its journal lines naming a passkey or an authenticator are
  *  kept (the door's «paired again» among them). → { planted, paired, tab, known, storedCount, journal, done } */
-async function productPairing(w, tgt) {
+async function productPairing(w, tgt, cdp = null) {
   const PSx = require('../src/browser-passkey-store.js');
   const dir = fs.mkdtempSync(path.join(ROOT, 'pk-r9176-'));
   const store = require('../src/server/browser-passkey-file.js').passkeyFileStore({ dataDir: dir });
@@ -724,6 +724,18 @@ async function productPairing(w, tgt) {
   const watch = () => (d._watches ? d._watches.get(String(w.prof.id)) : null);
   const tab = () => { const W = watch(); return W && W.targets && tgt ? W.targets.get(tgt) : null; };
   const paired = await until(() => { const e = tab(); return e && e.sid && e.pk && e.pk.auth ? true : null; }, 15000);
+  // 主开发 r9192 (a) — THE SCENE's FAULT, PLACED (row 2590): the page's document was hooked by the WORLD's watch, which wires no store,
+  // so its hook was installed in PASS-THROUGH mode (src/browser-passkey.js installHook: cfg.hold false), and an arm over a LIVE document
+  // only RE-ARMS the hook it finds (REARM_FN: a new key, never the mode). The page's request then went to Chrome at once and met the
+  // product's EMPTY authenticator (NotAllowedError in ~16 ms), while the gate loaded the stored key after it. In the product ONE dialogs
+  // wires the store from its start (src/server/mounts-plugins-wiring.js), so every document it hooks HOLDS. Here the page is loaded
+  // AGAIN through the leg's own page socket, after this watch armed: the new document gets THIS watch's hook, in hold mode
+  let reloaded = false;
+  if (cdp) {
+    await Promise.race([cdp.send('Page.reload', { ignoreCache: true }), sleep(5000)]);
+    reloaded = !!(await until(async () => { const r = await Promise.race([cdp.send('Runtime.evaluate', { expression: "document.readyState === 'complete' && !!document.getElementById('go')", returnByValue: true }), sleep(2000).then(() => null)]); return r && r.result && r.result.result && r.result.result.value === true ? true : null; }, 10000));
+    await until(() => { const e = tab(); return e && e.pk && e.pk.armed && e.pk.auth ? true : null; }, 8000);
+  }
   const call = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the leg's watch's own socket and its session of the tab
     const W = watch(), e = tab();
     if (!W || !W.ws || W.ws.readyState !== 1 || !e || !e.sid) return resolve({ error: { message: 'no watch session on this tab' } });
@@ -740,7 +752,7 @@ async function productPairing(w, tgt) {
   };
   const storedCount = () => { try { const r = PSx.profileOf(store.read(), w.prof.id).rows.find((x) => x.credentialId === credId); return r ? r.signCount : null; } catch { return null; } };
   const done = async () => { try { d.disarm(w.prof.id, 'r9176-leg-end'); } catch { } try { d.shutdown(); } catch { } w.swapDialogs(w.dialogs); };
-  return { planted, paired: !!paired, tab, known, storedCount, journal, done };
+  return { planted, paired: !!paired, reloaded, tab, known, storedCount, journal, done };
 }
 /** The hidden window's X display: Chrome's environ is overwritten by its own title rewrite, so the display is read off
  *  the Xvfb its daemon started beside it (a sibling or an uncle of the browser process; 0.38.1 runs `Xvfb -displayfd`,
@@ -845,6 +857,12 @@ async function pageSocketRead(url, method) {
 }
 const HEAD = 'This page is waiting for a passkey (localhost) and nothing in VibeSpace answers it'; // lane passkey-store-core: §2.4's words (no store wired here ⇒ nothing answers it)
 const starts = (after) => SEEN.filter((x) => x.ev === 'start' && x.at >= after);
+// 主开发 r9192 (c): the hook's OWN report of a ceremony — a HELD one's start carries the request's fields (uv, origin; src/browser-passkey.js
+// fields()), a pass-through one's does not — and its end's outcome and name (Chrome's NotAllowedError is its catch-all)
+const hookOf = (after) => {
+  const st = SEEN.find((x) => x.ev === 'start' && x.at >= after) || null, en = SEEN.find((x) => x.ev === 'end' && x.at >= after) || null;
+  return { held: st ? ('uv' in st || 'origin' in st) : null, start: st ? { kind: st.kind, rpId: st.rpId, uv: st.uv, origin: st.origin, at: st.at } : null, end: en ? { outcome: en.outcome, name: en.name, ms: st ? en.at - st.at : null } : null };
+};
 
 try {
   let w = null;
@@ -1054,20 +1072,28 @@ try {
       // (2) THE AGENT's CLICK THROUGH THE PRESS VERB, ON THE PRODUCT's OWN PAIRING (r9176 (c)): the leg's authenticator gone (above),
       // the world's dialogs swapped for the leg's own with the passkey store; the cover read's short socket ends at the door, which
       // reads the product's authenticator LOST and pairs it again (its own words kept); the page's ceremony then loads the stored key
-      PKW = await productPairing(w, tgt);
+      PKW = await productPairing(w, tgt, cdp);
+      // (2a) THE BASELINE (主开发 r9192 (a)): the leg's OWN click (its page socket: no cover read, no second session) on the product's
+      // own pairing with the stored passkey — a sign-in that needs no door. Read as (2) is
+      const t2a = Date.now(), e2a = w.events.length;
+      const c2a = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: "document.getElementById('go').click(), 'clicked'", userGesture: true, returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
+      const o2a = await settled(t2a);
+      T.s2a = { reloaded: PKW.reloaded, clicked: !!(c2a && c2a.result && !c2a.error), started: starts(t2a).length > 0, page: o2a ? o2a.v : null, auth: await PKW.known(), stored: PKW.storedCount(), states: w.events.slice(e2a).map((x) => x.state), hook: hookOf(t2a) };
+      say(`(c) the telling leg (2a), THE BASELINE (r9192 (a)): the leg's own click on the product's own pairing (the page loaded again after its watch armed: ${T.s2a.reloaded}): the page ${T.s2a.page}, the product's authenticator ${knownSaid(T.s2a.auth)}, the stored passkey's sign count ${T.s2a.stored}; the hook ${JSON.stringify(T.s2a.hook)}`);
+      if (!o2a) await freePage(t2a, '2a');
       const a2 = PKW.tab() && PKW.tab().pk ? PKW.tab().pk.auth : null;
       const t2 = Date.now(), e2 = w.events.length, g2 = w.coverLog.length, j2 = PKW.journal.length;
       const c2 = await w.cli(['click', '#go']);
       const o2 = await settled(t2);
       const a2now = PKW.tab() && PKW.tab().pk ? PKW.tab().pk.auth : null;
-      T.s2 = { store: { planted: PKW.planted, paired: PKW.paired }, exit: c2.code, started: starts(t2).length > 0, page: o2 ? o2.v : null, auth: await PKW.known(), pairedAgain: !!a2 && !!a2now && a2now !== a2, stored: PKW.storedCount(), states: w.events.slice(e2).map((x) => x.state), guard: w.coverLog.slice(g2).map((x) => x.m), words: PKW.journal.slice(j2).map((x) => x.m) };
+      T.s2 = { store: { planted: PKW.planted, paired: PKW.paired }, exit: c2.code, started: starts(t2).length > 0, page: o2 ? o2.v : null, auth: await PKW.known(), pairedAgain: !!a2 && !!a2now && a2now !== a2, stored: PKW.storedCount(), states: w.events.slice(e2).map((x) => x.state), guard: w.coverLog.slice(g2).map((x) => x.m), words: PKW.journal.slice(j2).map((x) => x.m), hook: hookOf(t2) };
       await sleep(GUARD_MS);
       T.s2.later = { ms: GUARD_MS, page: (last('vauth', 'pk', t2) || {}).v || null, auth: await PKW.known(), stored: PKW.storedCount(), states: w.events.slice(e2).map((x) => x.state) };
-      say(`(c) the telling leg (2), the agent's click through the press verb ON THE PRODUCT's OWN PAIRING (r9176 (c); a store with one stored passkey: ${T.s2.store.planted}, the watch's authenticator paired at the attach: ${T.s2.store.paired}): the page ${T.s2.page}, the product's authenticator ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}; the stored passkey's sign count ${T.s2.stored}); ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; the guard said ${JSON.stringify(T.s2.guard)}; the product's own words ${JSON.stringify(T.s2.words)}`);
+      say(`(c) the telling leg (2), the agent's click through the press verb ON THE PRODUCT's OWN PAIRING (r9176 (c); a store with one stored passkey: ${T.s2.store.planted}, the watch's authenticator paired at the attach: ${T.s2.store.paired}): the page ${T.s2.page}, the product's authenticator ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}; the stored passkey's sign count ${T.s2.stored}); ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; the guard said ${JSON.stringify(T.s2.guard)}; the product's own words ${JSON.stringify(T.s2.words)}; the hook ${JSON.stringify(T.s2.hook)}`);
       if (!o2) await freePage(t2, 2);
       console.log(`  · (c) THE TELLING LEG (主开发 r9008 / r9011), MEASURED: ${JSON.stringify(T)}`);
-      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.store.planted && T.s2.store.paired && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
-      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}; (2) the agent's click on the product's own pairing: the page ${T.s2.page}, ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}, the stored sign count ${T.s2.stored}), ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}`;
+      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.store.planted && T.s2.store.paired && T.s2a.started && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
+      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}; (2a) the baseline, the leg's own click on the product's own pairing: the page ${T.s2a.page} (held: ${T.s2a.hook.held}); (2) the agent's click on the product's own pairing: the page ${T.s2.page}, ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}, the stored sign count ${T.s2.stored}), ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}`;
       // 主开发 r9027: THE BOX TOLD (row 2575 at 690117ee5): (1) UNKNOWN after a second session's flat attach and detach, (2) UNKNOWN after
       // the press verb's guard, (3) KNOWN and signed with no second session — the product's (lane bl-tests-chrome's cure, r9026). The leg
       // JUDGES step (3) only: the road with no second session keeps the authenticator and the ceremony completes (a red there is a new
@@ -1086,7 +1112,7 @@ try {
     // cover read's short socket drops that environment and nothing of the product's brings back what the product never paired (row 2587).
     // Now: the passkey store's ONE stored passkey for localhost (policy yes) and the watch's EMPTY authenticator the product paired; the
     // gate loads the stored key at the ceremony
-    if (!PKW) PKW = await productPairing(w, vauthTgt);
+    if (!PKW) PKW = await productPairing(w, vauthTgt, cdp);
     const pairedC = await until(() => { const e = PKW.tab(); return e && e.pk && e.pk.auth ? e.pk.auth : null; }, 8000);
     ok(gateOf(PKW.planted) && gateOf(pairedC), 'CONTROL 1 (r9176 (c)): the PRODUCT\'s own pairing — the watch\'s EMPTY authenticator on the tab, ONE stored passkey for localhost (policy yes) in its passkey store', { planted: PKW.planted, paired: !!pairedC, stored: PKW.storedCount() });
     const tv = Date.now(); const ev0 = w.events.length;
@@ -1107,7 +1133,7 @@ try {
     ok(!!(vo && heldEnd && asStood === null && ve), `(c) CONTROL 1 PLACED (r4456): the end's record HELD, read as the leg stood (right after the page said ${vo && vo.v}) there is no end (${asStood === null}) — the control red with nothing wrong; the wait reads it once let go (${ve && ve.outcome})`, { vo, asStood, ve });
     const applied = await until(() => endedByProduct(w.events.slice(ev0)) || null, 15000);
     if (!applied) say('HARNESS (c): the product did not say «none» after the ceremony\'s «pending» within 15000 ms (its end never applied)');
-    ok(gateOf(vo) && vo.v === 'ok' && gateOf(ve) && ve.outcome === 'ok' && gateOf(applied) && !w.events.slice(ev0).some((e) => e.state === PK.PASSKEY_OPEN_CODE), `(c) CONTROL 1: the ceremony completes — \`end ok\`, the page says ${vo && vo.v}, and once the PRODUCT has applied the end (its own «none» after «pending»: ${!!applied}) never passkey_open (${w.events.slice(ev0).map((e) => e.state).join(' → ')})`, { vo, ve, ev: w.events.slice(ev0) });
+    ok(gateOf(vo) && vo.v === 'ok' && gateOf(ve) && ve.outcome === 'ok' && gateOf(applied) && !w.events.slice(ev0).some((e) => e.state === PK.PASSKEY_OPEN_CODE), `(c) CONTROL 1: the ceremony completes — \`end ok\`, the page says ${vo && vo.v}, and once the PRODUCT has applied the end (its own «none» after «pending»: ${!!applied}) never passkey_open (${w.events.slice(ev0).map((e) => e.state).join(' → ')})`, { vo, ve, ev: w.events.slice(ev0), hook: hookOf(tv) });
     // ITS RED (r4579): a COPY of the product's apply that DROPS the end's match (src/browser-passkey.js applyEvent's record lookup cut,
     // through the one door for a control's edit): the record stays pending and the product says passkey_open from its own timer. The
     // reading of 8b5064ba9 (the events read at the end's arrival) is green there; the reading above waits for the product's «none», which
