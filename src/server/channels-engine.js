@@ -4265,9 +4265,9 @@ function create(deps = {}) {
     const last = page.length ? page[page.length - 1] : null, cur = FO.pageCursor(last);
     const inPage = new Set(page.map((x) => x.key));
     let next = null;
-    if (last) {
-      const more = cut > -Infinity || hot2.next != null || hot2.rows.some((x) => !inPage.has(x.key) && FO.afterCursor(x, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur));
-      next = more ? cur : null;
+    if (last) {   // a search page's own «more» (its names apart from rowsMerged's: the list suite's controls anchor those)
+      const further = cut > -Infinity || hot2.next != null || hot2.rows.some((x) => !inPage.has(x.key) && FO.afterCursor(x, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur));
+      next = further ? cur : null;
     } else if (cut > -Infinity) next = { lastAt: cut, key: '' };   // an EMPTY page above a segment not read: the next page starts at its top, every key at that time after the cursor
     const parts = (r.unread || 0) + (r.label.unread || 0);
     const state = r.never ? r.state : r.failed || parts > 0 ? 'unread' : r.state;

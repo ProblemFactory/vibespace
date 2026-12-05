@@ -667,7 +667,7 @@ try {
     const r = await s.linesAt(ACCT, all.gen, all.ords.map((o) => o.ord));
     ok(r.rows.length === 11 && r.unread === 4 && r.rows.every((x) => x.key === `${ACCT}/${x.vendorId}` && /^Made-up thread/.test(x.title)) && said.some((l) => /each left out and counted/.test(l)),
       `the page's lines by ord: ${r.rows.length} answered, ${r.unread} of the missing segment left out and counted (said once) — the page stands`);
-    const NOEACH = anchored(WORKER_SRC, '    if (m.each) {', '    if (false) {', 'the lines one by one');
+    const NOEACH = anchored(WORKER_SRC, '    const out = new Array(m.reads.length).fill(null), codes = m.each ?', '    m.each = false;\n    const out = new Array(m.reads.length).fill(null), codes = m.each ?', 'the lines one by one')   // C4b: rows' one open a segment — the copy answers no line on its own;
     const se = storeAt('c4a-cand-red', { workerPath: workerCopy(NOEACH, 'no-each') }).start();
     await se.ready(ACCT, KNOWN); await se.land(ACCT, range(0, 12)); await se.land(ACCT, range(12, 16)); await se.settled(ACCT);
     const alle = se.candidates(ACCT, null, 20);

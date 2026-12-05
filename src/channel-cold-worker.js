@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { answerMemory } = require('./worker-memory.js');
+const { readExact } = require('./read-exact.js');   // the short-read law's one counted reader (r7700): every range of the archive
 const F = require('./channel-cold-format.js');
 const X = require('./channel-cold-index.js');
 
@@ -48,8 +49,7 @@ async function readRange(file, offset = 0, length = null, size = null) {
       len = size != null ? size : st.size;
     }
     const buf = Buffer.alloc(len);
-    let at = 0;
-    while (at < len) { const { bytesRead } = await fh.read(buf, at, len - at, offset + at); if (!bytesRead) break; at += bytesRead; }
+    const at = await readExact(fh, buf, 0, len, offset);   // the counted reader (r7712's debt row moved: this file is touched by B-f37d C4b)
     if (at !== len) throw Object.assign(new Error(`a short read (${at} of ${len} bytes)`), { code: 'ESHORT' });
     return buf;
   } finally {
@@ -61,8 +61,7 @@ const bytesOf = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLeng
 /** C4b: ONE range read on a descriptor the caller holds (a short read is a named refusal: the file is not what was built) */
 async function readOn(fh, offset, len) {
   const buf = Buffer.alloc(len);
-  let at = 0;
-  while (at < len) { const { bytesRead } = await fh.read(buf, at, len - at, offset + at); if (!bytesRead) break; at += bytesRead; }
+  const at = await readExact(fh, buf, 0, len, offset);   // the counted reader (r7700)
   if (at !== len) throw Object.assign(new Error(`a short read (${at} of ${len} bytes)`), { code: 'ESHORT' });
   return buf;
 }

@@ -85,7 +85,6 @@ const DEBT = {
   'src/sysinfo.js cmdlineHead': [1, 'single', 'subarray'],   // a process's /proc cmdline
   // YES: the count is checked before the bytes are used (the form only: these read through no counted reader yet)
   'src/routes/files.js zeroHasBytes': [1, 'single', 'yes'],   // one byte of a file that states its size 0 (sequential), its count checked — seen since r8661 (4)
-  'src/channel-cold-worker.js readRange': [1, 'loop', 'yes'],   // a channel\'s cold archive, a byte range, short ⇒ ESHORT (a person\'s data; on the train since the base)
   'src/transcript-folds.js readFully': [1, 'loop', 'yes'],   // a session transcript\'s head, a hand reader answering its count (a person\'s data; on the train since the base)
   'src/app-squashfs.js rd': [1, 'single', 'yes'],   // an AppImage's SquashFS image
   'src/host-keys.js knownKeysOf': [1, 'loop', 'yes'],   // the hub's ssh known_hosts file
