@@ -164,7 +164,7 @@ console.log(`box: ${abVer}, ${execFileSync(CHROME, [...CHROME_QUIET, ...CHROME_S
 /** A throwaway headless Chrome (the VIEWER) with its own profile under ROOT; → { port, close }. */
 async function launchChrome(bin, { name, args = [], url = 'about:blank' } = {}) {
   const ud = path.join(ROOT, 'ud-' + name);
-  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--use-mock-keychain', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...driverEnv({ ...envNoAb, NO_AT_BRIDGE: '1' }, { roots: [ROOT], tmp: RUN_TMP, home: path.join(ROOT, 'vh'), runnerNames: false }), DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
+  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--use-mock-keychain', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...driverEnv({ ...envNoAb, NO_AT_BRIDGE: '1' }, { roots: [ROOT], tmp: RUN_TMP, runnerNames: false }), HOME: path.join(ROOT, 'vh'), DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
   procs.add(ch);
   let port = null, buf = '';
   ch.stderr.on('data', (d) => { buf += d; const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(buf); if (m) port = Number(m[1]); }); await waitPortFile(ud, { child: ch, polls: 60 });

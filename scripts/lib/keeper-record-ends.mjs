@@ -399,8 +399,13 @@ export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home =
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
   if (home) {
-    if ([].concat(roots || []).length && !own(home)) throw Object.assign(new Error(`keeper-record-ends: driverEnv refuses the home ${JSON.stringify(String(home))} — not under ${[].concat(roots).join(' or ')} (主开发 r8939: one home rule, under the run's own folder)`), { code: 'not-own-home' });
+    // under a root by its path first (a home not made yet is judged as written), made, then under it through no link (its segments read)
+    const rs = [].concat(roots || []);
+    const refuse = () => Object.assign(new Error(`keeper-record-ends: driverEnv refuses the home ${JSON.stringify(String(home))} — not under ${rs.join(' or ')} (主开发 r8939: one home rule, under the run's own folder)`), { code: 'not-own-home' });
+    const written = rs.some((r) => { const rel = path.relative(path.resolve(String(r)), path.resolve(String(home))); return rel === '' || (!!rel && !rel.startsWith('..') && !path.isAbsolute(rel)); });
+    if (rs.length && !written) throw refuse();
     try { fs.mkdirSync(home, { recursive: true, mode: 0o700 }); } catch { /* the program says what it could not do */ }
+    if (rs.length && !own(home)) throw refuse();
     o.HOME = home;
   }
   return o;
