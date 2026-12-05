@@ -284,19 +284,6 @@ function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notR
   return parts.join(' · ').replace(/） · /g, '）· '); // a full-width paren carries its own space
 }
 
-/** 主开发 r7999 (1): THE BUTTON's PRESS, its outcome for ONE conversation in the resume dialog's OWN words (never a batch code): null =
- *  it continued (its «tries» line says the rest) | { refused } (the caller says the guard's refusal in its words) | a sentence */
-function markTryOutcomeWords(rec, id, tIn) {
-  const t = tOf(tIn), sid = String(id);
-  if (rec && rec.refused) return { refused: rec.refused };
-  if (rec && Array.isArray(rec.resumed) && rec.resumed.some((x) => x && x.id === sid)) return null;
-  const f = rec && Array.isArray(rec.failed) ? rec.failed.find((x) => x && x.id === sid) : null;
-  if (f && f.why === 'storage-busy') return t('«{name}» was not resumed: the storage is busy and its record could not be written — try again in a moment.', { name: f.name || '?' });
-  const s = (rec && Array.isArray(rec.skipped) ? rec.skipped.find((x) => x && x.id === sid) : null) || f;
-  if (s && s.why === 'walled') return t("Not continued: the reset mark's one try was taken by another conversation, or is no longer open.");
-  if (s && s.why) return t('Not continued: {why}', { why: skipWords(s, t) });
-  return t("Not continued: the reset mark's one try is not open for this conversation now.");
-}
 /** Every key the words above can print — test-stopped-by holds zh + ja to it. */
 const WORD_KEYS = Object.freeze([
   'Stopped by a usage limit', 'Stopped by a usage limit · resets {time}', 'Stopped by a usage limit · the limit has reset',
@@ -306,12 +293,11 @@ const WORD_KEYS = Object.freeze([
   'Resume every session a usage limit or overload stopped ({n})', 'No sessions stopped by a limit', 'The stopped session cannot be resumed now', 'None of the {m} stopped sessions can be resumed now',
   ...Object.values(SKIP_KEYS), 'skipped', '{why} until {time}',
   'Resumed {n}', 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
-  ...Object.values(REFUSED_KEYS), ...Object.values(REFUSED_NAMED_KEYS), 'This machine’s own login',
-  '«{name}» was not resumed: the storage is busy and its record could not be written — try again in a moment.', "Not continued: the reset mark's one try was taken by another conversation, or is no longer open.", 'Not continued: {why}', "Not continued: the reset mark's one try is not open for this conversation now.", '{time} — {planned} planned, cut short by a restart after {continued} continued', 'Your presses today ({n})', '{time} — {planned} planned, {delivered} continued', '{time} — {planned} planned, still running', '{member}: {n}', '{why} ({reason})', '{why} — {n}', 'stopped {n}',
+  ...Object.values(REFUSED_KEYS), ...Object.values(REFUSED_NAMED_KEYS), 'This machine’s own login', '{time} — {planned} planned, cut short by a restart after {continued} continued', 'Your presses today ({n})', '{time} — {planned} planned, {delivered} continued', '{time} — {planned} planned, still running', '{member}: {n}', '{why} ({reason})', '{why} — {n}', 'stopped {n}',
 ]);
 
 module.exports = {
   STOP_KINDS, SAID_MAX, SKIP_KEYS, REFUSED_KEYS, REFUSED_NAMED_KEYS, WORD_KEYS,
   boundSaid, isOverloadError, stopVerdict, normalizeStoppedBy, liveFactOf, isStoppedBy, stillWalled, planBatch,
-  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, skipGroups, summaryWords, refusedWords, memberWords, pressWords, markTryOutcomeWords,
+  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, skipGroups, summaryWords, refusedWords, memberWords, pressWords,
 };

@@ -91,12 +91,11 @@ export function outcomeText(o, { t = id, name = null, capName = null } = {}) {
 }
 
 /** The press's confirm words: one lane (`lane`) or the whole account (`lane` null) */
-export function claimConfirmWords({ t = id, name = null, lane = null, capName = null, onDemand = true } = {}) {
+export function claimConfirmWords({ t = id, name = null, lane = null, capName = null } = {}) {
   const what = lane ? laneWords(lane, { t, capName }) : t('every limit of {name}', { name: name || t('this account') });
   return {
     title: lane ? t('Did you reset {what} on Anthropic’s site?', { what }) : t('Did you reset {name} on Anthropic’s site?', { name: name || t('this account') }),
-    // 主开发 r8244 (3): a member whose reading cannot be asked on demand names no refresh as the way to confirm — a turn on it does
-    message: onDemand === false ? t('VibeSpace marks {what} as reset — unconfirmed — and, if a stopped conversation waits on this account, checks it and continues ONE now as a test. This account cannot be read on demand: the next turn of a conversation on it confirms or corrects the mark; a wrong mark ends at that turn.', { what }) : `${t('VibeSpace marks {what} as reset.', { what })} ${markTryDialogWords({ name: name || t('this account'), model: lane && String(lane).startsWith('model:') ? (capName || null) : null }, { t })}`,   // 主开发 r8808 (9): the try, said before the press
+    message: `${t('VibeSpace marks {what} as reset.', { what })} ${markTryDialogWords({ name: name || t('this account'), model: lane && String(lane).startsWith('model:') ? (capName || null) : null }, { t })}`,   // 主开发 r8808 (9): the try, said before the press
     confirmText: t('Mark as reset'),
   };
 }
@@ -113,7 +112,7 @@ export function notOnDiskWords(r, { t = id } = {}) {
  *  record, never a promise: «being tried» only once its continue was asked inside the press). `test.code` →
  *  'tried' {n} · 'out' {at, until} (a continue onto this account recorded, not answered) · 'recent' {n} (each tried in the last
  *  minutes) · 'quarantined' {n} · 'loop-cap' {n} (the breaker's own reasons) · 'cap' {n, cap} (a mark on a model's cap: no test, the law
- *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: a new conversation of its pool, or one that stops at a limit with Auto-continue on, takes the mark's one proof — 主开发 r6978 / r7397 (2)) · 'moved' / 'moved-later' {title, pool, n} (the oldest armed conversation moved here as the proof; n left on their waits — r7397 (1)) · 'off' {n, pool, proof} (conversations stopped with Auto-continue off: a person's Continue tries it — r7397 (2)) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
+ *  of 2026-11-18) · 'nobody' {m, proof} (none lands on it; m parked elsewhere; `proof`: the first conversation of its pool that needs another account takes the mark's one proof — 主开发 r6978) · 'other-limit' · 'overage-in-use' · 'overage-allowed' · 'paying-unknown' (a test that
  *  can bill proves nothing: r5474 / r5505) · 'checking' (a gate of this account's test still out: r5505 (4)) · 'refused' {why: the attended door's code} ·
  *  'not-pressed' (the continue could not start inside the press: NOTHING was sent). `when(ms)` words a time. No account name. */
 // 主开发 r8162: THE PRESS's WORDS JOIN AS THE PAGE's LANGUAGE SETS THEM — a Chinese or Japanese sentence closes with its own full stop
@@ -123,7 +122,7 @@ const CJK_CHAR = '\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff';
 const LATIN_THEN_CJK = new RegExp(`([A-Za-z0-9])([${CJK_CHAR}])`, 'g'), CJK_THEN_LATIN = new RegExp(`([${CJK_CHAR}])([A-Za-z0-9])`, 'g');
 export function latinGaps(s) { return String(s == null ? '' : s).replace(CJK_THEN_LATIN, '$1 $2').replace(LATIN_THEN_CJK, '$1 $2'); }
 export function joinSaid(...parts) { return parts.filter(Boolean).map(String).reduce((a, b) => (!a ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), ''); }
-export function claimTestWords(test, { t = id, when = clockOf, name = null, onDemand = true } = {}) {
+export function claimTestWords(test, { t = id, when = clockOf } = {}) {
   const c = test && typeof test === 'object' ? String(test.code || '') : '';
   const n = Math.max(0, Math.floor(Number(test && test.n) || 0)), m = Math.max(0, Math.floor(Number(test && test.m) || 0));
   const cap = String((test && test.cap) || '').slice(0, 60);
@@ -138,33 +137,8 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null, onDe
     case 'out': return t('A continue on this account was recorded at {at} and has not answered. If nothing has started by {until}, mark it again.', { at: when(test.at), until: when(test.until) });
     case 'checking': return t('A stopped conversation on this account is being checked now; nothing more is sent until that check answers.');
     case 'recent': return n > 1 ? t('None of the {n} stopped conversations could be tried now: each was tried in the last minutes.', { n }) : t('The stopped conversation could not be tried now: it was tried in the last minutes.');
-    case 'cap': if (onDemand === false) return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.', { cap });   // 主开发 r8244 (3)
-      return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset. Refresh reads it now.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset. Refresh reads it now.', { cap });
-    case 'nobody': return test.proof === true && m === 0 ? t('No stopped conversation is waiting on this account right now. The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there: one turn tells whether your reset holds; if it is refused, you are told.') : m > 1 ? t('No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.', { m }) : m === 1 ? t('No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.') : t('No stopped conversation is waiting on this account right now.');
-    // 主开发 r7397 (1): ONE conversation already waiting at a limit was moved here as the mark's one proof — its title only (a conversation
-    // of this hub, which the press's own reader lists), never another account's name
-    case 'moved': case 'moved-later': {
-      const title = String((test && test.title) || '').slice(0, 80), pool = String((test && test.pool) || '').slice(0, 80);
-      // 主开发 r7633 MUST 3: never «now» while a gate can still refuse; the arm's real instant when it was not sent at the press
-      const at = Number(test && test.at);
-      const head = c === 'moved' ? t('«{title}» of pool «{pool}» moved to this account: its continue is checked there, then tried — one turn tells whether your reset holds.', { title, pool }) : Number.isFinite(at) && at > 0 ? t('«{title}» of pool «{pool}» moved to this account and continues there at {time}: one turn tells whether your reset holds.', { title, pool, time: when(at) }) : t('«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.', { title, pool });
-      return n > 1 ? joinSaid(head, t('The other {n} stopped conversations wait for that.', { n })) : n === 1 ? joinSaid(head, t('The other stopped conversation waits for that.')) : head;
-    }
-    // 主开发 r7397 (2): nobody's continue is owed — the conversations stopped with Auto-continue off wait for a person, and the press says
-    // what will try this account
-    case 'off': {
-      // 主开发 r7877 / r7878 (c): A PROMISE IS SAID ONLY WHERE IT HOLDS — the head says they wait for the person (no door is named that
-      // the page does not draw); the try is offered by its OWN button on that conversation, named by its words, and by a typed message
-      // (a conversation's own next turn is a proof too, r7878 (d)) — only where one of them would take the mark's one try now (`goes`)
-      const pool = test && test.pool ? String(test.pool).slice(0, 80) : '';
-      const head = n > 1 ? (pool ? t('{n} conversations of pool «{pool}» stopped at a limit and wait for you: Auto-continue is off for them.', { n, pool }) : t('{n} conversations of its pools stopped at a limit and wait for you: Auto-continue is off for them.', { n }))
-        : (pool ? t('A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.', { pool }) : t('A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.'));
-      const button = t('Continue on {account}: your reset mark\'s one try', { account: String(name || '').slice(0, 80) || t('this account') });
-      const go = n > 1 ? t('Send a message in one, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button }) : t('Send a message there, or press «{button}» in it: it goes to this account first, as your mark\'s one try.', { button });
-      // 主开发 r8033 (small): the start is the SAME one try as the door above, whichever comes first — never a second thing
-      const start = test.proof === true ? (test.goes === true ? t('Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.') : t('The next new conversation of the pool starts on this account, as your mark\'s one try.')) : '';
-      return joinSaid(head, test.goes === true ? go : '', start);
-    }
+    case 'cap': return n > 1 ? t('{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset. Refresh reads it now.', { n, cap }) : t('The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset. Refresh reads it now.', { cap });
+    case 'nobody': return test.proof === true && m === 0 ? t('No stopped conversation is waiting on this account right now. The first conversation of its pool that has to change account will check it: one turn there; if it is refused, you are told, and the mark asks no more tries.') : m > 1 ? t('No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.', { m }) : m === 1 ? t('No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.') : t('No stopped conversation is waiting on this account right now.');
     case 'other-limit': return t('Nothing was sent: another limit of this account is still used up.');
     case 'quarantined': return n > 1 ? t('None of the {n} stopped conversations is tried now: this account refused them in the last minutes.', { n }) : t('The stopped conversation is not tried now: this account refused it in the last minutes.');
     case 'loop-cap': return n > 1 ? t('None of the {n} stopped conversations is tried now: their automatic continues for this hour are used up.', { n }) : t('The stopped conversation is not tried now: its automatic continues for this hour are used up.');
@@ -185,11 +159,11 @@ export function claimTestWords(test, { t = id, when = clockOf, name = null, onDe
 /** 主开发 r8829 (7): NO USAGE READ FOLLOWS A MARK's PRESS, WHATEVER ITS ANSWER — the page asks the ⟳ only for a claim no press tried (the
  *  machine's own login, the release's road): a stale reading would otherwise end the mark before anything tried it. PURE → boolean */
 export function claimAnswerAsksRead(r) { return !!(r && r.refresh === true && !r.test); }
-export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf, onDemand = true } = {}) {
+export function claimAnsweredWords(r, { t = id, what = '', name = null, when = clockOf } = {}) {
   const disk = notOnDiskWords(r, { t });
   if (r && r.wall) { const w = wallWords(r.wall, { t, name }); return { text: latinGaps(t('Marked {what} as reset — unconfirmed. It still cannot be used now: {why}', { what, why: w.text })), type: 'error', duration: 10000, door: w.door, disk }; }
   // B-9a24 U1: the press's one test said beside the mark (a refusal or nothing sent reads as an error); no test ⇒ the release's sentence
-  const tw = r && r.test ? claimTestWords(r.test, { t, when, name, onDemand }) : '';
+  const tw = r && r.test ? claimTestWords(r.test, { t, when }) : '';
   if (tw) return { text: joinSaid(latinGaps(t('Marked {what} as reset — unconfirmed.', { what })), tw), type: /^(refused|not-pressed|other-limit|overage-in-use|overage-allowed|paying-unknown)$/.test(String(r.test.code)) ? 'error' : null, duration: 10000, door: null, disk };
   return { text: latinGaps(t('Marked {what} as reset — unconfirmed until its next reading', { what })), type: null, duration: 7000, door: null, disk };
 }
@@ -300,6 +274,7 @@ export const MARK_TRY_WORDS = Object.freeze({
   notRun: 'Your reset mark on {name} was not tried: {why}.',
   notRunOther: 'Your reset mark on {name} was not tried: it could not be sent.',
   noAnswer: 'The try on {name} gave no answer: {why}.',
+  rests: 'New conversations no longer try this mark: press «Try again», or wait for a reading.',   // 主开发 r8865 (4) (r7710's rule, now on the row)
   retry: 'Try again',
   retryTitle: 'Continues one waiting conversation on {name} now, as your own press — one turn tells.',
   undo: 'Undo the reset mark',
@@ -320,7 +295,8 @@ export function markTryRowWords(state, { t = id, name = null, when = clockOf } =
     case 'served': return { text: t(state.none ? W.servedNone : W.served, { name: nm, title, when: at() }), presses: [] };
     case 'failed': return { text: t(W.failed, { name: nm, when: at(), words: vendor }), presses: state.partsStand ? [{ act: 'undo', label: t(W.undo), title: t(W.undoTitle) }] : [{ act: 'dismiss', label: t(W.dismiss), title: t(W.dismissTitle) }] };
     case 'refused-other': return { text: state.limit ? t(W.refusedOther, { name: nm, when: at(), words: vendor, limit: laneWords(String(state.limit), { t }) }) : t(W.refusedOtherAny, { name: nm, when: at(), words: vendor }), presses: retry() };
-    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }
+    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; const head = why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm });
+      return { text: state.rests === true ? joinSaid(head, t(W.rests)) : head, presses: retry() }; }   // 主开发 r8865 (4): a start chosen for it twice sent no turn — the start road asks it no more
     case 'no-answer': { const why = MARK_TRY_NO_ANSWER[String(state.why || '')] || MARK_TRY_NO_ANSWER.lost; return { text: t(W.noAnswer, { name: nm, why: t(why) }), presses: retry() }; }
     default: return null;
   }
@@ -343,7 +319,6 @@ export function markTryDialogWords({ name = null, model = null } = {}, { t = id 
 // card's second line carries its continue's instant, said in the page's clock (the phone, whose chip is too narrow, reads it here)
 export const MARK_PROOF_CARD_SENTENCES = Object.freeze({
   tries: 'Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.',
-  triesTyped: 'Pool "{pool}": your message in "{title}" goes to {member} as your reset mark\'s one try — no continue is sent for it; one turn tells.',   // 主开发 r8033 L4: the person's own turn IS the try (no time line)
   refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
   refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
   expired: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.',
@@ -356,7 +331,6 @@ export const MARK_PROOF_CARD_SENTENCES = Object.freeze({
 });
 const MARK_PROOF_CARD_HEADS = Object.freeze({
   tries: 'Tries {member}: your reset mark',
-  triesTyped: 'Your message tries {member}: your reset mark',
   refused: '{member} refused: your reset mark is cleared',
   refusedKept: '{member} refused: your reset mark is not confirmed',
   notTried: 'Not tried on {member}',
@@ -373,7 +347,7 @@ export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
     const m = first.match(rx);
     if (!m) continue;
     const params = { pool: m.groups.pool, title: m.groups.title, member: m.groups.member };
-    const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'triesTyped' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
+    const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
     const atIso = k === 'tries' ? ((lines.slice(1).join('\n').match(/^Its continue goes at (\S+)\.$/m) || [])[1] || null) : null;
     const atMs = atIso ? Date.parse(atIso) : NaN;
     const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');

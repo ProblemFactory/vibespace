@@ -134,7 +134,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       const until = Date.now() + CAPS_WAIT_MS;   // the wall clock (the route's `now` stamps the quote — a test freezes it)
       while (!ready(sessionId) && Date.now() < until) await new Promise((ok) => setTimeout(ok, CAPS_POLL_MS));
     }
-    return sendUserInput(sessionId, frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter', personPage: true });   // the conversation's own Enter door (lane reply-door-follows-enter)
+    return sendUserInput(sessionId, frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
   };
   // B-3dc8 r6479 (b): a failure AFTER the send landed answers with NO code of its own — a named code tells a page «nothing was sent»
   const reopenAndSend = (req, res, item, text, frame, pictures, sent = { done: false }) => Promise.resolve(reopen(item, { by: byOf(req) })).then(async (o) => {
@@ -190,7 +190,7 @@ function registerUserTodoReplyRoutes(app, { userTodos, activeSessions, sendUserI
       if (!v.ok && v.code === 'no_live_session' && typeof reopen === 'function') { later = true; return Promise.resolve(reopenAndSend(req, res, item, t.text, frame, pics.blocks.length, sent)).finally(() => replying.delete(item.id)); }
       if (!v.ok) return fail(res, v.code, v.why);
       sent.done = true;   // r6481: a throw from here on may come after the frame was typed in — answered with no code (a returned refusal stays named)
-      const r = sendUserInput(hit[0], frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter', personPage: true });   // the conversation's own Enter door (lane reply-door-follows-enter)
+      const r = sendUserInput(hit[0], frame, { msgId: Date.now() + '-reply', origin: 'inbox-reply', door: 'enter' });   // the conversation's own Enter door (lane reply-door-follows-enter)
       if (!r || !r.ok) {
         const code = r && r.code === 'no_session' ? 'no_live_session' : (r && r.code) || 'send_failed';
         return fail(res, code, (r && r.error) || 'the reply was not sent', r && r.i18n ? { i18n: r.i18n } : null);   // B-437e: a refusal in the reader's language

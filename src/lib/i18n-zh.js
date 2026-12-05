@@ -15380,30 +15380,8 @@ export default {
   "No stopped conversation is waiting on this account right now.": "目前没有已停止的会话在等这个账号。",
   "No stopped conversation is waiting on this account right now; one it stopped is parked on another account and moves here once a reading confirms.": "目前没有已停止的会话在等这个账号；它停下的一个会话停放在另一个账号上，读数确认后会移到这里。",
   "No stopped conversation is waiting on this account right now; {m} it stopped are parked on other accounts and move here once a reading confirms.": "目前没有已停止的会话在等这个账号；它停下的 {m} 个会话停放在其他账号上，读数确认后会移到这里。",
-  "No stopped conversation is waiting on this account right now. The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there: one turn tells whether your reset holds; if it is refused, you are told.": "目前没有已停止的会话在等这个账号。池里下一个新会话会从它开始；若开着「自动继续」，下一个因用量上限停下的会话也会移到它上面：跑一轮就知道你的重置是否成立；若被拒绝，会告诉你。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "«{title}» of pool «{pool}» moved to this account: its continue is checked there, then tried — one turn tells whether your reset holds.": "池「{pool}」的「{title}」已移到这个账号：它的继续先在这里检查，再试——跑一轮就知道你的重置是否成立。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "«{title}» of pool «{pool}» moved to this account and continues there at {time}: one turn tells whether your reset holds.": "池「{pool}」的「{title}」已移到这个账号，将在 {time} 在这里继续：跑一轮就知道你的重置是否成立。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "«{title}» of pool «{pool}» moved to this account; its continue waits its turn there: one turn tells whether your reset holds.": "池「{pool}」的「{title}」已移到这个账号；它的继续在这里等轮到它：跑一轮就知道你的重置是否成立。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "The other {n} stopped conversations wait for that.": "其余 {n} 个已停止的会话等这个结果。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "The other stopped conversation waits for that.": "另一个已停止的会话等这个结果。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 / r7406)
-  "{n} conversations of pool «{pool}» stopped at a limit and wait for you: Auto-continue is off for them.": "池「{pool}」有 {n} 个会话因用量上限停下了，正在等你：它们的「自动继续」是关着的。",
-  "{n} conversations of its pools stopped at a limit and wait for you: Auto-continue is off for them.": "它所在的池里有 {n} 个会话因用量上限停下了，正在等你：它们的「自动继续」是关着的。",
-  "A conversation of pool «{pool}» stopped at a limit and waits for you: Auto-continue is off for it.": "池「{pool}」有一个会话因用量上限停下了，正在等你：它的「自动继续」是关着的。",
-  "A conversation of its pools stopped at a limit and waits for you: Auto-continue is off for it.": "它所在的池里有一个会话因用量上限停下了，正在等你：它的「自动继续」是关着的。",
-  "Continue on {account}: your reset mark's one try": "在 {account} 上继续：你的重置标记的那一次尝试",
-  "Send a message in one, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在其中一个里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
-  "Send a message there, or press «{button}» in it: it goes to this account first, as your mark's one try.": "在那里发一条消息，或按它里面的「{button}」：它会先到这个账号上，作为你这个标记的那一次尝试。",
-  "Not continued: the reset mark's one try is not open for this conversation now.": "没有继续：这个会话现在不能用重置标记的那一次尝试。",
-  "Not continued: another press is resuming stopped sessions right now — press again when it ends.": "没有继续：另一次按下正在恢复已停止的会话——等它结束后再按一次。",
-  "Not continued: {why}": "没有继续：{why}",
-  "Not continued: the reset mark's one try was taken by another conversation, or is no longer open.": "没有继续：重置标记的那一次尝试已被另一个会话用掉，或已不再开放。",
-  "Could not continue it — try again.": "没能继续——请再试一次。",
-  "«{name}» goes to {account} first: your reset mark's one try.": "「{name}」会先到 {account} 上：你的重置标记的那一次尝试。",
-  "Or the next new conversation of the pool starts on this account: whichever comes first takes that same one try.": "或者池里的下一个新会话从这个账号开始：哪个先到，用的都是同一次尝试。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) (small)
-  "The next new conversation of the pool starts on this account, as your mark's one try.": "池里的下一个新会话会从这个账号开始，作为你重置标记的那一次尝试。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) (small)
   "Started on {name}: you marked it reset, not yet confirmed — its first turn tells.": "从 {name} 开始：你标记它已重置，尚未确认——它的第一轮就能说明。",   // lane bl-accounts, the mark's follow (a) at the press (主开发 r7397 (3)): the start's proof said on the page
   "Tries {member}: your reset mark": "在 {member} 上试：你的重置标记",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
-  "Your message tries {member}: your reset mark": "你的消息在 {member} 上试：你的重置标记",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) L4
   "{member} refused: your reset mark is cleared": "{member} 拒绝了：你的重置标记已清除",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
   "{member} refused: your reset mark is not confirmed": "{member} 拒绝了：你的重置标记未被确认",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
   "Not tried on {member}": "没有在 {member} 上试",   // lane bl-accounts, the proof's cards read back (主开发 r7418 (1) (2) (5))
@@ -15476,9 +15454,6 @@ export default {
   "{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.": "{name} 的用量不能按需读取：它的文件夹里是长期令牌，长期令牌从不用于读取用量——会话用到它时，它的用量会自动刷新。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.": "{name} 的用量没有读取：它在这里没有有效的登录——先用它跑一个会话，再读一次。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read now.": "{name} 的用量现在没有读取。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
-  "VibeSpace marks {what} as reset — unconfirmed — and, if a stopped conversation waits on this account, checks it and continues ONE now as a test. This account cannot be read on demand: the next turn of a conversation on it confirms or corrects the mark; a wrong mark ends at that turn.": "VibeSpace 会把{what}标记为已重置——未确认——如果有已停止的会话在等这个账号，会检查后立即继续其中一个作为测试。这个账号不能按需读取：它上面某个会话的下一轮会确认或更正这个标记；错误的标记会在那一轮结束。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
-  "{n} conversations were stopped by the {cap} limit. A mark alone does not continue them; they continue when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.": "有 {n} 个会话是被 {cap} 限额停下的。仅凭标记不会让它们继续；读数显示该限额已重置时它们才会继续——这个账号不能按需读取：它上面某个会话的一轮会读到它。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
-  "The conversation was stopped by the {cap} limit. A mark alone does not continue it; it continues when a reading shows that limit reset — this account cannot be read on demand: a turn of a conversation on it reads it.": "这个会话是被 {cap} 限额停下的。仅凭标记不会让它继续；读数显示该限额已重置时它才会继续——这个账号不能按需读取：它上面某个会话的一轮会读到它。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "this file is on the storage «{mount}», and this kind of preview cannot be shown for a file on a storage yet — download it, or copy it to a local folder and open it there": "此文件在存储「{mount}」上，这类预览暂时不能显示存储上的文件——请下载它，或复制到本地文件夹后再打开",
   "this file is on a storage, and this kind of preview cannot be shown for a file on a storage yet — download it, or copy it to a local folder and open it there": "此文件在存储上，这类预览暂时不能显示存储上的文件——请下载它，或复制到本地文件夹后再打开",
   "another document is being parsed — try again in a moment": "另一个文档正在解析——请稍后再试",
@@ -16994,7 +16969,6 @@ export default {
   "Its process record is torn: VibeSpace cannot tell whether that run still runs — Stop it to end that run": "它的进程记录已损坏：VibeSpace 无法判断那次运行是否还在继续——停止它来结束那次运行",   // r5305 (lane bl-proposals): a run whose process record is torn — its lasting mark on the job's card (plain words: no flag, no file name — the event says them)
   "Pool \"{pool}\": conversation \"{title}\" was restarted on {target} — what it had running goes on there": "池「{pool}」：对话「{title}」已在 {target} 上重启 — 它原来在跑的内容在那里继续",   // lane bl-accounts B-87fd: the server-side restart's own line (r5804)
   "Pool \"{pool}\": conversation \"{title}\" tries {member} — you marked it reset; one turn tells.": "池「{pool}」：会话「{title}」去试 {member} — 你标记了它已重置；跑一轮就知道。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
-  "Pool \"{pool}\": your message in \"{title}\" goes to {member} as your reset mark's one try — no continue is sent for it; one turn tells.": "池「{pool}」：你在「{title}」里发的消息去 {member}，就是你重置标记的那一次尝试 — 不会为它另发继续；跑一轮就知道。",   // lane bl-accounts, the mark's follow 24/n (主开发 r8033) L4
   "Pool \"{pool}\": {member} refused the turn of \"{title}\" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.": "池「{pool}」：{member} 拒绝了「{title}」的这一轮 — 它仍在限额上，你对它的重置标记已清除。这个会话等它的重置。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
   "Pool \"{pool}\": {member} refused the turn of \"{title}\" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.": "池「{pool}」：{member} 拒绝了「{title}」的这一轮 — 它仍在某个限额上。你的重置标记没有被证实，不会再试；这个会话等它的重置。",   // lane bl-accounts, the reset mark's proof (主开发 r6978): its own line
   "Pool \"{pool}\": conversation \"{title}\" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.": "池「{pool}」：会话「{title}」没有在 {member} 上试 — 它的这一轮没有及时开始。池照常决定它的下一轮。",   // lane bl-accounts, the reset mark's proof (主开发 r7182 (d)): a «tries» line's close
@@ -17516,7 +17490,7 @@ export default {
   "its last commands: {list}": "最近的命令：{list}",   // row B-98ea lane A (lane hub-loop-stalls, r7022): a linked holder's newest commands on its row
   "This VibeSpace's name, as the other one will see it": "这个 VibeSpace 的名字（另一个 VibeSpace 会看到它）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
   "Type the name the other VibeSpace will see for this one first (at most 64 characters)": "请先输入另一个 VibeSpace 会看到的这个 VibeSpace 的名字（最多 64 个字符）",   // row B-98ea lane A (lane hub-loop-stalls, r7319 M5): the mint's name, typed and seen by the owner
-  "new conversations no longer test this mark: press it again or wait for a reading": "新会话不再试这个标记：再按一次，或等待一次读取",   // lane bl-accounts: a reset mark the start road asks no more (主开发 r7710)
+  "New conversations no longer try this mark: press «Try again», or wait for a reading.": "新会话不再试这个标记：按「重试」，或等待一次读取。",   // lane bl-accounts: the row says a start road's mark rests (主开发 r8865 (4), r7710's rule)
   "Fetch attachments by themselves up to": "自动下载附件的大小上限",   // B-5ab4 unit 2: the size fetched by itself
   "A file a message carries, up to this size, is fetched as soon as the message is stored and kept; a larger one is fetched when you open it.": "消息附带的文件，不超过这个大小的会在消息存下时自动下载并保留；更大的在你打开时再下载。",   // B-5ab4 unit 2: the size fetched by itself
   "A file whose size the service does not state is fetched up to this size and stops there. Nothing is ever deleted by this; while the disk is low it pauses by itself.": "服务没有标明大小的文件会下载到这个大小为止。这不会删除任何东西；磁盘空间不足时会自动暂停。",   // B-5ab4 unit 2: the size fetched by itself

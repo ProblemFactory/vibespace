@@ -12,29 +12,13 @@
 // Both are reached from Settings → Spending (the auto-resume row) and the session list's ⋯ menu.
 import { t } from './i18n.js';
 import { api, fetchJson, createModalShell, showToast, toastWordsInto } from './utils.js';   // toastWordsInto: a sentence's settings link drawn as its door
-import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords, markTryOutcomeWords } from '../stopped-by.js';
+import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords } from '../stopped-by.js';
 import { costWords } from '../bulk-resume-cost.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { spendRowLink } from '../spend-authorizer.js';   // PURE: the row a refusal names, as its link (test-setting-links: a sentence naming a ROW carries its link)
 import { autoResumeCapsFor } from './agent-meta.js';
 
 const POLL_MS = 1000;
-
-/** 主开发 r7878 (b): THE RESET MARK's ONE TRY, pressed on ONE stopped conversation (its button in the conversation's bar): the person's
- *  resume of that one id — the server's plan places it on the marked account (its gate: the mark's one try). Said at once: continued on
- *  the account, or why not (the plan left it stopped). → the batch record (or null) */
-export async function continueMarkTry(sessionId) {
-  let rec = null;
-  try { rec = await api('/api/sessions/resume-stopped', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [String(sessionId)] }) }); }
-  catch (e) { showToast(codeOf(e) === 'in_flight' ? t('Not continued: another press is resuming stopped sessions right now — press again when it ends.') : (answerWords(e) || t('Could not continue it — try again.')), { type: 'error' }); return null; }
-  // 主开发 r7990 (4): A PRESS NEVER ENDS IN SILENCE — its batch is followed to its end, and anything but «continued» is said in words
-  for (let i = 0; rec && rec.batchId && !rec.done && i < 120; i++) { await new Promise((r) => setTimeout(r, POLL_MS)); try { const next = await fetchJson('/api/sessions/resume-stopped/' + encodeURIComponent(rec.batchId)); if (next && !next.error) rec = next; } catch { } }
-  // 主开发 r7999 (1): the outcome in the resume dialog's OWN words for its rows (stopped-by markTryOutcomeWords), never a batch code
-  const w = markTryOutcomeWords(rec, sessionId, t);
-  if (w && w.refused) showToast(t('Not continued: {why}', { why: batchRefusalWords(w.refused) }), { type: 'error' });
-  else if (w) showToast(w, { type: 'error' });
-  return rec;
-}
 
 /** GET the plan the row and the dialog show first: {ok, counts, eligible, skipped, estimate, running}. */
 export function fetchStoppedPlan() { return fetchJson('/api/sessions/stopped'); }
@@ -172,8 +156,6 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   // (c) the quiet preview missing (nothing read): «not known now» — never «still refused» on an instance that may allow it
   const overKnown = !!p.overage;
   if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead', !overKnown ? t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed. Whether an account in paid overage would be refused could not be read now; you can stop the rest at any time.', { n }) : overAllowed ? t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed. This instance allows turns in paid overage ({link}), so a continue on an account in paid overage bills it; you can stop the rest at any time.', { n, link: spendRowLink({ why: 'overage-in-use' }) }) : t('{n} sessions will be continued, earliest stopped first — each one is a billed turn. This press is your own: it is not counted against the limits on turns nobody typed; an account in paid overage is still refused, and you can stop the rest at any time.', { n }))); if (overKnown && overAllowed) toastWordsInto(lead, lead.textContent); }   // B-d073: the overage row's LINK is its door, on the lead
-  // 主开发 r7878 (a): the ONE conversation the press continues on a reset mark's one try — said by its name, the account it goes to first
-  for (const e of p.eligible) if (e && e.markTry) body.appendChild(el('p', 'resume-stopped-marktry', t('«{name}» goes to {account} first: your reset mark\'s one try.', { name: e.name || '?', account: e.markTry.name || e.markTry.member || '?' })));
   const cw = costWords(p.estimate, t);
   if (cw) {
     const cost = el('div', 'resume-stopped-cost');

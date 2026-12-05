@@ -217,10 +217,6 @@
 .chat-status-bar > .chat-status-readsoff.chat-status-readsoff[data-chip] { flex: 0 0 auto; max-width: 100%; overflow: visible; }
 .chat-status-bar.chat-status-two-rows > .chat-status-readsoff.chat-status-readsoff[data-chip] { flex: 1 1 100%; justify-content: flex-start; }
 .chat-status-bar > .chat-status-readsoff.chat-status-readsoff[data-chip] > span.chat-status-words { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; flex: 0 1 auto; }
-/* 主开发 r8033 L1: the reset mark's try button is read WHOLE — never cut, never under another chip; on the two rows its own row */
-.chat-status-bar > .chat-status-marktry.chat-status-marktry[data-chip] { flex: 0 0 auto; max-width: 100%; overflow: visible; }
-.chat-status-bar.chat-status-two-rows > .chat-status-marktry.chat-status-marktry[data-chip] { flex: 1 1 100%; justify-content: flex-start; }
-.chat-status-bar > .chat-status-marktry.chat-status-marktry[data-chip] > .chat-status-marktry-btn { white-space: normal; text-align: left; max-width: 100%; }
 /* a dim chip on the strip takes no extra margin (.chat-status-dim's 1 px is for dim words inside a line — on the strip it read as
    a 9 px gap; below the short forms' push to the row's end, which outranks it) */
 .chat-status-bar > .chat-status-dim[data-chip] { margin-left: 0; }

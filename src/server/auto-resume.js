@@ -872,8 +872,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     const rows = stoppedRows(now, markTry);
     const plan = planBatch(rows, { now });
     const byId = new Map(rows.map((r) => [r.id, r]));
-    // 主开发 r7990 (2): THE BILL AND THE GUARD JUDGE THE ACCOUNT THAT WILL BILL — a try row carries the MARKED member's identity
-    plan.eligible = plan.eligible.map((e) => ({ ...e, identity: e.markTry ? { key: e.markTry.member, name: e.markTry.name || null } : (byId.get(e.id) ? byId.get(e.id).identity : null) }));
+    plan.eligible = plan.eligible.map((e) => ({ ...e, identity: byId.get(e.id) ? byId.get(e.id).identity : null }));
     // THE ACCOUNT, NOT THE PRESS — SAID BEFORE IT (主开发 2026-11-18 16:20Z): an account the press would be refused on (paid
     // overage, a credential that cannot serve, the spend control) — its conversations leave the eligible set for the skipped
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again
@@ -1014,7 +1013,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           if (beforeFire) {
             let timer = null;
             const late = new Promise((r) => { timer = setTimeout(() => r('no-answer'), bulkGateWaitMs); if (timer.unref) timer.unref(); });
-            try { gateP = Promise.resolve(beforeFire(e.id, session, v && v.attended ? { personAsked: true, ...(e.markTry ? { markTry: String(e.markTry.member) } : {}) } : undefined)); gate = await Promise.race([gateP, late, stopped]); }   // r5863 (1): a person's press is counted against no unpressed floor
+            try { gateP = Promise.resolve(beforeFire(e.id, session, v && v.attended ? { personAsked: true } : undefined)); gate = await Promise.race([gateP, late, stopped]); }   // r5863 (1): a person's press is counted against no unpressed floor
             catch (err) { log(`[auto-resume] ${e.id}: pre-fire gate threw in the bulk resume — skipping (fail closed): ${(err && err.message) || err}`); gate = false; }
             finally { clearTimeout(timer); }
           }

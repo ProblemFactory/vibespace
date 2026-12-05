@@ -37,7 +37,6 @@ import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the 
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
 import { contextOf } from '../lock-context.js'; // B-6c55: a pick's 1M ask (PURE)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // B-87fd (1), r5637 (2): the pool's own stop, in the card's words (PURE)
-import { continueMarkTry } from './bulk-resume.js'; // 主开发 r7878 (b): the reset mark's one try, pressed on this conversation
 
 /** Alias-tolerant model identity ('fable' vs 'claude-fable-5', a [1m] suffix) — the mismatch and the refusal chip (B-c643) ask the same. */
 const modelCore = (v) => String(v || '').replace(/\[1m\]$/, '').trim().replace(/^claude-/, '');
@@ -1143,11 +1142,6 @@ export class ChatStatusBar {
       const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
       title = title.replace(CANCEL_TAIL, '');   // a press OPENS the panel now and cancelling is its own row: the old «Click to cancel.» is not said (the acceptance reader)
       this._autoResumeTitle = title;   // the panel's first line (the reset, whose account) — the same words as the tooltip
-      // 主开发 r7877 / r7878 (b): A STANDING RESET MARK's ONE TRY that this stopped conversation may take now (the server's own answer, the
-      // engine's gates) — ONE BUTTON, never a chip (the owner's rule: a status chip is no action door), here where the open conversation
-      // says it waits; drawn while the try stands, gone the moment it does not. One press continues THIS conversation through the
-      // person's resume (its plan places it on the marked account: the mark's one try)
-      if (a.markTry && !a.armed) chip('marktry', 'chat-status-marktry', '', `<button type="button" class="chat-perm-btn chat-perm-allow chat-status-marktry-btn">${escHtml(t('Continue on {account}: your reset mark\'s one try', { account: String(a.markTry.name || a.markTry.member || '?') }))}</button>`);
       (a.armed || poolStop ? chip : inDoor)('autoresume', `chat-status-autoresume chat-status-clickable${arState}`, title, `${UI_ICONS.autoContinue}<span class="chat-status-words">${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}</span>`);   // ARMED: its time on row 1; else a row of «对话设置»
       // B-5279 (主开发 r4896 / r4932): the door refused (the reads are off, or the settings could not be read) and the wall named no
       // reset — the ladder asks no more, so THIS conversation continues when a person resumes it: said here, beside the wall's own chip, to the person only, with its TRUE reason; the chip's whole face opens the setting
@@ -1428,9 +1422,6 @@ export class ChatStatusBar {
     // conversation waits for a person — is read whole like the fallback line: on the two rows a ROW OF ITS OWN, the strip's first
     // (its own statement AFTER the fallback's if / else-if chain — between them it took that chain's else)
     if (!one) { const iRo = ordered.findIndex((c) => c.key === 'readsoff'); if (iRo >= 0) { const [ro] = ordered.splice(iRo, 1); ordered.unshift(ro, mark('row-break-readsoff', 'chat-status-rowbreak')); } }
-    // 主开发 r8033 L1: THE RESET MARK's TRY BUTTON — the door the press's toast names by its words — is read whole like the fallback line:
-    // on the two rows a ROW OF ITS OWN, the strip's first (at 390 px it was cut to two characters, the model chip lying over it)
-    if (!one) { const iMt = ordered.findIndex((c) => c.key === 'marktry'); if (iMt >= 0) { const [mt] = ordered.splice(iMt, 1); ordered.unshift(mt, mark('row-break-marktry', 'chat-status-rowbreak')); } }
     const lay = { 'chat-status-one-row': one, 'chat-status-two-rows': !one, 'chat-status-short': short };
     if (bar.classList) for (const [c, on] of Object.entries(lay)) if (bar.classList.contains(c) !== on) bar.classList[on ? 'add' : 'remove'](c);   // (a host with no classList — a fake DOM — draws the same order)
     this._layoutKey = `${one ? 1 : 2}${lay['chat-status-short'] ? 's' : ''}`;
@@ -2159,16 +2150,6 @@ export class ChatStatusBar {
       return;
     }
 
-    // r7878 (b): the reset mark's one try — ONE press continues THIS conversation through the person's resume (POST resume-stopped, its
-    // one id: the plan places it on the marked account); what came of it is said at once
-    const mtBtn = e.target.closest('.chat-status-marktry-btn');
-    if (mtBtn) {
-      e.stopPropagation();
-      if (mtBtn.disabled) return;
-      mtBtn.disabled = true;
-      Promise.resolve().then(() => continueMarkTry(this._sessionId)).catch(() => showToast(t('Could not continue it — try again.'), { type: 'error' })).finally(() => { mtBtn.disabled = false; });
-      return;
-    }
     // Effort click -> dropdown (mid-session reasoning-effort switch)
     const arEl = e.target.closest('.chat-status-autoresume');
     if (arEl) {
