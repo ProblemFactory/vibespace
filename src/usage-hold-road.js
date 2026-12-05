@@ -277,6 +277,9 @@ class UsageHoldRoad {
     const retryAfter = holdFailed.length && b.retry.length ? Math.max(...b.retry) : 0;
     const answer = { added: b.appended, appended: b.appended, duplicates, ...(b.held ? { held } : {}), ...(paused.length ? { paused: paused[0], pausedMonths: paused } : {}), ...(holdFailed.length ? { holdFailed } : {}), ...(retryAfter ? { retryAfter } : {}) };
     answer.ack = ackOf(answer);
+    // record 3128's hole (r8906): a machine's batch ACKED whole — none of its months waits any more (a month the device never sends
+    // again is never said as waiting for ever)
+    if (answer.ack && this._waits) for (const [k, w] of [...this._waits]) if (w.host === String(hostId)) this._waits.delete(k);
     // F2 — r5: THE ACK commits the hub's copy of the device cursor (every row appended or held beside the ledger)
     if (b.cursors && typeof b.cursors === 'object' && answer.ack) this._writeHostCursor(hostId, { cursors: b.cursors, since: b.since || 'hub', lastTs: b.lastTs || null, lastRid: b.lastRid, events: b.added });
     return answer;
