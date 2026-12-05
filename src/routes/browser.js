@@ -2268,6 +2268,20 @@ function tabArgvMoves(argv) {
   const tw = require('../browser-tabs.js').parseTabArgv((Array.isArray(argv) ? argv : []).map(String).slice(0, 12));
   return !(tw && tw.ok && tw.act === 'list');
 }
+/** row B-a64a (主开发 r9159 (a)): THE ONE JUDGE at the head of every agent route that reads or drives through a held lease — the
+ *  resolve's own facts (the conversation's Task Groups NOW, agentFacts) through the keeper's judgeHeldAct: unread ⇒ groups_unreadable
+ *  at once (groups_unread_bound past the lease's bound), not admitted ⇒ refused as the resolve refuses it (its lease re-judged). Nothing
+ *  is loosened; an act that only lets go (close its own tab, withdraw its own takeover request, cancel its own passkey ask) never asks
+ *  it. → true = go on; false = the refusal was answered */
+function heldActJudged(k, f, res, profileRef = null) {
+  if (!k || typeof k.judgeHeldAct !== 'function') return true;
+  let v = null;
+  try { v = k.judgeHeldAct({ profileId: profileRef == null || profileRef === '' ? null : String(profileRef).slice(0, 200), browserKey: f.browserKey, sessionId: f.sessionId || null, taskIds: f.taskIds, groupsUnreadable: !!f.groupsUnreadable, conversationKeys: f.conversationKeys }); }
+  catch (e) { v = { ok: false, code: (e && e.code) || 'error', error: String((e && e.message) || e) }; }
+  if (!v) return true;
+  res.status(STATUS[v.code] || 409).json({ error: v.error, code: v.code, ...(v.remedy ? { remedy: v.remedy } : {}) });
+  return false;
+}
 function dialogTargetFor(k, f, profileId) {
   const B = require('../browser-profiles.js');
   let p = null; try { p = profileId ? k.profile(String(profileId)) : null; } catch { p = null; }
@@ -2393,6 +2407,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
 router.get('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!heldActJudged(k, f, res, req.query.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
   const t = dialogTargetFor(k, f, req.query.profile);
@@ -2424,6 +2439,7 @@ function passkeyStatusReply(v, L) { const PK = require('../browser-passkey.js');
 router.post('/api/agent/browser/passkey', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (String(req.body?.action || '') !== 'cancel' && !heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): a cancel only lets go of its own ask
   const D = ctx.dialogs;
   const PK = require('../browser-passkey.js');
   if (!D || typeof D.cancelPasskey !== 'function') return res.status(409).json({ error: 'VibeSpace does not watch passkey requests on this server', code: 'not_watched' });
@@ -2659,6 +2675,7 @@ router.post('/api/browser/size', async (req, res) => {
 router.post('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
@@ -2710,6 +2727,7 @@ router.post('/api/agent/browser/dialog', async (req, res) => {
 router.post('/api/agent/browser/direct', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (String(req.body?.action || '') !== 'close' && !heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): closing its own tab only lets go
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const action = String(req.body?.action || '');
@@ -2766,6 +2784,7 @@ router.post('/api/agent/browser/direct', async (req, res) => {
 router.post('/api/agent/browser/restart', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   if (typeof k.restartProfile !== 'function') return res.status(503).json({ error: 'this server cannot restart a browser', code: 'unavailable' });
   try {
     const ref = String(req.body?.profile || '').trim().slice(0, 200);
@@ -2780,6 +2799,7 @@ router.post('/api/agent/browser/restart', async (req, res) => {
 router.post('/api/agent/browser/site-reset', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const B = require('../browser-profiles.js');
@@ -3013,6 +3033,7 @@ function askTabOf(k, f, profileId) {
 router.post('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!req.body?.withdraw && !heldActJudged(k, f, res, req.body?.handle)) return;   // row B-a64a (r9159 (a)): withdrawing its own request only lets go
   const TQ = require('../browser-takeover-request.js');
   if (f.job) return res.status(409).json({ error: 'a Background Work job does not ask a person to take over its browser — its conversation can, or file `vibespace-ask`', code: 'job_ask' });
   if (f.remote) return res.status(409).json({ error: 'this conversation runs on another machine — the live view a person takes over runs on this one only', code: 'remote_session' });
@@ -3036,6 +3057,7 @@ router.post('/api/agent/browser/takeover-request', (req, res) => {
 router.get('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
+  if (!heldActJudged(k, f, res, null)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const TQ = require('../browser-takeover-request.js');
   const id = String(req.query.id || '');
   const wait = Math.max(0, Math.min(TQ.POLL_MS, Math.floor(Number(req.query.wait) || 0)));
