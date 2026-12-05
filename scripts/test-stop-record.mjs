@@ -447,6 +447,12 @@ console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by t
   const [K3, H3] = [21, 22].map(MU);
   const JUDGE_RE = /^ {2}\/\/ B-25a2 \(主开发 r8908\): each row judged by the listing that named it[^\n]*\n(?: {2}[^\n]*\n)*? {2}stopTree = \[\.\.\.keyed\.values\(\)\]\.filter\(\(r\) => !\(judge && judge\(r\[0\]\)\)\);\n/m;
   const TRAIN_JUDGE = (src) => anchored(src, JUDGE_RE, '  stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));\n', 'the train\'s stop judge: the fresh chain of each row');
+  // THE PLANT IS READ FRESH (the round cure's gate, 6349ca50a-20261205162521-both: three of four copies never formed under load): the stand-in
+  // serves its table from a 40 ms cache, so a stop that followed the plant's write inside that window read the table BEFORE the plant — K3
+  // never adopted, never listed. These copies require a stand-in whose cache is cut: every read parses the table (the stop's walk bound
+  // placed past it below); the plant, then the stop, in that order, by the file
+  const STANDIN6 = path.join(D, 'standin-fresh.cjs');
+  fs.writeFileSync(STANDIN6, anchored(fs.readFileSync(STANDIN, 'utf8'), '    if (!fresh && cache && Date.now() - cacheAt < 40) return cache;', '    if (!fresh && cache && Date.now() - cacheAt < 0) return cache;', 'the scene\'s stand-in reads its table fresh'));
   const stopHold = async (form, src, { hubStays = false } = {}) => {
     const dd = path.join(D, `b25s-${form}`), f = (n) => path.join(dd, n), q = (x) => JSON.stringify(x);
     fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
@@ -454,7 +460,7 @@ console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by t
     let phase = { strangers: [] };
     const put = (x) => { if (x) phase = x; fs.writeFileSync(TBL, JSON.stringify({ own: [], ...phase })); };
     put();
-    const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN)});   /* this scene's own table */\n`;
+    const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN6)});   /* this scene's own table, read FRESH at every read (STANDIN6) */\n`;
     let t = anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + head, 'the scene\'s table at the copy\'s head');
     t = anchored(t, 'const RECORD = { paceMs: 2000,', 'const RECORD = { paceMs: 600000,', 'a record that never walks before the stop (the stop\'s listing the only one)');
     t = anchored(t, STOP_LINE, 'const stopMs = 300;   /* PLACED: a 300 ms grace (a made-up member never ends) */', 'the stop\'s grace at 300 ms');
@@ -576,11 +582,13 @@ const mustRows = (withP) => [row7(H7, 'claude', 1, H7, 701), ...(withP ? [row7(P
 {
   // (a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: J, a hub the job's shell started IN THE JOB's GROUP, and its conversation H. The stop's
   // first listing reads J a hub; the engine's group signal reaches J — at the next listing J is in its exit instant (unreadable as a hub)
-  const J7 = M7(4), rowsUp = [hub7(J7, W7, W7, 710), row7(H7, 'claude', J7, H7, 711)], rowsEnding = [hub7(J7, W7, W7, 710, { exiting: true }), row7(H7, 'claude', J7, H7, 711)];
-  const twice = (src) => { const w = world7(src, { rows: rowsUp }), first = w.keptTest().listing(w.listingOf([J7, H7]))(H7); for (const r of rowsEnding) w.T.set(r.pid, r); return { first, second: w.keptTest().listing(w.listingOf([J7, H7]))(H7) }; };
+  // (the second listing judges H2, a conversation J started since — never judged before: H, kept at the first, is kept by the run's memory of
+  // H itself, so it cannot show the hub's)
+  const J7 = M7(4), H2 = M7(9), rowsUp = [hub7(J7, W7, W7, 710), row7(H7, 'claude', J7, H7, 711)], rowsEnding = [hub7(J7, W7, W7, 710, { exiting: true }), row7(H7, 'claude', J7, H7, 711), row7(H2, 'claude', J7, H2, 712)];
+  const twice = (src) => { const w = world7(src, { rows: rowsUp }), first = w.keptTest().listing(w.listingOf([J7, H7]))(H7); for (const r of rowsEnding) w.T.set(r.pid, r); return { first, second: w.keptTest().listing(w.listingOf([J7, H7, H2]))(H2) }; };
   const a = twice(WRAP), ar = twice(red7('  if (HUBSEEN.hub.has(k)) return true;\n', '', 'a hub read again at every listing'));
-  ok(a.first && a.second, '(a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: J (in the job\'s group, read a hub at the first listing) is in its exit instant at the next — H, listed under it, is still kept', a);
-  ok(ar.first && !ar.second, 'RED (the hub read again at every listing): J unreadable and in the job\'s group — the walk passes it, H judged the job\'s (the law above bites)', ar);
+  ok(a.first && a.second, '(a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: J (in the job\'s group, read a hub at the first listing) is in its exit instant at the next — H2, its newer conversation first listed there under it, is still kept', a);
+  ok(ar.first && !ar.second, 'RED (the hub read again at every listing): J unreadable and in the job\'s group — the walk passes it, H2 judged the job\'s (the law above bites)', ar);
 }
 {
   // (b) AN ANCESTOR THAT CANNOT BE A HUB IS NEVER A DOUBT: the job runs `script` (its own session); the stop's cascade ends it (the pty's
