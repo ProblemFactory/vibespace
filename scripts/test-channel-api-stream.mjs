@@ -305,7 +305,7 @@ console.log('⑤ THE FAST TWIN of the pictures\' plant (主开发 r7403 (2) / r8
   const o = await fresh.apiOrphans();
   fresh.close();
   ok(p.kept.length === 3 && p.attachments === 2 && !!v.kept && v.kept.bytes === EXPECT.kept.bytes && !!v.agents && v.agents.bytes === EXPECT.agents.bytes
-    && words.kept === 'Attachments kept: 2 files · 5 MB' && words.agents === 'Fetched by agents: 3 files · 6 MB' && words.go === 'The 3 files agents fetched through its API (6 MB) are deleted from this server with it.'
+    && words.kept === 'Attachments kept: 2 files · 5\u00a0MB' && words.agents === 'Fetched by agents: 3 files · 6\u00a0MB' && words.go === 'The 3 files agents fetched through its API (6\u00a0MB) are deleted from this server with it.'
     && o.conversations === EXPECT.orphans.conversations && o.files === EXPECT.orphans.files && o.bytes === EXPECT.orphans.bytes,
   `the plant read back: «${words.kept}» beside «${words.agents}» (two figures); the removal says «${words.go}»; a door booted on it lists ${o.files} files in ${o.conversations} conversations with the orphans (${o.bytes} bytes)`, { kept: v.kept, agents: v.agents, words, o: { conversations: o.conversations, files: o.files, bytes: o.bytes }, p: p.kept });
 }

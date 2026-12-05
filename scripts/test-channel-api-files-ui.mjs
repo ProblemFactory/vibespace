@@ -102,7 +102,7 @@ ok(await until(async () => { const a = await acctOf(); return !!(a && a.auto && 
   'the digest holds both figures on the account (its first pass asked the tally)', await acctOf().then((a) => a && a.auto));
 // the attachments' figure in the card's own template, ANY count (the stub's own messages may bring files fetched by themselves meanwhile)
 const reEsc = (x) => x.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-const keptRe = (lang) => new RegExp('^(?:' + ['Attachments kept: 1 file · {size}', 'Attachments kept: {n} files · {size}'].map((k) => reEsc(lang === 'zh' ? zhOf(k) : k).replace('{n}', '[\\d,]+').replace('{size}', '[\\d.]+ (?:KB|MB|GB)')).join('|') + ')$');
+const keptRe = (lang) => new RegExp('^(?:' + ['Attachments kept: 1 file · {size}', 'Attachments kept: {n} files · {size}'].map((k) => reEsc(lang === 'zh' ? zhOf(k) : k).replace('{n}', '[\\d,]+').replace('{size}', '[\\d.]+\\u00a0(?:KB|MB|GB)')).join('|') + ')$');
 const orph = await getJson('/api/channels/api/files/orphans');
 ok(!!orph && orph.files === EXPECT.orphans.files && orph.bytes === EXPECT.orphans.bytes && orph.conversations === EXPECT.orphans.conversations, `the owner's door lists the agents' files of conversations that no longer exist: ${orph && orph.files} files, ${orph && orph.bytes} bytes`, orph);
 
