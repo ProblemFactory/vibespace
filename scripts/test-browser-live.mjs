@@ -123,7 +123,10 @@ const AB_ROW = require('../src/browser-verbs.js').AGENT_BROWSER_CLI, { driverAtL
 const { WebSocket, WebSocketServer } = require('ws');
 
 let pass = 0, fail = 0, skipped = 0;
-const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + String(extra).slice(0, 600) : '')); } return !!c; };
+// 主开发 r9168 (a): A RED's DETAIL that is not a string is printed as its JSON (bounded), never «[object Object]» — a red that hides its
+// own evidence is a fault of the suite
+const detailOf = (x) => { if (typeof x === 'string') return x; try { const s = JSON.stringify(x, (k, v) => (typeof v === 'bigint' ? String(v) : v)); return s === undefined ? String(x) : s; } catch { return String(x); } };
+const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + detailOf(extra).slice(0, 2000) : '')); } return !!c; };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -2680,7 +2683,14 @@ async function legLinkedHolder() {
     const a1 = await ask(['get', 'title']);
     const links = await owner('GET', '/api/peer-link/links');
     const BK = ((((links.j && links.j.links) || []).find((l) => l.id === LINK) || {}).holders || []).map((h) => h.browserKey)[0] || null;
-    if (!ok(a1.status === 200 && !!a1.j && a1.j.ok === true && /^bk-[0-9a-f]{8}$/.test(String(BK || '')), `⑭ the linked conversation's first command ran on the real browser (its holder ${BK})`, { a1, links: links.j })) return;
+    if (!ok(a1.status === 200 && !!a1.j && a1.j.ok === true && /^bk-[0-9a-f]{8}$/.test(String(BK || '')), `⑭ the linked conversation's first command ran on the real browser (its holder ${BK})`, { a1, links: links.j })) {
+      // 主开发 r9168 (b): AT THIS RED the leg prints its whole evidence — the first command's reply (its status and body), the links'
+      // reply, and the last 3000 characters of its hub's own output
+      console.error(`    ⑭ the first command's reply, whole: ${JSON.stringify(a1)}`);
+      console.error(`    ⑭ the links' reply, whole: ${JSON.stringify(links)}`);
+      console.error(`    ⑭ its hub's own output, the last 3000 characters:\n${journal14.slice(-3000)}`);
+      return;
+    }
     // 主开发 r9130: THE DOORS' FORM of test-browser-profiles' leg ⑲, for a hub (a separate process: its own makes are not seen here):
     // its keeper's record for this profile names the driver road and a socket folder under the run's own roots, and nothing of the
     // production per-uid folder (named, never read)
