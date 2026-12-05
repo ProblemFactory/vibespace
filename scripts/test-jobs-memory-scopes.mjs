@@ -208,11 +208,11 @@ const legs = [];
 const leg = (title, body) => legs.push({ title, body, rows: [] });
 // 主开发 r8951 (the train's hosted run 47510785866, red on both tries): THE LEGS THAT JUDGE A PRODUCT BOUND RUN APART FROM THE CROWD.
 // Every leg runs at once (one Promise.all); the train added ㊿ (B-e212: ten engines on a 2 s grace) and ㊿L ((l): six on a 3 s grace)
-// beside the 38 the release ran. On the hosted runner that crowd's own wrappers, walks and /proc reads starved five legs whose verdict
+// beside the 39 the release ran. On the hosted runner that crowd's own wrappers, walks and /proc reads starved five legs whose verdict
 // rides a bound the product sets — the engine's kill step a second past the grace (㉟, ㊱: the wrapper killed mid-drain, no exit.json),
 // the end scan's 250 ms (㉓: the placed child never read, no `left`) and the clear's walk answering whole (⑫ (d), ㉔: a cut walk
 // stamps the record and says no line). They run second, at once among themselves — five of the release's own legs, which the hosted
-// runner read green inside the release's crowd, now with none of the other 35 beside them; every head names exactly one leg (a renamed
+// runner read green inside the release's crowd, now with none of the other 36 beside them; every head names exactly one leg (a renamed
 // one would rejoin the crowd unseen)
 const APART = ['§3 REAL ⑫ ', '§3 REAL ㉓ ', '§3 REAL ㉔ ', '§3 REAL ㉟ ', '§3 REAL ㊱ '];
 const apart = (g) => APART.some((h) => g.title.startsWith(h));
