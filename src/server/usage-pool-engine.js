@@ -1349,7 +1349,7 @@ function persistFallbackStamp(session) {
 /** A main-thread assistant record named the model that ANSWERED. */
 function noteServedModel(session, model, rec = null, feed = 'parse') {
   if (!session || !model) return;
-  { const mp = session._webuiId ? markTryLive(session._webuiId) : null; if (mp && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record — a try on record heard too (r8836 C)
+  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record — a try on record heard too (r8836 C)
   session._servedModel = model;
   session._servedModelAt = Date.now();
   // THE FALLBACK IS OVER THE MOMENT SOMETHING ELSE ANSWERS. The stamp is a
@@ -1372,7 +1372,7 @@ function noteServedModel(session, model, rec = null, feed = 'parse') {
  *  sidechain's reroute says nothing about what the main thread is requesting. */
 function noteModelFallback(session, from, to) {
   if (!session || !to) return;
-  { const mp = session._webuiId ? markTryLive(session._webuiId) : null; if (mp && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try (r8836 C: a try on record too)
+  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try (r8836 C: a try on record too)
   // ONE WRITE PER REROUTE, not one per record: the incident announced the same
   // reroute twice (a `fallback` content block, then a `model_refusal_fallback`
   // system record), and a meta write is not free (it re-runs the ledger's
@@ -5124,7 +5124,7 @@ function markProofStartBind(session, { startProofId = null } = {}, now = Date.no
     _markProofStartRes.delete(on);
     const keys = r.keys || [], title = convName(session, sid);
     const parts = Object.fromEntries(keys.map((k) => [k.split('|')[1], Number(k.split('|')[2]) || 0]));   // r8865 (4): its answer is the press's (one answer for every road)
-    _markProofs.set(sid, { member: on, poolId, keys, lanes: Object.keys(parts), parts, family: familyOfModel(sessionModelFor(session)) || null, title, at: r.at, sess: session, cause: 'start' });
+    _markProofs.set(sid, { member: on, poolId, keys, lanes: Object.keys(parts), parts, family: null, title, at: r.at, sess: session, cause: 'start' });   // family: its own turn's families decide (r8829 (5))
     markTryRow(on, { kind: 'trying', title });   // r8865 (4): the row says the try that is out
     const name = accounts.get(on)?.name || on;
     session._markProofStart = { name };   // the Billing row's sentence (server.js poolAuth), cleared when the proof ends
@@ -5370,8 +5370,8 @@ function markedForProof(poolId, model, now = Date.now()) {
     for (const m of healthyPoolMembers(poolId)) {
       const fam = model ? (familyOfModel(model) || null) : null;   // a start naming no model is no turn of any cap's model
       const keys = !m || flying.has(m.id) || markProofOutFor(m.id, now) || markProofFiresOut(m.id, now) ? null : standingPlanMark(m.id, fam);   // r7182 (b): a press's own test out counts
-      if ((_markProofLapses.get(standingPlanMark(m.id).join(',')) || 0) >= 2) continue;   // r7633: two lapsed reservations of this mark — the start road asks it no more
       if (!keys) continue;
+      { const k0 = standingPlanMark(m.id); if (k0 && (_markProofLapses.get(k0.join(',')) || 0) >= 2) continue; }   // r7633: two lapsed reservations of this mark — the start road asks it no more
       if (!markProofGates(m.id, poolId, model, null, now, { lanes: keys.map((k) => k.split('|')[1]) })) out.add(m.id);
     }
     return out.size ? out : null;
@@ -5492,6 +5492,7 @@ function refusedPartOf(s2) {
   if (!s2) return null;
   if (s2.lane) return String(s2.lane);
   if (s2.provisional) return null;
+  if (s2.decided && s2.decided.guessed) return null;   // the form (record 3110 on 3131): a lane decided by a guess (the plan week only when PROVED) names none
   return wallLaneOf(s2.bucket || 'fiveHour', s2.scopedName, !!s2.guessed);
 }
 /** a refusal of the try's turn on M (主开发 r8868 (2)) — THREE CASES, the try spent by its sending in all three (LAW A): a refused part KNOWN and
@@ -5805,9 +5806,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // a HELD process (r4) is continued only on a POSITIVE answer about the login
     // it holds: its verdict is that one member's, and "cannot tell" is not a go
     if (v.usable === false || (v.held && v.usable !== true)) {
-      // 主开发 r8865 (5): A PERSON's CONTINUE that finds no member usable, a mark standing with no try out, is THE WALL's PROOF — placed now (no
-      // arm: the person's press is the fire), through the proof's own gate; the batch's guard follows; its end is written on the row
-      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }
+      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }   // 主开发 r8865 (5): a person's Continue is the wall's proof, placed now
       // HELD AND SAID (acceptance r3): no member can serve on the reading after the probe — the journal names the wall
       if (pooled) console.log(`[auto-resume] ${id}: continue held at the fire — no member of ${a.name || scope} can serve on the reading after the probe (${String(v.reason || '').slice(0, 400)})`);
       if (v.blockedUntil > Date.now()) getAutoResume()?.armIfEnabled?.(id, session, v.blockedUntil, 're-armed at fire: ' + v.reason, { cause: withChecking(armCauseFor(v, null, null, 0), session) });

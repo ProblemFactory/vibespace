@@ -153,7 +153,7 @@ let skipped = 0;
   }
 }
 {
-  const SRC = fs.readFileSync(path.join(REPO, 'src/routes/user-todos-reply.js'), 'utf8'), ANCH = "origin: 'inbox-reply', door: 'enter', personPage: true });";
+  const SRC = fs.readFileSync(path.join(REPO, 'src/routes/user-todos-reply.js'), 'utf8'), ANCH = "origin: 'inbox-reply', door: 'enter' });";
   if (ok(SRC.split(ANCH).length === 3, 'the patch «the reply without its door» applies (its anchor is there twice — the live send and the reopen)')) {
     const M = path.join(ROOT, 'patch'); fs.cpSync(path.join(REPO, 'src'), path.join(M, 'src'), { recursive: true });
     fs.writeFileSync(path.join(M, 'src/routes/user-todos-reply.js'), editAnchor(SRC, ANCH, "origin: 'inbox-reply' });", "src/routes/user-todos-reply.js", 'join'));

@@ -1,33 +1,41 @@
-// THE RESET MARK's ONE TRY — FOUR SCENES MADE BY THE REAL PRODUCT, for the page to draw (主开发 r8033, lane bl-accounts). The facts a
-// conversation's page is handed, made by the REAL usage-pool engine, the REAL auto-resume, the REAL stopped-list route and the REAL
-// typing path over a stand-in pool: Work (the pool's default), Home (marked reset by a person, unconfirmed), Spare — each at its weekly
-// limit by its reading. ONE module, two readers: scripts/test-pool-mark-proof-chrome.mjs draws them (the pictures) and
-// scripts/test-pool-mark-proof.mjs runs them (its fast twin: the same setup judged without a browser, so a setup that stops forming is
-// red in the fast tier first). No hub, no network, no vendor program; every file in the caller's own scratch folder.
-//   button — auto-resume statusFor of a conversation a limit stopped (Auto-continue off), after the person's press on Home: its `markTry`
-//   route  — GET /api/sessions/stopped through the route's OWN handler (src/server/bulk-resume-routes.js), live: the dialog's source
-//   second — the camera's scene 9: a start took the mark, its conversation went before its turn ran, the mark stands again; the person's
-//            SECOND press (its reply: the toast's words) and the member the NEXT start is placed on (the strip's billing pill)
-//   typed  — a message typed into the stopped conversation through the real typing path (src/server/user-input.js): the card it shows
-//   riders — 主开发 r8256 (i): twenty conversations armed on Work's limit, each pinned to Spare (used up) and riding Work; the press on Home:
-//            its reply (the toast names the conversation that went) and that conversation's «tries» card
-// `mods` takes a copy of a module in its place (a red control's copy): { engine, autoResume, routes, userInput }.
+// THE RESET MARK ON 2.369.433 — ITS SCENES MADE BY THE REAL PRODUCT, for the page to draw (主开发 r8033, r8865 (8); lane bl-accounts).
+// The facts a conversation's page is handed, made by the REAL usage-pool engine over a stand-in pool and a stand-in auto-resume: Work
+// (the pool's default), Home (marked reset by a person, unconfirmed), Spare — each at its weekly limit by its reading. ONE module, two
+// readers: scripts/test-pool-mark-proof-chrome.mjs draws them (the pictures) and scripts/test-pool-mark-proof.mjs runs them (its fast
+// twin: the same setup judged without a browser, so a setup that stops forming is red in the fast tier first). No hub, no network, no
+// vendor program; every file in the caller's own scratch folder.
+//   cards  — A WALL's PROOF: "Parser refactor" walled on Work and placed on Home by the engine's own wall road; the «tries» card the
+//            engine writes into it (markProofLine → feedPeerCard: the stand-in normalizer's injectPeerCard; its notice: the stand-in's
+//            serverNotice), then its continue's delivery answering no (markProofDelivered, auto-resume's noteDelivered(id, false)):
+//            its «not tried» card
+//   start  — A START BOUND AS THE MARK's PROOF (the chooser's reservation, markProofStartBind at the created frame): the created frame's
+//            `billing` (src/ws-create.js: its `proof`, { member, name }) and the Billing row's pooled identity as server.js poolAuth
+//            builds it (`proofStart`: the session's _markProofStart)
+//   second — the camera's scene 9 on the same world: the start's conversation goes before its turn ran, the mark stands again; the
+//            person's SECOND press (the release's press: claimPressTest → markTryPick → resumeBatch) and the member the NEXT start takes
+//   riders — 主开发 r8256 (i): twenty conversations stopped at Work's limit, each pinned to Spare (used up) and riding Work; the press on
+//            Home picks the one that waited longest (a pin that does not hold is no pin to the pick, r8865 (3)) and hands it through the
+//            stand-in's resumeBatch
+// THE AUTO-RESUME STAND-IN offers what the release's press asks of src/server/auto-resume.js: `canTry` (the pick's verb: a live
+// conversation, not streaming) and `resumeBatch` with the try's own pair — its walled check reads the try's own verdict (not usable ⇒
+// `ended('walled')`, nothing handed, the row skipped as the plan skips it), else ONE planned and its continue handed AFTER the call
+// returns, `sending()` first (false ⇒ the try ended meanwhile, nothing handed; true ⇒ the stop cleared as a delivered continue clears
+// it). `settle()` waits every hand, so no scene's write outlives this module's answer.
+// `mods` takes a copy of a module in its place (a red control's copy): { engine }.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./accounts-landed.cjs');   // accounts.json is the store writer's — each save waited for
 
-export const TITLES = Object.freeze({ s: 'Parser refactor', t: 'Search index', n1: 'Release notes', typed: 'Docs pass', rider: 'Billing export' });
-export const TYPED_WORDS = 'carry on please';
+export const TITLES = Object.freeze({ s: 'Parser refactor', n1: 'Release notes', rider: 'Billing export' });
 
 export async function markProofScenes({ repo, root, mods = {} }) {
   const R = (p) => require(path.join(repo, p));
   const { ClaudeCodeAdapter } = R('src/adapters/claude-code.js');
   const { AccountManager } = R('src/accounts.js');
   waitEverySave(AccountManager);
-  const ENG = mods.engine || R('src/server/usage-pool-engine.js'), AR = mods.autoResume || R('src/server/auto-resume.js');
-  const BR = mods.routes || R('src/server/bulk-resume-routes.js'), UI = mods.userInput || R('src/server/user-input.js');
+  const ENG = mods.engine || R('src/server/usage-pool-engine.js');
   fs.mkdirSync(root, { recursive: true });
   const MIN = 60e3, nowS = () => Math.floor(Date.now() / 1000);
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
@@ -48,11 +56,27 @@ export async function markProofScenes({ repo, root, mods = {} }) {
     put(X, reading({ days: 3 })); put(M, reading({ days: 2 })); put(Y, reading({ days: 4 }));
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
     fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: { 'plan:7d': { at: Date.now() - 60000, by: 'person', before: 100 } } } }, outcomes: {}, seen: {} }));
-    const sessions = new Map();
-    const arStub = { armIfEnabled: (id, s0, at) => (armed ? { id, resetsAt: at } : null), enabledFor: () => !!armed, noteFireOutcome: () => false, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => (armed ? [...armed.keys()] : []), armStamp: (id) => (armed && armed.has(id) ? armed.get(id) : null), fireNowOnClaim: () => ({ sent: true }), firesOutOn: () => [] };   // `armed`: id → its arm stamp (the press's pick reads them)
+    const sessions = new Map(), notices = [], tries = [], hands = [];
+    // `armed`: id → its arm stamp (a wall's proof is armed through armIfEnabled); null: Auto-continue off
+    const arStub = { armIfEnabled: (id, s0, at) => (armed ? { id, resetsAt: at } : null), enabledFor: () => !!armed, noteFireOutcome: () => false, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, fireNow() { }, armedIds: () => (armed ? [...armed.keys()] : []), armStamp: (id) => (armed && armed.has(id) ? armed.get(id) : null), firesOutOn: () => [],
+      canTry: (id) => { const s0 = sessions.get(String(id)); return !!s0 && !s0._isStreaming; },
+      resumeBatch(o) {
+        const mt = o && o.markTry, batchId = 'rb-' + tries.push(mt || null);
+        if (!mt) return { ok: true, batchId, planned: 0, skipped: [], failed: [] };
+        let v = null; try { v = typeof mt.verdict === 'function' ? mt.verdict() : null; } catch { v = null; }
+        if (v && v.usable === false) { try { if (typeof mt.ended === 'function') mt.ended('walled'); } catch { } return { ok: true, batchId, planned: 0, skipped: [{ id: String(mt.sid), why: 'walled' }], failed: [] }; }
+        hands.push(Promise.resolve().then(async () => {
+          let go = false; try { go = typeof mt.sending === 'function' && (await mt.sending()) === true; } catch { go = false; }
+          if (!go) return false;
+          const s0 = sessions.get(String(mt.sid)); if (s0) s0._stoppedBy = null;
+          return true;
+        }));
+        return { ok: true, batchId, planned: 1, skipped: [], failed: [] };
+      },
+      settle: () => Promise.all(hands) };
     const eng = ENG.create({
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: dir, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
-      wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am,
+      wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (key, text, o) => { notices.push({ key: String(key || ''), text: String(text || ''), i18n: (o && o.i18n && o.i18n.key) || null }); }, serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => arStub, getQuotaProbe: () => null, getSessionMetaStore: () => null,
     });
@@ -63,62 +87,47 @@ export async function markProofScenes({ repo, root, mods = {} }) {
         _spawnModel: model, _pickedModel: model, _pickedModelAt: Date.now(), _lastPtyDataAt: Date.now() - 20 * 60e3, _isStreaming: false, _turnState: 'idle', _autoResume: true };
       sessions.set(sid, s); am.ensureSessionPoolLink(P, sid, member, { why: 'spawn' }); return s;
     };
-    const stop = (s, at) => { s._autoResume = false; s._stoppedBy = { kind: 'quota', memberId: X, at }; return s; };
     const nameOf = (id) => (id === X ? 'Work' : id === M ? 'Home' : id === Y ? 'Spare' : id == null ? null : String(id));
-    return { am, X, M, Y, P, eng, sessions, mk, stop, nameOf, dir, on: (sid) => nameOf(am.poolCurrentFor(P, sid)) };
+    return { am, X, M, Y, P, eng, ar: arStub, sessions, notices, tries, mk, nameOf, dir, on: (sid) => nameOf(am.poolCurrentFor(P, sid)) };
   };
   const out = { lines };
 
-  // ── button + route: Auto-continue off, two conversations stopped on Work; the person's press on Home ──
-  const a = world();
-  if (!a) return { skip: 'pools are not supported on this platform', lines };
-  a.stop(a.mk('s'), Date.now() - 3 * MIN); a.stop(a.mk('t'), Date.now() - 2 * MIN);
-  const ar = AR.create({ dataDir: fs.mkdtempSync(path.join(root, 'ar-')), activeSessions: a.sessions, serverSetting: () => false, sendToSession: () => true,
-    fireIdentity: () => ({ key: a.X, name: 'Work' }), beforeFire: (id, x, o) => a.eng.beforeAutoResumeFire(id, x, o),
-    authorizeSpendBatch: (items) => ({ ok: true, attended: true, holds: items.map((x, i) => ({ sessionId: x.id, identity: x.identity, hold: 'h' + i })) }),
-    renewSpend() { }, releaseSpend() { }, noteBatchSpend() { }, wallVerdict: () => ({ usable: false, blockedUntil: Date.now() + 2 * 86400e3 }),
-    markTryOf: (x) => a.eng.markProofTryOf(x), noteDelivered: (id, ok, why) => { try { a.eng.markProofDelivered(id, ok, why); } catch { } }, bulkPaceMs: 5, bulkGateWaitMs: 20000, bulkGateHoldMs: 21000 });
-  const press = quietly(() => a.eng.claimPressTest(a.M, ['plan:7d'], { pressed: { at: Date.now() } }));
-  out.button = { press, status: quietly(() => ar.statusFor('s')), title: TITLES.s };
-  const routes = {};
-  BR.create({ activeSessions: a.sessions, getAutoResume: () => ar }).register({ get: (u, f) => { routes['GET ' + u] = f; }, post: (u, f) => { routes['POST ' + u] = f; }, put() { }, delete() { }, use() { } });
-  const handler = routes['GET /api/sessions/stopped'] || null;
-  const res = { code: 0, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
-  if (handler) quietly(() => handler({ headers: {}, query: {} }, res));
-  out.route = { handler, code: res.code, body: res.body };
+  // ── cards: a WALL's proof — its «tries» card; then its continue's delivery answers no: its «not tried» card ──
+  const c = world({ armed: new Map() });
+  if (!c) return { skip: 'pools are not supported on this platform', lines };
+  const sc = c.mk('s'), cards = [];
+  sc._normalizer = { injectPeerCard: (cd) => { cards.push(String((cd && cd.text) || '')); } }; sc._historyLoaded = true;   // the cards the conversation shows
+  quietly(() => { c.eng.noteWallSignal(sc, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: 'sevenDay', key: c.X, slot: true }); c.eng.noteTurnEnd(sc); });   // its turn walled on Work: the wall road places it
+  const placed = c.on('s');
+  quietly(() => c.eng.markProofDelivered('s', false));   // the delivery's own answer, no: the proof ends unsent
+  const proofCard = (rx) => cards.find((t) => /^Pool "/.test(t) && rx.test(t)) || null;
+  out.cards = { on: placed, tries: proofCard(/ tries Home — /), notTried: proofCard(/ was not tried on Home — /), said: c.notices.filter((n) => n.key.startsWith('pool-mark-proof-')).length, cards: cards.length, title: TITLES.s };
 
-  // ── second: the camera's scene 9 — a start took the mark; its conversation went before its turn ran; the person presses again ──
+  // ── start + second (the camera's scene 9): a start bound as the mark's proof; its conversation goes before its turn ran; the person
+  //    presses again ──
   const b = world();
   const first = quietly(() => b.eng.poolChooserForModel(b.P, { model: 'sonnet', startProofId: 'sp-1' }));
   const n1 = b.mk('n1', first);
-  const bound = quietly(() => b.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
-  b.sessions.delete('n1');   // its conversation is gone before its first turn ran: the mark stands again (the start road still holds Home in flight)
+  const bound = quietly(() => b.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));   // ws-create's created frame: its `billing.proof`
+  const onId = (() => { try { return b.am.poolMemberOfSession(b.P, n1, 'n1').id || null; } catch { return b.am.poolCurrentFor(b.P, 'n1') || null; } })();
+  out.start = { first: b.nameOf(first), title: TITLES.n1,
+    billing: { accountId: b.P, how: n1._billingHow || null, name: 'Pool', ...(bound ? { proof: { ...bound } } : {}) },
+    auth: { source: 'pooled', name: 'Pool', poolTarget: b.nameOf(onId), poolTargetId: onId, placement: 'automatic', priorityRank: null, pinned: null, pinnedId: null, poolDefault: b.nameOf(b.am.poolCurrent(b.P)), proofStart: n1._markProofStart ? { ...n1._markProofStart } : null } };
+  b.sessions.delete('n1');   // its conversation is gone before its first turn ran: the mark stands again
   const reply = quietly(() => b.eng.claimPressTest(b.M, ['plan:7d'], { pressed: { at: Date.now() } }));
   const next = quietly(() => b.eng.poolChooserForModel(b.P, { model: 'sonnet' }));
   out.second = { first: b.nameOf(first), bound: !!bound, reply, next: b.nameOf(next), pool: 'Pool' };
 
-  // ── typed: a message the person types into the stopped conversation, through the real typing path ──
-  const c = world();
-  const x = c.stop(c.mk('typed'), Date.now() - MIN);
-  const cards = []; x._normalizer = { injectPeerCard: (cd) => { cards.push(String((cd && cd.text) || '')); } }; x._historyLoaded = true;   // the card the conversation shows
-  let onAtWrite = null; const written = [];
-  const send = UI.createUserInputSender({ activeSessions: c.sessions, adapterRegistry: { get: () => ({ formatChatInput: (text) => ({ stdinPayload: JSON.stringify({ type: 'user', message: { role: 'user', content: text } }), userMsg: null }) }) },
-    BUFFERS_DIR: fs.mkdtempSync(path.join(root, 'ui-bufs-')), broadcastToSession() { }, feedLive() { }, autoResume: null, reattachLocalPty() { }, ptyQuietSince: () => 0,
-    writeSessionInput: (s0, line) => { onAtWrite = c.on('typed'); written.push(line); }, onPersonTurn: (id, s0) => c.eng.markProofOnTyped(id, s0), log() { } }).send;
-  const r = await quietlyA(async () => send('typed', TYPED_WORDS, { origin: 'ws', steer: true, personPage: true }));   // the frame the page's own box sends
-  out.typed = { ok: !!(r && r.ok), written: written.length, onAtWrite, card: cards.find((t) => /^Pool "/.test(t)) || null, cards: cards.length, title: TITLES.typed, words: TYPED_WORDS };
-
-  // ── riders (主开发 r8256 (i)): twenty armed on Work, each pinned to Spare (used up) and riding Work; the press on Home moves the oldest ──
+  // ── riders (主开发 r8256 (i)): twenty stopped on Work, each pinned to Spare (used up) and riding Work; the press on Home takes the oldest ──
   const armed = new Map(), d = world({ armed });
-  const rcards = new Map();
   for (let i = 0; i < 20; i++) {
     const id = 'r' + String(i).padStart(2, '0'), s = d.mk(id);
     s.name = i === 0 ? TITLES.rider : `Task ${i + 1}`; s._stoppedBy = { kind: 'quota', memberId: d.X, at: Date.now() - (60 - i) * MIN }; s._poolPin = { memberId: d.Y, at: Date.now() - 3600e3 };
-    s._normalizer = { injectPeerCard: (cd) => { if (!rcards.has(id)) rcards.set(id, []); rcards.get(id).push(String((cd && cd.text) || '')); } }; s._historyLoaded = true;
     armed.set(id, Date.now() - (40 - i) * MIN);
   }
   const pressR = quietly(() => d.eng.claimPressTest(d.M, ['plan:7d'], { pressed: { at: Date.now() } }));
-  const went = [...armed.keys()].filter((id) => d.on(id) === 'Home');
-  out.riders = { reply: pressR, went, stayed: [...armed.keys()].filter((id) => d.on(id) === 'Work').length, card: (rcards.get(went[0] || '') || []).find((t) => /^Pool "/.test(t)) || null, title: TITLES.rider };
+  const went = [...armed.keys()].filter((id) => d.on(id) === 'Home'), stayed = [...armed.keys()].filter((id) => d.on(id) === 'Work').length;
+  const handed = await quietlyA(() => d.ar.settle());   // the try's continue handed: its `sending` answered first
+  out.riders = { reply: pressR, went, stayed, title: TITLES.rider, tries: d.tries.length, sent: handed.length === 1 && handed[0] === true };
   return out;
 }

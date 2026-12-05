@@ -4334,7 +4334,7 @@ console.log('\n§ask the model facts: a pick moves the ask; the CLI reports what
   // is an init of the OLD model, a <synthetic> answer and a num_turns-0 result — then the next turn's init names claude-opus-5-5
   {
     const ci = (src) => { const a = src.indexOf("const r = sendUserInput(data.sessionId, data.text"); return a < 0 ? null : src.slice(a, src.indexOf('break;', a)); };
-    const masterCI = (t) => !!t && /^const r = sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true, personPage: ws\._personPage === true \}\);\n\s+if \(!r\.ok && \(r\.code === 'input_rejected' \|\| r\.code === 'too_large'\)\) \{/.test(t) && !/model-ask|typed/i.test(t);
+    const masterCI = (t) => !!t && /^const r = sendUserInput\(data\.sessionId, data\.text, \{ msgId: data\.msgId, origin: 'ws', steer: data\.steer === true \}\);\n\s+if \(!r\.ok && \(r\.code === 'input_rejected' \|\| r\.code === 'too_large'\)\) \{/.test(t) && !/model-ask|typed/i.test(t);
     const srcAll = ['src/ws-handler.js', 'src/server/stdout/claude-stream-json.js', 'src/server/session-brain.js', 'src/server/usage-pool-engine.js', 'src/server/session-stdout.js', 'server.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8')).join('\n');
     // a cut name is model-ask's road only through model-ask: the release (law 1, 813d72939) gave conversation-deliver its OWN
     // `noteProcessGone` (the queued hand-back at a process's end), called from ws-handler.js and session-stdout.js — not this road

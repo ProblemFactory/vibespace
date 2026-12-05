@@ -69,7 +69,7 @@ const short = (v, n = 60) => (typeof v === 'string' && v ? v.slice(0, n) : null)
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** the row's one record, shaped (主开发 r8829): its kind, when, and what it names — the vendor's words bounded, one line */
 const rowOf = (r) => ({ kind: r.kind, at: r.at, ...(short(r.why, 40) ? { why: short(r.why, 40) } : {}), ...(short(r.title, 120) ? { title: short(r.title, 120) } : {}),
-  ...(typeof r.words === 'string' && r.words ? { words: r.words.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}), ...(quotaModel.isLaneKey(r.limit) ? { limit: r.limit } : {}), ...(r.none === true ? { none: true } : {}) });
+  ...(typeof r.words === 'string' && r.words ? { words: r.words.replace(/\s+/g, ' ').trim().slice(0, 200) } : {}), ...(quotaModel.isLaneKey(r.limit) ? { limit: r.limit } : {}), ...(r.none === true ? { none: true } : {}), ...(r.rests === true ? { rests: true } : {}) });
 /** ONE shape check for whatever the file holds → { state, dropped: [why…] } */
 function sanitize(j, t) {
   const dropped = [], aged = [];

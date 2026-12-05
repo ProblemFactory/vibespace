@@ -51,8 +51,7 @@ console.log('② the arrangement, every mark present at once');
   ok(at(1200).rows.length === 1 && at(1440).rows.length === 1, 'one row at 1200 and 1440');
   const two = at(500);
   // B-5279: + readsoff on row 1 (usage reads are off and a walled conversation waits for a person — class I, while it exists)
-  // 主开发 r7878 (b): + marktry on row 1 (a standing reset mark's one try this stopped conversation may take — ONE button, while it exists)
-  ok(two.rows.length === 2 && two.rows[0].join() === 'turnstate,remote,autoresume,readsoff,marktry,fallback,model,perm,ctx' && two.rows[1].join() === 'artifacts,outbox,browser,channels,tasks,settings',
+  ok(two.rows.length === 2 && two.rows[0].join() === 'turnstate,remote,autoresume,readsoff,fallback,model,perm,ctx' && two.rows[1].join() === 'artifacts,outbox,browser,channels,tasks,settings',
     `TWO rows at 500 — row 1 «${two.rows[0].join(' · ')}», row 2 «${two.rows[1].join(' · ')}»`);
   const ladder = [280, 320, 360, 420, 500, 720];
   ok(ladder.every((w) => JSON.stringify(at(w).rows) === JSON.stringify(two.rows)), `the SAME two rows at ${ladder.join(' / ')} (a thing never changes row with the width)`);

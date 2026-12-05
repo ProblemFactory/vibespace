@@ -9,6 +9,9 @@
 // over; ⑦ a refused proof is said once and asks no more. r6547 (standing): a Codex pool's conversation never reaches the per-conversation
 // link for a proof. r7182: the fire's veto, the two refusal sentences, the restart, a proof ended unsent, a press's test out, the arm first,
 // the press's sentence only where the placing would place it.
+// 主开发 r8863 / r8865 (the form onto 2.369.433): the release's road is the law — a wall's and a start's try is SENT at its delivery, every
+// road's end is written on the store's ONE row; the train's start road (reserved at the choice, spent at its first turn, its lapses on the
+// row), its pin exit through markTryPick, a person's Continue as the WALL's proof, its cards and its joins ride it (the form's block below).
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
@@ -40,6 +43,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   const copyOf = (file, text, tag, swaps) => { let x = text; for (const [a, b] of swaps) { const n = x.split(a).length - 1; if (n !== 1) { ck(`mark proof RED (${tag}): its anchor hits once — found ${n}: ${JSON.stringify(a.slice(0, 90))}`, false); return null; } x = x.replace(a, b); } return MPM.load(file, x, tag); };
   const engRed = (tag, swaps) => copyOf('src/server/usage-pool-engine.js', ENG_SRC, tag, swaps);
   const engReal = require(path.resolve('src/server/usage-pool-engine.js'));
+  const START_ASK = "    if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;\n";   // 主开发 r8033 L3: the press's promise asks the start's own decision
   const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now(), { lanes = null, payUnknownOk = false } = {}) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
   const CREDS = (id) => JSON.stringify({ claudeAiOauth: { accessToken: 'tok-' + id, refreshToken: 'r-' + id, expiresAt: Date.now() + 36e5, refreshTokenExpiresAt: Date.now() + 30 * 86400e3, subscriptionType: 'max' } });
@@ -48,7 +52,6 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   const reading = ({ u7 = 1, u5 = 0.1, days = 3, over = OFF, fable = null } = {}) => ({ fetchedAt: Date.now() - 60000, source: 'cli-usage', fiveHour: { utilization: u5, resetsAt: nowS() + 7200 }, sevenDay: { utilization: u7, resetsAt: nowS() + days * 86400 },
     ...(fable != null ? { scopedWeekly: [{ name: 'Fable', utilization: fable, resetsAt: nowS() + days * 86400 }] } : {}), ...(over ? { overage: { ...over, asOf: Date.now() } } : {}) });
   const KEYS = { tries: 'Pool "{pool}": conversation "{title}" tries {member} — you marked it reset; one turn tells.',
-    triesTyped: 'Pool "{pool}": your message in "{title}" goes to {member} as your reset mark\'s one try — no continue is sent for it; one turn tells.',   // 主开发 r8033 L4
     refused: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.',
     refusedKept: 'Pool "{pool}": {member} refused the turn of "{title}" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.',
     moved: 'Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.',
@@ -56,8 +59,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     paying: 'Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.',
     notDelivered: 'Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.' };
   // A WORLD: Work (X, the pool's default), Home (M, marked reset by a person), Spare (Y) — each at its weekly limit by its reading
-  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null } = {}) => {
-    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer });
+  const world = ({ E = engReal, mark = { 'plan:7d': 100 }, readM = reading({ days: 2 }), readY = reading({ days: 4 }), arOn = true, codex = false, armNull = false, firesOut = null, reuse = null, batchAnswer = null, probeAsks = null } = {}) => {
+    if (reuse) return engineOver(reuse, { E, arOn, armNull, firesOut, batchAnswer, probeAsks });
     const root = fs.mkdtempSync(path.join(scr, 'w-')), dataDir = path.join(root, 'data');
     const am = new AccountManager({ dataDir });
     if (!am.poolSupported()) return null;
@@ -74,13 +77,12 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // the person's mark, as the claim route stores it (src/usage-reset-claim.js), a minute old
     if (mark) fs.writeFileSync(path.join(dataDir, 'usage-reset-claims.json'), JSON.stringify({ v: 1, claims: { [M]: { lanes: Object.fromEntries(Object.entries(mark).map(([l, b]) => [l, { at: Date.now() - 60000, by: 'person', before: b, ...(l.startsWith('model:') ? { name: l.slice(6).replace(/^./, (c) => c.toUpperCase()) } : {}) }])) } }, outcomes: {}, seen: {} }));
     let links = 0; const realLink = am.ensureSessionPoolLink.bind(am); am.ensureSessionPoolLink = (...a) => { links++; return realLink(...a); };
-    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut, batchAnswer });
+    return engineOver({ root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink, links: () => links }, { E, arOn, armNull, firesOut, batchAnswer, probeAsks });
   };
   // the engine (and its auto-resume stand-in) over a world's stores — a FRESH one over the same stores is the hub after a restart
-  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null } = {}) => {
+  const engineOver = (st, { E = engReal, arOn = true, armNull = false, firesOut = null, batchAnswer = null, probeAsks = null } = {}) => {
     const { root, dataDir, cacheDir, am, X, M, Y, P, put, codex, realLink } = st;
-    const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [], stamps = new Map(), claims = [];   // stamps/claims: 主开发 r7397's pick
-    let claimAns = null;
+    const sessions = new Map(), notices = [], arms = [], lines = [], disarms = [];
     let on_ = arOn;
     const batches = [], tries = [], noGo = new Set();   // tries: the batch's hooks for a mark's try (主开发 r8829 (6)); noGo: conversations auto-resume says cannot go (r8829 (8))
     const ar = { resumeBatch(o) { const mt = o && o.markTry; let v = null; try { v = mt && typeof mt.verdict === 'function' ? mt.verdict() : null; } catch { v = null; } if (mt) tries.push(mt); batches.push({ ids: (o && o.ids) || null, pressed: (o && o.pressed) || null, sid: mt ? mt.sid : null, member: mt ? mt.member : null, usable: v ? v.usable : null });
@@ -92,7 +94,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions,
       wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t, o) => notices.push({ t, key: (o && o.i18n && o.i18n.key) || null }), serverSetting: () => undefined, getAccounts: () => am,
       getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }), getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
-      getAutoResume: () => ar, getQuotaProbe: () => { if (probeAsks) probeAsks.push(Date.now()); return null; }, getSessionMetaStore: () => null,   // probeAsks: every ask of the usage door's probe (r7990 (1))
+      getAutoResume: () => ar, getQuotaProbe: () => { if (probeAsks) probeAsks.push(Date.now()); return null; }, getSessionMetaStore: () => null,   // probeAsks: every ask of the usage door's probe
     });
     eng.usageEstimator.burnFor = () => ({});
     eng.usageEstimator.predictVerdict = () => ({ state: 'on', n: 99 });
@@ -135,15 +137,19 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // ① the pool's pass leaves the proof where it was placed (its turn tells, not the OLD reading the mark contests)
     w.cap(() => { w.eng._poolAutoLast.clear(); w.eng._poolSwitchAt.clear(); w.eng.maybePoolAutoSwitchForPool(w.P, { force: true }); });
     ck(`mark proof ①: the pool's own pass after the placing leaves "s" on Home and every other conversation where it was (s ${w.on('s')}, t ${w.on('t')}, u ${w.on('u')})`, w.on('s') === 'M' && w.on('t') === 'X' && w.on('u') === 'X');
-    // THE GATE: the proof's own (no pool pass, no probe) — its continue goes to the marked member
+    // THE GATE: the proof's own (no pool pass, no probe) — its continue may go to the marked member; it is SENT when its delivery answers
+    // (主开发 r7378 (1) + r8865: the gate stamps no wall's proof — auto-resume's delivery answer, markProofDelivered, does)
     const g1 = await w.capA(() => w.eng.beforeAutoResumeFire('s', s));
-    ck(`mark proof gate: at the fire the proof's own gate sends ITS continue onto Home — no pass moved it (gate ${g1}, on ${w.on('s')}, journal ${J(w.lines.filter((l) => /reset mark's proof — its own continue/.test(l)).length)})`,
-      g1 === true && w.on('s') === 'M' && w.lines.some((l) => /\[auto-resume\] s: the reset mark's proof — its own continue may go to /.test(l)));
-    // ⑦ REFUSED: the proof's turn walls ON Home — said once; the wall's own wait follows; the mark asks no more
-    w.wall(s, w.M);
+    ck(`mark proof gate: at the fire the proof's own gate lets ITS continue go onto Home — no pass moved it — and says it is SENT only when its delivery answers (gate ${g1}, on ${w.on('s')}, journal ${J(w.lines.filter((l) => /reset mark's proof — its own continue/.test(l)).length)})`,
+      g1 === true && w.on('s') === 'M' && w.lines.some((l) => /\[auto-resume\] s: the reset mark's proof — its own continue may go to .*; it is SENT when its delivery answers/.test(l)));
+    w.cap(() => w.eng.markProofDelivered('s', g1 === true));   // auto-resume's own delivery answer: the proof is SENT now
+    // ⑦ REFUSED: the proof's turn walls ON Home, on the marked week — said once; its end on the store's ONE row («failed», r8865); the
+    // wall's own wait follows; the mark asks no more
+    w.capture(s, 'seven_day');   // r8874: through the real capture (the rate-limit event, the turn's end)
     const refusedN = w.said('refused') + w.said('refusedKept');
-    ck(`mark proof ⑦: the proof's turn refused ON Home is said ONCE in it (refused ${w.said('refused')}, kept ${w.said('refusedKept')}), its journal line names the refusal, and "s" is armed for the wall's own wait — no second proof arm (proof arms ${w.proofArms('s').length})`,
-      refusedN === 1 && w.lines.some((l) => /\[pool\] s: the reset mark on .* is not confirmed — its one proof turn was refused/.test(l)) && w.proofArms('s').length === 1 && w.arms.filter((a) => a.id === 's').length === 2);
+    const row7 = w.eng.markTryRowFor(w.M) || {};
+    ck(`mark proof ⑦: the proof's turn refused ON Home is said ONCE in it (refused ${w.said('refused')}, kept ${w.said('refusedKept')}), its journal line names the refusal, the row says it (${J(row7.kind || null)}), and "s" is armed for the wall's own wait — no second proof arm (proof arms ${w.proofArms('s').length})`,
+      refusedN === 1 && w.lines.some((l) => /\[pool\] s: the reset mark on .* was REFUSED at its one try/.test(l)) && row7.kind === 'failed' && w.proofArms('s').length === 1 && w.arms.filter((a) => a.id === 's').length === 2);
     w.wall(u, w.X);
     ck(`mark proof ⑦: after the refusal a third conversation's wall ("u") takes no proof on Home (on ${w.on('u')}, proof arms ${w.proofArms('u').length}); said once overall (${w.said('refused') + w.said('refusedKept')})`,
       w.on('u') === 'X' && w.proofArms('u').length === 0 && w.said('refused') + w.said('refusedKept') === 1);
@@ -224,11 +230,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const offScene = (E) => { const v = world({ E, arOn: false }); if (!v) return null; const s = v.mk('s'); v.wall(s, v.X); return v.on('s'); };
     const r = offScene(engReal);
     ck(`mark proof ⑤: with no continue owed (auto-resume not on for it) the walled conversation stays on Work — a proof is its OWN continue, never a move a person's next turn would land on (on ${r})`, r === 'X');
-    const red = engRed('owed-dropped', [["  if (!ar || typeof ar.armIfEnabled !== 'function' || (typeof ar.enabledFor === 'function' && !ar.enabledFor(session))) return false;", "  if (!ar || typeof ar.armIfEnabled !== 'function') return false;   // PATCHED"], ["  if (!armed) return false;\n", ""]]);   // r7182 (c): the arm's answer is a second clause of this law — both dropped
+    const red = engRed('owed-dropped', [["  if (!attended && (!ar || typeof ar.armIfEnabled !== 'function' || (typeof ar.enabledFor === 'function' && !ar.enabledFor(session)))) return false;", "  if (!attended && (!ar || typeof ar.armIfEnabled !== 'function')) return false;   // PATCHED"], ["  if (!armed) return false;\n", ""]]);   // r7182 (c): the arm's answer is a second clause of this law — both dropped
     const b = red ? offScene(red) : null;
     ck(`mark proof ⑤ RED: without that test (and without the arm's answer, r7182 (c), its second clause) the conversation is moved onto Home with no continue owed — the person's next turn would land on a guess (on ${b})`, b === 'M');
   }
-  // ⑥ A PIN IS NEVER WRITTEN OVER
+  // ⑥ A PIN IS NEVER WRITTEN OVER (a pin that HOLDS: on its own pin — a used-up pin it rides off counts for the try, r8256 (i))
   {
     const pinScene = (E) => { const v = world({ E }); if (!v) return null; const s = v.mk('s'); s._poolPin = { memberId: v.X, at: Date.now() - 1000 }; v.wall(s, v.X); return v.on('s'); };
     const r = pinScene(engReal);
@@ -281,7 +287,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!n1 && n1.code === 'waiting' && !!n3 && n3.code === 'nobody' && v.batches.length === 0 && (!v2 || v2.batches.length === 0));
       const wd = AW.claimTestWords({ code: 'nobody', m: 0, proof: true }), w0 = AW.claimTestWords({ code: 'nobody', m: 0 }), w2 = AW.claimTestWords({ code: 'nobody', m: 2, proof: true });
       ck(`mark proof, the press's words: the proof's sentence (${J(wd)}); without it, today's (${J(w0)}); with stopped ones parked elsewhere, today's (${J(w2)})`,
-        /The next new conversation of its pool starts on it, and with Auto-continue on, the next one that stops at a limit moves there/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
+        /The first conversation of its pool that has to change account will check it/.test(wd) && w0 === 'No stopped conversation is waiting on this account right now.' && /2 it stopped are parked on other accounts/.test(w2));
     }
   }
 
@@ -311,7 +317,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const refuseScene = async (E, bucket) => {
       const v = world({ E }); if (!v) return null;
       const s = v.mk('s'); v.wall(s, v.X); await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
-      v.wall(s, v.M, bucket);
+      v.capture(s, bucket === 'fiveHour' ? 'five_hour' : 'seven_day');   // r8874: through the real capture
       return { v, refused: v.said('refused'), kept: v.said('refusedKept') };
     };
     const a = await refuseScene(engReal, 'sevenDay'), b = await refuseScene(engReal, 'fiveHour');
@@ -319,7 +325,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       && typeof JA[KEYS.refused] === 'string' && /消しました/.test(JA[KEYS.refused]) && typeof JA[KEYS.refusedKept] === 'string' && /これ以上は試しません/.test(JA[KEYS.refusedKept]);
     ck(`mark proof (r7182 leg 2) the MARKED lane refused says «cleared» alone (${J(a && { refused: a.refused, kept: a.kept })}); ANOTHER lane refused says «not confirmed … asks no more tries» alone (${J(b && { refused: b.refused, kept: b.kept })}); each by its own dictionary row (zh, ja: ${rows})`,
       !!a && a.refused === 1 && a.kept === 0 && !!b && b.refused === 0 && b.kept === 1 && rows);
-    const sw = engRed('sentences-swapped', [["  markProofLine(session, mp, kept ? 'refusedKept' : 'refused');", "  markProofLine(session, mp, kept ? 'refused' : 'refusedKept');"]]);
+    const sw = engRed('sentences-swapped', [["markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');", "markProofLine(session, mp, kept0 ? 'refused' : 'refusedKept');"]]);   // r8865: the line said beside the row's answer (markProofRefused)
     const as = sw ? await refuseScene(sw, 'sevenDay') : null;
     ck(`mark proof RED (leg 2): the two sentences swapped — the marked lane's refusal says «not confirmed» (${J(as && { refused: as.refused, kept: as.kept })})`, !!as && as.refused === 0 && as.kept === 1);
     const restart = (E) => { if (!b) return null; const f = world({ reuse: b.v, E }); const u = f.mk('u'); f.wall(u, f.X); return { on: f.on('u'), arms: f.proofArms('u').length }; };
@@ -334,7 +340,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const goneScene = (E) => { const v = world({ E }); if (!v) return null; const s = v.mk('s'), t = v.mk('t'); v.wall(s, v.X); v.sessions.delete('s'); v.wall(t, v.X); return { t: v.on('t'), arms: v.proofArms('t').length, said: v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* ended unsent \(its conversation is gone\)/.test(l)) }; };
     const r = goneScene(engReal);
     ck(`mark proof (r7182 (a)) the proof's conversation closed before its fire: the proof ends unsent, said in the journal, and its mark is given back — the next wall ("t") takes it (${J(r)})`, !!r && r.t === 'M' && r.arms === 1 && r.said);
-    const red = engRed('hold-keeps-spent', [["  markProofSpend(p.keys, false);\n  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent", "  console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent"]]);
+    const red = engRed('hold-keeps-spent', [['  markProofSpend(p.keys, false);\n', '']]);
     const b = red ? goneScene(red) : null;
     ck(`mark proof RED ((a)): an end that keeps the mark spent leaves the mark asking nothing — "t" stays (${J(b)})`, !!b && b.t === 'X' && b.arms === 0);
   }
@@ -361,24 +367,26 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const b = red ? nullScene(red) : null;
     ck(`mark proof RED ((c)): a placing that ignores the arm's answer moves the conversation with no continue owed (${J(b)})`, !!b && b.on === 'M');
   }
-  // (e) + (f): the press's «will check it» only where the placing would place it today
+  // (e) + (f): the press's «will check it» only where the placing would place it today (the start's own decision, START_ASK, holds the
+  // same gates: each red drops it with them)
   {
+    const PROMISE = "capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }) && (() =>";
     const pressScene = (E, opts) => { const v = world({ E, ...opts }); if (!v) return null; const n = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'])); return n; };
     const e1 = pressScene(engReal, { readM: reading({ days: 2, u5: 1 }) });
     ck(`mark proof (r7182 (e)) the press's sentence is not said for a member still spent on ANOTHER lane with the mark laid on (${J(e1)})`, !!e1 && e1.code === 'nobody' && !e1.proof);
-    const re = engRed('press-gates-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));", "    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC);   // PATCHED"]]);
+    const re = engRed('press-gates-dropped', [[PROMISE, "capsOf(a.backend || 'claude').planC && (() =>"], [START_ASK, '']]);
     const e1r = re ? pressScene(re, { readM: reading({ days: 2, u5: 1 }) }) : null;
     ck(`mark proof RED ((e)): without the placing's gates the press promises a check nobody will place (${J(e1r)})`, !!e1r && e1r.code === 'waiting');
     const f1 = pressScene(engReal, { codex: true });
     ck(`mark proof (r7182 (f)) in a pool whose processes hold their member (Codex) the press's sentence is not said (${J(f1)})`, !!f1 && f1.code === 'nobody' && !f1.proof);
-    const rf = engRed('press-harness-dropped', [["    return memberPoolsOf(key).some((a) => capsOf(a.backend || 'claude').planC && !markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }));", "    return memberPoolsOf(key).some((a) => !markProofGates(key, a.id, null));   // PATCHED"], [GATES_FN, GATES_FN + GATES_PASS]]);
+    const rf = engRed('press-harness-dropped', [[PROMISE, "!markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }) && (() =>"], [GATES_FN, GATES_FN + GATES_PASS], [START_ASK, '']]);
     const f1r = rf ? pressScene(rf, { codex: true }) : null;
     ck(`mark proof RED ((f)): without the harness clause (every gate passing in the copy) the press promises a wall's check a Codex pool never makes (${J(f1r)})`, !!f1r && f1r.code === 'waiting');
   }
 
   // ══ 主开发 r7270: THE LAW — what a person is told is true in every branch that can say it: only a proof ended UNSENT says «not tried» and
-  // gives its mark back. A proof the gate SENT is held until its turn tells (ran / refused); its bound counts from the SENDING and ends it
-  // SILENTLY (the journal only), its mark kept spent ══
+  // gives its mark back. A proof SENT (r7378 (1) + r8865: at its DELIVERY) is held until its turn tells (ran / refused); its bound counts from
+  // the SENDING and ends it SILENTLY (the journal only), its mark kept spent ══
   {
     const sentScene = async (E) => {
       const v = world({ E }); if (!v) return null;
@@ -400,7 +408,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const r = await sentScene(engReal);
     ck(`mark proof (r7270 THE MUST) a proof SENT whose turn runs past the placing's ten minutes: no «not tried» line, the conversation left on Home, still counted as out (a later wall takes none); past its bound from the sending it ends in the journal ONLY, its mark kept spent (a wall after it takes none) (${J(r)})`,
       !!r && r.gate === true && r.at10.s === 'M' && r.at10.notTried === 0 && r.at10.tArms === 0 && r.uArms === 0 && r.silent && r.notTried === 0);
-    const red = engRed('sent-unstamped', [["  if (!why) { if (mp.cause !== 'press') mp.sentAt = now; else mp.gatedAt = now;", "  if (!why) { if (mp.cause !== 'press') { } else mp.gatedAt = now;   /* RED: no SENT stamp */"]]);   // the RED: the gate's line without the SENT stamp (a wall's proof; a press's try is stamped at the batch's hand, r8829 (6))
+    const red = engRed('sent-unstamped', [["  if (ok) { p.sentAt = now; console.log(", "  if (ok) { console.log("]]);   // the RED: the delivery's stamp dropped (r7378 (1): a wall's proof is stamped there, never at its gate)
     const b = red ? await sentScene(red) : null;
     ck(`mark proof RED (r7270): a delivery that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
   }
@@ -417,9 +425,403 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     };
     const r = failScene(engReal);
     ck(`mark proof (r7270 (1)) the link's write fails after the near arm: the near arm is taken back, the wall's own wait armed after it, no «tries» said, the conversation still on Work (${J(r)})`, !!r && r.taken && r.last !== 'mark-proof' && r.tries === 0 && r.on === 'X');
-    const red = engRed('near-arm-kept', [["    try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { }\n", ""]]);
+    const red = engRed('near-arm-kept', [["    if (!attended) { try { ar.noteRecovered(id, 'the proof of a reset mark was not placed', { worked: false }); } catch { } }\n", ""]]);
     const b = red ? failScene(red) : null;
     ck(`mark proof RED (r7270 (1)): without the take-back the near arm stands for a proof never placed (${J(b && { taken: b.taken })})`, !!b && !b.taken);
+  }
+  // ══ THE FORM (主开发 r8863 / r8865): THE TRAIN's KEPT LEGS ON THE RELEASE's ROAD, AND THE FORM's NEW CELLS — the pick and a pin (markTryPick
+  // skips a pin only when it HOLDS on another member), the start road (reserved at the choice, spent at its first turn, its lapses on the
+  // ROW), the wall's proof SENT at its delivery, a person's Continue as the WALL's proof (attended), a served wall proof that confirms, the
+  // promise only where a start would take it, the joins in Chinese. The press is the release's: claimPressTest → markTryPick → its batch for
+  // one id (the stand-in's resumeBatch, the try's own pair). Each leg with its red on a patched copy of the real engine (or the real words) ══
+  {
+    const MIN = 60e3;
+    const stop = (s, member, ago = 30) => { s._stoppedBy = { kind: 'quota', at: Date.now() - ago * MIN, refusedAt: Date.now() - ago * MIN, memberId: member, bucket: 'sevenDay' }; return s; };
+    const rowOf = (v) => { const r = v.eng.markTryRowFor(v.M) || null; return r ? { kind: r.kind || null, why: r.why || null, ...(r.rests === true ? { rests: true } : {}) } : null; };
+    const servedOf = (v) => { const c = RCS.at(v.dataDir).get(v.M); return c ? Object.keys(c.lanes || {}).filter((l) => c.lanes[l] && c.lanes[l].servedAt).sort() : []; };
+    const press = (v) => v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })) || {};
+    const read = (rel) => fs.readFileSync(path.resolve(rel), 'utf8');
+    const tZhL = (k, p) => (ZH[k] !== undefined ? ZH[k] : k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+    // ── r8865 (3) THE PICK AND A PIN. The release's pick skipped EVERY pinned conversation (`poolPinOf(s)`: the owner's scene X again); the
+    // form's skips one only when its pin HOLDS on ANOTHER member. RED for (i) and the riders: the release's pick line (one copy, two readers)
+    const pickAnyPin = engRed('pick-any-pin', [['!pools.has(s._accountId) || (pin && pin.memberId !== key && pinHolds(s)) || _markProofs.has(sid)', '!pools.has(s._accountId) || poolPinOf(s) || _markProofs.has(sid)   /* RED: the release — every pinned conversation skipped */']]);
+    // (i) THE ONLY CONVERSATION STOPPED AT A LIMIT is pinned to Home itself and sits on it (its pin holds there, stopped at Home's limit): the
+    // press picks it, its try goes on Home through the try's own gate, and its served turn confirms the mark
+    const onOwnPin = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const x = stop(v.mk('a', v.M), v.M); x._poolPin = { memberId: v.M, at: Date.now() - 3600e3 };
+      const r = press(v), sid = v.batches[0] ? v.batches[0].sid : null;
+      let g = null; if (sid) { g = await v.capA(() => v.eng.beforeAutoResumeFire(sid, x, { personAsked: true })); if (g) await v.deliver(sid); }
+      if (g) { v.eng.noteServedModel(x, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(x)); await new Promise((res) => setImmediate(res)); }
+      return { code: r.code || null, pick: sid, gate: g, on: v.on('a'), row: (rowOf(v) || {}).kind || null, confirmed: servedOf(v), pin: !!x._poolPin && x._poolPin.memberId === v.M };
+    };
+    const pi = await onOwnPin(engReal), piR = pickAnyPin ? await onOwnPin(pickAnyPin) : null;
+    ck(`mark try (r8865 (3) (i)) THE ONLY conversation stopped at a limit is pinned to Home itself, its pin holding there: the press picks it, its try goes on Home through the try's gate, served — the mark confirmed, the pin untouched (${J(pi)})`,
+      !!pi && pi.code === 'moved' && pi.pick === 'a' && pi.gate === true && pi.on === 'M' && pi.row === 'served' && J(pi.confirmed) === J(['plan:7d']) && pi.pin);
+    ck(`mark try RED (r8865 (3) (i), the release's pick: every pin skipped): the conversation pinned to Home is never tried (${J(piR && { code: piR.code, pick: piR.pick })})`, !!piR && piR.code !== 'moved' && piR.pick === null);
+    // (ii) A PIN THAT HOLDS ON ANOTHER MEMBER: the only stopped conversation sits on its own pin, Spare (used up), stopped there — never picked,
+    // never moved, nothing sent. RED: a pick with no pin clause takes it onto Home
+    const heldElsewhere = (E) => {
+      const v = world({ E }); if (!v) return null;
+      const x = stop(v.mk('p', v.Y), v.Y); x._poolPin = { memberId: v.Y, at: Date.now() - 3600e3 };
+      const r = press(v);
+      return { code: r.code || null, batches: v.batches.length, on: v.on('p'), pin: !!x._poolPin && x._poolPin.memberId === v.Y };
+    };
+    const ph = heldElsewhere(engReal);
+    const noPinClause = engRed('pick-no-pin-clause', [['(pin && pin.memberId !== key && pinHolds(s)) || ', '/* RED: no pin clause */ ']]);
+    const phR = noPinClause ? heldElsewhere(noPinClause) : null;
+    ck(`mark try (r8865 (3) (ii)) a conversation whose pin HOLDS on another member (on its own pin, Spare) is never picked: the press sends nothing and it stays (${J(ph)})`, !!ph && ph.code !== 'moved' && ph.batches === 0 && ph.on === 'Y' && ph.pin);
+    ck(`mark try RED (r8865 (3) (ii), a pick with no pin clause): the person's pin is passed over — the conversation is taken onto Home (${J(phR)})`, !!phR && phR.code === 'moved' && phR.on === 'M');
+    // 主开发 r8256 (i) / r8268: A PIN THAT IS USED UP COUNTS FOR THE MARK's ONE TRY — the owner's scene: twenty conversations stopped on Work's
+    // limit, every one PINNED to Spare (used up) and riding Work. The press on Home takes the one that waited longest to Home (its pin record
+    // untouched), through the try's own gate; the nineteen stay. RED: the release's pick (any pin skipped) takes none
+    const riders = async (E, { wrong = false } = {}) => {
+      const v = world({ E }); if (!v) return null;
+      const ids = Array.from({ length: 20 }, (_, i) => 'c' + String(i).padStart(2, '0'));
+      const ss = ids.map((id, i) => { const x = stop(v.mk(id), v.X, 60 - i); x._poolPin = { memberId: v.Y, at: Date.now() - 3600e3 }; return x; });
+      const r = press(v), sid = v.batches[0] ? v.batches[0].sid : null;
+      const moved = ids.filter((id) => v.on(id) === 'M');
+      let gate = null, after = null;
+      if (sid) { gate = await v.capA(() => v.eng.beforeAutoResumeFire(sid, v.sessions.get(sid), { personAsked: true })); if (gate) await v.deliver(sid); }
+      if (wrong && sid) {   // the mark was wrong: Home refuses the rider's turn on the marked week
+        v.capture(v.sessions.get(sid), 'seven_day');   // r8874: through the real capture
+        after = { row: (rowOf(v) || {}).kind || null, others: ids.filter((id) => id !== sid && v.on(id) === 'M').length, record: !!RCS.at(v.dataDir).tryOf(v.M) };
+      }
+      return { code: r.code || null, sid, gate, moved, onX: ids.filter((id) => v.on(id) === 'X').length, pins: ss.every((x) => !!x._poolPin && x._poolPin.memberId === v.Y), batches: v.batches.length, after };
+    };
+    const rd = await riders(engReal), rdR = pickAnyPin ? await riders(pickAnyPin) : null;
+    ck(`mark proof (r8256 (i)) THE OWNER's SCENE: twenty conversations stopped on Work, each pinned to Spare (used up) and riding Work — the press on Home takes the one that waited longest to Home through the try's gate, the nineteen stay, the pins untouched (${J(rd && { code: rd.code, sid: rd.sid, gate: rd.gate, moved: rd.moved, onX: rd.onX, pins: rd.pins, batches: rd.batches })})`,
+      !!rd && rd.code === 'moved' && rd.sid === 'c00' && rd.gate === true && J(rd.moved) === J(['c00']) && rd.onX === 19 && rd.pins && rd.batches === 1);
+    ck(`mark proof RED (r8256 (i)): the release's pick (any pin skipped) takes none of the twenty (${J(rdR && { code: rdR.code, moved: rdR.moved })})`, !!rdR && rdR.moved.length === 0 && rdR.code !== 'moved');
+    // the mark WRONG: the rider's try is refused on Home — the row says it, its record cleared, nobody else moved. RED: a press that takes
+    // every rider leaves the others on the refused Home
+    const rw = await riders(engReal, { wrong: true });
+    const everyRider = engRed('pick-every-rider', [["  try { accounts.ensureSessionPoolLink(pick.poolId, sid, key, { why: 'mark-try' }); }\n", "  try { for (const [sid2, s2] of activeSessions) if (sid2 !== sid && s2 && s2._stoppedBy && s2._accountId === pick.poolId) accounts.ensureSessionPoolLink(pick.poolId, sid2, key, { why: 'mark-try' }); accounts.ensureSessionPoolLink(pick.poolId, sid, key, { why: 'mark-try' }); }   /* RED: every rider taken */\n"]]);
+    const rwR = everyRider ? await riders(everyRider, { wrong: true }) : null;
+    ck(`mark proof (r8256 (i)) THE MARK WRONG: the rider's try is refused on Home — the row says it (${J(rw && rw.after && rw.after.row)}), its record cleared, nobody else on Home (${J(rw && rw.after && rw.after.others)})`, !!rw && !!rw.after && rw.after.row === 'failed' && rw.after.others === 0 && rw.after.record === false);
+    ck(`mark proof RED (r8256 (i)): a press that takes every rider leaves the others on the refused Home (${J(rwR && rwR.after && rwR.after.others)})`, !!rwR && !!rwR.after && rwR.after.others > 0);
+    // 主开发 r8283 MUST: A RIDER PINNED TO THE VERY MEMBER THAT WAS MARKED (pinned to Home, Home used up, riding Work) — the press places it on
+    // Home, its OWN pin, and the REAL fire gate (markProofGate) sends it there. RED: the gate as at a72a0bc8a ends it «pinned since», link back
+    const ownPin = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const x = stop(v.mk('o'), v.X); x._poolPin = { memberId: v.M, at: Date.now() - 3600e3 };
+      const r = press(v), placed = v.on('o');
+      const g = await v.capA(() => v.eng.beforeAutoResumeFire('o', x, { personAsked: true }));
+      const sent = g ? await v.deliver('o') : false;
+      return { code: r.code || null, placed, gate: g === true, sent, on: v.on('o'), pinnedLine: v.lines.some((l) => /not sent \(pinned since\)/.test(l)), pin: !!x._poolPin && x._poolPin.memberId === v.M };
+    };
+    const op = await ownPin(engReal);
+    const gateRed = engRed('gate-pin-as-it-stood', [["  if (pinNow && pinNow.memberId !== mp.member && pinHolds(session)) { why = 'pinned since'; code = 'pinned'; }", "  if (pinHolds(session)) { why = 'pinned since'; code = 'pinned'; }   /* RED: the gate as at a72a0bc8a */"]]);
+    const opR = gateRed ? await ownPin(gateRed) : null;
+    ck(`mark proof (r8283 MUST) a rider pinned to the MARKED member itself: the press places it on Home, its own pin, and the REAL fire gate sends it there (${J(op)})`,
+      !!op && op.code === 'moved' && op.placed === 'M' && op.gate && op.sent && op.on === 'M' && !op.pinnedLine && op.pin);
+    ck(`mark proof RED (r8283 MUST): the gate as at a72a0bc8a ends that try «pinned since» and puts it back on Work (${J(opR)})`, !!opR && !opR.gate && opR.pinnedLine && opR.on === 'X');
+    // 主开发 r8283 (a): A PIN THAT SERVES AGAIN while its return is still owed (pinned to Spare, Spare usable, still on Work) is NO rider: never
+    // taken by the press. RED: «the link is not the pin» alone (pinRides as at a72a0bc8a) takes it to Home
+    const owed = (E) => {
+      const v = world({ E, readY: reading({ u7: 0.2 }) }); if (!v) return null;
+      const x = stop(v.mk('q'), v.X); x._poolPin = { memberId: v.Y, at: Date.now() - 3600e3 };
+      const r = press(v);
+      return { code: r.code || null, on: v.on('q'), batches: v.batches.length };
+    };
+    const ow = owed(engReal);
+    const ridesRed = engRed('rides-by-link-alone', [["    return !memberCanServe(pid, p.memberId, null, null, Date.now(), familyOfModel(sessionModelFor(session)));", "    return true;   // PATCHED: «the link is not the pin» alone, as at a72a0bc8a"]]);
+    const owR = ridesRed ? owed(ridesRed) : null;
+    ck(`mark proof (r8283 (a)) a pin that serves again while its return is owed is no rider: the press leaves it where it is (${J(ow)}); red: the link-not-pin test alone takes it to Home (${J(owR)})`,
+      !!ow && ow.on === 'X' && ow.batches === 0 && ow.code !== 'moved' && !!owR && owR.on === 'M' && owR.code === 'moved');
+    // A PINNED CONVERSATION ON ITS WORKING PIN (Spare usable; a stop of its own on record there) is never taken. RED: «any pin counts»
+    const working = (E) => {
+      const v = world({ E, readY: reading({ u7: 0.2 }) }); if (!v) return null;
+      const x = stop(v.mk('w', v.Y), v.Y); x._poolPin = { memberId: v.Y, at: Date.now() - 3600e3 };
+      const r = press(v);
+      return { code: r.code || null, on: v.on('w'), batches: v.batches.length };
+    };
+    const wk = working(engReal);
+    const anyPin = engRed('any-pin-counts', [["const pinHolds = (session, poolId = null) => !!poolPinOf(session, poolId) && !pinRides(session, poolId);", "const pinHolds = (session, poolId = null) => false;   // PATCHED: any pin counts"]]);
+    const wkR = anyPin ? working(anyPin) : null;
+    ck(`mark proof (r8256 (i)) a pinned conversation ON ITS WORKING PIN is never taken by the press (${J(wk)}); red: «any pin counts» takes it to Home (${J(wkR)})`,
+      !!wk && wk.on === 'Y' && wk.batches === 0 && wk.code !== 'moved' && !!wkR && wkR.on === 'M');
+    // ── r7397 (3) THE START ROAD (r8865 (4): a CHANGE to 2.369.432 — the spend moves from the choice to the first turn's sending): the mark
+    // RESERVED at the spawn, bound to its conversation by ITS OWN create (the created frame's `proof`), spent when a turn runs; a bound start
+    // that sends no turn lapses — «not tried» in it, «not tried» on the ROW, the mark given back (the next wall takes it)
+    const startScene = async (E, { runs = false, died = false, other = false } = {}) => {
+      const v = world({ E }); if (!v) return null;
+      const nm = (x) => (x === v.M ? 'M' : x === v.X ? 'X' : x === v.Y ? 'Y' : x);
+      const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+      const n1 = v.mk('n1', first || v.X);
+      const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: other ? 'sp-other' : 'sp-1' }));   // r7633 (2): only the start that made it
+      const rowBound = (rowOf(v) || {}).kind || null;
+      const second = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet' }));
+      const real = Date.now; let out = null;
+      try {
+        if (runs) { Date.now = () => real() + 3 * MIN; n1._isStreaming = true; v.wall(v.mk('probe'), v.X); }
+        if (died) { Date.now = () => real() + 3 * MIN; n1._turnStartedAt = Date.now(); v.sessions.delete('n1'); }   // r7633 (3): its first turn ran, then its process died before any look
+        Date.now = () => real() + 11 * MIN;
+        if (runs) n1._isStreaming = true;
+        v.cap(() => v.eng.markTryRowFor(v.M));   // the row's own read asks whether the try is out: a start past its hold lapses there
+        const rowLapsed = v.cap(() => rowOf(v));
+        const t = v.mk('t'); v.wall(t, v.X);
+        out = { first: nm(first), second: nm(second), bound: bound && { member: nm(bound.member), name: bound.name }, rowBound, rowLapsed, billing: n1._markProofStart, notTried: v.said('expired'), tTakes: v.proofArms('t').length };
+      } finally { Date.now = real; }
+      return out;
+    };
+    const st = await startScene(engReal);
+    ck(`mark proof (r7397 (3)) the start road: the new conversation on Home is BOUND as the proof (its created frame says it; the row «trying»), a second start goes to Work; with no turn run within ten minutes it says «not tried», the ROW says «not tried» (its hold), and the mark is given back — the next wall takes it (${J(st)})`,
+      !!st && st.first === 'M' && st.second === 'X' && !!st.bound && st.bound.member === 'M' && st.bound.name === 'Home' && st.rowBound === 'trying' && !!st.rowLapsed && st.rowLapsed.kind === 'not-run' && st.rowLapsed.why === 'hold' && !st.rowLapsed.rests && st.notTried === 1 && st.tTakes === 1);
+    const stRun = await startScene(engReal, { runs: true });
+    ck(`mark proof (r7397 (3)) a start's first turn that RUNS spends the mark: no «not tried», and no wall takes a second proof (${J(stRun && { notTried: stRun.notTried, tTakes: stRun.tTakes })})`, !!stRun && stRun.notTried === 0 && stRun.tTakes === 0);
+    const redSpawn = engRed('spent-at-spawn', [["      if (d.proving && d.proving.state === 'marked') { _markProofStartRes.set(d.to,", "      if (d.proving && d.proving.state === 'marked') { markProofSpend(standingPlanMark(d.to)); _markProofStartRes.set(d.to,"]]);
+    const stR = redSpawn ? await startScene(redSpawn) : null;
+    ck(`mark proof RED (r7397 (3), 2.369.432's start: spent AT THE CHOICE): a new conversation that never runs a turn leaves the mark spent, and the next wall takes no try (${J(stR && { tTakes: stR.tTakes })})`, !!stR && stR.tTakes === 0);
+    // r7633 (2): the reservation binds only to the start that made it
+    const wrongBind = await startScene(engReal, { other: true });
+    ck(`mark proof (r7633 (2)) the start's reservation binds ONLY to the start that made it — another create of that member (a resume, a pinned start) binds nothing (${J(wrongBind && wrongBind.bound)})`, !!wrongBind && !wrongBind.bound);
+    const redBind = engRed('bind-any', [['    if (!r.startProofId || r.startProofId !== startProofId) return null;', '    if (false) return null;']]);
+    const wbR = redBind ? await startScene(redBind, { other: true }) : null;
+    ck(`mark proof RED (r7633 (2)): a bind that takes any create binds another create of that member (${J(wbR && wbR.bound)})`, !!wbR && !!wbR.bound);
+    // r7633 (3): a start proof whose first turn RAN is spent though its process died before any look
+    const died = await startScene(engReal, { died: true });
+    ck(`mark proof (r7633 (3)) a start proof whose first turn ran, its process dead before any look: the turn spent the mark — no «not tried», no second proof (${J(died && { notTried: died.notTried, tTakes: died.tTakes })})`, !!died && died.notTried === 0 && died.tTakes === 0);
+    const redDied = engRed('died-unsent', [["  if (gone && p.cause === 'start' && !p.sentAt && p.sess && (p.sess._isStreaming === true || Number(p.sess._turnStartedAt) >= p.at)) markProofStartRuns(sid, p, p.sess, now, true);", '']]);
+    const diedR = redDied ? await startScene(redDied, { died: true }) : null;
+    ck(`mark proof RED (r7633 (3)): without it the dead start's proof ends unsent — its mark given back though a turn ran there (${J(diedR && { tTakes: diedR.tTakes })})`, !!diedR && diedR.tTakes === 1);
+    // r7633 (5): the Billing line's sentence is cleared at the start proof's end
+    ck(`mark proof (r7633 (5)) the Billing line's sentence is cleared at the start proof's end (${J(st && st.billing)})`, !!st && st.billing === null);
+    const redBill = engRed('billing-kept', [["  if (p && p.sess && p.cause === 'start') p.sess._markProofStart = null;\n", '']]);
+    const stBR = redBill ? await startScene(redBill) : null;
+    ck(`mark proof RED (r7633 (5)): a proof's end that keeps the Billing line draws a proof that is over (${J(stBR && stBR.billing)})`, !!stBR && stBR.billing !== null);
+    // r8865 (4) NEW CELL — A START CHOSEN FOR THE MARK THAT NEVER SENDS A TURN leaves the mark UNSPENT: its reservation lapses unbound, the ROW
+    // says «not tried» (its hold), the next start takes the mark again; at the SECOND lapse the start road asks it no more and the ROW says it
+    // rests (the store's ONE row — r7710's rule, no second source), in en and zh. RED: the lapse without its rests flag; the words without it
+    const lapses = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const nm = (x) => (x === v.M ? 'M' : x === v.X ? 'X' : x === v.Y ? 'Y' : x);
+      const real = Date.now; const out = {};
+      try {
+        out.first = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' })));   // reserved — its conversation never created
+        Date.now = () => real() + 11 * MIN;
+        out.second = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-2' })));   // the first lapsed unbound: the mark UNSPENT, this start takes it again
+        out.row1 = v.cap(() => rowOf(v));
+        Date.now = () => real() + 22 * MIN;
+        out.third = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-3' })));   // the second lapsed: the start road asks this mark no more
+        out.row2 = v.cap(() => rowOf(v));
+        const r2 = v.cap(() => v.eng.markTryRowFor(v.M)) || null;
+        out.words = r2 ? { en: AW.markTryRowWords(r2, { name: 'Home' }).text, zh: AW.markTryRowWords(r2, { t: tZhL, name: 'Home' }).text } : null;
+        out.lapsedLines = v.lines.filter((l) => /reservation lapsed unbound/.test(l)).length;
+      } finally { Date.now = real; }
+      return out;
+    };
+    const lp = await lapses(engReal);
+    const RESTS = AW.MARK_TRY_WORDS.rests;
+    ck(`mark try (r8865 (4)) A START THAT NEVER SENDS A TURN leaves the mark UNSPENT — its reservation lapsed, the row «not tried» (its hold), the next start takes the mark again; the SECOND lapse: the start road asks it no more and the ROW says it rests, in en and zh (${J(lp)})`,
+      !!lp && lp.first === 'M' && lp.second === 'M' && !!lp.row1 && lp.row1.kind === 'not-run' && lp.row1.why === 'hold' && !lp.row1.rests && lp.third === 'X'
+      && !!lp.row2 && lp.row2.kind === 'not-run' && lp.row2.why === 'hold' && lp.row2.rests === true && lp.lapsedLines === 2
+      && !!lp.words && lp.words.en.includes(RESTS) && typeof ZH[RESTS] === 'string' && lp.words.zh.includes(ZH[RESTS]) && typeof JA[RESTS] === 'string' && !!JA[RESTS]);
+    const noRests = engRed('lapse-no-rests', [["  markTryRow(member, { kind: 'not-run', why: 'hold', ...(n >= 2 ? { rests: true } : {}) });", "  markTryRow(member, { kind: 'not-run', why: 'hold' });   /* RED: the lapse without its rests flag */"]]);
+    const lpR = noRests ? await lapses(noRests) : null;
+    ck(`mark try RED (r8865 (4), the lapse without its rests flag): after two lapses the row says nothing of it — the person is left to believe new conversations still try the mark (${J(lpR && lpR.row2)})`, !!lpR && !!lpR.row2 && lpR.row2.kind === 'not-run' && !lpR.row2.rests);
+    { const AWR0 = read('src/lib/account-wall-words.js');
+      const RESTS_LINE = '      return { text: state.rests === true ? joinSaid(head, t(W.rests)) : head, presses: retry() }; }';
+      const awNoRests = AWR0.split(RESTS_LINE).length === 2 ? await import(pathToFileURL(MPM.write('src/lib/account-wall-words.js', anchored(AWR0, RESTS_LINE, '      return { text: head, presses: retry() }; }   /* RED: the rests sentence gone */', 'the row without its rests sentence'), 'words-no-rests')).href) : null;
+      const rr = awNoRests ? awNoRests.markTryRowWords({ kind: 'not-run', why: 'hold', rests: true }, { name: 'Home' }).text : null;
+      ck(`mark try RED (r8865 (4), the row's words without the rests sentence): «${rr}»`, !!awNoRests && typeof rr === 'string' && !rr.includes(RESTS)); }
+    // ── r7378 (1): THE DELIVERY STAMPS — a gate that answers true and a delivery that declines leaves no proof held as sent
+    const delScene = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const s = v.mk('s'), t = v.mk('t');
+      v.wall(s, v.X); const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+      v.cap(() => v.eng.markProofDelivered('s', false));
+      const row = rowOf(v);
+      v.wall(t, v.X);
+      return { gate: g, notDelivered: v.said('notDelivered'), row, tTakes: v.proofArms('t').length };
+    };
+    const d1 = await delScene(engReal);
+    ck(`mark proof (r7378 (1)) the gate answers true and the DELIVERY declines: the proof ends unsent — «not tried: its continue could not be delivered» said once, on the row too, the mark given back (the next wall takes it) (${J(d1)})`, !!d1 && d1.gate === true && d1.notDelivered === 1 && !!d1.row && d1.row.kind === 'not-run' && d1.row.why === 'not-delivered' && d1.tTakes === 1);
+    const redGate = engRed('stamp-at-gate', [["  if (!why) { if (mp.cause === 'press') mp.gatedAt = now; console.log(", "  if (!why) { if (mp.cause === 'press') mp.gatedAt = now; else mp.sentAt = now; console.log("]]);   // the RED plants back 2.369.433's stamp at the gate
+    const d1r = redGate ? await delScene(redGate) : null;
+    ck(`mark proof RED (r7378 (1), the release's stamp at the gate): a proof never delivered is held as SENT — nothing said, the mark kept from every other conversation (${J(d1r)})`, !!d1r && d1r.notDelivered === 0 && d1r.tTakes === 0);
+    // r7378 (2): a SENT proof whose process is replaced under the same id ends then (the journal, the row «no answer»), not two hours later
+    const endScene = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const s = v.mk('s'), t = v.mk('t');
+      v.wall(s, v.X); const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+      v.cap(() => v.eng.markProofDelivered('s', g === true));
+      v.sessions.set('s', { ...s });   // a respawn: the hub holds another session under that id
+      v.wall(t, v.X);
+      return { ended: v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* was sent and ended \(its conversation is gone\) — the mark keeps its one proof/.test(l)), row: rowOf(v), notTried: v.said('expired'), tTakes: v.proofArms('t').length };
+    };
+    const e1 = await endScene(engReal);
+    ck(`mark proof (r7378 (2)) a SENT proof whose process was replaced ends at once in the journal, its mark spent (no «not tried», no second proof), the row «no answer» (${J(e1)})`, !!e1 && e1.ended && e1.notTried === 0 && e1.tTakes === 0 && !!e1.row && e1.row.kind === 'no-answer');
+    const redEnd = engRed('replaced-not-gone', [["  const live = activeSessions.get(sid), gone = !live || (p.sess && live !== p.sess);", "  const live = activeSessions.get(sid), gone = !live;"]]);
+    const e1r = redEnd ? await endScene(redEnd) : null;
+    ck(`mark proof RED (r7378 (2)): without the replaced-process clause the dead turn's proof is still held (${J(e1r)})`, !!e1r && !e1r.ended);
+    // ── r8865 (5) NEW CELL — A PERSON's CONTINUE WITH NO TRY OUT IS THE WALL's PROOF: beforeAutoResumeFire({ personAsked: true }) on a walled
+    // conversation, no member usable, a mark standing — placed on Home as ONE try (no arm: the press is the fire; the row «trying»), through
+    // the proof's own gate; its delivery stamps it SENT; refused on a marked part ⇒ «failed», said once in it as the wall's refusal is (r7633
+    // (5)); passed over by the batch ⇒ its link back where it stood and «not tried». RED: the attended branch removed (the Continue held)
+    const contScene = async (E, then = null) => {
+      const v = world({ E, arOn: false }); if (!v) return null;
+      const x = stop(v.mk('s'), v.X, 1);
+      const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', x, { personAsked: true }));
+      const out = { gate: g, placed: v.on('s'), row: rowOf(v), tries: v.said('tries'), arms: v.arms.filter((a) => a.id === 's').length, gateLine: v.lines.some((l) => /\[auto-resume\] s: the reset mark's proof — its own continue may go to /.test(l)) };
+      if (then === 'refused') {
+        v.cap(() => v.eng.markProofDelivered('s', true));
+        out.sent = v.lines.some((l) => /\[pool\] s: the reset mark's proof — its continue was delivered on /.test(l));
+        v.capture(x, 'seven_day');   // r8874: through the real capture
+        out.end = rowOf(v); out.refused = v.said('refused') + v.said('refusedKept');
+      }
+      if (then === 'unsent') {
+        v.cap(() => v.eng.markProofDelivered('s', false, 'running'));
+        out.end = rowOf(v); out.on = v.on('s'); out.notDelivered = v.said('notDelivered');
+        out.passed = v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* — its continue was passed over \(running\): ended now/.test(l));
+      }
+      return out;
+    };
+    const c0 = await contScene(engReal), cRef = await contScene(engReal, 'refused'), cUn = await contScene(engReal, 'unsent');
+    ck(`mark try (r8865 (5)) A PERSON's CONTINUE that finds no member usable, a mark standing with no try out, is the WALL's proof: placed on Home as ONE try (no arm; the row «trying»; its «tries» line), through the proof's own gate (${J(c0)})`,
+      !!c0 && c0.gate === true && c0.placed === 'M' && !!c0.row && c0.row.kind === 'trying' && c0.tries === 1 && c0.arms === 0 && c0.gateLine);
+    ck(`mark try (r8865 (5) + r7633 (5)) its delivery stamps it SENT; its turn refused on Home on the marked week ⇒ the row «failed», said once in it as the wall's refusal is (${J(cRef && { sent: cRef.sent, end: cRef.end, refused: cRef.refused })})`,
+      !!cRef && cRef.sent && !!cRef.end && cRef.end.kind === 'failed' && cRef.refused === 1);
+    ck(`mark try (r8865 (5) + r7633 (1)) passed over by the batch after its gate («running»): ended at once with its reason — its link back on Work, «not tried» in it and on the row (${J(cUn && { end: cUn.end, on: cUn.on, notDelivered: cUn.notDelivered, passed: cUn.passed })})`,
+      !!cUn && !!cUn.end && cUn.end.kind === 'not-run' && cUn.end.why === 'not-delivered' && cUn.on === 'X' && cUn.notDelivered === 1 && cUn.passed);
+    const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }", '      /* RED: the attended branch removed */']]);
+    const c0R = noAttended ? await contScene(noAttended) : null;
+    ck(`mark try RED (r8865 (5), the attended branch removed): the person's Continue is held on Work's wait — nothing tried, no row (${J(c0R)})`, !!c0R && c0R.gate === false && c0R.placed === 'X' && c0R.tries === 0 && c0R.row === null);
+    const refUnsaid = engRed('refused-unsaid', [["markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');", '/* RED: the refusal said in the journal alone */']]);
+    const cRefR = refUnsaid ? await contScene(refUnsaid, 'refused') : null;
+    ck(`mark proof RED (r7633 (5)): a refusal said on the row and in the journal alone leaves the person's Continue proof unsaid in its conversation (${J(cRefR && { refused: cRefR.refused })})`, !!cRefR && cRefR.refused === 0);
+    // ── r8865 (4) NEW CELL — A SERVED WALL PROOF CONFIRMS: a wall's proof delivered, its turn ran on Home with the try's family ⇒ the store's
+    // claim carries servedAt on the part, the row «served» (ONE answer for every road's try: markTryAnswered). RED: markProofRan without it
+    const servedWall = async (E) => {
+      const v = world({ E }); if (!v) return null;
+      const s = v.mk('s'); v.wall(s, v.X);
+      const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+      v.cap(() => v.eng.markProofDelivered('s', g === true));
+      v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s));
+      await new Promise((res) => setImmediate(res));
+      return { gate: g, row: rowOf(v), confirmed: servedOf(v) };
+    };
+    const sw = await servedWall(engReal);
+    const unanswered = engRed('wall-try-unanswered', [['  if (mp.sentAt) { markTryAnswered(id, session, mp, { sigs, slot, said }); return; }', '  /* RED: a wall\'s or a start\'s sent try answers nothing */']]);
+    const swR = unanswered ? await servedWall(unanswered) : null;
+    ck(`mark try (r8865 (4)) A WALL's PROOF SERVED CONFIRMS: delivered, its turn ran on Home with the try's family — the part confirmed on the store's claim (servedAt), the row «served» (${J(sw)})`, !!sw && sw.gate === true && !!sw.row && sw.row.kind === 'served' && J(sw.confirmed) === J(['plan:7d']));
+    ck(`mark try RED (r8865 (4), markProofRan without the press's answer): the served wall proof confirms nothing (${J(swR)})`, !!swR && (!swR.row || swR.row.kind !== 'served') && swR.confirmed.length === 0);
+    // ── 主开发 r7710 (A) THROUGH THE REAL BULK RESUME's PASS-OVER (src/server/auto-resume.js, its noteDelivered wired as server.js wires it): a
+    // WALL's proof whose own continue is in flight («running») STANDS, so does a PRESS's try (its batch's own pair answers for it); a PERSON's
+    // Continue placed as the wall's proof (attended) and then passed over ENDS at once, with its reason
+    const AR = require(path.resolve('src/server/auto-resume.js'));
+    const passOver = async (E, by) => {
+      const v = world({ E, arOn: by !== 'continue' }); if (!v) return null;
+      const x = stop(v.mk('s'), v.X, 5);
+      let r = null;
+      if (by === 'wall') v.wall(x, v.X);   // the wall's proof placed, its own continue armed
+      else if (by === 'press') r = press(v);   // the press's try: its link on Home, its batch for one id
+      else await v.capA(() => v.eng.beforeAutoResumeFire('s', x, { personAsked: true }));   // a person's Continue placed as the wall's proof (attended)
+      const placed = v.on('s'), s0 = v.sessions.get('s'); s0._arFiring = true;   // its continue in flight when the batch reaches it
+      const ar = AR.create({ dataDir: fs.mkdtempSync(path.join(scr, 'ar-')), activeSessions: v.sessions, serverSetting: () => false, sendToSession: () => true,
+        fireIdentity: () => ({ key: v.M, name: 'Home' }), beforeFire: () => true,
+        authorizeSpendBatch: (items) => ({ ok: true, holds: items.map((it, i) => ({ sessionId: it.id, identity: it.identity, hold: 'h' + i })) }),
+        renewSpend() { }, releaseSpend() { }, noteBatchSpend() { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }),
+        noteDelivered: (id, ok, why) => { try { v.eng.markProofDelivered(id, ok, why); } catch { } }, bulkPaceMs: 5, bulkGateWaitMs: 20, bulkGateHoldMs: 40 });
+      let stt = null;
+      await v.capA(async () => { const r0 = ar.resumeBatch({ ids: ['s'] }); const until = Date.now() + 3000; while (Date.now() < until && !(ar.batchStatus(r0.batchId) || {}).done) await new Promise((res) => setTimeout(res, 5)); stt = ar.batchStatus(r0.batchId); });
+      return { press: r && r.code, placed, skipped: ((stt && stt.skipped) || []).filter((y) => y && y.id === 's').map((y) => y.why), passed: v.lines.filter((l) => /\[pool\] s: the reset mark's proof on .* its continue was passed over/.test(l)).length, notDelivered: v.said('notDelivered'), on: v.on('s'), row: (rowOf(v) || {}).kind || null };
+    };
+    const pw = await passOver(engReal, 'wall'), pp = await passOver(engReal, 'press'), pc = await passOver(engReal, 'continue');
+    ck(`mark proof (r7710 (A)) THROUGH THE BATCH's PASS-OVER: a wall's proof whose own continue is in flight STANDS (${J(pw)}); a press's try STANDS (${J(pp)}); a person's Continue placed as the wall's proof ENDS at once with its reason, its link back (${J(pc)})`,
+      !!pw && pw.placed === 'M' && pw.skipped.includes('running') && pw.passed === 0 && pw.notDelivered === 0 && pw.on === 'M' && pw.row === 'trying'
+      && !!pp && pp.press === 'moved' && pp.skipped.includes('running') && pp.passed === 0 && pp.on === 'M' && pp.row === 'trying'
+      && !!pc && pc.placed === 'M' && pc.skipped.includes('running') && pc.passed === 1 && pc.notDelivered === 1 && pc.on === 'X' && pc.row === 'not-run');
+    const redSkipAll = engRed('skip-ends-any', [['  if (why && !p.attended) return;', '  /* RED: a skip ends any unsent proof */']]);
+    const pwR = redSkipAll ? await passOver(redSkipAll, 'wall') : null;
+    ck(`mark proof RED (r7710 (A)): a skip that ends ANY unsent proof ends the wall's — «not tried» said while its own continue still lands there (${J(pwR)})`, !!pwR && pwR.passed === 1 && pwR.notDelivered === 1);
+    const redSkipNone = engRed('skip-ends-none', [['  if (why && !p.attended) return;', '  if (why) return;   /* RED: a skip ends nothing */']]);
+    const pcR = redSkipNone ? await passOver(redSkipNone, 'continue') : null;
+    ck(`mark proof RED (r7633 (1) through the batch): a skip that ends nothing leaves the person's passed-over Continue proof standing till its hold (${J(pcR)})`, !!pcR && pcR.passed === 0 && pcR.notDelivered === 0);
+    // 主开发 r7710 (B): A USABLE THIRD MEMBER — a person's Continue takes the ordinary road (Spare), no proof, no row. RED: every person's
+    // Continue taken as the proof
+    const freeScene = async (E) => {
+      const v = world({ E, arOn: false, readY: reading({ u7: 0.2, days: 4 }) }); if (!v) return null;
+      const x = stop(v.mk('s'), v.X, 1);
+      const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', x, { personAsked: true }));
+      return { gate: g, on: v.on('s'), tries: v.said('tries'), row: (rowOf(v) || {}).kind || null };
+    };
+    const fr = await freeScene(engReal);
+    const alwaysAtt = engRed('continue-always-attended', [['    if (v.usable === false || (v.held && v.usable !== true)) {', '    if (personAsked || v.usable === false || (v.held && v.usable !== true)) {   /* RED: every person\'s Continue taken as the proof */']]);
+    const frR = alwaysAtt ? await freeScene(alwaysAtt) : null;
+    ck(`mark proof (r7710 (B)) with a usable third member a person's Continue goes there — the ordinary road, no proof, no row (${J(fr)})`, !!fr && fr.on === 'Y' && fr.tries === 0 && fr.row === null);
+    ck(`mark proof RED (r7710 (B)): a Continue taken as the proof whatever the verdict tries Home while Spare could serve (${J(frR)})`, !!frR && frR.on === 'M' && frR.tries === 1);
+    // ── r7633 (4) THE DELIVERY WIRE (money): auto-resume's two delivery sites and the batch's skip hand the answer; the server wires it
+    const ARS = read('src/server/auto-resume.js'), SVS = read('server.js');
+    const wire = (ars, sv) => (ars.match(/if \(noteDelivered\) \{ try \{ noteDelivered\((?:e\.id|id), !!ok\); \} catch \{ \} \}/g) || []).length === 2 && /if \(noteDelivered\) \{ try \{ noteDelivered\(e\.id, false, why\); \} catch \{ \} \}/.test(ars) && /noteDelivered: \(id, ok, why\) => \{ try \{ markProofDelivered\(id, ok, why\); \} catch \{ \} \},/.test(sv);
+    ck('mark proof (r7633 (4)) the delivery wire is pinned: auto-resume\'s two delivery answers, the batch\'s passed-over answer, and the server\'s hook to the engine', wire(ARS, SVS));
+    ck('mark proof RED (r7633 (4)): a delivery site that no longer answers fails the pin', !wire(ARS.replace(/if \(noteDelivered\) \{ try \{ noteDelivered\(id, !!ok\); \} catch \{ \} \}/, ''), SVS) && !wire(ARS, SVS.replace('noteDelivered: (id, ok, why) => { try { markProofDelivered(id, ok, why); } catch { } },', '')));
+    // r7633 (5): a person's Continue is the PERSON's turn — the attended batch alone hands personAsked; the engine places the wall's proof
+    // attended only under it (r8865 (5))
+    const PERSON = /beforeFire\(e\.id, session, v && v\.attended \? \{ personAsked: true \} : undefined\)/;
+    ck('mark proof (r7633 (5)) a person\'s Continue is the PERSON\'s turn: only the attended batch hands personAsked, and the engine places the wall\'s proof attended only under it',
+      PERSON.test(ARS) && /if \(personAsked && pooled && markProofPlace\(id, session, null, at, \{ attended: true \}\)\)/.test(ENG_SRC));
+    ck('mark proof RED (r7633 (5)): a batch that hands personAsked to every fire fails the person\'s-turn pin',
+      (() => { try { return !PERSON.test(anchored(ARS, 'v && v.attended ? { personAsked: true } : undefined', '{ personAsked: true }', 'every fire handed personAsked')); } catch { return false; } })());
+    // ── r7877 (2): THE START's PROMISE — «waiting» is said only where a new conversation would start on the mark: a pool whose own verdict
+    // has a member usable (its default serves the start) promises none. RED: the release's promise (the placing's gates alone)
+    const pr2 = (() => { const v = world({ readY: reading({ u7: 0.2 }) }); if (!v) return null; return press(v); })();
+    const pr2Red = (() => { const E = engRed('waits-no-start-rule', [[" && (() => { try { const v = quotaVerdictFor(a.id, {}); return !(v && v.usable === true); } catch { return false; } })());", ');   /* RED: the release — the placing\'s gates alone */'], [START_ASK, '']]); if (!E) return null; const v = world({ E, readY: reading({ u7: 0.2 }) }); if (!v) return null; return press(v); })();
+    ck(`mark proof (r7877 (2)) a pool whose own verdict has a member usable (Spare) promises no start on the mark — the start road's own rule (${J(pr2)}: ${J(pr2 ? AW.claimTestWords(pr2) : '')})`,
+      !!pr2 && pr2.code === 'nobody' && !/next new conversation of its pool/.test(AW.claimTestWords(pr2)));
+    ck(`mark proof RED (r7877 (2)): the release's promise says «waiting» — «the next new conversation … tries it» — while the pool's default serves (${J(pr2Red)})`, !!pr2Red && pr2Red.code === 'waiting');
+    // 主开发 r8033 L3: THE SECOND PRESS (the camera's scene 9) — a start took the mark, its conversation went before its turn ran, the mark
+    // stands again; the start road still holds the member in flight, so the next start goes to the default. The press's promise asks that
+    // same decision (startTakesTry): none said. RED: the pool's own verdict alone promised it
+    const secondPress = (E) => {
+      const v = world({ E }); if (!v) return null; const nm = (x) => (x === v.M ? 'M' : x === v.X ? 'X' : x === v.Y ? 'Y' : x);
+      const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+      const n1 = v.mk('n1', first || v.X); const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' })); v.sessions.delete('n1');
+      const r = press(v);
+      const next = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet' })), nextNoModel = v.cap(() => v.eng.poolChooserForModel(v.P, {}));
+      return { first: nm(first), bound: !!bound, code: r.code || null, next: nm(next), nextNoModel: nm(nextNoModel), words: r.code ? AW.claimTestWords(r) : null };
+    };
+    const sp2 = secondPress(engReal), sp2Red = (() => { const E = engRed('promise-pool-verdict-alone', [[START_ASK, '']]); return E ? secondPress(E) : null; })();
+    ck(`mark proof (r8033 L3) the second press after a start held the mark: the next start goes to the default (the start road's own decision), and the press promises none (${J(sp2)})`,
+      !!sp2 && sp2.first === 'M' && sp2.bound && sp2.next !== 'M' && sp2.nextNoModel !== 'M' && sp2.code === 'nobody' && !/next new conversation/.test(sp2.words || ''));
+    ck(`mark proof RED (r8033 L3, the 18/n promise): the pool's own verdict alone says «waiting» while that start goes elsewhere (${J(sp2Red)})`,
+      !!sp2Red && sp2Red.first === 'M' && sp2Red.next !== 'M' && sp2Red.code === 'waiting');
+    // r7877 (4) a sentence a person must read wraps; (5) the proof's cards are never folded to a preview cut with «…»
+    { const sp = read('src/lib/session-props.js'), cr = read('src/lib/chat-renderers.js'), ns = read('src/notification-senders.js');
+      const kept = AW.markProofCardFacts('Pool "Team": Home refused the turn of "Search index" — it is still at a limit. Your reset mark is not confirmed and asks no more tries; the conversation waits for its reset.');
+      const NS = require(path.resolve('src/notification-senders.js'));
+      const view = NS.noticeCardView('VibeSpace', 'x', { facts: () => kept });
+      ck(`mark proof (r7877 (4)(5)) Billing's «Started on …» row wraps; a proof card is read WHOLE (${J(kept && { whole: kept.whole, folded: kept.folded })}, the view ${J(view && { whole: view.whole, folded: view.folded })})`,
+        /row\(bilSec, '', escHtml\(t\('Started on \{name\}: you marked it reset, not yet confirmed — its first turn tells\.'[^\n]*\{ wrap: true \}\);/.test(sp)
+        && !!kept && kept.whole === true && kept.folded === false && !!view && view.whole === true && view.folded === false && /view\.whole \? \{ html:/.test(cr) && /f\.whole === true \? \{ whole: true \}/.test(ns)); }
+    // 主开发 r8162 / r8165: THE PRESS's WORDS IN CHINESE (the release's answers: moved, waiting, not sent, joined, confirmed) — no space after
+    // «。», one space only where a Latin name meets a Chinese character; English unchanged. Its two reds: the join as 24/n had it (a space
+    // after every sentence) and no Latin-gap rule (r8033's «已把Home»)
+    { const tZ = (k, p) => String(ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+      const TESTS = { moved: { code: 'moved', title: 'Billing export' }, waiting: { code: 'waiting' }, notSent: { code: 'not-sent', why: 'breaker' }, joined: { code: 'joined', title: 'Billing export' }, confirmed: { code: 'confirmed' } };
+      const said3 = (A) => {
+        const zhOf = (test, what) => A.claimAnsweredWords({ ok: true, test }, { t: tZ, what, name: 'Home' }).text;
+        const week = A.laneWords('plan:7d', { t: tZ }), all = tZ('every limit of {name}', { name: 'Home' });
+        return { ...Object.fromEntries(Object.entries(TESTS).map(([k, test]) => [k, zhOf(test, week)])), name: zhOf(TESTS.waiting, all), en: A.claimAnsweredWords({ ok: true, test: TESTS.waiting }, { what: 'the weekly limit', name: 'Home' }).text };
+      };
+      const zw = said3(AW);
+      for (const [k, x] of Object.entries(zw)) console.log(`    r8162 ${k}: «${x}»`);
+      const zhRight = (z) => Object.entries(z).filter(([k]) => k !== 'en').every(([, x]) => !/[。！？] /.test(x)) && /^已把每周上限标记/.test(z.moved) && /^已把 Home 的全部上限标记/.test(z.name);
+      ck(`mark proof (r8162) the press's words in Chinese — the release's answers — set no space after «。» and one space only between a Latin name and a Chinese character (${J(zw)}); English keeps its spaces`,
+        zhRight(zw) && /^Marked the weekly limit as reset — unconfirmed\. No conversation of its pool is stopped now/.test(zw.en));
+      const AWC = read('src/lib/account-wall-words.js');
+      const JOIN = "export function joinSaid(...parts) { return parts.filter(Boolean).map(String).reduce((a, b) => (!a ? b : /[。！？]$/.test(a) ? a + b : `${a} ${b}`), ''); }";
+      const GAPS = "export function latinGaps(s) { return String(s == null ? '' : s).replace(CJK_THEN_LATIN, '$1 $2').replace(LATIN_THEN_CJK, '$1 $2'); }";
+      const awJoin = AWC.split(JOIN).length === 2 ? await import(pathToFileURL(MPM.write('src/lib/account-wall-words.js', anchored(AWC, JOIN, "export function joinSaid(...parts) { return parts.filter(Boolean).map(String).join(' '); }", 'the join as 24/n had it'), 'join-spaced')).href) : null;
+      const awGap = AWC.split(GAPS).length === 2 ? await import(pathToFileURL(MPM.write('src/lib/account-wall-words.js', anchored(AWC, GAPS, "export function latinGaps(s) { return String(s == null ? '' : s); }", 'no Latin-gap rule'), 'no-latin-gap')).href) : null;
+      const zj = awJoin ? said3(awJoin) : null, zg = awGap ? said3(awGap) : null;
+      ck(`mark proof RED (r8162, the join as 24/n had it): a space after «。» (${J(zj && zj.moved)})`, !!zj && /。 /.test(zj.moved) && !zhRight(zj));
+      ck(`mark proof RED (r8162, no Latin-gap rule): «已把Home» (${J(zg && zg.name)})`, !!zg && /^已把Home/.test(zg.name) && !zhRight(zg)); }
+    // THE PAGE (r7397 (3)): the created frame's `proof` is said where the conversation starts and in Billing › This run (desktop and phone)
+    { const SL = read('src/lib/session-lifecycle.js'), SP = read('src/lib/session-props.js'), WC = read('src/ws-create.js');
+      const START = "t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.'";
+      ck('mark proof (r7397 (3)) the page says the start proof: the created frame binds it (ws-create), the created branch toasts it, Billing › This run draws it from the pooled identity (server.js proofStart)',
+        /\.\.\.\(\(\) => \{ try \{ const pf = markProofStartBind\?\.\(session, \{ startProofId: data\._startProofId \|\| null \}\); return pf \? \{ proof: pf \} : \{\}; \} catch \{ return \{\}; \} \}\)\(\),/.test(WC) && SL.includes('if (msg.billing && msg.billing.proof) { try { showToast(' + START) && SP.includes('if (a && a.proofStart && a.proofStart.name) row(bilSec, \'\', escHtml(' + START) && /proofStart: s\._markProofStart \|\| null \}\); \};/.test(SVS)); }
   }
   // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801 / r8808 (6)): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — FOUR OUTCOMES,
   // FOUR SENTENCES, in en, zh and ja. «The last use failed» only for a request REALLY refused on a marked part (its press: the undo while a
@@ -434,6 +836,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       { kind: 'failed', at: 1, words: VW, partsStand: true }, { kind: 'failed', at: 1, words: VW, partsStand: false },
       { kind: 'refused-other', at: 1, limit: 'plan:5h', words: VW }, { kind: 'refused-other', at: 1, words: VW },
       ...['breaker', 'spend', 'hold', 'gone', 'other-limit', 'paying', 'not-pressed', 'settled', 'moved', 'pinned', 'not-durable', 'restart', 'typed', 'not-delivered', 'an-unknown-code'].map((why) => ({ kind: 'not-run', why })),
+      { kind: 'not-run', why: 'hold', rests: true },   // 主开发 r8865 (4): a start chosen for the mark twice sent no turn — the row says it rests
       ...['fallback', 'moved', 'unproven', 'lost', 'restart', 'gone'].map((why) => ({ kind: 'no-answer', why })),
     ];
     const rows = STATES.map((st) => ({ st, en: AW.markTryRowWords(st, { name: 'Home', when }), zh: AW.markTryRowWords(st, { t: tZh, name: 'Home', when }), ja: AW.markTryRowWords(st, { t: tJa, name: 'Home', when }) }));
@@ -466,8 +869,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       /^"Billing export" continues on it now — one turn tells\. Whether a turn there could be billed past its quota is not known\.$/.test(tw[0]) && /next new conversation of its pool/.test(tw[1]) && /^Your reset mark was not tried: the conversation was tried on it in the last minutes\.$/.test(tw[2]) && /^"Billing export" is already trying it: your mark joins that try — one turn tells\.$/.test(tw[3]));   // r8829 (3): the same claim
     // RED: a copy of the words whose «not sent» borrows the refusal's sentence — the law above reads it
     const AWS = fs.readFileSync(path.resolve('src/lib/account-wall-words.js'), 'utf8');
-    const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; return { text: why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm }), presses: retry() }; }\n";
-    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', anchored(AWS, aRed, "    case 'not-run': return { text: t(W.failed, { name: nm, when: at(), words: String(state.why || '') }), presses: retry() };   // RED: a try that did not go said as failed\n", 'words-not-run-failed'), 'words-not-run-failed') : null;
+    const aRed = "    case 'not-run': { const why = MARK_TRY_NOT_RUN[String(state.why || '')]; const head = why ? t(W.notRun, { name: nm, why: t(why) }) : t(W.notRunOther, { name: nm });\n";
+    const redFile = AWS.split(aRed).length === 2 ? MPM.write('src/lib/account-wall-words.js', anchored(AWS, aRed, "    case 'not-run': { const head = t(W.failed, { name: nm, when: at(), words: String(state.why || '') });   // RED: a try that did not go said as failed\n", 'words-not-run-failed'), 'words-not-run-failed') : null;
     const AWR = redFile ? await import(pathToFileURL(redFile).href) : null;
     const redText = AWR ? AWR.markTryRowWords({ kind: 'not-run', why: 'hold' }, { name: 'Home', when }).text : '';
     ck(`mark try RED (r8808 (6)): a copy that says a try that did not go as «failed» — the law above reads it (${J(redText)})`, !!AWR && /fail/i.test(redText));
@@ -511,8 +914,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       if (!v) return null;
       const ss = {};
       for (const c of stopped) {
-        const s = v.mk(c.id, v.X, MODEL[c.family]);
-        s._stoppedBy = { kind: 'quota', at: Date.now() - c.agoMin * 60e3, refusedAt: Date.now() - c.agoMin * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        // r8865 (3): a pinned one sits on its own pin (Spare), stopped there — a pin that HOLDS on another member; one riding off a used-up
+        // pin is picked (the pin cells and the riders, the form's block)
+        const s = v.mk(c.id, c.pin ? v.Y : v.X, MODEL[c.family]);
+        s._stoppedBy = { kind: 'quota', at: Date.now() - c.agoMin * 60e3, refusedAt: Date.now() - c.agoMin * 60e3, memberId: c.pin ? v.Y : v.X, bucket: 'sevenDay' };
         if (c.off) s._autoResume = false;
         if (c.pin) s._poolPin = { memberId: v.Y, at: Date.now() };
         if (c.remote) s.host = 'h1';
@@ -558,7 +963,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     }
     console.log(`  THE TABLE (主开发 r8808 (11)): lanes marked × what stands stopped × the try's outcome — the press's answer · the conversation tried · the row · the parts confirmed («≠» the law where it differs):`);
     for (const x of results) console.log(`    ${(x.cell.lanes + ' · ' + x.cell.world + ' · ' + x.cell.outcome + (x.cell.paying ? ' · paying' : '')).padEnd(62)} ${String(x.got && x.got.code).padEnd(15)} ${String(x.got && x.got.pick).padEnd(5)} ${String(x.got && x.got.row).padEnd(10)} ${J(x.got && x.got.confirmed)}${x.ok ? '' : '  ≠ ' + J({ code: x.law.code, pick: x.law.pick, row: x.law.row, confirmed: x.law.confirmed })}`);
-    ck(`mark try THE TABLE (r8808 (11)): every cell (${results.length}) equals the law — one try or none, the longest waiting stopped conversation (armed or not, of a marked cap's model, never pinned or on another machine), its link back when not sent, «served» confirms every marked part, «failed» only for a refusal (${wrong.length} differ: ${J(wrong.slice(0, 3))})`, wrong.length === 0 && results.length >= 36);
+    ck(`mark try THE TABLE (r8808 (11)): every cell (${results.length}) equals the law — one try or none, the longest waiting stopped conversation (armed or not, of a marked cap's model, never on a pin that holds or on another machine), its link back when not sent, «served» confirms every marked part, «failed» only for a refusal (${wrong.length} differ: ${J(wrong.slice(0, 3))})`, wrong.length === 0 && results.length >= 36);
     // THE NAMED CELLS (r8808 (11), r8810 (b))
     const extra = {};
     { // both marked, only the cap refused: «failed»; the week stands, so the row's press is the undo
@@ -717,11 +1122,18 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       return J(got.after[k]) === J(want);
     });
     const axis = [], axisWrong = [];
+    // THE TIER RULE (主开发 r8865 (7)): the grid's cells beyond each outcome's own (the outcome, then a restart) and the re-press chains beyond
+    // «the same parts» run in the heavy twin test-pool-mark-proof-axis (POOL_MARK_PROOF_AXIS=1), guarded in place; each law keeps its own
+    // leg here: A and C (every outcome, then a restart: spent on disk, the record is the try), B (pressed again for the same parts: one
+    // record), D (the Undo and the Stop in the sending's wait, below), each with its red
+    const POOL_MARK_PROOF_AXIS = process.env.POOL_MARK_PROOF_AXIS === '1';
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · THE SECOND AXIS: each outcome, then a restart, runs here; its other cells (Dismiss, Undo, Try again, pressed again, another conversation walls, the two chains) and the re-press chains fewer / more / another part run in the heavy twin test-pool-mark-proof-axis');
     for (const o of Object.keys(OUTS)) {
       const base = await axisRun(o, 'a restart');   // the outcome itself, before anything follows, judged once
       const B = OUTS[o].base;
       if (!base || !Object.entries(B).every(([k, want]) => J(base.before[k]) === J(want))) axisWrong.push({ cell: `${o} · (the outcome itself)`, law: B, got: base && base.before });
       for (const n of NEXTS) {
+        if (!POOL_MARK_PROOF_AXIS && n !== 'a restart') continue;   // the heavy twin's cells (the tier rule)
         const law = lawAxis(o, n), got = n === 'a restart' ? base : await axisRun(o, n);
         const okC = judgeAxis(law, got);
         axis.push({ o, n, got, ok: okC, law });
@@ -750,7 +1162,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       return { answer, confirmed: c3 ? Object.keys(c3.lanes).filter((l) => c3.lanes[l].servedAt).sort() : [], want, row: (w.eng.markTryRowFor(v.M) || {}).kind || null, link: w.on('a'), try: !!st.tryOf(v.M) };
     };
     const remarks = [];
-    for (const kind of Object.keys(REMARKS)) { const g = await remarkRun(kind); const okR = !!g && g.answer === 'joined' && J(g.confirmed) === J(g.want) && g.row === 'served' && g.link === 'M' && g.try === false; remarks.push({ kind, g, ok: okR }); if (!okR) axisWrong.push({ cell: `still trying · pressed again for ${kind}, served, a restart`, got: g }); }
+    for (const kind of Object.keys(REMARKS)) { if (!POOL_MARK_PROOF_AXIS && kind !== 'the same parts') continue; const g = await remarkRun(kind); const okR = !!g && g.answer === 'joined' && J(g.confirmed) === J(g.want) && g.row === 'served' && g.link === 'M' && g.try === false; remarks.push({ kind, g, ok: okR }); if (!okR) axisWrong.push({ cell: `still trying · pressed again for ${kind}, served, a restart`, got: g }); }
     const fmt = (a) => `${String(a.row)}${a.presses && a.presses.length ? '[' + a.presses.join(',') + ']' : ''} · parts ${a.parts} (served ${a.served}) · try ${a.try ? 'on record' : '—'} · notes ${a.notes} · record ${a.rec || '—'} · by itself ${a.auto}${a.tOn ? ` · t on ${a.tOn}, proofs ${a.proofs}, a usable arm ${a.usable}` : ''}${a.start !== undefined ? ` · a new start proving on it ${a.start}` : ''}${a.afterServed ? ` · then served: confirmed ${a.afterServed.served}, row ${a.afterServed.row}${a.afterServed.none ? ' (none)' : ''}` : ''}`;
     console.log(`  THE TABLE's SECOND AXIS (主开发 r8829): the try's outcome × what comes next — the act's answer · the row [its presses] · the store · whether any turn goes by itself («≠» the law where it differs):`);
     const fmtR = (g) => (g ? `${String(g.answer).padEnd(9)} confirmed ${J(g.confirmed)} of ${J(g.want)} · after the restart: row ${g.row}, link on ${g.link}, try ${g.try ? 'on record' : '—'}` : 'null');
@@ -761,7 +1173,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       if (o === 'still trying') for (const r of remarks) console.log(`    ${('still trying · pressed again for ' + r.kind + ', served, a restart').padEnd(58)} ${fmtR(r.g)}${r.ok ? '' : '  ≠ every part confirmed, row served, link on M, no record'}`);
     }
     ck(`mark try THE SECOND AXIS (r8829): every cell (${axis.length} + ${Object.keys(OUTS).length} outcomes) equals the laws — after one Dismiss or Undo nothing of the mark remains (no line, no button, no note, no record); a restart changes no sentence (only a try whose turn truly gave nothing says «no answer»); the mark pressed again while its try is out is the same claim (its served turn confirms it); no turn goes by itself after a SENT try (only a try not sent gives the mark's one proof back) (${axisWrong.length} differ: ${J(axisWrong.slice(0, 3))})`,
-      axisWrong.length === 0 && axis.length === 56 && remarks.length === 4);
+      axisWrong.length === 0 && axis.length === (POOL_MARK_PROOF_AXIS ? 56 : 7) && remarks.length === (POOL_MARK_PROOF_AXIS ? 4 : 1));
     // THE NAMED CELLS OF THE CURE ROUND (r8829 (5) (6) (8))
     const named = {};
     const pressTo = async (v, sid, s) => { v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })); return v.capA(() => v.eng.beforeAutoResumeFire(sid, s, { personAsked: true })); };
@@ -1042,8 +1454,136 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const woR = unknownRefuses ? await realTry('went-on', unknownRefuses) : null;
       ck(`mark try RED (r8871 (2), a90c11b86's went-on rule: a part not known refuses): the served turn reads «failed» and the week is never confirmed (${J(woR)})`, !!woR && woR.rec === 'failed' && woR.confirmed === false);
     }
+    // ══ THE FORM's NEW CELL (主开发 r8865; the ten lines' 3110 × 432): AN UNSCOPED REFUSAL IN A TRY — the try's turn refused with an unscoped
+    // `seven_day` record (no banner), through the REAL capture (recordRateLimitEvent) and the turn's end (the ONE decision, unscopedLaneVerdict,
+    // record 3110's law): the plan week only when PROVED (the record's own week reads used up) ⇒ the marked week refused, «failed»; else the
+    // family's cap, GUESSED — a part no signal names for sure: the use of the account failed, «failed» with no part named (records 3131 /
+    // 3132: refusedPartOf; a lane decided by a guess names none), the week the mark named standing (its undo) ══
+    {
+      const unscopedTry = async (week, E = engReal) => {
+        const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
+        const s = v.mk('a', v.X, 'fable'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        const r0 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })) || {};
+        const g = r0.code === 'moved' ? await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) : false;
+        const sent = g ? await v.deliver('a') : false;
+        const RESET = Number((JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8')).sevenDay || {}).resetsAt) || nowS() + 2 * 86400;
+        const n0 = v.lines.length;
+        v.cap(() => { v.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day', resetsAt: RESET, resets_at: RESET, overageStatus: 'rejected', isUsingOverage: false, unifiedWindows: { five_hour: { utilization: 0.03, resetsAt: nowS() + 3600 }, seven_day: { utilization: week, resetsAt: RESET } } } }); v.eng.noteTurnEnd(s); });
+        await new Promise((res) => setImmediate(res));
+        const said = v.lines.slice(n0), row = v.eng.markTryRowFor(v.M) || {};
+        return { code: r0.code || null, gate: g, sent, booked: said.some((l) => /unscoped weekly rejection on .* → the Fable model cap/.test(l)) ? 'fable-cap' : said.some((l) => /unscoped weekly rejection on .* → the plan weekly lane/.test(l)) ? 'plan-week' : null,
+          row: row.kind || null, limit: row.limit || null, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!RCS.at(v.dataDir).tryOf(v.M) };
+      };
+      const guessed = await unscopedTry(0.65), proved = await unscopedTry(1);
+      console.log(`  THE FORM's UNSCOPED CELL (3110 × 432): the record's own week 65 % ${J(guessed)} · 100 % ${J(proved)}`);
+      ck(`mark try (r8865, 3110 × 3131) AN UNSCOPED REFUSAL IN A TRY whose plan week is NOT proved (the record's own week 65 %): booked as the Fable cap, GUESSED — no part named for sure: «the last use failed», no limit named, the week standing (its undo), the try's record cleared (${J(guessed)})`,
+        !!guessed && guessed.code === 'moved' && guessed.gate === true && guessed.sent === true && guessed.booked === 'fable-cap' && guessed.row === 'failed' && guessed.limit === null && J(guessed.presses) === J(['undo']) && guessed.record === false);
+      ck(`mark try (r8865, 3110 × 432) AN UNSCOPED REFUSAL IN A TRY whose plan week IS proved (the record's own week 100 %): booked on the plan week — the row «failed» (${J(proved)})`,
+        !!proved && proved.code === 'moved' && proved.gate === true && proved.booked === 'plan-week' && proved.row === 'failed');
+      const planAlways = engRed('unscoped-booked-plan', [["  if (week != null) return (cap.name ? guess : unnamed)(`${weekWords} — not the plan week`);", "  if (week != null) return plan(`${weekWords} — booked on the plan week whatever it reads`);   /* RED: the law before 3110 */"]]);
+      const gR = planAlways ? await unscopedTry(0.65, planAlways) : null;
+      ck(`mark try RED (r8865, 3110 × 432, the law before 3110: an unscoped refusal is the plan week whatever its record reads): the try's refusal at 65 % books the plan week (${J(gR)})`, !!gR && gR.booked === 'plan-week');
+    }
   }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 23, label: 'mark proof: ' })) ck(r.name, r.pass);
+  // ══ 主开发 r7418: THE CAMERA's FINDS — (3) a start with no model family takes the proof, and a start that takes none says why; (4) the
+  // near arm states its firing tick; (1) (2) (5) the proof's cards read back in the page's language, a head of their own words, the time ══
+  {
+    // (3) the walk's scene 6: a create with the model «Default» (no family)
+    const nfScene = (E, { readM = reading({ days: 2 }) } = {}) => { const v = world({ E, readM }); if (!v) return null; const c = v.cap(() => v.eng.poolChooserForModel(v.P, {})); return { on: c === v.M ? 'M' : c === v.X ? 'X' : c, placed: v.lines.some((l) => /placed on Home — a person marked it reset, unconfirmed: this spawn is that mark's one proof/.test(l)), why: v.lines.filter((l) => /a new conversation takes no proof of .*'s reset mark — /.test(l)) }; };
+    const nf = nfScene(engReal);
+    ck(`mark proof (r7418 (3)) a start with NO model family (the model «Default») takes the mark's proof when the default cannot serve — the walk's scene 6 (${J(nf)})`, !!nf && nf.on === 'M' && nf.placed && nf.why.length === 0);
+    const redNf = engRed('no-family-start', [["    if (!d && !fam && !staleDefault && !forDefault && !verdictOnly && cur) {\n", "    if (false) {   // PATCHED: the release's no-family road\n"]]);
+    const nfr = redNf ? nfScene(redNf) : null;
+    ck(`mark proof RED (r7418 (3)): without it the no-family start lands on the spent default — the walk's scene 6 (${J(nfr && nfr.on)})`, !!nfr && nfr.on === 'X');
+    const nfPaid = nfScene(engReal, { readM: reading({ days: 2, over: null }) });
+    ck(`mark proof (r7418 (3)) a start that takes no proof SAYS WHY in the journal, once: a test there could be paid for (${J(nfPaid && nfPaid.why)})`, !!nfPaid && nfPaid.on === 'X' && nfPaid.why.length === 1 && /its proof's gate refuses \(/.test(nfPaid.why[0]));
+    // (4) the near arm is stated at the tick that fires it
+    const tickScene = () => { const v = world(); if (!v) return null; const real = v.ar.tickAt; const want = Date.now() + 61000; v.ar.tickAt = (after) => (after <= want ? want : null); const s = v.mk('s'); v.wall(s, v.X); v.ar.tickAt = real; const a = v.proofArms('s'); return { at: a.length ? a[0].at : null, want }; };
+    const tk = tickScene();
+    ck(`mark proof (r7418 (4)) the proof's near arm is stated AT the tick that fires it (auto-resume's tickAt): the chip's minute is the minute it goes (${J(tk)})`, !!tk && tk.at === tk.want);
+    // (1) (2) (5) the cards: the engine's sentences equal the parser's templates; a short head; the whole sentence; the time; zh / ja
+    const engKeys = Object.values(AW.MARK_PROOF_CARD_SENTENCES).every((tpl) => ENG_SRC.includes(`i18nKey('${tpl.replace(/'/g, "\\'")}')`));
+    const tries = 'Pool "Team": conversation "Parser refactor" tries Home — you marked it reset; one turn tells.\nIts continue goes at 2026-12-02T03:02:15.000Z.';
+    const fEn = AW.markProofCardFacts(tries, { when: () => '7:02 PM' });
+    const tZh = (k, p) => String(ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+    const fZh = AW.markProofCardFacts(tries, { t: tZh, when: () => '19:02' });
+    const notTried = AW.markProofCardFacts('Pool "Team": conversation "Docs pass" was not tried on Home — a turn there could be paid for. The pool decides its next turn as before.');
+    const refused = AW.markProofCardFacts('Pool "Team": Home refused the turn of "Parser refactor" — it is still at its limit, and your reset mark on it is cleared. The conversation waits for its reset.');
+    const heads = ['Tries {member}: your reset mark', '{member} refused: your reset mark is cleared', '{member} refused: your reset mark is not confirmed', 'Not tried on {member}', 'Its continue goes at {time}.'];
+    ck(`mark proof (r7418 (1) (2) (5)) the proof's cards read back: the engine's sentences ARE the parser's templates (${engKeys}); a short head of its own words, the whole sentence shown (not folded), the continue's time (${J(fEn)}); in Chinese (${J(fZh && fZh.title)}); «not tried» keeps its last sentence (${J(notTried && notTried.body)}); the heads have zh / ja rows`,
+      engKeys && !!fEn && fEn.title.text === 'Tries Home: your reset mark' && fEn.folded === false && /one turn tells\. Its continue goes at 7:02 PM\.$/.test(fEn.body)
+      && !!fZh && fZh.title.text === tZh('Tries {member}: your reset mark', { member: 'Home' }) && fZh.title.text !== fEn.title.text && /19:02/.test(fZh.body)
+      && !!notTried && notTried.title.text === 'Not tried on Home' && /The pool decides its next turn as before\.$/.test(notTried.body) && !!refused && refused.title.text === 'Home refused: your reset mark is cleared' && !/…/.test(refused.title.text)
+      && heads.every((k) => typeof ZH[k] === 'string' && ZH[k] && typeof JA[k] === 'string' && JA[k]));
+    { // 30/n (101e63799) — a find in the pin-rides line's own picture (marktry-rider-moved-zh-1200): the try card's time line joins its sentence
+      // by the ONE join (29/n's joinSaid), so Chinese sets no space after «。»; English keeps «tells. Its continue…». Red: the join with a space
+      const zhCard = (f) => !!f && !/[。！？] /.test(f.body) && /跑一轮就知道。它的继续在 19:02 发出。$/.test(f.body);
+      ck(`mark proof (30/n) the try card in Chinese sets no space after «。» before its time line (${J(fZh && fZh.body)}); English keeps its space (${J(fEn && fEn.body)})`,
+        zhCard(fZh) && !!fEn && /one turn tells\. Its continue goes at 7:02 PM\.$/.test(fEn.body));
+      const AWS3 = fs.readFileSync(path.resolve('src/lib/account-wall-words.js'), 'utf8');
+      const JOINED = "    const whole = joinSaid(t(MARK_PROOF_CARD_SENTENCES[k], params), Number.isFinite(atMs) ? t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');";
+      const awCard = AWS3.split(JOINED).length === 2 ? await import(pathToFileURL(MPM.write('src/lib/account-wall-words.js', anchored(AWS3, JOINED, "    const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');   /* RED: the join as it stood */", 'the card join as it stood'), 'card-join-spaced')).href) : null;
+      const fZhRed = awCard ? awCard.markProofCardFacts(tries, { t: tZh, when: () => '19:02' }) : null;
+      ck(`mark proof RED (30/n, the card's join as it stood): a space after «。» (${J(fZhRed && fZhRed.body)})`, !!fZhRed && /。 /.test(fZhRed.body) && !zhCard(fZhRed)); }
+    const NS = await import(pathToFileURL(path.resolve('src/notification-senders.js')).href).catch(() => null);
+    const NSm = NS && (NS.noticeCardView || (NS.default && NS.default.noticeCardView));
+    const view = NSm ? NSm('VibeSpace', tries, { facts: (b) => AW.markProofCardFacts(b) }) : null;
+    const CR = fs.readFileSync(path.resolve('src/lib/chat-renderers.js'), 'utf8');
+    ck(`mark proof (r7418 (2)) the notice card shows the proof's whole sentence (noticeCardView keeps a producer's folded:false) and the renderer's facts chain reads the proof's cards (${J(view && { title: view.title, folded: view.folded })})`,
+      !!view && view.folded === false && view.title.text === 'Tries Home: your reset mark' && /\|\| markProofCardFacts\(body, \{ t \}\);/.test(CR));
+  }
+  // 主开发 r8244 (3): WHAT A REFRESH THAT READ NOTHING SAYS TO A PERSON — the route answers every refusal with a CLOSED code, the page says
+  // each code by its own sentence in the page's language (account-wall-words refreshAnswerWords), never the route's words or a code word; a
+  // state that is no failure is not drawn in the error colour; an unknown code falls to one plain sentence
+  { const RT = fs.readFileSync(path.resolve('src/usage-routes.js'), 'utf8');
+    const handlerOf = (src) => { const a = src.indexOf("app.post('/api/usage/refresh'"); const b = a < 0 ? -1 : src.indexOf('\napp.', a + 10); return a < 0 ? '' : src.slice(a, b < 0 ? undefined : b); };
+    // every refusal OBJECT of the handler (refusalAnswer's ternary too: not-probed, re-login, sign-in-unknown), not only a json({ error: literal
+    const census = (src) => { const h = handlerOf(src), uncoded = [], codes = new Set();
+      for (const m of h.matchAll(/\{ error:/g)) { let d = 0, end = -1; for (let k = m.index; k < Math.min(h.length, m.index + 900); k++) { const ch = h[k]; if (ch === '{') d++; else if (ch === '}') { d--; if (d === 0) { end = k; break; } } }
+        const body = h.slice(m.index, end < 0 ? m.index + 900 : end + 1); const line = h.slice(0, m.index).split('\n').length;
+        if (!/\bcode:/.test(body)) uncoded.push(line);
+        const cm = body.match(/\bcode: ([^,}]+)/); if (cm) for (const q of cm[1].matchAll(/'([\w-]+)'/g)) codes.add(q[1]); }
+      return { answers: (h.match(/\{ error:/g) || []).length, uncoded, codes: [...codes].sort() }; };
+    const rc = census(RT);
+    const unknownCodes = rc.codes.filter((c) => !AW.REFRESH_ANSWER_CODES.includes(c));
+    ck(`refresh words (r8244 (3)) THE ROUTE: every refusal of POST /api/usage/refresh carries a closed code (${rc.answers} answers, uncoded at handler lines ${J(rc.uncoded)}); each code it names is the page's (${J(rc.codes)}; not the page's: ${J(unknownCodes)})`,
+      rc.answers >= 20 && rc.uncoded.length === 0 && unknownCodes.length === 0);
+    const rcRed = census(RT.replace("code: 'not-probed', el: r.el || null, ", ''));
+    ck(`refresh words RED (r8244 (3)): the not-probed answer as 2.369.430 sent it (no code) is named by line (${J(rcRed.uncoded)})`, rcRed.uncoded.length === 1);
+    const tZ = (D) => (k, p) => String((D && D[k]) || k).replace(/\{(\w+)\}/g, (m, x) => (p && p[x] !== undefined ? String(p[x]) : m));
+    const doorStub = (c) => `DOOR ${c === 'refresh-held' ? 'held' : 'no-reader'}`;
+    const RAW = 'not refreshed — not probed (unprobeable:oat-folder-no-panel: long-lived token in the account\'s folder: claude 2.1.332 prints no quota lines)';
+    const said = {}; const bad = [];
+    for (const code of [...AW.REFRESH_ANSWER_CODES, 'some-future-code']) for (const [lg, D] of [['en', null], ['zh', ZH], ['ja', JA]]) {
+      const wd = AW.refreshAnswerWords({ error: RAW, code, ...(code === 'not-probed' ? { el: 'unprobeable:oat-folder-no-panel' } : {}) }, { t: tZ(D), name: 'Home', doorWords: doorStub });
+      said[`${code}|${lg}`] = wd;
+      if (!wd || !wd.text || wd.text.includes('not refreshed') || /unprobeable|oat-folder|claude 2\.1|\b(human_only|accounts_unread|not-probed|read-failed|sign-in-unknown|host-no-login|no-token|long-lived|refused-window|not-recorded|account-removed|unknown-account|unknown-host|hosts-unread|host-unreachable|host-failed|refresh-off)\b(?! token)/.test(wd.text)) bad.push(`${code}|${lg}: ${wd && wd.text}`);
+      if (lg !== 'en' && !/^DOOR /.test(wd.text) && wd.text === said[`${code}|en`].text) bad.push(`${code}|${lg}: not translated`);
+    }
+    for (const lg of ['en', 'zh']) console.log(`    r8244 (3) ${lg}: not-probed «${said[`not-probed|${lg}`].text}» · read-failed «${said[`read-failed|${lg}`].text}» · unknown «${said[`some-future-code|${lg}`].text}»`);
+    ck(`refresh words (r8244 (3)) THE PAGE: every code is said by its own sentence in en, zh and ja — no route word, no code word, an unknown code a plain sentence (${bad.length ? J(bad.slice(0, 4)) : 'none raw'}); every sentence has its zh and ja rows`,
+      bad.length === 0 && said['some-future-code|en'].text === 'Home was not read now.' && AW.REFRESH_WORD_KEYS.every((k) => typeof ZH[k] === 'string' && ZH[k] && typeof JA[k] === 'string' && JA[k]));
+    const checking = AW.refreshAnswerWords({ error: RAW, code: 'not-probed', el: 'unprobeable:cli-unmeasured', wall: { code: 'cli-unmeasured', cli: '2.1.335', local: { state: 'checking', typicalMin: 5 } } }, { name: 'Home' });
+    const folder = said['not-probed|en'], longLived = said['long-lived|en'], failed = said['read-failed|en'], relogin = said['relogin|en'];
+    ck(`refresh words (r8244 (3)) NO FAILURE, NO ERROR COLOUR: a sign-in with no reading on demand (${J(folder)}) and a new Claude Code being checked (${J(checking)}) are drawn plain; a read that failed (${J(failed && failed.type)}) and a sign-in needed (${J(relogin && relogin.door)}) in the error colour`,
+      folder.type === null && longLived.type === null && !!checking && checking.type === null && /2\.1\.335/.test(checking.text) && failed.type === 'error' && relogin.type === 'error' && relogin.door === 'relogin');
+    // the callers: no refresh answer's English reaches a toast; each goes through the one wording (usage-meter's read after a mark: the
+    // release's rule — none after any press — and none promised where none can be asked)
+    const UM = fs.readFileSync(path.resolve('src/lib/usage-meter.js'), 'utf8'), MA = fs.readFileSync(path.resolve('src/lib/manage-agents.js'), 'utf8');
+    const refreshBlocks = (s) => [...s.matchAll(/\/api\/usage\/refresh/g)].map((m) => s.slice(m.index, m.index + 900)).join('\n');   // each refresh call's own block (the pool's PATCH answers keep their raw toast)
+    const rawLeft = [[UM, 'usage-meter', /showToast\((?:r|rr)\.error\b|String\((?:r|rr)\.error\)|\{why\}', \{ name, why: String\(rr\.error/], [refreshBlocks(MA), 'manage-agents', /showToast\(r\.error\b|showToast\(String\(r\.error\)|r\?\.error \? String\(r\.error\)/]].filter(([s, , rx]) => rx.test(s)).map(([, n]) => n);
+    ck(`refresh words (r8244 (3)) THE FIVE CALLERS (usage-meter's two, manage-agents' three) say the answer through refreshAnswerWords — no route English left in a toast (${J(rawLeft)})`,
+      rawLeft.length === 0 && (UM.match(/refreshAnswerWords\(/g) || []).length >= 2 && (MA.match(/refreshAnswerWords\(/g) || []).length >= 3 && /const onDemand = !\/\^unprobeable:\//.test(UM) && /if \(claimAnswerAsksRead\(r\) && onDemand\)/.test(UM)); }
+  // 主开发 r8033: THE PICTURES' OWN SETUP, run here too (its fast twin, r7403): scripts/lib/mark-proof-scenes.mjs makes the scenes
+  // test-pool-mark-proof-chrome draws, from the same real modules — a setup that stops forming is red here first. The button, the dialog's
+  // try row and the typed card are superseded (r8865: the press itself continues every stopped conversation); the second press and the
+  // riders stay
+  { let SC = null;
+    try { const { markProofScenes } = await import('./lib/mark-proof-scenes.mjs'); SC = await markProofScenes({ repo: path.resolve('.'), root: path.join(scr, 'scenes') }); } catch (e) { SC = { error: String((e && e.message) || e).slice(0, 200) }; }
+    if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
+      !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
+      && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 87, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

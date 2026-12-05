@@ -128,7 +128,7 @@ export function claimTestWords(test, { t = id, when = clockOf } = {}) {
   const cap = String((test && test.cap) || '').slice(0, 60);
   switch (c) {
     // THE OWNER's RULING OF 2026-12-03 (主开发 r8808): the press's one try — the conversation that went (named only now), none waiting, or not sent
-    case 'moved': return `${t('"{title}" continues on it now — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) })}${test && test.payingUnknown ? ' ' + t('Whether a turn there could be billed past its quota is not known.') : ''}`;
+    case 'moved': return joinSaid(t('"{title}" continues on it now — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) }), test && test.payingUnknown ? t('Whether a turn there could be billed past its quota is not known.') : '');   // 3080's join (no space after «。»)
     case 'waiting': return t('No conversation of its pool is stopped now: the next new conversation of its pool, or the next one stopped at a limit, tries it.');
     case 'joined': return t('"{title}" is already trying it: your mark joins that try — one turn tells.', { title: String((test && test.title) || '').slice(0, 120) });   // 主开发 r8829 (3): the same claim
     case 'confirmed': return t('It is confirmed already: a conversation ran on it after your mark.');   // 主开发 r8830 (b): every part marked again was already confirmed by a served try — it stays so
@@ -350,7 +350,7 @@ export function markProofCardFacts(body, { t = id, when = clockOf } = {}) {
     const head = t(MARK_PROOF_CARD_HEADS[k === 'tries' || k === 'refused' || k === 'refusedKept' ? k : 'notTried'], params);
     const atIso = k === 'tries' ? ((lines.slice(1).join('\n').match(/^Its continue goes at (\S+)\.$/m) || [])[1] || null) : null;
     const atMs = atIso ? Date.parse(atIso) : NaN;
-    const whole = t(MARK_PROOF_CARD_SENTENCES[k], params) + (Number.isFinite(atMs) ? ' ' + t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');
+    const whole = joinSaid(t(MARK_PROOF_CARD_SENTENCES[k], params), Number.isFinite(atMs) ? t(MARK_PROOF_CARD_TIME_LINE, { time: when(atMs) }) : '');   // 30/n: the card's time line by the ONE join (no space after «。», 29/n)
     return { title: { text: head }, body: whole, folded: false, whole: true };   // 主开发 r7877 (5): the whole sentence, never folded to a preview cut with «…»
   }
   return null;
