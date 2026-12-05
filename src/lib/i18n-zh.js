@@ -17808,4 +17808,11 @@ export default {
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "“{name}”已结束，但两分钟后仍有 {n} 个进程未能确认已退出（pid {pids}）——它的条目保留；请在本机结束这些进程，或再按一次“终止”。",
   "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "“{name}”已结束，其进程也已不在，但清理它留下的内容时出错（{error}）。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "结束对话时中途出错——它的部分进程可能仍在运行。请再按一次“终止”。",
+  "Ended by itself at {time}: it was killed by {signal}.": "已于 {time} 自行结束：被 {signal} 终止。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Its program exited at {time} with exit code 0.": "它的程序已于 {time} 退出，退出码 0。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}: exit code {code}.": "已于 {time} 自行结束：退出码 {code}。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its wrapper's record could not be read).": "已于 {time} 自行结束；结束方式未知（其包装进程的记录无法读取）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its record could not be saved).": "已于 {time} 自行结束；结束方式未知（其记录未能保存）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its wrapper left no record).": "已于 {time} 自行结束；结束方式未知（其包装进程未留下记录）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "it ended by itself — resume it yourself": "它已自行结束——请自己恢复它",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
 };

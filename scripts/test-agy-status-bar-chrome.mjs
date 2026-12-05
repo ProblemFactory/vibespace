@@ -34,6 +34,11 @@
 //     on disk, the stopped row and the window's bar sentence from it; PLANTS, said: the wake row (the row's `waiting` + start mark handed
 //     to the bar's own renderer) and the one start's line (the hub's line shape handed to the composer's own setResumedBy). Its pictures:
 //     the kit's shots folder (VS_UI_SHOTS_DIR) ⇒ agy-status-bar-chrome/agy-after-error-*.png, agy-stopped-again-*.png, agy-started-once-*.png.
+//   ⑧ B-882d's wider gap (lane bl-chat-c, 主开发 r9145 / r9147 (4)): a conversation whose process ENDED BY ITSELF, zh then en — REAL: the fake agy's
+//     `crash` (exit 1, nothing printed) behind the real wrapper (its last record: the pair) ⇒ the LIVE window says how and when in place of a
+//     bare «Session ended.», the hub's kept record on disk, the window's bar from the stopped row; PLANTS, said: the other three sentences (a
+//     signal by its name, exit 0's own form, «not known») from the row's record through the bar's own renderer. Desktop and 390 px. Its pictures:
+//     the kit's shots folder ⇒ agy-status-bar-chrome/by-itself-{exit1,signal,zero,none}-{zh,en}[-390].png.
 // PNG: $VS_AGY_BAR_PNG (the bar after ①); $VS_READ_CARDS_DIR ⇒ agy-read.png, claude-read-open.png, agy-read-control.png (④); $VS_AGY_MODELS_PNG_DIR ⇒ ns-1280.png, ns-390.png, chat-menu.png (⑥). Run: node scripts/test-agy-status-bar-chrome.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -477,6 +482,63 @@ try {
   await waitApp();
   await sleep(800);
   await afterErrorScene('zh');
+  // ⑧ B-882d's wider gap (lane bl-chat-c, 主开发 r9145 / r9147 (4) / (7)): A CONVERSATION WHOSE PROCESS ENDED BY ITSELF — zh (the page is zh now),
+  // then en (a reload into the other language). REAL: the fake agy's `crash` (it exits 1 by itself: no result, nothing printed) behind the real
+  // wrapper, whose last record carries the pair ⇒ the hub's teardown keeps «exited-by-itself» (exit code 1, when) and its 'exited' frame says it:
+  // the live window's line, the record on disk, the stopped row reaching the page by the list's own road, the window's bar from it. PLANTS, said:
+  // the other three sentences — a signal by its name, exit 0's own form, «not known» — the row's record (the hub's facts of those ends) handed
+  // to the bar's own renderer: no stand-in here dies by a signal or exits 0 mid-turn
+  console.log('⑧ B-882d\'s wider gap: ended BY ITSELF — the live window, the record, the row and the bar (REAL: exit 1); the other three sentences (PLANTS); desktop and 390 px');
+  const KB = { code: 'Ended by itself at {time}: exit code {code}.', signal: 'Ended by itself at {time}: it was killed by {signal}.', zero: 'Its program exited at {time} with exit code 0.', none: 'Ended by itself at {time}; how is not known (its wrapper left no record).' };
+  // the time is the page's own (its zone, its language): each sentence is judged around it — what comes before it and what after
+  const ends = (lang, k, p = {}) => { const parts = fill(lang === 'zh' ? (ZH[KB[k]] || `«no zh row for ${KB[k]}»`) : KB[k], { ...p, time: '\u0000' }).split('\u0000'); return { head: parts[0], tail: parts[1] || '' }; };
+  const hasEnd = (txt, e) => typeof txt === 'string' && txt.startsWith(e.head) && txt.indexOf(e.tail) > e.head.length;
+  const recordBy = (bsid) => { for (const f of findStopped(path.join(wt, 'data'))) { try { const m = JSON.parse(fs.readFileSync(f, 'utf8')); if (m.backendSessionId === bsid && m.stopReason === 'exited-by-itself') return m; } catch { } } return null; };
+  const at390 = async (sidVar, name) => {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await sleep(600);
+    const fit = await evalJs(`(() => { const v = ${viewOf(sidVar)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); const b = n ? n.getBoundingClientRect() : null; return { right: b ? Math.round(b.right) : null, docW: document.documentElement.scrollWidth }; })()`);
+    await shotView(sidVar, name);
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    return fit;
+  };
+  const byItselfScene = async (lang) => {
+    const sv = `__bi_${lang}`;
+    const sid = await createChat(sv, { cwd: CWD, name: `agy-by-itself-${lang}`, mode: 'chat', backend: 'antigravity', model: 'gemini-4-argon-high' });
+    check(`⑧ ${lang}: an Antigravity chat (the fake agy behind the real agy-wrapper)`, !!sid);
+    if (!sid) return;
+    const known = await waitFor(`(() => { const v = ${viewOf(sv)}; const s = v && v.winInfo && v.winInfo._openSpec; return !!(s && s.backendSessionId); })()`, 20000);
+    check(`⑧ ${lang}: premise — the window knows its conversation's id before the turn (the bar finds its row by it)`, known === true);
+    liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'crash please' }));
+    const E1 = ends(lang, 'code', { code: '1' });
+    const live = await waitVal(`(() => { const v = ${viewOf(sv)}; if (!v) return null; const t = [...v._messageList.querySelectorAll('.chat-msg-system .chat-system')].map((x) => x.textContent.trim()); return t.find((x) => x.startsWith(${JSON.stringify(E1.head)}) && x.includes(${JSON.stringify(E1.tail)})) || null; })()`, 25000);
+    const BARE = lang === 'zh' ? (ZH['Session ended.'] || 'Session ended.') : 'Session ended.';
+    const bare = await evalJs(`(() => { const v = ${viewOf(sv)}; return !!v && [...v._messageList.querySelectorAll('.chat-msg-system .chat-system')].some((x) => x.textContent.trim() === ${JSON.stringify(BARE)}); })()`);
+    check(`⑧ ${lang}: REAL — agy ended BY ITSELF (exit 1): the LIVE window says how and when in place of a bare «${BARE}»: 「${live}」`, hasEnd(live, E1) && bare === false, { live, bare });
+    const bsid = await evalJs(`(() => { try { return ${viewOf(sv)}._getSessionIds().backendSessionId || null; } catch { return null; } })()`);
+    let rec = null; for (let i = 0; i < 100 && !rec; i++) { rec = bsid ? recordBy(bsid) : null; if (!rec) await sleep(100); }
+    check(`⑧ ${lang}: REAL — the hub kept its record on disk (exited-by-itself, exit code 1, when): the wrapper's pair, read by the teardown`, !!rec && !!rec.byItself && rec.byItself.code === 1 && Number(rec.byItself.at) > 0, rec && rec.byItself);
+    const note = await waitVal(`(() => { const v = ${viewOf(sv)}; const n = v && v._resumeBar && v._resumeBar.querySelector('.chat-resume-note'); return n && n.textContent.startsWith(${JSON.stringify(E1.head)}) && n.textContent.includes(${JSON.stringify(E1.tail)}) ? n.textContent : null; })()`, 25000);
+    check(`⑧ ${lang}: REAL — the stopped row reached the page by the list's own road and the window's bar says the row's sentence: 「${note}」`, hasEnd(note, E1), note);
+    await shotView(sv, `by-itself-exit1-${lang}.png`);
+    const f1 = await at390(sv, `by-itself-exit1-${lang}-390.png`);
+    check(`⑧ ${lang}: at 390 px the bar's sentence stays inside the page (right ${f1 && f1.right}, page ${f1 && f1.docW})`, !!f1 && f1.docW <= 390 && (f1.right === null || f1.right <= 390), f1);
+    for (const [k, b, p] of [['signal', { signal: 'SIGKILL' }, { signal: 'SIGKILL' }], ['zero', { code: 0 }, {}], ['none', { notKnown: 'unfinalized' }, {}]]) {
+      const E = ends(lang, k, p);
+      const got = await evalJs(`(() => { const v = ${viewOf(sv)}; const r = (app.sidebar._allSessions || []).find((x) => x && x.backend === 'antigravity' && x.backendSessionId === ${JSON.stringify(bsid)} && x.status === 'stopped'); if (!v || !r) return null; r.byItself = { by: 'itself', at: (r.byItself && r.byItself.at) || Date.now(), ...${JSON.stringify(b)} }; v._refreshResumeNote(); const n = v._resumeBar.querySelector('.chat-resume-note'); return n ? n.textContent : null; })()`);
+      check(`⑧ ${lang}: PLANT — the bar from the row's record (${k}): 「${got}」`, hasEnd(got, E), got);
+      await shotView(sv, `by-itself-${k}-${lang}.png`);
+      const f = await at390(sv, `by-itself-${k}-${lang}-390.png`);
+      check(`⑧ ${lang}: …at 390 px (${k}) it stays inside the page (right ${f && f.right}, page ${f && f.docW})`, !!f && f.docW <= 390 && (f.right === null || f.right <= 390), f);
+    }
+  };
+  await byItselfScene('zh');
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'en'); } catch {}` });
+  await cdp('Page.reload', {});
+  await waitApp();
+  await sleep(800);
+  await byItselfScene('en');
   check('no page error on the way', pageErrors.length === 0, pageErrors);
 } catch (e) {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));

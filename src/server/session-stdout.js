@@ -14,7 +14,7 @@ const { feedLive } = require('../normalizers');
 const SEARCH = require('./search-index.js'); // the live door of the search index (no-op until server.js wires it)
 const { capsOf } = require('../backend-caps.js'); // streamProtocol picks the parse pipeline — never the backend id (P4)
 const { createStdoutRegistry } = require('./stdout/index.js'); // protocol → consumer (S5)
-const { exitFacts, tombExpired, awaitsWrapper, WRAPPER_SETTLE_MS, WRAPPER_SETTLE_STEP_MS } = require('../exit-facts.js'); // PURE: the exit record's facts (B-3052)
+const { exitFacts, tombExpired, awaitsWrapper, WRAPPER_SETTLE_MS, WRAPPER_SETTLE_STEP_MS, endedByItselfOf } = require('../exit-facts.js'); // PURE: the exit record's facts (B-3052); B-882d's wider gap: HOW a process ended by itself
 const fs = require('fs');
 const WF = require('./wrapper-files.js');   // (f): the wrapper's caps held per process — dropped and primed at each pty's birth
 const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send instant (lane cache-warmth-tiles r3)
@@ -531,7 +531,14 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // minimum breadcrumb an incident needs.
     console.log(`[session] exited ${id} "${session.name || ''}" mode=${session.mode} backend=${session.backend || 'claude'}${childCode != null ? ' code=' + childCode : ''}${exitReason ? ' reason=' + exitReason : ''}${facts.suffix}`);
     global.__vsEvent?.('session-exited', `${session.mode}/${session.backend || 'claude'}${childCode != null ? '/code=' + childCode : ''}${exitReason ? '/' + exitReason : ''}${facts.eventSuffix}`);
-    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
+    // B-882d's wider gap (主开发 r9145 / r9147): HOW a LOCAL process that ended BY ITSELF ended — ONE record (exit-facts endedByItselfOf: its code,
+    // its signal, or «not known»; when the hub saw it) for the 'exited' frame's `ended` (the live window says the row's sentence in place of a bare
+    // «Session ended.»; a page of an older bundle does not read the field and draws what it drew before) and for the record kept below. None for
+    // an end someone ASKED for (askedBy), a may-run mark (its own record), a paired machine's or a daemon pipe's session, a session this
+    // teardown does not clean up. PURE: nothing synchronous is added to this turn but the object
+    const byItself = cleanupOnExit && session.sockName && !session.host && !session._dialDeviceId && !session.agentdPipe && !mayRunMark
+      ? endedByItselfOf({ facts, metaState: wrapperMeta && typeof wrapperMeta === 'object' ? null : (settle.torn || wrapperMeta != null ? 'torn' : 'missing'), reason: exitReason || null, detail: death?.detail || null, at: Date.now() }) : null;
+    broadcastToSession(session, id, { type: 'exited', sessionId: id, reason: exitReason, detail: death?.detail, ...(facts.signal ? { signal: facts.signal } : {}), ...(byItself ? { ended: byItself } : {}), ...(mayRunMark ? { mayRun: { pid: Number.isSafeInteger(mayRunMark.pid) && mayRunMark.pid > 0 ? mayRunMark.pid : null, why: mayRunMark.why === 'unread' ? 'unread' : 'no-birth', machine: session.hostName || session.host || null } } : {}) });
     try { require('./helper-asks').forget(session); } catch { } // lane S1 verify r1: a dead parent's helper asks wait for nobody — timers cleared, For-you items resolved
     try { require('./main-asks').forget(session); } catch { } // lane parked-ask-inbox: a dead conversation's own asks wait for nobody
     try { exitProxyRef.onSessionEnd?.(session, id); } catch { } // verify-r2: its exit pairs are dropped with their connections, its waiting asks settled
@@ -539,7 +546,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // B-0bd4 U2: the may-run record is the session's own meta (read before its removal; what the hub holds when it is unread), kept
     const mayRunMeta = mayRunMark && cleanupOnExit && session.sockName ? { webuiSessionId: id, backend: session.backend || 'claude', backendSessionId: session.backendSessionId || session.claudeSessionId || null,
       claudeSessionId: session.claudeSessionId || null, name: session.name || '', cwd: session.cwd || '', mode: session.mode || 'chat', host: session.host || null, hostName: session.hostName || null, ...(readSessionMeta(session.sockName) || {}) } : null;
-    if (cleanupOnExit && session.sockName) deleteSessionMeta(session.sockName);
+    // B-882d's wider gap (主开发 r9147 (6)): with a record of HOW to keep, the live record leaves only once that record LANDED (below) — a copy
+    // that did not land leaves it as it is, never deleted (as the boot's retire waits for its copy); every other end: at once, as before
+    if (cleanupOnExit && session.sockName && !byItself) deleteSessionMeta(session.sockName);
     if (mayRunMeta) require('./boot-restore.js').keepMayRunNow(session.sockName, mayRunMeta, mayRunMark).then(() => broadcastActiveSessions(), (e) => console.warn(`[may-run] ${id}: its record was not kept — ${e && e.message}`));
     // Buffer + wrapper-meta files are only meaningful while the dtach session
     // lives (restore reads them) — on real teardown they're dead weight that
@@ -596,9 +605,20 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // …and a conversation STARTED from such a record that ends again before any turn of it ended well — whatever its exit — counts again
     // (boot-restore keepExitedAfterError judges both: neither ⇒ nothing is kept, the release's road)
     const afterError = wrapperMeta && typeof wrapperMeta === 'object' && wrapperMeta.endedAfterError && typeof wrapperMeta.endedAfterError === 'object' ? wrapperMeta.endedAfterError : null;
+    // B-882d's wider gap (主开发 r9145 line 4): …and with NO such fact, the record of HOW it ended by itself (`byItself`) — the same ONE keeper
+    // decides (an after-error fact keeps its richer record, which carries the code too), through the store writer AWAITED to its landing, off
+    // this turn (r9147 (9)). Its landing (or nothing to keep: no conversation id, an end on purpose standing) lets the live record go; a copy
+    // that did NOT land keeps it (r9147 (6)); then the list's own broadcast, so every open page's row reads the record (r9147 (7))
     if (session.sockName && !session.host) {
-      try { require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError).catch((e) => console.warn(`[exit] ${id}: its record of an exit after the vendor's error was not kept — ${e && e.message}`)); }
-      catch (e) { console.warn(`[exit] ${id}: its record of an exit after the vendor's error was not kept — ${e && e.message}`); }
+      const liveWaits = !!byItself;   // the live record's delete waits for this keep (above)
+      const settled = (kept) => {
+        if (!liveWaits) return;
+        if (kept && kept.unwritten) { console.warn(`[exit] ${id}: its live record is left as it is — the record of how it ended did not land`); return; }
+        deleteSessionMeta(session.sockName);
+        if (kept && kept.stopReason === 'exited-by-itself') broadcastActiveSessions();
+      };
+      try { require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError, byItself).then(settled, (e) => { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }); }
+      catch (e) { console.warn(`[exit] ${id}: its record of how it ended was not kept — ${e && e.message}; its live record is left as it is`); }
     }
     // B-f698: an UNEXPECTED exit while working is resumed ONCE by itself (no continue, no bill) + one For-you item;
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.

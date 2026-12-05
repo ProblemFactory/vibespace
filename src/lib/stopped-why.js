@@ -12,7 +12,36 @@ const rowFor = (rows, backend, id) => (rows || []).find((s) => s && (s.backend |
 
 /** Remember the stopped rows' reasons from a /api/sessions list (layout restoreState reads one at boot). */
 export function noteStoppedRows(rows) {
-  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null, afterError: r.afterError || null, mayRun: r.mayRun || null });
+  for (const r of rows || []) if (r && r.status === 'stopped' && r.stopReason) seen.set(keyOf(r.backend, r.backendSessionId || r.sessionId), { reason: r.stopReason, at: r.stoppedAt || null, endedBy: r.endedBy || null, afterError: r.afterError || null, mayRun: r.mayRun || null, byItself: r.byItself || null });
+}
+/** B-882d's wider gap (主开发 r9145 / r9147 (4)): HOW A PROCESS THAT ENDED BY ITSELF ENDED, in ONE sentence — the row's why line, the window's
+ *  resume bar and, from the 'exited' frame's `ended`, the live window (exitedLineOf): its exit code; the signal BY ITS NAME only (never
+ *  explained, never guessed); or «how is not known» when its wrapper left no pair (an old wrapper still running from before the update
+ *  included), its record did not parse, or its record could not be saved. Exit code 0 has a form of its own — the fact, no fault's tone (very
+ *  often a person's own «exit»). The CLI's own line, when the classifier matched one, follows after « — », as the live window drew it. `b` =
+ *  the record's `byItself` {at, code | signal | notKnown, detail?}; its time in the viewer's zone. */
+export function byItselfSentence(b, fallbackAt = null) {
+  const x = b && typeof b === 'object' ? b : {};
+  const at = Number(x.at) > 0 ? Number(x.at) : (Number(fallbackAt) > 0 ? Number(fallbackAt) : 0);
+  const time = at ? stampAt(at) : '—';
+  const signal = typeof x.signal === 'string' && /^SIG[A-Z0-9]{1,12}$/.test(x.signal) ? x.signal : null;
+  const code = Number.isInteger(x.code) ? x.code : null;
+  const head = signal ? t('Ended by itself at {time}: it was killed by {signal}.', { time, signal })
+    : code === 0 ? t('Its program exited at {time} with exit code 0.', { time })
+      : code !== null ? t('Ended by itself at {time}: exit code {code}.', { time, code: String(code) })
+        : x.notKnown === 'torn' ? t('Ended by itself at {time}; how is not known (its wrapper\'s record could not be read).', { time })
+          : x.notKnown === 'unwritten' ? t('Ended by itself at {time}; how is not known (its record could not be saved).', { time })
+            : t('Ended by itself at {time}; how is not known (its wrapper left no record).', { time });
+  const detail = typeof x.detail === 'string' ? x.detail.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 300) : '';
+  return detail ? `${head} — ${detail}` : head;
+}
+/** THE LIVE WINDOW's line for an 'exited' frame (chat-view): a frame carrying `ended` (a local process that ended BY ITSELF — the hub's ONE
+ *  record) says the row's sentence; one without it (an end someone asked for, a remote session, an OLDER hub) draws what it drew before:
+ *  «Session ended.», the classifier's CLI line after it. */
+export function exitedLineOf(msg) {
+  const m = msg && typeof msg === 'object' ? msg : {};
+  if (m.ended && typeof m.ended === 'object') return byItselfSentence(m.ended);
+  return m.detail ? `${t('Session ended.')} — ${m.detail}` : t('Session ended.');
 }
 /** The sentence for a stop reason — '' for none (a conversation simply not running) or one this build does not word.
  *  `ended` (lane end-obeys-verdict, majordomo piece 3): an end on purpose says WHO and when — an agent by its name, a person
@@ -21,6 +50,7 @@ export function stoppedWhyText(reason, row = null) {
   // B-87fd (主开发 r5961): the POOL's restart keeps a restart's record (its endedBy kind 'restart') — the server was up; its resume did not start
   if (reason === 'dead-socket-at-boot') return row && row.endedBy && row.endedBy.kind === 'restart' ? t('Its pool restarted it to move it to another account, and its resume did not start.') : t('Its process ended while the server was down.');
   if (reason === 'process-gone') return t('Its process ended outside VibeSpace.');   // r6510: the re-attach ladder's end (src/server/boot-restore.js STOP_PROCESS_GONE)
+  if (reason === 'exited-by-itself') return byItselfSentence(row && row.byItself, row && row.stoppedAt);   // B-882d's wider gap: how it ended by itself, and when
   // B-882d (主开发 r7701 (3)): an Antigravity conversation that stopped after the vendor's error — what happens next, from ITS RECORD: a first
   // stop (count 1, not yet started by a delivery) may be started once by a message waiting for it; one already started, or stopped again
   // before any turn of it ended well, waits for the person's Resume; a count the record does not state promises nothing
@@ -83,8 +113,8 @@ export function stoppedWhyFor(backend, id, rows) {
   if (r && r.status !== 'stopped') { seen.delete(k); return ''; } // it runs again: the boot's reason is spent
   // the row's own reason first; the remembered one only for THAT stop (r2: a later stop for another reason is never worded
   // «ended while the server was down» for the page's life)
-  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy, afterError: was && was.afterError, mayRun: was && was.mayRun });
-  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy, afterError: was.afterError, mayRun: was.mayRun } : null);
+  if (r) return stoppedWhyText(r.stopReason || (was && was.at && r.stoppedAt === was.at ? was.reason : null), r.stopReason ? r : { stoppedAt: was && was.at, endedBy: was && was.endedBy, afterError: was && was.afterError, mayRun: was && was.mayRun, byItself: was && was.byItself });
+  return stoppedWhyText(was ? was.reason : null, was ? { stoppedAt: was.at, endedBy: was.endedBy, afterError: was.afterError, mayRun: was.mayRun, byItself: was.byItself } : null);
 }
 /** The account a conversation's row names (a kept meta's, the agy index's account root) — a resume nobody gave an account
  *  goes there, never to the harness's default (the conversation lives in that account's store). undefined = no row says. */

@@ -15,6 +15,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WRAPPER = path.join(REPO, 'data/bin/acp-wrapper.js');
@@ -709,6 +710,33 @@ console.log('— wiring pins');
   ok('settings schema: opencode.defaultModel/defaultPermissionMode/defaultExtraArgs are declared on the OpenCode harness table (category OpenCode; the schema derives them); zh+ja carry the new strings', !!ocTable && ocTable.prefix === 'opencode' && ocTable.category === 'OpenCode' && gateOf(['defaultModel', 'defaultPermissionMode', 'defaultExtraArgs'].every((k) => ocKeys.has(k))) && gateOf(/import \{[^}]*HARNESS_SETTINGS[^}]*\} from '\.\.\/harness-settings\.js'/.test(read('src/lib/settings-schema.js'))) && gateOf(/"OpenCode":/.test(read('src/lib/i18n-zh.js'))) && verdictOf(/"Build":/.test(read('src/lib/i18n-ja.js'))), { prefix: ocTable && ocTable.prefix, category: ocTable && ocTable.category, keys: [...ocKeys] });
   ok('test-architecture places the ACP files in the SHARED tier; ci.mjs runs this suite', gateOf(/'src\/harnesses\/acp\.js', 'src\/harnesses\/opencode\.js', 'src\/adapters\/acp\.js', 'src\/acp-message-manager\.js'/.test(read('scripts/test-architecture.mjs'))) && verdictOf(/'test-acp-harness'/.test(read('scripts/ci.mjs'))));
   // (the billing-law pin — MOVED to the fast scripts/test-acp-harness-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
+}
+
+console.log('— B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): the agent ends BY ITSELF — exit 3, a SIGKILL — the pair the hub reads in the last record');
+{
+  // the stand-in agent is a node child that ends by itself — exit 3, or killed by SIGKILL (the memory killer's). The wrapper's last record carries
+  // `childExitCode` / `childExitSignal` (data/bin/chat-wrapper.js's form): the hub's teardown reads them (src/exit-facts.js) and keeps HOW it
+  // ended. RED: the release's wrapper — a copy whose finalizeExit writes no pair (it lives at <scratch>/data/bin beside <scratch>/src → the repo's
+  // src, as the wrapper's own optional requires expect)
+  const ROOT = scratchDir('acp-harness-pair');
+  fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
+  try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
+  const NOPAIR = path.join(ROOT, 'data', 'bin', 'acp-wrapper-nopair.js');
+  fs.writeFileSync(NOPAIR, anchored(read('data/bin/acp-wrapper.js'), '  if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }\n', '', 'the release: no pair'));
+  const pairOf = async (wrapper, body) => {
+    const dir = fs.mkdtempSync(path.join(ROOT, 'w-'));
+    const metaFile = path.join(dir, 's.json');
+    const child = spawn(process.execPath, [wrapper, path.join(dir, 's.buf'), metaFile, process.execPath, '-e', body], { env: { ...CLEAN_ENV, ACP_WEBUI_CWD: dir, ACP_WEBUI_BACKEND: 'opencode' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stdout.resume(); child.stderr.resume();
+    const code = await new Promise((r) => { const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch { } r('timeout'); }, 10000); child.on('exit', (c) => { clearTimeout(t); r(c); }); });
+    let meta = null; try { meta = JSON.parse(fs.readFileSync(metaFile, 'utf8')); } catch { meta = null; }
+    return { code, has: !!meta && Object.prototype.hasOwnProperty.call(meta, 'childExitCode'), childExitCode: meta ? meta.childExitCode : undefined, childExitSignal: meta ? meta.childExitSignal : undefined };
+  };
+  const EXIT3 = 'process.exit(3)', KILL = "process.kill(process.pid, 'SIGKILL')";
+  const [three, kill, red3, redK] = await Promise.all([pairOf(WRAPPER, EXIT3), pairOf(WRAPPER, KILL), pairOf(NOPAIR, EXIT3), pairOf(NOPAIR, KILL)]);
+  ok('the agent EXITS 3 by itself: the wrapper\'s last record carries the pair — childExitCode 3, childExitSignal null (the wrapper ends 3, as before)', three.code === 3 && three.has && three.childExitCode === 3 && three.childExitSignal === null, three);
+  ok('the agent KILLED by SIGKILL: the pair says so — childExitCode null, childExitSignal «SIGKILL» (named, never a guess)', kill.has && kill.childExitCode === null && kill.childExitSignal === 'SIGKILL', kill);
+  ok('RED (the release\'s wrapper, a copy whose finalizeExit writes no pair): neither end leaves a pair — the hub could say only «how is not known»', !red3.has && !redK.has && red3.code === 3, { red3, redK });
 }
 
 console.log('— THE EXECUTABLE (lane antigravity-spawn-argv — the agy-wrapper contract, shared): argv[4] is ONE executable');

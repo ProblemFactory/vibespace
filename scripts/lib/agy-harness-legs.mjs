@@ -8,7 +8,7 @@
 // section its marks (a declared SKIP stands in for one); the two sources hold disjoint halves of the headings, whole, and no
 // other heading; the marks sum to the suite's 208 before the split (none lost). controls() plants each fault once (its RED).
 export const FILES = Object.freeze({ fast: 'scripts/test-agy-harness.mjs', heavy: 'scripts/test-agy-harness-wrappers.mjs' });
-export const TOTAL = 216;   // + ⑳ (B-882d, 3; its follow r7701 (5): +5 — the three exclusions, the last line and the exit before the result, each with its red)
+export const TOTAL = 219;   // + ⑳ (B-882d, 3; its follow r7701 (5): +5 — the three exclusions, the last line and the exit before the result, each with its red) + ㉑ (B-882d's wider gap, 3: exit 3, SIGKILL, the release's red)
 export const LEGS = Object.freeze([
   { id: '①', file: 'fast', marks: 16 },
   { id: '①b', file: 'fast', marks: 5 },
@@ -31,7 +31,8 @@ export const LEGS = Object.freeze([
   { id: '⑬', file: 'heavy', marks: 9 },
   { id: '⑭', file: 'heavy', marks: 12 },
   { id: '⑮–⑲', file: 'heavy', marks: 27 },
-  { id: '⑳', file: 'heavy', marks: 8 }   // B-882d (lane nl-mounts, 主开发 r7552): an exit after the vendor's error
+  { id: '⑳', file: 'heavy', marks: 8 },   // B-882d (lane nl-mounts, 主开发 r7552): an exit after the vendor's error
+  { id: '㉑', file: 'heavy', marks: 3 }   // B-882d's wider gap (lane bl-chat-c, 主开发 r9147 (3)): agy ends by itself — the pair in its last record
 ].map((l) => Object.freeze(l)));
 const HEAD_RE = /^— (\S+) /;
 /** counts each printed mark («  ✓ » / «  ✗ », the suite's ok()) under the last section heading printed («— <id> …») */

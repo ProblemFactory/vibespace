@@ -68,6 +68,7 @@ function mergeKeptStopped(rows, kept) {
     Object.assign(r, { stopReason: k.stopReason, stoppedAt: k.stoppedAt, kept: k.kept, name: given ? k.name : (r.name || k.name), accountId: r.accountId || k.accountId || null, mode: r.mode || k.mode,
       ...(given ? { nameExplicit: true, webuiName: k.name } : {}),
       ...(k.endedBy ? { endedBy: k.endedBy } : {}), ...(k.afterError ? { afterError: k.afterError } : {}), ...(k.host && !r.host ? { host: k.host } : {}),
+      ...(k.byItself && typeof k.byItself === 'object' ? { byItself: k.byItself } : {}), // B-882d's wider gap: HOW it ended by itself, and when (the row's why line)
       ...(k.mayRun && typeof k.mayRun === 'object' ? { mayRun: k.mayRun } : {}) }); // lane end-obeys-verdict: who ended it on purpose, and its machine, join the merge (B-882d r7701 (3): its record's count and start mark — the row's sentence); B-0bd4 U2: the may-run mark (pid, why, machine) too
   }
   return rows;

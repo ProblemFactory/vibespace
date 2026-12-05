@@ -1408,6 +1408,32 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
     held.code === 3 && !!held.meta && /NOT_FOUND/.test(held.meta.error) && held.after.length === 1 && !heldR.meta && heldR.after.length === 0, { held, heldR });
 }
 
+console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): agy ends BY ITSELF — exit 3, a SIGKILL — the pair the hub reads in its last record');
+{
+  // the stand-in's `notfound` turn, then agy's OWN end: exit 3, or the signal it is killed by (SIGKILL — the memory killer's). The wrapper's last
+  // record carries `childExitCode` / `childExitSignal` (data/bin/chat-wrapper.js's form) — the hub's teardown reads them (src/exit-facts.js) and
+  // keeps HOW it ended (exit code 3; «it was killed by SIGKILL»). RED: the release's wrapper (a copy whose finalizeExit writes no pair)
+  const pairOf = async (wrapper, env) => {
+    const w = startWrapper({ wrapper, env });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'notfound please', msgId: 'bi1' });
+      await w.until(() => w.exited, 8000, 'the wrapper ends with its agy');
+      await w.until(() => w.closed, 4000, 'its records whole').catch(() => null);
+      let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { meta = null; }
+      return { code: w.exited.code, has: !!meta && Object.prototype.hasOwnProperty.call(meta, 'childExitCode'), childExitCode: meta ? meta.childExitCode : undefined, childExitSignal: meta ? meta.childExitSignal : undefined };
+    } finally { await w.stop(); }
+  };
+  const srcW = fs.readFileSync(WRAPPER, 'utf8');
+  const NOPAIR = path.join(MUTBIN, 'agy-wrapper-b882d-wide-nopair.js');
+  fs.writeFileSync(NOPAIR, editAnchor(srcW, '  if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }\n', '', 'data/bin/agy-wrapper.js'));
+  const THREE = { AGY_STUB_NOTFOUND_EXIT: '3' }, KILL = { AGY_STUB_NOTFOUND_SIGNAL: 'SIGKILL' };
+  const [three, kill, red3, redK] = await Promise.all([pairOf(WRAPPER, THREE), pairOf(WRAPPER, KILL), pairOf(NOPAIR, THREE), pairOf(NOPAIR, KILL)]);
+  ok('agy EXITS 3 by itself: the wrapper\'s last record carries the pair — childExitCode 3, childExitSignal null (the wrapper ends 3, as before)', three.code === 3 && three.has && three.childExitCode === 3 && three.childExitSignal === null, three);
+  ok('agy KILLED by SIGKILL: the pair says so — childExitCode null, childExitSignal «SIGKILL» (named, never a guess)', kill.has && kill.childExitCode === null && kill.childExitSignal === 'SIGKILL', kill);
+  ok('RED (the release\'s wrapper, a copy whose finalizeExit writes no pair): neither end leaves a pair — the hub could say only «how is not known»', !red3.has && !redK.has && red3.code === 3, { red3, redK });
+}
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');

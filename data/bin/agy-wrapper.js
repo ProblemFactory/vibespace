@@ -360,7 +360,7 @@ function startChild() {
       if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
       else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
     }
-    finalizeExit(authFailed ? 1 : (code ?? 0));
+    finalizeExit(authFailed ? 1 : (code ?? 0), { code, signal });
   };
   child.on('exit', (code, signal) => {
     if (mine !== child) return; // an old child after a restart
@@ -1237,7 +1237,7 @@ function handleQueueOp(msg) {
   record('queue_op_result', { op, id, ok: true, msg_id: dropped.opts?.msgId || '' }); publishQueue();
 }
 
-function finalizeExit(code) {
+function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
   const dying = promptQueue.splice(0, promptQueue.length);
   for (const q of dying) peerBack(q, 'Antigravity ended before it was delivered'); // the queue dies with this process: its peers' words go back
@@ -1246,6 +1246,10 @@ function finalizeExit(code) {
   const theirs = dying.filter((q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue && typeof q.text === 'string');
   if (theirs.length) record('queue_dropped', { ...droppedRecordFor(theirs.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', ts: q.ts || null, text: q.text, attachments: [] })), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), by: 'exit' });
   meta.streaming = false; meta.activePromptId = null;
+  // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
+  // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start,
+  // this wrapper's own signal)
+  if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer(); persistMeta();

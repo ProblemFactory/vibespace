@@ -126,6 +126,12 @@ const STOP_ENDED = 'ended';
 // conversation the vendor answered NOT_FOUND, its CLI exiting 3 a second later) keeps a record of its own — the wake road reads it
 // (src/delivery-wake.js endedHow): ONE start by a waiting delivery, never a second before a turn of it ended well (`afterError.count`)
 const STOP_EXITED_AFTER_ERROR = 'exited-after-error';
+// B-882d's wider gap (主开发 r9145 / r9147, lane bl-chat-c): a process that ended BY ITSELF while the hub ran (no fact of the vendor's error:
+// that one keeps its richer record above) keeps a record of HOW — its exit code, the signal that ended it, or «not known» when its wrapper
+// left no pair (src/exit-facts.js endedByItselfOf, the ONE builder) — and WHEN. The wake road reads it (src/delivery-wake.js endedHow):
+// it waits until it is resumed; nothing starts it by itself. Like the ladder's STOP_PROCESS_GONE it is a RUN-TIME record: a later boot's
+// retire of the same socket never writes «dead-socket-at-boot» over it (retireDeadSocket, RUN_TIME_REASONS)
+const STOP_EXITED_BY_ITSELF = 'exited-by-itself';
 // B-0bd4 U2 (主开发 r7574 (b)): THE MAY-RUN MARK — a conversation whose CLI MAY still run on its machine (the keeper could not prove its
 // process: its record holds no birth, or its birth could not be read; it signalled nothing and wrote nothing ended), its wrapper ended
 // on that mark. Kept STOPPED with a reason of its own: never «ended», never a restart's (no Resume all offers it, no delivery wakes
@@ -179,6 +185,14 @@ function exitedAfterErrorRecordOf(meta, afterError, count, now = Date.now()) {
   const n = Number.isInteger(count) && count >= 1 ? count : null;   // a count not known is written as none — the wake road reads «not known», never a first time
   return { ...meta, status: 'stopped', stoppedAt: now, stopReason: STOP_EXITED_AFTER_ERROR,
     afterError: { error: String(a.error || '').slice(0, 300), code: a.code == null ? null : String(a.code).slice(0, 20), count: n, ...(a.again ? { again: String(a.again).slice(0, 20) } : {}) } };
+}
+/** B-882d's wider gap — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, PURE: the session's kept meta, stopped when the hub SAW the end,
+ *  its reason `exited-by-itself`, and exit-facts' one record of HOW as it was built (`byItself` {by, at, code | signal | notKnown, why?,
+ *  detail?} — endedByItselfOf). No harness id is read (§78). */
+function exitedByItselfRecordOf(meta, byItself, now = Date.now()) {
+  const b = byItself && typeof byItself === 'object' ? byItself : { by: 'itself', notKnown: 'unfinalized' };
+  const at = Number(b.at) > 0 ? Number(b.at) : now;
+  return { ...meta, status: 'stopped', stoppedAt: at, stopReason: STOP_EXITED_BY_ITSELF, byItself: { ...b, by: 'itself', at } };
 }
 /** B-882d (主开发 r7701 (2)) — THE START MARK, PURE: the record marked started (`on`: the wake road's ONE start after the vendor's error,
  *  written before it starts) or the mark taken back (a start that did not happen). A marked record that stands again answers «stopped
@@ -487,6 +501,7 @@ function askedRead(m, sockFile, now) {
 }
 let probed = null, probing = null;
 let deadFactsNow = null;   // B-882d: THIS restore's probe answer of each dead socket's run's own facts (the restore takes `probed` before it retires)
+let runKeptNow = null;   // B-882d's wider gap: THIS restore's probe answer of each dead socket's own kept copy (runKeptOf), the same way
 /** B-882d (r7847 (b) (d)) — A DEAD RUN's OWN FACTS, read OFF the loop (one fs.promises read of its wrapper's file, any harness — only the
  *  Antigravity wrapper writes this fact; no id branch, test-architecture §78): → {fact} | {missing} (no file: no fact) | {unread: why}
  *  (a read that failed, bytes that did not parse) — never «no fact» for an unread file */
@@ -515,10 +530,37 @@ async function deadFactsWithin(wid, ms = DEAD_FACTS_BOUND_MS) {
   finally { clearTimeout(t); }
 }
 const factsCutSaid = new Set();   // said once per socket: a read its bound cut
+/** B-882d's wider gap (主开发 r9145 line 5, r9147 (2)) — THE RECORD THIS HUB ITSELF KEPT FOR A SOCKET AT RUN TIME: the re-attach ladder's
+ *  «process-gone» (keepGoneStopped leaves the socket file and the live record for the next boot), or a teardown's «exited-by-itself» (a
+ *  belt: its socket is gone by then). Read OFF the loop — one fs.promises read of that socket's own `<sock>.json.stopped` — by the probe
+ *  that judged the socket dead, before the synchronous retire decides → { record } (a run-time reason: the retire keeps IT, never the
+ *  boot's «dead-socket-at-boot» over it — a restart's, which a waiting delivery may start) | null (no copy, or a copy of another reason:
+ *  the boot's road as before) | { unread: why } (a read that failed, bytes that did not parse: «not known» — the boot's record then says
+ *  `deadFacts: 'unread'`, so nothing starts it by itself; never a restart's over a copy it could not read) */
+const RUN_TIME_REASONS = new Set([STOP_PROCESS_GONE, STOP_EXITED_BY_ITSELF]);
+async function runKeptOf(sockFile) {
+  let raw = null;
+  try { raw = await fs.promises.readFile(keptFile(sockFile), 'utf-8'); }
+  catch (e) { return e && e.code === 'ENOENT' ? null : { unread: String((e && e.code) || 'it could not be read').slice(0, 60) }; }
+  let rec = null;
+  try { rec = JSON.parse(raw); } catch { return { unread: 'its bytes do not parse' }; }
+  return rec && typeof rec === 'object' && RUN_TIME_REASONS.has(rec.stopReason) ? { record: rec } : null;
+}
+/** …the re-probe's read of it, BOUNDED as its dead facts' read is (DEAD_FACTS_BOUND_MS; one read in flight a socket): no answer ⇒ «not known» */
+const keptInFlight = new Map();   // sockFile → its read in flight
+async function runKeptWithin(sockFile, ms = DEAD_FACTS_BOUND_MS) {
+  let read = keptInFlight.get(sockFile);
+  if (!read) { read = runKeptOf(sockFile).finally(() => { if (keptInFlight.get(sockFile) === read) keptInFlight.delete(sockFile); }); keptInFlight.set(sockFile, read); }
+  let t = null;
+  try { return await Promise.race([read, new Promise((r) => { t = setTimeout(() => r({ unread: 'no answer within its bound' }), ms); })]); }
+  finally { clearTimeout(t); }
+}
+/** …and what THIS hub holds in memory for that socket (a retire with no probe's answer): a run-time record kept by this hub */
+const runKeptInMemory = (sockFile) => { const e = [...keptStopped.values()].find((x) => x && x.sockFile === sockFile); return e && e.meta && RUN_TIME_REASONS.has(e.meta.stopReason) ? { record: e.meta } : null; };
 function probeSockets() {
   if (probing) return probing;
   const capMs = Number(process.env.VIBESPACE_PROBE_CAP_MS) || PROBE_CAP_MS;
-  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), deadFacts: new Map(), capMs, capped: false };   // deadFacts: B-882d — a dead socket's run's own facts (deadFactsOf)
+  const out = { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map(), reads: new Map(), deadFacts: new Map(), runKept: new Map(), capMs, capped: false };   // deadFacts: B-882d — a dead socket's run's own facts (deadFactsOf)
   const asking = new Map(); // sockFile → the question in flight
   let closed = false; // the cap (or the end): a late answer writes nothing, a queued question is never asked
   probing = (async () => {
@@ -541,7 +583,7 @@ function probeSockets() {
     const readDrain = async () => { for (let a; (a = readQ.shift());) { try { await a(); } catch { } } };   // never stopped by the cap: a read still out lands later
     const readsDone = Promise.all([readDrain(), readDrain(), readDrain(), readDrain()]);
     const answer = (map, key, v) => { if (!closed) map.set(key, v); };
-    const asks = sockets.map((sockFile) => async () => { const v = await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); }); if (v === false) { const f = await deadFactsOf(widOf(metaOf.get(sockFile))); answer(out.deadFacts, sockFile, f); } answer(out.alive, sockFile, v); });   // B-882d: a dead socket's run's own facts, read here, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them)
+    const asks = sockets.map((sockFile) => async () => { const v = await ownedP(path.join(SOCKETS_DIR, sockFile), true, (q) => { if (closed) throw new Error('past the cap'); asking.set(sockFile, q); }); if (v === false) { const f = await deadFactsOf(widOf(metaOf.get(sockFile))); answer(out.deadFacts, sockFile, f); answer(out.runKept, sockFile, await runKeptOf(sockFile)); } answer(out.alive, sockFile, v); });   // B-882d: a dead socket's run's own facts, read here, off the loop — its «dead» answered only WITH them (a read the cap cut: unanswered, the re-probe reads them)
     for (const { sockFile, m } of metas) if (m.host) asks.push(async () => answer(out.remoteAlive, sockFile, await ownedP(path.join(SOCKETS_DIR, sockFile), false)));
     // B-b2d3 step 2: each member of a LOCAL duplicate pair — its program read from its wrapper's side file (programOf), first in line
     const pairs = new Map(); for (const { sockFile, m } of metas) if (!m.host && m.claudeSessionId) { const k = dedupKey(m); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push({ sockFile, m }); }
@@ -573,7 +615,7 @@ function probeFacts(o) {
  *  r1 of lane dead-socket-keeps-chat-meta: «names a conversation» = its harness's resumable id (resumeIdOf); the kept copy
  *  says `status: 'stopped'`, `stopReason`, and is READ BACK (keptStopped → stoppedSessions → /api/sessions: the sidebar's
  *  stopped row, the window's history, the resume-all offer — with the name, cwd and account it kept). */
-function retireDeadSocket(sockFile, socketPath, facts = undefined) {   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
+function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = undefined) {   // runKept: the socket's own kept copy, read OFF the loop by the same probe (runKeptOf)   // facts: the dead run's own wrapper facts, read OFF the loop by the probe that judged it dead (deadFactsOf)
   console.log(`  ✗ Dead socket: ${sockFile} — cleaning up`);
   // B-574d (主开发 r5005): THE DEAD SOCKET LEAVES WITH ITS RECORD. On the kept-copy road it goes only once the stopped copy LANDED,
   // in the same step as the live meta: a hub killed before that landing leaves the dead socket, and the next start retires it
@@ -619,8 +661,17 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined) {   // facts:
       const deadAt = deadTally.at || (deadTally.at = Date.now());   // ONE instant per pass: its duplicates are ordered by createdAt
       const f = facts !== undefined ? facts : (deadFactsNow && deadFactsNow.has(sockFile) ? deadFactsNow.get(sockFile) : (widOf(dm) ? { unread: 'not read by the probe' } : { missing: true }));
       if (f && f.unread) console.warn(`    ↳ ${sockFile}: its run's own wrapper file could not be read (${f.unread}) — how it ended is not known; nothing starts it by itself`);
+      // B-882d's wider gap (主开发 r9145 line 5, r9147 (2)): THE BOOT NEVER WRITES OVER WHAT THE HUB SAW. A record this hub kept for THIS socket
+      // at run time (the ladder's «process-gone»; a teardown's «exited-by-itself») STANDS: the retire writes that very record again (the same
+      // bytes, the same writer: its landing drops the dead socket and the live meta, as the boot's own record's would) — never the boot's
+      // «dead-socket-at-boot» over it, which reads «its process ended while the server was down» and lets a waiting delivery start it
+      // (src/delivery-wake.js endedHow: a restart). A copy that could not be read: «not known» (`deadFacts: 'unread'`), never a restart's
+      const rk = runKept !== undefined ? runKept : (runKeptNow && runKeptNow.has(sockFile) ? runKeptNow.get(sockFile) : runKeptInMemory(sockFile));
+      if (rk && rk.unread) console.warn(`    ↳ ${sockFile}: its stopped copy could not be read (${rk.unread}) — how it ended is not known; nothing starts it by itself`);
+      if (rk && rk.record && !(f && f.fact)) console.log(`    ↳ ${sockFile}: its record «${rk.record.stopReason}», kept while the hub ran, stands — not a restart's`);
       const kept = f && f.fact ? (() => { const r = exitedAfterErrorRecordOf(dm, f.fact, 1, deadAt); r.afterError.dead = true; return r; })()
-        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET, ...(f && f.unread ? { deadFacts: 'unread' } : {}) };
+        : rk && rk.record ? rk.record   // the record the hub saw stands (line 5)
+        : { ...dm, status: 'stopped', stoppedAt: deadAt, stopReason: STOP_DEAD_SOCKET, ...((f && f.unread) || (rk && rk.unread) ? { deadFacts: 'unread' } : {}) };
       // B-574d: the copy is THE STORE WRITER's (never a write on the boot's loop — a machine's reboot retires every local
       // conversation in one pass); the dead socket and the live meta (its ONE delete road) go only AFTER the copy LANDED — or when
       // its owner removes the copy (a forget runs every step that waits on that file's landing: a superseded or consumed copy).
@@ -772,7 +823,7 @@ function endedRecordOf(meta, endedBy, endFacts = null, now = Date.now()) {
  *  + 1; an earlier count not stated is NOT KNOWN (the new record states none). THE STORE WRITER, awaited to its landing; a record
  *  that could not be written, or that an earlier record outranks (an end on purpose; a may-run mark not older than it — 主开发 r8294), keeps
  *  nothing new and says so, naming that record as what it is. → record | null */
-async function keepExitedAfterError(sockFile, session, id, afterError) {
+async function keepExitedAfterError(sockFile, session, id, afterError, byItself = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null
   const meta = keptMetaOfSession(session || {}, id);
   const rid = resumeIdOf(meta);
   if (!sockFile || !rid) return null;
@@ -781,6 +832,7 @@ async function keepExitedAfterError(sockFile, session, id, afterError) {
   const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
   const priorUnread = !!(was && was.meta && was.meta.deadFacts === 'unread');   // r7847 (b): the record of a dead run whose own facts were not read — what it counted is not known
   const fact = afterError && typeof afterError === 'object' ? afterError : null;
+  if (!fact && !prior && byItself) return keepByItself(sockFile, meta, rid, byItself, was);   // B-882d's wider gap: no fact of the vendor's error ⇒ HOW it ended by itself
   if (!fact && !prior) return null;   // the release's road: nothing to keep
   const prevCount = !prior ? (priorUnread ? null : 0) : Number.isInteger(prior.count) && prior.count >= 1 ? prior.count : null;
   const words = fact || { error: prior.error, code: null, again: 'no-turn' };   // ended AGAIN with no turn ended well and no fact: the earlier words stand
@@ -793,6 +845,23 @@ async function keepExitedAfterError(sockFile, session, id, afterError) {
   if (!landed) { try { storeWriter().forget(file); } catch { } console.warn(`[exit] ${sockFile}: its record of an exit after the vendor's error could not be written (${why || 'not on disk within its bound'}) — kept nothing`); return null; }
   if (keepStopped(sockFile, kept, rid) === sockFile) { const st = keptStopped.get(`${meta.backend || 'claude'}:${rid}`); console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its exit after the vendor's error (${standsAs(st && st.meta)}) — that one stands`); return null; }
   return kept;
+}
+/** B-882d's wider gap (主开发 r9145 line 4, r9147 (6) / (9)) — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, from the teardown (the session
+ *  already out of the live map) through keepExitedAfterError (ONE function decides: a fact of the vendor's error keeps ITS richer record, which
+ *  carries the code too). An earlier record that outranks it (an end on purpose, a may-run mark) stands — nothing written, said. THE ONE
+ *  LANDING an end's records share (landKept: the store writer, awaited to its durable landing — never a write on the hub's loop). A copy that
+ *  did NOT land: said by name (landKept's line), and the record stands IN MEMORY ONLY with «how it ended is not known» (`notKnown:
+ *  'unwritten'`, `unwritten: true`) — the teardown then leaves the live record as it is, never deleted. → the record, or null */
+async function keepByItself(sockFile, meta, rid, byItself, was) {
+  const kept = exitedByItselfRecordOf(meta, byItself);
+  if (was && outranks(was.meta, kept)) { console.warn(`[exit] ${sockFile}: an earlier record of the same conversation outranks its record of how it ended by itself (${standsAs(was.meta)}) — that one stands, nothing written`); return null; }
+  const landed = await landKept(sockFile, kept, rid, `[exit] ${sockFile}: its record of how it ended by itself`);
+  if (landed) return landed;
+  const notKnown = exitedByItselfRecordOf(meta, { by: 'itself', at: kept.byItself.at, notKnown: 'unwritten' });
+  notKnown.unwritten = true;
+  keepStopped(sockFile, notKnown, rid);
+  console.warn(`[exit] ${sockFile}: how it ended is NOT KNOWN to its row (its record is not on disk) — its live record is left as it is, never deleted`);
+  return notKnown;
 }
 /** B-882d (主开发 r7701 (2)) — AT MOST ONCE, WHATEVER HAPPENS TO THE HUB: the wake road MARKS the kept record of an exit after the vendor's
  *  error as started (`on`), durably, BEFORE its one start, and takes the mark back when no start happened. `key` = backend:id (the wake
@@ -931,6 +1000,7 @@ async function stoppedSessions() {
       ...(m.endedBy && typeof m.endedBy === 'object' ? { endedBy: m.endedBy } : {}), // lane end-obeys-verdict: who ended it on purpose
       ...(m.stopReason === STOP_EXITED_AFTER_ERROR && m.afterError && typeof m.afterError === 'object' ? { afterError: { count: Number.isInteger(m.afterError.count) ? m.afterError.count : null, started: Number(m.afterError.startedAt) > 0, error: String(m.afterError.error || '').slice(0, 300) } } : {}), // B-882d r7701 (3): the row's sentence, from the record
       ...(m.mayRun && typeof m.mayRun === 'object' ? { mayRun: m.mayRun } : {}), // B-0bd4 U2: the may-run mark (pid, why, machine)
+      ...(m.stopReason === STOP_EXITED_BY_ITSELF && m.byItself && typeof m.byItself === 'object' ? { byItself: require('../exit-facts.js').byItselfRead(m.byItself) } : {}), // B-882d's wider gap: HOW it ended by itself, read (its code, its signal, or «not known»; when)
       ...(m.host ? { host: m.host } : {}), // its MACHINE: a paired machine's conversation is never listed as a local row (a resume goes there)
       ...(m.nameExplicit === true && m.name ? { nameExplicit: true, webuiName: m.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
       ...(k.startsWith('sock:') ? { forkPending: true } : {}) }); // a pending fork's copy: kept and listed here, but `id` is its PARENT's — no sidebar row (routes/sessions)
@@ -1192,7 +1262,7 @@ async function reprobePass(onlyKeys = null) {
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP);
       if (v === true) p.q.delete('alive');
-      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
+      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; retireDeadSocket(sockFile, p.socketPath, f, rk); unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
   }
   const drain = async () => { for (let a; (a = asks.shift());) { try { await a(); } catch { } } };
@@ -1425,6 +1495,7 @@ function restoreSessions() {
   ensureDir(BUFFERS_DIR);
   const P = probed || { alive: new Map(), remoteAlive: new Map(), programs: new Map(), unanswered: new Map() }; probed = null; probing = null; // the probes answer THIS restore only (none ran: every socket is unanswered)
   deadFactsNow = P.deadFacts || null;   // B-882d (fresh read 2, MUST 1): the dead sockets' own facts this probe read — the retire below decides from them
+  runKeptNow = P.runKept || null;   // B-882d's wider gap: the dead sockets' own kept copies this probe read (a run-time record stands)
   const sockets = fs.readdirSync(SOCKETS_DIR).filter(f => f.startsWith('cw-'));
   if (!sockets.length) return;
 
@@ -1743,6 +1814,7 @@ function restoreSessions() {
   };
   const finish = () => {   // B-cd4b unit 3: after the LAST registration batch (every survivor in the live set): the attaches, the said lines, the timers
   deadFactsNow = null;   // r7934 (6): the boot's map of the dead runs' facts ends with its retires (every one ran in the batches above) — no later retire reads a past boot's answer
+  runKeptNow = null;   // B-882d's wider gap: the same for their kept copies
   finished = true;   // r6695 (5): a survivor registered after this takes the arms below on its own (lateArms)
   drainSurvivorAttaches(attachQueue, { tRestore, tBuilt: performance.now(), regTurns });
   sayDead();
@@ -2163,6 +2235,7 @@ const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
 module.exports = { create, lastApiKeySource, restoreBufOf, restoreCatchUp, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
+  STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)) }; // r5; poolFallbackOf (B-d578 F2): the two held-origin helpers are PURE over a meta + store (test-codex-pool §R17b)
 // B-0bd4 U2: the may-run reason, its PURE record, and the running hub's writer of it (null before a create, or when none ran)

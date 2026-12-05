@@ -17807,4 +17807,11 @@ export default {
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "「{name}」は終了しましたが、2 分たっても {n} 個のプロセスが終わったと確かめられません（pid {pids}）。行は残ります。このマシンでそれらを終了するか、もう一度「終了」を押してください。",
   "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "「{name}」は終了し、そのプロセスもなくなりましたが、残ったものの片付けに失敗しました（{error}）。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "会話の終了が途中で失敗しました。プロセスの一部がまだ動いている可能性があります。もう一度「終了」を押してください。",
+  "Ended by itself at {time}: it was killed by {signal}.": "{time} に自ら終了しました：{signal} によって終了されました。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Its program exited at {time} with exit code 0.": "{time} にプログラムが終了しました（終了コード 0）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}: exit code {code}.": "{time} に自ら終了しました：終了コード {code}。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its wrapper's record could not be read).": "{time} に自ら終了しました。終了の仕方は不明です（ラッパーの記録を読めませんでした）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its record could not be saved).": "{time} に自ら終了しました。終了の仕方は不明です（記録を保存できませんでした）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "Ended by itself at {time}; how is not known (its wrapper left no record).": "{time} に自ら終了しました。終了の仕方は不明です（ラッパーが記録を残しませんでした）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
+  "it ended by itself — resume it yourself": "自ら終了しました — 自分で再開してください",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
 };

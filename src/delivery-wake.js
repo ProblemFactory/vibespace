@@ -80,6 +80,15 @@ function deliveryResumeVerdict(facts = {}, harness = {}) {
 const RESTART_REASON = 'dead-socket-at-boot';
 const ENDED_REASON = 'ended';   // piece 3's reason for an end on purpose, beside `endedBy`
 const AFTER_ERROR_REASON = 'exited-after-error';   // B-882d: the process ended by itself after the vendor's error ended its turn (src/server/boot-restore.js)
+const BY_ITSELF_REASON = 'exited-by-itself';   // B-882d's wider gap (主开发 r9145 / r9147): its process ended BY ITSELF while the hub ran — how (its code, its signal, or «not known») and when (src/server/boot-restore.js STOP_EXITED_BY_ITSELF)
+/** the words toward an AGENT of how it ended by itself (主开发 r9147 (5)): ONLY the facts — the code or the signal, and the time (UTC, the record's
+ *  own instant); never a line its CLI printed (the record's `detail` is the person's, drawn on the page only) and no new text of a CLI at all */
+function byItselfWhy(b, at) {
+  const x = b && typeof b === 'object' ? b : {};
+  const when = Number(at) > 0 ? new Date(Number(at)).toISOString().replace(/\.\d{3}Z$/, 'Z') : 'at a time not known';
+  const how = typeof x.signal === 'string' && /^SIG[A-Z0-9]{1,12}$/.test(x.signal) ? `signal ${x.signal}` : Number.isInteger(x.code) ? `exit code ${x.code}` : 'how is not known';
+  return `it ended by itself (${how}, ${when})`;
+}
 const MAY_RUN_REASON = 'may-run';   // B-0bd4 U2 (主开发 r7574 (b)): not stopped — its CLI may still run on its machine (boot-restore STOP_MAY_RUN)
 /** THE GRANT, on a job or schedule row (the jobs engine's record): true = it may wake its owner conversation when that conversation
  *  was ended on purpose. Absent = no. */
@@ -115,6 +124,8 @@ function endedHow(m = null) {
     // ended by some road (seen or not — a hub that was down sees no teardown) before any turn of it ended well
     return { kind: 'after_error', at, by: null, name: null, count, started: Number.isFinite(Number(a.startedAt)) && Number(a.startedAt) > 0, error: String(a.error || '').slice(0, 300) };
   }
+  // B-882d's wider gap: HOW it ended by itself, from its record — it waits until it is resumed (nothing starts it by itself, nothing is billed)
+  if (reason === BY_ITSELF_REASON) return { kind: 'by_itself', at, by: null, name: null, why: byItselfWhy(m.byItself, at) };
   if (reason === MAY_RUN_REASON) { const k = m.mayRun && typeof m.mayRun === 'object' ? m.mayRun : {}; return { kind: 'may-run', at, by: null, name: null, pid: Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null, machine: k.machine ? String(k.machine) : (m.host ? String(m.host) : null) }; }   // B-0bd4 U2
   const e = m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null;
   if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null };   // piece 3's endedBy {kind, actorId, name}
@@ -156,6 +167,8 @@ function endedRule(how, deliveries = []) {
     if (jobs.length) return { ok: true, rule: 'granted', jobs };
     return { ok: false, code: 'ended_on_purpose', why: `it was ended on purpose by ${whoEnded(h)}, and what is waiting does not have the person's permission to wake it` };
   }
+  // B-882d's wider gap (主开发 r9147 (5)): it ended BY ITSELF — refused under a code of its own, its words the facts only (exit code or signal, when)
+  if (h.kind === 'by_itself') return { ok: false, code: 'ended_by_itself', why: `${h.why || 'it ended by itself'} — it waits until it is resumed` };
   // B-0bd4 U2 (主开发 r7574 (b), bound 2): THE MAY-RUN MARK — never woken (a start beside a writer that may live is two writers): it waits, in the mark's words
   if (h.kind === 'may-run') return { ok: false, code: 'may_run', why: `it was not stopped: ${h.pid ? `pid ${h.pid}` : 'its agent CLI'} on ${h.machine || 'its machine'} may still be running it — it waits until a Resume there is admitted (that pid read gone; a look first: only this conversation\'s agent CLI is ever ended)` };
   return { ok: false, code: 'ended_unknown', why: `${h.why || 'how it ended is not known'} — it waits until it is resumed` };
@@ -261,4 +274,4 @@ function resumedRefusedLine(what = [], at = null, { code = 'handover_failed', wh
   return { key: 'Resumed {when} to deliver: {what} — but the hand-over was refused: {why}', params: { what: names.slice(0, 3).join(', ') || '—', why: String(why || '').slice(0, 200) }, at: Number(at) || null, refused: { code } };
 }
 
-module.exports = { WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+module.exports = { WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

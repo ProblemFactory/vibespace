@@ -247,7 +247,7 @@ const factWait = async (fn, ms) => { const t0 = Date.now(); for (;;) { const v =
   };
   const real = await teardownOf(require(path.join(REPO, SS_REL)), path.join(DIR, 'six'), 3000);
   ok(real.gone && !!real.rec && real.rec.reason === 'exited-after-error' && real.rec.count === 1, 'the REAL teardown (session-stdout\'s onExit) of a conversation whose wrapper says «ended after the vendor\'s error» keeps its record, count 1 — through the module\'s door, to this hub\'s instance', real);
-  const NOCALL = MUT.load(SS_REL, anchored(SS_SRC, "require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError)", 'Promise.resolve(null)', 'the teardown keeps nothing'), 'nocall');
+  const NOCALL = MUT.load(SS_REL, anchored(SS_SRC, "require('./boot-restore.js').keepExitedAfterError(session.sockName, session, id, afterError, byItself)", 'Promise.resolve(null)', 'the teardown keeps nothing'), 'nocall');
   const red = await teardownOf(NOCALL, path.join(DIR, 'six-red'), 800);
   ok(red.gone && !red.rec, 'RED (a session-stdout copy without the call): the teardown ran and no record is kept — the reported fault back', red);
 }
@@ -704,8 +704,8 @@ console.log('⑪ 主开发 r8294: an OLDER may-run mark and a NEWER exit after t
     `r8304 (e): the exit's run start NOT READ — no exception: the mark stands, nothing written, the journal naming the mark — RED (the stop time decides, a copy): «${er.reason}»`, { e, er });
   // the journal's words for an earlier record that stands, one per kind (an end, a mark, a newer exit after the error, any other stop)
   const BRW = fs.readFileSync(path.join(REPO, BR_REL), 'utf8');
-  ok(/'a mark that its program may still run on its machine'/.test(BRW) && /'an end on purpose'/.test(BRW) && /'a newer record of an exit after the vendor\\'s error'/.test(BRW) && BRW.split('(${standsAs(').length - 1 === 2,
-    'r8294: the two journal lines name the earlier record that stands as what it is — an end on purpose, a may-run mark, a newer exit after the error, a newer stop — never «an end on purpose» for what is not one', null);
+  ok(/'a mark that its program may still run on its machine'/.test(BRW) && /'an end on purpose'/.test(BRW) && /'a newer record of an exit after the vendor\\'s error'/.test(BRW) && BRW.split('(${standsAs(').length - 1 === 3,
+    'r8294: the journal lines name the earlier record that stands as what it is — an end on purpose, a may-run mark, a newer exit after the error, a newer stop — never «an end on purpose» for what is not one (three since B-882d\'s wider gap: the record of how a process ended by itself names it too)', null);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

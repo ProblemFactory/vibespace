@@ -119,6 +119,45 @@ function unexpectedExitVerdict({ mode = null, backend = 'claude', midTurn = fals
   return { unexpected: true, action: 'respawn', why: 'first' };
 }
 
+// ── HOW A PROCESS THAT ENDED BY ITSELF ENDED (B-882d's wider gap, 主开发 r9145 / r9147, lane bl-chat-c) ──
+// A conversation whose agent process ended BY ITSELF while the hub ran (no Stop, no Terminate) said only «Stopped» on its row: the
+// teardown kept nothing. ONE builder turns the facts the teardown already holds — exitFacts' code / signal / wrapper fate, whether the
+// wrapper's meta was missing or torn, the classifier's reason and its line, the instant the hub saw the end — into ONE record:
+//   { by: 'itself', at, signal }      the child's signal (else the wrapper's own: it was signalled and said so) — named, never explained
+//   { by: 'itself', at, code }        the child's own exit code (0 included: a person's own «exit» is very often one)
+//   { by: 'itself', at, notKnown }    'unfinalized' (no pair: a killed wrapper, an OLD wrapper still running from before the update — its
+//                                     last record carries none), 'running' (its wrapper still ran when the bounded wait ran out),
+//                                     'missing' (no meta), 'torn' (a meta that did not parse) — never a guess, never an error
+// plus `why` (the classifier's reason word, when it matched) and `detail` (the CLI's own matched line — a PERSON's, on the page only:
+// src/delivery-wake.js never carries it toward an agent). No harness id is read (§78): the wrapper's fields are the fact. An exit
+// VibeSpace or a person ASKED for (`askedBy`) is not «by itself» ⇒ null.
+const DETAIL_MAX = 300;
+function endedByItselfOf({ facts = null, metaState = null, reason = null, detail = null, at = null } = {}) {
+  const f = facts && typeof facts === 'object' ? facts : {};
+  if (f.askedBy) return null;
+  const when = Number.isFinite(at) && at > 0 ? at : null;
+  const extra = { ...(typeof reason === 'string' && /^[a-z][a-z_]{0,39}$/.test(reason) ? { why: reason } : {}),
+    ...(typeof detail === 'string' && detail.trim() ? { detail: detail.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, DETAIL_MAX) } : {}) };
+  const signal = cleanSignal(f.signal);
+  if (signal) return { by: 'itself', at: when, signal, ...extra };
+  const code = cleanCode(f.code);
+  if (code != null) return { by: 'itself', at: when, code, ...extra };
+  const wrapperSignal = cleanSignal(f.wrapperSignal);
+  if (wrapperSignal) return { by: 'itself', at: when, signal: wrapperSignal, ...extra };
+  const notKnown = metaState === 'torn' ? 'torn' : metaState === 'missing' ? 'missing' : f.wrapperFate === 'running' ? 'running' : 'unfinalized';
+  return { by: 'itself', at: when, notKnown, ...extra };
+}
+/** …and its READ (a kept record's `byItself`, a page's row): the same shape, every value checked again — a record is a file, not trusted;
+ *  one that states neither a code nor a signal reads «not known» (its own word when it is one of the builder's, else 'unfinalized'). */
+const NOT_KNOWN = new Set(['unfinalized', 'running', 'missing', 'torn', 'unwritten']);
+function byItselfRead(b) {
+  const x = b && typeof b === 'object' ? b : {};
+  const at = Number(x.at) > 0 ? Number(x.at) : null;
+  const how = cleanSignal(x.signal) ? { signal: x.signal } : cleanCode(x.code) != null ? { code: x.code } : { notKnown: NOT_KNOWN.has(x.notKnown) ? x.notKnown : 'unfinalized' };
+  return { by: 'itself', at, ...how, ...(typeof x.why === 'string' && /^[a-z][a-z_]{0,39}$/.test(x.why) ? { why: x.why } : {}),
+    ...(typeof x.detail === 'string' && x.detail ? { detail: x.detail.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, DETAIL_MAX) } : {}) };
+}
+
 /** awaitsWrapper(meta) → true when the teardown should wait for the wrapper
  *  the meta names before its one read: the meta names a pid and carries no
  *  FINALIZED record (a `wrapperSignal` record still waits — the dying
@@ -141,4 +180,4 @@ function tombExpired(mtimeMs, now, maxAgeMs = EXIT_TOMB_MAX_AGE_MS) {
 }
 
 module.exports = { exitFacts, tombExpired, EXIT_TOMB_MAX_AGE_MS, awaitsWrapper, WRAPPER_SETTLE_MS, WRAPPER_SETTLE_STEP_MS,
-  askedActor, EXIT_ASK_FRESH_MS, unexpectedExitVerdict, RESPAWN_ONCE_MS, RESPAWN_STARTUP_MS };
+  askedActor, EXIT_ASK_FRESH_MS, unexpectedExitVerdict, RESPAWN_ONCE_MS, RESPAWN_STARTUP_MS, endedByItselfOf, byItselfRead };

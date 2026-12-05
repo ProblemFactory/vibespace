@@ -9,6 +9,7 @@ import { attachPopoverClose, showToast, uiScale, COUNTER_ZOOM, copyText } from '
 import { openTerminalLink, TERMINAL_LINK_HANDLER } from './terminal-links.js'; // lane signin-card-real-screen: ONE opener for both link roads (plain text + OSC-8)
 import { UI_ICONS } from './icons.js';
 import { t } from './i18n.js';
+import { byItselfSentence } from './stopped-why.js'; // B-882d's wider gap: HOW a process that ended by itself ended — the row's own sentence
 import { themeWord } from './value-words.js'; // a theme's name in the reader's words (lane ui-language)
 import { lateFocus, openClock } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { keyboardOwned } from './keyboard-owner.js'; // lane J r2: a driven live view owns the keyboard — focus() stands down
@@ -362,7 +363,12 @@ class TerminalSession {
         if (msg.detail) this.terminal.write('\r\n\x1b[31m' + String(msg.detail).replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
         // r6587 (4): the re-attach ladder's end — the terminal is told the same words as the chat window, in the person's language
         if (msg.reason === 'process_gone') this.terminal.write('\r\n\x1b[33m' + t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') + '\x1b[0m');
+        // B-882d's wider gap: the frame's `ended` (a local process that ended BY ITSELF) — HOW and WHEN, the row's sentence, said in the screen and
+        // on the overlay in place of the bare «the process exited»; a frame without it (an older hub) draws what it drew before
+        const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence(msg.ended) : '';
+        if (endedWords) this.terminal.write('\r\n\x1b[33m' + endedWords.replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
         this.terminal.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
+        this._exitedWords = endedWords;
         winInfo.exited = true; if (winInfo._notifyChanged) winInfo._notifyChanged();
         // A TUI that exits from its ALTERNATE screen clears it on the way
         // out — the window is then PURE BLACK with one dim line (real
@@ -1067,7 +1073,7 @@ class TerminalSession {
     box.className = 'term-exit-box';
     const msg = document.createElement('div');
     msg.className = 'term-exit-msg';
-    msg.textContent = t('Session ended — the process exited.');
+    msg.textContent = this._exitedWords || t('Session ended — the process exited.');   // B-882d's wider gap: how it ended by itself, when the frame said
     box.appendChild(msg);
     if (typeof this.onSessionExited === 'function') {
       const btn = document.createElement('button');

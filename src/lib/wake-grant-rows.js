@@ -96,7 +96,7 @@ export function waitingWords(w, fmt) {
   if (code === 'limit' && w.until && typeof fmt === 'function') return n === 1 ? t('1 notice is waiting — not resumed: its account is at its limit until {when}', { when: fmt(w.until) }) : t('{n} notices are waiting — not resumed: its account is at its limit until {when}', { n, when: fmt(w.until) });
   if (code === 'readopt-pending') return n === 1 ? t('1 notice is waiting — it goes by itself once VibeSpace has re-adopted the conversations left running on its paired machines') : t('{n} notices are waiting — they go by themselves once VibeSpace has re-adopted the conversations left running on its paired machines', { n });
   // B-882d (r7847 (f)): after the vendor's error the row's own sentence says the cause — this line says only what waits and who sends it
-  if (code === 'stopped_again' || code === 'after_error_started') return n === 1 ? t('1 notice is waiting: it goes when you resume it') : t('{n} notices are waiting — they go when you resume it', { n });   // r7934 (4): one is one
+  if (code === 'stopped_again' || code === 'after_error_started' || code === 'ended_by_itself') return n === 1 ? t('1 notice is waiting: it goes when you resume it') : t('{n} notices are waiting — they go when you resume it', { n });   // r7934 (4): one is one
   if (code === 'spend-held') return n === 1 ? t('1 notice is waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears') : t('{n} notices are waiting — not woken yet: VibeSpace could not judge its spending limits just now; it asks again once that clears', { n });   // B-ef83 unit 1: the gate could not judge (its record held) — the wake is OWED to that hold's lift, asked once   // the stores chain's two roads: a wake that WAITS (it goes by itself), never «not resumed»
   return n === 1 ? t('1 notice is waiting — not resumed: {why}', { why: refusalWords(code, w) }) : t('{n} notices are waiting — not resumed: {why}', { n, why: refusalWords(code, w) });
 }
@@ -104,6 +104,7 @@ export function waitingWords(w, fmt) {
 export function refusalWords(code, x = null) {   // `x` = the answer's own facts (its pool)
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
     : code === 'ended_unknown' ? t('how it ended is not known')
+      : code === 'ended_by_itself' ? t('it ended by itself — resume it yourself')   // B-882d's wider gap: the row's own sentence says how and when
       : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d
       : code === 'after_error_started' ? t('it may have been started once after the vendor\'s error — nothing waiting starts it again; resume it yourself if it is not running')   // B-882d r7701
     : code === 'may_run' ? t('it was not stopped: its agent CLI may still be running on its machine — it waits until a Resume there is admitted')   // B-0bd4 U2 (r7574 (b))

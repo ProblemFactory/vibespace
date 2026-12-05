@@ -896,9 +896,12 @@ function handleStdoutLine(line) {
   if (msg.method) { record('notification', { method: msg.method, params: clip(msg.params, 2000) }); }
 }
 
-function finalizeExit(code) {
+function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
   meta.streaming = false; meta.activePromptId = null;
+  // B-882d's wider gap (主开发 r9147 (3)): the pair the hub reads in the last record (src/exit-facts.js), as chat-wrapper writes it — the child's
+  // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start)
+  if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer(); persistMeta();
@@ -938,7 +941,7 @@ function startChild() {
     // and exits, an unauthenticated agent that gives up quietly) with ZERO
     // records — a blank chat window that never says why.
     if (!shuttingDown && !markReadyDone) notice('error', `The agent exited before the session was ready (${signal ? `signal ${signal}` : `exit code ${code}`}) — no ACP session was created. Check that "${cmd}" runs in ACP mode and is logged in (see acp-wrapper.log).`, 'agent-exited');
-    finalizeExit(code ?? 0);
+    finalizeExit(code ?? 0, { code, signal });
   });
 }
 let markReadyDone = false;
