@@ -758,13 +758,26 @@ class SettingsUI {
       });
       gone.appendChild(btn);
     });
-    // B-3774 (b) (主开发 r8076): the files AGENTS fetched for conversations that no longer exist — their own line, the person's own sweep
-    fetchJson('/api/channels/api/files/orphans').then((o) => {
-      if (!o || !(Number(o.files) > 0)) return;
+    // B-3774 (b) (主开发 r8076): the files AGENTS fetched for conversations that no longer exist — their own line, the person's own sweep.
+    // The full round's fold (c) (主开发 r9037): NOT READ IS NEVER EMPTY — a list that could not be made, or entries that could not be judged,
+    // SAY so (their files stay kept, and counted on the account's card); a sweep that could not take every file says how many stayed and
+    // the line is drawn again from what stands (never cleared while files remain)
+    const ag = document.createElement('div');
+    ag.className = 'settings-row-fact';
+    ag.dataset.keptApiOrphans = '1';
+    const agUn = document.createElement('div');
+    agUn.className = 'settings-row-fact';
+    agUn.dataset.keptApiUnchecked = '1';
+    const drawAg = () => fetchJson('/api/channels/api/files/orphans').then((o) => {
+      ag.textContent = ''; agUn.textContent = '';
+      const all = !o || !!o.error || !!o.why;
+      const un = all ? 0 : Number(o.unchecked) || 0;
+      if (all) agUn.textContent = t('Could not check which files agents fetched belong to conversations that no longer exist — they are kept');
+      else if (un === 1) agUn.textContent = t('Could not check whether 1 conversation that agents fetched files for still exists — its files are kept');
+      else if (un > 1) agUn.textContent = t('Could not check whether {n} conversations that agents fetched files for still exist — their files are kept', { n: un });
+      if (agUn.textContent && !agUn.isConnected) info.appendChild(agUn);
+      if (all || !(Number(o.files) > 0)) return;
       const files = Number(o.files), bytes = Number(o.bytes);   // captured BEFORE the dialog: the door acts on exactly these
-      const ag = document.createElement('div');
-      ag.className = 'settings-row-fact';
-      ag.dataset.keptApiOrphans = '1';
       ag.textContent = t('Files agents fetched for conversations that no longer exist: {n} files, {size}', { n: files, size: mb(bytes) }) + ' ';
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -775,12 +788,14 @@ class SettingsUI {
         if (!yes) return;
         const r = await fetchJson('/api/channels/api/files/orphans/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files, bytes }) });
         if (!r || r.error) { showToast(r && r.code === 'changed' ? t('What would be removed changed — look again') : t('Not removed: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
+        if (Number(r.left) > 0) { showToast(t('Removed {n} files ({size}); {left} could not be removed now', { n: Number(r.files) || 0, size: mb(Number(r.bytes) || 0), left: Number(r.left) }), { type: 'warn' }); drawAg(); return; }
         showToast(t('Removed {n} files ({size})', { n: Number(r.files) || 0, size: mb(Number(r.bytes) || 0) }));
         ag.textContent = '';
       });
       ag.appendChild(btn);
-      info.appendChild(ag);
+      if (!ag.isConnected) info.appendChild(ag);
     });
+    drawAg();
   }
   _renderAttentionToday(info) {
     const line = document.createElement('div');

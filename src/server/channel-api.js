@@ -31,7 +31,7 @@ const TAIL_BYTES = 4 * 1024 * 1024;      // …read backwards from its end, neve
 const PROPOSALS_KEEP = 200;
 const TOKEN_KEYS = /^(access_token|refresh_token|id_token|tenant_access_token|app_access_token|user_access_token|client_secret|authorization|password|secret)$/i;
 
-function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
+function create({ dataDir, engine, conversations = null, streamIdleMs = null, streamHeadMs = null, streamTotalMs = null, keptIndexMax = null, getMounts = () => null, fetchFn = (typeof fetch === 'function' ? fetch : null), now = () => Date.now(), broadcast = () => {}, log = console, writer = null, notice = null, hourFoldMs = 5000, foldTimer = (fn, ms) => setTimeout(fn, ms) /* r5931 (j): the fold's timer, a seam (a suite ends a fold by its effect, never a sleep) */ } = {}) {   // notice: the server's notice to every client (r5809: a call under the hour is SHOWN)
   if (!dataDir) throw new Error('channel-api: dataDir is required');
   const eng = () => (typeof engine === 'function' ? engine() : engine);
   const dir = path.join(dataDir, 'channels');
@@ -305,9 +305,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE STREAMED READ's body — piped into the files door (never whole in
   //    memory, never text toward the model); ONE call: cut, broken, refused or revoked keeps nothing and is never asked again by itself
-  const KEPT_INDEX_MAX = 5000;
+  const KEPT_INDEX_MAX = Number(keptIndexMax) > 0 ? Number(keptIndexMax) : 5000;   // a constructor value (a suite's small index), never an env knob
   const IDLE_MS = Number(streamIdleMs) > 0 ? Number(streamIdleMs) : F.STREAM_IDLE_MS;   // a constructor value (a suite's short bound), never an env knob
   const HEAD_MS = Number(streamHeadMs) > 0 ? Number(streamHeadMs) : F.TIMEOUT_MS;   // the streamed ask's head deadline (30 s; a suite's short bound)
+  const TOTAL_MS = Number(streamTotalMs) > 0 ? Number(streamTotalMs) : F.STREAM_TOTAL_MS;   // the full round's MUST 1: the read's WHOLE bound (a suite's short bound)
   const STOP = Symbol('stop');
   const IDLE = Symbol('idle');
   async function streamOut(ctx, cred, c, cur, res, stream, token, t0, ac) {
@@ -322,7 +323,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (stream.sess && conversations && typeof conversations.linkOf === 'function') { try { const l = await conversations.linkOf(stream.sess); link = l ? { backend: l.backend || null, tx: l.tx || null } : null; } catch { link = null; } }
     const named = F.keptNameOf(cur, res.headers);
     const name = beltValue(named.name), mime = beltValue(named.mime);   // the vendor's words (its file name, its type): belted once, here — the index, the answer and every sentence carry the belted form
-    let revoked = false, stopped = false, overlong = false;
+    let revoked = false, stopped = false, overlong = false, slow = false;
     // r8348 (c): A BODY LONGER THAN IT DECLARED is cut and nothing kept — where the vendor's length is the body's own (no content-encoding:
     // a decoded gzip body is honestly longer than its stated, compressed length; the person's size bounds it there)
     const enc = String(res.headers.get('content-encoding') || '').trim();
@@ -332,12 +333,21 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
     const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;
     const stopNow = () => { stopped = true; return Object.assign(new Error('the asking call ended before the file came'), { code: 'api_stream_stopped' }); };
+    // the full round's MUST 1 (主开发 r9037): the read's WHOLE time is bounded — no wait outlives what is left of it
+    const tBody = now();
+    const slowNow = () => { slow = true; return Object.assign(new Error(`the read ran past its whole bound (${Math.round(TOTAL_MS / 1000)} s)`), { code: 'api_stream_slow' }); };
     const next = async () => {
       if (stream.signal && stream.signal.aborted) throw stopNow();   // a queued chunk never outruns the stop: the signal is read itself, each turn
+      const left = TOTAL_MS - (now() - tBody);
+      if (left <= 0) throw slowNow();
       let it = null;
-      const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
+      // which bound armed the timer is decided HERE: a timer armed by what is left of the whole bound IS its end (the clock read after it
+      // can lag the timer by a millisecond — the read is never called «idle» for the whole bound's end)
+      const byWhole = left <= IDLE_MS;
+      const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), byWhole ? left : IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
       let r;
       try { r = await Promise.race([rd.read(), idle, ...(stopP ? [stopP] : [])]); } catch (e) { if (stream.signal && stream.signal.aborted) r = STOP; else throw e; } finally { clearTimeout(it); }
+      if (r === IDLE && (byWhole || now() - tBody >= TOTAL_MS)) throw slowNow();
       if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
       if (r === STOP || (stream.signal && stream.signal.aborted)) throw stopNow();
       return r;
@@ -348,10 +358,13 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       try { for (;;) { first = await next(); if (first.done || (first.value && first.value.length)) break; } } catch (e) {   // r8367: an empty first chunk reads on to the first bytes or the end
         cancel();
         if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
+        if (slow) return { ...F.streamTooSlow(TOTAL_MS), status: res.status };
         return { ok: false, code: 'api_stream_broken', status: res.status, error: `the file broke off while it came (${String((e && e.message) || e).slice(0, 200)}) — nothing was kept, and it is not asked again by itself` };
       }
       if (first.done || !(first.value && first.value.length)) { cancel(); return { ok: false, code: 'api_stream_empty', status: res.status, error: 'the vendor answered with no body — nothing was kept' }; }
     }
+    // the full round (主开发 r9037, its 204 should): an answer with NO body at all (a 204 / 205) keeps no file either — r8348 (d)'s law
+    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty', status: res.status, error: 'the vendor answered with no body — nothing was kept' }; }
     let got = 0;
     const take = (v) => {
       if (tierNow(ctx, cred).tier === 'none') { revoked = true; throw Object.assign(new Error('the access was taken back while the file came'), { code: 'api_not_granted' }); }
@@ -377,6 +390,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
     if (revoked || tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
     if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
+    if (slow) return { ...F.streamTooSlow(TOTAL_MS, { received: got }), status: res.status };
+    // the full round's fold (e): a stop that lands AFTER the last chunk — the caller is gone: what landed goes again, nothing is kept for it
+    if (k && k.ok && stream.signal && stream.signal.aborted) { await eng().apiFileDrop({ cred, conv: ctx.id, id: stream.id, at }).catch(() => null); return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' }; }
     if (!k || !k.ok) {
       const code = (k && k.code) || 'api_stream_broken';
       if (code === 'api_stream_too_large') return { ...F.streamTooLarge(stream.bound, { received: k.received }), status: res.status };
@@ -386,8 +402,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     state.kept[stream.id] = { cred, conv: ctx.id, ...(stream.sess ? { sess: stream.sess, link } : {}), name, mime, bytes: k.bytes, at };   // r8348 / r8367: the hub's OWN conversation id and its link, kept with the file — the one judge reads them
     const ids = Object.keys(state.kept);
-    if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) delete state.kept[id];
+    // the full round's fold (b): an entry the index LETS GO takes its file with it (past the bound the oldest go; no file stays where no
+    // read and no sweep reaches it)
+    const evicted = [];
+    if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) { evicted.push([id, state.kept[id]]); delete state.kept[id]; }
     save();
+    for (const [id, e] of evicted) await eng().apiFileDrop({ cred: e.cred, conv: e.conv, id, at: e.at }).catch(() => null);
     return { ok: true, status: res.status, headers: beltValue(hdrs), kept: { id: stream.id, name, mime, bytes: k.bytes }, bytes: k.bytes, truncated: false, ms: now() - t0 };
   }
   /** THE AGENT's READ of ITS OWN kept file (the route then serves it by the attachment verb's road): the tier asked before the first await and

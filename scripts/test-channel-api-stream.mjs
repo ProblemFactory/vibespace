@@ -52,13 +52,13 @@ const waitFor = async (fact, what) => { const t0 = Date.now(); while (!fact() &&
 const filesUnder = (d) => { const out = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const n of ns) { const q = path.join(x, n.name); if (n.isDirectory()) walk(q); else if (/^f-[0-9a-f]{16}(\.[a-z0-9]{1,8})?$/.test(n.name)) out.push(q); } }; walk(d); return out; };
 
 /** A WORLD: the real engine (its files door) + the real door over a stand-in engine whose api keep / read / drop ARE the real engine's. */
-async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount = false, conversations = null } = {}) {
+async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount = false, conversations = null, orchOpts = {} } = {}) {
   const dataDir = path.join(ROOT, `w${++seq}`);
   fs.mkdirSync(dataDir, { recursive: true });
   const SS = { 'channels.attachmentAutoMB': autoMB };
   // the hub's OWN session keys (sess-<n>-<ms>, as activeSessions holds them) — each agent's principal id is its transcript's, a DIFFERENT id space
   const W = { floor: null, SS, sessions: new Map([[SESS1, { backend: 'claude', claudeSessionId: TX(1) }], [SESS2, { backend: 'claude', claudeSessionId: TX(2) }]]), metaDir: path.join(dataDir, 'session-meta'), accountsOn: true, listed: true, charges: 0, vendor: [], next: null };
-  const eng = Eng.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: quiet, liveSessions: () => [], serverSetting: (k) => SS[k], autoSeams: { floorHold: async () => W.floor } });
+  const eng = Eng.create({ dataDir, env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, log: quiet, liveSessions: () => [], serverSetting: (k) => SS[k], autoSeams: { floorHold: async (q) => (typeof W.floorFn === 'function' ? W.floorFn(q) : W.floor) } });   // W.floorFn: a floor that judges the need (r9037 fold (a))
   engines.push(eng);
   const e = { rows: [] };
   // `listed`: the account offered as a raw-API credential now (false = turned off, or its kind declares no row) — its RECORD still exists
@@ -75,7 +75,7 @@ async function world({ autoMB = 64, Eng = ENG, Orch = ORCH, tier = 'read', mount
   const fetchFn = async (url, init) => { W.vendor.push({ url: String(url), auth: init && init.headers && init.headers.authorization, method: init && init.method }); return W.next(String(url), init); };
   // a storage mount's lent sign-in (D3), for the mount leg — its token current, so no refresh is ever asked
   const getMounts = () => (mount ? { oauthClientsFor: () => [{ mountId: 'm1', name: 'Drive' }], oauthTokenOf: () => ({ token: { access_token: 'ya29.CURRENT', expiry: '2999-01-01T00:00:00Z', refresh_token: '1//r' }, clientId: 'cid', clientSecret: 'cs' }), oauthApiRows: () => MountManager.OAUTH_API } : null);
-  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, conversations: conversations || HKof(W), streamIdleMs: 150, streamHeadMs: 300 });
+  const api = Orch.create({ dataDir, engine: e, fetchFn, getMounts, writer: landingWriter(), log: quiet, conversations: conversations || HKof(W), streamIdleMs: 150, streamHeadMs: 300, ...orchOpts });
   await api.setTiers(A, [{ principal: AG, tier }, { principal: AG2, tier: 'read' }], { by: 'user' });
   if (mount) await api.setTiers('mount:m1', [{ principal: AG, tier: 'read' }], { by: 'user' });
   return { eng, api, e, W, dataDir, apiDir: () => { let ns = []; try { ns = fs.readdirSync(eng.store.files.root); } catch { /* nothing landed yet: no folder */ } return path.join(eng.store.files.root, ns.find((n) => n.startsWith('api-')) || 'none'); } };
@@ -202,7 +202,8 @@ console.log('③ never whole in memory: a 16 MB body goes to disk as it comes �
     return { r, lead, sent: c.sent };
   };
   const t = await leadOf(await world({ autoMB: 64 }));
-  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;", '    const rd = null;', 'stream-whole'), 'stream-whole');
+  // (r9037: a null body is now refused as empty, so the red drops that refusal too — the body is then read whole by the old road)
+  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(anchored(ORCH_SRC, "    const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;", '    const rd = null;', 'stream-whole'), "    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty', status: res.status, error: 'the vendor answered with no body — nothing was kept' }; }\n", '', 'stream-whole-nobody'), 'stream-whole');
   const x = await leadOf(await world({ autoMB: 64, Orch: RedWhole }));
   ok(t.r.ok === true && t.r.kept.bytes === 16 * MB && t.lead <= MB && x.lead >= 8 * MB,
     `a 16 MB body kept: at most ${t.lead} bytes were ever pulled ahead of the disk (one megabyte its bound); RED CONTROL: a door that reads the whole body first held ${x.lead} bytes before writing one`, { tree: t.lead, red: x.lead, kept: t.r.kept, redOk: x.r.ok });
@@ -477,7 +478,7 @@ console.log('⑧ the sweep takes exactly the listed entries, one by one: a conve
   const sw = await w.api.removeApiOrphans({ files: o.files, bytes: o.bytes });
   const mine = await w.api.keptFileOf(AG, A, later.kept.id);
   ok(o.files === 1 && sw.files === 1 && mine.ok === true && filesUnder(w.apiDir()).length === 1, `two keys under one conversation folder, the earlier gone: the sweep lists ${o.files} and takes exactly it (${sw.files}); the live key's file stays and reads («${mine.ok ? 'ok' : mine.code}»)`, { o: o.files, swept: sw, left: filesUnder(w.apiDir()).length });
-  const RedFold = MUTE.load('src/channel-files.js', anchored(FILES_SRC, '    try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); }', '    try { await fs.promises.rm(L.convDir, { recursive: true, force: true }); }', 'sweep-takes-folder'), 'sweep-takes-folder');
+  const RedFold = MUTE.load('src/channel-files.js', anchored(FILES_SRC, '    try { await fs.promises.rm(L.msgDir, { recursive: true, force: true }); } catch (e) {', '    try { await fs.promises.rm(L.convDir, { recursive: true, force: true }); } catch (e) {', 'sweep-takes-folder'), 'sweep-takes-folder');
   const r2 = await two();
   await RedFold.createChannelFiles({ root: r2.w.eng.store.files.root }).removeApiEntry({ account: A, conv: AG.id, msg: r2.old.kept.id, msgAt: Date.now() });
   ok(filesUnder(r2.w.apiDir()).length === 0, `RED CONTROL: a sweep that drops the conversation's folder takes the live key's file with it (${filesUnder(r2.w.apiDir()).length} left) — the leg above would go red`);
@@ -508,6 +509,130 @@ console.log('⑨ a close while the head is awaited says «stopped»; an empty FI
   const RedFE = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '      try { for (;;) { first = await next(); if (first.done || (first.value && first.value.length)) break; } } catch (e) {', '      try { first = await next(); } catch (e) {', 'first-empty-ends'), 'first-empty-ends');
   const fr = await firstEmpty(RedFE);
   ok(fr.r.code === 'api_stream_empty', `RED CONTROL: a door that judges the first chunk alone calls it empty («${fr.r.code}») — the leg above would go red`, fr.r);
+}
+
+console.log('⑩ the full round of the pick (主开发 r9037): the removal says what stayed; reads in flight share the floor; the index lets nothing go alone; a refusal leaves no folder; a stop after the last chunk keeps nothing; the whole time bounded; no body keeps no file; the CLI waits longer than the hub');
+{
+  // MUST 2: a removal whose files door could NOT take the agents' files says so on its answer (the dialog's warning toast reads apiLeft)
+  const rmLeft = async (Eng) => {
+    const w = await world({ autoMB: 64, Eng });
+    w.W.next = () => answer(bodyOf({ total: MB }, { sent: 0 }));
+    const k = await ask(w.api, AG);
+    w.eng.store.files.removeApi = async () => ({ removed: false, code: 'EBUSY' });   // the files door cannot take them now
+    const r = await w.eng.remove(A).catch((e) => ({ error: e && e.message }));
+    return { k, r };
+  };
+  const ml = await rmLeft(ENG);
+  ok(ml.k.ok === true && !ml.r.error && ml.r.removed === true && ml.r.apiLeft === true, `MUST 2: a removal whose files door could not take the agents' files says so on its answer (apiLeft ${ml.r.apiLeft}) — the dialog's warning toast reads it, never a plain «Removed»`, ml.r);
+  const authDrop = MUTE.write('src/server/channels-auth.js', anchored(AUTH_SRC, "    const apiLeft = purged && purged.apiLeft ? { apiLeft: true } : {};\n", "    const apiLeft = {};\n", 'removal-drops-apileft'), 'removal-drops-apileft');
+  const EngDrop = MUTE.load('src/server/channels-engine.js', anchored(ENG_SRC, "const ChannelsAuth = require('./channels-auth.js');", `const ChannelsAuth = require(${JSON.stringify(authDrop)});`, 'engine-auth-drops'), 'engine-auth-drops');
+  const md = await rmLeft(EngDrop);
+  ok(md.k.ok === true && md.r.removed === true && md.r.apiLeft !== true, `RED CONTROL: the removal before this cure drops the flag on its answer (${JSON.stringify(md.r).slice(0, 100)}) — a plain «Removed»; the leg above would go red`, md.r);
+
+  // fold (a): two reads in flight share the floor — the first (2 MB stated) still coming, the second (2 MB stated) asks 4 MB of a 3 MB room
+  const twoAtOnce = async (Eng) => {
+    const w = await world({ autoMB: 64, Eng });
+    const asked = [];
+    w.W.floorFn = async ({ need = 0 } = {}) => { asked.push(need); return need > 3 * MB ? { why: 'floor', free: 3 * MB, floor: 0 } : null; };
+    let n = 0;
+    const trickle = () => { let sent = 0; return new ReadableStream({ async pull(ctl) { if (sent >= 2 * MB) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 40)); const k = Math.min(65536, 2 * MB - sent); sent += k; ctl.enqueue(new Uint8Array(k).fill(3)); } }); };
+    w.W.next = () => (++n === 1 ? answer(trickle(), { stated: 2 * MB }) : answer(bodyOf({ total: 2 * MB }, { sent: 0 }), { stated: 2 * MB }));
+    const pa = ask(w.api, AG);
+    await waitFor(() => asked.length >= 1, 'the first read in flight (its room asked)');
+    const rb = await ask(w.api, AG2);
+    const ra = await pa;
+    return { ra, rb, kept: filesUnder(w.apiDir()).length, asked };
+  };
+  const ta = await twoAtOnce(ENG);
+  ok(ta.ra.ok === true && ta.rb.code === 'api_stream_disk' && ta.kept === 1, `fold (a): two reads in flight share the floor — the second asked ${Math.round((ta.asked[1] || 0) / 1024)} KiB of a 3 MiB room with the first still coming: «${ta.rb.code}»; the first kept (${ta.kept} file)`, { a: ta.ra.code || 'ok', b: ta.rb.code, asked: ta.asked });
+  const EngAlone = MUTE.load('src/server/channels-engine.js', anchored(ENG_SRC, '    const room = async () => { const n = (first ? me.stated : 0) + othersOwe();', '    const room = async () => { const n = (first ? me.stated : 0);', 'floor-alone'), 'floor-alone');
+  const tr = await twoAtOnce(EngAlone);
+  ok(tr.rb.ok === true && tr.kept === 2, `RED CONTROL: reads that each ask the floor alone both land (${tr.kept} files, the second «${tr.rb.code || 'ok'}») under a room that held one — the leg above would go red`, { b: tr.rb.code || 'ok', asked: tr.asked });
+
+  // fold (b): an entry the index lets go takes its file with it (an index of two: the third keep lets the first go)
+  const evict = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch, orchOpts: { keptIndexMax: 2 } });
+    w.W.next = () => answer(bodyOf({ total: 4096 }, { sent: 0 }));
+    const r1 = await ask(w.api, AG); await new Promise((z) => setTimeout(z, 5));
+    const r2 = await ask(w.api, AG); await new Promise((z) => setTimeout(z, 5));
+    const r3 = await ask(w.api, AG);
+    const first = await w.api.keptFileOf(AG, A, r1.kept.id);
+    return { ok3: r1.ok && r2.ok && r3.ok, kept: filesUnder(w.apiDir()).length, first };
+  };
+  const ev = await evict(ORCH);
+  ok(ev.ok3 && ev.kept === 2 && ev.first.ok !== true, `fold (b): an index of two lets its oldest entry go WITH its file — ${ev.kept} files on disk after three keeps; the first read again: «${ev.first.code || 'ok'}»`, { kept: ev.kept, first: ev.first.code || 'ok' });
+  const RedEvict = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '    for (const [id, e] of evicted) await eng().apiFileDrop({ cred: e.cred, conv: e.conv, id, at: e.at }).catch(() => null);\n', '', 'evict-keeps-file'), 'evict-keeps-file');
+  const er = await evict(RedEvict);
+  ok(er.kept === 3, `RED CONTROL: an index that lets an entry go and keeps its file leaves ${er.kept} files for two entries — the leg above would go red`);
+
+  // fold (d): a refused keep and a swept entry leave NO folder and no _about.json (the files door itself)
+  const FILES = require(path.join(REPO, 'src/channel-files.js'));
+  const leftAfter = async (Files) => {
+    const root = path.join(ROOT, `files${++seq}`);
+    const d = Files.createChannelFiles({ root });
+    const spec = { account: A, kind: 'api', conv: 'agent-x', msgAt: Date.now(), att: 'body', name: 'big.bin', mime: 'application/octet-stream', stated: null };
+    const cut = await d.put({ ...spec, msg: 'api-call-cut', stream: (async function* () { yield Buffer.alloc(2048, 1); })(), bound: 1024 });
+    const all = []; const walk = (x) => { let ns = []; try { ns = fs.readdirSync(x, { withFileTypes: true }); } catch { return; } for (const e of ns) { all.push(e.name); if (e.isDirectory()) walk(path.join(x, e.name)); } };
+    walk(root); const afterCut = all.slice();
+    const kept = await d.put({ ...spec, msg: 'api-call-ok', stream: (async function* () { yield Buffer.alloc(512, 2); })(), bound: 1024 });
+    const swept = await d.removeApiEntry({ account: A, conv: 'agent-x', msg: 'api-call-ok', msgAt: spec.msgAt });
+    all.length = 0; walk(root);
+    return { cut: !!(cut && cut.cut), landed: !!(kept && kept.landed), swept: !!(swept && swept.removed), afterCut, afterSweep: all.slice() };
+  };
+  const lf = await leftAfter(FILES);
+  ok(lf.cut && lf.landed && lf.swept && lf.afterCut.length === 0 && lf.afterSweep.length === 0, `fold (d): a refused keep leaves nothing (${lf.afterCut.length} names) and a swept entry leaves nothing (${lf.afterSweep.length}) — no empty message folder, no _about.json`, { afterCut: lf.afterCut, afterSweep: lf.afterSweep });
+  const RedLeft = MUTE.load('src/channel-files.js', anchored(FILES_SRC, '  async function dropApiFolders(L) {\n', '  async function dropApiFolders(L) {\n    return;\n', 'folders-stay'), 'folders-stay');
+  const lr = await leftAfter(RedLeft);
+  ok(lr.afterCut.some((n) => n === '_about.json') && lr.afterSweep.length > 0, `RED CONTROL: a files door that leaves the call's folders keeps ${lr.afterCut.length} names after a refusal (${lr.afterCut.filter((n) => n === '_about.json').length} _about.json) — the leg above would go red`);
+
+  // fold (e): a stop that lands AFTER the last chunk (once the keep landed): the caller is gone, so nothing is kept for it
+  const lateStop = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    const stop = new AbortController();
+    w.e.apiKeep = async (s) => { const k = await w.eng.apiKeep(s); stop.abort(); return k; };   // the asking call ends just as the file lands
+    w.W.next = () => answer(bodyOf({ total: 8192 }, { sent: 0 }));
+    const r = await ask(w.api, AG, { signal: stop.signal });
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const ls = await lateStop(ORCH);
+  ok(ls.r.code === 'api_stream_stopped' && ls.kept === 0, `fold (e): the asking call ended as the file landed: «${ls.r.code}», ${ls.kept} files kept for a caller that is gone`, ls.r);
+  const RedLate = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (k && k.ok && stream.signal && stream.signal.aborted) {", "    if (false) {", 'late-stop-keeps'), 'late-stop-keeps');
+  const lr2 = await lateStop(RedLate);
+  ok(lr2.r.ok === true && lr2.kept === 1, `RED CONTROL: a door that does not read the stop after the keep keeps the file (${lr2.kept}) for a caller that is gone — the leg above would go red`);
+
+  // MUST 1, the hub's half: the read's WHOLE time is bounded (a suite's 400 ms; a body that never stalls past its idle bound)
+  const tooSlow = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 400 } });
+    w.W.next = () => { let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 20) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 100)); i++; ctl.enqueue(new Uint8Array(1024).fill(5)); } })); };
+    const r = await ask(w.api, AG);
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const sl = await tooSlow(ORCH);
+  ok(sl.r.code === 'api_stream_slow' && sl.kept === 0 && /did not finish coming within/.test(sl.r.error || ''), `MUST 1 (the hub's half): a read past its whole bound ends by name — «${sl.r.code}»: ${sl.r.error}`, sl.r);
+  const RedSlow = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '  const TOTAL_MS = Number(streamTotalMs) > 0 ? Number(streamTotalMs) : F.STREAM_TOTAL_MS;', '  const TOTAL_MS = Infinity;', 'no-total'), 'no-total');
+  const sr = await tooSlow(RedSlow);
+  ok(sr.r.ok === true, `RED CONTROL: a door with no whole bound keeps reading a body that trickles (${sr.r.code || 'kept'}) — the leg above would go red`);
+
+  // the round's 204 should (r8348 (d)'s law): an answer with NO body at all keeps no file
+  const noBody = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch });
+    w.W.next = () => new Response(null, { status: 204, headers: { 'content-type': 'application/octet-stream' } });
+    const r = await ask(w.api, AG);
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const nb = await noBody(ORCH);
+  ok(nb.r.code === 'api_stream_empty' && nb.kept === 0, `an answer with no body at all (a 204) keeps no file: «${nb.r.code}»`, nb.r);
+  const RedNoBody = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty',", "    if (false) { cancel(); return { ok: false, code: 'api_stream_empty',", 'null-body-kept'), 'null-body-kept');
+  const nr = await noBody(RedNoBody);
+  ok(nr.r.ok === true && nr.kept === 1, `RED CONTROL: a door that reads a null body as an empty stream keeps a 0-byte file (${nr.kept}) — the leg above would go red`);
+
+  // MUST 1, the CLI's half: the streamed call's own budget is longer than the hub's whole bound (the hub's answer always comes first)
+  const CLI_SRC = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf8');
+  const cliBudget = (src) => { const m = /const STREAM_CALL_MS = (\d+) \* 60e3;/.exec(src); return { ms: m ? Number(m[1]) * 60e3 : null, passed: src.includes("args.includes('--stream') ? { ms: STREAM_CALL_MS } : {}") }; };
+  const cb = cliBudget(CLI_SRC);
+  ok(cb.passed && cb.ms > F.STREAM_TOTAL_MS, `MUST 1 (the CLI's half): the streamed call waits ${cb.ms / 60e3} min, longer than the hub's whole bound (${F.STREAM_TOTAL_MS / 60e3} min), and the --stream POST carries it`, cb);
+  const cbRed = cliBudget(CLI_SRC.replace(/const STREAM_CALL_MS = \d+ \* 60e3;/, 'const STREAM_CALL_MS = 1 * 60e3;'));
+  ok(!(cbRed.passed && cbRed.ms > F.STREAM_TOTAL_MS), `RED CONTROL: a CLI whose streamed call waits ${cbRed.ms / 60e3} min (the class budget) is judged too short — the leg above would go red`);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }

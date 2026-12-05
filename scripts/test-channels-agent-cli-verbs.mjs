@@ -78,6 +78,9 @@ let readAnswer = null;
 // with the route's own answer rule (a refused spec = 400, any other refusal 4xx — the CLI prints the words + [code])
 let watchAnswer = null, watchesAnswer = null;
 const RECALL_ROUTE_STATUS = new Map([...((/const RECALL_STATUS = Object\.freeze\(\{([^}]*)\}\)/.exec(asrc) || [])[1] || '').matchAll(/'?([a-z-]+)'?: (\d{3})/g)].map((m) => [m[1], Number(m[2])]));
+// ㉕: the streamed read's hold (past the CLI's one-minute class budget, with a margin) and the kept file it then serves
+const STREAM_HOLD_MS = 66e3;
+const LONG_BYTES = Buffer.alloc(4096, 7);
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
@@ -176,6 +179,10 @@ const server = http.createServer((req, res) => {
     }
     // lane inline-receipts-compose-api: the raw API's call (a write under "ask each" ⇒ a proposal) and its collect door —
     // the outcome with the card's words (src/channel-api-card.js receiptText, inline); `…slow` is still pending
+    // ㉕ B-3774 (b)'s full round, MUST 1 (主开发 r9037): a STREAMED read is answered only once the hub kept the whole file — held here
+    // past the CLI's class budget of a minute; then its kept file, by the attachment verb's road
+    if (url.pathname === '/api/agent/channels/api' && req.method === 'POST' && body && body.stream === true) { setTimeout(() => send(200, { ok: true, status: 200, headers: {}, kept: { id: 'api-00000000long', name: 'long.bin', mime: 'application/octet-stream', bytes: LONG_BYTES.length }, bytes: LONG_BYTES.length, truncated: false, ms: STREAM_HOLD_MS }), STREAM_HOLD_MS); return; }
+    if (url.pathname === '/api/agent/channels/api/file' && url.searchParams.get('id') === 'api-00000000long') { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(LONG_BYTES.length) }); res.end(LONG_BYTES); return; }
     if (url.pathname === '/api/agent/channels/api' && req.method === 'POST') return send(202, { ok: false, code: 'api_pending', error: 'this call waits for the user\'s approval (a write under "ask each") — proposal api-0000000000c1; `vibespace-channels api wait api-0000000000c1` prints the outcome', proposal: { id: 'api-0000000000c1', status: 'pending' } });
     const apw = /^\/api\/agent\/channels\/api\/proposals\/([^/]+)$/.exec(url.pathname);
     if (apw) {
@@ -1089,6 +1096,28 @@ console.log('\n㉔ lane channel-reauth-visible: a dead sign-in is named by list 
   ok(!lines(cd.list).includes(note(label)), 'CONTROL: without it a dead account\'s list says nothing of it — the leg above would be RED');
   c.eng.stop();
   for (const x of copiesCensus(MUTE.files, MUTE.dir, REPO, { minCopies: 1, label: '㉔ ' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
+}
+
+// ── ㉕ B-3774 (b)'s full round, MUST 1 (主开发 r9037): a STREAMED read the hub answers only once the whole file is kept — the stand-in hub
+// holds that answer past the CLI's class budget (a minute); the REAL CLI waits on its own budget for the streamed call and saves the kept
+// file. RED: a CLI copy without that budget expires at the minute (exit 124), nothing saved.
+{
+  console.log('\n㉕ the streamed read waits past the class budget of a minute (B-3774 (b), r9037 MUST 1)');
+  const SRC = fs.readFileSync(CLI, 'utf-8');
+  const WB = "args.includes('--stream') ? { ms: STREAM_CALL_MS } : {}";
+  ok(SRC.split(WB).length === 2, 'the control drops exactly the streamed call\'s own budget');
+  const noBudget = mutantCopies('chan-agent-cli-stream', REPO).write('data/bin/vibespace-channels', SRC.replace(WB, '{}'));
+  const T25 = scratch('chan-cli-stream');
+  fs.mkdirSync(T25, { recursive: true });   // scratch() names the folder; the suite makes it (as TMP above)
+  process.on('exit', () => { try { fs.rmSync(T25, { recursive: true, force: true }); } catch {} });
+  const runLong = (bin, out) => new Promise((resolve) => execFile(process.execPath, [bin, 'api', 'lark-1', 'GET', '/open-apis/drive/v1/files/tok/download', '--stream', '--out', out], { encoding: 'utf-8', cwd: T25, env: { PATH: process.env.PATH, VIBESPACE_API: API, VIBESPACE_SESSION_TOKEN: 'vsst_test' }, timeout: STREAM_HOLD_MS + 60e3 }, (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: String(stdout || ''), err: String(stderr || '') })));
+  const outGood = path.join(T25, 'long-good.bin'), outRed = path.join(T25, 'long-red.bin');
+  const t0 = Date.now();
+  const [g, r] = await Promise.all([runLong(CLI, outGood), runLong(noBudget, outRed)]);
+  const secs = Math.round((Date.now() - t0) / 1000);
+  const size = fs.existsSync(outGood) ? fs.statSync(outGood).size : 0;
+  ok(g.code === 0 && size === LONG_BYTES.length && /saved /.test(g.out), `the real CLI waited ${secs} s (past the one-minute class budget) for the hub's answer and saved the kept file (${size} bytes)`, { code: g.code, err: g.err.slice(0, 300) });
+  ok(r.code === 124 && !fs.existsSync(outRed), `RED CONTROL: a CLI copy without the streamed call's own budget expires at the minute (exit ${r.code}), nothing saved — the leg above would go red`, { err: r.err.slice(0, 300) });
 }
 
 server.close();
