@@ -399,7 +399,7 @@ console.log(`    the census: ${SITES.length} producer site(s) of a ring event in
 // them (the owner lineage, subscribers); a change that widens the push audience re-opens their wording (lane jobs-addressed-push).
 const CLASS = {
   'announce#1': 'event', '_reapOnce#1': 'event', '_reapOnce#2': 'event', '_reapOnce#3': 'event', '_reapSaid#1': 'event',
-  '_clearKeptOnce#1': 'event', '_clearKeptOnce#2': 'event', '_besideLive#1': 'event', '_doubtBlocks#1': 'event', '_stopDoubt#1': 'event',
+  '_clearKeptOnce#1': 'event', '_clearKeptOnce#2': 'event', '_clearKeptOnce#3': 'event', '_owedSettle#1': 'event', '_besideLive#1': 'event', '_doubtBlocks#1': 'event', '_stopDoubt#1': 'event',
   '_stopDoubt#2': 'event', '_clearBefore#1': 'event', '_refuseRun#1': 'alarm', '_settleWait#1': 'event', '_vaultRefuse#1': 'alarm',   // B-a08e: the vault refusal (failed) is _vaultRefuse's, reached from the gate and from a Deny
   '_waitFor#1': 'event', '_bootAdoptOne#1': 'event', '_bootNoExit#1': 'alarm', '_bootNoExit#2': 'alarm', '_bootNoExit#3': 'event',
   '_parkForMemory#1': 'alarm', '_finalizeRun#1': 'event', '_finalizeRun#2': 'event', '_finalizeRun#3': 'event', '_finalizeRun#4': 'alarm',
@@ -469,8 +469,8 @@ const DRIVERS = {
   '_reapOnce#2': async () => { const j = svc('drv-reap-empty'), r = run0(j, { endedAt: Date.now(), _reap: { unprovenSaid: true } }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [] }); await jm._reapOnce(j, r); un(); return j; },
   '_reapOnce#3': async () => { const j = svc('drv-reap-unproven'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [4242] }); await jm._reapOnce(j, r); un(); return j; },
   '_reapSaid#1': async () => { const j = svc('drv-reap-said'), r = run0(j, { endedAt: Date.now(), _reap: { n: 2 } }); jm._reapSaid(j, r, SCOPE, 'killed'); return j; },
-  '_clearKeptOnce#1': async () => { const j = svc('drv-kept-ended'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _graceMs: () => 0, _scopeProcs: async () => [], _killScope: async () => 'gone', _scopeEmpty: async () => true }); await jm._clearKeptOnce(j, r, { kept: true, pids: [], n: 0 }); un(); return j; },
-  '_clearKeptOnce#2': async () => {
+  '_clearKeptOnce#2': async () => { const j = svc('drv-kept-ended'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _graceMs: () => 0, _scopeProcs: async () => [], _killScope: async () => 'gone', _scopeEmpty: async () => true }); await jm._clearKeptOnce(j, r, { kept: true, pids: [], n: 0 }); un(); return j; },
+  '_clearKeptOnce#3': async () => {
     const j = svc('drv-kept-stopped'), r = run0(j, { endedAt: Date.now() });
     const id = { pid: 999999, starttime: 1, bootId: 'b' };
     let alive = true;
@@ -478,6 +478,9 @@ const DRIVERS = {
     const unPI = stub(PI, { identityOf: () => id, aliveIdentity: () => alive, signalIdentity: () => { alive = false; return true; } });
     await jm._clearKeptOnce(j, r, { kept: true, pids: [[999999, 1]], n: 1 }); un(); unPI(); return j;
   },
+  // 主开发 r9178: the clear's force wrote no kill (its list did not read) — said, the run handed to the reap; the reap's settle of it, read empty
+  '_clearKeptOnce#1': async () => { const j = svc('drv-kept-unread'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _graceMs: () => 0, _scopeProcs: async () => null, _killScope: async () => 'unread', _scopeEmpty: async () => null }); await jm._clearKeptOnce(j, r, { kept: true, pids: [], n: 1 }); un(); jm._reapLater.delete(r); return j; },
+  '_owedSettle#1': async () => { const j = svc('drv-owed-settle'), r = run0(j, { endedAt: Date.now(), left: { kept: true, n: 1, cut: { at: Date.now(), why: 'its list did not answer a read' } }, _scopeOwed: { by: 'clear', at: Date.now() }, _owedHow: 'empty' }); jm._owedSettle(j, r); return j; },
   '_besideLive#1': async () => { const j = svc('drv-beside'); const un = stub(jm, { _readStamp: () => ({ pid: 4243 }), _verifyAlive: () => true }); jm._besideLive(j, 'manual'); un(); return j; },
   '_doubtBlocks#1': async () => { const j = svc('drv-doubt'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runDoubt: () => 'its pid.json is unreadable', _runScope: () => SCOPE }); jm._doubtBlocks(j, r, 'manual'); un(); return j; },
   '_stopDoubt#1': async () => { const j = svc('drv-stopdoubt-cut'), r = run0(j, { endedAt: Date.now(), left: { kept: true, cut: { why: 'a search of /proc was cut short' } } }); await jm._stopDoubt(j, r); return j; },

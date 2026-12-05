@@ -350,6 +350,22 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   proc(SF1, { cmdline: `node\0${CO}/tools/lint.js\0`, exe: '/usr/bin/node' });               // node, another script
   const at = (p) => PI.hubShapedIn(p, CO, { procRoot: FP });
   ok(at(SA1) && at(SB1) && !at(SC1) && !at(SE1) && !at(SF1), 'PI.hubShapedIn — the wrapper\'s hubShaped for the engine: node with <checkout>/server.js by its argv, or server.js with the checkout as its cwd; never another folder\'s, a reader that is not node, or another script', { byArgv: at(SA1), byCwd: at(SB1), elsewhere: at(SC1), notNode: at(SE1), other: at(SF1) });
+  // THE TREE's LISTED PARENTS (the pick form's meeting by meaning, its gate e8263bd3d-20261205232112-both): treeOf notes each row's
+  // listed parent for the engine (B-25a2), and the session end (B-318f) hands its OWN map to read its master's wrapper from — a map of
+  // treeOf's own shadowed the caller's: the end never found the wrapper and answered «gone». Over a scratch folder: R → C → G
+  const FP2 = path.join(D, 'tree-proc'), [TR, TC, TG] = [0, 1, 2].map((k) => 4194304 + 9400 + k);
+  const stat = (pid, ppid, start) => `${pid} (sleep) S ${ppid} ${TC} ${TC} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 ${start} 0`;
+  for (const [pid, kids, ppid, start] of [[TR, `${TC}`, 1, 4], [TC, `${TG}`, TR, 5], [TG, '', TC, 6]]) {
+    fs.mkdirSync(path.join(FP2, String(pid), 'task', String(pid)), { recursive: true });
+    fs.writeFileSync(path.join(FP2, String(pid), 'task', String(pid), 'children'), kids);
+    fs.writeFileSync(path.join(FP2, String(pid), 'stat'), stat(pid, ppid, start));
+  }
+  const treeRead = (P) => { const m = new Map(), t = P.treeOf([TR], { under: m }, { procRoot: FP2 }); return { under: [...m].map(([c, p]) => `${c - TR}<${p - TR}`).join(' '), rows: t.map((x) => `${x.pid - TR}<${x.ppid - TR}`).join(' ') }; };
+  const PISRC = fs.readFileSync(path.join(ROOT, 'src/proc-identity.js'), 'utf8');
+  const SHADOW = MJ.load('src/proc-identity.js', anchored(PISRC, 'const under = opts.under instanceof Map ? opts.under : new Map(), t = childTreeOf(', 'const under = new Map(), t = childTreeOf(', 'the tree\'s own map, shadowing the caller\'s'), 'tree-under-shadow');
+  const tu = treeRead(PI), tx = treeRead(SHADOW);
+  ok(tu.under === '1<0 2<1' && tu.rows === '1<0 2<1', `PI.treeOf FILLS THE CALLER's MAP: each row's listed parent in the map the caller handed (the session end reads its master's wrapper from it — B-318f) and on each row (the engine's, B-25a2): ${tu.under}`, tu);
+  ok(tx.under === '' && tx.rows === '1<0 2<1', 'RED (a map of treeOf\'s own, as the unit first had it): the caller\'s map stays empty — the end would find no wrapper (the law above bites)', tx);
 }
 {
   // the hard step over a STUBBED tree (as §2's mark kill): its listing — J a hub by its shape under the wrapper, H a conversation listed

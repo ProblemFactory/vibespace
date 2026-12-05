@@ -210,6 +210,11 @@
   "why": "kill precedes; doubt re-judged at boot"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager._owedSettle · _dirty = true",
+  "verdict": "none",
+  "why": "kill precedes; next start re-judges"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._refuseRun · _save()",
   "verdict": "none",
   "why": "refusal re-judged; error answered"
