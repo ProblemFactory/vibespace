@@ -98,9 +98,8 @@ FOLDS._setForTest({ chunk: 16 * KiB });   // this thread's folds read in 16 KiB 
 const keepAlive = setInterval(() => { }, 1000);
 const TWP = path.join(REPO, 'src/transcript-worker.js');
 const FOLD_LANE = { hungMs: 0 };
-ok(CX_SRC.includes("laneFor: (op, p) => (op === 'convert' ? 'convert' : FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),")   // E4 stage 1: the convert op in its own lane, the fold ops as before
-   && CX_SRC.includes('laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: {') && CX_SRC.includes("const FOLD_LANE = { hungMs: 0 };"),
-  'the pools below are built as the reader builds its own: the fold ops by their file\'s lane, the two fold lanes\' options');
+// the pools below are built as the reader builds its own — that pin of the reader's text is the fast twin's (test-transcript-folds,
+// 主开发 r9089 (8): a source pin never in a heavy suite)
 const mkPool = (Mod, name, timeouts, { lanes = true, foldLane = FOLD_LANE } = {}) => new Mod.SafeFs({ workerPath: TWP, name, poolSize: 2, pathKeys: ['fp'], climb: false, ...(lanes ? { laneFor: (op, p) => (FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null), laneOpts: { fold: foldLane, fold2: foldLane } } : {}), timeouts: { default: 10000, ...timeouts } });
 const counted = (P, seen) => { const call = P.call.bind(P); P.call = (op, payload, opts) => { seen.push({ op, fp: payload && payload.fp, page: !!(opts && opts.page) }); return call(op, payload, opts); }; return P; };
 

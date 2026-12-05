@@ -36,6 +36,11 @@ const FOLDS_SRC = fs.readFileSync(FOLDS_PATH, 'utf8'), CX_SRC = fs.readFileSync(
 const loadAt = (file, src) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', '__filename', '__dirname', src)(createRequire(file), mod, mod.exports, file, path.dirname(file)); return mod.exports; };
 // a copy of the reader over a COPY of the folds module (its red planted there): the copy's `require('../transcript-folds.js')` reads it
 const codexOver = (foldsSrc, cxSrc = CX_SRC) => { globalThis.__foldsCopy = loadAt(FOLDS_PATH, foldsSrc); return loadAt(CX_PATH, anchored(cxSrc, "const FOLDS = require('../transcript-folds.js');", 'const FOLDS = globalThis.__foldsCopy;', 'the reader over a copy of the folds')); };
+// the heavy twin's pools (test-transcript-folds-pools) are built as the reader builds its own: THAT PIN is here (moved from the heavy
+// suite, 主开发 r9089 (8): a source pin never in a heavy suite) — the fold ops by their file's lane, the convert op in its own (E4)
+ok(CX_SRC.includes("laneFor: (op, p) => (op === 'convert' ? 'convert' : FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),")
+   && CX_SRC.includes('laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: {') && CX_SRC.includes("const FOLD_LANE = { hungMs: 0 };"),
+  'the reader builds its pool as the heavy twin builds its own: the fold ops by their file\'s lane (the convert op in its own), the two fold lanes\' options');
 // an in-process stand-in pool that runs a reader copy's own ops as transcript-worker.js runs them (its page included)
 const runnerOf = (X, { inPlace = false, foldLine = null, seen = [] } = {}) => ({ inPlace, seen, call: async (op, payload) => {
   seen.push({ op, line: payload && payload.line });

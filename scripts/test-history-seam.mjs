@@ -275,7 +275,7 @@ console.log('§8 the landing and the page');
   const words = [...read('src/lib/history-causes.js').matchAll(/t\('((?:[^'\\]|\\.)*)'\)/g)].map((x) => x[1].replace(/\\'/g, "'"));
   const dict = (f) => { const t = read(f); const out = new Map(); for (const x of t.matchAll(/^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/gm)) out.set(JSON.parse(x[1].replace(/\\'/g, "'")), JSON.parse(x[2].replace(/\\'/g, "'"))); return out; };
   const ZH = dict('src/lib/i18n-zh.js'), JA = dict('src/lib/i18n-ja.js');
-  ok(words.length === 14 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)),   // 12 causes + E4's two notes of an older page drawn by itself (rangeNoteWords, 主开发 r8943)
+  ok(words.length === 15 && words.every((w) => ZH.has(w) && JA.has(w)) && words.every((w) => !/\{/.test(w)),   // 12 causes + E4's three notes of an older page drawn by itself (rangeNoteWords, 主开发 r8943 / r9089)
      `every cause sentence (${words.length}) is whole in en, zh and ja, with no slot a raw error could fill`, words.filter((w) => !ZH.has(w) || !JA.has(w)).join(' | '));
 }
 

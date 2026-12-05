@@ -1072,10 +1072,15 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // (e) E4 stage 1 (主开发 r8154; history.rangeCards ON by default): an older page's tool call whose result lies on a LATER page (here: inside
 // the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
 // is test-range-identity §13, the slab's copy pending, the range's complete).
-// (f) 主开发 r8943 (1) / (3): an older page the hub drew BY ITSELF says so in plain words where those pages begin — a conversation past
-// the walk's budget, and the one late page of a walk still reading (the page after it the walk's). THE PLANT, said as a plant: the
-// answer's word (`cards`) set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the lane's own
-// stopping and the placed late wait are judged in test-range-identity §16.
+// (f) 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — a conversation
+// past the walk's budget ONCE (it holds for every older page), and EACH late page of a walk still reading (here two). THE PLANT, said
+// as a plant: the answer's word (`cards`) set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the
+// lane's own stopping and the placed late wait are judged in test-range-identity §16.
+// (g) 主开发 r9089 (6): THE SLAB FIRST, THE RANGE AFTER — one card drawn by E1's real slab (history.rangeCards set OFF on this hub for
+// that ask: the far call «running…»), its Input part opened; the setting back ON, the next older page's range answer carries the
+// range's own copy of that card (THE PLANT, said: the page's fetch adds the copy the hub answers for the slab's lines, as an answer fed
+// past its end carries a card the page holds). It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
+// page above is drawn above the slab's first card (the place to insert taken after the replace).
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1336,25 +1341,86 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     }
     // (f) the plain sentence: the answer's word planted in the page's own fetch (every older page: past the budget; the first only: late)
     const SIDF = fixtureSid('e4f'), FF = path.join(PROJ, `${SIDF}.jsonl`); fs.copyFileSync(FA, FF);
-    const PLANT = (word, firstOnly) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await window.__vsFetch0(u, o); if (typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u) && (!${firstOnly ? 'true' : 'false'} || n++ === 0)) { const j = await r.clone().json().catch(() => null); if (j && Array.isArray(j.messages)) return new Response(JSON.stringify({ ...j, cards: ${JSON.stringify(word)} }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } return r; }; return 1; })()`;
+    const PLANT = (word, pages) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await window.__vsFetch0(u, o); if (typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u) && n++ < ${pages}) { const j = await r.clone().json().catch(() => null); if (j && Array.isArray(j.messages)) return new Response(JSON.stringify({ ...j, cards: ${JSON.stringify(word)} }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } return r; }; return 1; })()`;
     const UNPLANT = `(() => { if (window.__vsFetch0) { window.fetch = window.__vsFetch0; window.__vsFetch0 = null; } return 1; })()`;
     const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: /这个会话太大/ }, late: { en: /still being read/, zh: /仍在读取/ } };
-    for (const [word, firstOnly, nos] of [['over-budget', false, { en: '17', zh: '18' }], ['late', true, { en: '19', zh: '20' }]]) {
+    for (const [word, pages, want, nos] of [['over-budget', 1e9, 1, { en: '17', zh: '18' }], ['late', 2, 2, { en: '19', zh: '20' }]]) {
       for (const lang of ['en', 'zh']) {
         if (!(await stage(lang, 1280, 800, false))) continue;
-        await evaljs(PLANT(word, firstOnly));
+        await evaljs(PLANT(word, pages));
         try {
           const o = await open(SIDF, `${word} ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (f) ${word} ${lang}: the view open and its probe answered`);
           const f = o ? await wheelUntil(SIDF, (x) => (x.rangeNotes || []).length > 0, 150000, `§4i (f) ${word} ${lang}: the sentence where the older pages begin`) : null;
-          const more = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
-          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ONCE (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943; the word planted in the page's fetch, said)`,
-            !!f && !!more && more.rangeNotes.length === 1 && NOTE[word][lang].test(more.rangeNotes[0]), sayRow(more || f));
+          const more2 = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50 && (x.rangeNotes || []).length >= want, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
+          const more = more2 ? await wheelUntil(SIDF, (x) => x.cards > more2.cards + 50, 60000, `§4i (f) ${word} ${lang}: one more older page`) : null;
+          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ${want === 1 ? 'ONCE among the drawn pages' : 'at EACH such page (two planted)'} (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence(s) after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943 / r9089 (5); the word planted in the page's fetch, said)`,
+            !!f && !!more && more.rangeNotes.length === want && more.rangeNotes.every((x) => NOTE[word][lang].test(x)), sayRow(more || f));
           await evaljs(`(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
           await sleep(300);
           await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`);
           await closeView(SIDF);
         } finally { await evaljs(UNPLANT); }
       }
+    }
+    // (g) the slab first, the range after: one card replaced in place
+    const SIDG = fixtureSid('e4g'), FG = path.join(PROJ, `${SIDG}.jsonl`); fs.copyFileSync(FE, FG);
+    const SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
+    // the plant: the 1st older page passes as asked; the 2nd's answer gets the far call's copy the hub answers NOW for the 1st page's lines
+    const PLANT_G = `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const g = window.__e4g = { first: null, asked: 0, carried: null }; window.fetch = async (u, o) => {
+      if (!(typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u))) return window.__vsFetch0(u, o);
+      g.asked++; if (g.asked === 1) { g.first = u; return window.__vsFetch0(u, o); }
+      const r = await window.__vsFetch0(u, o); if (g.asked !== 2) return r;
+      const j = await r.clone().json().catch(() => null), j1 = await window.__vsFetch0(g.first).then((x) => x.json()).catch(() => null);
+      const far = j1 && Array.isArray(j1.messages) ? j1.messages.find((m) => String(m && m.id).includes('toolu_e4far_0001')) : null;
+      g.carried = { page: j && j.cards, slabLines: j1 && j1.cards, far: far ? far.status || 'no status' : null };
+      if (!j || !Array.isArray(j.messages) || !far) return r;
+      return new Response(JSON.stringify({ ...j, messages: [...j.messages, far] }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`;
+    // the person's act on the slab's copy: its Input part opened; the element, its neighbour and the slab's first card noted
+    // (its neighbours: the nearest older-page cards before and after it — a runs pass's header between is no card)
+    const NEAR = `const near = (el, dir) => { let x = el[dir]; while (x && !(x.dataset && x.dataset.gapId)) x = x[dir]; return x || null; };`;
+    const G_NOTE = `(() => { ${NEAR} const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (!c) return null; const g = window.__e4g || (window.__e4g = {});
+      c.__e4old = true; g.prev = near(c, 'previousElementSibling'); g.next = near(c, 'nextElementSibling'); g.firstCard = c.parentNode.querySelector(':scope > .chat-gap-msg[data-line]');
+      const d = c.querySelector('details.chat-diff'); if (d) d.open = true;
+      c.scrollIntoView({ block: 'center' }); return { input: !!d, prev: !!g.prev, first: !!g.firstCard }; })()`;
+    const G_READ = (sid) => `(() => { ${NEAR}
+      const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
+      const v = hit ? hit[1] : null; if (!v || !v._messageList) return { open: false };
+      const list = v._messageList, cs = [...list.querySelectorAll('.chat-msg[data-tool-id="toolu_e4far_0001"]')], c = cs[0] || null, g = window.__e4g || {};
+      const det = c ? c.querySelector('details.chat-diff') : null, first = g.firstCard || null;
+      let p = first && first.isConnected ? first.previousElementSibling : null; while (p && !(p.dataset && p.dataset.line)) p = p.previousElementSibling;
+      const lr = list.getBoundingClientRect();
+      return { open: true, n: cs.length, pending: c ? !!c.querySelector('.chat-tool-output-pending') : null, result: c ? (c.textContent || '').includes('far result e4') : null,
+        replaced: c ? !c.__e4old : null, placeKept: c && g.prev ? near(c, 'previousElementSibling') === g.prev && near(c, 'nextElementSibling') === (g.next || null) : null, inputOpen: det ? det.open : null,
+        mark: c && typeof c._gapMark === 'string' ? c._gapMark : null, wholeKept: c ? '_gapSig' in c : null,
+        above: p ? { gap: p.classList.contains('chat-gap-msg'), line: Number(p.dataset.line), firstLine: Number(first.dataset.line) } : null,
+        asked: g.asked || 0, carried: g.carried || null, cards: list.querySelectorAll('.chat-msg').length,
+        pt: lr.width && lr.height ? { x: Math.round(lr.left + lr.width / 2), y: Math.round(lr.top + Math.min(lr.height / 2, 200)) } : null };
+    })()`;
+    const gWheel = async (sid, pred, ms, what) => { const end = Date.now() + ms; let s = null, notches = 0; while (Date.now() < end) { try { s = await evaljs(G_READ(sid)); } catch { s = null; } if (s && pred(s)) return { ...s, notches }; if (s && s.pt) { await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: s.pt.x, y: s.pt.y }); await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: s.pt.x, y: s.pt.y, deltaX: 0, deltaY: -800 }); notches++; } await sleep(250); } return markTimedOut(s, ms, what); };
+    for (const [lang, nos] of [['en', ['21', '23']], ['zh', ['22', '24']]]) {
+      if (!(await stage(lang, 1280, 800, false))) continue;
+      try {
+        const off = await evaljs(SETTING(false));
+        await evaljs(PLANT_G);
+        const o = await open(SIDG, `slab then range ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (g) ${lang}: the view open and its probe answered`);
+        const f = o ? await wheelUntil(SIDG, (x) => !!x.farTool, 150000, `§4i (g) ${lang}: the far call's card drawn by E1's slab`) : null;
+        const noted = f ? await evaljs(G_NOTE) : null;
+        await sleep(300);
+        check(`§4i (g) ${lang}: the slab first — with history.rangeCards OFF (set: ${off}) the older page is E1's slab and draws the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
+          !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first, sayRow(f));
+        await shoot(SIDG, `${nos[0]}-slab-first-${lang}-1280.png`);
+        const on = await evaljs(SETTING(null));
+        const g = noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
+        await sleep(400);
+        const r = g ? await evaljs(G_READ(SIDG)) : null;
+        check(`§4i (g) ${lang}: the range after (the setting back: ${on}; the copy carried by the plant: ${JSON.stringify(r && r.carried)}) — the far call REPLACED IN PLACE: ${r && r.n} card, a new element ${r && r.replaced}, its place kept ${r && r.placeKept}, its result drawn ${r && r.result} (running… ${r && r.pending}), its Input still open ${r && r.inputOpen}, a short mark «${r && r.mark}» (the whole copy kept: ${r && r.wholeKept}); the page above drawn above the slab's first card (${r && r.above ? `line ${r.above.line} < ${r.above.firstLine}` : 'none'}) (主开发 r9089 (6))`,
+          !!on && !!r && r.n === 1 && r.replaced === true && r.placeKept === true && r.result === true && r.pending === false && r.inputOpen === true && /^\d+:[0-9a-f]+$/.test(r.mark || '') && r.wholeKept === false
+            && !!r.above && r.above.gap === true && r.above.line < r.above.firstLine, JSON.stringify(r));
+        await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
+        await sleep(300);
+        await shoot(SIDG, `${nos[1]}-range-after-${lang}-1280.png`);
+        await closeView(SIDG);
+      } finally { await evaljs(UNPLANT); await evaljs(SETTING(null)); }
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed

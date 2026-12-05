@@ -174,6 +174,7 @@ const WORDS = {
   basisRss: 'No smaps here: the parts add up to the RSS.',
   caches: 'Caches in the main heap',
   countedOver: '{n} conversations too large for it: their older pages are drawn page by page',   // 主开发 r8943 (2)
+  countedRow: 'older-message walks: {n}, {size} of {ceiling}',   // 主开发 r9089 (5): the convert lane's own counted row, in the page's words
 };
 function censusRows(c) {
   if (!c || !c.main) return null;

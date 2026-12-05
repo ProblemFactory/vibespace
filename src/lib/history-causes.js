@@ -48,23 +48,28 @@ export function slabCardsToDraw(msgs, held) {
  *  slab card: its window's own cards are the resident's, never touched here) whose new copy DIFFERS — its status, its rewound mark, its
  *  content (a tool's result), its task — is REPLACED IN PLACE by id: never dropped as held, never drawn twice. That is a card drawn
  *  before the pass reached its later edit (E1's slab answered while the pass walked: a far result still «pending») becoming the true
- *  card when the range arrives. `drawn` = Map id → the signature that card was drawn with (cardSig). PURE. → the cards to replace */
-export const cardSig = (m) => JSON.stringify([m && m.status != null ? m.status : null, m && m.rewound != null ? m.rewound : null, m && m.content != null ? m.content : null, m && m.taskInfo != null ? m.taskInfo : null]);
+ *  card when the range arrives. `drawn` = Map id → the mark that card was drawn with (cardMark). PURE. → the cards to replace */
+const cardSig = (m) => JSON.stringify([m && m.status != null ? m.status : null, m && m.rewound != null ? m.rewound : null, m && m.content != null ? m.content : null, m && m.taskInfo != null ? m.taskInfo : null]);
+/** the copy a card was drawn with, as a SHORT MARK kept on its element (主开发 r9089 (6)): its length and a 32-bit hash — never the card's
+ *  whole content a second time in the page */
+export function cardMark(m) { const s = cardSig(m); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return `${s.length}:${h.toString(16)}`; }
 export function slabCardsToReplace(msgs, drawn) {
   const out = [];
   for (const msg of Array.isArray(msgs) ? msgs : []) {
     const id = msg && msg.id ? String(msg.id) : '';
     if (!id || !drawn.has(id)) continue;
-    if (drawn.get(id) !== cardSig(msg)) out.push(msg);
+    if (drawn.get(id) !== cardMark(msg)) out.push(msg);
   }
   return out;
 }
 
-/** 主开发 r8943 (1) / (3): THE PLAIN SENTENCE where the older pages begin, once a window, when the hub drew an older page by itself (E1's
- *  slab) instead of the whole conversation's walk: the conversation is past the walk's memory budget (`over-budget`), or the walk was
- *  still reading when this page was asked (`late`: the pages after it are the walk's). → the words, or null (every other answer) */
+/** 主开发 r8943 (1) / (3), r9089 (5): THE PLAIN SENTENCE where an older page the hub drew BY ITSELF (E1's slab) begins: the conversation
+ *  past the walk's memory budget (`over-budget`: once a window — every older page is drawn so), the walk still reading when this page
+ *  was asked (`late`), or the walk's lane failing it (`lane`: a worker gone, its deadline, a busy turn) — those two said at EACH such
+ *  page, promising nothing of the next. → the words, or null (every other answer) */
 export function rangeNoteWords(cards) {
   if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.');
-  if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running. The pages before it are drawn in full.');
+  if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
+  if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
   return null;
 }

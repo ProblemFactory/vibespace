@@ -553,13 +553,14 @@ console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; 
   const call = `${PREFIX}:t:toolu_e4a00000fa`, from = A.mark.farCall - 2, to = A.mark.farCall + 1;
   const slabCard = e1Slab(A.L, from, to).messages.find((m) => m.id === call), En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean));
   const rangeCard = PASS.rangeAt(P, (k) => En[k] || null, from, to).messages.find((m) => m.id === call);
-  const drawn = new Map([[call, HC.cardSig(slabCard || {})]]);
+  const drawn = new Map([[call, HC.cardMark(slabCard || {})]]);
   const swap = HC.slabCardsToReplace([rangeCard], drawn), same = HC.slabCardsToReplace([slabCard], drawn), fresh = HC.slabCardsToReplace([rangeCard], new Map());
   ok(!!slabCard && !!rangeCard && slabCard.status === 'pending' && rangeCard.status === 'complete' && swap.length === 1 && swap[0] === rangeCard && same.length === 0 && fresh.length === 0,
     `a held older card whose new copy differs is replaced in place (${slabCard && slabCard.status} → ${rangeCard && rangeCard.status}); the same copy again is not (${same.length}); a card the page does not hold is drawn, not replaced (${fresh.length})`, { slab: slabCard && slabCard.status, range: rangeCard && rangeCard.status });
   const SKs = read('src/lib/chat-view-seek.js');
-  ok(/if \(data && data\.cards === 'range'\) \{/.test(SKs) && /for \(const msg of slabCardsToReplace\(msgs, drawn\)\) \{/.test(SKs) && /old\.replaceWith\(el\);/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapSig = cardSig\(msg\); \}/.test(SKs),
-    'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place, the same element\'s spot), every drawn card keeps the copy it was drawn with; E1\'s slab answers as it stood');
+  const iRep = SKs.indexOf('for (const msg of slabCardsToReplace(msgs, drawn)) {'), iIns = SKs.indexOf('const insRef = markerEl._gapAnchor && markerEl._gapAnchor.parentNode === this._messageList');
+  ok(iRep > 0 && iIns > iRep && /if \(markerEl\._gapAnchor === old\) markerEl\._gapAnchor = el;/.test(SKs) && /if \(reader && reader\.el === old\) reader\.el = el;/.test(SKs) && /if \(opens\[i\]\) d\.open = true;/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapMark = cardMark\(msg\); \}/.test(SKs) && /^\d+:[0-9a-f]+$/.test(HC.cardMark(rangeCard || {})),
+    'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place) BEFORE the place to insert is taken (the anchor and the reader\'s card follow the new element, an open part stays open); each drawn card keeps a short mark of its copy, never its whole content');
 }
 
 console.log('§14 THE MEMORY CENSUS ROW (主开发 r8154): the convert lane\'s counted bytes, against the one budget of 64 MiB');
@@ -631,15 +632,16 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   } finally { CX.transcriptConvertAsync = real; }
   // THE PAGE says it in plain words, once a window for each cause, where those older pages begin
   const wo = HC.rangeNoteWords('over-budget'), wl = HC.rangeNoteWords('late');
-  ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && /drawn in full/.test(wl) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
-    `the page's sentences: «${wo}» · «${wl}»; a range, a paired machine's slab, an older hub's answer: none`);
+  const wn = HC.rangeNoteWords('lane');
+  ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && !/drawn in full/.test(wl) && /could not be read as a whole/.test(wn) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
+    `the page's sentences: «${wo}» · «${wl}» · «${wn}» (the late one promises nothing of the next page); a range, a paired machine's slab, an older hub's answer: none`);
   const SKs = read('src/lib/chat-view-seek.js');
-  ok(/const words = rangeNoteWords\(data && data\.cards\), said = this\._rangeNotesSaid \|\| \(this\._rangeNotesSaid = new Set\(\)\);/.test(SKs) && /if \(words && !said\.has\(data\.cards\)\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
-    'the page draws the sentence once a window for each cause, after the page it came with (where the older pages begin)');
+  ok(/const saidOnce = data && data\.cards === 'over-budget' && !!this\._messageList\.querySelector\('\.chat-range-note\[data-range-note="over-budget"\]'\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
+    'the page draws the sentence where the page it came with begins: past the budget once among the drawn pages, a late or a lane-failed page at each such page');
   // THE SYSTEM WINDOW counts the conversations past the budget
   const c = MC.memoryCensus({ main: { rss: 1 << 30, heapTotal: 1 << 26, heapUsed: 1 << 25 }, workers: [{ name: 'transcript#2', mem: { heapTotal: 1 << 24, heapUsed: 1 << 23, counted: { name: 'convert passes', bytes: 1 << 20, count: 1, unit: 'pass', ceiling: 64 << 20, over: 2 } } }] });
   const wr = MC.censusRows(c).workers[0], SRs = read('src/lib/sidebar-rail.js');
-  ok(!!wr.counted && wr.counted.over === 2 && /2 conversations past it/.test(MC.cachesText(c)) && /w\.counted && w\.counted\.over \? tr\(MEMORY_WORDS\.countedOver, \{ n: w\.counted\.over \}\)/.test(SRs) && /\{n\}/.test(MC.WORDS.countedOver),
+  ok(!!wr.counted && wr.counted.over === 2 && /2 conversations past it/.test(MC.cachesText(c)) && /w\.counted && w\.counted\.over \? tr\(MEMORY_WORDS\.countedOver, \{ n: w\.counted\.over \}\)/.test(SRs) && /tr\(MEMORY_WORDS\.countedRow, \{ n: w\.counted\.count/.test(SRs) && /\{n\}/.test(MC.WORDS.countedOver) && /\{size\}/.test(MC.WORDS.countedRow),
     `the System window's worker row names how many conversations stand over the budget (${wr.counted && wr.counted.over}); the hour's line says it («${MC.cachesText(c).trim()}»)`);
 }
 
@@ -703,6 +705,47 @@ console.log('§18 THE ROUND (主开发 r9089 (1)–(4)): whole lines only, one w
   const twice = (words) => words.filter((w) => resWords.includes(w));
   ok(resWords.length > 0 && twice(seamed).length === 0 && twice(loose).length > 0,
     `an unseeded resident beginning between two text records of one message: the range before it never draws the resident's words (${twice(seamed).length} twice) — RED (the range fed past the seam): ${twice(loose).length} card(s) of the resident's words drawn twice («${(twice(loose)[0] || '').slice(0, 40)}»)`);
+}
+
+console.log('§19 THE WALK GOES ON AFTER A LATE PAGE (主开发 r9089 (8)): the real lane, the wait placed by its held worker; RED a door that stops the walk when nobody waits');
+{
+  const Module = require('module');
+  const loadCopy = (rel, src) => { const file = path.join(REPO, rel); const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
+  const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), SS = require(path.join(REPO, 'src/session-store.js'));
+  const TS_SRC = read('src/transcript-service.js');
+  const swap = (src, a, b) => { if (src.split(a).length !== 2) throw new Error(`§19 red copy: the anchor is not there once: ${a.slice(0, 80)}`); return src.replace(a, b); };
+  // the red: the door hands the walk a signal it pulls when its wait ends (the walk stops at its next page — nobody waits for it)
+  let RED_SRC = swap(TS_SRC, "    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);\n",
+    "    const stopAtLate = new AbortController(); const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q, { signal: stopAtLate.signal });\n");
+  RED_SRC = swap(RED_SRC, "    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });\n",
+    "    const late = new Promise((res) => { timer = setTimeout(() => { stopAtLate.abort(); res(RANGE_LATE); }, waitMs); });\n");
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const realAsync = CX.transcriptConvertAsync;
+  const lateRun = async (TSmod, tag) => {
+    const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
+    const fpL = path.join(HOME, `a-late-${tag}.jsonl`); fs.writeFileSync(fpL, A.L.join('\n') + '\n');
+    let settled = null;
+    CX._setTranscriptPoolForTest(pool); CX._setPageForTest({ bytes: 4096, ms: 60000 });
+    CX.transcriptConvertAsync = (...a) => { const p = realAsync(...a); p.then((x) => { settled = settled || { ok: true, cards: x && Array.isArray(x.messages) ? x.messages.length : null }; }, (e) => { settled = settled || { ok: false, code: (e && (e.code || e.message)) || String(e) }; }); return p; };
+    try {
+      const L = pool.lane('convert'), sab = new SharedArrayBuffer(4);
+      const held = L.call('__hold', { sab, ms: 20000 }).catch(() => null);
+      for (let k = 0; k < 400 && !L.stats().inflight; k++) await sleep(5);
+      const svc = TSmod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null }), ref = { backend: 'claude', sessionId: SID, cwd: HOME };
+      const n = A.L.length, starts = runStarts(A.L), a1 = starts.filter((k) => k < n - 1).pop(), a0 = starts.filter((k) => k < a1).pop();
+      const l1 = await svc.gapSlabAt(ref, fpL, a1, n, { prefix: PREFIX, ranges: true, rangeWaitMs: 30 });   // the walk queued behind the held worker: late, placed
+      Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); await held;
+      for (let k = 0; k < 400 && !settled; k++) await sleep(25);   // the walk's own end: its answer, or its stop
+      const st = await L.call('convert', { fp: fpL, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).catch((e) => ({ error: e && e.message }));
+      const l2 = await svc.gapSlabAt(ref, fpL, a0, a1, { prefix: PREFIX, ranges: true, rangeWaitMs: 5000 });   // the page above, asked after: no wait placed
+      return { l1: l1.cards, settled, st, l2: l2.cards, n };
+    } finally { CX.transcriptConvertAsync = realAsync; CX._setPageForTest(null); CX._setTranscriptPoolForTest(null); try { pool.close(); } catch { } }
+  };
+  const TS = require(path.join(REPO, 'src/transcript-service.js'));
+  const g = await lateRun(TS, 'g'), r = await lateRun(loadCopy('src/transcript-service.js', RED_SRC), 'r');
+  const goesOn = (x) => x.l1 === 'late' && !!x.settled && x.settled.ok === true && !!x.st && x.st.at === x.n && x.l2 === 'range';
+  ok(goesOn(g) && r.l1 === 'late' && !goesOn(r),
+    `a late page (its walk queued behind the lane's held worker, the wait 30 ms): «${g.l1}»; the walk went on alone to the file's end (its answer ${g.settled && g.settled.ok ? 'given' : 'not given'}, at line ${g.st && g.st.at} of ${g.n}) and the page above came from it: «${g.l2}» — RED (the door stops the walk when its wait ends): ${JSON.stringify(r.settled)}, at line ${r.st && r.st.at} of ${r.n}, the page above «${r.l2}»`, { g, r });
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);

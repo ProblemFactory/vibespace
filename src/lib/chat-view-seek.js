@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardSig, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -530,29 +530,34 @@ export function installChatSeek(ChatView) {
         // Dead anchor (removed by a runs pass / trim) → insert right after the
         // sentinel, i.e. at the TOP of history — never null (= list end, which
         // corrupted ordering by appending older records below the live tail).
+        // E4 stage 1 (the ten lines §4 find 11; 主开发 r9089 (6)): an older card drawn before whose new copy differs is REPLACED IN PLACE by id
+        // (the range's cards only: E1's slab answers as it stood) — BEFORE the place to insert is taken: the anchor and the reader's card
+        // follow the new element, and a part the person opened stays open
+        if (data && data.cards === 'range') {
+          const drawnEls = new Map();
+          for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) drawnEls.set(g.dataset.gapId, g);
+          const drawn = new Map([...drawnEls].map(([id, g]) => [id, g._gapMark || '']));
+          for (const msg of slabCardsToReplace(msgs, drawn)) {
+            const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
+            if (!el) continue;
+            el.dataset.gapId = msg.id; el._gapMark = cardMark(msg);
+            const opens = [...old.querySelectorAll('details')].map((d) => d.open);
+            [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
+            old.replaceWith(el);
+            if (markerEl._gapAnchor === old) markerEl._gapAnchor = el;
+            if (reader && reader.el === old) reader.el = el;
+          }
+        }
         const insRef = markerEl._gapAnchor && markerEl._gapAnchor.parentNode === this._messageList
           ? markerEl._gapAnchor : markerEl.nextSibling;
         // E1 (主开发 r7068): ONE ID A CARD — a slab card whose id the page already holds (its window, or a slab drawn before) is not
         // drawn again (the release inserted every card: no id check)
         const held = new Set((this._messages || []).map((m) => m && m.id).filter(Boolean));
         for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) held.add(g.dataset.gapId);
-        // E4 stage 1 (the ten lines §4 find 11): an older card drawn before whose new copy differs is REPLACED IN PLACE by id (the range's
-        // cards only: E1's slab answers as it stood)
-        if (data && data.cards === 'range') {
-          const drawnEls = new Map();
-          for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) drawnEls.set(g.dataset.gapId, g);
-          const drawn = new Map([...drawnEls].map(([id, g]) => [id, g._gapSig || '']));
-          for (const msg of slabCardsToReplace(msgs, drawn)) {
-            const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
-            if (!el) continue;
-            el.dataset.gapId = msg.id; el._gapSig = cardSig(msg);
-            old.replaceWith(el);
-          }
-        }
         for (const msg of slabCardsToDraw(msgs, held)) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
           const el = this._renderGapMsg(msg);
           if (!el) continue;
-          if (msg && msg.id) { el.dataset.gapId = msg.id; el._gapSig = cardSig(msg); }   // E4: the copy it was drawn with (the replace rule)
+          if (msg && msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }   // E4: the mark of the copy it was drawn with (the replace rule)
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;
@@ -563,11 +568,11 @@ export function installChatSeek(ChatView) {
         // answered every flip inside the frame — a 2,800 px fling moved the
         // reader's card under 110 px, in both directions, with an empty ring.
         this._reserveFreshHeights?.(inserted);
-        // 主开发 r8943 (1) / (3): an older page the hub drew BY ITSELF (the conversation past the walk's budget, or the walk still reading)
-        // says so in plain words where those pages begin — once a window for each cause, never only a code
-        const words = rangeNoteWords(data && data.cards), said = this._rangeNotesSaid || (this._rangeNotesSaid = new Set());
-        if (words && !said.has(data.cards)) {
-          said.add(data.cards);
+        // 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — past the budget
+        // once among the drawn pages (it holds for them all), the late page and the lane's failed page at EACH such page; never only a code
+        const words = rangeNoteWords(data && data.cards);
+        const saidOnce = data && data.cards === 'over-budget' && !!this._messageList.querySelector('.chat-range-note[data-range-note="over-budget"]');
+        if (words && !saidOnce) {
           const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards;
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
           this._messageList.insertBefore(note, insRef);
