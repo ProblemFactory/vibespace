@@ -1001,6 +1001,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!wl && wl.inHold.answered === false && wl.gate === true && wl.fileTried && wl.memTried && wl.second === 0);
       ck(`mark proof RED (r8941 (1), the gate answering before the disk): answered while the write is held, nothing on the file at the gap — the restart places a second try (${J(wlR)})`,
         !!wlR && wlR.inHold.answered === true && wlR.gate === true && !wlR.fileTried && wlR.second === 1);
+      if (!POOL_MARK_PROOF_AXIS) console.log('  · r8941 (1): the wall\'s held write and the start\'s real send run here, each with its red; the attended road, the failed and the hung writes (the bound\'s red) and the bind\'s leg with its red run in the heavy twin test-pool-mark-proof-axis');
+      if (POOL_MARK_PROOF_AXIS) {   // the tier rule (the table read 10085 ms alone at b8b0c0b29, b8b0c0b29-20261205151121-box): these roads' legs run in the twin
       const al = await lawA(engReal, { road: 'attended' }), alR = handFirst ? await lawA(handFirst, { road: 'attended' }) : null;
       ck(`mark proof (r8941 (1)) a person's Continue placed as the wall's try: placed on Home, its gate waits for the write, and the FILE holds triedAt at the gap — no second try (${J(al)})`,
         !!al && al.inHold.answered === false && al.inHold.on === 'M' && al.gate === true && al.fileTried && al.second === 0);
@@ -1019,6 +1021,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const noBound = engRed('spent-fact-unbounded', [['const r = await Promise.race([Promise.resolve(st.persisted()), bound]);', 'const r = await Promise.resolve(st.persisted());   /* RED: no bound */']]);
         const whR = noBound ? await lawA(noBound, { hold: 'hang' }) : null;
         ck(`mark proof RED (r8941 (1), the write awaited with no bound): a write that never answers leaves the gate unanswered (${J(whR)})`, !!whR && whR.gate === 'no-answer');
+      }
       }
       // THE START: its first message's sending through the REAL user-input send lays the spent fact on the FILE, before any record of its turn
       const ADAPTERS = require(path.resolve('src/adapters/index.js')).createAdapterRegistry({});
@@ -1043,6 +1046,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       ck(`mark proof (r8941 (1)) a start's first message sent through the real user-input send: the spent fact is on the FILE at that sending, before any record of its turn (${J(ss)})`,
         !!ss && ss.bound && ss.sent && !ss.before.fileTried && ss.fileTried);
       ck(`mark proof RED (r8941 (1), the send telling the engine nothing): no spent fact until a record of its turn comes (${J(ssR)})`, !!ssR && ssR.bound && ssR.sent && !ssR.fileTried);
+      if (POOL_MARK_PROOF_AXIS) {   // the tier rule: the bind's leg and its red run in the twin
       // …and a create that carried its first message (an initial prompt rides the CLI's start): spent at its bind
       const bindSent = async (E) => {
         const v = world({ E }); if (!v) return null;
@@ -1057,6 +1061,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const bsR = bindQuiet ? await bindSent(bindQuiet) : null;
       ck(`mark proof (r8941 (1)) a create whose first message went with its start (an initial prompt): its bind lays the spent fact on the FILE (${J(bs)}); RED, the bind hearing nothing: none (${J(bsR)})`,
         !!bs && bs.bound && bs.fileTried && !!bsR && bsR.bound && !bsR.fileTried);
+      }
     }
     // ── r7877 (2): THE START's PROMISE — «waiting» is said only where a new conversation would start on the mark: a pool whose own verdict
     // has a member usable (its default serves the start) promises none. RED: the release's promise (the placing's gates alone)
@@ -1907,7 +1912,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 100 : 64, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 100 : 63, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
