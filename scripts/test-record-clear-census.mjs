@@ -855,6 +855,7 @@ const STORAGE = {
   'src/lib/settings.js|localStorage|\'webui-settings\'': ['pref', 'the settings mirror'],
   'src/lib/setup-flows.js|localStorage|\'vs-onboarded\'': ['marker', 'the onboarding wizard ran'],
   'src/lib/vault-unlock.js|localStorage|\'vs-vault-later\'': ['marker', 'the epoch ms until which this device is not asked for the vault\'s second password again («Later», 3 days — lane door-day-one-landing; was per tab)'],
+  'src/lib/vault-unlock.js|sessionStorage|LOCK_CARRY': ['marker', 'B-3dc8 P2 U3\'s follow (主开发 r9143 must 2): the Lock toast\'s count carried across the sign-in a lock forces on a hub with one — `{n, at}`, a number and a time, no words; said once at the next load and removed (ten minutes at most)'],
   'src/lib/vault-unlock.js|sessionStorage|LATER_KEY': ['marker', 'the lock whose unlock ask this tab set aside — `startedAt:lockedSince` (two times, no words; src/vault-loud.js LATER_KEY = vs-vault-unlock-later — lane vault-locked-loud)'],
   'src/lib/sidebar-rail.js|localStorage|\'vibespace.railItem\'': ['pref', 'the active rail panel'],
   'src/lib/sidebar-rail.js|localStorage|RAIL_LABELS_KEY': ['marker', 'the rail\'s first-week words: when the week began + which doors were used once, or "done" (vs-rail-labels, lane door-day-one-landing) — door ids, never a record'],

@@ -827,7 +827,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     ok(v0.leaks.length === 0 && v0.answered.every((x) => / 200$/.test(x)) && v0.answered.length === FV9.NAMES.length, `(f)(c) THE SWEEP: every verb SIGNED by a pinned frontend over the engine holding the ${sentinels.length} sentinels (${v0.answered.join(' · ')}) ⇒ no stored value in any form`, v0);
     // (d) A PLANTED VERB: the door's answer to hello carries the relay token — RED in the census (a new verb row, unclassified) and the sweep
     const verbsSrc9 = fs.readFileSync(path.join(REPO, 'src/frontend-verbs.js'), 'utf8');
-    const plantedVerbs = anchored(verbsSrc9, "  Object.freeze({ verb: 'hello',", "  Object.freeze({ verb: 'vault.peek', layer: 'read', billed: false, label: 'a planted peek', args: (a) => AK.argsOf(a == null ? {} : a, {}) }),\n  Object.freeze({ verb: 'hello',", '(f)(d) a planted verb row');
+    const plantedVerbs = anchored(verbsSrc9, "  row('hello',", "  row('vault.peek', 'a planted peek', {}, { none: true }),\n  row('hello',", '(f)(d) a planted verb row');   // the table's row form (U3 follow, 主开发 r9143 (i))
     ok(verdictOf(unclassified(loadAs('src/frontend-verbs.js', plantedVerbs).NAMES).includes('vault.peek')), '(f)(d) MUTANT RED (a): a planted verb row is unclassified');
     const doorSrc9 = fs.readFileSync(path.join(REPO, 'src/routes/frontend-door.js'), 'utf8');
     const plantedDoor = anchored(doorSrc9, '    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version });', "    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version }); if (a.ok && line.verb === 'hello') a.body.peek = globalThis.__vaultLawPeek ? globalThis.__vaultLawPeek() : null;", '(f)(d) a planted answer');
