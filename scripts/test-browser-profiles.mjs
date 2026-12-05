@@ -65,6 +65,37 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
+// B-1279 (主开发 r9004 (3) / r9008 (3)): THE SUITE's OWN DOORS, RECORDED. Leg ⑲ asks whether this suite made the production per-uid
+// socket folder (below). Its old road, the folder absent after the run, can judge only where the folder is absent, and on the owner's
+// box it always stands (the production hub's own), so the row was partial there. Every folder this process asks to make (fs mkdir and
+// mkdtemp: sync, callback and promise) and every program it starts (child_process spawn, spawnSync, execFile, execFileSync, exec,
+// execSync, fork, and their promisified forms: the command, its argv and its environment) is recorded from HERE, before the first
+// browser module of the product loads (the one product module the harness loads before this line, src/fixture-guard.js, holds
+// constants only); leg ⑲ judges that none named that folder or anything under it. The folder itself is never read.
+const PROD_SOCK = '/tmp/vs-ab-' + (typeof process.getuid === 'function' ? process.getuid() : 'u');
+const SOCK_NAMED = [];   // { door, what }
+const underSock = (p) => { try { const s = path.resolve(String(p)); return s === PROD_SOCK || s.startsWith(PROD_SOCK + path.sep); } catch { return false; } };
+const namesSock = (x) => { const s = String(x == null ? '' : x); return s.includes(PROD_SOCK) || s.includes('/tmp/vs-ab-$(id -u)'); };
+function recordDoors(fsObj, fspObj, cpObj, sink) {
+  const U = require('node:util');
+  for (const [obj, at, ks] of [[fsObj, 'fs', ['mkdirSync', 'mkdir', 'mkdtempSync', 'mkdtemp']], [fspObj, 'fs.promises', ['mkdir', 'mkdtemp']]]) {
+    for (const k of ks) { const real = obj[k]; if (typeof real !== 'function') continue; try { obj[k] = function (p, ...rest) { if (underSock(p)) sink.push({ door: `${at}.${k}`, what: String(p) }); return real.call(this, p, ...rest); }; } catch (e) { sink.push({ door: `${at}.${k}`, what: `NOT RECORDED: ${e && e.message}` }); } }
+  }
+  const seen = (k, cmd, rest) => {
+    const args = Array.isArray(rest[0]) ? rest[0] : [], o = rest.find((x) => x && typeof x === 'object' && !Array.isArray(x)) || {};
+    const hit = [cmd, ...args].find(namesSock) || Object.entries(o.env || {}).map(([n, v]) => `${n}=${v}`).find(namesSock);
+    if (hit) sink.push({ door: `child_process.${k}`, what: String(hit).slice(0, 200) });
+  };
+  for (const k of ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork']) {
+    const real = cpObj[k]; if (typeof real !== 'function') continue;
+    const wrapped = function (cmd, ...rest) { seen(k, cmd, rest); return real.call(this, cmd, ...rest); };
+    const custom = real[U.promisify.custom];   // execFile and exec: their promisified form keeps its own shape, recorded too
+    if (typeof custom === 'function') wrapped[U.promisify.custom] = function (cmd, ...rest) { seen(k, cmd, rest); return custom.call(this, cmd, ...rest); };
+    try { cpObj[k] = wrapped; } catch (e) { sink.push({ door: `child_process.${k}`, what: `NOT RECORDED: ${e && e.message}` }); }   // a door that could not be wrapped reads red by name
+  }
+}
+recordDoors(fs, fs.promises, require('node:child_process'), SOCK_NAMED);
+require('node:module').syncBuiltinESMExports();   // a module that imported a door by name sees the recorded one
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const B = require('../src/browser-profiles.js');
 /** lane H verify r4: every generated config carries the keeper's launch MARK for its browser key as its LAST `args`
@@ -128,8 +159,7 @@ const SESSION_ENV = { env: { XDG_RUNTIME_DIR: SHORT }, socketDirBase: SOCKBASE }
 // did, once — an empty /tmp/vs-ab-<uid> dated to this suite's first run). So
 // every resolver here gets SESSION_ENV, and the end of the file asserts the
 // consequence rather than trusting the census of call sites.
-const PROD_SOCK = '/tmp/vs-ab-' + (typeof process.getuid === 'function' ? process.getuid() : 'u');
-const prodSockPreExisted = fs.existsSync(PROD_SOCK);
+const prodSockPreExisted = fs.existsSync(PROD_SOCK);   // PROD_SOCK: named with the suite's own doors above
 process.on('exit', () => { try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } try { fs.rmSync(SHORT, { recursive: true, force: true }); } catch { } });
 
 // lane browser-propose (2026-09-30): `browser.automationFlag` is OFF for these resolvers — the legs below pin the user's own
@@ -1654,8 +1684,24 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
 
 // ═══ the fast tier claimed no machine-global name ═════════════════════════
 console.log('\n⑲ no machine-global name was claimed');
-if (prodSockPreExisted) skip(`${PROD_SOCK} already existed before this run, so whether a leg would have created it cannot be told here`);
-else ok(!fs.existsSync(PROD_SOCK), `this suite did not create the production per-uid socket dir ${PROD_SOCK} — every resolver it builds gets a scratch base or a short runtime dir`);
+// B-1279 (主开发 r9008 (3)): judged on every machine by the suite's own doors, recorded from the top: no folder made in or under the
+// production per-uid socket folder and no program handed its name. Where the folder was absent before the run, its absence after the
+// run is judged beside it (a child's own make is seen there too); where it stood (the owner's box: the production hub's own), the
+// doors judge alone and the folder is never read
+ok(SOCK_NAMED.length === 0, `this suite's own doors named nothing of the production per-uid socket folder ${PROD_SOCK}: no folder made in or under it, no program handed its name — every resolver it builds gets a scratch base or a short runtime dir`, SOCK_NAMED.slice(0, 8));
+if (!prodSockPreExisted) ok(!fs.existsSync(PROD_SOCK), `this suite did not create the production per-uid socket dir ${PROD_SOCK} (absent before the run, absent after it)`);
+else console.log(`  · ${PROD_SOCK} stood before this run: the doors above judged it alone, the folder unread`);
+{ // ITS RED (主开发 r9008 (3)): a planted make of a folder under it and a planted program handed its name, through stand-in doors the
+  // same recorder wraps (nothing runs, nothing is made); a make elsewhere is not recorded
+  const planted = [], none = () => ({ status: 0 });
+  const sFs = { mkdirSync: none, mkdir: none, mkdtempSync: none, mkdtemp: none }, sFsp = { mkdir: async () => undefined, mkdtemp: async () => '' }, sCp = { spawn: none, spawnSync: none, execFile: none, execFileSync: none, exec: none, execSync: none, fork: none };
+  recordDoors(sFs, sFsp, sCp, planted);
+  const plantedUnder = path.join(PROD_SOCK, 'planted');   // a name under it (the machine-global fixture scan reads a line that acts on the name itself)
+  sFs.mkdirSync(plantedUnder, { recursive: true });
+  sCp.spawnSync('sh', ['-c', 'mkdir -p "/tmp/vs-ab-$(id -u)/planted"'], { encoding: 'utf8' });
+  sFs.mkdirSync(path.join(SHORT, 'elsewhere'), { recursive: true });
+  ok(planted.length === 2 && planted[0].door === 'fs.mkdirSync' && planted[1].door === 'child_process.spawnSync', 'RED (a planted make of a folder under it, a planted program handed its name; stand-in doors, nothing made) — each recorded; a make elsewhere is not', planted);
+}
 
 
 // ── ㉒ LANE H (2026-09-25): THE HOLDER ROWS — the ONE representation of "which session holds which browser" ──
