@@ -1363,7 +1363,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       }
     }
     // (g) the slab first, the range after: one card replaced in place
-    const SIDG = fixtureSid('e4g'), FG = path.join(PROJ, `${SIDG}.jsonl`); fs.copyFileSync(FE, FG);
+    const SIDG = fixtureSid('e4c'), FG = path.join(PROJ, `${SIDG}.jsonl`); fs.copyFileSync(FE, FG);
     const SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
     // the plant: the 1st older page passes as asked; the 2nd's answer gets the far call's copy the hub answers NOW for the 1st page's lines
     const PLANT_G = `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const g = window.__e4g = { first: null, asked: 0, carried: null }; window.fetch = async (u, o) => {
