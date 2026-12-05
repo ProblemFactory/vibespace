@@ -689,15 +689,21 @@ console.log('§U-store the page reader across windows of a few KiB: every record
     // r7700 (the hand loops unit): the readers are COUNTED — a short count is asked again from it, so «the log cut short under the
     // handle» is a short answer whose next read at or past the cut answers 0 (the file ends there), as a real cut does
     const O0 = fs.promises.open, box = { bytes: 0, open: 0, maxOpen: 0 }; let cutAt = Infinity;
+    // 主开发 r8915 (the train's first whole tier on 2.369.435: R4's control red on Node 22 only): the bytes PAST a read's count are not
+    // the file's, and the stand-in marks them with the ghost pattern on EVERY short answer — the one that answers 0 at or past the cut
+    // too. A real read past the end leaves the caller's buffer as it was: the page reader's count pass reads first from byte 0, so the
+    // cut falls half a window in and every window of its backward walk is read past it; each window is a fresh Buffer.allocUnsafe, whose
+    // memory differs by runtime — a reader ignoring the count parsed THAT memory (a ghost on Node 24 by chance, none on Node 22)
+    const ghostInto = (buf, off, len) => { Buffer.from('\n{"vendorId":"ghost","at":1}\n'.repeat(Math.ceil(len / 28) + 1)).copy(buf, off, 0, len); };
     fs.promises.open = async function (pth, ...x) {
       const fh = await O0.call(this, pth, ...x);
       if (path.resolve(String(pth)) !== file) return fh;
       box.open++; box.maxOpen = Math.max(box.maxOpen, box.open);
       return new Proxy(fh, { get(t, k) {
         if (k === 'read') return async (buf, off, len, pos) => {
-          if (short && pos >= cutAt) return { bytesRead: 0, buffer: buf };
+          if (short && pos >= cutAt) { ghostInto(buf, off, len); return { bytesRead: 0, buffer: buf }; }
           const r = await t.read(buf, off, len, pos);
-          if (short && len > 64) { cutAt = Math.min(cutAt, pos + Math.floor(len / 2)); const half = Math.floor(len / 2), pat = Buffer.from('\n{"vendorId":"ghost","at":1}\n'.repeat(Math.ceil(len / 28) + 1)); pat.copy(buf, off + half, 0, len - half); box.bytes += half; return { bytesRead: half, buffer: buf }; }
+          if (short && len > 64) { cutAt = Math.min(cutAt, pos + Math.floor(len / 2)); const half = Math.floor(len / 2); ghostInto(buf, off + half, len - half); box.bytes += half; return { bytesRead: half, buffer: buf }; }
           box.bytes += r.bytesRead; return r;
         };
         if (k === 'close') return async () => { box.open--; return t.close(); };
@@ -738,7 +744,8 @@ console.log('§U-store the page reader across windows of a few KiB: every record
   const t5 = mkStore('tail-red', RTAIL, base.dir), p5 = mkStore('page-red', RPAGE, base.dir);
   let w7 = watch(path.join(t5.dir, 'msgs', A2, path.basename(fp)), { short: true }); const tr = await t5.st.readTailAsync(A2, C2, { limit: 50, windowBytes: 4096 }); w7.restore();
   w7 = watch(path.join(p5.dir, 'msgs', A2, path.basename(fp)), { short: true }); let pr = null; try { pr = await p5.st.readPageAsync(A2, C2, { limit: 50, windowBytes: 4096 }); } catch { pr = null; } w7.restore();
-  ok(gateOf((tr.records || []).some((r) => r.vendorId === 'ghost')) && !!pr && verdictOf((pr.records || []).some((r) => r.vendorId === 'ghost')), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them');
+  const ghosts = (x) => (x && x.records ? x.records.filter((r) => r && r.vendorId === 'ghost').length : null);
+  ok(gateOf((tr.records || []).some((r) => r.vendorId === 'ghost')) && !!pr && verdictOf((pr.records || []).some((r) => r.vendorId === 'ghost')), 'RED CONTROL (R4): readers that ignore the read\'s own count parse the bytes past it — a «ghost» record answered by both — the leg above is red on them', JSON.stringify({ node: process.version, tail: ghosts(tr), page: ghosts(pr), pageThrew: pr === null }));
   for (const x of [base, ooo, ob, s3, nk, nc, s4, t5, p5]) { try { x.st.close(); } catch { } }
 }
 
