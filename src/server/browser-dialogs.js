@@ -2700,6 +2700,23 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     }
     return rb === 'lost' && (await pkRevive(w, e, why)) === true;
   }
+  // ── B-8b15 stage 2 (主开发 r9047 / r9091): THE WATCH LISTENS to the viewport's ONE opener (and the geo hold, which tells the same
+  // listeners): a page socket of a tab's OWN target closed ⇒ the door. Nothing is paired for a target no watch holds, a watch in the
+  // person's own mode, or a tab already gone; a socket of no armed tab costs a lookup. Several sockets of one tab closing together pair
+  // ONCE: each call reads back inside the tab's drain, so the second finds the authenticator there
+  function letGoTarget(targetId, { hard = false, road = 'a page socket' } = {}) {
+    const tid = String(targetId || '');
+    for (const w of watches.values()) {
+      if (w.state !== 'open' || !w.targets.has(tid)) continue;
+      if (w.mode === 'person') return Promise.resolve(false);
+      const e = w.targets.get(tid);
+      if (!e || !e.sid || !e.pk || !e.pk.auth) return Promise.resolve(false);
+      return tabLetGo(w.profileId, tid, road, { hard });
+    }
+    return Promise.resolve(false);
+  }
+  let unlistenLetGo = () => {};
+  try { unlistenLetGo = require('./browser-viewport.js').onTargetLetGo(letGoTarget); } catch { /* a copy of this file beside the dialog modules alone: nothing to listen to */ }
 
   const pkWhy = (method, r, a) => `${method.replace(/^WebAuthn\./, '')}: ${a === 'silent' ? 'did not answer' : 'refused (' + String((r && r.error && r.error.message) || '?').slice(0, 120) + ')'}`;
   const pkTabName = (e) => tabName({ title: e.title, url: e.url }); // ONE name for a tab, in the server log and the tray alike (module-level tabName)
@@ -6497,7 +6514,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     answerSurface, surfacesIn, blockingOn, surfaceById, blockOf, kernelFactOf, // lane browser-surfaces: a kernel's surfaces — the answer door, the list, the relay's drop, the owner's card, the readers' block
     fillVaultField, precheckVaultFill, checkLoginChannelFor, noteSnapshot, moveTab, rememberedTabOf, snapshotSlotOf, tabMovesOf /* B-21cc (r2849, r2992) */, otherSiteFramesFor /* B-5f2e */, liveFillVerdictFor, liveFillOnTarget, fencedTargetsFor, allowVerbInFlight, noteActiveTab, noteActiveTarget, hasScrubSecrets, scrubOutput, scrubText, scrubCdpFrame, scrubCdpFrameAsync, endScrubWorkers, scrubWorkerFacts /* 主开发 r2445: the frame scrub's worker */, _recordScrubSecret: recordScrubSecret, _recordCredSigs: recordProfileCredSigs, _endProfileFences: clearProfileLoginFencesOnStop /* the frame scrub's legs: made-up values, a profile's end */, loginFenceStats, hasPostLiftGuard, recheckPostLift, recheckPostLiftFor, // lane browser-login r22..r29
     passkeyFactOf, // lane passkey-browse-yourself: ONE passkey fact per live view (his browsing window reads it from its relay)
-    shutdown: () => { disposed = true; for (const r of rearms.values()) if (r.t) clearTimeout(r.t); rearms.clear(); shutdown(); try { unsubFenceRefSource?.(); } catch { /* */ } try { unsubProfileDrop?.(); } catch { /* */ } try { unsubLease?.(); } catch { /* */ } try { unsubVaultOpen?.(); } catch { /* */ } try { unsubVaultLock?.(); } catch { /* */ } }, _watches: watches };
+    shutdown: () => { disposed = true; try { unlistenLetGo(); } catch { /* */ } for (const r of rearms.values()) if (r.t) clearTimeout(r.t); rearms.clear(); shutdown(); try { unsubFenceRefSource?.(); } catch { /* */ } try { unsubProfileDrop?.(); } catch { /* */ } try { unsubLease?.(); } catch { /* */ } try { unsubVaultOpen?.(); } catch { /* */ } try { unsubVaultLock?.(); } catch { /* */ } }, _watches: watches };
 }
 
 // THE CREDENTIAL SCAN moved to src/cdp-frame-scrub.js (PURE — the loop and the frame scrub's worker load the SAME module: 主开发

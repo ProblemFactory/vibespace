@@ -402,6 +402,37 @@ try {
     console.log(`  · ⑳ THE TELLING MEASURE (B-8b15, r9047 / r9050), this Chrome — measured, judged nothing: ${J(rows20)}`);
     check('⑳ the telling measure ran: four connections to the tab\'s own target (a browser socket and a page socket, each let go cleanly and ended hard), each read back from the close SEEN', rows20.length === 4 && rows20.every((r) => r.pairedAtOnce), rows20);
   }
+  // ── B-8b15 stage 2 (主开发 r9047 / r9091): ONE ROAD END TO END on this real Chrome. The REAL dialogs watch (a passkey store wired, so it
+  // pairs the tab's virtual authenticator) over this suite's browser; then the REAL viewport's picture of the tab, and a live view of it
+  // opened and ended. Each is a page socket of the tab's own target, which takes the authenticator when it goes; the watch's door
+  // pairs it again. The authenticator is read back on the watch's own session after each: KNOWN.
+  {
+    const Dm = require(path.join(repo, 'src/server/browser-dialogs.js'));
+    const VPm = require(path.join(repo, 'src/server/browser-viewport.js'));
+    const PSm = require(path.join(repo, 'src/browser-passkey-store.js'));
+    const cryptoN = require('node:crypto');
+    const ver2 = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json();
+    let file2 = null; const said2 = [];
+    const dl2 = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ver2.webSocketDebuggerUrl }) }, log: { warn: (x) => said2.push(String(x)), error() { }, log() { } }, passkeys: { read: () => file2, write: (o) => { file2 = JSON.parse(JSON.stringify(o)); }, cipher: PSm.cipherOf(cryptoN, cryptoN.randomBytes(32)) } });
+    const PID2 = 'bp-0000b8b2', tid2 = String(target.id);
+    const auth2 = () => { const w = dl2._watches.get(PID2); const e = w && w.targets.get(tid2); return e && e.pk ? e.pk.auth || null : null; };
+    const roads2 = [];
+    try {
+      await dl2.arm(PID2);
+      const a0 = await until(async () => (auth2() && (await dl2._readBack(PID2, tid2)) === 'ok' ? auth2() : null), 10000, 50);
+      const road = async (name, act) => {
+        const before = auth2(); const t0 = Date.now(); await act();
+        const back = await until(async () => { const a = auth2(); return a && a !== before && (await dl2._readBack(PID2, tid2)) === 'ok' ? a : null; }, 3000, 20);
+        roads2.push({ name, paired: !!back, ms: back ? Date.now() - t0 : null, readBack: await dl2._readBack(PID2, tid2) });
+      };
+      if (a0) {
+        await road('a picture', () => VPm.captureTarget(ver2.webSocketDebuggerUrl, tid2));
+        await road('a live view\'s end', async () => { const h = await VPm.watchTarget(ver2.webSocketDebuggerUrl, tid2, {}); await sleep(300); if (h && h.close) h.close(); });
+      }
+      check(`B-8b15 stage 2 on this real Chrome: the watch's authenticator (${a0 ? 'paired' : 'NOT paired'}) after a picture and after a live view's end — the door paired it again and the read-back says KNOWN after each (${J(roads2)})`,
+        !!a0 && roads2.length === 2 && roads2.every((r) => r.paired && r.readBack === 'ok'), { roads2, said: said2.filter((x) => x.includes('passkey')).slice(0, 4) });
+    } finally { try { dl2.shutdown(); } catch { } }
+  }
   const words = hub.log().match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
   check('the journal names no one-time word', words.length === 0, words.slice(0, 2));
 

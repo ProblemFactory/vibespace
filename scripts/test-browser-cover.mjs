@@ -534,5 +534,127 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     '⑥ the vault fill\'s ref resolution (the release\'s road) ends at the same door, its end waited for', fillCall.length);
 }
 
+console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket of the viewport (and the geo hold\'s socket) tells the watch\'s ONE door at its close — the tab\'s authenticator KNOWN again within the door\'s bound after a picture, a live view\'s end, a take-over\'s read, a navigation and the geo hold\'s end');
+{
+  const http = require('node:http');
+  const crypto = require('node:crypto');
+  const WS = require('ws');
+  const D = require('../src/server/browser-dialogs.js');
+  const VP = require('../src/server/browser-viewport.js');
+  const GH = require('../src/server/browser-geo-hold.js');
+  const PS = require('../src/browser-passkey-store.js');
+  const PID = 'bp-a0008b17', TID = 'A1B2C3D4E5F60718A1B2C3D4E5F60718';
+  const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
+  // THE STAND-IN: the browser socket (flat sessions) AND the tab's own page socket (/devtools/page/<id>: an implicit session on it);
+  // ANY session of the tab that goes — a detach, a browser socket holding it closing, a page socket closing — drops its environment
+  const standIn = () => {
+    const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, port = 0;
+    const drop = (tid) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid }); };
+    const wss = new WS.WebSocketServer({ noServer: true });
+    const srv = http.createServer((q, r) => {
+      const page = { id: TID, type: 'page', url: 'https://top.example/', title: 'top', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/${TID}` };
+      if (q.url === '/json/list' || q.url === '/json') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify([page])); }
+      if (q.url === '/json/version') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/stand-in` })); }
+      r.statusCode = 404; r.end();
+    });
+    srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws, req)));
+    wss.on('connection', (ws, req) => {
+      const pageOf = (/\/devtools\/page\/([^/?#]+)/.exec(req.url || '') || [])[1] || null, mine = new Set();
+      ws.on('close', () => { if (pageOf) drop(pageOf); for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) drop(t); } });
+      ws.on('message', (d) => {
+        const m = JSON.parse(String(d)), p = m.params || {}, tid = m.sessionId ? sessions.get(m.sessionId) || '' : (pageOf || '');
+        log.push({ method: m.method, page: !!pageOf });
+        const reply = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); };
+        switch (m.method) {
+          case 'Target.getTargets': return reply({ result: { targetInfos: [{ targetId: TID, type: 'page', url: 'https://top.example/', title: 'top', attached: false, browserContextId: 'CTX1' }] } });
+          case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; sessions.set(sid, String(p.targetId)); mine.add(sid); return reply({ result: { sessionId: sid } }); }
+          case 'Target.detachFromTarget': { const sid = String(p.sessionId || ''), t = sessions.get(sid); sessions.delete(sid); mine.delete(sid); if (t) drop(t); return reply({ result: {} }); }
+          case 'WebAuthn.enable': if (tid) env.add(tid); return reply({ result: {} });
+          case 'WebAuthn.addVirtualAuthenticator': { if (!env.has(tid)) return reply({ error: { message: NOT_ENABLED } }); const a = `AUTH-${++n}`; auths.set(a, tid); return reply({ result: { authenticatorId: a } }); }
+          case 'WebAuthn.getCredentials': return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
+          case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
+          case 'Page.captureScreenshot': return reply({ result: { data: 'AAAA' } });
+          case 'Page.navigate': return reply({ result: { frameId: TID, loaderId: 'L2' } });
+          default: return reply({ result: {} });
+        }
+      });
+    });
+    return {
+      log, known: (a) => !!a && auths.has(a), pairs: () => log.filter((x) => x.method === 'WebAuthn.addVirtualAuthenticator').length,
+      async listen() { await new Promise((r) => srv.listen(0, '127.0.0.1', r)); port = srv.address().port; this.url = `ws://127.0.0.1:${port}/devtools/browser/stand-in`; this.http = `http://127.0.0.1:${port}`; return this; },
+      async close() { for (const c of wss.clients) c.terminate(); await new Promise((r) => srv.close(() => r())); },
+    };
+  };
+  const sleep7 = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until7 = async (f, ms = 2000) => { const t0 = Date.now(); for (;;) { const v = await f(); if (v || Date.now() - t0 > ms) return v; await sleep7(10); } };
+  const passkeys = () => { let file = null; return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PS.cipherOf(crypto, crypto.randomBytes(32)) }; };
+  const authOf = (dl) => { const w = dl._watches.get(PID); const e = w && w.targets.get(TID); return e && e.pk ? e.pk.auth || null : null; };
+  /** the watch over a fresh stand-in → { ch, dl, lines, warns, done } */
+  const world7 = async (Dm) => {
+    const ch = await standIn().listen(); const lines = [];
+    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys() });
+    await dl.arm(PID); await until7(() => ch.known(authOf(dl)), 3000);
+    return { ch, dl, lines, done: async () => { dl.shutdown(); await ch.close(); } };
+  };
+  // after a road: the authenticator the watch holds is KNOWN within the door's bound (its two reads), said once by the road
+  const after = async (X, road, act) => {
+    const a0 = authOf(X.dl), p0 = X.ch.pairs();
+    const r = await act();
+    const back = await until7(() => { const a = authOf(X.dl); return a && a !== a0 && X.ch.known(a) ? a : null; }, 1500);
+    return { road, ok: !!(r && (r.ok !== false)), lost: !X.ch.known(a0), back: !!back, pairs: X.ch.pairs() - p0, said: X.lines.filter((l) => l.includes(`was gone after ${road} — paired again`)).length };
+  };
+  const X = await world7(D);
+  const rows = [];
+  try {
+    rows.push(await after(X, 'a page read', () => VP.captureTarget(X.ch.url, TID)));
+    rows.push(await after(X, 'the live view', async () => { const h = await VP.watchTarget(X.ch.url, TID, { firstFrameMs: 50, pollMs: 50 }); await sleep7(30); if (h && h.close) h.close(); return h; }));
+    rows.push(await after(X, 'a page read', () => VP.readViewport(X.ch.http, { targetId: TID })));
+    rows.push(await after(X, 'a navigation', () => VP.navigateTarget(X.ch.url, TID, 'https://top.example/next', { holdMs: 100 })));
+    const G = GH.create({ log: { log() { }, warn() { } } });
+    const armed7 = await G.arm(PID, { url: X.ch.url, plan: GH.planOf({ kind: 'place', latitude: 48.85, longitude: 2.35, accuracy: 25, sites: [] }) }).catch((e) => ({ ok: false, error: String(e) }));
+    rows.push({ ...(await after(X, 'the place hold\'s end', async () => { G.disarm(PID, 'the leg'); return { ok: true }; })), armed: !!(armed7 && armed7.ok) });
+    G.dispose();
+    // THE FOUR WORDS (r9091)
+    // (1) a listener that fails is said, and the picture is the picture
+    const throwing = VP.onTargetLetGo(() => { throw new Error('a planted listener failure'); });
+    const warns = []; const cw = console.warn; console.warn = (...a) => { warns.push(a.join(' ')); };
+    let pic = null;
+    try { pic = await VP.captureTarget(X.ch.url, TID); await sleep7(50); } finally { console.warn = cw; throwing(); }
+    rows.push({ road: 'failing listener', ok: !!(pic && pic.ok && pic.data === 'AAAA'), said: warns.filter((w) => w.includes('a listener of a tab\'s let-go failed') && w.includes('a planted listener failure')).length });
+    await until7(() => X.ch.known(authOf(X.dl)), 1500);
+    // (2) nothing is paired for a target no watch holds, a watch in the person's own mode, a tab already gone
+    const p0 = X.ch.pairs();
+    VP.tellTargetLetGo('FFFFEEEEDDDDCCCCBBBBAAAA99998888', { road: 'a stranger' }); await sleep7(80);
+    const w7 = X.dl._watches.get(PID), mode0 = w7.mode;
+    w7.mode = 'person'; await VP.captureTarget(X.ch.url, TID); await sleep7(200); w7.mode = mode0;
+    const personLost = !X.ch.known(authOf(X.dl));
+    const e7 = w7.targets.get(TID); w7.targets.delete(TID); VP.tellTargetLetGo(TID, { road: 'a gone tab' }); await sleep7(80); w7.targets.set(TID, e7);
+    rows.push({ road: 'nothing paired', pairs: X.ch.pairs() - p0, personLost });
+    // (3) two sockets of the tab closing together pair ONCE
+    VP.tellTargetLetGo(TID, { road: 'the person\'s leg\'s end' });   // (the door pairs it again once the watch is the agent's again)
+    await until7(() => X.ch.known(authOf(X.dl)), 1500);
+    const p1 = X.ch.pairs(); const aTwo = authOf(X.dl);
+    await Promise.all([VP.captureTarget(X.ch.url, TID), VP.captureTarget(X.ch.url, TID)]);
+    const backTwo = await until7(() => { const a = authOf(X.dl); return a && a !== aTwo && X.ch.known(a) ? a : null; }, 1500); await sleep7(400);
+    rows.push({ road: 'two together', pairs: X.ch.pairs() - p1, back: !!backTwo });
+  } finally { await X.done(); }
+  const names = { 'a page read': 'a picture / a take-over read', 'the live view': 'a live view\'s end', 'a navigation': 'a navigation from the address bar', 'the place hold\'s end': 'the geo hold\'s end' };
+  for (const r of rows.slice(0, 4)) ok(r.ok && r.lost && r.back && r.pairs === 1, `⑦ after ${names[r.road]} (${r.road}): the page socket's close took the tab's authenticator; the watch's door paired it again ONCE — KNOWN within the bound`, J(r));
+  ok(rows.slice(0, 4).every((r) => r.said >= 1), '⑦ …each said in the journal by its road and the tab', J(rows.map((r) => [r.road, r.said])));
+  const geo = rows[4];
+  ok(geo.armed && geo.lost && geo.back && geo.pairs === 1, '⑦ after the geo hold\'s end: its socket held the tab flat; its close (SEEN) is told to the same listener — the door paired the authenticator again ONCE, KNOWN within the bound', J(geo));
+  const [fl, none, two] = [rows[5], rows[6], rows[7]];
+  ok(fl.ok && fl.said === 1, '⑦ (r9091) a listener that FAILS is said once and changes nothing: the picture is the picture', J(fl));
+  ok(none.pairs === 0 && none.personLost === true, '⑦ (r9091) nothing is paired for a target no watch holds, for a watch in the person\'s own mode (its tab\'s authenticator stays gone: the belt\'s, before an agent verb), nor for a tab already gone', J(none));
+  ok(two.back && two.pairs === 1, '⑦ (r9091) two page sockets of one tab closing together: the door pairs ONCE (each read back inside the tab\'s drain)', J(two));
+  // RED: the opener without its listener call — after a picture the tab's authenticator stays GONE
+  const vsrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-viewport.js'), 'utf8');
+  const VPred = mutantCopies('b8b15-s2-no-tell', REPO).load('src/server/browser-viewport.js', anchored(vsrc7, "  ws.on('close', (code) => { tellTargetLetGo(tid, { hard: hard || code === 1006, road }); });", "  ws.on('close', () => { /* (no tell) */ });", 'stage 2: the opener without its listener'));
+  const X2 = await world7(D);
+  let red7 = null;
+  try { const a0 = authOf(X2.dl); await VPred.captureTarget(X2.ch.url, TID); await sleep7(800); red7 = { lost: !X2.ch.known(authOf(X2.dl)), same: authOf(X2.dl) === a0 }; } finally { await X2.done(); }
+  ok(!!red7 && red7.lost && red7.same, '⑦ RED «the opener tells no one»: a copy without the listener call — after a picture the tab\'s authenticator stays GONE', J(red7));
+}
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

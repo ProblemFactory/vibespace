@@ -42,6 +42,33 @@ const S = require('../browser-stream.js');
 
 const READ_MS = 2500;
 
+// ── B-8b15 stage 2 (主开发 r9047 / r9091): THE ONE OPENER of this module's page sockets ──
+// A page socket (`/devtools/page/<id>`) is a session on that tab's OWN target. When it goes, the browser takes the tab's virtual
+// authenticator with it (box rows 2575 / 2576). Every page socket here is made by openPageSocket; at its close EVENT (seen) it tells
+// the module's listeners { targetId, hard, road } — hard: ended by terminate or closed abnormally (1006), so the browser may let go
+// of the tab after we saw it close. The dialogs watch registers as a listener (its ONE door, tabLetGo); the geo hold tells the same
+// listeners for the tabs its socket held. A listener runs on its own turn: it never throws into the close and never delays the caller.
+const letGoListeners = new Set();
+const letGoSaid = new Set();
+function onTargetLetGo(fn) { if (typeof fn !== 'function') return () => {}; letGoListeners.add(fn); return () => { letGoListeners.delete(fn); }; }
+function sayLetGoFailed(e) { const m = String((e && e.message) || e).slice(0, 160); if (letGoSaid.has(m)) return; letGoSaid.add(m); try { console.warn(`[browser-viewport] a listener of a tab's let-go failed (the socket's road went on as it was) — ${m}`); } catch { /* */ } }
+function tellTargetLetGo(targetId, { hard = false, road = 'a page socket' } = {}) {
+  const tid = String(targetId || '');
+  if (!tid || !letGoListeners.size) return;
+  for (const fn of [...letGoListeners]) setImmediate(() => { try { const p = fn(tid, { hard: !!hard, road: String(road) }); if (p && typeof p.catch === 'function') p.catch(sayLetGoFailed); } catch (e) { sayLetGoFailed(e); } });
+}
+const pageTargetOf = (url) => { const m = /\/devtools\/page\/([^/?#]+)/.exec(String(url || '')); return m ? decodeURIComponent(m[1]) : ''; };
+/** the socket the caller asked for, as its WebSocketImpl makes it — told to the listeners at its close when it is a tab's own page socket */
+function openPageSocket(wsUrl, opts, WebSocketImpl, road) {
+  const ws = new WebSocketImpl(wsUrl, opts);
+  const tid = pageTargetOf(wsUrl);
+  if (!tid || !ws || typeof ws.on !== 'function') return ws;
+  let hard = false;
+  if (typeof ws.terminate === 'function') { const term = ws.terminate.bind(ws); ws.terminate = (...a) => { hard = true; return term(...a); }; }
+  ws.on('close', (code) => { tellTargetLetGo(tid, { hard: hard || code === 1006, road }); });
+  return ws;
+}
+
 function hostPortOf(cdpUrl) {
   try { const u = new URL(String(cdpUrl).replace(/^ws(s?):\/\//, 'http$1://')); return { host: u.hostname, port: Number(u.port) || 80 }; } catch { return null; }
 }
@@ -68,7 +95,7 @@ function pageCommand(wsUrl, method, params, timeoutMs, WebSocketImpl) {
     let done = false, ws = null;
     const fin = (r) => { if (done) return; done = true; clearTimeout(timer); try { ws && ws.close(); } catch { /* */ } resolve(r); };
     const timer = setTimeout(() => { try { ws && ws.terminate(); } catch { /* */ } fin({ ok: false, error: `${method} timed out` }); }, timeoutMs);
-    try { ws = new WebSocketImpl(wsUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { fin({ ok: false, error: e.message }); return; }
+    try { ws = openPageSocket(wsUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'a page read'); } catch (e) { fin({ ok: false, error: e.message }); return; }
     ws.on('open', () => { try { ws.send(JSON.stringify({ id: 1, method, params: params || {} })); } catch (e) { fin({ ok: false, error: e.message }); } });
     ws.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (m && m.id === 1) fin(m.error ? { ok: false, error: String(m.error.message || 'cdp error') } : { ok: true, result: m.result || {} }); });
     ws.on('error', (e) => fin({ ok: false, error: e && e.message }));
@@ -85,7 +112,7 @@ function pageCommands(wsUrl, cmds, timeoutMs, WebSocketImpl) {
     const fin = (r) => { if (done) return; done = true; clearTimeout(timer); try { ws && ws.close(); } catch { /* */ } resolve(r); };
     const timer = setTimeout(() => { try { ws && ws.terminate(); } catch { /* */ } fin({ ok: false, error: `${(cmds[i] || {}).method || 'cdp'} timed out` }); }, timeoutMs);
     const next = () => { if (i >= cmds.length) { fin({ ok: true, results }); return; } try { ws.send(JSON.stringify({ id: i + 1, method: cmds[i].method, params: cmds[i].params || {} })); } catch (e) { fin({ ok: false, error: e.message }); } };
-    try { ws = new WebSocketImpl(wsUrl, { maxPayload: 64 * 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { fin({ ok: false, error: e.message }); return; }
+    try { ws = openPageSocket(wsUrl, { maxPayload: 64 * 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'a page read'); } catch (e) { fin({ ok: false, error: e.message }); return; }
     ws.on('open', next);
     ws.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m || m.id !== i + 1) return; if (m.error) { fin({ ok: false, error: String(m.error.message || 'cdp error') }); return; } results.push(m.result || {}); i++; next(); });
     ws.on('error', (e) => fin({ ok: false, error: e && e.message }));
@@ -181,7 +208,7 @@ async function watchCopies(cdpUrl, { targetId = null, activeUrl = '', onCopy = (
     const close = () => { try { ws && ws.close(); } catch { /* */ } end('closed'); };
     const timer = setTimeout(() => { try { ws && ws.terminate(); } catch { /* */ } fin({ ok: false, error: 'the copy watch timed out' }); }, timeoutMs);
     const call = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); try { ws.send(JSON.stringify({ id: i, method, params })); } catch (e) { pend.delete(i); res({ error: { message: e.message } }); } });
-    try { ws = new WebSocketImpl(t.webSocketDebuggerUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { fin({ ok: false, error: e.message }); return; }
+    try { ws = openPageSocket(t.webSocketDebuggerUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'the copy watch'); } catch (e) { fin({ ok: false, error: e.message }); return; }
     ws.on('message', (d) => {
       let m = null; try { m = JSON.parse(String(d)); } catch { return; }
       if (m && m.id && pend.has(m.id)) { const f = pend.get(m.id); pend.delete(m.id); f(m); return; }
@@ -251,7 +278,7 @@ function pageAsk(wsUrl, timeoutMs, WebSocketImpl) {
     let done = false, ws = null, reached = false;
     const fin = (answered, error) => { if (done) return; done = true; clearTimeout(timer); try { ws && ws.terminate(); } catch { /* */ } resolve({ answered, reached: reached || answered, ms: Date.now() - t0, ...(answered ? {} : { error: String(error || '') }) }); };
     const timer = setTimeout(() => fin(false, 'Runtime.evaluate timed out'), timeoutMs);
-    try { ws = new WebSocketImpl(wsUrl, { maxPayload: 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { fin(false, e.message); return; }
+    try { ws = openPageSocket(wsUrl, { maxPayload: 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'a page check'); } catch (e) { fin(false, e.message); return; }
     ws.on('open', () => { try { ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: '1+1', returnByValue: true } })); ws.send(JSON.stringify({ id: 2, method: 'Page.getNavigationHistory', params: {} })); } catch (e) { fin(false, e.message); } });
     ws.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m) return; if (m.id === 2) reached = true; if (m.id === 1) fin(true); });
     ws.on('error', (e) => fin(false, e && e.message));
@@ -321,7 +348,7 @@ function navigateTarget(cdpUrl, targetId, url, { answerMs = READ_MS, holdMs = 30
     const end = () => { clearTimeout(wait); clearTimeout(hold); try { ws && ws.close(); } catch { /* */ } };
     const hold = setTimeout(() => { tell({ ok: false, error: 'Page.navigate timed out' }); try { ws && ws.terminate(); } catch { /* */ } }, Math.max(answerMs, holdMs));
     if (hold.unref) hold.unref();
-    try { ws = new WebSocketImpl(u, { maxPayload: 1024 * 1024, handshakeTimeout: answerMs }); } catch (e) { end(); tell({ ok: false, error: e.message }); return; }
+    try { ws = openPageSocket(u, { maxPayload: 1024 * 1024, handshakeTimeout: answerMs }, WebSocketImpl, 'a navigation'); } catch (e) { end(); tell({ ok: false, error: e.message }); return; }
     ws.on('open', () => { try { ws.send(JSON.stringify({ id: 1, method: 'Page.navigate', params: { url: String(url) } })); wait = setTimeout(() => tell({ ok: true, pending: true }), answerMs); } catch (e) { end(); tell({ ok: false, error: e.message }); } });
     ws.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m || m.id !== 1) return; end(); tell(m.error ? { ok: false, error: String(m.error.message || 'cdp error') } : { ok: true, errorText: (m.result && m.result.errorText) || null }); });
     ws.on('error', (e) => { end(); tell({ ok: false, error: e && e.message }); });
@@ -427,7 +454,7 @@ function readCaptures(targetId) {
 async function watchTarget(cdpUrl, targetId, { onFrame = () => {}, onMode = () => {}, onEnd = () => {}, maxWidth = 1600, maxHeight = 1600, firstFrameMs = 1000, pollMs = 500, timeoutMs = READ_MS, WebSocketImpl = WebSocket } = {}) {
   const u = pageUrlOf(cdpUrl, targetId);
   if (!u) return { ok: false, code: 'no_tab', error: 'no such tab' }; // live-watch-polish G5: every refusal carries a code the client words
-  let ws = null; try { ws = new WebSocketImpl(u, { maxPayload: 64 * 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { return { ok: false, error: e.message }; }
+  let ws = null; try { ws = openPageSocket(u, { maxPayload: 64 * 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'the live view'); } catch (e) { return { ok: false, error: e.message }; }
   const opened = await new Promise((resolve) => { const t = setTimeout(() => resolve(false), timeoutMs); ws.once('open', () => { clearTimeout(t); resolve(true); }); ws.once('error', () => { clearTimeout(t); resolve(false); }); });
   if (!opened) { try { ws.terminate(); } catch { /* */ } return { ok: false, code: 'unreachable', error: 'the tab could not be reached' }; }
   let id = 100, ended = false, mode = 'screencast', lastFrameAt = 0, pollTimer = null, busy = false;
@@ -495,7 +522,7 @@ function pageSteps(wsUrl, steps, timeoutMs, WebSocketImpl) {
     const fin = (r) => { if (done) return; done = true; clearTimeout(timer); try { ws && ws.close(); } catch { /* */ } resolve(r); };
     const timer = setTimeout(() => { try { ws && ws.terminate(); } catch { /* */ } fin({ ok: false, error: `${results.length ? 'step ' + (results.length + 1) : 'cdp'} timed out` }); }, timeoutMs);
     const next = () => { if (i >= steps.length) { fin({ ok: true, results }); return; } let c = null; try { c = steps[i](results); } catch (e) { fin({ ok: false, error: e.message }); return; } if (!c) { fin({ ok: true, results }); return; } try { ws.send(JSON.stringify({ id: i + 1, method: c.method, params: c.params || {} })); } catch (e) { fin({ ok: false, error: e.message }); } };
-    try { ws = new WebSocketImpl(wsUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }); } catch (e) { fin({ ok: false, error: e.message }); return; }
+    try { ws = openPageSocket(wsUrl, { maxPayload: 16 * 1024 * 1024, handshakeTimeout: timeoutMs }, WebSocketImpl, 'a page step'); } catch (e) { fin({ ok: false, error: e.message }); return; }
     ws.on('open', next);
     ws.on('message', (d) => { let m = null; try { m = JSON.parse(String(d)); } catch { return; } if (!m || m.id !== i + 1) return; if (m.error) { fin({ ok: false, error: String(m.error.message || 'cdp error') }); return; } results.push(m.result || {}); i++; next(); });
     ws.on('error', (e) => fin({ ok: false, error: e && e.message }));
@@ -623,4 +650,4 @@ async function stopLoadingOf(cdpUrl, targetId, { timeoutMs = READ_MS, WebSocketI
   const r = await pageCommand(u, 'Page.stopLoading', {}, timeoutMs, WebSocketImpl);
   return r.ok ? { ok: true } : { ok: false, error: r.error || 'no answer' };
 }
-module.exports = { firstEntryIs /* row B-0e4a */, stopLoadingOf, readViewport, captureFrame, watchCopies, copyWatchSource, browserTargets, pageAnswers, openWindow, windowOf, windowBoundsOf, setWindowBounds /* lane browser-x-in-window */, closeTarget, openTabInWindow, openTabByActivate, navigateTarget, OPENER_WORLD, captureTarget, visibilityOf, watchTarget, noteCapture, capturesOf, watchesOf /* B-4de8: the tab's capture claims */, pageUrlOf, COPY_TEXT_MAX, READ_MS };
+module.exports = { onTargetLetGo, tellTargetLetGo, openPageSocket /* B-8b15 stage 2: the ONE opener, its listener (r9047 / r9091) */, firstEntryIs /* row B-0e4a */, stopLoadingOf, readViewport, captureFrame, watchCopies, copyWatchSource, browserTargets, pageAnswers, openWindow, windowOf, windowBoundsOf, setWindowBounds /* lane browser-x-in-window */, closeTarget, openTabInWindow, openTabByActivate, navigateTarget, OPENER_WORLD, captureTarget, visibilityOf, watchTarget, noteCapture, capturesOf, watchesOf /* B-4de8: the tab's capture claims */, pageUrlOf, COPY_TEXT_MAX, READ_MS };
