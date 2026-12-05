@@ -619,8 +619,9 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   const tx = await termOf(anchored(W, TG, '', 'scope-term-hub-cut'), 1);
   ok(t1.join() === 'said 1 its stop unread' && t0.join() === 'scope SIGTERM' && tx.join() === 'scope SIGTERM', 'the manager\'s scope signal (its list unread) is never sent while the hub lives in the scope — said; CONTROL (the guard cut, in a copy): the whole scope signalled — RED', { t1, t0, tx });
   // the rows a stop signals one by one: never the hub's (the scope's, the group's, the mark's)
-  ok(/!isKeeper\(l\) && !\(kept && kept\(l\)\)\)\.map\(rowOf\)/.test(W) && /r\[0\] !== 'Z' && !\(kept && kept\(e\)\)\) out\.push/.test(W) && /if \(\(kept && kept\(e\)\) \|\| anc\.has\(Number\(e\)\)\) continue;\n\s+look\(e, r, false\);/.test(W)
-    && /own = \(\) => procsOf\(scopeDir\)\.filter\(\(p\) => !\(kept && kept\(p\)\)\)/.test(W) && (fnOf(W, 'async function drainScope() {').match(/procsOf\(scopeDir\)/g) || []).length === 2,
+  ok(/return ids\.filter\(\(l\) => !\(judge && judge\(l\)\)\)\.map\(rowOf\)/.test(W) && /if \(!\(judge && judge\(p\)\)\) out\.push\(\[p, st\]\)/.test(W) && /if \(\(kept && kept\(e\)\) \|\| anc\.has\(Number\(e\)\)\) continue;\n\s+look\(e, r, false\);/.test(W)
+    && /own = \(\) => \{ const ps = procsOf\(scopeDir\)[^\n]*return ps\.filter\(\(p\) => !\(judge && judge\(p\)\)\); \}/.test(W) && (fnOf(W, 'async function drainScope() {').match(/procsOf\(scopeDir\)/g) || []).length === 2
+    && (fnOf(W, 'function scopeRows() {').match(/kept\.listing\(/g) || []).length === 1 && (fnOf(W, 'function groupLeft() {').match(/kept\.listing\(/g) || []).length === 1,
   'WIRING: the scope\'s rows, the group\'s rows and the marked escapees skip the hub\'s processes; the drain counts, waits on and kills only the job\'s (own())');
   // (c) the engine: its group signal never reaches a group the hub is in (compiled from its own source, PI stubbed — nothing signalled)
   const JS = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
@@ -858,8 +859,8 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   ok(osHub.seen === 'said SIGTERM' && osHub.stopping === null && osHub.refusedAt === 1234 && osJob.seen === 'MARKED' && osX.seen === 'MARKED',
     'THE MAIN DOOR (wrapper, behaviour): a stop while the main is the hub is refused WHOLE — said, never marked stopping, its moment kept so its intent is no stop at the end; a job\'s own main goes on to its stop; CONTROL (the refusal cut, in a copy): marked stopping — RED', { osHub, osJob, osX });
   // (3) a hub BOOTING inside the job (not yet in server.pid) and outside the wrapper's group: the wrapper's own stop tree holds it out
-  ok(/  const kt = keptTest\(\);[^\n]*\n  stopTree = \[\.\.\.keyed\.values\(\)\]\.filter\(\(r\) => !\(kt && kt\(r\[0\]\)\)\);/.test(W),
-    'small 3 (WIRING): the wrapper\'s stop tree (its own walk and the engine\'s intent) skips what the kept test holds — a hub booting outside its group by its shape, and what it runs (the test itself: (e) above)');
+  ok(/  const kt = keptTest\(\);[^\n]*\n(?:  [^\n]*\n){0,6}  const judge = kt && kt\.listing \? kt\.listing\(parents\) : kt;\n  stopTree = \[\.\.\.keyed\.values\(\)\]\.filter\(\(r\) => !\(judge && judge\(r\[0\]\)\)\);/.test(W),
+    'small 3 (WIRING): the wrapper\'s stop tree (its own walk and the engine\'s intent) skips what the kept test holds — a hub booting outside its group by its shape, and what it runs (the test itself: (e) above); B-25a2 (r8908): judged by the listing that named each row (keptTest().listing)');
   // (4) the engine's hub test, memoised one pass at a time
   let walks = 0; const memo = JM10.JobManager.prototype._hubTest.call({ _hubsOwn: (p) => { walks++; return Number(p) === 1; }, _hubAncestors: () => new Set() }, 0);
   const answers = [memo(5), memo(5), memo('5'), memo(1), memo(1)].join();

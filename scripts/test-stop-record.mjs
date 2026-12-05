@@ -199,7 +199,7 @@ const noReach = anchored(WORDS, /, \.\.\.\(stopping && !scoped\(\) && \(RECORD\.
 // (planted into its tree, as an engine's tree read before its signal would hold them) and members that OUTLIVE a SIGTERM (`trap`): the
 // SIGTERM lands, the members stay alive — the count must still say nothing of them (they were looked at); its RED, the count before
 // r7534, says «2» of the very processes its stop signalled
-const REACH_ANCHOR = '  stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));\n';
+const REACH_ANCHOR = '  stopTree = [...keyed.values()].filter((r) => !(judge && judge(r[0])));\n';   // B-25a2 (r8908): the stop's judge by its listing
 // its stop's grace PLACED at 1 s in this copy (the members outlive the SIGTERM, so the stop waits its whole grace before it ends them:
 // the product's 10 s would cost the fast tier twenty seconds; the count is read before the grace, so the law is the same)
 const STOP_LINE = 'const stopMs = asked && Number(asked.stopMs) > 0 ? Math.min(Number(asked.stopMs), 10000) : 10000;';
