@@ -93,11 +93,11 @@ function rowAsRead(tag, id, to) {
   return B.useOfRows(GS.create({ dataDir: d }).rowsFor('browser-profile', id));
 }
 /** ONE keeper (the tree's, or a copy) over its own data folder: three profiles, their lists planted as the store reads them */
-function keeperOf(Kmod, tag, { witness = null } = {}) {
+function keeperOf(Kmod, tag, { witness = null, settings = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
   const rtEnv = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
   const peerHolders = { held: (bk) => bk === HOLDER, live: (bk, f) => !!(witness && witness.on && bk === HOLDER && f && f.link === LINK) };
-  const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+  const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: (key) => (settings && Object.prototype.hasOwnProperty.call(settings, key) ? settings[key] : undefined), serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([LOCAL]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, peerHolders,
     // the wiring's answer, as server.js's: a key a running session of this VibeSpace carries is live (no groups); any other key «no running session carries it»
     taskIdsForKey: taskIdsStandIn });
@@ -473,6 +473,34 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
     ok(rx.error !== ENDED, 'RED (the upstream\'s close without the holder\'s words): the watch ends without saying the linked use ended — (e) reads it', rx);
     bx.shutdown(); live = true;
   }
+  // r9069 (5): THE SEAM THE HEAVY LEG ALONE COVERED — the page's hand-back WITH A NOTE through the relay to the keeper; and a page dialog's
+  // answer: the DRIVING owner's window may answer it, a second window of the same holder that does not drive is refused by name
+  const BSRC9 = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
+  const seam = async (mod) => {
+    live = true; const hb = [];
+    const SKn = { ...SK, inputStateFor: (k, p) => w.k.inputStateFor(k, p), takeover: (o) => w.k.takeover(o), handback: (o) => { hb.push(o); return w.k.handback(o); } };
+    const bn = mod.create({ keeper: SKn, activeSessions: new Map(), requestAuthed: authed, log: quiet, now: () => clock8 });
+    const pn = await serve(bn);
+    const A = await open(pn, HQ, page(pn)), Bv = await open(pn, HQ, page(pn));
+    await until(() => (A.got.find((m) => m.type === 'hello') && Bv.got.find((m) => m.type === 'hello') ? true : null), 3000);
+    const a0 = A.got.length; A.ws.send(JSON.stringify({ type: 'takeover' }));
+    const took = await until(() => A.got.slice(a0).find((m) => m.type === 'mode-ack' && m.ok), 3000);
+    const b0 = Bv.got.length, a1 = A.got.length;
+    Bv.ws.send(JSON.stringify({ type: 'dialog-answer', accept: true })); A.ws.send(JSON.stringify({ type: 'dialog-answer', accept: true }));
+    await until(() => (Bv.got.slice(b0).some((m) => m.type === 'refused') && A.got.slice(a1).some((m) => m.type === 'dialog-ack' || m.type === 'refused') ? true : null), 3000);
+    const bRefused = Bv.got.slice(b0).filter((m) => m.type === 'refused' && m.code === 'watch_only').length;
+    const aAnswer = A.got.slice(a1).find((m) => m.type === 'dialog-ack' || m.type === 'refused') || null;
+    const a2 = A.got.length; A.ws.send(JSON.stringify({ type: 'handback', note: 'pick the blue one' }));
+    const back = await until(() => A.got.slice(a2).find((m) => m.type === 'mode-ack' && m.ok), 3000);
+    for (const v of [A, Bv]) if (v.ws) { try { v.ws.close(); } catch { /* closed */ } }
+    bn.shutdown();
+    return { took: !!took, back: !!back, bRefused, aAnswer: aAnswer && aAnswer.type, aCode: aAnswer && aAnswer.code, note: hb.length ? hb[hb.length - 1].note || null : null };
+  };
+  const sm = await seam(Bmod);
+  ok(sm.took && sm.back && sm.note === 'pick the blue one', '(g) r9069 (5): THE PAGE\'s HAND-BACK WITH A NOTE crosses the relay to the keeper (the note on the keeper\'s hand-back; the heavy leg no longer the only one)', sm);
+  ok(sm.bRefused === 1 && sm.aAnswer === 'dialog-ack', '(g) a page dialog\'s answer: the DRIVING owner\'s window answers it (its ack), a second window of the same holder that does not drive is refused watch_only', sm);
+  const smr = await seam(M.load('src/server/browser-stream.js', anchored(BSRC9, "      if (isHolder(relay)) relay.handbackNote = typeof msg.note === 'string' && msg.note.trim() ? msg.note.slice(0, 500) : null;   // row B-98ea unit 2c (r8718 line 4): the owner's note rides THIS press (handbackFor takes it once)\n", '', 'u2c-f-seam'), 'u2c-f-seam'));
+  ok(smr.back && smr.note === null, 'RED (the bridge without the note\'s line): the hand-back crosses with no note — (g) reads it', smr);
   for (const v of [v1, v2, s2, nope]) if (v.ws) { try { v.ws.close(); } catch { /* closed */ } }
   bridge.shutdown(); upWss.close(); w.k.shutdown();
   // THE PAGE (the client): the holder shape, no control that drives, «Watch» on the owner's row, the replay; its words in zh and ja
@@ -491,7 +519,7 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
     '«Watch» on the owner\'s holder row': TV.includes("const watch = btn(t('Watch'), null, 'bprof-linked-watch');") && TV.includes('app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey,'),
   };
   const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
-  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — Take over to drive it', 'Hand back — the agent of {name} is not told; it finds out at its next command', 'Hand back — the agent of {name} reads it with its next command', 'A note for that agent (optional). Nothing is sent now; it is told with its next command', 'A hand-back to {who} was never told — its holder ended first ({time})', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
+  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — Take over to drive it', 'Hand back — the agent of {name} is not told; it finds out at its next command', 'Hand back — the agent of {name} reads it with its next command', 'A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command', 'At most 500 characters — this note has {n}', 'A hand-back to {who} may not have been told — its answer was lost on the way ({time})', 'A hand-back to {who} was never told — its holder ended first ({time})', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
   const has = (src, k) => src.includes(`"${k}":`) || src.includes(`'${k}':`);
   const missing = WORDS.filter((k) => !has(ZH, k) || !has(JA, k));
   ok(Object.values(pins).every(Boolean) && missing.length === 0, `(f) THE PAGE: ${Object.keys(pins).join(', ')}; its ${WORDS.length} words in zh and ja`, { pins, missing });
@@ -554,6 +582,24 @@ console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; it
   ok(r3.n2 === r3.n1, 'RED (noteUserInput without the holder\'s note): the owner\'s input is no use — (b) reads it', r3);
   const r4 = await drive(K, 'drive-red-door', M.load('src/server/browser-peer-door.js', anchored(DSRC, '\n  armUse();\n', '\n', 'u2c-door-arm'), 'u2c-door-arm'));
   ok(!r4.armed && r4.engineUses === 0, 'RED (the door armed only at an ask): an owner\'s takeover before any ask is never told to the engine — (d) reads it', r4);
+  // r9069 (1): A HOLDER THE OWNER DRIVES IS IN USE — the person's takeover idle setting at never, a takeover, the engine no longer calling
+  // the holder live (31 minutes on, no input), a reconcile: the lease STANDS, and the owner's window is not ended («use ended»)
+  const KS9 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const drivenKept = async (Kmod, tag) => {
+    const witness = { on: true };
+    const w9 = keeperOf(Kmod, tag, { witness, settings: { 'browser.takeoverIdleMs': 0 } });
+    await tryAttach(w9.k, { profileId: w9.own.id, browserKey: HOLDER, peer: FACTS });
+    const tk = w9.k.takeover({ browserKey: HOLDER, profileId: w9.own.id, viewerId: 7, holderAlive: true });
+    witness.on = false; clock += 31 * 60000;
+    w9.k.reconcile({ graceMs: 120000 }); clock += 121000; w9.k.reconcile({ graceMs: 120000 });
+    const kept = (w9.k.leasesFor(HOLDER) || []).some((l) => l.profileId === w9.own.id), watchLive = w9.k.holderLive(HOLDER, w9.own.id);
+    w9.k.shutdown();
+    return { tk: !!tk.ok, kept, watchLive };
+  };
+  const d9 = await drivenKept(K, 'driven');
+  ok(d9.tk && d9.kept && d9.watchLive, '(1) r9069: A HOLDER THE OWNER DRIVES IS IN USE — the takeover idle setting at never, 31 minutes with no input, the engine no longer calling it live: the reconcile keeps the lease and the owner\'s window lives', d9);
+  const d9r = await drivenKept(M.load('src/server/browser-keeper.js', anchored(KS9, "if (lp && (unread || ownerDrives(l.browserKey, l.profileId) || peerHolders.live(l.browserKey, lp))) out.add(l.browserKey);", "if (lp && (unread || peerHolders.live(l.browserKey, lp))) out.add(l.browserKey);", 'the live keys without the owner\'s drive'), 'u2c-f-drive'), 'driven-red');
+  ok(!d9r.kept, 'RED (the live keys without the owner\'s drive, as 2c had them): an owner reading half an hour loses the lease — (1) reads it', d9r);
 }
 // ═══ ⑨ ROW B-98ea UNIT 2c (r8718 line 1, moved from 2b): THE HOLDER TAP — the REAL recorder over a stand-in keeper and bridge: a linked
 // holder's attach arms its tap on its own relay (holder:<key>|<profile>), its detach lets it go; a key the keeper does not call a live
@@ -587,6 +633,42 @@ console.log('⑨ unit 2c: the holder tap — a linked holder\'s acts recorded in
   const r = await tapRun(M.load('src/server/browser-trace.js', anchored(TSRC, " : ev.browserKey && holderLeaseLive(ev.browserKey, ev.profileId) ? watchHolder({ holderKey: ev.browserKey, profileId: ev.profileId }).catch(() => null) : null;", ' : null;', 'u2c-no-holder-tap'), 'u2c-no-holder-tap'), 'u2c-red');
   ok(r.tapped.length === 0, 'RED (the recorder that arms only a conversation\'s tap): a linked holder\'s acts are never recorded — (a) reads it', r);
   const BS = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8'), LW8 = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8');
+  // r9069 (5): A HOLDER's STEP NEVER RIDES THE PROFILE-WIDE SEND — by behaviour: one step through each tap (the person's own as its
+  // control), the bridge's profile-wide `broadcastTo` counted; (c): THE BOX PROBE of a holder's target action runs on the holder's OWN
+  // session over its scoped road (keeper.leaseCliOpts(profile, holderKey), the runtime's namespace = the target's) — the target as the
+  // keeper's PURE holderTarget makes it, carried whole by tapHolder
+  const SBP = require(path.join(REPO, 'src/browser-stream.js'));
+  const stepRun = async (Tmod, kind, tag) => {
+    let tclock = Date.UTC(2026, 11, 5, 12, 0, 0), tapFn = null; const sends = [], cliAsks = [], execs = [];
+    const PID9 = 'bp-0000a002', HUMAN = 'hu-5eed00b2';
+    const ht = SBP.holderTarget({ holderKey: HOLDER, profileId: PID9, label: 'Linked use' });
+    const keeper = { onLease: () => () => { }, holderLive: (bk, pid) => bk === HOLDER && pid === PID9, profile: (id) => ({ id, label: 'Linked use' }), leasesOn: () => [], jobOf: () => null,
+      _reg: () => ({ leases: [], browsers: {}, profiles: [] }), leaseCliOpts: (pid, bk) => { cliAsks.push([pid, bk]); return { session: 'vs-' + bk, extraEnv: {} }; } };
+    const bridge = { _relays: new Map(), broadcastTo: (...a) => { sends.push(a); return 1; },
+      tapHolder: async (hk, pid, fn) => { tapFn = fn; return { ok: true, key: `holder:${hk}|${pid}`, untap: () => { }, target: { kind: 'attachment', holder: true, profileId: pid, holderKey: hk, browserKey: hk, ns: ht.ns, sessionName: ht.sessionName } }; },
+      tapHuman: async (key, fn) => { tapFn = fn; return { ok: true, key: 'human:' + key, untap: () => { }, target: { kind: 'human', profileId: PID9, key, browserKey: key } }; } };
+    const runtime = { exec: async (ns, argv) => { execs.push({ ns, argv }); return { ok: true, json: { success: true, data: { x: 1, y: 2, width: 3, height: 4 } } }; } };
+    const D = path.join(ROOT, 'trace-step-' + tag); fs.mkdirSync(D, { recursive: true });
+    const tr = Tmod.create({ dataDir: D, homeDir: HOME, keeper, bridge, runtime, serverSetting: () => undefined, broadcast: () => { }, log: quiet, now: () => tclock });
+    const armed = kind === 'holder' ? await tr.watchHolder({ holderKey: HOLDER, profileId: PID9 }) : await tr.watchHuman({ key: HUMAN, profileId: PID9 });
+    if (!armed || !armed.ok || !tapFn) { try { tr.shutdown(); } catch { } return { armed: false }; }
+    const frame = (n) => ({ type: 'frame', seq: n, data: Buffer.from('frame-' + n).toString('base64'), metadata: { deviceWidth: 800, deviceHeight: 600, pageScaleFactor: 1, offsetTop: 0, scrollOffsetX: 0, scrollOffsetY: 0 } });
+    tapFn(frame(1), '', null);
+    tclock += 1000; tapFn({ type: 'command', id: 'c1', action: 'click', params: { selector: '@e1' } }, '', null);
+    tclock += 50; tapFn({ type: 'result', id: 'c1', success: true, data: {} }, '', null);
+    await new Promise((res) => setImmediate(res)); await new Promise((res) => setTimeout(res, 0));
+    tclock += 450; tapFn(frame(2), '', null);
+    for (let i = 0; i < 20 && !execs.length; i++) await new Promise((res) => setTimeout(res, 10));   // the probe's own answer (a promise)
+    await new Promise((res) => setTimeout(res, 20));
+    try { tr.shutdown(); } catch { /* */ }
+    return { armed: true, sends: sends.length, cliAsks, execs };
+  };
+  const TRM = require(path.join(REPO, 'src/server/browser-trace.js'));
+  const hs = await stepRun(TRM, 'holder', 'h'), us = await stepRun(TRM, 'human', 'u');
+  ok(hs.armed && us.armed && hs.sends === 0 && us.sends >= 1, `(c) r9069 (5): a holder's step never rides the profile-wide send — by behaviour (the holder's ${hs.sends}, the person's own ${us.sends})`, { hs, us });
+  ok(hs.cliAsks.some(([pid, bk]) => pid === 'bp-0000a002' && bk === HOLDER) && hs.execs.length >= 1 && hs.execs[0].ns === SBP.holderTarget({ holderKey: HOLDER, profileId: 'bp-0000a002', label: 'x' }).ns && hs.execs[0].argv[0] === 'get' && hs.execs[0].argv[1] === 'box',
+    '(d) r9069 (c): a holder step\'s box probe runs on the holder\'s OWN session over its scoped road (leaseCliOpts(profile, holderKey), the target\'s namespace) — never the default session over the raw address', { cliAsks: hs.cliAsks, execs: hs.execs });
+  ok(BS.includes('holderKey: target.holderKey, browserKey: target.browserKey, ns: target.ns, sessionName: target.sessionName } };'), '(d) the bridge\'s tapHolder carries the keeper\'s target whole (ns, sessionName) — the recorder\'s probe reads them');
   ok(BS.includes('  async function tapHolder(holderKey, profileId, fn) {') && BS.includes('tap, tapHuman, tapHolder, broadcastTo')
     && TSRC.includes("      if (!tp.childKey && !tp.holder) { try { bridge?.broadcastTo?.(tp.sessionId, tp.profileId,")
     && LW8.includes('createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null })'),

@@ -506,7 +506,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const consBtn = document.createElement('button'); consBtn.className = 'file-tool-btn browser-live-side-btn'; consBtn.dataset.pane = 'console';
   // P5 (§4.5 / D35): the ACTIONS pane — the timeline of the pane you are looking at
   const traceBtn = document.createElement('button'); traceBtn.className = 'file-tool-btn browser-live-side-btn'; traceBtn.dataset.pane = 'trace';
-  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null }); // BROWSE YOURSELF: his window's Actions pane = HIS recorded acts (by his key); row B-98ea unit 2c: a holder window's = that holder's (the holder tap)
+  const timeline = createTraceTimeline(app, { sessionId, browserKey: H ? H.key : LK ? LK.key : null }); // BROWSE YOURSELF: the person's window's Actions pane = the person's recorded acts (by that key); row B-98ea unit 2c: a holder window's = that holder's (the holder tap)
   const reBtn = document.createElement('button'); reBtn.className = 'file-tool-btn browser-live-reconnect'; reBtn.textContent = t('Reconnect'); reBtn.style.display = 'none';
   // B-8703 unit 2 (主开发 r700): a browser VibeSpace stopped starting is stopped in «Agent browser…» — that door stands on this window's
   // bar beside the status that names it (the gear menu's own item: app.openBrowserProfiles), never a path to it
@@ -2856,7 +2856,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     // row B-98ea unit 2c (r8718 line 4): A LINKED HOLDER's note rides the hand-back itself — kept on the holder's record on this side, told
     // to the linked agent with its next command (nothing is sent now, no turn starts)
     if (LK) {
-      const ln = await showInputDialog({ title: t('Hand back — the agent of {name} reads it with its next command', { name: LK.name || '?' }), label: t('A note for that agent (optional). Nothing is sent now; it is told with its next command'), placeholder: '', confirmText: tc('handback-note', 'Hand back'), multiline: true });
+      const ln = await showInputDialog({ title: t('Hand back — the agent of {name} reads it with its next command', { name: LK.name || '?' }), label: t('A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command'), placeholder: '', confirmText: tc('handback-note', 'Hand back'), multiline: true, validate: (v) => (String(v || '').length > 500 ? t('At most 500 characters — this note has {n}', { n: String(v || '').length }) : '') });   // r9069 (4): the bound named, never a silent cut
       st.noteOpen = false;
       if (ln === null || st.closed) { renderMode(); return; }
       send({ type: 'handback', ...(String(ln).trim() ? { note: String(ln).slice(0, 500) } : {}) });

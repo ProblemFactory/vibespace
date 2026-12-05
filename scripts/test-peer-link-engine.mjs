@@ -387,7 +387,7 @@ console.log('⑫ row B-98ea unit 2c (r8718 line 3): THE OWNER\'s DRIVING IS USE 
   const row = (e.list().find((l) => l.id === p.link) || { holders: [] }).holders.find((x) => x.browserKey === h.browserKey) || {};
   clock += 2000;                                 // and past the bound counted from the owner's use
   const goneAfter = e.live(h.browserKey, facts);
-  ok(noted === true && unknown === false && W.writes > w0 && liveAfter === true && goneAfter === false && (row.lastUsedAt === at || row.lastUsedAt === undefined),
+  ok(noted === true && unknown === false && W.writes > w0 && liveAfter === true && goneAfter === false && row.lastUsedAt === at,
     'holderUsed moves the holder\'s last use (and its link\'s), written; an unknown key notes nothing; the holder lives 30 min from the owner\'s LAST use, then not', { noted, unknown, writes: W.writes - w0, liveAfter, goneAfter, row });
   const { e: e2 } = await mk('use-red');
   const m2 = await e2.mint({ address: ADDR, name: 'Studio A' });
@@ -423,6 +423,15 @@ console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the
   clock += E.HOLDER_IDLE_MS + 1000;
   await e3.holderFor({ link: p3.link, key: 'conv-n-4', name: 'Another' });   // the count drops the idle holder with no lease
   const row = e3.list().find((l) => l.id === p3.link) || {};
+  // r9069 (3): the lease dropped with a note waiting — the «never told» line NOW, the note off the record; (2): an answer whose arrival is
+  // not known — its own line («may not have been told»)
+  const k5 = await e3.holderFor({ link: p3.link, key: 'conv-n-5', name: 'Writer' });
+  e3.noteHandback(k5.browserKey, { at: clock, heldMs: 1000, text: 'x' });
+  const dropped = e3.dropNote(k5.browserKey), again5 = e3.dropNote(k5.browserKey), told5 = e3.takeNote(k5.browserKey);
+  const unk = e3.noteUnknown(k5.browserKey, { at: clock });
+  const lines = (e3.list().find((l) => l.id === p3.link) || {}).untold || [];
+  ok(dropped === true && again5 === false && told5 === null && unk === true && lines.some((u) => u.name === 'Writer' && !u.unknown) && lines.some((u) => u.name === 'Writer' && u.unknown === true),
+    'r9069: a lease dropped with a note waiting writes its «never told» line at once (the note off the record, said once); an answer whose arrival is not known writes its own line', lines);
   ok(!e3.holderOf(k3.browserKey) && Array.isArray(row.untold) && row.untold.length === 1 && row.untold[0].name === 'Planner' && row.untold[0].endedAt === clock,
     'a holder that ends with its note untold leaves one line on its link (whose, when) — the owner\'s row says the hand-back was never told', row.untold);
   const ESRC = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');

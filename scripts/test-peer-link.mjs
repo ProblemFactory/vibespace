@@ -94,16 +94,16 @@ console.log('④b row B-98ea unit 2c: the paused words with their time (PURE pau
   const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
   const a = PL.pausedWords({ name: 'Desk A', since: T0, at: T0 + 12 * 60000 }), b = PL.pausedWords({ name: 'Desk A', since: T0, at: T0 + 10000 });
   const none = [PL.pausedWords({ name: 'Desk A', since: T0 }), PL.pausedWords({ name: 'Desk A', since: T0, at: T0 - 1 }), PL.pausedWords({ name: 'Desk A', since: 'x', at: T0 }), PL.pausedWords({})];
-  ok(a.key === PL.PAUSED_WORDS && a.params.n === 12 && a.params.name === 'Desk A' && b.params.n === 1 && none.every((x) => x.key === PL.CODE_WORDS.browser_paused && !x.params)
+  ok(a.key === PL.PAUSED_WORDS && a.params.n === 12 && a.params.name === 'Desk A' && b.key === PL.PAUSED_NOW_WORDS && !('n' in b.params) && none.every((x) => x.key === PL.CODE_WORDS.browser_paused && !x.params)
     && PL.wordsOf('browser_interrupted').key === PL.CODE_WORDS.browser_interrupted && PL.CODE_WORDS.browser_interrupted !== PL.UNKNOWN_CODE_WORDS,
-    'the paused words name who drives and the minutes from the other side\'s two instants (at least 1); without both, or a time running backwards, the table\'s sentence; browser_interrupted has its own row', { a, b, none });
+    'the paused words name who drives and the minutes from the other side\'s two instants; under a minute «just now», never «1 min» (r9069 (4)); without both, or a time running backwards, the table\'s sentence; browser_interrupted has its own row', { a, b, none });
 }
 console.log('④ CODE_WORDS — this side\'s own words, in zh and ja');
 {
-  const keys = [...new Set([...Object.values(PL.CODE_WORDS), PL.UNKNOWN_CODE_WORDS, PL.PAUSED_WORDS])];   // row B-98ea unit 2c: the paused sentence with its time
+  const keys = [...new Set([...Object.values(PL.CODE_WORDS), PL.UNKNOWN_CODE_WORDS, PL.PAUSED_WORDS, PL.PAUSED_NOW_WORDS])];   // row B-98ea unit 2c: the paused sentence with its time
   const ps = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   const bad = keys.filter((k) => !(k in DICT.zh) || !(k in DICT.ja) || ps(DICT.zh[k]) !== ps(k) || ps(DICT.ja[k]) !== ps(k));
-  ok(keys.length === 34 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);   // row B-98ea unit (3): tree_unreadable and tree_too_large; unit 2c: browser_interrupted and the paused words with their time
+  ok(keys.length === 35 && bad.length === 0, `${keys.length} words, each in zh and ja with its parameters`, bad);   // row B-98ea unit (3): tree_unreadable and tree_too_large; unit 2c: browser_interrupted and the paused words with their time; r9069 (4): «just now»
   // r6970 THE MUST: WHAT A PERSON IS TOLD IS TRUE — every code a verdict of THIS module returns has its OWN words (the census read from
   // the code); the fallback «Refused by the linked VibeSpace» is said only of a code the OTHER side sent
   const ours = [...new Set([...src('src/peer-link.js').matchAll(/code: '([a-z_]+)'/g)].map((m) => m[1]))];

@@ -339,7 +339,7 @@ console.log('⑦b row B-98ea unit 2c (r8718 line 3): THE OWNER DRIVES THERE — 
   const it = await run(R, ['click', '@e1']);
   ok(p.code === 'browser_paused' && p.error === 'The owner of Main office has been driving this browser for 12 min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back'
     && old.code === 'browser_paused' && /^The owner of that profile is driving it now/.test(old.error)
-    && it.code === 'browser_interrupted' && /^The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it/.test(it.error),
+    && it.code === 'browser_interrupted' && /^The owner of that VibeSpace took over while this command ran — it may or may not have taken effect\. Read the page before repeating it; if it answers that the owner is driving, the owner still drives/.test(it.error),
     'the paused answer with the other side\'s two instants says WHO drives and for how long (12 min — no clock of this side); an older side\'s says the table\'s sentence; a command the takeover interrupted is said in its own row, never as an unknown code', { p, old, it });
   const RED = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, "{ aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null }", "{ aName: r.name }", 'paused-no-instants'), 'paused-no-instants') });
   RED.answer = () => ({ ok: false, status: 409, body: J({ ok: false, code: 'browser_paused', since: T0, at: T0 + 12 * 60000 }) });
@@ -361,7 +361,7 @@ console.log('⑦c row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK, TOL
   const lineA = String(a.out || '').split('\n')[0];
   ok(a.ok && lineA.startsWith('The owner of Main office took this browser over and handed it back 2 min ago, after 4 min — read the page before acting; the owner\'s note: «pick the blue one')
     && !/<system-reminder/.test(String(a.out)) && /Blue shirt/.test(String(a.out).split('\n').slice(1).join('\n')) && String(a.out).split('\n').filter((l) => /handed it back/.test(l)).length === 1
-    && !b.ok && /^The owner of Main office took this browser over and handed it back just now, after 4 min — read the page before acting The previous command of this conversation is still running there/.test(String(b.error))
+    && !b.ok && String(b.error) === 'The owner of Main office took this browser over and handed it back just now, after 4 min — read the page before acting The previous command of this conversation is still running there (Main office)'   // r9069 (5): the folded second line asserted whole
     && c.ok && !/handed it back/.test(String(c.out)),
     'the hand-back rides the answer as ONE line before its output (how long ago from the other side\'s own clock, how long it was held, the owner\'s words belted onto that line); on a refusal it leads the refusal\'s one line (every refusal is one belted line); an answer without one says nothing of it', { a: a.out, b: b.error });
   const RED = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, "out: what === 'browser.run' ? lead + peerRunText(j.out) : null", "out: what === 'browser.run' ? peerRunText(j.out) : null", 'no-handed-back'), 'no-handed-back') });

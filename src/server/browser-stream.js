@@ -2190,7 +2190,10 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     };
     await relay.ensureUpstream();
     if (relays.get(rk) !== relay) return { ok: false, code: 'ended', error: 'the relay ended while its upstream was connected', untap };
-    return { ok: true, key: rk, untap, target: { kind: 'attachment', holder: true, profileId: target.profileId, holderKey: target.holderKey, browserKey: target.browserKey } };
+    // r9069 (c): the target carries the holder's OWN namespace and session (the keeper's holderTarget) — the recorder's box probe runs
+    // `get box` on that session over the holder's scoped road (keeper.leaseCliOpts(profile, holderKey)), never the CLI's default
+    // session over the browser's raw address
+    return { ok: true, key: rk, untap, target: { kind: 'attachment', holder: true, profileId: target.profileId, holderKey: target.holderKey, browserKey: target.browserKey, ns: target.ns, sessionName: target.sessionName } };
   }
   /** Send one JSON record to every viewer of the relays on (session, profileId|null). */
   function broadcastTo(sessionId, profileId, obj) {

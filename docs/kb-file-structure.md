@@ -19553,8 +19553,20 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   (armProfile) and a restart's adoption (armRunning), let go at its detach / lease drop / browser stop / shutdown; its step is said by
   `browser-trace-appended` only (never the profile-wide sessionless `broadcastTo`). The live window's timeline is keyed by LK.key.
   THE WRITES: the holder tap's steps are written by the recorder's own writes (frame files, the entry JSON, index.ndjson appended —
-  synchronous, the person's own tap's road), NOT the store writer: a debt of the recorder, its per-step cost not yet measured here.
+  synchronous, the person's own tap's road), NOT the store writer: a debt of the recorder, NAMED with its measured cost (主开发 r9066,
+  probe run 84bcdd9c3-20261205170010-box, alone on machine 1, load 0.24, the real recorder in process, frames of 30 000 bytes, 1000
+  steps each tap): a holder's step holds the loop p50 0.76 ms, p95 1.14, max 1.63 (its synchronous writes p95 0.17 ms); the person's own
+  tap p50 0.76, p95 1.1, max 4.17; NO growth with the trace (the holder's p50 0.75 → 0.78 ms, its first 50 steps against its last 50);
+  none over 50 ms; 2c makes no step dearer (the long trace's p95 1.3 vs 1.43 ms). The probe wrote into its own folder under the
+  machine's temp root, not a hub's data folder. The recorder's writes onto the store writer are row B-574d's (lane lg-store-writes).
   Judged by test-browser-peer-holder ⑨ (RED: no holder branch).
+  THE FOLLOW (主开发 r9069): keeper `ownerDrives` — a lease whose input state is the person's is live in the reconcile's live keys AND
+  in holderLeaseOf (the takeover idle setting may be never); the use stamps let go at a drop (emitLease). The door's run() takes the
+  note only once runAsk's answer stands (TOLD symbol on the answer; put back on a throw); the route (src/routes/peer-link.js) puts it
+  back when the socket is gone, engine `noteUnknown` when it closes before finish; engine `dropNote` at a lease drop (the door's
+  onLease subscription). tapHolder's target carries the keeper's ns + sessionName: the recorder's box probe runs on the holder's own
+  session over its scoped road (it ran `get box` on the CLI's default session over the RAW endpoint before). Words: «has just taken
+  over» under a minute; the interrupted line promises no hand-back; the note box names 500 and refuses past it (validate).
 - **THE LINES BOTH SIDES READ (主开发 r9071, a train cure of row B-98ea).** 主开发 r9071: THE LINES BOTH SIDES READ — `LINE_FIELDS` {pair, status}, the makers `pairLine` / `statusLine` (the route answers by them; `verbs` from src/browser-peer-verbs.js `offeredVerbs`, which leaves out every NEVER verb) and the readers `readPairLine` / `readStatusLine` beside them (the client reads by them); a field on one side alone is red (test-peer-link ④c); the two real sides meet in test-browser-peer-door ⑯ (the real client against the real route, engine and door on loopback; RED: the pair line without verbs). The find it cured: the pair line stated no verbs while the client refused every run whose verb was not stated; and the client read the run line's exit from `code`, which the door never writes (`exit`).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.

@@ -6489,8 +6489,9 @@ export default {
   "Watching {who} of {name} use this profile — Take over to drive it": "{name} の {who} がこのプロファイルを使うのを見ています — 操作するには「引き継ぐ」",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Hand back — the agent of {name} is not told; it finds out at its next command": "戻す — {name} の agent には知らせません。次のコマンドで気づきます",   // row B-98ea unit 2c (line 4)
   "Hand back — the agent of {name} reads it with its next command": "戻す — {name} の agent は次のコマンドで読みます",   // row B-98ea unit 2c (r8718 line 4)
-  "A note for that agent (optional). Nothing is sent now; it is told with its next command": "その agent へのひとこと（任意）。今は何も送りません。次のコマンドで伝わります",   // row B-98ea unit 2c (r8718 line 4)
+  "A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command": "その agent へのひとこと（任意、500 文字まで）。今は何も送りません。次のコマンドで伝わります",   // row B-98ea unit 2c (r8718 line 4)
   "A hand-back to {who} was never told — its holder ended first ({time})": "{who} への返却は伝わりませんでした — 先に持ち手が終わりました（{time}）",   // row B-98ea unit 2c (r8718 line 4)
+  "A hand-back to {who} may not have been told — its answer was lost on the way ({time})": "{who} への返却は伝わっていないかもしれません — 回答が途中で失われました（{time}）",   // r9069 (2)
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "このブラウザは自分のディスプレイに描いています — 見るのはタブそのものの画面で、ディスプレイは決して映しません",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",
@@ -17177,7 +17178,9 @@ export default {
   "The vault here is locked — unlock it, then ask again": "ここの保管庫はロックされています — ロックを解除してから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The owner of that profile is driving it now": "そのプロファイルの所有者が今操作しています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The owner of {name} has been driving this browser for {n} min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back": "{name} の所有者がこのブラウザを {n} 分間操作しています。ここからは誰も戻せず、戻されてもこの会話には何も知らされません",   // row B-98ea unit 2c (r8718 line 3)
-  "The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it": "このコマンドの実行中にその VibeSpace の所有者が引き継ぎました — 効いたかどうかはわかりません。ブラウザが戻されたら、繰り返す前にページを読み直してください",   // row B-98ea unit 2c (r8718 line 3)
+  "The owner of that VibeSpace took over while this command ran — it may or may not have taken effect. Read the page before repeating it; if it answers that the owner is driving, the owner still drives": "このコマンドの実行中にその VibeSpace の所有者が引き継ぎました — 効いたかどうかはわかりません。繰り返す前にページを読み直してください。所有者が操作中と答えるなら、所有者はまだ操作しています",   // row B-98ea unit 2c (r8718 line 3)
+  "The owner of {name} has just taken over this browser. Nobody here can hand it back, and nothing will tell this conversation when it is handed back": "{name} の所有者がこのブラウザを引き継いだところです。ここからは誰も戻せず、戻されてもこの会話には何も知らされません",   // r9069 (4)
+  "At most 500 characters — this note has {n}": "500 文字まで — このひとことは {n} 文字です",   // r9069 (4)
   "That browser is restarting — ask again in a moment": "そのブラウザは再起動中です — 少し待ってから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile changed — read its page again before acting": "そのプロファイルは変わりました — 操作する前にページを読み直してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile cannot be used from a linked VibeSpace": "そのプロファイルはリンク先の VibeSpace からは使えません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words

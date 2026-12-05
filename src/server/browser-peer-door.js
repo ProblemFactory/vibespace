@@ -57,6 +57,8 @@ const BRACKET = Object.freeze(['dialogAnswerFor', 'dialogTargetFor', 'endVerb', 
  * @param engine   src/server/peer-link-engine.js
  * @param bracket  src/routes/browser.js's four helpers (the default: that module's exports, when the tree exports them)
  */
+/** r9069 (2): the answer's hidden record of the hand-back it carries (never serialized) — the route reads it to put the note back */
+const TOLD = Symbol('handed-back note');
 function create({ keeper, dialogs = () => null, engine, bracket = null, now = () => Date.now(), log = console } = {}) {
   const busy = new Set();     // a holder key with a command in flight: one command a holder
   const asks = new Map();     // link id → its asks' instants in the last minute
@@ -78,6 +80,12 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!ev || !ev.peer || ev.kind !== 'handback') return;
       try { engine.noteHandback(ev.browserKey, { at: (ev.state && ev.state.handedBackAt) || now(), heldMs: ev.heldMs || 0, text: typeof ev.note === 'string' ? ev.note : null }); }
       catch (e) { log.warn?.(`[peer-link] the hand-back's note was not kept — ${e && e.message}`); }
+    });
+    // r9069 (3): THE «never told» LINE WHEN IT IS TRUE — a holder's lease dropped (detached, or dropped by the reconcile) with a note
+    // still waiting: the note leaves the record and its link says it was never told, at once (not at that link's next ask)
+    if (typeof k.onLease === 'function' && typeof engine.dropNote === 'function') k.onLease((ev) => {
+      if (!ev || (ev.kind !== 'detach' && ev.kind !== 'lease-dropped') || !ev.browserKey) return;
+      try { engine.dropNote(ev.browserKey); } catch (e) { log.warn?.(`[peer-link] the untold note's line was not kept — ${e && e.message}`); }
     });
   };
   armUse();
@@ -112,11 +120,27 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   /** row B-98ea unit 2c (r8718 line 4): the holder's untold hand-back note rides THIS ask's answer, whatever it is — once (taken from
    *  the record as soon as the holder is known), with this side's own clock so the asking side says how long ago with no clock of its own */
   async function run(args) {
-    const told = { note: null };
-    const ans = await runAsk(args, told);
-    return told.note && ans && typeof ans === 'object' ? { ...ans, handedBack: told.note } : ans;
+    const told = { bk: null };
+    const ans = await runAsk(args, told);   // a throw here takes nothing: the note stays on the record
+    // r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken off the record only once an answer object stands, put back on a throw; the
+    // answer carries the note's own record under TOLD (a symbol: never sent), so the route puts it back when the answer cannot be
+    // sent and says on the link when its arrival cannot be known
+    if (!told.bk || !ans || typeof ans !== 'object' || typeof engine.takeNote !== 'function') return ans;
+    let n = null;
+    try {
+      n = engine.takeNote(told.bk);
+      if (!n) return ans;
+      const k = K();
+      const out = { ...ans, handedBack: { ...n, now: k && typeof k.clock === 'function' ? k.clock() : now() } };
+      Object.defineProperty(out, TOLD, { value: { browserKey: told.bk, note: n }, enumerable: false });
+      return out;
+    } catch (e) {
+      if (n) { try { engine.noteHandback(told.bk, n); } catch { /* the record's own write said it */ } }
+      log.warn?.(`[peer-link] the hand-back's note was put back — ${e && e.message}`);
+      return ans;
+    }
   }
-  async function runAsk({ link, conversation, profile: profileId, argv }, told = { note: null }) {
+  async function runAsk({ link, conversation, profile: profileId, argv }, told = { bk: null }) {
     const k = K(); if (!k) return no('browser_unavailable');
     armUse();
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
@@ -129,7 +153,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const h = await engine.holderFor(facts);
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
-    try { const n = typeof engine.takeNote === 'function' ? engine.takeNote(bk) : null; if (n) told.note = { ...n, now: k.clock() }; } catch { told.note = null; }   // r8718 line 4
+    told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists
     if (busy.has(bk)) return no('busy');
     busy.add(bk);
     // 主开发 r7319 M4: THE LINK AND ITS HOLDER STILL STAND and the row admits NOW — asked after the attach (End link pressed while the
@@ -226,7 +250,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       busy.delete(bk);
     }
   }
-  return { rate, profiles, run, cutAt, _busy: busy, _useArmed: () => useArmed };
+  return { rate, profiles, run, cutAt, TOLD, _busy: busy, _useArmed: () => useArmed };
 }
 
-module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS };
+module.exports = { TOLD, create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS };

@@ -173,7 +173,7 @@ const CODE_WORDS = Object.freeze({
   vault_locked: i18nKey('The vault here is locked — unlock it, then ask again'),
   browser_paused: i18nKey('The owner of that profile is driving it now'),
   // row B-98ea unit 2c (r8718 line 3): a command in flight when the owner took over — it may or may not have taken effect
-  browser_interrupted: i18nKey('The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it'),
+  browser_interrupted: i18nKey('The owner of that VibeSpace took over while this command ran — it may or may not have taken effect. Read the page before repeating it; if it answers that the owner is driving, the owner still drives'),
   browser_restarting: i18nKey('That browser is restarting — ask again in a moment'),
   profile_changed: i18nKey('That profile changed — read its page again before acting'),
   scope_unavailable: i18nKey('That profile cannot be used from a linked VibeSpace'),
@@ -206,10 +206,12 @@ const UNKNOWN_CODE_WORDS = i18nKey('Refused by the linked VibeSpace (code {code}
 /** row B-98ea unit 2c (r8718 line 3): THE PAUSED ANSWER, SAID WITH ITS TIME — the owning side answers the moment its owner took over
  *  (`since`) and its own clock (`at`), so the minutes need no clock here; without both (an older release) the table's own sentence */
 const PAUSED_WORDS = i18nKey('The owner of {name} has been driving this browser for {n} min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back');
+const PAUSED_NOW_WORDS = i18nKey('The owner of {name} has just taken over this browser. Nobody here can hand it back, and nothing will tell this conversation when it is handed back');   // r9069 (4): under a minute — never «1 min»
 function pausedWords({ name = '', since = null, at = null } = {}) {
   const s = Number(since), a = Number(at);
   if (!Number.isFinite(s) || !Number.isFinite(a) || a < s || s <= 0) return { key: CODE_WORDS.browser_paused };
-  return { key: PAUSED_WORDS, params: { name: clean(name, 64) || 'that VibeSpace', n: Math.max(1, Math.round((a - s) / 60000)) } };
+  const who = clean(name, 64) || 'that VibeSpace', m = Math.floor((a - s) / 60000);
+  return m < 1 ? { key: PAUSED_NOW_WORDS, params: { name: who } } : { key: PAUSED_WORDS, params: { name: who, n: m } };
 }
 /** A code → this side's own words `{key, params?}`. Every code a verdict of THIS module returns has its own sentence (scripts/test-peer-link.mjs
  *  reads the census from the code); the fallback is used ONLY for a code the OTHER side sent that this release does not know. */
@@ -221,5 +223,5 @@ function wordsOf(code) {
 
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
-  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, pausedWords, LINE_FIELDS, pairLine, statusLine, readPairLine, readStatusLine,
+  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, pairLine, statusLine, readPairLine, readStatusLine,
 };

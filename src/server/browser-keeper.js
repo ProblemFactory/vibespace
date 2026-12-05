@@ -736,6 +736,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   const digestExtras = new Set();
   const changeListeners = new Set(); // lane S2: `onChange` — the browser fact's re-publish hook (notify() fans out)
   function emitLease(ev) {
+    if (ev && (ev.kind === 'detach' || ev.kind === 'lease-dropped') && ev.browserKey) { try { holderUseAt.delete(inputKey(ev.browserKey, ev.profileId || null)); } catch { /* the stamps' table not built yet (an event during the create) */ } }   // r9069 (6): a dropped lease's use stamp let go
     if (ev && ev.profileId && ev.kind === 'browser-stopped') { if (geoHoldOwn) geoHoldOwn.disarm(String(ev.profileId), 'the browser stopped'); geoSaid.delete(String(ev.profileId)); geoGrantsRun.delete(String(ev.profileId)); }   // B-9584 U2c
     // verify r3 #2 (site-reset): the persisted witness dies with the browser — a stop, or a FRESH start (an adoption keeps it:
     // the tabs are still there; a named browser that outlives a VibeSpace restart is adopted at load with no event at all)
@@ -6843,7 +6844,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const l = (reg.leases || []).find((x) => x && x.browserKey === k && x.profileId === pid && x.peer) || null;
     if (!l || !B.leasePeerOf(l)) return null;
     try { if (!peerHolders || typeof peerHolders.held !== 'function' || !peerHolders.held(k)) return null; } catch { return null; }
-    try { if (typeof peerHolders.live !== 'function' || !peerHolders.live(k, B.leasePeerOf(l))) return null; } catch { return null; }   // r8932 (4): the engine's OWN rule (the link stands, the facts match, the idle bound)
+    try { if (!ownerDrives(k, l.profileId) && (typeof peerHolders.live !== 'function' || !peerHolders.live(k, B.leasePeerOf(l)))) return null; } catch { return null; }   // r9069 (1): a holder the owner drives is in use; r8932 (4): the engine's OWN rule (the link stands, the facts match, the idle bound)
     return l;
   }
   function holderTargetFor(holderKey, profileId) {
@@ -7218,6 +7219,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     return true;
   }
   function onHolderUse(fn) { holderUseListeners.add(fn); return () => holderUseListeners.delete(fn); }
+  /** r9069 (1): A HOLDER THE OWNER DRIVES IS IN USE — a lease whose input state is the person's counts as live, whatever the idle bound
+   *  (the person's takeover idle setting may be never: an owner reading for half an hour with no input keeps the lease and the window) */
+  function ownerDrives(browserKey, profileId) { try { const s = inputs.get(inputKey(browserKey, profileId)); return !!(s && s.input === 'user'); } catch { return false; } }
   function emitInput(ev) {
     // row B-98ea unit 2c: a linked holder's takeover / hand-back is marked `peer` (the announcer delivers nothing for it) and is its use
     if (ev && (ev.kind === 'takeover' || ev.kind === 'handback') && peerLeaseOf(ev.browserKey, ev.profileId)) { ev = { ...ev, peer: true }; noteHolderUse(ev.browserKey, ev.profileId, { force: true }); }
@@ -8072,7 +8076,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // row B-98ea lane A: A LINKED HOLDER's OWN WITNESS — no session of this VibeSpace carries it; its link stands, its record stands
     // and it was used within the idle bound (src/server/peer-link-engine.js), else the reconcile drops its lease (grace, then gone)
     // (the record still being read at the boot's reconcile: kept for this pass — the next judges it, read)
-    try { if (peerHolders && typeof peerHolders.live === 'function') { const unread = typeof peerHolders.unread === 'function' && peerHolders.unread(); for (const l of reg.leases) { const lp = B.leasePeerOf(l); if (lp && (unread || peerHolders.live(l.browserKey, lp))) out.add(l.browserKey); } } } catch { /* none */ }
+    try { if (peerHolders && typeof peerHolders.live === 'function') { const unread = typeof peerHolders.unread === 'function' && peerHolders.unread(); for (const l of reg.leases) { const lp = B.leasePeerOf(l); if (lp && (unread || ownerDrives(l.browserKey, l.profileId) || peerHolders.live(l.browserKey, lp))) out.add(l.browserKey); } } } catch { /* none */ }   // r9069 (1): a holder the owner DRIVES is in use
     return out;
   }
   /** The attachment set of ONE conversation, derived from the registry. */

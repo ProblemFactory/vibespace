@@ -384,6 +384,48 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
   ok(keptRed.length === 0, 'RED (the door without its hand-back subscription): nothing is kept — ⑮b reads it', keptRed);
 }
 
+console.log('⑮c r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken only once an answer stands; put back when the answer cannot be sent; «not known» when it may not have arrived');
+await (async () => {
+  const DSRC3 = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const N3 = { at: clock - 60000, heldMs: 120000, text: 'kept through a throw' };
+  /** a run that throws AFTER the holder is known (the driver call) — is the note still on the record? */
+  const keep = async (mod) => { const wt = world({ execThrows: true, note: { ...N3 } }); const t = await doorOf(wt, mod).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }).then(() => 'answered', (e) => String(e && e.message)); return { t, left: wt.engine.takeNote() }; };
+  const g = await keep(PD);
+  ok(g.t === 'the runtime threw' && !!g.left && g.left.text === N3.text, 'a run that throws after its holder is known leaves the hand-back\'s note ON THE RECORD (taken only once an answer stands)', g);
+  const r = await keep(M.load('src/server/browser-peer-door.js', anchored(DSRC3, "    told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists\n", "    told.bk = bk; if (typeof engine.takeNote === 'function') engine.takeNote(bk);\n", 'the note taken before the answer'), 'note-early'));
+  ok(r.left === null, 'RED (the note taken off the record as soon as the holder is known — as 2c had it): a throw loses the owner\'s words with no trace — ⑮c reads it', r);
+  // the ROUTE (src/routes/peer-link.js, real) over a stand-in door whose answer carries a hand-back (its TOLD record) and a stand-in engine
+  const express = require('express'); const http = require('node:http');
+  const RT = require('../src/routes/peer-link.js');
+  const SECRET = 'vslk_' + 'x'.repeat(43);
+  const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((res) => setTimeout(res, 20)); } return !!fn(); };   // a wait's bound, never a verdict
+  const routeRun = async (scene) => {
+    const putBack = [], unknown = []; let release = null; const gate = new Promise((res) => { release = res; }); let inDoor = false, serverClosed = false, ended = false;
+    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: (bk, n) => { putBack.push({ bk, n }); return true; }, noteUnknown: (bk, n) => { unknown.push({ bk, n }); return true; } };
+    const big = scene === 'closed' ? 'y'.repeat(24 * 1024 * 1024) : 'small';
+    const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }),
+      run: async () => { inDoor = true; await gate; const a = { ok: true, v: 1, exit: 0, out: big, handedBack: { at: 1, heldMs: 2, text: 'kept', now: 3 } }; Object.defineProperty(a, PD.TOLD, { value: { browserKey: 'bk-5eed0001', note: { at: 1, heldMs: 2, text: 'kept' } }, enumerable: false }); return a; } };
+    const app = express(); app.use((req, res, next) => { req.on('close', () => { serverClosed = true; }); next(); });
+    app.use(RT.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
+    const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));
+    try {
+      const body = JSON.stringify({ v: 1, ask: 'browser.run', conversation: CONV, profile: PID, argv: ARGV });
+      const req = http.request({ host: '127.0.0.1', port: srv.address().port, method: 'POST', path: '/api/peer-link/ask', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: `Bearer ${SECRET}` } });
+      req.on('error', () => { }); req.on('response', (res) => { if (scene === 'closed') { req.destroy(); } else { res.resume(); res.on('end', () => { ended = true; }); } });
+      req.end(body);
+      await until(() => inDoor);
+      if (scene === 'gone') { req.destroy(); await until(() => serverClosed); }
+      release();
+      // the road's own terminal fact: the asking side read the whole answer (sent), or the route wrote its line (gone, closed)
+      if (scene === 'sent') { await until(() => ended); await new Promise((res) => setImmediate(res)); } else await until(() => putBack.length + unknown.length > 0);
+      return { putBack: putBack.length, unknown: unknown.length };
+    } finally { srv.closeAllConnections?.(); await new Promise((res) => srv.close(() => res())); }
+  };
+  const gone = await routeRun('gone'), closed = await routeRun('closed'), sent = await routeRun('sent');
+  ok(gone.putBack === 1 && gone.unknown === 0 && closed.unknown === 1 && closed.putBack === 0 && sent.putBack === 0 && sent.unknown === 0,
+    'THE ROUTE: the asking side gone before the answer — the note PUT BACK on the record; the socket closed before the answer was finished — one «not known» line on the link; an answer sent whole — neither', { gone, closed, sent });
+})().catch((e) => ok(false, '⑮c threw', e && (e.stack || e.message)));
+
 console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   // MADE BY THEIR MAKERS (no typed answer): the profile's grant (src/browser-profiles.js useOfRows), the paused answer

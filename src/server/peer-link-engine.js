@@ -32,7 +32,7 @@ function readDoc(raw) {
   for (const [id, l] of Object.entries(raw.links || {})) {
     if (!l || !/^pl-[0-9a-f]{8}$/.test(id) || !/^[0-9a-f]{64}$/.test(String(l.proof || ''))) continue;
     out.links[id] = { id, name: String(l.name || '').slice(0, 64), proof: String(l.proof), from: l.from ? String(l.from).slice(0, 120) : null, at: Number(l.at) || 0, lastUsedAt: Number(l.lastUsedAt) || 0 };
-    const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0 }));
+    const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0, ...(u.unknown === true ? { unknown: true } : {}) }));
     if (un.length) out.links[id].untold = un;   // row B-98ea unit 2c: a hand-back note its holder never told
   }
   for (const [h, t] of Object.entries(raw.ended || {})) if (/^[0-9a-f]{64}$/.test(h) && t) out.ended[h] = { id: String(t.id || ''), name: String(t.name || '').slice(0, 64), endedAt: Number(t.endedAt) || 0 };
@@ -185,6 +185,23 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     persist('note-told');
     return n;
   }
+  /** r9069 (3): a holder's lease dropped with a note waiting — the note leaves the record and its link says «never told», now */
+  function dropNote(bk) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !x.note) return false;
+    untoldOf(bk, now()); delete x.note;
+    persist('note-untold');
+    return true;
+  }
+  /** r9069 (2): a hand-back handed with an answer whose arrival cannot be known (its socket closed before the answer was finished) —
+   *  one line on the link: «may not have been told» */
+  function noteUnknown(bk, n = {}) {
+    const x = st.holders[String(bk || '')]; const l = x && st.links[x.link];
+    if (!x || !l) return false;
+    l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: Number(n.at) || now(), endedAt: now(), unknown: true }].slice(-UNTOLD_MAX);
+    persist('note-unknown');
+    return true;
+  }
   /** a holder about to go: its untold note leaves one line on its link (bounded) */
   function untoldOf(bk, t) {
     const x = st.holders[String(bk || '')]; const l = x && st.links[x.link];
@@ -205,7 +222,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
   const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, takeNote, standingIds, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, takeNote, dropNote, noteUnknown, standingIds, file, _state: () => st };
 }
 
 module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };

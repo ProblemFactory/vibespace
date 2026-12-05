@@ -132,6 +132,12 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }));   // 主开发 r9071: by its ONE maker
     if (v.ask === 'browser.profiles') return res.json(door.profiles({ link, conversation: v.conversation }));
     const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv });
+    // r9069 (2): THE HAND-BACK THE ANSWER CARRIES is not lost on the way — put back on the holder's record when the answer cannot be sent
+    // (the asking side's socket already gone); when the socket closes before the answer is finished, its arrival is not known: one line
+    // on the link says so (src/server/peer-link-engine.js noteUnknown)
+    const told = a && door.TOLD ? a[door.TOLD] : null;
+    if (told && (res.destroyed || (req.socket && req.socket.destroyed))) { try { engine.noteHandback(told.browserKey, told.note); } catch { /* its own write said it */ } }
+    else if (told) { let finished = false; res.on('finish', () => { finished = true; }); res.on('close', () => { if (!finished) { try { engine.noteUnknown(told.browserKey, told.note); } catch { /* said in the log */ } } }); }
     res.status(a.ok ? 200 : 409).json(a);
   });
   // the doors' own parse refusals (over the bound, or no JSON): charged at the stranger gate, said by a code — never the hub's error page
