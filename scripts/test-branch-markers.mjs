@@ -31,6 +31,10 @@
 // different ranges; after a cut whose release is not made the bound steps back — RED: the newest cut alone misses the train; a
 // depth-1 clone reads the head's own tree; the pin that the heavy suite no longer holds the scan; then THIS checkout, its range and
 // seconds printed.
+// B-7e49 (主开发 r8916, lane bl-ci): THIS CHECKOUT's leg runs in the heavy twin scripts/test-branch-markers-checkout.mjs
+// (BRANCH_MARKERS_CHECKOUT=1, this whole file): its cost is the real history's range — on a train every commit since the
+// release's cut (816 in the probe a932617b5: the train 8d8c4b23d and two commits on it) — so the fast row judges the pass and the bound on its scratch repositories, each
+// with its red, and the checkout's own range is read in the heavy tier, the leg moved verbatim.
 // Run: node scripts/test-branch-markers.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of its code
 import fs from 'node:fs';
@@ -42,6 +46,7 @@ import { gitEnvFrom } from './git-env.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GIT_ENV = gitEnvFrom(process.env);
+const CHECKOUT = process.env.BRANCH_MARKERS_CHECKOUT === '1';   // B-7e49: the heavy twin reads THIS checkout's range
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (typeof name !== 'string') throw new TypeError(`ok(): the name is a ${typeof name} — swapped arguments (B-1747: a swap is a crash, never a green leg)`); if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}${extra !== undefined ? `\n      ${typeof extra === 'string' ? extra : JSON.stringify(extra)}` : ''}`); } };
 
@@ -209,6 +214,8 @@ console.log('— the heavy suite no longer holds the scan (it moved here)');
     !/rev-list', `\$\{baseRef\}\.\.HEAD`/.test(qs) && !/\^\(<<<<<<< \|>>>>>>> \)/.test(qs) && /⑫[^\n]*MOVED to the fast scripts\/test-branch-markers\.mjs/.test(qs));
 }
 
+if (!CHECKOUT) console.log('— THIS checkout: its bounded range is read by the heavy twin test-branch-markers-checkout (B-7e49)');
+if (CHECKOUT) {
 console.log('— THIS checkout: no commit of the bounded range, nor its head, carries a marker');
 {
   const git = gitIn(REPO);
@@ -219,6 +226,7 @@ console.log('— THIS checkout: no commit of the bounded range, nor its head, ca
   const at = bound ? `${bound.slice(0, 8)}..HEAD (from ${why})` : `HEAD (${why})`;
   if (!bound) console.log(`  SKIP: the bounded range of this checkout — ${why} (a depth-1 clone); the head's own tree is judged in its place`);   // §75: a degraded read is named
   ok(`every one of the ${r.commits || 1} commit(s) of ${at} is marker-free — read by ${r.mode} in ${secs} s`, r.dirty.length === 0, r.dirty);
+}
 }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
