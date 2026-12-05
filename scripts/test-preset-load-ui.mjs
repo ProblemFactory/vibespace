@@ -26,6 +26,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { loadPage } from './cdp-page-load.mjs';
 import { checker } from './lib/check.mjs';
+import { buildClientBundleApi } from './client-bundle.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
@@ -115,7 +116,7 @@ const PLANTED = [
   { winId: 'win-b7c30000-0002', type: 'b7c3-retired', title: 'Retired kind', openSpec: { action: 'openRetiredB7c3' }, gridBounds: { left: 0.3, top: 0, width: 0.3, height: 0.3 } },
 ];
 const WORDS = {
-  en: 'Not given back by this preset: 1 conversations nothing names any more · 1 windows this page can no longer open',
+  en: 'Not given back by this preset: 1 conversation nothing names any more · 1 window this page can no longer open',   // each part said at one (r9056 (1))
   zh: '此预设未能还原：1 个已没有任何记录指向的对话 · 1 个本页已无法再打开的窗口',
 };
 const URL_ = hub.url('/');
@@ -204,10 +205,12 @@ for (const lang of ['en', 'zh']) {
   R = editAnchor(R, "    if (notBackSaid) showToast(notBackSaid, { type: 'info', duration: 15000 });\n", "    if (false) showToast(notBackSaid, { type: 'info', duration: 15000 });\n", 'src/lib/layout.js');
   const RED = path.join(wt, 'src/lib/layout-release-b7c3.js');
   fs.writeFileSync(RED, R + '\nglobalThis.__vsPresetRed = true;\n');   // the red bundle's own mark: the page READ this copy
-  const esbuild = require('esbuild');
   fs.writeFileSync(path.join(wt, 'src/lib/build-version.js'), `export const BUILD_VERSION = ${J(JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8')).version)};\n`);
-  await esbuild.build({ entryPoints: [path.join(wt, 'src/client.js')], bundle: true, outfile: path.join(wt, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, minify: true, logLevel: 'silent',
+  // THE ONE SUITE-BUILT CLIENT BUNDLE (scripts/client-bundle.mjs: the product's own esbuild arguments, read from package.json), the
+  // release's preset load resolved in place of layout.js by a plugin
+  const built = await buildClientBundleApi({ repo: wt, outFile: path.join(wt, 'public/bundle.js'),
     plugins: [{ name: 'preset-release-layout', setup(b) { b.onResolve({ filter: /(^|\/)layout\.js$/ }, (a) => (a.importer === RED ? undefined : { path: RED })); } }] });
+  console.log(`  · the red bundle: ${built.bytes} bytes in ${built.ms} ms (minified ${built.minified})`);
   await load('en');
   ok(await evalJs('globalThis.__vsPresetRed === true') === true, '⑤ the page runs the red bundle (its own mark read)');
   const { chatId, pressed } = await desk('en (release)');

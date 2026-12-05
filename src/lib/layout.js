@@ -143,13 +143,15 @@ export function scanStoppedInDesktopStates(data, activeId, live, all, getCustomN
 const RESYNC_RETRIES = 3;
 const RESYNC_RETRY_MS = 1500;
 
-// B-b7c3 (b): a named preset's words for the windows it could not give back — one part per kind with its count, null when none
+// B-b7c3 (b): a named preset's words for the windows it could not give back — one part per kind with its count, each true at one and
+// at many (主开发 r9056 (1)), null when none
 export function presetNotBackWords(n = {}) {
   const parts = [];
-  if (n.stopped) parts.push(t('{n} stopped conversations — resume each from the sidebar', { n: n.stopped }));
-  if (n.away) parts.push(t('{n} conversations on another machine that is away or no longer runs them', { n: n.away }));
-  if (n.gone) parts.push(t('{n} conversations nothing names any more', { n: n.gone }));
-  if (n.unopened) parts.push(t('{n} windows this page can no longer open', { n: n.unopened }));
+  if (n.stopped) parts.push(n.stopped === 1 ? t('1 stopped conversation — resume it from the sidebar') : t('{n} stopped conversations — resume each from the sidebar', { n: n.stopped }));
+  if (n.elsewhere) parts.push(n.elsewhere === 1 ? t('1 conversation runs in another terminal — open it from the sidebar when it has ended there') : t('{n} conversations run in another terminal — open each from the sidebar when it has ended there', { n: n.elsewhere }));
+  if (n.away) parts.push(n.away === 1 ? t('1 conversation on another machine that is away or no longer runs it') : t('{n} conversations on another machine that is away or no longer runs them', { n: n.away }));
+  if (n.gone) parts.push(n.gone === 1 ? t('1 conversation nothing names any more') : t('{n} conversations nothing names any more', { n: n.gone }));
+  if (n.unopened) parts.push(n.unopened === 1 ? t('1 window this page can no longer open') : t('{n} windows this page can no longer open', { n: n.unopened }));
   return parts.length ? t('Not given back by this preset: {parts}', { parts: parts.join(' · ') }) : null;
 }
 
@@ -2163,7 +2165,10 @@ class LayoutManager {
       return false;
     };
     // B-b7c3 (b): what the preset could not give back, by kind — SAID at its end (presetNotBackWords), never dropped with no word
-    const notBack = { stopped: 0, away: 0, gone: 0, unopened: 0 };
+    const notBack = { stopped: 0, elsewhere: 0, away: 0, gone: 0, unopened: 0 };
+    // a conversation this machine lists as running OUTSIDE VibeSpace (in another terminal, a tmux, another device's run — any state
+    // but «stopped» that /api/active does not hold): never «stopped» — a person told to resume it would run it twice (r9056 (2))
+    const listedOf = (backend, bsid) => (bsid ? allSessions.find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === bsid) || null : null);
 
     // Track which backend session IDs have already been processed (prevent duplicates)
     const processedBackendSessionIds = new Set();
@@ -2241,9 +2246,9 @@ class LayoutManager {
                 }
               }, 1500);
             }
-            // B-b7c3 (b): one this machine lists but the preset does not resume (not stopped as a resume needs) — a stopped one; one it
-            // does not list — on another machine (its host named), else one nothing names any more — said at the end
-            if (!anyStopped) notBack[allSessions.some((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId) ? 'stopped' : hostOf(ws) ? 'away' : 'gone']++;
+            // B-b7c3 (b): one this machine lists but not as stopped — it runs outside VibeSpace (r9056 (2)); one it does not list — on
+            // another machine (its host named), else one nothing names any more — said at the end
+            if (!anyStopped) notBack[listedOf(backend, backendSessionId) ? 'elsewhere' : hostOf(ws) ? 'away' : 'gone']++;
           } else notBack.gone++;   // B-b7c3 (b): not running, and nothing names its conversation
         }
       } else if (ws.type === 'chat') {
@@ -2267,8 +2272,10 @@ class LayoutManager {
             const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { mode: 'chat', backend: activeMatch.backend || backend, machine: true, openAt: presetAt });
             if (winInfo) { matchedWinIds.add(winInfo.id); applyPosition(winInfo, ws); }
             else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)
-          } else if (backendSessionId && allSessions.some((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId)) notBack.stopped++;   // B-b7c3 (b): a chat the preset never resumes
-          else notBack[backendSessionId && hostOf(ws) ? 'away' : 'gone']++;
+          } else {   // B-b7c3 (b): a chat the preset never resumes — stopped here, running outside VibeSpace, away, or named by nothing
+            const listed = listedOf(backend, backendSessionId);
+            notBack[listed ? (listed.status === 'stopped' ? 'stopped' : 'elsewhere') : backendSessionId && hostOf(ws) ? 'away' : 'gone']++;
+          }
         }
       } else if (ws.type === 'files') {
         const key = `files:${ws.explorerHost || ''}:${ws.explorerPath || ''}`;
