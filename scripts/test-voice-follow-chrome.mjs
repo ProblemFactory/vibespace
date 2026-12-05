@@ -35,6 +35,11 @@
 //      hit test), the holder moves without a scroll (its style), a 2-s drag (≤ one placement a frame) and 5 s of streaming
 //      into the holder (≤ one a message) — both counts printed — a popover over it and gone, the dialog removed without a blur.
 //      MUTANTS: the 250-ms timer back ⇒ the idle pins RED; the window-capture scroll listener back ⇒ the scroll pin RED.
+//   r7724 (主开发, the pale buttons accepted as placed): an Outbox card ARMS for P.ARM_MS after it appears or moves — its actions drawn
+//      at 0.55 (.chan-prop-arming), a press only nudges it. THIS HARNESS's plant (window.__outbox: armedAt '0', pressable at once while
+//      the class still draws it pale) is the ONLY place pale and pressable meet: no picture taken under that plant is a look. Every
+//      picture of a card waits for its arming to lift (the class gone, its actions at opacity 1: a fact, judged per picture) — RED:
+//      the card as planted, read in the plant's own turn, is drawn pale
 // PNGs: VIBESPACE_VOICE_PNG_DIR (default: the scratch dir) → follow-reject.png, follow-dialog.png, follow-phone-390.png,
 //   follow-phone-375.png, follow-report-448.png
 import fs from 'node:fs';
@@ -57,6 +62,9 @@ const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new Ty
   else { fail++; console.log(`  ✗ ${name}${detail !== undefined ? ' — ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 900) : ''}`); }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// r7724: the arming of the Outbox card holding `sel` AS DRAWN — its class, its actions and how many read pale (computed opacity under 1);
+// null when `sel` is not in a card
+const ARM_FACTS = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); const c = e && e.closest('.chan-prop'); if (!c) return null; const bs = [...c.querySelectorAll(':scope > .chan-prop-actions button')]; return { arming: c.classList.contains('chan-prop-arming'), n: bs.length, pale: bs.filter((b) => Number(getComputedStyle(b).opacity) < 1).length, op: bs.length ? getComputedStyle(bs[0]).opacity : null }; })()`;
 const root = scratch('voice-follow');
 const SHOTS = process.env.VS_UI_SHOTS_DIR || process.env.VIBESPACE_VOICE_PNG_DIR || root;   // (B-c507: the kit's --shots folder first)
 let chrome = null, srv = null, vendor = null;
@@ -304,6 +312,14 @@ async function page(w, h, { touch = false, b = 'page', follow = true, lang = 'zh
   const key = async (k, code, vk) => { await cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }); };
   const shot = async (file, sel, pad = 12) => {
     fs.mkdirSync(SHOTS, { recursive: true });
+    // r7724: a picture of an Outbox card is taken once its arming has lifted (a fact, judged here) — the card as a person sees it
+    // after reading it, never the harness's plant (the head)
+    const a0 = await ev(ARM_FACTS(sel));
+    if (a0) {
+      const lifted = await until(`(() => { const f = ${ARM_FACTS(sel)}; return !!f && !f.arming && f.pale === 0; })()`);
+      const a1 = await ev(ARM_FACTS(sel));
+      ok(`r7724 «${file}»: the card's arming lifted before its picture — no chan-prop-arming, its ${a1 && a1.n} actions at opacity 1`, lifted && !!a1 && !a1.arming && a1.pale === 0, { before: a0, at: a1 });
+    }
     const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
     const x = Math.max(0, r[0] - pad), y = Math.max(0, r[1] - pad - 48);
     const pic = await cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: Math.min(w - x, r[2] + 2 * pad), height: Math.min(h - y, r[3] + 2 * pad + 96), scale: 1 } });
@@ -368,6 +384,10 @@ async function reasonScene(p, lang) {
   const LONG = [1, 2, 3, 4, 5, 6, 7].map((n) => L(n, 49)).concat([L(8, 50)]).join('\n');
   const BOUND_WORDS = lang === 'zh' ? '最多 400 个字符' : 'At most 400 characters';
   const fieldFacts = (sel) => p.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const b = e.parentElement && e.parentElement.querySelector('.chan-reason-bound'); return { value: e.value, h: e.offsetHeight, sh: e.scrollHeight, ch: e.clientHeight, bound: b && !b.hidden ? b.textContent : null }; })()`);
+  // r7724's RED: the card AS PLANTED (the moment the earlier pictures caught: a fresh card per scene, shot 0.3 to 1.1 s after it) wears
+  // its arming — read in the plant's own turn, so the reading is the plant's, never a clock's
+  const asPlanted = await p.ev(`(() => { window.__outbox('The quarterly numbers are in — shall I post them to the product room?'); return ${ARM_FACTS('.chan-prop')}; })()`);
+  ok(`r7724 RED (${lang}): the Outbox card as planted is drawn PALE — chan-prop-arming, its ${asPlanted && asPlanted.n} actions at opacity ${asPlanted && asPlanted.op}: a picture taken now shows a card nobody can press yet`, gateOf(asPlanted) && asPlanted.arming === true && asPlanted.n >= 3 && asPlanted.pale === asPlanted.n && asPlanted.op === '0.55', asPlanted);
   for (const [kind, where, plant, open, sel, card] of [
     ['outbox', 'the Outbox card', "window.__outbox('The quarterly numbers are in — shall I post them to the product room?')", '.chan-prop [data-reject]', '.chan-prop-rejectbox textarea.chan-opt-input', '.chan-prop'],
     ['api', 'the API card', 'window.__api()', '.chan-api-reject', '.chan-api-reject-pop textarea.chan-api-why', '.chan-api-card'],
