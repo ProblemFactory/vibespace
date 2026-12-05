@@ -41,7 +41,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, chromeNames } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { checker, gateOf } from './lib/check.mjs';
@@ -77,7 +77,7 @@ const ROWS = [
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data/frontends.json'), J({ v: 1, frontends: ROWS }), { mode: 0o600 });
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'fe.localhost': '127.0.0.1' } }) /* the stand-in frontend's other SITE: the names rule's own map (B-9dd0) */, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
   '--window-size=1100,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome }, suite: 'test-frontends-chrome' });
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { } });
 if (!target) { ok(false, 'boot: a chrome page target'); report(); }
@@ -206,11 +206,12 @@ try {
   /** a credentialed request from the page now shown (a simple one: no preflight) — can it read the answer, and did the hub's cookie ride it */
   const cookieProbe = async () => {
     const mark = events.length;
+    const at = await ev('location.origin');
     const read = await ev(`fetch(${J(HUB + '/api/frontend/pair')}, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'text/plain' }, body: 'probe' }).then(() => 'read', (e) => e.name)`);
     await sleep(400);
     const ids = events.slice(mark).filter((e) => e.method === 'Network.requestWillBeSent' && e.params.request.url === HUB + '/api/frontend/pair' && e.params.request.method === 'POST').map((e) => e.params.requestId);
     const xs = events.slice(mark).filter((e) => e.method === 'Network.requestWillBeSentExtraInfo' && ids.includes(e.params.requestId));
-    return { read, seen: ids.length, cookie: xs.some((e) => Object.entries(e.params.headers || {}).some(([k, v]) => k.toLowerCase() === 'cookie' && /vs_probe=1/.test(String(v)))) };
+    return { at, read, seen: ids.length, cookie: xs.some((e) => Object.entries(e.params.headers || {}).some(([k, v]) => k.toLowerCase() === 'cookie' && /vs_probe=1/.test(String(v)))) };
   };
   const preflights = () => events.filter((e) => e.method === 'Network.requestWillBeSent' && e.params.request.url === HUB + '/api/frontend/pair' && (e.params.type === 'Preflight' || e.params.request.method === 'OPTIONS')).length;
   await cdp('Network.setCookie', { name: 'vs_probe', value: '1', url: HUB + '/', sameSite: 'Lax' });
@@ -224,7 +225,7 @@ try {
   check(`⑦ THE STAND-IN FRONTEND at ${CROSS} (another SITE): its own WebCrypto Ed25519 key (not extractable, kept in IndexedDB), its own key words «${s1 && s1.keyWords}» — the hub answers «pending» with the same words`,
     !!s1 && s1.ed25519 === true && s1.extractable === false && s1.idbStored === true && !!a1 && a1.status === 200 && a1.state === 'pending' && a1.keyWords === s1.keyWords && s1.keyWords === FK.keyWordsOf(s1.pub, crypto), s1);
   await shot('frontends-standin-pending.png');
-  const failed = await ev(`(async () => { const r = []; for (const u of [${J(`http://127.0.0.1:${DEAD}/api/frontend/pair`)}, ${J(HUB + '/api/frontends')}]) { try { await fetch(u, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: '{}' }); r.push('read'); } catch (e) { r.push(e.name + ': ' + e.message); } } return r; })()`);
+  const failed = await ev(`(async () => { if (location.origin !== ${J(CROSS)}) return ['not on the stand-in: ' + location.origin]; const r = []; for (const u of [${J(`http://127.0.0.1:${DEAD}/api/frontend/pair`)}, ${J(HUB + '/api/frontends')}]) { try { await fetch(u, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: '{}' }); r.push('read'); } catch (e) { r.push(e.name + ': ' + e.message); } } return r; })()`);
   check(`⑦ MEASURED: a page of another site cannot tell an address nobody answers from a hub route that answers no CORS — both «${failed && failed[0]}» (its words: «no frontend door answered at this address»)`, Array.isArray(failed) && failed.length === 2 && failed[0] === failed[1] && /^TypeError/.test(failed[0]), failed);
   const ck1 = await cookieProbe();
 
@@ -259,7 +260,7 @@ try {
   const a2 = s2 && s2.answers[0];
   check(`⑩ the stand-in again, its key read back from IndexedDB: its own signed status read answers «pinned» with the hub's id ${row && row.id}`, !!s2 && s2.fromIdb === true && !!s1 && s2.keyWords === s1.keyWords && !!a2 && a2.state === 'pinned' && !!row && a2.id === row.id, s2);
   await shot('frontends-standin-pinned.png');
-  const coop = await evG(`(async () => { const w = window.open(${J(`${HUB}/card.html#frontend/${dq && dq.id}`)}, '_blank'); if (!w) return 'blocked'; for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (w.closed) return 'severed'; } return 'kept'; })()`);
+  const coop = await evG(`(async () => { if (location.origin !== ${J(CROSS)}) return 'not on the stand-in: ' + location.origin; const w = window.open(${J(`${HUB}/card.html#frontend/${dq && dq.id}`)}, '_blank'); if (!w) return 'blocked'; for (let i = 0; i < 50; i++) { await new Promise((r) => setTimeout(r, 100)); if (w.closed) return 'severed'; } return 'kept'; })()`);
   check(`⑩ MEASURED: the card page opened from another site's page is cut from its opener (Cross-Origin-Opener-Policy same-origin): «${coop}»`, coop === 'severed', coop);
   try { const tl = await cdp('Target.getTargets'); for (const t of ((tl.result && tl.result.targetInfos) || [])) if (t.type === 'page' && /\/card\.html#frontend\//.test(t.url) && t.targetId !== target.id) await cdp('Target.closeTarget', { targetId: t.targetId }); } catch { }
 
@@ -272,7 +273,7 @@ try {
   const ck2 = await cookieProbe();
   check(`⑦ the same from ${SAME} (the same SITE, another origin): its own key, «pending» with its own key words`, !!s3 && s3.ed25519 === true && !!a3 && a3.state === 'pending' && a3.keyWords === s3.keyWords && !!s1 && s3.keyWords !== s1.keyWords, s3);
   check(`⑦ MEASURED: a credentialed request from either page cannot be read (the door never answers credentials) — the hub's Lax cookie rode it from the same site: ${ck2.cookie}, from another site: ${ck1.cookie}; preflights seen: ${preflights()}`,
-    ck1.read === 'TypeError' && ck2.read === 'TypeError' && ck1.seen >= 1 && ck2.seen >= 1, { ck1, ck2 });
+    ck1.at === CROSS && ck2.at === SAME && ck1.read === 'TypeError' && ck2.read === 'TypeError' && ck1.seen >= 1 && ck2.seen >= 1, { ck1, ck2 });
   await openPage('zh');
   await ev('app._openFrontends(), true');
   const dz = await until(() => ev(REQ), 15000);
