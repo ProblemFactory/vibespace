@@ -62,6 +62,10 @@ function cleanup() {
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(130); });
 const M = mutantCopies('browser-tabs', REPO);
+// B-7e49 (主开发 r9150, lane bl-ci — the payer of r9030's over): the RED CONTROLS whose RUNS cost seconds (the keeper's three of ② and
+// ②b, ③e's five bridge reds) run in the heavy twin scripts/test-browser-tabs-reds.mjs (BROWSER_TABS_REDS=1, this whole file), moved
+// verbatim (guarded, never re-indented); every law keeps its GREEN leg here; the copies are still made (their loads: 132 ms for all 42)
+const REDS = process.env.BROWSER_TABS_REDS === '1';
 
 const T = (n) => (n.toString(16).toUpperCase().padStart(4, '0') + 'C'.repeat(28));
 const HU = 'hu-0000c001', KA = 'bk-0000c0a1', KB = 'bk-0000c0a2';
@@ -539,6 +543,8 @@ let work, NS, HUK, hisTab, aTab, bTab, aNew;
   for (const s of [sA, sB]) await j('POST', '/api/agent/browser/detach', { profile: work.id }, as(s));
   const own2 = await k.tabOwnersFor(H);
   ok(gateOf(own2.ok) && own2.adoptable === true, 'no conversation leases it any more ⇒ his window\'s orphans are adoptable (the orphan rule, unchanged)', own2);
+  if (!REDS) console.log('  ② CONTROL (a keeper copy without the agent verdict): run by the heavy twin test-browser-tabs-reds (B-7e49)');
+  if (REDS) {
   // CONTROL: a keeper copy whose agent act skips the verdict closes B's page from A's command
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const needle = "    const av = TBS.agentTabVerdict({ act: w.act, ref: w.ref, targetId, own: s0.own, current: s0.active });\n";
@@ -554,6 +560,7 @@ let work, NS, HUK, hisTab, aTab, bTab, aNew;
   const bc = rbc.json.data.targetId;
   let threw = null; try { await kc.agentTabAct({ browserKey: KA, argv: ['tab', 'close', bc] }); } catch (e) { threw = e.code; }
   ok(!nsState(NSC).tabs.some((t) => t.targetId === bc), 'CONTROL: a keeper copy without the agent verdict CLOSES B\'s page from A\'s `tab close` — the leg above can go red', { threw });
+  }
 }
 
 // ═══ ②b verify F3: the user's act re-asks the takeover AT THE EXEC ════════════════════════════════════════════
@@ -615,6 +622,8 @@ async function userActRaceLeg(Kmod, tag) {
   ok(X.read.code === 'take_over_first' && !X.read.execs.length && gateOf(X.read.a3Stays) && X.read.hbActs === 0, 'a handback landing INSIDE the tab reads (the user\'s ✕ on the agent\'s current tab in flight): refused take_over_first — neither the move to a neighbour nor the close ran, the tab is still there (verify F3)', X.read);
   ok(gateOf(X.exec.ok) && gateOf(X.exec.a2Gone) && X.exec.hbActs.length === 1 && gateOf(/^tab-close https:\/\/a\.example\/2/.test(X.exec.hbActs[0])) && verdictOf(/While driving, the user closed one of your tabs/.test(X.exec.words)), 'a handback landing while the close RUNS: the close was recorded at its check, so the handback carries it — the agent is told (never a close after control returned, told to nobody)', X.exec);
   ok(X.fail.code === 'tab_failed' && X.fail.hbActs === 0, 'an exec that FAILS takes its record back — the handback never tells the agent of a close that did not happen', X.fail);
+  if (!REDS) console.log('  ②b CONTROLS (the re-ask cut; the act recorded after its exec): run by the heavy twin test-browser-tabs-reds (B-7e49)');
+  if (REDS) {
   const src = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const reask = "      if (!stillDriving()) refuse(TBS.userTabVerdict({ act, owner: 'agent', human: false, driving: false, mediated: false, counts }), `the takeover ended while the tabs were read — ${step} not run`);\n";
   const order = "      const rec = noteUserTabAct(bk, profileId, told);\n      const r = await rt.exec(ns, argv, { ...opts, timeout: 30000 });\n";
@@ -625,6 +634,7 @@ async function userActRaceLeg(Kmod, tag) {
   const Ko = M.load('src/server/browser-keeper.js', editAnchor(src, order, "      const r = await rt.exec(ns, argv, { ...opts, timeout: 30000 });\n      const rec = noteUserTabAct(bk, profileId, told);\n", "src/server/browser-keeper.js"), 'note-after');
   const Xo = await userActRaceLeg(Ko, 'note-after');
   ok(gateOf(Xo.exec.a2Gone) && Xo.exec.hbActs.length === 0, 'CONTROL: a keeper that records the act only AFTER its exec loses it to a handback landing mid-exec — the (2) leg catches it', Xo.exec);
+  }
 }
 
 // ═══ ③ THE BRIDGE ═════════════════════════════════════════════════════════════
@@ -1403,10 +1413,10 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     }, { extra: hungExtra(vis), opts: hungOpts(clk) }); };
   const POLLED_LINE = "    b.polled = state === 'unresponsive' ? polled === true : false; // row B-1202 M1 (r7948): the verdict's fact lives in the relay's own record, written where it is judged\n";
   const Bm1 = M.load('src/server/browser-stream.js', editAnchor(BSRC, POLLED_LINE, '', 'src/server/browser-stream.js'), 'b1202-m1-no-polled');
-  const [hh, hhRed] = [await hiddenHung(B0), await hiddenHung(Bm1)];
+  const hh = await hiddenHung(B0), hhRed = REDS ? await hiddenHung(Bm1) : null;
   ok(hh.polledPic && hh.hung && !!hh.bg && hh.bg.polled === true && String(hh.bg.targetId).toUpperCase() === A1 && hh.code === 'ok',
     '③e M1 (r7948): a hung tab HIDDEN in its window, reached by the bridge\'s own road (its picture polled, then no answer past the bound) — Take over is granted (the release\'s road: the person brings it forward in the browser\'s own strip)', hh);
-  ok(hhRed.hung && hhRed.code === 'tab_unresponsive', `③e M1 RED (the bridge as it stood — the verdict's fact never on the relay's own record): the same tab's takeover refused «${hhRed.code}» while the view says «bring it forward»`, hhRed);
+  if (REDS) ok(hhRed.hung && hhRed.code === 'tab_unresponsive', `③e M1 RED (the bridge as it stood — the verdict's fact never on the relay's own record): the same tab's takeover refused «${hhRed.code}» while the view says «bring it forward»`, hhRed);
   // M2 (r7948): A MOVE THAT FAILED IS SAID, AND THE REPORTED TAB FORGOTTEN — the agent's reported tab (closed since; no report says it):
   // the first press «moving», the failure said in one record, the second press refused by name. RED: the bridge as it stood («moving» for ever)
   const failedMove = async (Bmod) => { const clk = { skew: 0 }, vis = { v: 'none' }, tried = []; let answered = false;
@@ -1427,10 +1437,10 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     }, { extra: hungExtra(vis, { agentTabFollow: async ({ targetId }) => { tried.push(targetId); await sleep(300); answered = true; return { ok: false, code: 'no_such_tab', error: 'that tab is gone' }; } }), opts: hungOpts(clk) }); };
   const FAILED_LINE = "      if (!r || !r.ok) { if (relay.agentTab === want) { relay.agentTab = null; relay.agentTabFresh = false; } for (const v of relay.viewers.values()) send(v.ws, { type: 'agent-tab-follow-failed', to: want, code: String((r && r.code) || 'failed') }); }\n";
   const Bm2 = M.load('src/server/browser-stream.js', editAnchor(BSRC, FAILED_LINE, '', 'src/server/browser-stream.js'), 'b1202-m2-not-said');
-  const [fm, fmRed] = [await failedMove(B0), await failedMove(Bm2)];
+  const fm = await failedMove(B0), fmRed = REDS ? await failedMove(Bm2) : null;
   ok(fm.hung && fm.p1 === 'tab_moving' && fm.said && !!fm.failed && String(fm.failed.to).toUpperCase() === A2 && fm.failed.code === 'no_such_tab' && fm.p2 === 'tab_unresponsive' && J(fm.tried) === J([A2]),
     '③e M2 (r7948): the agent\'s reported tab cannot be reached — the first press «moving» (the move asked once), the failure SAID to the view (agent-tab-follow-failed, its reason), and the reported tab forgotten: the second press is refused by name (tab_unresponsive)', fm);
-  ok(fmRed.hung && fmRed.answer && fmRed.p1 === 'tab_moving' && !fmRed.said && fmRed.p2 === 'tab_moving', `③e M2 RED (the bridge as it stood): the failure said to nobody and the second press «${fmRed.p2}» again — a door that never opens; its wait ended on the failed move's ANSWER, then ${QUIET_MS} ms quiet`, fmRed);
+  if (REDS) ok(fmRed.hung && fmRed.answer && fmRed.p1 === 'tab_moving' && !fmRed.said && fmRed.p2 === 'tab_moving', `③e M2 RED (the bridge as it stood): the failure said to nobody and the second press «${fmRed.p2}» again — a door that never opens; its wait ended on the failed move's ANSWER, then ${QUIET_MS} ms quiet`, fmRed);
   // M2: where the hub cannot move the session at all (the keeper's road verdict: a mediated browser, one on another machine), no move is
   // tried and «moving» is never said — the press is judged by what stands
   const cannot = await (async () => { const clk = { skew: 0 }, vis = { v: 'none' }, tried = [];
@@ -1462,10 +1472,10 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     }, { extra: hungExtra(vis, { takeover: ({ viewerId, holderAlive }) => { if (holderAlive && holder !== null && viewerId !== holder) return { ok: false, code: 'held', error: 'another viewer drives this browser' }; holder = viewerId; return { ok: true, state: { input: 'user', takenAt: Date.now(), takenBy: { viewerId, at: Date.now() } } }; } }), opts: hungOpts(clk) }); };
   const MOVING_LINE = "      if (tv.code === 'tab_moving' && relay.following) return { ok: false, code: 'tab_moving',";
   const Bheld = M.load('src/server/browser-stream.js', editAnchor(BSRC, MOVING_LINE, "      if (tv.code === 'tab_moving') return { ok: false, code: 'tab_moving',", 'src/server/browser-stream.js'), 'b1202-moving-promised');
-  const [hs1, hs1Red] = [await heldStands(B0), await heldStands(Bheld)];
+  const hs1 = await heldStands(B0), hs1Red = REDS ? await heldStands(Bheld) : null;
   ok(hs1.p0 === 'ok' && hs1.hung && String(hs1.personTab || '').toUpperCase() === A1 && hs1.p1 === 'held' && hs1.p2 === 'held',
     '③e r8117 (1): a second viewer presses Take over while another drives a tab chosen by its chip and that tab hangs — answered «held» at every press (nothing moves; «moving» only where a move truly started)', hs1);
-  ok(hs1Red.hung && hs1Red.p1 === 'tab_moving' && hs1Red.p2 === 'tab_moving', `③e r8117 (1) RED (the bridge before r8117): «${hs1Red.p1}» / «${hs1Red.p2}» — take over again in a moment, for a move that never comes`, hs1Red);
+  if (REDS) ok(hs1Red.hung && hs1Red.p1 === 'tab_moving' && hs1Red.p2 === 'tab_moving', `③e r8117 (1) RED (the bridge before r8117): «${hs1Red.p1}» / «${hs1Red.p2}» — take over again in a moment, for a move that never comes`, hs1Red);
   // r8117 (3): A MOVE DROPPED AS SUPERSEDED JUDGES THE NEWER REPORT AT ONCE — the agent's newer report came while the move was in flight
   // (the verdict waited for it); no tabs record is needed to move there. RED: the bridge before r8117 (the newer report waits for a
   // record; none comes here)
@@ -1481,9 +1491,9 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
     }, { extra: { agentTabFollow: async ({ targetId }) => { tried.push(targetId); if (tried.length === 1) { await sleep(250); dropped = true; return { ok: false, code: 'superseded', error: 'a newer report came first' }; } return { ok: true, targetId }; } } }); };
   const SUPERSEDED_CALL = " judgeFollow(relay, 'a newer report, after a dropped move'); return; }";
   const Bsup = M.load('src/server/browser-stream.js', editAnchor(BSRC, SUPERSEDED_CALL, ' return; }', 'src/server/browser-stream.js'), 'b1202-superseded-waits');
-  const [sn, snRed] = [await supersededNext(B0), await supersededNext(Bsup)];
+  const sn = await supersededNext(B0), snRed = REDS ? await supersededNext(Bsup) : null;
   ok(J(sn.tried) === J([A2, A3]), '③e r8117 (3): a move dropped as superseded judges the newer report at once — the session moves to the newer tab with no new tabs record', sn);
-  ok(snRed.answer && J(snRed.tried) === J([A2]), `③e r8117 (3) RED (the bridge before r8117): the newer report waits for the next tabs record — none comes, nothing moves; its wait ended on the dropped move's ANSWER, then ${QUIET_MS} ms quiet`, snRed);
+  if (REDS) ok(snRed.answer && J(snRed.tried) === J([A2]), `③e r8117 (3) RED (the bridge before r8117): the newer report waits for the next tabs record — none comes, nothing moves; its wait ended on the dropped move's ANSWER, then ${QUIET_MS} ms quiet`, snRed);
   // r7650 (5): THE ADDRESS BESIDE A PICTURE is that picture's tab's — PURE shownAddress, its red, and the page's wiring
   const WINx = require('../src/browser-windows.js');
   const tabsA = [{ targetId: A1, url: 'about:blank', active: true }, { targetId: A2, url: 'https://signin.example/', active: false }];
@@ -1549,9 +1559,12 @@ console.log('— ③e row B-1202: the live view and Take over follow the tab the
   const bsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
   const cut1 = "      judgeFollow(r, 'the CLI reported the agent\\'s tab');\n", cut2 = "      judgeFollow(relay, 'the stream named its tab');\n";
   const Bred = M.load('src/server/browser-stream.js', editAnchor(editAnchor(bsrc, cut1, '', 'src/server/browser-stream.js'), cut2, '', 'src/server/browser-stream.js'), 'b1202-no-follow');
+  if (!REDS) console.log('  ③e RED (today\'s bridge: no follow), and M1, M2, r8117 (1) and (3)\'s reds: run by the heavy twin test-browser-tabs-reds (B-7e49)');
+  if (REDS) {
   const fr = await bridgeRun(Bred, followScene);
   ok(fr.follows.length === 0 && fr.said === false && fr.frames.includes('T0xE') && String(fr.anchor || '').toUpperCase() === A1,
     `③e RED (today's bridge: no follow): the view stays on the dead first tab, its frame handed as now, and Take over anchors there — its wait ended on the report JUDGED with no follow asked (${fr.asked ? 'a follow WAS asked' : 'none'}), then ${QUIET_MS} ms quiet`, fr);
+  }
 }
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 5, label: '① ' })) ok(verdictOf(r.pass), r.name, r.detail);
 console.log(`\n${fail ? '✗' : '✓'} test-browser-tabs: ${pass} passed, ${fail} failed`);

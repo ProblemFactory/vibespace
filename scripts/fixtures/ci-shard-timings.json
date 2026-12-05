@@ -17,7 +17,8 @@
   "292185767-20261130183054h-box (test-engine-distribution-reds only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "127aa0a97-20261130235739h-box (test-channel-groups-held only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)"
+  "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
+  "5661d5ba3-20261205132212-box (test-browser-tabs-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-browser-tabs at 5661d5ba3, before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9150 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -100,6 +101,7 @@
   "test-browser-site-reset": 15361,
   "test-browser-stuck": 81706,
   "test-browser-switcher-ui": 36891,
+  "test-browser-tabs-reds": 11947,
   "test-browser-tabs-thaw": 6028,
   "test-browser-takeover-queue-ui": 26728,
   "test-browser-unresponsive": 33864,

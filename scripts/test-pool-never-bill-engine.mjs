@@ -737,7 +737,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   const sceneWorld = Object.freeze({ restartExitWaitMs: SCENE_EXIT_WAIT_MS, restartSettleMs: SCENE_SETTLE_MS });
   const ROAD_QUIET_MS = 2 * Math.max(sceneWorld.restartExitWaitMs, sceneWorld.restartSettleMs);
   const roadSaid = [];
-  { const log0 = console.log; console.log = (...a) => { const l = a.map(String).join(' '); if (l.startsWith('[pool] restart ')) roadSaid.push(l); return log0(...a); }; }
+  { const log0 = console.log; console.log = (...a) => { if (typeof a[0] === 'string' && a[0].startsWith('[pool] restart ')) roadSaid.push(a[0]); return log0(...a); }; }   // SUITE-WIDE from here (the round's should, wf_88c690b2-418): the engine's own one-string lines only, never String() of an argument
   const roadDecided = async (n0, sid, effect, ceilingMs) => {
     const line = () => roadSaid.slice(n0).find((l) => l.includes(`/${sid}: `)) || null;
     await until(() => effect() || !!line(), ceilingMs);
