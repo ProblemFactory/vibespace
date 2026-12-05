@@ -3904,36 +3904,10 @@ function create(deps = {}) {
    * FO.PAGE_ROWS. Answers `{ok, rows, next, total}` or a refusal by name.
    */
   function rows(...args) { return attention.walk(() => rowsWalk(...args)); }   // B-dfa4 U1: one walk (attention.walk)
-  function rowsWalk({ view = 'all', adapter = null, q = '', before = null, limit = FO.PAGE_ROWS, keys = null, conv = null } = {}) {
-    const bad = (error) => ({ ok: false, code: 'bad-request', error });
-    const t = now();
-    const recs = adapterRecords();
-    const byId = new Map(recs.adapters.map((r) => [r.id, r]));
-    const liveIx = store.index.live();
-    const ctx = viewCtx(t);
-    const views = new Map();
-    const viewOf = (en) => { let v = views.get(en.key); if (!v) { v = rowView(byId.get(en.adapterId), en, ctx); views.set(en.key, v); } return v; };
-    viewStats.pages++;
-    if (keys != null) {
-      if (!Array.isArray(keys) || keys.length > FO.PAGE_MAX || keys.some((k) => typeof k !== 'string' || !k || k.length > 400)) return bad(`keys must be 1–${FO.PAGE_MAX} conversation keys`);
-      const out = [...new Set(keys)].map((k) => liveIx[k]).filter((en) => en && byId.has(en.adapterId)).map(viewOf).sort(FO.pageOrder);
-      return { ok: true, rows: out, next: null, total: out.length };
-    }
-    if (conv != null) {
-      if (typeof conv !== 'string' || !conv || conv.length > 400) return bad('conv must be a conversation id (1–400 characters)');
-      const out = [];
-      for (const k in liveIx) { const en = liveIx[k]; if (en && en.id === conv && byId.has(en.adapterId)) out.push(en); }
-      const page = FO.selectPage(out, { limit: FO.PAGE_MAX });
-      return { ok: true, rows: page.items.map(viewOf), next: null, total: page.total };
-    }
-    if (view !== 'all' && view !== 'focus') return bad('view must be all or focus');
-    const n = limit == null || limit === '' ? FO.PAGE_ROWS : Number(limit);
-    if (!Number.isInteger(n) || n < 1 || n > FO.PAGE_MAX) return bad(`limit must be a whole number 1–${FO.PAGE_MAX}`);
-    const s = FO.queryOf(q);
-    if (s === null) return bad(`q is at most ${FO.QUERY_MAX} characters`);
-    if (adapter != null && adapter !== '' && !byId.has(String(adapter))) return { ok: false, code: 'not-found', error: 'no such account' };
-    const only = adapter != null && adapter !== '' ? String(adapter) : null;
-    if (before != null && (typeof before !== 'object' || !Number.isFinite(Number(before.lastAt)) || typeof before.key !== 'string')) return bad('before must be a cursor {lastAt, key}');
+  /** B-f37d C4b (lane hub-loop-stalls, 主开发 r8892): THE LIST's JUDGE of a query `s` (FO.queryOf's) over the accounts `byId` — the
+   *  release's two halves, MOVED WHOLE out of rowsWalk (their lines unchanged) → {runs, matches(rec, en)}: the search over older mail
+   *  judges a cold row by this same function, so a filter's pages over threads all cold equal those all hot */
+  function queryMatcher(s, byId) {
     // THE QUERY'S CHEAP HALF: the name a person reads is the ladder's (it only ever drops or re-joins pieces of the raw
     // title, participants and author names) OR a person's profile name that N2 draws in place of the vendor's (lane
     // channel-names-readable: "Mira (Marketing)" for a vendor name "Dorn" — the nickname / English name / job title /
@@ -3984,6 +3958,39 @@ function create(deps = {}) {
       if (labelHit.get(rec.id) || low(en.lastText).includes(s)) return true;
       return (!runs.length || nameCould(en)) && FO.textMatches([humanNameOf(rec, en) || en.id, ...altNamesOf(en)], s);
     };
+    return { runs, matches };
+  }
+  function rowsWalk({ view = 'all', adapter = null, q = '', before = null, limit = FO.PAGE_ROWS, keys = null, conv = null } = {}) {
+    const bad = (error) => ({ ok: false, code: 'bad-request', error });
+    const t = now();
+    const recs = adapterRecords();
+    const byId = new Map(recs.adapters.map((r) => [r.id, r]));
+    const liveIx = store.index.live();
+    const ctx = viewCtx(t);
+    const views = new Map();
+    const viewOf = (en) => { let v = views.get(en.key); if (!v) { v = rowView(byId.get(en.adapterId), en, ctx); views.set(en.key, v); } return v; };
+    viewStats.pages++;
+    if (keys != null) {
+      if (!Array.isArray(keys) || keys.length > FO.PAGE_MAX || keys.some((k) => typeof k !== 'string' || !k || k.length > 400)) return bad(`keys must be 1–${FO.PAGE_MAX} conversation keys`);
+      const out = [...new Set(keys)].map((k) => liveIx[k]).filter((en) => en && byId.has(en.adapterId)).map(viewOf).sort(FO.pageOrder);
+      return { ok: true, rows: out, next: null, total: out.length };
+    }
+    if (conv != null) {
+      if (typeof conv !== 'string' || !conv || conv.length > 400) return bad('conv must be a conversation id (1–400 characters)');
+      const out = [];
+      for (const k in liveIx) { const en = liveIx[k]; if (en && en.id === conv && byId.has(en.adapterId)) out.push(en); }
+      const page = FO.selectPage(out, { limit: FO.PAGE_MAX });
+      return { ok: true, rows: page.items.map(viewOf), next: null, total: page.total };
+    }
+    if (view !== 'all' && view !== 'focus') return bad('view must be all or focus');
+    const n = limit == null || limit === '' ? FO.PAGE_ROWS : Number(limit);
+    if (!Number.isInteger(n) || n < 1 || n > FO.PAGE_MAX) return bad(`limit must be a whole number 1–${FO.PAGE_MAX}`);
+    const s = FO.queryOf(q);
+    if (s === null) return bad(`q is at most ${FO.QUERY_MAX} characters`);
+    if (adapter != null && adapter !== '' && !byId.has(String(adapter))) return { ok: false, code: 'not-found', error: 'no such account' };
+    const only = adapter != null && adapter !== '' ? String(adapter) : null;
+    if (before != null && (typeof before !== 'object' || !Number.isFinite(Number(before.lastAt)) || typeof before.key !== 'string')) return bad('before must be a cursor {lastAt, key}');
+    const { matches } = queryMatcher(s, byId);   // B-f37d C4b: the list's judge — the search over older mail judges a cold row by the same function
     const keep = (en) => {
       const rec = byId.get(en.adapterId);
       if (!rec || en.unlistedAt || (only ? en.adapterId !== only : !listedAccount(rec))) return false;
@@ -4021,9 +4028,13 @@ function create(deps = {}) {
   const coldCodeOf = (st) => (st.state === 'pending' ? 'archive-not-ready' : st.code || 'archive-unreadable');
   /** a cold row as the list draws it: the eight facts of the line through the same rowView, marked older */
   function coldView(rec, x, ctx) {
-    const id = x.key.slice(rec.id.length + 1);
-    const en = { key: x.key, id, adapterId: rec.id, vendorId: x.vendorId, kind: x.kind, title: x.title, participants: x.participants, named: true, lastAt: x.lastAt, readAt: x.readAt, ...(x.app ? { app: true } : {}) };
+    const en = coldEntryOf(rec, x);
     return { ...rowView(rec, en, ctx), older: true, freshness: { state: 'older' } };
+  }
+  /** C4b: a cold row's ENTRY (the eight facts as the index holds a hot one) — the view's and the search judge's one maker */
+  function coldEntryOf(rec, x) {
+    const id = x.key.slice(rec.id.length + 1);
+    return { key: x.key, id, adapterId: rec.id, vendorId: x.vendorId, kind: x.kind, title: x.title, participants: x.participants, named: true, lastAt: x.lastAt, readAt: x.readAt, ...(x.app ? { app: true } : {}) };
   }
   /** C4a (主开发 r8567 line 7): an archived account's row on the first screen says its archive — {state, archived (live, READY only),
    *  code} — and an account with none answers the release's row (no key) */
@@ -4065,8 +4076,8 @@ function create(deps = {}) {
         accounts.push({ id: rec.id, state: 'held', code: 'cold-held' });
       } else accounts.push({ id: rec.id, state: st.state, code: coldCodeOf(st) });
     }
-    // a FILTER does not search older mail here yet (C4b): the hot list, its own total, and said so
-    if (FO.queryOf(args.q)) return { answer: { ...hot, archive: { accounts, searched: false } } };
+    // C4b (主开发 r8892 / r8898): A FILTER SEARCHES OLDER MAIL — the hot matches at once, the archive's scan behind them
+    if (FO.queryOf(args.q)) return searchCold(args, hot, { ready, accounts, n });
     const rws = hot.rows, full = rws.length >= n, last = rws.length ? rws[rws.length - 1] : null;
     const reaches = (o) => !full || o.lastAt >= Number(last.lastAt);   // a tie at the edge: its key decides once read
     let reach = 0, liveCold = 0;
@@ -4088,7 +4099,7 @@ function create(deps = {}) {
     } catch (e) {
       work.catch(() => {});
       const code = late ? 'archive-not-ready' : e && e.code === 'cold-gone' ? 'cold-gone' : 'archive-unreadable';
-      return { ...ChannelsColdDoors.refusal(code), archive: { accounts: plan.accounts } };
+      return stuckPage(plan, code);   // C4b (C4a's round, should 2): ONE stuck read no longer refuses the page
     } finally { clearTimeout(t); }
     const hot2 = rows(plan.args);   // THE HOT PAGE AGAIN (its own refusal if the index is held now)
     if (!hot2.ok) return hot2;
@@ -4129,6 +4140,153 @@ function create(deps = {}) {
     }
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
   }
+  /** B-f37d C4b (C4a's round, should 2): A STUCK OR FAILED COLD READ answers the HOT rows — the page cut at the newest older time
+   *  this request did not read (every candidate of every ready account: none was proved), the cursor there (an empty page moves to
+   *  that time, every key at it after the cursor), the accounts read late «pending» and the rest «failed» with the code: the end row
+   *  says why. Never the whole page refused for one archive's read. */
+  function stuckPage(plan, code) {
+    const hot2 = rows(plan.args);
+    if (!hot2.ok) return hot2;
+    let cut = -Infinity;
+    for (const a of plan.all) for (const o of a.c.ords) if (o.lastAt > cut) cut = o.lastAt;
+    const page = hot2.rows.filter((r) => Number(r.lastAt) > cut);
+    const last = page.length ? page[page.length - 1] : null;
+    const next = last ? (cut > -Infinity || hot2.next != null || page.length < hot2.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
+    let total = hot2.total;
+    for (const a of plan.all) { const k = store.cold.counts(a.rec.id); if (k) total += k.live; }
+    const state = code === 'archive-not-ready' ? 'pending' : 'failed';
+    return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts.map((x) => (x.state === 'ready' ? { id: x.id, state, code } : x)) } };
+  }
+
+  // ── B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 / r8898): THE SEARCH REACHES OLDER MAIL ──
+  // A filtered list over archived accounts answers AT ONCE with the hot matches and «searching»; the panel then sends ONE awaited ask
+  // (older=wait), answered at the scan's end or its bound — never a timer loop. THE SCAN is the store's stepped scan (scanSteps):
+  // segments newest first, the reader's cheap half, THIS list's judge (queryMatcher), the early stop counting JUDGED rows with the
+  // hot matches after the cursor among them. ONE SCAN a requester (the panel's own `who`), query, scope and cursor: a retry joins it;
+  // a NEWER ask of the same requester SUPERSEDES it — the scan stops between segments, a segment already in the reader's hands is read
+  // to its end and its lines are dropped unjudged, and an ask still waiting on the old scan answers «over» (the panel has moved on).
+  // THE BOUNDS: at most SCANS_MAX scans run hub-wide; past it a scan WAITS its turn (SCAN_WAIT_MAX waiting, each at most PERSON_MS),
+  // and past that the hot matches answer «busy» at once. A scan's reads are the reader's (one open a segment, the walks' line: a
+  // build, a merge and a batch go ahead of its next segment; a keyed read never waits for it). An account whose LABEL the query
+  // matches matches every thread: no scan — its older rows come by the list's own keyed read (candidates + linesAt), cut as C4a cuts.
+  // THE STATES (archive.state): searching (the first answer) · done (the page whole: n rows above every unread segment, or every
+  // segment read — «No conversation matches» only here) · over (its bound or superseded with segments unread: the cursor at the
+  // time searched down to) · unread (a segment torn or not read, counted in `parts` — never «empty») · busy (no turn).
+  const SCANS_MAX = 4;            // scans running at once, hub-wide (one reader thread: they share its line segment by segment)
+  const SCAN_WAIT_MAX = 16;       // scans waiting for a turn; past it «busy» at once
+  const SCAN_KEEP_MS = 30000;     // an ended scan's answer kept for its awaited ask and a retry, then dropped
+  const SCANS_KEPT_MAX = 64;      // scans kept at most (the oldest ended ones dropped first)
+  const searches = new Map();     // key → the scan
+  const scanQueue = [];
+  let scansRunning = 0;
+  /** the first ask's answer, or the awaited ask's scan: {answer} | {search} (the route awaits rowsMerged → rowsSearch) */
+  function searchCold(args, hot, { ready, accounts, n }) {
+    const s = FO.queryOf(args.q), before = args.before || null, who = String(args.who || '').slice(0, 64);
+    // no archive in scope read yet (pending, failed, held): the hot matches, each account's state said — never «done»
+    if (!ready.length) return { answer: { ...hot, archive: { accounts, state: 'unread', scanned: 0, of: 0, open: true } } };
+    const key = JSON.stringify([who, s, args.adapter == null ? '' : String(args.adapter), before ? [Number(before.lastAt), String(before.key)] : null, n]);
+    let S = searches.get(key);
+    if (S && S.ended && now() - S.endedAt > SCAN_KEEP_MS) { searches.delete(key); S = null; }
+    if (!S) {
+      for (const [k2, o] of [...searches]) if (o.who === who && k2 !== key) { if (o.ended) searches.delete(k2); else o.superseded = true; }   // a NEWER ask of the same requester
+      if (scansRunning >= SCANS_MAX && scanQueue.length >= SCAN_WAIT_MAX) return { answer: { ...hot, next: null, archive: { accounts, state: 'busy', open: true } } };
+      S = { key, who, s, n, args: { ...args, older: '' }, ids: ready.map((a) => a.rec.id), accounts, hotTimes: hot.rows.map((r) => Number(r.lastAt)), started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
+      S.done = new Promise((z) => { S.finish = z; });
+      searches.set(key, S);
+      for (const [k0, o0] of [...searches]) { if (searches.size <= SCANS_KEPT_MAX) break; if (o0.ended) searches.delete(k0); }
+      if (scansRunning < SCANS_MAX) runScan(S);
+      else { scanQueue.push(S); S.wait = setTimeout(() => { const i = scanQueue.indexOf(S); if (i >= 0) { scanQueue.splice(i, 1); endScan(S, null, 'busy'); } }, ChannelsColdDoors.PERSON_MS); if (S.wait.unref) S.wait.unref(); }
+    }
+    if (S.ended) return { answer: searchAnswer(S) };
+    if (args.older !== 'wait') return { answer: { ...hot, next: null, archive: { accounts, state: S.started ? 'searching' : 'busy', open: true } } };
+    return { search: S };
+  }
+  /** a scan that ended — its result, or none (it never ran: «busy» / «over») — and the next one waiting takes its turn */
+  function endScan(S, result, state = 'over') {
+    if (S.ended) return;
+    S.result = result || { rows: [], scanned: 0, unread: 0, torn: 0, of: 0, state, cut: -Infinity, never: true, label: { rows: [], cut: -Infinity, unread: 0 } };
+    S.ended = true; S.endedAt = now(); clearTimeout(S.wait);
+    S.finish();
+  }
+  function nextScan() {
+    while (scanQueue.length && scansRunning < SCANS_MAX) { const S = scanQueue.shift(); if (S.superseded) endScan(S, null, 'over'); else runScan(S); }
+  }
+  function runScan(S) {
+    S.started = true; scansRunning++; clearTimeout(S.wait);
+    const t0 = now(), bound = ChannelsColdDoors.PERSON_MS;
+    (async () => {
+      const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
+      const recs = S.ids.map((id) => byId.get(id)).filter(Boolean);
+      const { matches } = queryMatcher(S.s, byId);
+      const label = recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));
+      const before = S.args.before || null;
+      const lab = await labelRows(label, before, S.n, bound);
+      const aboveOf = (cut) => { let c = 0; for (const at of S.hotTimes) if (at > cut) c++; for (const x of lab.rows) if (x.row.lastAt > cut) c++; return c; };
+      const judge = (row, acctId) => { const rec = byId.get(acctId); return !!rec && matches(rec, coldEntryOf(rec, row)); };
+      const r = await store.cold.scanSteps(scan.map((rec) => rec.id), S.s, { before, n: S.n, judge, aboveOf, superseded: () => S.superseded, boundMs: Math.max(0, bound - (now() - t0)) });
+      return { ...r, label: lab };
+    })().then((r) => endScan(S, r), (e) => endScan(S, { rows: [], scanned: 0, unread: 0, torn: 0, of: 0, state: 'over', cut: -Infinity, failed: (e && e.code) || 'archive-unreadable', label: { rows: [], cut: -Infinity, unread: 0 } }))
+      .finally(() => { scansRunning--; nextScan(); });
+  }
+  /** the accounts whose label the query matches: every thread matches — the list's own keyed read of a page of candidates, and
+   *  C4a's CUT (the newest live time this read did not prove: a candidate not read, or the first one beyond the list) */
+  async function labelRows(recs, before, n, boundMs) {
+    const out = { rows: [], cut: -Infinity, unread: 0 };
+    if (!recs.length) return out;
+    const cold = store.cold;
+    const plans = recs.map((rec) => ({ rec, c: cold.candidates(rec.id, before, n), read: null })).filter((p) => p.c && p.c.ords.length);
+    let t = null;
+    const work = Promise.all(plans.map(async (p) => { const r = await cold.linesAt(p.rec.id, p.c.gen, p.c.ords.map((o) => o.ord)); p.read = r.rows; }));
+    try { await Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('late'), { code: 'archive-not-ready' })), boundMs); if (t.unref) t.unref(); })]); } catch { work.catch(() => {}); } finally { clearTimeout(t); }
+    for (const p of plans) {
+      const got = new Map();
+      for (const x of p.read || []) got.set(x.lastAt, (got.get(x.lastAt) || 0) + 1);
+      for (const o of p.c.ords) { const k = got.get(o.lastAt) || 0; if (k > 0) got.set(o.lastAt, k - 1); else if (o.lastAt > out.cut) out.cut = o.lastAt; }
+      if (!p.read) out.unread++;
+      let edge = Infinity;   // r8646: a loop, never a spread
+      for (const o of p.c.ords) if (o.lastAt < edge) edge = o.lastAt;
+      const c2 = cold.candidates(p.rec.id, { lastAt: edge, key: '￿' }, 1);
+      if (c2) for (const o of c2.ords) if (o.lastAt < edge && o.lastAt > out.cut) out.cut = o.lastAt;
+      for (const x of p.read || []) out.rows.push({ acct: p.rec.id, row: x });
+    }
+    return out;
+  }
+  /** THE MERGED SEARCH PAGE, in ONE synchronous turn: the hot page taken again, the judged older rows (a key hot now stands as its hot
+   *  row), C4a's CUT (rows at or below the top of a segment not read leave the page), the total OPEN until «done» */
+  function searchAnswer(S) {
+    const hot2 = rows(S.args);
+    if (!hot2.ok) return hot2;
+    const r = S.result, before = S.args.before || null;
+    const byId = new Map(adapterRecords().adapters.map((x) => [x.id, x]));
+    const ctx = viewCtx(), all = r.rows.concat(r.label.rows);
+    const views = attention.walk(() => all.filter(({ acct, row }) => byId.has(acct) && !store.index.has(row.key)).map(({ acct, row }) => coldView(byId.get(acct), row, ctx)));   // one walk: the judge's switch read once
+    const cut = Math.max(r.cut, r.label.cut);
+    const page = FO.mergePage(hot2.rows, views, before, S.n).filter((x) => Number(x.lastAt) > cut);
+    const last = page.length ? page[page.length - 1] : null, cur = FO.pageCursor(last);
+    const inPage = new Set(page.map((x) => x.key));
+    let next = null;
+    if (last) {
+      const more = cut > -Infinity || hot2.next != null || hot2.rows.some((x) => !inPage.has(x.key) && FO.afterCursor(x, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur));
+      next = more ? cur : null;
+    } else if (cut > -Infinity) next = { lastAt: cut, key: '' };   // an EMPTY page above a segment not read: the next page starts at its top, every key at that time after the cursor
+    const parts = (r.unread || 0) + (r.label.unread || 0);
+    const state = r.never ? r.state : r.failed || parts > 0 ? 'unread' : r.state;
+    return { ok: true, rows: page, next, total: hot2.total + views.length,
+      archive: { accounts: S.accounts, state, scanned: r.scanned, of: r.of, ...(parts || r.failed ? { parts: parts || 1 } : {}), open: state !== 'done' || cut > -Infinity } };
+  }
+  /** the awaited ask (older=wait): the scan's end — its own bounds end it (a turn waited at most PERSON_MS, a run at most PERSON_MS
+   *  and the step in hand) — then the merged page; past a last bound the hot matches and the scan's state now */
+  async function rowsSearch(S) {
+    let t = null;
+    await Promise.race([S.done, new Promise((z) => { t = setTimeout(z, 2 * ChannelsColdDoors.PERSON_MS + 10000); if (t.unref) t.unref(); })]);
+    clearTimeout(t);
+    if (S.ended) return searchAnswer(S);
+    const hot = rows(S.args);
+    return hot.ok ? { ...hot, next: null, archive: { accounts: S.accounts, state: S.started ? 'searching' : 'busy', open: true } } : hot;
+  }
+  /** C4b: the search's census (its suite's look): scans running, waiting, kept */
+  const searchStats = () => ({ running: scansRunning, waiting: scanQueue.length, kept: searches.size, SCANS_MAX, SCAN_WAIT_MAX });
+
   /** conv= over the archive: a stored id with no hot row is asked of every archived account's probe (memory); a live copy is read
    *  ONE by id; an account not read answers its code — never the miss — and is kicked. null: the release's answer */
   function convCold(args = {}, hot = null) {
@@ -9704,6 +9862,7 @@ function create(deps = {}) {
       const alias = h.fromId ? peerName(aliasOf(rec.id, h.fromId), 80) : null;
       return { key, convId: h.convId, vendorId: h.vendorId, at: h.at, known: !!en, title: en ? titleOf(sc, en.title) || null : null, author: alias ? { name: alias } : null, snippet: h.snippet, threadKey: h.threadKey };
     });
+    await coldTitles(rec, sc, hits);   // B-f37d C4b: a hit in an older thread answers its older title
     return { ok: true, hits, next: r.next, stored: r.stored, pages: r.pages, match: r.sd.match, adds: r.sd.adds, context: r.sd.context || null, ...(r.partial ? { partial: r.partial } : {}), ...(r.memo ? { memo: r.memo } : {}), ...(r.unasked ? { unasked: true } : {}) };
   }
   /** A HIT IN CONTEXT for the owner (GET /api/channels/:adapterId/:convId/around): ONE `around` read (the adapter's
@@ -9737,7 +9896,25 @@ function create(deps = {}) {
     if (r.facts) measureFullSearch(rec, { around: r.facts });
     if (!outlived(rec, e)) noteShownOutside(rec.id, cid, r.records);   // B-5f20: what it showed with a file can be fetched
     const en = store.index.live()[`${rec.id}/${cid}`];
-    return { ok: true, rec, records: r.records, known: !!en, title: en ? titleOf(registry.capsOf(rec.kind), en.title) || null : null, vendorId: vid };
+    const one = { convId: cid, known: !!en, title: en ? titleOf(registry.capsOf(rec.kind), en.title) || null : null };
+    if (!en) await coldTitles(rec, registry.capsOf(rec.kind), [one]);   // B-f37d C4b: a hit in an older thread, read in context
+    return { ok: true, rec, records: r.records, known: one.known, title: one.title, vendorId: vid };
+  }
+  /** B-f37d C4b (lane hub-loop-stalls, ten lines' line 8 — cut from C3): A FOUND MESSAGE IN AN OLDER THREAD — a hit (the full
+   *  search, a read in context) whose conversation has no hot row but a LIVE copy in its account's archive (the store's memory: no
+   *  read) answers that thread's older title by ONE batch read of its lines (the reader opens each segment once), bounded by a person's
+   *  deadline, known:'archived' — an older conversation, never «not yet synced». A late or failed read keeps known:'archived' with no
+   *  title (the hit is still an older conversation); an archive not read answers the release's hit. */
+  async function coldTitles(rec, sc, hits) {
+    const cd = coldOf();
+    if (!cd || !cd.has(rec) || coldListState(cd, rec).state !== 'ready') return;
+    const want = [];
+    for (const h of hits) { if (h.known) continue; const pr = store.cold.probe(rec.id, String(h.convId)); if (pr && pr.live) want.push(h); }
+    if (!want.length) return;
+    let t = null, got = null;
+    try { got = await Promise.race([store.cold.lookupMany(rec.id, [...new Set(want.map((h) => String(h.convId)))]), new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('late'), { code: 'archive-not-ready' })), ChannelsColdDoors.PERSON_MS); if (t.unref) t.unref(); })]); }
+    catch { got = null; } finally { clearTimeout(t); }
+    for (const h of want) { const x = got ? got.get(String(h.convId)) : null; h.known = 'archived'; h.title = x ? titleOf(sc, x.title) || null : null; }
   }
   async function aroundOwner(adapterId, convId, opts = {}) {
     const r = await aroundFor(adapterId, convId, { ...opts, by: 'owner' });
@@ -12418,7 +12595,8 @@ function create(deps = {}) {
     CENSUS_INDEX_PROOF: ['allow', 'const', 'a constant — answers the same held or not'],
     schedulerIndexed: ['refused', 'sync', 'refused while paused (no allow row): clockIndexed builds from an index read channels-engine.js:9626, 4311'],
     rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
-    rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name)'],
+    rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the search\'s awaited ask'],
+    searchStats: ['allow', 'sync', 'B-f37d C4b: counters of the search over older mail (memory only, no index read)'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
     liveMemSizes: ['refused', 'sync', 'refused while paused (no allow row): counts the live entrys memories channels-engine.js:9630'],
@@ -12681,7 +12859,8 @@ function create(deps = {}) {
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
     // B-f37d C4a: the list over older mail — the route's ONE synchronous question after rows(), and its awaited merges
-    rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan) => (plan && plan.conv ? convMerged(plan.conv) : rowsMerged(plan)),
+    rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan) => (plan && plan.conv ? convMerged(plan.conv) : plan && plan.search ? rowsSearch(plan.search) : rowsMerged(plan)),
+    searchStats,   // B-f37d C4b: the search over older mail's census
     // verify r3: a READ-ONLY count of the per-account memories on the table above (the census leg + a diagnostic)
     keptAccountsOf: (adapterId) => ({ heads: firstKept.heads.has(adapterId), sums: rowKept.by.has(adapterId), negative: !!(rowKept.by.get(adapterId) && Object.values(rowKept.by.get(adapterId)).some((v) => v < 0)) }),   // r7461: a READ-ONLY look for the gates
     liveMemSizes: (adapterId) => { const e = live.get(adapterId); if (!e) return null; const out = {}; for (const [name, spec] of Object.entries(LIVE_MEMS)) { const top = e[name]; let n = 0; if (top) { if (spec.nested) { for (const m of top.values()) n += m.size; } else n = top.size; } out[name] = n; } for (const k of ['feedSeen', 'feedGroups', 'feedUnlisted']) if (e[k] && typeof e[k].size === 'number') out[k] = e[k].size; return out; },   // verify r2: + the change feed's bounded memories

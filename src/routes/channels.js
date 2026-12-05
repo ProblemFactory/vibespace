@@ -842,6 +842,9 @@ router.get('/api/channels/rows', async (req, res) => {
     const args = {
       view: qy.view == null ? 'all' : String(one(qy.view)), adapter: qy.adapter == null ? null : String(one(qy.adapter)), q: qy.q == null ? '' : String(one(qy.q)),
       before, limit: qy.limit == null ? null : one(qy.limit), keys: keyList ? keyList.map((k) => (typeof k === 'string' ? k : '')) : null, conv: qy.conv == null ? null : String(one(qy.conv)),
+      // B-f37d C4b: the search over older mail — the panel's own requester id (a newer ask of it supersedes its older scan) and its
+      // ONE awaited ask (older=wait)
+      who: qy.who == null ? '' : String(one(qy.who)).slice(0, 64), older: qy.older == null ? '' : String(one(qy.older)),
     };
     const eng = engine();
     let r = eng.rows(args);   // FIRST, as the release: its refusal, its errors and its dark answer
@@ -849,7 +852,8 @@ router.get('/api/channels/rows', async (req, res) => {
     // B-f37d C4a (主开发 r8567): ONE synchronous question — does older mail bear on this answer; awaited only where a cold row reaches it
     const c = typeof eng.rowsCold === 'function' ? eng.rowsCold(args, r) : null;
     if (c) r = c.answer || await eng.rowsMerged(c.plan || c);
-    if (!r.ok) return res.status(r.status || 503).json({ error: r.error, code: r.code, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}), ...(r.archive ? { archive: r.archive } : {}) });
+    // C4b (C4a's round): ONE STATUS BY CODE — the hot page taken again and refused answers as the first rows() does (never 503 for its code)
+    if (!r.ok) return res.status(r.status || (r.code === 'not-found' ? 404 : r.code === 'bad-request' ? 400 : 503)).json({ error: r.error, code: r.code, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}), ...(r.archive ? { archive: r.archive } : {}) });
     res.json({ rows: r.rows, next: r.next, total: r.total, ...(r.archive ? { archive: r.archive } : {}), ...(r.olderKeys ? { olderKeys: r.olderKeys } : {}) });
   } catch (e) { fail(res, e); }
 });

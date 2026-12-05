@@ -812,7 +812,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
         if (shown.has(key)) continue;   // a hit section one already holds appears once (V6)
         shown.add(key);
         const chip = document.createElement('span'); chip.className = 'chan-search-chip'; chip.textContent = t('Not saved here');
-        const it = hitRow(st.acc, h.known ? (h.title || chanCaps.untitledText(null, { t })) : t('A conversation not yet synced'), `${h.author && h.author.name ? `${h.author.name} · ` : ''}${rowTime(h.at)}`, String(h.snippet || ''), chip);
+        const it = hitRow(st.acc, h.known ? `${h.title || chanCaps.untitledText(null, { t })}${h.known === 'archived' ? ` · ${t('older mail')}` : ''}` : t('A conversation not yet synced'), `${h.author && h.author.name ? `${h.author.name} · ` : ''}${rowTime(h.at)}`, String(h.snippet || ''), chip);   // B-f37d C4b: a hit in an older thread says so
         it.classList.add('chan-search-vhit');
         it.dataset.vid = h.vendorId;
         it.onclick = () => openAround(st.acc, h);
@@ -1502,10 +1502,18 @@ export function renderChannelsPanel(app, c) {
   // design 008: A LIST READ FROM THE SERVER — a page (its end came near), a re-read of what a stale list had, the search.
   //  One read per list at a time; a row a broadcast wrote while the page was on its way keeps the broadcast's copy.
   const reading = new Set();
+  // B-f37d C4b (主开发 r8892 line 5): THE SEARCH's REQUESTER — this panel's own id (on the hub a newer ask of it supersedes its older
+  //  scan of older mail) — and the words its search read in flight asks: a NEWER query is asked at once, never dropped behind it (the
+  //  older answer is dropped by its words when it lands)
+  const SEARCHER = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
+  let searchQ = null;
   async function readList(name, { more = false, q = '' } = {}) {
-    if (reading.has(name) || !c.isConnected) return;
+    if (!c.isConnected) return;
+    if (reading.has(name) && !(name === 'search' && !more && q !== searchQ)) return;
     if (name === 'search') ensureList(store, 'search', { q });
     const qs = pageQueryOf(store, name, { more });
+    if (name === 'search') { qs.who = SEARCHER; searchQ = q; }
+    const total0 = name === 'search' && more ? (store.lists.get(name) || {}).total : null;
     const gen = store.gen;
     const l0 = store.lists.get(name);
     // a RE-READ keeps the RANGE the list had (owner 2026-10-03: a reconnect / a whole broadcast never jumps a list back
@@ -1533,8 +1541,19 @@ export function renderChannelsPanel(app, c) {
       if (name === 'search' && (store.lists.get('search') || {}).q !== q) return;   // the words moved on while it was read
       applyPage(store, name, page, { replace: !more, gen, q });
       landed = true;
+      // B-f37d C4b (主开发 r8892 line 5): the search's FIRST answer is the hot matches and «searching» (or «busy»: a turn awaited) —
+      //  drawn now; then ONE awaited ask (older=wait), answered at the scan's end or its bound, never a timer loop
+      const st = name === 'search' && page.archive ? page.archive.state : null;
+      if (st === 'searching' || st === 'busy') {
+        if (digest !== null && groups !== null) draw();
+        const gen2 = store.gen;
+        const later = await fetchJson(url({ ...qs, older: 'wait' }));
+        if (c.isConnected && later && !later.error && (store.lists.get('search') || {}).q === q) applyPage(store, name, later, { replace: !more, gen: gen2, q });
+      }
+      // a deeper page scans again from its cursor: its total counts the older matches it found — the list keeps the larger, open
+      if (total0 != null) { const l = store.lists.get(name); if (l && l.archive && l.archive.open) l.total = Math.max(Number(total0) || 0, Number(l.total) || 0); }
     } finally {
-      reading.delete(name);
+      if (name !== 'search' || searchQ === q) reading.delete(name);
       if (c.isConnected && digest !== null && groups !== null) draw();
       // a screen the new rows do not fill reads on (FILL_PAGES bounds it)
       if (landed) raf(() => { const el = ends.get(name); if (el && el.isConnected && nearEnd(el)) pull(name); });
@@ -1608,7 +1627,14 @@ export function renderChannelsPanel(app, c) {
     const code = l ? l.coldCode : null, words = [];
     if (code === 'archive-not-ready' || code === 'cold-not-ready' || states.includes('pending')) words.push(t('Older mail is being read…'));
     else if (code || states.includes('failed') || states.includes('held')) words.push(t('The older mail of this account cannot be read now'));
-    if (a && a.searched === false) words.push(t('Older mail is not searched here yet'));
+    // B-f37d C4b (主开发 r8892 lines 1 and 8): THE SEARCH's STATE in words — searching, a part not searched (counted, never «empty»),
+    //  further down as one scrolls, many searches running; «No conversation matches» is drawn only at «done»
+    const ss = a && typeof a.state === 'string' ? a.state : null;
+    if (ss === 'searching') words.push(t('Searching older mail…'));
+    else if (ss === 'busy') words.push(t('Many searches are running — older mail is searched when one ends'));
+    else if (ss === 'over') words.push(t('Older mail further down is searched as you scroll'));
+    else if (ss === 'unread' && Number(a.of) > 0) words.push(t('Part of the older mail could not be searched ({n} of {m} parts)', { n: Math.max(1, Number(a.parts) || 0), m: Number(a.of) }));
+    else if (ss === 'unread' && Number(a.parts) > 0 && !words.length) words.push(t('The older mail of this account cannot be read now'));
     if (a && Number(a.unread) > 0) words.push(t('{n} older threads could not be read now', { n: Number(a.unread) }));
     if (!words.length) return null;
     const el = chanLine('empty-hint chan-groups-empty chan-list-note', words.join(' · '));
@@ -1756,6 +1782,7 @@ export function renderChannelsPanel(app, c) {
       // "{n} more in All": the server's matches over every row, less the attention rows shown
       const sl = store.lists.get('search');
       fs.moreInAll = sl && sl.loaded && sl.q === q.trim() ? Math.max(0, (Number(sl.total) || 0) - fs.shown.filter((r) => r.kind === 'conv').length) : 0;
+      fs.moreOpen = !!(sl && sl.archive && sl.archive.open);   // B-f37d C4b: older mail not all searched — the count is open («{n}+»)
     }
     // lane attention-predicate-shared (decision 7): THE FIRST SCREEN SPLITS — 「需要我」 = the rows a person or an agent waits
     //  on, placed by the attention list's bands (≤ the cap on screen, the rest folded BY BAND, 搁置 at the tail), above
@@ -1812,7 +1839,7 @@ export function renderChannelsPanel(app, c) {
       list.appendChild(chanLine('empty-hint chan-groups-empty', t('No groups yet. "New group" starts one with live agent sessions; an agent can too (vibespace-msg group create). Every conversation of an account you connect below appears here as well.')));
     } else if (fs.view === 'focus' && !focusN) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-focus-empty', t('Nothing here needs you or an agent yet. A conversation appears here when you hand it to an agent, an agent reads it, a draft waits for your approval, a wake is held, or you reply in it. Every conversation is under All ({n}).', { n: allN })));
-    } else if (!fs.shown.length && q.trim() && (fs.view === 'focus' || allReady)) {
+    } else if (!fs.shown.length && q.trim() && (fs.view === 'focus' || (allReady && !(allList.archive && allList.archive.state && allList.archive.state !== 'done')))) {   // B-f37d C4b: over older mail, only at «done»
       list.appendChild(chanLine('empty-hint chan-groups-empty', t('No conversation matches "{q}".', { q: q.trim() })));
       // lane channel-names-readable: …and why a search by a person's other name can find nothing (the account named)
       if (/\p{L}/u.test(q)) for (const ad of adapters) if (ad && ad.namesReadable && ad.namesReadable.ok === false) list.appendChild(chanLine('empty-hint chan-groups-empty chan-names-empty', `${ad.label || ad.id}: ${chanCaps.namesSearchText(ad.namesReadable, { t })}`));
@@ -1846,7 +1873,7 @@ export function renderChannelsPanel(app, c) {
     const allNote = fs.view === 'all' ? coldNoteEl(allName) : null;   // B-f37d C4a: the older mail behind the list, in words
     if (allNote) list.appendChild(allNote);
     if (fs.moreInAll > 0) {
-      const more = moreToggle(t('{n} more in All', { n: fs.moreInAll }), () => { VIEW = 'all'; draw(); wantAll(); });
+      const more = moreToggle(fs.moreOpen ? t('{n}+ more in All', { n: fs.moreInAll }) : t('{n} more in All', { n: fs.moreInAll }), () => { VIEW = 'all'; draw(); wantAll(); });
       more.dataset.moreInAll = String(fs.moreInAll);
       list.appendChild(more);
     }

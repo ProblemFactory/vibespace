@@ -17657,7 +17657,12 @@ export default {
   "older mail — checked for new mail once it is opened": "更早邮件 —— 打开后才检查新邮件",
   "Older mail is being read…": "正在读取更早的邮件…",
   "The older mail of this account cannot be read now": "这个账号的更早邮件现在读不到",
-  "Older mail is not searched here yet": "这里暂时还不搜索更早的邮件",
+  // B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 line 8): the search over older mail — its states and its open count
+  "Searching older mail…": "正在搜索更早的邮件…",
+  "Part of the older mail could not be searched ({n} of {m} parts)": "有一部分更早的邮件没能搜索（{m} 部分中的 {n} 部分）",
+  "Older mail further down is searched as you scroll": "往下滚动时会继续搜索更早的邮件",
+  "Many searches are running — older mail is searched when one ends": "正在进行的搜索很多——等其中一个结束后再搜索更早的邮件",
+  "{n}+ more in All": "「全部」里还有 {n}+ 个",
   "{n} older threads could not be read now": "{n} 个更早的会话现在读不到",
   "Claude Code {cli} is being checked on this machine (about {typ} min{started}{late}) — it rejoins the pool when the check passes": "本机正在检查 Claude Code {cli}（约 {typ} 分钟{started}{late}）——检查通过后它会回到池中",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   ", started {n} min ago": "，{n} 分钟前开始",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)

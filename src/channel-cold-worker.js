@@ -58,6 +58,14 @@ async function readRange(file, offset = 0, length = null, size = null) {
   }
 }
 const bytesOf = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+/** C4b: ONE range read on a descriptor the caller holds (a short read is a named refusal: the file is not what was built) */
+async function readOn(fh, offset, len) {
+  const buf = Buffer.alloc(len);
+  let at = 0;
+  while (at < len) { const { bytesRead } = await fh.read(buf, at, len - at, offset + at); if (!bytesRead) break; at += bytesRead; }
+  if (at !== len) throw Object.assign(new Error(`a short read (${at} of ${len} bytes)`), { code: 'ESHORT' });
+  return buf;
+}
 /** B-f37d C4b (C4a's round, its should on a page's tear): a file NOT FOUND is a verdict on that file only while its FOLDER stands — the
  *  archive's folder itself absent (a mount up late, a disk not there yet) is no verdict on any segment: ENOFOLDER, nothing marked,
  *  asked again at the next read */
@@ -111,16 +119,26 @@ const OPS = {
     if (HOLD_MS) { parentPort.postMessage({ id: m.id, step: 'merge-built' }); await new Promise((z) => setTimeout(z, HOLD_MS)); }
     return { gen };
   },
-  /** keyed: each range's line, as text (the store proves each id against its print) */
+  /** keyed: each range's line, as text (the store proves each id against its print). B-f37d C4b (ten lines' line 6): ONE OPEN A
+   *  SEGMENT — the ranges grouped by their segment, each file opened once and its ranges read on that one descriptor, in the call's
+   *  order (a page of sixty lines in two segments: two opens, never sixty) */
   async rows(m) {
-    const out = [];
-    if (m.each) {   // C4a (主开发 r8567): a list page's lines, each its own answer — a range that cannot be read is null with its code
-      const codes = [];
-      for (const x of m.reads) { try { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); codes.push(null); } catch (e0) { const e = await notFound(m.dir, e0); out.push(null); codes.push((e && e.code) || 'error'); } }   // C4b: ENOFOLDER tears nothing
-      return { lines: out, codes };
+    const out = new Array(m.reads.length).fill(null), codes = m.each ? new Array(m.reads.length).fill(null) : null;
+    const bySeg = new Map();
+    m.reads.forEach((x, k) => { let a = bySeg.get(x.seg); if (!a) bySeg.set(x.seg, (a = [])); a.push(k); });
+    for (const [seg, ks] of bySeg) {
+      let fh;
+      // C4a (主开发 r8567): with `each` a list page's lines are each their own answer — a range that cannot be read is null with its
+      // code; C4b: ENOFOLDER (the archive's folder not there) tears nothing
+      try { fh = await fs.promises.open(path.join(m.dir, segName(seg)), 'r'); openNow++; } catch (e0) { const e = await notFound(m.dir, e0); if (!m.each) throw e; for (const k of ks) codes[k] = (e && e.code) || 'error'; continue; }
+      try {
+        for (const k of ks) {
+          const x = m.reads[k];
+          try { out[k] = (await readOn(fh, x.offset, x.length)).toString('utf8'); } catch (e) { if (!m.each) throw e; codes[k] = (e && e.code) || 'error'; }
+        }
+      } finally { try { await fh.close(); openNow--; } catch { closeFailed++; } }
     }
-    for (const x of m.reads) { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); }
-    return { lines: out };
+    return m.each ? { lines: out, codes } : { lines: out };
   },
   /** C3: a BATCH's lines (a listing page, a feed's births) — the keyed read's work, in the walks' line (a person's read goes ahead) */
   async batch(m) { return OPS.rows(m); },

@@ -2169,7 +2169,7 @@ function create(engineCtx) {
     if (!cd) return {};
     const gen = CG.generation(), ruleIds = CG.ruleIdsWithRows();
     const ruleMay = (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && CG.ruleGrants(pa.id, '').some((g) => ACL.principalApplies(ctx, g))) return true; return false; };
-    let rows = 0, counted = false, marked = false;
+    let rows = 0, counted = false, marked = false, own = null;
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || !cd.has(rec)) continue;
       if (ACL.canSee(accountReachOf(ctx, rec.id, gen).level)) {
@@ -2177,7 +2177,18 @@ function create(engineCtx) {
         if (st.state === 'unread') cd.coldReady(rec);   // r8627: nobody asked yet — the list kicks the read (never awaited), so «being read» is true
         const vk = st.verdict ? st.verdict.kind : null;
         const k = st.state === 'ready' && vk !== 'held' && vk !== 'adoptable' ? store.cold.counts(rec.id) : null;   // the counts' own predicate
-        if (k) { rows += k.live; counted = true; } else marked = true;
+        if (k) {
+          // B-f37d C4b (C4a's round, should 1): a thread a conversation-grain row of its own WITHHOLDS from this principal, whose copy is
+          // live in the archive (the store's memory: no read), is not in the number — it counts only what the agent may see
+          if (!own) own = CG.ownConversationKeys();
+          let withheld = 0;
+          for (const key of own) {
+            if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
+            const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
+            if (pr && pr.live && !ACL.canSee(reachFor(ctx, rec, { key, adapterId: rec.id, id }).level)) withheld++;
+          }
+          rows += Math.max(0, k.live - withheld); counted = true;
+        } else marked = true;
       } else if (ruleMay(rec)) marked = true;
     }
     return counted ? { archive: { rows, listed: false } } : marked ? { archive: { listed: false, counted: false } } : {};

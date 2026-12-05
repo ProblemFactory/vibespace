@@ -17656,7 +17656,12 @@ export default {
   "older mail — checked for new mail once it is opened": "以前のメール —— 開いたときに新着を確認します",
   "Older mail is being read…": "以前のメールを読み込み中…",
   "The older mail of this account cannot be read now": "このアカウントの以前のメールは今は読めません",
-  "Older mail is not searched here yet": "ここではまだ以前のメールを検索しません",
+  // B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 line 8): the search over older mail — its states and its open count
+  "Searching older mail…": "以前のメールを検索しています…",
+  "Part of the older mail could not be searched ({n} of {m} parts)": "以前のメールの一部を検索できませんでした（{m} 部分中 {n} 部分）",
+  "Older mail further down is searched as you scroll": "スクロールすると、さらに以前のメールを検索します",
+  "Many searches are running — older mail is searched when one ends": "多くの検索が実行中です——ひとつ終わると以前のメールを検索します",
+  "{n}+ more in All": "「すべて」にあと {n}+ 件",
   "{n} older threads could not be read now": "{n} 件の以前のスレッドは今は読めません",
   "Claude Code {cli} is being checked on this machine (about {typ} min{started}{late}) — it rejoins the pool when the check passes": "このマシンで Claude Code {cli} を確認中です（約 {typ} 分{started}{late}）——確認に通ればプールに戻ります",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
   ", started {n} min ago": "、{n} 分前に開始",   // lane bl-accounts: the pool's notices in the page's language (主开发 r8373)
