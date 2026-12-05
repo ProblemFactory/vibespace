@@ -4292,7 +4292,8 @@ function create(deps = {}) {
     // start, failed, or held) makes the search unfinished — never «done» (the no-match sentence's only state), its count open; the
     // account is said by its own state's words (being read / cannot be read now) and counted in accountsUnread
     const notSearched = (S.accounts || []).filter((a) => a && a.state !== 'ready').length;
-    const state = r.never ? r.state : r.failed || parts > 0 ? 'unread' : notSearched > 0 && r.state === 'done' ? 'unread' : r.state;   // «over» stays «over» (further down as one scrolls): only «done» is never said
+    // «over» stays «over» (further down as one scrolls) — a part not searched is said BESIDE it (parts counted); only «done» is never said
+    const state = r.never ? r.state : r.failed ? 'unread' : r.state === 'over' ? 'over' : parts > 0 || notSearched > 0 ? 'unread' : r.state;
     return { ok: true, rows: page, next, total: hot2.total + views.length,
       archive: { accounts: S.accounts, state, scanned: r.scanned, of: r.of, ...(parts || r.failed ? { parts: parts || 1 } : {}), ...(notSearched ? { accountsUnread: notSearched } : {}), open: state !== 'done' || cut > -Infinity } };
   }

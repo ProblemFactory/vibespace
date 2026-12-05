@@ -32,6 +32,8 @@
 //   ⑮ r8898 (1), at the train standing on 2.369.435: FOR A MAIL ACCOUNT (the fake's directory class read as the mail kind's 'single',
 //      this process only), an agent with no visible reach of its own is told NO count and NO mark of older threads, whatever the
 //      account's directory switches say (off, single chats on, both on). CONTROL: the account grain visible to it — the count said
+//   ④b r9038 (b) beside «over»: a segment marked torn by an earlier search stays counted; a later scan stopped by its bound answers
+//      «over» (further down as one scrolls) WITH the part counted beside it. RED (a copy where a counted part overrides «over»): «unread»
 //   ⑯ r9038 MUST 1 — NOT READ IS NEVER EMPTY: two archived accounts in scope, one ready, one never searched (its archive not read):
 //      a query nothing matches in the ready one answers «unread» (the account counted, the count open), never «done». RED (a copy that
 //      makes the state from the scan alone): «done» — the no-match sentence over mail nobody searched
@@ -183,6 +185,21 @@ try {
     const r2 = await (await serve(w2.e))(q({ q: 'made-up', who: 'fl', older: 'wait' }));
     ok(r2.status === 200 && r2.body.archive.state === 'unread' && r2.body.archive.parts === 1 && r2.body.rows.length === 14 && !!r2.body.next && w2.e.store.cold.verdictOf(A).torn.length === 0,
       `a failed read of one segment (the oldest): «${r2.body && r2.body.archive.state}», counted (${r2.body && r2.body.archive.parts}), the ${r2.body && r2.body.rows.length} rows above it shown, the page cut at its top (a cursor: ${!!(r2.body && r2.body.next)} — r9038 MUST 2), NOTHING marked torn`);
+    // ④b: the same archive, its segment marked torn by the search above — a later scan stopped by its bound (PERSON_MS at nought here)
+    const overLeg = async (tag, eng) => {
+      const wo = await world(tag, { archive: T, eng });
+      const dirO = coldDirOf(wo.dataDir); fs.rmSync(path.join(dirO, segFiles(dirO)[1]));
+      const callO = await serve(wo.e);
+      await callO(q({ q: 'made-up', who: 'ob1', older: 'wait' }));   // marks it torn
+      const was = CD.PERSON_MS; let ro;
+      try { CD.PERSON_MS = 0; ro = await callO(q({ q: 'thread', who: 'ob2', older: 'wait' })); } finally { CD.PERSON_MS = was; }
+      return ro.body && ro.body.archive;
+    };
+    const ob = await overLeg('torn-over');
+    ok(!!ob && ob.state === 'over' && ob.parts === 1 && ob.open === true, `④b a scan stopped by its bound after a segment was marked torn: «${ob && ob.state}» with ${ob && ob.parts} part counted beside it (the panel says both)`, ob);
+    const PARTSWIN = anchored(ENG_SRC, "r.failed ? 'unread' : r.state === 'over' ? 'over' : parts > 0 || notSearched > 0 ? 'unread' : r.state;", "r.failed || parts > 0 ? 'unread' : notSearched > 0 && r.state === 'done' ? 'unread' : r.state;", 'a counted part overrides «over»');
+    const obr = await overLeg('torn-over-red', MC.load(ENG_REL, PARTSWIN, 'parts-win'));
+    ok(!!obr && obr.state === 'unread', `RED (a copy where a counted part overrides «over»): «${obr && obr.state}» — «further down as you scroll» never said once a segment was torn`, obr);
     const w3 = await world('torn-rel', { archive: T });
     const dir3 = coldDirOf(w3.dataDir); fs.rmSync(path.join(dir3, segFiles(dir3)[1]));
     const rel = await w3.e.store.cold.scan(A, 'made-up');

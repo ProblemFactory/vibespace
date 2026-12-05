@@ -1648,7 +1648,9 @@ export function renderChannelsPanel(app, c) {
     if (ss === 'searching') words.push(t('Searching older mail…'));
     else if (ss === 'busy') words.push(t('Many searches are running — older mail is searched when one ends'));
     else if (ss === 'over') words.push(t('Older mail further down is searched as you scroll'));
-    else if (ss === 'unread' && Number(a.parts) > 0 && Number(a.of) > 0) words.push(t('Part of the older mail could not be searched ({n} of {m} parts)', { n: Number(a.parts), m: Number(a.of) }));   // r9038: parts counted only (an account not searched is said by its own state's words above)
+    // r9038: a part not searched is said whenever it is counted — beside «over» too (a torn segment stays counted in every later
+    // search); the parts counted only (an account not searched is said by its own state's words above)
+    if ((ss === 'unread' || ss === 'over') && Number(a.parts) > 0 && Number(a.of) > 0) words.push(t('Part of the older mail could not be searched ({n} of {m} parts)', { n: Number(a.parts), m: Number(a.of) }));
     else if (ss === 'unread' && Number(a.parts) > 0 && !words.length) words.push(t('The older mail of this account cannot be read now'));
     if (a && Number(a.unread) > 0) words.push(t('{n} older threads could not be read now', { n: Number(a.unread) }));
     if (!words.length) return null;
