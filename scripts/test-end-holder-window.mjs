@@ -310,8 +310,10 @@ console.log('§0 the wiring');
   const wc = read('src/ws-create.js'), ss = read('src/server/session-stdout.js'), lc = read('src/lib/session-lifecycle.js');
   const iSpawn = wc.indexOf("createPty = pty.spawn(DTACH_CMD, ['-c', socketPath, '-E', '-r', 'none', ...r6Argv]"), iId = wc.indexOf("if (createPty) { try { session._holderId = require('./proc-identity').identityOf(createPty.pid); } catch { session._holderId = null; } }");
   ok(iSpawn > 0 && iId > iSpawn && iId - iSpawn < 800, 'ws-create: the holder\'s identity is read in its spawn\'s own turn, right after it (session._holderId)', { iSpawn, iId });
+  // the stand-aside is the onExit's next guard after the stale-PTY one: within 800 characters (its comment names the end under way and, since
+  // 主开发 r9058, the row ended and not proven gone — 579 at 95d5e8fed)
   const iExit = ss.indexOf('  ptyProcess.onExit((ev) => {'), iGone = ss.indexOf('    if (!activeSessions.has(id)) return;', iExit), iEnding = ss.indexOf(EXIT_GUARD, iExit);
-  ok(iExit > 0 && iGone > iExit && iEnding > iGone && iEnding - iGone < 400 && ss.includes('  if (!activeSessions.has(id) || !session.socketPath) return false;\n' + REATTACH_GUARD),
+  ok(iExit > 0 && iGone > iExit && iEnding > iGone && iEnding - iGone < 800 && ss.includes('  if (!activeSessions.has(id) || !session.socketPath) return false;\n' + REATTACH_GUARD),
     'session-stdout: an end under way, or a row ended and not proven gone, owns the session — its holder\'s exit lets the handle go and starts no re-attach ladder and no teardown, and the one re-attach refuses it', { iExit, iGone, iEnding });
   const body = WS_SRC.slice(WS_SRC.indexOf('const endSessionBody = async (data'), WS_SRC.indexOf('  const byOfWs = (ws) =>'));
   ok(body.length > 1000 && !/process\.kill\(/.test(body) && /PI\.signalIdentity\(holder, 'SIGHUP'/.test(body) && /for \(const m of masters\) PI\.signalIdentity\(m, 'SIGTERM'/.test(body),
