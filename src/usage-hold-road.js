@@ -1582,9 +1582,9 @@ class UsageHoldRoad {
         (e) => { fails.set(shard, { code: (e && e.code) || 'EREAD', at: Date.now() }); })
         .finally(() => { if (reads.get(shard) === r) reads.delete(shard); });
       reads.set(shard, r);
-    } else if (!r.late && Date.now() - r.at > SHAPE_READ_MS) {
+    } else if (!r.late && Date.now() - r.at > (this.shapeReadMs || SHAPE_READ_MS)) {   // shapeReadMs: a suite's seam (the product's 5 s)
       r.late = true;
-      console.warn(`[usage] the usage ledger file ${path.basename(shard)} is slow to read for its shape check (over ${SHAPE_READ_MS / 1000} s) — its month's new usage waits on the paired machine; nothing is dropped`);
+      console.warn(`[usage] the usage ledger file ${path.basename(shard)} is slow to read for its shape check (over ${(this.shapeReadMs || SHAPE_READ_MS) / 1000} s) — its month's new usage waits on the paired machine; nothing is dropped`);
     }
     const f = fails.get(shard);
     return f ? { ok: false, wait: true, why: 'unread', code: f.code, size, shard } : { ok: false, wait: true, why: 'judging', size, shard };
