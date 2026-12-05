@@ -102,9 +102,12 @@ const store = (M = UR, o = {}) => {
   return { s, d, setFree: (n) => { free = n; } };
 };
 const bytesOf = (n, seed = 1) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] = (i * 31 + seed) & 255; return b; };
-// a body sent in 256-byte chunks; `cutAt`: the connection ends after that many bytes; `gate`: the rest waits for it
-const body = (buf, { cutAt = null, gate = null } = {}) => {
-  const chunks = []; for (let i = 0; i < buf.length; i += 256) chunks.push(buf.subarray(i, i + 256));
+// a body sent in 256-byte chunks (`size`: another chunk); `cutAt`: the connection ends after that many bytes; `gate`: the rest waits for it
+// 主开发 r8797 / r8884 (the suite's time): the page's stand-in network and the routes' whole pieces send 64 KiB chunks — its 8 MiB pieces
+// in 256-byte chunks were 32 768 pushes each and most of the suite's 11 s alone (probe b0b5f0d41: ⑮ 1.9 s, ⑰ 1.2 s, ㉘ 1.0 s); the store's
+// own legs keep 256 (their cuts and gates land inside the first chunks)
+const body = (buf, { cutAt = null, gate = null, size = 256 } = {}) => {
+  const chunks = []; for (let i = 0; i < buf.length; i += size) chunks.push(buf.subarray(i, i + size));
   let sent = 0, waited = !gate;
   const next = (r) => {
     if (cutAt != null && sent >= cutAt) { r.destroy(Object.assign(new Error('aborted'), { code: 'ECONNRESET' })); return; }
@@ -265,7 +268,7 @@ try {
   const reqOf = ({ query = {}, b = {}, headers = {}, stream = null, remote = null } = {}) => { const r = stream || {}; return Object.assign(r, { query, body: b, headers, socket: {}, get(h) { return this.headers[String(h).toLowerCase()]; }, app: { locals: { safeFs: pool, getRemoteFs: () => remote } } }); };
   const call = async (fn, o) => { const res = answer(); try { await fn(reqOf(o), res); } catch (e) { res.threw = e.message; } return res; };
   const resumeDir = () => { const roots = fs.readdirSync(TMP).filter((n) => n.startsWith('vibespace-')); return roots.length ? path.join(TMP, roots[0], 'resume') : null; };
-  const routePiece = (id, offset, buf, extra = {}) => call(H.piece, { query: { id, offset: String(offset), ...(extra.query || {}) }, headers: { 'content-length': String(buf.length), ...(extra.headers || {}) }, stream: body(buf) });
+  const routePiece = (id, offset, buf, extra = {}) => call(H.piece, { query: { id, offset: String(offset), ...(extra.query || {}) }, headers: { 'content-length': String(buf.length), ...(extra.headers || {}) }, stream: body(buf, { size: 65536 }) });
   const routeSendAll = async (id, buf) => { let held = 0; while (held < buf.length) { const n = Math.min(UR.PIECE_MAX, buf.length - held); const r = await routePiece(id, held, buf.subarray(held, held + n)); if (r.code !== 200) return r; held = r.body.held; } return { code: 200, body: { held } }; };
   const DEST = path.join(ROOT, 'dest'); fs.mkdirSync(DEST, { recursive: true });
   const b11 = bytesOf(10 * 1024 * 1024 + 77, 11);   // two pieces and a little
@@ -351,7 +354,7 @@ try {
     };
     return n;
   };
-  const body2 = (bytes, cut) => body(bytes, cut != null ? { cutAt: cut } : {});
+  const body2 = (bytes, cut) => body(bytes, cut != null ? { cutAt: cut, size: 65536 } : { size: 65536 });
   const fileOfBytes = (name, bytes, mtime = 7) => ({ name, size: bytes.length, lastModified: mtime, slice: (a, z) => ({ bytes: bytes.subarray(a, z) }) });
   const instant = (log) => async (n) => { log.push(n); };
   const states = (log) => (s) => log.push(`${s.kind}${s.reload ? '+reload' : ''}@${s.held}`);
