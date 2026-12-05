@@ -464,28 +464,41 @@ try {
   // each pass, always before that card), pressed twice through the real-click door (measured, hit-tested at the press, aimed
   // 40 px in, never scrolled: it is in view). The base re-found «the last header in view» for the close — the stream can add a
   // newer run in the 700 ms between, so the second press OPENED that one (no runClose in the fine trace, 1 red in 11) — and
-  // pressed where the header HAD been while the pinned list moved under it. 主开发 r8922 (the 432 proof's first try: false → false →
-  // true, the trace runOpen twice): the run pressed must NOT be the list's LAST run — opening the live tail's run while pinned is by
-  // design «watching» (src/lib/chat-view.js, the 2.227.x re-fold: it re-folds by itself once the busy stream starts a newer run), so
-  // the stream closed it between the presses. A run before the last is a deliberate open the view keeps (_runStickyOpen); the leg
-  // waits, bounded, for one in view (never a fixed sleep)
-  m11 = await seq2();
-  await waitFor(`(() => { const l = ${L2}, lr = l.getBoundingClientRect(); const hs = [...l.querySelectorAll('.chat-run-header')].filter((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 && h.nextElementSibling && h.nextElementSibling.dataset.msgId; }); const all = [...l.querySelectorAll('.chat-run-header')], h = hs.filter((x) => x !== all[all.length - 1]).pop(); return h ? h.nextElementSibling.dataset.msgId : null; })()`, 15000);   // r8922: a run BEFORE the last, in view (the stream lays down a newer run within seconds)
-  const runMid = await evalJs(`(() => { const l = ${L2}, lr = l.getBoundingClientRect(); const hs = [...l.querySelectorAll('.chat-run-header')].filter((h) => { const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 && h.nextElementSibling && h.nextElementSibling.dataset.msgId; }); const all = [...l.querySelectorAll('.chat-run-header')], h = hs.filter((x) => x !== all[all.length - 1]).pop(); return h ? h.nextElementSibling.dataset.msgId : null; })()`);
-  check('a run header is in view to press', !!runMid, runMid);
-  const RUN_HDR = `([...${L2}.querySelectorAll('.chat-run-header')].find((h) => h.nextElementSibling && h.nextElementSibling.dataset.msgId === ${JSON.stringify(runMid)}) || null)`;
-  const runIsOpen = () => evalJs(`(() => { const h = ${RUN_HDR}; return h ? h.classList.contains('open') : null; })()`);
+  // pressed where the header HAD been while the pinned list moved under it.
+  // 主开发 r8922 (the 432 proof's first try: false → false → true, the trace runOpen twice): the run pressed is the LIVE TAIL's — its
+  // header stays in view while pinned (a run before the last, opened, rises out of view and its close needs a scroll, an unpin: tried
+  // at 1dfc95594, «covered» at the second press). Opening the live tail's run while pinned is by design «watching»
+  // (src/lib/chat-view.js, the 2.227.x re-fold): it re-folds by itself once the busy stream starts a newer run. So each press waits on
+  // ITS OWN FACT (the header's open state, bounded) — no 700 ms — and an attempt in which a NEWER RUN started before the second press
+  // is the design's: said by name and tried again (at most 3); the toggle is judged on an attempt the stream did not cut
   const RCK = realClicker({ evalJs, cdp });
-  const runWas = await runIsOpen();
-  const press1 = runMid ? await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }) : false; const miss1 = RCK.lastMiss;
-  await sleep(700);
-  const runThen = await runIsOpen(); const gOpen = await geo2();
-  const press2 = runMid ? await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }) : false; const miss2 = RCK.lastMiss;
-  await sleep(700);
-  const runAfter = await runIsOpen();
-  const gClose = await geo2(); r11 = await ring2(m11);
-  check(`…the SAME run's header pressed twice through the real-click door toggles it and back (${runWas} → ${runThen} → ${runAfter})`, press1 === true && press2 === true && typeof runWas === 'boolean' && runThen === !runWas && runAfter === runWas, { runMid, press1, miss1, press2, miss2, runWas, runThen, runAfter });
-  check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', gOpen.pin === true && gClose.pin === true && !r11.some((e) => e.tag === 'unpin'), { gOpen, gClose, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
+  const LAST_HDR = `(() => { const l = ${L2}, lr = l.getBoundingClientRect(), all = [...l.querySelectorAll('.chat-run-header')], h = all[all.length - 1]; if (!h || !h.nextElementSibling || !h.nextElementSibling.dataset.msgId) return null; const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 ? h.nextElementSibling.dataset.msgId : null; })()`;
+  const tries = [];
+  let T = null;
+  for (let k = 0; k < 3 && !(T && T.ok); k++) {
+    const m = await seq2();
+    await waitFor(LAST_HDR, 15000);
+    const runMid = await evalJs(LAST_HDR);
+    if (!runMid) { T = { k, runMid: null, ok: false, r: [] }; tries.push({ k, runMid: null }); break; }
+    const RUN_HDR = `([...${L2}.querySelectorAll('.chat-run-header')].find((h) => h.nextElementSibling && h.nextElementSibling.dataset.msgId === ${JSON.stringify(runMid)}) || null)`;
+    const isLast = `(() => { const all = [...${L2}.querySelectorAll('.chat-run-header')]; return all[all.length - 1] === ${RUN_HDR}; })()`;
+    const openIs = (v) => `(() => { const h = ${RUN_HDR}; return !!h && h.classList.contains('open') === ${v}; })()`;
+    const runWas = await evalJs(`(() => { const h = ${RUN_HDR}; return h ? h.classList.contains('open') : null; })()`);
+    const press1 = await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }); const miss1 = RCK.lastMiss;
+    const opened = press1 === true && typeof runWas === 'boolean' ? !!(await waitFor(openIs(!runWas), 3000)) : false;
+    const lastAtPress2 = await evalJs(isLast);
+    const gOpen = await geo2();
+    const press2 = opened ? await RCK(RUN_HDR, { scroll: 'if-needed', aimLeft: 40 }) : false; const miss2 = opened ? RCK.lastMiss : null;
+    const closed = press2 === true ? !!(await waitFor(openIs(runWas), 3000)) : false;
+    const gClose = await geo2(); const r = await ring2(m);
+    T = { k, runMid, runWas, press1, miss1, opened, lastAtPress2, press2, miss2, closed, gOpen, gClose, r, ok: press1 === true && press2 === true && typeof runWas === 'boolean' && opened && closed };
+    tries.push({ k, runMid, runWas, press1, opened, lastAtPress2, press2, closed, miss1, miss2 });
+    if (!T.ok && lastAtPress2 === true) break;   // no newer run cut it: the miss stands, judged below by name
+    if (!T.ok) console.log(`  · attempt ${k + 1}: a newer run started between the presses — the live tail's run re-folds by design (the 2.227.x rule): said, tried again`);
+  }
+  r11 = T ? T.r : [];
+  check(`…the SAME run's header pressed twice through the real-click door toggles it and back (${T && T.runWas} → ${T && T.opened ? !T.runWas : '—'} → ${T && T.closed ? T.runWas : '—'}; ${tries.length} attempt(s), each press waited on its own fact)`, !!T && T.ok === true, { tries });
+  check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', !!T && !!T.gOpen && !!T.gClose && T.gOpen.pin === true && T.gClose.pin === true && !r11.some((e) => e.tag === 'unpin'), T && { gOpen: T.gOpen, gClose: T.gClose, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
 
   console.log('⑪ a real wheel up unpins; scrolling back to the end re-pins; ↓ pins at the live tail');
   const c12 = await at2();
