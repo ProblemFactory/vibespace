@@ -385,7 +385,7 @@ console.log('§9 THE INPUTS (the plan check\'s finds 17 / 29): the sent rows and
   // the lane: the inputs ride the ask; a pass asked under other inputs is another pass
   const TW = require(path.join(REPO, 'src/transcript-worker.js')), PG = { bytes: 4096, ms: 60000 };
   const laneRange = (q, a, b) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp: E.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'range', a, b, ...q }, page: PG }).result; if (x && x.__foldMore) continue; break; } return (x && x.messages || []).filter((m) => !HUB_ONLY.test(m.id)); };
-  const [a0, b0] = rs[0];
+  const [a0, b0] = rs.find(([a, b]) => a <= E.mark.hook && E.mark.hook < b) || rs[0];   // the range that holds the hook (its card the inputs decide)
   const withIn = compare(wholeIn(WI, a0, b0), laneRange({ sent: IN.sent, hideEmptyHooks: false }, a0, b0)), without = compare(wholeIn(W0, a0, b0), laneRange({}, a0, b0));
   ok(withIn.length === 0 && without.length === 0 && hooks(wholeIn(WI, a0, b0)) === 1, `the lane's range ${a0}–${b0} with the hub's inputs equals the whole made with them; asked again without them, a new pass equals the whole made without (the hook card: ${hooks(wholeIn(WI, a0, b0))} and ${hooks(wholeIn(W0, a0, b0))})`, { withIn: withIn.slice(0, 2), without: without.slice(0, 2) });
 }
@@ -456,6 +456,38 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
   const CX = read('src/adapters/codex.js');
   ok(body.length > 0 && missing.length === 0 && /rec\.__line = curLine; records\.push\(rec\);/.test(CX),
     `the slab's ${lines.length} lines stand in gapSlabAt as replicated here, and the reader tags each record with its line (codex.js)`, missing);
+}
+
+console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js rangeCardsAt; src/routes/sessions.js behind history.rangeCards)');
+{
+  const SS = require(path.join(REPO, 'src/session-store.js'));
+  const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), MMm = require(path.join(REPO, 'src/message-manager.js'));
+  const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const ref = { backend: 'claude', sessionId: SID, cwd: HOME };
+  const real = CX.transcriptConvertAsync, prevGet = MMm.MessageManager.getSetting, asks = [];
+  const K = `${PREFIX}:m:msg_e4k0000001`, O = `${PREFIX}:m:msg_e4k0000002`;
+  try {
+    MMm.MessageManager.getSetting = (k) => (k === 'chat.hideEmptyHooks' ? false : undefined);
+    CX.transcriptConvertAsync = async (fp, backend, q) => { asks.push({ backend, q }); return { messages: [{ id: K, role: 'assistant' }, { id: `${K}.1`, role: 'assistant' }, { id: O, role: 'assistant' }], from: q.a + 1, to: q.b }; };
+    const un = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, cutKey: 'm:msg_e4k0000001', seeded: false });
+    const se = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, cutKey: 'm:msg_e4k0000001', seeded: true, down: true });
+    const ids = (x) => (x.messages || []).map((m) => m.id.slice(PREFIX.length));
+    ok(J(ids(un)) === J([':m:msg_e4k0000001@L11', ':m:msg_e4k0000001@L11.1', ':m:msg_e4k0000002']) && J(ids(se)) === J([':m:msg_e4k0000001', ':m:msg_e4k0000001.1', ':m:msg_e4k0000002']) && un.fromLine === 11 && un.toLine === 20,
+      `an UNSEEDED resident: the range's cards of the stamp's key take E1's exit (${ids(un).slice(0, 2).join(', ')}), the rest the whole's ids; a SEEDED one: none renamed (${ids(se).slice(0, 2).join(', ')}); the lines the lane covered answered (${un.fromLine}–${un.toLine})`, { un: ids(un), se: ids(se) });
+    const q0 = asks[0] && asks[0].q, q1 = asks[1] && asks[1].q;
+    ok(!!q0 && q0.kind === 'range' && q0.a === 10 && q0.b === 20 && q0.maxBytes === 4 * 1024 * 1024 && q0.prefix === PREFIX && q0.threadId === SID && Array.isArray(q0.sent) && q0.hideEmptyHooks === false && !q0.down && q1.down === true && asks[0].backend === 'claude',
+      `the lane is asked with the hub's own inputs: the sent rows (${q0 && Array.isArray(q0.sent) ? q0.sent.length : '?'} rows), chat.hideEmptyHooks as the hub reads it (${q0 && q0.hideEmptyHooks}), 4 MiB a page, the conversation's prefix and thread; a downward read says so`, asks.map((a) => a.q));
+    const n0 = asks.length;
+    const dev = await svc.rangeCardsAt(ref, '\u0000device:box', 10, 20, { prefix: PREFIX }), cdx = await svc.rangeCardsAt({ ...ref, backend: 'codex' }, A.fp, 10, 20, { prefix: PREFIX });
+    ok(dev.notHere === 'device' && cdx.notHere === 'harness' && asks.length === n0, `a paired machine's file and another harness answer at once without a lane ask (${dev.notHere}, ${cdx.notHere}): the route draws E1's slab`, { dev, cdx });
+    CX.transcriptConvertAsync = () => new Promise(() => { });
+    const t0 = Date.now(), late = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, waitMs: 40 });
+    ok(late.notHere === 'late' && Date.now() - t0 < 5000, `a pass that does not answer within its wait is not waited for (${late.notHere} after ${Date.now() - t0} ms): the route draws E1's slab, the pass goes on`, late);
+  } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
+  const R = read('src/routes/sessions.js');
+  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /if \(!slab\) \{\n\s+try \{ slab = await transcripts\.gapSlabAt\(/.test(R) && /\.\.\.\(cards \? \{ cards \} : \{\}\) \}\);/.test(R),
+    'the route: the range road only while history.rangeCards is not off; every other answer E1\'s slab by name, and OFF adds no word to it');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);

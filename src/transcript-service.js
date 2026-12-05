@@ -58,6 +58,9 @@ function picturePool() {
   return _picturePool;
 }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
+const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');   // E4 stage 1: a range's records, the route's wait
+/** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
+const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
@@ -478,6 +481,32 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null };
   }
 
+  /** E4 STAGE 1 (主开发 r8146 / r8154; the ten lines §1 / §5 / §7): THE RANGE's CARDS — the lines [fromLine, toLine) of a LOCAL claude
+   *  transcript as the WHOLE conversion draws them: the converter's own pass in the transcript pool's lane 'convert' (src/history-pass.js
+   *  through src/adapters/codex.js transcriptConvert), with the hub's own inputs (the conversation's sent rows, chat.hideEmptyHooks).
+   *  At most RANGE_BYTES of records a range (the lane moves the start up, or a downward read's end down: the answer says its lines).
+   *  The pass walks the file to its end before its first range (about 2 s a GiB at the probe's rate); an answer later than `waitMs` is
+   *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. A paired machine's file, another harness:
+   *  { notHere } at once (E1's slab). An UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp
+   *  (`cutKey`) on this side, so no range card's id meets a resident card's. → { messages, fromLine, toLine } | { notHere } */
+  async function rangeCardsAt(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS } = {}) {
+    if (isDeviceHandle(fp)) return { notHere: 'device' };
+    const r = norm(ref);
+    if ((r.backend || 'claude') !== 'claude') return { notHere: 'harness' };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, 'claude', q);
+    ask.catch(() => { });   // an answer no longer waited for: its failure is the next ask's own
+    let timer = null;
+    const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
+    let x;
+    try { x = await Promise.race([ask, late]); } finally { clearTimeout(timer); }
+    if (x === RANGE_LATE) return { notHere: 'late' };
+    const from = Number(x && x.from), to = Number(x && x.to);
+    let messages = Array.isArray(x && x.messages) ? x.messages : [];
+    if (cutKey && !seeded) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });
+    return { messages, fromLine: Number.isFinite(from) ? from : fromLine, toLine: Number.isFinite(to) ? to : toLine };
+  }
+
   async function searchFull(ref, fp, q) {
     if (isDeviceHandle(fp)) { const res = await tryDevice(norm(ref), 'searchFull', { q }); if (!res) throw deviceRefusal(); return res; }   // E1: a cause, never «no match»
     return searchJsonlFull(fp, norm(ref).backend, q);
@@ -660,7 +689,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, rangeCardsAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

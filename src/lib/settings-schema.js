@@ -521,6 +521,12 @@ const SETTINGS_SCHEMA = {
     when: { setting: 'chat.showHookCards', is: true },
     category: t('Chat'), liveApply: true,
   },
+  'history.rangeCards': {
+    type: 'boolean', default: true,
+    label: t('Draw older messages as the whole conversation does'),
+    description: t('A long conversation\'s older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.'),
+    category: t('Chat'), tier: 'advanced',
+  },
   'chat.enterSends': {
     type: 'boolean', default: true,
     label: t('Enter sends the message'),

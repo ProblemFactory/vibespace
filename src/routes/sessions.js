@@ -194,9 +194,22 @@ function setup(ctx) {
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let slab;
     const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
-    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey }); }
-    catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
-    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}) });
+    // E4 stage 1 (主开发 r8154): behind history.rangeCards (ON by default) the lines are THE RANGE's CARDS, as the whole conversion draws
+    // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
+    // answer says which (`cards`: 'range', or the slab's reason); OFF it is E1's answer byte for byte
+    const rangeOn = typeof serverSetting === 'function' && serverSetting('history.rangeCards') !== false;
+    let cards = null;
+    if (rangeOn) {
+      try {
+        const rc = await transcripts.rangeCardsAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, down: Number.isFinite(startLine), cutKey, seeded: !!(seam.stamp && seam.stamp.seeded) });
+        if (rc && Array.isArray(rc.messages)) { slab = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null }; cards = 'range'; } else cards = (rc && rc.notHere) || 'slab';
+      } catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
+    }
+    if (!slab) {
+      try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey }); }
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
+    }
+    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(cards ? { cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

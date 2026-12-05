@@ -2285,6 +2285,8 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "Hook 事件（上下文注入、插件 hook、停止提醒）渲染为可折叠的 ✓/✗ 卡片。关闭则全部隐藏——对已打开的聊天即时生效。",
   "Hide hooks with no output": "隐藏无输出的 hook",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
+  "Draw older messages as the whole conversation does": "按整段对话绘制较早的消息",
+  "A long conversation's older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.": "长对话中较早的消息由整段对话的一次遍历绘制，每条都保留它的轮次、工具结果和位置。关闭后每一页较早的消息单独绘制，同以前一样：结果在后一页的工具调用会显示为等待中。",
   "Editor": "编辑器",
   "Workflow running — click for the live view": "工作流运行中 — 点击查看实时详情",
   "(no stack)": "（无堆栈）",
