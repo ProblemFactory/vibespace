@@ -300,8 +300,10 @@ const DC = require(path.join(REPO, 'src/door.js'));
   const own = (read('server.js').match(/OWN_BODY_RE = (\/.+\/);/) || [])[1] || '/^$/';
   const OWN = new Function(`return ${own};`)();
   ok(cls('POST', '/api/frontend/pair') === 'door' && cls('OPTIONS', '/api/frontend/pair') === 'door' && cls('GET', '/api/frontend/pair') !== 'door' && cls('POST', '/api/frontend/pair/') === 'refused' && cls('POST', '/api/frontend/pairx') === 'refused' && cls('POST', '/api/frontends/word') === 'refused'
-    && OWN.test('/api/frontend/pair') && !OWN.test('/api/frontends/word') && !OWN.test('/api/frontend/pair/x'),
-    '⑩ the door line: POST and OPTIONS on /api/frontend/pair exactly (another method, a trailing slash, a longer name and the owner\'s routes stay the same-origin rule\'s); the global parser skips that path alone');
+    && OWN.test('/api/frontend/pair') && !OWN.test('/api/frontends/word') && !OWN.test('/api/frontend/pair/x')
+    // r9143 (d): the verb door's skip is ITS OWN pattern (src/door.js), never the prefix
+    && OWN.test('/api/frontend/v1/hello') && OWN.test('/api/frontend/v1/foryou.list') && !OWN.test('/api/frontend/v1/') && !OWN.test('/api/frontend/v1/foryou/list') && !OWN.test('/api/frontend/v1/hello/x') && !OWN.test('/api/frontend/v1/Hello'),
+    '⑩ the door line: POST and OPTIONS on /api/frontend/pair exactly (another method, a trailing slash, a longer name and the owner\'s routes stay the same-origin rule\'s); the global parser skips that path alone — and the verb door\'s by its own pattern, never the prefix (r9143 (d))');
 }
 /** a frontend of its own: an Ed25519 key, its raw public half, and a signer of the pair road's seven lines */
 function frontendKey() {
@@ -543,10 +545,11 @@ const signVerb = (K, id, verb, body, { time = Math.floor(Date.now() / 1000), non
   return { raw, header: `v1.${id}.${time}.${nonce}.${FK.b64uOf(new Uint8Array(crypto.sign(null, Buffer.from(text, 'utf8'), K.privateKey)))}` };
 };
 const verbAsk = (S, verb, x, headers = {}) => S.ask('/api/frontend/v1/' + verb, { headers: { ...JSONH, 'x-vibespace-frontend': x.header, ...headers }, body: x.raw });
-const readTodos = (items) => ({ isHeldUnread: () => false, snapshot: () => ({ open: items.filter((i) => i.status === 'open'), resolved: [] }), get: (id) => items.find((i) => i.id === id) || null });
+// For you as the reads see it: its OPEN items (r9143 (c): never the snapshot) and one item by id
+const readTodos = (items) => ({ isHeldUnread: () => false, openItems: () => items.filter((i) => i.status === 'open').map((i) => ({ ...i })), get: (id) => items.find((i) => i.id === id) || null });
 const ITEMS = [
   { id: 'ut-ask0000001', text: 'Ship it tonight?', detail: 'the notes are ready', status: 'open', via: 'ask', sessionName: 'Builder', createdAt: 5 },
-  { id: 'ut-door000001', text: 'New messages awaiting approval on Ops', status: 'open', origin: 'channels', createdAt: 4, i18n: { text: { key: 'New messages awaiting approval on {account}', params: { account: 'Ops' } } }, action: { type: 'open-outbox', adapterId: 'slack-x' } },
+  { id: 'ut-door000001', text: 'New messages awaiting approval on Ops', status: 'open', origin: 'channels', createdAt: 4, i18n: { text: { key: 'New messages awaiting approval on {account}', params: { account: 'Ops', adapterId: 'slack-x' } } }, action: { type: 'open-outbox', adapterId: 'slack-x' } },
   { id: 'ut-vault00001', text: 'An agent asks you to paste a key', status: 'open', createdAt: 3, action: { type: 'secret-request', requestId: 'vp-0123456789' } },
   ...Array.from({ length: 58 }, (_, i) => ({ id: 'ut-more' + String(i).padStart(6, '0'), text: 'Item ' + i, status: 'open', via: 'ask', sessionName: 'Builder', createdAt: 2 })),
 ];
@@ -570,7 +573,10 @@ const VROWS = [
   const h1 = signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {});
   const hello = await verbAsk(S, 'hello', h1, O), replay = await verbAsk(S, 'hello', h1, O);
   const other = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}), { origin: 'https://evil.example' });
-  const lastIn = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));   // the fourth admitted (hello, its replay and the other origin's count too)
+  // r9143 (e): the replay is looked up BEFORE the limit and spends no slot — hello, the other origin's, the third and the fourth
+  // are the four admitted; the fifth is refused
+  const third = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
+  const lastIn = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
   const fourth = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
   const unset = await verbAsk(S, 'hello', signVerb(VH, 'fe-0c0c0c0c0c0c', 'hello', {}));
   const notGranted = await verbAsk(S, 'foryou.list', signVerb(VJ, 'fe-0d0d0d0d0d0d', 'foryou.list', {}));
@@ -579,10 +585,10 @@ const VROWS = [
   ok(unknown.status === 401 && unknown.j.code === 'unknown_frontend' && revoked.status === 403 && revoked.j.code === 'frontend_revoked' && revoked.h['access-control-allow-origin'] === 'https://old.example'
     && wrongKey.status === 401 && wrongKey.j.code === 'bad_signature' && clock.status === 401 && clock.j.code === 'clock' && long.status === 413 && longReads === 0
     && hello.status === 200 && hello.h['access-control-allow-origin'] === 'https://notes.example' && replay.status === 401 && replay.j.code === 'replayed'
-    && other.status === 200 && !('access-control-allow-origin' in other.h) && lastIn.status === 200 && fourth.status === 429 && fourth.j.code === 'frontend_limit' && Number.isFinite(fourth.j.freesAt)
+    && other.status === 200 && !('access-control-allow-origin' in other.h) && third.status === 200 && lastIn.status === 200 && fourth.status === 429 && fourth.j.code === 'frontend_limit' && Number.isFinite(fourth.j.freesAt)
     && unset.status === 429 && unset.j.code === 'limit_unset' && notGranted.status === 403 && notGranted.j.code === 'not_granted' && unknownVerb.status === 404 && unknownVerb.j.code === 'unknown_verb' && badArgs.status === 400 && badArgs.j.code === 'bad_args',
-    '⑲ the verb door: an unknown id, a revoked one (its own origin echoed for that answer), a wrong key, a clock off, a length over 4 KB (read 0), a replay, its OWN limit (4: the fifth ask refused, with when it frees) and none set, a verb unknown, one not granted, an unknown argument — each by name; its own origin echoed, another never',
-    { unknown: unknown.j, revoked: revoked.j, revokedOrigin: revoked.h['access-control-allow-origin'], wrongKey: wrongKey.status, clock: clock.status, long: long.status, longReads, hello: hello.status, replay: replay.status, other: other.status, lastIn: lastIn.status, fourth: fourth.j, unset: unset.j, notGranted: notGranted.j, unknownVerb: unknownVerb.j, badArgs: badArgs.j });
+    '⑲ the verb door: an unknown id, a revoked one (its own origin echoed for that answer), a wrong key, a clock off, a length over 4 KB (read 0), a replay (looked up before the limit: it spends no slot, r9143 (e)), its OWN limit (4: the fifth admitted ask refused, with when it frees) and none set, a verb unknown, one not granted, an unknown argument — each by name; its own origin echoed, another never',
+    { unknown: unknown.j, revoked: revoked.j, revokedOrigin: revoked.h['access-control-allow-origin'], wrongKey: wrongKey.status, clock: clock.status, long: long.status, longReads, hello: hello.status, replay: replay.status, other: other.status, third: third.status, lastIn: lastIn.status, fourth: fourth.j, unset: unset.j, notGranted: notGranted.j, unknownVerb: unknownVerb.j, badArgs: badArgs.j });
   await S.close();
 }
 
@@ -599,10 +605,10 @@ console.log('— ⑳ the answers: what the card page draws, a closed list, never
     '⑳ hello: the hub\'s version, this table, the frontend\'s own id, limit and scopes', hello.j);
   ok(l0.j.items.length === 50 && l0.j.pages === 2 && l0.j.total === 61 && l1.j.items.length === 11 && same.j.unchanged === true && same.j.mark === l0.j.mark
     && !!ask && ask.kind === 'ask' && ask.text === 'Ship it tonight?' && ask.detail === 'the notes are ready' && /^q1:[0-9a-f]{16}:\d+$/.test(String(ask.shown)) && ask.who === 'Builder'
-    && !!door && door.kind === 'door' && door.title === 'New messages awaiting approval on Ops' && door.titleKey.key === 'New messages awaiting approval on {account}' && door.card === 'https://hub.example.net/card.html#foryou/ut-door000001' && !('detail' in door)
+    && !!door && door.kind === 'door' && door.title === 'New messages awaiting approval on Ops' && door.titleKey.key === 'New messages awaiting approval on {account}' && J(door.titleKey.params) === J({ account: 'Ops' }) && door.card === 'https://hub.example.net/card.html#foryou/ut-door000001' && !('detail' in door)
     && !!vault && vault.kind === 'vault' && vault.onHub === true && !/"locked"|"vault":\{|"answers"/.test(all)
     && r1.j.item.shown === ask.shown && r2.j.unchanged === true && r404.status === 404 && r404.j.code === 'not_found',
-    '⑳ foryou.list: the OPEN items, 50 a page; a plain ask WHOLE with its shown; every other item as its door (title, word key, kind, card address) — a vault card only «on the hub»; nothing of the vault, never its lock state; a mark ⇒ unchanged; foryou.read the same, and an unknown id not_found', { ask, door, vault });
+    '⑳ foryou.list: the OPEN items, 50 a page; a plain ask WHOLE with its shown; every other item as its door (title, word key with only the params its words name (r9143 (f)), kind, card address) — a vault card only «on the hub»; nothing of the vault, never its lock state; a mark ⇒ unchanged; foryou.read the same, and an unknown id not_found', { ask, door, vault });
   const M = mutantCopies('frontend-reads-spread', REPO);
   const spread = M.load('src/server/frontend-reads.js', anchored(read('src/server/frontend-reads.js'), "  return { id: item.id, kind: pv.page, title: String(item.text || ''),", "  return { ...pv, id: item.id, kind: pv.page, title: String(item.text || ''),", 'the view spreads the page read'), 'spread');
   const leak = spread.answer('foryou.list', {}, { row: { id: 'fe-0a0a0a0a0a0a', scopes: ['foryou.list'] }, todos: readTodos(ITEMS), publicUrl: () => 'https://hub.example.net' });
@@ -614,7 +620,7 @@ console.log('— ㉑ a revoke mid-request');
 {
   const run = async (mod, name) => {
     let S = null;
-    const todos = { ...readTodos(ITEMS), snapshot: () => { S.store.revoke('fe-0a0a0a0a0a0a', { pressed: press() }); return { open: ITEMS.slice(0, 3), resolved: [] }; } };
+    const todos = { ...readTodos(ITEMS), openItems: () => { S.store.revoke('fe-0a0a0a0a0a0a', { pressed: press() }); return ITEMS.slice(0, 3).map((i) => ({ ...i })); } };
     S = await doorServer(name, { mod, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { limitPerMinute: 60, scopes: ['foryou.list'] })], todos });
     const r = await verbAsk(S, 'foryou.list', signVerb(VF, 'fe-0a0a0a0a0a0a', 'foryou.list', {}));
     await S.close(); return r;
@@ -625,7 +631,7 @@ console.log('— ㉑ a revoke mid-request');
   const blind = M.load('src/routes/frontend-door.js', anchored(src, "    if (!again || again.state !== 'pinned' || again.gen !== row.gen) return refuse(res, 'frontend_revoked', 'revoked-late');\n", '', 'the re-read cut'), 'late');
   const rr = await run(blind, 'd21r');
   ok(r.status === 403 && r.j.code === 'frontend_revoked' && !('items' in r.j) && rr.status === 200 && Array.isArray(rr.j.items),
-    '⑳ a REVOKE that lands while the verb reads: the generation read again before the answer — frontend_revoked, no body; RED: with the re-read cut, the revoked frontend gets its items', { r: r.j.code, red: rr.status });
+    '㉑ a REVOKE that lands while the verb reads: the generation read again before the answer — frontend_revoked, no body; RED: with the re-read cut, the revoked frontend gets its items', { r: r.j.code, red: rr.status });
 }
 
 console.log('— ㉒ the preflight (r8980 (2))');
@@ -633,10 +639,21 @@ console.log('— ㉒ the preflight (r8980 (2))');
   const S = await doorServer('d22', { rows: VROWS });
   const pre = (origin) => S.ask('/api/frontend/v1/hello', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-vibespace-frontend' } });
   const good = await pre('https://notes.example');
-  let bad = null; for (let i = 0; i < 31; i++) bad = await pre('https://evil.example');
-  ok(good.status === 204 && good.h['access-control-allow-origin'] === 'https://notes.example' && /x-vibespace-frontend/i.test(good.h['access-control-allow-headers'] || '') && bad.status === 429 && bad.j.code === 'rate',
-    '㉒ the verb door\'s preflight: the origin a pinned frontend stated gets the allow lines; any other gets none AND is charged — past 30, the stranger gate answers (no free oracle of which origins are pinned)', { good: good.h['access-control-allow-origin'], bad: bad.j });
+  const first = await pre('https://evil.example');   // r9143 (i): its answer carries NO allow line
+  let bad = null; for (let i = 0; i < 30; i++) bad = await pre('https://evil.example');
+  const bare = (r) => r.status === 204 && !Object.keys(r.h).some((k) => k.startsWith('access-control-allow-'));
+  ok(good.status === 204 && good.h['access-control-allow-origin'] === 'https://notes.example' && /x-vibespace-frontend/i.test(good.h['access-control-allow-headers'] || '') && bad.status === 429 && bad.j.code === 'rate' && bare(first),
+    '㉒ the verb door\'s preflight: the origin a pinned frontend stated gets the allow lines; any other gets a bare 204 with NO allow line AND is charged — past 30, the stranger gate answers (no free oracle of which origins are pinned)', { good: good.h['access-control-allow-origin'], bad: bad.j });
   await S.close();
+  // RED (r9143 (i)): a copy whose preflight hands the allow lines to every origin — the bare answer is what keeps them in
+  const M = mutantCopies('frontend-door-preflight', REPO);
+  const src22 = read('src/routes/frontend-door.js');
+  const shutLine = src22.split('\n').find((l) => l.includes("if (!line.ok || line.door !== 'verb' || !o || !store.pinnedOrigins().has(o))"));
+  const allowAll = M.load('src/routes/frontend-door.js', anchored(src22, shutLine, shutLine.replace('return res.status(204).end();', 'echo(req, res); preflightAllow(res); return res.status(204).end();'), 'the allow lines to every origin'), 'allowall');
+  const R = await doorServer('d22r', { mod: allowAll, rows: VROWS });
+  const leak = await R.ask('/api/frontend/v1/hello', { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-vibespace-frontend' } });
+  await R.close();
+  ok(!bare(leak) && leak.h['access-control-allow-origin'] === 'https://evil.example', '㉒ RED «the allow lines to every origin»: a copy that answers an unpinned origin\'s preflight with them hands that origin the door', leak.h['access-control-allow-origin']);
 }
 
 console.log('— ㉓ one name, one meaning');
@@ -644,6 +661,132 @@ console.log('— ㉓ one name, one meaning');
   const AK = require(path.join(REPO, 'src/automation-keys.js')), FVm = require(path.join(REPO, 'src/frontend-verbs.js'));
   const both = FVm.NAMES.filter((n) => AK.VERBS.includes(n));
   ok(both.length === 0 && FVm.VERBS.every((r) => r.layer === 'read' && r.billed === false), '㉓ no verb name means two things across the frontends\' table and the automation keys\'; every frontend verb READS and bills nothing', both);
+  // r9143 (i): hello's table is the rows' own — the names in order, each verb's argument names its spec's, and an argument outside them refused
+  const tab = FVm.tableOf();
+  ok(J(tab.map((v) => v.verb)) === J(FVm.NAMES) && tab.every((v) => J(v.args) === J(Object.keys(FVm.rowOf(v.verb).spec))) && FVm.VERBS.every((r) => r.args({ zz: 1 }).code === 'bad_args')
+    && J(tab) === J([{ verb: 'hello', args: [] }, { verb: 'foryou.list', args: ['mark', 'page'] }, { verb: 'foryou.read', args: ['id', 'mark'] }]),
+    '㉓ hello\'s table is DERIVED from the rows (r9143 (i)): its names are the table\'s, each verb\'s argument names the spec its door judges by, and an argument outside them is refused (bad_args) by every verb', tab);
+}
+
+console.log('— ㉔ U3 follow (主开发 r9143): the lock\'s own items, the open items only, the raised limit, the boot floor, the charges, the held doors');
+{
+  const UT = require(path.join(REPO, 'src/user-todos.js')), VHk = require(path.join(REPO, 'src/server/vault-hooks.js')), FR = require(path.join(REPO, 'src/server/frontend-reads.js'));
+  // (1) A REAL For you and the vault's REAL hooks over a stand-in vault: an item whose existence follows the lock never reaches a frontend
+  const standInVault = () => {
+    const hs = { open: [], lock: [], unlock: [], blocked: [], failing: [] }; let state = 'unlocked';
+    return { onOpen: (f) => hs.open.push(f), onLock: (f) => hs.lock.push(f), onUnlock: (f) => hs.unlock.push(f), onBlocked: (f) => hs.blocked.push(f), onFailing: (f) => hs.failing.push(f),
+      facts: () => ({ state, setUp: true, lockedSince: state === 'locked' ? Date.now() : 0 }), state: () => state, blockedSummary: () => null,
+      lock() { state = 'locked'; for (const f of hs.lock) f('door'); }, unlock() { state = 'unlocked'; for (const f of hs.unlock) f(); } };
+  };
+  const ut = new UT.UserTodoManager({ dataDir: dirOf('t24'), onChange: () => { }, expirySweepMs: 0 });
+  const V = standInVault();
+  VHk.wireVaultHooks({ vault: V, userTodos: ut, log: quiet });
+  const att = VHk.createVaultAttention({ userTodos: ut, log: quiet });
+  const a1 = ut.add('claude:x', { text: 'Install WeChat?', origin: 'apps', by: 'agent' });
+  const a2 = ut.add('claude:y', { text: 'Pick a plan', origin: 'apps', by: 'agent', urgency: 'urgent' });
+  const row = { id: 'fe-0a0a0a0a0a0a', scopes: ['foryou.list', 'foryou.read'] };
+  const list = (mod = FR) => mod.answer('foryou.list', {}, { row, todos: ut, publicUrl: () => 'https://hub.example.net' }).body;
+  const L0 = list();
+  V.lock();
+  att.useFailed({ entry: 'apikey:openai', name: 'OpenAI', code: 'vault_locked', who: 'Builder', verb: 'use' });
+  const lockOwn = ut.openItems().filter(FR.followsTheLock);
+  const L1 = list(), R1 = lockOwn.map((i) => FR.answer('foryou.read', { id: i.id }, { row, todos: ut }));
+  const MR = mutantCopies('frontend-reads-lock', REPO);
+  const before = MR.load('src/server/frontend-reads.js', anchored(read('src/server/frontend-reads.js'), "const readable = (it) => !!it && it.status === 'open' && !followsTheLock(it);", "const readable = (it) => !!it && it.status === 'open';", "b972464df's reads: the lock's own items read"), 'lock');
+  const L1red = list(before);
+  V.unlock();
+  const L2 = list();
+  ok(lockOwn.length === 2 && lockOwn.some((i) => i.action.type === 'vault-unlock') && lockOwn.some((i) => i.action.type === 'vault-use-failed') && L0.total === 2
+    && J(L0) === J(L1) && J(L1) === J(L2) && L0.mark === L1.mark && L1.mark === L2.mark && R1.every((r) => !r.ok && r.code === 'not_found'),
+    '㉔ (1) THE LOCK STATE IS NOT READ FROM FOR YOU (r9143 must 1): a REAL For you with the vault\'s REAL hooks — lock (its unlock item filed, a use refused «vault_locked» filed), list, unlock, list: the lists and their marks are EQUAL; each of the lock\'s own items is not_found by its id',
+    { lockOwn: lockOwn.map((i) => i.action.type), totals: [L0.total, L1.total, L2.total] });
+  ok(L1red.total === 4 && /The vault is locked/.test(J(L1red)) && L1red.mark !== L0.mark,
+    '㉔ (1) RED «b972464df\'s reads»: the locked list carries the vault\'s own unlock item and the lock\'s refusal — its mark moves at the lock', { total: L1red.total });
+  // (b) a read of an item that is not open; (c) the open items only, in For you's own order — the snapshot never read
+  ut.setStatus(a1.id, 'done', 'person');
+  const gone = FR.answer('foryou.read', { id: a1.id }, { row, todos: ut });
+  ut.setStatus(a1.id, 'open', 'person');
+  const noSnap = { isHeldUnread: () => false, openItems: () => ut.openItems(), get: (id) => ut.get(id), snapshot: () => { throw new Error('the snapshot read'); } };
+  const L3 = FR.answer('foryou.list', {}, { row, todos: noSnap, publicUrl: () => 'https://hub.example.net' });
+  const snapOrder = ut.snapshot().open.filter((i) => !FR.followsTheLock(i)).map((i) => i.id);
+  ok(!gone.ok && gone.code === 'not_found' && L3.ok && J(L3.body.items.map((i) => i.id)) === J(snapOrder) && L3.body.items[0].id === a2.id,
+    '㉔ (b) a read of an item that is not open is not_found; (c) the list reads the OPEN items alone (a For you whose snapshot throws still answers), in For you\'s own order (the urgent one first, as its snapshot sorts)', { gone: gone.code, order: L3.body && L3.body.items.map((i) => i.id), snapOrder });
+  ut.stop();
+}
+{
+  // (3) A RAISED LIMIT REACHES THE NONCE MEMORY (r9143 must 3): limit 2, one read, raised to 60, then more than twice the OLD limit
+  const run = async (mod, name) => {
+    const S = await doorServer(name, { mod, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 2, scopes: ['foryou.list', 'foryou.read'] })], todos: readTodos(ITEMS) });
+    const first = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
+    await S.store.setLimit('fe-0a0a0a0a0a0a', 60, { pressed: press() });
+    const after = [];
+    for (let i = 0; i < 6; i++) after.push(await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {})));
+    await S.close();
+    return { first: first.status, after: after.map((r) => (r.status === 200 ? 200 : r.j && r.j.code)) };
+  };
+  const cure = await run(FD, 'd24l');
+  const M = mutantCopies('frontend-door-memory', REPO);
+  const once = M.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), 'x.m = FK.createNonceMemory({ max: () => FK.nonceMaxFor(x.lim || 1) });', 'x.m = FK.createNonceMemory({ max: FK.nonceMaxFor(x.lim || 1) });', 'b972464df\'s memory, sized once'), 'once');
+  const red = await run(once, 'd24lr');
+  ok(cure.first === 200 && cure.after.every((x) => x === 200), '㉔ (3) A RAISED LIMIT REACHES THE NONCE MEMORY: pinned at 2, one read, raised to 60 — six more distinct nonces inside the window are ALL admitted, none «busy»', cure);
+  ok(red.after.includes('busy'), '㉔ (3) RED «the memory sized once»: the same raise answers «busy» past twice the old limit (and charges the frontend\'s own address)', red);
+}
+{
+  // (e) the replay looked up BEFORE the limit: it spends no slot
+  const run = async (mod, name) => {
+    const S = await doorServer(name, { mod, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 3, scopes: [] })] });
+    const h1 = signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {});
+    const a = await verbAsk(S, 'hello', h1), rp = await verbAsk(S, 'hello', h1), b = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {})), c = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
+    await S.close();
+    return [a.status, rp.j && rp.j.code, b.status, c.status];
+  };
+  const cure = await run(FD, 'd24e');
+  const M = mutantCopies('frontend-door-seen', REPO);
+  const late = M.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), "    if (mem.seen(h.nonce, Math.floor(t / 1000))) return refuse(res, 'replayed', 'nonce');\n", '', 'the look-up before the limit cut'), 'seen');
+  const red = await run(late, 'd24er');
+  ok(J(cure) === J([200, 'replayed', 200, 200]) && J(red) === J([200, 'replayed', 200, 429]),
+    '㉔ (e) a replay is looked up before the frontend\'s own limit and spends none of it (limit 3: a read, its replay, two more — all three reads answered); RED with the look-up cut: the replay spent a slot and the third read is refused', { cure, red });
+}
+{
+  // (a) THE BOOT FLOOR: a stamp older than the door's own start, inside the clock's window — refused at both doors, charged
+  const run = async (mod, name) => {
+    const S = await doorServer(name, { mod, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 60, scopes: [] })] });
+    const old = Math.floor(Date.now() / 1000) - 5;
+    const verb = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}, { time: old }));
+    S.store.mintWord({ pressed: press() });
+    const F = frontendKey();
+    const pair = await S.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': F.sign({ op: 'status', pub: F.pub }, { time: old }).header }, body: JSON.stringify({ op: 'status', pub: F.pub }) });
+    await S.close();
+    return { verb: [verb.status, verb.j && verb.j.code, verb.j && verb.j.why], pair: [pair.status, pair.j && pair.j.code, pair.j && pair.j.why] };
+  };
+  const cure = await run(FD, 'd24a');
+  const M = mutantCopies('frontend-door-boot', REPO);
+  const line = "    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }\n";
+  const noFloor = M.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), line, '', 'the boot floor cut', { count: 2 }), 'boot');
+  const red = await run(noFloor, 'd24ar');
+  ok(J(cure.verb) === J([401, 'clock', 'before_start']) && J(cure.pair) === J([401, 'clock', 'before_start']) && red.verb[0] === 200,
+    '㉔ (a) THE BOOT FLOOR: a request stamped 5 s before the door\'s own start (inside the clock\'s ±60 s) is refused «clock» (before_start) at the verb door and the pair door — no request signed before a restart is answered after it; RED with the floor cut: the verb answers', { cure, red });
+}
+{
+  // (g) every refusal up to the rate CHARGES the stranger gate — the encoding one among them; the store held does NOT
+  const S = await doorServer('d24g', { rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 60, scopes: [] })] });
+  const enc = [];
+  for (let i = 0; i < 31; i++) enc.push(await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}), { 'content-encoding': 'gzip' }));
+  await S.close();
+  const H = await doorServer('d24gh', { held: true });
+  const held = [];
+  for (let i = 0; i < 31; i++) held.push(await verbAsk(H, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {})));
+  await H.close();
+  const T = await doorServer('d24gt', { rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 60, scopes: ['foryou.list', 'foryou.read'] })], todos: { ...readTodos(ITEMS), isHeldUnread: () => true } });
+  const fyHeld = await verbAsk(T, 'foryou.list', signVerb(VF, 'fe-0a0a0a0a0a0a', 'foryou.list', {}));
+  const fyRead = await verbAsk(T, 'foryou.read', signVerb(VF, 'fe-0a0a0a0a0a0a', 'foryou.read', { id: 'ut-ask0000001' }));
+  await T.close();
+  ok(enc[0].status === 415 && enc[0].j.code === 'encoding' && enc.slice(0, 30).every((r) => r.status === 415) && enc[30].status === 429 && enc[30].j.code === 'rate',
+    '㉔ (g) the encoding refusal (415) at the verb door, CHARGED: the 31st from one address meets the stranger gate (429 rate) — as the declared length, the oversize body and a read error are', { last: enc[30].j });
+  ok(held.every((r) => r.status === 503 && r.j.code === 'try_again' && r.h['retry-after'] === '300'),
+    '㉔ (i) the frontends store held: every verb answers 503 try_again (Retry-After) and is NOT charged — 31 from one address never meet the stranger gate (the hub\'s own state, never the caller\'s)', held.map((r) => r.status).filter((x, i, a) => a.indexOf(x) === i));
+  ok(fyHeld.status === 503 && fyHeld.j.code === 'try_again' && !('items' in fyHeld.j) && fyRead.status === 503 && fyRead.j.code === 'try_again',
+    '㉔ (i) For you held: foryou.list and foryou.read answer 503 try_again by name — never an empty list', { list: fyHeld.j, read: fyRead.j });
 }
 
 console.log('— ⑯ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');

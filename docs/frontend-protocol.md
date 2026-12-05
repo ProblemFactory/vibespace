@@ -48,8 +48,8 @@ fetch.
 - The body is JSON of the verb's arguments, at most 4 KB, or empty for none. An argument the verb does not name is refused (`bad_args`, with why).
 - THE VERBS (every one READS; none writes, wakes, decides or bills):
   - `hello` `{}` → `{v: 1, version, verbs: [{verb, args}], id, name, limitPerMinute, scopes}` — the hub's version, this table, and your own row.
-  - `foryou.list` `{mark?, page?}` → `{v: 1, items, page, pages, total, mark}` — the OPEN For-you items, 50 a page from page 0, in For you's own order.
-  - `foryou.read` `{id, mark?}` → `{v: 1, item, mark}` — one item; `404 not_found` when it is gone.
+  - `foryou.list` `{mark?, page?}` → `{v: 1, items, page, pages, total, mark}` — the OPEN For-you items, 50 a page from page 0, in For you's own order. An item that exists only because the vault is locked (the vault's own unlock item, a use the lock refused) is never listed: you cannot tell from your list whether the vault is locked.
+  - `foryou.read` `{id, mark?}` → `{v: 1, item, mark}` — one OPEN item; `404 not_found` when it is gone, no longer open, or one of the vault's own lock items.
 - AN ITEM is what the hub's one-card page draws, in a closed list of fields:
   - a PLAIN ASK whole: `{id, kind: 'ask', who, text, detail, createdAt, status, chips, shown}`;
   - every other item as its door: `{id, kind: 'door' | 'request' | 'vault', title, titleKey?, createdAt, status, card}`. `card` is the item's card page on the hub (the person answers there); a vault item adds `onHub: true` and says nothing of the vault.
@@ -58,8 +58,9 @@ fetch.
 - YOUR SCOPES: `hello` always; the two For-you verbs while your row holds them (a pin grants both). Otherwise `403 not_granted`.
 - REFUSALS `{v: 1, code}`, in the door's order, before any answer:
   - `429 rate` (the address's stranger gate), `400 request_line`, `401 bad_header`, `503 try_again` (the hub cannot read its table right now), `401 unknown_frontend` (no such id), `403 frontend_revoked` (also when a revoke lands while your request is answered: no body then);
-  - `401 clock` (with `hubTime`), `415 encoding`, `413 too_large`, `401 bad_signature`, `429 frontend_limit` (with `freesAt`) or `429 limit_unset`, `401 replayed`, `503 busy`;
+  - `401 clock` (with `hubTime`; with `why: "before_start"` when your stamp is older than the hub's own start — a request signed before a restart is never answered after it: sign again with a fresh stamp), `415 encoding`, `413 too_large`, `401 bad_signature`, `401 replayed` (looked up before your limit: a replay spends none of it), `429 frontend_limit` (with `freesAt`) or `429 limit_unset`, `503 busy`;
   - then `404 unknown_verb`, `403 not_granted`, `400 bad_body`, `400 bad_args`, and the verb's own (`404 not_found`, `503 try_again`).
-  - The stranger gate is charged for every refusal up to and including the rate, but not for a replay.
+  - The stranger gate is charged for every refusal up to and including the rate, but not for a replay, and not for `503 try_again` while the hub cannot read its table (that is the hub's state, never yours).
+  - YOUR OWN LIMIT AND YOUR ADDRESS: a request over your own limit (`429 frontend_limit`) is charged to your ADDRESS, as every refusal up to the rate is. Thirty in a minute shut that address out of both doors for the minute: pairing too, for every frontend and person behind a shared address (a home or office NAT). Keep within your limit; a raised limit takes effect at once.
 - A web page: the hub answers the preflight with the allow lines ONLY for the origin your frontend stated when it was pinned; any other origin gets none (and is counted against its address). The answer echoes your own stated origin, never another.
-- AFTER THE PERSON's LOCK you keep reading (For you only; nothing of the vault was ever yours to read). The person's Lock toast says how many paired frontends keep working, with the list where each is revoked.
+- AFTER THE PERSON's LOCK you keep reading (For you only; nothing of the vault was ever yours to read, nor whether it is locked). The person's Lock toast says how many paired frontends keep working, with the list where each is revoked (on a hub with a sign-in, once the person signs in again).

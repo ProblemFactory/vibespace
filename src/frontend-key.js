@@ -156,9 +156,12 @@ function verify({ pub, text, sig } = {}, crypto) {
 }
 
 /** THE NONCE MEMORY of one frontend: `seen` before, `commit` only AFTER the signature verified; a nonce is kept until its
- *  request's OWN stamp leaves the window by the hub's clock; a full memory refuses (fails closed), never evicts. */
+ *  request's OWN stamp leaves the window by the hub's clock; a full memory refuses (fails closed), never evicts. `max` is a
+ *  number or a function read at each commit (主开发 r9143 (3): a frontend's memory follows its limit AS IT IS NOW — a raise
+ *  forgets no live nonce, a lowered limit refuses until enough leave). */
 function createNonceMemory({ max = 64, windowSec = WINDOW_SEC } = {}) {
   const until = new Map(); // nonce → the second its stamp leaves the window
+  const cap = () => { const m = typeof max === 'function' ? Number(max()) : max; return Number.isFinite(m) && m >= 1 ? m : 1; };
   const sweep = (nowSec) => { for (const [n, t] of until) if (t < nowSec) until.delete(n); };
   return {
     seen(nonce, nowSec) { sweep(nowSec); return until.has(nonce); },
@@ -166,7 +169,7 @@ function createNonceMemory({ max = 64, windowSec = WINDOW_SEC } = {}) {
     commit(nonce, time, nowSec) {
       sweep(nowSec);
       if (until.has(nonce)) return 'seen';
-      if (until.size >= max) return 'full';
+      if (until.size >= cap()) return 'full';
       until.set(nonce, time + windowSec);
       return 'kept';
     },

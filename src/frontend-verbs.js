@@ -16,16 +16,19 @@ const opt = (fn) => (v) => (v == null || v === '' ? { ok: true, value: null } : 
 const markArg = opt((v) => AK.shapeArg(v, 'mark', MARK_RE, 'the mark this door answered (64 hex)'));
 const pageArg = opt((v) => { const r = AK.shapeArg(v, 'page', /^[0-9]{1,4}$/, 'a page number from 0'); return r.ok ? { ok: true, value: Number(r.value) } : r; });
 
+// each row's arguments are ONE spec (name → validator): the door judges by it and hello's table is derived from it (主开发 r9143 (i))
+const row = (verb, label, spec, { none = false } = {}) => Object.freeze({ verb, layer: 'read', billed: false, label, spec: Object.freeze(spec),
+  args: (a) => AK.argsOf(a == null && none ? {} : a, spec) });
 const VERBS = Object.freeze([
-  Object.freeze({ verb: 'hello', layer: 'read', billed: false, label: 'The hub\'s version and this table', args: (a) => AK.argsOf(a == null ? {} : a, {}) }),
-  Object.freeze({ verb: 'foryou.list', layer: 'read', billed: false, label: 'The open For-you items, a page at a time', args: (a) => AK.argsOf(a == null ? {} : a, { mark: markArg, page: pageArg }) }),
-  Object.freeze({ verb: 'foryou.read', layer: 'read', billed: false, label: 'One For-you item', args: (a) => AK.argsOf(a, { id: (v) => AK.idArg(v, 'id'), mark: markArg }) }),
+  row('hello', 'The hub\'s version and this table', {}, { none: true }),
+  row('foryou.list', 'The open For-you items, a page at a time', { mark: markArg, page: pageArg }, { none: true }),
+  row('foryou.read', 'One For-you item', { id: (v) => AK.idArg(v, 'id'), mark: markArg }),
 ]);
 const NAMES = Object.freeze(VERBS.map((r) => r.verb));
 const rowOf = (verb) => VERBS.find((r) => r.verb === verb) || null;
 /** a verb the frontend may call: hello always; a For-you verb only when its row's scopes hold it */
 const allowed = (verb, scopes) => verb === 'hello' || (Array.isArray(scopes) && scopes.includes(verb));
-/** the table as hello tells it: names, their layer and their arguments' names */
-const tableOf = () => [{ verb: 'hello', args: [] }, { verb: 'foryou.list', args: ['mark', 'page'] }, { verb: 'foryou.read', args: ['id', 'mark'] }];
+/** the table as hello tells it: each verb and its arguments' names — DERIVED from the rows' own specs, never a second copy */
+const tableOf = () => VERBS.map((r) => ({ verb: r.verb, args: Object.keys(r.spec) }));
 
 module.exports = { VERBS, NAMES, PAGE, MARK_RE, rowOf, allowed, tableOf };

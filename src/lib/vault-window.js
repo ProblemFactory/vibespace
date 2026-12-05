@@ -158,7 +158,7 @@ function vaultHead(app = null) {
     const btn = (label, cls, fn) => { const b = vwEl('button', cls, label); b.type = 'button'; b.onclick = fn; acts.append(b); };
     if (state === 'not_set_up') btn(t('Set a second password…'), 'btn-create vault-do-setup', () => showSetup());
     if (state === 'locked') btn(t('Unlock…'), 'btn-create vault-do-unlock', () => showUnlock());
-    if (state === 'unlocked') btn(t('Lock now'), 'btn-cancel vault-do-lock', () => lockNow({ openFrontends: app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null }));   // row B-3dc8 P2 U3: the toast's one press opens the Paired frontends list
+    if (state === 'unlocked') btn(t('Lock now'), 'btn-cancel vault-do-lock', () => lockNow({ openFrontends: app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null, signInOn: !!(app && app._authEnabled) }));   // row B-3dc8 P2 U3: the toast's one press opens the Paired frontends list (r9143: on a hub with a sign-in, after the person signs in again)
     if (state !== 'not_set_up') btn(t('Change the second password…'), 'btn-cancel vault-do-change', () => showChange());
     head.append(line);
     if (state === 'not_set_up') { head.append(acts); return; }

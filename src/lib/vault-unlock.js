@@ -203,16 +203,34 @@ export async function refreshVaultFacts() { const f = await fetchJson('/api/vaul
  *  row B-3dc8 P2 U3 (主开发 r8764 choice (B), r8980 (1)): paired frontends KEEP WORKING after the person's Lock (they read For you only,
  *  nothing of the vault) — so when one or more are pinned the toast says how many, with ONE press that opens the Paired frontends list
  *  (`openFrontends`, the app's opener — the Vault window always hands it), where each is revoked. A start's own lock says nothing new. */
-export async function lockNow({ openFrontends = null } = {}) {
-  const r = await post('/api/vault/lock');
-  if (r && r.ok) { applyVaultFacts(r); await sayLocked(openFrontends); } else showToast(vaultWords(r), { type: 'error' });
-  return r;
+//  主开发 r9143 must 2 — A HUB WITH A SIGN-IN: the lock signs every page out BEFORE its reply (src/server/vault-hooks.js) and this
+//  page lands on the sign-in, so the count is read BEFORE the lock is posted, and there the toast offers no press (the list cannot
+//  open on the sign-in page). Its words are CARRIED in this tab (sessionStorage, ten minutes) to the first load after the person
+//  signs in again, where the toast says them once more WITH the press (`initVault`).
+const LOCK_CARRY = 'vibespace.lockedFrontends', LOCK_CARRY_MS = 600000;
+const carryLocked = (n) => { try { sessionStorage.setItem(LOCK_CARRY, JSON.stringify({ n, at: Date.now() })); } catch { /* no storage: the toast alone */ } };
+const dropCarried = () => { try { sessionStorage.removeItem(LOCK_CARRY); } catch { } };
+function takeCarried() {
+  let c = null;
+  try { c = JSON.parse(sessionStorage.getItem(LOCK_CARRY) || 'null'); } catch { c = null; }
+  dropCarried();
+  return c && Number.isInteger(c.n) && c.n > 0 && Number.isFinite(c.at) && Date.now() - c.at < LOCK_CARRY_MS ? c : null;
 }
-async function sayLocked(openFrontends) {
-  const f = await fetchJson('/api/frontends');
-  const n = f && typeof f.error !== 'string' && Number.isInteger(f.pinned) ? f.pinned : 0;   // a read that failed: the plain words (never a guessed count)
-  if (!n) { showToast(t('Vault locked')); return; }
+/** the pinned count as the hub reads it now — a read that failed: 0, the plain words (never a guessed count) */
+async function pinnedNow() { const f = await fetchJson('/api/frontends'); return f && typeof f.error !== 'string' && Number.isInteger(f.pinned) ? f.pinned : 0; }
+function sayKeepWorking(n, openFrontends) {
   showToast(t('Vault locked. Paired frontends that keep working: {n} — they read For you only.', { n }), typeof openFrontends === 'function' ? { action: { label: t('Paired frontends…'), run: openFrontends } } : {});
+}
+export async function lockNow({ openFrontends = null, signInOn = false } = {}) {
+  const n = await pinnedNow();
+  if (n && signInOn) carryLocked(n);   // before the post: the sign-out can land before its reply
+  const r = await post('/api/vault/lock');
+  if (r && r.ok) {
+    applyVaultFacts(r);
+    if (!n) showToast(t('Vault locked'));
+    else sayKeepWorking(n, signInOn ? null : openFrontends);   // a page about to be signed out offers no press it cannot keep
+  } else { dropCarried(); showToast(vaultWords(r), { type: 'error' }); }
+  return r;
 }
 /** 闲置后锁定 (the Vault window's header): hours, 0 = never. The door answers `{ok, idleLockHours}` — merged into the facts. */
 export async function setIdleHours(hours) {
@@ -448,6 +466,9 @@ export async function initVault(app) {
   listenVaultDoor(app);   // (app.js already did, at the construction — B-6f65; once)
   const f = await (bootRead = fetchJson('/api/vault/state'));   // a press before it answers waits for it (pressDoor)
   vaultBooted = true;   // from here a reconnect may re-ask; the first connect was the load, handled by this read
+  // r9143 must 2: a lock on a hub with a sign-in signed this tab out — its words, carried, are said here, signed in, with the press
+  const carried = takeCarried();
+  if (carried) sayKeepWorking(carried.n, app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null);
   if (!f || !f.state) return;
   // the LOAD-TIME ask never looks at startedAt (`maybeNagVault` (app.js) may have pre-read the facts — the relock-door trap):
   // a load asks while locked unless this tab set THIS lock aside (lane vault-locked-loud: a reload after 「稍后」 asks no more)

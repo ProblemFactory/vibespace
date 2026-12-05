@@ -30,11 +30,16 @@
 //   ⑩ the stand-in again (its key read back from IndexedDB): its signed status read answers pinned with the hub's id; MEASURED: the card
 //      page opened from another site's page is cut from its opener (Cross-Origin-Opener-Policy same-origin); the refused one hears gone
 //   ⑪ a frontend that is no web page (this suite's own node code): pending, «not a web page: no origin»
+//   ⑭b U3 follow (主开发 r9143 must 2): the hub stopped and the SAME tree started again WITH a sign-in password — the Lock toast there:
+//      the count read before the lock, the page signed out at once (no press offered on a page that cannot keep it), its words carried
+//      to the first load after the person signs in again, said there WITH the press that opens the list
 // PICTURES ($VS_UI_SHOTS_DIR, else none): frontends-list-{en,zh}.png, frontends-at-limit-{en,zh}.png, frontends-revoked-{en,zh}.png,
 // frontends-add-{en,zh}.png, frontends-unread-{en,zh}.png, frontends-refused-kept-{en,zh}.png, frontends-not-read-{en,zh}.png; U2b:
 // frontends-standin-pending.png, frontends-request-{en,zh}.png, frontends-card-{en,zh}.png, frontends-card-pinned-en.png,
 // frontends-card-refused-zh.png, frontends-standin-pinned.png; U3: frontends-standin-reads.png (⑬ the read verbs after the pin),
-// frontends-lock-toast-en.png (⑭ the Lock toast: how many keep working, one press to the list)
+// frontends-lock-toast-{en,zh}.png (⑭ the Lock toast: how many keep working, one press to the list); the U3 follow (⑭b, a hub WITH a
+// sign-in): frontends-lock-signin-at-press-en.png, frontends-lock-signin-landed-en.png, frontends-lock-signin-after-en.png,
+// frontends-lock-signin-list-en.png
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -245,7 +250,7 @@ try {
   await visit(`${HUB}/card.html#frontend/${dq && dq.id}`);
   const card = await until(() => ev(CARD), 15000);
   check(`⑨ THE CARD PAGE (en): «${card && card.h1}», the key words LARGE «${card && card.kw}» = the stand-in's own screen, what it reads (one sentence, no tick — r8798), its limit (60 proposed), «Pin this key» / «Refuse»`,
-    !!card && !!s1 && card.h1 === '“Notes on my phone” asks to be paired' && card.kw === s1.keyWords && card.ticks === 0 && card.text.includes('Once pinned, it reads your For-you list and its items, as this page draws them, and nothing else.') && card.limit === '60' && card.buttons.includes('Pin this key') && card.buttons.includes('Refuse') && card.text.includes(`It states the origin ${CROSS}`), card);
+    !!card && !!s1 && card.h1 === '“Notes on my phone” asks to be paired' && card.kw === s1.keyWords && card.ticks === 0 && card.text.includes('Once pinned, it reads your For-you list as this page draws it: a question whole, and the title of every other open item, which can name a conversation or an account. Nothing else.') && card.limit === '60' && card.buttons.includes('Pin this key') && card.buttons.includes('Refuse') && card.text.includes(`It states the origin ${CROSS}`), card);
   await shot('frontends-card-en.png');
   await sleep(800);   // past the page's arming window
   await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Pin this key').click(), true");
@@ -293,6 +298,15 @@ try {
   const list12 = await until(() => ev("document.getElementById('frontends-dialog') ? true : null"), 15000);
   check('⑭ …its ONE press opens the Paired frontends list, where each is revoked', list12 === true);
   await ev("(() => { const d = document.getElementById('frontends-dialog'); const x = d && d.querySelector('.dialog-close, .modal-close, [data-close]'); if (x) x.click(); return true; })()");
+  // r9140 / r9143 (i): the same toast in zh — the vault unlocked again from the person's own page, «Lock now» pressed once more
+  await openPage('zh');
+  const unlZ = await ev("fetch('/api/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'the frontends suite second password' }) }).then((r) => r.status)");
+  await ev("app.replayOpenSpec({ action: 'openVault' }), true");
+  const unlockedZ = await until(() => ev("document.querySelector('.vw-head') && document.querySelector('.vw-head').dataset.state === 'unlocked' ? true : null"), 15000);
+  await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
+  const toastZ = await until(() => ev("(() => { const b = [...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent).find((x) => x.includes('仍在工作的已配对前端')); const a = [...document.querySelectorAll('.global-toast-action')].map((x) => x.textContent); return b ? { text: b, actions: a } : null; })()"), 15000);
+  await shot('frontends-lock-toast-zh.png');
+  check(`⑭ zh: THE LOCK TOAST «${toastZ && toastZ.text}» with ONE press «已配对的前端…»`, unlZ === 200 && unlockedZ === true && !!toastZ && toastZ.text.includes(`保险库已锁定。仍在工作的已配对前端：${pinnedNow} 个 — 它们只读取“待你处理”。`) && toastZ.actions.filter((x) => x === '已配对的前端…').length === 1, { unlZ, unlockedZ, toastZ });
 
   // ⑦ again from the same SITE (another port), ⑧ ⑨ in zh, the refusal
   await openPage('zh');
@@ -336,6 +350,52 @@ try {
   sv.close();
   const words = hub.log().match(/[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}/g) || [];
   check('the journal names no one-time word', words.length === 0, words.slice(0, 2));
+
+  // ⑭b (主开发 r9143 must 2): THE LOCK TOAST ON A HUB WITH A SIGN-IN — this hub stopped and the same tree started again WITH a
+  // sign-in password (the ordinary production setup). The person signs in, unlocks, presses «Lock now»: what the page draws at the
+  // press, where it lands, and what it says once the person signs in again — each pictured, the times measured (said, never judged)
+  await hub.stop({ signal: 'SIGTERM' });
+  const SIGN_IN = 'frontends-suite-sign-in-9', SECOND = 'the frontends suite second password';
+  const hub2 = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN }, log: 'hub-signin' });
+  check('⑭b the same tree started again WITH a sign-in password', await hub2.ready() === true, hub2.log().slice(-600));
+  const signIn = async () => {
+    await cdp('Page.navigate', { url: hub2.url('/login') });
+    await until(() => ev("document.readyState === 'complete' && location.pathname === '/login' ? true : null"), 20000);
+    return ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
+  };
+  const in1 = await signIn();
+  const unl = await ev(`fetch('/api/vault/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SECOND)} }) }).then((r) => r.status)`);
+  await openPage('en');
+  const signedOn = await ev('app._authEnabled === true');
+  const pinnedS = await ev("fetch('/api/frontends').then((r) => r.json()).then((j) => j.pinned)");
+  await ev("app.replayOpenSpec({ action: 'openVault' }), true");
+  const unlockedS = await until(() => ev("document.querySelector('.vw-head') && document.querySelector('.vw-head').dataset.state === 'unlocked' ? true : null"), 15000);
+  const TOAST = "(() => { const b = [...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent).find((x) => x.includes('Paired frontends that keep working')); const a = [...document.querySelectorAll('.global-toast-action')].map((x) => x.textContent); return b ? { text: b, actions: a, at: location.pathname } : null; })()";
+  const pressedAt = Date.now();
+  await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
+  const atPress = await until(() => ev(TOAST), 3000, 20);
+  const toastSeenMs = atPress ? Date.now() - pressedAt : null;
+  if (atPress) await shot('frontends-lock-signin-at-press-en.png');
+  const landed = await until(() => ev("location.pathname === '/login' && document.readyState === 'complete' ? true : null"), 20000, 50);
+  const landedMs = landed ? Date.now() - pressedAt : null;
+  await shot('frontends-lock-signin-landed-en.png');
+  const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
+  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the toast says «${atPress && atPress.text}» with NO press (${J(atPress && atPress.actions)}) — this page is signed out: it landed on the sign-in ${landedMs} ms after the press (the toast seen at ${toastSeenMs} ms), its words carried for the next sign-in`,
+    in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true && !!atPress && atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`)
+    && !atPress.actions.includes('Paired frontends…') && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, landedMs, carriedS });
+  const in2 = await ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
+  await openPage('en');
+  const after = await until(() => ev(TOAST), 15000);
+  const unlockUp = await ev("!!document.getElementById('vault-unlock-dialog')");
+  await shot('frontends-lock-signin-after-en.png');
+  await ev("[...document.querySelectorAll('.global-toast-action')].find((x) => x.textContent === 'Paired frontends…').click(), true");
+  const listS = await until(() => ev("(() => { const d = document.getElementById('frontends-dialog'); if (!d) return null; const r = d.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(40, r.height / 2)); return { onTop: !!top && d.contains(top) }; })()"), 15000);
+  await shot('frontends-lock-signin-list-en.png');
+  const leftS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
+  check(`⑭b …SIGNED IN AGAIN (the vault still locked${unlockUp ? ', its unlock dialog up' : ''}): the carried toast «${after && after.text}» WITH its ONE press, and the press opens the Paired frontends list (on top: ${listS && listS.onTop}); said once (the carry gone: ${leftS === null})`,
+    in2 === 200 && !!after && after.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && after.actions.filter((x) => x === 'Paired frontends…').length === 1 && !!listS && listS.onTop === true && leftS === null,
+    { in2, after, unlockUp, listS, leftS });
+  await hub2.stop({ signal: 'SIGTERM' });
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
 }

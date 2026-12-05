@@ -40,6 +40,9 @@ const BODY_KEYS = Object.freeze({ pair: ['op', 'word', 'pub', 'name'], status: [
 
 function register(app, { store, serverSetting = () => undefined, now = Date.now, getUserTodos = () => null, publicUrl = () => null, version = null, lockedByPerson = () => false } = {}) {
   const ipGate = WA.createIpGate();
+  // THE BOOT FLOOR (主开发 r9143 (a)): the nonce memories live in memory only, so a stamp older than this door's own start is
+  // refused beside the clock verdict (and charged) — a request signed before a restart is never answered after it
+  const bootSec = Math.floor(now() / 1000);
   const nonces = FK.createNonceMemory({ max: FK.nonceMaxFor(RATE_PER_MIN) * FK.WORD_MAX_PENDING });
   const stamps = new Map();   // key → its admitted times this minute
   const stats = { refusals: {}, bodyReads: 0, accepted: 0, last: null };
@@ -99,6 +102,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (!store.doorOpen()) { ipGate.charge(addr, t); return refuse(res, 'pairing_closed', 'shut'); }
     const tv = FK.timeVerdict(h.time, t);                                                                     // ⑤
     if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
+    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }
     if (req.headers['content-encoding'] !== undefined) return refuse(res, 'encoding', 'encoding');           // ⑥
     const cl = req.headers['content-length'];                                                                // ⑦
     if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= BODY_MAX)) return refuse(res, 'too_large', 'length');
@@ -138,9 +142,17 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
   }
 
   // ── THE VERB DOOR (U3): POST|OPTIONS /api/frontend/v1/<verb> — a PINNED frontend's signed read; the pair door's order with an id ──
-  const memories = new Map();   // frontend id → its nonce memory (sized by its own limit; dropped at its revoke)
+  // frontend id → { m: its nonce memory, lim: its row's limit as THIS request read it } — dropped at its revoke. 主开发 r9143 (3): the
+  // memory's bound follows the row's limit AS IT IS NOW (a raise forgets no live nonce; sized once, a raise answered «busy» and
+  // charged the frontend's own address until the stranger gate shut it out of both doors)
+  const memories = new Map();
   store.onRevoke.push((id) => { memories.delete(id); });
-  const memoryOf = (row) => { let m = memories.get(row.id); if (!m) { m = FK.createNonceMemory({ max: FK.nonceMaxFor(row.limitPerMinute || 1) }); memories.set(row.id, m); } return m; };
+  const memoryOf = (row) => {
+    let e = memories.get(row.id);
+    if (!e) { const x = { lim: row.limitPerMinute }; x.m = FK.createNonceMemory({ max: () => FK.nonceMaxFor(x.lim || 1) }); memories.set(row.id, (e = x)); }
+    e.lim = row.limitPerMinute;
+    return e.m;
+  };
   // SWITCH (A) of r8764 / r8980 (1), OFF: true ⇒ every verb refused `vault_locked_by_you` while the PERSON's own Lock stands. Its fact
   // (`lockedByPerson`) is the vault's lock hook (vault-engine onLock with why 'door', onUnlock) — not handed in while the switch is off
   const HOLD_ON_PERSONS_LOCK = false;
@@ -166,6 +178,8 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (!line.ok || line.door !== 'verb') { ipGate.charge(addr, t); return refuse(res, 'request_line', 'line', { why: line.why || 'path' }); }
     const h = FK.headerOf(req.headers[HEADER]);
     if (!h.ok || h.id === null) { ipGate.charge(addr, t); return refuse(res, 'bad_header', 'header'); }
+    // the store held is the hub's OWN state, never the caller's: NOT charged (r9143 (g)) — a pinned frontend retrying while it
+    // lasts would otherwise shut its own address out of both doors
     if (store.held()) return refuse(res, 'try_again', 'held', {}, { 'Retry-After': '300' });
     const row = store.forDoor(h.id);
     if (!row) { ipGate.charge(addr, t); return refuse(res, 'unknown_frontend', 'unknown'); }
@@ -173,17 +187,22 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (row.state !== 'pinned') { ipGate.charge(addr, t); return refuse(res, 'frontend_revoked', 'revoked'); }
     const tv = FK.timeVerdict(h.time, t);
     if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
-    if (req.headers['content-encoding'] !== undefined) return refuse(res, 'encoding', 'encoding');
+    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }
+    // r9143 (g): every refusal up to the rate is CHARGED (a pinned frontend never sends these), the store held excepted (above)
+    if (req.headers['content-encoding'] !== undefined) { ipGate.charge(addr, t); return refuse(res, 'encoding', 'encoding'); }
     const cl = req.headers['content-length'];
-    if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= VERB_BODY_MAX)) return refuse(res, 'too_large', 'length');
+    if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= VERB_BODY_MAX)) { ipGate.charge(addr, t); return refuse(res, 'too_large', 'length'); }
     const rb = await readRaw(req, VERB_BODY_MAX);                                                            // THE READ
-    if (rb.err) return refuse(res, rb.err, 'read');
+    if (rb.err) { ipGate.charge(addr, t); return refuse(res, rb.err, 'read'); }
     const bodyHash = FK.bodyHashOf(new Uint8Array(rb.body), crypto);
     const text = FK.signedText({ label: 'verb', id: row.id, verb: line.verb, time: h.time, nonce: h.nonce, bodyHash });
     if (!text || !FK.verify({ pub: row.pub, text, sig: h.sig }, crypto)) { ipGate.charge(addr, t); return refuse(res, 'bad_signature', 'signature'); }
+    // r9143 (e): the nonce LOOKED UP before the limit — a replay never spends the frontend's own minute (and is not charged)
+    const mem = memoryOf(row);
+    if (mem.seen(h.nonce, Math.floor(t / 1000))) return refuse(res, 'replayed', 'nonce');
     const rv = store.admit(row.id, t);                                                                       // its OWN limit
     if (!rv.ok) { ipGate.charge(addr, t); return refuse(res, rv.why === 'limit_unset' ? 'limit_unset' : 'frontend_limit', 'rate', rv.freesAt ? { freesAt: rv.freesAt } : {}); }
-    const nc = memoryOf(row).commit(h.nonce, h.time, Math.floor(t / 1000));
+    const nc = mem.commit(h.nonce, h.time, Math.floor(t / 1000));
     if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
     if (nc === 'full') { ipGate.charge(addr, t); return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' }); }
     if (HOLD_ON_PERSONS_LOCK && lockedByPerson()) return refuse(res, 'vault_locked_by_you', 'lock');
