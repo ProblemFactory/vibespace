@@ -42,7 +42,7 @@ import { createRequire } from 'node:module';
 import { scratch, driverArgs, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
@@ -103,7 +103,7 @@ const holdNow = (force = false) => {
       const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
       if (was && (was.id || (!force && Date.now() - was.at < 3000))) continue;
       try {
-        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: B.sessionNameFor(l.browserKey) }, roots: [ROOT, KXD], what: `the lease of ${l.browserKey} on ${l.profileId}` });
+        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: driverSocketRoot(rec.socketDir, rec.ns), AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: B.sessionNameFor(l.browserKey) }, roots: [ROOT, KXD], what: `the lease of ${l.browserKey} on ${l.profileId}` });
         leasesAsked.set(key, { id, at: Date.now() });
       } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     }

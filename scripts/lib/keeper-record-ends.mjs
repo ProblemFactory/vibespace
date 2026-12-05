@@ -292,10 +292,23 @@ export function holdSessionMetas(held, roots, dataDirs, opts = {}) {
   return held;
 }
 
+/** THE DRIVER's SOCKET ROOT of a session a keeper recorded (B-1279, 主开发 r9004 (2) / r9008 (2)): the record's socketDir is the
+ *  driver's own answer, the session's run folder itself (<root>/namespaces/<ns>/run), and the driver adds namespaces/<ns>/run under
+ *  the AGENT_BROWSER_SOCKET_DIR it is handed, so an ask handed the record's folder looks one level too deep and answers active:false
+ *  (it named no daemon). → the folder above namespaces; a folder that is no <x>/namespaces/<ns>/run (a root already: an attach
+ *  record's) as handed, resolved; null for none */
+export function driverSocketRoot(socketDir, ns) {
+  if (!socketDir) return null;
+  const p = path.resolve(String(socketDir)), tail = path.sep + path.join('namespaces', String(ns || ''), 'run');
+  return ns && p.endsWith(tail) && p.length > tail.length ? p.slice(0, p.length - tail.length) : p;
+}
+
 /** K1b: the daemon of a session the run itself named, by the DRIVER's own answer to its one launch-free question (`session info
  *  --json`: a session with no daemon answers active:false and none is started), taken only when the socket folder it answers lies
- *  under a root and its start is no earlier than the run's. A driver that does not answer leaves its daemon, said. → the identity, or null */
-export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000, what = 'a session', ...opts } = {}) {
+ *  under a root and its start is no earlier than the run's. A driver that does not answer leaves its daemon, said. `saw` (主开发 r9008
+ *  (2)): an object the ask fills with what the driver said (its exit, signal or error, its answer, the tail of its words), for a
+ *  caller's NOT FORMED line. → the identity, or null */
+export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000, what = 'a session', saw = null, ...opts } = {}) {
   const o = optsOf(opts), rs = runRoots(roots, o);
   if (!bin) { held.leave(`${what}: no driver binary to ask — its daemon, if any, is left`); return null; }
   const run = opts.run || ((b, args, x) => spawnSync(b, args, x));   // the leg's seam: a stand-in answer, in-process
@@ -307,6 +320,7 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home') }), AGENT_BROWSER_JSON: '1' };
   const r = run(bin, ['session', 'info', '--json'], { env: askEnv, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
   let d = null; try { d = JSON.parse(String(r.stdout || '').trim().split('\n').pop()).data; } catch { d = null; }
+  if (saw && typeof saw === 'object') Object.assign(saw, { exit: r.status == null ? null : r.status, signal: r.signal || null, error: r.error ? String(r.error.code || r.error.message) : null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: String(r.stdout || '').trim().slice(-240) });
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
   const sd = String(d.socketDir || '');

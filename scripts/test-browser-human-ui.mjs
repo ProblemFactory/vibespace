@@ -51,7 +51,7 @@ import { spawn, execFileSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, driverArgs, chromeNamesProgram } from './scratch.mjs';
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, sameProcess, tiedUnder, SESSION_NAMES, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, armSignalEnd, verdictJudged, boundedStop, askDriverDaemon, driverSocketRoot, sameProcess, tiedUnder, SESSION_NAMES, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -118,7 +118,7 @@ const holdLeases = (force = false, timeoutMs = 15000) => {
     const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
     if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
     try {
-      const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...env, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BPL.sessionNameFor(l.browserKey) }, roots: [ROOT], timeoutMs, what: `the lease of ${l.browserKey} on ${l.profileId}` });
+      const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...env, AGENT_BROWSER_SOCKET_DIR: driverSocketRoot(rec.socketDir, rec.ns), AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BPL.sessionNameFor(l.browserKey) }, roots: [ROOT], timeoutMs, what: `the lease of ${l.browserKey} on ${l.profileId}` });
       leasesAsked.set(key, { id, at: Date.now() });
     } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
   }

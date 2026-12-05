@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
@@ -85,7 +85,7 @@ const holdNow = (force = false) => {
       const key = `${l.profileId}|${l.browserKey}`, was = leasesAsked.get(key);
       if (was && (was.id ? sameProcess(was.id) : (!force && Date.now() - was.at < 3000))) continue;
       try {
-        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BpTop.sessionNameFor(l.browserKey) }, roots: ROOT, what: `the lease of ${l.browserKey} on ${l.profileId}` });
+        const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: driverSocketRoot(rec.socketDir, rec.ns), AGENT_BROWSER_NAMESPACE: rec.ns, AGENT_BROWSER_SESSION: BpTop.sessionNameFor(l.browserKey) }, roots: ROOT, what: `the lease of ${l.browserKey} on ${l.profileId}` });
         leasesAsked.set(key, { id, at: Date.now() });
       } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     }
@@ -183,17 +183,19 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   // and socket root (launch-free: the one call that never starts or restarts a daemon, src/browser-verbs.js), its pid tied to this
   // world by the socket folder it answers, under the world's own runtime folder by path segments through no link, and by a start no
   // earlier than this run's own; never a listing that opens every process's environment. null = not shown (the leg's premise says so)
-  const RT = Ff.createBrowserRuntime({ env: kenv });
-  // B-1279 (主开发 r8705): THE LEASE's DAEMON BY ITS OWN SOCKET — the record's own namespace and socket root are asked first, then each
-  // socket of the lease's session (namespaces/<ns>/run/<vs-KEY>.sock) found under the world's own folder by its own path (a link is
-  // no directory to the walk), each asked of the driver under THAT root; an answer is taken only with its socket folder under the
-  // world and a start no earlier than this run's own. What it saw (the record's coordinates, the sockets, each answer) is kept for
-  // a NOT FORMED line
+  // B-1279 (主开发 r8705; r9004 (2) / r9008 (2)): THE LEASE's DAEMON BY ITS OWN SOCKET — the record's own namespace at the folder ABOVE its
+  // namespaces (driverSocketRoot: the record's socketDir is the session's run folder itself, and the driver adds namespaces/<ns>/run
+  // under the folder it is handed; handed raw, the ask looked one level too deep and named nothing — 241ae1f28's NOT FORMED), checked
+  // against each socket of the lease's session (namespaces/<ns>/run/<vs-KEY>.sock) the walk finds under the world's own folder (a link
+  // is no directory to the walk); each asked through the helper's own ask (askDriverDaemon, the end's road: launch-free, its answer
+  // taken only with its socket folder under the world and a start since this run's). What each ask saw (the driver's exit, its answer,
+  // the tail of its words) is kept for a NOT FORMED line
   let leaseSeen = null;
   const leaseDaemonId = async () => {
     const b = prof ? kk.browserOf(prof.id) : null, sess = Bp.sessionNameFor(KEY);
-    const seen = leaseSeen = { session: sess, recordNs: (b && b.ns) || null, recordSocketDir: (b && b.socketDir) || null, sockets: [], asked: [] };
-    const cands = b && b.ns ? [{ ns: b.ns, root: b.socketDir || null }] : [];
+    const recordRoot = b && b.ns ? driverSocketRoot(b.socketDir, b.ns) : null;
+    const seen = leaseSeen = { session: sess, recordNs: (b && b.ns) || null, recordSocketDir: (b && b.socketDir) || null, recordRoot, sockets: [], walkRoots: [], asked: [] };
+    const cands = recordRoot ? [{ ns: b.ns, root: recordRoot }] : [];
     const walk = (d, n) => {
       let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
       for (const e of es) {
@@ -201,18 +203,16 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
         const q = path.join(d, e.name);
         if (e.name !== 'namespaces') { if (n > 0) walk(q, n - 1); continue; }
         let nss = []; try { nss = fs.readdirSync(q, { withFileTypes: true }); } catch { nss = []; }
-        for (const x of nss) { if (!x.isDirectory()) continue; const sp = path.join(q, x.name, 'run', sess + '.sock'); let st = null; try { st = fs.lstatSync(sp); } catch { st = null; } if (st && st.isSocket()) { seen.sockets.push(path.relative(W, sp)); cands.push({ ns: x.name, root: d }); } }
+        for (const x of nss) { if (!x.isDirectory()) continue; const sp = path.join(q, x.name, 'run', sess + '.sock'); let st = null; try { st = fs.lstatSync(sp); } catch { st = null; } if (st && st.isSocket()) { seen.sockets.push(path.relative(W, sp)); seen.walkRoots.push(d); cands.push({ ns: x.name, root: d }); } }
       }
     };
     walk(W, 6);
-    const me = idOf(process.pid);
-    for (const c of cands) {
-      let r = null; try { r = await RT.exec(c.ns, ['session', 'info', '--json'], { session: sess, extraEnv: c.root ? { AGENT_BROWSER_SOCKET_DIR: c.root } : null, timeout: 15000 }); } catch { r = null; }
-      const d = r && r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
-      seen.asked.push({ ns: c.ns, root: c.root, active: !!(d && d.active), socketDir: d && d.socketDir ? String(d.socketDir) : null });
-      if (!d || !d.active || !Number.isInteger(d.pid) || d.pid <= 1 || !tiedUnder(String(d.socketDir || ''), W, { lstat: fs.lstatSync })) continue;
-      const id = idOf(d.pid);
-      if (id && me && Number(id.starttime) >= Number(me.starttime)) return id;
+    seen.recordRootAgrees = !!recordRoot && seen.walkRoots.includes(recordRoot);   // the record's root, checked against the socket the walk found
+    for (const c of cands.filter((x, i) => cands.findIndex((y) => y.ns === x.ns && y.root === x.root) === i)) {
+      const saw = { ns: c.ns, root: c.root };
+      const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess }, roots: [W], what: `leg 6: the lease ${sess} in ${c.ns}`, saw });
+      seen.asked.push(saw);
+      if (id) return id;
     }
     return null;
   };

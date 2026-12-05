@@ -1167,6 +1167,21 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       && runnerKept(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p'), runnerNames: false }) });")).length === 0
       && runnerKept(plantText("const pEnvF = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }); spawn(CHROME, ['about:blank'], { env: { ...pEnvF, HOME: H } });")).length === 0,
       'RED (a planted probe on the runner\'s whole environment, a planted Chrome on a copy spread from it) — each counted; one with runnerNames:false, one filtered where taken, are not');
+    // 主开发 r9004 (2) / r9008 (2): THE DRIVER's SOCKET ROOT — a lease's daemon asked through the helper's ask is handed the folder ABOVE
+    // namespaces: a keeper record's socketDir is the session's run folder itself (the driver's own answer), and the driver adds
+    // namespaces/<ns>/run under the folder it is handed, so the record's folder handed raw makes the ask look one level too deep
+    // (active:false: it named no daemon). 4 such asks at be7423b44 (dialog-chrome's hold, human-ui, live-input, share)
+    const RAW_ROOT = /AGENT_BROWSER_SOCKET_DIR\s*:\s*(?:[A-Za-z_$][\w$]*\.)*socketDir\b/;
+    const rawRoots = (txts) => { const out = []; for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(/\baskDriverDaemon\(/g)) { const t = callText(s, m.index); if (RAW_ROOT.test(t)) out.push(`${f}:${s.slice(0, m.index).split('\n').length}`); } return out; };
+    const rawR = rawRoots(rowTexts);
+    ok(rawR.length === 0, `THE DRIVER's SOCKET ROOT (B-1279, 主开发 r9008 (2)): no lease ask through the helper in the ${ROWS.length} box-row suites hands the driver a keeper record's socket folder raw — each hands driverSocketRoot(…) (4 did at be7423b44)`, rawR);
+    ok(rawRoots(plantText("askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: rec.socketDir, AGENT_BROWSER_NAMESPACE: rec.ns } });")).length === 1
+      && rawRoots(plantText("askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: driverSocketRoot(rec.socketDir, rec.ns), AGENT_BROWSER_NAMESPACE: rec.ns } });")).length === 0,
+      'RED (a planted ask handed the record\'s socket folder raw) — counted; one handed driverSocketRoot(…) is not');
+    ok(K.driverSocketRoot('/r/x/agent-browser/namespaces/vs-bp-1/run', 'vs-bp-1') === '/r/x/agent-browser' && K.driverSocketRoot('/r/x/agent-browser/namespaces/vs-bp-1/run/', 'vs-bp-1') === '/r/x/agent-browser'
+      && K.driverSocketRoot('/r/x/agent-browser', 'vs-bp-1') === '/r/x/agent-browser' && K.driverSocketRoot('/r/x/agent-browser/namespaces/vs-bp-2/run', 'vs-bp-1') === '/r/x/agent-browser/namespaces/vs-bp-2/run'
+      && K.driverSocketRoot(null, 'vs-bp-1') === null && K.driverSocketRoot('/r/namespaces/vs-bp-1/run', '') === '/r/namespaces/vs-bp-1/run',
+      'r9008 (2): driverSocketRoot — a record\'s run folder gives the folder above namespaces; a root, another namespace\'s run folder, and a folder with no namespace named, are handed as they are');
     // r8964 (C): driverEnv's home — given with no roots REFUSED; a relative one set resolved; one whose existing part is reached through a
     // link (KR/lnk is one) REFUSED before anything is made
     let noRootsHome = null; try { K.driverEnv({}, { home: path.join(KR, 'h-no-roots') }); } catch (e) { noRootsHome = e && e.code; }
