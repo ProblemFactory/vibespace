@@ -76,7 +76,7 @@ const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, '
 const MY_START = (statOf(process.pid) || {}).st;
 // a red, a throw, a signal: this root's processes are ended by identity before the root itself is removed (scratch.mjs's
 // closer runs after every exit listener)
-process.on('exit', () => { try { for (const w of Object.values(W)) holdWorld(w); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch { /* the end asks what it can */ } endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
+process.on('exit', () => { try { for (const w of Object.values(W)) holdWorld(w); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket at exit: ${e && e.message}`); } endHeld(held); } catch (e) { console.error(`  the held end at exit: ${e && e.message}`); } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 const isAlive = (id) => { if (!id || !Number.isInteger(id.pid) || id.st == null) return false; const s = statOf(id.pid); return !!s && s.st === id.st && s.state !== 'Z' && s.state !== 'X'; };
 const isZombie = (id) => { const s = id ? statOf(id.pid) : null; return !!s && s.st === id.st && s.state === 'Z'; };

@@ -121,7 +121,8 @@ const respawn = (s, by) => {
   process.kill(s.pid, 'SIGUSR2');
   let c1 = null;
   for (let i = 0; i < 300; i++) { pause(10); const n = chromeNow(); const d = n && n !== c0 && alive(n) ? uddOf(n) : null; const l = d ? lockOf(d) : null; if (l && l.pid === n) { c1 = n; break; } }
-  log('relaunches.log', { ns, sess, by, daemon: s.pid, from: c0, chrome: c1, chromeStart: c1 ? startOf(c1) : null, dir: c1 ? uddOf(c1) : null });
+  const h1 = c1 ? helperNow() : null;   // B-1279 (round wf_192948de-8d7): the relaunch's helper by its own pid and start, so the end reaches it without the daemon
+  log('relaunches.log', { ns, sess, by, daemon: s.pid, from: c0, chrome: c1, chromeStart: c1 ? startOf(c1) : null, dir: c1 ? uddOf(c1) : null, helper: h1, helperStart: h1 ? startOf(h1) : null });
 };
 const daemon = (by) => {
   let s = read();

@@ -77,7 +77,7 @@ const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this 
 const held = createHeld();
 const ROAD = nameRoad(held, "its own Chrome by its handle and each session's daemon by the driver's own word, every socket under the run's root");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 let holdChrome = () => { }, holdSessions = () => { };
-process.on('exit', () => { try { holdChrome(); holdSessions(); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch { /* the end asks what it can */ } endHeld(held); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
+process.on('exit', () => { try { holdChrome(); holdSessions(); try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket at exit: ${e && e.message}`); } endHeld(held); } catch (e) { console.error(`  the held end at exit: ${e && e.message}`); } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 
 // ── the fence: the real driver, a Chrome ──

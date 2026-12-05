@@ -40,6 +40,9 @@
 //  (13) THE ROAD NAMED AT START (主开发 r8789): nameRoad — a suite names, before the driver's first start, the product's own closing
 //      road for every browser it starts (a daemon whose socket lies in the product's short shared folder is ended by that road alone:
 //      never signalled or removed by its path); a daemon left with its socket outside the run's roots stands while the road never ran.
+//  (14) NOTHING BORN BEFORE THE RUN IS JUDGED, whatever folder names it (round wf_192948de-8d7, line 3's should): a record of the browser,
+//      desktop or VNC keeper naming a process whose start precedes this run's (a root of the same name and pid an earlier run left) is
+//      left and said, never held — as the driver's answer and the session keeper already were.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -182,12 +185,14 @@ export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
       if (!under(rec[R.socket])) { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, profileId }); continue; }
       const id = { pid: n, starttime: String(st) };
       if (!sameIn(o.proc, id)) { held.leave('not held: its pid is no longer the recorded process (gone, or another start)', { pid: n, profileId }); continue; }
+      if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run (start ${st}): not judged`, { pid: n, profileId }); continue; }   // round wf_192948de-8d7 (line 3): a root of the same name and pid an earlier run left
       held.add(id, 'driver daemon', `${R.file} ${profileId}`, { group: true }); held.addTree(id, 'driver daemon', `${R.file} ${profileId}`);
       const b = rec[R.browser];
       if (b && typeof b === 'object' && Number.isInteger(Number(b.pid)) && Number(b.pid) > 1) {
         if (b.starttime == null || String(b.starttime) === '') { held.leave('its browser has no start: never signalled', { pid: Number(b.pid), profileId }); continue; }
         const bid = { pid: Number(b.pid), starttime: String(b.starttime) };
-        if (sameIn(o.proc, bid)) { held.add(bid, 'browser', `${R.file} ${profileId}`, { group: true }); held.addTree(bid, 'browser', `${R.file} ${profileId}`); }
+        if (sameIn(o.proc, bid) && !bornIn(o.proc, bid)) held.leave(`its recorded browser was born before this run (start ${bid.starttime}): not judged`, { pid: bid.pid, profileId });
+        else if (sameIn(o.proc, bid)) { held.add(bid, 'browser', `${R.file} ${profileId}`, { group: true }); held.addTree(bid, 'browser', `${R.file} ${profileId}`); }
       }
     }
   }
@@ -213,6 +218,7 @@ export function holdDesktopRecords(held, roots, dataDirs, opts = {}) {
         if (st == null || String(st) === '') { held.leave(`its ${part} has no start: never signalled`, { pid: n, record: id }); continue; }
         const pid = { pid: n, starttime: String(st) };
         if (!sameIn(o.proc, pid)) continue;   // gone, or another start: nothing of it to end
+        if (!bornIn(o.proc, pid)) { held.leave(`its ${part} was born before this run (start ${st}): not judged`, { pid: n, record: id }); continue; }   // round wf_192948de-8d7 (line 3)
         held.add(pid, `desktop ${part}`, `${R.file} ${id}`, { group: true }); held.addTree(pid, `desktop ${part}`, `${R.file} ${id}`);
       }
     }
@@ -236,6 +242,7 @@ export function holdVncRecord(held, roots, dataDirs, { display, port, ...opts } 
     if (st == null || String(st) === '') { held.leave('its Xvnc has no start: never signalled', { pid: n }); continue; }
     const id = { pid: n, starttime: String(st) };
     if (!sameIn(o.proc, id)) continue;
+    if (!bornIn(o.proc, id)) { held.leave(`its Xvnc was born before this run (start ${st}): not judged`, { pid: n }); continue; }   // round wf_192948de-8d7 (line 3)
     held.add(id, 'Xvnc', `${R.file}`, { group: true }); held.addTree(id, 'Xvnc', R.file);
   }
   return held;

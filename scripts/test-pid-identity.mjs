@@ -339,6 +339,10 @@ console.log('— the kill law in a suite: by pid AND start time, read again at t
     ok(E.environCeiling(atCeil, { left: [C1] }).back.length === 1, 'CONTROL: a row that LEFT written back into the table — RED (it cannot come back)');
     const without = Object.fromEntries(Object.entries(atCeil).filter(([f]) => f !== C1));
     ok(E.environCeiling(without, { left: [] }).lost.length === 1 && E.environCeiling(without, { left: [C1] }).lost.length === 0, 'CONTROL: a row dropped from the table without going to ENVIRON_LEFT — RED; the same row in ENVIRON_LEFT — green');
+    // round wf_192948de-8d7 (line 1's should): THE CEILING PINNED against an edit — its 40 rows and 75 sites are the count when B-1279 began
+    // (the ten lines, 主开发 r8012) and are never raised; ENVIRON_LEFT only grows (a name dropped from it, its row written back, is red)
+    const pinOf = (ceil, left) => Object.keys(ceil).length === 40 && Object.values(ceil).reduce((x, y) => x + y, 0) === 75 && left.length >= 37 && new Set(left).size === left.length && left.every((f) => f in ceil);
+    ok(pinOf(CEIL, E.ENVIRON_LEFT) && !pinOf({ ...CEIL, [C1]: CEIL[C1] + 1 }, E.ENVIRON_LEFT) && !pinOf(CEIL, E.ENVIRON_LEFT.slice(1)), `THE CEILING PINNED (B-1279, round wf_192948de-8d7): 40 rows and 75 sites as when B-1279 began; ENVIRON_LEFT only grows (${E.ENVIRON_LEFT.length}, at least 37), each name a ceiling row, none twice; RED (a ceiling raised by one, a name dropped from the left list) — each counted`);
   }
   // 主开发 r6091 M1: THE LAW'S CLASS WHATEVER ITS SHAPE — one argument (SIGTERM by default), a pid read inline through nested calls, a tool
   // started to end processes; each in a ring suite is RED
@@ -1003,6 +1007,15 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const CLI = 'data/bin/' + 'vibespace-browser';
     ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
       'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
+    // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
+    // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
+    const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });
+    const oldD = put(n(97), 10), oldB = put(n(98), 11);
+    reg({ 'bp-0000a0b7': rec(oldD.pid, oldD.starttime, path.join(SOCK, 'a'), { [R.browser]: { pid: oldB.pid, starttime: oldB.starttime } }) }, BB);
+    const hBB = held(); K.holdBrowserRecords(hBB, KR, [BB], q);
+    const KBB = await import(pathToFileURL(plant('born', "      if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run", "      if (false) { held.leave(`its recorded process was born before this run")).href), hBBp = held(); KBB.holdBrowserRecords(hBBp, KR, [BB], q);
+    ok(!hBB.ids.has(oldD.pid) && !hBB.ids.has(oldB.pid) && /born before this run/.test(whyOf(hBB, oldD.pid)) && hBBp.ids.has(oldD.pid),
+      'round wf_192948de-8d7: a record naming a process born before this run (a root of the same name and pid an earlier run left) is LEFT and said, never held; RED (a planted copy without the check holds it)');
     // r8789: THE ROAD NAMED AT START — no words throws (red before any browser starts); a daemon left with its socket outside the
     // run's roots stands in the verdict while the named road never ran, and not once it ran
     let noRoad = null; try { K.nameRoad(held(), '  '); } catch (e) { noRoad = e && e.code; }
