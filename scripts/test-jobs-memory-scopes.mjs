@@ -73,6 +73,11 @@ const { JobManager, WRAPPER_PROTO } = require('../src/jobs.js');   // lane vault
 const L = await import(new URL('../src/lib/jobs-layout.js', import.meta.url));
 // the wrapper's PURE judges: a require() with no ctl dir on argv (an older wrapper has none — and would exit: not required)
 const WRAPPER_SRC = fs.readFileSync(path.join(REPO, 'data/bin/job-wrapper.js'), 'utf8');
+// r8881 (the master run of 2.369.434): the drain's scan says its OWN word as a «stop:» line — one it could not read twice, one still
+// ending, a scan cut at its bound (B-d8f4 r2215 / r4302) — never an outcome (r5663, ㊶); and the wrapper's look line, where a placed
+// copy reads a named process as inside an exec
+const SCAN_WORD = /^\[job-wrapper\] stop: its scan for what left its group (could not read \d+ process(es)? |met \d+ process(es)? of ours still ending|read only part of the processes)/;
+const WRAPPER_LOOK_AT = "  const look = (e, r, second) => {\n    const v = envOf('/proc', e, r);";
 const JW = (() => { if (!/module\.exports = \{ allocationRefused/.test(WRAPPER_SRC)) return {}; const argv = process.argv.splice(2); try { return require('../data/bin/job-wrapper.js'); } finally { process.argv.push(...argv); } })();
 let pass = 0, fail = 0, skip = 0;
 const ok = (c, n, e) => { if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)) : '')); } };
@@ -883,13 +888,18 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
   // then rightly stops as a member (no escape to find, not alive at the end). The main now ends only once its child's session is
   // its own (/proc/<pid>/stat field 6 = its pid: setsid has happened — a fact, bounded at 5 s) and echoes that session; the leg
   // judges it. ESC_LATE is the stall IN the window (the child's setsid 0.4 s late): the old scene ends inside it, the new one after it
-  const SESSION_WAIT = 'c=$!; i=0; while [ "$(cut -d" " -f6 /proc/$c/stat 2>/dev/null)" != "$c" ] && [ $i -lt 500 ]; do sleep 0.01; i=$((i+1)); done; echo "left $c sid $(cut -d" " -f6 /proc/$c/stat 2>/dev/null)"';
+  // r8881 (the master run of 2.369.434, its second try red here — «left undefined», the child alive and in its own session): `setsid`
+  // calls setsid() and THEN execs its command; the main ended between the two, inside the child's exec of `sleep`, where its environ
+  // and cmdline read empty — the window the end's scan reads as «could not read» (said, never a row: no `left`). The fact is one step
+  // further now: the child's session is its own AND its exec is done (its cmdline reads `sleep`), bounded as before at 5 s
+  const SESSION_WAIT = 'c=$!; i=0; while { [ "$(cut -d" " -f6 /proc/$c/stat 2>/dev/null)" != "$c" ] || [ "$(head -c 6 /proc/$c/cmdline 2>/dev/null | tr "\\0" " ")" != "sleep " ]; } && [ $i -lt 500 ]; do sleep 0.01; i=$((i+1)); done; echo "left $c sid $(cut -d" " -f6 /proc/$c/stat 2>/dev/null)"';
+  const SESSION_WAIT_OLD = 'c=$!; i=0; while [ "$(cut -d" " -f6 /proc/$c/stat 2>/dev/null)" != "$c" ] && [ $i -lt 500 ]; do sleep 0.01; i=$((i+1)); done; echo "left $c sid $(cut -d" " -f6 /proc/$c/stat 2>/dev/null)"';
   const ESC = ['sh', '-c', 'setsid sleep 30 >/dev/null 2>&1 </dev/null & ' + SESSION_WAIT];
   const ESC_LATE = ['sh', '-c', '(sleep 0.4; exec setsid sleep 30) >/dev/null 2>&1 </dev/null & ' + SESSION_WAIT];
   const ESC_LATE_OLD = ['sh', '-c', '(sleep 0.4; exec setsid sleep 30) >/dev/null 2>&1 </dev/null & echo "left $!"']; // the scene as it was, the stall placed in its window
   const sidOf = (j) => Number((/left \d+ sid (\d+)/.exec(fs.readFileSync(lastRun(j).log, 'utf8')) || [])[1] || 0);
-  const one = async (kind, argv = ESC, tag = '') => {
-    const E = engineIn(scratch())({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
+  const one = async (kind, argv = ESC, tag = '', dir = scratch()) => {
+    const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 150 } });
     const j = E.jobs.get(E.create({ kind, name: `escaped-${kind}${tag}`, cmd: { argv }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await settle(E, j);
     const pid = leftPids(j)[0], sid = sidOf(j), ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), run = lastRun(j);
@@ -899,7 +909,24 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
     try { process.kill(pid, 'SIGKILL'); } catch { } // (the suite's own: never outlives it)
     return { E, j, pid, sid, ex, snap, run, aliveAtEnd, stopped };
   };
-  const [T, S, TL, TO] = await Promise.all([one('task'), one('service'), one('task', ESC_LATE, '-late'), one('task', ESC_LATE_OLD, '-late-old')]);
+  // r8881 THE OLD WAIT, PLACED: the child held between setsid() and its exec (it blocks opening a FIFO — no load, no signal), and a
+  // wrapper copy whose scan reads THAT child (its pid file) as inside an exec until it IS `sleep 30` — the kernel's exec window, placed.
+  // The old wait (the session only) ends inside it; this wait waits for the exec. The hold is given at once to this wait's child, and
+  // to the old wait's only after its run's end
+  const placedEsc = async (wait, old) => {
+    const dir = scratch(), pf = path.join(dir, 'child.pid'), fifo = path.join(dir, 'hold.fifo'), child = path.join(dir, 'child.sh');
+    if (spawnSync('mkfifo', [fifo]).status !== 0) return null;
+    fs.writeFileSync(child, `echo $$ > ${pf}\nexec setsid sh -c 'read x < ${fifo}; exec sleep 30'\n`);
+    fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), anchored(WRAPPER_SRC, WRAPPER_LOOK_AT, `  const look = (e, r, second) => {\n    const v = (() => { try { if (Number(fs.readFileSync(${JSON.stringify(pf)}, 'utf8')) !== Number(e)) return false; return !fs.readFileSync('/proc/' + e + '/cmdline', 'latin1').startsWith('sleep\\u000030\\u0000'); } catch { return false; } })() ? { unread: 'exec' } : envOf('/proc', e, r);`, 'r8881: the end scan reads the held child as inside an exec'));
+    const give = () => until(() => { try { const fd = fs.openSync(fifo, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); fs.writeSync(fd, '\n'); fs.closeSync(fd); return true; } catch { return false; } }, 5000, 10);
+    const given = old ? null : give();
+    const r = await one('task', ['sh', '-c', `sh ${child} >/dev/null 2>&1 </dev/null & ${wait}`], old ? '-placed-old' : '-placed', dir);
+    if (given) await given;   // the old wait's child is held to its run's end — `one` then ends it (its pid, the scene's own)
+    const cpid = (() => { try { return Number(fs.readFileSync(pf, 'utf8')) || 0; } catch { return 0; } })(), cid = cpid ? PI.identityOf(cpid) : null;
+    if (cid && PI.aliveIdentity(cid) === true) { try { PI.signalIdentity(cid, 'SIGKILL'); } catch { } } // the suite's own child, by its identity
+    return { ...r, cpid, scanWords: (fs.readFileSync(r.run.log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/g) || []).filter((l) => SCAN_WORD.test(l)) };
+  };
+  const [T, S, TL, TO, TP, OP] = await Promise.all([one('task'), one('service'), one('task', ESC_LATE, '-late'), one('task', ESC_LATE_OLD, '-late-old'), realOf('mkfifo') ? placedEsc(SESSION_WAIT, false) : null, realOf('mkfifo') ? placedEsc(SESSION_WAIT_OLD, true) : null]);
   const W = '1 process left its group — not stopped; run it as a service job';
   const taskGreen = (t) => !!(t.ex.left && t.ex.left.n === 0 && t.ex.left.escaped === 1 && t.aliveAtEnd && t.snap.run.endWords === W && (t.run.lastLine || '').endsWith(W) && journal(t.E, t.j, new RegExp(W)));
   ok(T.sid === T.pid && S.sid === S.pid, `B-c865: the scene's child had LEFT the job's group before its main ended — its session is its own (task: pid ${T.pid}, session ${T.sid}; service: pid ${S.pid}, session ${S.sid})`, { T: [T.pid, T.sid], S: [S.pid, S.sid] });
@@ -912,7 +939,15 @@ leg('§3 REAL ㉓ THE RECORD SAYS WHAT IT COULD NOT SEE — a process that left 
   // stall, never by load
   ok(TL.sid === TL.pid && taskGreen(TL), `B-c865: with the child's setsid 0.4 s late, the scene that waits for the session is still judged right — session ${TL.sid} of pid ${TL.pid}, left ${JSON.stringify(TL.ex.left)}, alive at the end ${TL.aliveAtEnd}`, { left: TL.ex.left, sid: TL.sid });
   ok(!taskGreen(TO) && TO.ex.left && TO.ex.left.escaped !== 1, `CONTROL (B-c865): the scene as it was, the same 0.4 s late setsid — its main ended while the child was still in the group: left ${JSON.stringify(TO.ex.left)}, alive at the end ${TO.aliveAtEnd} (the runner's red, reproduced by a stall)`, { left: TO.ex.left, alive: TO.aliveAtEnd });
-  stopEngine(T.E); stopEngine(S.E); stopEngine(TL.E); stopEngine(TO.E);
+  // THE OLD WAIT, PLACED (r8881): the plant in force is read in the product's own words (the end's scan could not read 1 process) — else a
+  // NAMED SKIP; the old wait's run then keeps no `left` (the master run's second try, at will) and this wait's is judged right
+  if (!TP || !OP) { skip++; ok.say('  - SKIP the placed exec window (r8881): no mkfifo here'); }
+  else if (!OP.scanWords.some((l) => /could not read 1 process/.test(l))) { skip++; ok.say(`  - SKIP the placed exec window (r8881): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(OP.scanWords).slice(0, 200)})`); }
+  else {
+    ok(OP.sid === OP.cpid && !OP.ex.left && !taskGreen(OP), `PLACED (r8881): the OLD wait (the session only), the child held inside its exec window — its main ended there: the end's scan said «${OP.scanWords[0].slice(0, 80)}» and kept no row — left ${JSON.stringify(OP.ex.left)} (the master run's second try, at will)`, { left: OP.ex.left, sid: OP.sid, child: OP.cpid });
+    ok(TP.sid === TP.cpid && taskGreen(TP), `…and THIS wait, in the same placed window, waits for the exec: «${TP.snap.run.endWords}», left ${JSON.stringify(TP.ex.left)}`, { left: TP.ex.left, sid: TP.sid, child: TP.cpid });
+  }
+  stopEngine(T.E); stopEngine(S.E); stopEngine(TL.E); stopEngine(TO.E); if (TP) stopEngine(TP.E); if (OP) stopEngine(OP.E);
 });
 
 leg('§3 REAL ㉔ THE CLEAR SCANS THE GROUP AT CLEAR TIME — a kept process that forks after its run\'s record: its stop stops the child too (a pod\'s rung)', async (ok) => {
@@ -1537,38 +1572,56 @@ leg('§3 REAL ㊻ THE MAIN IS THE HANDLE THE WRAPPER SPAWNED — once its main i
 const oS=cp.spawn;cp.spawn=function(...a){const c=oS.apply(this,a);if(!main){main=c;c.on('exit',()=>{reaped=Date.now();log('main-exit '+c.pid)})}return c};
 const oR=fs.readFileSync;fs.readFileSync=function(p,...r){if(main&&reaped&&p==='/proc/'+main.pid+'/stat'){log('read-reaped');return oR.call(fs,'/proc/'+HOLDER+'/stat',...r)}return oR.call(fs,p,...r)};
 const oK=process.kill;process.kill=function(pid,sig){if(main&&reaped&&pid===main.pid){log('kill-reaped '+sig);return oK.call(process,HOLDER,sig)}return oK.call(process,pid,sig)};`;
-  const one = async (how) => {
+  // r8881 (the master run of 2.369.434, its first try red here): the drain's own scan said its word («met 1 process of ours still
+  // ending …») as a «stop:» line BEFORE the SIGTERM's; this leg waited for ANY «stop:» line and judged the FIRST — the scan's. Now it
+  // waits for the stop's OWN line (a fact, bounded) and judges it; the scan's word is said beside it. THE OLD JUDGE, PLACED: a wrapper
+  // copy whose drain scan reads ONE named neighbour as inside an exec (both reads) says «could not read 1 process» first — its main
+  // ends on the leg's go once the neighbour stands (a hold: no load, no signal sent to place it)
+  const stopLines = (t) => t.match(/\[job-wrapper\] stop: [^\n]*/g) || [];
+  const one = async (how, { placeUnread = false } = {}) => {
     const dir = scratch(), ctl = path.join(dir, 'ctl'), pre = path.join(dir, 'reuse.cjs'), logF = path.join(dir, 'reuse.log'); fs.mkdirSync(ctl); fs.writeFileSync(pre, PRE);
+    const placedF = path.join(dir, 'placed.unread'), go = path.join(dir, 'go');
+    if (placeUnread) fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), anchored(WRAPPER_SRC, WRAPPER_LOOK_AT, `  const look = (e, r, second) => {\n    const v = (() => { try { return Number(fs.readFileSync(${JSON.stringify(placedF)}, 'utf8')) === Number(e); } catch { return false; } })() ? { unread: 'exec' } : envOf('/proc', e, r);`, 'r8881: the drain scan meets a placed unreadable neighbour'));
     const holder = spawn('sleep', ['30'], { stdio: 'ignore' }); let heard = null; holder.on('exit', (c, sg) => { heard = sg || `code ${c}`; });
     // round 11: BY STATE — the main ends on the leg's word after the intent (it ended at 0.4 s on its own: the runner's load wrote
     // the intent after the wrapper was gone — no stop at all, red); the deaf leftover ends on the leg's word after the wrapper's
     // own «stop:» line (the production grace, out of the leg's reach)
     const rel = path.join(dir, 'release');
     // (race: the intent 0.15 s after the spawn, the main's own end at 0.4 s — the order NOT the leg's)
-    const argv = how === 'intent' ? ['sh', '-c', `while [ ! -e ${rel} ]; do sleep 0.02; done`] : how === 'race' ? ['sh', '-c', 'sleep 0.4'] : ['sh', '-c', `(trap "" TERM; while [ ! -e ${rel} ]; do sleep 0.05; done) & sleep 0.2; exit 0`];
+    const argv = how === 'intent' ? ['sh', '-c', `while [ ! -e ${rel} ]; do sleep 0.02; done`] : how === 'race' ? ['sh', '-c', 'sleep 0.4'] : ['sh', '-c', `(trap "" TERM; while [ ! -e ${rel} ]; do sleep 0.05; done) & ${placeUnread ? `while [ ! -e ${go} ]; do sleep 0.02; done` : 'sleep 0.2'}; exit 0`];
     const specPath = path.join(ctl, 'spec.json');
     fs.writeFileSync(specPath, JSON.stringify({ argv, cwd: dir, env: { PATH: process.env.PATH, VIBESPACE_JOB_ID: `jb-reuse-${how}` }, kind: 'task', memory: { mb: 0, askedMb: 0, rungs: [], stopMs: 10000 } }));
     const w = spawn(NODE, ['-r', pre, path.join(dir, 'bin', 'job-wrapper.js'), ctl, specPath, '--proto=' + WRAPPER_PROTO], { detached: true, stdio: 'ignore', env: { PATH: process.env.PATH, HOME: dir, VIBESPACE_SKIP_AGENT_HOOKS: '1', REUSE_LOG: logF, REUSE_HOLDER: String(holder.pid) } });
     let wEnd = false; w.on('exit', () => { wEnd = true; });
     const logOf = () => { try { return fs.readFileSync(path.join(ctl, 'current.log'), 'utf8'); } catch { return ''; } };
+    // the placed neighbour: started AFTER the main's stamp (its start ≥ it), its own group — what the drain scan reads env by env; then the go
+    let neighbour = null;
+    if (placeUnread) { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); neighbour = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }); neighbour.unref(); fs.writeFileSync(placedF, String(neighbour.pid)); fs.writeFileSync(go, ''); }
     if (how === 'race') { await sleep(150); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now() })); }
     else if (how === 'intent') { await until(() => fs.existsSync(path.join(ctl, 'pid.json')), 30000, 10); fs.writeFileSync(path.join(ctl, 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now() })); } // the engine's intent; its group signal never comes
-    else { await until(() => { try { return fs.readFileSync(logF, 'utf8').includes('main-exit'); } catch { return false; } }, 30000, 10); if (!wEnd) w.kill('SIGTERM'); await until(() => /\[job-wrapper\] stop: /.test(logOf()), 30000, 5); } // while it drains the deaf leftover (the wrapper by its handle)
+    else { await until(() => { try { return fs.readFileSync(logF, 'utf8').includes('main-exit'); } catch { return false; } }, 30000, 10); if (!wEnd) w.kill('SIGTERM'); await until(() => stopLines(logOf()).some((l) => !SCAN_WORD.test(l)), 30000, 5); } // while it drains the deaf leftover (the wrapper by its handle); its OWN «stop:» line — never the scan's word
     fs.writeFileSync(rel, ''); // the job ends (intent) / the leftover ends (drain)
     await until(() => wEnd, 30000, 10); await sleep(100); // hang guard, never a verdict
-    const ex = readJson(path.join(ctl, 'exit.json')) || {}, line = ((() => { try { return fs.readFileSync(path.join(ctl, 'current.log'), 'utf8'); } catch { return ''; } })().match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
+    const ex = readJson(path.join(ctl, 'exit.json')) || {}, all = stopLines(logOf()), line = all.find((l) => !SCAN_WORD.test(l)) || '', first = all[0] || '', scanWords = all.filter((l) => SCAN_WORD.test(l));
     const pl = (() => { try { return fs.readFileSync(logF, 'utf8').trim().split('\n'); } catch { return []; } })();
     if (!heard) holder.kill('SIGKILL'); // ours, by its handle
+    if (neighbour) neighbour.kill('SIGKILL'); // ours, by its handle
     if (!wEnd) { try { process.kill(-w.pid, 'SIGKILL'); } catch { } }
-    return { how, holderHeard: heard, mainBy: ex.mainBy || null, stopBy: ex.stopBy || null, line, kills: pl.filter((l) => l.startsWith('kill-reaped')), reads: pl.filter((l) => l === 'read-reaped').length };
+    return { how, placed: placeUnread, holderHeard: heard, mainBy: ex.mainBy || null, stopBy: ex.stopBy || null, line, first, scanWords, kills: pl.filter((l) => l.startsWith('kill-reaped')), reads: pl.filter((l) => l === 'read-reaped').length };
   };
-  for (const r of await Promise.all(['intent', 'drain', 'race'].map(one))) {
+  const R46 = await Promise.all([one('intent'), one('drain'), one('race'), one('drain', { placeUnread: true })]);
+  for (const r of R46) {
     // race (主开发, round 11): ONE of two outcomes — the wrapper found the intent at the end (mainBy ended, said) or the job ended first
     // (no stop at all) — and in both the reaped pid is never read nor signalled
     const named = r.how !== 'race' ? r.mainBy === 'ended' && /its main process had already ended\)$/.test(r.line) : (r.mainBy === 'ended' && r.stopBy === 'intent' && /its main process had already ended\)$/.test(r.line)) || (!r.mainBy && !r.stopBy && !r.line);
     ok(!r.holderHeard && !r.kills.length && !r.reads && named,
-      `${r.how === 'intent' ? 'a Stop the job\'s end finds (the intent, then the end)' : r.how === 'race' ? `a Stop racing the job\'s own end (${r.stopBy ? 'the wrapper found the intent at the end' : 'the job ended first — no stop'})` : 'a SIGTERM to the wrapper while it drained'}: the reaped main's pid never read nor signalled — the holder heard ${r.holderHeard || 'nothing'}, mainBy ${r.mainBy}, «${r.line}» (8ad58d8b: the holder SIGTERMed, «mainBy wrapper»)`, r);
+      `${r.how === 'intent' ? 'a Stop the job\'s end finds (the intent, then the end)' : r.how === 'race' ? `a Stop racing the job\'s own end (${r.stopBy ? 'the wrapper found the intent at the end' : 'the job ended first — no stop'})` : r.placed ? 'a SIGTERM to the wrapper while it drained, the scan\'s word placed first (r8881)' : 'a SIGTERM to the wrapper while it drained'}: the reaped main's pid never read nor signalled — the holder heard ${r.holderHeard || 'nothing'}, mainBy ${r.mainBy}, «${r.line}»${r.scanWords.length ? ` (its scan's own word beside it: «${r.scanWords[0].slice(0, 100)}»)` : ''} (8ad58d8b: the holder SIGTERMed, «mainBy wrapper»)`, r);
   }
+  // THE OLD JUDGE, PLACED (r8881): the plant in force is read in the product's own words — else a NAMED SKIP; then the old judge (the first
+  // «stop:» line) reads the scan's word and goes red over a scene whose stop is right — the master run's first try, at will
+  const P46 = R46[3], plant46 = P46.scanWords.some((l) => /could not read 1 process/.test(l));
+  if (!plant46) { skip++; ok.say(`  - SKIP the placed drain (r8881): the plant was not in force — its scan said no «could not read 1 process» (${JSON.stringify(P46.scanWords).slice(0, 200)})`); }
+  else ok(SCAN_WORD.test(P46.first) && !/its main process had already ended\)$/.test(P46.first) && /its main process had already ended\)$/.test(P46.line), `PLACED (r8881): the drain's scan said its own word first («${P46.first.slice(0, 90)}») — the OLD judge (the first «stop:» line) reads it and goes red; this judge reads the stop's own line «${P46.line.slice(0, 110)}»`, P46);
 });
 
 try {
