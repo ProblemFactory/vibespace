@@ -559,5 +559,26 @@ console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; 
     'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place, the same element\'s spot), every drawn card keeps the copy it was drawn with; E1\'s slab answers as it stood');
 }
 
+console.log('§14 THE MEMORY CENSUS ROW (主开发 r8154): the convert lane\'s counted bytes, against the one budget of 64 MiB');
+{
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), WM = require(path.join(REPO, 'src/worker-memory.js')), MC = require(path.join(REPO, 'src/memory-census.js'));
+  CX._passesForTest().clear();
+  const none = CX.convertCounted();
+  for (let g = 0; g < 400; g++) { const x = TW.runOp('convert', { fp: A.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'pass' }, page: { bytes: 4096, ms: 60000 } }).result; if (!(x && x.__foldMore)) break; }
+  const row = CX.convertCounted(), st = TW.runOp('convert', { fp: A.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result;
+  ok(none === null && !!row && row.count === 1 && row.bytes === st.bytes && row.ceiling === 64 * 1024 * 1024 && row.name === 'convert passes', `the lane's row: ${row && row.count} ${row && row.unit}, ${row && row.bytes} bytes counted (its status: ${st && st.bytes}), ceiling ${row && row.ceiling}; none held: no row`, { none, row, st });
+  // the worker's memory answer carries it; the census keeps it on that worker's row and says it in the hour's line
+  let answered = null; const port = { postMessage: (m) => { answered = m; } };
+  WM.setCounted(() => CX.convertCounted()); WM.answerMemory({ op: WM.MEMORY_OP, id: 7 }, port); WM.setCounted(null);
+  const c = MC.memoryCensus({ main: { rss: 1 << 30, heapTotal: 1 << 26, heapUsed: 1 << 25 }, workers: [{ name: 'transcript#3', mem: answered && answered.mem }] });
+  const rows = MC.censusRows(c), w = rows && rows.workers[0];
+  ok(!!answered && !!answered.mem && !!answered.mem.counted && answered.mem.counted.bytes === row.bytes && !!w && !!w.counted && w.counted.bytes === row.bytes && /; in the workers: transcript#3 convert passes [\d.]+\/64 MB \(1 pass\)/.test(MC.cachesText(c)),
+    `the worker's memory answer carries the row; the census keeps it on that worker (${w && w.counted && w.counted.bytes} bytes) and the hour's line says it («${MC.cachesText(c).trim()}»)`, { counted: answered && answered.mem && answered.mem.counted, line: MC.cachesText(c) });
+  const SRs = read('src/lib/sidebar-rail.js'), TWs = read('src/transcript-worker.js');
+  ok(/w\.counted \? `\$\{w\.counted\.name\} \$\{fmt\(w\.counted\.bytes\)\}/.test(SRs) && /setCounted\(\(\) => \{ const C = require\.cache\[require\.resolve\('\.\/adapters\/codex'\)\] \? _codex\(\) : null;/.test(TWs),
+    'the System window draws it on the worker\'s row; the transcript worker hands it (none before its lane loaded the converter)');
+  CX._passesForTest().clear();
+}
+
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

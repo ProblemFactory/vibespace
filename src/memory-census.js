@@ -54,7 +54,8 @@ function memoryCensus({ main = {}, workers = [], smaps = null, at = null, caches
     if (!x || !Number.isFinite(x.heapTotal)) { rows.push({ name, state: 'unknown', heap: null, heapUsed: null, heapTotal: null, external: null }); continue; }
     known++;
     heap += resident(x); used += num(x.heapUsed); ext += num(x.external); buffers += num(x.arrayBuffers);
-    rows.push({ name, state: 'ok', heap: resident(x), heapUsed: num(x.heapUsed), heapTotal: num(x.heapTotal), external: num(x.external) });
+    const ct = x.counted && Number.isFinite(x.counted.bytes) ? { name: String(x.counted.name || 'counted'), bytes: num(x.counted.bytes), count: num(x.counted.count), unit: String(x.counted.unit || ''), ceiling: Number.isFinite(x.counted.ceiling) ? x.counted.ceiling : null } : null;   // E4: what the worker counts itself (inside its heap)
+    rows.push({ name, state: 'ok', heap: resident(x), heapUsed: num(x.heapUsed), heapTotal: num(x.heapTotal), external: num(x.external), ...(ct ? { counted: ct } : {}) });
   }
   const mainHeap = resident(m);
   const external = num(m.external) + ext;
@@ -131,11 +132,16 @@ function heapHighLine(heapUsed, heapLimit) {
 /** `; in the main heap: usage ledger window 61/96 MB (120345 rows), …; in ArrayBuffers (part of external):
  *  usage ledger cold columns 95/256 MB (…)` — each bounded cache by name, against its ceiling in ITS unit; a
  *  cache past its ceiling says OVER. ArrayBuffer stores are never summed into the main heap (verify #4). */
+/** `; in the workers: transcript#3 convert passes 12/64 MB (2 passes)` — what a worker counts itself (E4), inside that worker's heap */
+function workersCountedText(c) {
+  const ws = (c.workers || []).filter((w) => w && w.counted);
+  return ws.length ? '; in the workers: ' + ws.map((w) => `${w.name} ${w.counted.name} ${mb(w.counted.bytes)}${w.counted.ceiling ? '/' + mb(w.counted.ceiling) : ''} MB (${w.counted.count} ${w.counted.unit}${w.counted.ceiling && w.counted.bytes > w.counted.ceiling ? ', OVER' : ''})`).join(', ') : '';
+}
 function cachesText(c) {
-  if (!c.caches || !c.caches.length) return '';
+  if (!c.caches || !c.caches.length) return workersCountedText(c);
   const one = (x) => `${x.name} ${mb(x.bytes)}${x.ceiling ? '/' + mb(x.ceiling) : ''} MB (${x.count} ${x.unit}${x.over ? ', OVER' : ''})`;
   const heap = c.caches.filter((x) => x.kind !== 'arraybuffers'), ab = c.caches.filter((x) => x.kind === 'arraybuffers');
-  return (heap.length ? '; in the main heap: ' + heap.map(one).join(', ') : '') + (ab.length ? '; in ArrayBuffers (part of external): ' + ab.map(one).join(', ') : '');
+  return (heap.length ? '; in the main heap: ' + heap.map(one).join(', ') : '') + (ab.length ? '; in ArrayBuffers (part of external): ' + ab.map(one).join(', ') : '') + workersCountedText(c);
 }
 
 /** `; loaded histories: 57 of 139 conversations, 312 M characters fed (largest 41, 22, 9 M; each feed counted: …); proposed: 256 M characters; not
@@ -178,7 +184,7 @@ function censusRows(c) {
       { key: 'native', words: WORDS.native, bytes: c.native },
       { key: 'rss', words: WORDS.rss, bytes: c.rss },
     ],
-    workers: c.workers.map((w) => ({ name: w.name, bytes: w.heap, used: w.heapUsed, unknown: w.state !== 'ok' })),
+    workers: c.workers.map((w) => ({ name: w.name, bytes: w.heap, used: w.heapUsed, unknown: w.state !== 'ok', ...(w.counted ? { counted: w.counted } : {}) })),
     caches: (c.caches || []).map((x) => ({ name: x.name, bytes: x.bytes, count: x.count, unit: x.unit, ceiling: x.ceiling, kind: x.kind, basis: x.basis, over: x.over })),
     note: c.basis === 'anon' ? { words: WORDS.basisAnon, anon: c.base } : { words: WORDS.basisRss },
   };

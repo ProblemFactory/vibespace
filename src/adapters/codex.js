@@ -936,6 +936,12 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     return { at: e.pos, lines: ent.totalLines, done: e.pos >= ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
   } finally { fs.closeSync(fd); }
 }
+/** THE CENSUS ROW (主开发 r8154): this worker's passes, by counted bytes against the one budget — null when it holds none */
+function convertCounted() {
+  if (!PASSES.size) return null;
+  let bytes = 0; for (const e of PASSES.values()) bytes += passBytes(e);
+  return { name: 'convert passes', bytes, count: PASSES.size, unit: PASSES.size === 1 ? 'pass' : 'passes', ceiling: passBudget };
+}
 /** the hub's ask: the convert op in its own lane, page after page (foldedCall) */
 async function transcriptConvertAsync(fp, backend, q = {}, opts) {
   const pool = _transcriptPoolGet();
@@ -2320,7 +2326,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, _passesForTest: (budget) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; return PASSES; },
+  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; return PASSES; },
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

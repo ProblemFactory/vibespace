@@ -13,6 +13,10 @@
  */
 
 const MEMORY_OP = 'vs-memory';
+// E4 stage 1 (主开发 r8154: «the memory census row: the convert lane's counted bytes, 64 MB stated»): a worker that keeps a store bounded
+// by COUNTED bytes hands it beside its heap — { name, bytes, count, unit, ceiling } — read at each ask (null: none held now)
+let countedOf = null;
+function setCounted(fn) { countedOf = typeof fn === 'function' ? fn : null; }
 
 /** Worker side: true when msg was the memory ask (answered here); false = the caller's own message. */
 function answerMemory(msg, port) {
@@ -23,6 +27,7 @@ function answerMemory(msg, port) {
     const hs = require('v8').getHeapStatistics();
     mem = { heapUsed: mu.heapUsed, heapTotal: mu.heapTotal, physical: hs.total_physical_size, external: mu.external, arrayBuffers: mu.arrayBuffers, malloced: hs.malloced_memory };
   } catch { }
+  if (mem && countedOf) { try { const c = countedOf(); if (c && Number.isFinite(c.bytes)) mem.counted = { name: String(c.name || 'counted'), bytes: c.bytes, count: Number(c.count) || 0, unit: String(c.unit || ''), ceiling: Number.isFinite(c.ceiling) ? c.ceiling : null }; } catch { } }
   try { port.postMessage({ ev: 'memory', id: msg.id, mem }); } catch { }
   return true;
 }
@@ -66,4 +71,4 @@ function askMemory(list = trackedWorkers(), { timeoutMs = 2000, timers = { setTi
   })));
 }
 
-module.exports = { MEMORY_OP, answerMemory, trackWorker, trackedWorkers, askMemory };
+module.exports = { MEMORY_OP, answerMemory, setCounted, trackWorker, trackedWorkers, askMemory };

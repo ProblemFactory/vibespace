@@ -383,7 +383,8 @@ function runOp(op, payload = {}) {
 }
 
 if (!isMainThread && parentPort) {
-  const { answerMemory } = require('./worker-memory.js');
+  const { answerMemory, setCounted } = require('./worker-memory.js');
+  setCounted(() => { const C = require.cache[require.resolve('./adapters/codex')] ? _codex() : null; return C && typeof C.convertCounted === 'function' ? C.convertCounted() : null; });   // E4: the convert lane's passes, counted (none loaded: none)
   parentPort.on('message', (msg) => {
     if (answerMemory(msg, parentPort)) return; // the memory census (src/worker-memory.js)
     const { id, op, payload } = msg || {};
