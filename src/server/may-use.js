@@ -41,6 +41,16 @@ function harnessSignInNotice(backend) {
   } catch { return false; }
 }
 const str = (v) => (v === undefined || v === null ? '' : String(v));
+/** B-1bdf unit 2a: the notice's facts for a conversation → { signInNotice, signInNoticeThere: null | 'on' | 'off' | 'unknown', signInNoticeWhy } */
+function noticeFactsOf(s, backend, live, declares = harnessSignInNotice) {
+  let d = false;
+  try { d = !!declares(backend); } catch { d = false; }
+  if (!(s.hostId || s.host)) return { signInNotice: d, signInNoticeThere: null, signInNoticeWhy: null };
+  if (!d) return { signInNotice: false, signInNoticeThere: null, signInNoticeWhy: null };
+  const r = live && s._noticeThere && typeof s._noticeThere === 'object' ? s._noticeThere : null;
+  if (!r) return { signInNotice: false, signInNoticeThere: 'unknown', signInNoticeWhy: null };
+  return r.on === true ? { signInNotice: true, signInNoticeThere: 'on', signInNoticeWhy: null } : { signInNotice: false, signInNoticeThere: 'off', signInNoticeWhy: str(r.why).slice(0, 200) || null };
+}
 const ms = (t0) => Number(process.hrtime.bigint() - t0) / 1e6;
 
 function create({
@@ -84,8 +94,11 @@ function create({
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groups.map((g) => g.id)) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
     return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, browserKey: bk, conversationKeys, sessionKeys, groups, groupIds: groups.map((g) => g.id), inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
-      // B-5b8a: the «SSH keys» row is drawn where the notice applies — this hub's own machine AND a harness carrying its hook
-      signInNotice: !(s.hostId || s.host) && (() => { try { return !!signInNoticeOf(backend); } catch { return false; } })() } };
+      // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
+      // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh
+      // road at the start: src/server/sign-in-notice.js landedOf) — a receipt that says no is «off» («not on there»), none this hub
+      // holds is «unknown» («not known there»): never drawn as guarded
+      ...noticeFactsOf(s, backend, !!live, signInNoticeOf) } };
   }
 
   /** Every door's answer for these facts, each part timed; a door that throws answers ONE unknown row naming itself. */

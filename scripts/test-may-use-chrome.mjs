@@ -16,6 +16,13 @@
 //   ⑦ the route refuses an agent's own session token (human_only) — the real hub, the stub's own vsst_
 //   ㉒ B-5b8a: the «SSH keys» card of THIS conversation (it can meet the notice), drawn with its empty words — en, then zh (the
 //      page loaded again in zh); pictures may-use-signin-en.png / -zh.png (MU_SHOTS, or the kit's --shots: VS_UI_SHOTS_DIR)
+//   ㉓ B-1bdf unit 2a (lane card-door-in-chat, 主开发 r9179): A PAIRED MACHINE's conversation — its «SSH keys» card by its machine's
+//      register receipt (on / «Not on there» / «Not known there»: never drawn as guarded without it) and its sign-in card naming the
+//      machine, en and zh. NO PAIRED MACHINE IN THE KIT: the page draws, with its own code, what the REAL src/server/may-use.js answers
+//      for a paired session as the dial road leaves it (its host, the register's receipt) and the card the REAL
+//      src/server/sign-in-notice.js files for a remote caller into a real For-you store (src/user-todos.js) — both handed to the page
+//      through CDP Fetch in place of the hub's own answer for THIS conversation; pictures may-use-signin-paired-{on,off,unknown}-en.png,
+//      foryou-signin-paired-en.png and their -zh twins
 // Heavy (a hub + a browser). Written and READ by the lane; run by the integrator at lining (the train's heavy pre-check).
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -258,6 +265,77 @@ console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claud
   await clearView(); await sleep(300);
   await shot('may-use-signin-zh.png');
   await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+}
+
+// ── ㉓ B-1bdf unit 2a (主开发 r9179): A PAIRED MACHINE's conversation — «SSH keys» by its receipt, its card naming the machine ──
+console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH keys» by its receipt (on / not on there / not known there) and its sign-in card naming the machine, en and zh');
+{
+  const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`;
+  const MU = require(path.join(repo, 'src/server/may-use.js')), SIN = require(path.join(repo, 'src/server/sign-in-notice.js'));
+  const GS = require(path.join(repo, 'src/server/grants-store.js')), UT = require(path.join(repo, 'src/user-todos.js'));
+  const none = () => [];
+  const doors = { channels: { mayUseFor: () => ({ accounts: [], answers: [] }) }, browser: { admitsFor: none }, logins: { mayUseFor: none }, vaultUse: { mayUseFor: none }, automation: { mayUseFor: none }, exits: { mayUseFor: none }, windows: { mayUseFor: none } };
+  // the paired session AS THE DIAL ROAD LEAVES IT: its host, and (when its start kept one) the register's receipt
+  const viewOf = async (there) => {
+    const sess = { backend: 'claude', backendSessionId: LIVE_SID, claudeSessionId: LIVE_SID, cwd: CWD, host: 'h-2', _dialDeviceId: 'dev-2', name: 'Ledger agent', ...(there ? { _noticeThere: there } : {}) };
+    const mu = MU.create({ activeSessions: new Map([[wid, sess]]), sessionKeyOf: () => KEY, addressableId: () => LIVE_SID, storedRow: async () => null, groupsOf: () => [], noAgentOf: () => false, browserKeyOf: () => '', grants: () => ({ rowsOfDoor: () => [] }), doors, log: () => { } });
+    return mu.viewFor(KEY, { webuiId: wid });
+  };
+  const V = { on: await viewOf({ on: true, why: null }), off: await viewOf({ on: false, why: 'could not read ~/.claude/settings.json' }), unknown: await viewOf(null) };
+  const thereOf = (v) => { const k = v && v.ok && v.view.kinds.find((x) => x.kind === 'signin'); return k ? k.there || null : null; };
+  check('㉓ the REAL may-use.js over a paired session: the «SSH keys» kind is there for all three receipts, each by its word (on / off / unknown)', thereOf(V.on) === 'on' && thereOf(V.off) === 'off' && thereOf(V.unknown) === 'unknown', { on: thereOf(V.on), off: thereOf(V.off), unknown: thereOf(V.unknown) });
+  // the card: the REAL engine, a remote caller, a real For-you store in this suite's own scratch
+  const utDir = path.join(root, 'ut23'); fs.mkdirSync(utDir, { recursive: true });
+  const store = new UT.UserTodoManager({ dataDir: utDir, onChange: () => { } });
+  const eng = SIN.create({ userTodos: store, grants: () => GS.create({ memory: true }) });
+  const v = eng.verdict({ conversationKey: LIVE_SID, conversationKeys: [LIVE_SID, `webui:${wid}`], sessionKey: KEY, name: 'Ledger agent', remote: true, machine: 'build-box' }, { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_ed25519', act: 'read' });
+  const TODOS = { todos: { ...store.snapshot(), now: Date.now() } };
+  check('㉓ the REAL engine holds the paired call and files ONE card naming the machine', v.decision === 'deny' && JSON.stringify(TODOS).includes('Ledger agent on build-box tried to read an SSH key: ~/.ssh/id_ed25519'), v);
+  // the page asks; THIS conversation's answers are handed in (CDP Fetch), every other request goes on to the hub
+  let serve = null;
+  const onPaused = async (d) => {
+    let m = null; try { m = JSON.parse(d); } catch { return; }
+    if (!m || m.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = m.params; let body = null;
+    try { const u = new URL(request.url); if (serve && u.pathname === '/api/may-use' && u.searchParams.get('key') === KEY) body = serve.mayUse; else if (serve && u.pathname === '/api/user-todos' && request.method === 'GET') body = TODOS; } catch { body = null; }
+    try { if (body) await cdp('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }); else await cdp('Fetch.continueRequest', { requestId }); } catch { }
+  };
+  sock.on('message', onPaused);
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/api/may-use*', requestStage: 'Request' }, { urlPattern: '*/api/user-todos', requestStage: 'Request' }] });
+  const clearView = () => evalJs(`(() => { const s = document.getElementById('ob-skip'); if (s && s.offsetParent) s.click(); document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
+  const openAt = async (mayUse) => {
+    serve = { mayUse };
+    await cdp('Page.navigate', { url: `${BASE}/` });
+    const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
+    const opened = back && (await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
+    if (!opened) return null;
+    await sizeTo(900);
+    return until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\\s+/g, ' ').trim() }; })()`, 10000);
+  };
+  const trayCard = async (words) => {
+    await evalJs(`(() => { const p = document.getElementById('user-todos-popup'); if (!p || p.classList.contains('hidden')) document.getElementById('taskbar-user-todos').click(); return 1; })()`);
+    return until(`(() => { const r = [...document.querySelectorAll('#user-todos-popup .ut-bands .ut-item')].find((x) => (x.textContent || '').includes(${JSON.stringify(words)})); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 400) }; })()`, 10000);
+  };
+  const WORDS = {
+    en: { on: 'its paired machine asks you', off: 'Not on there', unknown: 'Not known there', card: 'Ledger agent on build-box tried to read an SSH key' },
+    zh: { on: '它所在的配对机器上的 Claude Code 会话', off: '那里没有开启', unknown: '那里未知', card: '（build-box 上）试图读取一个 SSH 密钥' },
+  };
+  for (const lang of ['en', 'zh']) {
+    if (lang === 'zh') await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
+    for (const st of ['on', 'off', 'unknown']) {
+      const got = await openAt(V[st]);
+      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «SSH keys» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上'), got);
+      await clearView(); await sleep(300);
+      await shot(`may-use-signin-paired-${st}-${lang}.png`);
+    }
+    const card = await trayCard(WORDS[lang].card);
+    check(`㉓ ${lang}: the For-you card the engine filed names the machine (${WORDS[lang].card}) and the key's path word`, !!card && card.text.includes(WORDS[lang].card) && card.text.includes('~/.ssh/id_ed25519'), card);
+    await clearView(); await sleep(300);
+    await shot(`foryou-signin-paired-${lang}.png`);
+  }
+  await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+  await cdp('Fetch.disable'); sock.off('message', onPaused); serve = null;
+  try { store.stop(); } catch { }
 }
 
 try { ws.close(); } catch { }

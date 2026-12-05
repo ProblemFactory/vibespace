@@ -269,6 +269,7 @@ const SESSION_FIELDS = {
   _cliTitle:           { owner: 'brain',  persisted: 'meta',    note: "lane session-title-record (CLI 2.1.288): the newest `session_title_changed` title — session-brain noteSessionTitle writes it from either feed; rides active-sessions as `cliTitle` (the name ladder's middle rung, src/session-name.js: the user's rename › a given name › this › the first message); persisted so a restart keeps the name" },
   _prLinks:            { owner: 'brain',  persisted: 'meta',    note: "design-unknown-records (2026-09-21): the published changes this session announced (`code_change_published` → [{url, identifier, repo, action, provider, at}], ≤20, keyed by url) — session-brain notePublishedChange; rides active-sessions as `prLinks` (the card's PR chips); the url is UNVERIFIED by the CLI's own words — shown, never fetched" },
   _remotePort:         { owner: 'ws',     persisted: null,      note: 'reverse-tunnel port for VIBESPACE_API' },
+  _noticeThere:        { owner: 'ws',     persisted: null,      note: 'B-1bdf unit 2a: a paired machine\'s register receipt for the sign-in notice {on, why} (src/server/sign-in-notice.js landedOf) — set at each start by the dial / ssh road; none = not known' },
   _agentdSession:      { owner: 'ws',     persisted: 'meta',    note: 'daemon pipe-session marker (R6/M2)' },
   _agentdCfgFile:      { owner: 'ws',     persisted: null,      note: 'attach-cli cfg file path (cleanup)' },
   _dialDeviceId:       { owner: 'dial',   persisted: 'meta',    note: 'owning dial device id' },

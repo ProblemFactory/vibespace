@@ -120,6 +120,7 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
   const f = {
     live: !!facts.live, noAgent: !!facts.noAgent, remote: !!facts.remote, groupsUnknown: !!facts.groupsUnreadable, cid: str(facts.cid) || null, host: str(facts.host) || null,
     signInNotice: !!facts.signInNotice,
+    signInNoticeThere: ['on', 'off', 'unknown'].includes(facts.signInNoticeThere) ? facts.signInNoticeThere : null,   // B-1bdf unit 2a: a paired machine's receipt
     groups: (Array.isArray(facts.groups) ? facts.groups : []).filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: str(g.name) || str(g.id) })),
   };
   const kinds = [];
@@ -129,7 +130,8 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
     if (kind === 'channels') { kinds.push({ kind, ...channelsOf(rows, accounts) }); continue; }
     // B-5b8a (主开发 r7479): the sign-in notice's «SSH keys» kind only where the notice APPLIES (facts.signInNotice: this machine, a
     // harness carrying its hook) OR a row of it stands for this conversation (granted, excepted or unknown — said, with its Take back)
-    if (kind === 'signin' && !f.signInNotice && !of('signin').length) continue;
+    // B-1bdf unit 2a: a paired machine's conversation draws the kind whatever its receipt says — on, «not on there», «not known there»
+    if (kind === 'signin' && !f.signInNotice && !f.signInNoticeThere && !of('signin').length) continue;
     if (kind === 'browser') {
       const all = of('browser').filter((r) => r.door === 'browser-profile');
       const profiles = bounded(all);
@@ -146,7 +148,7 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
       continue;
     }
     const b = bounded(of(kind), UNCUT.includes(kind) ? Infinity : NAMED_MAX);
-    kinds.push({ kind, rows: b.rows, more: b.more, moreOut: b.moreOut, moreClosed: b.moreClosed, ...(UNCUT.includes(kind) ? { uncut: true } : {}) });
+    kinds.push({ kind, rows: b.rows, more: b.more, moreOut: b.moreOut, moreClosed: b.moreClosed, ...(UNCUT.includes(kind) ? { uncut: true } : {}), ...(kind === 'signin' && f.signInNoticeThere ? { there: f.signInNoticeThere } : {}) });
   }
   return { facts: f, kinds };
 }
