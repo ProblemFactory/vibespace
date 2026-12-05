@@ -415,6 +415,7 @@ function runNow(gen) { let r; do { r = gen.next(); } while (!r.done); return r.v
  *  reads a shard's shape here; the synchronous shapeOf stays for its one synchronous caller (the 2026-10 dedup migration at a start). */
 async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTES } = {}) {
   const fh = await fs.promises.open(file, 'r');
+  let failing = null;   // r611 (ONE OWNER, ONE CLOSE): a failed close rides the error already thrown, or is thrown itself — never swallowed
   try {
     const st = await fh.stat();
     const out = { file, size: st.size, ino: st.ino, mtimeMs: st.mtimeMs, rows: 0, unique: 0, ratio: null, hosts: [], sampled: 0, windows: [] };
@@ -441,7 +442,9 @@ async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTE
       if (whole && end >= 0 && end < got - 1) { /* a torn last line of the whole file: no row */ }
     }
     return shapeEnd(out, seen, perHost);
-  } finally { await fh.close().catch(() => { }); }
+  } catch (e) { failing = e; throw e; } finally {
+    try { await fh.close(); } catch (ce) { if (!failing) throw ce; failing.closeError = ce; }
+  }
 }
 
 module.exports = { shapeOf, shapeOfAsync, dedupSteps, runStepped, runNow, ridAt, eachLine, eachLineAsync, hostOfRid, STEP_BYTES, LINE_MAX, SAMPLES, SAMPLE_BYTES, MAX_IDS, SLICE_MS, TMP_SUFFIX, SHARD_RE };
