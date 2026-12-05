@@ -1163,6 +1163,7 @@ export default {
   "chat histories in memory": "メモリ上のチャット履歴",   // C3 follow (r8979 (a)): the System column's resident row
   "{n} conversations, {m} loaded whole · characters": "{n} 件の会話（うち {m} 件は全体を読み込み済み） · 文字数",   // C3 follow (r8979 (a))
   "Let go of chat histories off screen": "画面外のチャット履歴を手放す",   // C3 follow (r8975 (7)): the Settings row
+  "When this hub holds too much chat history, a window off screen for ten minutes or more lets its history go, and loads it again when shown.": "このハブのチャット履歴が多すぎるとき、10 分以上画面外にあるウィンドウは履歴を手放し、再表示のときに読み込み直します。",   // C3 follow (r8975 (7)): the Settings row's description (its note in a fold)
   "On: when the chat histories loaded on this hub pass their budget (256 Mi characters), a window off screen in every open page for ten minutes or more lets its history go from memory and loads it again when shown (a place scrolled to in old history is not kept). Off: every history stays loaded, as before. A VIBESPACE_HISTORY_BUDGET set on the hub wins over this switch.": "オン：このハブに読み込まれたチャット履歴が予算（256 Mi 文字）を超えると、開いているすべてのページで 10 分以上画面外にあるウィンドウの履歴をメモリから手放し、再表示のときに読み込み直します（古い履歴でスクロールした位置は保持されません）。オフ：これまでどおり、すべての履歴を読み込んだままにします。ハブに VIBESPACE_HISTORY_BUDGET が設定されていれば、それがこのスイッチより優先されます。",   // C3 follow (r8975 (7)): the Settings row's note
   "no budget": "予算なし",   // C3 (r8894): the same row with the budget off (VIBESPACE_HISTORY_BUDGET=0)
   "{n} conversations · characters · off screen {m} min or more": "{n} 件の会話 · 文字数 · 画面外 {m} 分以上",   // C2 (r8512 (e)): the System column's two rows

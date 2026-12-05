@@ -1164,6 +1164,7 @@ export default {
   "chat histories in memory": "内存中的聊天历史",   // C3 follow (r8979 (a)): the System column's resident row
   "{n} conversations, {m} loaded whole · characters": "{n} 个对话，其中 {m} 个完整加载 · 按字符计",   // C3 follow (r8979 (a))
   "Let go of chat histories off screen": "释放屏幕外的聊天历史",   // C3 follow (r8975 (7)): the Settings row
+  "When this hub holds too much chat history, a window off screen for ten minutes or more lets its history go, and loads it again when shown.": "当本 hub 保存的聊天历史过多时，离开屏幕十分钟以上的窗口会释放其历史，再次显示时重新加载。",   // C3 follow (r8975 (7)): the Settings row's description (its note in a fold)
   "On: when the chat histories loaded on this hub pass their budget (256 Mi characters), a window off screen in every open page for ten minutes or more lets its history go from memory and loads it again when shown (a place scrolled to in old history is not kept). Off: every history stays loaded, as before. A VIBESPACE_HISTORY_BUDGET set on the hub wins over this switch.": "开：本 hub 加载的聊天历史超过预算（256 Mi 字符）时，在所有打开的页面中都已离开屏幕十分钟以上的窗口会把它的历史从内存中释放，再次显示时重新加载（在旧历史中滚动到的位置不保留）。关：所有历史都保持加载，与以前一样。hub 上设置的 VIBESPACE_HISTORY_BUDGET 优先于此开关。",   // C3 follow (r8975 (7)): the Settings row's note
   "no budget": "无预算",   // C3 (r8894): the same row with the budget off (VIBESPACE_HISTORY_BUDGET=0)
   "{n} conversations · characters · off screen {m} min or more": "{n} 个对话 · 按字符计 · 离开屏幕 {m} 分钟及以上",   // C2 (r8512 (e)): the System column's two rows
