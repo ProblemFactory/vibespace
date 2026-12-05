@@ -393,7 +393,7 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   ok(v1.status === 101 && !!hello && hello.linked === true && !!k2 && !!nopeEnd && nopeEnd.code === 'not_holding', '(c) THE RELAY OF ITS OWN KIND: two holders of one profile are two relays (holder:<key>|<profile>), the hello says linked, a key holding nothing there is refused by name', { k2, nopeEnd });
   // since unit 2c (r8718 line 3) Take over passes on a holder's window (⑧ judges it); WHILE WATCHING these stay refused by name — a dialog's
   // or a prompt's answer (the driving owner's only), a tab act, another tab's watch (r8932 (1)), a passkey's cancel and retry and the
-  // picture's ticket (r8932 (2)) — and an input is refused (nobody here drives: the existing watch-mode refusal)
+  // picture's ticket (r8932 (2)) — and an input from a viewer who does not drive (refused by the same name: its verdict is no input)
   const WATCH_MSGS = [{ type: 'dialog-answer', accept: true }, { type: 'tab-act', act: 'close', targetId: 'x' }, { type: 'prompt-answer', id: 'p' },
     { type: 'watch-tab', targetId: 'A'.repeat(32) }, { type: 'passkey-cancel' }, { type: 'passkey-retry' }, { type: 'x-ticket' }];
   /** a holder's viewer on `br` sends every drive / answer / tab / ticket message and a pane report → what came back and what moved */
@@ -410,7 +410,7 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
     return { refused: named.length, codes: [...new Set(named.map((m) => m.code))], inputRefused: other.length, fits: rel ? rel.fits.size : -1, upInputs: upGot.slice(up0).filter((x) => /"type":"(input|key|mouse|touch|text|insertText)"/.test(x)).length };
   };
   const wo = await watchOnly(bridge, v1);
-  ok(wo.refused === WATCH_MSGS.length && wo.codes.join() === 'watch_only' && wo.inputRefused >= 1 && wo.fits === 0 && wo.upInputs === 0, `(d) WHILE WATCHING: a dialog's answer, a tab act, a prompt's answer, another tab's watch (r8932 (1)), a passkey's cancel and retry and the picture's ticket (r8932 (2)) — ${WATCH_MSGS.length} messages — are each refused by name (watch_only); an input is refused (nobody here drives); a pane report is ignored (no pane kept, the linked agent's page keeps its size); nothing of it reaches the browser`, wo);
+  ok(wo.refused === WATCH_MSGS.length + 1 && wo.codes.join() === 'watch_only' && wo.inputRefused === 0 && wo.fits === 0 && wo.upInputs === 0, `(d) WHILE WATCHING: a dialog's answer, a tab act, a prompt's answer, another tab's watch (r8932 (1)), a passkey's cancel and retry, the picture's ticket (r8932 (2)) and an input (nobody here drives) — ${WATCH_MSGS.length + 1} messages — are each refused by name (watch_only); a pane report is ignored (no pane kept, the linked agent's page keeps its size); nothing of it reaches the browser`, wo);
   {
     const BSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
     const HEAD = "    if (isHolder(relay)) {   // row B-98ea unit 2b / 2c: a pane report is ignored";
@@ -510,7 +510,7 @@ console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; it
     const at = await tryAttach(w8.k, { profileId: w8.own.id, browserKey: HOLDER, peer: FACTS });
     const loc = await tryAttach(w8.k, { profileId: w8.all.id, browserKey: LOCAL });
     const engineUses = [], uses = [], evs = [];
-    const door = (Dmod || require(path.join(REPO, 'src/server/browser-peer-door.js'))).create({ keeper: () => w8.k, engine: { noteUse: (bk) => { engineUses.push(bk); return true; } }, log: quiet });
+    const door = (Dmod || require(path.join(REPO, 'src/server/browser-peer-door.js'))).create({ keeper: () => w8.k, engine: { holderUsed: (bk) => { engineUses.push(bk); return true; } }, log: quiet });
     w8.k.onHolderUse((u) => uses.push({ ...u })); w8.k.onInput((ev) => evs.push(ev));
     const tk = w8.k.takeover({ browserKey: HOLDER, profileId: w8.own.id, viewerId: 7, holderAlive: true });
     const n0 = uses.length;

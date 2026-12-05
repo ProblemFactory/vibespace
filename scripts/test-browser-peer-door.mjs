@@ -373,7 +373,7 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
   /** the door's subscription over a stand-in keeper: a linked hand-back (marked peer by the keeper) → what the engine kept */
   const keptBy = (mod) => {
     const fns = [], kept = [];
-    mod.create({ keeper: { onHolderUse: () => () => { }, onInput: (fn) => { fns.push(fn); return () => { }; } }, engine: { noteUse: () => true, noteHandback: (bk, n) => { kept.push({ bk, ...n }); return true; } }, now, log: quiet });
+    mod.create({ keeper: { onHolderUse: () => () => { }, onInput: (fn) => { fns.push(fn); return () => { }; } }, engine: { holderUsed: () => true, noteHandback: (bk, n) => { kept.push({ bk, ...n }); return true; } }, now, log: quiet });
     for (const fn of fns) { fn({ kind: 'handback', peer: true, browserKey: 'bk-5eed0001', profileId: PID, state: { handedBackAt: clock - 1000 }, heldMs: 240000, note: 'the cart is ready' }); fn({ kind: 'handback', browserKey: 'bk-0000000a', profileId: PID, state: { handedBackAt: clock }, heldMs: 1000, note: 'not a linked one' }); fn({ kind: 'takeover', peer: true, browserKey: 'bk-5eed0001', profileId: PID }); }
     return kept;
   };

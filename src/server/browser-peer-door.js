@@ -69,9 +69,9 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   const armUse = () => {
     if (useArmed) return;
     const k = K();
-    if (!k || typeof k.onHolderUse !== 'function' || !engine || typeof engine.noteUse !== 'function') return;
+    if (!k || typeof k.onHolderUse !== 'function' || !engine || typeof engine.holderUsed !== 'function') return;
     useArmed = true;
-    k.onHolderUse((u) => { try { engine.noteUse(u && u.browserKey); } catch (e) { log.warn?.(`[peer-link] the holder's use was not noted — ${e && e.message}`); } });
+    k.onHolderUse((u) => { try { engine.holderUsed(u && u.browserKey); } catch (e) { log.warn?.(`[peer-link] the holder's use was not noted — ${e && e.message}`); } });
     // r8718 line 4: THE HAND-BACK's NOTE — a linked holder's hand-back (the keeper marks it `peer`) is kept on the holder record until its
     // next ask tells it (below); the owner's typed words ride it when the hand-back carried some
     if (typeof k.onInput === 'function' && typeof engine.noteHandback === 'function') k.onInput((ev) => {

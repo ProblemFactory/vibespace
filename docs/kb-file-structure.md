@@ -19516,7 +19516,7 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   sign-in's answer to the DRIVING viewer. src/server/browser-keeper.js: `emitInput` marks a lease-with-peer-facts takeover / hand-back
   `peer` and notes it (`noteHolderUse`, forced), `noteUserInput` notes the owner's input (at most one a key per HOLDER_USE_NOTE_MS = 60 s),
   `onHolderUse(fn)`; `handbackWakesFor` → 0 for a peer lease. src/server/browser-peer-door.js (the one place holding the keeper and the
-  engine; no server.js line) subscribes at its create → src/server/peer-link-engine.js `noteUse(bk)` (lastUsedAt, persist 'use').
+  engine; no server.js line) subscribes at its create → src/server/peer-link-engine.js `holderUsed(bk)` (never «noteUse» — the vault's one writer's name, censused by test-vault-engine) (lastUsedAt, persist 'use').
   src/browser-takeover.js `announceVerdict({ linked })` → no delivery, no notice; src/server/browser-handback.js `announce` returns
   before any session lookup for a `peer` event, and its input subscription sends a linked takeover no card, notice or sweep. Client: LK
   draws Take over / Hand back (the hand-back's title: the linked agent is not told), no «Hand back with a note…». Judged by
