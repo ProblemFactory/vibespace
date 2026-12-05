@@ -36,8 +36,18 @@ const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: $
 let kidsListed = true;
 const kidsWithHome = (home) => { let pids = []; try { pids = fs.readFileSync(`/proc/${process.pid}/task/${process.pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean); } catch { kidsListed = false; return []; }
   return pids.filter((k) => { try { return fs.readFileSync(`/proc/${k}/environ`, 'latin1').split('\0').includes('HOME=' + home); } catch { return false; } }); };
-const kidsEnded = async (home, ms) => { const t0 = Date.now(); let left = kidsWithHome(home); while (left.length && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, 25)); left = kidsWithHome(home); }
-  if (left.length) markTimedOut(left, ms, `children with HOME ${home} still alive`); return left; };
+// 主开发 r9021 (lane bl-windows — the train's second hosted run, test-app-register's first try: PLACED ⑩'s cured end left the folder
+// BACK): the kernel's per-thread children file is reliable ONLY while the children are stopped or frozen (man 5 proc: «a child may be
+// missed» while the list changes) — one read that missed the writer ended the wait at once and the removal ran under it. So the end
+// (1) waits for every child it HOLDS by that child's own exit (`held`: ChildProcess handles — exitCode / signalCode), never by the
+// kernel's list, and (2) takes the list as empty only after TWO consecutive empty reads (25 ms apart) for the children it does not hold.
+// `list` is injectable: the PLACED leg's red hands a listing that misses the writer, as the kernel's can
+const kidsEnded = async (home, ms, { held = [], list = kidsWithHome } = {}) => {
+  const t0 = Date.now(), live = () => held.filter((c) => c && c.exitCode === null && c.signalCode === null).map((c) => String(c.pid));
+  let left = list(home), quiet = left.length ? 0 : 1;
+  while ((left.length || live().length || quiet < 2) && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, 25)); left = list(home); quiet = left.length ? 0 : quiet + 1; }
+  const still = [...new Set([...left, ...live()])];
+  if (still.length) markTimedOut(still, ms, `children with HOME ${home} still alive`); return still; };
 /** 主开发 r5423 (lane nl-journals — the find of r5319's placement, run e0c8cdae7-20261127004053-box): EVERY install and remove through
  *  runAppOp re-lists the witness IN THE BACKGROUND, unawaited (src/app-serve.js runAppOp), and that listing writes INTO the section's
  *  folder — <home>/.vibespace/sysroot/bin (the app system's syncShims) and <stateDir>/desktop-apps-witness.json (its temp + rename):
@@ -440,11 +450,11 @@ sec('⑩ rel254-verify-fixes: the OWNER routes over the real router (adopt-prefi
   // PLACED (r5094, unit C — the find made red at will): a stand-in for that late child, a writer of the section's own that holds a moment
   // inside itself and then writes into its HOME: the OLD end (the removal at once) finds the folder BACK after it lands; the end above
   // (its own children ended first) leaves nothing
-  const placedEnd = async (wait) => {
+  const placedEnd = async (wait, { held = true, list } = {}) => {
     const tp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-app-register-p-')), hp = path.join(tp, 'home'); fs.mkdirSync(hp);
     const w = require('child_process').spawn('sh', ['-c', 'sleep 0.4; mkdir -p "$HOME/.config/xpra" && : > "$HOME/.config/xpra/xpra.conf"'], { env: { PATH: '/usr/bin:/bin', HOME: hp }, stdio: 'ignore' });
     const exited = new Promise((r) => w.once('exit', r));
-    if (wait) await kidsEnded(hp, 2 * 5000);
+    if (wait) await kidsEnded(hp, 2 * 5000, { held: held ? [w] : [], ...(list ? { list } : {}) });
     fs.rmSync(tp, { recursive: true, force: true });
     await exited;   // the writer's own end, by its exit (its write landed, or it found nothing to write into)
     const back = fs.existsSync(tp); fs.rmSync(tp, { recursive: true, force: true });
@@ -452,6 +462,15 @@ sec('⑩ rel254-verify-fixes: the OWNER routes over the real router (adopt-prefi
   };
   const oldBack = await placedEnd(false), newBack = await placedEnd(true);
   ok(oldBack === true && newBack === false, `PLACED ⑩'s end: a late writer of the section's own (a held moment, then its HOME): the old end (the removal at once) finds the folder BACK after it lands (${oldBack}); the end that waits for its own children leaves nothing (${!newBack})${kidsListed ? '' : ' — THE KERNEL GIVES NO CHILDREN LIST (/proc/<pid>/task/<pid>/children unreadable: no CONFIG_PROC_CHILDREN), so no wait could see a child: this red is that'}`);
+  // r9021: THE KERNEL's LIST CAN MISS A CHILD — the end holds its own writer by its handle: a listing that misses it (as the hosted try's
+  // read did) still waits for the writer's exit and leaves nothing; RED: the release's end (the list alone) ends at once on that missed
+  // read and the writer's folder comes BACK — the hosted first try's own shape
+  const missed = () => [];   // a read of the kernel's children file that missed the writer
+  const [heldBack, redBack] = await Promise.all([placedEnd(true, { list: missed }), placedEnd(true, { held: false, list: missed })]);   // side by side: each its own folder and writer
+  ok(heldBack === false, `r9021: the end waits for the writer it HOLDS by its own exit, even when the kernel's list misses it — nothing left (${!heldBack})`);
+  ok(redBack === true, `RED (the release's end — the kernel's list alone): a list that misses the writer ends the wait at once and the folder comes BACK (${redBack}) — the hosted first try`);
+  const twice = await (async () => { let reads = 0; const t0 = Date.now(); await kidsEnded('/nowhere', 2000, { list: () => { reads++; return []; } }); return { reads, ms: Date.now() - t0 }; })();
+  ok(twice.reads >= 2, `r9021: a listing is taken as empty only after TWO consecutive empty reads (${twice.reads} reads, ${twice.ms} ms)`, twice);
 }
 
 console.log(fails ? `\n${fails}/${n} FAILED` : `\nall ${n} passed`);
