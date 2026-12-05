@@ -6,7 +6,7 @@
 // product files ran ~270 suites. This module narrows ONLY that boot reason: a booting suite is selected by a changed
 // product file iff the suite's REACH meets the file's ATTRIBUTION —
 //   · REACH (a suite) = tokens grep-derived from its closure (the suite + the scripts/ modules it loads, minus the
-//     shared harness modules ≥ HARNESS_MIN heavy suites load, minus the gate's own tooling, minus the PROBE routes ≥ PROBE_MIN booting suites spell — api:home, the wait
+//     shared harness modules ≥ HARNESS_MIN heavy suites load, minus the gate's own tooling, minus the PROBE routes — a route ≥ PROBE_MIN booting suites spell AND the boot helper itself (BOOT_HELPER) waits on: api:home, the wait
 //     every boot makes, which the sentinel smokes; a window or module that many suites drive stays reach): `win:<type>` (a registered
 //     window type's open action — app.openChannels( / action: 'openChannels' — or `type: '<registered type>'`),
 //     `api:<seg1>[/<seg2>]` (every '/api/…' spelling), `mod:<path>` (a src/… or data/bin/… path it spells), `bin:<name>`
@@ -29,7 +29,11 @@
 // boot, every GET route, every window type) and the 24 h FULL run's.
 
 export const HARNESS_MIN = 60; // a scripts/ module ≥ 60 heavy suites load is harness (scratch, git-env, mutant-copy …)
-export const PROBE_MIN = 60;   // a ROUTE ≥ 60 booting suites spell is the boot's own probe (api:home — every boot waits on it)
+export const PROBE_MIN = 60;   // a ROUTE ≥ 60 booting suites spell AND the boot helper waits on is the boot's own probe (api:home — every boot waits on it)
+// 主开发 r9013 (lane bl-tests-chrome): the boot helper's OWN code says which routes a boot waits on (read from its text, never a typed list).
+// A route many suites READ is still their reach: /api/user-todos reached 60 spellers with B-3dc8's frontends suite, and the count alone
+// took it out of every For-you suite's reach (test-inbox-window-ui lost it)
+export const BOOT_HELPER = 'scripts/hub-boot.mjs';
 export const HUB_MIN = 20;     // a src module ≥ 20 src/lib modules import is a hub (on every page)
 export const ROOT_MIN = 60;    // a module that imports ≥ 60 src modules is a composition root (server.js 117, app.js 70; next 44)
 export const SHARED_CLS_MIN = 4; // a class ≥ 4 client modules draw is a shared look (active, hidden, btn-create), no module's own

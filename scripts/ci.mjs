@@ -4693,7 +4693,7 @@ function productSources(root) {
  *  One context per computation (the memo's lifetime): the tree's src/ files and their import edges (the walk's own
  *  fileExpansion), the hubs, the composition roots, the shared classes, the window registry, and per suite — lazily —
  *  its own closure, its derived tokens (the closure's scripts/ code minus the harness ≥ HARNESS_MIN heavy suites load,
- *  minus the gate's tooling, minus the PROBE routes ≥ PROBE_MIN booting suites spell), its row's declaration and
+ *  minus the gate's tooling, minus the PROBE routes: ≥ PROBE_MIN booting suites spell them AND the boot helper's own code does), its row's declaration and
  *  whether it drives a browser (the §47 passport ONBOARDED_SOURCE or a --headless launch in its own code). */
 export function reachContext({ suites, root = repo, memo = new Map() } = {}) {
   const key = 'reach\0' + root + '\0' + suites.map((s) => s.name).join(',');
@@ -4736,7 +4736,8 @@ export function reachContext({ suites, root = repo, memo = new Map() } = {}) {
   const rawOf = (s) => { if (!rawDerived.has(s.name)) { const out = new Set(); for (const f of codeOf(s)) for (const k of tokensOfFile(f)) out.add(k); rawDerived.set(s.name, out); } return rawDerived.get(s.name); };
   const freq = new Map();
   for (const s of suites) if (!s.always && boots(s)) for (const k of RM.reachCore(rawOf(s))) freq.set(k, (freq.get(k) || 0) + 1);
-  const probe = new Set([...freq].filter(([k, n]) => k.startsWith('api:') && n >= RM.PROBE_MIN).map(([k]) => k));
+  const bootWaits = RM.suiteTokens(stripComments(textOf(RM.BOOT_HELPER)), tokenCtx);   // 主开发 r9013: the routes the boot helper's own code waits on (its text, never a typed list)
+  const probe = new Set([...freq].filter(([k, n]) => k.startsWith('api:') && n >= RM.PROBE_MIN && bootWaits.has(k)).map(([k]) => k));
   const chrome = FAST_DISQUALIFIERS.find((d) => d.key === 'chrome').re;
   const facts = new Map();
   const suite = (s) => {

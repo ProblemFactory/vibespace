@@ -17,11 +17,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import * as RM from './reach-model.mjs';
 import { SUITES, affectedSuites, reachContext } from './ci.mjs';
 import { gitEnvFrom } from './git-env.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the §47 passport word, built from parts: a stub suite that drives a page says it, and THE TIER RULE reads this file too
@@ -54,6 +55,33 @@ console.log('§1 the token derivation (three real suites, their closures)');
   }
   ok(gateOf(rc.probe.has('api:home')) && verdictOf([...rc.probe].every((k) => k.startsWith('api:'))), `the PROBE routes are derived (≥ ${RM.PROBE_MIN} booting suites spell them) and never a window or a module: ${[...rc.probe].join(' ')}`);
   ok(!heavy.some((s) => rc.suite(s).derived.has('api:home')), 'a probe route is no suite\'s reach (every boot waits on /api/home — the sentinel smokes it)');
+  // 主开发 r9013: A PROBE IS A ROUTE THE BOOT HELPER ITSELF WAITS ON. A route PROBE_MIN booting suites only READ stays their reach
+  // (/api/user-todos reached 60 spellers with B-3dc8's frontends suite, and the count alone took it from every For-you suite).
+  // Over a stub repository: PROBE_MIN booting suites each spell /api/home and /api/foo/list; the boot helper's code spells /api/home
+  // only (a comment of it names the other: no wait). CONTROL: the helper's code spelling both makes both probes (its text decides).
+  // RED: a copy of ci.mjs without the helper's clause makes the merely-read route a probe again.
+  {
+    const repo = mktmp('probe');
+    const w = (rel, body) => { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), body); };
+    w('package.json', '{}\n');
+    w('server.js', "require('./src/routes/foo.js');\n");
+    w('src/routes/foo.js', "router.get('/api/home', (q, r) => r.json({}));\nrouter.get('/api/foo/list', (q, r) => r.json([]));\n");
+    const helper = (routes) => w(RM.BOOT_HELPER, routes.map((r) => `await fetch(base + '${r}');`).join('\n') + "\n// a comment naming '/api/foo/list' is no wait\n");
+    const P = Array.from({ length: RM.PROBE_MIN }, (_, i) => ({ name: `test-probe-${i}` }));
+    for (const s of P) w(`scripts/${s.name}.mjs`, "spawn(process.execPath, ['server.js']);\nawait fetch('/api/home');\nawait fetch('/api/foo/list');\n");
+    const probeOf = (make) => [...make({ suites: P, root: repo }).probe].sort().join(' ');
+    helper(['/api/home']);
+    const rcp = reachContext({ suites: P, root: repo }), one = rcp.suite(P[0]);
+    ok(gateOf(probeOf(reachContext) === 'api:home') && gateOf(one.boots) && verdictOf(one.derived.has('api:foo/list') && !one.derived.has('api:home')), `${RM.PROBE_MIN} booting suites spell /api/home and /api/foo/list; the boot helper (${RM.BOOT_HELPER}) waits on /api/home alone ⇒ the probe is api:home and api:foo/list stays every suite's reach (probe: ${probeOf(reachContext)})`);
+    helper(['/api/home', '/api/foo/list']);
+    ok(verdictOf(probeOf(reachContext) === 'api:foo/list api:home'), `CONTROL: the helper's code waiting on both makes both probes — the rule reads its text, never a typed list (probe: ${probeOf(reachContext)})`);
+    helper(['/api/home']);
+    const CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), RULE = 'n >= RM.PROBE_MIN && bootWaits.has(k)';
+    const OLD = await import(pathToFileURL(mutantCopies('reach-probe-count', REPO).write('scripts/ci.mjs', CISRC.replace(RULE, 'n >= RM.PROBE_MIN'), 'count-only', { esm: true })).href);
+    const red = probeOf(OLD.reachContext);
+    ok(CISRC.split(RULE).length === 2 && verdictOf(red === 'api:foo/list api:home'), `RED «a probe by count alone»: the copy without the helper's clause takes the merely-read route out of every suite's reach (probe: ${red})`);
+  }
+  ok(!rc.probe.has('api:user-todos') && gateOf([...rc.probe].every((k) => RM.suiteTokens(fs.readFileSync(path.join(REPO, RM.BOOT_HELPER), 'utf-8')).has(k))), `the real tree: every probe is a route ${RM.BOOT_HELPER} spells; the For-you route is reach (probe: ${[...rc.probe].join(' ')})`);
   ok(gateOf(['scripts/scratch.mjs', 'scripts/git-env.mjs'].every((f) => rc.harness.has(f))) && !rc.harness.has('scripts/reach-model.mjs'), `the harness is derived (≥ ${RM.HARNESS_MIN} heavy suites load it): ${[...rc.harness].join(' ')}`);
   // THE HARNESS IMPORTS NOTHING OF THE GATE'S (主开发 r436, 2026-11-20: .414 line 46's dynamic import of ci.mjs in
   // scripts/scratch-run.mjs put ci.mjs, reach-model.mjs and affected-model.mjs in the harness, so every ci.mjs change would have
