@@ -26,7 +26,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
-import { tiedUnder, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
+import { tiedUnder, driverEnv, createHeld, askDriverDaemon, holdSocketDaemons, endHeld, verdict, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WS = require('ws');
@@ -48,7 +48,27 @@ const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_EN
 let ver = null;
 try { const h0 = path.join(ROOT, 'v'); fs.mkdirSync(h0, { mode: 0o700 }); ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: { ...BASE_ENV, HOME: h0, TMPDIR: h0 } }).trim() : null; } catch { ver = null; }
 if (!ver) skipWhole(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (the tree's real-driver fence, src/browser-facts.js binaryResolver)`);
-process.on('exit', () => { try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
+// B-1279 (主开发 r8939 (7)): THE END SAYS WHAT STOOD — every kind the run starts held by a fact the run holds (its own Chromes by their
+// handles, each driver daemon by the driver's own word or the keeper's record); at the end the driver is asked where a daemon's own socket
+// stands under the run, what is held is ended by identity, and the verdict is printed and judged (a run that named nothing while a real
+// driver ran is red)
+let endDone = null;
+const theEnd = (before = () => { }) => {
+  if (endDone) return endDone;
+  try { before(); } catch (e) { console.error(`  the end's last read: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+};
+const sayEnd = (E) => {
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  if (vj.judged) ok(vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+};
+process.on('exit', () => { try { theEnd(); } catch { /* best effort at exit */ } try { endRootedProcesses(ROOT); } catch { /* best effort at exit */ } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 
 // ── the loopback page and the dead proxy ──
@@ -86,6 +106,7 @@ async function chrome(tag, args = []) {
   fs.mkdirSync(udd, { recursive: true, mode: 0o700 }); fs.mkdirSync(home, { recursive: true, mode: 0o700 });
   const pf = path.join(udd, 'DevToolsActivePort'); try { fs.rmSync(pf, { force: true }); } catch { /* none */ }
   const child = launchChrome(CHROME, ['--headless=new', `--user-data-dir=${udd}`, '--remote-debugging-port=0', '--disable-popup-blocking', ...CHROME_QUIET, ...CHROME_STORE, PROXY, ...args, 'about:blank'], { env: { ...BASE_ENV, HOME: home, TMPDIR: home }, stdio: 'ignore' }); await waitPortFile(udd, { child, polls: 60 });
+  holdKid(child, 'the suite\'s own Chrome');   // B-1279 (主开发 r8939 (7)): by its handle
   for (let i = 0; i < 300 && !ATL.readPortFile(pf).text; i++) await sleep(50);
   const txt = ATL.readPortFile(pf).text;
   if (!txt) { try { child.kill('SIGKILL'); } catch { /* gone */ } throw new Error(`${tag}: Chrome wrote no DevToolsActivePort in 15 s`); }
@@ -131,6 +152,7 @@ for (const [tag, tz] of [['tz1', 'Asia/Tokyo'], ['tz2', 'America/Sao_Paulo']]) {
   fs.writeFileSync(path.join(H, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs(...CHROME_QUIET, ...CHROME_STORE, PROXY) }), { mode: 0o600 });
   const env = { ...BASE_ENV, HOME: H, TMPDIR: H, XDG_RUNTIME_DIR: X, TZ: tz };
   const verb = await ab(['open', `${ORIGIN}/probe?k=${tag}`], env);
+  try { askDriverDaemon(held, { bin: REAL_AB, env, roots: [ROOT], what: `① ${tag}: its own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }   // B-1279 (主开发 r8939 (7)): its daemon by the driver's own word
   const [r] = await reportsOf((x) => x.k === tag, 1, 20000);
   F.zone[tag] = { asked: tz, verb: verb.ok ? 'ok' : verb.err, pageZone: r ? r.zone : null, chrome: await chromeEnvUnder(H, env, X) };
   await ab(['close'], env, 20000);
@@ -189,5 +211,6 @@ console.log('\nFACT ① the zone on the driver road — TZ in the CLI\'s env rea
 console.log('FACT ② the language kept in the profile — a start without the switch keeps the earlier one: ' + F.langKept + ' · ' + J(F.lang));
 console.log(`FACT ③ the watch's gap — road A (today's watch) ${F.gap.A.overrides}/${F.gap.A.tabs} first reads overridden (watch ${J(F.gap.A.watchMs)} ms; misses ${J(F.gap.A.misses)}) · road B (paused) ${F.gap.B.overrides}/${F.gap.B.tabs} (watch ${J(F.gap.B.watchMs)} ms; misses ${J(F.gap.B.misses)}) · none ${F.gap.none.overrides}/${F.gap.none.tabs}`);
 console.log('FACT ③ ' + F.stop);
+sayEnd(theEnd());
 srv.close();
 report();

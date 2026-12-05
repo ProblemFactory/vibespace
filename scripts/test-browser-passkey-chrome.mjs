@@ -34,7 +34,7 @@ import { endChild, idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980:
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv, createHeld, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -62,12 +62,13 @@ async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;)
 // preference = a windowed browser asked for on a box with no desktop ⇒ the keeper's Xvfb (the no-desktop switch is OFF)
 const ROOT = scratch('bpasskey-chrome');
 const held = createHeld({ say: (m) => console.error(`  ${m}`) });   // B-1279 (主开发 r8939 (4)/(7)): every kind the run starts, held by a fact the run holds
+const holdKid = (c, kind) => { const id = c && c.pid && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { held.add(id, kind, 'its handle'); held.addTree(id, kind, 'its handle'); } };
 // B-1279 (主开发 r8939 (2)): THE ONE SCRUB — none of the session's seven names (its bus and runtime folder among them), none of the runner's
 // own names; every Chrome the run starts (the driver's headed one through the keeper, the store legs' own) off any session bus
 const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => { cleanup(); process.exit(130); });
 const done = () => { console.log(fail ? `\n${fail} FAILED (${pass} passed, ${skipped} skipped)` : `\nALL PASS (${pass}, ${skipped} skipped)`); process.exit(fail ? 1 : 0); };
@@ -113,6 +114,7 @@ window.signin=(cond)=>navigator.credentials.get({publicKey:{challenge:ch(),rpId:
 </script>`); });
   await new Promise((r) => pg.listen(0, '127.0.0.1', r)); const PAGE = `http://localhost:${pg.address().port}/`;
   const ch = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${path.join(S, 'prof')}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', 'about:blank'], { env: { ...BASE_ENV, DISPLAY: disp, HOME: path.join(S, 'home') }, stdio: 'ignore', detached: true }); kids.push(ch); await waitPortFile(path.join(S, 'prof'), { child: ch, polls: 60 });
+  holdKid(ch, 'the store legs\' own Chrome');   // B-1279 (主开发 r8939 (7)): by its handle
   const portFile = path.join(S, 'prof', 'DevToolsActivePort');
   const pf = await until(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n').length >= 2 && fs.readFileSync(portFile, 'utf8'), 15000);
   const end = () => { for (const k of kids) endChild(k, 'SIGKILL', { group: true }); try { pg.close(); } catch { } }; // its own spawns, by the handle
@@ -572,6 +574,25 @@ async function kernelLegs(Dm, tag) {
 
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+// B-1279 (主开发 r8939 (7)): THE END SAYS WHAT STOOD — every kind the run starts held by a fact the run holds (its own Chromes by their
+// handles, each driver daemon by the driver's own word or the keeper's record); at the end the driver is asked where a daemon's own socket
+// stands under the run, what is held is ended by identity, and the verdict is printed and judged (a run that named nothing while a real
+// driver ran is red)
+let endDone = null;
+const holdWorlds = () => { for (const tag of ['lane', 'ctl']) { const d = path.join(ROOT, tag, 'data'); if (fs.existsSync(d)) holdBrowserRecords(held, ROOT, [d]); } };   // each world's keeper record
+const theEnd = (before = () => { }) => {
+  if (endDone) return endDone;
+  try { before(); } catch (e) { console.error(`  the end's last read: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+};
+const sayEnd = (E) => {
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  if (vj.judged) ok(vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+};
 // THE GATE (主开发 r2876): the driver is judged against THE TREE's declared row (src/browser-verbs.js AGENT_BROWSER_CLI — package.json's
 // install line and floor and the image's install are pinned to it by test-browser-cli-pin), never a version typed here: a driver older
 // than the floor is the named skip. Until r2876 this line asked for EXACTLY 0.38.1, so with the declared 0.38.2 every leg below skipped on
@@ -665,7 +686,14 @@ async function world(tag, { Dmod = D } = {}) {
       return { pid: b.pid, argv, env: e };
     } catch { return null; }
   };
-  const close = async () => { dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r())); };
+  // B-1279 (主开发 r8939 (7)): the keeper's record read while its browser lives, the keeper's own stop of each profile (bounded, said) before
+  // its close, the record read again — kk.shutdown() alone ends timers only (the browsers survive it)
+  const close = async () => {
+    try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    try { for (const p of kk.list().profiles) await boundedStop(kk.stop(p.id), `the keeper's stop of ${p.id}`); } catch (e) { console.error(`  the keeper's stop: ${e && e.message}`); }
+    try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
+    dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r()));
+  };
   return { tag, kk, prof, KEY, cli, dialogs, events, jsonList, chrome, close };
 }
 /** The hidden window's X display: Chrome's environ is overwritten by its own title rewrite, so the display is read off
@@ -890,4 +918,5 @@ try {
     await wc.close();
   }
 } catch (e) { ok(false, 'the suite threw', String(e && e.stack)); }
+sayEnd(theEnd(holdWorlds));
 done();

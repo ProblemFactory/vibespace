@@ -1114,6 +1114,21 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(rowsT.length === 2 && !!rD && !!rC && rD.env && rD.env.AGENT_BROWSER_SESSION === 'vs-held' && rD.env.AGENT_BROWSER_CONFIG === '/stand-in/held.json' && !('HOME' in rD.env) && !rC.env && rC.ppid === n(90) && rD.starttime === 9090
       && !readsT.some((f) => f.includes(path.sep + String(tS.pid) + path.sep) || f.includes(path.sep + String(tG.pid) + path.sep + 'environ')) && DENV && JSON.stringify(JSON.parse(DENV.replace(/'/g, '"'))) === JSON.stringify(K.DAEMON_ENV_NAMES),
       'r8939 (4): heldTable — a row for each held process still that identity (its argv, parent, start); the keeper census\'s named entries of a held driver\'s own environment only; a stranger never opened, a number handed on never read; its names the product\'s DAEMON_ENV, both ways', { rowsT, readsT });
+    // r8939 (7): THE END SAYS WHAT STOOD — every box-row suite that starts the driver or a browser ends what it holds by identity and judges
+    // its end's verdict (a held set, the held end, the judged verdict line); environment-measure and passkey-chrome had none at 9848e7656.
+    // Named apart, with its reason: test-browser-profiles, whose real driver is asked launch-free questions only (its ⑨ asserts that
+    // nothing launched) and which starts no browser
+    const ENDLESS = Object.freeze({ 'scripts/test-browser-profiles.mjs': 'launch-free asks only: its ⑨ asserts no daemon launched, and it starts no browser' });
+    const unjudged = (txts) => Object.entries(txts).filter(([f, s]) => {
+      if (ENDLESS[f]) return false;
+      const c = codeOf(s);
+      const startsAny = [...c.matchAll(START)].some((m) => isStart(m[1], callText(c, m.index), c));
+      return startsAny && !(/\bcreateHeld\(/.test(c) && /\bendHeld\(/.test(c) && /\bverdictJudged\(|\bok\(\s*[\w.]*\bstanding\.length === 0/.test(c));
+    }).map(([f]) => f);
+    const noEnds = unjudged(rowTexts);
+    ok(noEnds.length === 0 && Object.keys(ENDLESS).every((f) => ROWS.includes(f)), `THE END SAYS WHAT STOOD (B-1279, 主开发 r8939 (7)): every box-row suite that starts the driver or a browser ends by its held set and judges its verdict (${ROWS.length - Object.keys(ENDLESS).length} suites; named apart: ${Object.entries(ENDLESS).map(([f, w]) => `${f.split('/').pop()} — ${w}`).join('; ')})`, noEnds);
+    ok(unjudged({ ...rowTexts, [LV]: rowTexts[LV].split('verdictJudged(').join('verdictSaid(') }).length === 1 && unjudged({ ...rowTexts, [LV]: rowTexts[LV].split('endHeld(').join('endNothing(') }).length === 1,
+      'RED (a box-row suite whose verdict is only said, one that never ends what it holds) — each counted');
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });
