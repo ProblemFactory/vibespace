@@ -338,8 +338,10 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
  *  and a session that answered «none», are asked once more and held, so whatever the end's own asks bore is held and ends with the
  *  rest. Each ask is bounded (timeoutMs, 3 s: inside the end's budget). The caller reads its verdict after this, its last ask.
  *  `fresh` names each session whose daemon it held that the held set did not hold before it (主开发 r8700: the end says it).
- *  `isSocket` and `run` are the legs' seams. → { sockets, asked, again, fresh: [{ session, pid }] } */
-export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000, depth = 6, isSocket = (e) => e.isSocket(), ...opts } = {}) {
+ *  `onlyNew` (主开发 r8988: a suite that asks after every command): a socket whose daemon this held set already holds, still that process
+ *  (its pid and start read now), is not asked again; a new socket, and one whose daemon is another start, are.
+ *  `isSocket` and `run` are the legs' seams. → { sockets, asked, again, skipped, fresh: [{ session, pid }] } */
+export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000, depth = 6, isSocket = (e) => e.isSocket(), onlyNew = false, ...opts } = {}) {
   const o = optsOf(opts), rs = runRoots(roots, o);
   const scan = () => {
     const out = new Map();
@@ -362,12 +364,15 @@ export function holdSocketDaemons(held, { bin, env = {}, roots, timeoutMs = 3000
     return out;
   };
   const had = new Set(held.ids.keys()), fresh = [];
-  const ask = (x) => { const id = askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session }, roots: rs, timeoutMs, what: `the session ${x.ns}/${x.session} whose own socket stands under the run` }); if (id && !had.has(Number(id.pid)) && !fresh.some((y) => y.pid === Number(id.pid))) fresh.push({ session: `${x.ns}/${x.session}`, pid: Number(id.pid) }); return id; };
+  const known = held.bySocket || (held.bySocket = new Map());   // a socket → the identity an ask held for it
+  const kept = (k) => { const id = onlyNew ? known.get(k) : null; return !!id && sameIn(o.proc, id); };
+  const ask = (x, k) => { const id = askDriverDaemon(held, { ...opts, bin, env: { ...env, AGENT_BROWSER_SOCKET_DIR: x.socketDir, AGENT_BROWSER_NAMESPACE: x.ns, AGENT_BROWSER_SESSION: x.session }, roots: rs, timeoutMs, what: `the session ${x.ns}/${x.session} whose own socket stands under the run` }); if (id && !had.has(Number(id.pid)) && !fresh.some((y) => y.pid === Number(id.pid))) fresh.push({ session: `${x.ns}/${x.session}`, pid: Number(id.pid) }); if (id && k) known.set(k, id); return id; };
   const first = scan(), none = [];
-  for (const [k, x] of first) if (!ask(x)) none.push(k);
+  let skipped = 0;
+  for (const [k, x] of first) { if (kept(k)) { skipped++; continue; } if (!ask(x, k)) none.push(k); }
   const second = scan(), again = [...new Set([...none, ...[...second.keys()].filter((k) => !first.has(k))])].filter((k) => second.has(k));
-  for (const k of again) ask(second.get(k));
-  return { sockets: first.size, asked: first.size + again.length, again: again.length, fresh };
+  for (const k of again) ask(second.get(k), k);
+  return { sockets: first.size, asked: first.size - skipped + again.length, again: again.length, skipped, fresh };
 }
 
 /** END WHAT IS HELD, by identity: SIGTERM (a daemon or a display part with its group), a bounded synchronous grace inside the road's

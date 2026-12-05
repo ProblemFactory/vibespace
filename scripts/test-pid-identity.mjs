@@ -1189,6 +1189,21 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     let viaLink = null; try { K.driverEnv({}, { roots: KR, home: path.join(KR, 'lnk', 'via-link-home') }); } catch (e) { viaLink = e && e.code; }
     ok(noRootsHome === 'not-own-home' && !fs.existsSync(path.join(KR, 'h-no-roots')) && dRel.HOME === path.join(KR, 'rel-home') && viaLink === 'not-own-home' && !fs.existsSync(path.join(SOCK, 'via-link-home')),
       'r8964 (C): driverEnv\'s home — given with no roots REFUSED (nothing made); a relative one set resolved; one whose existing part is reached through a link REFUSED before anything is made', { noRootsHome, dRelHome: dRel.HOME, viaLink });
+    // r8988: holdSocketDaemons onlyNew — a socket whose daemon the held set already holds, still that process, is not asked again (a suite
+    // asks after every command); a daemon replaced on the same socket (another start) is asked and held. Over a stand-in socket under KR
+    {
+      const rdN = path.join(KR, 'sock-only-new', 'namespaces', 'vs-bp-0000a0c1', 'run'); fs.mkdirSync(rdN, { recursive: true }); fs.writeFileSync(path.join(rdN, 'vs-bk-0000a0c1.sock'), '');
+      const dN = put(n(89), 8901); let asksN = 0;
+      const askN = (b, a, x) => { if (x.env.AGENT_BROWSER_SESSION !== 'vs-bk-0000a0c1') return { status: 0, stdout: JSON.stringify({ data: { active: false } }) }; asksN++; return { status: 0, stdout: JSON.stringify({ data: { active: true, pid: dN.pid, socketDir: path.join(KR, 'sock-only-new') } }) }; };
+      const hN = held(), oN = { bin: '/stand-in', roots: KR, ...q, run: askN, isSocket: () => true, onlyNew: true };
+      K.holdSocketDaemons(hN, oN); const a1 = asksN, held1 = hN.ids.has(dN.pid);
+      const r2 = K.holdSocketDaemons(hN, oN), a2 = asksN - a1;
+      T.get(dN.pid).start = '8902';   // the daemon replaced: the same number, another start, on the same socket
+      K.holdSocketDaemons(hN, oN); const a3 = asksN - a1 - a2;
+      const askAll = asksN; K.holdSocketDaemons(held(), { ...oN, onlyNew: false }); K.holdSocketDaemons(hN, { ...oN, onlyNew: false }); const aAll = asksN - askAll;
+      ok(held1 && a1 >= 1 && a2 === 0 && r2.skipped >= 1 && a3 >= 1 && hN.ids.get(dN.pid).starttime === '8902' && aAll >= 2,
+        'r8988: holdSocketDaemons onlyNew — a socket whose daemon is held and still that process is not asked again; one replaced by another start on the same socket is asked and held; without onlyNew each call asks', { a1, a2, a3, aAll, skipped: r2.skipped });
+    }
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });

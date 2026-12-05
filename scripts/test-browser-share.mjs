@@ -109,6 +109,10 @@ const holdNow = (force = false) => {
     }
   }
 };
+// B-1279 (主开发 r8988): each conversation's own session daemon held by its socket under the run after every CLI command (the end's
+// road, each ask bounded; only a socket whose daemon is not already held is asked) — so the end's line names nothing fresh, and a
+// fresh name there means something again (the roll leg's own daemon lives through its pod deaths and the keeper's early stop)
+const holdSessions = () => { try { holdSocketDaemons(held, { bin: REAL_AB, env: kenv, roots: [ROOT, KXD].filter((r) => r && fs.existsSync(r)), timeoutMs: 3000, onlyNew: true }); } catch (e) { console.error(`  the ask by socket: ${e && e.message}`); } };
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* none */ } };
 let endDone = null;
 /** the end: hold what lives now, end what is held by identity, then the shared narrowed end over both roots → the verdict */
@@ -179,7 +183,7 @@ else await (async () => {
   const lastLine = (r) => (r.out.trim().split('\n').filter(Boolean).pop() || '');
   const titleOf = (r) => { const t = lastLine(r); try { const o = JSON.parse(t); return (o && o.data && (o.data.title || o.data.result)) || t; } catch { return t; } };
   const allOut = [];
-  const run = async (s, args) => { const r = await cli(s, args); holdNow(); allOut.push(r.out + r.err); return r; };   // B-1279: held while what the command started lives
+  const run = async (s, args) => { const r = await cli(s, args); holdNow(); holdSessions(); allOut.push(r.out + r.err); return r; };   // B-1279: held while what the command started lives
   try {
     // ── ① path A + path B on the real binary ──
     let c = await run(s1, ['new', 'work']);
