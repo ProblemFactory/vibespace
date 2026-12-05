@@ -319,7 +319,7 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   w.k.setPeerHolders({ held: (bk) => bk === HOLDER || bk === HOLDER2, live: (bk, f) => (bk === HOLDER || bk === HOLDER2) && !!f && f.link === LINK });
   ok(idle.ok === false && idle.code === 'not_holding' && idleLive === false, '(a) r8932 (4): THE ENGINE\'s OWN RULE — a key it still holds but no longer calls live (its link gone, its facts another link\'s, past its idle bound) is no holder to watch either', idle);
   {
-    const Kl = M.load('src/server/browser-keeper.js', anchored(KSRC, "    try { if (typeof peerHolders.live !== 'function' || !peerHolders.live(k, B.leasePeerOf(l))) return null; } catch { return null; }   // r8932 (4): the engine's OWN rule (the link stands, the facts match, the idle bound)\n", '', 'u2b-no-live-check'), 'u2b-no-live-check');
+    const Kl = M.load('src/server/browser-keeper.js', anchored(KSRC, "    try { if (!ownerDrives(k, l.profileId) && (typeof peerHolders.live !== 'function' || !peerHolders.live(k, B.leasePeerOf(l)))) return null; } catch { return null; }   // r9069 (1): a holder the owner drives is in use; r8932 (4): the engine's OWN rule (the link stands, the facts match, the idle bound)\n", '', 'u2b-no-live-check'), 'u2b-no-live-check');
     const wl = keeperOf(Kl, 'watch-red-live'); await tryAttach(wl.k, { profileId: wl.own.id, browserKey: HOLDER, peer: FACTS });
     wl.k.setPeerHolders({ held: (bk) => bk === HOLDER, live: () => false });
     const r = wl.k.holderTargetFor(HOLDER, wl.own.id);

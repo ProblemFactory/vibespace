@@ -118,7 +118,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   const cutAt = (text, max) => { const b = Buffer.from(text, 'utf8'); let e = Math.min(max, b.length); while (e > 0 && e < b.length && (b[e] & 0xc0) === 0x80) e--; return b.subarray(0, e).toString('utf8'); };
   /** browser.run: ONE command (argv already judged by the PURE verb table at the door) */
   /** row B-98ea unit 2c (r8718 line 4): the holder's untold hand-back note rides THIS ask's answer, whatever it is — once (taken from
-   *  the record as soon as the holder is known), with this side's own clock so the asking side says how long ago with no clock of its own */
+   *  the record only once that answer stands, r9069 (2)), with this side's own clock so the asking side says how long ago with no clock of its own */
   async function run(args) {
     const told = { bk: null };
     const ans = await runAsk(args, told);   // a throw here takes nothing: the note stays on the record

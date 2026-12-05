@@ -368,7 +368,7 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
   ok(a1.ok && a1.handedBack && a1.handedBack.text === N.text && a1.handedBack.at === N.at && a1.handedBack.heldMs === N.heldMs && a1.handedBack.now === clock && a2.ok && !a2.handedBack,
     'the holder\'s untold hand-back note rides its NEXT answer with this side\'s own clock (the asking side says how long ago), and only that one', { a1: a1.handedBack, a2: a2.handedBack });
   const wr = world({ note: { ...N } });
-  const r1 = await doorOf(wr, M.load('src/server/browser-peer-door.js', anchored(DSRC, "    return told.note && ans && typeof ans === 'object' ? { ...ans, handedBack: told.note } : ans;\n", '    return ans;\n', 'the note never handed'), 'u2c-note-unhanded')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const r1 = await doorOf(wr, M.load('src/server/browser-peer-door.js', anchored(DSRC, "      const out = { ...ans, handedBack: { ...n, now: k && typeof k.clock === 'function' ? k.clock() : now() } };\n", '      const out = { ...ans };\n', 'the note never handed'), 'u2c-note-unhanded')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(r1.ok && !r1.handedBack, 'RED (the door that takes the note and hands nothing): the hand-back is never told — ⑮b reads it', r1);
   /** the door's subscription over a stand-in keeper: a linked hand-back (marked peer by the keeper) → what the engine kept */
   const keptBy = (mod) => {
