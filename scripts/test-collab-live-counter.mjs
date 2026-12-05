@@ -516,7 +516,7 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
   const grew = counts.length > 1 && counts[counts.length - 1] > counts[0];
   check('the coalesced card GREW as rows arrived (the head count is derived, never a stored counter)', gateOf(grew) && counts[counts.length - 1] === 4,
     JSON.stringify(counts));
-  const p1 = await probe();
+  const p1 = await probe(), t1 = Date.now();
   check('the head names the traffic with a LIVE age while the turn streams', verdictOf(/^Sub-agent traffic · 4 sub-agent events · 2 agents · last \d+s ago$/.test(p1.head || '')), p1.head);
   check('the run header carries the same live traffic (what a folded reader sees)', verdictOf(/2 sub-agents · 4 sub-agent events · last \d+s ago/.test(p1.header || '')), p1.header);
   check('the spinner line switched to the sub-agents form (naming its TURN scope)', verdictOf(/^Sub-agents working — 4 sub-agent events this turn, last \d+s ago$/.test(p1.label || '')), p1.label);
@@ -524,11 +524,17 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
 
   // ── the AGE ticks with no new rows ──
   const ageOf = (s) => { const m = /last (\d+)s ago/.exec(s || ''); return m ? Number(m[1]) : null; };
-  const a1 = ageOf(p1.head);
-  await sleep(2600);
-  const p2 = await probe();
+  // 主开发 r9024 (three hosted FIRST tries red on this line alone): the age a person reads is the floor of the view's ONE-second ticker,
+  // whose phase is set by the burst's FIRST row (its arming), never by the last row's time — and the head is also painted, off that
+  // phase, by the last row's own render. Over a FIXED 2.6 s it moves by 2 or by 1, as the tick after the last row falls early or late
+  // in its second; where this leg's 300 ms poll lands against the stub's fixed 300/700/1100/1500 ms schedule decides it, the same way
+  // on the same runner (a cold first run). The leg now reads until the age has moved by two — bounded (AGE_MS from the first read),
+  // inside the stub's silence (its next record comes at 7 s) — and says how long it took. The fixed reading's red is PLACED below (⑥b)
+  const a1 = ageOf(p1.head), AGE_MS = 4000;
+  let p2 = await probe();
+  while (!(a1 != null && ageOf(p2.head) != null && ageOf(p2.head) >= a1 + 2) && Date.now() - t1 < AGE_MS) { await sleep(150); p2 = await probe(); }
   const a2 = ageOf(p2.head);
-  check('the age TICKS while the turn is still streaming (head)', a1 != null && a2 != null && a2 >= a1 + 2, `${p1.head} → ${p2.head}`);
+  check('the age TICKS while the turn is still streaming (head)', a1 != null && a2 != null && a2 >= a1 + 2, `${p1.head} → ${p2.head} (read ${Date.now() - t1} ms after the first, bound ${AGE_MS} ms)`);
   check('…and on the run header + the spinner line, off the SAME clock', ageOf(p2.header) === a2 && ageOf(p2.label) === a2,
     `${p2.header} | ${p2.label}`);
   check('no rows arrived in between (the age moved on its own, not because of new traffic)', p2.rows === p1.rows, `${p1.rows} → ${p2.rows}`);
@@ -568,6 +574,31 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
     await sleep(300);
   }
   check('…and switches BACK when the next collab record lands', !!back && verdictOf(/Sub-agents working — 5 sub-agent events this turn/.test(back.label || '')), JSON.stringify(back));
+
+  // ── ⑥b r9024 PLACED, the fixed reading's RED beside the bounded one: the REAL ticker re-armed LATE in the age's second, then ONE
+  // paint just past the next second boundary (as a new row's render paints, off the ticker's phase) — read a fixed 2.6 s later the
+  // age has moved by ONE (the hosted first tries' line); read until it moved by two (bounded, as ⑥ now reads) it moves by two.
+  // The spinner line's age (this turn's traffic, the same clock and the same ticker as the head) is the one read
+  const placed = await evaljs(`(async () => {
+    const v = window.__live, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const st = v._liveCollabStats(), last = st && st.lastTs;
+    if (!last || !v._liveCollabId()) return { ok: false, why: 'no live traffic to place on' };
+    const frac = () => (Date.now() - last) % 1000;
+    const age = () => { const m = /last (\\d+)s ago/.exec((v._container.querySelector('.chat-stream-status') || {}).textContent || ''); return m ? Number(m[1]) : null; };
+    v._stopCollabTick();
+    for (let i = 0; i < 150 && !(frac() >= 880 && frac() < 940); i++) await sleep(8);
+    const armFrac = frac(); v._startCollabTick();           // the ticker's phase: LATE in the second
+    for (let i = 0; i < 150 && !(frac() >= 20 && frac() < 120); i++) await sleep(8);
+    const paintFrac = frac(); v._tickCollab();               // one paint OFF that phase, just past the boundary
+    const a0 = age(), t0 = Date.now();
+    await sleep(2600); const fixed = age();                  // the OLD reading: a fixed 2.6 s
+    let bounded = fixed; while (a0 != null && bounded != null && bounded < a0 + 2 && Date.now() - t0 < 4000) { await sleep(100); bounded = age(); }
+    return { ok: true, armFrac, paintFrac, a0, fixed, bounded, boundedMs: Date.now() - t0, ticking: !!v._collabTimer };
+  })()`);
+  const formed6b = !!placed?.ok && placed.armFrac >= 880 && placed.armFrac < 940 && placed.paintFrac >= 20 && placed.paintFrac < 120 && placed.ticking && placed.a0 != null && placed.fixed != null && placed.bounded != null;
+  if (!formed6b) check('⑥b PLACED (r9024): its scene did NOT FORM (the ticker re-armed late, one paint past the boundary, the spinner line\'s age read three times) — it judges nothing of the product', false, JSON.stringify(placed));
+  else check('⑥b PLACED (r9024): the ticker late in its second and a paint off its phase — read a FIXED 2.6 s later the age has moved by ONE (the old reading: RED), read until it moved by two (bounded) it has moved by two',
+    placed.fixed === placed.a0 + 1 && placed.bounded >= placed.a0 + 2, JSON.stringify(placed));
 
   // ── ⑧ r2 BLOCKER: the Stop button must SURVIVE the ticking label ─────────
   // The label changes every second (the age), so the old "unchanged label"
