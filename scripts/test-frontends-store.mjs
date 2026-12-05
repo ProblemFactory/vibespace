@@ -564,7 +564,9 @@ const VROWS = [
   const revoked = await verbAsk(S, 'hello', signVerb(VG, 'fe-0b0b0b0b0b0b', 'hello', {}), { origin: 'https://old.example' });
   const wrongKey = await verbAsk(S, 'hello', signVerb(VG, 'fe-0a0a0a0a0a0a', 'hello', {}));
   const clock = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}, { time: Math.floor(Date.now() / 1000) - 120 }));
+  const reads0 = S.door.stats().bodyReads;
   const long = await S.ask('/api/frontend/v1/hello', { headers: { ...JSONH, 'content-length': '5000', 'x-vibespace-frontend': signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}).header }, body: 'x'.repeat(5000) });
+  const longReads = S.door.stats().bodyReads - reads0;   // the over-4 KB ask's OWN reads: none (refused by its length before a byte)
   const h1 = signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {});
   const hello = await verbAsk(S, 'hello', h1, O), replay = await verbAsk(S, 'hello', h1, O);
   const other = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}), { origin: 'https://evil.example' });
@@ -575,12 +577,12 @@ const VROWS = [
   const unknownVerb = await verbAsk(S, 'foryou.write', signVerb(VJ, 'fe-0d0d0d0d0d0d', 'foryou.write', {}));
   const badArgs = await verbAsk(S, 'hello', signVerb(VJ, 'fe-0d0d0d0d0d0d', 'hello', { x: 1 }));
   ok(unknown.status === 401 && unknown.j.code === 'unknown_frontend' && revoked.status === 403 && revoked.j.code === 'frontend_revoked' && revoked.h['access-control-allow-origin'] === 'https://old.example'
-    && wrongKey.status === 401 && wrongKey.j.code === 'bad_signature' && clock.status === 401 && clock.j.code === 'clock' && long.status === 413 && S.door.stats().bodyReads === 1
+    && wrongKey.status === 401 && wrongKey.j.code === 'bad_signature' && clock.status === 401 && clock.j.code === 'clock' && long.status === 413 && longReads === 0
     && hello.status === 200 && hello.h['access-control-allow-origin'] === 'https://notes.example' && replay.status === 401 && replay.j.code === 'replayed'
     && other.status === 200 && !('access-control-allow-origin' in other.h) && lastIn.status === 200 && fourth.status === 429 && fourth.j.code === 'frontend_limit' && Number.isFinite(fourth.j.freesAt)
     && unset.status === 429 && unset.j.code === 'limit_unset' && notGranted.status === 403 && notGranted.j.code === 'not_granted' && unknownVerb.status === 404 && unknownVerb.j.code === 'unknown_verb' && badArgs.status === 400 && badArgs.j.code === 'bad_args',
     '⑲ the verb door: an unknown id, a revoked one (its own origin echoed for that answer), a wrong key, a clock off, a length over 4 KB (read 0), a replay, its OWN limit (4: the fifth ask refused, with when it frees) and none set, a verb unknown, one not granted, an unknown argument — each by name; its own origin echoed, another never',
-    { unknown: unknown.j, revoked: revoked.j, fourth: fourth.j, unset: unset.j, notGranted: notGranted.j, unknownVerb: unknownVerb.j, badArgs: badArgs.j });
+    { unknown: unknown.j, revoked: revoked.j, revokedOrigin: revoked.h['access-control-allow-origin'], wrongKey: wrongKey.status, clock: clock.status, long: long.status, longReads, hello: hello.status, replay: replay.status, other: other.status, lastIn: lastIn.status, fourth: fourth.j, unset: unset.j, notGranted: notGranted.j, unknownVerb: unknownVerb.j, badArgs: badArgs.j });
   await S.close();
 }
 

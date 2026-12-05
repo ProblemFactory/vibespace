@@ -814,8 +814,8 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
       const app = express8(); doorMod.register(app, { store: store9, getUserTodos: () => todos9, publicUrl: () => 'https://hub.example.net', version: 'law' });
       const srv = await listen(app); const port = srv.address().port; const leaks = [], answered = [];
       for (const verb of FV9.NAMES) {
-        const body = verb === 'foryou.read' ? JSON.stringify({ id: ask9 && ask9.id }) : '';
-        const r = await call(port, 'POST', '/api/frontend/v1/' + verb, { 'x-vibespace-frontend': FE9.header(verb, body), 'content-type': 'application/json' }, body ? JSON.parse(body) : undefined);
+        const body = verb === 'foryou.read' ? JSON.stringify({ id: ask9 && ask9.id }) : '{}';   // (the sweep's call sends JSON; the signature is over those exact bytes)
+        const r = await call(port, 'POST', '/api/frontend/v1/' + verb, { 'x-vibespace-frontend': FE9.header(verb, body), 'content-type': 'application/json' }, JSON.parse(body));
         answered.push(`${verb} ${r.status}`);
         const h = hitsOf(r.body); if (h.length) leaks.push(`${verb} ⇒ ${h.join(', ')}`);
       }
