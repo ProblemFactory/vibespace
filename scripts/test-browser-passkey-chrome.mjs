@@ -768,6 +768,36 @@ async function flatSession(w, targetId) {
   if (!sid) { try { ws.close(); } catch { } return null; }
   return { send: (m, p = {}, ms) => raw(m, p, sid, ms), detach: () => raw('Target.detachFromTarget', { sessionId: sid }), close: () => { try { ws.close(); } catch { } } };
 }
+// B-1279 (主开发 r9032): a session of the leg's OWN on a new browser socket, attached flat to the first target `pick` names (asked every
+// 100 ms within `ms`: an iframe's own target appears once it loads). → { ok, send, detach, close } | { ok: false, why, close }
+async function frameSession(w, pick, ms = 5000) {
+  const url = String((w.kk.browserOf(w.prof.id) || {}).cdpUrl || '');
+  if (!/^wss?:\/\//.test(url)) return { ok: false, why: 'no browser endpoint', close: () => { } };
+  const ws = new WebSocket(url);
+  const close = () => { try { ws.close(); } catch { } };
+  const opened = await Promise.race([new Promise((r) => { ws.onopen = () => r(true); ws.onerror = () => r(false); }), sleep(5000).then(() => false)]);
+  if (!opened) { close(); return { ok: false, why: 'the browser socket did not open', close }; }
+  let id = 0; const wait = new Map();
+  ws.onmessage = (m) => { let d = null; try { d = JSON.parse(String(m.data)); } catch { return; } if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } };
+  const raw = (method, params = {}, sessionId = null, ms2 = 5000) => Promise.race([new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); }), sleep(ms2).then(() => ({ late: ms2 }))]);
+  let tg = null; const t0 = Date.now();
+  while (!tg && Date.now() - t0 < ms) { const g = await raw('Target.getTargets'); tg = ((g && g.result && g.result.targetInfos) || []).find(pick) || null; if (!tg) await sleep(100); }
+  if (!tg) { close(); return { ok: false, why: `no such target within ${ms} ms (an iframe of another origin is its own target only under site isolation)`, close }; }
+  const a = await raw('Target.attachToTarget', { targetId: tg.targetId, flatten: true });
+  const sid = a && a.result && a.result.sessionId;
+  if (!sid) { close(); return { ok: false, why: 'the attach was answered with no session', close }; }
+  return { ok: true, send: (m, p = {}, ms2) => raw(m, p, sid, ms2), detach: () => raw('Target.detachFromTarget', { sessionId: sid }), close };
+}
+/** B-1279 (主开发 r9032): a socket of the leg's own to a page endpoint, ONE read on it, then closed. → { opened, read, why? } */
+async function pageSocketRead(url, method) {
+  const ws = new WebSocket(url);
+  const close = () => { try { ws.close(); } catch { } };
+  const opened = await Promise.race([new Promise((r) => { ws.onopen = () => r(true); ws.onerror = () => r(false); }), sleep(5000).then(() => false)]);
+  if (!opened) { close(); return { opened: false, read: false, why: 'the page socket did not open' }; }
+  const got = await Promise.race([new Promise((r) => { ws.onmessage = (m) => { let d = null; try { d = JSON.parse(String(m.data)); } catch { return; } if (d.id === 1) r(d); }; ws.send(JSON.stringify({ id: 1, method, params: {} })); }), sleep(5000).then(() => ({ late: 5000 }))]);
+  close();
+  return { opened: true, read: !!(got && got.result) };
+}
 const HEAD = 'This page is waiting for a passkey (localhost) and nothing in VibeSpace answers it'; // lane passkey-store-core: §2.4's words (no store wired here ⇒ nothing answers it)
 const starts = (after) => SEEN.filter((x) => x.ev === 'start' && x.at >= after);
 
@@ -944,14 +974,53 @@ try {
       T.s3 = { clicked: !!(c3 && c3.result && !c3.error), started: starts(t3).length > 0, page: o3 ? o3.v : null, pageText: await pageText(), auth: await known(), states: w.events.slice(e3).map((x) => x.state) };
       say(`(c) the telling leg (3), a click through the leg's own page session: the page ${T.s3.page}, the authenticator ${knownSaid(T.s3.auth)}`);
       if (!o3) await freePage(t3, 3);
+      // 主开发 r9032: TWO MORE ROADS people run today, each measured on the same armed tab, the authenticator read KNOWN before it.
+      // (5) AN IFRAME of another origin (127.0.0.1 beside the page's localhost: its own target under site isolation; the watch's own frame
+      // sessions attach such targets): a session of the leg's own attaches THE IFRAME's target flat, enables DOM, detaches and closes its
+      // socket, then the read-back on the watch's tab session; the iframe is then removed (the tab as found) and read once more
+      await readd(5);
+      const FRAME = `http://127.0.0.1:${PORT}/frame-telling`;
+      T.s5 = { before: await known() };
+      const fa = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: `(() => { const f = document.createElement('iframe'); f.id = 'vs-telling-frame'; f.src = ${JSON.stringify(FRAME)}; document.body.appendChild(f); return 'added'; })()`, returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
+      T.s5.added = !!(fa && fa.result && !fa.error);
+      const S5 = T.s5.added ? await frameSession(w, (x) => x.type === 'iframe' && String(x.url || '').startsWith(FRAME), 5000) : { ok: false, why: 'the iframe was not added', close: () => { } };
+      T.s5.target = !!S5.ok; if (!S5.ok) T.s5.why = S5.why;
+      const d5 = S5.ok ? await S5.send('DOM.enable') : null;
+      const x5 = S5.ok ? await S5.detach() : null;
+      S5.close();
+      await sleep(300);   // the browser's own teardown of that session
+      T.s5.domEnabled = !!(d5 && d5.result); T.s5.detached = !!(x5 && x5.result); T.s5.auth = await known();
+      console.log(`  · (c) the telling leg (5) AN IFRAME (主开发 r9032): a session of the leg's own attached the iframe's own target flat (${T.s5.target}${T.s5.why ? ': ' + T.s5.why : ''}), enabled DOM (${T.s5.domEnabled}), detached (${T.s5.detached}) and closed its socket; the authenticator then reads ${knownSaid(T.s5.auth)}`);
+      const fr = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: "(() => { const f = document.getElementById('vs-telling-frame'); if (f) f.remove(); return 'removed'; })()", returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
+      await sleep(300);
+      T.s5.afterRemoval = { removed: !!(fr && fr.result && !fr.error), auth: await known() };
+      say(`(c) the telling leg (5), the iframe removed again (the watch's own frame session of it goes with it): the authenticator reads ${knownSaid(T.s5.afterRemoval.auth)}`);
+      // (6) A PAGE SOCKET of the keeper's kind: a WebSocket of the leg's own to the tab's own page endpoint of the browser's debugging port
+      // (the address the keeper's page reads use), one Page read on it, then closed; then the read-back
+      await readd(6);
+      T.s6 = { before: await known() };
+      const pageWs = ((await w.jsonList()).find((x) => x.id === tgt) || {}).webSocketDebuggerUrl || null;
+      Object.assign(T.s6, pageWs ? await pageSocketRead(pageWs, 'Page.getFrameTree') : { opened: false, read: false, why: 'the tab names no page endpoint' });
+      await sleep(300);
+      T.s6.auth = await known();
+      console.log(`  · (c) the telling leg (6) A PAGE SOCKET (主开发 r9032): a socket of the leg's own to the tab's page endpoint opened (${T.s6.opened}${T.s6.why ? ': ' + T.s6.why : ''}), one Page read answered (${T.s6.read}), closed; the authenticator then reads ${knownSaid(T.s6.auth)}`);
       // the tab as found: the authenticator removed, the domain off (CONTROL 1 below enables its own)
       if (authId) T.left = { removed: !!((await watchCall('WebAuthn.removeVirtualAuthenticator', { authenticatorId: authId })) || {}).result };
       T.left = { ...(T.left || {}), disabled: !!((await watchCall('WebAuthn.disable')) || {}).result };
       console.log(`  · (c) THE TELLING LEG (主开发 r9008 / r9011), MEASURED: ${JSON.stringify(T)}`);
-      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered;
-      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (2) the agent's click: the page ${T.s2.page}, ${knownSaid(T.s2.auth)}, ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}`;
-      if (formed) ok(true, `(c) THE TELLING LEG (主开发 r9011), measured and judged nothing — ${said}`);
-      else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), a ceremony at (2) and (3) (${T.s2.started}, ${T.s3.started}) or a read-back went unanswered — ${said}`, T);
+      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
+      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (2) the agent's click: the page ${T.s2.page}, ${knownSaid(T.s2.auth)}, ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}`;
+      // 主开发 r9027: THE BOX TOLD (row 2575 at 690117ee5): (1) UNKNOWN after a second session's flat attach and detach, (2) UNKNOWN after
+      // the press verb's guard, (3) KNOWN and signed with no second session — the product's (lane bl-tests-chrome's cure, r9026). The leg
+      // JUDGES step (3) only: the road with no second session keeps the authenticator and the ceremony completes (a red there is a new
+      // fact); (1) and (2) stay measures until that cure, then they turn into its own asserts. (4), the vault's own fill, cannot be made in
+      // this world: it holds no vault, and its profile is unmediated (a login fill runs only on a local mediated channel, vault-login
+      // r29, refused before any session opens); a mediated profile is a new browser behind a mediator — asked of lane bl-vault's suite
+      if (formed) {
+        console.log(`  · (c) THE TELLING LEG (主开发 r9011 / r9027 / r9032), measured — steps (1), (2), (5) and (6) not judged until the product's cure: ${said}`);
+        ok(T.s3.page === 'ok' && T.s3.auth.known === true && T.s3.auth.signCount.some((x) => Number(x) >= 1), `(c) THE TELLING LEG (3), judged (主开发 r9027): a click through the leg's own page session with no second session — the page ${T.s3.page}, the authenticator ${knownSaid(T.s3.auth)}: it keeps the authenticator and signs`, T.s3);
+      }
+      else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), a ceremony at (2) and (3) (${T.s2.started}, ${T.s3.started}), the iframe's own target at (5) (${T.s5.target}${T.s5.why ? ': ' + T.s5.why : ''}), the page socket at (6) (${T.s6.opened}, ${T.s6.read}) or a read-back went unanswered — ${said}`, T);
     }
     const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const a1 = cdp && await cdp.send('WebAuthn.enable', { enableUI: false });
