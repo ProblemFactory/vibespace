@@ -5362,7 +5362,7 @@ async function markProofSpentFirst(id, mp, now = Date.now()) {
 function markProofLandsStill(session, mp) {
   const pinNow = poolPinOf(session);
   if (pinNow && pinNow.memberId !== mp.member && pinHolds(session)) return { why: 'pinned since', code: 'pinned' };
-  let lands = null; try { const f = fireIdentityFor(session); lands = f ? f.key : null; } catch { lands = null; }
+  const lands = (() => { try { const f = fireIdentityFor(session); return f ? f.key : null; } catch { return null; } })();   // the gate's own landing read (one form: test-billing-slot-parity's `lands` row)
   return lands !== mp.member ? { why: 'the conversation no longer lands on it', code: 'moved' } : null;
 }
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {

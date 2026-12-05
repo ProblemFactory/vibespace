@@ -316,7 +316,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     };
     const r = await vetoScene(engReal);
     ck(`mark proof (r7182 leg 1) the fire's veto: a conversation linked elsewhere between the placing and the fire is NOT sent as a proof — said in the journal and once in it, its mark given back (a later wall's "t" takes it) (${J(r)})`, !!r && r.gate === false && r.veto && r.said === 1 && r.t === 'M');
-    const red = engRed('lands-dropped', [["    if (lands !== mp.member) { why = 'the conversation no longer lands on it'; code = 'moved'; }", "    if (false) { why = 'the conversation no longer lands on it'; code = 'moved'; }"]]);
+    const red = engRed('lands-dropped', [["    if (lands !== mp.member) { why = 'the conversation no longer lands on it'; code = 'moved'; }", "    if (false) { why = 'the conversation no longer lands on it'; code = 'moved'; }"],
+      ["  return lands !== mp.member ? { why: 'the conversation no longer lands on it', code: 'moved' } : null;", '  return null;   /* RED: the landing not asked after the write either (主开发 r9062 (2)) */']]);
     const b = red ? await vetoScene(red) : null;
     ck(`mark proof RED (leg 1): without the clause the proof's continue goes out on an account nobody checked for it (${J(b && { gate: b.gate })})`, !!b && b.gate === true);
   }

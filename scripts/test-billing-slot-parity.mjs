@@ -117,7 +117,7 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'server.js', 'fireIdentity', 'spend', 1],   // auto-resume's dependency row on server.js's wiring line
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'identityOf', 'spend', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'onMemberReadingFresh', 'spend', 2],
-  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 2],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same
+  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 3],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same; + 主开发 r9062 (2): that gate's landing asked again after its spent fact's write (markProofLandsStill)
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'askQueued', 'spend', 1],   // B-9a24 U2b: a queued wake is dropped at its turn when its continue would land on another account
