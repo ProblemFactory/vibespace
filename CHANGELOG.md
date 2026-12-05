@@ -2,6 +2,11 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.435 — 2026-12-04
+
+### Fixed
+- A chat's message box is no longer squeezed to a sliver when the «Resumed … to deliver» note stands in its row: the note now takes a line of its own.
+
 ## 2.369.434 — 2026-12-04
 
 ### Fixed

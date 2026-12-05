@@ -4,6 +4,23 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.435 — 2026-12-04
+
+### The hotfix: one unit on 2.369.434, cut once (主开发 r8877, r8878)
+- THE UNIT, picked onto the release ffa0662a2 commit by commit (rerere off): record 3135 (lane bl-chat-c, three commits): the
+  message box keeps its width at a narrow window — public/chat.css: every child of the composer's row that is not a control
+  takes a line of its own, and the box keeps a floor of min(100%, 12em), so the «Resumed … to deliver» note no longer squeezes
+  it; its Chrome leg in scripts/test-phone-composer-chrome.mjs (390 and 520 px, en, zh and ja, red on the release's stylesheet),
+  one anchor in scripts/test-ci-gate.mjs and one kb sentence. The unit's own notes stand in its commit messages and in the kb
+  file it touched; this block is the hotfix's own.
+- NO MEETING. The three picked commits met nothing git did not merge; every picked commit has the patch id of its own commit. No
+  spend file is touched and no fast row is added or restated: the fast sum stands at 2851.933 s under the release's cap of 2852 s.
+- CUT ONCE. The candidate f8a2e793e: the company scan clean commit by commit and over the whole range; the hosted proof on
+  ci/proof435h read against 2.369.434's own proof (run 47468959988).
+- THE DEVICE BUNDLE DID NOT MOVE: of its 681 inputs only src/agentd/version.js changed (the version step); the build at the
+  version step gives 2.369.434's 5437513 bytes, one byte away (the version string, which keeps its length), signed for
+  2.369.435 (sha256 a0540c88…, key 634fa9b38a807bd4); section 107's base is restated to the same size.
+
 ## 2.369.434 — 2026-12-04
 
 ### The hotfix: four units on 2.369.433, cut once (主开发 r8869, r8872)
