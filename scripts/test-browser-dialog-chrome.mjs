@@ -187,9 +187,10 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   // namespaces (driverSocketRoot: the record's socketDir is the session's run folder itself, and the driver adds namespaces/<ns>/run
   // under the folder it is handed; handed raw, the ask looked one level too deep and named nothing — 241ae1f28's NOT FORMED), checked
   // against each socket of the lease's session (namespaces/<ns>/run/<vs-KEY>.sock) the walk finds under the world's own folder (a link
-  // is no directory to the walk); each asked through the helper's own ask (askDriverDaemon, the end's road: launch-free, its answer
-  // taken only with its socket folder under the world and a start since this run's). What each ask saw (the driver's exit, its answer,
-  // the tail of its words) is kept for a NOT FORMED line
+  // is no directory to the walk); each asked by the driver's own launch-free word (session info — the end's road, asked here
+  // asynchronously with a bound three times the driver's measured wait: 主开发 r9086), its answer taken only with its socket folder
+  // under the world and a start since this run's. What each ask saw (its milliseconds, the driver's exit, its answer, the tail of its
+  // words) is kept for the leg's line and a NOT FORMED line
   let leaseSeen = null;
   const leaseDaemonId = async () => {
     const b = prof ? kk.browserOf(prof.id) : null, sess = Bp.sessionNameFor(KEY);
@@ -208,35 +209,42 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     };
     walk(W, 6);
     seen.recordRootAgrees = !!recordRoot && seen.walkRoots.includes(recordRoot);   // the record's root, checked against the socket the walk found
-    // 主开发 r9048 (box row 2577 at 40eaeb087): the ask at the right root did not come back (exit null, SIGTERM, ETIMEDOUT, no words)
-    // while the page was free (the dialog is planted AFTER this ask). MEASURED, each timed and kept for the leg's line: (A) the same
-    // ask made ASYNCHRONOUSLY — the helper's ask runs the driver with spawnSync, which holds THIS whole process (the world's hub, its
-    // page server, the watch's socket) for the ask; here the loop stays free; (B) the helper's own synchronous ask, as before; (C) the
-    // keeper record's own daemon (its pid and start, alive or not). A daemon named by (A) is held as the helper holds one; else (B)'s
+    // 主开发 r9048 → r9086 (box row 2579 at feb7a3466, ALL PASS by 30 ms): the driver's own word for the lease (session info at the
+    // lease's session) took 15012 ms with the loop free (ended by its 15 s bound, no words) and 14969 ms through the helper's
+    // synchronous ask right after it (exit 0, active, its daemon named, the driver 0.38.2) — a bound equal to the driver's own wait,
+    // which lost rows 2559 and 2577. THE CURE: the ask ASYNCHRONOUS (this process's loop free: the world's hub, its page server, the
+    // watch's socket), its bound 45 s (three times what was measured), its milliseconds in the leg's line; the helper's synchronous ask
+    // (bound 15 s) is not asked here. THE MEASURE (r9086 (2)): the same ask TWICE in a row, each timed, each bound 45 s — both long =
+    // a wait inside the driver, a long first and a short second = a warm-up; the leg's line says which. The daemon is named by the first
+    // answer whose socket folder is under the world and whose start is since this run's, and held as the helper holds one; (C) the
+    // keeper record's own daemon (its pid and start, alive or not) is kept beside it
     seen.record = (() => { const rp = b && Number(b.pid) > 1 ? idOf(Number(b.pid)) : null; return { pid: (b && b.pid) || null, start: (b && b.starttime) || null, alive: !!rp && b.starttime != null && String(rp.starttime) === String(b.starttime) }; })();
     const me = idOf(process.pid);
+    const ASK_BOUND = 45000;
     const askAsync = (c) => new Promise((resolve) => {
       const askEnv6 = { ...driverEnv(Object.fromEntries(Object.entries(kenv).filter(([k]) => !k.startsWith('VIBESPACE_') && !k.startsWith('AGENT_BROWSER_'))), { roots: [W], home: KH, runnerNames: false }), AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_JSON: '1' };
       const t0 = Date.now(); let out = '', ch = null;
       try { ch = spawn(REAL_AB, ['session', 'info', '--json'], { env: askEnv6, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { resolve({ ms: 0, error: String((e && e.message) || e).slice(0, 120) }); return; }
       ch.stdout.on('data', (d) => { out += d; });
-      const tm = setTimeout(() => { try { ch.kill('SIGTERM'); } catch { /* gone */ } }, 15000);
+      const tm = setTimeout(() => { try { ch.kill('SIGTERM'); } catch { /* gone */ } }, ASK_BOUND);
       ch.on('error', (e) => { clearTimeout(tm); resolve({ ms: Date.now() - t0, error: String((e && e.code) || e).slice(0, 120) }); });
-      ch.on('close', (code, signal) => { clearTimeout(tm); let d = null; try { d = JSON.parse(out.trim().split('\n').pop()).data; } catch { d = null; } resolve({ ms: Date.now() - t0, exit: code, signal: signal || null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: out.trim().slice(-240) }); });
+      ch.on('close', (code, signal) => { clearTimeout(tm); let d = null; try { d = JSON.parse(out.trim().split('\n').pop()).data; } catch { d = null; } resolve({ ms: Date.now() - t0, bound: ASK_BOUND, exit: code, signal: signal || null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, version: d && d.version ? String(d.version) : null, words: out.trim().slice(-240) }); });
     });
+    const named = (a) => { if (!(a.active && a.pid && tiedUnder(String(a.socketDir || ''), W, { lstat: fs.lstatSync }))) return null; const x = idOf(a.pid); return x && me && Number(x.starttime) >= Number(me.starttime) ? x : null; };
     for (const c of cands.filter((x, i) => cands.findIndex((y) => y.ns === x.ns && y.root === x.root) === i)) {
-      const a = { road: 'async (A)', ns: c.ns, root: c.root, ...(await askAsync(c)) };
-      seen.asked.push(a);
-      let id = null;
-      if (a.active && a.pid && tiedUnder(String(a.socketDir || ''), W, { lstat: fs.lstatSync })) {
-        const x = idOf(a.pid);
-        if (x && me && Number(x.starttime) >= Number(me.starttime)) { id = x; held.add(x, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns} (asked with the loop free)`, { group: true }); held.addTree(x, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns}`); }
-      }
-      const saw = { road: 'sync (B)', ns: c.ns, root: c.root }, t0 = Date.now();
-      const idB = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess }, roots: [W], what: `leg 6: the lease ${sess} in ${c.ns}`, saw });
-      saw.ms = Date.now() - t0;
-      seen.asked.push(saw);
-      if (id || idB) return id || idB;
+      const a1 = { road: 'first ask', ns: c.ns, root: c.root, ...(await askAsync(c)) };
+      seen.asked.push(a1);
+      const a2 = { road: 'second ask, right after', ns: c.ns, root: c.root, ...(await askAsync(c)) };
+      seen.asked.push(a2);
+      const LONG = 10000, SHORT = 5000, answered = (a) => a.exit === 0 && !a.signal;
+      seen.reading = !answered(a1) ? `the first ask did not answer in its ${ASK_BOUND} ms (exit ${a1.exit}, ${a1.signal || 'no signal'})`
+        : a1.ms >= LONG && answered(a2) && a2.ms >= LONG ? 'both long: a wait inside the driver'
+        : a1.ms >= LONG && answered(a2) && a2.ms < SHORT ? 'a long first and a short second: a warm-up'
+        : a1.ms < SHORT && answered(a2) && a2.ms < SHORT ? 'both short: no wait at this row'
+        : `neither form (first ${a1.ms} ms, second ${a2.ms} ms, the second ${answered(a2) ? 'answered' : 'did not answer'})`;
+      seen.ms = [a1.ms, a2.ms]; seen.bound = ASK_BOUND;
+      const id = named(a1) || named(a2);
+      if (id) { held.add(id, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns} (asked with the loop free)`, { group: true }); held.addTree(id, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns}`); return id; }
     }
     return null;
   };
@@ -297,7 +305,9 @@ try {
     r = await typeDraft(w, 'second draft');
     // B-1279: the lease's daemon named by the driver itself, read while nothing holds the page (the same daemon holds it next)
     const id6 = await w.leaseDaemonId();
-    console.log(`  · ⑥ the lease daemon's asks (主开发 r9048, measured: (A) with the loop free, (B) the helper's synchronous ask, (C) the keeper's record): ${JSON.stringify(w.leaseSeen())}`);
+    { const s6 = w.leaseSeen() || {}; const ms6 = Array.isArray(s6.ms) ? s6.ms : [];
+      console.log(`  · ⑥ the driver's own word for the lease (session info, each ask bound ${s6.bound || '?'} ms, the loop free — 主开发 r9086): first ${ms6[0] == null ? 'not asked' : ms6[0] + ' ms'}, second ${ms6[1] == null ? 'not asked' : ms6[1] + ' ms'} — ${s6.reading || 'not read'}`);
+      console.log(`  · ⑥ what the asks saw (and (C) the keeper's record): ${JSON.stringify(s6)}`); }
     const held6 = await w.cli(['open', U('/other-3')]);
     ok(held6.code === 1 && verdictOf(held6.out.startsWith(HEAD)), '⑥ a dialog holds the page again', held6);
     const pids = id6 && endId(id6, 'SIGKILL').ok ? [id6.pid] : []; // by identity (主开发 r5980): only while it is still that process
