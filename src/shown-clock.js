@@ -116,7 +116,9 @@ function offScreenPart(sessions, now, census, { floorMs = OFF_SCREEN_FLOOR_MS } 
     loaded.push(s);
     if (offNow(s, now, floorMs)) off.push(s);
   }
-  const c = census(off) || {}, all = census(loaded) || {}, res = census(sessions_ || []) || {};
+  // r9049 (4): the conversations that HOLD a history (a weight above 0) — a terminal or a manager fed nothing is not one
+  const holding = sessions_.filter((s) => (Number((census([s]) || {}).chars) || 0) > 0);
+  const c = census(off) || {}, all = census(loaded) || {}, res = census(holding) || {};
   // r8979 (a): THE RESIDENT figure (whole and ring-drawn together) the pass judges, the loaded beside it — one moment
   return { count: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: floorMs / 60000, loaded: Number(all.loaded) || 0, loadedChars: Number(all.loadedChars) || 0, resident: Number(res.conversations) || 0, residentChars: Number(res.chars) || 0, at: Number(now) || 0 };
 }
@@ -137,7 +139,10 @@ const HISTORY_BUDGET_DEFAULT = 256 * 1048576;
 const OFF_WORDS = new Set(['0', 'off', 'false', 'disabled', 'no']);
 /** THE RING MARGIN (主开发 r8979: one ring): a history drawn from its output ring takes every live record after it and is never trimmed
  *  with the ring — once it has grown more than one ring (src/chat-ring.js RING_MAX, 750 000 characters) past the weight stamped at its
- *  draw (`_ringChars`, normalizers rebuildHistory), it is a candidate again: drawn from its ring again, between turns only */
+ *  draw (`_ringChars` — its ONE writer is src/normalizers.js rebuildHistory, 主开发 r9049 (3): stamped at EVERY draw from the ring,
+ *  its not_shown exit, and cleared at a whole load, so a stale one never counts), it is a candidate again: drawn from its ring again,
+ *  between turns only. A chat conversation whose manager was never drawn since the hub started (boot-restore made it empty, the
+ *  live feed fills it — no page attached) counts its growth from 0 */
 const RING_MARGIN = 750000;
 
 /** The budget from its seam's text (VIBESPACE_HISTORY_BUDGET, read once at load — the load line's form): absent or empty ⇒ the default;
@@ -184,7 +189,10 @@ function residentKind(session, weight, margin = RING_MARGIN) {
   const s = session;
   if (!s || typeof s !== 'object') return null;
   if (s._historyLoaded === true) return 'loaded';
-  if (s._historyNotLoaded === 'not_shown' && (Number(weight) || 0) - (Number(s._ringChars) || 0) > margin) return 'grown';
+  // drawn from its ring (not_shown) — or NEVER drawn since the hub started (主开发 r9049: the same growth, from 0): a chat conversation
+  // no page attached, whose manager boot-restore made empty and the live feed fills
+  const drawn = s._historyNotLoaded === 'not_shown' || (s._historyNotLoaded == null && s.mode === 'chat' && !!s._normalizer);
+  if (drawn && (Number(weight) || 0) - (Number(s._ringChars) || 0) > margin) return 'grown';
   return null;
 }
 function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false, readable = true, weight = 0, margin = RING_MARGIN } = {}) {
@@ -205,14 +213,18 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false,
   return null;
 }
 
-/** THE PASS's PLAN at `now` over the live sessions (an iterable): the loaded histories a hub over `budget` would let go, LEAST RECENTLY
- *  SHOWN FIRST (the oldest «off since»), and why the pass stops. `weightOf(s)` = its weight (lane lg-rewind's historyCensus of that
- *  one conversation — never a second count); `ringOk(s)` = its harness reads its output ring. The caller lets go ONE AT A TIME and reads
- *  each again right before its act (letGoBar), counting the weight it freed.
- *  → { order: [session…], loadedChars, heldChars, budget, stop } — stop: 'off' (budget 0: nothing, today's hub) · 'under' (the loaded
- *  total is within the budget) · 'held-over' (the HELD part alone — every loaded history that may not be let go — is over the budget:
- *  NOTHING is let go, memo 2's should: a hub of codex or shown histories would let every hidden claude window go for nothing) ·
- *  null (go: `order` is the list — never empty: over the budget with the held part within it, a candidate stands) */
+/** THE PASS's PLAN at `now` over the live sessions (an iterable): the histories a hub over `budget` MAY let go, LEAST RECENTLY SHOWN
+ *  FIRST (the oldest «off since», then the heavier), and why the pass stops. `weightOf(s)` = its weight (lane lg-rewind's historyCensus
+ *  of that one conversation — never a second count); `ringOk(s)` = its harness reads its output ring. The caller lets go ONE AT A TIME,
+ *  reads each again right before its act (letGoBar) and recounts the total after it.
+ *  THE LAW (主开发 r9049 (1), replacing the held-over stop C3 was taken with): while the RESIDENT total is over the budget the pass lets
+ *  go of EVERYTHING it may let go, until the total is within the budget or nothing is left. What may not be let go (shown, running,
+ *  asking, attaching, recent, an older page, unreadable, a harness that reads no ring) and what stands at its floor already (drawn from
+ *  its ring, within one ring) never stops it from letting go of the rest — on a hub of hundreds of ring-drawn conversations the old
+ *  stop let go of none. A window let go loads again when shown, off the loop; the ten-minute floor bounds the churn.
+ *  → { order: [session…], loadedChars, heldChars, budget, stop } — `loadedChars` the resident total, `heldChars` what may not be let
+ *  go now (the System row and the over line say it); stop: 'off' (budget 0: nothing, today's hub) · 'under' (the resident total is
+ *  within the budget) · null (go: `order` is the list — EMPTY when nothing may be let go: the pass ends over and says so) */
 function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false, readable = () => true, margin = RING_MARGIN } = {}) {
   const cands = [];
   let loadedChars = 0, heldChars = 0;   // r8979 (a): RESIDENT characters — every conversation's weight, loaded whole or drawn from its ring
@@ -226,7 +238,6 @@ function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs 
   const out = (stop, order = []) => ({ order, loadedChars, heldChars, budget, stop });
   if (!(budget > 0)) return out('off');
   if (loadedChars <= budget) return out('under');
-  if (heldChars > budget) return out('held-over');   // (over the budget with the held part within it ⇒ a candidate stands: no fourth stop)
   cands.sort((a, b) => (a.since - b.since) || (b.w - a.w));
   return out(null, cands.map((c) => c.s));
 }

@@ -789,6 +789,10 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       if (!notLoaded) session._loadedAt = Date.now();   // C3 (主开发 r8894 (4)): when it loaded — a history no page ever showed is off screen since then (shown-clock offSince)
       session._historyNotLoaded = notLoaded || null;   // …and THIS rebuild says so — never an attach that joined it with its own reader's answer
       session._historyNotLoadedInfo = notLoaded ? (notLoadedInfo || null) : null;   // r1243: which door refused, when the page asks again
+      // C3 follow (主开发 r9049 (3)): THE RING STAMP's ONE WRITER — every draw from the output ring (not_shown: a hidden attach, C3's act,
+      // a heal) stamps the weight it was drawn at (lane lg-rewind's count: the manager and its helper views) and when; a whole load clears
+      // it, so a stale one never counts (shown-clock residentKind: a candidate again past one ring of growth)
+      if (notLoaded === 'not_shown') { session._ringChars = require('./history-weight.js').historyCensus([session]).chars; session._ringAt = Date.now(); } else if (!notLoaded) { session._ringChars = null; session._ringAt = 0; }
       // lane S1: the rebuilt cards carry the helpers' unanswered asks — every
       // helper view that already exists is handed them, and the inbox re-syncs
       // verify r4: the rebuilt pending set is what the attach payload hands the clients — sealed, so

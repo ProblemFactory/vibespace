@@ -218,7 +218,7 @@ try {
         check(`① «agents» at ${w}: every census fold stands on its OWN full row — its left and width its id row's content box, CLOSED (${rowsClosed.n - rowsClosed.bad.length} of ${rowsClosed.n}) and OPEN (${rowsOpen.n - rowsOpen.bad.length} of ${rowsOpen.n})`, rowsClosed.n > 0 && !rowsClosed.bad.length && rowsOpen.n > 0 && !rowsOpen.bad.length, { rowsClosed, rowsOpen });
         check(`① «agents» at ${w}: the census folds («found by your shell at …») opened by a real press (${fo.opened} of ${fo.n}) — measured OPEN`, fo.n > 0 && fo.opened === fo.n, fo);
       }
-      if (id === 'system') { await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); const mr = await openMemFolds(); check(`C2: «system» at ${w}: the memory list draws the loaded chat histories' two rows as a WEIGHT (characters, «Mi»), never MB — ${(mr || []).map((r) => r.name + ' ' + r.mb).join(' · ')}`, memRowsRead(mr), mr); if (w === 200 || w === 260) check(`C3 (主开发 r8894): «system» at ${w}: the loaded row says the budget in force in the page's language («预算 256.0 Mi») — ${((mr || [])[0] || {}).sub || ''}`, Array.isArray(mr) && !!mr[0] && mr[0].sub.includes('预算 256.0 Mi') && !mr[0].sub.includes('建议值'), mr); }
+      if (id === 'system') { await waitFor(`!!document.querySelector('#all-sessions-list .sys-mem-fold')`, 10000); const mr = await openMemFolds(); check(`C2: «system» at ${w}: the memory list draws the loaded chat histories' two rows as a WEIGHT (characters, «Mi»), never MB — ${(mr || []).map((r) => r.name + ' ' + r.mb).join(' · ')}`, memRowsRead(mr), mr); if (w === 200 || w === 260) check(`C3 (主开发 r8894): «system» at ${w}: the loaded row says the budget in force in the page's language («预算 256.0 Mi») and what cannot be let go now («其中 … 现在不能释放», 主开发 r9049 (1)) — ${((mr || [])[0] || {}).sub || ''}`, Array.isArray(mr) && !!mr[0] && mr[0].sub.includes('预算 256.0 Mi') && !mr[0].sub.includes('建议值') && /其中 \d+\.\d Mi 现在不能释放/.test(mr[0].sub), mr); }
       const f = await evalJs(FIT_FACTS('#all-sessions-list'));
       await shot(`rail-${id}.${w}.png`);
       check(`① «${id}» at a ${w} px sidebar (${sw} px drawn, its column ${f && f.w} px): it reads — ${f ? f.controls + ' controls' : 'no column'}`, reads(f), f);
@@ -358,7 +358,7 @@ try {
       const mr = await openMemFolds(); await shot('rail-system.en.260.png');
       const lang = await evalJs(`(document.querySelector('#all-sessions-list .sys-mem-caches .sys-mem-name') || {}).textContent || ''`);
       check(`C2: the System column in English («${lang}»): the loaded chat histories' two rows drawn as a weight — ${(mr || []).map((r) => r.name + ' ' + r.mb + ' (' + r.sub + ')').join(' · ')}`, lang === 'Caches in the main heap' && memRowsRead(mr, 'en'), mr);
-      check(`C3 (主开发 r8894): the loaded row in English says the budget in force («budget 256.0 Mi»), never «proposed» — ${((mr || [])[0] || {}).sub || ''}`, Array.isArray(mr) && !!mr[0] && mr[0].sub.includes('budget 256.0 Mi') && !mr[0].sub.includes('proposed'), mr);
+      check(`C3 (主开发 r8894): the loaded row in English says the budget in force («budget 256.0 Mi»), never «proposed», and what cannot be let go now (主开发 r9049 (1)) — ${((mr || [])[0] || {}).sub || ''}`, Array.isArray(mr) && !!mr[0] && mr[0].sub.includes('budget 256.0 Mi') && !mr[0].sub.includes('proposed') && /\d+\.\d Mi cannot be let go now/.test(mr[0].sub), mr);
     } else check('C2: the System column opens (English)', false);
     if (enId) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: enId });
   }

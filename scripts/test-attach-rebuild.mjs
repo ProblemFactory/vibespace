@@ -19,6 +19,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
+let C3_PACE = '';   // 主开发 r9049 (1): the loop's longest turn in one act at the ring's bound and in a first pass over hundreds of candidates — carried in the closing line too
 let C2_COST = '';   // r8512 (a): the cost of the off-screen part over a thousand stand-in conversations — carried in the closing line (a green run keeps only that line)
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
 
@@ -1011,8 +1012,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       const G = await letGo('c3-go');
       ok(G.loadedOk && G.w0 > 0 && G.res.letGo === 1 && G.loaded === false && G.cause === 'not_shown' && G.epochMoved && G.frames === 1 && G.w1 < G.w0 && G.full === 0,
         `C3 (the real attach, 主开发 r8894): a window shown then hidden for the WHOLE floor, on a hub over its budget, is LET GO by the pass — drawn from its output ring as not loaded (not_shown), a new epoch, its weight ${G.w0} → ${G.w1} characters fed, ONE «history-let-go» to its page, nothing read`, JSON.stringify({ ...G, log: G.log.length }));
-      ok(G.log.length === 1 && G.log[0].includes('sb-c3-go-0') && !G.log[0].includes(TITLE) && !/Quarterly/.test(G.log[0]),
-        'C3 (r8894 (4)): its ONE journal line names the conversation by its id only, never by its title', JSON.stringify(G.log));
+      const relG = G.log.filter((l) => /: let go \(/.test(l)), overG = G.log.filter((l) => /still over the budget/.test(l));   // r9049 (1): a pass that ends over says so, by figures
+      ok(relG.length === 1 && relG[0].includes('sb-c3-go-0') && !G.log.some((l) => l.includes(TITLE) || /Quarterly/.test(l)) && relG.length + overG.length === G.log.length && overG.every((l) => !l.includes('sb-c3-go-0')),
+        'C3 (r8894 (4)): its ONE release line names the conversation by its id only, never by its title (and r9049 (1): the over line beside it names none)', JSON.stringify(G.log));
       ok(G.hiddenOk && G.hiddenCause === 'not_shown' && G.hiddenFull === 0 && G.hiddenRing === G.ringRaws && G.shownOk && G.shownFull === 1 && G.shownCause === null,
         'C3: the PAGE\'s road after the frame — its hidden re-attach is answered from the ring (not_shown; no transcript read, the ring not rebuilt again); its showing loads it WHOLE through the line (one read, no cause)', JSON.stringify({ hiddenOk: G.hiddenOk, hiddenCause: G.hiddenCause, hiddenFull: G.hiddenFull, shownOk: G.shownOk, shownFull: G.shownFull, shownCause: G.shownCause }));
       // the BARS, each the act's own answer (releaseHistory) on the same scene with ONE fact planted — and the window kept whole
@@ -1067,7 +1069,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       };
       const GR = await grow('c3-grow');
       ok(Number.isFinite(GR.stamped) && GR.stamped === GR.w1 && GR.w2 > GR.stamped + 750000 && GR.again === 1 && GR.frames === 1 && GR.w3 < GR.w2 - 750000 && GR.loaded === false
-        && GR.log.length === 1 && /drawn from its ring again/.test(GR.log[0]) && GR.resident === GR.censusNow,
+        && GR.log.filter((l) => /: let go \(/.test(l)).length === 1 && /drawn from its ring again/.test(GR.log.filter((l) => /: let go \(/.test(l))[0] || '') && GR.resident === GR.censusNow,
         `C3 follow (r8979): a history drawn from its ring (stamped ${GR.stamped} at its draw) that took ${GR.w2 - GR.stamped} characters of live records while no page showed it — past ONE RING — is drawn from its ring AGAIN by the same act (${GR.w2} → ${GR.w3}), its page told; the journal says the kind; the pass's resident figure is the census's own after the act (r8975 (2): ${GR.resident})`, JSON.stringify({ ...GR, log: GR.log.map((l) => l.slice(0, 120)) }));
       const GW = await grow('c3-grow-within', { chars: 400000 });
       const GRun = await grow('c3-grow-running', { prep: ({ s }) => { s._isStreaming = true; } });
@@ -1094,12 +1096,30 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const n = (g.s._normalizer.messages || []).filter((m) => JSON.stringify(m.content || m.text || '').includes('MARK-between-turns-7')).length;
         ok(whole && n === 1, `C3 follow (r8979): a record that arrived BETWEEN turns while the history was drawn from its ring is there ONCE when the window is shown whole (${n})`, JSON.stringify({ whole, n }));
       }
-      // r8975 (5): THE FRAME ONLY WHERE IT IS NEWS — the page whose entry an attach replaced while the rebuild ran is not told; a headless sink never
+      // r8975 (5) + 主开发 r9049 (2): THE FRAME ONLY WHERE IT IS NEWS, judged by THE ATTACH's OWN STAMP (the socket's newest attach number
+      // of the conversation, kept by ws-handler at the attach's arrival) — never by the entry being the same object: a page whose entry a
+      // helper view's attach on the same socket replaced (ws-handler seqStateOf) or a resize replaced IS told; one that attached again
+      // during the rebuild (its number moved) is not; a headless sink never. RED: a copy that compares the entry object drops them all
       {
-        const w1 = { readyState: 1 }, w2 = { readyState: 1 }, w3 = { readyState: 1, _headless: true }, e1 = {}, e2 = {}, e2b = {}, e3 = {};
-        const before = new Map([[w1, e1], [w2, e2], [w3, e3]]), nowC = new Map([[w1, e1], [w2, e2b], [w3, e3]]);
-        const tg = HR.newsTargets(before, nowC);
-        ok(tg.length === 1 && tg[0] === w1, 'C3 follow (r8975 (5)): the frame goes only to the page whose entry is the one it had before the act — not to a page that re-attached under the new epoch during the rebuild, never to a headless sink', JSON.stringify({ n: tg.length }));
+        const { mutantCopies: mcN } = await import('./mutant-copy.mjs');
+        const { anchored: anchN } = await import('./scratch.mjs');
+        const hrSrcN = fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8');
+        const sid = 'c3-news', LETN = [...SHOW_CAPS, HWm.LET_GO_CAP];
+        const sock = (n) => ({ readyState: 1, ...(n != null ? { __attachLatest: new Map([[sid, n]]) } : {}) });
+        const scene = (HRx) => {
+          const wA = sock(4), wB = sock(7), wC = { readyState: 1, _headless: true }, wD = sock(null);
+          const cl = new Map([[wA, { caps: LETN }], [wB, { caps: LETN }], [wC, {}], [wD, { caps: LETN }]]);
+          const stamps = HRx.attachStamps({ clients: cl }, sid);   // right before the act
+          cl.set(wA, { ...cl.get(wA), cols: 120, rows: 30, viewer: true });   // a helper view's attach on the same socket (seqStateOf keeps caps)
+          wB.__attachLatest.set(sid, 8); cl.set(wB, { caps: LETN, pending: true });   // B attached AGAIN while the rebuild ran: its number moved
+          cl.set(wD, { ...cl.get(wD), cols: 100, rows: 30, real: true });   // a resize replaced D's entry (D: a creator's page, no attach number)
+          return HRx.newsTargets(stamps, cl, sid).map((w) => (w === wA ? 'A' : w === wB ? 'B' : w === wC ? 'C' : 'D')).sort();
+        };
+        const tg = scene(HR);
+        const OBJ = require(mcN('c3-news-obj', REPO).write('src/server/history-release.js', anchN(anchN(hrSrcN, 'for (const ws of session.clients.keys()) out.set(ws, stampOf(ws, sid));', 'for (const [ws, e] of session.clients.entries()) out.set(ws, e);   /* C3 RED: the entry object kept */', 'c3-news-obj-a'), 'stamps.has(ws) && stamps.get(ws) === stampOf(ws, sid)', 'stamps.has(ws) && stamps.get(ws) === clientsNow.get(ws)   /* C3 RED: the same object */', 'c3-news-obj-b'), 'c3-news-obj'));
+        const tgRed = scene(OBJ);
+        ok(JSON.stringify(tg) === '["A","D"]' && JSON.stringify(tgRed) === '[]',
+          `C3 follow (r8975 (5)) + 主开发 r9049 (2): the frame goes to every page whose ATTACH STAMP did not move during the act — one whose entry a helper view's attach replaced (A) and one a resize replaced (D) — never to a page that attached again under the new epoch (B) nor to a headless sink (C) — ${tg.join(',')}; RED CONTROL (the entry object compared): ${JSON.stringify(tgRed)}`, JSON.stringify({ tg, tgRed }));
       }
       // r8975 (6) THE STOP and (7) THE SWITCH read LIVE (the Settings row through the server's reader; the environment name, when set, wins)
       {
@@ -1118,6 +1138,88 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const envWins = HRenv.budgetNow();
         ok(sp.res.letGo === 0 && sp.loaded === true && on1 === HWc.HISTORY_LOADED_PROPOSED_CHARS && off1 === 0 && offPass.stop === 'off' && envWins === 2 * 1048576,
           `C3 follow (r8975 (6) (7)): at the hub's stop the pass lets nothing go; the Settings row read LIVE at each pass — on: the budget ${on1}, off: 0 and the pass «off» (nothing runs); the environment name, when set, WINS over the row (${envWins})`, JSON.stringify({ stopped: sp.res, on1, off1, offPass, envWins, wired: !!wired }));
+      }
+      // ── C3's SECOND FOLLOW (主开发 r9049): the held part never stops the pass; the over line; the ring stamp's one writer; THE PACE ──
+      {
+        const SSm = require(path.join(REPO, 'src/session-store.js'));
+        LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);   // nothing waits at the load line (the pass stops there)
+        const { mutantCopies: mcS2 } = await import('./mutant-copy.mjs');
+        const { anchored: anchS2 } = await import('./scratch.mjs');
+        const MINS = 60 * 1000, CLK = Date.now() + 11 * MINS;
+        const LETC = [...SHOW_CAPS, HWm.LET_GO_CAP];
+        const mgr = (n) => { const m = NZ.createMessageManager('claude', 'c3s2-w'); m.fedChars = n; return m; };   // lane lg-rewind's count reads its fedChars
+        const ringOf = (tag, n, size = 120) => Array.from({ length: n }, (_, k) => JSON.stringify({ type: 'assistant', uuid: `${tag}-${k}`, timestamp: new Date(1788580000000 + k * 1000).toISOString(), message: { id: `msg_${tag}_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `${tag} ${k} ` + 'r'.repeat(size) }] } })).join('\n') + '\n';
+        const loaded = (sid, w, { shown = false } = {}) => {
+          const frames = [], p = { readyState: 1, frames, send: (t) => frames.push(JSON.parse(t)), __attachLatest: new Map([[sid, 1]]) };
+          const s = { backend: 'claude', mode: 'chat', name: sid, claudeSessionId: 'c-' + sid, cwd: '/srv/stand-in', buffer: ringOf(sid, 3), clients: new Map([[p, { caps: LETC }]]), _normalizer: mgr(w), _historyLoaded: true, _loadedAt: CLK - 60 * MINS,
+            _shown: shown ? { by: new Set([p]), endAt: 0, startAt: CLK - 5 * MINS } : { by: new Set(), endAt: CLK - 30 * MINS, startAt: CLK - 40 * MINS } };
+          return { s, p };
+        };
+        const ringDrawn = (sid, w) => ({ backend: 'claude', mode: 'chat', name: sid, claudeSessionId: 'c-' + sid, cwd: '/srv/stand-in', buffer: '', clients: new Map(), _normalizer: mgr(w), _historyLoaded: false, _historyNotLoaded: 'not_shown', _ringChars: w, _ringAt: CLK - 60 * MINS });
+        const reader = (s0, id, o) => new SSm.SessionMessages(s0, id, { buffersDir: scratchDir, ringOnly: !!(o && o.ringOnly === true) });   // THE ring reader (the parse of the output ring)
+        const wireTo = (HRx, sessions) => HRx.wire({ activeSessions: sessions, createSessionMessages: reader, harnessOf: HREG.get, rebuildHistory: NZ.rebuildHistory, serverSetting: () => undefined, hosts: null });
+        const runPass = async (HRx, sessions, budget, { at = CLK } = {}) => { const log = []; wireTo(HRx, sessions); HRx.setNow(() => at); HRx.setFloor(10 * MINS); HRx.setBudget(budget); HRx.setJournal((l) => log.push(l)); const r = await HRx.pass(); await turns(3); return { r, log }; };
+        const BUDGET = 200 * 1048576;
+        // (1) 300 ring-drawn histories within their ring (210 M characters: the held part alone past the budget) + ten loaded whole and hidden
+        const world1 = () => { const m = new Map(), tens = []; for (let i = 0; i < 300; i++) m.set(`c3s2-ring-${i}`, ringDrawn(`c3s2-ring-${i}`, 700000)); for (let i = 0; i < 10; i++) { const sid = `c3s2-whole-${i}`, L = loaded(sid, 5000000); m.set(sid, L.s); tens.push(L); } return { m, tens }; };
+        const W1 = world1();
+        const P1 = await runPass(HR, W1.m, BUDGET);
+        const tensGone = W1.tens.every((L) => L.s._historyLoaded === false && L.s._historyNotLoaded === 'not_shown' && L.p.frames.filter((f) => f.type === 'history-let-go').length === 1);
+        const over1 = P1.log.filter((l) => /still over the budget/.test(l));
+        const P1b = await runPass(HR, W1.m, BUDGET);   // the same figure a pass later: nothing said
+        const P1c = await runPass(HR, W1.m, BUDGET, { at: CLK + 61 * MINS });   // an hour later: said again
+        const idSaid = [...W1.m.keys()].some((sid) => over1.some((l) => l.includes(sid)));
+        const hrSrc2 = fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8');
+        const HELDOVER = require(mcS2('c3-held-over', REPO).write('src/server/history-release.js', anchS2(hrSrc2, '  let resident = plan.loadedChars, stop = plan.stop, n = 0;\n', "  let resident = plan.loadedChars, stop = plan.stop, n = 0;\n  if (!stop && plan.heldChars > budget) stop = 'held-over';   // C3 RED: the held-over stop back\n", 'c3-held-over-back'), 'c3-held-over-back'));
+        const W1r = world1();
+        const P1r = await runPass(HELDOVER, W1r.m, BUDGET);
+        ok(P1.r.letGo === 10 && tensGone && P1.r.stop === 'over' && P1.r.held > BUDGET && over1.length === 1 && !idSaid && /^\[history-release\] still over the budget after a pass: \d+ characters in memory of the budget \d+; \d+ of them cannot be let go now \(10 let go in this pass\)$/.test(over1[0] || '')
+          && P1b.r.letGo === 0 && P1b.log.length === 0 && P1c.log.filter((l) => /still over the budget/.test(l)).length === 1
+          && P1r.r.stop === 'held-over' && P1r.r.letGo === 0 && W1r.tens.every((L) => L.s._historyLoaded === true),
+          `C3 SECOND FOLLOW (主开发 r9049 (1)): 300 ring-drawn histories within their ring (${P1.r.held} characters held — past the budget ${BUDGET} alone) and ten loaded whole and hidden: the TEN are let go, each page told once; the pass ends «over» and SAYS so once, by figures only (no id) — a pass later with the same figure nothing, an hour later again; RED CONTROL (a copy with the held-over stop back): none of the ten goes`,
+          JSON.stringify({ r: P1.r, over: over1, again: P1b.log, hour: P1c.log.length, red: P1r.r }));
+        // a hub whose SHOWN part alone is over the budget still lets go its hidden ones
+        const m2 = new Map(), shownL = [], hidL = [];
+        for (let i = 0; i < 5; i++) { const sid = `c3s2-shown-${i}`, L = loaded(sid, 50000000, { shown: true }); m2.set(sid, L.s); shownL.push(L); }
+        for (let i = 0; i < 3; i++) { const sid = `c3s2-hid-${i}`, L = loaded(sid, 5000000); m2.set(sid, L.s); hidL.push(L); }
+        const P2 = await runPass(HR, m2, BUDGET);
+        ok(P2.r.letGo === 3 && hidL.every((L) => L.s._historyLoaded === false) && shownL.every((L) => L.s._historyLoaded === true && L.p.frames.length === 0) && P2.r.stop === 'over',
+          `C3 SECOND FOLLOW (r9049 (1)): a hub whose SHOWN part alone is over the budget (5 × 50 M shown, the budget ${BUDGET}) still lets go of its three hidden histories; the shown ones are kept and their pages hear nothing`, JSON.stringify(P2.r));
+        // (3) THE RING STAMP's ONE WRITER: the rebuild stamps at EVERY draw from the ring and clears at a whole load; the act writes none
+        {
+          const sid = 'c3s2-stamp', recA = makeRecords(4), recB = makeRecords(30);
+          const draws = async (NZx) => {
+            const x = { backend: 'claude', mode: 'chat', name: sid, claudeSessionId: 'c-' + sid, cwd: '/srv/stand-in', clients: new Map(), _normalizer: NZx.createMessageManager('claude', sid), _historyLoaded: false };
+            await NZx.rebuildHistory(x, sid, recA, { notLoaded: 'not_shown' }); const a = { c: x._ringChars, at: x._ringAt, w: HWc.historyCensus([x]).chars };
+            await NZx.rebuildHistory(x, sid, recB, {}); const whole = { c: x._ringChars, at: x._ringAt, loaded: x._historyLoaded };
+            await NZx.rebuildHistory(x, sid, recB, { notLoaded: 'not_shown' }); const b = { c: x._ringChars, w: HWc.historyCensus([x]).chars };
+            return { a, whole, b };
+          };
+          const D = await draws(NZ);
+          const nzSrc = fs.readFileSync(path.join(REPO, 'src/normalizers.js'), 'utf8');
+          const NOSTAMP = require(mcS2('c3-no-stamp', REPO).write('src/normalizers.js', anchS2(nzSrc, "      if (notLoaded === 'not_shown') { session._ringChars = require('./history-weight.js').historyCensus([session]).chars; session._ringAt = Date.now(); } else if (!notLoaded) { session._ringChars = null; session._ringAt = 0; }\n", '      /* C3 RED: the rebuild stamps nothing (only the act did) */\n', 'c3-no-stamp'), 'c3-no-stamp'));
+          const DR = await draws(NOSTAMP);
+          ok(D.a.c === D.a.w && D.a.c > 0 && D.a.at > 0 && D.whole.c === null && D.whole.at === 0 && D.whole.loaded === true && D.b.c === D.b.w && D.b.w > D.a.w
+            && !/_ringChars\s*=/.test(hrSrc2.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')) && !Number.isFinite(DR.a.c) && !Number.isFinite(DR.b.c),
+            `C3 SECOND FOLLOW (r9049 (3)): THE RING STAMP's ONE WRITER is the rebuild — a draw from the ring stamps the weight it was drawn at (${D.a.c}), a whole load clears it (${D.whole.c}, ${D.whole.at}), the next draw stamps afresh (${D.b.c}); the act writes none of its own; RED CONTROL (a rebuild that stamps nothing, as before): a draw leaves no stamp`, JSON.stringify({ D, red: DR }));
+        }
+        // THE PACE (r9049 (1)): one act, then the loop's turn — the loop's LONGEST TURN (a setImmediate chain's widest gap) in one act at
+        // the ring's bound (its parse by the real ring reader, then its rebuild) and in a first pass over 300 candidates
+        {
+          const loopWatch = () => { let last = performance.now(), max = 0, on = true; const tick = () => { const t = performance.now(); if (t - last > max) max = t - last; last = t; if (on) setImmediate(tick); }; setImmediate(tick); return () => { on = false; return Math.max(max, performance.now() - last); }; };   // the trailing gap too: a stretch no tick ever reached is a turn
+          let bigRing = '';
+          for (let k = 0; bigRing.length < 750000; k++) bigRing += JSON.stringify({ type: 'assistant', uuid: `pace-${k}`, timestamp: new Date(1788590000000 + k * 1000).toISOString(), message: { id: `msg_pace_${k}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `pace ${k} ` + 'q'.repeat(4900) }] } }) + '\n';
+          const sid = 'c3s2-pace-ring', L = loaded(sid, 3000000); L.s.buffer = bigRing;
+          wireTo(HR, new Map([[sid, L.s]])); HR.setNow(() => CLK); HR.setFloor(10 * MINS); HR.setBudget(1); HR.setJournal(() => { });
+          const a0 = performance.now(), stopA = loopWatch(); const rA = await HR.releaseHistory(L.s, sid); const actMax = stopA(), actMs = performance.now() - a0;
+          const mP = new Map(); for (let i = 0; i < 300; i++) { const id = `c3s2-pace-${i}`; mP.set(id, loaded(id, 1000000).s); }
+          wireTo(HR, mP);
+          const p0 = performance.now(), stopP = loopWatch(); const rP = await HR.pass(); const passMax = stopP(), passMs = performance.now() - p0;
+          C3_PACE = `C3's act at the ring's bound (${bigRing.length} characters) held the loop ${actMax.toFixed(1)} ms at most (${actMs.toFixed(0)} ms whole); a first pass over 300 candidates: its longest turn ${passMax.toFixed(1)} ms, ${rP.letGo} let go in ${passMs.toFixed(0)} ms`;
+          ok(rA.done === true && rA.kind === 'loaded' && L.s._historyLoaded === false && L.s._ringChars > 700000 && actMax < 250 && rP.letGo === 300 && passMax < 250,
+            `C3 SECOND FOLLOW (r9049 (1)) THE PACE: ${C3_PACE} — no turn past the law's 250 ms`, JSON.stringify({ rA: { done: rA.done, kind: rA.kind, why: rA.why }, ring: L.s._ringChars, rP, actMax, passMax }));
+        }
+        HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
@@ -1897,9 +1999,9 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const handed = []; const spy = (ss) => { const list = [...ss]; handed.push(list.length); return HW.historyCensus(list); };
   const part = SC.offScreenPart(map.values(), now, spy), all = HW.historyCensus(map.values());
   const before = [...map.values()].map((x) => [x._historyLoaded, x._normalizer]);
-  ok(part.count === 1 && part.chars === 500 && part.floorMin === 10 && handed.join() === '1,5,6' && part.loaded === 5 && part.loadedChars === 1500 && part.resident === 6 && part.residentChars === all.chars && part.at === now && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
+  ok(part.count === 1 && part.chars === 500 && part.floorMin === 10 && handed.length === map.size + 3 && handed.slice(0, map.size).every((n) => n === 1) && handed.slice(map.size).join() === '1,5,6' && part.loaded === 5 && part.loadedChars === 1500 && part.resident === 6 && part.residentChars === all.chars && part.at === now && all.loadedChars === 1500 && SC.offScreenPart(map.values(), now, null) === null
     && [...map.values()].every((x, i) => x._historyLoaded === before[i][0] && x._normalizer === before[i][1]),
-    `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation — ${part.chars} characters — and every loaded one AT THE SAME MOMENT (r8512 MUST 3: ${part.loadedChars} of ${all.loadedChars}, the part never above it), and (C3 follow, r8979 (a)) every RESIDENT one beside them (${part.residentChars} of ${all.chars}); shown, running, asking, recent held; INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
+    `C2 THE OFF-SCREEN PART: lg-rewind's census handed the one «off» conversation — ${part.chars} characters — and every loaded one AT THE SAME MOMENT (r8512 MUST 3: ${part.loadedChars} of ${all.loadedChars}, the part never above it), and (C3 follow, r8979 (a)) every RESIDENT one beside them (${part.residentChars} of ${all.chars}; r9049 (4): each weighed once by their census to count the ${part.resident} that hold a history); shown, running, asking, recent held; INERT: nothing is let go; no census handed, no part`, JSON.stringify({ part, handed, all: all.loadedChars }));
   const PR = require(MC2.write('src/shown-clock.js', anchored(scSrc, "    if (offNow(s, now, floorMs)) off.push(s);", "    if (!shownNow(s)) off.push(s);   /* C2 RED: every conversation not shown counted off */", 'c2-off-not-shown'), 'c2-off-not-shown'));
   const partR = PR.offScreenPart(map.values(), now, HW.historyCensus);
   ok(partR.count === 4 && partR.chars === 1400, `RED CONTROL (a part that counts every conversation not on screen): a running turn, a waiting question and a window hidden a minute ago weighed as «off» — ${partR.count} conversations, ${partR.chars} characters`, JSON.stringify(partR));
@@ -1945,7 +2047,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   ok(SC.OFF_SCREEN_FLOOR_MS === 10 * 60 * 1000 && !Object.keys(SC).some((k) => /WEIGHT|textWeight|census/i.test(k)) && SC.HISTORY_BUDGET_DEFAULT === HW.HISTORY_LOADED_PROPOSED_CHARS && !/\brequire\(/.test(scSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, '')),
     'C2 (restated by C3, r8894): the shown clock is PURE (it requires nothing — their census is handed in) and holds no weight and no census; C3\'s budget policy lives here, its default the very number of lane lg-rewind\'s row (never a second one)', JSON.stringify(Object.keys(SC)));
   ok(srvSrc.includes("serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/server/history-release.js').offPart(activeSessions.values()) });") && !srvSrc.includes('history-census')
-    && /function offPart\(sessions\) \{\n  const p = SHOWN\.offScreenPart\(sessions, now\(\), HW\.historyCensus, \{ floorMs \}\);\n  return p \? \{ \.\.\.p, budget: budgetNow\(\) \} : null;/.test(fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8'))
+    && /function offPart\(sessions\) \{\n  const list = \[\.\.\.\(sessions \|\| \[\]\)\];[^\n]*\n  const p = SHOWN\.offScreenPart\(list, now\(\), HW\.historyCensus, \{ floorMs \}\);\n  const b = budgetNow\(\);\n  return p \? \{ \.\.\.p, budget: b, held: b > 0 \? heldNow\(list, b\) : null \} : null;/.test(fs.readFileSync(path.join(REPO, 'src/server/history-release.js'), 'utf8'))
     && railSrc.includes("if (!hostId && d.serverMemory && d.historiesOff) d.serverMemory = { ...d.serverMemory, historiesOff: d.historiesOff };") && railSrc.includes("const h = c.histories, off = c.historiesOff || null, mi = ") && railSrc.includes("row(resid ? tr('chat histories in memory') : tr('chat histories loaded'), null,") && railSrc.includes("row(tr('chat histories off screen'), null,") && railSrc.includes("const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars, resident: off.resident, residentChars: off.residentChars } : h;"),
     'C2 (wiring, restated by C3): GET /api/sysinfo hands the off-screen part (historiesOff) beside serverMemory — through the release\'s module (the floor and the budget IN FORCE beside it, C3); the System window draws both rows as characters (never summed into the caches\' heap bytes)');
 }
@@ -1953,7 +2055,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 // ── C3 OF STAGE C (主开发 r8894 GO): WHICH LOADED HISTORIES A HUB OVER ITS BUDGET LETS GO, AND IN WHAT ORDER — PURE src/shown-clock.js
 // (letGoBar, releaseOrder, the budget's seam). Least recently shown first; off EVERY page for the WHOLE floor (a history no page ever
 // showed: since it loaded); never a running turn, a waiting question, a rebuild, a non-ring harness or an older page; the pass stops at
-// the budget, and lets NOTHING go when the held part alone is over it (memo 2's should). Each with its red (a mutant copy).
+// the budget — and (主开发 r9049 (1)) the held part never stops it from letting go of the rest. Each with its red (a mutant copy).
 {
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const { anchored } = await import('./scratch.mjs');
@@ -1975,18 +2077,18 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const P = plan(SC, 1000);
   ok(P.stop === null && JSON.stringify(P.order) === '["g","d","a","b"]' && P.loadedChars === 1620 && P.heldChars === 650,
     `C3 (PURE): the order is LEAST RECENTLY SHOWN FIRST — g (60 min: its clients a headless creator's sink, which is no page, and a page that said the word), a history no page ever showed counted off since it LOADED (d, 40 min), then a (30 min), then b (15 min); the shown (c), the just loaded (e: 2 min, less than the floor) and the older page (f) are held — ${JSON.stringify(P)}`);
-  const stops = { off: plan(SC, 0).stop, under: plan(SC, 2000).stop, heldOver: plan(SC, 600).stop };
-  ok(stops.off === 'off' && stops.under === 'under' && stops.heldOver === 'held-over',
-    'C3 (PURE): the stops — the budget OFF lets nothing go; a hub within its budget nothing; the HELD part alone over the budget NOTHING (memo 2: else every hidden window goes for nothing)', JSON.stringify(stops));
+  const stops = { off: plan(SC, 0).stop, under: plan(SC, 2000).stop, held: plan(SC, 600) };
+  ok(stops.off === 'off' && stops.under === 'under' && stops.held.stop === null && JSON.stringify(stops.held.order) === '["g","d","a","b"]' && stops.held.heldChars === 650,
+    'C3 (PURE) + 主开发 r9049 (1): the stops — the budget OFF lets nothing go; a hub within its budget nothing; the HELD part alone over the budget (650 of 600) NEVER stops the rest: every history it may let go is in the order (the held-over stop C3 was taken with is gone)', JSON.stringify({ off: stops.off, under: stops.under, held: { stop: stops.held.stop, order: stops.held.order, heldChars: stops.held.heldChars } }));
   // RED CONTROLS, each a copy that forgets one piece
   const red = (needle, repl, tag) => require(MC3.write('src/shown-clock.js', anchored(scSrc, needle, repl, tag), tag));
   const R1 = plan(red("  cands.sort((a, b) => (a.since - b.since) || (b.w - a.w));", "  cands.sort((a, b) => (b.since - a.since));   // C3 RED: newest first", 'c3-newest-first'), 1000);
-  const R2 = plan(red("  if (heldChars > budget) return out('held-over');", "  /* C3 RED: no held-over stop */", 'c3-no-held-over'), 600);
+  const R2 = plan(red("  if (loadedChars <= budget) return out('under');\n", "  if (loadedChars <= budget) return out('under');\n  if (heldChars > budget) return out('held-over');   // C3 RED: the held-over stop back\n", 'c3-pure-held-over-back'), 600);
   const R3 = plan(red("  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';", "  if (since == null) return 'recent';   // C3 RED: no floor", 'c3-no-floor'), 1000);
   const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || Number(session._ringAt) || 0;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
   const R5 = plan(red("if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
-  ok(JSON.stringify(R1.order) === '["b","a","d","g"]' && R2.stop === null && R2.order.length === 4 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
-    'C3 RED CONTROLS: newest first lets go of the window hidden last; without the held-over stop every hidden window goes; without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
+  ok(JSON.stringify(R1.order) === '["b","a","d","g"]' && R2.stop === 'held-over' && R2.order.length === 0 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
+    'C3 RED CONTROLS: newest first lets go of the window hidden last; with the held-over stop back NOTHING goes (the red of r9049); without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
     JSON.stringify({ R1: R1.order, R2: [R2.stop, R2.order], R3: R3.order, R4: R4.order, R5: R5.order }));
   // C3's FOLLOW (r8975 (1) (4); r8979): THE NEW BARS — an attach still in its waits (its entry down, pending) is a page that shows it; a
   // history that cannot be read back now is held; a ring-drawn history is resident only past one ring of growth. Each with its red.
@@ -2000,6 +2102,27 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     ok(B.attaching === 'attaching' && B.offline === 'unreadable' && B.within === 'ring-within' && B.grown === null && B.kind === 'grown' && SC.RING_MARGIN === 750000
       && noPending.letGoBar(attaching, T0, { floorMs: FLOOR, ringOk: true }) === null,
       'C3 follow (PURE): an attach still in its waits holds the history («attaching»; RED: a copy that does not read it lets it go); a history that cannot be read back now is held («unreadable»); a ring-drawn history is a candidate only past ONE RING (750 000 characters) of growth since its draw', JSON.stringify(B));
+  }
+  // 主开发 r9049: THE GROWTH's THIRD DOOR — a chat conversation whose manager was never drawn since the hub started (boot-restore made it
+  // empty; the live feed fills it while no page attaches) counts its growth from 0; a terminal, a conversation with no manager, or one
+  // whose reader refused (another cause) is not one. RED: a copy without the door leaves it where nobody looks
+  {
+    const never = { mode: 'chat', _normalizer: {}, clients: cl() };
+    const K = { past: SC.residentKind(never, SC.RING_MARGIN + 1), within: SC.residentKind(never, SC.RING_MARGIN), terminal: SC.residentKind({ mode: 'terminal', _normalizer: {} }, 2e6), noMgr: SC.residentKind({ mode: 'chat' }, 2e6),
+      refused: SC.residentKind({ mode: 'chat', _normalizer: {}, _historyNotLoaded: 'reader_busy' }, 2e6), bar: SC.letGoBar({ ...never, _shown: hid(30 * MIN) }, T0, { floorMs: FLOOR, ringOk: true, weight: 2e6 }) };
+    const noDoor = red("  const drawn = s._historyNotLoaded === 'not_shown' || (s._historyNotLoaded == null && s.mode === 'chat' && !!s._normalizer);", "  const drawn = s._historyNotLoaded === 'not_shown';   // C3 RED: the never-drawn door shut", 'c3-no-never-drawn');
+    ok(K.past === 'grown' && K.within === null && K.terminal === null && K.noMgr === null && K.refused === null && K.bar === null && noDoor.residentKind(never, 2e6) === null,
+      'C3 SECOND FOLLOW (PURE, r9049): a chat conversation whose manager was NEVER drawn since the hub started is a candidate past one ring of growth from 0 (its bar null when off screen past the floor); not within one ring, not a terminal, not one with no manager, not one whose reader refused; RED CONTROL (the door shut): it stays where nobody looks', JSON.stringify(K));
+  }
+  // r9049 (4): THE WORDS — the System row counts only the conversations that HOLD a history (a weight above 0); the Settings row's note
+  // says «in memory» as the row does; the row says what of it cannot be let go now (r9049 (1), from the part's `held`)
+  {
+    const cen = (list) => ({ conversations: list.length, chars: list.reduce((t, x) => t + (x.w || 0), 0), loaded: list.filter((x) => x._historyLoaded).length, loadedChars: list.filter((x) => x._historyLoaded).reduce((t, x) => t + (x.w || 0), 0) });
+    const part = SC.offScreenPart([{ _historyLoaded: true, w: 10, clients: cl() }, { mode: 'terminal', w: 0 }, { _historyNotLoaded: 'not_shown', w: 5 }, { mode: 'chat', w: 0 }], T0, cen, { floorMs: FLOOR });
+    const schemaSrc = fs.readFileSync(path.join(REPO, 'src/lib/settings-schema.js'), 'utf8'), railS = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-rail.js'), 'utf8');
+    ok(part.resident === 2 && part.residentChars === 15 && part.loaded === 1 && schemaSrc.includes("details: [t('On: when the chat histories in memory on this hub pass their budget") && !schemaSrc.includes('chat histories loaded on this hub')
+      && railS.includes("tr('{x} cannot be let go now', { x: mi(off.held) })"),
+      'C3 SECOND FOLLOW (r9049 (4)): the System row counts the conversations that HOLD a history (2 of 4: a terminal and an empty manager are not), the Settings row\'s note says «in memory», and the row says what cannot be let go now', JSON.stringify(part));
   }
   // THE SEAM's TEXT (the load line's form): absent ⇒ the default (lane lg-rewind's number); 0 / off ⇒ off; a number, with Ki / Mi / Gi;
   // anything else ⇒ the default AND said; the floor's seam takes ≥ 1000 ms only
@@ -2017,5 +2140,5 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }
 
-console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''})`);
+console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''}${C3_PACE ? '; ' + C3_PACE : ''})`);
 process.exit(fail ? 1 : 0);

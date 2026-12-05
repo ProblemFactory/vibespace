@@ -1100,7 +1100,7 @@ const SETTINGS_SCHEMA = {
     type: 'boolean', default: true,
     label: t('Let go of chat histories off screen'),
     description: t('When this hub holds too much chat history, a window off screen for ten minutes or more lets its history go, and loads it again when shown.'),
-    details: [t('On: when the chat histories loaded on this hub pass their budget (256 Mi characters), a window off screen in every open page for ten minutes or more lets its history go from memory and loads it again when shown (a place scrolled to in old history is not kept). Off: every history stays loaded, as before. A VIBESPACE_HISTORY_BUDGET set on the hub wins over this switch.')],   // the note in a fold (test-plain-words: no wall, no environment name in plain view)
+    details: [t('On: when the chat histories in memory on this hub pass their budget (256 Mi characters), a window off screen in every open page for ten minutes or more lets its history go from memory and loads it again when shown (a place scrolled to in old history is not kept). Off: every history stays loaded, as before. A VIBESPACE_HISTORY_BUDGET set on the hub wins over this switch.')],   // the note in a fold (test-plain-words: no wall, no environment name in plain view)
     category: t('Chat'), liveApply: true,
   },
   // lane design-systems-home (design 003 §2 S5): the design system a new design follows when the agent names none
