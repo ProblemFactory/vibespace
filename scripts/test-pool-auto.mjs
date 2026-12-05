@@ -19,7 +19,7 @@ const { bucketRemaining, accountRemaining, weeklyDeadline, decidePoolSwitch, poo
 const withoutNames = (d) => { if (!d || typeof d !== 'object') return d; const { quotaBlocked, rejectedMembers, unplaceable, notBetter, ...rest } = d; void quotaBlocked; void rejectedMembers; void unplaceable; void notBetter; return rest; };
 
 let pass = 0, fail = 0;
-const ck = (n, c) => { if (typeof c !== 'boolean') throw new TypeError(`ck: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); } };
+const ck = (n, c, d) => { if (typeof c !== 'boolean') throw new TypeError(`ck: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n); if (d !== undefined) console.log('    ' + String(d).slice(0, 800)); } };   // r8941 (3): a red says its detail (the third argument)
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -1373,30 +1373,34 @@ await (async () => {
       // (CW7) A — ONE BOUNDARY RESETS ONCE ACROSS THE FEEDS: the parse runs every record and the device feed runs what the
       // parse has not seen yet, so ONE session can meet the same boundary twice. The device feed ahead: its boundary resets
       // and kicks; the continuation goes out (in flight); the parse's later copy of the SAME boundary resets nothing and kicks
-      // nothing — the in-flight state untouched. Kicks are counted as the kicked pass's `accounts.list()` calls.
-      const cw7 = async (mod) => {
+      // nothing — the in-flight state untouched. Kicks are counted as the kicked pass's `accounts.list()` calls — ONLY those read
+      // inside an immediate (kickPoolEval's pass runs from setImmediate). r8941 (3), the 431 first-try red: the window also met a
+      // timer of the engine due between its two drains (its read is a listOnTimeout frame, never the boundary's kick), and counted it.
+      const cw7 = async (mod, plantTimer = false) => {   // plantTimer (r8941 (3)): a timer read inside the second window
         const x = shapeM('edf', [['cw7-both', 0]], mod);
         if (!x) return null;
         const brainM = require(path.resolve('src/server/session-brain.js')).create({ engine: x.eng, applyTaskToolUpdate() { }, updateSessionTodos() { }, getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }) });
         const road = roadOf(x), f = road.pty('cw7-both'), s = x.sessions.get('cw7-both');
         const dev = (r) => brainM.claudeSideEffects(s, 'cw7-both', { parent_tool_use_id: null, session_id: 'cid-cw7-both', ...r });
-        let lists = 0; const list0 = x.am.list.bind(x.am); x.am.list = (...a) => { lists++; return list0(...a); };
+        let lists = 0, others = 0; const list0 = x.am.list.bind(x.am);
+        x.am.list = (...a) => { const st = String(new Error().stack || ''); if (/processImmediate/.test(st) && !/listOnTimeout/.test(st)) lists++; else others++; return list0(...a); };   // the kick's pass, else another reader (counted apart, said)
         const bnd = { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 270743, post_tokens: 16740, duration_ms: 78444 }, uuid: 'u-cw7-boundary' };
         await onClock((at) => {
           at(-5 * 60e3); road.send('cw7-both', 'refactor the parser', { origin: 'ws' }); f(st('running', 'c7')); f(ask('refactor the parser', 'c7'));
           at(-4.5 * 60e3); f(toolUse('c7', h1w(900, 250000)));
           at(-3 * 60e3); f(toolRes('c7'));
         });
-        lists = 0;
+        lists = 0; others = 0;
         await onClock((at) => { at(-20e3); dev(bnd); });                     // the device feed's copy first: the reset, the kick
         const kicksFirst = lists, cAt = Number(s._compactedAt) || 0, metaFirst = (metasM.get(s.sockName) || {}).compactedAt;
         await onClock((at) => { at(-19e3); dev(summary('c7')); });           // the continuation goes out (the device feed's copy)
         const fOut = factsOf(x.eng, s, Date.now());
-        lists = 0;
+        lists = 0; others = 0;
+        if (plantTimer) { setTimeout(() => { try { x.am.list(); } catch { } }, 0); const t0 = performance.now(); while (performance.now() - t0 < 3) { } }   // a timer of the hub reading the accounts in the window: DUE before the window opens, so its timers phase inside the window runs it
         await onClock((at) => { at(-1e3); f({ type: 'system', subtype: 'status', status: 'compacting', uuid: 'u-c7s1' }); f({ type: 'system', subtype: 'status', status: null, compact_result: 'success', uuid: 'u-c7s2' }); f(bnd); });
-        const kicksSecond = lists, fAfter = factsOf(x.eng, s, Date.now());
+        const kicksSecond = lists, othersSecond = others, fAfter = factsOf(x.eng, s, Date.now());
         x.am.list = list0;
-        return { x, kicksFirst, kicksSecond, cAt, cAfter: Number(s._compactedAt) || 0, metaFirst, metaAfter: (metasM.get(s.sockName) || {}).compactedAt, fOut, fAfter };
+        return { x, kicksFirst, kicksSecond, othersSecond, cAt, cAfter: Number(s._compactedAt) || 0, metaFirst, metaAfter: (metasM.get(s.sockName) || {}).compactedAt, fOut, fAfter };
       };
       const r7 = await cw7(engMod);
       if (r7) {
@@ -1404,7 +1408,12 @@ await (async () => {
           r7.cAt > 0 && r7.metaFirst === r7.cAt && r7.kicksFirst >= 1 && r7.fOut.inFlight === true && r7.fOut.unknownWhy === null, JSON.stringify({ kicks: r7.kicksFirst, cAt: r7.cAt > 0, f: r7.fOut }));
         ck('CW7 THE PIN (A) — the parse\'s later copy of the SAME boundary resets nothing and kicks nothing: compactedAt and the meta unchanged, no pass, the request in flight untouched (RED on 285c7ecca: re-stamped, «compacted» over the request in flight, a second kick)',
           r7.cAfter === r7.cAt && r7.metaAfter === r7.cAt && r7.kicksSecond === 0 && r7.fAfter.inFlight === true && r7.fAfter.unknownWhy === null,
-          JSON.stringify({ restamped: r7.cAfter !== r7.cAt, kicks: r7.kicksSecond, f: r7.fAfter }));
+          JSON.stringify({ restamped: r7.cAfter !== r7.cAt, kicks: r7.kicksSecond, otherReads: r7.othersSecond, f: r7.fAfter }));
+      }
+      {   // r8941 (3): THE COUNTER — a timer's read inside the window is counted apart (the 431 first-try red counted one as a kick)
+        const r7t = await cw7(engMod, true);
+        ck('CW7 THE COUNTER: a timer reading the accounts inside the second window (planted) is counted apart, never as the boundary\'s kick — the parse\'s copy still kicks nothing',
+          !!r7t && r7t.kicksSecond === 0 && r7t.othersSecond >= 1, r7t && JSON.stringify({ kicks: r7t.kicksSecond, otherReads: r7t.othersSecond }));
       }
       {
         const mI = mutEngine('cw7-once', "  if (rec.uuid && rec.uuid === session._compactedBy) return;", '  // MUTANT: the identity guard removed');
