@@ -40,6 +40,7 @@ export const ROWS = [
   [IN, 'kill -0 "$P" 2>/dev/null || return 1', 'probe', 'daemon_up: the new agent\'s lock pid, alive? (reported only)', 'nothing'],
   [IN, '|| [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null; then', 'probe', 'the hub\'s teardown (B-a40d, r8749 / r8804): the lock\'s number of an agent no record proves, alive? (LEFT and said, never signalled)', 'nothing'],
   [IN, 'if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && vs_td_left', 'probe', 'the hub\'s teardown: a conversation whose meta has no start, alive? (left «no-birth» and said, never signalled)', 'nothing'],
+  [IN, 'kill -0 "$bj" 2>/dev/null && [ $((SECONDS - t0)) -lt $((lim - 10)) ]', 'probe', 'the hub\'s teardown (r8930 (2)): its OWN background child — launchd\'s stop it asked — still running? (waited for until 10 s of the budget are left, never signalled)', 'nothing'],
   [IN, 'stop it yourself and run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself: kill $SP"', 'user', 'a command PRINTED for the person — the start not read, the installer sent nothing', 'a pid the person names', 12, 2],
   [IN, 'stop it yourself, then run this command again: kill $OLDPID"', 'user', 'a command PRINTED for the person — the start not read again after the stop signal (r8037): nothing more sent', 'a pid the person names'],

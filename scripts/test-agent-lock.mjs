@@ -507,7 +507,7 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   ok('the ONE text: its word as `set -- \'<name>\'`, the guard before any function, the installer\'s three blocks, the call last — an odd word or a missing block makes NO text',
     product().startsWith(`set -- 'device@a.b-c'\n${DT.GUARD}\n# >>> B-8475`) && product().endsWith(CALL) && product().split(CALL).length === 2
     && !!DT.teardownScript(SH, '').error && !!DT.teardownScript(SH, 'device@a/..').error && !!DT.teardownScript(SH, "device@a'x").error && DT.teardownScript(SH.replace("# <<< B-a40d <<<", ''), 'device@a').error === 'script');
-  const run = (tag, { word = 'device@a.b-c', text = null, table = {}, birth = null, lock = null, metas = [], onsleep = '', link = false, env = null } = {}) => {
+  const run = (tag, { word = 'device@a.b-c', text = null, table = {}, birth = null, lock = null, metas = [], onsleep = '', link = false, env = null, waitSup = false } = {}) => {
     const D = path.join(T, tag), TBL = path.join(D, 'tbl'), H = path.join(D, 'home'), V = path.join(H, '.vibespace');
     fs.mkdirSync(TBL, { recursive: true });
     for (const [pid, st] of Object.entries(table)) fs.writeFileSync(path.join(TBL, String(pid)), st);
@@ -524,10 +524,13 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     const t = (text ?? product()).replace(CALL, `\n${STUBS}${onsleep}${CALL}`);
     const r = spawnSync('bash', ['-s'], { input: t, encoding: 'utf8', env: env || { PATH: process.env.PATH, HOME: H, TBL } });
     const lines = (f) => { try { return fs.readFileSync(path.join(TBL, f), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+    // launchd's stop is asked in the BACKGROUND (r8930 (2)): its stand-in may write its record just after the run ends — waited for, bounded
+    for (let i = 0; waitSup && i < 50 && !lines('.sup').some((l) => l.startsWith('launchctl ')); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     const there = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
     return { out: r.stdout, err: r.stderr, status: r.status, end: DT.parseTeardownEnd(r.stdout), log: lines('.log'), sent: lines('.log').filter((l) => !/^kill -0 /.test(l)), sup: lines('.sup'),
       root: there(path.join(V, 'device@a.b-c')), target: there(R), vib: there(V), sib: there(path.join(V, 'device@b', 'keep')) && there(path.join(V, 'tools', 'keep')),
-      dial: there(path.join(R, 'state', 'dial.json')), token: there(path.join(R, 'state', 'token')), endLines: (r.stdout.match(/^VS_TEARDOWN /gm) || []).length };
+      dial: there(path.join(R, 'state', 'dial.json')), token: there(path.join(R, 'state', 'token')), endLines: (r.stdout.match(/^VS_TEARDOWN /gm) || []).length,
+      slept: Number(lines('.slept')[0] || 0) };
   };
   // (1) THE GUARD, the script's first act: no word, an empty word, an odd word, no home — refused, nothing signalled, nothing removed
   const setLine = /^set -- '[^']*'\n/;
@@ -543,7 +546,7 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   ok('RED (the guard taken away, an empty word): the PARENT goes — .vibespace, every device folder and the tools with it', red.vib === false && red.sib === false, red);
   // the agent ended by its OWN birth record, a conversation by its meta, one whose meta says it ended skipped; the unit's key made ON THE MACHINE
   const ENDS = `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}" "$TBL/${C}"; fi; }\n`;
-  const d = run('done', { table: { [P]: 'l100', [C]: 'l200', [X]: 'l300' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS,
+  const d = run('done', { waitSup: true, table: { [P]: 'l100', [C]: 'l200', [X]: 'l300' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS,
     metas: [{ childPid: C, startTime: 'l200', cmd: ['claude'] }, { childPid: X, startTime: 'l300', exited: 0 }] });
   ok('done: the agent (its birth record) and the live conversation (its meta) each get ONE SIGTERM, no hard signal after they end; the ended conversation is neither signalled nor said; ONE end line «done … ended=2 … folder=removed»; the folder goes, its siblings stand',
     !!d.end && d.end.outcome === 'done' && d.end.agent === 'ended' && d.end.pid === P && d.end.ended === 2 && d.end.folder === 'removed' && d.endLines === 1
@@ -596,6 +599,11 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     metas: [{ childPid: C, startTime: 'l200' }, { childPid: X, startTime: 'l300' }] });
   ok('(1) «ended=1»: the conversation judged and then seen gone; the agent standing is LEFT «stands», the conversation already gone before the read is neither counted nor said',
     !!seen.end && seen.end.ended === 1 && seen.end.agent === 'left-stands' && seen.end.left.length === 1 && seen.end.left[0].pid === P && seen.end.left[0].why === 'stands' && !seen.end.left.some((x) => x.pid === X), seen);
+  // r8930 (3) a Mac's start, the process STANDING: kept by its whole start, the folder kept
+  const macS = run('mac-stands', { table: { [P]: MA, [C]: MC }, birth: { pid: P, start: MA, boot: '' }, lock: P, metas: [{ childPid: C, startTime: MC }], onsleep: `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${C}"; fi; }\n` });
+  ok('(r8930 (3)) a Mac: the agent STANDS after the shared wait and the hard signal — LEFT «stands» by its whole start, SIGKILL only to it, the folder KEPT (its dial record and sign-in file gone); the conversation seen to end is «ended=1»',
+    !!macS.end && macS.end.outcome === 'kept' && macS.end.agent === 'left-stands' && macS.end.pid === P && macS.end.ended === 1 && macS.end.left.length === 1 && macS.end.left[0].pid === P && macS.end.left[0].why === 'stands'
+    && macS.sent.join('|') === [`kill -TERM ${P}`, `kill -TERM ${C}`, `kill -KILL ${P}`].join('|') && macS.root && !macS.dial && !macS.token && DT.teardownVerdict({ ok: true, out: macS.out }).ask.join() === String(P), macS);
   // r8804 (2) THE RUN'S OWN DEADLINE: read before every act that signals or removes; past it nothing more is done, and the end line says so
   const SLOW = `systemctl() { echo "systemctl $*" >> "$TBL/.sup"; SECONDS=$((SECONDS + 21)); }\n`;   // a supervisor that holds the run past its own 20 s (not past its reads' bound, 25 s)
   const LATE = { table: { [P]: 'l100', [C]: 'l200' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, metas: [{ childPid: C, startTime: 'l200' }], onsleep: SLOW };
@@ -614,6 +622,22 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     !!l2.end && l2.end.why === 'time' && l2.sent.join('|') === `kill -TERM ${P}` && l2.end.agent === 'left-time' && l2.end.folder === 'untouched' && l2.root && l2.dial, l2);
   const l2R = run('late-wait-red', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: WAITLATE, text: product('device@a.b-c', NOLATE) });
   ok('RED (2): with no deadline of its own the hard signal is sent past it', l2R.sent.includes(`kill -KILL ${P}`), l2R);
+  // r8930 (2) launchd's stop is asked in the background and waited for only until 10 s of the budget are left for the signals
+  const BGLINE = '  if ! vs_td_late; then ( exec >/dev/null 2>&1 </dev/null; launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" ) & bj=$!; fi\n';
+  ok('CONTROL: the background ask\'s line is in the installer\'s teardown block', SH.includes(BGLINE));
+  const HOLD = `launchctl() { echo "launchctl $*" >> "$TBL/.sup"; SECONDS=$((SECONDS + 21)); }\n`;   // a stuck agent's bootout, holding 21 s
+  const BOOT = { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: HOLD + `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${P}"; fi; }\n` };
+  const bh = run('boot-holds', BOOT), bhR = run('boot-holds-red', { ...BOOT, text: product('device@a.b-c', SH.replace(BGLINE, '  vs_td_late || launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" >/dev/null 2>&1 || true\n')) });
+  ok('(r8930 (2)) launchd\'s stop holding 21 s (a stuck agent) does not spend the run\'s budget: it is asked in the background, the agent is still ended by its record, «done» with no «why=time»',
+    !!bh.end && bh.end.outcome === 'done' && !bh.end.why && bh.sent.includes(`kill -TERM ${P}`), bh);
+  ok('RED (the cure\'s synchronous call): the 21 s go to launchd\'s stop — nothing is signalled, «kept why=time», the folder untouched', !!bhR.end && bhR.end.why === 'time' && bhR.sent.length === 0 && bhR.end.folder === 'untouched', bhR);
+  const STUCK = `kill() { echo "kill $*" >> "$TBL/.log"; if [ "$1" = -0 ]; then [ "$2" = "$bj" ] && return 0; [ -s "$TBL/$2" ]; return; fi; [ "$1" = -TERM ] && rm -f "$TBL/$2"; return 0; }\nonsleep() { SECONDS=$((SECONDS + 1)); }\n`;   // the background ask never ends; each wait costs a second
+  const BOUND = '-lt $((lim - 10)) ]; do sleep 0.1';
+  const sk = run('boot-stuck', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: STUCK });
+  const skR = run('boot-stuck-red', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: STUCK, text: product('device@a.b-c', SH.replace(BOUND, '-lt $((lim + 1)) ]; do sleep 0.1')) });
+  ok(`(r8930 (2)) a background ask that never ends is waited for only until 10 s are left (${sk.slept} waits of a second): the agent is then ended by its record, «done»`,
+    SH.includes(BOUND) && !!sk.end && sk.end.outcome === 'done' && !sk.end.why && sk.sent.includes(`kill -TERM ${P}`) && sk.slept >= 9 && sk.slept <= 11, sk);
+  ok('RED (waited for past the budget): nothing is signalled, «kept why=time»', !!skR.end && skR.end.why === 'time' && !skR.sent.includes(`kill -TERM ${P}`), skR);
   // r8804 (a) a number of nought or one — or with a leading nought — is refused at the read: never judged, signalled or said
   const z = ['0', '1', '007'].map((n) => run(`lock-${n}`, { table: { 0: 'l1', 1: 'l1', 7: 'l1' }, lock: n }));
   ok('(a) a lock holding 0, 1 or 007 is refused at the read: nothing probed, nothing said, «agent=none pid=-»',
@@ -661,6 +685,13 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     V({ ok: true, out: 'VS_TEARDOWN done agent=ended pid=1 ended=1 nleft=0 left= folder=removed x\n' }).why === 'no-end'
     && V({ ok: true, out: `VS_TEARDOWN kept agent=ended pid=1 ended=0 nleft=9 left=${Array.from({ length: 9 }, (_, i) => `${i + 1}:stands`).join(',')} folder=kept\n` }).why === 'no-end'
     && V({ ok: true, out: 'VS_TEARDOWN kept agent=ended pid=12345678 ended=0 nleft=0 left= folder=kept\n' }).why === 'no-end');
+  // r8930 (1) a send that never REACHED the machine is said as that — never «it may still be running there»
+  const CONNECT = { ok: false, out: '', err: 'ssh: connect to host lab port 22: Connection refused\r\n', code: 255, timedOut: false };
+  ok('(r8930 (1)) ssh\'s own exit (255), nothing back, and its words for a session never opened (refused, an unknown name, the key refused) ⇒ «not-reached»; a link broken mid-run, anything on stdout, or another exit stays «not-confirmed»; the route hands ssh\'s exit code to the verdict',
+    V(CONNECT).outcome === 'not-reached' && V(CONNECT).why === 'connect' && V({ ...CONNECT, err: 'ssh: Could not resolve hostname lab: Name or service not known\n' }).outcome === 'not-reached' && V({ ...CONNECT, err: 'Permission denied (publickey).\n' }).outcome === 'not-reached'
+    && V({ ...CONNECT, err: 'Connection to lab closed by remote host.\n' }).outcome === 'not-confirmed' && V({ ...CONNECT, out: 'partial\n' }).outcome === 'not-confirmed' && V({ ...CONNECT, code: 1 }).outcome === 'not-confirmed'
+    && V({ ...CONNECT, timedOut: true }).outcome === 'not-confirmed' && WIRING.includes("timedOut: !!(err && err.killed), code: err ? (typeof err.code === 'number' ? err.code : null) : 0 }));"));
+  ok('RED (r8930 (1): the cure\'s route, its result with no exit code): the failed connection reads «not confirmed — it may still be running there»', V({ ...CONNECT, code: undefined }).outcome === 'not-confirmed');
   // r8804 (d) the person is asked to end only what the run SHOWED to be VibeSpace's
   const vd = V({ ok: true, out: `VS_TEARDOWN kept agent=left-differs pid=${X} ended=0 nleft=2 left=${C}:stands,${P}:no-birth folder=kept\n` });
   ok('(d) «ask» holds only numbers judged by their own record and left (stands, time) — never the lock\'s number no record proves, one with no birth, or one not read', vd.ask.join() === String(C), vd);
@@ -678,10 +709,11 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     'Dial-out removed from "{name}", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.',
     'Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.',
     'The removal on "{name}" is not confirmed: it may still be running there — check that machine before you pair it again.',
+    'The removal did not reach "{name}": no connection to it could be made, so nothing was done there — its agent may still run there.',
     'Dial-out removed from "{name}", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.'];
   ok('(4) / (5) the page says the conversations it stops BEFORE the press, and each end in its own words (not run, kept, a folder not removed; the success words only for a clean run), each with its zh and ja rows',
     KEYS.every((k) => SM.includes(`tr(${JSON.stringify(k).replace(/\\"/g, '"').replace(/^"|"$/g, "'")}`) || SM.includes(`tr('${k}'`)) && KEYS.every((k) => ZH.includes(`  ${JSON.stringify(k)}: `) && JA.includes(`  ${JSON.stringify(k)}: `))
-    && SM.includes("else if (td && td.outcome === 'kept')") && SM.includes("else if (td && td.outcome === 'not-confirmed')") && SM.includes("const ask = (Array.isArray(td.ask) ? td.ask : [])") && SM.includes("const nConv = Number(h.agentConversations) || 0;"));
+    && SM.includes("else if (td && td.outcome === 'kept')") && SM.includes("else if (td && td.outcome === 'not-confirmed')") && SM.includes("else if (td && td.outcome === 'not-reached')") && SM.includes("const ask = (Array.isArray(td.ask) ? td.ask : [])") && SM.includes("const nConv = Number(h.agentConversations) || 0;"));
 }
 for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

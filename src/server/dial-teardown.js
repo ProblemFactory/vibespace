@@ -9,7 +9,8 @@
 //   · THE READING: the LAST line of the reply that matches the end line WHOLE; each field its own alphabet, numbers bounded, at most 8 left
 //     entries (a number, or «-» for one past its bound) — never echoed. «not run» ONLY where no text was sent (no text could be made);
 //     a text SENT with no end line back — the hub's deadline cut it, its output bound, a broken link — is «not confirmed»: the run may
-//     still be going on that machine (r8804 (2)); never «did not run», never «removed».
+//     still be going on that machine (r8804 (2)); never «did not run», never «removed». A send whose CONNECTION itself failed (ssh's own
+//     exit 255, nothing on stdout, and ssh's own words for a session never opened) never reached the machine: «not reached» (r8930 (1)).
 //   · WHAT THE PERSON IS ASKED TO END (r8804 (d)): only a number the run SHOWED to be VibeSpace's — judged by its own record and left
 //     standing («stands», «time»); never one not read, one with no birth, nor a lock's number no record proves (it may be a stranger's).
 const FOLDER_RE = /^device@[A-Za-z0-9][A-Za-z0-9.-]*$/;   // src/hosts.js dialRootOk's own alphabet, the folder's name alone
@@ -65,6 +66,14 @@ function parseTeardownEnd(out) {
   return null;
 }
 
+// ssh's OWN words for a session that never opened (OpenSSH's client): the text was never handed to the machine. A link that broke
+// mid-run says other words («Connection to … closed by remote host», «Broken pipe») and stays «not confirmed»
+const NOT_REACHED_RE = /^(?:ssh: connect to host |ssh: Could not resolve hostname |Host key verification failed|Permission denied \(|Connection timed out during banner exchange|kex_exchange_identification: |ssh_exchange_identification: |Connection closed by \S+ port \d+)/m;
+/** a send that never reached the machine: ssh's own exit (255), nothing back on stdout, and ssh's own words for a session never opened */
+function notReached(ran) {
+  return !!ran && !ran.ok && !ran.timedOut && ran.code === 255 && !String(ran.out || '').trim() && NOT_REACHED_RE.test(String(ran.err || ''));
+}
+
 /** The numbers the person may be asked to end by hand: only those the run SHOWED to be VibeSpace's (judged by their own record, then
  *  left «stands» or «time»), each once — never one not read, one with no birth, or a lock's number no record proves (r8804 (d)) */
 function askOf(end) {
@@ -74,12 +83,13 @@ function askOf(end) {
 }
 
 /** The removal's verdict, for the route's answer and the page's words: `ran` = the one ssh call's {ok, out, err, timedOut}, or null
- *  when no text could be made (`error` its why). → { outcome: done|kept|refused|not-run|not-confirmed, … } — «clean» only for a done
+ *  when no text could be made (`error` its why). → { outcome: done|kept|refused|not-run|not-reached|not-confirmed, … } — «clean» only for a done
  *  with nothing left and the folder gone (or never there); `ask` = the numbers the page may ask the person to end */
 function teardownVerdict(ran, { error = null } = {}) {
   if (!ran) return { outcome: 'not-run', why: error === 'word' ? 'word' : 'script' };   // nothing was sent
   if (ran.timedOut) return { outcome: 'not-confirmed', why: 'cut' };   // the hub cut its ssh (its deadline, or its output bound): the run may go on there
   const end = parseTeardownEnd(ran.out);
+  if (!end && notReached(ran)) return { outcome: 'not-reached', why: 'connect' };   // r8930 (1): the connection itself failed — the text never arrived
   if (!end) return { outcome: 'not-confirmed', why: ran.ok ? 'no-end' : 'no-answer' };   // sent, and no end line came back: not confirmed
   if (end.outcome === 'refused') return { outcome: 'refused', why: end.why || 'word' };
   const clean = end.outcome === 'done' && !end.nleft && ['removed', 'link-removed', 'absent'].includes(end.folder);
@@ -98,4 +108,4 @@ function agentConversationsOn(activeSessions, deviceId) {
   return n;
 }
 
-module.exports = { FOLDER_RE, MARKS, GUARD, blockOf, teardownScript, END_RE, parseTeardownEnd, askOf, teardownVerdict, agentConversationsOn };
+module.exports = { FOLDER_RE, MARKS, GUARD, blockOf, teardownScript, END_RE, parseTeardownEnd, NOT_REACHED_RE, notReached, askOf, teardownVerdict, agentConversationsOn };

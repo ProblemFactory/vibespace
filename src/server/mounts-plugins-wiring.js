@@ -640,7 +640,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
     const sshRun = (script, timeout = 30000, input = null) => new Promise((resolve) => {
       const { execFile } = require('child_process');
       const child = execFile('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', script],
-        { env: hosts.sshEnv(), timeout, maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, out: String(so || ''), err: String(se || err?.message || ''), timedOut: !!(err && err.killed) }));   // r8749: a run the deadline cut is «not confirmed»
+        { env: hosts.sshEnv(), timeout, maxBuffer: 4 * 1024 * 1024 }, (err, so, se) => resolve({ ok: !err, out: String(so || ''), err: String(se || err?.message || ''), timedOut: !!(err && err.killed), code: err ? (typeof err.code === 'number' ? err.code : null) : 0 }));   // r8749: a run the deadline cut is «not confirmed»; r8930 (1): ssh's own exit code — 255 with its connect words is a send that never reached the machine
       if (input != null && child.stdin) { child.stdin.on('error', () => { }); child.stdin.end(input); }   // B-8475: a script on stdin (`bash -s`); ckpt61 cure 2: none after a start that failed at once (execFile answers it)
       });
     if (req.body?.remove) {
@@ -654,7 +654,8 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
         // into a command; the script's first act is its own guard; then the installer's OWN blocks (the boot hook's drop, the kill law, the
         // teardown) — the agent ended by its birth record, each conversation by its meta, each only while it is that process; the unit's key
         // made ON THE MACHINE from the name. An installer that cannot be read here sends NOTHING (the removal is «not run»: the record is
-        // still cleared); a run with no end line, no answer or cut by the deadline is «not run» too — never a second text, never a pattern
+        // still cleared); a text SENT with no end line back (cut by the deadline, no answer) is «not confirmed» (r8804), one whose connection
+        // itself failed «did not reach the machine» (r8930) — never a second text, never a pattern
         let made = { error: 'script' };
         try { made = DT.teardownScript(await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'), require('path').basename(root)); } catch { }   // off the loop (the checkout may sit on a network mount)
         const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;
@@ -680,7 +681,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
       // 主开发 04:33Z (2a): «removed» only once hosts.json carries it — the record's save is QUEUED (the store writer's, B-48a4): the reply
       // waits for it, as the graduation road does, and says not-on-disk when it did not land (a restart before then brings the pairing back)
       if (typeof hosts.persisted === 'function' && !(await hosts.persisted())) return res.status(503).json({ error: 'the dial pairing is removed here, but hosts.json is not on disk yet — the hub keeps trying; a restart before it lands brings the pairing back: remove it again if it comes back', code: 'not_durable' });
-      return res.json({ success: true, removed: true, ...(teardown ? { teardown } : {}), ...(root && !DIAL_ROOT_RE.test(root) ? { teardown: 'skipped', skipped: root.slice(0, 120) } : {}) }); // a root of another shape: the record is cleared, its agent was NOT torn down — said; r8749: else what the ONE run did (done / kept / refused / not-run)
+      return res.json({ success: true, removed: true, ...(teardown ? { teardown } : {}), ...(root && !DIAL_ROOT_RE.test(root) ? { teardown: 'skipped', skipped: root.slice(0, 120) } : {}) }); // a root of another shape: the record is cleared, its agent was NOT torn down — said; r8749: else what the ONE run did (done / kept / refused / not-run / not-confirmed / not-reached)
     }
     // lane-pairing ①: the chosen address (the pairing dialog's list) — judged by the ONE verdict before anything runs
     let serverUrl = req.body?.base ?? req.body?.serverUrl;

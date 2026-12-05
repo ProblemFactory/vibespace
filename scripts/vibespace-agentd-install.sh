@@ -606,7 +606,8 @@ stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → 
 # two arrays, never in a word list. A number of nought or one is never judged, signalled or said; a number past seven digits is one entry
 # «not read». THE RUN'S OWN DEADLINE (r8804 (2)): 20 s of its own clock, read before EVERY act that signals or removes (the supervisors'
 # stop, the hook block, each signal, each removal) — past it nothing more is done, what was not done is LEFT «time» and the end line says
-# «why=time»; the supervisors are ASKED, never waited on (systemctl --no-block). ONE shared wait: SIGTERM to all, at most 5 s for all,
+# «why=time»; the supervisors are ASKED, never waited on past their share (systemctl --no-block; launchd's stop in the background, waited
+# for only until 10 s of the budget are left for the signals — r8930 (2)). ONE shared wait: SIGTERM to all, at most 5 s for all,
 # then SIGKILL to each still standing. «ended» counts only a process this run judged and then SAW end (gone, another start, a zombie).
 # What no record proves, or what was not read, differs or still stands, is LEFT and SAID; then the folder is KEPT (a live writer's folder
 # is never removed under it) and only its dial record and sign-in file go, so that it can no longer dial. Else the folder goes: never
@@ -631,12 +632,15 @@ vs_td_judged() { # $1 = pid, $2 = its start → kept as ITS OWN PAIR (the start 
   tp[$n]=$1; ts[$n]=$2; n=$((n+1))
 }
 vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks → ONE end line
-  local root="$HOME/.vibespace/$1" key t0=$SECONDS lim=20 late="" n=0 i p w left="" nleft=0 ended=0 agent=none apid=- b bp bs bb lr lp lrc brc crc f cp cs killed="" kept="" fs onefs=""
+  local root="$HOME/.vibespace/$1" key t0=$SECONDS lim=20 late="" bj="" n=0 i p w left="" nleft=0 ended=0 agent=none apid=- b bp bs bb lr lp lrc brc crc f cp cs killed="" kept="" fs onefs=""
   local -a tp ts
   key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')   # the installer's own rule (KEY, below): the unit's, the label's and the hook block's key
   vs_td_late || systemctl --user --no-block disable --now "vibespace-device-$key.service" >/dev/null 2>&1 || true
-  vs_td_late || launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" >/dev/null 2>&1 || true
+  # launchd's stop is ASKED in the background, its client's streams let go (it never holds the hub's answer open): a stuck agent's
+  # bootout waits for its job's exit timeout, so the run waits for it only until 10 s of its own budget are left for the signals
+  if ! vs_td_late; then ( exec >/dev/null 2>&1 </dev/null; launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" ) & bj=$!; fi
   vs_td_late || drop_hook_block "$key" 1>&2 || true
+  w=0; while [ -n "$bj" ] && kill -0 "$bj" 2>/dev/null && [ $((SECONDS - t0)) -lt $((lim - 10)) ]; do sleep 0.1; w=$((w+1)); done
   if [ ! -e "$root" ] && [ ! -L "$root" ]; then echo "VS_TEARDOWN done agent=none pid=- ended=0 nleft=0 left= folder=absent"; return 0; fi
   # the agent, by its OWN birth record (pid, start, boot — written by the agent itself since 2.369.430); a record with no start proves nothing
   b=; [ -r "$root/state/agentd.birth" ] && b=$(cat "$root/state/agentd.birth" 2>/dev/null)

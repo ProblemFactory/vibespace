@@ -2772,6 +2772,7 @@ export function installSidebarMounts(Sidebar) {
             // r8749: what the ONE run did on the machine (the route's `teardown`) — the success words only for a clean run
             const td = r.teardown;
             if (td === 'skipped' || (td && (td.outcome === 'not-run' || td.outcome === 'refused'))) showToast(tr('The removal did not run on "{name}" — its agent may still run there.', { name: h.name }), { type: 'warn', duration: 15000 });
+            else if (td && td.outcome === 'not-reached') showToast(tr('The removal did not reach "{name}": no connection to it could be made, so nothing was done there — its agent may still run there.', { name: h.name }), { type: 'warn', duration: 15000 });   // r8930 (1): the connection itself failed — the text never arrived
             else if (td && td.outcome === 'not-confirmed') showToast(tr('The removal on "{name}" is not confirmed: it may still be running there — check that machine before you pair it again.', { name: h.name }), { type: 'warn', duration: 15000 });   // r8804 (2): the text was sent, no end line came back
             else if (td && td.outcome === 'kept') {   // r8804 (d): the numbers to end by hand are only those the run SHOWED to be VibeSpace's (td.ask)
               const ask = (Array.isArray(td.ask) ? td.ask : []).filter((x) => Number.isInteger(x) && x > 1).slice(0, 8);
