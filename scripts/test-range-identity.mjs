@@ -609,5 +609,49 @@ console.log('§15 THE PASS THINS ITS CHECKPOINTS (src/history-pass.js thin): eve
   }
 }
 
+console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and its conversation said by name; the late page said, the next one the range\'s; the System window counts them');
+{
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), MC = require(path.join(REPO, 'src/memory-census.js'));
+  const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+  const PG = { bytes: 4096, ms: 60000 };
+  const ask = (fp, q) => { let x = null, pages = 0; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, ...q }, page: PG }).result; if (x && x.__foldMore) { pages++; continue; } break; } return { x, pages }; };
+  const fp3 = path.join(HOME, 'a-over.jsonl'); fs.writeFileSync(fp3, A.L.join('\n') + '\n');
+  const P = CX._passesForTest(4096, 512); P.clear(); CX._overForTest().clear();
+  const first = ask(fp3, { kind: 'pass' }), held = P.size, row = CX.convertCounted(), again = ask(fp3, { kind: 'range', a: 0, b: 10 });
+  ok(!!first.x && first.x.overBudget === true && held === 0 && !!row && row.over === 1 && !!again.x && again.x.overBudget === true && again.pages === 0,
+    `a pass that cannot fit its budget (4096 bytes) even thinned is STOPPED: its memory let go (${held} passes held), the file remembered (${row && row.over} over), a later range answered «over-budget» at once (${again.pages} pages walked)`, { first: first.x, row, again: again.x });
+  CX._passesForTest(null, null); fs.writeFileSync(fp3 + '.new', C.L.join('\n') + '\n'); fs.renameSync(fp3 + '.new', fp3);
+  const after = ask(fp3, { kind: 'pass' }), row2 = CX.convertCounted();
+  ok(!!after.x && after.x.done === true && !after.x.overBudget && !!row2 && row2.over === 0, `a file replaced under its name walks again, under the stated 64 MiB (done at line ${after.x && after.x.at}; over ${row2 && row2.over})`, { after: after.x, row2 });
+  P.clear(); CX._overForTest().clear();
+  // the service's word, and THE LATE PAGE with the wait PLACED (a delay in this process, no load): the walk answers 80 ms after a 30 ms wait
+  const SS = require(path.join(REPO, 'src/session-store.js')), { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
+  const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null }), ref = { backend: 'claude', sessionId: SID, cwd: HOME };
+  const real = CX.transcriptConvertAsync, card = { id: `${PREFIX}:m:msg_e4late0001`, role: 'assistant' };
+  let calls = 0;
+  try {
+    CX.transcriptConvertAsync = async () => ({ overBudget: true });
+    const ob = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX });
+    CX.transcriptConvertAsync = (fp, b, q) => { calls++; return calls === 1 ? new Promise((r) => setTimeout(() => r({ messages: [card], from: q.a, to: q.b }), 80)) : Promise.resolve({ messages: [card], from: q.a, to: q.b }); };
+    const l1 = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, waitMs: 30 });
+    await new Promise((r) => setTimeout(r, 100));
+    const l2 = await svc.rangeCardsAt(ref, A.fp, 0, 10, { prefix: PREFIX, waitMs: 30 });
+    ok(ob.notHere === 'over-budget' && l1.notHere === 'late' && Array.isArray(l2.messages) && l2.messages.length === 1 && l2.messages[0].id === card.id,
+      `the route's words: past the budget «${ob.notHere}»; the wait placed in this process — the first page «${l1.notHere}», the page after it the range's (${l2.messages ? l2.messages.length : 0} card)`, { ob, l1, l2 });
+  } finally { CX.transcriptConvertAsync = real; }
+  // THE PAGE says it in plain words, once a window for each cause, where those older pages begin
+  const wo = HC.rangeNoteWords('over-budget'), wl = HC.rangeNoteWords('late');
+  ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && /drawn in full/.test(wl) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
+    `the page's sentences: «${wo}» · «${wl}»; a range, a paired machine's slab, an older hub's answer: none`);
+  const SKs = read('src/lib/chat-view-seek.js');
+  ok(/const words = rangeNoteWords\(data && data\.cards\), said = this\._rangeNotesSaid \|\| \(this\._rangeNotesSaid = new Set\(\)\);/.test(SKs) && /if \(words && !said\.has\(data\.cards\)\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
+    'the page draws the sentence once a window for each cause, after the page it came with (where the older pages begin)');
+  // THE SYSTEM WINDOW counts the conversations past the budget
+  const c = MC.memoryCensus({ main: { rss: 1 << 30, heapTotal: 1 << 26, heapUsed: 1 << 25 }, workers: [{ name: 'transcript#2', mem: { heapTotal: 1 << 24, heapUsed: 1 << 23, counted: { name: 'convert passes', bytes: 1 << 20, count: 1, unit: 'pass', ceiling: 64 << 20, over: 2 } } }] });
+  const wr = MC.censusRows(c).workers[0], SRs = read('src/lib/sidebar-rail.js');
+  ok(!!wr.counted && wr.counted.over === 2 && /2 conversations past it/.test(MC.cachesText(c)) && /w\.counted && w\.counted\.over \? tr\(MEMORY_WORDS\.countedOver, \{ n: w\.counted\.over \}\)/.test(SRs) && /\{n\}/.test(MC.WORDS.countedOver),
+    `the System window's worker row names how many conversations stand over the budget (${wr.counted && wr.counted.over}); the hour's line says it («${MC.cachesText(c).trim()}»)`);
+}
+
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

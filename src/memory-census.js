@@ -54,7 +54,7 @@ function memoryCensus({ main = {}, workers = [], smaps = null, at = null, caches
     if (!x || !Number.isFinite(x.heapTotal)) { rows.push({ name, state: 'unknown', heap: null, heapUsed: null, heapTotal: null, external: null }); continue; }
     known++;
     heap += resident(x); used += num(x.heapUsed); ext += num(x.external); buffers += num(x.arrayBuffers);
-    const ct = x.counted && Number.isFinite(x.counted.bytes) ? { name: String(x.counted.name || 'counted'), bytes: num(x.counted.bytes), count: num(x.counted.count), unit: String(x.counted.unit || ''), ceiling: Number.isFinite(x.counted.ceiling) ? x.counted.ceiling : null } : null;   // E4: what the worker counts itself (inside its heap)
+    const ct = x.counted && Number.isFinite(x.counted.bytes) ? { name: String(x.counted.name || 'counted'), bytes: num(x.counted.bytes), count: num(x.counted.count), unit: String(x.counted.unit || ''), ceiling: Number.isFinite(x.counted.ceiling) ? x.counted.ceiling : null, over: num(x.counted.over) } : null;   // E4: what the worker counts itself (inside its heap)
     rows.push({ name, state: 'ok', heap: resident(x), heapUsed: num(x.heapUsed), heapTotal: num(x.heapTotal), external: num(x.external), ...(ct ? { counted: ct } : {}) });
   }
   const mainHeap = resident(m);
@@ -135,7 +135,7 @@ function heapHighLine(heapUsed, heapLimit) {
 /** `; in the workers: transcript#3 convert passes 12/64 MB (2 passes)` — what a worker counts itself (E4), inside that worker's heap */
 function workersCountedText(c) {
   const ws = (c.workers || []).filter((w) => w && w.counted);
-  return ws.length ? '; in the workers: ' + ws.map((w) => `${w.name} ${w.counted.name} ${mb(w.counted.bytes)}${w.counted.ceiling ? '/' + mb(w.counted.ceiling) : ''} MB (${w.counted.count} ${w.counted.unit}${w.counted.ceiling && w.counted.bytes > w.counted.ceiling ? ', OVER' : ''})`).join(', ') : '';
+  return ws.length ? '; in the workers: ' + ws.map((w) => `${w.name} ${w.counted.name} ${mb(w.counted.bytes)}${w.counted.ceiling ? '/' + mb(w.counted.ceiling) : ''} MB (${w.counted.count} ${w.counted.unit}${w.counted.ceiling && w.counted.bytes > w.counted.ceiling ? ', OVER' : ''}${w.counted.over ? `; ${w.counted.over} conversation${w.counted.over === 1 ? '' : 's'} past it: older pages drawn page by page` : ''})`).join(', ') : '';
 }
 function cachesText(c) {
   if (!c.caches || !c.caches.length) return workersCountedText(c);
@@ -173,6 +173,7 @@ const WORDS = {
   basisAnon: 'The parts add up to the anonymous memory ({anon}); RSS also counts the program and mapped files.',
   basisRss: 'No smaps here: the parts add up to the RSS.',
   caches: 'Caches in the main heap',
+  countedOver: '{n} conversations too large for it: their older pages are drawn page by page',   // 主开发 r8943 (2)
 };
 function censusRows(c) {
   if (!c || !c.main) return null;

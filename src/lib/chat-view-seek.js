@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardSig, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardSig, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -563,6 +563,15 @@ export function installChatSeek(ChatView) {
         // answered every flip inside the frame — a 2,800 px fling moved the
         // reader's card under 110 px, in both directions, with an empty ring.
         this._reserveFreshHeights?.(inserted);
+        // 主开发 r8943 (1) / (3): an older page the hub drew BY ITSELF (the conversation past the walk's budget, or the walk still reading)
+        // says so in plain words where those pages begin — once a window for each cause, never only a code
+        const words = rangeNoteWords(data && data.cards), said = this._rangeNotesSaid || (this._rangeNotesSaid = new Set());
+        if (words && !said.has(data.cards)) {
+          said.add(data.cards);
+          const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards;
+          const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
+          this._messageList.insertBefore(note, insRef);
+        }
       });
       // Next (older) slab inserts above the one we just added
       if (firstInserted) markerEl._gapAnchor = firstInserted;

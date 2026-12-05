@@ -1072,6 +1072,10 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // (e) E4 stage 1 (主开发 r8154; history.rangeCards ON by default): an older page's tool call whose result lies on a LATER page (here: inside
 // the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
 // is test-range-identity §13, the slab's copy pending, the range's complete).
+// (f) 主开发 r8943 (1) / (3): an older page the hub drew BY ITSELF says so in plain words where those pages begin — a conversation past
+// the walk's budget, and the one late page of a walk still reading (the page after it the walk's). THE PLANT, said as a plant: the
+// answer's word (`cards`) set in the page's own fetch (a real pass past 64 MiB or a 10 s walk is not made here); the lane's own
+// stopping and the placed late wait are judged in test-range-identity §16.
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1122,6 +1126,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       overlap: (() => { const a = v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? v._historyNotLoadedEl.getBoundingClientRect() : null, b = pill ? pill.getBoundingClientRect() : null; return !!(a && b && a.width && b.width && a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left); })(),
       said: !!v._noEarlierSaid,
       rewoundCards: list.querySelectorAll('.chat-msg-rewound').length,
+      rangeNotes: [...list.querySelectorAll('.chat-range-note')].map((e) => (e.textContent || '').trim()),
       farTool: (() => { const c = list.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); return c ? { pending: !!c.querySelector('.chat-tool-output-pending'), result: (c.textContent || '').includes('far result e4'), gap: c.classList.contains('chat-gap-msg') } : null; })(),
       rewindNote: [...list.querySelectorAll('.chat-msg')].map((e) => (e.textContent || '').trim()).find((x) => x.includes('\u21b6')) || null,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
@@ -1183,7 +1188,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
   // a PLANT for the seat's scene: the page's own drawer shows a pill while the «not loaded» line stands (no road draws the retry row there now)
   const PLANT_PILL = (sid, on) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v) return 0; if (${on ? 'true' : 'false'}) v._showHistoryStatus('a planted status pill (the seat scene)', { kind: 'info' }); else v._hideHistoryStatus(); return 1; })()`;
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, rangeNotes: s.rangeNotes, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1328,6 +1333,28 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       await sleep(300);
       await shoot(SIDE, `${no}-range-far-result-${lang}-1280.png`);
       await closeView(SIDE);
+    }
+    // (f) the plain sentence: the answer's word planted in the page's own fetch (every older page: past the budget; the first only: late)
+    const SIDF = fixtureSid('e4f'), FF = path.join(PROJ, `${SIDF}.jsonl`); fs.copyFileSync(FA, FF);
+    const PLANT = (word, firstOnly) => `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; let n = 0; window.fetch = async (u, o) => { const r = await window.__vsFetch0(u, o); if (typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u) && (!${firstOnly ? 'true' : 'false'} || n++ === 0)) { const j = await r.clone().json().catch(() => null); if (j && Array.isArray(j.messages)) return new Response(JSON.stringify({ ...j, cards: ${JSON.stringify(word)} }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); } return r; }; return 1; })()`;
+    const UNPLANT = `(() => { if (window.__vsFetch0) { window.fetch = window.__vsFetch0; window.__vsFetch0 = null; } return 1; })()`;
+    const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: /这个会话太大/ }, late: { en: /still being read/, zh: /仍在读取/ } };
+    for (const [word, firstOnly, nos] of [['over-budget', false, { en: '17', zh: '18' }], ['late', true, { en: '19', zh: '20' }]]) {
+      for (const lang of ['en', 'zh']) {
+        if (!(await stage(lang, 1280, 800, false))) continue;
+        await evaljs(PLANT(word, firstOnly));
+        try {
+          const o = await open(SIDF, `${word} ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (f) ${word} ${lang}: the view open and its probe answered`);
+          const f = o ? await wheelUntil(SIDF, (x) => (x.rangeNotes || []).length > 0, 150000, `§4i (f) ${word} ${lang}: the sentence where the older pages begin`) : null;
+          const more = f ? await wheelUntil(SIDF, (x) => x.cards > f.cards + 50, 60000, `§4i (f) ${word} ${lang}: the next older page`) : null;
+          check(`§4i (f) ${word} ${lang}: an older page the hub drew by itself says so in plain words, ONCE (${more && more.rangeNotes ? more.rangeNotes.length : 0} sentence after ${more ? more.cards : 0} cards): «${f && f.rangeNotes && f.rangeNotes[0]}» (主开发 r8943; the word planted in the page's fetch, said)`,
+            !!f && !!more && more.rangeNotes.length === 1 && NOTE[word][lang].test(more.rangeNotes[0]), sayRow(more || f));
+          await evaljs(`(() => { const n = document.querySelector('.chat-range-note'); if (n) n.scrollIntoView({ block: 'center' }); return 1; })()`);
+          await sleep(300);
+          await shoot(SIDF, `${nos[lang]}-range-note-${word}-${lang}-1280.png`);
+          await closeView(SIDF);
+        } finally { await evaljs(UNPLANT); }
+      }
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed

@@ -867,6 +867,11 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 const PASSES = new Map();
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 2048;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
+// 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
+// counts and its ledger are about 24.5 MiB a GiB: the probe's) is STOPPED and its memory let go; the file is remembered (dev, ino) and
+// every later ask of it answers «over-budget» at once — its older pages are E1's slab, said on the page (stage 2's re-walk is stage 2's)
+const OVER = new Map(), OVER_MAX = 256;
+function noteOver(key, e) { OVER.delete(key); OVER.set(key, { dev: e.dev, ino: e.ino, at: Date.now() }); if (OVER.size > OVER_MAX) OVER.delete(OVER.keys().next().value); }
 const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bound is the counted bytes above
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + e.pass.mm.messages.length * CARD_BYTES;
 function passTrim(keep) {
@@ -885,6 +890,8 @@ function passTrim(keep) {
     if (!big) break;
     all -= big.pass.thin();
   }
+  // the asked pass ALONE past the budget, nothing left to thin: stopped (r8943 (A)) — the caller answers «over-budget»
+  if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); noteOver(k, e); } keep.over = true; }
 }
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
 function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
@@ -896,6 +903,8 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const key = `${fp}\n${prefix}\n${threadId || ''}\n${HP.inputsSig(inputs)}`;   // one pass a file, ids and inputs: a live window and a history view of one file never restart each other's
+  const over = OVER.get(key);
+  if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
   let e = PASSES.get(key);
   const fd0 = fs.openSync(fp, 'r');
   try {
@@ -919,13 +928,14 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try {
     let spent = 0;
     while (e.pos < target) {
-      if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e); throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
+      if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e); if (e.over) return { overBudget: true }; throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
       const batch = []; let k = e.pos;
       while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
     }
     e.atEnd = e.pos >= ent.totalLines;
     passTrim(e);
+    if (e.over) return { overBudget: true };
     if (kind === 'range') {
       let a = Math.max(0, Math.min(ent.totalLines, Number(q.a) || 0)), b = Math.max(a, Math.min(ent.totalLines, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
@@ -947,9 +957,9 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
 }
 /** THE CENSUS ROW (主开发 r8154): this worker's passes, by counted bytes against the one budget — null when it holds none */
 function convertCounted() {
-  if (!PASSES.size) return null;
+  if (!PASSES.size && !OVER.size) return null;
   let bytes = 0; for (const e of PASSES.values()) bytes += passBytes(e);
-  return { name: 'convert passes', bytes, count: PASSES.size, unit: PASSES.size === 1 ? 'pass' : 'passes', ceiling: passBudget };
+  return { name: 'convert passes', bytes, count: PASSES.size, unit: PASSES.size === 1 ? 'pass' : 'passes', ceiling: passBudget, over: OVER.size };   // over: the conversations past the budget (r8943 (2))
 }
 /** the hub's ask: the convert op in its own lane, page after page (foldedCall) */
 async function transcriptConvertAsync(fp, backend, q = {}, opts) {
@@ -2335,7 +2345,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; },
+  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

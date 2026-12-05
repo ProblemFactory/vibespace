@@ -509,6 +509,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     finally { clearTimeout(timer); }
     notePassAsked(passAsked(fp, prefix, r.sessionId));   // the lane walks this pass (answered or still walking)
     if (x === RANGE_LATE) return { notHere: 'late' };
+    if (x && x.overBudget) return { notHere: 'over-budget' };   // r8943 (A): past the lane's bound — E1's slab, said on the page
     const from = Number(x && x.from), to = Number(x && x.to);
     let messages = Array.isArray(x && x.messages) ? x.messages : [];
     if (cutKey && !seeded) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });

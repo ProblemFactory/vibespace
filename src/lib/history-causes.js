@@ -59,3 +59,12 @@ export function slabCardsToReplace(msgs, drawn) {
   }
   return out;
 }
+
+/** 主开发 r8943 (1) / (3): THE PLAIN SENTENCE where the older pages begin, once a window, when the hub drew an older page by itself (E1's
+ *  slab) instead of the whole conversation's walk: the conversation is past the walk's memory budget (`over-budget`), or the walk was
+ *  still reading when this page was asked (`late`: the pages after it are the walk's). → the words, or null (every other answer) */
+export function rangeNoteWords(cards) {
+  if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a tool call whose result is on a later page may show as still running.');
+  if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a tool call whose result is on a later page may show as still running. The pages before it are drawn in full.');
+  return null;
+}

@@ -27,7 +27,7 @@ function answerMemory(msg, port) {
     const hs = require('v8').getHeapStatistics();
     mem = { heapUsed: mu.heapUsed, heapTotal: mu.heapTotal, physical: hs.total_physical_size, external: mu.external, arrayBuffers: mu.arrayBuffers, malloced: hs.malloced_memory };
   } catch { }
-  if (mem && countedOf) { try { const c = countedOf(); if (c && Number.isFinite(c.bytes)) mem.counted = { name: String(c.name || 'counted'), bytes: c.bytes, count: Number(c.count) || 0, unit: String(c.unit || ''), ceiling: Number.isFinite(c.ceiling) ? c.ceiling : null }; } catch { } }
+  if (mem && countedOf) { try { const c = countedOf(); if (c && Number.isFinite(c.bytes)) mem.counted = { name: String(c.name || 'counted'), bytes: c.bytes, count: Number(c.count) || 0, unit: String(c.unit || ''), ceiling: Number.isFinite(c.ceiling) ? c.ceiling : null, over: Number(c.over) || 0 }; } catch { } }
   try { port.postMessage({ ev: 'memory', id: msg.id, mem }); } catch { }
   return true;
 }

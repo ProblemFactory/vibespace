@@ -760,7 +760,7 @@ export function installSidebarRail(Sidebar) {
         if (r.key !== 'workers') { out.push(`<div class="sys-mem-row sys-mem-${r.key}">${row(tr(r.words), r.bytes, used(r))}</div>`); continue; }
         const sub = [used(r), r.unknown ? tr(MEMORY_WORDS.unknownCount, { n: r.unknown }) : ''].filter(Boolean).join(' · ');
         out.push(`<details class="sys-mem-fold"${this._railMemOpen ? ' open' : ''}><summary class="sys-mem-row sys-mem-workers">${row(tr(r.words, { n: r.n }), r.bytes, sub)}</summary>`);
-        for (const w of v.workers) out.push(`<div class="sys-mem-row sys-mem-worker">${row(w.name, w.bytes, w.unknown ? tr(MEMORY_WORDS.unknown) : [used(w), w.counted ? `${w.counted.name} ${fmt(w.counted.bytes)}${w.counted.ceiling ? ' ≤ ' + fmt(w.counted.ceiling) : ''} (${w.counted.count} ${w.counted.unit})` : ''].filter(Boolean).join(' · '))}</div>`);   // E4: what the worker counts itself, against its ceiling
+        for (const w of v.workers) out.push(`<div class="sys-mem-row sys-mem-worker">${row(w.name, w.bytes, w.unknown ? tr(MEMORY_WORDS.unknown) : [used(w), w.counted ? `${w.counted.name} ${fmt(w.counted.bytes)}${w.counted.ceiling ? ' ≤ ' + fmt(w.counted.ceiling) : ''} (${w.counted.count} ${w.counted.unit})` : '', w.counted && w.counted.over ? tr(MEMORY_WORDS.countedOver, { n: w.counted.over }) : ''].filter(Boolean).join(' · '))}</div>`);   // E4: what the worker counts itself, against its ceiling
         out.push('</details>');
       }
       if ((v.caches && v.caches.length) || c.histories) { // B-9428: each bounded cache inside the main heap, by name, against its ceiling
