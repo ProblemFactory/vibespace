@@ -344,8 +344,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const r3 = restart(engReal);
     ck(`mark proof (r7182 leg 3) after a refusal through ANOTHER lane, a FRESH engine over the same stores (the hub restarted: the in-memory spend forgotten) places NO further proof — that lane's demotion stands on disk (${J(r3)})`, !!r3 && r3.on === 'X' && r3.arms === 0);
     if (POOL_MARK_PROOF_AXIS) {
-    const nv = engRed('verdict-dropped', [["  return v && v.usable === true ? null : 'other-limit';\n", "  return null;   // PATCHED: the verdict with the mark laid on dropped\n"]]);
-    const r3r = nv ? restart(nv) : null;
+    const nv = engRed('verdict-dropped', [["  return v && v.usable === true ? null : 'other-limit';\n", "  return null;   // PATCHED: the verdict with the mark laid on dropped\n"], ["  let stamped = false; try { stamped = !!(st && typeof st.noteSpent === 'function' && st.noteSpent(mp.member, mp.parts || {}, now)); } catch { stamped = false; }", '  let stamped = true;   /* RED: the gate lays no spent fact either */']]);   // r8941 (1): the gate's spent fact taken out too, so the scene judges the lane's demotion alone
+    // r8941 (1): the red builds its OWN refusal with its copy — the real scene's gate lays the spent fact on disk, a second guard the
+    // restart of «b» would read whatever copy restarts
+    const r3r = nv ? await (async () => { const bn = await refuseScene(nv, 'fiveHour'); if (!bn) return null; const f = world({ reuse: bn.v, E: nv }); const u = f.mk('u'); f.wall(u, f.X); return { on: f.on('u'), arms: f.proofArms('u').length }; })() : null;
     ck(`mark proof RED (leg 3): the placing's «other limit» dropped — the restarted hub sends a SECOND conversation onto the member that just refused (${J(r3r)})`, !!r3r && r3r.on === 'M' && r3r.arms === 1);
     }
   }
