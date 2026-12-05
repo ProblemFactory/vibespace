@@ -351,10 +351,12 @@ function seedIn(pass, entryAt, L, end) {
   // ids already drawn (its FIFO of 500) — as they stand at L
   const look = mm.messages.slice(-12).map((m) => ({ role: m.role, text: m.role === 'user' ? (m.content || []).map((b) => (b && b.text) || '').join('') : '', ...(m.role === 'user' && m[PEER_RECORDED] !== undefined ? { peer: m[PEER_RECORDED] } : {}) }));
   const peers = [...(mm._peerMsgIds || [])];
+  const lp = typeof mm._lastPlaced === 'function' ? mm._lastPlaced() : null;
+  const streamAbove = !!(lp && lp.role === 'assistant' && lp.status === 'streaming' && lp.content && lp.content[0] && lp.content[0].type === 'text');   // the converter writes the next text record into it
   const touch = (k) => { if (!first.has(k)) first.set(k, base.get(k) || 0); };
   mm._rkCounts = { get: (k) => { touch(k); return base.get(k); }, set(k, n) { touch(k); base.set(k, n); return this; }, has: (k) => { touch(k); return base.has(k); } };
   for (let k = L; k < end; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
-  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers };
+  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers, ...(streamAbove ? { streamAbove: true } : {}) };
 }
 /** a fresh manager seeded before its first record (the manager's own applySeed: the device bundle carries the manager, never this file) */
 function applySeed(mm, seed) { return mm && typeof mm.applySeed === 'function' ? mm.applySeed(seed) : mm; }

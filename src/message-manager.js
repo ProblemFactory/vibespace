@@ -532,13 +532,15 @@ class MessageManager extends MessageWindow {
     return out;
   }
   /** E4 stage 1 (主开发 r8154 line 1; r8937 / r8938): A RESIDENT SEEDED at its stamp, before its first record — the whole's numbers there
-   *  (src/history-pass.js seedAt): its turn count, its keys' counts, the peer ids already drawn, and the look back (the cards before
-   *  the stamp the 12-card look reads: role, text, the peer mark). → this */
+   *  (src/history-pass.js seedAt): its turn count, its keys' counts, the peer ids already drawn, the look back (the cards before the
+   *  stamp the 12-card look reads: role, text, the peer mark), and whether the card just above the stamp still streams text (the
+   *  whole writes a following text record into it). → this */
   applySeed(seed) {
     if (!seed || !Number.isInteger(seed.turnIndex) || !Array.isArray(seed.counts)) return this;
     this.turnIndex = seed.turnIndex;
     for (const [k, n] of seed.counts) if (typeof k === 'string' && Number.isInteger(n) && n > 0) this._rkCounts.set(k, n);
     if (Array.isArray(seed.peers)) for (const id of seed.peers) if (typeof id === 'string') this._peerMsgIds.add(id);
+    if (seed.streamAbove === true) this._streamAbove = true;   // the last card placed before the stamp is a streaming text card
     if (Array.isArray(seed.look) && seed.look.length) this._lookBack = seed.look.map((c) => { const m = { role: c.role, content: [{ type: 'text', text: String(c.text || '') }] }; if (c.peer !== undefined) m[PEER_RECORDED] = c.peer; return m; });
     return this;
   }
@@ -977,6 +979,7 @@ class MessageManager extends MessageWindow {
   }
 
   _finalizeStreaming(emit) {
+    if (this._streamAbove) this._streamAbove = false;   // E4: the card above a seeded resident's stamp is closed by this step too
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
       if (m.status === 'streaming') {
@@ -2562,6 +2565,9 @@ class MessageManager extends MessageWindow {
           last.content = [{ type: 'text', text: block.text || '' }];
           last.meta = recMeta; // later records of the same message carry the final usage
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta } });
+        } else if (!last && this._streamAbove) {
+          // E4 stage 1: a SEEDED resident's text record before it placed any card, while the card just above its stamp streams — the
+          // whole writes this text INTO that card (above: an older page's), so nothing is drawn here
         } else {
           this._finalizeStreaming(emit);
           const msg = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });

@@ -409,15 +409,13 @@ console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 /
 {
   const E = written('e-inputs', convE());
   let stamps = 0; const bad = [], red = [], held = [];
-  // r8040 (measured on real data: none): a text record of a NEW message id right after another id's streaming text — the converter writes
-  // it INTO that card (it reads role and status, never the id); stand-in A plants it (its «recur» then «end»). A stamp there begins a
-  // resident inside that card's run as E1's run rule cannot see it: held by name, never a difference of the seed
-  const unreal = (L, St) => { try { const r = JSON.parse(St.L[L]), q = JSON.parse(St.L[L - 1]); const tx = (x) => x && x.type === 'assistant' && x.message && Array.isArray(x.message.content) && x.message.content[0] && x.message.content[0].type === 'text'; return tx(r) && tx(q) && r.message.id !== q.message.id; } catch { return false; } };
+  // the converter writes a text record INTO the last placed card while it streams text — whatever its message id (A's «recur» then «end»;
+  // B's peer note delivered twice, dropped, between two texts): a stamp there begins a resident inside that card, so the seed says it
+  // (streamAbove) and the resident's text draws nothing until a step closes the stream
   for (const St of [A, B, C, E]) {
     const En = entriesOf(St.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(En.filter(Boolean)).finish();
     const W = St === E ? wholeOf(E.L) : St.W, n = St.L.length;
     for (const L of runStarts(St.L).filter((k) => k > 0)) {
-      if (unreal(L, St)) { held.push(`${St.name}:${L}`); continue; }
       const seed = PASS.seedAt(P, (k) => En[k] || null, L, n);
       const resident = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); PASS.applySeed(mm, sd); mm.convertHistory(St.L.slice(L).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return mm.messages.filter((m) => !HUB_ONLY.test(m.id)); };
       const d = compare(wholeIn(W, L, n), resident(seed)), d0 = compare(wholeIn(W, L, n), resident(null)); stamps++;
@@ -425,7 +423,7 @@ console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 /
       if (d0.length) red.push(L);
     }
   }
-  ok(bad.length === 0 && stamps >= 20 && held.length <= 2, `a resident from each of ${stamps} run starts, seeded by the pass (its turn count, its keys' counts, the peer ids, the 12-card look back), draws the whole's cards from that line on (ids, turns, content, status); held by name: ${held.join(', ') || 'none'} (a new id's text right after another's, r8040)`, bad.slice(0, 3));
+  ok(bad.length === 0 && stamps >= 20, `a resident from each of ${stamps} run starts, seeded by the pass (its turn count, its keys' counts, the peer ids, the 12-card look back, a stream above the stamp), draws the whole's cards from that line on (ids, turns, content, status)`, bad.slice(0, 3));
   ok(red.length >= stamps / 2, `RED: unseeded (numbered from 0, as today) ${red.length} of ${stamps} residents differ from the whole`, red.slice(0, 5));
   // the lane answers the same seed by the stamp's BYTE (a line's start); a byte inside a line answers no seed, said
   const TW = require(path.join(REPO, 'src/transcript-worker.js')), PG = { bytes: 4096, ms: 60000 }, En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean)).finish();
