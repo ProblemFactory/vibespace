@@ -292,7 +292,7 @@ const hubBefore = (expectEnded) => ({ dd }) => {
   // the hub (the hub's own parent chain reaches the job through it), so the stop it heard alone is REFUSED by the main door, by name,
   // as the engine's main door answers the same shape; its walk never runs and nothing is signalled
   const HP = path.join(ddOf('job-held'), 'held.pid');
-  const KO = 'exclude: ko });', NOKO = 'function keptOutHere() {\n';
+  const KO = 'exclude: ko, under: treeUnder });', NOKO = 'function keptOutHere() {\n';   // B-25a2 (r8908): the stop's tree keeps its listing's parents
   // the three scenes are INDEPENDENT (their own folders, managers and processes): they run together — the suite's time is the slowest's
   const [hs, hh, hc] = await Promise.all([
     jobScene(WRAP, 'job-hub', { argv: hubArgv(ddOf('job-hub')), signalAlone: true, before: hubBefore(false), ready: hubReady, refusal: /stop: SIGTERM refused — this job is the running VibeSpace/ }),
@@ -304,7 +304,7 @@ const hubBefore = (expectEnded) => ({ dd }) => {
       fs.writeFileSync(path.join(jm._ctlDir(job, run.startedAt), 'stop.json'), JSON.stringify({ sig: 'SIGTERM', at: Date.now(), alone: true, keepOut: [[id.pid, id.starttime]] }));   // the engine's intent, as it writes it
       return { keep: new Set([id.pid]), after: async () => ({ held: PI.aliveIdentity(id) === true }) };
     } }),
-    WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [] });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,
+    WRAP.includes(KO) ? jobScene(anchored(WRAP.replace(KO, 'exclude: [], under: treeUnder });   // MUTANT: keeps nothing out'), NOKO, 'function keptOutHere() { return [];   // MUTANT: keeps nothing out\n', 'b7ca1-keeps-nothing'), 'job-hub-mut', { argv: hubArgv(ddOf('job-hub-mut')), signalAlone: true, before: hubBefore(true), ready: hubReady }) : null,
   ]);
   ok(/\[job-wrapper\] stop: SIGTERM refused — this job is the running VibeSpace: it is not stopped here \(its main process is the VibeSpace hub, or what started it, as this job\)/.test(hs.log) && !/left alone/.test(hs.log),
     'r1263 (b): a main that started the hub of data/server.pid as its child LEADS TO the hub — the stop it heard alone is refused by name (the main door, as the engine\'s), its walk never runs', hs.log.split('\n').filter((l) => /job-wrapper\] stop/.test(l)));
