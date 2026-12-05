@@ -67,6 +67,19 @@ console.log('⑥b A RUN ENDS WHOLE; the store\'s mark; the bounds; the program o
   openRow(hw);
   const ph = await runAnswered(hw, ENV('pipehold'));
   ok(ph.r.ok && hw.timerLog.includes(300) && !(ph.r.stdout || '').includes(VALUE.slice(0, 10)) && !leaks(ph.r.stdout, VALUE).length, 'a grandchild in its own session holds the pipes and prints HALF the value: the pipes are cut a grace after the child\'s exit (2 s; 300 ms here) and the held half is DROPPED, never flushed', JSON.stringify(ph.r.stdout));
+  // B-c2e9 (主开发 r8862): THAT CUT IS SAID — the answer carries `pipesCut` and where each stream was cut (the bytes read of each),
+  // and so does the run's line; RED: the release's door (exit 0, truncated false, no word)
+  const phLine = runLines(hw).filter((x) => x.outcome === 'ran').pop() || {};
+  ok(ph.r.pipesCut === true && !!ph.r.cutAt && Number.isInteger(ph.r.cutAt.out) && Number.isInteger(ph.r.cutAt.err) && ph.r.truncated === false && phLine.pipesCut === true && !!phLine.cutAt,
+    `B-c2e9: the pipes cut by the grace are SAID — the answer's pipesCut with the bytes read of each stream (stdout ${ph.r.cutAt && ph.r.cutAt.out}, stderr ${ph.r.cutAt && ph.r.cutAt.err}), and the run's line`, JSON.stringify({ pipesCut: ph.r.pipesCut, cutAt: ph.r.cutAt, line: { pipesCut: phLine.pipesCut, cutAt: phLine.cutAt } }));
+  {
+    const SRCq = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
+    const quiet = M.load('src/server/vault-run-door.js', anchored(SRCq, 'const pipesCut = !!rec.piped, cutAt = truncated || pipesCut ? { out: gotBy.out, err: gotBy.err } : null;', 'const pipesCut = false, cutAt = null;', 'B-c2e9 the release: the grace\'s cut said nowhere'), 'c2e9-quiet');
+    const qw = await world({ doorMod: quiet });
+    openRow(qw);
+    const qh = await runAnswered(qw, ENV('pipehold'));
+    ok(qh.r.ok && qh.r.pipesCut === undefined && qh.r.cutAt === undefined && qh.r.truncated === false, 'RED CONTROL (the release: the grace\'s cut said nowhere): the same run answers truncated false and no word — the leg above is red on it', JSON.stringify({ pipesCut: qh.r.pipesCut, truncated: qh.r.truncated, exit: qh.r.exit }));
+  }
   // THE BOOT SWEEP: a GONE hub's folder (its marked stray ended, its files shredded); a LIVE hub's folder kept
   const sw = await world();
   const deadHub = require('child_process').spawnSync(NODE, ['-e', 'console.log(JSON.stringify(require(' + JSON.stringify(path.join(REPO, 'src/proc-identity.js')) + ').identityOf(process.pid)))'], { encoding: 'utf8' });

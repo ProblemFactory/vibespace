@@ -105,9 +105,50 @@ function configure({ tool, override, flag } = {}) {
   return { ...CONF };
 }
 
-/** A CLI's first line: take its override flag(s) out of process.argv IN PLACE (every parser after it reads argv
- *  unchanged), configure the line's head; a bad value is refused by name (exit 2, nothing sent). */
+/** B-c2e9 (主开发 r8862): A TOOL's OUTPUT LANDS WHOLE — the class cure, at ONE place: a tool's start. On Linux the runtime leaves
+ *  a stdout / stderr PIPE non-blocking (its own net.Socket makes one blocking on Windows only; its tty.WriteStream makes a terminal
+ *  blocking on every system, «Prevents interleaved or dropped stdout/stderr output»): a write takes what fits in the pipe NOW, the
+ *  loop queues the rest, and a tool that writes and then exits at once drops its end — an agent read 8192 bytes of a 60 KB line,
+ *  exit 0, nothing said (a busy box's two-page pipes). So cliStart makes each of the tool's two output PIPES blocking with the
+ *  handle's own verb (setBlocking: Node 22 and 24): a write has landed before the next line runs, and an exit loses nothing. Where
+ *  the handle has no such verb (`verb: false` stands for it), that stream's writes go synchronous by hand (fs.writeSync, a short
+ *  wait at a full pipe). A terminal or a file is left as the runtime made it. Never a long-lived wrapper or the hook: they do not
+ *  call cliStart (test-cli-call ⑥, the census of data/bin). → { stdout, stderr }: 'blocking' | 'sync' | 'as-is' | 'error' */
+function wholeOutput({ verb = true } = {}) {
+  let stdout = 'error', stderr = 'error';   // each stream by its own name (test-peer-text-census: never `process[…]`)
+  try { stdout = wholeOne(process.stdout, 1, verb); } catch { stdout = 'error'; }
+  try { stderr = wholeOne(process.stderr, 2, verb); } catch { stderr = 'error'; }
+  return { stdout, stderr };
+}
+/** one output stream: a PIPE made blocking by the handle's own verb, else its writes synchronous by hand; anything else as it is */
+function wholeOne(s, fd, verb) {
+  if (!s || s._type !== 'pipe') return 'as-is';
+  const h = s._handle;
+  if (verb && h && typeof h.setBlocking === 'function' && h.setBlocking(true) === 0) return 'blocking';
+  s.write = syncWrite(fd);
+  return 'sync';
+}
+/** the fallback's write: every byte handed to the descriptor before it returns; a full pipe (EAGAIN) waits 5 ms and goes on; a
+ *  reader gone (EPIPE) ends the write, its callback told */
+function syncWrite(fd) {
+  const fs = require('node:fs');
+  const nap = new Int32Array(new SharedArrayBuffer(4));
+  return function write(chunk, enc, cb) {
+    if (typeof enc === 'function') { cb = enc; enc = undefined; }
+    const b = Buffer.isBuffer(chunk) ? chunk : ArrayBuffer.isView(chunk) ? Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength) : Buffer.from(String(chunk), typeof enc === 'string' ? enc : 'utf8');
+    let off = 0, err = null;
+    while (off < b.length) {
+      try { off += fs.writeSync(fd, b, off, b.length - off); } catch (e) { if (e && e.code === 'EAGAIN') { Atomics.wait(nap, 0, 0, 5); continue; } err = e; break; }
+    }
+    if (typeof cb === 'function') process.nextTick(cb, err);
+    return true;
+  };
+}
+
+/** A CLI's first line: its output made whole (wholeOutput, B-c2e9), then its override flag(s) taken out of process.argv IN PLACE
+ *  (every parser after it reads argv unchanged), the line's head configured; a bad value is refused by name (exit 2, nothing sent). */
 function cliStart({ tool, flags = ['--timeout', '--call-timeout'] } = {}) {
+  wholeOutput();
   const t = takeTimeout(process.argv.slice(2), flags);
   if (t.error) { try { process.stderr.write(`${tool || CONF.tool}: refused — ${t.error}; nothing was sent\n`); } catch { } process.exit(2); }
   process.argv.splice(2, process.argv.length - 2, ...t.argv);
@@ -248,4 +289,4 @@ function stepAhead(res, key) {
   try { res.writeEarlyHints({ link: '</api/agent/docs>; rel=preconnect', [STEP_HEADER]: k }); return true; } catch { return false; }
 }
 
-module.exports = { cliStart, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, call };
+module.exports = { cliStart, wholeOutput, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, call };

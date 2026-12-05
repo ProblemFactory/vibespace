@@ -345,6 +345,9 @@ const RUN_SAID = Object.freeze({
   ranLocked: 'the command ran before the lock; its output after the lock is withheld — do not run it again blindly',   // r2161 (c); r2229: no «to its end» (its timeout may have stopped it — the hub's words say which)
   hits: (n) => `${n} occurrence(s) of a stored secret blanked`,
   truncated: 'the output was cut at 2 MiB',
+  // B-c2e9 (主开发 r8862): a pipe the hub cut 2 s after the command's exit is SAID, with where each stream was cut (as the 2 MiB cut)
+  pipesCut: 'the output was cut 2 s after the command exited: a process it left behind held its output open',
+  place: (at) => (at && Number.isInteger(at.out) && Number.isInteger(at.err) ? ` (stdout cut after ${at.out} bytes, stderr after ${at.err})` : ''),
   timedOut: 'stopped at its timeout',
 });
 async function runCmd(rest) {
@@ -364,7 +367,8 @@ async function runCmd(rest) {
   const said = [];
   if (d.scrubbed && d.scrubbed.withheld) said.push(RUN_SAID.withheld[d.scrubbed.withheld] || RUN_SAID.withheldOther);   // 主开发 r1216: the record's field, said (its hits count the withheld stretches too)
   else if (d.scrubbed && d.scrubbed.hits) said.push(RUN_SAID.hits(d.scrubbed.hits));
-  if (d.truncated) said.push(RUN_SAID.truncated);
+  if (d.truncated) said.push(RUN_SAID.truncated + RUN_SAID.place(d.cutAt));
+  if (d.pipesCut) said.push(RUN_SAID.pipesCut + RUN_SAID.place(d.cutAt));
   if (d.timedOut) said.push(RUN_SAID.timedOut);
   if (said.length) console.error(`# vibespace-vault run: ${said.join(' · ')}`);
   if (d.next) console.error(`# vibespace-vault run: ${d.next}`);   // lane vault-standing-request: a run the user let through once names the standing road

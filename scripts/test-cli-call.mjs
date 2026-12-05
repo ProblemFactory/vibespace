@@ -259,6 +259,91 @@ console.log('⑤ an answer whose act is not on disk yet is SAID on stderr (once)
     '⑤ call(): an answer with notOnDisk prints the line ONCE on stderr (the body still reaches the CLI whole); an answer without it prints nothing', { said, bodyA });
 }
 
+// ── ⑥ B-c2e9 (主开发 r8862): A TOOL's OUTPUT LANDS WHOLE — the class cure at a tool's start (cliStart → wholeOutput) ──
+console.log('⑥ a tool that writes and exits at once loses nothing into a pipe; the census of data/bin');
+{
+  // THE CENSUS: every file in data/bin is a TOOL made whole at its start (it calls the helper's cliStart before any write but the
+  // «helper missing» refusal) or a ROW with its reason (never made blocking: a loop that must keep serving, or no helper to load)
+  const ROWS = {
+    'acp-wrapper.js': 'a long-lived wrapper: it relays a live agent; its loop must keep serving while a reader is slow',
+    'agy-wrapper.js': 'a long-lived wrapper: it relays a live agent; its loop must keep serving while a reader is slow',
+    'chat-wrapper.js': 'a long-lived wrapper: the chat relay; its loop must keep serving while a reader is slow',
+    'codex-chat-wrapper.js': 'a long-lived wrapper: the chat relay; its loop must keep serving while a reader is slow',
+    'job-wrapper.js': 'a long-lived wrapper: a job\'s relay; its loop must keep serving while a reader is slow',
+    'pty-wrapper.js': 'a long-lived wrapper: the terminal relay; its loop must keep serving while a reader is slow',
+    'vibespace-hook.mjs': 'the hook: the harness reads it at its own events; not made blocking by the coordinator\'s word (r8862)',
+    'vibespace-hook-register.mjs': 'the hook\'s generated register: the same row as the hook',
+    'vibespace-usage': 'the harness\'s statusLine command: a hook of the harness, the same row as the hook',
+    'vibespace': 'the PERSON\'s own CLI at a terminal (interactive, readline): a terminal is already blocking by the runtime',
+    'vibespace-claude-subscription-login.mjs': 'an interactive login helper a person runs at a terminal',
+    'agent-browser': 'a static shim under the vendor\'s name: no hub, no helper to load; one short line',
+    'agy-summaries.js': 'the hub\'s own one-shot child: it writes ONE answer and ends by itself (no exit at once: the loop drains it)',
+    'vibespace-opencode-op': 'a remote-side runner shipped over ssh (its reader is the hub, not an agent); no helper beside it there',
+    'vibespace-remote-keeper': 'a remote-side daemon (long-lived); no helper beside it there',
+    'vibespace-usage-scan': 'a remote-side scanner shipped over ssh stdin (its reader is the hub); no helper beside it there',
+  };
+  // what a BUILD writes into data/bin (gitignored; present on a built tree only — test-cli-registry's own rows): never a command
+  const BUILT = {
+    'vibespace-agentd.js': 'the device agent bundle npm run build:agentd writes: shipped to devices, a long-lived daemon there, not a command',
+    'vibespace-agentd-attach.js': 'the device agent\'s attach bundle, shipped beside it: not a command',
+    'vibespace-agentd.manifest.json': 'the device agent\'s manifest: data, not a program',
+  };
+  const BIN_DIR = path.join(REPO, 'data/bin');
+  const BOOT_COPIES = ['cli-call.js', 'agent-cli-text.js'];   // the helpers a host copies BESIDE the tools at boot (src/…): never tools
+  const files = fs.readdirSync(BIN_DIR).filter((f) => fs.statSync(path.join(BIN_DIR, f)).isFile() && !BOOT_COPIES.includes(f)).sort();
+  const WRITE = /process\.(stdout|stderr)\.write\(|console\.(log|error|warn|info)\(/;
+  const tools = [], rows = [], bad = [];
+  for (const f of files) {
+    const lines = fs.readFileSync(path.join(BIN_DIR, f), 'utf8').split('\n');
+    const start = lines.findIndex((l) => /\bCC\.cliStart\(\{/.test(l) && !/^\s*\/\//.test(l));
+    const firstWrite = lines.findIndex((l) => WRITE.test(l) && !/^\s*\/\//.test(l) && !/^\s*if \(!CC\) \{/.test(l));
+    if (ROWS[f] || BUILT[f]) { if (start >= 0) bad.push(`${f}: a row that calls cliStart (it would be made blocking)`); else rows.push(f); continue; }
+    if (start < 0) { bad.push(`${f}: neither a tool that calls cliStart nor a row with its reason`); continue; }
+    if (firstWrite >= 0 && firstWrite < start) { bad.push(`${f}: a write at line ${firstWrite + 1} before cliStart at line ${start + 1}`); continue; }
+    tools.push(f);
+  }
+  const CCSRC = fs.readFileSync(path.join(REPO, 'src/cli-call.js'), 'utf8');
+  const actFirst = /function cliStart\(\{ tool, flags = \['--timeout', '--call-timeout'\] \} = \{\}\) \{\n  wholeOutput\(\);\n/.test(CCSRC);
+  console.log(`  THE CENSUS of data/bin (${files.length} files): ${tools.length} tools made whole at their start (cliStart → wholeOutput): ${tools.join(', ')} · ${rows.length} rows NOT made blocking: ${rows.map((f) => `${f} (${ROWS[f] || BUILT[f]})`).join('; ')}`);
+  ok(actFirst && !bad.length && tools.length + rows.length === files.length && Object.keys(ROWS).every((f) => files.includes(f)),
+    `⑥ THE CENSUS: every agent-facing tool in data/bin loads the helper and makes its output whole at its start, before any write (${tools.length}); the wrappers, the hook and the rest are rows with their reason, never made blocking (${rows.length}); cliStart's first act is wholeOutput`, { bad, unknownRows: Object.keys(ROWS).filter((f) => !files.includes(f)), actFirst });
+  // THE PLACED RUN (a stall placed in the window, never load): the real tool against a stand-in hub answering a 200 KB result; its
+  // stdout a pipe whose reader is HELD 300 ms, the tool exiting at once after its write. The release reads only what fit (exit 0,
+  // no word); the cure reads it whole. The vault tool's run verb and the exit tool's run verb (the exit door of a paired machine)
+  const BIG = 'x'.repeat(200 * 1024 - 1) + '\n';
+  const BIGH = await hub((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/api/agent/vault/run') return res.end(JSON.stringify({ ok: true, exit: 0, signal: null, timedOut: false, truncated: false, ms: 1, stdout: BIG, stderr: '', scrubbed: { hits: 0, bytes: 0 }, redacted: 0, receipt: 'vr-0000000000000100' }));
+    if (req.url === '/api/agent/exit/run') return res.end(JSON.stringify({ stdout: BIG, code: 0 }));
+    res.statusCode = 404; res.end('{}');
+  }); });
+  const held = (bin, args) => new Promise((resolve) => {
+    const c = spawn(process.execPath, [bin, ...args], { env: { PATH: process.env.PATH, HOME: tmp, VIBESPACE_SESSION_TOKEN: 'vsst_test', VIBESPACE_API: BIGH }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let bytes = 0, err = '', code = null;
+    c.stdout.pause();
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('exit', (x) => { code = x; });
+    const kill = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 15000);
+    setTimeout(() => { c.stdout.on('data', (d) => { bytes += d.length; }); c.stdout.resume(); }, 300);   // THE READER HELD 300 ms
+    c.on('close', (x) => { clearTimeout(kill); resolve({ bytes, code: code === null ? x : code, err: err.trim().slice(0, 300) }); });
+  });
+  // the release's helper (cliStart without the act) and the fallback's (the handle's verb taken as absent), each BESIDE a copy of the
+  // tool as a host has it (data/bin/cli-call.js next to the tool)
+  const layout = (tag, ccText) => { const d = path.join(tmp, `whole-${tag}`, 'data', 'bin'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'cli-call.js'), ccText); for (const t of ['vibespace-vault', 'vibespace-exit']) fs.copyFileSync(path.join(BIN_DIR, t), path.join(d, t)); return d; };
+  const REL = layout('release', editAnchor(CCSRC, "function cliStart({ tool, flags = ['--timeout', '--call-timeout'] } = {}) {\n  wholeOutput();\n", "function cliStart({ tool, flags = ['--timeout', '--call-timeout'] } = {}) {\n", 'src/cli-call.js'));
+  const FALL = layout('fallback', editAnchor(CCSRC, 'function wholeOutput({ verb = true } = {}) {', 'function wholeOutput({ verb = false } = {}) {', 'src/cli-call.js'));
+  const RUNS = [['the vault tool\'s run verb', 'vibespace-vault', ['run', '--', 'cat', 'big.json']], ['the exit tool\'s run verb', 'vibespace-exit', ['run', 'mac', '--', 'cat', 'big.json']]];
+  const rowsOut = [];
+  for (const [what, t, args] of RUNS) {
+    const cure = await held(path.join(BIN_DIR, t), args), rel = await held(path.join(REL, t), args), fb = await held(path.join(FALL, t), args);
+    rowsOut.push({ what, cure: cure.bytes, release: rel.bytes, fallback: fb.bytes, codes: [cure.code, rel.code, fb.code] });
+    ok(cure.code === 0 && cure.bytes === BIG.length, `⑥ ${what}: a ${BIG.length}-byte result, its reader held 300 ms, the tool exiting at once — read WHOLE (${cure.bytes} bytes, exit ${cure.code}) under ${process.version}`, cure);
+    ok(rel.code === 0 && rel.bytes < BIG.length && !/cut|withheld/.test(rel.err), `RED CONTROL (the release: no act at the start): the same run reads SHORT — ${rel.bytes} of ${BIG.length} bytes, exit 0, no word — the leg above is red on it`, rel);
+    ok(fb.code === 0 && fb.bytes === BIG.length, `⑥ ${what}, the handle's verb taken as absent: the fallback's synchronous writes read WHOLE (${fb.bytes} bytes)`, fb);
+  }
+  console.log(`  THE PLACED RUNS (${process.version}): ${rowsOut.map((r) => `${r.what} — cure ${r.cure}, release ${r.release}, fallback ${r.fallback} of ${BIG.length} bytes (exits ${r.codes.join('/')})`).join(' · ')}`);
+}
+
 for (const s of servers) { try { s.closeAllConnections?.(); s.close(); } catch { } }
 try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { }
 console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL PASS (${passed})`);

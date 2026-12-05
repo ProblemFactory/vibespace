@@ -3045,11 +3045,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const handOn = (o) => { parts.out.push(o.out); parts.err.push(o.err); };   // what the run's scrubber hands on, each to the stream it came on
       scrub.onOut = handOn;   // its worker's replies, in the order the reads were posted
       let got = 0, truncated = false, done = false, spawnError = null;
+      const gotBy = { out: 0, err: 0 };   // B-c2e9 (主开发 r8862): the bytes read of each stream — where a cut came, said in the answer
       const take = (k, buf) => {
         if (truncated || done) return;   // the read's #20: a read after the end is no piece
         let b = buf;
         if (got + b.length > VR.OUTPUT_MAX_BYTES) { b = b.subarray(0, VR.OUTPUT_MAX_BYTES - got); truncated = true; }
-        got += b.length;
+        got += b.length; gotBy[k] += b.length;
         const text = dec[k].write(b);
         if (text) scrub.push(k, text);   // posted to the run's worker; its answer comes back through onOut
       };
@@ -3071,6 +3072,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
         // SCRUBBED — scrub.end(cut) masks every complete value in it and masks the one trailing partial-value prefix a cut can leave
         // (was: the tail dropped for good, so bytes vanished; a naive raw flush leaked the half value — the masker now does both)
         const cut = truncated || !!rec.stopped || rec.piped;   // + the pipes cut 2 s after the child's exit (the review)
+        // B-c2e9 (主开发 r8862): THE ANSWER IS WHOLE OR SAYS WHERE IT WAS CUT — the pipes cut by the grace (a process the command left
+        // behind held them) are said (`pipesCut`), and that cut and the 2 MiB bound name their place: the bytes read of each stream
+        const pipesCut = !!rec.piped, cutAt = truncated || pipesCut ? { out: gotBy.out, err: gotBy.err } : null;   // {out, err}: never a field named stdout / stderr beside the scrubbed text (test-vault-law)
         const stoppedAt = rec.stopped, spawnErr = spawnError;   // the read's #6: what ended the run is what it was at its end, not when the worker answers
         for (const k of ['out', 'err']) scrub.push(k, dec[k].end());
         scrub.end(cut).then((e) => {   // THE SCAN OFF THE LOOP: the line and the answer wait for the worker's end (or its loss: withheld by name)
@@ -3089,12 +3093,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
           const outT = { text: parts.out.join(''), redacted: 0 }, errT = { text: parts.err.join(''), redacted: 0 };
           const scrubbed = { hits: c.hits, bytes: c.bytes, byForm: Object.fromEntries(VR.FORMS.map((f) => [f, c.byForm[f] || 0]).filter(([, n]) => n)), ...(e.lost ? { withheld: 'scrub_worker_gone' } : c.over ? { withheld: 'scrub_work_bound' } : {}) };   // the later fact first: a worker lost after its masker met the bound (the read's #10)   // 主开发 r1216: the owner's record says a run whose scrubbing met its work bound (the output after the words withheld) — ONE field, on the audit line and the answer
           // the run's RECEIPT (minted at the run's start): the agent's answer, its audit line and each entry's use line carry the same one (design D1: a use + a receipt)
-          const line = { ...head, receipt, allowedBy: verdict.by, askId, exit: Number.isInteger(code) ? code : null, signal: sig || null, ms, timedOut: stoppedBy === 'timeout', truncated, tailDropped: false, strays, scrubbed, redacted: outT.redacted + errT.redacted, stdout: utf8Head(outT.text), stderr: utf8Head(errT.text) };
+          const line = { ...head, receipt, allowedBy: verdict.by, askId, exit: Number.isInteger(code) ? code : null, signal: sig || null, ms, timedOut: stoppedBy === 'timeout', truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), tailDropped: false, strays, scrubbed, redacted: outT.redacted + errT.redacted, stdout: utf8Head(outT.text), stderr: utf8Head(errT.text) };
           if (spawnErr) { const { receipt: _r, ...noRun } = line; note('spawn_failed', { ...noRun, why: spawnErr }); resolve(named('spawn_failed', { why: spawnErr })); return; }   // no child ran: no receipt, no use
           if (stoppedBy === 'lock') { const ranFirst = stoppedAt !== 'lock'; note('vault_locked', { ...line, killed: !ranFirst, ...(ranFirst ? { ran: true } : {}) }); try { vault.blocked(VB.actorOf(caller.name), VB.wait('vault-run')); } catch { } resolve(ranFirst ? { ...named('vault_locked', { killed: false, ran: true, receipt }), words: LOCKED_AFTER_RAN[stoppedAt === 'timeout' || stoppedAt === 'gone' ? stoppedAt : 'end'] } : named('vault_locked', { killed: true })); return; }   // r2161 (c): a child that FINISHED before the lock — its words (and the CLI) say the command RAN
           if (stoppedBy === 'gone') { note('caller_gone', { ...line, killed: true }); resolve(named('caller_gone', { killed: true })); return; }   // the cure's round 3: a child RAN — `killed`, so restoreOnce ends its once-grant as used (caller_gone is BURNED only when nothing ran)
           note('ran', line);
-          resolve({ ok: true, exit: line.exit, signal: line.signal, timedOut: line.timedOut, truncated, ms, stdout: outT.text, stderr: errT.text, scrubbed: { hits: scrubbed.hits, bytes: scrubbed.bytes, ...(scrubbed.withheld ? { withheld: scrubbed.withheld } : {}) }, redacted: line.redacted, by: verdict.by, shapeId: head.shapeId, receipt });
+          resolve({ ok: true, exit: line.exit, signal: line.signal, timedOut: line.timedOut, truncated, ...(pipesCut ? { pipesCut: true } : {}), ...(cutAt ? { cutAt } : {}), ms, stdout: outT.text, stderr: errT.text, scrubbed: { hits: scrubbed.hits, bytes: scrubbed.bytes, ...(scrubbed.withheld ? { withheld: scrubbed.withheld } : {}) }, redacted: line.redacted, by: verdict.by, shapeId: head.shapeId, receipt });
         }).catch((x) => {   // the read's #9: never a run whose answer hangs
           runs.delete(rec); dropValues();
           try { log(`vault-run: the run's answer could not be written (${(x && x.message) || x})`); } catch { }

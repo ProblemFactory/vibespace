@@ -653,13 +653,19 @@ function foreignModules(src) {
   for (const m of src.matchAll(/(?<![\w$.])require\s*\(\s*(?!['"])/g)) bad.push(`line ${src.slice(0, m.index).split('\n').length}: require() of a computed name — name the module`);
   return bad;
 }
+// B-c2e9 (lane bl-vault, 主开发 r8862): THE ONE STREAM ACT THAT IS NO PRINT — cliStart's first act, src/cli-call.js wholeOutput,
+// hands each output stream BY ITS SPELLED NAME to wholeOne, which makes a pipe blocking (or its writes synchronous) and writes NOTHING
+// itself: every byte it lands was printed, and walked, at its own print. Declared by its EXACT text inside a function named
+// wholeOutput, nowhere else (the controls below: the same text elsewhere, or another spelling, stays red)
+const STREAM_ACTS = ['wholeOne(process.stdout, 1, verb)', 'wholeOne(process.stderr, 2, verb)'];
+const streamAct = (view, defs, i) => !!defs && STREAM_ACTS.some((a) => view.startsWith(a, i - 'wholeOne('.length)) && (enclosing(defs, i) || {}).name === 'wholeOutput';
 /** the alias fence: a stream (or code from a string) used other than by a direct print call — each a red line */
-function streamMisuse(view) {
+function streamMisuse(view, defs = null) {
   const bad = [];
   const okConsole = new RegExp(`console\\.(?:${CONSOLE_WRITERS.join('|')})\\s*\\(`, 'y');
   for (const m of view.matchAll(/(?<![\w$.])console(?![\w$])/g)) { okConsole.lastIndex = m.index; if (!okConsole.test(view)) bad.push(`line ${lineOf(view, m.index)}: \`console\` used other than as console.<writer>(…): ${view.slice(m.index, m.index + 32).replace(/\s+/g, ' ').trim()}`); }
   const okStream = /process\.(?:stdout|stderr)\.write\s*\(/y;
-  for (const m of view.matchAll(/(?<![\w$.])process\.(?:stdout|stderr)(?![\w$])/g)) { okStream.lastIndex = m.index; if (!okStream.test(view)) bad.push(`line ${lineOf(view, m.index)}: a stream used other than as process.<stream>.write(…): ${view.slice(m.index, m.index + 32).replace(/\s+/g, ' ').trim()}`); }
+  for (const m of view.matchAll(/(?<![\w$.])process\.(?:stdout|stderr)(?![\w$])/g)) { okStream.lastIndex = m.index; if (!okStream.test(view) && !streamAct(view, defs, m.index)) bad.push(`line ${lineOf(view, m.index)}: a stream used other than as process.<stream>.write(…): ${view.slice(m.index, m.index + 32).replace(/\s+/g, ' ').trim()}`); }
   for (const m of view.matchAll(/(?<![\w$.])(?:new\s+Function|eval|vm)\s*[(.]/g)) bad.push(`line ${lineOf(view, m.index)}: code from a string (${m[0].trim()}) — its prints are invisible`);
   // verify r4 F3 (lane peer-census): THE STREAMS REACHED OTHER THAN BY THEIR SPELLED NAME. `globalThis.console.log(x)`,
   // `require('node:console').log(x)`, `const { stdout } = process; stdout.write(x)`, `process['stdout'].write(x)`,
@@ -717,7 +723,7 @@ function printPiecesOnce(src) {
   const defs = definitions(view);
   const byName = new Map();
   for (const d of defs) if (d.name && !byName.has(d.name)) byName.set(d.name, d);
-  const bad = [...streamMisuse(view), ...foreignModules(src)];
+  const bad = [...streamMisuse(view, defs), ...foreignModules(src)];
   const helpers = new Set();
   const seen = new Set();
   const add = (p, err, line) => { const e = out.get(p) || { stderr: false, lines: [] }; e.stderr = e.stderr || err; if (!e.lines.includes(line)) e.lines.push(line); out.set(p, e); };
@@ -871,6 +877,14 @@ const PRINTS = {
     'say': `${V}:the caller's own sink (a function) handed along to the once-doors — a function, never printed as text`,
   }),
   ...rows('src/cli-call.js', {
+    // B-c2e9 (lane bl-vault, 主开发 r8862): wholeOutput's FALLBACK (syncWrite, where the runtime's handle has no setBlocking) writes
+    // the tool's OWN stdout / stderr bytes to descriptor 1 or 2 synchronously — no new print: each byte is what the tool already
+    // handed to process.stdout / process.stderr, judged at that print
+    'fd': `${V}:the tool's own stdout / stderr descriptor (1 or 2), never a peer's`,
+    'b': `${V}:the bytes the tool itself handed to its own process.stdout / process.stderr write (each judged at that print), as a Buffer`,
+    'chunk.buffer': `${V}:the same bytes' own ArrayBuffer (a typed array the tool handed to its own write)`,
+    'chunk.byteOffset': `${V}:a byte offset (a number) of those bytes`, 'chunk.byteLength': `${V}:a byte length (a number) of those bytes`,
+    'off': `${V}:a byte offset (a number): how much of those bytes has landed`,
     'line': `${V}:THE expiry line (expiryLine — our words around a budget number, the hub's own address, an HTTP status number and a step KEY worded by STEP_WORDS; stderr)`,
     // lane lg-store-writes, the U4/U5 cure: an answer carrying notOnDisk prints ONE line of our own words around the CLI's own name
     'said': `${V}:THE not-on-disk line (notOnDiskLine — our words around the CLI's own name; printed only for an answer whose top-level notOnDisk is true, never a field of it; stderr)`,
@@ -1358,6 +1372,11 @@ console.log('§2 the census (grep-derived over the tracked tree)');
   ok(fz.misuse.length === 0, 'no CLI uses a stream other than by a direct print call (no alias / bind / apply / destructured console, no code from a string; r4 F3: no globalThis, no bare / indexed process, no createWriteStream, no fs-writer alias, no stream-reaching builtin), no anonymous function prints its own parameter, and (r3 F5) no CLI requires a module of its own', fz.misuse);
   eq(fz.helpers.sort(), ['data/bin/vibespace-channels :: cardLine(', 'data/bin/vibespace-channels :: plainLine(', 'data/bin/vibespace-channels :: printProposal(', 'data/bin/vibespace-channels :: printReplaced(', 'data/bin/vibespace-channels :: said(', 'data/bin/vibespace-channels :: showInlineReceipt(', 'data/bin/vibespace-job :: printJob(', 'data/bin/vibespace-job :: readArg(', 'data/bin/vibespace-msg :: oneText(', 'data/bin/vibespace-msg :: refused(', 'data/bin/vibespace-task :: fmtBacklog(', 'data/bin/vibespace-task :: oneText(', 'data/bin/vibespace-task :: printItem(', 'data/bin/vibespace-task :: printNudge(', 'data/bin/vibespace-task :: printPriorityUnrecorded(', 'src/cli-call.js :: cliStart(', 'src/fd-close.js :: modeRefusedLands(', 'src/fd-close.js :: renameSynced('], 'the print HELPERS the tree has (a named function printing one of its own parameters bare — r4 F4: or a CHAIN on one) — their calls are walked like a print');
   const plantBad = (file, code) => fences((f) => (f === file ? read(f) + '\n' + code + '\n' : read(f)), files).misuse;
+  // B-c2e9: the one stream act is declared by its exact text INSIDE wholeOutput only — the same text in another function, or another
+  // spelling inside wholeOutput, is still a stream used other than by a print (red by name)
+  ok(plantBad('data/bin/vibespace-msg', 'function wholeOne() {}\nfunction other9(verb) { wholeOne(process.stdout, 1, verb); }').length >= 1
+      && plantBad('data/bin/vibespace-msg', 'function wholeOne() {}\nfunction wholeOutput(verb) { wholeOne(process.stdout, 2, verb); }').length >= 1,
+    'CONTROL (B-c2e9): the declared stream act outside wholeOutput, or spelled otherwise inside it, is red by name');
   for (const [i, w] of CONSOLE_WRITERS.filter((x) => x !== 'log' && x !== 'error').entries()) eq(plantCli('data/bin/vibespace-msg', `const r0 = {};\nconsole.${w}(${w === 'assert' ? 'false, ' : ''}r0.peer.words${i});`), [`data/bin/vibespace-msg :: r0.peer.words${i}`], `CONTROL (r3): console.${w} is a print — its chain is caught by name (green on r2's two-spelling set)`);
   eq(plantCli('data/bin/vibespace-msg', 'const r0 = {};\nrequire("fs").writeSync(1, r0.peer.blob);'), ['data/bin/vibespace-msg :: r0.peer.blob'], 'CONTROL (r3): fs.writeSync(1, …) is a print');
   eq(plantCli('data/bin/vibespace-msg', 'const r0 = {};\nthrow new Error(`ambiguous: ${r0.peer.words}`);'), ['data/bin/vibespace-msg :: r0.peer.words'], 'CONTROL (r3): a THROWN Error is a print (node writes its message to stderr, the agent\'s Bash result carries it) — its chain is caught by name');
