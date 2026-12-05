@@ -787,6 +787,16 @@ console.log('§20 THE LINE BOUND (主开发 r9142 (1), (2), (4)): a record past 
     `a record of ${Buffer.byteLength(big)} bytes past the bound (${B}) at line ${k}: the walk parsed nothing that long (its longest ${w.max}) and drew ONE card in its place (line ${wn[0] && wn[0].srcLine}, «${wn[0] && wn[0].content[0].text}»), the slab the same card, one id (${wn[0] && sn[0] && wn[0].id === sn[0].id}), the record after it drawn by both — RED (no bound): the walk parsed ${wr.max} characters, the slab ${sr.max}, no card`,
     { w: { max: w.max, notes: wn.length }, s: { max: sl.max, notes: sn.length } });
 }
+{
+  // the turn map's and the cuts' one long-line judge (foldLineJudged) — the same bound: past it the line is unjudged, said by the map's code word
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), B = 64 * 1024;
+  const LB = fs.readFileSync(path.join(HOME, 'a-bound.jsonl'), 'utf8').split('\n'), k = LB.findIndex((l) => l.includes('msg_e4bound000001'));
+  const start = LB.slice(0, k).reduce((n, l) => n + Buffer.byteLength(l) + 1, 0), end = start + Buffer.byteLength(LB[k]) + 1;
+  const judge = (bound) => { CX._setLineBoundForTest(bound); try { return CX.foldLineJudged({ fp: path.join(HOME, 'a-bound.jsonl'), backend: 'claude', line: k, start, end, kind: 'turn' }); } finally { CX._setLineBoundForTest(null); } };
+  const jb = judge(B), jr = judge(Infinity);
+  ok(k > 0 && !!jb && jb.unjudged === 'line-unjudged' && jb.cand === undefined && !!jr && !jr.unjudged && jr.cand === false,
+    `the turn map's long-line judge: a line past the bound is UNJUDGED, never read (${JSON.stringify(jb)}) — RED (no bound): read and judged (${JSON.stringify(jr && { cand: jr.cand, unjudged: jr.unjudged })})`);
+}
 console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): the convert lane\'s own words, every other lane as before');
 {
   const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));

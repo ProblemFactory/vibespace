@@ -1052,6 +1052,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
   fp = plainJsonlPath(fp);
   const from = Number(start) || 0, len = Math.max(0, (Number(end) || 0) - from);
   if (Number(maxLen) > 0 && len > Number(maxLen)) return { line, kind, unjudged: FOLDS.UNJUDGED };   // r7410 (2): never on a device's loop past its bound
+  if (len > lineBound) return { line, kind, unjudged: FOLDS.UNJUDGED };   // 主开发 r9142 (7): past the LINE BOUND — never read, never parsed, on any loop (the turn map and the cuts say it by their code word)
   let text;
   try {
     const fd = fs.openSync(fp, 'r');
