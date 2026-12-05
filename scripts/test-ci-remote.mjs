@@ -143,6 +143,23 @@ try {
   for (const k of [...kids, by]) { try { const held = (k.exitCode === null && k.signalCode === null) || (k === kids[2] && sub.some(alive)); if (held && Number.isInteger(k.pid) && k.pid > 1) process.kill(-k.pid, 'SIGKILL'); } catch { } }
   { const end = Date.now() + 5000; while (sub.some(alive) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); }
   ok(sub.length === 1 && !sub.some(alive), `⑥ B-b403: the fixtures end with their groups — the bash fixture's own sleep too (${sub.length} child, ${sub.filter(alive).length} alive)`);
+  // B-1279 (主开发 r8969): THE SESSION PASS SURVIVES A PROCESS GONE SINCE ITS GLOB. On a loaded machine a process exits between the
+  // glob's expansion and its stat's read; an awk handed the file names ends on the first one it cannot open (mawk, the test machines'
+  // awk, exits 2), and the run's whole session went unnamed and was left (the train's box zone, load about 30). The pass reads one
+  // stream now. Over a stand-in table: a stat that cannot be opened listed first, the run's leader and its child after it, a stranger
+  {
+    const PS = path.join(D, 'proc-standin');
+    const putStat = (pid, sid) => { fs.mkdirSync(path.join(PS, String(pid)), { recursive: true }); fs.writeFileSync(path.join(PS, String(pid), 'stat'), `${pid} (sh) S 1 ${sid} ${sid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${pid}00 0 0\n`); };
+    fs.mkdirSync(path.join(PS, '9000'), { recursive: true }); fs.symlinkSync(path.join(PS, 'gone'), path.join(PS, '9000', 'stat'));   // a process gone since the glob
+    putStat(9001, 9001); putStat(9002, 9001); putStat(9003, 9003);
+    const pass = (txt) => spawnSync('bash', ['-c', txt], { encoding: 'utf-8' }).stdout || '';
+    const now = pass(R.sessionPass('9001', { proc: PS }));
+    const was = pass(`awk -v R=9001 '{ s = $0; sub(/^.*\\) /, "", s); split(s, f, " "); if (f[4] == R) { p = FILENAME; sub(/^.*\\/proc-standin\\//, "", p); sub(/\\/stat$/, "", p); print p " session" } }' ${PS}/[0-9]*/stat 2>/dev/null`);
+    ok(/^9001 session$/m.test(now) && /^9002 session$/m.test(now) && !/^9003 /m.test(now), '⑥ r8969: the session pass names the run\'s leader and its child though a process listed before them is gone since the glob; a stranger\'s session is not named', now.trim());
+    const awkIs = (spawnSync('bash', ['-c', '{ awk -W version 2>/dev/null || awk --version 2>/dev/null; } | head -1'], { encoding: 'utf-8' }).stdout || '').trim().slice(0, 60);
+    if (!/^9001 session$/m.test(was)) ok(true, `CONTROL ⑥ r8969: the pass as it was (awk handed the names) names no one past the gone process — ${awkIs || 'this awk'} ends on it`);
+    else console.log(`  · CONTROL ⑥ r8969 NOT FORMED: this machine's awk (${awkIs || 'unknown'}) skips a file it cannot open; the pass as it was named the session here`);
+  }
   // ⑦ the desktop batch
   const b = R.parseArgs(['--host', 'aidev', '--snapshot', '/t', '--batch', 'desktop', '--lanes', '8', '--range', 'a..b']);
   ok(b.batch === 'desktop' && b.lanes === '8' && b.range === 'a..b', '⑦ parseArgs: --batch desktop (with --lanes and an affected --range)');

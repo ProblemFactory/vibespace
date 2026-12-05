@@ -125,6 +125,14 @@ const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const SSH = (host) => ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=6', host];
 
 // The remote half. TEARDOWN is its own script so a local interrupt can run it on a second connection.
+/** The teardown's SESSION PASS (主开发 r8969): every process whose session id is the run's recorded leader, read from ONE stream of
+ *  every stat (cat skips a process gone since the glob's expansion). An awk handed the file names ends on the first one it cannot
+ *  open — mawk, the test machines' awk: «If it fails to open, execution terminates with exit code 2» — so on a loaded machine a
+ *  process that exited in that window left the whole session unnamed, never signalled. `proc` is the leg's seam. → shell text */
+export function sessionPass(rp, { proc = '/proc' } = {}) {
+  return String.raw`cat ${proc}/[0-9]*/stat 2>/dev/null | awk -v R=${rp} '{ p = $1; s = $0; sub(/^.*\) /, "", s); split(s, f, " "); if (f[4] == R) print p " session" }'`;
+}
+
 export function teardownScript(snap, id, { graceS = 3 } = {}) {
   // B-1279 (主开发 r8052 / r8061) — WHAT IT MAY END ON A TEST MACHINE, AND BY WHAT IDENTITY. The processes of THIS run only, found
   // without opening any process's environment: (1) its SESSION — the run starts as `setsid bash run.sh`, and runScript records that
@@ -141,7 +149,7 @@ case "$RP:$RT" in *[!0-9:]*|:*|*:) RP=; RT=;; esac
 [ -n "$RP" ] || echo "[ci-remote] teardown: no record of the run's own start in $S/run.pid — its session is not judged"
 start_of() { sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
 scan() {
-  [ -n "$RP" ] && awk -v R="$RP" '{ s = $0; sub(/^.*\) /, "", s); split(s, f, " "); if (f[4] == R) { p = FILENAME; sub(/^\/proc\//, "", p); sub(/\/stat$/, "", p); print p " session" } }' /proc/[0-9]*/stat 2>/dev/null
+  [ -n "$RP" ] && ${sessionPass('"$RP"')}
   find /proc/[0-9]*/cwd -maxdepth 0 \( -lname "$S" -o -lname "$S/*" \) 2>/dev/null | sed 's|^/proc/\([0-9]*\)/.*|\1 cwd|'
   grep -lsz -e "$SRE[/]" /proc/[0-9]*/cmdline | sed 's|^/proc/\([0-9]*\)/.*|\1 argv|'
 }
