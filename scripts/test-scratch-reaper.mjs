@@ -33,6 +33,7 @@ import { scratch, scratchDir, scratchHome, stampScratchRun, readRunRecord, runOw
 import { procStat, procUid, machineBootId, makeRunRecord, procBootMs, procBornMs } from './scratch-run.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endId } from './lib/ends-by-identity.mjs';   // 主开发 r9166: the stand-ins this suite starts, ended by pid and start
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const FG = require('../src/fixture-guard.js');
@@ -1052,5 +1053,37 @@ console.log('\n§9 the dir sweep runs on a pace — a boundary, 60 s or 20 ran r
   endPlanted();
 }
 
+// ── 主开发 r9166 (B): SCRATCH's ROOTED END says «left alone» only of a near process that STILL STANDS after its grace — REAL stand-ins
+// (as test-hub-boot reads hub-boot's end): a process of the run's own (a child of this suite, its HOME in the root) that obeys SIGTERM
+// 900 ms late gives the grace its wait; stand-in A (its argv in the root, orphaned at its start: no lineage to the run) ends itself
+// 400 ms after its start, INSIDE that wait; stand-in B stands past it. RED: the release's form (reread: false) says A
+{
+  const stat9166 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return { ppid: Number(f[1]), starttime: f[19] }; } catch { return null; } };
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a node that writes its pid beside its name, then lives `ms`; its parent shell exits at once (no lineage to this suite)
+  const orphan = (root, name, ms) => spawnSync('sh', ['-c', '"$0" -e "require(\'fs\').writeFileSync(process.argv[1] + \'.pid\', String(process.pid)); setTimeout(() => { }, Number(process.argv[2]))" "$1" "$2" >/dev/null 2>&1 & exit 0', process.execPath, path.join(root, name), String(ms)], { stdio: 'ignore' });
+  const scene = async (root) => {
+    fs.mkdirSync(path.join(root, 'h'), { recursive: true });
+    const own = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => setTimeout(() => process.exit(0), 900)); setInterval(() => { }, 1000)'], { env: { ...process.env, HOME: path.join(root, 'h') }, stdio: 'ignore' });
+    orphan(root, 'near-a', 400); orphan(root, 'near-b', 8000);
+    let a = null, b = null;
+    for (let i = 0; i < 200 && !(a && b); i++) { await nap(10); try { a = a || Number(fs.readFileSync(path.join(root, 'near-a.pid'), 'utf8')) || null; } catch { } try { b = b || Number(fs.readFileSync(path.join(root, 'near-b.pid'), 'utf8')) || null; } catch { } }
+    for (let i = 0; i < 100 && !(own.pid && stat9166(own.pid)); i++) await nap(10);
+    return { own, a, b, ida: a ? stat9166(a) : null, idb: b ? stat9166(b) : null };
+  };
+  const endB = (s) => { if (s.b && s.idb) { try { endId({ pid: s.b, starttime: s.idb.starttime }, 'SIGKILL'); } catch { } } };
+  const errDuring = (fn) => { const said = [], w0 = process.stderr.write.bind(process.stderr); process.stderr.write = (s, ...rest) => { if (String(s).startsWith('scratch: ')) { said.push(String(s)); return true; } return w0(s, ...rest); }; let out; try { out = fn(); } finally { process.stderr.write = w0; } return { out, said }; };
+  const names = (said, pid) => said.some((l) => l.includes(`left pid ${pid} `));
+  // scratch's end
+  const SN = scratchDir('sr-near'), s3 = await scene(SN);
+  const { said: l3 } = errDuring(() => endRootedProcesses(SN));
+  ok(!!s3.ida && !!s3.idb && !names(l3, s3.a) && names(l3, s3.b) && !stat9166(s3.a),
+    'r9166 (B), scratch: a near process that left during the grace gets no «left alone» line; one that stands past it is said', { a: s3.a, b: s3.b, said: l3 });
+  endB(s3);
+  const SR = scratchDir('sr-near-red'), s4 = await scene(SR);
+  const { said: l4 } = errDuring(() => endRootedProcesses(SR, { reread: false }));
+  ok(!!s4.ida && names(l4, s4.a), 'RED CONTROL (scratch, the release\'s form — reread: false): the same stand-in, gone during the grace, is said «left alone»', { a: s4.a, said: l4 });
+  endB(s4);
+}
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

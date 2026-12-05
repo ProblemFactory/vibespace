@@ -372,6 +372,7 @@ const settle = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer
  *  inside an exit hook: never waited for). Any other signal (a TERM asked for, signal 0) is sent as before. → endByIdentity's
  *  { signalled, left } + `hard`: the identities that needed the hard signal. */
 export const GRACE_MS = 2000, GRACE_STEP_MS = 20;
+export const NEAR_WAIT_MS = 200;   // r9166: the near ones' own short wait, when the end signalled nothing (ends the moment all are gone)
 const aliveAs = (x, procRoot) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && f.state !== 'Z'; };
 /** «LEFT» IS WHAT MAY STILL RUN (主开发 r8930 (a), lane bl-windows — test-deliveries-resume-hub's 432 red, placed): an end's `left` names the
  *  processes this end did not end and that may still run. One found GONE at its re-read just before its signal (no such pid any more:
@@ -399,10 +400,17 @@ function endGracedAll(list, { signal = 'SIGKILL', procRoot = '/proc', kill, grac
 /** Everything rooted in `root`, ended by identity, pass after pass (≤ 3) until a pass lists nothing NEW — a process forked
  *  between a list and its signals shows in the next. `done` = the identities already ended (pid:starttime). A cwd-only or
  *  argv-only match is SAID once and left. */
-export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null, graceMs = GRACE_MS } = {}) {   // held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
+export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, done = new Set(), uid, held = procRoot === '/proc' ? process.env : null, graceMs = GRACE_MS, reread = true } = {}) {   // reread (r9166): false = the release's form, a red control only; held (r7531): the env whose hang report the held rows go beside — a fake /proc hands nothing unless a leg names one
   root = endsRoot(root, 'endRooted');   // before a single read or signal
-  const signalled = [], left = [], said = new Set();
-  let stuck = [];
+  const signalled = [], left = [], said = new Set(), nearSeen = [];
+  let stuck = [], waited = false;
+  const sayNear = (n) => {
+    if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened (r7914)`); return; }
+    left.push({ pid: n.pid, why: `its ${n.near} only` });
+    say(n.opened === false
+      ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`
+      : `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
+  };
   for (let pass = 0; pass < 3; pass++) {
     if (pass) settle(50);
     const near = []; stuck = [];
@@ -417,16 +425,22 @@ export function endRooted(root, { signal = 'SIGKILL', procRoot = '/proc', kill, 
       if (done.has(`${n.pid}:${n.starttime}`)) continue;
       // r7914 (the coordinator's ruling): the daemon's SHAPE that nothing this run holds ties to the root — SAID and left, its environment
       // never opened; it is no process of this root, so it is not in `left` (on the hub box it is a person's own device agent)
-      if (n.near === 'daemon') { say(`left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — the device daemon's shape, but nothing this run holds ties it to ${root} (no lineage, no recorded kin, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened (r7914)`); continue; }
-      left.push({ pid: n.pid, why: `its ${n.near} only` });
-      say(n.opened === false
-        ? `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but it is not this run's (no lineage to it, not its session keeper): its environment was never opened`
-        : `left pid ${n.pid} (${commOf(n.pid, procRoot)}) alone — its ${n.near === 'cwd' ? 'working directory' : 'argv'} lies in ${root}, but its environ carries no HOME or daemon root the helper handed out`);
+      if (reread) { nearSeen.push(n); continue; }   // r9166: said only if it still stands after the graced end's wait (below)
+      sayNear(n);
     }
     if (!fresh.length && !stuck.length) break;   // a pass that found a process in an uninterruptible wait looks again
     for (const x of fresh) done.add(`${x.pid}:${x.starttime}`);
     const r = endGraced(fresh, { signal, procRoot, kill, graceMs });   // r7311: SIGTERM first, a bounded synchronous wait, the hard end after
+    if (fresh.length) waited = true;
     signalled.push(...r.signalled); left.push(...r.left);
+  }
+  // r9166 (主开发, (B)): THE NEAR ONES READ ONCE MORE, after the graced end's wait (when this end signalled nothing, a short bounded
+  // wait of its own, NEAR_WAIT_MS, that ends the moment every one is gone) — each said «left alone» and counted only while it is still
+  // that process (its pid and start read again: a number reused meanwhile is not said); one that left during the wait gets no line
+  if (nearSeen.length) {
+    const stands = (n) => { const f = statFields(n.pid, procRoot); return !!f && String(f.starttime) === String(n.starttime) && f.state !== 'Z'; };
+    if (!waited) { const until = Date.now() + NEAR_WAIT_MS; while (Date.now() < until && nearSeen.some(stands)) settle(GRACE_STEP_MS); }
+    for (const n of nearSeen) if (stands(n)) sayNear(n);
   }
   for (const x of stuck) {
     left.push({ pid: x.pid, why: 'in an uninterruptible wait' });

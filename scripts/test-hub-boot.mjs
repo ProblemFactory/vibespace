@@ -944,5 +944,39 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const { out: kSelR, seen: kSeenR } = readsOf(() => HB_NOKIN.rootedProcesses(RK, { procRoot: FK, since: 900 }));
   ok(!kSelR.some((x) => x.pid === 9202) && !envReads(kSeenR).includes(9202), 'RED CONTROL (the record unread): the orphaned child is lost to the run — never opened, never selected (it would be left behind)', { sel: kSelR, env: envReads(kSeenR) });
 }
+// ── 主开发 r9166 (B): A «NEAR» PROCESS IS SAID «LEFT ALONE» ONLY IF IT STILL STANDS after the graced end's wait — REAL stand-ins (the
+// crashpad measure: Chrome's handlers leave by themselves within milliseconds of their Chrome, and the end's listing in that instant
+// said them as left). The scene: a process of the run's own (a child of this suite, its HOME in the root) that obeys SIGTERM 900 ms
+// late gives the graced end its wait; stand-in A (its argv in the root, orphaned at its start: no lineage to the run) ends itself
+// 400 ms after its start, INSIDE that wait; stand-in B stands past it. RED: the release's form (reread: false) says A. Scratch's own
+// end is read the same way in test-scratch-reaper (§57d rule nine: a suite on the boot helper calls no old rooted end)
+{
+  const stat9166 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'latin1'); const f = s.slice(s.lastIndexOf(')') + 2).split(' '); return { ppid: Number(f[1]), starttime: f[19] }; } catch { return null; } };
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  // a node that writes its pid beside its name, then lives `ms`; its parent shell exits at once (no lineage to this suite)
+  const orphan = (root, name, ms) => spawnSync('sh', ['-c', '"$0" -e "require(\'fs\').writeFileSync(process.argv[1] + \'.pid\', String(process.pid)); setTimeout(() => { }, Number(process.argv[2]))" "$1" "$2" >/dev/null 2>&1 & exit 0', process.execPath, path.join(root, name), String(ms)], { stdio: 'ignore' });
+  const scene = async (root) => {
+    fs.mkdirSync(path.join(root, 'h'), { recursive: true });
+    const own = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => setTimeout(() => process.exit(0), 900)); setInterval(() => { }, 1000)'], { env: { ...process.env, HOME: path.join(root, 'h') }, stdio: 'ignore' });
+    orphan(root, 'near-a', 400); orphan(root, 'near-b', 8000);
+    let a = null, b = null;
+    for (let i = 0; i < 200 && !(a && b); i++) { await nap(10); try { a = a || Number(fs.readFileSync(path.join(root, 'near-a.pid'), 'utf8')) || null; } catch { } try { b = b || Number(fs.readFileSync(path.join(root, 'near-b.pid'), 'utf8')) || null; } catch { } }
+    for (let i = 0; i < 100 && !(own.pid && stat9166(own.pid)); i++) await nap(10);
+    return { own, a, b, ida: a ? stat9166(a) : null, idb: b ? stat9166(b) : null };
+  };
+  const endB = (s) => { if (s.b && s.idb) { try { HB.endGraced([{ pid: s.b, starttime: Number(s.idb.starttime) }], { graceMs: 500 }); } catch { } } };
+  const names = (said, pid) => said.some((l) => l.includes(`left pid ${pid} `));
+  // hub-boot's end
+  const RN = HB.mintRoot('hb-near'), s1 = await scene(RN);
+  const { out: e1, said: l1 } = saidDuring(() => HB.endRooted(RN));
+  ok(!!s1.ida && !!s1.idb && !names(l1, s1.a) && !e1.left.some((x) => x.pid === s1.a) && names(l1, s1.b) && e1.left.some((x) => x.pid === s1.b) && !stat9166(s1.a),
+    'r9166 (B), hub-boot: a near process that left during the graced end\'s wait gets no «left alone» line and is not counted; one that stands past it is said and counted', { a: s1.a, b: s1.b, said: l1, left: e1.left });
+  endB(s1);
+  const RR = HB.mintRoot('hb-near-red'), s2 = await scene(RR);
+  const { out: e2, said: l2 } = saidDuring(() => HB.endRooted(RR, { reread: false }));
+  ok(!!s2.ida && names(l2, s2.a) && e2.left.some((x) => x.pid === s2.a),
+    'RED CONTROL (hub-boot, the release\'s form — reread: false): the same stand-in, gone during the wait, is said «left alone» and counted', { a: s2.a, said: l2, left: e2.left });
+  endB(s2);
+}
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

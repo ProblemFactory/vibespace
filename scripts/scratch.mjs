@@ -1586,7 +1586,7 @@ export function rootedIdsOf(root, { procRoot = '/proc', self = process.pid, sinc
   }
   return out;
 }
-export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true, since = null, read = fs.readFileSync, narrow = true } = {}) {   // late: r7620 (4)'s second listing (false: the suite's red control only); since / read: r7706 (the start before which nothing is judged; the legs' counting seam)
+export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc', self = process.pid, late = true, since = null, read = fs.readFileSync, narrow = true, reread = true } = {}) {   // reread (r9166): false = the release's form, a red control only; late: r7620 (4)'s second listing (false: the suite's red control only); since / read: r7706 (the start before which nothing is judged; the legs' counting seam)
   const r = path.resolve(String(root || ''));
   if (!r || r === '/' || !r.startsWith('/tmp/')) throw new Error(`endRootedProcesses(): refusing root ${JSON.stringify(root)} (a /tmp scratch dir only)`);
   const skip = new Set();
@@ -1609,9 +1609,15 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
   // knows it too) — never a time compared across processes
   const kin = ROOTED_KIN.get(r) || new Set(); ROOTED_KIN.set(r, kin);
   const listRooted = (names) => { const nr = []; const got = rootedIdsOf(r, { procRoot, self, since: from, read, placed, names, skip, narrow, PI, near: nr, kin }); for (const n of nr) nearBy.set(`${n.pid}:${n.starttime}`, n); return got; };
-  const sayNear = () => {
+  // r9166 (主开发, (B)): a near process is said only while it is still that process — its pid and start read again AFTER the grace
+  // (when this end signalled nothing, a short bounded wait of its own, ROOTED_NEAR_WAIT_MS, that ends the moment every one is gone);
+  // one that left meanwhile gets no line
+  const nearStands = (n) => { try { const st = fs.readFileSync(`${procRoot}/${n.pid}/stat`, 'latin1'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return String(f[19]) === String(n.starttime) && f[0] !== 'Z'; } catch { return false; } };
+  const sayNear = (waited) => {
+    if (reread && !waited) { const until = Date.now() + ROOTED_NEAR_WAIT_MS; while (Date.now() < until && [...nearBy.values()].some((n) => !placed.has(n.pid) && nearStands(n))) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } } }
     for (const n of nearBy.values()) {
       if (placed.has(n.pid)) continue;
+      if (reread && !nearStands(n)) continue;
       let comm = '?'; try { comm = String(read(`${procRoot}/${n.pid}/comm`, 'utf8')).trim() || '?'; } catch { }
       process.stderr.write(n.near === 'daemon'
         ? `scratch: endRootedProcesses(): left pid ${n.pid} (${comm}) alone — the device daemon's shape, but nothing this run holds ties it to ${r} (no lineage, no recorded parent, no birth record under it names it, neither its working folder nor its script inside): its environment was never opened, nothing signalled (r7914)\n`
@@ -1644,13 +1650,14 @@ export function endRootedProcesses(root, { signal = 'SIGKILL', procRoot = '/proc
       while (left.length && Date.now() < until2) { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { break; } left = left.filter(aliveAs); }
       for (const id of left) PI.signalIdentity(id, signal, { procRoot });
     }
-    sayNear();
+    sayNear(true);
     return hit;
   }
   for (const id of ids) if (PI.signalIdentity(id, signal, { procRoot }).ok) hit.push(id.pid); // only while it is still the process judged (signal 0: listed)
-  sayNear();
+  sayNear(false);
   return hit;
 }
+export const ROOTED_NEAR_WAIT_MS = 200;   // r9166: the near ones' own short wait, when this end signalled nothing
 export const ROOTED_GRACE_MS = 2000;   // r7311: endRootedProcesses' wait between SIGTERM and the hard end (ends early when all are gone)
 const ROOTED_KIN = new Map();          // r7726: resolved root → Set('pid:starttime') — children recorded while their placed parent lived
 export const ROOTED_LATE_MS = 500;     // r7620 (4): the late listing's own short grace (a child started inside the first one)
