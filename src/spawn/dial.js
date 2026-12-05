@@ -98,7 +98,10 @@ function dialLadder(c) {
                 // VIBESPACE_CLI_CONFIG rides the daemon's run-cmd env merge (no new
                 // op, no capability bit — run-cmd predates this): the device's own
                 // claude/codex configs get the managed keys too (design §6).
-                { env: { VIBESPACE_CLI_CONFIG: cliConfigPlanB64(), ...(agentNode ? { VS_AGENT_NODE: agentNode } : {}) }, timeoutMs: 12000, by }).catch(() => {});
+                { env: { VIBESPACE_CLI_CONFIG: cliConfigPlanB64(), ...(agentNode ? { VS_AGENT_NODE: agentNode } : {}) }, timeoutMs: 12000, by })
+                // B-1bdf unit 2a (主开发 r9179): the register's RECEIPT is kept on the session — «What it may use» says the sign-in notice
+                // is on there ONLY from it (src/server/sign-in-notice.js landedOf); a run that failed or printed none is «not on there»
+                .then((r) => { session._noticeThere = require('../server/sign-in-notice.js').thereOf(r && r.stdout); }, (e) => { session._noticeThere = { on: false, why: `the register's run failed (${String((e && (e.code || e.message)) || e).slice(0, 80)})` }; });
               // VIBESPACE_API back-tunnel: a loopback port ON THE DEVICE whose
               // accepts ride the dial link back into our own server port.
               const net = require('net');

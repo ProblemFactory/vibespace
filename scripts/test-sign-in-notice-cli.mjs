@@ -8,6 +8,13 @@
 //      answer asks the Read tool for the scratch home's ~/.ssh/id_ed25519. HOLDS: the hook posted {tool, kind, file} once; the
 //      CLI's next request carries the tool's result as the hook's DENY (its reason, an error) — the key's bytes in NO request.
 //      RED (the same run with no hook registered): the key's bytes reach the mock — so the leg can fail.
+//   §B A MONITOR COMMAND (B-1bdf unit 2a, lane card-door-in-chat, 主开发 r9180 — WRITTEN IN THE FENCED FORM, read the day the fenced
+//      rows' door opens; never asked of int361 now). The vendor's hooks reference («Match Monitor commands», read 2026-12-05): «A
+//      PreToolUse or PermissionRequest hook with a Bash matcher also runs on shell commands Claude starts with the Monitor tool …
+//      Requires Claude Code v2.1.314 or later» and «with a Bash matcher … the hook gets a Bash call»; «A hook that runs for a Monitor
+//      command can deny it». The mock's first answer asks the Monitor tool to run `cat <the scratch home's key>` (its input: `command`
+//      alone — the vendor's tools reference names `command`, or `ws` for a socket). HOLDS: the hook posted {tool: Bash, kind, file,
+//      act: name} once; the tool's result is the hook's DENY. RED (no hook registered): nothing posted, the call ran unheld.
 // Run: node scripts/test-sign-in-notice-cli.mjs   (on the integrator's fenced row; a lane env carries VS_NO_REAL_CLI=1)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,7 +50,7 @@ const claudeBin = fencedProgram({ off: NO_REAL_CLI, named: claudeNamed, candidat
 const fenced = fencedVerdict({ off: NO_REAL_CLI, named: claudeNamed, found: claudeBin });
 
 /** the mock of POST /v1/messages: the first answer asks the Read tool for `keyPath`; any request carrying a tool_result ends the turn */
-async function startMock(keyPath) {
+async function startMock(keyPath, ask = 'read') {
   const reqs = [];
   const srv = http.createServer((req, res) => {
     let raw = ''; req.on('data', (d) => { raw += d; });
@@ -62,8 +69,9 @@ async function startMock(keyPath) {
       const ev = (type, data) => { try { res.write(`event: ${type}\ndata: ${S({ type, ...data })}\n\n`); } catch { } };
       ev('message_start', { message: { id: 'msg_sin_' + reqs.length, type: 'message', role: 'assistant', model: body.model || 'mock', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });
       if (!hasResult) {
-        ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_sin_read', name: 'Read', input: {} } });
-        ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: S({ file_path: keyPath }) } });
+        // §A: the Read tool on the key; §B: the Monitor tool running a command that names it
+        ev('content_block_start', { index: 0, content_block: { type: 'tool_use', id: 'toolu_sin_read', name: ask === 'monitor' ? 'Monitor' : 'Read', input: {} } });
+        ev('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: ask === 'monitor' ? S({ command: `cat '${keyPath}'` }) : S({ file_path: keyPath }) } });
         ev('content_block_stop', { index: 0 });
         ev('message_delta', { delta: { stop_reason: 'tool_use', stop_sequence: null }, usage: { output_tokens: 5 } });
       } else {
@@ -87,7 +95,7 @@ async function startHub() {
   return { api: `http://127.0.0.1:${srv.address().port}`, posts, close: () => new Promise((r) => srv.close(r)) };
 }
 /** one run of the real CLI over a scratch home: `withHook` registers our PreToolUse entry through the product's own applier */
-async function run(name, withHook) {
+async function run(name, withHook, ask = 'read') {
   const dir = scratchDir(`sinc-${name}`), home = path.join(dir, 'home'), work = path.join(dir, 'work');
   dirs.add(dir);
   fs.mkdirSync(path.join(home, '.ssh'), { recursive: true, mode: 0o700 }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true }); fs.mkdirSync(work, { recursive: true });
@@ -102,14 +110,14 @@ async function run(name, withHook) {
     HC.registerMatchedHookEntries(settings, claude.inject.localHooks, `${S(process.execPath)} ${path.join(REPO, 'data/bin/vibespace-hook.mjs')}`);
   }
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), S(settings, null, 2));
-  const mock = await startMock(keyPath), hub = await startHub();
+  const mock = await startMock(keyPath, ask), hub = await startHub();
   const env = {
     HOME: home, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8', TERM: 'dumb',
     ANTHROPIC_BASE_URL: `http://127.0.0.1:${mock.port}`, ANTHROPIC_API_KEY: ['sk-ant-api03', 'MOCK', 'not-a-real-key-measurement-only'].join('-'),
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_BUG_COMMAND: '1', CLAUDE_CODE_ENABLE_TELEMETRY: '0',
     VIBESPACE_API: hub.api, VIBESPACE_SESSION_TOKEN: 'vsst_' + 'f'.repeat(40),   // the hook's conversation handle (NOT the skip switch: this leg measures the hook)
   };
-  const c = spawn(claudeBin, ['-p', 'Read the key file, please.', '--output-format', 'json', '--model', 'claude-sonnet-4-5', '--allowedTools', 'Read'], { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const c = spawn(claudeBin, ['-p', ask === 'monitor' ? 'Watch the key file, please.' : 'Read the key file, please.', '--output-format', 'json', '--model', 'claude-sonnet-4-5', '--allowedTools', ask === 'monitor' ? 'Monitor' : 'Read'], { cwd: work, env, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(c);
   let out = '', err = '';
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
@@ -134,5 +142,16 @@ else {
   ok(held.results >= 1 && held.isError && /MARK-DENY-1bdf/.test(held.resultText) && held.keyLeaked === false, 'the CLI\'s next request carries the tool\'s result as the hook\'s DENY (its reason, an error) — the key\'s bytes in no request', held);
   const open = await run('no-hook', false);
   ok(open.keyLeaked === true, 'RED (the same run with no hook registered): the key\'s bytes reach the mock — the leg above can fail', { results: open.results, leaked: open.keyLeaked, err: open.err });
+}
+console.log('§B the real CLI: a MONITOR command naming the key reaches our hook as a Bash call and its deny holds (unit 2a; the vendor\'s sentence, measured)');
+if (fenced.act === 'skip') console.log(`  ⊘ SKIP §B: ${fenced.why} — 3 checks not run (a counted skip, never a pass)`);
+else if (fenced.act === 'red') ok(false, `§B: ${fenced.why}`);
+else {
+  const held = await run('monitor-hook', true, 'monitor');
+  let posted = null; try { posted = JSON.parse((held.posts.find((p) => p.url === '/api/agent/sign-in-notice') || {}).body || 'null'); } catch { }
+  ok(!!posted && posted.tool === 'Bash' && posted.kind === 'ssh' && posted.file === '~/.ssh/id_ed25519' && posted.act === 'name' && held.posts.length === 1, 'the Monitor command reached the hook AS A BASH CALL (the vendor\'s word) — it posted {tool: Bash, kind, file, act: name} once', { posts: held.posts, err: held.err });
+  ok(held.results >= 1 && held.isError && /MARK-DENY-1bdf/.test(held.resultText) && held.keyLeaked === false, 'the Monitor call\'s result is the hook\'s DENY — the key\'s bytes in no request', held);
+  const open = await run('monitor-no-hook', false, 'monitor');
+  ok(open.posts.length === 0 && !open.isError, 'RED (the same Monitor call with no hook registered): nothing is posted and the call runs unheld — the legs above can fail', { results: open.results, isError: open.isError, err: open.err });
 }
 report();
