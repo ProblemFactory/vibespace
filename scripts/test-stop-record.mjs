@@ -411,7 +411,7 @@ const holdScene = async (form, src) => {
   try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')).map(([p, w]) => [Number(p), w]); } catch { out.sigs = []; }
   return out;
 };
-const COUNT_CUT = (src) => anchored(src, '  RECORD.doubtLeft = stopping && !scoped() ? ', '  RECORD.doubtLeft = 0 && stopping && !scoped() ? ', 'a stop that counts no doubt');
+const COUNT_CUT = (src) => anchored(src, '  RECORD.doubtLeft = stopping ? ', '  RECORD.doubtLeft = 0 && stopping ? ', 'a stop that counts no doubt');   // r9010: both rungs
 const [B5, B5r, B5c] = await Promise.all([holdScene('cure', WRAP), holdScene('release', RELEASE_WALK(WRAP)), holdScene('nocount', COUNT_CUT(WRAP))]);
 const formed5 = (z) => !!z.held && z.held.listed.includes(K1) && z.held.listed.includes(H1) && !!z.gone && z.gone.k1Gone === true && z.judged && z.laterOk && z.outOk && z.ready;
 const sent5 = (z, p) => z.sigs.filter((s) => s[0] === p).map((s) => s[1]);

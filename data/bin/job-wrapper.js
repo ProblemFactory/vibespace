@@ -435,7 +435,7 @@ function whyOf(r) {
   if (r.by === 'rlimit-data') return before ? `${before} — RLIMIT_DATA on the job instead` : 'RLIMIT_DATA on the job';
   return `this host cannot enforce a bound (${before || 'no rung offered'})`;
 }
-let rung = null, child = null, proven = false, boundRec = null, stopping = null, exited = false, graceUp = false; // graceUp (round 12): our stop timer fired
+let rung = null, child = null, proven = false, boundRec = null, stopping = null, exited = false, graceUp = false, mainStart = 0; // graceUp (round 12): our stop timer fired
 let scopeDir = '', eventsAtGo = null;
 let keeper = null, keeperSaid = null; // < 253 (round 6): the keeper's identity {pid, start} — said by the gate on fd 3
 
@@ -481,6 +481,7 @@ function launch() {
     stdio: [spec.stdinOpen ? 'pipe' : 'ignore', 'pipe', 'pipe', ...(gated ? ['pipe'] : VAL ? ['ignore'] : []), ...(VAL ? VAL.map(() => 'pipe') : [])],
   });
   const c = child;
+  mainStart = startOf(c.pid);   // B-25a2 round (r9010 (d)): the main by its IDENTITY — its pid AND start, read at its spawn, never its bare number
   armHubLatch();   // B-2c5c unit 1: is this main the hub? asked while it lives
   // protocol 3: each value on its own fresh pipe at fd 4 + i — written and ended now (every rung we try gets its own: a gate
   // that fell through never ran the job, nobody read the last one); the job reads it once
@@ -705,7 +706,11 @@ async function forceScope(why) {
   // B-2c5c: a scope that holds what no stop of this job ends (the hub started by hand INSIDE the job, and what it runs) is never killed
   // WHOLE — neither the manager's kill nor the kernel's cgroup.kill: the job's own processes by force, one by one (identity re-read)
   const kept = keptTest(), list = procsOrNull(scopeDir);
-  const held = list === null ? keptInScope() : kept ? list.filter((p) => kept(p)).length : 0;   // its read r1 (S1): a list unread is no proof the hub is not there
+  // B-25a2 round (主开发 r9010, THE MUST): what the scope holds that no stop of this job ends, judged by THIS list's listing (a kept
+  // identity is kept, its hub gone or not) — one held is the one-by-one road; the fresh chain alone counted a hub's re-parented
+  // conversation as the job's and the whole scope was killed over it
+  const judge = list && kept && kept.listing ? kept.listing(listingOf(list)) : kept;
+  const held = list === null ? keptInScope() : judge ? list.filter((p) => judge(p)).length : 0;   // its read r1 (S1): a list unread is no proof the hub is not there
   // its read (round wwa7r2uc1, MUST): the end says what was DONE — the job's own processes killed one by one (the hub's left alone), or,
   // its list unread, nothing (the end says «could not be read: may still run») — never «its scope was killed»
   if (held) { sayKept(held, 'its kill', list === null); let n = 0; for (const p of scopeRows() || []) if (killNow(p)) n++; if (n && !forced) forced = why.replace(/its scope was killed$/, 'its own processes were killed one by one (the VibeSpace hub in its scope left alone)'); return n > 0; }   // the end says what was DONE: «by force» only when one was killed
@@ -721,6 +726,7 @@ async function forceScope(why) {
 // refused (round 8 forwarded the main's signal, then its group loop SIGTERMed it again 13 ms later — a graceful cleanup cut off,
 // code 143); true when it was delivered
 const termed = new Map();
+const killedK = new Set();   // B-25a2 round (r9010 (d)): what the drain's kill pass ended by the HARD signal (killNow) — the stop's own doing too, for the listing judge
 const termKey = ([pid, st]) => `${pid}:${st}`;
 // round 11: THIS TABLE IS WHO HEARD THE STOP — every writer of it goes through it: the engine's group signal (marked), our own
 // SIGTERM at the stop step and at the drain; what got less than the full grace is what we KILLED that is not in it. One set, never
@@ -1003,8 +1009,8 @@ function onStop(sig, at, by) {
   const kt = keptTest();   // small 3: a hub BOOTING inside the job (not yet in server.pid) outside our group is held out by its shape, with what it runs
   // B-25a2 (主开发 r8908): each row judged by the listing that named it — the engine's (its intent's rows carry their parent) and ours
   const parents = new Map();
-  for (const r of fromIntent.rows) if (Number(r[4]) > 0) parents.set(r[0], [Number(r[4]), r[1], r[2]]);
-  for (const r of tree.rows) if (treeUnder.has(r[0])) parents.set(r[0], [treeUnder.get(r[0]), r[1], r[2]]);
+  for (const r of fromIntent.rows) if (Number(r[4]) > 0) parents.set(r[0], [Number(r[4]), r[1], r[2], r[3]]);   // r9010: and its listed command
+  for (const r of tree.rows) if (treeUnder.has(r[0])) parents.set(r[0], [treeUnder.get(r[0]), r[1], r[2], r[3]]);
   const judge = kt && kt.listing ? kt.listing(parents) : kt;
   stopTree = [...keyed.values()].filter((r) => !(judge && judge(r[0])));
   let treeHeard = 0;
@@ -1036,8 +1042,7 @@ function scopeRows() {
   let t;
   try { t = fs.readFileSync(path.join(scopeDir, 'cgroup.procs'), 'utf8'); } catch (e) { if (e && GONE_LIST.has(e.code)) return []; listUnread = (e && e.code) || true; return null; }   // a gone list: no rows (the scope emptied); unread: null
   const kept = keptTest();   // B-2c5c: the hub's processes are never the stop's rows
-  const ids = t.split('\n').filter((l) => /^\d+$/.test(l) && Number(l) !== process.pid && !isKeeper(l)), seen = new Map();
-  for (const l of ids) { const r = statOf(l); if (r) seen.set(Number(l), [Number(r[1]), Number(r[19]), Number(r[2])]); }   // B-25a2 (r8908): this listing's parents
+  const ids = t.split('\n').filter((l) => /^\d+$/.test(l) && Number(l) !== process.pid && !isKeeper(l)), seen = listingOf(ids);   // B-25a2 (r8908): this listing's parents (r9010: each with its listed command)
   const judge = kept && kept.listing ? kept.listing(seen) : kept;
   return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);
 }
@@ -1083,7 +1088,9 @@ function keptTest() {
   // job's main when it started the hub as its child, or one backgrounded beside the main) is the hub's own supervisor: never a
   // stop's, never a drain's. A main on that chain IS «the hub» for the latch and the main door (mainKept)
   const hub = Number(all.hub) || 0, above = hub > 1 && keep.has(hub) ? hubChain(hub, { stop: process.pid }).pids : new Set();
-  const fn = (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, keptByChain(p, keep, { stop, isRoot: isHub }) || above.has(p)); return memo.get(p); };
+  // r9010 (d): a caller that read the row's start keys the memo by IDENTITY (the drain's ticks reuse it: a number a new process takes is
+  // judged again); one that did not (the escapee scan: one test a scan) by its number
+  const fn = (pid, start) => { const p = Number(pid), mk = start === undefined ? String(p) : `${p}:${Number(start) || 0}`; if (!memo.has(mk)) memo.set(mk, keptByChain(p, keep, { stop, isRoot: isHub }) || above.has(p)); return memo.get(mk); };
   // B-25a2: the record walk's three reads, apart (the stop's own test above is untouched): `root` — the row's OWN read as a root its
   // children inherit, a hub by its shape (true / false / null: its own read could not be made — an exiting process, a doubt);
   // `chain` — the fresh parent chain (a named root or a hub at or above it); `self` — the hub's own launchers, kept as themselves
@@ -1091,7 +1098,7 @@ function keptTest() {
   const chained = new Map();
   fn.chain = (pid) => { const p = Number(pid); if (!chained.has(p)) chained.set(p, keptByChain(p, keep, { stop, isRoot: isHub })); return chained.get(p); };
   fn.self = (pid) => above.has(Number(pid));
-  fn.root = (pid, start) => hubShape3(Number(pid), Number(start) || 0);
+  fn.root = (pid, start) => shapeAt(pid, start);   // r9010 (a): a hub a record walk read stays a hub for the stop's judges (shapeAt)
   // B-25a2 (主开发 r8905 / r8908): A ROW IS JUDGED BY THE LISTING THAT NAMED IT — every judge that reads after a listing (the stop's,
   // groupLeft, the scope's rows, the escapee scan). `parents`: pid → [its listed parent, its listed start], from that listing's own reads.
   // `parents`: pid → [its listed parent, its listed start, its listed group]. Up a row's LISTED chain: a process this run kept before
@@ -1109,7 +1116,10 @@ function keptTest() {
       if (lp && RECORD.kept.has(k)) v = RECORD.doubt.has(k) ? 'doubt' : 'root';
       else if (keep.has(p) && (!keep.get(p) || keep.get(p) === start)) v = 'root';
       else if (lp && !(depth > 0 && above.has(p))) {   // a launcher of the hub keeps itself only (fn below), never what it started
-        const own = hubShape3(p, start), stops = (child && p === child.pid) || Number(lp[2]) === process.pid || termed.has(k);   // its end the stop's own doing
+        // r9010: (a) a hub by the first read of any listing that named it stays a hub though the stop ends it now; (b) a row whose LISTED
+        // command cannot be a hub's is no doubt — the walk goes on past it; (d) the stop's own doing by IDENTITY: the main (its pid AND
+        // start), a member of the job's group, one this stop signalled or the drain's kill ended
+        const own = shapeAt(p, start, lp[3]), stops = (child && p === child.pid && (!mainStart || start === mainStart)) || Number(lp[2]) === process.pid || termed.has(k) || killedK.has(k);   // its end the stop's own doing
         if (own === true) v = 'root'; else if (own === null && !stops) v = 'doubt';
         else if (depth < 64 && Number(lp[0]) > 1 && Number(lp[0]) !== process.pid) v = verdict(Number(lp[0]), depth + 1);
       }
@@ -1118,7 +1128,7 @@ function keptTest() {
     return (pid) => {
       const p = Number(pid), v = verdict(p, 0), lp = parents.get(p);
       if (v && lp) { const k = `${p}:${Number(lp[1]) || 0}`; if (RECORD.kept.size < RECORD.keptMax) RECORD.kept.add(k); if (v === 'doubt' && RECORD.doubt.size < RECORD.keptMax) RECORD.doubt.add(k); }
-      return !!v || fn(p);
+      return !!v || fn(p, lp ? Number(lp[1]) || 0 : undefined);
     };
   };
   return fn;
@@ -1186,7 +1196,7 @@ function stopIntent() {
 // still runs stopMs after it is killed. Never a run that «ended» while its processes still run, hold its ports, and meet
 // the next start — and never a «scope was killed» that killed nothing (round 5)
 async function drainScope() {
-  const kept = keptTest(), own = () => { const ps = procsOf(scopeDir), seen = new Map(); for (const p of ps) { const r = statOf(p); if (r) seen.set(Number(p), [Number(r[1]), Number(r[19]), Number(r[2])]); } const judge = kept && kept.listing ? kept.listing(seen) : kept; return ps.filter((p) => !(judge && judge(p))); };   // B-2c5c: what the hub runs inside the scope is not the job's; B-25a2 (r8908): judged by each listing
+  const kept = keptTest(), own = () => { const ps = procsOf(scopeDir), seen = listingOf(ps); const judge = kept && kept.listing ? kept.listing(seen) : kept; return ps.filter((p) => !(judge && judge(p))); };   // B-2c5c: what the hub runs inside the scope is not the job's; B-25a2 (r8908): judged by each listing
   if (!rung.policy) { // the keeper's read ends: it leaves the scope — known by the PID it said, awaited out (round 6)
     if (keeperSaid && !keeper) await Promise.race([keeperSaid, nap(500)]);
     try { child.stdio[3].destroy(); } catch { }
@@ -1211,7 +1221,11 @@ async function drainScope() {
   // small 2: the END measured on a list that READS — an unread one is no «empty»: the job reads ended, said «could not be read: may
   // still run», and the engine reaps the scope (scopeEmpty false)
   const fin = procsOrNull(scopeDir), unread = fin === null;
-  return { ...(left ? { left: { n: left, ...(still && forcedNow ? { force: true } : {}) } } : {}), scopeEmpty: !unread && !fin.filter((p) => !(kept && kept(p))).length, ...(unread ? { scopeUnread: listUnread || true } : {}) };
+  // B-25a2 round (主开发 r9010, THE MUST): the END judged by ITS listing, as own() is — what this run kept (a hub's conversation, re-parented
+  // since its hub ended) is not the job's: the scope empty FOR THE JOB, never reaped whole by the engine over it (the fresh chain alone
+  // reached no hub and wrote «not empty»: the engine's cgroup.kill ended the conversation)
+  const finJudge = !unread && kept && kept.listing ? kept.listing(listingOf(fin)) : kept;
+  return { ...(left ? { left: { n: left, ...(still && forcedNow ? { force: true } : {}) } } : {}), scopeEmpty: !unread && !fin.filter((p) => !(finJudge && finJudge(p))).length, ...(unread ? { scopeUnread: listUnread || true } : {}) };
 }
 // A RUNG WITHOUT A SCOPE (rlimit-data, none — a fleet pod): what the job left is what still runs in OUR process group (the job
 // is our child in it; what it put in the background stays there) — a task's stopped and said, a service's kept and named by
@@ -1221,6 +1235,31 @@ async function drainScope() {
 // THE RECORD SAYS WHAT IT COULD NOT SEE — a fresh scan for the job's mark in /proc/*/environ (VIBESPACE_JOB_ID, inherited)
 // finds it: a task's said, not stopped; a service keeps it with the rest. /proc only, no exec.
 const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
+/** B-25a2 round (主开发 r9010 (b)): a stat read that keeps the row's LISTED COMMAND (its comm, `.comm`) — a listing carries what each
+ *  row was when it was listed, so a judge after it can tell an ancestor that could never be a hub (a shell, a pty's `script`) */
+function statRow(pid) { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), o = t.indexOf('('), e = t.lastIndexOf(')'); if (o < 0 || e < o) return null; const r = t.slice(e + 2).split(' '); r.comm = t.slice(o + 1, e).slice(0, 32); return r; } catch { return null; } }
+function startOf(pid) { const r = statRow(pid); return r ? Number(r[19]) || 0 : 0; }
+/** B-25a2 round (r9010): ONE listing for the judges that read a list of pids (the scope's rows, the drain's own, its end, the force):
+ *  pid → [its listed parent, its listed start, its listed group, its listed command], each from that row's one stat read */
+function listingOf(pids) { const seen = new Map(); for (const p of pids || []) { const r = statRow(p); if (r) seen.set(Number(p), [Number(r[1]), Number(r[19]), Number(r[2]), r.comm]); } return seen; }
+/** B-25a2 round (主开发 r9010 (a), (b), (d)): a listed process's SHAPE as a hub, read ONCE in a run by identity (pid AND start).
+ *  (a) A HUB IS A HUB EVEN WHILE THE STOP ENDS IT: what the first read of any listing that named it (a record walk's, the stop's, a
+ *  drain tick's) found a hub stays a hub for every later judge, gone or not — the engine's group signal reaches a hub started in the
+ *  job's group, so its exit inside the stop is the likely case. (b) A LISTED COMMAND THAT IS NOT NODE's CANNOT BE A HUB: false, no
+ *  read — a pty's `script`, a shell, a `timeout` that the stop's own cascade ends is never a doubt, the walk goes on past it. (d) The
+ *  rest is read once — true / false / null (gone, ended, another start, exiting) — and remembered with its listed command (a command
+ *  that changes is an exec: read again); without a listed command only a hub is remembered */
+function shapeAt(pid, start, comm) {
+  const k = `${Number(pid)}:${Number(start) || 0}`;
+  if (HUBSEEN.hub.has(k)) return true;
+  const known = typeof comm === 'string' && comm !== '';
+  if (known && !/node/i.test(comm)) return false;
+  const mk = known ? `${k}:${comm}` : '';
+  if (mk && HUBSEEN.seen.has(mk)) return HUBSEEN.seen.get(mk);
+  const v = hubShape3(Number(pid), Number(start) || 0);
+  if (v === true) { if (HUBSEEN.hub.size < HUBSEEN.max) HUBSEEN.hub.add(k); } else if (mk && HUBSEEN.seen.size < HUBSEEN.max) HUBSEEN.seen.set(mk, v);
+  return v;
+}
 function groupLeft() {
   const out = [], kept = keptTest(), seen = new Map(), mine = [];   // B-2c5c: a hub started by hand inside the job may sit in its process group — never a row
   out.parents = new Map();   // B-e212: each row's parent, read in the same stat read that listed it (sparedOf)
@@ -1228,8 +1267,8 @@ function groupLeft() {
   try { ents = fs.readdirSync('/proc'); } catch { return out; }
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
-    const r = statOf(e);
-    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19]), Number(r[2])]);   // B-25a2 (r8908): this listing's own parents, every process it read
+    const r = statRow(e);
+    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19]), Number(r[2]), r.comm]);   // B-25a2 (r8908): this listing's own parents, every process it read (r9010: with its listed command)
     if (r && Number(r[2]) === process.pid && r[0] !== 'Z') mine.push([Number(e), Number(r[19]), Number(r[1])]);
   }
   const judge = kept && kept.listing ? kept.listing(seen) : kept;   // B-25a2: judged by this listing, after it
@@ -1254,6 +1293,7 @@ const LAST_LOOK = { cut: false };
 // out of the record, never recorded later in it; held for the run's life, bounded: the first `keptMax` (past it, a row is judged afresh
 // at each walk, as the release judges every row); `doubt` — of those, the ones kept on a doubt (r8125 (a): counted at the stop when still
 // standing and no reach of the stop signalled them); both pruned of gone identities in the walk's own sweep (r8125 (d))
+const HUBSEEN = { hub: new Set(), seen: new Map(), max: 65536 };   // B-25a2 round (r9010): shapeAt's memory — what read a hub, by identity; the rest by identity and listed command
 const RECORD = { paceMs: 2000, max: 4096, overMax: 65536, walkMs: 50, rows: new Map(), over: new Map(), cut: false, skip: false, kept: new Set(), doubt: new Set(), doubtLeft: 0, keptMax: 4096 };   // over: the members past its rows — EACH ONCE (r6110 (b)), their identities only
 /** B-25a2 (主开发 r7981): WHAT A RECORD WALK KEEPS OUT IS JUDGED FROM ITS LISTING — never from a later read of a row's parents alone.
  *  `rows` in the listing's order (a parent before its children: childTreeOf's queue); `under` the parent each row was LISTED under;
@@ -1347,8 +1387,8 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     if (Date.now() - t0 > 250) { out.cut = true; break; }   // B-7ca1 (its read): bounded — what a cut scan did not read is neither stopped nor counted (the engine's own bounded scan backs a force)
-    const r = statOf(e); reads++;
-    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19]), Number(r[2])]);
+    const r = statRow(e); reads++;
+    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19]), Number(r[2]), r.comm]);   // r9010: with its listed command
     if (!r || r[0] === 'Z' || Number(r[2]) === process.pid || Number(r[19]) < stamp.starttime) continue;
     if ((kept && kept(e)) || anc.has(Number(e))) continue;
     look(e, r, false);
@@ -1439,7 +1479,7 @@ async function drainGroup() {
     passes.push({ rows: more, parents: pk });
     if (stopping) for (const k of closeSpared(passes, { heard: (q) => landed(q) || spared.has(q) })) spared.add(k);   // B-e212: met by the hard end, spared until it (r8125 (h): across the rounds)
     if (!more.length) break;
-    for (const p of more) if (killNow(p)) killed.add(termKey(p));
+    for (const p of more) if (killNow(p)) { killed.add(termKey(p)); killedK.add(termKey(p)); }   // r9010 (d): the hard end the drain sent — the stop's own doing for a later listing's judge
   }
   const still = killed.size;
   if (still && !forced) forced = `${still} process${still === 1 ? '' : 'es'} it left ${still === 1 ? 'was' : 'were'} still running ${stopMs / 1000} s after ${stopping ? 'the stop' : 'its SIGTERM'} — killed`;
@@ -1483,8 +1523,9 @@ async function ended(code, signal) {
   const memory = { ...boundRec, ...memoryEnd(code, signal) };
   const drained = scoped() ? await drainScope() : await drainGroup();
   // r8125 (a): WHAT THE RECORD LEFT ALONE ON A DOUBT and no reach of the stop signalled, still standing (the same pid AND start) outside
-  // the group — said, never silent: the run's reach `doubt` and one line of the job's log
-  RECORD.doubtLeft = stopping && !scoped() ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }).length : 0;
+  // the group — said, never silent: the run's reach `doubt` and one line of the job's log; r9010: on BOTH rungs (a scope's listing
+  // judges keep and doubt as the group's do — its doubt was never said)
+  RECORD.doubtLeft = stopping ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }).length : 0;
   if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
   const named = memory.cause === 'oom-bound' ? ` — stopped: used more than ${memory.mb >= 1024 ? Math.round(memory.mb / 102.4) / 10 + ' GB' : memory.mb + ' MB'} (${memory.how})`
     : memory.cause === 'oom' ? ` — killed: out of memory (${memory.how})` : '';
@@ -1499,7 +1540,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && !scoped() && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft } : {}) } } : {})});
+  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft } : {}) } } : {})});
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle
