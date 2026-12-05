@@ -132,8 +132,8 @@ try {
     const u2 = history(d2, withCopy('_shapeVerdict', REL, 'release-sample-2'));
     const e0 = snap(); await untilAcked(u2, batchOf(800000, 5)); const e1 = snap();
     ok(syncReads(e0, e1) > 0, `RED (a copy with the release's sample): ${syncReads(e0, e1)} synchronous opens and reads of the shard on the loop`);
-    const STEP = anchored(HR_SRC, "    ix.loading = LD.eachLineAsync(shard, ix.size, (buf, a, b) => { const rid = LD.ridAt(buf, a, b); if (rid && rid.startsWith('h:') && !ix.over) { ix.rows = (ix.rows || 0) + 1; ix.rids.add(rid); if (ix.rids.size > LD.MAX_IDS) ix.over = true; } })\n      .then((r) => { if (r && !r.missing) ix.size = r.lineEnd; })",
-      "    const gen = (function* (self) { while (ix.size < st.size) { const end = self._readRids(shard, ix, ix.size, st.size, WARM_SLICE_BYTES); if (end === ix.size) break; ix.size = end; yield; } })(this);\n    ix.loading = LD.runStepped(gen, { sliceMs: 20 })", 'the release\'s stepped index read');
+    const STEP = anchored(HR_SRC, "    ix.loading = LD.eachLineAsync(shard, ix.size, (buf, a, b) => { const rid = LD.ridAt(buf, a, b); if (rid && rid.startsWith('h:') && !ix.over) { ix.rows = (ix.rows || 0) + 1; ix.rids.add(rid); if (ix.rids.size > LD.MAX_IDS) ix.over = true; } })\n      .then((r) => { if (r && !r.missing) ix.size = r.lineEnd;",
+      "    const gen = (function* (self) { while (ix.size < st.size) { const end = self._readRids(shard, ix, ix.size, st.size, WARM_SLICE_BYTES); if (end === ix.size) break; ix.size = end; yield; } })(this);\n    ix.loading = LD.runStepped(gen, { sliceMs: 20 }).then((r) => {", 'the release\'s stepped index read');   // r8950: the anchor ends where the .then's own line goes on (its failure note)
     const { d: d3 } = ledger('first-red-ix', 3 * MiB);
     const u3 = history(d3, withCopy('_ingestIndex', STEP, 'release-index'));
     const s0 = snap(); await untilAcked(u3, batchOf(800000, 5)); const s1 = snap();
