@@ -115,6 +115,21 @@ function convC() {
   }
   return c;
 }
+function convD() {   // D «a rewind reaching back»: more cards than any window; the cut's target 37 turns back; one tool id used twice, 24 turns apart
+  const c = maker();
+  const turn = (i, tag) => {
+    c.person(`${tag} ask ${i}`, `${tag}${i}`);
+    c.said(`msg_e4d${tag === 'deep' ? '0' : '1'}0000${String(i).padStart(2, '0')}0`, text(`${tag} answer ${i} ${'.'.repeat(30)}`), tag === 'deep' && i === 2 ? 'leaf' : undefined);
+    if (tag === 'deep' && i % 3 === 0) {
+      const tid = i === 0 || i === 24 ? 'toolu_e4d000000dup' : `toolu_e4d0000000${String(i).padStart(2, '0')}`;
+      c.said(`msg_e4d00000${String(i).padStart(2, '0')}0`, call(tid, `echo ${i}`), i === 24 ? 'dup' : undefined); c.result(tid, `${i}`);
+    }
+  };
+  for (let i = 0; i < 40; i++) turn(i, 'deep');
+  c.raw({ type: 'last-prompt', lastPrompt: 'deep ask 3', explicit: true, sessionId: SID, leafUuid: c.recs[c.mark.leaf].uuid, rewound: true, cutUuid: c.recs[c.mark.deep3].uuid }, 'cut');
+  for (let i = 0; i < 5; i++) turn(i, 'after');
+  return c;
+}
 function written(name, c) {
   const fp = path.join(HOME, `${name}.jsonl`);
   fs.writeFileSync(fp, c.recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -184,8 +199,8 @@ function compare(wholeCards, rangeCards) {
 }
 const kindsOf = (diffs) => { const o = {}; for (const d of diffs) { const k = d.kind === 'field' ? `field:${d.field}` : d.kind; o[k] = (o[k] || 0) + 1; } return o; };
 
-const A = written('a-runs-and-results', convA()), B = written('b-turns', convB()), C = written('c-control', convC());
-for (const S of [A, B, C]) S.W = wholeOf(S.L);
+const A = written('a-runs-and-results', convA()), B = written('b-turns', convB()), C = written('c-control', convC()), D = written('d-rewind-reaching-back', convD());
+for (const S of [A, B, C, D]) S.W = wholeOf(S.L);
 
 console.log('§1 the stand-ins, written at run time — each class formed in the WHOLE conversion');
 {
@@ -273,6 +288,31 @@ for (const R of READERS) {
   ok(shapeOk && n >= 18, `the ranges cover each file from line 0 to its end, each starting at a run start (${n} ranges over three stand-ins and three bounds)`);
   if (R.equal) ok(tally.every((t) => t.diffs === 0), `${R.name}: every range of every stand-in at every bound equals the whole`, tally.filter((t) => t.diffs));
   else ok(tally.every((t) => t.diffs > 0), `${R.name} differs from the whole at every bound of every stand-in (the red control, its kinds counted above)`, tally.filter((t) => !t.diffs));
+}
+
+console.log('§7 D «a rewind reaching back»: a cut whose target lies past any window, one tool id used twice — the pass and every range');
+{
+  const DUP = `${PREFIX}:t:toolu_e4d000000dup`;
+  const marked = D.W.cards.filter((m) => m.rewound === 'rollback'), notice = D.W.cards.filter((m) => m.noticeKind === 'rewound'), dups = D.W.cards.filter((m) => m.id === DUP);
+  ok(marked.length > 64 && notice.length === 1 && notice[0].content && notice[0].content[0] && notice[0].content[0].rewindData && notice[0].content[0].rewindData.prompts === 37 && dups.length === 1,
+    `D formed (the whole): the cut marks ${marked.length} cards taken back (more than a 64-card window), ONE notice (${notice[0] && J(notice[0].content[0].rewindData)}), and the tool id used twice keeps ONE card`, notice.map(view));
+  const E = entriesOf(D.L), PD = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(E.filter(Boolean)).finish();
+  const lastW = D.W.cards.slice(-64), lastP = PD.mm.messages.slice(-64);
+  const passDiffs = compare(lastW.filter((m) => !HUB_ONLY.test(m.id)), lastP.filter((m) => !HUB_ONLY.test(m.id)));
+  ok(passDiffs.length === 0, `the pass's own last 64 cards equal the whole's (the notice, its counts and the marks within them)`, passDiffs.slice(0, 6));
+  // every range at three bounds; a range that ENDS before the cut's row may differ ONLY in what a later record writes into its cards —
+  // the cut's marks (rewound) and the second use of the tool id (its card's result): STAGE 2's forward log, named here
+  const cutLine = D.mark.cut, starts = runStarts(D.L), size = fs.statSync(D.fp).size;
+  for (const R of READERS.filter((r) => r.equal)) {
+    let n = 0, all = [], held = 0;
+    for (const div of [9, 5, 3]) for (const [a, b] of rangesAt(D.L, starts, Math.ceil(size / div))) {
+      const got = R.read(D.L, a, b), w = wholeIn(D.W, got.from, got.to); n++;
+      let d = compare(w, got.messages);
+      if (b <= cutLine) { const before = d.length; d = d.filter((x) => !(x.kind === 'field' && x.field === 'rewound') && x.id !== DUP); held += before - d.length; }
+      all.push(...d.map((x) => ({ ...x, at: `${a}–${b}` })));
+    }
+    ok(all.length === 0 && n >= 9, `${R.name} on D: every range at three bounds equals the whole (${n} ranges; ${held} differences held for stage 2's forward log: the cut's marks before its row, the repeated call's second result)`, all.slice(0, 6));
+  }
 }
 
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
