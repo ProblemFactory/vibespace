@@ -527,5 +527,100 @@ console.log('③ control (a patched copy)');
   }
 }
 
+// ── ④ 主开发 r8967 (2): THE WINDOW'S BOUND — a holder kept on a membership not read is read again BY THE HUB ITSELF (1 s doubling to
+// 60 s) and WITHDRAWN 60 s after the re-judge that first kept it, by its own reason; all by the suite's clock seam (never a real minute):
+// the proxy's `now` and `timers` and a member-facts reader on the same clock, its realpath answers scripted
+console.log('④ r8967 (2): a holder kept on a membership still being read — read again by itself, withdrawn at the bound by its own word');
+{
+  const MF = require('../src/member-facts.js');
+  async function unreadScene(tag, { plan, Mgr = ExitProxyManager }) {
+    const w = world(Mgr);
+    let T = 1e9; const due = []; const T0x = 1e9;
+    w.ex.now = () => T;
+    w.ex.timers = { set: (fn, ms) => { const h = { at: T + Math.max(0, Number(ms) || 0), fn, live: true }; due.push(h); return h; }, clear: (h) => { if (h) h.live = false; } };
+    const cards = []; w.ex.emitCard = (sess, card) => { cards.push(card); return true; };
+    // the moved cwd's realpath answers by the plan (a failure: the reader's timeout, a fact UNKNOWN); every other path reads as itself
+    let tries = 0;
+    const reader = { call: (op, { path: p }) => {
+      if (op === 'stat') return Promise.resolve({ isDirectory: true, isFile: false });
+      if (p !== '/elsewhere') return Promise.resolve({ path: p });
+      const step = plan[Math.min(tries, plan.length - 1)]; tries++;
+      return step === 'fail' ? Promise.reject(Object.assign(new Error('the reader timed out'), { safeFsTimeout: true })) : Promise.resolve({ path: step });
+    } };
+    w.tasks._mfacts = MF.create({ reader: () => reader, fallback: null, onMoved: (op, p, v) => w.tasks._memberMoved(op, p, v), now: () => T });
+    const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+    const advanceTo = async (target) => {
+      for (let n = 0; ; n++) {   // bounded: a timer that re-arms itself without end is a NAMED red here, never a hung suite
+        if (n > 2000) { ok(false, `④ ${tag}: the scene's timers re-armed without end before ${target - T0x} ms — a self-arming timer that never settles`); break; }
+        const next = due.filter((h) => h.live && h.at <= target).sort((a, b) => a.at - b.at)[0]; if (!next) break; T = Math.max(T, next.at); next.live = false; next.fn(); await turns();
+      }
+      T = target; await turns();
+    };
+    const hid = w.hosts.add({ name: 'Box', user: 'u', host: 'box.invalid' });
+    const g = w.tasks.create({ title: 'G', folders: [{ path: '/work/a', recursive: true }] });
+    w.sessions.set('w1', { name: 'cx', backend: 'codex', backendSessionId: 'T1', cwd: '/work/a/x' });
+    grantBoth(w, hid, [{ kind: 'group', id: g.id }]);
+    try { w.ex.ctxFor(w.sessions.get('w1'), 'w1'); } catch { } await turns();   // the start cwd read FIRST (a use on a still-read answer is refused)
+    const a = await arm(w, hid, 'w1', { ask: false });
+    const T0 = T;
+    w.sessions.get('w1').cwd = '/elsewhere'; w.broadcastActiveSessions(); await turns();
+    const live = () => { const lv = w.ex._live.get(hid); return !!(lv && lv.users.has('w1')); };
+    return { w, hid, a, T0, cards, advanceTo, live, tries: () => tries, row: () => w.ex.publicExit(w.ex._raw(hid)) };
+  }
+  const stopsOf = (w) => (w.ex._judgedOut || []).flatMap((o) => (o && o.stopped) || []);
+  const end = (sc) => { try { sc.a.o.s.destroy(); } catch { } for (const [k] of sc.w.ex._live) { try { sc.w.ex.stop(k); } catch { } } sc.w.todos.stop(); };
+  // (i) THE READ FAILS FOR GOOD: kept up to the bound — read again by itself meanwhile — withdrawn AT it by its own word
+  {
+    const sc = await unreadScene('fails', { plan: ['fail'] });
+    await sc.advanceTo(sc.T0 + 59000);
+    const keptAt59 = sc.live(), triesAt59 = sc.tries(), readsAt59 = sc.w.ex._unreadReads;
+    await sc.advanceTo(sc.T0 + 60000);
+    const gone = !sc.live(), st = stopsOf(sc.w).filter((x) => x.sessionId === 'w1');
+    const v = gone ? await echoOrClose(sc.a.o, 'two') : 'kept';
+    const pair = await auth(sc.a.port, sc.a.cr);
+    const row = sc.row();
+    ok(keptAt59 && triesAt59 >= 4 && readsAt59 >= 4,
+      `④ the read failing for good: the holder is KEPT up to the bound (59 s: kept), and meanwhile the hub READ AGAIN BY ITSELF with no other ask anywhere — ${readsAt59} re-judge(s) of its own, ${triesAt59} read(s) of the moved cwd`, JSON.stringify({ keptAt59, triesAt59, readsAt59 }));
+    ok(gone && v === 'closed' && pair !== 0 && st.length === 1 && st[0].why === 'folder-unread',
+      '④ …and AT the bound (60 s after the re-judge that first kept it) it is WITHDRAWN: the forward stopped, the holder dropped, the pair refused — by its own reason (folder-unread), never a person\'s revoke', JSON.stringify({ gone, v, pair, st }));
+    ok(sc.cards.length === 1 && /its folder could not be read|folder could not be read/.test(sc.cards[0].text) && !!(row && row.ended && row.ended.why === 'folder-unread'),
+      '④ …said ONCE: the agent\'s one card (its words: the folder could not be read) and the machine row\'s note (publicExit ended) — no For-you item', JSON.stringify({ cards: sc.cards.length, row: row && row.ended }));
+    end(sc);
+  }
+  // (ii) THE READ LANDS AS A MEMBER inside the bound: kept, never dropped in between, and the bound's clock gone
+  {
+    const sc = await unreadScene('member', { plan: ['fail', '/work/a/y'] });
+    await sc.advanceTo(sc.T0 + 30000);
+    const at30 = sc.live();
+    await sc.advanceTo(sc.T0 + 61000);
+    const v = await echoOrClose(sc.a.o, 'two');
+    ok(at30 && sc.live() && v === 'echo' && sc.w.ex._unreadSince.size === 0 && !stopsOf(sc.w).some((x) => x.sessionId === 'w1') && sc.cards.length === 0,
+      '④ the read LANDING AS A MEMBER inside the bound (a symlinked cwd into the folder): kept at 30 s and past 61 s, the connection still carrying bytes, never dropped in between — the bound\'s clock gone', JSON.stringify({ at30, now: sc.live(), v, since: sc.w.ex._unreadSince.size, cards: sc.cards.length }));
+    end(sc);
+  }
+  // (iii) THE READ LANDS AS NOT A MEMBER: cut at the landing, long before the bound (the folder rule's ordinary end, no folder-unread)
+  {
+    const sc = await unreadScene('notmember', { plan: ['fail', '/elsewhere'] });
+    await sc.advanceTo(sc.T0 + 1500);
+    const gone = !sc.live(), st = stopsOf(sc.w).filter((x) => x.sessionId === 'w1');
+    ok(gone && st.length === 1 && !st[0].why && sc.cards.length === 0,
+      '④ the read LANDING AS NOT A MEMBER: cut at the landing (the retry 1 s on), never kept to the bound — the folder rule\'s own end, not folder-unread', JSON.stringify({ gone, st, cards: sc.cards.length }));
+    end(sc);
+  }
+  // RED: the release's rule (no bound) — the same failing read still carries bytes past the bound
+  {
+    const M = mutantCopies('exitrejudge-unread', REPO);
+    const src = read('src/exit-proxy.js');
+    const rel = editAnchor(src, '              else if (this.now() - since >= UNREAD_HOLD_MS) { end = true; unreadEnd = true; }\n', '', 'src/exit-proxy.js');
+    ok(rel !== src, '(the release\'s rule applies: no bound on a membership not read)');
+    const { ExitProxyManager: Unbound } = M.load('src/exit-proxy.js', rel, 'unbound');
+    const sc = await unreadScene('red', { plan: ['fail'], Mgr: Unbound });
+    await sc.advanceTo(sc.T0 + 61000);
+    const v = sc.live() ? await echoOrClose(sc.a.o, 'two') : 'gone';
+    ok(sc.live() && v === 'echo', 'RED CONTROL (the release: kept on a membership not read with no bound): the same failing read still carries bytes 61 s on — the legs above are red on it', JSON.stringify({ live: sc.live(), v }));
+    end(sc);
+  }
+}
+
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`} — ${Date.now() - T0} ms`);
 process.exit(fail ? 1 : 0);

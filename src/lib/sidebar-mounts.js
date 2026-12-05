@@ -1442,6 +1442,9 @@ export function installSidebarMounts(Sidebar) {
         ex.onclick = (e) => { e.stopPropagation(); openExitAccessDialog(this.app, { hostId: h.id, name: h.name }); }; // never also a row's own press
         row.appendChild(ex);
         { const lr = this._lastRunLine(h); if (lr) row.appendChild(lr); } // B-a31a: the same line the row patch replaces in place
+        // 主开发 r8967 (2)(d): a conversation's borrowed network WITHDRAWN because its folder could not be read for a minute — said ONCE on
+        // the row (until the machine's next use), never as a person's revoke
+        if (h.exit && h.exit.ended && h.exit.ended.why === 'folder-unread') { const en = document.createElement('div'); en.className = 'mounts-path mounts-exit-line mounts-exit-ended'; en.textContent = tr('{name}: its borrowed network was ended — its folder could not be read', { name: String(h.exit.ended.name || '?') }); row.appendChild(en); }
         // lane device-upgrade-stuck: the agent's failed update stays on the row until the device reports the version
         const up = agentUpgradeText(h);
         if (up) { const ul = document.createElement('div'); ul.className = 'mounts-path mounts-exit-line mounts-agent-stuck'; ul.textContent = up; row.appendChild(ul); }

@@ -17776,4 +17776,5 @@ export default {
   "{name} (resets {when})": "{name}（{when} 重置）",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached ({label}). This task continues by itself about a minute after the reset at {when} (cancel from the status bar).": "用量已达上限（{label}）。已安排在 {when} 重置约 1 分钟后自动继续（状态栏可取消）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached. This task continues by itself after the reset at {when} (cancel from the status bar).": "用量已达上限。已安排在 {when} 重置后自动继续（状态栏可取消）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
+  "{name}: its borrowed network was ended — its folder could not be read": "{name}：它借用的网络已结束——它的文件夹无法读取",
 };

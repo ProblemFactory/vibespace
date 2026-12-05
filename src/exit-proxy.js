@@ -39,6 +39,15 @@ const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked
 const crypto = require('crypto');
 const os = require('os');
 const E = require('./exit-reach.js');
+// 主开发 r8967 (2): AN OPEN CONNECTION NEVER GETS MORE THAN A NEW ASK IN THE SAME STATE WOULD GET. A holder kept only because its Task
+// Group membership is still being READ (B-55dc: a moved cwd's realpath with no fact yet) is kept at most UNREAD_HOLD_MS after the re-judge
+// that first found it unread — the 60 s a waiting ask gets — and is then WITHDRAWN by its own reason (its folder could not be read); while
+// it is kept, the hub reads again BY ITSELF on the back-off the membership's reader has (1 s doubling to 60 s)
+const UNREAD_HOLD_MS = E.ASK_TTL_MS;
+const UNREAD_BACKOFF_MS = 1000, UNREAD_BACKOFF_MAX_MS = 60000;
+const UNREAD_STEP_MIN_MS = 100;   // the hub's own read again is NEVER re-armed sooner (a bound already passed must not spin the loop)
+// the agent's one card when its borrowed network ends on that bound (the row says it in the person's language: sidebar-mounts)
+const folderUnreadCard = (machine) => `Your borrowed network on ${machine} was ended: your conversation's folder could not be read for ${Math.round(UNREAD_HOLD_MS / 1000)} s, so whether a Task Group still opens ${machine} to you could not be judged. Ask again (vibespace-exit use ${machine}) once its folder reads.`;
 const XS = require('./exit-shell.js');
 const R = require('./window-reach.js');
 const { addressableId, liveForkPending } = require('./claude-lock-capture.js');
@@ -132,6 +141,9 @@ class ExitProxyManager {
     this._live = new Map(); // hostId → { server, sockets:Set, localPort, deviceSocksPort, users:Set<sessionId> }
     this._pullTargets = new Set(); // fix r1: the local paths a pull is writing now — one pull per local target at a time
     this._asks = new Map(); // askId → { askId, hostId, machine, sessionKey, sessionId, name, cmd, askedAt, timer, resolve, todoId }
+    this._unreadSince = new Map();   // r8967 (2): `${hostId}\u0000${holder}` → when a re-judge first KEPT it on a membership not read
+    this._unreadTimer = null; this._unreadStep = 0; this._unreadReads = 0;   // the hub's own read again of it: its timer, back-off step, count
+    this._ended = new Map();   // r8967 (2)(d): hostId → the last holder withdrawn on that bound {at, sessionId, name, why} — the row says it once
     this._settled = new Map(); // askId → outcome — a SECOND answer says settled / expired by name (bounded: the last 256)
     // THE ITEM AND THE ASK ARE ONE STATE (verify-r2 ask-b): the For-you item leaving 'open' by any door but our own
     // answer (the ✓ on the row, Mark all seen, a reply, the agent's `vibespace-ask done`, the store's expiry sweep)
@@ -292,7 +304,7 @@ class ExitProxyManager {
     } catch (e) { this.log(`the lists of a removed machine were not pruned: ${e && e.message}`); return 0; }
   }
   /** What GET /api/hosts serves as a machine's `exit` (the row's summary and accent read it). */
-  publicExit(h) { const v = E.exitView(this.accessOf(h)); if (v.hub && v.hub.mode === 'default') delete v.hub; if (v.lastRun) v.lastRun = this.namedRun(v.lastRun); const u = this.jobUsesOf(h && h.id); if (u.n > 0) v.jobUses = u; return v; }   // B-36d1: the row's count of the jobs' uses (since this hub started) and a job's last run named live
+  publicExit(h) { const v = E.exitView(this.accessOf(h)); if (v.hub && v.hub.mode === 'default') delete v.hub; if (v.lastRun) v.lastRun = this.namedRun(v.lastRun); const u = this.jobUsesOf(h && h.id); if (u.n > 0) v.jobUses = u; const en = h && this._ended && this._ended.get(String(h.id)); if (en) v.ended = { ...en }; return v; }   // B-36d1: the row's count of the jobs' uses (since this hub started) and a job's last run named live
   /** A run record (the row's last run, a Commands row) with its job's NAME read live beside its id (B-36d1) — the record as it is otherwise */
   namedRun(r) { return r && r.by && r.by.job ? { ...r, by: { ...r.by, jobName: this.jobNameOf(r.by.job) } } : (r || null); }   // the hosts row: an unset hub is not served (the instance's default applies — as the record stored it)
   /** CONFIG EXPORT (lane grants-unify): the two lists of these machines, as the rows the bundle carries (`hosts.grants`). */
@@ -553,6 +565,8 @@ class ExitProxyManager {
   rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [], goneJobs = [] } = {}) {
     const out = { stopped: [], settled: [], asks: [], hosts: [] };
     const stopping = [];
+    let keptUnread = 0;   // r8967 (2): holders kept on a membership not read (the hub reads again by itself while any is)
+    const ended = [];   // …and the ones that bound ended (said once: the row, the agent's card)
     if (/^hosts-/.test(String(why))) this.pruneLists();   // lane grants-unify: a hosts.json write that dropped a machine drops its lists
     try {
       const sm = this.sessionsMap();
@@ -570,7 +584,24 @@ class ExitProxyManager {
           const owner = jobId ? (cred ? cred.sessionId : null) : sid;
           let s = hostGone || (jobId && (endedJ.has(jobId) || !this._jobLive(jobId))) || owner == null ? null : liveSession(owner);
           if (s && jobId && !this._ownerStill(jobId, s)) s = null;   // r5918 (2): the window no longer carries the job's owner — as the door refuses it
-          if (!s || (() => { const c = this.ctxFor(s, owner); return this._endsOn(E.exitVerdict(now, 'use', c), c); })()) { live.users.delete(sid); this._dropCred(live, sid); out.stopped.push({ hostId, sessionId: sid, ...(jobId ? { job: jobId } : {}) }); }
+          // r8967 (2): kept on a membership still being read — but never past UNREAD_HOLD_MS after the re-judge that first found it so
+          const ukey = `${hostId}\u0000${sid}`;
+          let end = !s, unreadEnd = false;
+          if (!end) {
+            const c = this.ctxFor(s, owner), v = E.exitVerdict(now, 'use', c);
+            if (this._endsOn(v, c)) end = true;
+            else if (!v.ok && c && c.unread && v.code === 'groups_unreadable') {
+              const since = this._unreadSince.get(ukey);
+              if (since == null) this._unreadSince.set(ukey, this.now());
+              else if (this.now() - since >= UNREAD_HOLD_MS) { end = true; unreadEnd = true; }
+              if (!end) keptUnread++;
+            } else this._unreadSince.delete(ukey);
+          }
+          if (end) {
+            this._unreadSince.delete(ukey); live.users.delete(sid); this._dropCred(live, sid);
+            out.stopped.push({ hostId, sessionId: sid, ...(jobId ? { job: jobId } : {}), ...(unreadEnd ? { why: 'folder-unread' } : {}) });
+            if (unreadEnd) ended.push({ hostId, owner, s, jobId });
+          }
         }
         if (!live.users.size) { out.hosts.push(hostId); stopping.push(this.stop(hostId).catch(() => {})); }
       }
@@ -579,6 +610,9 @@ class ExitProxyManager {
         const kwhy = !s ? 'conversation-gone' : (endedH.has(k.hostId) || (() => { const c = this.ctxFor(s, k.sessionId); return this._endsOn(E.exitVerdict(this.access(k.hostId), 'run', c), c); })()) ? 'revoked' : null;
         if (kwhy) { this._settleAsk(k, 'denied', kwhy); out.settled.push(k.askId); out.asks.push({ askId: k.askId, hostId: k.hostId, why: kwhy }); }
       }
+      for (const e of ended) this._sayFolderUnread(e);
+      for (const k of [...this._unreadSince.keys()]) { const [hid, holder] = k.split('\u0000'); const lv = this._live.get(hid); if (!lv || !lv.users.has(holder)) this._unreadSince.delete(k); }   // a holder gone by another road
+      this._armUnreadRead(keptUnread > 0);
       if (out.stopped.length || out.settled.length) {
         this.log(`who can use a machine re-judged (${why}): ${out.stopped.length} network holder(s) dropped with their connections, ${out.settled.length} waiting ask(s) settled`);
         try { this.bcastAll({ type: 'hosts-updated' }); } catch { }
@@ -586,6 +620,31 @@ class ExitProxyManager {
     } catch (e) { this.log(`re-judge (${why}) failed: ${e.message}`); }
     Object.defineProperty(out, 'done', { value: Promise.all(stopping), enumerable: false });
     return out;
+  }
+
+  /** 主开发 r8967 (2)(a): WHILE A HOLDER STANDS ON A MEMBERSHIP NOT READ, THE HUB READS AGAIN BY ITSELF — a re-judge (it asks the
+   *  membership, so its reader starts the read again once that read's own back-off allows) 1 s, 2 s, 4 s … 60 s apart, and never later
+   *  than the earliest such holder's bound (UNREAD_HOLD_MS after it was first kept) — driven by the holder's standing, never by somebody
+   *  else's ask. One timer at a time; none kept: it ends and its back-off starts over. */
+  _armUnreadRead(any) {
+    if (!any || !this._unreadSince.size) { if (this._unreadTimer != null) { try { this.timers.clear(this._unreadTimer); } catch { } } this._unreadTimer = null; this._unreadStep = 0; return; }
+    if (this._unreadTimer != null) return;
+    const t = this.now();
+    const bound = Math.min(...[...this._unreadSince.values()].map((at) => at + UNREAD_HOLD_MS)) - t;
+    const ms = Math.max(UNREAD_STEP_MIN_MS, Math.min(Math.min(UNREAD_BACKOFF_MAX_MS, UNREAD_BACKOFF_MS * 2 ** this._unreadStep), bound));
+    this._unreadStep++;
+    const h = this.timers.set(() => { this._unreadTimer = null; this._unreadReads++; try { this.rejudgeAll('membership-unread'); } catch { } }, ms);
+    try { if (h && typeof h.unref === 'function') h.unref(); } catch { }
+    this._unreadTimer = h;
+  }
+  /** r8967 (2)(b)(d): a holder that bound withdrew is SAID once by its own reason — never the words of a person's revoke: the audit's
+   *  line, the machine row's note (publicExit `ended`, the person's language), and the agent's one card. No For-you item: its next ask
+   *  goes the ordinary road and says what it says. */
+  _sayFolderUnread({ hostId, owner, s, jobId }) {
+    const h = this._raw(hostId) || {}, machine = h.name || hostId, name = (s && (s.name || s.webuiName)) || owner || null;
+    try { this.audit({ hostId, machine, sessionId: owner, sessionKey: this.keyOf(s, owner), name, grant: 'use', verb: 'withdrawn', why: 'folder-unread', ok: false, ...(jobId ? { job: jobId } : {}) }); } catch { }
+    this._ended.set(String(hostId), { at: this.now(), sessionId: owner, name, why: 'folder-unread', ...(jobId ? { job: jobId } : {}) });
+    if (this.emitCard && s) { try { this.emitCard(s, { fromName: `Machines · ${machine}`, kind: 'notification', text: folderUnreadCard(machine) }); } catch { } }
   }
 
   // ── the agent's side ──────────────────────────────────────────────────────
@@ -632,6 +691,7 @@ class ExitProxyManager {
     if (j.refusal) throw this._refused(session, sessionId, { as, code: j.refusal.code, grant: 'use', error: j.refusal.error });
     if (!j.verdict.ok) throw this._refused(session, sessionId, { as, code: j.verdict.code, grant: 'use', h: j.h, has: j.has, lineage: E.lineageOfVerdict(j.verdict, this.groupNameOf) });   // the chain's cure (B)
     const h = j.h;
+    if (this._ended) this._ended.delete(String(h.id));   // r8967 (2)(d): the row's note of a bound's withdrawal ends at the machine's next use
     // verify-r4 F2 — WHOSE FACT IS THE URL: `use` hands back socks5h://…@127.0.0.1:<port>, a port on THIS machine's
     // loopback. A conversation running on another machine (session.host — ws-create stamps it on every ssh / dial
     // spawn) reads 127.0.0.1 as ITS OWN loopback: nothing listens there, or an unrelated service receives the SOCKS

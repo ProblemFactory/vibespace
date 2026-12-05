@@ -17775,4 +17775,5 @@ export default {
   "{name} (resets {when})": "{name}（{when} にリセット）",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached ({label}). This task continues by itself about a minute after the reset at {when} (cancel from the status bar).": "使用量の上限に達しました（{label}）。{when} のリセットの約 1 分後にこのタスクは自動で続きます（ステータスバーで取り消せます）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached. This task continues by itself after the reset at {when} (cancel from the status bar).": "使用量の上限に達しました。{when} のリセット後にこのタスクは自動で続きます（ステータスバーで取り消せます）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
+  "{name}: its borrowed network was ended — its folder could not be read": "{name}：借りていたネットワークは終了しました — フォルダーを読み取れませんでした",
 };
