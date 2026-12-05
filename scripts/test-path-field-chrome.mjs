@@ -39,7 +39,9 @@
 //      three; the person's Enter reaches the machine at once (the kept slot); never more than four (RED: the release had no gate)
 //   ⑱ (r1633 / r1636) THE LATE FACTS DRAWN, on this hub AND on a paired machine (a REAL agent of this tree collecting there): a kid's
 //      own fact lands 300 ms after the page's ONE quiet re-ask arrives — marked late, it waits for it and the badge is drawn (RED: the
-//      same re-ask unmarked answers at once, no badge); past the bound, no third ask, and the fact kept there comes with the next ask
+//      same re-ask unmarked answers at once, no badge); past the bound, no third ask, and the fact kept there comes with the next ask.
+//      r8987: the hub's open count placed (an ask the page gives up while held ends at its close; RED: counted after the hold, it never
+//      ends); every wait of the section bounded, a road that does not settle NOT FORMED by its own name
 //   ⑮ 0 page errors
 // Run: node scripts/test-path-field-chrome.mjs   (SKIPs without chrome)
 import fs from 'node:fs';
@@ -101,6 +103,12 @@ const app = express();
 app.use(express.json());
 // B-ckpt61 (lane bl-tests-a): the suite's OWN server can HOLD a reply on a path until the leg releases it (a stall PLACED in the
 // listing's reply — never load), and can FAIL the home's next read (a 500 with no home)
+// ⑱ (r4197 / 主开发 r8987) THE ASKS THE HUB HAS OPEN — counted at their ARRIVAL, before any hold of the suite's. Counted after the HOLD
+// below (this count's place until r8987), an ask the page GAVE UP while held — ⑯'s typed ask, aborted by the Save's own press once the
+// debounce had sent it, on a slow runner — closed before the count listened: it never ended, the hub never read settled again, and
+// every road of ⑱ spent its whole placement (40 tries of 5 s) until the suite's 900 s (2.369.432's and .435's hosted proofs)
+const OPEN = { n: 0 };
+app.use((req, res, next) => { if (/dir-complete$/.test(req.path)) { const mine = OLD_PLACE.text != null && String(req.query.path || '') === OLD_PLACE.text; OPEN.n++; if (mine) OLD_PLACE.atArrival++; let done = false; const end = () => { if (!done) { done = true; OPEN.n--; if (mine) OLD_PLACE.atArrival--; } }; res.on('finish', end); res.on('close', end); } next(); });   // (⑱ placed: its one text counted here apart too)
 const HOLD = new Map();
 let homeFailsLeft = 0;
 // ⑰ (B-f3a1): the page's folder checks AS THE MACHINE SEES THEM — how many are in flight at once (the most), and the order they arrive
@@ -112,15 +120,16 @@ app.use((req, res, next) => {
   if (req.path === '/api/dir-complete' && partialFor.failLeft > 0 && String(req.query.path || '') === partialFor.path) { partialFor.failLeft--; res.status(500).json({ error: 'the listing failed (the leg\'s plant)' }); return; }
   if (req.path === '/api/home' && homeFailsLeft > 0) { homeFailsLeft--; res.status(500).json({ error: 'the home read failed (the leg\'s plant)' }); return; }
   const h = HOLD.get(req.path);
-  if (h && (h.text == null || String(req.query.path || '') === h.text)) { h.p.then(() => next()); return; }   // ⑯: a hold may name ONE text
+  if (h && (h.text == null || String(req.query.path || '') === h.text)) { let through = false; h.n++; res.on('close', () => { if (!through) h.gaveUp++; }); h.p.then(() => { through = true; next(); }); return; }   // ⑯: a hold may name ONE text; r8987: its asks counted, and those the page gave up while held
   next();
 });
-// ⑱ (r4197): the asks the hub has OPEN, counted at the door, and a leg's OWN ordinary ask held there until its road is settled (the
-// leg's placement: nothing else out at its kid's facts call) — BEFORE the late hook, which strips a red's late mark on the way
-const OPEN = { n: 0 }, ASK_DOOR = new Map();
+// ⑱ (r4197): a leg's OWN ordinary ask held at the hub's door until its road is settled (the leg's placement: nothing else out at its
+// kid's facts call; the asks OPEN are counted at their arrival, above) — BEFORE the late hook, which strips a red's late mark on the way.
+// r8987's RED (⑱ placed): OLD_PLACE counts the asks of ONE text HERE, after the hold, as the open count stood until r8987 (inert otherwise)
+const ASK_DOOR = new Map(), OLD_PLACE = { text: null, n: 0, atArrival: 0, answered: false };
 app.use((req, res, next) => {
   if (!/dir-complete$/.test(req.path)) return next();
-  OPEN.n++; let done = false; const end = () => { if (!done) { done = true; OPEN.n--; } }; res.on('finish', end); res.on('close', end);
+  if (OLD_PLACE.text != null && String(req.query.path || '') === OLD_PLACE.text) { OLD_PLACE.n++; let done = false; const end = () => { if (!done) { done = true; OLD_PLACE.n--; } }; res.on('finish', end); res.on('close', end); const json = res.json.bind(res); res.json = (b) => { OLD_PLACE.answered = true; return json(b); }; }
   const w = req.query.late !== '1' && ASK_DOOR.get(String(req.query.path || ''));
   if (w) { w(req).then(() => next(), () => next()); return; }
   next();
@@ -129,7 +138,7 @@ app.use((req, res, next) => {
 // STRIPS its late mark on the way (the RED: the same re-ask unmarked, as the release sent it)
 const LATE_HOOK = { on: new Map(), strip: false };
 app.use((req, res, next) => { if (/dir-complete$/.test(req.path) && req.query.late === '1') { const k = String(req.query.path || ''), cb = LATE_HOOK.on.get(k); if (cb) { LATE_HOOK.on.delete(k); cb(req, res); } if (LATE_HOOK.strip) delete req.query.late; } next(); });
-const holdPath = (p, text = null) => { let open = null; const h = { p: new Promise((r) => { open = r; }), text }; h.open = () => { HOLD.delete(p); open(); }; HOLD.set(p, h); return h; };
+const holdPath = (p, text = null) => { let open = null; const h = { p: new Promise((r) => { open = r; }), text, n: 0, gaveUp: 0 }; h.open = () => { HOLD.delete(p); open(); }; HOLD.set(p, h); return h; };
 app.get('/api/hosts/:id/dir-complete', async (req, res) => { const ac = new AbortController(); res.on('close', () => { if (!res.writableEnded) ac.abort(); }); try { res.json(await hm.dirSlice(req.params.id, { text: String(req.query.path || ''), bases: jsonList(req.query.bases), probe: jsonList(req.query.probe), q: String(req.query.q || ''), kind: String(req.query.kind || 'folder'), press: req.query.press === '1', late: req.query.late === '1' }, { signal: ac.signal })); } catch (e) { res.json({ suggestions: [], error: e.message }); } });
 const NOW = Date.now();
 app.get('/api/hosts/:id/recent-cwds', (req, res) => res.json({ cwds: [], recent: PC.recentCounts([{ cwd: MAC + '/Projects/website', mtime: NOW / 1000 - 3 * 86400 }, { cwd: MAC + '/Projects/website', mtime: NOW / 1000 - 4 * 86400 }, { cwd: MAC + '/Projects/website', mtime: NOW / 1000 - 5 * 86400 }, { cwd: MAC + '/Downloads', mtime: NOW / 1000 - 7 * 86400 }]) }));
@@ -268,10 +277,12 @@ let target = null;
 for (let i = 0; i < 80 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
 if (!target) { ok('chrome answered on its debugging port', false); process.exit(1); }
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 << 20 });
-await new Promise((r) => ws.on('open', r));
+await new Promise((r, j) => { ws.on('open', r); setTimeout(() => j(new Error(`CDP: the page's socket did not open within ${60e3 / 1000} s`)), 60e3).unref(); });   // r8987: bounded too
 let seq = 0; const pend = new Map(); const errors = [];
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text); });
-const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pend.set(id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id, method, params })); });
+// r8987: EVERY CDP call bounded — a reply that never comes ends that call by its own name (CDP_MS), never the suite's 900 s
+const CDP_MS = 60e3;
+const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; const tm = setTimeout(() => { pend.delete(id); rej(new Error(`CDP ${method}: no reply within ${CDP_MS / 1000} s`)); }, CDP_MS); pend.set(id, (m) => { clearTimeout(tm); if (m.error) rej(new Error(m.error.message)); else res(m.result); }); try { ws.send(JSON.stringify({ id, method, params })); } catch (e) { clearTimeout(tm); pend.delete(id); rej(e); } });
 const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
 const until = async (expr, ms = 5000) => { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { try { v = typeof expr === 'function' ? await expr() : await ev(expr); if (v) return v; } catch { } await sleep(60); } return v; };
 await cdp('Page.enable'); await cdp('Runtime.enable');
@@ -1368,7 +1379,9 @@ console.log('\n── ⑯ the mounts dialog\'s Save while a field is edited (B-5
   ok('⑯ A\'s line shows the folder its box now holds (~/work/compute-deal), while B is still held', !!aShows, await ev(`${inA}._pathField.verdict()`));
   held.open();
   const saved = await until('window.__saved', 10000);
-  console.log('  · ⑯ the Save (the facts judged): ' + JSON.stringify({ saved, boxA: await ev(`${inA}.value`), err: await ev(`document.querySelector('#b5736-dlg .cfg-err')?.textContent || ''`) }));
+  // r8987: …and how many of B's asks the page GAVE UP while held — its typed ask, aborted by the Save's own press once the debounce had
+  // sent it (a slow runner): the ask that, counted after the hold, never ended
+  console.log('  · ⑯ the Save (the facts judged): ' + JSON.stringify({ saved, boxA: await ev(`${inA}.value`), err: await ev(`document.querySelector('#b5736-dlg .cfg-err')?.textContent || ''`), heldAsks: held.n, gaveUpHeld: held.gaveUp }));
   ok('⑯ the Save saves what A\'s box SHOWS when it took (~/work/compute-deal, asked again once), never the folder of A\'s earlier press', !!saved && saved.a === path.join(HOME, 'work/compute-deal') && saved.b === path.join(HOME, 'work/contracts'), saved);
   await ev(`document.getElementById('b5736-dlg')?.remove(); true`);
 }
@@ -1402,13 +1415,35 @@ console.log('\n── ⑰ the page\'s one gate: twelve folder fields set at once
 
 console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both roads): a kid\'s own fact lands after the answer — ONE quiet re-ask, marked late, brings it ──');
 {
+  // r8987 (主开发, the placement of both hosted proofs' 900 s): THE HUB's OPEN COUNT, placed — an ask the page GIVES UP while the suite
+  // holds it. Counted at its arrival, it ends at its close (while still held); counted at the old place (after the hold — the RED, the
+  // count as it stood until r8987) it is counted only at its release, after its close, and never ends: the route answered it (into a
+  // closed connection) and the old count still holds it
+  {
+    const T0 = '~/pfc-gave-up/';
+    const held = holdPath('/api/dir-complete', T0); OLD_PLACE.text = T0; OLD_PLACE.n = 0; OLD_PLACE.atArrival = 0; OLD_PLACE.answered = false;
+    try {
+      await ev(`(() => { window.__gaveUp = new AbortController(); fetch('/api/dir-complete?path=' + encodeURIComponent(${JSON.stringify(T0)}) + '&bases=%5B%5D&kind=folder', { signal: window.__gaveUp.signal }).catch(() => {}); return true; })()`);
+      const arrived = !!(await until(() => (held.n >= 1 ? true : null), 4000)), heldOpen = OLD_PLACE.atArrival;   // in the hold, counted open (1)
+      await ev('window.__gaveUp.abort(); true');
+      const heard = !!(await until(() => (held.gaveUp >= 1 ? true : null), 4000));   // the page gave it up: its close, heard by the hold
+      const ended = !!(await until(() => (OLD_PLACE.atArrival === 0 ? true : null), 2000));   // counted at its arrival: that close ends it while it is held
+      held.open();
+      const answered = !!(await until(() => (OLD_PLACE.answered ? true : null), 4000));   // released: the route answered it, into a closed connection
+      const oldEnded = !!(await until(() => (OLD_PLACE.n === 0 ? true : null), 2000));
+      const G = { arrived, heldOpen, heard, gaveUp: held.gaveUp, ended, answered, oldCount: OLD_PLACE.n, oldEnded, open: OPEN.n };
+      if (!arrived || !heard || !answered) sceneNotFormed('⑱ the hub\'s open count (r8987)', `the page's ask never stood in the hold, or its giving up was never heard there, or the route never answered it once let go — ${JSON.stringify(G)}`);
+      else ok(`⑱ THE HUB's OPEN COUNT (r8987): an ask the page gave up while held — counted open in the hold (${G.heldOpen}) — ends at its close (${G.ended}); RED, the old place (after the hold): counted at its release, after its close, it never ends (still ${G.oldCount} once the route answered it)`,
+        G.heldOpen === 1 && ended && G.oldCount === 1 && !oldEnded, G);
+    } finally { held.open(); OLD_PLACE.text = null; }
+  }
   // the machine's road: the REAL agent of this tree (the built bundle) collects the facts THERE; this hub shapes them (hosts.dirSlice)
   const { DeviceManager } = require('../src/agentd/client.js');
   const { endDaemonsAndWait } = await import('./scratch.mjs');
   process.env.VIBESPACE_AGENTD_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-pf-agentd-'));
   const dmP = new DeviceManager({ dataDir: path.join(TMP, 'pair-data'), bundlePath: path.join(REPO, 'data/bin/vibespace-agentd.js'), version: '0.0.0-t', nodeModules: path.join(REPO, 'node_modules'), log: () => { } });
   process.on('exit', () => { try { endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { } });
-  let paired = null; try { await dmP.connect(); paired = dmP; } catch (e) { ok('⑱ the paired machine\'s agent starts (this tree\'s bundle)', false, String(e.message || e)); }
+  let paired = null, connectTm = null; try { await Promise.race([dmP.connect(), new Promise((_, rej) => { connectTm = setTimeout(() => rej(new Error('no connection within 30 s (r8987: the section\'s waits are bounded)')), 30e3); })]); paired = dmP; } catch (e) { ok('⑱ the paired machine\'s agent starts (this tree\'s bundle)', false, String(e.message || e)); } finally { clearTimeout(connectTm); }
   hm._devices = new Map([...(hm._devices || []), ['h-pair', paired]]);
   const asksOf = (dir) => ev(`performance.getEntriesByType('resource').map((e) => e.name).filter((u) => u.includes('dir-complete') && decodeURIComponent(u).includes('path=~/${dir}/'))`);
   const start = async (hostVal, dir) => {
@@ -1440,28 +1475,51 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   const settled = (hostVal, own = 0) => (OPEN.n <= own && (hostVal || (idleNow() && countersIdle())) ? true : null);
   const homeAsk = (hostVal) => `${BASE}${hostVal ? `/api/hosts/${hostVal}/dir-complete` : '/api/dir-complete'}?path=${encodeURIComponent('~/')}&bases=${encodeURIComponent('["~"]')}&probe=${encodeURIComponent('[]')}&q=&kind=folder`;
   // the road's facts PLACED (never a leg's judged ask): the home asked directly until the road's own reply owes nothing, the road settled
+  // r8987: EVERY WAIT OF THE SECTION BOUNDED — each ask the suite makes itself (ASK_MS), each road's placement (WARM_MS: a road whose
+  // hub was never quiet there is NOT FORMED by its own name, never judged, its page never asked; quiet and still owing facts, it runs
+  // on and is judged), the section itself (SECTION_MS: a road not begun by then is NOT FORMED, never run). What held a road is printed
+  // with it: the three parts of `settled` and its last own reply
+  const ASK_MS = 8000, WARM_MS = 45e3, SECTION_MS = 420e3, sectionEnd = Date.now() + SECTION_MS;
+  const askHub = (url) => fetch(url, { signal: AbortSignal.timeout(ASK_MS) }).then((r) => r.json()).catch(() => null);
+  const roadState = (hostVal, d) => ({ open: OPEN.n, ...(hostVal ? {} : { inflight: app.locals.safeFs.stats().inflight, counters: Object.fromEntries(Object.entries(hubSlice()._counters).map(([c, v]) => [c, { busy: v.busy, q: v.q.length }])) }), last: d ? { listing: !!d.listing, factsLate: !!d.factsLate, partial: !!d.partial } : null });
+  // (a placement that ends unsettled is NOT FORMED only when the hub was NEVER quiet at a try — `quietTries` 0; quiet, and its replies
+  // still owing facts, the road runs on and its legs JUDGE it: a product's facts that never land are a red, never «not formed»)
+  let warmWhy = null;
   const warmUp = async (hostVal) => {
-    for (let i = 0; i < 40; i++) {
-      await until(() => settled(hostVal), 5000);
-      const d = await fetch(homeAsk(hostVal)).then((r) => r.json(), () => null);
+    const end = Math.min(Date.now() + WARM_MS, sectionEnd); let d = null, quietTries = 0; warmWhy = null;
+    for (let i = 0; i < 40 && Date.now() < end; i++) {
+      if (await until(() => settled(hostVal), Math.min(5000, end - Date.now()))) quietTries++;
+      d = await askHub(homeAsk(hostVal));
       if (d && d.listing && !d.factsLate && settled(hostVal)) return true;
     }
+    warmWhy = { quietTries, ...roadState(hostVal, d) };
     return false;
   };
   // THE HELD ASK's OWN PROBES placed (r4234 — row 794: a leg's probe stats, kept 30 s from landing, had expired by its turn; stated
   // again on the one worker beside its listing, refused and re-asked past the reply's budget, they were still out at the kid's facts
   // call): the home asked directly with EXACTLY that ask's probe list until its reply says none late, none failed and nothing owed
   const probeAsk = (hostVal, probe) => `${BASE}${hostVal ? `/api/hosts/${hostVal}/dir-complete` : '/api/dir-complete'}?path=${encodeURIComponent('~/')}&bases=${encodeURIComponent('["~"]')}&probe=${encodeURIComponent(probe)}&q=&kind=folder`;
-  const warmProbes = async (hostVal, probe) => {
-    for (let i = 0; i < 40; i++) {
-      await until(() => settled(hostVal, 1), 5000);
-      const d = await fetch(probeAsk(hostVal, probe)).then((r) => r.json(), () => null);
-      if (d && d.listing && !d.partial && !d.factsLate && !d.rowsLate && !(d.probesLate || []).length && !(d.probesFailed || []).length && settled(hostVal, 1)) return true;
+  const warmProbes = async (hostVal, probe, D) => {
+    const end = Math.min(Date.now() + WARM_MS, sectionEnd); let quietTries = 0;
+    for (let i = 0; i < 40 && Date.now() < end && !D.cut; i++) {
+      if (await until(() => (D.cut || settled(hostVal, 1) ? true : null), Math.min(5000, end - Date.now()))) quietTries++;
+      if (D.cut) return { ok: false, quietTries };
+      const d = await askHub(probeAsk(hostVal, probe));
+      if (d && d.listing && !d.partial && !d.factsLate && !d.rowsLate && !(d.probesLate || []).length && !(d.probesFailed || []).length && settled(hostVal, 1)) return { ok: true, quietTries };
     }
-    return false;
+    return { ok: false, quietTries };
   };
   // the door of a leg's own ask: its probes placed, then the road settled (its listing is the one call it makes before the kid's)
-  const doorFor = (hostVal) => async (req) => { await warmProbes(hostVal, String(req.query.probe || '[]')); return until(() => settled(hostVal, 1), 5000); };
+  // (r8987: each road's door is its own — `passes` says whether its ask went through placed; `cut`, set when its leg ends, lets an ask
+  // still waiting there go at once; a leg's end shuts its door and its late hook)
+  const DOORS = new Map();
+  const doorFor = (hostVal, D) => async (req) => { D.asks++; const w = await warmProbes(hostVal, String(req.query.probe || '[]'), D); const quiet = !!(await until(() => (D.cut || settled(hostVal, 1) ? true : null), 5000)) && !D.cut; D.passes.push({ placed: w.ok, quiet, quietTries: w.quietTries }); };
+  const openDoor = (hostVal, dir) => { const D = { cut: false, asks: 0, passes: [] }; DOORS.set(dir, D); ASK_DOOR.set(`~/${dir}/`, doorFor(hostVal, D)); return D; };
+  const shut = (dir, ...kids) => { const D = DOORS.get(dir); if (D) D.cut = true; ASK_DOOR.delete(`~/${dir}/`); LATE_HOOK.on.delete(`~/${dir}/`); for (const k of [KIDS[dir], ...kids]) if (k) letGo(k); };
+  // a door's verdict on its n-th ask: 'none' (the page never sent it — the page's red, judged), 'placed', 'owed' (its hub quiet, its replies
+  // still owing facts — let go and JUDGED: the product's facts that never land are a red), or 'unplaced' (its hub never quiet: NOT FORMED);
+  // waited the door's own longest (its placement, its last ask, its quiet look)
+  const doorPass = async (D, n) => { if (!(await until(() => (D.asks >= n ? true : null), 6000))) return 'none'; await until(() => (D.passes.length >= n ? true : null), WARM_MS + ASK_MS + 10e3); const p = D.passes[n - 1]; return p && p.placed ? 'placed' : p && p.quietTries ? 'owed' : 'unplaced'; };
   const drawnAs = (dir, name) => ev(`(() => { const r = [...document.querySelectorAll('.pf-list .pf-item')].find((x) => x.querySelector('.pf-path').textContent.replace(/^\\u200e/, '') === '~/${dir}/${name}'); return r ? (r.querySelector('.pf-chip[title="git"]') ? 'git' : 'row') : 'none'; })()`);
   // what a reply carried for the kid (its listing's own entry), read as the route sends it
   // …and, printed, what the page makes of it by the page model's own word (src/path-field-model.js replyKind): its kind, whether it
@@ -1489,8 +1547,11 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   // (`holdFinish`: the route's `finish` HELD until the page has received the reply — the receipt leg's placement, below)
   const road = async (hostVal, dir, onLate, { strip = false, holdFinish = false } = {}) => {
     const k = KIDS[dir], S = { lateAt: false, leftAtArrival: null, leftAtReply: null, sentAt: 0, outAt: 0, carried: null, refused: null, took: false, got: false };
+    // r8987: a road not begun inside the section's bound, or whose hub was never quiet in its placement, is NOT FORMED — its page never asked
+    if (Date.now() >= sectionEnd) return { k, S, warm: false, formed: false, why: `the section's own bound (${SECTION_MS / 1000} s) passed before this road began` };
     const warm = await warmUp(hostVal), r0 = hostVal ? 0 : refusedNow();
-    ASK_DOOR.set(`~/${dir}/`, doorFor(hostVal));
+    if (!warm && !warmWhy.quietTries) return { k, S, warm, formed: false, why: `the hub was never quiet within the road's placement (${WARM_MS / 1000} s: nothing else open, its pool and counters idle) — ${JSON.stringify(warmWhy)}` };
+    const D = openDoor(hostVal, dir);
     LATE_HOOK.strip = strip;
     LATE_HOOK.on.set(`~/${dir}/`, (req, res) => {
       S.lateAt = true; S.leftAtArrival = hasLeft(k); readOut(res, dir, 'vs-dead-kid', S, () => { S.leftAtReply = hasLeft(k); });
@@ -1498,13 +1559,16 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
       res.on('finish', () => { S.outAt = Date.now(); }); onLate(k, res);
     });
     await start(hostVal, dir);
-    S.got = !!(await until(async () => (S.sentAt && (await received(S.sentAt)) ? true : null), 6000));
-    if (!S.got) console.log(`  ⑱ HARNESS: the page's receipt of ~/${dir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!S.sentAt})`);
+    const door = await doorPass(D, 1);   // r8987: the door's own verdict first (its placement may take up to WARM_MS), then the receipt's 6 s
+    S.got = door !== 'unplaced' && !!(await until(async () => (S.sentAt && (await received(S.sentAt)) ? true : null), 6000));
+    if (!S.got && door !== 'unplaced') console.log(`  ⑱ HARNESS: the page's receipt of ~/${dir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!S.sentAt})`);
     S.took = !!(S.got && (await taken(S.sentAt)));
     S.entry = S.got ? await entryOf(S.sentAt) : null;   // r6018: this reply's own receipt (the receipt leg reads it against the route's two moments)
     LATE_HOOK.strip = false;
     S.refused = hostVal ? 0 : refusedNow() - r0;
-    return { k, S, warm };
+    // (formed unless the door never PLACED the leg's own ask; an ask the page never sent is the page's red, judged by the legs)
+    const formed = door !== 'unplaced';
+    return { k, S, warm: warm || door === 'placed', warmUp: warm, formed, why: formed ? '' : `the leg's own ask was never let through its door placed (its probes never settled within ${WARM_MS / 1000} s) — ${JSON.stringify({ asks: D.asks, passes: D.passes, ...roadState(hostVal, null) })}` };
   };
   // (r4237, row 796: the count of refused calls on a road includes the placement's OWN asks, which the one worker refuses and re-asks
   // by design — it is PRINTED; the road is proved by the seam's own files: the kid's read began, and returned before or after the reply)
@@ -1512,11 +1576,14 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   const roadLegs = async (name, hostVal, tag) => {
     // (a) DRAWN FROM THE QUIET RE-ASK's ONE REPLY: the kid's facts call out when the re-ask arrives (it joins it), let go inside its wait
     const a = await road(hostVal, `late${tag}`, letGoWhenHeld);
+    if (!a.formed) sceneNotFormed(`⑱ ${name}: the kid's git badge drawn from the quiet re-ask's one reply (~/late${tag}/)`, a.why);
+    else {
     const drawnA = await until(async () => ((await drawnAs(`late${tag}`, 'vs-dead-kid')) === 'git' ? true : null), 6000);
     const asksA = await asksOf(`late${tag}`);
     ok(`⑱ ${name}: the kid's git badge is DRAWN from the quiet re-ask's one reply — the road warmed (nothing owed: ${a.warm}), the kid's facts read out there when the re-ask arrived (returned: ${a.S.leftAtArrival}) and let go inside its wait (the reply after it returned: ${a.S.leftAtReply}, carrying the git: ${a.S.carried}; refused calls on the road, the placement's own included, printed: ${a.S.refused}) — ${asksA.length} asks, the second marked late=1, no third`,
       !!(a.warm && joined(a.S) && drawnA && asksA.length === 2 && !asksA[0].includes('late=1') && asksA[1].includes('late=1')), { asks: asksA, S: a.S, drawn: await drawnAs(`late${tag}`, 'vs-dead-kid') });
-    await key('Escape'); ASK_DOOR.delete(`~/late${tag}/`);
+    }
+    await key('Escape'); shut(`late${tag}`);
     if (!hostVal) {
       // THE PAGE's RED (主开发 r4184): the SAME road on the component built with its rows memo keyed as at the train's tip (the folders'
       // count, the recents' count; a fresh page, a world of its own): its road first PROVED (the reply carried the git, the page took
@@ -1524,31 +1591,44 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
       await load(false, 't-tip.html');
       const r = await road('', 'tiph', letGoWhenHeld);
       const tip = { warm: r.warm, ...r.S, drawn: await drawnAs('tiph', 'vs-dead-kid'), asks: (await asksOf('tiph')).length, trace: await ev('window.pf.trace().slice(-3)') };
-      await key('Escape'); ASK_DOOR.delete('~/tiph/'); await load(false, 't.html');
-      ok(`⑱ this hub RED CONTROL (the page's law): the same road on the component with its rows memo keyed on the folders' COUNT — its road happened (the re-ask's reply carried the kid's git: ${tip.carried}, after the read returned: ${tip.leftAtReply}; refused: ${tip.refused}; the page took it as current: ${tip.took}) — and the row was drawn WITHOUT the badge (${tip.drawn}), ${tip.asks} asks`,
+      await key('Escape'); shut('tiph'); await load(false, 't.html');
+      if (!r.formed) sceneNotFormed('⑱ this hub RED CONTROL (the page\'s law) (~/tiph/)', r.why);
+      else ok(`⑱ this hub RED CONTROL (the page's law): the same road on the component with its rows memo keyed on the folders' COUNT — its road happened (the re-ask's reply carried the kid's git: ${tip.carried}, after the read returned: ${tip.leftAtReply}; refused: ${tip.refused}; the page took it as current: ${tip.took}) — and the row was drawn WITHOUT the badge (${tip.drawn}), ${tip.asks} asks`,
         !!(tip.warm && joined(tip) && tip.drawn === 'row' && tip.asks === 2), tip);
     }
     // THE HUB's WAIT, ITS RED: the SAME road with the re-ask's late mark stripped on the way (the release's road), the read let go only
     // once that reply is out — its road proved (the read out at the arrival AND at the reply, and back once let go): the reply goes
     // out without the git, no badge, and the page asks no third time
     const R = await road(hostVal, `red${tag}`, letGoAtReply, { strip: true });
+    if (!R.formed) sceneNotFormed(`⑱ ${name} RED CONTROL (the hub's wait) (~/red${tag}/)`, R.why);
+    else {
     const backR = await until(() => (hasLeft(R.k) ? true : null), 3000);
     const red = { warm: R.warm, ...R.S, back: !!backR, drawn: await drawnAs(`red${tag}`, 'vs-dead-kid'), asks: (await asksOf(`red${tag}`)).length };
     ok(`⑱ ${name} RED CONTROL (the hub's wait): the same quiet re-ask UNMARKED goes out before the kid's read returned (${red.leftAtReply}) and without the git (${red.carried}) — the read out there all along (back once let go: ${red.back}; refused: ${red.refused}) — no badge (${red.drawn}), ${red.asks} asks, none more`,
       !!(red.warm && red.lateAt && red.leftAtArrival === false && red.leftAtReply === false && red.carried === false && red.back && red.took && red.drawn === 'row' && red.asks === 2), red);
-    await key('Escape'); ASK_DOOR.delete(`~/red${tag}/`);
+    }
+    await key('Escape'); shut(`red${tag}`);
     // PAST THE BOUND: the MARKED re-ask waits its own bound (LATE_WAIT_MS) and says the rest is late — the read let go only once that
     // reply is out: no git in it, no badge, NO third ask. The read comes back and its fact is kept there (a call that returns is kept,
     // whatever its asker's wait: src/dir-collect.js askFacts) — the next ask of the text (held at the door until the road is settled)
     // brings the badge
     const P = await road(hostVal, `past${tag}`, letGoAtReply);
+    if (!P.formed) sceneNotFormed(`⑱ ${name}: past the bound the re-ask says the rest is late (~/past${tag}/)`, P.why);
+    else {
     const backP = await until(() => (hasLeft(P.k) ? true : null), 3000);
     const mid = { warm: P.warm, ...P.S, back: !!backP, asks: await asksOf(`past${tag}`), drawn: await drawnAs(`past${tag}`, 'vs-dead-kid'), trace: await ev('window.pf.trace().slice(-3)') };
     await ev(`window.pf.refresh(); true`);
-    const later = await until(async () => ((await drawnAs(`past${tag}`, 'vs-dead-kid')) === 'git' ? true : null), 6000);
+    const nextDoor = await doorPass(DOORS.get(`past${tag}`), 2);   // r8987: the next ask, placed at its door before it is judged
+    const later = nextDoor !== 'unplaced' && await until(async () => ((await drawnAs(`past${tag}`, 'vs-dead-kid')) === 'git' ? true : null), 6000);
+    if (nextDoor === 'unplaced') {
+      sceneNotFormed(`⑱ ${name}: past the bound, the next ask (~/past${tag}/)`, `its door never placed it within ${WARM_MS / 1000} s — ${JSON.stringify({ passes: DOORS.get(`past${tag}`).passes, ...roadState(hostVal, null) })}`);
+      ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}), NO third ask (${mid.asks.length} asks); the read came back (${mid.back}) — the next ask NOT FORMED (above)`,
+        !!(mid.warm && mid.lateAt && mid.leftAtArrival === false && mid.leftAtReply === false && mid.carried === false && mid.back && mid.got && mid.drawn === 'row' && mid.asks.length === 2), { mid });
+    } else
     ok(`⑱ ${name}: past the bound the re-ask says the rest is late — its reply out before the read returned (${mid.leftAtReply}) and without the git (${mid.carried}), no badge (${mid.drawn}) once the page received it (${mid.got}; the reply's kind «${mid.reply && mid.reply.kind}», a listing: ${!!(mid.reply && mid.reply.listing)}${mid.reply && mid.reply.error ? `, its words «${mid.reply.error}»` : ''}; the page filed it «${((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).how}», a listing: ${!!((mid.trace || []).find((x) => x.at >= mid.sentAt) || {}).listing}), NO third ask (${mid.asks.length} asks); the read came back (${mid.back}; refused: ${mid.refused}) — the next ask brings the badge (${!!later})`,
       !!(mid.warm && mid.lateAt && mid.leftAtArrival === false && mid.leftAtReply === false && mid.carried === false && mid.back && mid.got && mid.drawn === 'row' && mid.asks.length === 2 && later), { mid, later: await drawnAs(`past${tag}`, 'vs-dead-kid') });
-    await key('Escape'); await reset(); ASK_DOOR.delete(`~/past${tag}/`);
+    }
+    await key('Escape'); await reset(); shut(`past${tag}`);
   };
   const busyLegs = async () => {
     // (b) NO IDLE WORKER AT THE KID's FACTS CALL (the box's shape, a leg of its own — this hub's pool; the agent's handle queues its
@@ -1558,24 +1638,32 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     // a FRESH ask STARTS the refused kid's call behind its answer and earns ONE more quiet re-ask (r1399 (4)), which joins that call —
     // that read let go once held, inside the second re-ask's wait — and that reply, which only adds the git to a folder listed, draws it
     const busyDir = 'busyh', B = { lateAt: false, aLeftAtReply: null, zzBegan: null, carried: null, sentAt: 0, outAt: 0 }, B2 = { lateAt: false, leftAtArrival: null, leftAtReply: null, carried: null, sentAt: 0, outAt: 0 };
+    if (Date.now() >= sectionEnd) { sceneNotFormed('⑱ this hub, NO IDLE WORKER (~/busyh/)', `the section's own bound (${SECTION_MS / 1000} s) passed before this road began`); return; }
     const warmB = await warmUp(''), r0 = refusedNow();
-    ASK_DOOR.set(`~/${busyDir}/`, doorFor(''));
+    if (!warmB && !warmWhy.quietTries) { sceneNotFormed('⑱ this hub, NO IDLE WORKER (~/busyh/)', `the hub was never quiet within the road's placement (${WARM_MS / 1000} s: nothing else open, its pool and counters idle) — ${JSON.stringify(warmWhy)}`); return; }
+    const DB = openDoor('', busyDir);
     LATE_HOOK.on.set(`~/${busyDir}/`, (req, res) => { B.lateAt = true; readOut(res, busyDir, 'vs-dead-zz', B, () => { B.aLeftAtReply = hasLeft(kB); B.zzBegan = began(kZ); }); res.on('finish', () => { B.outAt = Date.now(); letGo(kB); }); });
     await start('', busyDir);
-    const tookB = await until(async () => (B.sentAt && (await taken(B.sentAt)) ? true : null), 6000);
-    if (!tookB) console.log(`  ⑱ HARNESS: the page's taking of ~/${busyDir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!B.sentAt})`);
+    const doorB = await doorPass(DB, 1);
+    const tookB = doorB !== 'unplaced' && await until(async () => (B.sentAt && (await taken(B.sentAt)) ? true : null), 6000);
+    if (!tookB && doorB !== 'unplaced') console.log(`  ⑱ HARNESS: the page's taking of ~/${busyDir}/'s re-ask reply did not come within 6 s (handed to the route: ${!!B.sentAt})`);
+    if (doorB === 'unplaced') { sceneNotFormed('⑱ this hub, NO IDLE WORKER (~/busyh/)', `the leg's own ask was never let through its door placed (its probes never settled within ${WARM_MS / 1000} s) — ${JSON.stringify({ asks: DB.asks, passes: DB.passes, ...roadState('', null) })}`); await key('Escape'); await reset(); shut(busyDir, kB, kZ); return; }
     const backB = await until(() => (hasLeft(kB) ? true : null), 3000);
-    const atAsk = { warm: warmB, ...B, refused: refusedNow() - r0, took: !!tookB, back: !!backB, asks: (await asksOf(busyDir)).length, drawn: await drawnAs(busyDir, 'vs-dead-zz') };
+    const atAsk = { warm: warmB || doorB === 'placed', ...B, refused: refusedNow() - r0, took: !!tookB, back: !!backB, asks: (await asksOf(busyDir)).length, drawn: await drawnAs(busyDir, 'vs-dead-zz') };
     ok(`⑱ this hub, NO IDLE WORKER (the box's shape, a leg of its own): the one worker held by the folder's first kid's read (not returned at the re-ask's reply: ${atAsk.aLeftAtReply === false}; back once let go: ${atAsk.back}) — the next kid's call REFUSED: its read never begun (${atAsk.zzBegan === false}), no git in the re-ask's reply (${atAsk.carried}), no badge (${atAsk.drawn}), NO third ask (${atAsk.asks} asks)`,
       !!(atAsk.warm && atAsk.lateAt && atAsk.aLeftAtReply === false && atAsk.back && atAsk.zzBegan === false && atAsk.carried === false && atAsk.took && atAsk.drawn === 'row' && atAsk.asks === 2), atAsk);
     const r1 = refusedNow();
     LATE_HOOK.on.set(`~/${busyDir}/`, (req, res) => { B2.lateAt = true; B2.leftAtArrival = hasLeft(kZ); readOut(res, busyDir, 'vs-dead-zz', B2, () => { B2.leftAtReply = hasLeft(kZ); }); res.on('finish', () => { B2.outAt = Date.now(); }); letGoWhenHeld(kZ); });
     await ev(`window.pf.refresh(); true`);
-    const nextDrawn = await until(async () => ((await drawnAs(busyDir, 'vs-dead-zz')) === 'git' ? true : null), 6000);
+    const nextDoorB = await doorPass(DB, 2);   // r8987: the next ask, placed at its door before it is judged
+    const nextDrawn = nextDoorB !== 'unplaced' && await until(async () => ((await drawnAs(busyDir, 'vs-dead-zz')) === 'git' ? true : null), 6000);
+    if (nextDoorB === 'unplaced') sceneNotFormed('⑱ this hub, NO IDLE WORKER, THE NEXT ASK (~/busyh/)', `its door never placed it within ${WARM_MS / 1000} s — ${JSON.stringify({ passes: DB.passes, ...roadState('', null) })}`);
+    else {
     const asksB = await asksOf(busyDir), next = { ...B2, refused: refusedNow() - r1, took: !!(B2.sentAt && (await taken(B2.sentAt))) };
     ok(`⑱ this hub, NO IDLE WORKER, THE NEXT ASK: a fresh ask (held at the door until the hub is settled) starts the refused kid's call and earns one more quiet re-ask, which arrives with that read out there (returned: ${next.leftAtArrival}) and lets it go inside its wait (the reply after it returned: ${next.leftAtReply}, carrying the git: ${next.carried}; refused: ${next.refused}) — the badge drawn (${!!nextDrawn}), ${asksB.length} asks, the fourth marked late=1`,
       !!(joined(next) && nextDrawn && asksB.length === 4 && !asksB[2].includes('late=1') && asksB[3].includes('late=1')), { next, asks: asksB, drawn: await drawnAs(busyDir, 'vs-dead-zz') });
-    await key('Escape'); await reset(); ASK_DOOR.delete(`~/${busyDir}/`);
+    }
+    await key('Escape'); await reset(); shut(busyDir, kB, kZ);
   };
   await roadLegs('this hub', '', 'h');   // r4143 / r4197: this hub's road, placed
   await busyLegs();
@@ -1589,6 +1677,8 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
   {
     const [name, hostVal, dir] = paired ? ['the paired machine', 'h-pair', 'rcptp'] : ['this hub', '', 'rcpth'];
     const R = await road(hostVal, dir, letGoAtReply, { strip: true, holdFinish: true });
+    if (!R.formed) sceneNotFormed(`⑱ ${name}, THE RECEIPT's OWN CLOCK (~/${dir}/)`, R.why);
+    else {
     const out = await until(() => (R.S.outAt ? true : null), 8000);
     const back = await until(() => (hasLeft(R.k) ? true : null), 3000);
     // r6018: both readings are of THIS reply's own receipt (its trace entry, taken once the page had it) — the old reading, «received at or
@@ -1597,8 +1687,10 @@ console.log('\n── ⑱ THE LATE FACTS DRAWN (主开发 r1633 / r1636, both ro
     const E = R.S.entry, oldRule = !!E && E.at >= R.S.outAt, newRule = !!E && E.at >= R.S.sentAt;
     ok(`⑱ ${name}, THE RECEIPT's OWN CLOCK (the hub's-wait control's road, the route's finish HELD until the page received the reply): read against the route's finish the page received nothing (received: ${oldRule}) — RED AT WILL, the mirror's row — and read against the moment the reply was handed to the route it received it (${newRule}); the reply a ${R.S.reply && R.S.reply.kind} without the git (${R.S.carried}), the read back once let go (${!!back})`,
       !!(R.warm && R.S.lateAt && R.S.sentAt && out && R.S.outAt > R.S.sentAt && !!E && oldRule === false && newRule === true && R.S.got && R.S.carried === false && back), { S: R.S, entry: E, oldRule, newRule, back: !!back });
-    await key('Escape'); await reset(); ASK_DOOR.delete(`~/${dir}/`);
+    }
+    await key('Escape'); await reset(); shut(dir);
   }
+  for (const D of DOORS.values()) D.cut = true;   // r8987: no ask left waiting at a door
   for (const k of [...Object.values(KIDS), kB, kZ]) letGo(k);   // nothing of these left held in a worker
   try { endDaemonsAndWait(process.env.VIBESPACE_AGENTD_ROOT); } catch { }
 }
