@@ -160,6 +160,9 @@ const ORIGIN = 'vibespace';
  *  session must not lose its window to a blink). */
 const LEASE_DROP_GRACE_MS = 60 * 1000;
 const TICK_MS = 15 * 1000;
+/** B-a64a (lane bl-windows, 主开发 r9144 / r9146): how long a lease's holder may stay on a Task Group membership NOT READ before its
+ *  acts are refused reach_unread_bound instead of reach_unreadable — the bound a waiting ask gets (the exit's UNREAD_HOLD_MS) */
+const UNREAD_BOUND_MS = 60 * 1000;
 const namedError = (code, msg, extra = {}) => { const e = new Error(msg); e.code = code; Object.assign(e, extra); return e; };
 /** lane e2a (§E2): the record ORIGIN of the agent's own desktop-app browser (the ladder's lowest rung) — the ONE
  *  exception to `browser_is_human`, set only by openAgentBrowser (never by a request body). */
@@ -233,6 +236,14 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   const grantsOf = typeof grants === 'function' ? grants : () => grants || GS.forDir(dataDir);
   const leaseFile = path.join(dataDir, LEASE_FILE);
   const leases = new Map(); // handle → { handle, sessionId, browserKey, since, origin, refs, snapshotAt, carrierLostAt }
+  // B-a64a (主开发 r9146): A LEASE ON A MEMBERSHIP NOT READ HAS A BOUND. Nothing FLOWS through a window lease without a verb of its
+  // holder (watch answers a path only the person's cookie opens, server.js's bridge; screenshot / snapshot are one-shot; a fill types
+  // at the person's own press): what a lease keeps is the HOLD. So every act on a membership not read stays refused AT ONCE by
+  // reach_unreadable (a kept lease loses nothing: «try again»), the hub READS AGAIN BY ITSELF on its own tick (rejudgeUnread), and
+  // past UNREAD_BOUND_MS still not read the holder's acts are refused reach_unread_bound — its own words, never a revoke's — the lease
+  // KEPT. A read that lands ends the clock; one that lands «not reached» ends the lease as the reach rule ends it, no verb needed.
+  // IN MEMORY ONLY (never in the lease file): a hub start carries no clock. handle → { sessionId, since, said }
+  const unreadClock = new Map();
   const aims = new Map(); // B-dbb4 M3 (r1879): `${record}|${session}` → { kind: 'window' | 'tree' | 'point', wid?, at?, t } — this lease's last aimed act that ANSWERED (declared beside the leases: a lease dropped at load drops its aim)
   const aimKey = (rec, facts) => `${rec.id}|${facts && facts.sessionId}`;
   const inputs = new Map(); // handle → browser-takeover input state (in memory)
@@ -495,12 +506,30 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     return { sessionKeys, conversationKeys: sessionKeys.map(R.sessionKeyNow).filter(Boolean), groupIds, inheritedGroupIds, ...(unreadable ? { unreadable: true } : {}) };   // verify r6: a borrowed id is not a key · lane grants-unify: + the ONE spelling
   }
   const reachOfFacts = (rec, facts) => R.reachFor(reachRecord(rec.id), ctxOf(facts));
+  /** B-a64a: the holder `l`'s clock on a verdict NOT READ — started at the first one (a verb's or the tick's), kept while its holder
+   *  holds; → true once UNREAD_BOUND_MS has passed (its audit line said ONCE, by:store) */
+  function unreadBoundPassed(rec, l) {
+    let c = unreadClock.get(rec.id);
+    if (!c || c.sessionId !== l.sessionId) { c = { sessionId: l.sessionId, since: now(), said: false }; unreadClock.set(rec.id, c); }
+    if (now() - c.since < UNREAD_BOUND_MS) return false;
+    if (!c.said) { c.said = true; audit({ sessionId: l.sessionId, browserKey: l.browserKey, handle: rec.id, verb: 'lease-unread-bound', by: 'store', ok: false, code: 'reach_unread_bound', unreadMs: now() - c.since }); }
+    return true;
+  }
+  /** B-a64a: a verdict that READ (reached or not) ends the holder's clock — its audit line said ONCE when the bound had passed */
+  function unreadRead(rec, l) {
+    const c = unreadClock.get(rec.id);
+    if (!c) return;
+    unreadClock.delete(rec.id);
+    if (c.said && l && c.sessionId === l.sessionId) audit({ sessionId: l.sessionId, browserKey: l.browserKey, handle: rec.id, verb: 'lease-reads-again', by: 'store', ok: true, code: 'reach_unread_bound', unreadMs: now() - c.since });
+  }
   /** THE REACH GATE (D1): a VibeSpace-started window this caller does not reach is refused `not_exposed` by name; a
    *  holder that lost its reach loses its lease here too (the audit names it). The user's own desktop (tier 3) has
    *  its own consent switch and never reads this (D5). */
   function requireReach(rec, facts, verb) {
     if (!rec || rec.origin === 'desktop') return null;
     const v = reachOfFacts(rec, facts);
+    const held = leases.get(rec.id), holds = !!held && held.sessionId === facts.sessionId;   // B-a64a: the clock is the HOLDER's
+    if (holds && !v.unreadable && !v.unknown) unreadRead(rec, held);   // the membership READ: the holder's clock ends
     if (v.level === 'exposed') return v;
     if (v.unknown) {
       // lane grants-unify: the window's share row cannot be read — refused BY NAME, the lease kept (nobody took it away)
@@ -517,6 +546,12 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
       throw namedError('excepted', `${rec.label || rec.id} (${rec.id}): ${R.EXCEPTED_SENTENCE}${lwx ? `; ${lwx}` : ''}`, { handle: rec.id });
     }
     if (v.unreadable) {
+      // B-a64a (r9146): the HOLDER's membership still not read past the bound — refused by its OWN words (stop trying again), the
+      // lease KEPT; before the bound, and for a caller with no lease (a new ask), today's reach_unreadable below, at once
+      if (holds && unreadBoundPassed(rec, held)) {
+        audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, verb, by: 'store', ok: false, code: 'reach_unread_bound' });
+        throw namedError('reach_unread_bound', `${rec.label || rec.id} (${rec.id}): ${R.REACH_UNREAD_BOUND_SENTENCE}`, { handle: rec.id });
+      }
       // lane E verify r2 (L4): the store that decides a group row could not be read — the verb is refused by NAME and
       // the lease is KEPT (nobody took the window away; the next verb asks again), audited by:store
       audit({ sessionId: facts.sessionId, browserKey: facts.browserKey, handle: rec.id, verb, by: 'store', ok: false, code: 'reach_unreadable' });
@@ -1247,6 +1282,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     if (st && st.input === 'user') handback({ handle, cause: detachCause, viewerId: null });
     inputs.delete(handle);
     leases.delete(handle);
+    unreadClock.delete(handle);   // B-a64a: the clock goes with its lease
     aims.delete(`${handle}|${l.sessionId}`); // B-dbb4 M3 (wd6ogrta0 (c)): the lease's last aim goes with it
     audit({ sessionId: l.sessionId, browserKey: l.browserKey, handle, origin: l.origin || ORIGIN, verb: 'lease-dropped', by, ok: true, why });
     log.log?.(`[window] dropped the lease of ${l.sessionId} on ${handle}: ${why}`);
@@ -1255,7 +1291,7 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
   function detach(handle, facts) {
     refuseSubjectSync(handle, facts, 'detach'); // B-dbb4 (r946): the one door — a window's own handle never reaches this verb
     load();
-    { const live = liveRecord(handle); if (live) { try { requireReach(live, facts, 'detach'); } catch (e) { if (e.code !== 'reach_unreadable' && e.code !== REACH_UNREAD) throw e; } } } // lane E: a revoked holder's lease is already gone — said by name; r2 (L4): giving a window up never waits on the Task Group store
+    { const live = liveRecord(handle); if (live) { try { requireReach(live, facts, 'detach'); } catch (e) { if (e.code !== 'reach_unreadable' && e.code !== 'reach_unread_bound' && e.code !== REACH_UNREAD) throw e; } } } // lane E: a revoked holder's lease is already gone — said by name; r2 (L4): giving a window up never waits on the Task Group store
     refuseFill(handle); // B-47aa U1: a detach while the person fills would hand back — refused; the fill ends only by the person
     const rec = keeper.get(String(handle || ''));
     const l = leases.get(String(handle || ''));
@@ -1480,7 +1516,33 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
     }
     return n;
   }
-  function tick() { enforceConsent(); const r = reconcile({ graceMs: LEASE_DROP_GRACE_MS }); const idle = sweepIdleTakeovers(now()); if (!leases.size && !inputs.size && !shareHandles().length && timer) { clearInterval(timer); timer = null; } return { ...r, idle }; }
+  /** B-a64a (r9146 (2)): THE HUB READS AGAIN BY ITSELF — on the tick, every lease of a live holder is judged: a membership NOT READ
+   *  starts (or keeps) the holder's clock, its bound said once when it passes (asking the membership starts its reader's own read);
+   *  a lease whose clock runs and whose membership now READS ends the clock, and ends the lease when it reads «not reached» — as the
+   *  reach rule ends it, with no verb of the holder. A lease with no clock whose membership reads is left as before. → how many judged */
+  function rejudgeUnread() {
+    let judged = 0, ended = 0;
+    for (const [h, c] of [...unreadClock]) { const l0 = leases.get(h); if (!l0 || l0.sessionId !== c.sessionId) unreadClock.delete(h); }
+    try {
+      for (const [h, l] of [...leases]) {
+        if (!l || l.origin === 'desktop' || !sessionLive(l.sessionId)) continue;
+        const rec = liveRecord(h);
+        if (!rec) continue;
+        let v = null;
+        try { v = R.reachFor(reachRecord(rec.id), ctxOf({ sessionId: l.sessionId, session: sessionsMap().get(l.sessionId) })); } catch { v = null; }
+        if (!v || v.unknown) continue;
+        judged++;
+        if (v.unreadable) { unreadBoundPassed(rec, l); continue; }
+        if (!unreadClock.has(rec.id)) continue;
+        unreadRead(rec, l);
+        if (v.level === 'exposed') continue;
+        dropLease(rec.id, v.excepted ? 'left out of the share by the user' : 'exposure revoked by the user', { by: 'user' }); ended++;
+      }
+    } catch (e) { log.warn?.(`[window] the unread re-read stopped part-way — the leases not yet judged stand: ${e && e.message}`); }
+    finally { if (ended) { try { commit(); } catch (e) { log.warn?.(`[window] the unread re-read could not save its ends: ${e && e.message}`); } } }
+    return judged;
+  }
+  function tick() { enforceConsent(); const r = reconcile({ graceMs: LEASE_DROP_GRACE_MS }); const idle = sweepIdleTakeovers(now()); const unread = rejudgeUnread(); if (!leases.size && !inputs.size && !shareHandles().length && timer) { clearInterval(timer); timer = null; } return { ...r, idle, unread }; }
   function ensureTimer() { if (!timer) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn?.(`[window] tick failed: ${e && e.message}`); } }, TICK_MS); timer.unref?.(); } }
   /** The boot path (after restoreSessions, so the live-session set is final): load, drop what nobody carries or nothing serves, start the tick. */
   function boot() { const held = [leasesHeld() && LEASE_FILE, reachHeld() && REACH_FILE].filter(Boolean); enforceConsent(); bootAt = now(); const r = reconcile({ graceMs: 0 }); if (openerLost.size) ensureTimer(); if (leases.size || shareHandles().length) ensureTimer(); return { leases: leases.size, dropped: r.dropped.length, shared: shareHandles().length, pruned: r.pruned || 0, ...(held.length ? { held } : {}) }; }   // B-f276 slice window-targets: a held store is said (`held`), never thrown
@@ -2140,4 +2202,4 @@ function create({ keeper, dataDir, env, activeSessions, log = console, now = Dat
 
 /** a data folder's window stores ON DISK now (5/8: a suite's restart over the same folder — the next engine reads the files) */
 const landedIn = (dataDir) => storesLandedNow([path.join(dataDir, LEASE_FILE), path.join(dataDir, REACH_FILE)]);
-module.exports = { create, AGENT_BROWSER_ORIGIN, AGENT_BROWSER_CAP, AUDIT_FILE, SHOT_DIR, LEASE_FILE, REACH_FILE, LEASE_DROP_GRACE_MS, TICK_MS, ORIGIN, MODE_PROBE_MS, landedIn };
+module.exports = { create, AGENT_BROWSER_ORIGIN, AGENT_BROWSER_CAP, AUDIT_FILE, SHOT_DIR, LEASE_FILE, REACH_FILE, LEASE_DROP_GRACE_MS, TICK_MS, UNREAD_BOUND_MS, ORIGIN, MODE_PROBE_MS, landedIn };

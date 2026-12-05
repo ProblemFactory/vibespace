@@ -53,6 +53,12 @@ may be shared with you through a Task Group is refused **`reach_unreadable`**:
 lease (if you hold one) is **kept** — this is not a revoke. Try again in a
 moment (once, not in a loop); `list` says how many windows it could not decide
 and leaves them out until the store answers; `detach` always works.
+If you hold the window's lease and it stays undecidable for 60 s, your verbs on it
+are refused **`reach_unread_bound`** instead: "whether this window is still
+shared with you could not be read for 60 s — its Task Group's folder could not be
+read; nothing was done; your lease is kept and works again by itself once it
+reads". Stop trying again: the hub reads again by itself, and your next verb works
+once it does. It is not a revoke; `detach` still always works.
 
 Every row is `origin: vibespace` (a display VibeSpace started). The user's own
 desktop is never listed unless they turned on their real-desktop switch (the

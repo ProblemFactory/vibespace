@@ -80,7 +80,7 @@ const PLAIN_KEY_PATH = /^\/[^\x00-\x1f\x7f]*$/;
 /** its reads: a graduated machine's install folder is EXACTLY the shape the hub writes — `$HOME/.vibespace/device@<host>`, the host
  *  in the installer's own characters (src/server/mounts-plugins-wiring.js graduation; scripts/vibespace-agentd-install.sh ROOT).
  *  The removal runs `rm -rf` on it there: `$HOME//`, `$HOME/.ssh` or `$HOME/..` never pass (the wiring's guard asks THIS rule) */
-const dialRootOk = (r) => typeof r === 'string' && /^\$HOME\/\.vibespace\/device@[A-Za-z0-9][A-Za-z0-9.-]*$/.test(r);   // its delta read: the host starts with a letter or digit (`device@..` is no host; the removal's pkill reads it as a pattern)
+const dialRootOk = (r) => typeof r === 'string' && /^\$HOME\/\.vibespace\/device@[A-Za-z0-9][A-Za-z0-9.-]*$/.test(r);   // its delta read: the host starts with a letter or digit (`device@..` is no host; the removal's script — src/server/dial-teardown.js — refuses any other word by its GUARD)
 /** its delta read: the install folder of a graduated machine, derived as the INSTALLER derives it (scripts/vibespace-agentd-install.sh:
  *  the URL's text after `://` up to the first «/», «:» or «?», then only A-Za-z0-9.-, else `dial`) — the hub's old derivation took the
  *  URL's whole hostname, so an IPv6 base named another folder (`[fd00::1]` ⇒ fd001 here, fd00 there) and the removal missed the install */

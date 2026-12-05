@@ -1232,11 +1232,12 @@ console.log('§4 the engine over a fake keeper + the routes');
       const sessD = new Map([['s1', { agentToken: 'vsst_race', name: 'alpha', backend: 'claude', backendSessionId: 'conv-race' }]]);
       const groupsD = { s1: [] };
       let groupsThrow = false;
+      let shiftD = 0;   // B-a64a (主开发 r9146): the engines' clock seam — the real clock moved on by shiftD ms (0 everywhere but its two legs)
       const fakeXdoD = path.join(dir, 'fake-xdotool-desk.sh'); fs.writeFileSync(fakeXdoD, '#!/bin/sh\ncase "$1" in search) echo 4242;; getwindowgeometry) printf "WIDTH=10\\nHEIGHT=10\\n";; esac\n'); fs.chmodSync(fakeXdoD, 0o755);
       const fakeFf = path.join(dir, 'fake-ffmpeg.sh'); fs.writeFileSync(fakeFf, '#!/bin/sh\nfor a; do last="$a"; done\nprintf png > "$last"\n'); fs.chmodSync(fakeFf, 0o755);
       const DESKM = require('../src/window-desktop.js');
       let subSeq = 0;
-      const mkD = (M, sub, extra = {}) => M.create({ keeper: keeperD, dataDir: path.join(dir, sub), env: () => ({}), activeSessions: sessD, wt: wtD, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, groupsOf: (s0, id) => { if (groupsThrow) throw new Error('EIO task-groups.json (test)'); return groupsD[id] || []; }, modeProbeMs: 400, ...extra });
+      const mkD = (M, sub, extra = {}) => M.create({ keeper: keeperD, dataDir: path.join(dir, sub), env: () => ({}), activeSessions: sessD, wt: wtD, bins: { xdotool: '/bin/true' }, log: { warn() { }, log() { } }, now: () => Date.now() + shiftD, groupsOf: (s0, id) => { if (groupsThrow) throw new Error('EIO task-groups.json (test)'); return groupsD[id] || []; }, modeProbeMs: 400, ...extra });
       /** the three engines a module is judged with: this machine's windows, one whose keeper names its windows, the tier-3 class */
       const enginesOf = (M, tag) => {
         const sub = `race-${tag}-${++subSeq}`;
@@ -1338,16 +1339,20 @@ console.log('§4 the engine over a fake keeper + the routes');
         groupsThrow = true;
         let code = null; try { await E.snapshot('da-race', fD); } catch (e) { code = e.code; }
         const kept = !!E.leaseOf('da-race');
+        // B-a64a (r9146): the same holder, the store still unreadable 61 s on (the engines' clock seam) — refused by the bound's own
+        // code, the lease KEPT; back to the real clock at once
+        shiftD = 61 * 1000; let boundCode = null; try { await E.snapshot('da-race', fD); } catch (e) { boundCode = e.code; } const boundKept = !!E.leaseOf('da-race'); shiftD = 0;
         E.grantReach('da-race', { kind: 'session', id: 'codex:someone-else' });
         const rv = E.revokeReach('da-race', { kind: 'session', id: 'codex:someone-else' });
         await E.auditWritten();
         const a = fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').slice(from).map((l) => JSON.parse(l));
         groupsThrow = false;
-        return { code, kept, keptAfterRevoke: !!E.leaseOf('da-race') && rv.revoked.leaseDropped === false, byStore: a.some((l) => l.code === 'reach_unreadable' && l.by === 'store'), byUser: a.some((l) => l.verb === 'lease-dropped' && l.by === 'user' && /revoked/.test(l.why)) };
+        return { code, kept, boundCode, boundKept, keptAfterRevoke: !!E.leaseOf('da-race') && rv.revoked.leaseDropped === false, byStore: a.some((l) => l.code === 'reach_unreadable' && l.by === 'store'), byUser: a.some((l) => l.verb === 'lease-dropped' && l.by === 'user' && /revoked/.test(l.why)) };
       };
       const u = await l4(Er.plain);
       ok(u.code === 'reach_unreadable' && gateOf(u.kept) && gateOf(u.byStore) && !u.byUser, `L4: a THROWING group store ⇒ the verb refused reach_unreadable (by name), the lease KEPT, audited by:store — never "exposure revoked by the user" (${JSON.stringify(u)})`);
       ok(verdictOf(u.keptAfterRevoke), 'L4: a revoke of an UNRELATED principal during the fault leaves the group-held lease alone');
+      ok(u.boundCode === 'reach_unread_bound' && verdictOf(u.boundKept), `L4 (B-a64a, 主开发 r9146): the store still unreadable 61 s on — the holder's verb refused reach_unread_bound (its own words, never a revoke's), the lease KEPT (${u.boundCode}, kept ${u.boundKept})`);
       await prep(Er.plain, { mode: 'tree', via: 'group' });
       groupsThrow = true;
       const lst = await Er.plain.list(fD);
@@ -1409,8 +1414,16 @@ console.log('§4 the engine over a fake keeper + the routes');
         const u503 = await fetch(`${base0}/api/agent/window/snapshot`, { method: 'POST', headers: { Authorization: 'Bearer vsst_race', 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: 'da-race' }) });
         const uj = await u503.json();
         const c2 = await cliR('snapshot', 'da-race');
+        // B-a64a (r9146): 61 s on (the engines' clock seam), still unreadable — the route answers the bound, the CLI prints its line
+        shiftD = 61 * 1000;
+        const b503 = await fetch(`${base0}/api/agent/window/snapshot`, { method: 'POST', headers: { Authorization: 'Bearer vsst_race', 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: 'da-race' }) });
+        const bj = await b503.json();
+        const cb = await cliR('snapshot', 'da-race');
+        shiftD = 0;
         groupsThrow = false;
         ok(u503.status === 503 && uj.code === 'reach_unreadable' && gateOf(uj.error.includes(RE.REACH_UNREADABLE_SENTENCE)) && !!Er.plain.leaseOf('da-race'), `reach_unreadable through the route: 503, the sentence, the lease kept (${u503.status} ${uj.code})`);
+        ok(b503.status === 503 && bj.code === 'reach_unread_bound' && gateOf(String(bj.error || '').includes(RE.REACH_UNREAD_BOUND_SENTENCE)) && !!Er.plain.leaseOf('da-race'), `reach_unread_bound through the route (B-a64a): 503, its sentence, the lease kept (${b503.status} ${bj.code})`);
+        ok(cb.status === 1 && gateOf(/\[reach_unread_bound\]/.test(cb.stderr)) && verdictOf(cb.stderr.includes(RE.REACH_UNREAD_BOUND_SENTENCE)), '`vibespace-window snapshot` past the bound prints [reach_unread_bound] and the one sentence (B-a64a)', cb.stderr.slice(-400));
         ok(c2.status === 1 && gateOf(/\[reach_unreadable\]/.test(c2.stderr)) && verdictOf(/could not be read — try again in a moment; nothing was done and your lease \(if you hold one\) is kept/.test(c2.stderr)), '`vibespace-window snapshot` prints [reach_unreadable] and its remedy line', c2.stderr);
         srvR.close();
       }

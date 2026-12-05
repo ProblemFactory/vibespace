@@ -71,7 +71,7 @@ console.log('§1 the closed sets');
   ok(JSON.stringify(R.MODES) === '["auto","tree","pixels"]' && JSON.stringify(R.RESOLVED_MODES) === '["tree","pixels"]', 'three share modes, two resolutions');
   let threw = null; try { R.refuse('nope', 'x'); } catch (e) { threw = e; }
   ok(gateOf(threw) && gateOf(/unknown refusal code/.test(threw.message)) && R.refuse('not_exposed', 'x').code === 'not_exposed', 'the refusal set is CLOSED — an unknown code throws');
-  ok(verdictOf(['not_exposed', 'mode_pixels', 'window_not_visible', 'outside_window', 'bad_principal', 'bad_mode', 'wake_paced', 'share_local_only', 'reach_unreadable'].every((c) => R.REFUSALS.includes(c))), 'the lane-E codes are all in it (reach_unreadable since verify r2)');
+  ok(verdictOf(['not_exposed', 'mode_pixels', 'window_not_visible', 'outside_window', 'bad_principal', 'bad_mode', 'wake_paced', 'share_local_only', 'reach_unreadable', 'reach_unread_bound'].every((c) => R.REFUSALS.includes(c))), 'the lane-E codes are all in it (reach_unreadable since verify r2)');
   ok(R.REACH_UNREADABLE_SENTENCE === 'the Task Group store could not be read — try again', 'reach_unreadable has ONE spelling (engine, CLI, manual)');
   ok(gateOf(Object.isFrozen(R.REFUSALS)) && gateOf(Object.isFrozen(R.MODES)) && verdictOf(Object.isFrozen(R.GRANT_ORIGINS)), 'every set is frozen');
 }
@@ -724,6 +724,105 @@ console.log('lane e2c: launchModeVerdict beside the mode set');
     `RED CONTROL r3189: the keeper that does not hand the fact on (a copy) — the reconcile over the held store drops the lease and prunes the shares (dropped ${redK89.dropped}, pruned ${redK89.pruned}; after: lease ${redK89.after.lease}, shares ${redK89.after.shares})`, redK89);
   ok(gateOf(setUp89(redE89)) && gateOf(redE89.factHanded) && redE89.dropped >= 1 && redE89.pruned >= 1 && !redE89.after.lease && redE89.after.shares === 0,
     `RED CONTROL r3085: the reconcile that does not ask the hold (a copy) — the lease dropped and the shares pruned (dropped ${redE89.dropped}, pruned ${redE89.pruned}; after: lease ${redE89.after.lease}, shares ${redE89.after.shares})`, redE89);
+}
+
+// ── B-a64a (lane bl-windows, 主开发 r9144 / r9146): A WINDOW LEASE ON A MEMBERSHIP NOT READ HAS A BOUND — nothing at this door is
+// loosened: every act of the holder on a membership not read stays refused AT ONCE by reach_unreadable; the hub READS AGAIN BY
+// ITSELF on its tick; past UNREAD_BOUND_MS still not read, the holder's acts are refused reach_unread_bound (its own words, never a
+// revoke's), the lease KEPT at each; a read that lands ends the clock (and the lease, when it reads «not reached»); a hub start
+// carries no clock; a NEW ask (no lease) is refused at once. The clock seam: the engine's own `now`, its tick called by the leg.
+console.log('§11 B-a64a: A WINDOW LEASE ON A MEMBERSHIP NOT READ HAS A BOUND (主开发 r9146)');
+{
+  const { scratch } = await import('./scratch.mjs');
+  const ENGINE = require(path.join(REPO, 'src/server/window-targets-engine.js'));
+  const D = require(path.join(REPO, 'src/desktop-display.js'));
+  const dir = scratch('wreach-unread'); fs.mkdirSync(dir, { recursive: true });
+  process.on('exit', () => { try { fs.rmSync(dir, { recursive: true }); } catch {} });
+  const HOLDER = 'aaaaaaaa-1111-4000-8000-0000000000a1', OTHER = 'aaaaaaaa-1111-4000-8000-0000000000a2', G = 'tg-a64a', T0 = 1800000000000, S = 1000;
+  const BOUND = ENGINE.UNREAD_BOUND_MS;
+  const mkRec = (id) => ({ id, label: `App ${id}`, exec: 'x', state: 'ready', display: ':77', pids: { app: 4242, x: null, server: null, wm: null }, starts: {}, backend: 'vnc-display', startedAt: 1 });
+  /** one hub over a fake keeper: `W.mode` = the holder's membership (member | unread | gone), `W.t` = its clock, `W.asks` = every
+   *  membership read the engine made */
+  const hub = (M, sub, W) => {
+    const sessions = new Map([['w-H', { agentToken: 'vsst_H', claudeSessionId: HOLDER, backendSessionId: HOLDER, backend: 'claude', name: 'holder', mode: 'chat' }], ['w-O', { agentToken: 'vsst_O', claudeSessionId: OTHER, backendSessionId: OTHER, backend: 'claude', name: 'other', mode: 'chat' }]]);
+    const records = new Map([['da-lease', mkRec('da-lease')]]);
+    const E = M.create({ keeper: { listApps: () => [...records.values()], get: (id) => records.get(id) || null, sessionPids: (rec) => Object.values(rec.pids).filter(Boolean), x11EnvFor: (id) => (records.get(id) ? D.x11Env({}, { display: ':77', authFile: path.join(dir, 'none') }) : null), launch: async () => null, registry: () => [] },
+      dataDir: path.join(dir, sub), env: () => ({}), activeSessions: sessions, bins: { xdotool: null, gdbus: null }, log: { warn() {}, log() {} }, procExe: () => null,
+      now: () => W.t, groupsOf: () => { W.asks++; if (W.mode === 'unread') throw new Error('EIO task-groups.json (the leg)'); return W.mode === 'member' ? [G] : []; } });
+    const fH = E.factsForToken('vsst_H'), fO = E.factsForToken('vsst_O');
+    const act = (f = fH) => { try { E.watch('da-lease', f); return { code: 'ok' }; } catch (e) { return { code: e.code || e.message, msg: String(e.message || '') }; } };
+    const audits = async () => { await E.auditWritten(); try { return fs.readFileSync(E.auditFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+    return { E, fH, fO, act, kept: () => !!E.leaseOf('da-lease'), audits };
+  };
+  const shared = (M, sub, W) => { const h = hub(M, sub, W); h.E.grantReach('da-lease', { kind: 'group', id: G }); h.E.attach('da-lease', h.fH); return h; };
+  // (1) THE BOUND, AT EACH ACT: 0 s and 59 s today's code, 60 s the new one, the lease kept at each; a NEW ask at once, never the bound
+  const bound = async (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0 }; const h = shared(M, sub, W);
+    W.mode = 'unread';
+    const a0 = h.act(); const k0 = h.kept(); W.t = T0 + 59 * S; const a59 = h.act(); const k59 = h.kept();
+    W.t = T0 + BOUND; const a60 = h.act(); const k60 = h.kept(); W.t = T0 + BOUND + 30 * S; const a90 = h.act();
+    const other = h.act(h.fO);
+    const lines = await h.audits();
+    return { a0: a0.code, a59: a59.code, a60: a60.code, a60msg: a60.msg, a90: a90.code, kept: [k0, k59, k60, h.kept()], other: other.code, said: lines.filter((l) => l.verb === 'lease-unread-bound').length, revoked: lines.some((l) => l.verb === 'lease-dropped') };
+  };
+  const b = await bound(ENGINE, 'bound');
+  ok(b.a0 === 'reach_unreadable' && b.a59 === 'reach_unreadable' && b.a60 === 'reach_unread_bound' && b.a90 === 'reach_unread_bound' && b.kept.every(Boolean) && !b.revoked,
+    `(1) the holder on a membership not read: an act at 0 s and at 59 s refused reach_unreadable, at 60 s (and 90 s) reach_unread_bound — the lease KEPT at each, never a revoke (${JSON.stringify({ a0: b.a0, a59: b.a59, a60: b.a60, a90: b.a90, kept: b.kept })})`);
+  ok(gateOf(b.a60msg.includes(R.REACH_UNREAD_BOUND_SENTENCE)) && verdictOf(b.said === 1), `(1) its words are the one sentence, its audit line (lease-unread-bound, by:store) said ONCE (${b.said})`);
+  ok(b.other === 'reach_unreadable', `(1) a NEW ask in the same state (a member with no lease, past the bound) is refused at once by today's code, never the bound's (${b.other})`);
+  // (2) THE HUB READS AGAIN BY ITSELF: no verb at all — the tick's own reads, the bound said at the tick, the landing heard at the tick
+  const reread = async (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0 }; const h = shared(M, sub, W);
+    W.mode = 'unread'; const asks0 = W.asks;
+    for (const s of [0, 15, 30, 45]) { W.t = T0 + s * S; h.E.tick(); }
+    const asks4 = W.asks - asks0;
+    W.t = T0 + BOUND; h.E.tick(); const atBound = (await h.audits()).filter((l) => l.verb === 'lease-unread-bound').length;
+    W.mode = 'member'; W.t = T0 + BOUND + 15 * S; h.E.tick();
+    const lines = await h.audits(); const after = h.act();
+    return { asks4, atBound, again: lines.filter((l) => l.verb === 'lease-reads-again').length, after: after.code, kept: h.kept() };
+  };
+  const rr = await reread(ENGINE, 'reread');
+  ok(rr.asks4 >= 4 && rr.atBound === 1 && rr.again === 1 && rr.after === 'ok' && rr.kept,
+    `(2) with NO verb: the tick's own reads of the membership (${rr.asks4} in four ticks, no other ask), the bound said at the tick (${rr.atBound}), the landing heard at the tick (lease-reads-again ${rr.again}) — the holder's next act runs (${rr.after}), the lease kept`);
+  // (3) LANDING AS A MEMBER inside the bound clears the clock: a later unread spell starts again at 0 s
+  const landM = async (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0 }; const h = shared(M, sub, W);
+    W.mode = 'unread'; h.act(); W.t = T0 + 30 * S; W.mode = 'member'; h.E.tick(); const runs = h.act();
+    W.mode = 'unread'; W.t = T0 + BOUND + 1 * S; const fresh = h.act();
+    return { runs: runs.code, fresh: fresh.code, kept: h.kept() };
+  };
+  const lm = await landM(ENGINE, 'land-member');
+  ok(lm.runs === 'ok' && lm.fresh === 'reach_unreadable' && lm.kept, `(3) landing as a member at 30 s clears the clock: the act runs (${lm.runs}); unread again at 61 s is a FRESH spell, refused by today's code (${lm.fresh}), the lease kept`);
+  // (4) LANDING AS NOT A MEMBER ends the lease at the tick, with no verb — as the reach rule ends it, never the bound's words
+  const landGone = async (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0 }; const h = shared(M, sub, W);
+    W.mode = 'unread'; h.act(); W.t = T0 + 20 * S; W.mode = 'gone'; h.E.tick();
+    const keptAfterTick = h.kept(); const lines = await h.audits(); const after = h.act();
+    return { keptAfterTick, dropped: lines.some((l) => l.verb === 'lease-dropped'), after: after.code };
+  };
+  const lg = await landGone(ENGINE, 'land-gone');
+  ok(!lg.keptAfterTick && lg.dropped && lg.after === 'not_exposed', `(4) landing as NOT a member: the tick ends the lease with no verb of the holder (kept ${lg.keptAfterTick}, dropped ${lg.dropped}); its next act is not_exposed, never the bound's (${lg.after})`);
+  // (5) A HUB START CARRIES NO CLOCK: a holder past the bound on one hub is, on the next hub over the same data, at 0 s
+  const restart = async (M, sub) => {
+    const W = { t: T0, mode: 'member', asks: 0 }; const h = shared(M, sub, W);
+    W.mode = 'unread'; h.act(); W.t = T0 + BOUND + 1 * S; const before = h.act().code;
+    ENGINE.landedIn(path.join(dir, sub)); h.E.shutdown();
+    W.t = T0 + BOUND + 2 * S; const h2 = hub(M, sub, W);
+    const kept2 = h2.kept(); const first = h2.act().code; W.t = T0 + BOUND + 30 * S; const later = h2.act().code;
+    h2.E.shutdown();
+    return { before, kept2, first, later };
+  };
+  const rs = await restart(ENGINE, 'restart');
+  ok(rs.before === 'reach_unread_bound' && rs.kept2 && rs.first === 'reach_unreadable' && rs.later === 'reach_unreadable', `(5) a hub start carries no clock: past the bound on the first hub (${rs.before}); on the next, the persisted lease kept and its acts at 0 s and 28 s refused by today's code (${rs.first}, ${rs.later})`);
+  // REDS — each a copy of the engine with one part taken out, judged by the leg that names it
+  const esrc = fs.readFileSync(path.join(REPO, 'src/server/window-targets-engine.js'), 'utf8');
+  const copy = (from, to, tag) => MUT.load('src/server/window-targets-engine.js', editAnchor(esrc, from, to, 'src/server/window-targets-engine.js'), tag);
+  const noBound = await bound(copy('    if (now() - c.since < UNREAD_BOUND_MS) return false;\n', '    return false;\n', 'a64a-no-bound'), 'red-no-bound');
+  ok(noBound.a60 === 'reach_unreadable' && noBound.a90 === 'reach_unreadable', `RED (no bound): today's words still at 60 s and 90 s (${noBound.a60}, ${noBound.a90}) — leg (1) fails on this copy`);
+  const noReread = await landGone(copy(' const unread = rejudgeUnread();', ' const unread = 0;', 'a64a-no-reread'), 'red-no-reread');
+  ok(noReread.keptAfterTick === true, `RED (no re-read): a lease that outlives a membership read as gone until a verb comes (kept after the tick ${noReread.keptAfterTick}) — leg (4) fails on this copy`);
+  const carried = await restart(copy('c = { sessionId: l.sessionId, since: now(), said: false };', 'c = { sessionId: l.sessionId, since: Math.min(now(), Number(l.since) || now()), said: false };', 'a64a-clock-carried'), 'red-carried');
+  ok(carried.first === 'reach_unread_bound', `RED (a clock carried across a start — seeded from the persisted lease's time): the next hub refuses by the bound at once (${carried.first}) — leg (5) fails on this copy`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

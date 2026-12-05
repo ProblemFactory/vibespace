@@ -115,6 +115,9 @@ const REFUSALS = Object.freeze(['not_exposed', 'mode_pixels', 'window_not_visibl
   // lane E verify r2 (L4): the Task Group store could not be READ while a group row could have decided — the verb is
   // refused, the lease is KEPT (an unreadable store is not the user taking the window away)
   'reach_unreadable',
+  // B-a64a (lane bl-windows, 主开发 r9146): the holder's membership still NOT READ past the lease's bound (UNREAD_BOUND_MS of the
+  // window engine) — its own words, never a revoke's: nothing was done, the lease is kept, it works again by itself once it reads
+  'reach_unread_bound',
   // lane grants-unify: the user left this conversation out of a group's / All agents' share (an exception) · a share that
   // both names and leaves out one principal · a stored row the model cannot read
   'excepted', 'except_conflicts', 'unknown_shape']);
@@ -131,6 +134,8 @@ const EXCEPTED_SENTENCE = 'the user left this conversation out of who this windo
 const NOT_EXPOSED_SENTENCE = 'the user has not shared this window with you — ask them (they can share it from the window\'s ⋯ menu)';
 /** Lane E verify r2 (L4): the one spelling of reach_unreadable (engine, CLI, manual). */
 const REACH_UNREADABLE_SENTENCE = 'the Task Group store could not be read — try again';
+/** B-a64a (主开发 r9146): the one spelling of reach_unread_bound (engine, CLI, manual) — it tells an agent to stop trying again. */
+const REACH_UNREAD_BOUND_SENTENCE = 'whether this window is still shared with you could not be read for 60 s — its Task Group\'s folder could not be read; nothing was done; your lease is kept and works again by itself once it reads';
 
 // ── principals ──────────────────────────────────────────────────────────────
 const SESSION_KEY_RE = /^[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9._:-]{1,160}$/;
@@ -658,7 +663,7 @@ function normShare(share) {
 module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
-  LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
+  LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,
