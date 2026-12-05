@@ -71,10 +71,11 @@ const deviceHosts = (behavior) => ({
   const r = await svc.page({ backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' }, {});
   ok(calls.length === 0 && r.total === 3, 'a LIVE remote session keeps the server-side normalizer + stdout overlay (device skipped)');
 }
-// 6. SEEK FAMILY switches as ONE UNIT (line numbers must stay single-source)
+// 6. SEEK FAMILY switches as ONE UNIT (line numbers must stay single-source) — a CURRENT agent: since E1 (主开发 r8119) the gap's info
+//    and slabs are asked only of an agent that names 'gap-snap' (src/agentd/agentd.js names it in its hello), so the stand-in names it too
 {
   calls.length = 0;
-  const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op'] }) });
+  const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op', 'gap-snap'] }) });
   const ref = { backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' };
   const gi = await svc.gapInfo(ref);
   ok(typeof gi.fp === 'string' && verdictOf(gi.fp.startsWith('\u0000device:')), 'gapInfo returns an opaque DEVICE handle (route treats fp as opaque)');
@@ -89,6 +90,14 @@ const deviceHosts = (behavior) => ({
   const got = [];
   const r = await svc.searchFullStream(ref, gi.fp, 'q', (m) => got.push(m), {});
   ok(gateOf(calls.includes('searchFull')) && typeof r.total === 'number', 'streaming search over the device replays matches through onMatch (contract kept)');
+}
+// 6b. E1 (主开发 r8119): an agent OLDER than E1 — it names 'transcript-op' but not 'gap-snap' — is never asked the gap's info or a
+//     slab: the hub takes its own road on its own copy, so the whole family reads ONE source (here no copy stands: no gap, no handle)
+{
+  calls.length = 0;
+  const svc = mkSvc({ hosts: deviceHosts({ caps: ['transcript-op'] }) });
+  const gi = await svc.gapInfo({ backend: 'claude', sessionId: 's1', cwd: '/w', host: 'host-a' });
+  ok(!calls.includes('gapInfo') && !(typeof gi.fp === 'string' && gi.fp.startsWith('\u0000device:')), 'an agent older than E1 (no gap-snap) is never asked the gap\'s info: the family stays on the hub\'s own copy (r8119)');
 }
 // 7. no device → the whole family stays on the local file path
 {
