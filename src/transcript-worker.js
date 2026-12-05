@@ -60,7 +60,9 @@ function _dropPageSnapLater(snap) { clearTimeout(snap.timer); snap.timer = setTi
 // must be the same one (dev, ino) and not shorter, and every read by position must come back whole (主开发 r7299 (1)): else the snapshot
 // is gone (asked once more).
 const WHOLE_PAGE = 4 * 1048576, WHOLE_LONG = 32 * 1048576;
-function _readAt(fd, buf, len, pos) { let got = 0; while (got < len) { const n = require('fs').readSync(fd, buf, got, len - got, pos + got); if (!(n > 0)) break; got += n; } return got; }
+// its reads by position go through the hub's ONE counted reader (src/read-exact.js, the short-read law, 主开发 r7700 / r7712): each answers
+// the count it read, and a count short of its ask is this read's «not read whole» — the file is not the snapshot's (null, asked once more)
+const { readExactSync } = require('./read-exact.js');
 /** the snapshot of one whole read: the file's identity and size at its first page (the read is of that instant; an append is not read) */
 function wholeOpen(fp) {
   const fs = require('fs'), real = _codex().plainJsonlPath(fp), fd = fs.openSync(real, 'r');
@@ -80,7 +82,7 @@ function wholePage(W, payload, dropSub) {
     const buf = Buffer.allocUnsafe(Math.min(page + 1, Math.max(1, W.hi)));
     if (W.longHi == null) {
       const hi = W.hi, lo = Math.max(0, hi - page), from = lo > 0 ? lo - 1 : 0;   // one byte before the page: is `lo` itself a line start?
-      if (_readAt(fd, buf, hi - from, from) !== hi - from) return null;
+      if (readExactSync(fd, buf, 0, hi - from, from) !== hi - from) return null;
       let first = 0;   // the page's first line start (an index into buf)
       if (lo > 0) { const nl = buf.subarray(0, hi - from).indexOf(10); first = nl < 0 ? hi - from : nl + 1; }
       if (first < hi - from) { take(buf.toString('utf-8', first, hi - from)); W.hi = from + first; return { records, skipped: null }; }
@@ -94,14 +96,14 @@ function wholePage(W, payload, dropSub) {
       if (pos <= 0) { start = 0; break; }
       if (k >= scan) { W.hi = pos; return { records, skipped: null }; }   // still inside the line: the next call goes on from here
       const a = Math.max(0, pos - page), n = pos - a;
-      if (_readAt(fd, buf, n, a) !== n) return null;
+      if (readExactSync(fd, buf, 0, n, a) !== n) return null;
       const nl = buf.subarray(0, n).lastIndexOf(10);
       if (nl >= 0) start = a + nl + 1; else pos = a;
     }
     const hi = W.longHi; W.longHi = null; W.hi = start;
     if (hi - start > long) return { records, skipped: { n: 1, bytes: hi - start } };   // never decoded: said
     const one = Buffer.allocUnsafe(hi - start);
-    if (_readAt(fd, one, one.length, start) !== one.length) return null;
+    if (readExactSync(fd, one, 0, one.length, start) !== one.length) return null;
     take(one.toString('utf-8'));
     return { records, skipped: null };
   } finally { fs.closeSync(fd); }

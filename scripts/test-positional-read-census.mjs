@@ -94,7 +94,6 @@ const DEBT = {
   'src/incident.js copyJsonWhole': [1, 'loop', 'yes'],   // a session or wrapper meta JSON's tail
   'src/incident.js copyTail': [1, 'loop', 'yes'],   // a terminal session's raw output buffer tail (a person's data)
   'src/plugins/frp.js loginState': [1, 'loop', 'yes'],   // frpc.log since this start
-  'src/routes/sessions.js journalOf': [2, 'loop', 'yes'],   // a workflow run's journal.jsonl, edge bytes (a person's data)
   'src/server/automation-engine.js takesOf': [1, 'loop', 'yes'],   // the automation keys' audit log tail
   'src/server/channel-api.js pictureOf': [1, 'single', 'yes'],   // a picture part of an API proposal's body file (a person's data)
   'src/server/decision-engine.js journalRead': [1, 'loop', 'yes'],   // the decision engine's spend journal tail

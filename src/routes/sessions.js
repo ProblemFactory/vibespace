@@ -9,6 +9,7 @@ const fs = require('fs');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: is this path on a storage mount (the witness's roots)
 const os = require('os');
+const { readExact } = require('../read-exact.js');   // r7700 / r7712: the hub's one counted reader (the short-read law) — journalOf's reads
 
 const router = express.Router();
 
@@ -591,13 +592,13 @@ function setup(ctx) {
           fh = await fs.promises.open(fp, 'r');
           if (e.offset > 0) {   // REWRITTEN IN PLACE? the bytes before the fold's offset must be the ones it read there
             const b = Buffer.alloc(e.edge.length);
-            const { bytesRead } = await fh.read(b, 0, b.length, e.offset - e.edge.length);
-            if (bytesRead !== b.length || !b.equals(e.edge)) Object.assign(e, freshJournal(), { ino: st.ino });
+            const got = await readExact(fh, b, 0, b.length, e.offset - e.edge.length);   // the counted reader: a short count is «not the bytes it read there»
+            if (got !== b.length || !b.equals(e.edge)) Object.assign(e, freshJournal(), { ino: st.ino });
           }
           while (e.offset < st.size) {
             const want = Math.min(JOURNAL_SLICE, st.size - e.offset);
             const buf = Buffer.alloc(want);
-            const { bytesRead } = await fh.read(buf, 0, want, e.offset);
+            const bytesRead = await readExact(fh, buf, 0, want, e.offset);   // the counted reader: the piece is what it read; none = the file's end as it stands (the next look reads on)
             if (!bytesRead) break;
             const piece = buf.subarray(0, bytesRead);
             e.offset += bytesRead;
