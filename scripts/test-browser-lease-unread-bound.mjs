@@ -61,7 +61,8 @@ function rowAsRead(tag, id, to) {
 function keeperOf(Kmod, tag, { mediator = null } = {}) {
   const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
   const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: '/nonexistent', HOME }), log: quiet, now, tickMs: 3600e3, install: false, taskIdsForKey, ...(mediator ? { mediator } : {}) });
-  const mk = (label, id, to) => { k.createProfile({ label }, { id, legacy: true }); const p = k.profile(id); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
+  // ordinary named profiles (a legacy shared one keeps its cooperative sharing — the held store's re-judge passes it by, rightly)
+  const mk = (label, id, to) => { k.createProfile({ label }, { id }); const p = k.profile(id); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
   const grp = mk('Team browser', 'bp-0000a641', [{ kind: 'group', id: G }]);
   const own = mk('Own browser', 'bp-0000a642', [{ kind: 'conversation', key: KEY_OWN }]);
   const lnk = mk('Linked use', 'bp-0000a643', [{ kind: 'peer', peer: LINK, of: 'everyone' }]);
