@@ -375,6 +375,10 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
     return { row: R(row), wrap: R(wrap), field: R(ta), note: R(rl), shown: !rl.hidden, inner: Math.round(inner), ph: Math.ceil(cv.measureText(ta.placeholder).width), placeholder: ta.placeholder, text: rl.textContent };
   })()`;
   const ownLine = (a, b) => !!a && !!b && (a.b <= b.t + 0.5 || a.t >= b.b - 0.5);   // two boxes on different lines of the row
+  // THE REPORTED SCENE has nothing between the note and the box: the fixture's 13 todos (①'s) draw a full-width line there, which kept
+  // the release's note off the box's line (this leg's first box run: its red did not form) — so ⑥ clears them and judges that nothing
+  // shown stands between the two
+  const BARE = `(() => { window.__ci.updateTodos([]); const row = document.querySelector('#frame .chat-input-area'); const kids = [...row.children]; const a = kids.findIndex((e) => e.classList.contains('chat-resumed-line')), b = kids.findIndex((e) => e.classList.contains('chat-input-wrap')); return kids.slice(a + 1, b).filter((e) => getComputedStyle(e).display !== 'none' && getComputedStyle(e).position !== 'absolute').map((e) => String(e.className)); })()`;
   const keeps = (m) => !!m && m.inner >= m.ph;                                         // the placeholder on one line
   const AT = Date.UTC(2026, 11, 5, 9, 15);
   const LONG = 'nightly reconciliation of every regional office\'s invoices for the quarterly finance review';
@@ -418,6 +422,8 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
   for (const [w, h, phone] of [[390, 844, true], [520, 760, false]]) {
     for (const lang of ['en', 'zh', 'ja']) {
       const d = await page(w, h, { phone, lang });
+      const between = await d.ev(BARE);
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang} setup: the reported scene — nothing shown between the resumed line and the box (the todos cleared)`, Array.isArray(between) && between.length === 0, between);
       const bad = [];
       for (const [form, line] of FORMS) {
         await d.ev(`window.__ci.setResumedBy(${JSON.stringify(line)})`);
@@ -440,12 +446,13 @@ console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the comp
       d.close();
       // RED: the release (the block stripped) — the same name, the same width: the note sits beside the box and squeezes it
       const r = await page(w, h, { phone, lang, css: 'release' });
+      const rBetween = await r.ev(BARE);
       const rb = await r.ev(BAND);
       await r.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
       const rel = await r.ev(MEASURE);
       await r.shot(`box-width-${lang}-${w}-before.png`, 300);
       r.close();
-      ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the release squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rb, rel });
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the release squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, Array.isArray(rBetween) && rBetween.length === 0 && !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rBetween, rb, rel });
     }
   }
 }
