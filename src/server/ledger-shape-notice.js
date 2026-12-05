@@ -70,6 +70,9 @@ const INBOX_KEY = 'usage-ledger';
 const i18nKey = (k) => k; // the extraction marker scripts/i18n-extract.mjs reads (the keys live in the zh / ja dictionaries)
 const TEXT = i18nKey('Usage of {machine} for {month} is held — the usage ledger file {shard} is out of shape');
 const TEXT_DRAIN = i18nKey('Usage of {machine} for {month} is held — its held events could not be recorded yet'); // r5: back in shape, its drain failed
+// r9014 MUST: a pause said before a restart whose file is READ AGAIN to judge its shape — never said out of shape (nor in it)
+const D_WHAT_READING = i18nKey('What: data/usage-history/{shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.');
+const D_NOW_READING = i18nKey('What happens now: recording stays paused until the file is read; it resumes by itself if the file reads in shape.');
 const D_WHAT = { size: i18nKey('What: data/usage-history/{shard} is {size} — past the 2 GiB a month of usage never needs.'), proven: i18nKey('What: data/usage-history/{shard} is {size} — over the 2 GiB bound, and a dedup pass found no repeated row in it.'), ratio: i18nKey('What: data/usage-history/{shard} is {size} and holds about {ratio}× its distinct rows — the same events written again and again.'), ids: i18nKey('What: data/usage-history/{shard} is {size} and holds more distinct ids than its index may keep.'), drain: i18nKey('What: data/usage-history/{shard} is back in shape — the events of {month} held beside it while it was not are recorded into it first, in order.') };
 // r4: what is held, and where — the month only (its other months are recorded as usual), the count, the bound
 const D_HELD = {
@@ -171,12 +174,12 @@ const NO_SPACE = new Set(['ENOSPC', 'EDQUOT']);
 /** r6: a host id's short form in a notice's words («host-1a2b3c4d» → «1a2b3c4d», «host-dial-Laptop» → «dial-Laptop»). */
 const shortHost = (id) => String(id || '').replace(/^host-/, '').slice(0, 24);
 const fillOf = (k, q) => String(k).replace(/\{(\w+)\}/g, (_, n) => (q[n] == null ? '' : String(q[n])));
-const gib = (b) => `${(Math.max(0, Number(b) || 0) / 2 ** 30).toFixed(2)} GiB`;
+const gib = (b) => (b == null ? '—' : `${(Math.max(0, Number(b) || 0) / 2 ** 30).toFixed(2)} GiB`);   // r9014 (c): a size not read is said as not read (the window's «—»), never 0.00 GiB
 const hhmm = (t) => { const d = new Date(Number(t) || 0); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`; };
 /** The notice's words → {text, detail, i18n} (PURE). `remedy` = usage-history's `_remedyOf` ({state, code, error, removed,
  *  nextAt}); `host` and THE RULE that opened it (`why`, `exact`) ride the text's params (the boot reconcile reads them
  *  back). A state without words of its own is said as `none` (recording paused — no claim of what is being done). */
-function noticeOf({ hostName, host, shard, month, size, ratio, why, exact, remedy, held, dropped, unchecked = false, holdMax, holdError, drain, tag = '', gen = null, earlier = 0, ended = null, maybe = null } = {}) {
+function noticeOf({ hostName, host, shard, month, size, ratio, why, exact, remedy, held, dropped, unchecked = false, holdMax, holdError, drain, tag = '', gen = null, earlier = 0, ended = null, maybe = null, waiting = false } = {}) {
   if (ended) earlier = sumOf(ended);
   // r5: a month whose held events could not be recorded says THAT (its file is back in shape — no remedy words)
   const drained = !!(drain && drain.state === 'failed');
@@ -185,9 +188,9 @@ function noticeOf({ hostName, host, shard, month, size, ratio, why, exact, remed
   const sh = String(shard || '').slice(0, 60), mo = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : (/(\d{4}-\d{2})/.exec(sh) || [])[1] || 'this month';
   const name = String(hostName || host || 'a machine').slice(0, 80), t = String(tag || '').slice(0, 24);
   const p = { machine: t ? `${name} (${t})` : name, shard: sh, month: mo, size: gib(size), ratio: ratio == null ? '' : String(ratio), error: String(r.code ? `${r.code}${r.error && !String(r.error).startsWith(r.code) ? ` (${r.error})` : ''}` : r.error || 'no reason given').slice(0, 200), removed: String(Math.max(0, Number(r.removed) || 0)), next: r.nextAt ? hhmm(r.nextAt) : 'a while', held: String(Math.max(0, Number(held) || 0)), dropped: String(Math.max(0, Number(dropped) || 0)), bound: `${Math.round((Number(holdMax) || 64 * 2 ** 20) / 2 ** 20)} MiB`, holdError: String(holdError || '').slice(0, 80) };
-  const what = drained ? D_WHAT.drain : state === 'proven-over' ? D_WHAT.proven : (why !== 'drain' && D_WHAT[why]) || D_WHAT.size;
+  const what = drained ? D_WHAT.drain : waiting ? D_WHAT_READING : state === 'proven-over' ? D_WHAT.proven : (why !== 'drain' && D_WHAT[why]) || D_WHAT.size;
   const who = drained ? D_HELD.drain : holdError ? D_HELD.failed : held == null ? D_HELD.counting : D_HELD.held;
-  const now = drained ? D_DRAIN_FAILED : D_NOW[state];
+  const now = drained ? D_DRAIN_FAILED : waiting && (state === 'none' || state === 'judging') ? D_NOW_READING : D_NOW[state];
   const todo = drained ? (NO_SPACE.has(r.code) ? D_TODO.drainSpace : D_TODO.look) : state === 'running' || state === 'judging' || state === 'none' ? D_TODO.wait : state === 'failed' && NO_SPACE.has(r.code) ? D_TODO.space : state === 'proven-over' || state === 'ids' ? D_TODO.stopped : D_TODO.look;
   const lines = [{ key: what, params: { shard: p.shard, size: p.size, ratio: p.ratio, month: p.month } }, { key: who, params: { machine: p.machine, month: p.month, held: p.held, bound: p.bound, error: p.holdError } }];
   if (Number(dropped) > 0) lines.push({ key: unchecked ? D_DROPPED_MAYBE : D_DROPPED, params: { dropped: p.dropped, month: p.month } }); // past the bound: counted, never silently

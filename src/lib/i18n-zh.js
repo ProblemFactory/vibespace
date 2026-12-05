@@ -14558,6 +14558,8 @@ export default {
   "What happened: the file was not rewritten — {error}. Recording stays paused; VibeSpace tries again after {next}.": "发生了什么：文件没有被重写——{error}。记录仍然暂停；VibeSpace 会在 {next} 之后再试。",
   "What happened: {removed} repeated row(s) were removed, but the file is still {size} — still out of shape. Recording stays paused; VibeSpace checks it again after {next}.": "发生了什么：已删除 {removed} 条重复记录，但文件仍有 {size}——仍然异常。记录仍然暂停；VibeSpace 会在 {next} 之后再检查。",
   "What happens now: recording stays paused while the file is out of shape.": "现在：文件异常期间，记录保持暂停。",
+  "What: data/usage-history/{shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：data/usage-history/{shard}（{size}）在 VibeSpace 重启前已暂停，正在重新读取以判断其形状——未读取的文件既不算正常，也不算异常。",
+  "What happens now: recording stays paused until the file is read; it resumes by itself if the file reads in shape.": "现在：在读取完文件之前，记录保持暂停；如果文件形状正常，记录会自动恢复。",
   "What to do: free space on the disk that holds VibeSpace's data folder — removing the repeated rows writes a new copy of the file beside it.": "需要做什么：在存放 VibeSpace 数据文件夹的磁盘上腾出空间——删除重复记录时会在旁边写一份新的文件副本。",
   "What to do: send feedback from the gear menu — the file needs a look. VibeSpace keeps trying meanwhile.": "需要做什么：请从齿轮菜单发送反馈——这个文件需要检查。在此期间 VibeSpace 会继续尝试。",
   "Usage of {machine} for {month} is held: its ledger file {shard} is out of shape ({size}) — the repeated rows are being removed; recording resumes when that brings it back in shape": "{machine} 在 {month} 的用量被暂存：它的账本文件 {shard} 异常（{size}）——正在删除重复的记录；如果这样能让它恢复正常，记录就会恢复",
@@ -17460,6 +17462,7 @@ export default {
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} 在 {month} 的最新用量还在那台机器上等待，这边正在读取它的账本文件——没有丢失：读完后就会记录",
   "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} 在 {month} 的最新用量还在那台机器上等待：它的账本文件读不了（{error}）——没有丢失：那台机器下次收集时会再问一次",
   "{n} more months wait on their machines the same way — nothing is lost": "另有 {n} 个月份也这样在各自的机器上等待——没有丢失",
+  "One more month waits on its machine the same way — nothing is lost": "另有 1 个月份也这样在它的机器上等待——没有丢失",
   "Usage of {machine} for {month} is held: its ledger file {shard} ({size}) is being read again to judge its shape — recording resumes if it reads in shape": "{machine} 在 {month} 的用量暂停记录：正在重新读取它的账本文件 {shard}（{size}）以判断其形状——如果形状正常就恢复记录",
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "其余部分在 {n} 秒内没有返回——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "其余部分无法读取（{why}）——以上合计和下方每个面板仍然没有算进去",   // B-cdad (主开发 r8851): the Usage window's wait, said

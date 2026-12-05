@@ -14557,6 +14557,8 @@ export default {
   "What happened: the file was not rewritten — {error}. Recording stays paused; VibeSpace tries again after {next}.": "起きたこと：ファイルは書き直されませんでした — {error}。記録は一時停止のままです。VibeSpace は {next} 以降にもう一度試します。",
   "What happened: {removed} repeated row(s) were removed, but the file is still {size} — still out of shape. Recording stays paused; VibeSpace checks it again after {next}.": "起きたこと：重複行を {removed} 行削除しましたが、ファイルはまだ {size} あり、異常なままです。記録は一時停止のままです。VibeSpace は {next} 以降にもう一度確認します。",
   "What happens now: recording stays paused while the file is out of shape.": "これから：ファイルが異常な間、記録は一時停止のままです。",
+  "What: data/usage-history/{shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：data/usage-history/{shard}（{size}）は VibeSpace の再起動前に一時停止され、形状を判断するため読み直しています——読めていないファイルは正常とも異常ともみなしません。",
+  "What happens now: recording stays paused until the file is read; it resumes by itself if the file reads in shape.": "これから：ファイルを読み終えるまで記録は一時停止のままです。形状が正常なら自動で再開します。",
   "What to do: free space on the disk that holds VibeSpace's data folder — removing the repeated rows writes a new copy of the file beside it.": "すること：VibeSpace のデータフォルダーがあるディスクの空き容量を増やしてください — 重複行の削除では、隣にファイルの新しいコピーを書き出します。",
   "What to do: send feedback from the gear menu — the file needs a look. VibeSpace keeps trying meanwhile.": "すること：歯車メニューからフィードバックを送ってください — このファイルは確認が必要です。その間も VibeSpace は試し続けます。",
   "Usage of {machine} for {month} is held: its ledger file {shard} is out of shape ({size}) — the repeated rows are being removed; recording resumes when that brings it back in shape": "{machine} の {month} の使用量は保留中です：台帳ファイル {shard} が異常です（{size}）— 重複行を削除中で、それで正常に戻れば記録は再開します",
@@ -17459,6 +17461,7 @@ export default {
   "The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends": "{machine} の {month} の最新の使用量は、台帳ファイルを読み込む間そのマシンで待っています——失われていません：読み込みが終わると記録されます",
   "The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine's next harvest": "{machine} の {month} の最新の使用量はそのマシンで待っています：台帳ファイルを読めませんでした（{error}）——失われていません：そのマシンの次の収集時に再度確認します",
   "{n} more months wait on their machines the same way — nothing is lost": "ほかに {n} か月分が同じようにそれぞれのマシンで待っています——失われていません",
+  "One more month waits on its machine the same way — nothing is lost": "ほかに 1 か月分が同じようにそのマシンで待っています——失われていません",
   "Usage of {machine} for {month} is held: its ledger file {shard} ({size}) is being read again to judge its shape — recording resumes if it reads in shape": "{machine} の {month} の使用量は保留中です：台帳ファイル {shard}（{size}）の形状を判断するため読み直しています——形状が正常なら記録を再開します",
   "The rest did not come back in {n} s — these totals and every panel below still leave it out": "残りは {n} 秒以内に返ってきませんでした — 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said
   "The rest could not be read ({why}) — these totals and every panel below still leave it out": "残りを読み込めませんでした（{why}）— 上の合計と下のすべてのパネルにはまだ含まれていません",   // B-cdad (主开发 r8851): the Usage window's wait, said

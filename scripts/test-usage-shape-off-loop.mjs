@@ -20,6 +20,12 @@
 //      the read lands and the month in shape resumes. RED (a copy whose made-up verdict carries no judging mark): a dedup starts
 //   ⑧ r8950 (3): past four waiting months the window COUNTS the rest — never a smaller number in silence
 //   ⑨ r8950 (4): a first index read that fails again and again: the month's wait is said «could not be read» with its code
+//   ⑦ (r9014 MUST): the waiting mark is read where the WINDOW, the NOTICE and the JOURNAL read it — the stored record (the paused
+//      list's entry), never the copy the call returns. RED (today's line: the mark set on the returned copy): the list unmarked
+//   ⑪ r9014 (a): a dedup that RENAMED the file while a read of the old one ran — the landing never joins that same read again: the
+//      new file is read and the month resumes, no batch needed. RED (a copy whose landing keeps its read): the month stays paused
+//   ⑫ r9014 (b): a read that FAILS while a month is paused on its shard is read again by the hub on its back-off (a suite's seam:
+//      30 ms) and the month resumes; nothing is timed for a shard with no paused month. RED (no retry): the month stays paused
 //   ⑩ (the round's should): a stat that FAILS with another code than not-found (EIO) is «unread», never in shape. RED (a copy with
 //      the release's catch): {ok: true}
 // Run: node scripts/test-usage-shape-off-loop.mjs
@@ -65,6 +71,7 @@ const syncReads = (a, b) => (b.open - a.open) + (b.read - a.read);
 
 const { UsageHistory } = require(path.join(REPO, 'src/usage-history.js'));
 const LN = await import(pathToFileURL(path.join(REPO, 'src/lib/usage-ledger-note.js')).href);
+const NOTICE = require(path.join(REPO, 'src/server/ledger-shape-notice.js'));   // r9014 MUST: the notice built from the paused event
 const HR_REL = 'src/usage-hold-road.js', HR_SRC = fs.readFileSync(path.join(REPO, HR_REL), 'utf8');
 
 const remote = (i, ts = T0 + i * 1000) => JSON.stringify({ rid: 'req_' + String(i).padStart(8, '0'), ts, sid: 'sid-' + (i % 7), model: 'claude-opus-5-5', cwd: '/srv/work/app', origin: 'main', i: 10, cw5: 1, cw1: 0, cr: 5000, o: 300 });
@@ -215,15 +222,23 @@ try {
       const { d, sh } = ledger(tag, 3 * MiB);
       const uh = history(d, Cls);
       let open; asyncGate = new Promise((z) => { open = z; });
-      const [rec] = await quiet(() => uh.restorePause(HOST, NAME, 'events-2026-10.ndjson', { why: 'ratio', exact: false, ratio: 2.4 }));
-      const mid = { waiting: !!(rec && rec.waiting), size: rec && rec.size, file: fs.statSync(sh).size, jobs: uh._dedupJobs ? uh._dedupJobs.size : 0, paused: uh.ingestPaused().length };
+      const shapes = []; uh.onShape = (e) => { shapes.push(e); };
+      const [rec, said] = await quiet(() => uh.restorePause(HOST, NAME, 'events-2026-10.ndjson', { why: 'ratio', exact: false, ratio: 2.4 }));
+      // r9014 MUST: what the window's reader hands (the paused list), its note, the notice built from the event, the journal
+      const listed = uh.ingestPaused()[0] || {}, note = LN.ledgerNote({ ingestPaused: uh.ingestPaused() }).find((x) => x.kind === 'paused');
+      const ev = shapes.find((e) => e && e.kind === 'paused'), notice = ev ? NOTICE.noticeOf(ev).detail : '';
+      const mid = { waiting: !!listed.waiting, returned: !!(rec && rec.waiting), note: !!note && note.words === LN.LEDGER_NOTE_WORDS.pausedReading, notice: /is being read again to judge its shape/.test(notice) && !/while the file is out of shape/.test(notice), journal: said.some((l) => /read again to judge its shape/.test(l)) && !said.some((l) => /is out of shape/.test(l)), size: listed.size, file: fs.statSync(sh).size, jobs: uh._dedupJobs ? uh._dedupJobs.size : 0, paused: uh.ingestPaused().length };
       open(); asyncGate = null;
       await quiet(async () => { await uh.ingestIndexSettled(); for (let i = 0; i < 100 && uh.ingestPaused().length; i++) await new Promise((z) => setTimeout(z, 10)); });
       return { ...mid, after: uh.ingestPaused().length };
     };
     const r = await leg7('restored');
-    ok(r.paused === 1 && r.waiting && r.size === r.file && r.jobs === 0 && r.after === 0, `restored while its shape is read: kept paused (${r.paused}), marked waiting, its size the file's (${r.size} B), no dedup started (${r.jobs}); the read landed in shape and the month resumed (${r.after} paused)`, r);
-    const NOMARK = anchored(HR_SRC, ', shard, judging: true });', ', shard });', 'the made-up verdict with no judging mark');
+    ok(r.paused === 1 && r.waiting && r.note && r.notice && r.journal && r.size === r.file && r.jobs === 0 && r.after === 0, `restored while its shape is read: kept paused (${r.paused}); the STORED record marked (the window's list ${r.waiting}, its note «being read again» ${r.note}, the notice ${r.notice}, the journal ${r.journal} — never «out of shape»); its size the file's (${r.size} B), no dedup started (${r.jobs}); the read landed in shape and the month resumed (${r.after} paused)`, r);
+    const COPYMARK = anchored(HR_SRC, "    if (v.wait) return this._pause(hostId, hostName, shard, { ok: false, why: why || 'ratio', exact: !!exact, ratio, size: v.size == null ? null : v.size, shard, judging: true, waiting: true });",
+      "    if (v.wait) { const rec = this._pause(hostId, hostName, shard, { ok: false, why: why || 'ratio', exact: !!exact, ratio, size: v.size == null ? null : v.size, shard, judging: true }); if (rec) rec.waiting = true; return rec; }", 'today\'s line: the mark on the returned copy');
+    const rc = await leg7('restored-copy-red', withCopy('restorePause', COPYMARK, 'mark-on-copy'));
+    ok(rc.returned && !rc.waiting && !rc.note && !rc.notice, `RED (today's line, the mark set on the returned copy): the returned value marked (${rc.returned}), the window's list unmarked (${rc.waiting}), its note and the notice say no reading`, rc);
+    const NOMARK = anchored(HR_SRC, ', shard, judging: true, waiting: true });', ', shard, waiting: true });', 'the made-up verdict with no judging mark');
     const rr = await leg7('restored-red', withCopy('restorePause', NOMARK, 'no-judging-mark'));
     ok(rr.jobs === 1, `RED (a copy whose made-up verdict carries no judging mark): a whole dedup started (${rr.jobs}) for a file that reads in shape`);
   }
@@ -234,6 +249,8 @@ try {
     const lines = LN.ledgerNote({ ingestWaiting: ws }).filter((x) => x.kind === 'waiting');
     const last = lines[lines.length - 1];
     ok(lines.length === 5 && last.words === LN.LEDGER_NOTE_WORDS.waitMore && last.vars.n === 2, `six waiting months: four said, then «${last && last.words.replace('{n}', last.vars.n)}»`);
+    const five = LN.ledgerNote({ ingestWaiting: ws.slice(0, 5) }).filter((x) => x.kind === 'waiting'), one = five[five.length - 1];
+    ok(five.length === 5 && one.words === LN.LEDGER_NOTE_WORDS.waitMoreOne, `r9014 (d) five waiting months: four said, then «${one && one.words}» (one month more reads as one)`);
   }
 
   console.log('⑨ r8950 (4): a first index read that fails again and again — «could not be read»');
@@ -247,6 +264,63 @@ try {
     asyncFail = null;
     const w = uh.ingestWaiting();
     ok(a1.ack === false && a2.ack === false && w.length === 1 && w[0].why === 'unread' && w[0].code === 'EIO', `the first read failed: the next ask says the month's file «could not be read» (${w[0] && w[0].why} ${w[0] && w[0].code}), never «reading» for ever`, { a1, a2, w });
+  }
+
+  console.log('⑪ r9014 (a): a dedup that renamed the file while the old file\'s read ran — the new file is read, the month resumes');
+  {
+    const leg11 = async (tag, Cls) => {
+      const { d, sh } = ledger(tag, 3 * MiB);
+      const uh = history(d, Cls);
+      const real = uh.dedupShard; uh.dedupShard = () => new Promise(() => { });   // the pause's own remedy is not started here
+      await quiet(() => uh._pause(HOST, NAME, sh, { ok: false, why: 'ratio', size: fs.statSync(sh).size, ratio: 2.4, shard: sh }));
+      uh.dedupShard = real;
+      let open; asyncGate = new Promise((z) => { open = z; });
+      const a0 = n.aread;
+      uh._shapeVerdict(sh);   // the OLD file's read starts, held at its first read
+      for (let i = 0; i < 400 && n.aread === a0; i++) await new Promise((z) => setImmediate(z));
+      const ino0 = fs.statSync(sh).ino;
+      await quiet(() => uh.dedupShard(sh));   // the dedup renames the file under the read
+      const renamed = fs.statSync(sh).ino !== ino0, mid = uh.ingestPaused().length;
+      open(); asyncGate = null;
+      await quiet(async () => { for (let i = 0; i < 200 && uh.ingestPaused().length; i++) await new Promise((z) => setTimeout(z, 10)); });
+      return { renamed, mid, after: uh.ingestPaused().length };
+    };
+    const r = await leg11('renamed');
+    ok(r.renamed && r.mid === 1 && r.after === 0, `the dedup renamed the file (${r.renamed}) while the old file's read ran; paused at its check (${r.mid}), the landing read the NEW file and the month resumed (${r.after} paused), no batch asked`, r);
+    const KEEP = anchored(HR_SRC, "        if (reads.get(shard) === r) reads.delete(shard);   // r9014 (a): the judge below never joins THIS read again (a file renamed while it ran is read anew)\n", '', 'the landing keeps its read');
+    const rr = await leg11('renamed-red', withCopy('_shapeWait', KEEP, 'landing-keeps-read'));
+    ok(rr.renamed && rr.after === 1, `RED (a copy whose landing keeps its read): the judge joined the old read again — the month stays paused (${rr.after}) until a machine's next batch`, rr);
+  }
+
+  console.log('⑫ r9014 (b): a read that fails while a month is paused is read again by the hub on its back-off');
+  {
+    const leg12 = async (tag, Cls) => {
+      const { d, sh } = ledger(tag, 3 * MiB);
+      const uh = history(d, Cls); uh.shapeRetryMs = 30;   // the seam (the product's 1 min, doubled, ≤ 30 min)
+      uh.dedupShard = () => new Promise(() => { });
+      await quiet(() => uh._pause(HOST, NAME, sh, { ok: false, why: 'ratio', size: fs.statSync(sh).size, ratio: 2.4, shard: sh }));
+      asyncFail = 'EIO';
+      await quiet(() => uh._rejudge(sh));   // the hub's own judge: its read fails
+      for (let i = 0; i < 400 && !(uh._shapeFails && uh._shapeFails.has(sh)); i++) await new Promise((z) => setImmediate(z));
+      const timed = !!(uh._shapeRetry && uh._shapeRetry.get(sh));
+      asyncFail = null;   // the storage answers again; no machine sends anything
+      await quiet(async () => { for (let i = 0; i < 100 && uh.ingestPaused().length; i++) await new Promise((z) => setTimeout(z, 10)); });
+      return { timed, after: uh.ingestPaused().length, left: uh._shapeRetry ? uh._shapeRetry.size : 0 };
+    };
+    const r = await leg12('retry');
+    ok(r.timed && r.after === 0 && r.left === 0, `the read failed while the month was paused: read again by the hub on its back-off (${r.timed}), it landed in shape and the month resumed (${r.after} paused), no retry left (${r.left})`, r);
+    {
+      const { d, sh } = ledger('retry-none', 3 * MiB);
+      const uh = history(d);
+      asyncFail = 'EIO';
+      uh._shapeVerdict(sh);
+      for (let i = 0; i < 400 && !(uh._shapeFails && uh._shapeFails.has(sh)); i++) await new Promise((z) => setImmediate(z));
+      asyncFail = null;
+      ok(!!(uh._shapeFails && uh._shapeFails.has(sh)) && !(uh._shapeRetry && uh._shapeRetry.get(sh)), `a failed read with no paused month on its shard: nothing timed (${uh._shapeRetry ? uh._shapeRetry.size : 0})`);
+    }
+    const NORETRY = anchored(HR_SRC, ' this._shapeRetryLater(shard); })', ' })', 'no retry');
+    const rr = await leg12('retry-red', withCopy('_shapeWait', NORETRY, 'no-retry'));
+    ok(rr.after === 1, `RED (a copy with no retry): the month stays paused (${rr.after}) on a read that failed once, until a machine sends again`, rr);
   }
 
   console.log('⑩ a stat that fails with EIO — «unread», never in shape');

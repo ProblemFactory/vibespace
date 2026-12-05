@@ -41,6 +41,7 @@ export const LEDGER_NOTE_WORDS = {
   waitUnread: 'The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine\'s next harvest',
   // r8950 (3): past the four months said, the rest COUNTED — never a smaller number in silence
   waitMore: '{n} more months wait on their machines the same way — nothing is lost',
+  waitMoreOne: 'One more month waits on its machine the same way — nothing is lost',   // r9014 (d)
   // r8950 (2): a pause said before a restart whose file is read again to judge its shape (no dedup started meanwhile)
   pausedReading: 'Usage of {machine} for {month} is held: its ledger file {shard} ({size}) is being read again to judge its shape — recording resumes if it reads in shape',
 };
@@ -92,7 +93,7 @@ export function ledgerNote(d, now = Date.now()) {
     const vars = { machine: String(w.hostName || w.host || ''), month: String(w.month || ''), error: String(w.code || '').slice(0, 60) };
     out.push({ kind: 'waiting', words: w.why === 'unread' ? LEDGER_NOTE_WORDS.waitUnread : LEDGER_NOTE_WORDS.waitReading, vars });
   }
-  if (waiting.length > 4) out.push({ kind: 'waiting', words: LEDGER_NOTE_WORDS.waitMore, vars: { n: waiting.length - 4 } });   // r8950 (3)
+  if (waiting.length > 4) out.push({ kind: 'waiting', words: waiting.length === 5 ? LEDGER_NOTE_WORDS.waitMoreOne : LEDGER_NOTE_WORDS.waitMore, vars: { n: waiting.length - 4 } });   // r8950 (3); r9014 (d): one month more reads as one
   return out;
 }
 /** The element under the totals (null when there is nothing to say); `t` = the window's translator. */
