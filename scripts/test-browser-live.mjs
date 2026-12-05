@@ -108,7 +108,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable, driverSocketRoot } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -165,6 +165,14 @@ const runHeld = createHeld({ say: sayOnce });
 const ROAD = nameRoad(runHeld, "each leg's own stops (the keepers', the display keeper's, the hub's) and the driver's own closes, before the leg's identity end");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 let ranDriver = false;   // B-1279 (主开发 r8537): set where a leg asks the REAL driver of the sessions it ran — a run that then names nothing is red
 const EXTRA_ROOTS = [];   // this run's other scratch roots (a short socket root, the scratch homes), as each leg makes them
+// 主开发 r9136 (THE LAW, r9130: a gate suite never claims a machine-global name): THE SUITE's OWN END judges every record the keepers
+// this suite started wrote — noted each time the run's records are read (holdNow), so a leg's records count even after its own
+// folders are gone — by its socket folder's NAME against every root this run named (a name, never a read of the folder it names)
+const PROD_SOCK = '/tmp/vs-ab-' + (typeof process.getuid === 'function' ? process.getuid() : 'u');   // the machine's per-uid socket folder: named, never read
+const RECORDS_SEEN = new Map();   // '<store>\u0000<profile id>' → { file, profileId, socketDir, launch }
+const outsideRoots = (recs, roots) => { const rs = roots.filter(Boolean).map((r) => path.resolve(r)); return recs.filter((x) => { const s = path.resolve(String(x.socketDir)); return !rs.some((r) => s === r || s.startsWith(r + path.sep)); }); };
+const noteRecords = (dirs) => { for (const d of dirs) { const f = path.join(d, 'browser-profiles.json'); let m = null; try { m = JSON.parse(fs.readFileSync(f, 'utf8')).browsers; } catch { m = null; }
+  if (m && typeof m === 'object') for (const [id, rec] of Object.entries(m)) if (rec && typeof rec === 'object' && rec.socketDir) RECORDS_SEEN.set(f + '\u0000' + id, { file: f, profileId: id, socketDir: String(rec.socketDir), launch: rec.launch || null }); } };
 const rootsNow = () => [ROOT, ...EXTRA_ROOTS].filter((r) => fs.existsSync(r));
 const holdKid = (c, kind) => { const id = c && Number(c.pid) > 1 && c.exitCode === null && c.signalCode === null ? idOf(c.pid) : null; if (id) { runHeld.add(id, kind, 'its handle'); runHeld.addTree(id, kind, 'its handle'); } };
 const holdRecorded = (pid, start, kind) => { if (Number(pid) > 1 && start) runHeld.add({ pid: Number(pid), starttime: String(start) }, kind, 'its own «pid start» record'); };
@@ -183,6 +191,7 @@ const holdNow = () => {
   for (const p of procs) holdKid(p, 'the suite\'s own child');
   const roots = rootsNow(), dirs = recordDirsUnder(ROOT);
   if (!dirs.length) return;
+  noteRecords(dirs);   // 主开发 r9136: what the suite's own end judges
   try { holdBrowserRecords(runHeld, roots, dirs.filter((d) => fs.existsSync(path.join(d, 'browser-profiles.json')))); } catch (e) { sayErr(e); }
   try { holdDesktopRecords(runHeld, roots, dirs.filter((d) => fs.existsSync(path.join(d, 'desktop-apps.json')))); } catch (e) { sayErr(e); }
   try { holdVncRecord(runHeld, roots, dirs.filter((d) => fs.existsSync(path.join(d, 'vnc.json'))), { display: VNC_ENV.VIBESPACE_VNC_DISPLAY, port: VNC_ENV.VIBESPACE_VNC_PORT }); } catch (e) { sayErr(e); }
@@ -304,6 +313,14 @@ const done = () => {
     // B-1279 (主开发 r8537): unless a real driver ran — a run that then named nothing is red
     const vj = verdictJudged(endDone.v, { ranDriver });
     if (vj.judged) ok(vj.pass, vj.text, endDone.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+    // 主开发 r9136: ONE judged line over every hub this suite started — no keeper record names a socket folder outside the run's own
+    // roots (a leg that takes the attach road by mistake is red here, not a daemon left on the box)
+    { const recs = [...RECORDS_SEEN.values()], out = outsideRoots(recs, [ROOT, ...EXTRA_ROOTS]);
+      ok(out.length === 0, `THE SUITE's OWN END (主开发 r9136): no keeper record this suite's run wrote names a socket folder outside the run's own roots — ${recs.length} record(s) read through the run, ${out.length} outside`, out);
+      // ITS RED: a record naming a folder under the machine's per-uid socket folder (a name only: nothing made, nothing read)
+      const plantedRec = { socketDir: path.join(PROD_SOCK, 'bp-00000000') };
+      ok(outsideRoots([plantedRec], [ROOT, ...EXTRA_ROOTS]).length === 1 && outsideRoots([{ socketDir: path.join(ROOT, 'x', 'run') }], [ROOT, ...EXTRA_ROOTS]).length === 0,
+        'RED CONTROL: a record naming the machine\'s per-uid socket folder is judged outside the run\'s roots; one under the run\'s root is not', plantedRec); }
   }
   console.log(fail ? `\n${fail} FAILED (${pass} passed${skipped ? ', ' + skipped + ' skipped' : ''})` : `\nALL PASS (${pass}${skipped ? ', ' + skipped + ' skipped' : ''})`); process.exit(fail ? 1 : 0); };
 
@@ -2587,8 +2604,11 @@ await (async () => {
 // other side's pair with a made secret, the owner's grant to that link, the linked asks with the link's secret). (a) A FRAME of the
 // holder's tab in the owner's watch (the holder shape, the owner's own page: Origin + cookie); (b) the owner TAKES OVER — the linked
 // conversation's next command answers browser_paused with the takeover's instant and the owning side's own clock; (c) HAND BACK with a
-// note — its next command runs and its answer carries the hand-back ONCE, with the owner's words. The X-road watch: this profile draws
-// by the page's own picture — named owed in the leg's own words. ═══
+// note — its next command runs and its answer carries the hand-back ONCE, with the owner's words. HEADLESS, BY WORD (主开发 r9121 /
+// r9136): the hub's browser is asked headless through the owner's own settings door — the attach road (xpra and Google Chrome on the
+// box) puts its sessions in the machine's per-uid socket folder, which no run may claim; the driver road keeps them under the run's own
+// runtime folder. The X-road watch (a profile drawn on its own display) stays owed (r8978): this profile draws by the page's own
+// picture — named owed in the leg's own words. ═══
 async function legLinkedHolder() {
   console.log('— ⑭ row B-98ea unit 2c: a REAL linked holder — its frame in the owner\'s watch, take over, hand back with a note (the linked side told)');
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
@@ -2605,6 +2625,13 @@ async function legLinkedHolder() {
   const HOME14 = path.join(root14, 'home'); driverHome(HOME14);   // §113: a HOME the census follows to its scratch root; §47g: the driver's line written
   if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(HOME14, '.agent-browser', 'browsers'));   // the installed browser, read-only use
   let hub = null, ws = null, journal14 = '';
+  let stop14 = null, PID14 = null, handed14 = '';   // 主开发 r9121: the leg's own stop, its profile, what it handed its hub (read at its end)
+  const rec14 = () => { try { const m = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'browser-profiles.json'), 'utf8')).browsers; return m && typeof m === 'object' ? m : {}; } catch { return {}; } };
+  const sockRoot14 = (r) => { const s = r && r.socketDir ? driverSocketRoot(r.socketDir, r.ns) : null; return s && [ROOT, root14].some((x) => tiedUnder(s, x)) ? s : null; };
+  const sessionsUnder14 = (sr) => { const out = []; let nss = []; try { nss = fs.readdirSync(path.join(sr, 'namespaces'), { withFileTypes: true }); } catch { nss = []; }
+    for (const ns of nss) { if (!ns.isDirectory()) continue; let ss = []; try { ss = fs.readdirSync(path.join(sr, 'namespaces', ns.name, 'run'), { withFileTypes: true }); } catch { ss = []; }
+      for (const x of ss) if (x.name.endsWith('.sock') && x.isSocket()) out.push({ AGENT_BROWSER_SOCKET_DIR: sr, AGENT_BROWSER_NAMESPACE: ns.name, AGENT_BROWSER_SESSION: x.name.slice(0, -5) }); }
+    return out; };
   try {
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', env: gitEnvFrom(process.env) }); worktrees.add(wt);
     for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
@@ -2612,7 +2639,7 @@ async function legLinkedHolder() {
     const PORT = await freePort(), origin = `http://127.0.0.1:${PORT}`, PASS = 'holder-leg-sign-in-14';
     const env14 = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT, root14], tmp: RUN_TMP, xdg: RUN_XDG });
     hub = spawn('node', ['server.js'], { cwd: wt, env: { ...env14, ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin, PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    procs.add(hub);
+    procs.add(hub); handed14 = JSON.stringify({ argv: hub.spawnargs, cwd: wt, env14, VNC_ENV, HOME: HOME14 });
     hub.stdout.on('data', (d) => { journal14 += d; }); hub.stderr.on('data', (d) => { journal14 += d; });
     const up = await until(() => journal14.includes('Ready.'), 40000, 100);
     if (!ok(up, '⑭ the hub booted — sign-in ON, the loopback named, the real agent-browser on its PATH', journal14.slice(-600))) return;
@@ -2621,10 +2648,20 @@ async function legLinkedHolder() {
     const cookie = String(lr.headers.get('set-cookie') || '').split(';')[0];
     if (!ok(lr.ok && /^vs_token=/.test(cookie), '⑭ the owner signed in (POST /api/login: the vs_token cookie)', { status: lr.status })) return;
     const owner = async (method, url, body) => { const r = await fetch(origin + url, { method, headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: cookie }, ...(body ? { body: JSON.stringify(body) } : {}) }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, j }; };
+    // 主开发 r9130 (THE LAW: A GATE SUITE NEVER CLAIMS A MACHINE-GLOBAL NAME) / r9121 (box row 2581: a driver daemon of this leg stood
+    // after the suite): where xpra and Google Chrome stand (the owner's box) the hub's keeper takes the ATTACH road, and that road keeps
+    // its sessions in the production per-uid socket folder (<that folder>/<profile id>): a hub is handed no socket base of its own. So
+    // the leg asks for a headless browser through the owner's own settings door BEFORE its profile starts: the keeper takes the driver
+    // road, whose sockets lie under the run's own short runtime folder (XDG_RUNTIME_DIR under the run's root keeps the path under the
+    // limit, so the per-uid fallback is never needed), as the suite's other hubs' do. The leg's claims stand on the page's own picture
+    // (the watch on the profile's own display stays owed, r8978)
+    const hd14 = await owner('PATCH', '/api/settings', { 'browser.headed': false });
+    if (!ok(hd14.status === 200, '⑭ a headless browser asked through the owner\'s own settings door (browser.headed false): the keeper\'s driver road, its sockets under the run\'s own runtime folder', hd14)) return;
     let made = null;
     for (let i = 0; i < 40 && !(made && made.j && made.j.profile); i++) { made = await owner('POST', '/api/browser/profiles', { label: 'work' }); if (!(made.j && made.j.profile)) await sleep(250); }   // asked again while the hub's browser side starts
     const PID = made && made.j && made.j.profile ? made.j.profile.id : null;
     if (!ok(/^bp-[0-9a-f]{8}$/.test(String(PID || '')), `⑭ the owner made the profile "work" (${PID})`, made)) return;
+    PID14 = PID; stop14 = () => owner('POST', `/api/browser/profiles/${PID}/stop`);   // the leg's own stop, through the hub's door (its end)
     // THE OTHER VIBESPACE, played by the suite through the product's own doors: the code minted at the owner's door, decoded, paired
     const PLINK = require('../src/peer-link.js');
     const minted = await owner('POST', '/api/peer-link/codes', { name: 'Desk B' });
@@ -2644,6 +2681,11 @@ async function legLinkedHolder() {
     const links = await owner('GET', '/api/peer-link/links');
     const BK = ((((links.j && links.j.links) || []).find((l) => l.id === LINK) || {}).holders || []).map((h) => h.browserKey)[0] || null;
     if (!ok(a1.status === 200 && !!a1.j && a1.j.ok === true && /^bk-[0-9a-f]{8}$/.test(String(BK || '')), `⑭ the linked conversation's first command ran on the real browser (its holder ${BK})`, { a1, links: links.j })) return;
+    // 主开发 r9130: THE DOORS' FORM of test-browser-profiles' leg ⑲, for a hub (a separate process: its own makes are not seen here):
+    // its keeper's record for this profile names the driver road and a socket folder under the run's own roots, and nothing of the
+    // production per-uid folder (named, never read)
+    { const r = rec14()[PID] || null, sr = sockRoot14(r);
+      ok(!!r && r.launch === 'driver' && !!sr && !JSON.stringify(r).includes(PROD_SOCK), `⑭ its keeper's record: the driver road, its socket folder under the run's own roots (${sr}), nothing of ${PROD_SOCK}`, r); }
     // (a) THE OWNER's WATCH of that holder: the holder shape on the real bridge, the owner's own page (Origin + cookie, no bearer)
     const got = [];
     ws = new WebSocket(`ws://127.0.0.1:${PORT}/api/browser/stream?holder=${BK}&profile=${PID}`, { headers: { Origin: origin, Cookie: cookie } });
@@ -2672,11 +2714,28 @@ async function legLinkedHolder() {
     console.log('    (⑭ the watch on a profile drawn on its own display — the X road: this leg\'s profile draws by the page\'s own picture; that watch stays owed, as 主开发 r8978 named it)');
   } finally {
     try { if (ws) ws.close(); } catch { /* closed */ }
-    // record 3168's form (主开发 r9083): what the run holds read once more, the hub by its handle, then the shared narrowed end over this
-    // leg's root (the session keeper by its socket, the run's lineage, the device daemon by its birth record); the suite's end asks
-    // every socket under the run's roots (this one among them) and ends what it holds by identity
+    // 主开发 r9121 (box row 2581 stood one driver daemon of this leg): THE LEG's OWN STOPS before its identity end, as leg ⑤: (1) what
+    // the run holds read once more, and every daemon whose socket stands under its profile's socket folder (the keeper's record names
+    // it; taken only under the run's own roots) held by the driver's own launch-free word, by pid and start, before anything stops —
+    // asked with the hub's own binary (a client of another version restarts a daemon); (2) the owner's stop of its profile through the
+    // hub's door, bounded (the keeper ends its daemon and its browser by its own record); (3) the hub by its handle; (4) its keeper's
+    // record and every session of that folder reaped (each by pid and start: SIGTERM with its group, a bounded grace, SIGKILL — each
+    // only while still that process); (5) judged: no daemon of that folder stands, and nothing the leg handed its hub or its keeper
+    // recorded names the per-uid folder; then (6) the shared narrowed end over the leg's root (record 3168's form)
     holdNow();
+    const abEnv14 = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), { roots: [ROOT, root14] });
+    const sr14 = PID14 ? sockRoot14(rec14()[PID14] || null) : null;
+    if (sr14) { try { holdSocketDaemons(runHeld, { bin: REAL_AB, env: abEnv14, roots: [sr14] }); } catch (e) { sayErr(e); } }
+    if (hub && stop14) { const sb = await boundedStop(stop14(), `the hub's stop of ${PID14}`); if (sb.ok && sb.value.status !== 200) sayOnce(`⑭ the hub's stop of ${PID14} answered ${sb.value.status}`); }
     if (hub) { try { hub.kill('SIGKILL'); } catch { } }
+    if (PID14) {
+      const sess14 = sr14 ? sessionsUnder14(sr14) : [];
+      reapDaemons({ env: abEnv14, sessions: sess14, data: [path.join(wt, 'data')], roots: [ROOT, root14] });
+      const left14 = sess14.map((se) => driverDaemonOf(abEnv14, se, [ROOT, root14])).filter(Boolean);
+      ok(left14.length === 0, `⑭ its own end: the profile stopped through the hub's door, ${sess14.length} session(s) of its socket folder named by the driver's own word and reaped by pid and start — standing after it: ${left14.length}`, left14);
+      const named14 = [handed14, JSON.stringify(rec14())].filter((s) => s.includes(PROD_SOCK));
+      ok(named14.length === 0, `⑭ no machine-global name claimed (主开发 r9130): nothing the leg handed its hub (argv, folder, environment) and no record its keeper wrote names ${PROD_SOCK}`, named14.map((s) => s.slice(0, 300)));
+    }
     try { endRootedProcesses(root14); } catch { }
   }
 }
