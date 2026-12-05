@@ -485,7 +485,37 @@ const SUITE_STARVED = 0.25, SUITE_CLEAR = 0.1, ASKED_FLOOR = 0.7;
 // fifth of the WINDOW. Such a span is judged over the window the product has (the child's stamp at the arm, to the span's end
 // plus one beat). A span starved over itself but not over that window is THE LATE BAND: counted and printed every run.
 // No bound moves; every other span is judged as before
-const STARVE = { holds: 0, waiting: 0, outside: 0, measured: 0, measuredStarved: 0, band: 0, lateBand: 0, disagree: [], reruns: [], red: [] };
+const STARVE = { holds: 0, waiting: 0, outside: 0, measured: 0, measuredStarved: 0, band: 0, lateBand: 0, disagree: [], reruns: [], red: [], named: [], gapMax: null };
+// r8892 (2.369.433's master run, first try, green at its retry: «nativeSweep: the suite measured 26 % run-queue wait, the product said
+// «JavaScript» and nothing of a wait»): TWO READINGS OF ONE COUNTER — the main thread's run-queue time, read by the product at its
+// window's ends and by the suite at its span's marks — taken at different instants. The CLOSING agreement runs over the holds of every
+// leg, whose waits the runner's load makes (none is placed); it is judged BESIDE THE PRODUCT'S OWN PRINTED WAIT (the public hold's
+// waitMs over the «of the W s measured» of its line): RED only when the product is wrong by ITS OWN numbers — its wait clears its
+// WAIT_SHARE line and it said nothing of a wait, or it said «waiting for a CPU» under that line. Every other difference between the two
+// readings is NAMED (both shares and the gap; the largest gap printed every run), never red: a span the product has no window for can
+// sit far from the product's reading honestly. THE OLD FORM — the suite's count alone decides — stays the law of ⑭'s PLACED starved
+// hold (one cpu, two spinners: agreeOf), never of a load-made wait, and the control of the first try's row planted below.
+/** the product's own reading of a hold, from what it printed: its wait (the public hold's waitMs) over its window («of the W s
+ *  measured», one decimal, so ± 0.05 s) → {share, over: surely at or past its line, under: surely under it}; null: no window printed */
+function ownOf(h) {
+  const m = /ran [\d.]+ s of the ([\d.]+) s measured/.exec((h && h.line) || '');
+  if (!m || !h || h.waitMs == null) return null;
+  const W = Number(m[1]) * 1000;
+  if (!(W > 0)) return null;
+  return { share: h.waitMs / W, over: h.waitMs >= LH.WAIT_SHARE * (W + 50), under: h.waitMs < LH.WAIT_SHARE * Math.max(1, W - 50) };
+}
+/** THE CURED AGREEMENT of ONE hold → {red: words | null, named: words | null, gap: suite − product | null} */
+function agreementOf(x, plan) {
+  const said = x.waiting || x.also, own = ownOf(x.h), pc = (v) => (100 * v).toFixed(0);
+  if (own && own.over && !said) return { red: `${plan}: the product's own reading reached its line (${pc(own.share)} % of its window, the line ${pc(LH.WAIT_SHARE)} %) and it said «${x.h.verdict}» and nothing of a wait`, named: null, gap: null };
+  if (own && own.under && x.waiting) return { red: `${plan}: the product said «waiting for a CPU» under its own line (${pc(own.share)} % of its window)`, named: null, gap: null };
+  const differ = x.share != null && ((x.share >= SUITE_STARVED && !said) || (x.share < SUITE_CLEAR && x.waiting));
+  if (!own) return { red: null, named: differ ? `${plan}: the suite measured ${pc(x.share)} %, the product printed no window of its own (said «${x.h.verdict}»)` : null, gap: null };
+  const gap = x.share == null ? null : x.share - own.share;
+  return { red: null, named: differ ? `${plan}: the suite ${pc(x.share)} %, the product's own reading ${pc(own.share)} % — ${pc(Math.abs(gap))} points apart; the product by its own line` : null, gap };
+}
+/** THE OLD FORM (the release's closing agreement — the suite's count alone decides): ⑭'s law, and the control of the planted row */
+const oldAgreementOf = (x, plan) => (x.share == null ? null : x.share >= SUITE_STARVED ? (!x.waiting && !x.also ? unsaidWords(plan, x) : null) : x.share < SUITE_CLEAR && x.waiting ? `${plan}: the product said «waiting for a CPU», the suite measured ${(100 * x.share).toFixed(0)} %` : null);
 /** each hold of a child with the suite's own measure of its span (null: no measured hog in it) */
 function starveOf(r, { span: spanOnly = false } = {}) {   // spanOnly: the release's form (the share over the span alone) — r5404's RED
   const holds = (r.out && r.out.report && r.out.report.holds) || [], spans = (r.out && r.out.spans) || [];
@@ -508,13 +538,15 @@ function account(rows0, plan) {
   const rows = notBoot(rows0);
   for (const x of rows) {
     STARVE.holds++; if (x.waiting) STARVE.waiting++; if (x.outside) STARVE.outside++;
+    const a = agreementOf(x, plan);   // r8892: beside the product's own printed wait
+    if (a.red) STARVE.disagree.push(a.red);
+    if (a.named) STARVE.named.push(a.named);
+    if (a.gap != null && (STARVE.gapMax == null || Math.abs(a.gap) > Math.abs(STARVE.gapMax))) STARVE.gapMax = a.gap;
     if (x.share == null) continue;
     STARVE.measured++;
-    const pc = (100 * x.share).toFixed(0);
     if (x.window && x.spanShare >= SUITE_STARVED && x.share < SUITE_STARVED) STARVE.lateBand++;   // r5404: starved over the span, not over the window
-    if (x.share >= SUITE_STARVED) { STARVE.measuredStarved++; if (!x.waiting && !x.also) STARVE.disagree.push(unsaidWords(plan, x)); }
+    if (x.share >= SUITE_STARVED) STARVE.measuredStarved++;
     else if (x.share >= SUITE_CLEAR) STARVE.band++;
-    else if (x.waiting) STARVE.disagree.push(`${plan}: the product said «waiting for a CPU», the suite measured ${pc} %`);
   }
 }
 async function run(cfg, opts = {}) {
@@ -1470,14 +1502,21 @@ try {
     rep4.round4n22 = await legRound4(n22, 'Node 22');
   } else console.log('⑧ not run: no Node 22 given (VS_NODE22=/path/to/node22)');
   // the starved ledger kept OUTSIDE the suite (ci.mjs keeps nothing of a green suite): the report's counts, every run
-  rep4.starve = { holds: STARVE.holds, waiting: STARVE.waiting, outside: STARVE.outside, measured: STARVE.measured, measuredStarved: STARVE.measuredStarved, band: STARVE.band, lateBand: STARVE.lateBand, reruns: STARVE.reruns.slice(), red: STARVE.red.slice(), disagree: STARVE.disagree.length };
+  rep4.starve = { holds: STARVE.holds, waiting: STARVE.waiting, outside: STARVE.outside, measured: STARVE.measured, measuredStarved: STARVE.measuredStarved, band: STARVE.band, lateBand: STARVE.lateBand, reruns: STARVE.reruns.slice(), red: STARVE.red.slice(), disagree: STARVE.disagree.length, named: STARVE.named.slice(), gapMax: STARVE.gapMax };
   if (process.env.LH_REPORT) { try { fs.writeFileSync(process.env.LH_REPORT, JSON.stringify(rep4, null, 1)); } catch { } }
 } finally {
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
 console.log(`\nTHE BOX AND THE SUITE: ${STARVE.waiting} of ${STARVE.holds} holds judged «waiting for a CPU» (${STARVE.outside} outside the asks' law, the suite's own count agreeing); measured by the suite ${STARVE.measured}: starved (≥ ${100 * SUITE_STARVED} %) ${STARVE.measuredStarved}, the band (${100 * SUITE_CLEAR}–${100 * SUITE_STARVED} %) ${STARVE.band}; THE LATE BAND (r5404: a late watchdog's span starved over itself, not over the product's window) ${STARVE.lateBand}; children rerun once: ${STARVE.reruns.length ? STARVE.reruns.join(', ') : 'none'}`);
 if (!process.env.VS_LH_TREE && process.argv.indexOf('--tree') < 0) {
-  ok(!STARVE.disagree.length, `the product's «waiting for a CPU» agrees with the suite's OWN count of each hold's run-queue wait: ${STARVE.measuredStarved} measured starved (≥ ${100 * SUITE_STARVED} %), every one said so (the verdict, or «it also waited» beside its parts — B-1409); no hold said starved under ${100 * SUITE_CLEAR} % measured`, STARVE.disagree.slice(0, 5));
+  console.log(`  · the two readings (r8892): ${STARVE.named.length} hold(s) where the suite's count and the product's verdict differ, each beside the product's own reading${STARVE.named.length ? ' — ' + STARVE.named.slice(0, 6).join(' · ') : ''}; the largest gap between the two readings: ${STARVE.gapMax == null ? 'none read' : (100 * Math.abs(STARVE.gapMax)).toFixed(0) + ' points'}`);
+  ok(!STARVE.disagree.length, `the product's «waiting for a CPU» agrees with ITS OWN printed wait on every hold (r8892: its wait past its ${100 * LH.WAIT_SHARE} % line is said — the verdict or «it also waited», B-1409 — and «waiting» is never said under it); the suite's own count beside it: ${STARVE.measuredStarved} measured starved (≥ ${100 * SUITE_STARVED} %), ${STARVE.named.length} difference(s) named`, STARVE.disagree);
+  // r8892's two CONTROLS over PLANTED rows (no child, no load): the first try's own row, and a product wrong by its own numbers
+  const rel433 = { h: { verdict: 'JavaScript', line: '[loop-hold] the main loop was held 0.3 s — JavaScript: the main thread ran 0.2 s of the 0.3 s measured (user 0.2, kernel 0.0)', waitMs: 50 }, share: 0.26, waiting: false, also: false };
+  const lie = { h: { verdict: 'JavaScript', line: '[loop-hold] the main loop was held 0.5 s — JavaScript: the main thread ran 0.3 s of the 0.5 s measured (user 0.3, kernel 0.0) — waited 0.2 s for a CPU', waitMs: 200 }, share: 0.4, waiting: false, also: false };
+  const c1 = agreementOf(rel433, 'planted first try'), o1 = oldAgreementOf(rel433, 'planted first try'), c2 = agreementOf(lie, 'planted lie');
+  ok(!c1.red && !!c1.named && !!o1, `CONTROL r8892 — the first try's own row, planted (the suite 26 %, the product's own reading 17 %): the OLD form is red by name («${o1}»), the cured form names it («${c1.named}»)`, { c1, o1 });
+  ok(!!c2.red && !oldAgreementOf({ ...lie, share: 0.15 }, 'planted lie'), `CONTROL r8892 — a product wrong by its OWN numbers, planted (its printed wait 40 % of its window, said «JavaScript»): the cured form is RED by name («${c2.red}»), where the old form, with the suite's count in its band, says nothing`, { c2 });
   ok(!STARVE.red.length, `the box starved the suite: ${STARVE.red.length ? STARVE.red.join(', ') : 'no child under the floor after its one rerun'} (the floor: ${100 * ASKED_FLOOR} % of a child's holds judged by its asks)`, STARVE.red);
 }
 console.log(`\nthe children used ${(cpuMs / 1000).toFixed(1)} cpu seconds`);
