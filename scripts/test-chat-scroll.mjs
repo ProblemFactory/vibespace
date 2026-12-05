@@ -473,7 +473,7 @@ try {
   // is the design's: said by name and tried again (at most 3); the toggle is judged on an attempt the stream did not cut
   const RCK = realClicker({ evalJs, cdp });
   const LAST_HDR = `(() => { const l = ${L2}, lr = l.getBoundingClientRect(), all = [...l.querySelectorAll('.chat-run-header')], h = all[all.length - 1]; if (!h || !h.nextElementSibling || !h.nextElementSibling.dataset.msgId) return null; const r = h.getBoundingClientRect(); return r.height > 0 && r.top > lr.top + 4 && r.bottom < lr.bottom - 4 ? h.nextElementSibling.dataset.msgId : null; })()`;
-  const tries = [];
+  const tries = [], rAll = [], geos = [];   // the pin is judged in EVERY attempt, never only the last: an unpin in a cut attempt still counts
   let T = null;
   for (let k = 0; k < 3 && !(T && T.ok); k++) {
     const m = await seq2();
@@ -493,12 +493,13 @@ try {
     const gClose = await geo2(); const r = await ring2(m);
     T = { k, runMid, runWas, press1, miss1, opened, lastAtPress2, press2, miss2, closed, gOpen, gClose, r, ok: press1 === true && press2 === true && typeof runWas === 'boolean' && opened && closed };
     tries.push({ k, runMid, runWas, press1, opened, lastAtPress2, press2, closed, miss1, miss2 });
+    rAll.push(...r); geos.push({ k, gOpen, gClose });
     if (!T.ok && lastAtPress2 === true) break;   // no newer run cut it: the miss stands, judged below by name
     if (!T.ok) console.log(`  · attempt ${k + 1}: a newer run started between the presses — the live tail's run re-folds by design (the 2.227.x rule): said, tried again`);
   }
-  r11 = T ? T.r : [];
+  r11 = rAll;
   check(`…the SAME run's header pressed twice through the real-click door toggles it and back (${T && T.runWas} → ${T && T.opened ? !T.runWas : '—'} → ${T && T.closed ? T.runWas : '—'}; ${tries.length} attempt(s), each press waited on its own fact)`, !!T && T.ok === true, { tries });
-  check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', !!T && !!T.gOpen && !!T.gClose && T.gOpen.pin === true && T.gClose.pin === true && !r11.some((e) => e.tag === 'unpin'), T && { gOpen: T.gOpen, gClose: T.gClose, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
+  check('a run header pressed open and closed while it streams never unpins (the owner opened one at 13:21:59)', geos.length > 0 && geos.every((g) => !!g.gOpen && !!g.gClose && g.gOpen.pin === true && g.gClose.pin === true) && !r11.some((e) => e.tag === 'unpin'), { attempts: geos.length, geos, tags: r11.filter((e) => /pin|run/i.test(e.tag)) });
 
   console.log('⑪ a real wheel up unpins; scrolling back to the end re-pins; ↓ pins at the live tail');
   const c12 = await at2();
