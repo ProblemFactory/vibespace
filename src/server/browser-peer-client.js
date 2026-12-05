@@ -267,7 +267,8 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     const lead = hb ? hb + '\n' : '';
     if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
     // 主开发 r9071: the run line's exit is `exit` (the owning door writes it, src/server/browser-peer-door.js) — `code` was read and never written
-    return { ok: true, code: Number.isInteger(j.exit) ? j.exit : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
+    const { exit: runExit } = j;   // the run line's exit status, as the owning door writes it
+    return { ok: true, code: Number.isInteger(runExit) ? runExit : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 
   return {
