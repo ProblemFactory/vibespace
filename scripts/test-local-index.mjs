@@ -473,7 +473,7 @@ if (CLI) {
   for (const [from, to] of [
     ["    w = whenRead(ch, (code, cut) => end(cut ? cutR() : code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() }), graceMs);\n",
       "    ch.on('exit', (code) => setImmediate(() => end(code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() })));\n"],   // stale-pins: kept — the RED's replacement, nodeChild's reader as it stood before B-d448
-    ["    w = whenRead(ch, (code, cut) => end(cut ? cutText() : out), graceMs);\n", "    ch.on('exit', () => setImmediate(() => end(out)));\n"],   // stale-pins: kept — the RED's replacement, runShort's reader as it stood before B-d448
+    ["    w = whenRead(ch, (code, cut) => end(cut ? cutText(cutWords(graceMs)) : out), graceMs);\n", "    ch.on('exit', () => setImmediate(() => end(out)));\n"],   // stale-pins: kept — the RED's replacement, runShort's reader as it stood before B-d448
   ]) REL = anchored(REL, from, to, 'B-d448 the release\'s reader');
   const RELM = copyOf('release', REL);
   // EVERY child reader of the CLI answers through whenRead: its own grace is the one 'exit' listener; no read at the exit's turn
@@ -496,6 +496,23 @@ if (CLI) {
   const NOGRACE = copyOf('nograce', anchored(CLI_TEXT, "  ch.on('exit', (code) => { t = setTimeout(() => fin(code, true), graceMs); });\n", '', 'B-d448 a reader with no grace'));
   const g1r = await graceNode(NOGRACE, 'red');
   ok(`RED CONTROL (c) (no grace): the answer waits for the stray grandchild — it came only once the grandchild let go (${HOLD_MS} ms), the cut unsaid`, g1r.heldAtAnswer === false && g1r.r.cut !== true, { r: g1r.r, held: g1r.heldAtAnswer });
+  // 主开发 r9158: A CUT THE CLOCK MADE IS SAID BY THE CLOCK'S NAME — the reader's clock (1.5 s) ends after the child's exit and before
+  // the grace (5 s here), a grandchild still holding the pipe: nodeChild and runShort say «cut at its 1.5 s clock, after the command
+  // exited», never the grace's «cut 5 s after»; RED: the clock path as it stood (the grace's words)
+  const holdFor = (done, ms) => { const g = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(done)}, '1'), ${ms})`; return `const { spawn } = require('child_process'); const g = spawn(process.execPath, ['-e', ${JSON.stringify(g)}], { stdio: ['ignore', 'inherit', 'inherit'] }); g.unref(); process.stdout.write('held by ' + g.pid + '\\n');`; };
+  const clockRun = async (mod, tag) => { const dn = path.join(D448, `clock-node-${tag}`), ds = path.join(D448, `clock-short-${tag}`); const [n, sh] = await Promise.all([mod.nodeChild(holdFor(dn, 3000), null, { timeoutMs: 1500, graceMs: 5000 }), mod.runShort(process.execPath, ['-e', holdFor(ds, 3000)], 1500, 5000)]); return { n, sh, held: !fs.existsSync(dn) && !fs.existsSync(ds) }; };
+  const ck = await clockRun(CLI, 'cure');
+  ok(`r9158 a cut the CLOCK made is said by the clock's name — nodeChild «${ck.n.err}»; runShort's text ends «${String(ck.sh).split('\n').pop()}»`,
+    ck.held === true && ck.n.ok === false && ck.n.cut === true && ck.n.err === 'the output was cut at its 1.5 s clock, after the command exited: a process it left behind held its output open — what is shown may lack its end'
+    && typeof ck.sh === 'string' && ck.sh.endsWith('[the output was cut at its 1.5 s clock, after the command exited: a process it left behind held its output open — what is shown may lack its end]'), ck);
+  let CLOCK_OLD = CLI_TEXT;
+  for (const [from, to] of [
+    ["    const t = setTimeout(() => end(w && w.exited() ? { ok: false, cut: true, err: clockCutWords(timeoutMs) } : { ok: false, late: true }), timeoutMs);\n", "    const t = setTimeout(() => end(w && w.exited() ? cutR() : { ok: false, late: true }), timeoutMs);\n"],   // stale-pins: kept — the RED's replacement, nodeChild's clock as it stood before r9158
+    ["    const t = setTimeout(() => end(w && w.exited() ? cutText(clockCutWords(timeoutMs)) : (out || null)), timeoutMs);\n", "    const t = setTimeout(() => end(w && w.exited() ? cutText(cutWords(graceMs)) : (out || null)), timeoutMs);\n"],   // stale-pins: kept — the RED's replacement, runShort's clock as it stood before r9158
+  ]) CLOCK_OLD = anchored(CLOCK_OLD, from, to, 'r9158 the clock said in the grace\'s words');
+  const ckr = await clockRun(copyOf('clock-old', CLOCK_OLD), 'red');
+  ok(`RED CONTROL (r9158): the clock path as it stood names the GRACE for the clock's cut — «${ckr.n.err}»`, ckr.n.cut === true && /cut 5 s after the command exited/.test(String(ckr.n.err)) && !/clock/.test(String(ckr.n.err)) && /cut 5 s after the command exited/.test(String(ckr.sh)), ckr);
+  for (let i = 0; i < 200 && !['clock-node-cure', 'clock-short-cure', 'clock-node-red', 'clock-short-red'].every((n) => fs.existsSync(path.join(D448, n))); i++) await new Promise((r) => setTimeout(r, 25));   // the grandchildren gone before their folder
   for (let i = 0; i < 100 && !(fs.existsSync(path.join(D448, 'held-node')) && fs.existsSync(doneS)); i++) await new Promise((r) => setTimeout(r, 20));   // the grandchildren gone before their folder
 }
 
