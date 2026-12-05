@@ -1289,7 +1289,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const spawnGroups = spawnGroupIds(data);
           const session = {
             mode: sessionMode,
-            pty: null, clients: new Map([[ws, { cols: data.cols || 120, rows: data.rows || 30, caps: clientCaps(data) }]]),   // C3: the creating page's caps (history-let-go: its window may be let go)
+            pty: null, clients: new Map([[ws, { cols: data.cols || 120, rows: data.rows || 30 }]]),
             cwd, name: data.sessionName || `Session ${seq}`, // seq, not a re-read — two concurrent creates otherwise BOTH default to 'Session N'
             // lane peer-card-sender: a name GIVEN at creation (the client sends `sessionName` only for one — its 'Session N' default
             // stays client-side) outranks the first message on the sidebar card; persisted as meta `nameExplicit`
@@ -1398,6 +1398,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
             sockName, socketPath, buffer: '',
           };
+          { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
           if (convIdField) session[convIdField] = data.resumeId || null;
           if (codexThreadBaseline) session._codexThreadBaseline = codexThreadBaseline;
           if (sessionMode === 'chat') {
