@@ -202,9 +202,9 @@ console.log('⑧ a card stored BEFORE this unit still draws (its rows in STORED_
   const old = { text: { key: VH.FAILING_LINE, params: { who: 'Law lane', what: 'the second password', n: 20 } }, detail: [{ key: VH.FAILING_DOOR, params: { door: 'unlock', code: 'human_only' } }, { key: VH.FAILING_ONCE }] };
   const zh = draw('zh', old), en = draw('en', old);
   const legacy = src('src/foryou-actions.js');
-  const rows = ['vault-failing-head', 'vault-failing-pw-head', 'vault-failing-door'].filter((r) => new RegExp(`'${r}': Object\\.freeze\\(\\{ left: '2\\.369\\.430', filedBy: 'src/server/vault-hooks\\.js', key: `).test(legacy));
+  const rows = ['vault-failing-head', 'vault-failing-pw-head', 'vault-failing-door'].filter((r) => new RegExp(`'${r}': Object\\.freeze\\(\\{ left: '2\\.369\\.435', filedBy: 'src/server/vault-hooks\\.js', key: `).test(legacy));
   ok(zh[0].includes('Law lane') && zh[0] !== en[0] && zh[1].includes('unlock') && rows.length === 3 && [VH.FAILING_LINE, VH.FAILING_PW_LINE, VH.FAILING_DOOR].every((k) => legacy.includes(`key: '${k}'`)),
-    'a release-filed card draws in zh around its kept params; its three sentences are STORED_WORDS_LEGACY rows (left 2.369.430 — the last release that stored them: the rule of record 3027, r8214)', { zh, rows });
+    'a release-filed card draws in zh around its kept params; its three sentences are STORED_WORDS_LEGACY rows (left 2.369.435 — the last release that stored them: the rule of record 3027, r8214)', { zh, rows });
 }
 
 console.log('⑨ 主开发 r7136 — own names only; a worded answer under its frame; a kind\'s entry without its prefix; a typed name with a brace pattern, markup and a dictionary sentence drawn as typed');
