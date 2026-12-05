@@ -3706,6 +3706,8 @@ export default {
   "The removal did not run on \"{name}\" — its agent may still run there.": "移除没有在“{name}”上执行——它的代理可能仍在那里运行。",
   "Dial-out removed from \"{name}\", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.": "已从“{name}”移除拨出连接，但保留了它在那台机器上的文件夹：VibeSpace 在那里启动的 {n} 个进程可能仍在运行（{pids}）——请在那台机器上结束它们。",
   "Dial-out removed from \"{name}\", but its folder on that machine could not be removed — remove it there by hand.": "已从“{name}”移除拨出连接，但无法删除它在那台机器上的文件夹——请在那里手动删除。",
+  "The removal on \"{name}\" is not confirmed: it may still be running there — check that machine before you pair it again.": "在“{name}”上的移除没有得到确认：它可能仍在那里运行——再次配对之前请先检查那台机器。",
+  "Dial-out removed from \"{name}\", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.": "已从“{name}”移除拨出连接，但保留了它在那台机器上的文件夹：那里可能仍有进程在运行，但无法确认它属于 VibeSpace——请检查那台机器。",
   "Dial-out — \"{name}\"": "拨出连接 — “{name}”",
   "Dial-out: {state} — click to manage (ssh stays as rescue)": "拨出连接：{state} — 点击管理（ssh 仍保留作为救援通道）",
   "Discovery failed: {err}": "发现失败：{err}",

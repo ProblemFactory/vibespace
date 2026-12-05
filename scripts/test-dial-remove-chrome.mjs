@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // test-dial-remove-chrome — THE DIAL-OUT REMOVAL's WORDS IN A REAL BROWSER (heavy, chrome — row B-a40d's second place, 主开发 r8749: the
-// pictures of the dialog and of each end's words — done, kept, not run — in en and zh, made by its own suite's shots, and kept as a guard:
+// pictures of the dialog and of each end's words — done, kept, not run, and r8804's «not confirmed» — in en and zh, made by its own suite's shots, kept as a guard:
 // its legs judge the DRAWN words). A worktree hub (scripts/hub-boot.mjs) in UTC and a headless Chrome through the door (cdp-page-target
 // startChrome). The machine and the removal's answer are PLANTED in the page's own fetch (the hub's route itself, its ONE send and the
-// machine's script, are judged by test-agent-lock §6 — its fast twin, the same four sentences pinned in the source): the dialog of a
+// machine's script, are judged by test-agent-lock §6 — its fast twin, the same six sentences pinned in the source): the dialog of a
 // machine whose agent holds two conversations, and the route's answer for each end.
 //   ① BEFORE THE PRESS: the dialog says the conversations it stops («Removing dial-out stops the 2 conversation(s) running on "lab box"
 //      through it.»); a machine whose agent holds none gets no such line (its control).
 //   ② EACH END, pressed (a real press at the button's centre): a clean run — the success words; kept — the folder kept and the numbers to end
-//      by hand; not run — «The removal did not run on "lab box" — its agent may still run there.» Each in en and zh, a picture each.
+//      by hand (only those the run SHOWED to be VibeSpace's, r8804 (d)); kept with none shown — the folder kept, nothing to end by number;
+//      not confirmed (r8804 (2): the text sent, no end line back) — «it may still be running there»; not run — «The removal did not run on
+//      "lab box" — its agent may still run there.» Each in en and zh, a picture each.
 // Run: node scripts/test-dial-remove-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -89,15 +91,21 @@ const clearToasts = () => evalJs(`(() => { document.querySelectorAll('#global-to
 
 const ENDS = {
   done: { success: true, removed: true, teardown: { outcome: 'done', agent: 'ended', pid: 4194320, ended: 3, nleft: 0, left: [], folder: 'removed', clean: true } },
-  kept: { success: true, removed: true, teardown: { outcome: 'kept', agent: 'ended', pid: 4194320, ended: 2, nleft: 1, left: [{ pid: 4194321, why: 'not-read' }], folder: 'kept', clean: false } },
-  notRun: { success: true, removed: true, teardown: { outcome: 'not-run', why: 'no-answer' } },
+  kept: { success: true, removed: true, teardown: { outcome: 'kept', agent: 'ended', pid: 4194320, ended: 2, nleft: 1, left: [{ pid: 4194321, why: 'stands' }], folder: 'kept', clean: false, ask: [4194321] } },
+  keptUnshown: { success: true, removed: true, teardown: { outcome: 'kept', agent: 'left-differs', pid: 4194322, ended: 0, nleft: 0, left: [], folder: 'kept', clean: false, ask: [] } },
+  notConfirmed: { success: true, removed: true, teardown: { outcome: 'not-confirmed', why: 'cut' } },
+  notRun: { success: true, removed: true, teardown: { outcome: 'not-run', why: 'script' } },
 };
 const WORDS = {
   en: { before: 'Removing dial-out stops the 2 conversation(s) running on "lab box" through it.', done: 'Dial-out removed — "lab box" is a plain ssh machine again',
     kept: 'Dial-out removed from "lab box", but its folder on that machine was kept: 1 process(es) VibeSpace started there may still run (4194321) — end them on that machine.',
+    keptUnshown: 'Dial-out removed from "lab box", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.',
+    notConfirmed: 'The removal on "lab box" is not confirmed: it may still be running there — check that machine before you pair it again.',
     notRun: 'The removal did not run on "lab box" — its agent may still run there.' },
   zh: { before: '移除拨出连接会停止经由它在“lab box”上运行的 2 个对话。', done: '已移除拨出连接——“lab box”恢复为普通 ssh 机器',
     kept: '已从“lab box”移除拨出连接，但保留了它在那台机器上的文件夹：VibeSpace 在那里启动的 1 个进程可能仍在运行（4194321）——请在那台机器上结束它们。',
+    keptUnshown: '已从“lab box”移除拨出连接，但保留了它在那台机器上的文件夹：那里可能仍有进程在运行，但无法确认它属于 VibeSpace——请检查那台机器。',
+    notConfirmed: '在“lab box”上的移除没有得到确认：它可能仍在那里运行——再次配对之前请先检查那台机器。',
     notRun: '移除没有在“lab box”上执行——它的代理可能仍在那里运行。' },
 };
 await cdp('Page.enable'); await cdp('Runtime.enable');   // the domains on BEFORE the new-document preset (gate 4's red: without them the preset never ran and the first-run wizard covered every press)
@@ -116,7 +124,7 @@ for (const lang of ['en', 'zh']) {
   const opened0 = await open(0), said0 = opened0 ? await dialogText() : null;
   ok(!!opened0 && typeof said0 === 'string' && !said0.includes(W.before.slice(0, 12)), `① (${lang}) CONTROL: a machine whose agent holds none gets no such line`, { said0 });
   // ② EACH END, pressed
-  for (const end of ['done', 'kept', 'notRun']) {
+  for (const end of ['done', 'kept', 'keptUnshown', 'notConfirmed', 'notRun']) {
     await clearToasts();
     await evalJs(`(() => { window.__vsRemoveAnswer = ${JSON.stringify(ENDS[end])}; window.__vsRemoveAsked = 0; return true; })()`);
     const o = await open(2), pressed = o ? await press() : false;

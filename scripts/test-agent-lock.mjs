@@ -278,7 +278,7 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   // THE HUB'S SSH UNPAIR: the installer's own functions up to their end marker on `bash -s` stdin, then drop_hook_block KEY
   const MPW = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok('the ssh unpair ships the installer\'s functions (its own markers) on `bash -s` stdin and calls drop_hook_block with the key; its sshRun writes that stdin; no sed range on the hook',
-    gateOf(require(path.join(REPO, 'src/server/dial-teardown.js')).MARKS.hook.join() === [B0, B1].join()) && gateOf(fs.readFileSync(path.join(REPO, 'scripts/vibespace-agentd-install.sh'), 'utf8').includes('  drop_hook_block "$key" 1>&2 || true'))
+    gateOf(require(path.join(REPO, 'src/server/dial-teardown.js')).MARKS.hook.join() === [B0, B1].join()) && gateOf(fs.readFileSync(path.join(REPO, 'scripts/vibespace-agentd-install.sh'), 'utf8').includes('  vs_td_late || drop_hook_block "$key" 1>&2 || true'))   // r8804 (2): the hook block's drop, read against the run's own deadline first
     && gateOf(MPW.includes("const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;"))   // B-a40d (r8749): ONE text, ONE send — §6
     && gateOf(MPW.includes("made = DT.teardownScript(await fs.promises.readFile(path.join(rootDir, 'scripts', 'vibespace-agentd-install.sh'), 'utf-8'), require('path').basename(root));"))
     && gateOf(MPW.includes('if (input != null && child.stdin) { child.stdin.on(\'error\', () => { }); child.stdin.end(input); }')) && !/sed -i[^\n]*vibespace-device/.test(MPW));   // ckpt61 cure 2: the stdin guarded (none after a start that failed at once)
@@ -525,7 +525,7 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     const r = spawnSync('bash', ['-s'], { input: t, encoding: 'utf8', env: env || { PATH: process.env.PATH, HOME: H, TBL } });
     const lines = (f) => { try { return fs.readFileSync(path.join(TBL, f), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
     const there = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
-    return { out: r.stdout, err: r.stderr, status: r.status, end: DT.parseTeardownEnd(r.stdout), sent: lines('.log').filter((l) => !/^kill -0 /.test(l)), sup: lines('.sup'),
+    return { out: r.stdout, err: r.stderr, status: r.status, end: DT.parseTeardownEnd(r.stdout), log: lines('.log'), sent: lines('.log').filter((l) => !/^kill -0 /.test(l)), sup: lines('.sup'),
       root: there(path.join(V, 'device@a.b-c')), target: there(R), vib: there(V), sib: there(path.join(V, 'device@b', 'keep')) && there(path.join(V, 'tools', 'keep')),
       dial: there(path.join(R, 'state', 'dial.json')), token: there(path.join(R, 'state', 'token')), endLines: (r.stdout.match(/^VS_TEARDOWN /gm) || []).length };
   };
@@ -548,8 +548,8 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   ok('done: the agent (its birth record) and the live conversation (its meta) each get ONE SIGTERM, no hard signal after they end; the ended conversation is neither signalled nor said; ONE end line «done … ended=2 … folder=removed»; the folder goes, its siblings stand',
     !!d.end && d.end.outcome === 'done' && d.end.agent === 'ended' && d.end.pid === P && d.end.ended === 2 && d.end.folder === 'removed' && d.endLines === 1
     && d.sent.slice().sort().join('|') === [`kill -TERM ${P}`, `kill -TERM ${C}`].sort().join('|') && !d.sent.some((l) => l.includes(String(X))) && !d.root && d.sib, d);
-  ok(`(2) the supervisors and the hook block are asked by the UNIT's key made on the machine from the folder's name (device@a.b-c → device-a.b-c): ${d.sup.join(' · ')}`,
-    d.sup.includes('systemctl --user disable --now vibespace-device-device-a.b-c.service') && d.sup.includes(`launchctl bootout gui/${UID}/cc.vibespace.device.device-a.b-c`) && d.sup.includes('drop device-a.b-c'), d.sup);
+  ok(`(2) the supervisors and the hook block are asked by the UNIT's key made on the machine from the folder's name (device@a.b-c → device-a.b-c); systemd is ASKED, never waited on (--no-block, r8804 (2)): ${d.sup.join(' · ')}`,
+    d.sup.includes('systemctl --user --no-block disable --now vibespace-device-device-a.b-c.service') && d.sup.includes(`launchctl bootout gui/${UID}/cc.vibespace.device.device-a.b-c`) && d.sup.includes('drop device-a.b-c'), d.sup);
   const KEYLINE = `  key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')`;
   ok('CONTROL: the line the key\'s red is rebuilt from is in the installer\'s teardown block', SH.includes(KEYLINE));
   const dk = run('done-key-red', { text: product('device@a.b-c', SH.replace(KEYLINE, '  key=$1')), table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS });
@@ -574,14 +574,86 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
   ok('a folder that is a LINK: the agent ended through it, then the link ALONE goes (its target stands), said «folder=link-removed»', !!ln.end && ln.end.outcome === 'done' && ln.end.folder === 'link-removed' && !ln.root && ln.target && ln.sib, ln);
   const ab = run('absent', { word: null });
   ok('a folder that is not there: «done … folder=absent», nothing signalled, the siblings stand', !!ab.end && ab.end.outcome === 'done' && ab.end.folder === 'absent' && ab.sent.length === 0 && ab.sib, ab);
+  // r8804 (1) A START IS ONE VALUE: a Mac's start holds spaces. The form is the installer's OWN twin's (its ps road: no /proc entry for a
+  // number at 2^22 and above, a stand-in `ps` answers the lstart), carried in the birth record, the meta and the stand-in table alike
+  const LAW = DT.blockOf(SH, DT.MARKS.law);
+  const macToken = (q, lstart) => spawnSync('bash', ['-c', `${LAW}\nps() { if [ "$*" = "-p ${q} -o lstart=" ]; then echo "${lstart}"; return 0; fi; return 1; }\nseen_start ${q}; printf '%s' "$SEEN_START"`], { encoding: 'utf8' }).stdout;
+  const MA = macToken(P, 'Thu Dec  3 10:00:00 2026'), MC = macToken(C, 'Thu Dec  3 10:05:00 2026');
+  ok(`(1) the Mac's start as the installer's own twin reads it: «${MA}» — ONE value holding spaces`, /^uThu Dec 3 10:00:00 2026$/.test(MA) && /^uThu Dec 3 10:05:00 2026$/.test(MC));
+  const MAC = { table: { [P]: MA, [C]: MC, 3: 'l7', 2026: 'UNREAD' }, birth: { pid: P, start: MA, boot: '' }, lock: P, onsleep: ENDS, metas: [{ childPid: C, startTime: MC, cmd: ['claude'] }] };
+  const mac = run('mac', MAC);
+  ok('(1) a Mac: the agent and the conversation are each judged by their WHOLE start and get ONE SIGTERM; «ended=2» (the two seen to end); nothing is judged, signalled or said for the day (3) or the year (2026) of a start; the folder goes',
+    !!mac.end && mac.end.outcome === 'done' && mac.end.agent === 'ended' && mac.end.ended === 2 && mac.sent.slice().sort().join('|') === [`kill -TERM ${P}`, `kill -TERM ${C}`].sort().join('|')
+    && !mac.log.some((l) => /\s(3|2026)$/.test(l)) && !mac.root, mac);
+  const JUDGED = '  tp[$n]=$1; ts[$n]=$2; n=$((n+1))\n';
+  ok('CONTROL: the line the split\'s red is rebuilt from is in the installer\'s teardown block', SH.includes(JUDGED));
+  const SPLIT = SH.replace(JUDGED, '  local w; for w in $1=$2; do tp[$n]=${w%%=*}; ts[$n]=${w#*=}; n=$((n+1)); done\n');   // the lined tip's road: «for id in $terms», each word a «pid=start»
+  const macR = run('mac-red', { ...MAC, text: product('device@a.b-c', SPLIT) });
+  ok(`RED (1) (the start split into words — the lined tip): NO signal reaches the agent or the conversation, words are counted «ended» (${macR.end && macR.end.ended}) and the year is said as a number to end`,
+    !macR.sent.includes(`kill -TERM ${P}`) && !macR.sent.includes(`kill -TERM ${C}`) && !!macR.end && macR.end.ended > 2 && macR.end.left.some((x) => x.pid === 2026), macR);
+  // «ended» is only ever a count of processes SEEN TO END: one judged and gone, one standing, one already gone before the run read it
+  const seen = run('seen-to-end', { table: { [P]: 'l100', [C]: 'l200' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: `onsleep() { if [ "$1" = 1 ]; then rm -f "$TBL/${C}"; fi; }\n`,
+    metas: [{ childPid: C, startTime: 'l200' }, { childPid: X, startTime: 'l300' }] });
+  ok('(1) «ended=1»: the conversation judged and then seen gone; the agent standing is LEFT «stands», the conversation already gone before the read is neither counted nor said',
+    !!seen.end && seen.end.ended === 1 && seen.end.agent === 'left-stands' && seen.end.left.length === 1 && seen.end.left[0].pid === P && seen.end.left[0].why === 'stands' && !seen.end.left.some((x) => x.pid === X), seen);
+  // r8804 (2) THE RUN'S OWN DEADLINE: read before every act that signals or removes; past it nothing more is done, and the end line says so
+  const SLOW = `systemctl() { echo "systemctl $*" >> "$TBL/.sup"; SECONDS=$((SECONDS + 21)); }\n`;   // a supervisor that holds the run past its own 20 s (not past its reads' bound, 25 s)
+  const LATE = { table: { [P]: 'l100', [C]: 'l200' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, metas: [{ childPid: C, startTime: 'l200' }], onsleep: SLOW };
+  const l1 = run('late-supervisor', LATE);
+  ok('(2) past its own deadline at the supervisor: NOTHING more is done — no other supervisor asked, no hook dropped, no signal, nothing removed (not even the dial record); «kept why=time … folder=untouched», each process LEFT «time» with its number',
+    !!l1.end && l1.end.outcome === 'kept' && l1.end.why === 'time' && l1.end.folder === 'untouched' && l1.end.agent === 'left-time' && l1.sent.length === 0 && l1.sup.length === 1
+    && l1.root && l1.dial && l1.token && [P, C].every((q) => l1.end.left.some((x) => x.pid === q && x.why === 'time')), l1);
+  const LATEFN = '  [ $((SECONDS - t0)) -ge "$lim" ] || return 1\n';
+  ok('CONTROL: the line the deadline\'s red is rebuilt from is in the installer\'s teardown block', SH.includes(LATEFN));
+  const NOLATE = SH.replace(LATEFN, '  return 1\n');
+  const l1R = run('late-supervisor-red', { ...LATE, text: product('device@a.b-c', NOLATE) });
+  ok('RED (2) (no deadline of its own — the lined tip): past 20 s it still signals and removes (the dial record gone under a run the hub has already called cut)', l1R.sent.includes(`kill -TERM ${P}`) && !l1R.dial, l1R);
+  const WAITLATE = `onsleep() { if [ "$1" = 1 ]; then SECONDS=$((SECONDS + 21)); fi; }\n`;
+  const l2 = run('late-wait', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: WAITLATE });
+  ok('(2) the deadline passes INSIDE the shared wait: SIGTERM was sent before it, NO hard signal after it; the agent LEFT «time», the folder untouched',
+    !!l2.end && l2.end.why === 'time' && l2.sent.join('|') === `kill -TERM ${P}` && l2.end.agent === 'left-time' && l2.end.folder === 'untouched' && l2.root && l2.dial, l2);
+  const l2R = run('late-wait-red', { table: { [P]: 'l100' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: WAITLATE, text: product('device@a.b-c', NOLATE) });
+  ok('RED (2): with no deadline of its own the hard signal is sent past it', l2R.sent.includes(`kill -KILL ${P}`), l2R);
+  // r8804 (a) a number of nought or one — or with a leading nought — is refused at the read: never judged, signalled or said
+  const z = ['0', '1', '007'].map((n) => run(`lock-${n}`, { table: { 0: 'l1', 1: 'l1', 7: 'l1' }, lock: n }));
+  ok('(a) a lock holding 0, 1 or 007 is refused at the read: nothing probed, nothing said, «agent=none pid=-»',
+    z.every((r) => !!r.end && r.end.agent === 'none' && r.end.pid === null && !r.log.some((l) => /^kill -0 (0|1|007)$/.test(l))), z.map((r) => r.out));
+  const PIDCASE = "  case \"$1\" in ''|0*|1|*[!0-9]*) return 1;; esac\n";
+  ok('CONTROL: the refusal\'s line is in the installer\'s teardown block', SH.includes(PIDCASE));
+  const zR = run('lock-0-red', { table: { 0: 'l1' }, lock: '0', text: product('device@a.b-c', SH.replace(PIDCASE, "  case \"$1\" in ''|*[!0-9]*) return 1;; esac\n")) });
+  ok('RED (a) (no refusal): «kill -0 0» answers for the caller\'s own group, and the person would be asked to end «process 0»', !!zR.end && zR.end.agent === 'left-no-birth' && zR.end.pid === 0, zR);
+  // r8804 (b) a conversation is «ended» only by its record's OWN status field — never because the word stands in its command line
+  const EXGREP = `grep -q '[{,]"exited":' "$f"`;
+  const EXW = { table: { [P]: 'l100', [C]: 'l200' }, birth: { pid: P, start: 'l100', boot: '' }, lock: P, onsleep: ENDS, metas: [{ childPid: C, startTime: 'l200', cmd: ['claude', '--resume', 'exited', '"exited":1'] }] };
+  const ex = run('exited-word', EXW), exR = run('exited-word-red', { ...EXW, text: product('device@a.b-c', SH.replace(EXGREP, `grep -q '"exited"' "$f"`)) });
+  ok('(b) a live conversation whose command line holds the word «exited» (and «"exited":» in an argument) is judged and ended like any other', SH.includes(EXGREP) && ex.sent.includes(`kill -TERM ${C}`) && !!ex.end && ex.end.ended === 2, ex);
+  ok('RED (b) (the lined tip\'s word test): it is skipped, never signalled, and the folder goes under it', !exR.sent.includes(`kill -TERM ${C}`) && !exR.root, exR);
+  // r8804 (e) a record value past its bound is ONE entry «not read» (said «-»): the end line stays whole
+  const big = run('over-long', { table: { [P]: 'l100' }, birth: { pid: 12345678, start: 'l100', boot: '' }, metas: [{ childPid: 87654321, startTime: 'l200' }] });
+  ok('(e) a birth record and a meta holding numbers past seven digits: «agent=left-not-read pid=-», «left=-:not-read»; the line parses whole, the folder kept',
+    !!big.end && big.end.outcome === 'kept' && big.end.agent === 'left-not-read' && big.end.pid === null && big.end.left.length === 1 && big.end.left[0].pid === null && big.end.left[0].why === 'not-read' && big.root && big.sent.length === 0, big);
+  ok('RED (e): the lined tip printed the number itself — the end line is not whole and the run reads as «not confirmed»', DT.parseTeardownEnd(`VS_TEARDOWN kept agent=left-not-read pid=12345678 ended=0 nleft=1 left=87654321:not-read folder=kept\n`) === null);
+  // a birth record with no start proves nothing; the lock's number is set aside only where the record PROVED it is not the agent now
+  const ub = run('unread-birth', { table: { [P]: 'l100' }, birth: { pid: P, start: '', boot: '' }, lock: P });
+  const LOCKTEST = '{ [ "$agent" = none ] || [ "$lp" != "$bp" ]; }';
+  const ubR = run('unread-birth-red', { table: { [P]: 'l100' }, birth: { pid: P, start: '', boot: '' }, lock: P, text: product('device@a.b-c', SH.replace(LOCKTEST, '[ "$lp" != "$bp" ]')) });
+  ok('a birth record with NO start and the lock naming the same live number: LEFT «left-no-birth», its number said, never signalled; the folder kept', SH.includes(LOCKTEST) && !!ub.end && ub.end.agent === 'left-no-birth' && ub.end.pid === P && ub.sent.length === 0 && ub.root, ub);
+  ok('RED (the lined tip set the lock aside whenever its number equalled the record\'s): the agent unsaid, the folder removed under it', !!ubR.end && ubR.end.outcome === 'done' && !ubR.root, ubR);
+  const df = run('differs', { table: { [P]: 'l999', [X]: 'l300' }, birth: { pid: P, start: 'l100', boot: '' }, lock: X });
+  ok('the record\'s number now another start, the lock naming another live number: «agent=left-differs pid=X», nothing signalled, the folder kept — and the person is NOT asked to end X (it may be a stranger\'s)',
+    !!df.end && df.end.agent === 'left-differs' && df.end.pid === X && df.sent.length === 0 && df.root && DT.teardownVerdict({ ok: true, out: df.out }).ask.length === 0, df);
   // (1) ONE SEND at the route; (3) never gated on the link; (4) the reading
   const RM = WIRING.slice(WIRING.indexOf("if (req.body?.remove) {"), WIRING.indexOf("return res.json({ success: true, removed: true"));
+  const SENDLINE = "const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;";
+  const oneSend = (src) => { const rm = src.slice(src.indexOf("if (req.body?.remove) {"), src.indexOf("return res.json({ success: true, removed: true")); return rm.length > 0 && rm.split('sshRun(').length === 2 && rm.includes(SENDLINE); };
   ok('(1) the route sends ONE text ONCE: `bash -s` with the script dial-teardown.js makes (an installer that cannot be read sends nothing); no second send of any other text; (3) the teardown runs with no test of the link',
-    RM.split('sshRun(').length === 2 && RM.includes("const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;") && RM.includes("teardown = DT.teardownVerdict(ran, { error: made.error });") && !/dialLive|dialOnline/.test(RM), RM.length);
-  ok('RED (1) (today\'s fallback back in): a second send of the bare text counts two', (RM + "\n        if (!ran) await sshRun(teardown, 30000);").split('sshRun(').length === 3);
+    oneSend(WIRING) && RM.includes("teardown = DT.teardownVerdict(ran, { error: made.error });") && !/dialLive|dialOnline/.test(RM), RM.length);
+  const RELEASE = WIRING.replace(SENDLINE, `${SENDLINE}\n        if (!ran || !String(ran.out || '').includes('VS_REMOVED')) await sshRun(teardown, 30000);`);
+  ok('RED (1) (r8804 (f): the release\'s second send put back INTO the product\'s own route text): the same judge says no', RELEASE !== WIRING && oneSend(RELEASE) === false);
   const V = (o, x) => DT.teardownVerdict(o, x || {});
-  ok('(4) the reading: no text ⇒ «not-run, script»; no end line ⇒ «not-run, no-end»; the deadline ⇒ «not-run, time» (never removed); a refusal ⇒ refused; kept and done read field by field, «clean» only for a done with nothing left',
-    V(null, { error: 'script' }).outcome === 'not-run' && V(null, { error: 'script' }).why === 'script' && V({ ok: true, out: 'hello\n' }).why === 'no-end' && V({ ok: false, out: '', timedOut: true }).why === 'time'
+  ok('(4) the reading: no text ⇒ «not-run, script» (nothing was sent); a SENT text with no end line ⇒ «not-confirmed, no-end»; the hub\'s cut ⇒ «not-confirmed, cut» (r8804 (2): never «did not run», never removed); a refusal ⇒ refused; kept and done read field by field, «clean» only for a done with nothing left',
+    V(null, { error: 'script' }).outcome === 'not-run' && V(null, { error: 'script' }).why === 'script' && V({ ok: true, out: 'hello\n' }).outcome === 'not-confirmed' && V({ ok: true, out: 'hello\n' }).why === 'no-end'
+    && V({ ok: false, out: '', timedOut: true }).outcome === 'not-confirmed' && V({ ok: false, out: '', timedOut: true }).why === 'cut' && V({ ok: false, out: '' }).outcome === 'not-confirmed'
     && V({ ok: true, out: 'VS_TEARDOWN refused why=home\n' }).outcome === 'refused'
     && V({ ok: true, out: `x\nVS_TEARDOWN kept agent=ended pid=${P} ended=1 nleft=1 left=${C}:not-read folder=kept\n` }).left[0].pid === C && V({ ok: true, out: `VS_TEARDOWN kept agent=ended pid=${P} ended=1 nleft=1 left=${C}:not-read folder=kept` }).clean === false
     && V({ ok: true, out: 'VS_TEARDOWN done agent=ended pid=1 ended=1 nleft=0 left= folder=removed\n' }).clean === true);
@@ -589,14 +661,27 @@ systemctl() { echo "systemctl $*" >> "$TBL/.sup"; }; launchctl() { echo "launchc
     V({ ok: true, out: 'VS_TEARDOWN done agent=ended pid=1 ended=1 nleft=0 left= folder=removed x\n' }).why === 'no-end'
     && V({ ok: true, out: `VS_TEARDOWN kept agent=ended pid=1 ended=0 nleft=9 left=${Array.from({ length: 9 }, (_, i) => `${i + 1}:stands`).join(',')} folder=kept\n` }).why === 'no-end'
     && V({ ok: true, out: 'VS_TEARDOWN kept agent=ended pid=12345678 ended=0 nleft=0 left= folder=kept\n' }).why === 'no-end');
+  // r8804 (d) the person is asked to end only what the run SHOWED to be VibeSpace's
+  const vd = V({ ok: true, out: `VS_TEARDOWN kept agent=left-differs pid=${X} ended=0 nleft=2 left=${C}:stands,${P}:no-birth folder=kept\n` });
+  ok('(d) «ask» holds only numbers judged by their own record and left (stands, time) — never the lock\'s number no record proves, one with no birth, or one not read', vd.ask.join() === String(C), vd);
+  const OLDASK = (td) => [...(/^left-/.test(String(td.agent || '')) && td.pid ? [td.pid] : []), ...(td.left || []).map((x) => x.pid)].filter((x, i, a) => a.indexOf(x) === i);
+  ok('RED (d) (the lined page\'s rule): the stranger\'s number and the unproven one are both in the ask', OLDASK(vd).includes(X) && OLDASK(vd).includes(P));
+  // r8804 (c) the count before the press: THAT device folder's conversations only
+  const HOSTS = fs.readFileSync(path.join(REPO, 'src/hosts.js'), 'utf8');
+  const SS = new Map([['a', { _agentdSession: true, host: 'h1', _dialDeviceId: 'd1' }], ['b', { _agentdSession: true, host: 'h1' }], ['c', { _agentdSession: true, host: 'h2', _dialDeviceId: 'd2' }]]);
+  ok('(c) the conversations said before the press are those of THAT device folder (the dial road\'s `_dialDeviceId`), never the ssh-standing agent\'s on the same machine',
+    DT.agentConversationsOn(SS, 'd1') === 1 && DT.agentConversationsOn(SS, '') === 0 && WIRING.includes('hosts.agentConversationsOf = (deviceId) => DT.agentConversationsOn(activeSessions, deviceId);') && HOSTS.includes('this.agentConversationsOf?.(h.deviceId)'));
+  ok('RED (c) (the lined count by host): the ssh-standing agent\'s conversation is counted too', [...SS.values()].filter((x) => x._agentdSession && String(x.host) === 'h1').length === 2);
   // (4) / (5) the words: before the press, and each end (done, kept, not run), in en with their zh and ja rows
   const SM = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8'), ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   const KEYS = ['Removing dial-out stops the {n} conversation(s) running on "{name}" through it.', 'The removal did not run on "{name}" — its agent may still run there.',
     'Dial-out removed from "{name}", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.',
-    'Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.'];
+    'Dial-out removed from "{name}", but its folder on that machine could not be removed — remove it there by hand.',
+    'The removal on "{name}" is not confirmed: it may still be running there — check that machine before you pair it again.',
+    'Dial-out removed from "{name}", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.'];
   ok('(4) / (5) the page says the conversations it stops BEFORE the press, and each end in its own words (not run, kept, a folder not removed; the success words only for a clean run), each with its zh and ja rows',
     KEYS.every((k) => SM.includes(`tr(${JSON.stringify(k).replace(/\\"/g, '"').replace(/^"|"$/g, "'")}`) || SM.includes(`tr('${k}'`)) && KEYS.every((k) => ZH.includes(`  ${JSON.stringify(k)}: `) && JA.includes(`  ${JSON.stringify(k)}: `))
-    && SM.includes("else if (td && td.outcome === 'kept')") && SM.includes("const nConv = Number(h.agentConversations) || 0;"));
+    && SM.includes("else if (td && td.outcome === 'kept')") && SM.includes("else if (td && td.outcome === 'not-confirmed')") && SM.includes("const ask = (Array.isArray(td.ask) ? td.ask : [])") && SM.includes("const nConv = Number(h.agentConversations) || 0;"));
 }
 for (const r of roots) { try { fs.rmSync(r, { recursive: true, force: true }); } catch { } }
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);

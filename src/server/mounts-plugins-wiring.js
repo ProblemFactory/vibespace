@@ -632,7 +632,7 @@ async function graduateHostToDial(h, { serverUrl, viaRelay, by = 'system:graduat
   return { success: true, dialedIn: dialed, base, deviceId: pair.deviceId, note: dialed ? 'dial link live — data-plane ops now prefer it (ssh stays as rescue)' : 'installed — daemon not dialed in yet; check again shortly or see the machine row' };
 }
 
-hosts.agentConversationsOf = (hostId) => DT.agentConversationsOn(activeSessions, hostId);   // r8749: the row's agentConversations — the dialog says them before the press
+hosts.agentConversationsOf = (deviceId) => DT.agentConversationsOn(activeSessions, deviceId);   // r8749 / r8804 (c): the row's agentConversations — THAT device folder's conversations, said before the press
 app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
   try {
     const h = hosts.get(req.params.id);
@@ -660,6 +660,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
         const ran = made.script ? await sshRun('bash -s', 30000, made.script) : null;
         teardown = DT.teardownVerdict(ran, { error: made.error });
         if (teardown.outcome === 'not-run') console.warn(`[graduate-dial] ${h.name}: the removal did not run on the machine (${teardown.why}) — its record is cleared; its agent may still run there`);
+        if (teardown.outcome === 'not-confirmed') console.warn(`[graduate-dial] ${h.name}: the removal is not confirmed (${teardown.why}) — it may still be running on the machine; its record is cleared`);
         // what was LEFT reaches the person: each by the tree's own sentence, through the notice door (the kept and not-run words on the page)
         const PI = require('../proc-identity.js');
         const say = (key, w) => { try { if (typeof serverNotice === 'function') serverNotice(key, w.text, { level: 'warn', i18n: w.i18n, keep: false }); } catch { } };
@@ -667,7 +668,7 @@ app.post('/api/hosts/:id/graduate-dial', async (req, res) => {
         if (teardown.agent === 'left-no-birth') say(`dial-remove-agent:${h.id}`, PI.noBirthWords('vibespace-device', h.name));
         if (teardown.agent === 'left-differs') say(`dial-remove-agent:${h.id}`, PI.differsWords('vibespace-device', h.name, teardown.pid));
         for (const x of teardown.left || []) {
-          if (x.pid === teardown.pid) continue;   // the agent's own number: said above
+          if (!x.pid || x.pid === teardown.pid) continue;   // the agent's own number: said above; «-» (past its bound, or not read in time): no number to say
           if (x.why === 'not-read') say(`dial-remove-left:${h.id}:${x.pid}`, PI.notReadWords(`pid ${x.pid}`, h.name));
           if (x.why === 'no-birth') say(`dial-remove-left:${h.id}:${x.pid}`, PI.noBirthWords(`pid ${x.pid}`, h.name));
         }

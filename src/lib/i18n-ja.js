@@ -3706,6 +3706,8 @@ export default {
   "The removal did not run on \"{name}\" — its agent may still run there.": "「{name}」で削除は実行されませんでした——そのエージェントはまだそこで動いている可能性があります。",
   "Dial-out removed from \"{name}\", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.": "「{name}」から発信接続を削除しましたが、そのマシン上のフォルダーは残しました：VibeSpace がそこで起動した {n} 個のプロセスがまだ動いている可能性があります（{pids}）——そのマシンで終了してください。",
   "Dial-out removed from \"{name}\", but its folder on that machine could not be removed — remove it there by hand.": "「{name}」から発信接続を削除しましたが、そのマシン上のフォルダーを削除できませんでした——そこで手動で削除してください。",
+  "The removal on \"{name}\" is not confirmed: it may still be running there — check that machine before you pair it again.": "「{name}」での削除は確認できていません——まだそこで実行中の可能性があります。再びペアリングする前にそのマシンを確認してください。",
+  "Dial-out removed from \"{name}\", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.": "「{name}」から発信接続を削除しましたが、そのマシン上のフォルダーは残しました：まだ動いているものがある可能性がありますが、VibeSpace のものだと確認できませんでした——そのマシンを確認してください。",
   "Dial-out — \"{name}\"": "発信接続 — 「{name}」",
   "Dial-out: {state} — click to manage (ssh stays as rescue)": "発信接続：{state} — クリックして管理（ssh は救援用として維持されます）",
   "Discovery failed: {err}": "検出に失敗しました：{err}",

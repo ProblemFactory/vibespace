@@ -596,70 +596,117 @@ stop_sibling_agent() { # $1 = a retired sibling's folder under ~/.vibespace → 
 }
 # <<< r8020 <<<
 # >>> B-a40d THE HUB'S TEARDOWN >>>
-# THE HUB's TEARDOWN OF A DIAL-OUT (row B-a40d's second place; 主开发 r8037 / r8747 / r8749; lane bl-windows). The hub sends ONE text, on
-# `bash -s`, ONCE (src/server/dial-teardown.js teardownScript): its first line `set -- '<the folder's name>'`, then its own GUARD (the word
-# has the folder name's shape and nothing else, HOME is set: else it refuses — nothing signalled, nothing removed), then this file's B-8475
-# and r8020 blocks and this one (functions only), then `vs_hub_teardown "$1"`. It ends, each only while it is still that process
-# (vs_same_proc, read again at every signal): the agent by its OWN birth record, each conversation it holds by its own meta (one whose
-# meta says it ended is skipped: neither judged nor said). Never by a pattern. ONE shared wait: SIGTERM to all, at most 5 s for all,
-# then SIGKILL to each still standing; nothing new is started past 20 s of its own budget. What no record proves, or what was not read,
-# differs or still stands, is LEFT and SAID; then the folder is KEPT (a live writer's folder is never removed under it) and only its dial
-# record and sign-in file go, so that it can no longer dial. Else the folder goes: never with a trailing slash or a glob; a link alone, as
-# a link; on its own file system where this machine's rm can be told so (--one-file-system); its presence is READ after and said. ONE end
-# line, the last: VS_TEARDOWN <done|kept> agent=<…> pid=<n|-> ended=<n> nleft=<n> left=<pid:why,… at most 8> folder=<…>
+# THE HUB's TEARDOWN OF A DIAL-OUT (row B-a40d's second place; 主开发 r8037 / r8747 / r8749 / r8804; lane bl-windows). The hub sends ONE
+# text, on `bash -s`, ONCE (src/server/dial-teardown.js teardownScript): its first line `set -- '<the folder's name>'`, then its own GUARD
+# (the word has the folder name's shape and nothing else, HOME is set: else it refuses — nothing signalled, nothing removed), then this
+# file's B-8475 and r8020 blocks and this one (functions only), then `vs_hub_teardown "$1"`. It ends, each only while it is still that
+# process (vs_same_proc, read again at every signal): the agent by its OWN birth record, each conversation it holds by its own meta (one
+# whose meta's OWN status field says it ended is skipped: neither judged nor said). Never by a pattern. A START IS ONE VALUE from its read
+# to its compare (r8804 (1): a Mac's start, «uThu Dec 3 10:00:00 2026», holds spaces): each judged process is kept as its own pair in
+# two arrays, never in a word list. A number of nought or one is never judged, signalled or said; a number past seven digits is one entry
+# «not read». THE RUN'S OWN DEADLINE (r8804 (2)): 20 s of its own clock, read before EVERY act that signals or removes (the supervisors'
+# stop, the hook block, each signal, each removal) — past it nothing more is done, what was not done is LEFT «time» and the end line says
+# «why=time»; the supervisors are ASKED, never waited on (systemctl --no-block). ONE shared wait: SIGTERM to all, at most 5 s for all,
+# then SIGKILL to each still standing. «ended» counts only a process this run judged and then SAW end (gone, another start, a zombie).
+# What no record proves, or what was not read, differs or still stands, is LEFT and SAID; then the folder is KEPT (a live writer's folder
+# is never removed under it) and only its dial record and sign-in file go, so that it can no longer dial. Else the folder goes: never
+# with a trailing slash or a glob; a link alone, as a link; on its own file system where this machine's rm can be told so
+# (--one-file-system); its presence is READ after and said. ONE end line, the last: VS_TEARDOWN <done|kept>[ why=time] agent=<…>
+# pid=<n|-> ended=<n> nleft=<n> left=<pid|-:why,… at most 8> folder=<…>
+vs_td_pid() { # $1 = a process number as a record holds it → 0 it may name ONE other process (2…9999999, no leading nought) · 1 refused at
+  # the read (empty, 0 = the caller's own group, 1 = init, a leading nought, not digits): never judged, signalled or said · 2 past its bound
+  case "$1" in ''|0*|1|*[!0-9]*) return 1;; esac
+  [ ${#1} -le 7 ] || return 2
+  return 0
+}
+vs_td_late() { # the run's OWN deadline: past $lim seconds of its own clock ($SECONDS from t0) — and once past, it stays past
+  [ -n "$late" ] && return 0
+  [ $((SECONDS - t0)) -ge "$lim" ] || return 1
+  late=1; return 0
+}
+vs_td_left() { # $1 = a number (- when it is past its bound or not read in time), $2 = why → one entry of the end line (8 at most), all counted
+  nleft=$((nleft+1)); if [ "$nleft" -le 8 ]; then left="$left,$1:$2"; fi; return 0
+}
+vs_td_judged() { # $1 = pid, $2 = its start → kept as ITS OWN PAIR (the start whole, spaces and all), judged and signalled by its index
+  tp[$n]=$1; ts[$n]=$2; n=$((n+1))
+}
 vs_hub_teardown() { # $1 = the folder's name, guarded before this file's blocks → ONE end line
-  local root="$HOME/.vibespace/$1" key t0=$SECONDS terms="" rest="" left="" nleft=0 ended=0 agent=none apid=- b bp bs bb lp f cp cs id p w onefs="" kept="" fs
+  local root="$HOME/.vibespace/$1" key t0=$SECONDS lim=20 late="" n=0 i p w left="" nleft=0 ended=0 agent=none apid=- b bp bs bb lr lp lrc brc crc f cp cs killed="" kept="" fs onefs=""
+  local -a tp ts
   key=$(printf '%s' "$1" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')   # the installer's own rule (KEY, below): the unit's, the label's and the hook block's key
-  systemctl --user disable --now "vibespace-device-$key.service" >/dev/null 2>&1 || true
-  launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" >/dev/null 2>&1 || true
-  drop_hook_block "$key" 1>&2 || true
+  vs_td_late || systemctl --user --no-block disable --now "vibespace-device-$key.service" >/dev/null 2>&1 || true
+  vs_td_late || launchctl bootout "gui/$(id -u)/cc.vibespace.device.$key" >/dev/null 2>&1 || true
+  vs_td_late || drop_hook_block "$key" 1>&2 || true
   if [ ! -e "$root" ] && [ ! -L "$root" ]; then echo "VS_TEARDOWN done agent=none pid=- ended=0 nleft=0 left= folder=absent"; return 0; fi
-  # the agent, by its OWN birth record (pid, start, boot — written by the agent itself since 2.369.430)
+  # the agent, by its OWN birth record (pid, start, boot — written by the agent itself since 2.369.430); a record with no start proves nothing
   b=; [ -r "$root/state/agentd.birth" ] && b=$(cat "$root/state/agentd.birth" 2>/dev/null)
-  bp=$(printf '%s' "$b" | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p' | head -1)
-  bs=$(printf '%s' "$b" | sed -n 's/.*"start":"\([^"]*\)".*/\1/p' | head -1)
-  bb=$(printf '%s' "$b" | sed -n 's/.*"boot":"\([^"]*\)".*/\1/p' | head -1)
-  lp=; [ -r "$root/state/agentd.lock" ] && lp=$(tr -cd '0-9' < "$root/state/agentd.lock" 2>/dev/null | cut -c1-7)
-  if [ -n "$bp" ] && [ -n "$bs" ]; then
-    if vs_same_proc "$bp" "$bs" "$bb"; then terms="$terms $bp=$bs"; agent=judged; apid=$bp
+  bp=$(printf '%s' "$b" | sed -n 's/.*[{,]"pid":\([0-9][0-9]*\).*/\1/p' | head -1)
+  bs=$(printf '%s' "$b" | sed -n 's/.*[{,]"start":"\([^"]*\)".*/\1/p' | head -1)
+  bb=$(printf '%s' "$b" | sed -n 's/.*[{,]"boot":"\([^"]*\)".*/\1/p' | head -1)
+  lr=; [ -r "$root/state/agentd.lock" ] && lr=$(head -c 64 "$root/state/agentd.lock" 2>/dev/null | tr -cd '0-9')
+  lrc=0; vs_td_pid "$lr" || lrc=$?; lp=; [ "$lrc" = 0 ] && lp=$lr
+  brc=0; vs_td_pid "$bp" || brc=$?
+  if [ "$brc" = 2 ]; then agent=left-not-read
+  elif [ "$brc" = 0 ] && [ -n "$bs" ]; then
+    if vs_same_proc "$bp" "$bs" "$bb"; then vs_td_judged "$bp" "$bs"; agent=judged; apid=$bp
     elif [ "$VS_SAME_WHY" = unknown ]; then agent=left-not-read; apid=$bp
     else agent=gone; fi
   fi
-  # no record names a live agent, yet its lock's number answers: an agent this run cannot prove — LEFT, its number SAID, never signalled
-  if { [ "$agent" = none ] || [ "$agent" = gone ]; } && [ -n "$lp" ] && [ "$lp" != "$bp" ] && kill -0 "$lp" 2>/dev/null; then
-    if [ -n "$bp" ]; then agent=left-differs; else agent=left-no-birth; fi; apid=$lp
+  # no record names a live agent, yet its lock's number answers: an agent this run cannot prove — LEFT, its number SAID, never signalled.
+  # The lock's number is set aside only where the record PROVED that number is not the agent now (gone: no process, or another start)
+  if [ "$agent" = none ] || [ "$agent" = gone ]; then
+    if [ "$lrc" = 2 ]; then agent=left-not-read
+    elif [ -n "$lp" ] && { [ "$agent" = none ] || [ "$lp" != "$bp" ]; } && kill -0 "$lp" 2>/dev/null; then
+      if [ "$agent" = gone ]; then agent=left-differs; else agent=left-no-birth; fi; apid=$lp
+    fi
   fi
-  # each conversation the agent holds, by its own meta (childPid, startTime); one whose meta says it ended is skipped (writer-sweep's rule)
+  # each conversation the agent holds, by its own meta (childPid, startTime); its record's OWN status field («"exited":») skips it
   for f in "$root"/state/sessions/*.json; do
     [ -e "$f" ] || continue
-    grep -q '"exited"' "$f" 2>/dev/null && continue
-    cp=$(sed -n 's/.*"childPid":\([0-9][0-9]*\).*/\1/p' "$f" | head -1); [ -n "$cp" ] || continue
-    cs=$(sed -n 's/.*"startTime":"\([^"]*\)".*/\1/p' "$f" | head -1)
-    if [ $((SECONDS - t0)) -ge 20 ]; then kill -0 "$cp" 2>/dev/null && { nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:time"; }; continue; fi
-    if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && { nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:no-birth"; }; continue; fi
-    if vs_same_proc "$cp" "$cs" ""; then terms="$terms $cp=$cs"
-    elif [ "$VS_SAME_WHY" = unknown ]; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$cp:not-read"; fi
+    grep -q '[{,]"exited":' "$f" 2>/dev/null && continue
+    cp=$(sed -n 's/.*[{,]"childPid":\([0-9][0-9]*\).*/\1/p' "$f" | head -1)
+    crc=0; vs_td_pid "$cp" || crc=$?
+    [ "$crc" = 1 ] && continue
+    if [ "$crc" = 2 ]; then vs_td_left - not-read; continue; fi
+    if [ $((SECONDS - t0)) -ge $((lim + 5)) ]; then vs_td_left - time; continue; fi   # past even its reads' bound: not read in time
+    cs=$(sed -n 's/.*[{,]"startTime":"\([^"]*\)".*/\1/p' "$f" | head -1)
+    if [ -z "$cs" ]; then kill -0 "$cp" 2>/dev/null && vs_td_left "$cp" no-birth; continue; fi
+    if vs_same_proc "$cp" "$cs" ""; then
+      if vs_td_late; then vs_td_left "$cp" time; else vs_td_judged "$cp" "$cs"; fi
+    elif [ "$VS_SAME_WHY" = unknown ]; then vs_td_left "$cp" not-read; fi
   done
-  # ONE shared wait: SIGTERM to every judged process, at most 5 s for all, then SIGKILL to each still standing — each only while it is that process
-  for id in $terms; do signal_seen "${id%%=*}" "${id#*=}" TERM || true; done
-  w=0; rest=$terms
-  while [ -n "$rest" ] && [ $w -lt 50 ] && [ $((SECONDS - t0)) -lt 20 ]; do
-    sleep 0.1; w=$((w+1)); p=; for id in $rest; do vs_same_proc "${id%%=*}" "${id#*=}" "" && p="$p $id"; done; rest=$p
+  # ONE shared wait: SIGTERM to every judged process, at most 50 × 0.1 s for all, then SIGKILL to each still standing — each only while it
+  # is that process, and only before the run's own deadline
+  i=0; while [ "$i" -lt "$n" ]; do vs_td_late && break; signal_seen "${tp[$i]}" "${ts[$i]}" TERM || true; i=$((i+1)); done
+  w=0
+  while [ "$w" -lt 50 ] && ! vs_td_late; do
+    p=; i=0; while [ "$i" -lt "$n" ]; do vs_same_proc "${tp[$i]}" "${ts[$i]}" "" && p=1; i=$((i+1)); done
+    [ -n "$p" ] || break
+    sleep 0.1; w=$((w+1))
   done
-  for id in $rest; do signal_seen "${id%%=*}" "${id#*=}" KILL || true; done
-  [ -n "$rest" ] && sleep 1
-  for id in $terms; do
-    p=${id%%=*}
-    if vs_same_proc "$p" "${id#*=}" ""; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$p:stands"; [ "$p" = "$apid" ] && agent=left-stands
-    elif [ "$VS_SAME_WHY" = unknown ]; then nleft=$((nleft+1)); [ "$nleft" -le 8 ] && left="$left,$p:not-read"; [ "$p" = "$apid" ] && agent=left-not-read
-    else ended=$((ended+1)); [ "$p" = "$apid" ] && agent=ended; fi
+  i=0; while [ "$i" -lt "$n" ]; do vs_td_late && break; signal_seen "${tp[$i]}" "${ts[$i]}" KILL && killed=1; i=$((i+1)); done
+  if [ -n "$killed" ]; then sleep 1; fi
+  # the last read: «ended» only for a process judged above and now SEEN gone (no process, another start, a zombie)
+  i=0; while [ "$i" -lt "$n" ]; do
+    p=${tp[$i]}
+    if vs_same_proc "$p" "${ts[$i]}" ""; then
+      if [ -n "$late" ]; then vs_td_left "$p" time; [ "$p" = "$apid" ] && agent=left-time
+      else vs_td_left "$p" stands; [ "$p" = "$apid" ] && agent=left-stands; fi
+    else
+      case "$VS_SAME_WHY" in
+        gone|pid-recycled|zombie) ended=$((ended+1)); [ "$p" = "$apid" ] && agent=ended;;
+        *) vs_td_left "$p" not-read; [ "$p" = "$apid" ] && agent=left-not-read;;
+      esac
+    fi
+    i=$((i+1))
   done
   left=${left#,}
   case "$agent" in left-*) kept=1;; esac
   [ "$nleft" -gt 0 ] && kept=1
-  if [ -n "$kept" ]; then
-    rm -f -- "$root/state/dial.json" "$root/state/token" 2>/dev/null || true   # it can no longer dial; the folder stays under whatever still runs
-    echo "VS_TEARDOWN kept agent=$agent pid=$apid ended=$ended nleft=$nleft left=$left folder=kept"; return 0
+  if [ -n "$kept" ] || vs_td_late; then
+    if vs_td_late; then fs=untouched   # past the run's own deadline: nothing is removed, not even the dial record
+    else rm -f -- "$root/state/dial.json" "$root/state/token" 2>/dev/null || true; fs=kept; fi   # it can no longer dial; the folder stays under whatever still runs
+    echo "VS_TEARDOWN kept${late:+ why=time} agent=$agent pid=$apid ended=$ended nleft=$nleft left=$left folder=$fs"; return 0
   fi
   # the removal: no trailing slash, no glob; a link alone as a link; on its own file system where this rm can be told so
   if [ -L "$root" ]; then rm -f -- "$root" 2>/dev/null; fs=link-removed

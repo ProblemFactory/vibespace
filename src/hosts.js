@@ -543,7 +543,7 @@ class HostManager {
       ? { ...h, dialTokenHash: undefined, online: !!this.dialOnline?.(h.deviceId), ...up(h), ...dh(h), runtime: DR.runtimeRow(h) }
       // graduated ssh machine (B-6640): expose the upgrade + live-dial state
       // (hash stays redacted like pure-dial records)
-      : { ...h, dialTokenHash: undefined, ...(h.deviceId ? { graduated: true, dialLive: !!this.dialOnline?.(h.deviceId), agentConversations: Number(this.agentConversationsOf?.(h.id)) || 0 } : {}), ...up(h), ...dh(h), runtime: DR.runtimeRow(h), ...HK.pinView(h) }));
+      : { ...h, dialTokenHash: undefined, ...(h.deviceId ? { graduated: true, dialLive: !!this.dialOnline?.(h.deviceId), agentConversations: Number(this.agentConversationsOf?.(h.deviceId)) || 0 } : {}), ...up(h), ...dh(h), runtime: DR.runtimeRow(h), ...HK.pinView(h) }));
     // the B-f276 remainder's cure (主开发 23:20Z, (a)): a HELD list is empty because it is UNREAD — it carries the hold's words (`held`,
     // not enumerated: the JSON is unchanged); every caller is a row of scripts/test-hosts-held-census.mjs
     if (this._unread) Object.defineProperty(out, 'held', { value: this.unreadWords() });
