@@ -351,6 +351,18 @@ function navFacts(outText) {
  *  else the session's `tab list --json` active tab (0.38.1: a new tab becomes the session's active one; measured ≤ 80 ms,
  *  bounded here) — handed to the server with the audit so the watch binds the tab to THIS conversation, never to the verb
  *  that happened to be in flight (two commands at once left it nobody's: a loop in it was never told, `stop` found nothing). */
+/** B-d448 (主开发 r8970): A CHILD'S OUTPUT IS READ TO THE CLOSE OF ITS STREAMS, never to its exit — 'exit' can come before the pipe's
+ *  last chunks are read (the Node docs' own word), and an answer read there lacks its end, silently. A process the child left behind
+ *  may hold a pipe open: PIPE_GRACE_MS after the exit the pipes are dropped and the answer SAYS it was cut (PIPE_CUT_WORDS, its code
+ *  output_cut) — never a short answer handed back as a whole one. done(code, signal, cut) runs ONCE. */
+const PIPE_GRACE_MS = 2000;
+const PIPE_CUT_WORDS = `vibespace-browser: the browser CLI's output was cut ${PIPE_GRACE_MS / 1000} s after it exited: a process it left behind held its output open — what is shown may lack its end [output_cut]`;
+function onChildRead(c, done, graceMs = PIPE_GRACE_MS) {
+  let t = null, fired = false;
+  const fin = (code, signal, cut) => { if (fired) return; fired = true; if (t) clearTimeout(t); done(code, signal, cut); };
+  c.on('close', (code, signal) => fin(code, signal, false));
+  c.on('exit', (code, signal) => { t = setTimeout(() => { try { if (c.stdout) c.stdout.destroy(); if (c.stderr) c.stderr.destroy(); } catch { /* gone */ } fin(code, signal, true); }, graceMs); });
+}
 /** lane digit-zero: one more driver command on the SAME session (the read-back's `eval`), bounded, never printed →
  *  { code, out, err } (a spawn that fails or overruns its bound answers a non-zero code). */
 function runBinQuiet(bin, args, { env, cwd, ms = 10000 }) {
@@ -360,7 +372,7 @@ function runBinQuiet(bin, args, { env, cwd, ms = 10000 }) {
     const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* ended */ } resolve({ code: 124, out, err: err + ' (no answer within the read-back bound)' }); }, ms);
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     c.on('error', (e) => { clearTimeout(t); resolve({ code: 127, out, err: String(e && e.message) }); });
-    c.on('exit', (code) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err }); });
+    onChildRead(c, (code, signal, cut) => { clearTimeout(t); resolve({ code: code == null ? 1 : code, out, err: cut ? err + (err && !err.endsWith('\n') ? '\n' : '') + PIPE_CUT_WORDS : err, ...(cut ? { cut: true } : {}) }); });
   });
 }
 function tabNewAck(outText, { bin, env, cwd, wantsJson }) {
@@ -1280,9 +1292,10 @@ async function runPage(c) {
       }
     })();
   }
-  child.on('exit', async (code) => {
+  onChildRead(child, async (code, signal, cut) => {
     childDone = true; pollAbort.abort(); if (shotTimer) clearTimeout(shotTimer);
     let outText = Buffer.concat(outChunks).toString('utf8'), errText = Buffer.concat(errChunks).toString('utf8');
+    if (cut) errText += (errText && !errText.endsWith('\n') ? '\n' : '') + PIPE_CUT_WORDS + '\n';   // B-d448: the answer says it was cut
     // lane digit-zero: a fill / type / keyboard type the driver answered 0 is READ BACK before anything is said — the verb's
     // TARGET, never what holds the focus after it (r2): a date / time field takes no typed text (its own setter, in its form,
     // read back), nothing landed is refused, a different value is said (RB.readBack); the audit below records what it found

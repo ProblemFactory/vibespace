@@ -187,12 +187,12 @@ console.log('— B-19a9 (r1846 (e)): the «tab gone» note says what ONE bounded
   const LOOK_START = "const tabGoneLook = code !== 0 && /\\btab_gone\\b/.test(outText + errText) && DS && typeof DS.tabGoneTargetOf === 'function' ? targetLives(env && env.AGENT_BROWSER_CDP, DS.tabGoneTargetOf(outText + '\\n' + errText), TAB_LOOK_MS) : null;";
   const NOTE_CALL = 'DS.tabGoneNoteText(tabGoneLook ? await tabGoneLook : null)';
   const wired = (src) => {
-    const handler = src.indexOf("child.on('exit', async (code) => {");
+    const handler = src.indexOf("onChildRead(child, async (code, signal, cut) => {");
     const start = handler >= 0 ? src.indexOf(LOOK_START, handler) : -1;
     const audit = start >= 0 ? src.indexOf("await call('POST', '/api/agent/browser/audit'", start) : -1;
     const note = audit >= 0 ? src.indexOf(NOTE_CALL, audit) : -1;
     const bound = /\nconst TAB_LOOK_MS = (\d+);/.exec(src);
-    return src.split("child.on('exit', async (code) => {").length === 2 && handler >= 0 && start > handler && audit > start && note > audit
+    return src.split("onChildRead(child, async (code, signal, cut) => {").length === 2 && handler >= 0 && start > handler && audit > start && note > audit
       && !!bound && Number(bound[1]) > 0 && Number(bound[1]) <= 1000 && !src.includes("console.error('note: your tab is gone (it was closed)"); /* stale-pins: kept — the release's sentence must be ABSENT */
   };
   ok(wired(cli), 'the CLI: the look starts only on a `tab_gone` answer, with the driver\'s own AGENT_BROWSER_CDP, before the audit\'s hub call; the note says its verdict; its bound ≤ 1 s; the release\'s sentence is gone');

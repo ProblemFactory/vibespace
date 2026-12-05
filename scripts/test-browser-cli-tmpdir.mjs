@@ -58,6 +58,7 @@ export const TABLE = Object.freeze({
   'scripts/test-start-door-census.mjs': ['reads-only', 'the start doors\' census names the CLI\'s file in its rows (主开发 r7317); it runs nothing of it'],
   'scripts/test-agent-tool-rules.mjs': ['reads-only', 'matches the CLI\'s name in tool rules'],
   'scripts/test-browser-builds-keeper.mjs': ['reads-only', 'names the CLI in text; runs the keeper and the fake driver, never the CLI'],
+  'scripts/test-browser-read-back.mjs': ['reads-only', 'names the CLI in text; runs the CLI\'s own reader (onChildRead, runBinQuiet — B-d448 ⑧) over node children, never the CLI'],
   'scripts/test-browser-kept-sweep.mjs': ['reads-only', 'names the CLI in text'],
   'scripts/test-browser-windows.mjs': ['reads-only', 'names the CLI in text; runs the bridge over stand-ins'],
   'scripts/test-migrations.mjs': ['reads-only', 'names the CLI in text'],
