@@ -1192,6 +1192,20 @@ console.log('⑮ THE WHOLE READ IN BYTE PAGES (B-12e0, 主开发 r7937) — no s
       `the attach answers the release's cards of every other record and says the one not shown (${J(at.frame && at.frame.loadPart)})`);
     ok(rr.code === 200 && J(rr.body.messages) === J(refR.messages) && rr.body.part && J(rr.body.part.skipped) === J({ n: 1, mb: 1 }), `the route the same (${rr.code}, ${J(rr.body.part)})`);
     ok(CX.WHOLE_MAX_BYTES === 32 * 1048576, `the hub's bound on one viewer's read is 32 MiB (主开发 r8284 (1): one frame in one step within the loop's bound; its rate read by test-subagent-whole-heavy (3)): ${CX.WHOLE_MAX_BYTES}`);
+    // (4r) THE READER's RECORDS BOUND (主开发 r9020: the frame's one step grows with its records too — a dense log's step read 255 ms on the
+    // hosted runner): past it the NEWEST part is answered and said, whatever its bytes. RED: a reader without the records check reads them all
+    ok(CX.WHOLE_MAX_RECORDS === 80000, `the hub's records bound on one viewer's read is ${CX.WHOLE_MAX_RECORDS} (r9020: a dense 32 MiB of 123 054 records stepped 162 ms on test machine 1, 255–264 ms on the hosted runner)`);
+    CX._setWholePagesForTest({ page: PAGE, long: LONG, records: 300 });
+    T._resetForTest();
+    const rb = await read(CX, fpW), RK = (rb.recs || []).length;
+    CX._setWholePagesForTest({ page: PAGE, long: LONG });
+    ok(RK >= 300 && RK < 1999 && J(rb.recs) === J(parsed(lines.slice(2000 - RK))) && !!rb.part && rb.part.why === 'too-large' && rb.part.shownBytes < size && rb.part.totalBytes === size,
+      `past the records bound (300 here) the NEWEST ${RK} records are answered, in file order, and said: ${J(rb.part)}`);
+    const MCnr = MUT.load('src/adapters/codex.js', anchored(CX_SRC, "        if (held >= maxRecords) { ended = 'too-large'; break; }   // r9020: the records the frame's one step walks — a dense log's bound\n", '', 'the reader with no records bound'), 'no-records-bound');
+    MCnr._setTranscriptPoolForTest(CX.transcriptPool()); MCnr._setWholePagesForTest({ page: PAGE, long: LONG, records: 300 });
+    const nr = await read(MCnr, fpW);
+    ok(Array.isArray(nr.recs) && nr.recs.length === 1999 && (!nr.part || nr.part.why !== 'too-large'), `RED CONTROL: a reader without the records bound hands the loop all ${(nr.recs || []).length} records, no part said too large — the leg above would be RED`);
+    MCnr._setWholePagesForTest({});
     // (4) THE READER's BOUND (a 64 KiB seam): the NEWEST part answered and said — on the reader, the attach and the route
     CX._setWholePagesForTest({ page: PAGE, long: LONG, max: 65536 });
     T._resetForTest();

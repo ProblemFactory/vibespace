@@ -51,7 +51,7 @@ const t0 = Date.now();
     const C = require(path.join(repo, 'src/adapters/codex.js'));
     const pool = C.transcriptPool();
     if (!pool || pool.inPlace) return done({ end: 'no-pool' });
-    if (scene.max) C._setWholePagesForTest({ max: scene.max });
+    if (scene.max || scene.records) C._setWholePagesForTest({ max: scene.max || 0, records: scene.records || 0 });   // r9020: both of the loop's bounds
     let part = null, why = null;
     const recs = await C.readJsonlBoundedParsedPagedAsync(scene.fp, { tailOnly: false, whole: true, slot: 'subagent', note: false, onFail: (w) => { why = w; }, onPart: (p) => { part = p; } });
     if (!Array.isArray(recs)) return done({ end: 'refused', why, ms: Date.now() - t0 });
@@ -104,7 +104,7 @@ console.log(`the scene: ${(size / MiB).toFixed(1)} MiB, ${N} records, ONE «✓�
 try {
   console.log('(1) THE PAGED READ, the reader\'s bound lifted — the whole file in byte pages, in a child');
   if (gate(SIZE * 4 + 2 * GiB, '(1)')) {
-    const r = await runChild({ mode: 'paged', fp: FP, max: 2 * GiB });
+    const r = await runChild({ mode: 'paged', fp: FP, max: 2 * GiB, records: 1e9 });   // both bounds lifted (r9020: 400 MiB of 4 KiB records is about 100 000 of them)
     ok(!!(!r.signal && r.res && r.res.end === 'answered' && r.res.n === N && r.res.firstUuid === uid(0) && r.res.lastUuid === uid(N - 1) && r.res.checks === 1 && !r.res.part),
       `ANSWERED, the process alive: all ${r.res && r.res.n} of ${N} records in file order, the «✓» one among them (${r.res && r.res.checks}), nothing said of a part — ${r.res && r.res.stats && r.res.stats.pages} pages in ${(r.ms / 1000).toFixed(1)} s${r.signal ? ` — THE CHILD ENDED (${r.signal}: ${r.fatal})` : ''}${r.res && r.res.end !== 'answered' ? ' — ' + JSON.stringify(r.res).slice(0, 200) : ''}${!r.res && !r.signal ? ' — no answer: ' + r.tail : ''}`);
   }
@@ -138,10 +138,10 @@ try {
   if (gate(SIZE * 3 + 2 * GiB, '(3)')) {
     const light = await runChild({ mode: 'frame', fp: FP }), dense = await runChild({ mode: 'frame', fp: FD }), first = await runChild({ mode: 'frame', fp: FP, max: 256 * MiB });
     const rate = (r) => (r && r.res && r.res.frameMs > 0 ? `${(r.res.frameBytes / MiB / (r.res.frameMs / 1000)).toFixed(0)} MiB/s` : '?');
-    const said = (r) => (r && r.res ? `${r.res.n} records → a frame of ${(r.res.frameBytes / MiB).toFixed(1)} MiB in ${r.res.frameMs.toFixed(0)} ms (${rate(r)})` : `no answer${r && r.signal ? ' (' + r.signal + ')' : ''}: ${r && r.tail}`);
+    const said = (r) => (r && r.res ? `${r.res.n} records${r.res.part ? ` (in part: ${(r.res.part.shownBytes / MiB).toFixed(1)} of ${(r.res.part.totalBytes / MiB).toFixed(1)} MiB)` : ''} → a frame of ${(r.res.frameBytes / MiB).toFixed(1)} MiB in ${r.res.frameMs.toFixed(0)} ms (${rate(r)})` : `no answer${r && r.signal ? ' (' + r.signal + ')' : ''}: ${r && r.tail}`);
     console.log(`  THE READINGS (test machine 1, this child alone): plain records at 32 MiB — ${said(light)}; DENSE records at 32 MiB — ${said(dense)}; the first form's 256 MiB, plain — ${said(first)}`);
     ok(!!light.res && light.res.frameMs <= LOOP_MS && !!light.res.part && !!dense.res && dense.res.frameMs <= LOOP_MS && !!dense.res.part,
-      `at the 32 MiB bound the frame's ONE step stays within the loop's ${LOOP_MS} ms: plain ${light.res ? light.res.frameMs.toFixed(0) : '?'} ms, dense ${dense.res ? dense.res.frameMs.toFixed(0) : '?'} ms (each answered in part, said)`);
+      `at the whole read's bounds (32 MiB, 80 000 records — r9020) the frame's ONE step stays within the loop's ${LOOP_MS} ms: plain ${light.res ? light.res.frameMs.toFixed(0) : '?'} ms, dense ${dense.res ? dense.res.frameMs.toFixed(0) : '?'} ms (each answered in part, said)`);
   }
   fs.rmSync(FD, { force: true });
   console.log('RED: the release\'s one-string read in the same capped lane, in a child');

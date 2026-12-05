@@ -1051,23 +1051,31 @@ async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent =
 // JSON.stringify of every converted message; the route's res.json the same) — 32 MiB, the long line's own bound, is what that step turns
 // within the loop's 250 ms (the rate measured on test machine 1 by test-subagent-whole-heavy (3), said in the kb); the older part «in part»
 const WHOLE_MAX_BYTES = 32 * 1048576;
-const _wholeSeam = { page: 0, long: 0, max: 0 };
-/** tests only: the whole read's page, its long line's bound (sent to the worker) and this loop's bound, handed small; zeros restore */
-function _setWholePagesForTest({ page = 0, long = 0, max = 0 } = {}) { _wholeSeam.page = page; _wholeSeam.long = long; _wholeSeam.max = max; }
+// 主开发 r9020 — THE STEP GROWS WITH ITS RECORDS TOO: the frame's one stringify walks one object per converted record. Read on test machine 1
+// (test-subagent-whole-heavy (3)): plain 32 MiB = 8 775 records → a 37.3 MiB frame in 48 ms; DENSE 32 MiB (short records) = 123 054
+// records → 61.2 MiB in 162 ms — the train's hosted runner read 255 / 264 ms, past the loop's 250 (about 1.1 ms per MiB of frame and
+// 0.77 µs per record on machine 1). So the loop is handed at most WHOLE_MAX_RECORDS records as well, checked between pages as the bytes
+// are (at most one page past it): a dense log stops near 24 MiB, its step about 120 ms on machine 1 — half the law's figure; a plain
+// log's records never reach it (its 256 MiB was 63 375). Past either bound the newest part is answered and said ('too-large').
+const WHOLE_MAX_RECORDS = 80000;
+const _wholeSeam = { page: 0, long: 0, max: 0, records: 0 };
+/** tests only: the whole read's page, its long line's bound (sent to the worker) and this loop's bounds (bytes, records), handed small; zeros restore */
+function _setWholePagesForTest({ page = 0, long = 0, max = 0, records = 0 } = {}) { _wholeSeam.page = page; _wholeSeam.long = long; _wholeSeam.max = max; _wholeSeam.records = records; }
 async function wholePagedAsync(pool, fp, { slot = '', dropSubagent = false, seen, said, onPart = null }) {
-  const max = _wholeSeam.max > 0 ? _wholeSeam.max : WHOLE_MAX_BYTES;
+  const max = _wholeSeam.max > 0 ? _wholeSeam.max : WHOLE_MAX_BYTES, maxRecords = _wholeSeam.records > 0 ? _wholeSeam.records : WHOLE_MAX_RECORDS;
   let why = null;
   for (let tries = 0; tries < 2; tries++) {
-    let token = null, covered = 0, total = Infinity, gone = false, ended = null;
+    let token = null, covered = 0, total = Infinity, gone = false, ended = null, held = 0;
     const pages = [], skipped = { n: 0, bytes: 0 };
     try {
       while (covered < total) {
         if (covered >= max) { ended = 'too-large'; break; }
+        if (held >= maxRecords) { ended = 'too-large'; break; }   // r9020: the records the frame's one step walks — a dense log's bound
         const r = await pool.call('boundedParsedPage', { fp, whole: true, start: covered, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(dropSubagent ? { dropSubagent: true } : {}), ...(_wholeSeam.page > 0 ? { wholePage: _wholeSeam.page } : {}), ...(_wholeSeam.long > 0 ? { wholeLong: _wholeSeam.long } : {}) });
         if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (the file was replaced or shortened while it was read)'; break; }
         _pagedStats.pages++;
         token = r.token; total = r.total;
-        pages.push(r.records);
+        pages.push(r.records); held += Array.isArray(r.records) ? r.records.length : 0;
         if (r.skipped) { skipped.n += r.skipped.n; skipped.bytes += r.skipped.bytes; }
         if (!(r.next > covered) && !(r.next >= r.total)) { why = 'a page of the whole read did not move'; return said(why); }   // never a loop that does not end (an empty file ends at its first page)
         covered = r.next;
@@ -2222,7 +2230,7 @@ class CodexAdapter extends BackendAdapter {
 
 // transcriptPool: the pool itself (test-codex-attach-off-loop ⑤ reads its routing)
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
-  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
+  pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
