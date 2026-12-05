@@ -36,7 +36,10 @@
 //      «over» (further down as one scrolls) WITH the part counted beside it. RED (a copy where a counted part overrides «over»): «unread»
 //   ⑯ r9038 MUST 1 — NOT READ IS NEVER EMPTY: two archived accounts in scope, one ready, one never searched (its archive not read):
 //      a query nothing matches in the ready one answers «unread» (the account counted, the count open), never «done». RED (a copy that
-//      makes the state from the scan alone): «done» — the no-match sentence over mail nobody searched
+//      makes the state from the scan alone): «done» — the no-match sentence over mail nobody searched. r9156 (1): THEN that account's
+//      archive becomes ready (its read kicked by the list) and the SAME words are asked again inside the thirty seconds an ended scan
+//      is kept: the answer covers it — its match there, its «being read» gone. RED (today's join of the ended scan): the same frozen
+//      answer, the account still «pending», its match never offered
 //   ⑰ r9038 (c): A REQUESTER THAT WENT AWAY (its awaited ask's connection closed) frees its scan still waiting — out of the queue at
 //      once. RED (a copy whose awaited ask never hears it leave): the wait slot held
 //   ⑱ the queued scan's bound (PERSON_MS, shortened in this process) ends it «busy»; the same words asked again START a new scan that
@@ -350,6 +353,11 @@ try {
     // r9038 (a): no state stands with nothing left that can change it — the panel asks again while the answer says searching or busy (or failed)
     ok(/let pause = SEARCH_REASK_MS;\n\s+for \(;;\) \{\n\s+const gen2 = store\.gen;\n\s+const later = await fetchJson\(url\(\{ \.\.\.qs, older: 'wait' \}\)\);/.test(panel) && /if \(st !== 'searching' && st !== 'busy' && st !== 'failed'\) break;/.test(panel) && /const SEARCH_REASK_MS = 2000, SEARCH_REASK_MAX_MS = 30000;/.test(panel),
       'PIN (r9038 (a)): the panel asks again while its answer says «searching» or «busy» or the ask failed (a pause from 2 s doubled to at most 30 s) — the browser suite\'s busy scene reads it at a turn waited past its bound', null);
+    // r9156 (2): a re-read of the same words in flight is remembered and asked once more; (4) an answer with no archive ends the loop
+    const pin2 = (src) => /if \(name === 'search' && !more && q === searchQ\) searchAgain = true; return; \}/.test(src) && /if \(name === 'search' && !more && searchAgain && searchQ === q && c\.isConnected\) \{ searchAgain = false; readList\('search', \{ q \}\)/.test(src);
+    const pin4 = (src) => /if \(later && !later\.error && !later\.archive\) break;/.test(src);
+    const DROPS = panel.replace(/if \(reading\.has\(name\) && !\(name === 'search' && !more && q !== searchQ\)\) \{[^\n]*\n/, "if (reading.has(name) && !(name === 'search' && !more && q !== searchQ)) return;\n");
+    ok(pin2(panel) && pin4(panel) && !pin2(DROPS), `PIN (r9156 (2), (4)): a re-read of the same words arriving in flight is remembered and asked once more when the read ends; an answer with no archive ends the ask-again loop. RED (the pin over today's guard, a re-read dropped in flight): ${pin2(DROPS)}`, null);
     // the chrome suite's no-match pictures (26, 27): a hub with no group and no attention row drew «No groups yet» over a search that found nothing
     ok(/\} else if \(!rows\.length && !q\.trim\(\)\) \{/.test(panel), 'PIN: «No groups yet» is drawn with no query only — a search that found nothing says «No conversation matches» with no group and no attention row too', null);
   }
@@ -375,13 +383,31 @@ try {
     const leg16 = async (tag, eng) => {
       const w = await world(tag, { archive: T, eng });
       const push = () => w.e.adapterRecords().adapters.find((r) => r.id === 'fake-push');
-      await w.e.store.adapters.update(() => { const r = push(); r.identity = { email: 'push@example.invalid' }; r.linkedAt = T0; r.archive = { next: 1, rows: 7 }; });   // an archive on record, its folder never made: not read
-      const r = await (await serve(w.e))(q({ q: 'nothing-like-this', who: 'mx', older: 'wait' }));
+      await w.e.store.adapters.update(() => { const r = push(); r.identity = { email: 'push@example.invalid' }; r.linkedAt = T0; });
+      // fake-push's archive landed by the store's own road, its record named — but the doors never asked: «pending» at the first list
+      await w.e.store.cold.ready('fake-push', { owner: CD.ownerOf(push()), linkedAt: T0 });
+      await w.e.store.cold.land('fake-push', [0, 1, 2].map((i) => ({ id: `push_${i}`, title: `Pushed-only thread ${i}`, participants: 'userL, userW', lastAt: T0 - DAY - 500 - i * 1000 })));
+      await w.e.store.cold.settled('fake-push');
+      await w.e.store.adapters.update(() => { push().archive = { next: 1, rows: 3 }; });
+      const call = await serve(w.e);
+      const r = await call(q({ q: 'pushed-only', who: 'mx', older: 'wait' }));
       const a = r.body && r.body.archive;
-      return { status: r.status, state: a && a.state, unreadAccts: a && a.accountsUnread, open: a && a.open, push: a && (a.accounts || []).find((x) => x.id === 'fake-push') };
+      const first = { status: r.status, state: a && a.state, unreadAccts: a && a.accountsUnread, open: a && a.open, rows: r.body && r.body.rows ? r.body.rows.length : -1, push: a && (a.accounts || []).find((x) => x.id === 'fake-push') };
+      // r9156 (1): the list kicked fake-push's read — it becomes ready; the SAME words asked again inside the thirty seconds
+      for (let k = 0; k < 200 && w.e.coldDoors.coldState(push()).state !== 'ready'; k++) await new Promise((z) => setTimeout(z, 25));
+      const nowReady = w.e.coldDoors.coldState(push()).state;
+      const r2 = await call(q({ q: 'pushed-only', who: 'mx', older: 'wait' }));
+      const a2 = r2.body && r2.body.archive;
+      const again = { nowReady, state: a2 && a2.state, unreadAccts: a2 && a2.accountsUnread, rows: r2.body && r2.body.rows ? r2.body.rows.map((x) => x.key) : [], push: a2 && (a2.accounts || []).find((x) => x.id === 'fake-push') };
+      return { ...first, again };
     };
     const r = await leg16('mixed');
-    ok(r.status === 200 && r.state === 'unread' && r.unreadAccts === 1 && r.open === true && r.push && r.push.state !== 'ready', `fake-poll ready and searched, fake-push «${r.push && r.push.state}» never searched: «${r.state}», ${r.unreadAccts} account counted, the count open — never «done» (no «No conversation matches» over mail nobody searched)`, r);
+    ok(r.again.nowReady === 'ready' && r.again.state === 'done' && !r.again.unreadAccts && r.again.rows.length === 3 && r.again.rows.every((k) => k.startsWith('fake-push/')) && r.again.push && r.again.push.state === 'ready',
+      `r9156 (1): fake-push's archive became ready; the same words asked again inside the thirty seconds: «${r.again.state}», its ${r.again.rows.length} matches there offered, its «being read» gone (${r.again.push && r.again.push.state})`, r.again);
+    const JOINS = anchored(ENG_SRC, "    if (S && S.readyKey !== readyNow) { if (!S.ended) { S.superseded = true; dropQueued(S); } searches.delete(key); S = null; }\n", '', 'today\'s join of the ended scan');
+    const rj = await leg16('mixed-join-red', MC.load(ENG_REL, JOINS, 'joins-frozen'));
+    ok(rj.again.nowReady === 'ready' && rj.again.state === 'unread' && rj.again.rows.length === 0, `RED (today's join of the ended scan): «${rj.again.state}», ${rj.again.rows.length} matches, fake-push still said «${rj.again.push && rj.again.push.state}» — nothing left that can change it`, rj.again);
+    ok(r.status === 200 && r.state === 'unread' && r.unreadAccts === 1 && r.open === true && r.rows === 0 && r.push && r.push.state !== 'ready', `fake-poll ready and searched, fake-push «${r.push && r.push.state}» never searched: «${r.state}», ${r.unreadAccts} account counted, the count open — never «done» (no «No conversation matches» over mail nobody searched)`, r);
     const SCANONLY = anchored(ENG_SRC, "const notSearched = (S.accounts || []).filter((a) => a && a.state !== 'ready').length;", 'const notSearched = 0;', 'the state made from the scan alone');
     const rr = await leg16('mixed-red', MC.load(ENG_REL, SCANONLY, 'scan-alone'));
     ok(rr.state === 'done' && rr.open === false, `RED (a copy that makes the state from the scan alone): «${rr.state}», the count closed — the no-match sentence's state over an account nobody searched`, rr);
@@ -403,11 +429,11 @@ try {
       const r5 = c5.search ? await w.e.rowsMerged(c5, { left: Promise.resolve() }) : c5.answer;   // its page closed before the answer
       const after = w.e.searchStats().waiting;
       lift(); await Promise.all(running.map((c) => w.e.rowsMerged(c)));
-      return { before, after, state: r5 && r5.archive && r5.archive.state };
+      return { before, after, answered: !!(r5 && r5.archive) };
     };
     const r = await leg17('left');
-    ok(r.before === 1 && r.after === 0, `the fifth scan waiting (${r.before}); its awaited ask's connection closed: out of the queue at once (${r.after} waiting) — the slot never held to its bound`, r);
-    const DEAF = anchored(ENG_SRC, '    if (gone) searchLeft(S);', '    if (gone) { }', 'an awaited ask that never hears its requester leave');
+    ok(r.before === 1 && r.after === 0 && !r.answered, `the fifth scan waiting (${r.before}); its awaited ask's connection closed: out of the queue at once (${r.after} waiting) — the slot never held to its bound; no answer computed for the closed socket (r9156 (5))`, r);
+    const DEAF = anchored(ENG_SRC, '    if (gone) { searchLeft(S); return', '    if (gone) { return', 'an awaited ask that never hears its requester leave');
     const rr = await leg17('left-red', MC.load(ENG_REL, DEAF, 'deaf'));
     ok(rr.after === 1, `RED (a copy whose awaited ask never hears its requester leave): the wait slot held (${rr.after} waiting)`, rr);
   }

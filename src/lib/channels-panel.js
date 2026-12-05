@@ -1509,12 +1509,15 @@ export function renderChannelsPanel(app, c) {
   //  older answer is dropped by its words when it lands)
   const SEARCHER = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`;
   let searchQ = null;
+  let searchAgain = false;   // r9156 (2): a re-read of the same words arrived while the search's read was in flight
   async function readList(name, { more = false, q = '' } = {}) {
     if (!c.isConnected) return;
-    if (reading.has(name) && !(name === 'search' && !more && q !== searchQ)) return;
+    // r9156 (2): a re-read of the SAME words (the whole push at an archive's ready) that arrives while the search's read is in flight is
+    // never dropped — remembered, and asked once more when that read ends
+    if (reading.has(name) && !(name === 'search' && !more && q !== searchQ)) { if (name === 'search' && !more && q === searchQ) searchAgain = true; return; }
     if (name === 'search') ensureList(store, 'search', { q });
     const qs = pageQueryOf(store, name, { more });
-    if (name === 'search') { qs.who = SEARCHER; searchQ = q; }
+    if (name === 'search') { qs.who = SEARCHER; if (!more && q !== searchQ) searchAgain = false; searchQ = q; }
     const total0 = name === 'search' && more ? (store.lists.get(name) || {}).total : null;
     const gen = store.gen;
     const l0 = store.lists.get(name);
@@ -1558,6 +1561,7 @@ export function renderChannelsPanel(app, c) {
           const later = await fetchJson(url({ ...qs, older: 'wait' }));
           if (!c.isConnected || (store.lists.get('search') || {}).q !== q || searchQ !== q) break;
           if (later && !later.error) applyPage(store, name, later, { replace: !more, gen: gen2, q });
+          if (later && !later.error && !later.archive) break;   // r9156 (4): an answer with no archive part (the account removed, the scope gone): nothing older to ask for
           st = later && !later.error && later.archive ? later.archive.state : 'failed';
           if (st !== 'searching' && st !== 'busy' && st !== 'failed') break;
           if (digest !== null && groups !== null) draw();
@@ -1570,6 +1574,8 @@ export function renderChannelsPanel(app, c) {
     } finally {
       if (name !== 'search' || searchQ === q) reading.delete(name);
       if (c.isConnected && digest !== null && groups !== null) draw();
+      // r9156 (2): a re-read of these words dropped while this read ran is asked once more now
+      if (name === 'search' && !more && searchAgain && searchQ === q && c.isConnected) { searchAgain = false; readList('search', { q }).catch(() => {}); }
       // a screen the new rows do not fill reads on (FILL_PAGES bounds it)
       if (landed) raf(() => { const el = ends.get(name); if (el && el.isConnected && nearEnd(el)) pull(name); });
     }

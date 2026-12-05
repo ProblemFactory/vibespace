@@ -4190,10 +4190,15 @@ function create(deps = {}) {
     // r9038 (the round's shoulds, taken): the same words asked again restart a scan that never ran («busy»: no turn) or was superseded
     // (A → B → A) — a person's re-ask never joins an answer that cannot change
     if (S && (S.superseded || (S.ended && S.result && S.result.never))) { if (!S.ended) S.superseded = true; searches.delete(key); S = null; }
+    // r9156 (1): THE READY SET IS PART OF A SCAN's IDENTITY — an account whose archive became ready (or whose state moved) since the scan
+    // began is never answered from that scan: a running one is stopped between segments (out of the queue at once), an ended one is
+    // dropped, and these words are searched again over what is ready now (C4a's whole push at the ready asks the same words again)
+    const readyNow = readyKeyOf(ready, accounts);
+    if (S && S.readyKey !== readyNow) { if (!S.ended) { S.superseded = true; dropQueued(S); } searches.delete(key); S = null; }
     if (!S) {
       for (const [k2, o] of [...searches]) if (o.who === who && k2 !== key) { if (o.ended) searches.delete(k2); else { o.superseded = true; dropQueued(o); } }   // a NEWER ask of the same requester (r9038: one still waiting leaves the queue at once)
       if (scansRunning >= SCANS_MAX && scanQueue.length >= SCAN_WAIT_MAX) return { answer: { ...hot, next: null, archive: { accounts, state: 'busy', open: true } } };
-      S = { key, who, s, n, args: { ...args, older: '' }, ids: ready.map((a) => a.rec.id), accounts, hotTimes: hot.rows.map((r) => Number(r.lastAt)), started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
+      S = { key, who, s, n, args: { ...args, older: '' }, ids: ready.map((a) => a.rec.id), readyKey: readyNow, accounts, hotTimes: hot.rows.map((r) => Number(r.lastAt)), started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
       S.done = new Promise((z) => { S.finish = z; });
       searches.set(key, S);
       for (const [k0, o0] of [...searches]) { if (searches.size <= SCANS_KEPT_MAX) break; if (o0.ended) searches.delete(k0); }
@@ -4204,6 +4209,8 @@ function create(deps = {}) {
     if (args.older !== 'wait') return { answer: { ...hot, next: null, archive: { accounts, state: S.started ? 'searching' : 'busy', open: true } } };
     return { search: S };
   }
+  /** r9156 (1): the accounts a scan covers and the states it says, as one key (the ready ids and every account's state, sorted) */
+  const readyKeyOf = (ready, accounts) => JSON.stringify([ready.map((a) => a.rec.id).sort(), (accounts || []).map((a) => `${a.id}:${a.state}`).sort()]);
   /** r9038: a scan still WAITING for its turn that nobody wants any more (superseded, its requester gone) leaves the queue now — never a
    *  wait slot held to its bound → true when it was waiting */
   function dropQueued(S) {
@@ -4305,7 +4312,7 @@ function create(deps = {}) {
     try {
       await Promise.race([S.done, new Promise((z) => { t = setTimeout(z, 2 * ChannelsColdDoors.PERSON_MS + 10000); if (t.unref) t.unref(); }), ...(left ? [left.then(() => { gone = true; })] : [])]);
     } finally { clearTimeout(t); S.awaiting -= 1; }
-    if (gone) searchLeft(S);   // r9038 (c): its requester went away — the scan is freed (no answer is read)
+    if (gone) { searchLeft(S); return { ok: true, rows: [], next: null, total: 0 }; }   // r9038 (c): its requester went away — the scan is freed; r9156 (5): no answer computed for a closed socket
     if (S.ended) return searchAnswer(S);
     const hot = rows(S.args);
     return hot.ok ? { ...hot, next: null, archive: { accounts: S.accounts, state: S.started ? 'searching' : 'busy', open: true } } : hot;
