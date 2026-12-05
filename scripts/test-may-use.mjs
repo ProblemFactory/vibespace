@@ -33,9 +33,11 @@
 //   ⑭ THE RESTACK ONTO 2.369.410: the key lister reads the door's LIVE grants (a once-grant from before a restart is not
 //      listed; RED: a lister over the raw store) — the release's B-3190 follow-up made the key door read them
 //   ㉒ B-5b8a (主开发 r7479 / r7558): the sign-in notice's «SSH keys» kind is in the view ONLY where the notice applies (the facts'
-//      signInNotice: not remote AND the backend's harness declares the notice's PreToolUse local hook — the REAL harness registry)
-//      or a sign-in row stands for the conversation: a Codex conversation, a paired machine's Claude one and a Terminal draw none,
-//      a local Claude one draws it (its empty words), a Codex one a row names draws it with that row (RED: each clause cut)
+//      signInNotice: the backend's harness declares the notice's PreToolUse local hook — the REAL harness registry — on this machine,
+//      or, B-1bdf unit 2a (主开发 r9179), on a PAIRED machine ONLY from that machine's register receipt) or a sign-in row stands for
+//      the conversation: a Codex conversation and a Terminal draw none; a local Claude one draws it (its empty words); a paired
+//      Claude one draws it with what its receipt says — on, off («not on there»), unknown (no receipt this hub holds: «not known
+//      there»), never on without it; a Codex one a row names draws it with that row (RED: each clause cut)
 //   ⑧ THE FORM'S ROWS BYTE FOR BYTE: src/lib/may-use-rows.js renders what the released form's closures rendered (a frozen copy of
 //      2.369.407's, scripts/fixtures/may-use/) over the same rows — the lift changed no byte
 import path from 'node:path';
@@ -630,35 +632,43 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
     '㉒ the model: a sign-in row that stands for it (granted, or one a 「除了」 takes out — said) draws the kind where the notice does not apply', m);
   // the REAL harness registry decides «can meet the notice»: the facts through the real may-use.js, the backends by their own ids
   const S22 = [{ id: 's-cl', backend: 'claude', backendSessionId: 'cl22', cwd: '/x' }, { id: 's-cx', backend: 'codex', backendSessionId: 'cx22', cwd: '/x' },
-    { id: 's-cr', backend: 'claude', backendSessionId: 'cr22', cwd: '/x', host: 'm-2' }, { id: 's-sh', backend: 'shell', cwd: '/x' }];
+    { id: 's-cr', backend: 'claude', backendSessionId: 'cr22', cwd: '/x', host: 'm-2' }, { id: 's-sh', backend: 'shell', cwd: '/x' },
+    // B-1bdf unit 2a: paired Claude conversations whose start kept the register's receipt — it landed / it did not
+    { id: 's-ron', backend: 'claude', backendSessionId: 'ron22', cwd: '/x', host: 'm-2', _noticeThere: { on: true, why: null } },
+    { id: 's-roff', backend: 'claude', backendSessionId: 'roff22', cwd: '/x', host: 'm-3', _noticeThere: { on: false, why: 'could not read ~/.claude/settings.json' } }];
   const ROW22 = { door: 'sign-in-place', resource: 'ssh', to: [{ kind: 'conversation', key: 'cx22' }], except: [] };   // a row naming the CODEX conversation
   const served = async (mod, grantRows = []) => {
     const R22 = rig({ sessions: S22, noAgent: (b) => b === 'shell', mod, grants: () => ({ rowsOfDoor: (d) => (d === 'sign-in-place' ? grantRows : []) }) });
     const out = {};
-    for (const [k, key] of [['local', 'claude:cl22'], ['codex', 'codex:cx22'], ['remote', 'claude:cr22'], ['terminal', 'webui:s-sh']]) {
+    for (const [k, key] of [['local', 'claude:cl22'], ['codex', 'codex:cx22'], ['remote', 'claude:cr22'], ['terminal', 'webui:s-sh'], ['on', 'claude:ron22'], ['off', 'claude:roff22']]) {
       const f = (await R22.mu.factsOf(key)).facts, v = (await R22.mu.viewFor(key)).view, sk = v.kinds.find((x) => x.kind === 'signin');
-      out[k] = { notice: f.signInNotice, drawn: !!sk, rows: sk ? sk.rows.map((r) => `${r.resource}:${r.state}`) : null };
+      out[k] = { notice: f.signInNotice, there: f.signInNoticeThere, why: f.signInNoticeWhy, drawn: !!sk, kindThere: sk ? sk.there || null : null, rows: sk ? sk.rows.map((r) => `${r.resource}:${r.state}`) : null };
     }
     return out;
   };
   const sv = await served(MU), sg = await served(MU, [ROW22]);
-  ok(sv.local.notice === true && sv.local.drawn && sv.local.rows.length === 0 && sv.codex.notice === false && !sv.codex.drawn && sv.remote.notice === false && !sv.remote.drawn && !sv.terminal.drawn,
-    '㉒ through the real may-use.js and the REAL harness registry: a local Claude conversation can meet the notice (the kind drawn, its empty words); a Codex one, a paired machine\'s Claude one and a Terminal cannot (no kind)', sv);
-  ok(sg.codex.notice === false && sg.codex.drawn && JSON.stringify(sg.codex.rows) === '["ssh:ok"]' && !sg.remote.drawn,
+  ok(sv.local.notice === true && sv.local.drawn && sv.local.rows.length === 0 && sv.local.there === null && sv.codex.notice === false && !sv.codex.drawn && !sv.terminal.drawn,
+    '㉒ through the real may-use.js and the REAL harness registry: a local Claude conversation can meet the notice (the kind drawn, its empty words); a Codex one and a Terminal cannot (no kind)', sv);
+  ok(sv.on.notice === true && sv.on.drawn && sv.on.kindThere === 'on' && sv.off.notice === false && sv.off.drawn && sv.off.kindThere === 'off' && sv.off.why === 'could not read ~/.claude/settings.json' && sv.remote.notice === false && sv.remote.drawn && sv.remote.kindThere === 'unknown',
+    '㉒ B-1bdf unit 2a: a PAIRED machine\'s Claude conversation says what its machine\'s register receipt says — on (the receipt says the hook landed), off with its why («not on there»), unknown with no receipt this hub holds («not known there») — never on without it', { on: sv.on, off: sv.off, none: sv.remote });
+  ok(sg.codex.notice === false && sg.codex.drawn && JSON.stringify(sg.codex.rows) === '["ssh:ok"]' && sg.remote.kindThere === 'unknown' && JSON.stringify(sg.remote.rows) === '[]',
     '㉒ a sign-in row that names the Codex conversation: drawn there with that row (its Take back), though the notice cannot reach it; the others unchanged', sg);
   // RED CONTROLS: each clause cut once, in its own copy
   const MSRC = fs.readFileSync(path.join(REPO, 'src/may-use-model.js'), 'utf8'), USRC = fs.readFileSync(path.join(REPO, 'src/server/may-use.js'), 'utf8');
   const MC22 = mutantCopies('may-use-signin', REPO);
-  const always = MC22.load('src/may-use-model.js', editAnchor(MSRC, "    if (kind === 'signin' && !f.signInNotice && !of('signin').length) continue;\n", '', 'src/may-use-model.js'), 'signin-always');
+  const always = MC22.load('src/may-use-model.js', editAnchor(MSRC, "    if (kind === 'signin' && !f.signInNotice && !f.signInNoticeThere && !of('signin').length) continue;\n", '', 'src/may-use-model.js'), 'signin-always');
   const ra = model(always);
   ok(JSON.stringify(ra.none) === JSON.stringify(ORDER_ALL), '㉒ RED CONTROL (the kind always pushed — the release\'s form): a conversation that cannot meet the notice draws the «SSH keys» card with its empty words — red', ra);
-  const noGrant = MC22.load('src/may-use-model.js', editAnchor(MSRC, "&& !f.signInNotice && !of('signin').length) continue;", '&& !f.signInNotice) continue;', 'src/may-use-model.js'), 'signin-no-grant');
+  const noGrant = MC22.load('src/may-use-model.js', editAnchor(MSRC, "&& !f.signInNotice && !f.signInNoticeThere && !of('signin').length) continue;", '&& !f.signInNotice && !f.signInNoticeThere) continue;', 'src/may-use-model.js'), 'signin-no-grant');
   const rg = model(noGrant);
   ok(JSON.stringify(rg.granted) === JSON.stringify(ORDER_NONE), '㉒ RED CONTROL (the row clause cut): a standing «Always» on a conversation the notice cannot reach is hidden — nothing to take it back by — red', rg);
-  const noRemote = MC22.load('src/server/may-use.js', editAnchor(USRC, 'signInNotice: !(s.hostId || s.host) && (', 'signInNotice: (', 'src/server/may-use.js'), 'signin-any-machine');
+  const noRemote = MC22.load('src/server/may-use.js', editAnchor(USRC, '  if (!(s.hostId || s.host)) return { signInNotice: d, signInNoticeThere: null, signInNoticeWhy: null };\n', '  return { signInNotice: d, signInNoticeThere: null, signInNoticeWhy: null };\n', 'src/server/may-use.js'), 'signin-any-machine');
   const rr = await served(noRemote);
-  ok(rr.remote.notice === true && rr.remote.drawn, '㉒ RED CONTROL (the machine clause cut): a paired machine\'s Claude conversation — whose plan never carries the hook — is said to meet the notice — red', rr);
-  for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 3, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
+  ok(rr.remote.notice === true && rr.remote.drawn && rr.off.notice === true, '㉒ RED CONTROL (the machine clause cut — the descriptor alone, unit 1\'s release form for this machine): a paired machine\'s Claude conversation with no receipt, and one whose receipt says no, are said to meet the notice — red', rr);
+  const noWhy = MC22.load('src/server/may-use.js', editAnchor(USRC, "  return r.on === true ? { signInNotice: true,", "  return true ? { signInNotice: true,", 'src/server/may-use.js'), 'signin-receipt-ignored');
+  const rw = await served(noWhy);
+  ok(rw.off.notice === true && rw.off.kindThere === 'on', '㉒ RED CONTROL (a receipt that says no read as on): the paired conversation whose hook did not land is drawn as guarded — red', rw.off);
+  for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 4, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);

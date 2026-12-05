@@ -13,7 +13,13 @@
 //      carries the same branch and the matcher's FILE TEXT
 //   §3 THE PREFILTER (src/harness-config.js registerMatchedHookEntries): node starts only on «.ssh»; the gate ALWAYS exits 0, even
 //      when the hook it runs exits 2; idempotent; stripped with our other entries; a person's own group before ours kept
-//   §4 THE PLAN: the hub's own plan carries the PreToolUse entry; the plan shipped to a paired machine does not (unit 2)
+//   §4 THE PLAN (B-1bdf unit 2a, lane card-door-in-chat, 主开发 r9179): EVERY machine's plan carries the PreToolUse entry — the hub's
+//      own and the one a paired machine is sent at each start; the register's embedded default none; the paired plan applied as the
+//      register applies it lands our group and its receipt reads «on» (src/server/sign-in-notice.js landedOf — a refused file, no
+//      receipt: «off»); the hook's sign-in rides only its env and header, never the command or the plan (RED: unit 1's paired plan)
+//   §5b A PAIRED MACHINE's CONVERSATION (unit 2a): judged by the same law — held, its card and words name the machine (a name, never
+//      an address), the words teach NO vault verb (its road is device_road_later there) and say wait; once / always (the same grants
+//      row) / said no as on this machine; one card a conversation × kind (RED: unit 1's remote pass put back)
 //   §5 THE ENGINE (src/server/sign-in-notice.js, the real grants store): deny + one card; a try joins it; once (another
 //      conversation cannot spend it; it ends with its card) / always (the grant model's ONE spelling, every key; TAKEN BACK — the
 //      next call asked again) / deny; a restart's lost card settled («restarted»: at create, at its press, before a new card); a
@@ -21,8 +27,12 @@
 //      writes nothing
 //   §6 THE DOORS (src/routes/sign-in-notice.js): the hook's door passes what it cannot judge, refuses a stranger 401, a control
 //      character passes with nothing filed, a body over 4 KB 413; the owner's answer and TAKE BACK are the person's (403
-//      credential_person_only to a bearer); the «Always» DRAWN in What it may use (src/server/may-use.js) and gone after its take back
-//   §7 THE WORDS: every vault verb and flag in the deny words is in data/bin/vibespace-vault's USAGE block (RED: a planted verb)
+//      credential_person_only to a bearer); the «Always» DRAWN in What it may use (src/server/may-use.js) and gone after its take back;
+//      unit 2a: a paired conversation's call is judged and names its machine by the hosts store's name; THE DOOR JUDGES WHAT THE
+//      SIGN-IN PROVES — a body naming another conversation or another machine is refused 403 caller_not_proven, nothing filed (RED:
+//      the check cut)
+//   §7 THE WORDS: every vault verb and flag in the deny words is in data/bin/vibespace-vault's USAGE block (RED: a planted verb); a
+//      paired conversation's words name none while the vault's doors refuse a paired machine (device_road_later — read from the tree)
 //   §8 NO CONTENT, NOTHING BILLED: no command text reaches the card or the journal; the three files call no delivery, no wake, no
 //      spend reason, read no file, run no timer
 // Run: node scripts/test-sign-in-notice.mjs
@@ -219,17 +229,48 @@ console.log('§3 the prefilter: node only on «.ssh», the gate always exits 0; 
   ok(own.hooks.PreToolUse.length === 2 && JSON.stringify(own.hooks.PreToolUse[0]) === ownWas && own.hooks.PreToolUse[1].matcher === E[0].matcher, 'a person\'s own PreToolUse group registered before ours keeps its place and its words; ours is added after it', own.hooks.PreToolUse);
 }
 
-console.log('§4 the plan: the hub\'s own machine carries the PreToolUse entry; a paired machine\'s plan does not (unit 2)');
+console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUse entry — this one\'s and the one a paired machine is sent; the register\'s embedded default none');
 {
-  const { configPlanSpecs } = require(path.join(REPO, 'src/server/harness-config-sync.js'));
+  const SYNCM = require(path.join(REPO, 'src/server/harness-config-sync.js'));
   const { buildConfigPlan } = require(path.join(REPO, 'src/harness-settings.js'));
-  const { list } = require(path.join(REPO, 'src/harnesses'));
-  const localOf = (plan) => (plan.files || []).flatMap((f) => (f.hooks && f.hooks.local) || []);
-  const mine = buildConfigPlan(configPlanSpecs(list(), { hooksOnly: true, thisMachine: true })), shipped = buildConfigPlan(configPlanSpecs(list(), { hooksOnly: true })), helperDefault = buildConfigPlan(configPlanSpecs(list(), { hooksOnly: true }));   // (hooksOnly: no managed values to read here — the hooks part alone is judged)
-  ok(localOf(mine).some((e) => e.event === 'PreToolUse' && e.prefilter === '.ssh') && localOf(shipped).length === 0 && localOf(helperDefault).length === 0,
-    'THIS machine\'s plan carries the PreToolUse entry; the plan a paired machine is sent, and the helper\'s embedded default, carry none', { mine: localOf(mine), shipped: localOf(shipped) });
+  const HCm = require(path.join(REPO, 'src/harness-config.js'));
+  const harnesses = require(path.join(REPO, 'src/harnesses'));
+  const SIN = require(path.join(REPO, ENGINE_REL));
+  const localOf = (plan) => ((plan && plan.files) || []).flatMap((f) => (f.hooks && f.hooks.local) || []);
+  const hasEntry = (plan) => localOf(plan).some((e) => e.event === 'PreToolUse' && e.prefilter === '.ssh');
+  const plansOf = (mod) => { const sync = mod.create({ serverSetting: () => undefined, harnesses, log: () => { }, warn: () => { } }); return { mine: sync.cliConfigPlan(), paired: HCm.decodePlan(sync.cliConfigPlanB64()), b64: sync.cliConfigPlanB64() }; };
+  const P = plansOf(SYNCM), helperDefault = buildConfigPlan(SYNCM.configPlanSpecs(harnesses.list(), { hooksOnly: true }));
+  ok(hasEntry(P.mine) && hasEntry(P.paired) && localOf(helperDefault).length === 0,
+    'THIS machine\'s plan AND the plan a paired machine is sent at each start (cliConfigPlanB64: the dial road\'s run-cmd, the ssh road\'s ship, the host\'s Install) carry the PreToolUse entry; the register\'s embedded default carries none', { mine: localOf(P.mine), paired: localOf(P.paired) });
   const SYNC = read('src/server/harness-config-sync.js');
-  ok((SYNC.match(/thisMachine: true/g) || []).length === 1 && /function planFor\([^)]*\) \{\n {4}const plan = cliConfigPlan\(\{ thisMachine: true \}\);/.test(SYNC), 'only planFor (this machine\'s own run) asks for it');
+  ok(!/thisMachine/.test(SYNC) && /function planFor\([^)]*\) \{\n {4}const plan = cliConfigPlan\(\);/.test(SYNC) && /function cliConfigPlan\(\{ hooksOnly = false, localHooks = true \} = \{\}\) \{/.test(SYNC), 'one plan for every machine: planFor and cliConfigPlanB64 both read cliConfigPlan, whose default carries the local hooks');
+  // the paired plan applied AS THE REGISTER APPLIES IT (the same applier, a stand-in home): our group lands, its receipt reads «on»
+  const home = scratchDir('sin-paired-home'); roots.push(home);
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true }); fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '{}');
+  const ran = HCm.applyConfigPlan(P.paired, { home, hookCmd: '"/usr/bin/node" /h/.vibespace/bin/vibespace-hook.mjs' });
+  const written = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
+  const group = ((written.hooks || {}).PreToolUse || []).find((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => String(h.command || '').includes('vibespace-hook.mjs')));
+  const lines = HCm.formatReceiptLines(ran.receipts);
+  ok(!!group && /Bash/.test(group.matcher || '') && SIN.landedOf(ran.receipts).on === true && SIN.thereOf('some shell words\n' + lines + '\n').on === true,
+    'the paired plan, applied as the register on that machine applies it: our PreToolUse group stands in its home\'s settings, and the receipt line it prints reads «on»', { matcher: group && group.matcher, receipts: ran.receipts.filter((r) => r.key === 'hooks') });
+  // a file the register refuses (not JSON), no receipt at all, the helper's own crash: «off», each by its words — never «on»
+  const bad = scratchDir('sin-paired-bad'); roots.push(bad);
+  fs.mkdirSync(path.join(bad, '.claude'), { recursive: true }); fs.writeFileSync(path.join(bad, '.claude', 'settings.json'), '{ not json');
+  const refused = HCm.applyConfigPlan(P.paired, { home: bad, hookCmd: 'x' });
+  const r1 = SIN.landedOf(refused.receipts), r2 = SIN.thereOf(''), r3 = SIN.thereOf('CFG|*|*|error|' + encodeURIComponent(JSON.stringify('boom')) + '\n');
+  ok(r1.on === false && /not valid JSON|not touching/.test(r1.why) && r2.on === false && /no receipt/.test(r2.why) && r3.on === false && r3.why === 'boom',
+    'a settings file the register refuses, a run that printed no receipt, the helper\'s own crash: each «off» with its words — never «on» without the receipt', { r1, r2, r3 });
+  // the hook's SIGN-IN rides only the road it rides today: its env (VIBESPACE_SESSION_TOKEN) into a Bearer header — never the
+  // registered command, never the plan (主开发 r9179 (5))
+  const cmd = group ? group.hooks.find((h) => String(h.command || '').includes('vibespace-hook.mjs')).command : '';
+  const HOOK = read('data/bin/vibespace-hook.mjs'), GEN = read('src/server/agent-tool-generators.js');
+  const carries = (x) => /vsst_|SESSION_TOKEN|Bearer/.test(x);
+  ok(!carries(cmd) && !carries(Buffer.from(P.b64, 'base64').toString('utf8')) && HOOK.includes("const token = process.env.VIBESPACE_SESSION_TOKEN;") && HOOK.includes("headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }") && GEN.includes("headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }"),
+    'the hook\'s sign-in rides its env into the Authorization header only — the registered command and the plan a machine is sent carry no token', { cmd });
+  ok(carries('"/usr/bin/node" hook.mjs vsst_' + 'b'.repeat(8)), 'RED (a planted command carrying the token): the leg names it');
+  // RED: unit 1's paired plan (the machine plan without the local hooks) — the paired machine is sent no PreToolUse entry
+  const OLD = M.load('src/server/harness-config-sync.js', anchored(SYNC, '  function cliConfigPlan({ hooksOnly = false, localHooks = true } = {}) {', '  function cliConfigPlan({ hooksOnly = false, localHooks = false } = {}) {', 'paired-none'), 'paired-none');
+  ok(!hasEntry(plansOf(OLD).paired), 'RED (unit 1\'s paired plan — no local hooks in the plan a paired machine is sent): the leg above fails on it');
 }
 
 console.log('§5 the engine: one card a conversation × kind; once (its card\'s time) / always (the one spelling; taken back) / deny; a restart\'s lost card settled');
@@ -271,7 +312,7 @@ const A = who('conv-a', 'w1', 'agent A'), B = who('conv-b', 'w2', 'agent B'), CA
   t += EN.SAID_NO_MS + 1;
   ok(e.verdict(C, CALL).decision === 'deny' && T.items.size === n0 + 1, 'past the hour the conversation is asked again (a new card)');
   const nl = lines.length;
-  ok(e.verdict({ ...A, remote: true }, CALL).decision === 'pass' && e.verdict(A, { ...CALL, kind: 'aws\u001b[2J' }).decision === 'pass' && e.verdict(null, CALL).decision === 'pass', 'a paired machine\'s conversation (unit 2), an unknown kind, no caller ⇒ PASS');
+  ok(e.verdict(A, { ...CALL, kind: 'aws\u001b[2J' }).decision === 'pass' && e.verdict(null, CALL).decision === 'pass', 'an unknown kind, no caller ⇒ PASS (a paired machine\'s conversation is judged: §5b)');
   ok(lines.slice(nl).some((l) => /an unknown kind was asked/.test(l)) && !lines.slice(nl).some((l) => l.includes('\u001b')), '(e) an unknown kind is LOGGED — without its word (a control character never reaches the journal)', lines.slice(nl));
   ok(e.answer('nope', 'once').code === 'ask_unknown' && e.answer(askC, 'maybe').code === 'ask_unknown', 'an unknown or settled ask is refused by name');
   // (c) after a restart: an open card of a lost ask is SETTLED with its own words — at create, at its press, before a new card
@@ -319,15 +360,52 @@ const A = who('conv-a', 'w1', 'agent A'), B = who('conv-b', 'w2', 'agent B'), CA
   ok(e6.verdict(A, CALL).decision === 'pass', 'RED (a take back that writes nothing): the pass outlives the removal — the TAKE BACK leg above fails on it');
 }
 
+console.log('§5b a paired machine\'s conversation (unit 2a): the same law; the card and the words name the machine; no vault verb, wait for the reply');
+{
+  const EN = require(path.join(REPO, ENGINE_REL));
+  let t = 1000; const lines = [];
+  const T = todos(), G = GS.create({ memory: true });
+  const e = EN.create({ userTodos: T, grants: () => G, now: () => t, log: (l) => lines.push(String(l)) });
+  const R = { ...who('conv-r', 'w9', 'agent R'), remote: true, machine: 'build-box' };
+  const v1 = e.verdict(R, CALL), v2 = e.verdict(R, { ...CALL, tool: 'Bash', act: 'name' });
+  const it = [...T.items.values()][0] || {};
+  ok(v1.decision === 'deny' && /it reads ~\/\.ssh\/id_rsa, a key in your user's ~\/\.ssh on build-box/.test(v1.reason) && /Your user has been asked\./.test(v1.reason) && /Do not read the key\./.test(v1.reason) && /does not reach build-box yet: wait for your user's reply/.test(v1.reason) && !/vibespace-vault/.test(v1.reason) && v2.decision === 'deny' && /it names ~\/\.ssh\/id_rsa/.test(v2.reason) && !/vibespace-vault/.test(v2.reason),
+    'HELD, with its own words: it reads / names the key on build-box, your user is asked, do not read the key, the vault does not reach build-box yet — wait for the reply; no vault verb', { v1: v1.reason });
+  ok(T.items.size === 1 && it.text === 'agent R on build-box tried to read an SSH key: ~/.ssh/id_rsa' && it.i18n.text.key === '{who} on {machine} tried to read an SSH key: {file}' && JSON.stringify(it.i18n.text.params) === '{"who":"agent R","machine":"build-box","file":"~/.ssh/id_rsa"}' && it.i18n.detail[0].key === EN.SEEN_PAIRED && /does not reach that machine yet/.test(it.detail) && e._open()[0].count === 2,
+    'ONE card names the machine («agent R on build-box tried to read an SSH key»), its «Seen» sentence says the agent waits; the second try joins it', { text: it.text, detail: it.detail, open: e._open() });
+  const ask1 = it.action.askId;
+  ok(e.answer(ask1, 'once').ok && e.verdict(R, CALL).decision === 'pass' && e.verdict(R, CALL).decision === 'deny', 'ALLOW ONCE passes the paired step once, as on this machine');
+  const ask2 = [...T.items.values()].filter((x) => x.status === 'open')[0].action.askId;
+  ok(e.answer(ask2, 'always').ok && e.verdict(R, CALL).decision === 'pass' && JSON.stringify(G.whoMayUse(EN.DOOR, 'ssh').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-r' }]),
+    'ALWAYS is the SAME grants row (door sign-in-place, resource ssh, the conversation\'s one spelling) — a machine is a word on the card, never a new kind', G.whoMayUse(EN.DOOR, 'ssh'));
+  const N = { ...who('conv-n', 'w10', 'agent N'), remote: true, machine: 'build-box' };
+  e.verdict(N, CALL); const askN = [...T.items.values()].filter((x) => x.status === 'open' && x.key === N.sessionKey)[0].action.askId;
+  const n0 = T.items.size;
+  e.answer(askN, 'deny'); const no = e.verdict(N, CALL);
+  ok(no.decision === 'deny' && /your user said no\./.test(no.reason) && /does not reach build-box yet\./.test(no.reason) && !/vibespace-vault/.test(no.reason) && !/wait for/.test(no.reason) && T.items.size === n0, 'SAID NO: refused with «your user said no», no vault verb, no new card');
+  const X = { ...who('conv-x', 'w11', 'agent X'), remote: true, machine: null };
+  const vx = e.verdict(X, CALL);
+  ok(vx.decision === 'deny' && /on a paired machine \(notice/.test(vx.reason) && [...T.items.values()].some((i) => i.text === 'agent X on a paired machine tried to read an SSH key: ~/.ssh/id_rsa'), 'a paired machine with no name this hub can say: «a paired machine» — never its address', vx.reason);
+  ok(lines.some((l) => /agent R on build-box: a ssh key was named by Read — held/.test(l)), 'the journal names the machine too (the path word and the tool, never the command)', lines);
+  // RED: unit 1's remote pass put back — the paired step runs unheld and nothing is filed
+  const SRC = read(ENGINE_REL);
+  const PASS = M.load(ENGINE_REL, anchored(SRC, "    if (!caller || !caller.conversationKey) return { decision: 'pass' };", "    if (!caller || !caller.conversationKey || caller.remote) return { decision: 'pass' }; /* the plant: unit 1's remote pass */", 'remote-pass'), 'remote-pass');
+  const T2 = todos(), e2 = PASS.create({ userTodos: T2, grants: () => GS.create({ memory: true }), now: () => 1 });
+  ok(e2.verdict(R, CALL).decision === 'pass' && T2.items.size === 0, 'RED (unit 1\'s remote pass put back): the paired step passes unheld, no card — the legs above fail on it');
+}
+
 console.log('§6 the doors: the hook\'s door passes what it cannot judge and refuses a stranger by name; the owner\'s doors (the answer, the take back) are the person\'s; the «Always» is drawn in What it may use');
 {
   const express = require(path.join(REPO, 'node_modules/express'));
   const EN = require(path.join(REPO, ENGINE_REL));
   const G = GS.create({ memory: true }), T = todos(), routeLines = [];
   const e = EN.create({ userTodos: T, grants: () => G });
-  const sessions = new Map([['w1', { agentToken: 'vsst_' + 'a'.repeat(40), backend: 'claude', claudeSessionId: 'conv-a', name: 'agent A' }]]);
+  const sessions = new Map([['w1', { agentToken: 'vsst_' + 'a'.repeat(40), backend: 'claude', claudeSessionId: 'conv-a', name: 'agent A' }],
+    ['w2', { agentToken: 'vsst_' + 'r'.repeat(40), backend: 'claude', claudeSessionId: 'conv-r', name: 'agent R', host: 'h-2', _dialDeviceId: 'dev-2' }]]);   // unit 2a: a paired machine's conversation
   const app = express(); app.use(express.json());
-  require(path.join(REPO, 'src/routes/sign-in-notice.js')).register(app, { engine: e, activeSessions: sessions, log: (l) => routeLines.push(String(l)) });
+  const ROUTES_REL = 'src/routes/sign-in-notice.js';
+  const machineOf = (s) => (s.host === 'h-2' ? 'build-box' : null);
+  require(path.join(REPO, ROUTES_REL)).register(app, { engine: e, activeSessions: sessions, machineOf, log: (l) => routeLines.push(String(l)) });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const base = `http://127.0.0.1:${srv.address().port}`;
   const send = async (method, p, body, headers = {}) => { const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: r.status, body: await r.json().catch(() => null) }; };
@@ -378,6 +456,29 @@ console.log('§6 the doors: the hook\'s door passes what it cannot judge and ref
   const gv = await MU2.viewFor('claude:conv-a', { webuiId: 'w1' }), gk = gv.ok && gv.view.kinds.find((x) => x.kind === 'signin');
   const gAsk = await post('/api/agent/sign-in-notice', CALL, AUTH);
   ok(gw && gw.ok && gk && gk.rows.length === 0 && gAsk.body.decision === 'deny', '(2) a row naming a group the conversation is in: the engine still asks, and the view draws NOTHING — both judge by the conversation\'s keys alone', { gw, rows: gk && gk.rows, ask: gAsk.body });
+  const RAUTH = { authorization: 'Bearer ' + 'vsst_' + 'r'.repeat(40) };
+  // unit 2a: THE DOOR JUDGES WHAT THE SIGN-IN PROVES — a body naming another conversation or another machine: refused, nothing filed
+  const c0 = T.items.size, l0 = routeLines.length;
+  const otherConv = await post('/api/agent/sign-in-notice', { ...CALL, conversation: 'conv-a' }, RAUTH);
+  const otherBox = await post('/api/agent/sign-in-notice', { ...CALL, machine: 'other-box' }, RAUTH);
+  const otherHost = await post('/api/agent/sign-in-notice', { ...CALL, hostId: 'h-9' }, RAUTH);
+  const localNamesBox = await post('/api/agent/sign-in-notice', { ...CALL, machine: 'build-box' }, AUTH);
+  ok([otherConv, otherBox, otherHost, localNamesBox].every((r) => r.status === 403 && r.body && r.body.code === 'caller_not_proven') && T.items.size === c0 && routeLines.slice(l0).filter((l) => /names another (conversation|machine|hostId) than its session token proves/.test(l)).length === 4,
+    'THE DOOR JUDGES WHAT THE SIGN-IN PROVES: a body naming another conversation, another machine (its name or its id), or a machine for this machine\'s own conversation is refused 403 caller_not_proven, nothing filed (the hook passes on it)', { otherConv, otherBox, otherHost, localNamesBox });
+  const ownWords = await post('/api/agent/sign-in-notice', { ...CALL, conversation: 'conv-r', machine: 'build-box' }, RAUTH);
+  const paired = [...T.items.values()].find((x) => x.key === 'claude:conv-r');
+  ok(ownWords.status === 200 && ownWords.body.decision === 'deny' && /on build-box/.test(ownWords.body.reason) && !/vibespace-vault/.test(ownWords.body.reason) && !!paired && paired.text === 'agent R on build-box tried to read an SSH key: ~/.ssh/id_rsa',
+    'a paired conversation\'s call (its body naming only itself) is JUDGED: held, the card and the words name its machine by the hosts store\'s name', { ownWords: ownWords.body, card: paired && paired.text });
+  // RED: the check cut — a body naming another machine is answered as if it were this conversation\'s own word
+  const RSRC = read(ROUTES_REL);
+  const NOCHECK = M.load(ROUTES_REL, anchored(RSRC, "      if (other) { log(", "      if (false) { log(", 'no-caller-check'), 'no-caller-check');
+  const app2 = express(); app2.use(express.json());
+  NOCHECK.register(app2, { engine: EN.create({ userTodos: todos(), grants: () => GS.create({ memory: true }) }), activeSessions: sessions, machineOf, log: () => { } });
+  const srv2 = await new Promise((r) => { const s2 = app2.listen(0, '127.0.0.1', () => r(s2)); });
+  const r2 = await fetch(`http://127.0.0.1:${srv2.address().port}/api/agent/sign-in-notice`, { method: 'POST', headers: { 'content-type': 'application/json', ...RAUTH }, body: JSON.stringify({ ...CALL, machine: 'other-box' }) });
+  const b2 = await r2.json().catch(() => null);
+  await new Promise((r) => srv2.close(r));
+  ok(r2.status === 200 && b2 && b2.decision === 'deny', 'RED (the check cut): a body naming another machine is answered and a card filed as if the token proved it — the refusal leg above fails on it', { status: r2.status, b2 });
   await new Promise((r) => srv.close(r));
 }
 
@@ -390,6 +491,13 @@ console.log('§7 the words: every vault verb and flag the deny words name is in 
   const real = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', act: 'read' })), named = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', act: 'name' })), no = judge(denyWords({ file: '~/.ssh/id_rsa', noticeId: 'ssh-1', saidNo: true }));
   ok(USAGE.length > 2000 && real.verbs.length >= 2 && real.flags.length >= 3 && !real.missing.length && !named.missing.length && !no.missing.length, `the deny words name ${real.verbs.join(', ')} with ${real.flags.join(' ')} — each in data/bin/vibespace-vault's USAGE block (its words for a read, a named file and a said no)`, { real, named, no, usage: USAGE.length });
   ok(judge(denyWords({ file: 'x', noticeId: 'y' }) + ' vibespace-vault zz-no-verb --zz-no-flag').missing.length === 2, 'RED (a planted verb and flag the CLI does not have): the leg names them');
+  // unit 2a: a PAIRED conversation's words teach no vault verb WHILE the vault's doors refuse a paired machine (device_road_later) —
+  // read from the tree each run: the day that road opens this leg goes red, and the words are asked to teach it there
+  const VRUN = read('src/vault-run.js'), VDOOR = read('src/server/vault-run-door.js');
+  const roadShut = /device_road_later: 'a run on a paired machine \(a remote conversation, --on\) is not here yet/.test(VRUN) && (VDOOR.match(/if \(caller\.remote(?: \|\| req\.on)?\) \{?\s*(?:note\('device_road_later'\); )?return named\('device_road_later'\)/g) || []).length === 2;
+  const pw = [denyWords({ file: '~/.ssh/id_rsa', noticeId: 'n', act: 'read', machine: 'build-box' }), denyWords({ file: '~/.ssh/id_rsa', noticeId: 'n', act: 'name', machine: 'build-box' }), denyWords({ file: '~/.ssh/id_rsa', noticeId: 'n', saidNo: true, machine: 'build-box' })];
+  ok(roadShut && pw.every((w) => judge(w).verbs.length === 0 && /does not reach build-box yet/.test(w)), 'a paired conversation\'s words name no vault verb and say the vault does not reach that machine — while the vault\'s request and run doors refuse a paired machine by name (device_road_later, read from the tree)', { roadShut, pw });
+  ok(judge(pw[0] + ' vibespace-vault run').verbs.length === 1, 'RED (a vault verb planted in the paired words): the leg sees it');
 }
 
 console.log('§8 no content, nothing billed');

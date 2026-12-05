@@ -4,7 +4,10 @@
 // registers the hook via runCmd, and back-tunnels VIBESPACE_API via
 // reverseForward. This proves each primitive on the device link end-to-end
 // (fsMkdir/fsWrite/read-back + runCmd $HOME/chmod + reverseForward reaching a
-// local server). Run: node scripts/test-device-agent-setup.mjs
+// local server). B-1bdf unit 2a (lane card-door-in-chat, 主开发 r9179): 4. THE REGISTER over the device link as the dial road runs
+// it — the plan a paired machine is sent (VIBESPACE_CLI_CONFIG) and the shipped register, into a SCRATCH home (HOME in the run's env):
+// our PreToolUse group lands there and the run's stdout reads «on» (src/server/sign-in-notice.js thereOf); RED: unit 1's paired plan.
+// Run: node scripts/test-device-agent-setup.mjs
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { execFileSync, spawn } from 'node:child_process';
@@ -77,6 +80,24 @@ try {
     JSON.stringify(out.slice(0, 120)));
   if (out.includes('NO-HTTP-CLIENT')) console.log('    (no curl/wget on this box — tunnel bind verified, HTTP round-trip skipped)');
   await dm.reverseUnforward(rf.port);
+
+  // 4. B-1bdf unit 2a: THE REGISTER as the dial road runs it (run-cmd, the plan in its env) — into a scratch home, never the box's
+  const SYNCM = require('../src/server/harness-config-sync.js'), HCm = require('../src/harness-config.js'), harnesses = require('../src/harnesses');
+  const SIN = require('../src/server/sign-in-notice.js');
+  const sync = SYNCM.create({ serverSetting: () => undefined, harnesses, log: () => { }, warn: () => { } });
+  const REG = path.join(repo, 'data/bin/vibespace-hook-register.mjs');
+  const register = async (name, planB64) => {
+    const h = path.join(tmp, name); fs.mkdirSync(path.join(h, '.claude'), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'settings.json'), '{}');
+    const r = await dm.runCmd(process.execPath, [REG], { env: { VIBESPACE_CLI_CONFIG: planB64, HOME: h }, by: 'system:test', timeoutMs: 20000 });
+    let w = {}; try { w = JSON.parse(fs.readFileSync(path.join(h, '.claude', 'settings.json'), 'utf8')); } catch { w = {}; }
+    const group = ((w.hooks || {}).PreToolUse || []).find((g) => g && Array.isArray(g.hooks) && g.hooks.some((x) => String((x && x.command) || '').includes('vibespace-hook.mjs')));
+    return { group, there: SIN.thereOf(r && r.stdout), code: r && r.code };
+  };
+  const paired = await register('reg-home', sync.cliConfigPlanB64());
+  check('4. the register over the device link, with the plan a paired machine is sent: our PreToolUse group lands in that home\'s Claude settings and the run\'s receipt reads «on»',
+    gateOf(!!paired.group) && gateOf(/Bash/.test((paired.group && paired.group.matcher) || '')) && verdictOf(paired.there.on === true), JSON.stringify({ matcher: paired.group && paired.group.matcher, there: paired.there, code: paired.code }));
+  const unit1 = await register('reg-home-unit1', HCm.encodePlan(require('../src/harness-settings.js').buildConfigPlan(SYNCM.configPlanSpecs(harnesses.list(), { valueOf: () => undefined }))));
+  check('4. RED (unit 1\'s paired plan — no local hooks): no PreToolUse group lands — the leg above can fail', unit1.group === undefined, JSON.stringify({ there: unit1.there }));
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.message);
 } finally {

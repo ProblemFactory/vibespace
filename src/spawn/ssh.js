@@ -13,7 +13,7 @@
  * ended the create — ws-create returns on it). No `break;` crosses the seam (a stray one would be a
  * SyntaxError here, not a silent change of the do{}while(0) exit).
  */
-const { REMOTE_PRELUDE, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
+const { REMOTE_PRELUDE, nodeFinder, buildRemoteExec, buildRemoteShellPrelude, acctFolderAssign, keeperRunTail } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
 const { priorityArgv, withPriority } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants
@@ -95,8 +95,17 @@ function sshLadder(c) {
                   if (present.includes('code')) tarArgs.push('-C', path.dirname(EDITOR_CMD), 'code');
                   const tar = await execFileAsync('tar', [...tarArgs, ...tokArgs], { timeout: 15000 });
                   const h2 = hosts.get(data.hostId);
-                  await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p "$HOME/.vibespace/bin" "$HOME/.vibespace/editor"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null; [ -f "$HOME/.vibespace/bin/code" ] && { mv -f "$HOME/.vibespace/bin/code" "$HOME/.vibespace/editor/code"; chmod +x "$HOME/.vibespace/editor/code"; } || true'],
+                  // B-1bdf unit 2a (主开发 r9179): THE REGISTER RUNS IN THE SHIP's OWN CALL, right after the tools land (the host Install's
+                  // composition: hosts.installAgentTools — REMOTE_PRELUDE, the POSIX node finder, the register), so its CFG| receipt comes
+                  // back on this call's stdout and is KEPT: «What it may use» says the sign-in notice is on there only from it. THE ROOT
+                  // VERDICT (src/server-root.js) first: a worktree / temp server ships the tools but never runs the register — the host's
+                  // CLI config belongs to the owner's instance
+                  let registerHere = false;
+                  if (integrationOn) { if (typeof rootFactsNow === 'function') await rootFactsNow(); registerHere = !ownerWriteRefusal(); }   // B-1425: the root's true facts first (off the loop, bounded)
+                  const shipped = await execFileAsync('ssh', [...hosts.sshArgs(h2, { multiplex: true }), '--', 'umask 077; mkdir -p "$HOME/.vibespace/bin" "$HOME/.vibespace/editor"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null; [ -f "$HOME/.vibespace/bin/code" ] && { mv -f "$HOME/.vibespace/bin/code" "$HOME/.vibespace/editor/code"; chmod +x "$HOME/.vibespace/editor/code"; } || true'
+                    + (registerHere ? '; ' + REMOTE_PRELUDE + nodeFinder() + `[ -n "$VS_NODE" ] && VIBESPACE_CLI_CONFIG=${cliConfigPlanB64()} "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" 2>/dev/null; true` : '')],
                     { env: hosts.sshEnv(), input: tar, timeout: 20000 });
+                  if (integrationOn) session._noticeThere = registerHere ? require('../server/sign-in-notice.js').thereOf(shipped) : { on: false, why: 'this VibeSpace writes no other machine\'s CLI config (its root is refused)' };
                   if (integrationOn) {
                     // NODE FINDER (2.244.4, userN's Novita — the chicken-and-egg
                     // behind "hook still says node: not found"): the spawn shell is
@@ -117,12 +126,8 @@ function sshLadder(c) {
                     // ONE composition (src/remote-shell.js), made ONCE at this setup's
                     // top (integration on ⇒ REMOTE_PRELUDE → node finder → tools LAST,
                     // so ~/.vibespace/bin — the browser shim included — stays first on
-                    // PATH over node's own bin dir): a ship that landed appends the register
-                    // THE ROOT VERDICT (src/server-root.js): a worktree / temp
-                    // server ships the tools but never runs the register helper —
-                    // the host's CLI config belongs to the owner's instance.
-                    if (typeof rootFactsNow === 'function') await rootFactsNow();   // B-1425: the root's true facts first (off the loop, bounded)
-                    prelude += (ownerWriteRefusal() ? '' : `[ -n "$VS_NODE" ] && VIBESPACE_CLI_CONFIG=${cliConfigPlanB64()} "$VS_NODE" "$HOME/.vibespace/bin/vibespace-hook-register.mjs" >/dev/null 2>&1; `);
+                    // PATH over node's own bin dir). B-1bdf unit 2a: the register (the root verdict first, the same node finder before it)
+                    // runs IN THE SHIP's OWN CALL above — no longer in this prelude — and its receipt is kept there
                     // EDITOR needs $HOME expansion → shell prefix assignment
                     // (envPairs are shq'd); PORT/SESSION_ID are static values.
                     tokenAssign = `VIBESPACE_SESSION_TOKEN="$(cat "$HOME/.vibespace/bin/${tokName}")" EDITOR="$HOME/.vibespace/editor/code" `;

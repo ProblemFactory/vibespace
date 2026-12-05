@@ -17,6 +17,11 @@
 //   open card whose ask was lost is SETTLED with its own words (end 'restarted') — at create, at its press, and before a new card
 //   of the same conversation × kind is filed. Nothing else is stored; nothing here reads a file, starts a turn or runs on a timer.
 // THE OWNER's FRAME: this guards against an ACCIDENT seen in the tool call's own words — it is not a lock. Hub down ⇒ the hook passes.
+// B-1bdf UNIT 2a (主开发 r9179, lane card-door-in-chat): A PAIRED MACHINE's conversation (Linux, macOS) is judged by the same law — the
+// plan each road sends it carries the hook (src/server/harness-config-sync.js), the hook posts through that conversation's own tunnel;
+// the card and the deny words name the machine (its name, never its address). The vault's road is not on a paired machine yet (its
+// doors answer device_road_later, src/vault-run.js), so a paired conversation's deny words are its OWN: held, your user is asked,
+// do not read the key, wait for the reply — no vault verb. Allow once and Always pass the step as on this machine.
 const crypto = require('crypto');
 
 const ACTION_TYPE = 'sign-in-ask';
@@ -28,16 +33,42 @@ const ACTS = Object.freeze(['read', 'name']);
 
 /** THE AGENT's WORDS — the hook's deny reason (English: agent-facing text). Every verb and flag is the vault CLI's own (a leg holds
  *  them against data/bin/vibespace-vault's usage text). act 'read' = the tool reads the file; act 'name' = a command NAMES it and
- *  VibeSpace cannot tell whether it reads it. */
-function denyWords({ file, noticeId, saidNo = false, act = 'name' }) {
-  const what = act === 'read' ? `it reads ${file}, a key in your user's ~/.ssh` : `it names ${file}, a key in your user's ~/.ssh (VibeSpace cannot tell whether the command reads it)`;
+ *  VibeSpace cannot tell whether it reads it. `machine` (unit 2a): a PAIRED machine's name — its words name it and teach no vault verb
+ *  (the vault's road is not there yet: device_road_later). */
+function denyWords({ file, noticeId, saidNo = false, act = 'name', machine = null }) {
+  const on = machine ? ` on ${machine}` : '';
+  const what = act === 'read' ? `it reads ${file}, a key in your user's ~/.ssh${on}` : `it names ${file}, a key in your user's ~/.ssh${on} (VibeSpace cannot tell whether the command reads it)`;
   const head = saidNo
     ? `VibeSpace held this step: ${what} (notice ${noticeId}), and your user said no.`
     : `VibeSpace held this step: ${what} (notice ${noticeId}). Your user has been asked.`;
+  if (machine) return saidNo
+    ? `${head} Do not read the key. VibeSpace's vault, which uses a key for a command without it being read, does not reach ${machine} yet.`
+    : `${head} Do not read the key. VibeSpace's vault, which uses a key for a command without it being read, does not reach ${machine} yet: wait for your user's reply — once it is allowed, the same step runs when you try it again.`;
   return `${head} Do not read the key. To USE an SSH key without seeing it: ask for it once into the vault — vibespace-vault request "<what>" --purpose "<why>" --kind file — then run with it: vibespace-vault run --file KEY=vault://… -- ssh -i '$VAULT_FILE{KEY}' … (ssh, scp, git, rsync, ssh-add and ssh-keygen using a key are never held). The key never enters this conversation.`;
 }
-/** the card's sentence for an act (an i18n key + its English) */
-const cardText = (act) => (act === 'read' ? '{who} tried to read an SSH key: {file}' : '{who} ran a command that names an SSH key: {file}');
+/** the card's sentence for an act (an i18n key + its English); `paired` (unit 2a): the sentence that names the machine */
+const cardText = (act, paired = false) => (paired
+  ? (act === 'read' ? '{who} on {machine} tried to read an SSH key: {file}' : '{who} on {machine} ran a command that names an SSH key: {file}')
+  : (act === 'read' ? '{who} tried to read an SSH key: {file}' : '{who} ran a command that names an SSH key: {file}'));
+/** the card's «Seen» sentence (an i18n key + its English): on a paired machine the vault's road is not there — the agent waits */
+const SEEN = 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).';
+const SEEN_PAIRED = 'Seen: {tool}. The step did not run. The vault does not reach that machine yet — the agent was told to wait for your answer.';
+const PAIRED_ANY = 'a paired machine';   // a paired conversation whose machine has no name this hub can say (never its address)
+/** B-1bdf unit 2a: the REGISTER's receipts from a paired machine (the CFG| lines src/harness-config.js applyConfigPlan prints, parsed by
+ *  parseReceiptLines) → is the notice's hook there: { on: true } ONLY when the claude settings file's hooks row reads applied or
+ *  unchanged (the plan it applied carries the PreToolUse entry, so either means our group stands); else { on: false, why } — a row in
+ *  another state by its reason, the helper's whole-run failure by its words, no row at all by name. Never «on» without its receipt. PURE */
+function landedOf(receipts, harness = 'claude') {
+  const rs = Array.isArray(receipts) ? receipts : [];
+  const row = rs.find((x) => x && x.harness === harness && x.key === 'hooks');
+  if (row && (row.state === 'applied' || row.state === 'unchanged')) return { on: true, why: null };
+  const cut = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, 200);
+  if (row) return { on: false, why: cut(row.reason || row.state) || 'not registered' };
+  const whole = rs.find((x) => x && !x.harness);
+  return { on: false, why: whole ? cut(whole.reason || whole.state) : 'no receipt — the register did not run there' };
+}
+/** the register run's STDOUT (its CFG| lines among whatever else the shell printed) → the session's `_noticeThere` record */
+const thereOf = (stdout) => landedOf(require('../harness-config.js').parseReceiptLines(String(stdout == null ? '' : stdout)));
 
 /**
  * create({ userTodos, grants, now, log, keyNow })
@@ -97,7 +128,9 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   /** The hook's ask → { decision: 'pass' | 'deny', reason?, noticeId? }.
    *  `caller` = { conversationKey, conversationKeys, sessionKey (the For-you item's key), name, remote }. */
   function verdict(caller, { tool, kind, file, act } = {}) {
-    if (!caller || !caller.conversationKey || caller.remote) return { decision: 'pass' };   // not a conversation here (unit 2: a paired machine)
+    if (!caller || !caller.conversationKey) return { decision: 'pass' };   // no conversation: nothing to ask about
+    // unit 2a: a paired machine's conversation is judged by the same law; its card and words name the machine (its name, never its address)
+    const machine = caller.remote ? (typeof caller.machine === 'string' && caller.machine ? caller.machine.slice(0, 60) : PAIRED_ANY) : null;
     if (!KINDS[kind]) { log(`[sign-in] an unknown kind was asked (${String(kind).slice(0, 20).replace(/[^\w-]/g, '?')}) — the step passes`); return { decision: 'pass' }; }
     if (typeof file !== 'string' || !file.startsWith('~/.ssh/')) return { decision: 'pass' };
     const how = ACTS.includes(act) ? act : 'name';
@@ -105,31 +138,31 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     if (alwaysFor(caller, kind)) return { decision: 'pass' };
     if (once.has(pair)) { const until = once.get(pair); once.delete(pair); if (until > t) { log(`[sign-in] ${caller.name || ck}: an allow-once pass spent (${kind})`); return { decision: 'pass' }; } }
     const no = saidNo.get(pair);
-    if (no && no.until > t) return { decision: 'deny', reason: denyWords({ file, noticeId: no.noticeId, saidNo: true, act: how }), noticeId: no.noticeId };
+    if (no && no.until > t) return { decision: 'deny', reason: denyWords({ file, noticeId: no.noticeId, saidNo: true, act: how, machine }), noticeId: no.noticeId };
     if (no) saidNo.delete(pair);
     let rec = open.get(pair);
     if (rec && userTodos && typeof userTodos.get === 'function') { const it = userTodos.get(rec.todoId); if (!it || it.status !== 'open') { open.delete(pair); byAsk.delete(rec.askId); rec = null; } }
-    if (rec) { rec.count++; rec.file = file; rec.tool = String(tool || '').slice(0, 40); rec.act = how; return { decision: 'deny', reason: denyWords({ file, noticeId: rec.noticeId, act: how }), noticeId: rec.noticeId }; }
+    if (rec) { rec.count++; rec.file = file; rec.tool = String(tool || '').slice(0, 40); rec.act = how; return { decision: 'deny', reason: denyWords({ file, noticeId: rec.noticeId, act: how, machine }), noticeId: rec.noticeId }; }
     const sk = caller.sessionKey || ck;
     settleLost((it) => it.sessionKey === sk && it.action.kind === kind);   // a lost card of this conversation × kind: settled, never a second beside it
     const askId = crypto.randomBytes(16).toString('hex'), noticeId = `ssh-${askId.slice(0, 8)}`;
     const who = String(caller.name || ck).slice(0, 80);
-    rec = { askId, noticeId, todoId: null, count: 1, file, tool: String(tool || '').slice(0, 40), act: how, sessionKey: sk, conversationKey: ck, who, kind, at: t };
+    rec = { askId, noticeId, todoId: null, count: 1, file, tool: String(tool || '').slice(0, 40), act: how, sessionKey: sk, conversationKey: ck, who, kind, at: t, machine };
     if (!userTodos || typeof userTodos.add !== 'function') return { decision: 'pass' };
     try {
-      const key = cardText(how);
+      const key = cardText(how, !!machine), seen = machine ? SEEN_PAIRED : SEEN;
       const it = userTodos.add(sk, {
         origin: 'agent', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: t + CARD_TTL_MS,
-        text: key.replace('{who}', () => who).replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
-        detail: `Seen: ${rec.tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).`,   // r7117 (3): the title already names the file
-        i18n: { text: { key, params: { who, file } }, detail: [{ key: 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).', params: { tool: rec.tool } }] },
+        text: key.replace('{who}', () => who).replace('{machine}', () => machine || '').replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
+        detail: seen.replace('{tool}', () => rec.tool),   // r7117 (3): the title already names the file (and, unit 2a, the machine)
+        i18n: { text: { key, params: machine ? { who, machine, file } : { who, file } }, detail: [{ key: seen, params: { tool: rec.tool } }] },
         action: { type: ACTION_TYPE, askId, kind, noticeId },
       });
       rec.todoId = it && it.id;
     } catch (e) { log(`[sign-in] ${who}: the card could not be filed in For you (${e.message}) — the step passes`); return { decision: 'pass' }; }
     open.set(pair, rec); byAsk.set(askId, rec);
-    log(`[sign-in] ${who}: a ${kind} key was named by ${rec.tool} — held, the owner asked (${noticeId})`);
-    return { decision: 'deny', reason: denyWords({ file, noticeId, act: how }), noticeId };
+    log(`[sign-in] ${who}${machine ? ' on ' + machine : ''}: a ${kind} key was named by ${rec.tool} — held, the owner asked (${noticeId})`);
+    return { decision: 'deny', reason: denyWords({ file, noticeId, act: how, machine }), noticeId };
   }
 
   /** The owner's answer (the person's door only) → { ok, outcome } | { ok: false, code } */
@@ -189,4 +222,4 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   return { verdict, answer, revoke, ACTION_TYPE, DOOR, _open: () => [...open.values()].map((r) => ({ ...r })) };
 }
 
-module.exports = { create, denyWords, cardText, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS };
+module.exports = { create, denyWords, cardText, landedOf, thereOf, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
