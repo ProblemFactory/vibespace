@@ -307,41 +307,89 @@ console.log('⑥ a tool that writes and exits at once loses nothing into a pipe;
   console.log(`  THE CENSUS of data/bin (${files.length} files): ${tools.length} tools made whole at their start (cliStart → wholeOutput): ${tools.join(', ')} · ${rows.length} rows NOT made blocking: ${rows.map((f) => `${f} (${ROWS[f] || BUILT[f]})`).join('; ')}`);
   ok(actFirst && !bad.length && tools.length + rows.length === files.length && Object.keys(ROWS).every((f) => files.includes(f)),
     `⑥ THE CENSUS: every agent-facing tool in data/bin loads the helper and makes its output whole at its start, before any write (${tools.length}); the wrappers, the hook and the rest are rows with their reason, never made blocking (${rows.length}); cliStart's first act is wholeOutput`, { bad, unknownRows: Object.keys(ROWS).filter((f) => !files.includes(f)), actFirst });
-  // THE PLACED RUN (a stall placed in the window, never load): the real tool against a stand-in hub answering a 200 KB result; its
-  // stdout a pipe whose reader is HELD 300 ms, the tool exiting at once after its write. The release reads only what fit (exit 0,
-  // no word); the cure reads it whole. The vault tool's run verb and the exit tool's run verb (the exit door of a paired machine)
-  const BIG = 'x'.repeat(200 * 1024 - 1) + '\n';
+  // THE PLACED RUN (a stall placed in the window, never load): the real tool against a stand-in hub answering a 1 MiB result (more
+  // than the socket takes at once, so the release's loss is certain: 主开发 r9044); its stdout a pipe whose reader is HELD 300 ms, the
+  // tool exiting at once after its write. The release reads only what fit (exit 0, no word); the cure reads it whole. The vault
+  // tool's run verb and the exit tool's run verb (the exit door of a paired machine)
+  const BIG = 'x'.repeat(1024 * 1024 - 1) + '\n';
+  const SMALL = 'y'.repeat(4095) + '\n';   // 主开发 r9044: a result the tool writes at once and exits on (the reader's own placed red below)
   const BIGH = await hub((req, res) => { let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => {
     res.setHeader('Content-Type', 'application/json');
     if (req.url === '/api/agent/vault/run') return res.end(JSON.stringify({ ok: true, exit: 0, signal: null, timedOut: false, truncated: false, ms: 1, stdout: BIG, stderr: '', scrubbed: { hits: 0, bytes: 0 }, redacted: 0, receipt: 'vr-0000000000000100' }));
+    if (req.url === '/api/agent/exit/run' && body.includes('small.json')) return res.end(JSON.stringify({ stdout: SMALL, code: 0 }));
     if (req.url === '/api/agent/exit/run') return res.end(JSON.stringify({ stdout: BIG, code: 0 }));
     res.statusCode = 404; res.end('{}');
   }); });
   const held = (bin, args) => new Promise((resolve) => {
     const c = spawn(process.execPath, [bin, ...args], { env: { PATH: process.env.PATH, HOME: tmp, VIBESPACE_SESSION_TOKEN: 'vsst_test', VIBESPACE_API: BIGH }, stdio: ['ignore', 'pipe', 'pipe'] });
     let bytes = 0, err = '', code = null;
-    c.stdout.pause();
+    // 主开发 r9044, PLACED (the pool reading at 764681426 and the probe at ba58e6f76: the exit tool's fallback wrote EVERY byte — one
+    // writeSync took all of them — then exited INSIDE the hold, and the leg read 0): never pause() alone. Node's own flushStdio resumes
+    // a child's readable stdio streams once it exits, and a stream with no listener then flows to nobody — the output gone, the
+    // leg's own loss. THE READER HELD 300 ms by a 'readable' listener that reads nothing yet: a stream someone listens to for
+    // 'readable' does not flow on resume(), so what came stays to be read when the hold ends (its own placed red below)
+    const hold = () => { };
+    c.stdout.on('readable', hold);
     c.stderr.on('data', (d) => { err += d; });
     c.on('exit', (x) => { code = x; });
     const kill = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 15000);
-    setTimeout(() => { c.stdout.on('data', (d) => { bytes += d.length; }); c.stdout.resume(); }, 300);   // THE READER HELD 300 ms
+    setTimeout(() => { c.stdout.removeListener('readable', hold); let d; while ((d = c.stdout.read()) !== null) bytes += d.length; c.stdout.on('data', (x) => { bytes += x.length; }); c.stdout.resume(); }, 300);   // THE READER HELD 300 ms
     c.on('close', (x) => { clearTimeout(kill); resolve({ bytes, code: code === null ? x : code, err: err.trim().slice(0, 300) }); });
   });
   // the release's helper (cliStart without the act) and the fallback's (the handle's verb taken as absent), each BESIDE a copy of the
   // tool as a host has it (data/bin/cli-call.js next to the tool)
   const layout = (tag, ccText) => { const d = path.join(tmp, `whole-${tag}`, 'data', 'bin'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'cli-call.js'), ccText); for (const t of ['vibespace-vault', 'vibespace-exit']) fs.copyFileSync(path.join(BIN_DIR, t), path.join(d, t)); return d; };
   const REL = layout('release', editAnchor(CCSRC, "function cliStart({ tool, flags = ['--timeout', '--call-timeout'] } = {}) {\n  wholeOutput();\n", "function cliStart({ tool, flags = ['--timeout', '--call-timeout'] } = {}) {\n", 'src/cli-call.js'));
-  const FALL = layout('fallback', editAnchor(CCSRC, 'function wholeOutput({ verb = true } = {}) {', 'function wholeOutput({ verb = false } = {}) {', 'src/cli-call.js'));
+  // 主开发 r9044 (the pool reading at 764681426, the box zone: the exit tool's fallback read 0 of 204800 bytes once, exit 0, nothing
+  // said; the vault tool's read whole in the same run): THE FALLBACK SAYS WHAT ITS WRITES MET. Its copy of the helper (beside the
+  // copied tool, under this run's own folder — never the product file) records, and writes at the tool's exit beside the run
+  // (fallback-rec-<tool>.json, the tool named by its own module): each stream's verdict (sync / as-is), the hub's answer (status, bytes), and every write call — its length, the
+  // bytes each fs.writeSync took, how many full-pipe waits (EAGAIN), and any other error's code (the loop ends on it, its callback
+  // told). The leg prints it for each fallback run, pass or not
+  const recAt = (s) => s.replace('function syncWrite(fd) {', "// test-cli-call ⑥ (主开发 r9044): what the fallback's writes met — written at the tool's exit beside this copy's run (this copy only)\nconst TCC_REC = { stdout: null, stderr: null, answer: null, calls: [] };\nconst TCC_REC_AT = " + JSON.stringify(path.join(tmp, 'fallback-rec-')) + " + require('node:path').basename((require.main && require.main.filename) || 'tool') + '.json';\nprocess.on('exit', (code) => { try { require('node:fs').writeFileSync(TCC_REC_AT, JSON.stringify({ ...TCC_REC, exit: code })); } catch { /* the record is best-effort */ } });\nfunction syncWrite(fd) {");
+  const FALL = layout('fallback', recAt([['function wholeOutput({ verb = true } = {}) {', 'function wholeOutput({ verb = false } = {}) {'],
+    ['  return { stdout, stderr };\n', '  TCC_REC.stdout = stdout; TCC_REC.stderr = stderr;\n  return { stdout, stderr };\n'],
+    ['    let off = 0, err = null;\n', '    let off = 0, err = null;\n    const rc = { fd, len: b.length, took: [], eagain: 0, err: null }; TCC_REC.calls.push(rc);\n'],
+    ["      try { off += fs.writeSync(fd, b, off, b.length - off); } catch (e) { if (e && e.code === 'EAGAIN') { Atomics.wait(nap, 0, 0, 5); continue; } err = e; break; }",
+      "      try { const n = fs.writeSync(fd, b, off, b.length - off); rc.took.push(n); off += n; } catch (e) { if (e && e.code === 'EAGAIN') { rc.eagain++; Atomics.wait(nap, 0, 0, 5); continue; } rc.err = String((e && (e.code || e.message)) || e); err = e; break; }"],
+    ['settle(resolve, responseOf(r, buf, method));', 'TCC_REC.answer = { status: r.statusCode, bytes: buf.length }; settle(resolve, responseOf(r, buf, method));'],
+  ].reduce((s, [a, b]) => editAnchor(s, a, b, 'src/cli-call.js'), CCSRC)));
+  const recSaid = (f) => { let x = null; try { x = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return 'NO RECORD (the copy wrote none at its exit)'; }
+    const out = (x.calls || []).filter((c) => c.fd === 1), all = (x.calls || []);
+    return `stdout ${x.stdout} / stderr ${x.stderr}; the hub's answer ${x.answer ? `${x.answer.status}, ${x.answer.bytes} bytes` : 'none'}; ${out.length} write call(s) on stdout${out.map((c) => ` [${c.len} bytes: ${c.took.length} writeSync took ${c.took.reduce((a, n) => a + n, 0)} (${c.took.slice(0, 6).join(', ')}${c.took.length > 6 ? ', …' : ''}), ${c.eagain} full-pipe wait(s)${c.err ? `, then ${c.err} — the loop ended there` : ''}]`).join('')}; ${all.length - out.length} on stderr; exit ${x.exit}`; };
   const RUNS = [['the vault tool\'s run verb', 'vibespace-vault', ['run', '--', 'cat', 'big.json']], ['the exit tool\'s run verb', 'vibespace-exit', ['run', 'mac', '--', 'cat', 'big.json']]];
   const rowsOut = [];
   for (const [what, t, args] of RUNS) {
+    const recFile = path.join(tmp, `fallback-rec-${t}.json`); try { fs.rmSync(recFile, { force: true }); } catch { }
     const cure = await held(path.join(BIN_DIR, t), args), rel = await held(path.join(REL, t), args), fb = await held(path.join(FALL, t), args);
+    fb.met = recSaid(recFile);
+    console.log(`  · ⑥ ${what}, the fallback (主开发 r9044) — what its writes met: ${fb.met}`);
     rowsOut.push({ what, cure: cure.bytes, release: rel.bytes, fallback: fb.bytes, codes: [cure.code, rel.code, fb.code] });
     ok(cure.code === 0 && cure.bytes === BIG.length, `⑥ ${what}: a ${BIG.length}-byte result, its reader held 300 ms, the tool exiting at once — read WHOLE (${cure.bytes} bytes, exit ${cure.code}) under ${process.version}`, cure);
     ok(rel.code === 0 && rel.bytes < BIG.length && !/cut|withheld/.test(rel.err), `RED CONTROL (the release: no act at the start): the same run reads SHORT — ${rel.bytes} of ${BIG.length} bytes, exit 0, no word — the leg above is red on it`, rel);
     ok(fb.code === 0 && fb.bytes === BIG.length, `⑥ ${what}, the handle's verb taken as absent: the fallback's synchronous writes read WHOLE (${fb.bytes} bytes)`, fb);
   }
   console.log(`  THE PLACED RUNS (${process.version}): ${rowsOut.map((r) => `${r.what} — cure ${r.cure}, release ${r.release}, fallback ${r.fallback} of ${BIG.length} bytes (exits ${r.codes.join('/')})`).join(' · ')}`);
+  // ITS OWN PLACED RED (主开发 r9044): the reader as it was — paused, its 'data' listener attached only after a stall placed past the
+  // tool's EXIT (100 ms after it: the tool always exits inside the hold) — over a 4096-byte result the real exit tool writes at once:
+  // node's own flushStdio resumes the unread stream at the exit and it flows to nobody, 0 bytes, exit 0, nothing said; the reader
+  // held by a 'readable' listener reads it whole after the same stall
+  const afterExit = (form) => new Promise((resolve) => {
+    const c = spawn(process.execPath, [path.join(BIN_DIR, 'vibespace-exit'), 'run', 'mac', '--', 'cat', 'small.json'], { env: { PATH: process.env.PATH, HOME: tmp, VIBESPACE_SESSION_TOKEN: 'vsst_test', VIBESPACE_API: BIGH }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let bytes = 0, code = null; const hold = () => { };
+    if (form === 'as it was') c.stdout.pause(); else c.stdout.on('readable', hold);
+    c.stderr.on('data', () => { });
+    const closed = new Promise((r) => c.on('close', r));
+    const kill = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 15000);
+    c.on('exit', (x) => { code = x; setTimeout(async () => {
+      if (form !== 'as it was') { c.stdout.removeListener('readable', hold); let d; while ((d = c.stdout.read()) !== null) bytes += d.length; }
+      c.stdout.on('data', (d) => { bytes += d.length; }); c.stdout.resume();
+      await closed; clearTimeout(kill); resolve({ form, bytes, code });
+    }, 100); });
+  });
+  const wasR = await afterExit('as it was'), nowR = await afterExit('held by a readable listener');
+  ok(wasR.code === 0 && wasR.bytes === 0 && nowR.code === 0 && nowR.bytes === SMALL.length,
+    `RED CONTROL (the reader as it was, its listener after the tool's exit): node's own flushStdio drops a ${SMALL.length}-byte result the tool wrote whole — the old reader read ${wasR.bytes}, the reader held by a 'readable' listener ${nowR.bytes}`, { wasR, nowR });
 }
 
 for (const s of servers) { try { s.closeAllConnections?.(); s.close(); } catch { } }
