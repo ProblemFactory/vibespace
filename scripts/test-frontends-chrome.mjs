@@ -92,7 +92,14 @@ const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 
 await new Promise((r) => ws.on('open', r));
 let seq = 0; const pend = new Map(), events = [];
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent') && events.length < 5000) events.push(m); });
-const cdp = (method, params = {}) => new Promise((res) => { const id = ++seq; pend.set(id, (m) => res(m)); ws.send(JSON.stringify({ id, method, params })); });
+// every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
+// the bound's own words; a closed socket answers every ask still out at once
+const cdp = (method, params = {}, ms = 30000) => new Promise((res) => {
+  const id = ++seq; const t = setTimeout(() => { if (pend.delete(id)) res({ error: { message: `${method}: no answer in ${ms} ms` } }); }, ms);
+  pend.set(id, (m) => { clearTimeout(t); res(m); });
+  try { ws.send(JSON.stringify({ id, method, params })); } catch (e) { pend.delete(id); clearTimeout(t); res({ error: { message: `${method}: ${e && e.message}` } }); }
+});
+ws.on('close', () => { for (const [id, f] of [...pend]) { pend.delete(id); f({ error: { message: 'the CDP socket closed' } }); } });
 const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
 const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
@@ -354,7 +361,10 @@ try {
   // ⑭b (主开发 r9143 must 2): THE LOCK TOAST ON A HUB WITH A SIGN-IN — this hub stopped and the same tree started again WITH a
   // sign-in password (the ordinary production setup). The person signs in, unlocks, presses «Lock now»: what the page draws at the
   // press, where it lands, and what it says once the person signs in again — each pictured, the times measured (said, never judged)
-  await hub.stop({ signal: 'SIGTERM' });
+  // hubOnly (scripts/hub-boot.mjs): the full stop ends EVERY process whose HOME lies in the root — this suite's own Chrome among them
+  // (its HOME is root/chrome-home), and the next CDP ask then waits on a closed socket forever (gate 67dcfe3e9: 300 s, twice). The
+  // second hub's FULL stop at the leg's end ends whatever the first one started
+  await hub.stop({ signal: 'SIGTERM', hubOnly: true });
   const SIGN_IN = 'frontends-suite-sign-in-9', SECOND = 'the frontends suite second password';
   const hub2 = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN }, log: 'hub-signin' });
   check('⑭b the same tree started again WITH a sign-in password', await hub2.ready() === true, hub2.log().slice(-600));
