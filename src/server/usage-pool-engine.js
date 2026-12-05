@@ -830,6 +830,7 @@ function liftLaneWalls(key, laneList, why) {
 usageWrite.onVendorReset(({ key, resets }) => liftLaneWalls(key, (Array.isArray(resets) ? resets : []).map((r) => r && r.lane), (ls) => `a reading shows ${[...ls].map((l) => quotaModel.laneText(l)).join(', ')} reset`));
 // …and A CLAIM LIFTS THEM TOO (r3, small 2): the person says that lane is usable — the readers no longer disagree for the
 // wall's ten minutes (the verdict excluding the member while the switch pass keeps the conversation on it)
+try { resetClaimsStore().setSpendOut((key) => markProofSpendOutLanes(key)); } catch { }   // 主开发 r9062 (1): a person's second press keeps a try's spent fact
 try { resetClaimsStore().onClaim(({ key, lanes }) => liftLaneWalls(key, lanes, (ls) => `a person marked ${[...ls].map((l) => quotaModel.laneText(l)).join(', ')} as reset (unconfirmed)`)); } catch { }
 // B-9a24 U2 (主开发 r4778 shape 5–7; r5330 (5)–(10)): EVERY READING THE WRITE PATH FILES ON AN ACCOUNT IS OFFERED to every armed
 // conversation whose continue lands on that account, through the conversation's own reading edge (auto-resume noteLanesOffered →
@@ -5334,7 +5335,9 @@ async function markProofSpentFirst(id, mp, now = Date.now()) {
   if (!stamped) {
     let c = null; try { c = st ? st.get(mp.member) : null; } catch { c = null; }
     const open = !!c && Object.keys(mp.parts || {}).some((l) => { const e = c.lanes && c.lanes[l]; return !!e && !e.servedAt && !e.triedAt; });
-    if (_markProofs.get(id) === mp) markProofEnded(id, mp, open ? 'not-durable' : 'settled');
+    // 主开发 r9062 (5): a store held unread (nothing can be written, its claims read empty) is no «a reading settled the mark first»
+    const held = (() => { try { return !st || !!(typeof st.unreadWords === 'function' && st.unreadWords()); } catch { return true; } })();
+    if (_markProofs.get(id) === mp) markProofEnded(id, mp, open || held ? 'not-durable' : 'settled');
     return false;
   }
   let timer = null;
@@ -5348,7 +5351,19 @@ async function markProofSpentFirst(id, mp, now = Date.now()) {
     return false;
   }
   mp.spentAt = now;   // on disk: the continue may be handed (its delivery stamps it SENT in memory)
+  // 主开发 r9062 (2): THE GATE IS ASKED AGAIN AFTER ITS WAIT — a pin to another member, or a landing that changed, while the write was out
+  // never hands the continue under the marked member's name: the gate's pin and landing lines once more; a no gives the fact back
+  // (markProofEnded: the store's unspend) and the row says «not tried»
+  { const s2 = activeSessions.get(id) || mp.sess || null, again = s2 ? markProofLandsStill(s2, mp) : null;
+    if (again) { console.log(`[auto-resume] ${id}: the reset mark's proof on ${mp.member} is not sent (${again.why}, met after its spent fact's write) — the fact given back`); markProofEnded(id, mp, again.code); return false; } }
   return true;
+}
+/** 主开发 r9062 (2): the gate's pin and landing lines (markProofGate's), asked once more after the spent fact's write → null | { why, code } */
+function markProofLandsStill(session, mp) {
+  const pinNow = poolPinOf(session);
+  if (pinNow && pinNow.memberId !== mp.member && pinHolds(session)) return { why: 'pinned since', code: 'pinned' };
+  let lands = null; try { const f = fireIdentityFor(session); lands = f ? f.key : null; } catch { lands = null; }
+  return lands !== mp.member ? { why: 'the conversation no longer lands on it', code: 'moved' } : null;
 }
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {
   if (!p || p.cause !== 'start' || p.sentAt || !(told || (live && live._isStreaming === true))) return;
@@ -5362,6 +5377,8 @@ function noteTurnSending(session, now = Date.now()) {
   const mp = _markProofs.get(sid);
   if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(sid, mp, session, now, true);
 }
+/** 主开发 r9062 (4): does this conversation's harness take a create's initial prompt (its capability row `initialPrompt`, never an adapter's id)? */
+function initialPromptTaken(session) { try { return capsOf(session && session.backend).initialPrompt === 'argv'; } catch { return false; } }
 /** 主开发 r7397 (3): THE START's PROOF, BOUND to its conversation at its created frame (ws-create) — the reservation of the member this new
  *  conversation's link names becomes its proof, UNSENT, held as any unsent proof (its hold, then «not tried», the mark given back)
  *  → { member, name } (created.billing.proof: the page says it) | null */
@@ -5376,6 +5393,7 @@ function markProofStartBind(session, { startProofId = null, end = false, sent = 
     const on = sessionBillingMember(session, poolId).id;
     const r = on ? _markProofStartRes.get(on) : null;
     if (!r || r.poolId !== poolId || now - r.at >= MARK_PROOF_HOLD_MS) return null;
+    sent = !!sent && initialPromptTaken(session);   // 主开发 r9062 (4): only where the harness takes an initial prompt (its capability row)
     if (!r.startProofId || r.startProofId !== startProofId) return null;   // 主开发 r7633 (2): only the start that made it — never a resume or a pinned create of that member
     _markProofStartRes.delete(on);
     const keys = r.keys || [], title = convName(session, sid);
@@ -5426,6 +5444,13 @@ function markProofLapse(member, keys, why = 'hold') {
   _markProofLapses.set(lk, n); while (_markProofLapses.size > 256) _markProofLapses.delete(_markProofLapses.keys().next().value);
   markTryRow(member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold', ...(n >= 2 ? { rests: true } : {}) });   // r8899 (the round's should): the lapse's own reason (a conversation gone is said as that)
   return n;
+}
+/** 主开发 r9062 (1): THE LANES A TRY OUT HOLDS SPENT on `member` — every part of every try out on it in this hub (a wall's, a start's, an
+ *  attended one: its gate laying the fact now, or handed): the store's claim keeps their spent fact through a person's second press */
+function markProofSpendOutLanes(member) {
+  const out = new Set();
+  for (const p of _markProofs.values()) if (p && p.member === member) for (const l of Object.keys(p.parts || {})) out.add(l);
+  return [...out];
 }
 function markProofOutFor(member, now = Date.now()) {
   for (const sid of [..._markProofs.keys()]) if (markProofHeld(sid, now) && _markProofs.get(sid).member === member) return sid;
@@ -5648,13 +5673,14 @@ const markProofKeys = () => ({   // lazy: create()'s i18nKey marker is declared 
   // 主开发 r7182 (d): a «tries» line's close when the proof ends unsent — one sentence a reason
   expired: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — its turn did not start in time. The pool decides its next turn as before.'),
   notDelivered: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — its continue could not be delivered. The pool decides its next turn as before.'),   // 主开发 r7378 (1)
+  notDurable: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — the hub could not save that this try was used, so it did not send it. The pool decides its next turn as before.'),   // 主开发 r9062 (5): its spent fact could not be written — nothing handed
   moved: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — it moved to another account first. The pool decides its next turn as before.'),
   settled: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — a reading answered your reset mark first. The pool decides its next turn as before.'),
   pinned: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — it was pinned to an account since. The pool decides its next turn as before.'),
   paying: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — a turn there could be paid for. The pool decides its next turn as before.'),
   otherLimit: i18nKey('Pool "{pool}": conversation "{title}" was not tried on {member} — another of its limits is used up. The pool decides its next turn as before.'),
 });
-const MARK_PROOF_NOT_TRIED = Object.freeze({ 'not-delivered': 'notDelivered', expired: 'expired', moved: 'moved', settled: 'settled', pinned: 'pinned', paying: 'paying', 'other-limit': 'otherLimit' });   // gone: nobody to tell
+const MARK_PROOF_NOT_TRIED = Object.freeze({ 'not-delivered': 'notDelivered', 'not-durable': 'notDurable', expired: 'expired', moved: 'moved', settled: 'settled', pinned: 'pinned', paying: 'paying', 'other-limit': 'otherLimit' });   // gone: nobody to tell
 function markProofLine(session, mp, kind, why = null) {
   try {
     const k = kind === 'notTried' ? MARK_PROOF_NOT_TRIED[why] : kind;

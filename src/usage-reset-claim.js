@@ -124,6 +124,7 @@ function sanitize(j, t) {
 
 function create({ file, now = () => Date.now(), log = (...a) => console.log(...a), known = null } = {}) {
   let isKnown = typeof known === 'function' ? known : null, nameFn = null;
+  let spendOut = null;   // 主开发 r9062 (1): the engine's reader — the lanes of `key` a try out in this hub holds spent (setSpendOut)
   let state = { v: 1, claims: {}, outcomes: {}, seen: {}, rows: {} };
   // B-f276 family (主开发 r3003 (b), lane hub-loop-stalls): THE STORE-READ LAW (src/store-read-hold.js). The release read a failed read
   // or torn bytes as EMPTY with its rewrite mark set, and the save ran AT THE START with no act of anybody: the person's «I reset it»
@@ -201,10 +202,15 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     // keeps its own stamp; its served turn confirms them all). A part the out try was SENT with stays SPENT (A: only a new mark with no try
     // out makes it fresh); a part a served try confirmed stays confirmed (should (b): the pool never loses it in the gap)
     const sentTry = c.try && c.try.sentAt ? c.try : null;
+    // 主开发 r9062 (1): …and a wall's, a start's or an attended try OUT on the lane (the engine says which: it writes no try record here)
+    // keeps the lane SPENT while it is out — the earlier spent fact stays in this very write, so no instant of the file shows the lane fresh
+    // under a try that was laid or handed (a restart then places no second try by itself). No try out: the press makes it fresh (A)
+    const outLanes = (() => { try { return spendOut ? new Set((spendOut(k) || []).map(String)) : null; } catch { return null; } })();
     const fresh = want.some((l) => !(c.lanes[l] && c.lanes[l].servedAt));
     for (const l of want) {
       const r = known.find((x) => x.lane === l), was = c.lanes[l] || null;
-      c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}), ...(was && was.servedAt ? { servedAt: was.servedAt } : {}), ...(sentTry && sentTry.parts[l] ? { triedAt: sentTry.sentAt } : {}) };
+      const keptTried = sentTry && sentTry.parts[l] ? sentTry.sentAt : (outLanes && outLanes.has(l) && was && Number(was.triedAt) > 0 && !was.servedAt ? Number(was.triedAt) : null);
+      c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}), ...(was && was.servedAt ? { servedAt: was.servedAt } : {}), ...(keptTried ? { triedAt: keptTried } : {}) };
     }
     if (fresh) delete state.rows[k];   // r8829: a new mark replaces the row's last word (the press says its own at once) — not a confirmed part's
     state.claims[k] = c;
@@ -500,6 +506,7 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     onClaim: (fn) => { claimListeners.add(fn); return () => claimListeners.delete(fn); },
     setKnown: (fn) => { if (typeof fn === 'function') isKnown = fn; },
     setNameOf: (fn) => { if (typeof fn === 'function') nameFn = fn; },
+    setSpendOut: (fn) => { if (typeof fn === 'function') spendOut = fn; },   // 主开发 r9062 (1): the engine's tries out (its claim() keeps their spent fact)
     nameOf: (k) => { try { return nameFn ? nameFn(k) : null; } catch { return null; } },
     flush: () => persisted(),   // whatever is owed is on disk (the writer's next write of this file)
   };

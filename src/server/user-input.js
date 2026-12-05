@@ -211,7 +211,6 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // (a steer, a dispatch) nothing goes out now — the wrapper holds the frame, a steer rides the next tool result (that
     // record re-stamps) — so the flag writer, which keeps the instant; else the request goes out NOW
     (wasInFlight ? noteTurnFlight : noteRequestSent)(session, Date.now());
-    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }   // 主开发 r8941 (1): a reset mark's start is SENT at its first message's sending (the engine's)
     // WORK (the default classification, round 4): the user took the
     // conversation over by hand — the one non-turn signal allowed to
     // clear the loop breaker, because a human at the keyboard is
@@ -237,6 +236,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'the session did not accept the message: ' + e.message };
     }
+    // 主开发 r8941 (1) + r9062 (3): a reset mark's start is SENT by a sending that WENT — after the person's words were written to the
+    // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)
+    if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { try { noteTurnSending(session); } catch { } }
     SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch' });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
     if (userMsg && !handing) {   // B-02a3: a group hand-over draws no record of its own — the groups engine's cards do, once it was handed
       // verify r1 ① (lane worker-dispatch): the live record of a frame an AGENT typed carries who typed it — the

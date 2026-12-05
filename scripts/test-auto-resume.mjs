@@ -2480,7 +2480,7 @@ await (async () => {
   ok('18b. THE MODULE: the pre-fire gate moves it onto another member ⇒ continued (the hold is asked AFTER the gate, of the identity it lands on)', rG.sent === 1, JSON.stringify(rG));
   const rS = scene(real, { model: 'claude-sonnet-5-5' });
   ok('18b. THE MODULE: the conversation asks a model the opus cap does not draw ⇒ continued', rS.sent === 1, JSON.stringify(rS));
-  const NEEDLE = "      if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return false;";
+  const NEEDLE = "      if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return declined();";
   const mC = mutantAr([[NEEDLE, '      /* the hold removed */']]);
   const rRed = mC.mod ? scene(mC.mod) : null;
   ok('18b. RED: without the hold the timed continue goes at the plan\'s reset into the cap that still stands', mC.hits === 1 && !!rRed && rRed.sent === 1, mC.err || JSON.stringify(rRed));

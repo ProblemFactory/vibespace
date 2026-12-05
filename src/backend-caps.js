@@ -499,6 +499,7 @@ const BACKEND_CAPS = {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?
     // 'goal' = it continues an active goal; 'nothing' = read to start nothing. a thread resumed with an ACTIVE goal continues it by itself (data/bin/codex-chat-wrapper.js:1531–1536, «Codex design») — READ, not measured
     resumeContinues: 'goal',
+    initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     pool: true,
     hotSwitch: 'impossible',
     hotSwitchEvidence: null, // the 2026-08-24 P3 experiment (above) predates the record form; 'impossible' grants nothing
@@ -596,6 +597,7 @@ const BACKEND_CAPS = {
     peerDelivery: 'stash-only',
     compactEnd: null,      // ACP v1 has no compaction verb we send or observe
     frameFile: true,
+    initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     // ACP v1 has no queue verb, so the WRAPPER owns the queue (promptQueue) —
     // a plain local array, which makes remove/reorder/edit cheap array ops it
     // really serves. It cannot inject into a running prompt (session/prompt is
@@ -652,6 +654,7 @@ const BACKEND_CAPS = {
     peerDelivery: 'rpc-queue',
     compactEnd: null,
     frameFile: true,
+    initialPrompt: 'argv',   // 主开发 r9062 (4): a create's initial prompt rides the CLI's start (its adapter's args) — a reset mark's start bound to it is spent at its bind
     inputModes: { queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false },
     turnState: 'authoritative',
     inProgressTools: false,

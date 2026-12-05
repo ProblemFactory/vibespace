@@ -1745,10 +1745,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     if (pressed && !pressSpend(id, session, ident, pressPaid, out)) return false;   // B-9a24 U1: the press's test asks the attended door
     if (!pressed) { if (!spendOk(id, session, ident, kind, null, { hold: false })) return false; }
     if (pressPaid && notePress) { try { notePress(pressId, 1, pressPaid.spendReason); pressNoted = true; } catch (e) { log('[auto-resume] recording the press failed: ' + e.message); } }
+    // 主开发 r9062 (6): a hand-off that stops short of the delivery tells it as the delivery's no — a reset mark's try the gate let go ends at
+    // once, «not tried», its spent fact given back (as the batch's skip tells it), never only at its hold's end
+    const declined = () => { if (noteDelivered) { try { noteDelivered(id, false); } catch { } } return false; };
     const deliver = () => {
       const a2 = armed.get(id);
-      if (!a2 || a2.fired || a2.resetsAt !== a.resetsAt) return false;   // re-armed/disarmed while gating
-      if (session._isStreaming) return false;                            // it started working while we gated
+      if (!a2 || a2.fired || a2.resetsAt !== a.resetsAt) return declined();   // re-armed/disarmed while gating
+      if (session._isStreaming) return declined();                            // it started working while we gated
       // THE IDENTITY IS RE-RESOLVED HERE, after the gate (round 2). The gate
       // is `beforeAutoResumeFire`, which runs maybePoolAutoSwitch and can
       // RE-POINT this session's credential link — so the identity resolved
@@ -1771,13 +1774,13 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       if (!chk2.ok) {
         if (moved) log(`[auto-resume] ${id}: the gate moved this session onto ${label2 || key2} — re-checking before spending`);
         logRefusal(id, session, key2, label2, chk2, kind);
-        return false;
+        return declined();
       }
       // WHAT UNBLOCKED US decides both the journal line and the card, from the
       // ARMED RECORD (one source, one wording) — see continueNoticeFor
       const note = continueNoticeFor({ kind, armReason: a2.reason, label: label2, moved, cause });
       if (claim) Object.assign(note, claimContinueNotice({ label: label2 }));   // a continue on a reset claim says so (fireNowOnClaim)
-      if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return false;   // r5798: an OFFERED reading lifts it only for a wait whose own wall IS the cap, on the account it reads   // THE MODEL'S CAP STILL STANDS (modelCapHold): every door but the armed lane's own reading edge — nothing reserved yet
+      if (!(origin && origin.via === READING_EDGE && (!origin.member || (origin.member === key2 && a2 && a2.bucket === 'scoped'))) && capHeld(id, session, key2)) return declined();   // r5798: an OFFERED reading lifts it only for a wait whose own wall IS the cap, on the account it reads   // THE MODEL'S CAP STILL STANDS (modelCapHold): every door but the armed lane's own reading edge — nothing reserved yet
       // THE CEILING, on the identity the continue actually lands on. The gate
       // can have moved us onto a member whose budget is spent — charging the
       // one we resolved before it is the round-2 defect in a second currency.
@@ -1786,7 +1789,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
       // round-2 pin measures the distance from `moved` to `continueNoticeFor`.
       const charge = {};
       if (pressPaid && on && key2 !== on) { log(`[auto-resume] ${id}: the press's test is not sent — it would land on another account than the marked one`); return false; }   // r5474: never spent on another member
-      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true })) return false;
+      if (pressPaid ? !pressSpend(id, session, ident2, pressPaid, out) : !spendOk(id, session, ident2, kind, charge, { hold: true })) return declined();
       // AUTHORIZED, NOT SPENT (r5): from here on, EVERY exit that does not
       // deliver gives the reservation back. The arm survives each of them, so
       // this session is going to ask again — a hold left booked would keep
