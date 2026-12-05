@@ -361,36 +361,6 @@ function registerWsHandler(wss, ctx) {
   // kept under (the parse's — getHistorySessionId: a fork or a resumed parent reads by its backend id), never by claudeSessionId alone
   try { _historyReadableOff?.(); } catch { }
   const SSH = require('./session-store');
-  // E4 stage 1 (主开发 r8937 / r8938 (1)): THE SEED WHERE NOBODY LOOKS (src/server/history-reseed.js). When the last page holding a
-  // loaded history leaves, its resident is rebuilt SEEDED — by the attach's own road (the load line, the harness's warm, the read off the
-  // loop) — if the convert lane already walked its transcript (no pass is started for it). Never under a page: one that comes stops it
-  let _reseedSvc = null;
-  const reseedSvc = () => _reseedSvc || (_reseedSvc = require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts: null }));
-  const reseedHeld = (s) => !!(s && s.clients instanceof Map && s.clients.size > 0);   // any page socket: it holds the drawn history (shown or not)
-  const reseedDeps = {
-    setting: () => (typeof serverSetting === 'function' ? serverSetting('history.rangeCards') : false),
-    holdsDrawn: reseedHeld,
-    live: (sid) => activeSessions.get(sid),
-    readRecords: async (s, sid) => {
-      if (s.host) return null;   // a paired machine's conversation: its older pages are E1's slab (no seed)
-      const wanted = () => activeSessions.get(sid) === s && !reseedHeld(s);
-      const ticket = await LOAD_LINE.enter(sid, { bulk: true, wanted, loaded: () => false });
-      if (!ticket) return null;
-      try {
-        const hid = SSH.getHistorySessionId(s);
-        try { const warm = harnessOf(s.backend || 'claude').store?.warmTranscript; if (warm && hid) await warm(hid, s.cwd, { remote: false, session: s, bulk: true }); } catch { }
-        const sm = createSessionMessages(s, sid);
-        await readOffLoop(sm, { label: `reseed ${sid}`, wanted, bulk: true });
-        if (!wanted()) { ticket.leave(); return null; }
-        let records = null; try { records = sm.raw(); } catch { records = null; }
-        if (!records || sm.notLoaded) { ticket.leave(); return null; }   // a read that failed or was refused: nothing rebuilt
-        return { records, sm, stamp: SSH.residentStartOf(records), ref: { backend: s.backend || 'claude', sessionId: hid, cwd: s.cwd || '' }, sid, done: () => ticket.leave() };
-      } catch (e) { ticket.leave(); throw e; }
-    },
-    seedOf: (s, read) => reseedSvc().residentSeed(read.ref, null, read.stamp, { prefix: read.sid }),   // the live window's ids: its hub session id (history-seam seamOfAsk)
-    rebuild: (s, sid, read, seed) => rebuildHistory(s, sid, read.records, { helperResults: typeof read.sm.helperResults === 'function' ? read.sm.helperResults() : null, fromStart: read.sm.fromStart === true, seed }),
-  };
-  const reseedAfterLeave = (session, sid) => { if (reseedHeld(session)) return; require('./server/history-reseed.js').reseedWhereNobodyLooks(session, sid, reseedDeps).catch((e) => console.warn(`[ws] ${sid}: its resident was not reseeded — ${(e && e.message) || e}`)); };
   _historyReadableOff = SSH.onHistoryReadable((historyId) => {
     for (const [sid, s] of SSH.historyWaitersOf(activeSessions, historyId)) {
       try { broadcastToSession(s, sid, { type: 'history-ready', sessionId: sid }); } catch (e) { console.warn('[ws] history-ready not sent:', e && e.message); }
@@ -2768,7 +2738,6 @@ function registerWsHandler(wss, ctx) {
           SHOWN.noteGone(session, ws, Date.now());   // C2: the socket closing while it showed the conversation ends that showing
           session.clients.delete(ws);
           resizeSessionToMin(session, sid);
-          reseedAfterLeave(session, sid);   // E4 stage 1 (r8938 (1)): the last page gone — the resident seeded where nobody looks
         }
       }
     });

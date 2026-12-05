@@ -749,8 +749,9 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const mm = createMessageManager(session.backend || 'claude', sessionId, { threadId: session.backendSessionId || session.claudeSessionId || null }); // the rendered conversation's id = the codex ledger-key DEFAULT (file-tagged records key by their own file; wrapper_meta re-points it; null before a fresh thread is adopted)
   mm.recordsFromStart = fromStart === true; // B-437e files tier (r1247): the caller's word that `records` reach the transcript's start
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
-  // E4 stage 1 (主开发 r8937 / r8938): a SEED taken for THIS stamp (the whole's turn count and key counts there) numbers the resident as
-  // the whole does — only where nobody looks (src/server/history-reseed.js); every attach's rebuild is unseeded (it never waits on the pass)
+  // E4 stage 1 (主开发 r8937 / r8938 / r9089): a SEED taken for THIS stamp (the whole's numbers there) numbers the resident as the whole
+  // does. NO ROAD PASSES ONE IN THIS STAGE (r9089: no act of its own ever seeds a resident; a seed may ride only a rebuild made for its
+  // own reason — the one such is C3's redraw, the shown attach's whole load after a let-go: stage 2's question)
   if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { mm.applySeed(seed); session._residentStart = { ...session._residentStart, seeded: true }; }
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });

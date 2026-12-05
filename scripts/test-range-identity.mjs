@@ -522,9 +522,9 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is not off; its word said, OFF none');
 }
 
-console.log('§12 THE SEED WHERE NOBODY LOOKS (主开发 r8937 / r8938 (1): src/server/history-reseed.js; normalizers.rebuildHistory takes the seed)');
+console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and no road passes one in this stage (主开发 r9089: no act of its own ever seeds a resident)');
 {
-  const RS = require(path.join(REPO, 'src/server/history-reseed.js')), NZ = require(path.join(REPO, 'src/normalizers.js')), SS = require(path.join(REPO, 'src/session-store.js'));
+  const NZ = require(path.join(REPO, 'src/normalizers.js')), SS = require(path.join(REPO, 'src/session-store.js'));
   // THE REBUILD: a seed taken for its stamp numbers the resident as the whole does; a seed of another stamp is not taken
   const En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean)), n = A.L.length;
   const L = runStarts(A.L).filter((k) => k > 0)[4], st = fs.statSync(A.fp);
@@ -537,38 +537,14 @@ console.log('§12 THE SEED WHERE NOBODY LOOKS (主开发 r8937 / r8938 (1): src/
   const d = compare(wholeIn(A.W, L, n), cardsOf(good)), dOther = compare(wholeIn(A.W, L, n), cardsOf(other)), dNone = compare(wholeIn(A.W, L, n), cardsOf(none));
   ok(d.length === 0 && good._residentStart.seeded === true && seed.turnIndex > 0, `a rebuild handed the seed of its stamp (line ${L}, turn ${seed.turnIndex}) draws the whole's cards from there and says it is seeded`, d.slice(0, 3));
   ok(dOther.length > 0 && !other._residentStart.seeded && dNone.length > 0 && !none._residentStart.seeded, `RED: a seed taken for another byte is not applied (${dOther.length} differences, unseeded), nor is none (${dNone.length})`);
-  // THE ARMS of the decision (every step handed in)
-  const mk = (o = {}) => ({ mode: 'chat', _historyLoaded: true, clients: new Map(), _residentStart: { byte: 10, ino: 1 }, ...o });
-  const run = async (session, over = {}) => {
-    const log = [], deps = { setting: () => true, holdsDrawn: (s) => s.clients.size > 0, live: () => session,
-      readRecords: async () => { log.push('read'); return { records: [], stamp: { byte: 10 }, done: () => log.push('done') }; },
-      seedOf: async () => { log.push('seed'); return { turnIndex: 3, counts: [] }; },
-      rebuild: async () => { log.push('rebuild'); }, ...over(log) };
-    const why = await RS.reseedWhereNobodyLooks(session, 'hub-1', deps);
-    return { why, log: log.join(',') };
-  };
-  const plain = await run(mk(), () => ({}));
-  const shown = await run(mk({ clients: new Map([[{}, {}]]) }), () => ({}));
-  const off = await run(mk(), () => ({ setting: () => false }));
-  const unloaded = await run(mk({ _historyLoaded: false }), () => ({}));
-  const seeded = await run(mk({ _residentStart: { byte: 10, seeded: true } }), () => ({}));
-  const s1 = mk(), came = await run(s1, (log) => ({ readRecords: async () => { log.push('read'); s1.clients.set({}, {}); return { records: [], stamp: { byte: 10 }, done: () => log.push('done') }; } }));
-  const s2 = mk(), came2 = await run(s2, (log) => ({ seedOf: async () => { log.push('seed'); s2.clients.set({}, {}); return { turnIndex: 3, counts: [] }; } }));
-  const noSeed = await run(mk(), (log) => ({ seedOf: async () => { log.push('seed'); return null; } }));
-  const s3 = mk(), gone = await run(s3, (log) => ({ live: () => null }));
-  ok(plain.why === 'rebuilt' && plain.log === 'read,seed,rebuild,done', `no page holds it: read (the load line), seed, rebuild, the line left (${plain.why}: ${plain.log})`);
-  ok(shown.why === 'held' && shown.log === '' && off.why === 'off' && unloaded.why === 'not-loaded' && seeded.why === 'seeded', `a page holding it (shown, or hidden after it drew): nothing asked (${shown.why}); off (${off.why}), not loaded (${unloaded.why}), already seeded (${seeded.why}): nothing`);
-  ok(came.why === 'held' && came.log === 'read,done' && came2.why === 'held' && came2.log === 'read,seed,done', `a page that comes while the records are read, or while the seed is asked, stops it: nothing rebuilt under it (${came.log} / ${came2.log})`);
-  ok(noSeed.why === 'no-seed' && noSeed.log === 'read,seed,done' && gone.why === 'gone' && gone.log === 'read,done', `no pass the lane walked: no seed, nothing rebuilt (${noSeed.log}); a conversation replaced meanwhile: nothing (${gone.why})`);
-  const s4 = mk(); let release; const slow = new Promise((r) => { release = r; });
-  const first = run(s4, (log) => ({ readRecords: async () => { log.push('read'); await slow; return { records: [], stamp: { byte: 10 }, done: () => log.push('done') }; } }));
-  const second = await run(s4, () => ({})); release(); const firstDone = await first;
-  ok(second.why === 'asked' && second.log === '' && firstDone.why === 'rebuilt', `one reseed at a time a conversation: a second leave while one runs asks nothing (${second.why})`);
-  // the wiring: the socket's close asks it after the page leaves; the deps are the attach's own road
-  const WSs = read('src/ws-handler.js');
-  ok(/session\.clients\.delete\(ws\);\n\s+resizeSessionToMin\(session, sid\);\n\s+reseedAfterLeave\(session, sid\);/.test(WSs) && /const ticket = await LOAD_LINE\.enter\(sid, \{ bulk: true, wanted, loaded: \(\) => false \}\);/.test(WSs) && /await readOffLoop\(sm, \{ label: `reseed \$\{sid\}`, wanted, bulk: true \}\);/.test(WSs),
-    'the wiring: a closed socket asks it after its page leaves; the records come through the load line and off the loop, as an attach reads them');
+  // NO ROAD SEEDS A RESIDENT (r9089): no rebuild is handed a seed anywhere in the tree; a page socket's close asks nothing of the history
+  const srcs = ['src/ws-handler.js', 'src/normalizers.js', 'src/server/history-release.js', 'src/transcript-service.js', 'src/routes/sessions.js'].map((f) => [f, read(f)]);
+  const seededCall = srcs.filter(([, t]) => /rebuildHistory\([^)]*\bseed\b/.test(t)).map(([f]) => f);
+  const WSs = read('src/ws-handler.js'), closeBlock = WSs.slice(WSs.indexOf("ws.on('close', () => {"), WSs.indexOf("ws.on('close', () => {") + 1200);
+  ok(seededCall.length === 0 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
+    `no road hands a rebuild a seed (${seededCall.join(', ') || 'none'}), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
 }
+
 
 console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; src/lib/history-causes.js slabCardsToReplace, src/lib/chat-view-seek.js)');
 {
