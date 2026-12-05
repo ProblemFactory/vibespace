@@ -800,14 +800,15 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     ok(unclassified(FV9.NAMES).length === 0 && Object.keys(FRONTEND_VERBS).every((n) => FV9.NAMES.includes(n)), `(f)(a) the paired frontends' ${FV9.NAMES.length} verbs, each classified a receipt: ${FV9.NAMES.join(', ')}`, unclassified(FV9.NAMES));
     const FILES9 = ['src/routes/frontend-door.js', 'src/server/frontend-reads.js', 'src/frontend-verbs.js'];
     const ENGINE9 = /\b(secretGet|secretNames|secretPut|keyFor|filePut|fileGet|agentFilePut|agentFileGet|noteUse|useCounts)\s*\(|vault-engine|vault-contents|getVault\b/;
-    const reach9 = FILES9.filter((f) => ENGINE9.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+    const codeOf9 = (f) => tokensOf(fs.readFileSync(path.join(REPO, f), 'utf8')).toks.map((t) => (t.value != null ? String(t.value) : t.type.label)).join(' ');   // code tokens only: a comment naming the engine is no reach
+    const reach9 = FILES9.filter((f) => ENGINE9.test(codeOf9(f)));
     ok(reach9.length === 0, `(f)(b) REACH: the verb door, its table and its answers name no engine key (${FILES9.length} files read)`, reach9);
     // (c) THE SWEEP over the REAL door
     const FS9 = require(path.join(REPO, 'src/server/frontends-store.js'));
     const D9 = path.join(ROOT8, 'frontends'); fs.mkdirSync(D9, { recursive: true });
     fs.writeFileSync(path.join(D9, 'frontends.json'), JSON.stringify({ v: 1, frontends: [{ id: FE9.id, pub: FE9.pub, state: 'pinned', name: 'Law reader', origin: 'https://law.example', pinnedAt: Date.now() - 60000, pinnedBy: '0123456789ab', gen: 0, limitPerMinute: 600, lastSeen: null, scopes: [...FV9.NAMES.filter((n) => n !== 'hello')] }] }));
     const todos9 = new (require(path.join(REPO, 'src/user-todos.js')).UserTodoManager)({ dataDir: path.join(ROOT8, 'todos-fe'), expirySweepMs: 0 });
-    const ask9 = todos9.add('law-session', { text: 'Ship the law tonight?', detail: 'the sweep asks', sessionName: 'Law local' });
+    const ask9 = todos9.add('law-session', { text: 'Ship the law tonight?', detail: 'the sweep asks', sessionName: 'Law local', origin: 'agent' });
     const store9 = FS9.create({ dataDir: D9, wss: { clients: new Set() }, writer: { dirty() { }, durable: () => Promise.resolve(true) }, log: quiet8, getUserTodos: () => todos9 });
     const verbSweep = async (doorMod) => {
       const app = express8(); doorMod.register(app, { store: store9, getUserTodos: () => todos9, publicUrl: () => 'https://hub.example.net', version: 'law' });

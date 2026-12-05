@@ -116,7 +116,7 @@ const ROWS = {
     ['The vault is locked — {n} waiting on it', 'person', 'THE STRIP (place 1) — how many the lock stopped; its Unlock… button beside the words'],
     ['device links, the relay and account switching are waiting', 'person', 'THE STRIP before anything was stopped (place 1)'],
     ['Vault locked — click to unlock', 'person', 'the lock chip\'s title (taskbar + phone nav) + the ⚙ button\'s title (lane vault-locked-loud, int332) — each is the door', { count: 2 }],
-    ['Vault locked', 'label', 'the lock chip\'s own two words and the toast confirming a person\'s own lock act — the chip\'s title says the facts', { count: 2 }],
+    ['Vault locked', 'label', 'the lock chip\'s own two words and the toast confirming a person\'s own lock act (row B-3dc8 P2 U3: and its form with paired frontends pinned — how many keep working, one press to their list) — the chip\'s title says the facts', { count: 3 }],
     ['Unlock the vault', 'label', 'the unlock dialog\'s own title — the dialog IS where a person unlocks it'],
   ],
   // lane vault-paste-request: the paste box's own state line INSIDE its For-you item (and the ⑥ dialog's verdict) — a field verdict

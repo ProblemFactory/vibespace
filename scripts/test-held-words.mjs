@@ -137,6 +137,7 @@ const NOT_HELD = {
 // step leaves it, so that door's words stand (classed so in ①b too)
 const OWN_DOOR = {
   connections_unread: 'row B-2565 U1 (lane bl-tests-chrome): the declared connections\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/connections-store.js); no page of U1 draws a list of them',
+  try_again: 'row B-3dc8 P2 U3 (lane bl-tests-chrome): a paired frontend\'s read verb while For you or the frontends store is held — the verb door answers {v, code} with Retry-After (src/server/frontend-reads.js, src/routes/frontend-door.js); the frontend\'s own author words it (docs/frontend-protocol.md), no page of the hub draws it',
   frontends_unread: 'row B-3dc8 P2 U2a (lane bl-tests-chrome): the paired frontends\' hold code — no route refuses with it: the owner\'s routes answer store_unreadable carrying the hold\'s own words (src/server/frontends-store.js heldRefusal)',
   pod_update_unread: 'row B-079b U2 (lane card-door-in-chat): the pod update flag held — no route answers this code: the presses refuse with the pod update model\'s own store-unread (src/pod-update-model.js REFUSALS) and the read says none; the family\'s notice names the file by its plain name',
   peer_links_unread: 'row B-98ea lane B: the asking side\'s copies of its links (src/server/browser-peer-client.js) — the store\'s own hold words its refusal (hold.words: read again by itself, nothing written over, an add or a removal waits)',

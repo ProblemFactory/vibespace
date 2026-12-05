@@ -568,6 +568,7 @@ const VROWS = [
   const h1 = signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {});
   const hello = await verbAsk(S, 'hello', h1, O), replay = await verbAsk(S, 'hello', h1, O);
   const other = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}), { origin: 'https://evil.example' });
+  const lastIn = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));   // the fourth admitted (hello, its replay and the other origin's count too)
   const fourth = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}));
   const unset = await verbAsk(S, 'hello', signVerb(VH, 'fe-0c0c0c0c0c0c', 'hello', {}));
   const notGranted = await verbAsk(S, 'foryou.list', signVerb(VJ, 'fe-0d0d0d0d0d0d', 'foryou.list', {}));
@@ -576,7 +577,7 @@ const VROWS = [
   ok(unknown.status === 401 && unknown.j.code === 'unknown_frontend' && revoked.status === 403 && revoked.j.code === 'frontend_revoked' && revoked.h['access-control-allow-origin'] === 'https://old.example'
     && wrongKey.status === 401 && wrongKey.j.code === 'bad_signature' && clock.status === 401 && clock.j.code === 'clock' && long.status === 413 && S.door.stats().bodyReads === 1
     && hello.status === 200 && hello.h['access-control-allow-origin'] === 'https://notes.example' && replay.status === 401 && replay.j.code === 'replayed'
-    && other.status === 200 && !('access-control-allow-origin' in other.h) && fourth.status === 429 && fourth.j.code === 'frontend_limit' && Number.isFinite(fourth.j.freesAt)
+    && other.status === 200 && !('access-control-allow-origin' in other.h) && lastIn.status === 200 && fourth.status === 429 && fourth.j.code === 'frontend_limit' && Number.isFinite(fourth.j.freesAt)
     && unset.status === 429 && unset.j.code === 'limit_unset' && notGranted.status === 403 && notGranted.j.code === 'not_granted' && unknownVerb.status === 404 && unknownVerb.j.code === 'unknown_verb' && badArgs.status === 400 && badArgs.j.code === 'bad_args',
     '⑲ the verb door: an unknown id, a revoked one (its own origin echoed for that answer), a wrong key, a clock off, a length over 4 KB (read 0), a replay, its OWN limit (4: the fifth ask refused, with when it frees) and none set, a verb unknown, one not granted, an unknown argument — each by name; its own origin echoed, another never',
     { unknown: unknown.j, revoked: revoked.j, fourth: fourth.j, unset: unset.j, notGranted: notGranted.j, unknownVerb: unknownVerb.j, badArgs: badArgs.j });
@@ -595,7 +596,7 @@ console.log('— ⑳ the answers: what the card page draws, a closed list, never
   ok(hello.status === 200 && J(hello.j.verbs.map((v) => v.verb)) === '["hello","foryou.list","foryou.read"]' && hello.j.id === 'fe-0a0a0a0a0a0a' && hello.j.limitPerMinute === 60 && hello.j.version === '9.9.9',
     '⑳ hello: the hub\'s version, this table, the frontend\'s own id, limit and scopes', hello.j);
   ok(l0.j.items.length === 50 && l0.j.pages === 2 && l0.j.total === 61 && l1.j.items.length === 11 && same.j.unchanged === true && same.j.mark === l0.j.mark
-    && !!ask && ask.kind === 'ask' && ask.text === 'Ship it tonight?' && ask.detail === 'the notes are ready' && /^[0-9a-f]{16,}$/.test(String(ask.shown)) && ask.who === 'Builder'
+    && !!ask && ask.kind === 'ask' && ask.text === 'Ship it tonight?' && ask.detail === 'the notes are ready' && /^q1:[0-9a-f]{16}:\d+$/.test(String(ask.shown)) && ask.who === 'Builder'
     && !!door && door.kind === 'door' && door.title === 'New messages awaiting approval on Ops' && door.titleKey.key === 'New messages awaiting approval on {account}' && door.card === 'https://hub.example.net/card.html#foryou/ut-door000001' && !('detail' in door)
     && !!vault && vault.kind === 'vault' && vault.onHub === true && !/"locked"|"vault":\{|"answers"/.test(all)
     && r1.j.item.shown === ask.shown && r2.j.unchanged === true && r404.status === 404 && r404.j.code === 'not_found',
