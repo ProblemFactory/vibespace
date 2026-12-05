@@ -375,24 +375,28 @@ try {
     try { A = await open(ver.webSocketDebuggerUrl); const at = await A.ask('Target.attachToTarget', { targetId: target.id, flatten: true }); sidA = at.result && at.result.sessionId; } catch { A = null; }
     const pair = async () => { await A.ask('WebAuthn.enable', { enableUI: false }, sidA); const a = await A.ask('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: true } }, sidA); return a.result ? a.result.authenticatorId : null; };
     const known = async (auth) => !!auth && !(await A.ask('WebAuthn.getCredentials', { authenticatorId: auth }, sidA)).error;
+    let lastSeenMs = null;
     const second = async (kind, end) => {   // → the second connection's close, SEEN (its time) — bounded (3 s)
       const B = await open(kind === 'page' ? target.webSocketDebuggerUrl : ver.webSocketDebuggerUrl);
       if (kind === 'browser') { const at = await B.ask('Target.attachToTarget', { targetId: target.id, flatten: true }); const sid = at.result && at.result.sessionId; if (sid) { await B.ask('DOM.enable', {}, sid); if (end === 'clean') await B.ask('Target.detachFromTarget', { sessionId: sid }); } }
       else await B.ask('Page.getLayoutMetrics', {});
+      const asked = Date.now();   // r9092 (6): the close's own time, asked → SEEN (the helper's close wait is set from it)
       if (end === 'hard') B.s.terminate(); else B.s.close(1000);
-      return Promise.race([B.closed, sleep(3000).then(() => Date.now())]);
+      const seenAt = await Promise.race([B.closed, sleep(3000).then(() => null)]);
+      lastSeenMs = seenAt ? seenAt - asked : null;
+      return seenAt || Date.now();
     };
     const rows20 = [];
     if (A && sidA) for (const [kind, end] of [['browser', 'clean'], ['browser', 'hard'], ['page', 'clean'], ['page', 'hard']]) try {
       const old = await pair();
-      const seenAt = await second(kind, end);
+      const seenAt = await second(kind, end), closeSeenMs = lastSeenMs;
       const atSeen = await known(old);
       let dropMs = atSeen ? null : 0;
       while (dropMs === null && Date.now() - seenAt < 2000) { await sleep(5); if (!(await known(old))) dropMs = Date.now() - seenAt; }
       const fresh = await pair(), seen2 = await second(kind, end), atOnce = await pair();   // a pairing made at once at the close
       let lostAgainMs = null;
       while (lostAgainMs === null && Date.now() - seen2 < 1000) { await sleep(5); if (!(await known(atOnce))) lostAgainMs = Date.now() - seen2; }
-      rows20.push({ kind, end, atSeen, dropMs, pairedAtOnce: !!atOnce, lostAgainMs, freshGoneToo: !(await known(fresh)) });
+      rows20.push({ kind, end, closeSeenMs, atSeen, dropMs, pairedAtOnce: !!atOnce, lostAgainMs, freshGoneToo: !(await known(fresh)) });
     } catch (e) { rows20.push({ kind, end, error: String((e && e.message) || e) }); }
     try { if (A) A.s.close(1000); } catch { }
     console.log(`  · ⑳ THE TELLING MEASURE (B-8b15, r9047 / r9050), this Chrome — measured, judged nothing: ${J(rows20)}`);
