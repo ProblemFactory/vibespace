@@ -150,7 +150,7 @@ export function presetNotBackWords(n = {}) {
   if (n.stopped) parts.push(n.stopped === 1 ? t('1 stopped conversation — resume it from the sidebar') : t('{n} stopped conversations — resume each from the sidebar', { n: n.stopped }));
   if (n.elsewhere) parts.push(n.elsewhere === 1 ? t('1 conversation runs in another terminal — open it from the sidebar when it has ended there') : t('{n} conversations run in another terminal — open each from the sidebar when it has ended there', { n: n.elsewhere }));
   if (n.away) parts.push(n.away === 1 ? t('1 conversation on another machine that is away or no longer runs it') : t('{n} conversations on another machine that is away or no longer runs them', { n: n.away }));
-  if (n.gone) parts.push(n.gone === 1 ? t('1 conversation nothing names any more') : t('{n} conversations nothing names any more', { n: n.gone }));
+  if (n.gone) parts.push(n.gone === 1 ? t('1 conversation that no longer exists') : t('{n} conversations that no longer exist', { n: n.gone }));
   if (n.unopened) parts.push(n.unopened === 1 ? t('1 window this page can no longer open') : t('{n} windows this page can no longer open', { n: n.unopened }));
   return parts.length ? t('Not given back by this preset: {parts}', { parts: parts.join(' · ') }) : null;
 }

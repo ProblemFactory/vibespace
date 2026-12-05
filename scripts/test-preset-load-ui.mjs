@@ -116,8 +116,8 @@ const PLANTED = [
   { winId: 'win-b7c30000-0002', type: 'b7c3-retired', title: 'Retired kind', openSpec: { action: 'openRetiredB7c3' }, gridBounds: { left: 0.3, top: 0, width: 0.3, height: 0.3 } },
 ];
 const WORDS = {
-  en: 'Not given back by this preset: 1 conversation nothing names any more · 1 window this page can no longer open',   // each part said at one (r9056 (1))
-  zh: '此预设未能还原：1 个已没有任何记录指向的对话 · 1 个本页已无法再打开的窗口',
+  en: 'Not given back by this preset: 1 conversation that no longer exists · 1 window this page can no longer open',   // each part said at one (r9056 (1))
+  zh: '此预设未能还原：1 个已不存在的对话 · 1 个本页已无法再打开的窗口',   // 主开发 r9108: the part's words a person would say
 };
 const URL_ = hub.url('/');
 const load = async (lang) => {
