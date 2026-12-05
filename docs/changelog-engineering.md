@@ -4,6 +4,27 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.434 — 2026-12-04
+
+### The hotfix: four units on 2.369.433, cut once (主开发 r8869, r8872)
+- THE UNITS, picked onto the release 708b002af commit by commit (rerere off), in this order. Record 3131 (lane bl-accounts, one
+  commit): the reset mark's try reads a refused signal's part as the real capture gives it — src/server/usage-pool-engine.js
+  refusedPartOf, markTryRefused, markTryAnswered: a known and marked part fails with the undo while a part stands, a known part not
+  marked is said as that limit with Try again, an unknown one fails with no part named. Record 3132 (its follow, one commit): a
+  named part outranks one that is not; a turn that went on is a refusal only by a known, marked part. Record 3129 (lane
+  lg-store-writes, one commit, tests and kb): test-hub-stores-synced's F3b and F3c wait on facts the product gives, never the leg's
+  own clock — the cure of 2.369.433's master run's red suite. Record 3130 (lane bl-vault, one commit): every agent tool's stdout
+  and stderr pipes made blocking at its start (src/cli-call.js), so its output lands whole; data/bin/vibespace-vault says a cut and
+  its place; src/server/vault-run-door.js counts each stream. The units' own notes stand in their commit messages and in the kb
+  files they touched; this block is the hotfix's own.
+- NO MEETING. The four picked commits met nothing git did not merge; every picked commit has the patch id of its own commit. No
+  spend file is touched and no fast row is added or restated: the fast sum stands at 2851.933 s under the release's cap of 2852 s.
+- CUT ONCE. The candidate 36d56cef2: the company scan clean commit by commit and over the whole range; the hosted proof on
+  ci/proof434h (run 47468959988) read against 2.369.433's own proof (run 47423509211).
+- THE DEVICE BUNDLE DID NOT MOVE: of its 681 inputs only src/agentd/version.js changed (the version step); the build at the
+  version step gives 2.369.433's 5437513 bytes, one byte away (the version string, which keeps its length), signed for
+  2.369.434 (sha256 f1ef1fa1…, key 634fa9b38a807bd4); section 107's base is restated to the same size.
+
 ## 2.369.433 — 2026-12-04
 
 ### The hotfix: two units on 2.369.432, cut once (主开发 r8852, r8853)

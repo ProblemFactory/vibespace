@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.434 — 2026-12-04
+
+### Fixed
+- When the first use of an account you marked as reset is refused, its row now says the last use failed and offers to undo the mark, not that another limit did.
+- Output of VibeSpace's agent tools is no longer cut short at 8 or 16 KB on a busy machine; a command run through the vault says when its output was cut.
+
 ## 2.369.433 — 2026-12-04
 
 ### Changed
