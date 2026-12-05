@@ -243,9 +243,14 @@ try {
   let pic = 10, tear = 1, words = 0;
   for (const lang of ['en', 'zh']) for (const [size, metrics] of sizes) {
     const w = W[lang];
-    await cdp('Emulation.setDeviceMetricsOverride', metrics);
-    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang} at a ${size}'s width (${metrics.width}): the app and the Channels rail's All list`);
+    // the app loaded and the Channels rail opened at a desk's width; a phone's width then NARROWS THE VIEWPORT IN PLACE (the panel stays
+    // drawn — test-channels-aggregate-ui ⑪b's road: a page LOADED at a phone's width draws the phone's own navigation, no rail)
+    await cdp('Emulation.clearDeviceMetricsOverride');
+    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app and the Channels rail's All list at a desk's width`);
+    if (size === 'phone') { await cdp('Emulation.setDeviceMetricsOverride', metrics); await sleep(600); }
+    ok(verdictOf(await evaljs(`window.innerWidth === ${metrics.width} && !!document.querySelector('.rail-panel-channels')`)), `${lang} at a ${size}'s width (${metrics.width}): the Channels panel stands`);
     words++;
+    try {
     // (1) searching: the scan held by the suite's mark
     fs.writeFileSync(SCANHOLD, 'held by the suite\n');
     ok(verdictOf(await filter(`older thread ${words}`)), `${lang}/${size}: the filter took the words`);
@@ -275,6 +280,7 @@ try {
     const s4 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.unread)));
     ok(s4.ok && !(s4.f.notes || []).some((n) => n.includes(w.none)), `${lang}/${size}: «${s4.f && (s4.f.notes || []).find((n) => n.includes(w.unread))}» — never «${w.none}»`, s4.f && s4.f.notes);
     await shotNote(`${pic++}-unread-${size}-${lang}`);
+    } finally { fs.rmSync(SCANHOLD, { force: true }); fs.rmSync(OVER, { force: true }); }   // a scene that failed never leaves a later search held
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
   for (const lang of ['en', 'zh']) {
