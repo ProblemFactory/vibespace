@@ -43,6 +43,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   const copyOf = (file, text, tag, swaps) => { let x = text; for (const [a, b] of swaps) { const n = x.split(a).length - 1; if (n !== 1) { ck(`mark proof RED (${tag}): its anchor hits once — found ${n}: ${JSON.stringify(a.slice(0, 90))}`, false); return null; } x = x.replace(a, b); } return MPM.load(file, x, tag); };
   const engRed = (tag, swaps) => copyOf('src/server/usage-pool-engine.js', ENG_SRC, tag, swaps);
   const engReal = require(path.resolve('src/server/usage-pool-engine.js'));
+  // THE TIER RULE's knob (主开发 r8865 (7), B-7e49's form), set only by the heavy twin test-pool-mark-proof-axis: the r7182 block's every red,
+  // the pin riders whole, r7710 (A)'s every scene, THE TABLE's every cell, its second axis whole, the cure's every red and LAW C's ninety
+  // seconds whole run there; the fast run keeps each law's own leg and red
+  const POOL_MARK_PROOF_AXIS = process.env.POOL_MARK_PROOF_AXIS === '1';
   const START_ASK = "    if (!memberPoolsOf(key).some((a) => startTakesTry(a.id, key))) return false;\n";   // 主开发 r8033 L3: the press's promise asks the start's own decision
   const GATES_FN = 'function markProofGates(member, poolId, model, session = null, now = Date.now(), { lanes = null, payUnknownOk = false } = {}) {\n', GATES_PASS = '  return null;   // PATCHED: every gate passes (one other clause alone stands)\n';
   const scr = scratch('mark-proof'); fs.rmSync(scr, { recursive: true, force: true }); fs.mkdirSync(scr, { recursive: true });
@@ -293,6 +297,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     }
   }
 
+  // THE TIER RULE (主开发 r8865 (7)) for the r7182 block below: the fast run keeps every law's leg and ONE red for the block (leg 1's,
+  // lands-dropped); its other eight reds run in the heavy twin
+  if (!POOL_MARK_PROOF_AXIS) console.log('  · r7182: every law leg runs here, with ONE red for the block (leg 1, lands-dropped); its other eight reds (leg 2, leg 3, (a), (b) twice, (c), (e), (f)) run in the heavy twin test-pool-mark-proof-axis');
   // ══ 主开发 r7182: THE ROUND's THREE LEGS AND ITS (a)–(f), each with its red ══
   // (1) THE FIRE's VETO «no longer lands on the member»: linked elsewhere between the placing and the fire — not sent as a proof, its close
   // said once, its mark given back (a later wall takes it)
@@ -327,24 +334,30 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       && typeof JA[KEYS.refused] === 'string' && /消しました/.test(JA[KEYS.refused]) && typeof JA[KEYS.refusedKept] === 'string' && /これ以上は試しません/.test(JA[KEYS.refusedKept]);
     ck(`mark proof (r7182 leg 2) the MARKED lane refused says «cleared» alone (${J(a && { refused: a.refused, kept: a.kept })}); ANOTHER lane refused says «not confirmed … asks no more tries» alone (${J(b && { refused: b.refused, kept: b.kept })}); each by its own dictionary row (zh, ja: ${rows})`,
       !!a && a.refused === 1 && a.kept === 0 && !!b && b.refused === 0 && b.kept === 1 && rows);
+    if (POOL_MARK_PROOF_AXIS) {
     const sw = engRed('sentences-swapped', [["markProofLine(session, mp, kept0 ? 'refusedKept' : 'refused');", "markProofLine(session, mp, kept0 ? 'refused' : 'refusedKept');"]]);   // r8865: the line said beside the row's answer (markProofRefused)
     const as = sw ? await refuseScene(sw, 'sevenDay') : null;
     ck(`mark proof RED (leg 2): the two sentences swapped — the marked lane's refusal says «not confirmed» (${J(as && { refused: as.refused, kept: as.kept })})`, !!as && as.refused === 0 && as.kept === 1);
+    }
     const restart = (E) => { if (!b) return null; const f = world({ reuse: b.v, E }); const u = f.mk('u'); f.wall(u, f.X); return { on: f.on('u'), arms: f.proofArms('u').length }; };
     const r3 = restart(engReal);
     ck(`mark proof (r7182 leg 3) after a refusal through ANOTHER lane, a FRESH engine over the same stores (the hub restarted: the in-memory spend forgotten) places NO further proof — that lane's demotion stands on disk (${J(r3)})`, !!r3 && r3.on === 'X' && r3.arms === 0);
+    if (POOL_MARK_PROOF_AXIS) {
     const nv = engRed('verdict-dropped', [["  return v && v.usable === true ? null : 'other-limit';\n", "  return null;   // PATCHED: the verdict with the mark laid on dropped\n"]]);
     const r3r = nv ? restart(nv) : null;
     ck(`mark proof RED (leg 3): the placing's «other limit» dropped — the restarted hub sends a SECOND conversation onto the member that just refused (${J(r3r)})`, !!r3r && r3r.on === 'M' && r3r.arms === 1);
+    }
   }
   // (a) A PROOF WHOSE CONVERSATION IS GONE gives its mark back (as the gate's own branch does): a later wall takes the proof
   {
     const goneScene = (E) => { const v = world({ E }); if (!v) return null; const s = v.mk('s'), t = v.mk('t'); v.wall(s, v.X); v.sessions.delete('s'); v.wall(t, v.X); return { t: v.on('t'), arms: v.proofArms('t').length, said: v.lines.some((l) => /\[pool\] s: the reset mark's proof on .* ended unsent \(its conversation is gone\)/.test(l)) }; };
     const r = goneScene(engReal);
     ck(`mark proof (r7182 (a)) the proof's conversation closed before its fire: the proof ends unsent, said in the journal, and its mark is given back — the next wall ("t") takes it (${J(r)})`, !!r && r.t === 'M' && r.arms === 1 && r.said);
+    if (POOL_MARK_PROOF_AXIS) {
     const red = engRed('hold-keeps-spent', [['  markProofSpend(p.keys, false);\n', '']]);
     const b = red ? goneScene(red) : null;
     ck(`mark proof RED ((a)): an end that keeps the mark spent leaves the mark asking nothing — "t" stays (${J(b)})`, !!b && b.t === 'X' && b.arms === 0);
+    }
   }
   // (b) the press's own test still OUT on the member counts as one out — at the placing and at a start
   {
@@ -353,21 +366,25 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     void outScene;
     const r = fo(engReal);
     ck(`mark proof (r7182 (b)) a press's own test still out on Home counts as one out: no wall proof, no start's guess there (${J(r)})`, !!r && r.on === 'X' && r.arms === 0 && r.start === 'X');
+    if (POOL_MARK_PROOF_AXIS) {
     const red = engRed('fires-out-dropped', [["    if (markProofFiresOut(m.id, now)) continue;   // 主开发 r7182 (b): the press's own test still out on it\n", ""]]);
     const b = red ? fo(red) : null;
     ck(`mark proof RED ((b)): without it the wall's proof goes onto a member whose press's test is still out — two tests of one member (${J(b && { on: b.on })})`, !!b && b.on === 'M');
     const red2 = engRed('fires-out-start-dropped', [["      const keys = !m || flying.has(m.id) || markProofOutFor(m.id, now) || markProofFiresOut(m.id, now) ? null : standingPlanMark(m.id, fam);", "      const keys = !m || flying.has(m.id) || markProofOutFor(m.id, now) ? null : standingPlanMark(m.id, fam);"]]);   // stale-pins: kept — the RED plants back the start's line without its one-out clause
     const b2 = red2 ? fo(red2) : null;
     ck(`mark proof RED ((b), r7270 (2): the START's own clause): without it a new conversation starts on a member whose press's test is still out (${J(b2 && { start: b2.start })})`, !!b2 && b2.start === 'M');
+    }
   }
   // (c) THE ARM's ANSWER FIRST: an arm that answers nothing moves nothing, says nothing, spends nothing
   {
     const nullScene = (E) => { const v = world({ E, armNull: true }); if (!v) return null; const s = v.mk('s'); v.wall(s, v.X); return { on: v.on('s'), tries: v.said('tries'), placed: v.lines.some((l) => /takes this conversation as its one proof/.test(l)) }; };
     const r = nullScene(engReal);
     ck(`mark proof (r7182 (c)) an arm that answers nothing: no move, no «tries» line, no proof placed (${J(r)})`, !!r && r.on === 'X' && r.tries === 0 && !r.placed);
+    if (POOL_MARK_PROOF_AXIS) {
     const red = engRed('arm-ignored', [["  if (!armed) return false;\n", ""]]);
     const b = red ? nullScene(red) : null;
     ck(`mark proof RED ((c)): a placing that ignores the arm's answer moves the conversation with no continue owed (${J(b)})`, !!b && b.on === 'M');
+    }
   }
   // (e) + (f): the press's «will check it» only where the placing would place it today (the start's own decision, START_ASK, holds the
   // same gates: each red drops it with them)
@@ -376,14 +393,18 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const pressScene = (E, opts) => { const v = world({ E, ...opts }); if (!v) return null; const n = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'])); return n; };
     const e1 = pressScene(engReal, { readM: reading({ days: 2, u5: 1 }) });
     ck(`mark proof (r7182 (e)) the press's sentence is not said for a member still spent on ANOTHER lane with the mark laid on (${J(e1)})`, !!e1 && e1.code === 'nobody' && !e1.proof);
+    if (POOL_MARK_PROOF_AXIS) {
     const re = engRed('press-gates-dropped', [[PROMISE, "capsOf(a.backend || 'claude').planC && (() =>"], [START_ASK, '']]);
     const e1r = re ? pressScene(re, { readM: reading({ days: 2, u5: 1 }) }) : null;
     ck(`mark proof RED ((e)): without the placing's gates the press promises a check nobody will place (${J(e1r)})`, !!e1r && e1r.code === 'waiting');
+    }
     const f1 = pressScene(engReal, { codex: true });
     ck(`mark proof (r7182 (f)) in a pool whose processes hold their member (Codex) the press's sentence is not said (${J(f1)})`, !!f1 && f1.code === 'nobody' && !f1.proof);
+    if (POOL_MARK_PROOF_AXIS) {
     const rf = engRed('press-harness-dropped', [[PROMISE, "!markProofGates(key, a.id, null, null, Date.now(), { lanes: lanesIn }) && (() =>"], [GATES_FN, GATES_FN + GATES_PASS], [START_ASK, '']]);
     const f1r = rf ? pressScene(rf, { codex: true }) : null;
     ck(`mark proof RED ((f)): without the harness clause (every gate passing in the copy) the press promises a wall's check a Codex pool never makes (${J(f1r)})`, !!f1r && f1r.code === 'waiting');
+    }
   }
 
   // ══ 主开发 r7270: THE LAW — what a person is told is true in every branch that can say it: only a proof ended UNSENT says «not tried» and
@@ -474,6 +495,10 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const phR = noPinClause ? heldElsewhere(noPinClause) : null;
     ck(`mark try (r8865 (3) (ii)) a conversation whose pin HOLDS on another member (on its own pin, Spare) is never picked: the press sends nothing and it stays (${J(ph)})`, !!ph && ph.code !== 'moved' && ph.batches === 0 && ph.on === 'Y' && ph.pin);
     ck(`mark try RED (r8865 (3) (ii), a pick with no pin clause): the person's pin is passed over — the conversation is taken onto Home (${J(phR)})`, !!phR && phR.code === 'moved' && phR.on === 'M');
+    // THE TIER RULE (主开发 r8865 (7)): the fast run keeps the pin cells (i) / (ii) above and the r8283 MUST leg below, each with its red; the
+    // owner's scene of twenty, THE MARK WRONG, r8283 (a) and the working pin, with their reds, run in the heavy twin
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · THE PIN RIDERS: the pin cells (i) / (ii) and the r8283 MUST leg (a rider pinned to the marked member itself) run here, each with its red; the owner scene of twenty conversations, THE MARK WRONG, r8283 (a) and the working pin, with their reds, run in the heavy twin test-pool-mark-proof-axis');
+    if (POOL_MARK_PROOF_AXIS) {
     // 主开发 r8256 (i) / r8268: A PIN THAT IS USED UP COUNTS FOR THE MARK's ONE TRY — the owner's scene: twenty conversations stopped on Work's
     // limit, every one PINNED to Spare (used up) and riding Work. The press on Home takes the one that waited longest to Home (its pin record
     // untouched), through the try's own gate; the nineteen stay. RED: the release's pick (any pin skipped) takes none
@@ -502,6 +527,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const rwR = everyRider ? await riders(everyRider, { wrong: true }) : null;
     ck(`mark proof (r8256 (i)) THE MARK WRONG: the rider's try is refused on Home — the row says it (${J(rw && rw.after && rw.after.row)}), its record cleared, nobody else on Home (${J(rw && rw.after && rw.after.others)})`, !!rw && !!rw.after && rw.after.row === 'failed' && rw.after.others === 0 && rw.after.record === false);
     ck(`mark proof RED (r8256 (i)): a press that takes every rider leaves the others on the refused Home (${J(rwR && rwR.after && rwR.after.others)})`, !!rwR && !!rwR.after && rwR.after.others > 0);
+    }
     // 主开发 r8283 MUST: A RIDER PINNED TO THE VERY MEMBER THAT WAS MARKED (pinned to Home, Home used up, riding Work) — the press places it on
     // Home, its OWN pin, and the REAL fire gate (markProofGate) sends it there. RED: the gate as at a72a0bc8a ends it «pinned since», link back
     const ownPin = async (E) => {
@@ -518,6 +544,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     ck(`mark proof (r8283 MUST) a rider pinned to the MARKED member itself: the press places it on Home, its own pin, and the REAL fire gate sends it there (${J(op)})`,
       !!op && op.code === 'moved' && op.placed === 'M' && op.gate && op.sent && op.on === 'M' && !op.pinnedLine && op.pin);
     ck(`mark proof RED (r8283 MUST): the gate as at a72a0bc8a ends that try «pinned since» and puts it back on Work (${J(opR)})`, !!opR && !opR.gate && opR.pinnedLine && opR.on === 'X');
+    if (POOL_MARK_PROOF_AXIS) {
     // 主开发 r8283 (a): A PIN THAT SERVES AGAIN while its return is still owed (pinned to Spare, Spare usable, still on Work) is NO rider: never
     // taken by the press. RED: «the link is not the pin» alone (pinRides as at a72a0bc8a) takes it to Home
     const owed = (E) => {
@@ -543,6 +570,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const wkR = anyPin ? working(anyPin) : null;
     ck(`mark proof (r8256 (i)) a pinned conversation ON ITS WORKING PIN is never taken by the press (${J(wk)}); red: «any pin counts» takes it to Home (${J(wkR)})`,
       !!wk && wk.on === 'Y' && wk.batches === 0 && wk.code !== 'moved' && !!wkR && wkR.on === 'M');
+    }
     // ── r7397 (3) THE START ROAD (r8865 (4): a CHANGE to 2.369.432 — the spend moves from the choice to the first turn's sending): the mark
     // RESERVED at the spawn, bound to its conversation by ITS OWN create (the created frame's `proof`), spent when a turn runs; a bound start
     // that sends no turn lapses — «not tried» in it, «not tried» on the ROW, the mark given back (the next wall takes it)
@@ -729,6 +757,13 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       await v.capA(async () => { const r0 = ar.resumeBatch({ ids: ['s'] }); const until = Date.now() + 3000; while (Date.now() < until && !(ar.batchStatus(r0.batchId) || {}).done) await new Promise((res) => setTimeout(res, 5)); stt = ar.batchStatus(r0.batchId); });
       return { press: r && r.code, placed, skipped: ((stt && stt.skipped) || []).filter((y) => y && y.id === 's').map((y) => y.why), passed: v.lines.filter((l) => /\[pool\] s: the reset mark's proof on .* its continue was passed over/.test(l)).length, notDelivered: v.said('notDelivered'), on: v.on('s'), row: (rowOf(v) || {}).kind || null };
     };
+    // THE TIER RULE (主开发 r8865 (7)): the fast run keeps the attended proof's scene (a person's Continue passed over ends it) and its red
+    // (skip-ends-none); the wall's and the press's scenes and the wall's red run in the heavy twin
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · r7710 (A) THROUGH THE BATCH: the attended proof (a person Continue passed over ends at once) runs here, with its red; the wall proof and the press try scenes and the red skip-ends-any run in the heavy twin test-pool-mark-proof-axis');
+    if (!POOL_MARK_PROOF_AXIS) { const pc = await passOver(engReal, 'continue');
+      ck(`mark proof (r7710 (A)) THROUGH THE BATCH's PASS-OVER, the attended proof: a person's Continue placed as the wall's proof ENDS at once with its reason, its link back (${J(pc)})`,
+        !!pc && pc.placed === 'M' && pc.skipped.includes('running') && pc.passed === 1 && pc.notDelivered === 1 && pc.on === 'X' && pc.row === 'not-run'); }
+    if (POOL_MARK_PROOF_AXIS) {
     const pw = await passOver(engReal, 'wall'), pp = await passOver(engReal, 'press'), pc = await passOver(engReal, 'continue');
     ck(`mark proof (r7710 (A)) THROUGH THE BATCH's PASS-OVER: a wall's proof whose own continue is in flight STANDS (${J(pw)}); a press's try STANDS (${J(pp)}); a person's Continue placed as the wall's proof ENDS at once with its reason, its link back (${J(pc)})`,
       !!pw && pw.placed === 'M' && pw.skipped.includes('running') && pw.passed === 0 && pw.notDelivered === 0 && pw.on === 'M' && pw.row === 'trying'
@@ -737,6 +772,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const redSkipAll = engRed('skip-ends-any', [['  if (why && !p.attended) return;', '  /* RED: a skip ends any unsent proof */']]);
     const pwR = redSkipAll ? await passOver(redSkipAll, 'wall') : null;
     ck(`mark proof RED (r7710 (A)): a skip that ends ANY unsent proof ends the wall's — «not tried» said while its own continue still lands there (${J(pwR)})`, !!pwR && pwR.passed === 1 && pwR.notDelivered === 1);
+    }
     const redSkipNone = engRed('skip-ends-none', [['  if (why && !p.attended) return;', '  if (why) return;   /* RED: a skip ends nothing */']]);
     const pcR = redSkipNone ? await passOver(redSkipNone, 'continue') : null;
     ck(`mark proof RED (r7633 (1) through the batch): a skip that ends nothing leaves the person's passed-over Continue proof standing till its hold (${J(pcR)})`, !!pcR && pcR.passed === 0 && pcR.notDelivered === 0);
@@ -957,7 +993,12 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       CELLS.push({ lanes, world: 'one Fable, armed', outcome: 'served', paying: true });
     }
     const results = [], wrong = [];
+    // THE TIER RULE (主开发 r8865 (7)): the fast run keeps ONE cell for each end the law gives (lawOf's six: served, no answer, failed, not
+    // sent, a member known to bill, nobody to try), each the cell its red below reads; every cell (39) runs in the heavy twin
+    const TABLE_FAST = ['week · one Fable, Auto-continue off · served', 'cap · one Fable, armed · fallback', 'week · one Fable, armed · refused', 'week · one Fable, armed · breaker', 'week · one Fable, armed · served · paying', 'week · none · served'];
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · THE TABLE: one cell for each end the law gives (served, no answer, failed, not sent, a member known to bill, nobody to try) runs here, each with its red; its other cells (every world × every outcome × every lanes marked) run in the heavy twin test-pool-mark-proof-axis');
     for (const cell of CELLS) {
+      if (!POOL_MARK_PROOF_AXIS && !TABLE_FAST.includes(`${cell.lanes} · ${cell.world} · ${cell.outcome}${cell.paying ? ' · paying' : ''}`)) continue;   // the heavy twin's cells (the tier rule)
       const law = lawOf({ ...cell, stopped: STOPPED[cell.world] }), got = await cellRun(cell);
       const okCell = !!got && got.code === law.code && got.pick === law.pick && got.row === law.row && J(got.confirmed) === J([...law.confirmed].sort()) && (!law.back || got.back === true);
       results.push({ cell, law, got, ok: okCell });
@@ -965,7 +1006,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     }
     console.log(`  THE TABLE (主开发 r8808 (11)): lanes marked × what stands stopped × the try's outcome — the press's answer · the conversation tried · the row · the parts confirmed («≠» the law where it differs):`);
     for (const x of results) console.log(`    ${(x.cell.lanes + ' · ' + x.cell.world + ' · ' + x.cell.outcome + (x.cell.paying ? ' · paying' : '')).padEnd(62)} ${String(x.got && x.got.code).padEnd(15)} ${String(x.got && x.got.pick).padEnd(5)} ${String(x.got && x.got.row).padEnd(10)} ${J(x.got && x.got.confirmed)}${x.ok ? '' : '  ≠ ' + J({ code: x.law.code, pick: x.law.pick, row: x.law.row, confirmed: x.law.confirmed })}`);
-    ck(`mark try THE TABLE (r8808 (11)): every cell (${results.length}) equals the law — one try or none, the longest waiting stopped conversation (armed or not, of a marked cap's model, never on a pin that holds or on another machine), its link back when not sent, «served» confirms every marked part, «failed» only for a refusal (${wrong.length} differ: ${J(wrong.slice(0, 3))})`, wrong.length === 0 && results.length >= 36);
+    ck(`mark try THE TABLE (r8808 (11)): every cell (${results.length}) equals the law — one try or none, the longest waiting stopped conversation (armed or not, of a marked cap's model, never on a pin that holds or on another machine), its link back when not sent, «served» confirms every marked part, «failed» only for a refusal (${wrong.length} differ: ${J(wrong.slice(0, 3))})`, wrong.length === 0 && results.length === (POOL_MARK_PROOF_AXIS ? 39 : 6));
     // THE NAMED CELLS (r8808 (11), r8810 (b))
     const extra = {};
     { // both marked, only the cap refused: «failed»; the week stands, so the row's press is the undo
@@ -1128,7 +1169,6 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // «the same parts» run in the heavy twin test-pool-mark-proof-axis (POOL_MARK_PROOF_AXIS=1), guarded in place; each law keeps its own
     // leg here: A and C (every outcome, then a restart: spent on disk, the record is the try), B (pressed again for the same parts: one
     // record), D (the Undo and the Stop in the sending's wait, below), each with its red
-    const POOL_MARK_PROOF_AXIS = process.env.POOL_MARK_PROOF_AXIS === '1';
     if (!POOL_MARK_PROOF_AXIS) console.log('  · THE SECOND AXIS: each outcome, then a restart, runs here; its other cells (Dismiss, Undo, Try again, pressed again, another conversation walls, the two chains) and the re-press chains fewer / more / another part run in the heavy twin test-pool-mark-proof-axis');
     for (const o of Object.keys(OUTS)) {
       const base = await axisRun(o, 'a restart');   // the outcome itself, before anything follows, judged once
@@ -1225,26 +1265,37 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       return E ? { E, S: require(file) } : null;
     };
     const axisRed = async (tag, mk, o, n, judge) => { const m = mk(); const got = m && m.E ? await axisRun(o, n, m) : null; return { tag, got: got && got.after, red: !!got && judge(got.after) }; };
+    // THE TIER RULE (主开发 r8865 (7)): the fast run keeps ONE red a law — A's (spent-not-at-the-sending) and B's (a-record-left-behind);
+    // the cure's other ten reds run in the heavy twin
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · THE CURE REDS: LAW A (spent-not-at-the-sending) and LAW B (a-record-left-behind) run here; the other ten (dismiss, undo, restart, re-mark, confirmed-over-nothing, spent inside the ninety seconds, family, drop, pick, one stamp) run in the heavy twin test-pool-mark-proof-axis');
     const cureReds = [
+      ...(POOL_MARK_PROOF_AXIS ? [
       await axisRed('dismiss-keeps-the-line', () => withStore('dismiss-keeps-the-line', [['    if (hadRow) delete state.rows[k];', '    /* RED: the row\'s record kept */']]), 'failed, every part ended', 'Dismiss', (g) => g.row === 'failed'),
       await axisRed('undo-keeps-the-failure', () => withStore('undo-keeps-the-failure', [['    delete state.claims[k]; delete state.outcomes[k]; delete state.rows[k];', '    delete state.claims[k];   /* RED: the release — the notes and the row kept */']]), 'failed, a part standing', 'Undo', (g) => g.row === 'failed'),
       await axisRed('restart-rewrites-a-refusal', () => ({ E: engRed('restart-rewrites-a-refusal', [["  try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8829 (2) / r8830 B", "  /* RED: the try's record kept */   // r8829 (2) / r8830 B"], ["  if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }", '  /* RED: no answer on record is read */']]) }), 'failed, a part standing', 'a restart', (g) => g.row === 'no-answer'),
       await axisRed('re-mark-strands-the-try', () => withStore('re-mark-strands-the-try', [['      if (!e || !(Number(e.at) >= Number(stamp))) continue;', '      if (!e || Number(e.at) !== Number(stamp)) continue;   /* RED: the release — a re-mark is another claim */']], [["    if (mp0 && mp0.cause === 'press') return markTryJoin(key, out, mp0, marked);", "    /* RED: the release — a second press is another claim */"]]), 'still trying', 'the mark pressed again', (g) => !!g.afterServed && g.afterServed.served === 0),
       await axisRed('confirmed-over-nothing', () => withStore('confirmed-over-nothing', [['      if (!e || !(Number(e.at) >= Number(stamp))) continue;', '      if (!e || Number(e.at) !== Number(stamp)) continue;   /* RED: a re-mark is another claim */']], [["    if (mp0 && mp0.cause === 'press') return markTryJoin(key, out, mp0, marked);", "    /* RED: the release — a second press is another claim */"], ["  markTryRow(mp.member, { kind: 'served', title: mp.title || null, at, ...(done.length ? {} : { none: true }) });", "  markTryRow(mp.member, { kind: 'served', title: mp.title || null, at });   /* RED: «confirmed» whatever was */"]]), 'still trying', 'the mark pressed again', (g) => !!g.afterServed && g.afterServed.served === 0 && g.afterServed.none === false),
+      ] : []),
       // r8830 A's RED, the release of this cure: the sending marks nothing spent (the live end alone did) — a restart then gives the proof back
       await axisRed('spent-not-at-the-sending', () => withStore('spent-not-at-the-sending', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }   // r8836: an earlier sending\'s spent fact is never overwritten (its own unsend could not then take it)', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'no answer', CHAIN_A, (g) => g.proofs === 1),
+      ...(POOL_MARK_PROOF_AXIS ? [
       await axisRed('spent-not-at-the-sending (inside the ninety seconds)', () => withStore('spent-not-at-the-sending-90', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }   // r8836: an earlier sending\'s spent fact is never overwritten (its own unsend could not then take it)', '    /* RED: the release of this cure — the sending marks nothing spent */']]), 'still trying', CHAIN_B, (g) => g.proofs === 1),
+      ] : []),
     ];
+    if (POOL_MARK_PROOF_AXIS) {
     const noFamRed = await (async () => { const E = engRed('family-known-first', [['  const fam0 = mp.family || fams[0] || null;', '  const fam0 = mp.family || null;   /* RED: a family known before the try only */']]); return E ? noFamily(E) : null; })();
     cureReds.push({ tag: 'family-known-first', got: noFamRed, red: !!noFamRed && noFamRed.row === 'no-answer' });
     const dropRed = await (async () => { const E = engRed('trying-after-a-drop', [["  if (_markProofs.get(sid) !== mp) return;   // already ended (its gate, an undo)\n  try { resetClaimsStore().unsend(", '  return;   /* RED: the batch\'s drop not heard */\n  try { resetClaimsStore().unsend(']]); return E ? batchDrop(E) : null; })();
     cureReds.push({ tag: 'trying-after-a-drop', got: dropRed && { row: dropRed.row, on: dropRed.on }, red: !!dropRed && dropRed.row === 'trying' });
     const pickRed = await (async () => { const E = engRed('pick-cannot-go', [[' || _markProofs.has(sid) || !canGo(sid)) continue;', ' || _markProofs.has(sid)) continue;   /* RED: any stopped one */']]); return E ? pickGo(E) : null; })();
     cureReds.push({ tag: 'pick-cannot-go', got: pickRed, red: !!pickRed && pickRed.sid === 'o' });
+    }
     // r8830 B's REDS, the release of this cure: one stamp for every part (the newest — the release's markAt) leaves the older part unconfirmed;
     // a record no end clears (and no answer read at the boot) turns a served try into «no answer» at the restart
     const remarkRed = async (tag, mk, kind, judge) => { const m = mk(); const g = m && m.E ? await remarkRun(kind, m) : null; return { tag, got: g, red: !!g && judge(g) }; };
+    if (POOL_MARK_PROOF_AXIS) {
     cureReds.push(await remarkRed('one-stamp-for-every-part', () => ({ E: engRed('one-stamp-for-every-part', [['done = st.confirmLanes(mp.member, mp.parts, at);', "done = st.confirmLanes(mp.member, Object.fromEntries(Object.keys(mp.parts).map((l) => [l, Math.max(0, ...markLanesOf(mp.member, '*').map((k) => Number(k.split('|')[2]) || 0))])), at);   /* RED: one stamp for every part (the release's newest) */"]]) }), 'fewer', (g) => g.confirmed.length < g.want.length));
+    }
     cureReds.push(await remarkRed('a-record-left-behind', () => withStore('a-record-left-behind', [['    delete c.try;\n', '    /* RED: the try\'s record kept */\n']], [["  if (r0 && ['failed', 'served', 'refused-other'].includes(r0.kind) && (Number(r0.at) || 0) >= Number(t.sentAt)) { st.clearTry(key, t.sid); return; }", '  /* RED: no answer on record is read */']]), 'the same parts', (g) => g.row !== 'served'));
     for (const r of cureReds) ck(`mark try RED (r8829 / r8830, ${r.tag}): the table reads the copy (${J(r.got)})`, r.red);
     // r8830 (c): a join by a conversation whose model is no longer known (a restart, the default model) keeps the cap part the try carried
@@ -1297,21 +1348,30 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       }
       return out;
     };
-    const nine = { served: await ninety('served'), refused: await ninety('refused'), again: await ninety('again') };
-    const nineOk = !!nine.served && nine.served.row === 'served' && nine.served.confirmed === 1 && nine.served.usable === true
+    // THE TIER RULE (主开发 r8865 (7)): the fast run keeps the try's turn REFUSED inside the ninety seconds and its red; SERVED, the mark
+    // pressed again and their three reds run in the heavy twin
+    if (!POOL_MARK_PROOF_AXIS) console.log('  · LAW C: the try refused inside the ninety seconds runs here, with its red; served, the mark pressed again and their three reds run in the heavy twin test-pool-mark-proof-axis');
+    const nine = POOL_MARK_PROOF_AXIS ? { served: await ninety('served'), refused: await ninety('refused'), again: await ninety('again') } : { refused: await ninety('refused') };
+    const nineOk = (!POOL_MARK_PROOF_AXIS || (!!nine.served && nine.served.row === 'served' && nine.served.confirmed === 1 && nine.served.usable === true))
       && !!nine.refused && nine.refused.row === 'failed' && nine.refused.presses.length === 1
-      && !!nine.again && nine.again.answer === 'joined' && nine.again.record === 'a' && nine.again.sent === 0 && nine.again.later === 'b' && nine.again.proofs === 0;
+      && (!POOL_MARK_PROOF_AXIS || (!!nine.again && nine.again.answer === 'joined' && nine.again.record === 'a' && nine.again.sent === 0 && nine.again.later === 'b' && nine.again.proofs === 0));
     console.log(`  THE THIRD CURE's CELLS (r8836 C): still trying · a restart, then inside the ninety seconds —`);
     for (const [k, g] of Object.entries(nine)) console.log(`    ${k.padEnd(9)} ${J(g)}`);
+    if (POOL_MARK_PROOF_AXIS) {
     ck(`mark try (r8836 C) THE RECORD IS THE TRY: inside the boot's ninety seconds the try's turn SERVED is heard (row served, its part confirmed, the pool reads Home usable), REFUSED is heard (failed with its press), and the mark pressed again JOINS it (one record, nothing sent) — then, the try silent at the timer and a later pick stamped but not handed, another conversation's wall sends nothing by itself (${J(nine)})`, nineOk);
+    } else ck(`mark try (r8836 C) THE RECORD IS THE TRY, its refusal: inside the boot's ninety seconds the try's turn REFUSED is heard (failed with its press) (${J(nine)})`, nineOk);
     const RECORD_RED_ENG = [['  if (inMem) return inMem.cause === \'press\' ? inMem : null;\n', '  if (inMem) return inMem.cause === \'press\' ? inMem : null;\n  return null;   /* RED: the tip before r8836 — memory only */\n'], ['  { let t = null; try { t = resetClaimsStore().tryOf(key); } catch { t = null; }', '  { let t = null;   /* RED: the record not read at the press */']];
     const RECORD_RED_STORE = [['    if (c.try && c.try.sentAt && c.try.sid !== String(sid)) return false;   // 主开发 r8836 C: a record that was SENT is never replaced by another try', '    /* RED: a sent record replaced */']];
     const nineRed = async (tag, act, judge, mk) => { const m = mk(); const g = m && m.E ? await ninety(act, m) : null; return { tag, got: g, red: !!g && judge(g) }; };
     const reds3 = [
+      ...(POOL_MARK_PROOF_AXIS ? [
       await nineRed('record-not-the-try (served)', 'served', (g) => g.row !== 'served', () => ({ E: engRed('record-not-the-try-s', RECORD_RED_ENG) })),
+      ] : []),
       await nineRed('record-not-the-try (refused)', 'refused', (g) => g.row !== 'failed', () => ({ E: engRed('record-not-the-try-r', RECORD_RED_ENG) })),
+      ...(POOL_MARK_PROOF_AXIS ? [
       await nineRed('record-not-the-try (pressed again)', 'again', (g) => g.answer !== 'joined' || g.sent > 0, () => withStore('record-not-the-try-a', RECORD_RED_STORE, RECORD_RED_ENG)),
       await nineRed('a-later-sending-takes-the-spent-fact', 'again', (g) => g.proofs === 1, () => withStore('later-sending-overwrites', [['    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt && !e.triedAt) e.triedAt = Number(sentAt); }', '    for (const l of Object.keys(c.try.parts)) { const e = c.lanes[l]; if (e && !e.servedAt) e.triedAt = Number(sentAt); }   /* RED: the tip — a later sending overwrites */'], ...RECORD_RED_STORE], RECORD_RED_ENG)),
+      ] : []),
     ];
     for (const r of reds3) ck(`mark try RED (r8836, ${r.tag}): the cell reads the copy (${J(r.got)})`, r.red);
     // r8836 D (the engine): an Undo inside the sending's durable wait puts the link back — the try is SENT in memory only once on disk
@@ -1585,7 +1645,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 87, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 87 : 55, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
