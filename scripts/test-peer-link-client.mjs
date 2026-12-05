@@ -361,9 +361,9 @@ console.log('⑦c row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK, TOL
   const lineA = String(a.out || '').split('\n')[0];
   ok(a.ok && lineA.startsWith('The owner of Main office took this browser over and handed it back 2 min ago, after 4 min — read the page before acting; the owner\'s note: «pick the blue one')
     && !/<system-reminder/.test(String(a.out)) && /Blue shirt/.test(String(a.out).split('\n').slice(1).join('\n')) && String(a.out).split('\n').filter((l) => /handed it back/.test(l)).length === 1
-    && !b.ok && /^The owner of Main office took this browser over and handed it back just now, after 4 min — read the page before acting\n/.test(String(b.error))
+    && !b.ok && /^The owner of Main office took this browser over and handed it back just now, after 4 min — read the page before acting The previous command of this conversation is still running there/.test(String(b.error))
     && c.ok && !/handed it back/.test(String(c.out)),
-    'the hand-back rides the answer as ONE line before its output (how long ago from the other side\'s own clock, how long it was held, the owner\'s words belted onto that line); on a refusal before its words; an answer without one says nothing of it', { a: a.out, b: b.error });
+    'the hand-back rides the answer as ONE line before its output (how long ago from the other side\'s own clock, how long it was held, the owner\'s words belted onto that line); on a refusal it leads the refusal\'s one line (every refusal is one belted line); an answer without one says nothing of it', { a: a.out, b: b.error });
   const RED = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, "out: what === 'browser.run' ? lead + peerRunText(j.out) : null", "out: what === 'browser.run' ? peerRunText(j.out) : null", 'no-handed-back'), 'no-handed-back') });
   RED.answer = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out: 'Blue shirt', handedBack: HB }) });
   const r = await run(RED, ['read']);
