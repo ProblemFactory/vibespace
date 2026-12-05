@@ -899,8 +899,11 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const SINGLE = Object.freeze({
       'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],
       'scripts/test-browser-mediation-chrome.mjs': ['leg 4: the key names of the keeper\'s recorded daemon', 'leg 4: the key names of that daemon\'s own relaunched Chrome'],
+      // r8939 (4): the launch environment of the daemon the run holds, read at its verb (the product's listing of every driver retired)
+      'scripts/test-browser-ephemeral-life.mjs': ['the launch env of the held daemon, read at its verb'],
+      'scripts/test-browser-ephemeral-wired.mjs': ['the launch env of the held daemon, read at its verb'],
     });
-    const WALK = /readdir(?:Sync)?\(\s*['"`]\/proc\/?['"`]|\bprocIds\(/g, ENVR = /\/environ\b/g, CALL = /\bownEnvOf\(/g, NAMED = /\bownEnvOf\([^;]*?\bwhat: '((?:[^'\\]|\\.)*)'/g, READER = /\bownProcesses\(/g;
+    const WALK = /readdir(?:Sync)?\(\s*['"`]\/proc\/?['"`]|\bprocIds\(|\bdaemonRows\(/g, ENVR = /\/environ\b|\bprocEnvOf\(/g, CALL = /\bownEnvOf\(/g, NAMED = /\bownEnvOf\([^;]*?\bwhat: '((?:[^'\\]|\\.)*)'/g, READER = /\bownProcesses\(/g;
     const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     const census = (texts) => {
       const out = { walks: [], env: [], unnamed: [], strange: [], named: 0, reader: 0 };
@@ -920,7 +923,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const ROWS = [...BOX, 'scripts/test-browser-environment-measure.mjs', 'scripts/test-browser-passkey-chrome.mjs', 'scripts/test-browser-profiles.mjs'];
     const rowTexts = Object.fromEntries(ROWS.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     console.log(`  · THE CENSUS (B-1279) of the ${BOX.length} box suites: signals chosen by a walk ${CS.walks.length ? CS.walks.join(', ') : 0} (no walk of the process table at all); environment reads outside the one reader ${CS.env.length ? CS.env.join(', ') : 0}; single-identity reads by name ${CS.named}; read-only counts through the one reader ${CS.reader}`);
-    ok(!CS.walks.length && !CS.env.length && !CS.unnamed.length && !CS.strange.length && CS.named === 4,
+    ok(!CS.walks.length && !CS.env.length && !CS.unnamed.length && !CS.strange.length && CS.named === Object.values(SINGLE).flat().length,
       `THE CENSUS (B-1279, 主开发 r8537 / r8647 / r8655) of the ${BOX.length} box suites: no walk of the process table (so no signal is chosen by one), no environment read outside the helper (ownEnvOf), the single-identity reads exactly the three ruled measures by name (${CS.named} reads: live ⑨ and ④b, mediation's leg 4 twice), ${CS.reader} read-only count(s) through the one reader (ownProcesses)`);
     const LV = 'scripts/test-browser-live.mjs', plantText = (extra) => ({ ...texts, [LV]: texts[LV] + '\n' + extra + '\n' });
     ok(census(plantText('for (const d of fs.' + "readdirSync('/pr" + "oc')) { }")).walks.length === 1, 'RED (a planted walk of the process table in a box suite) — counted');
@@ -1076,6 +1079,41 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const askPlanted = askEnvOf(await import(pathToFileURL(pAsk).href), ASK_IN);
     ok(askOk(askHere) && askHere.HOME === path.join(KR, 'driver-ask-home') && askOk(askOwn) && askOwn.HOME === ownHome && !askOk(askPlanted),
       'r8939 (3): the end\'s ask runs with a HOME under the run\'s roots (the caller\'s when it is one), none of the runner\'s VIBESPACE_* names, of its AGENT_BROWSER_* names only the ask\'s own three; RED (a planted copy with the ask as it was: the runner\'s home and names)');
+    ok(census(plantText('const rows = await Ff.daemon' + 'Rows();')).walks.length === 1 && census(plantText('const e = Ff.procEnv' + 'Of(pid, [\'HOME\']);')).env.length === 1,
+      'RED (r8939 (4): a planted call of the product\'s listing of every driver, and of its environment reader on any pid) — each counted');
+    // r8939 (4): EVERY IN-PROCESS KEEPER is handed the run's own table (daemonTable): its census reads the product's listing of every
+    // driver's environment on the box otherwise. 16 of the 18 keepers in the box-row suites were handed none at 9848e7656
+    const KEEPER_CALL = /\b(\w+)\.create\(/g;
+    const tableless = (txts) => {
+      const out = [];
+      for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(KEEPER_CALL)) {
+        const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
+        if (ln.startsWith('//') || ln.startsWith('*')) continue;
+        const t = callText(s, m.index); if (!/\bliveKeys\s*:/.test(t)) continue;   // a browser keeper: the one maker that takes liveKeys
+        if (!/\bdaemonTable\s*:/.test(t)) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
+      }
+      return out;
+    };
+    const keepersN = Object.values(rowTexts).reduce((x, s) => x + [...s.matchAll(KEEPER_CALL)].filter((m) => /\bliveKeys\s*:/.test(callText(s, m.index))).length, 0), noTable = tableless(rowTexts);
+    ok(noTable.length === 0 && keepersN >= 18, `THE RUN's OWN TABLE (B-1279, 主开发 r8939 (4)): every in-process keeper of the ${ROWS.length} box-row suites (${keepersN}) is handed the run's own daemonTable`, noTable);
+    ok(tableless(plantText("const k = K.create({ dataDir: D, liveKeys: () => live, install: false });")).length === 1 && tableless(plantText("const k = K.create({ daemonTable: heldTable(held), dataDir: D, liveKeys: () => live });")).length === 0,
+      'RED (a planted keeper handed no table) — counted; one handed the run\'s own table is not');
+    // r8939 (4): heldTable over the stand-in /proc of the run's own folder: a row for each held process still that identity, the named
+    // environment entries of a held driver's own process only; a stranger's command line and environment never opened
+    const tD = put(n(90), 9090), tC = put(n(91), 9091, { ppid: n(90) }), tS = put(n(92), 9092), tG = put(n(93), 9093);
+    const fake = (id, argv, env) => { const d = path.join(FP, String(id.pid)); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'cmdline'), argv.join('\0') + '\0'); if (env) fs.writeFileSync(path.join(d, 'environ'), env.join('\0') + '\0'); };
+    fs.writeFileSync(path.join(FP, 'uptime'), '100000.00 1.00\n');
+    fake(tD, ['/stand-in/agent-browser-linux-x64'], ['AGENT_BROWSER_SESSION=vs-held', 'AGENT_BROWSER_CONFIG=/stand-in/held.json', 'HOME=/stand-in/h']);
+    fake(tC, ['/stand-in/chrome', '--user-data-dir=/stand-in/u']);
+    fake(tS, ['/stand-in/agent-browser-linux-x64'], ['AGENT_BROWSER_SESSION=vs-stranger']);
+    fake(tG, ['/stand-in/agent-browser-linux-x64'], ['AGENT_BROWSER_SESSION=vs-gone']);
+    const hT = held(); hT.add(tD, 'driver daemon', 'the leg'); hT.add(tC, 'browser', 'the leg'); hT.add(tG, 'driver daemon', 'the leg'); T.get(tG.pid).start = '1';   // its number handed on
+    const readsT = [], rowsT = await K.heldTable(hT, { proc: tab, procRoot: FP, read: (f) => { readsT.push(f); return fs.readFileSync(f, 'utf8'); } })();
+    const rD = rowsT.find((r) => r.pid === tD.pid), rC = rowsT.find((r) => r.pid === tC.pid);
+    const DENV = (/const DAEMON_ENV = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(REPO, 'src', 'browser-facts.js'), 'utf8')) || [])[1];
+    ok(rowsT.length === 2 && !!rD && !!rC && rD.env && rD.env.AGENT_BROWSER_SESSION === 'vs-held' && rD.env.AGENT_BROWSER_CONFIG === '/stand-in/held.json' && !('HOME' in rD.env) && !rC.env && rC.ppid === n(90) && rD.starttime === 9090
+      && !readsT.some((f) => f.includes(path.sep + String(tS.pid) + path.sep) || f.includes(path.sep + String(tG.pid) + path.sep + 'environ')) && DENV && JSON.stringify(JSON.parse(DENV.replace(/'/g, '"'))) === JSON.stringify(K.DAEMON_ENV_NAMES),
+      'r8939 (4): heldTable — a row for each held process still that identity (its argv, parent, start); the keeper census\'s named entries of a held driver\'s own environment only; a stranger never opened, a number handed on never read; its names the product\'s DAEMON_ENV, both ways', { rowsT, readsT });
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });

@@ -31,7 +31,7 @@ import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endDaemonsAndWait, endRootedProcesses, DRIVER, driverHome } from './scratch.mjs';
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, SESSION_NAMES, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { agentdBundle } from './agentd-bundle.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -264,7 +264,7 @@ const K = require('../src/server/browser-keeper.js');
 const LIMITS = require('../src/keeper-limits.js');
 const KHOME = path.join(ROOT, 'khome'); fs.mkdirSync(KHOME, { recursive: true, mode: 0o700 });
 driverHome(KHOME);   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
-const k = K.create({ dataDir: path.join(ROOT, 'kdata'), homeDir: KHOME, env: () => ({ PATH: `${path.dirname(REAL_AB)}:${BASE_ENV.PATH || ''}`, HOME: KHOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
+const k = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'kdata'), homeDir: KHOME, env: () => ({ PATH: `${path.dirname(REAL_AB)}:${BASE_ENV.PATH || ''}`, HOME: KHOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
   getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log: { log() { }, warn() { }, error() { } }, tickMs: 3600e3, install: false, access, hostKnown: (h) => access.hostKnown(h), mediator: med });
 const KA = 'bk-0000a7a1', KB = 'bk-0000b7b1';
 // B-1279: the keeper's road, by what it holds: its local records, its leases' daemons (the keeper's home) and the paired agent's

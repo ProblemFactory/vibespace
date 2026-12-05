@@ -32,7 +32,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -64,6 +64,10 @@ const holdWorld = (w) => {
   try { const ds = storesOf(); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
   if (w && w.closeEnv) try { askDriverDaemon(held, { bin: REAL_AB, env: w.closeEnv, roots: ROOT, what: `${w.tag}'s own session` }); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
 };
+// B-1279 (主开发 r8939 (4)): THE RUN's OWN ROWS — the worlds' processes held first (each keeper record, each world's own session by
+// the driver's word), then a row for each held process still that identity; a stranger's environment is never opened
+const HELD_ROWS = heldTable(held);
+const ownRows = async (worlds) => { for (const w of [].concat(worlds || [])) holdWorld(w); return HELD_ROWS(); };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
 const under = (v, d) => { const s = String(v == null ? '' : v); return s === d || s.startsWith(d + '/'); };
 // the session bus, the display and every VibeSpace / agent-browser setting of the shell this runs in are never handed on
@@ -88,13 +92,13 @@ const isAlive = (id) => { if (!id || !Number.isInteger(id.pid) || id.st == null)
 const isZombie = (id) => { const s = id ? statOf(id.pid) : null; return !!s && s.st === id.st && s.state === 'Z'; };
 const idText = (id) => (id ? `${id.pid}:${id.st}` : 'none');
 const ENV_NAMES = ['AGENT_BROWSER_IDLE_TIMEOUT_MS', 'AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SOCKET_DIR', 'AGENT_BROWSER_HEADED', 'AGENT_BROWSER_DAEMON', 'HOME', 'XDG_RUNTIME_DIR', 'TMPDIR', 'DISPLAY', 'XAUTHORITY'];
-const envOfId = (id) => { if (!isAlive(id)) return null; const e = Ff.procEnvOf(id.pid, ENV_NAMES); return isAlive(id) ? e : null; };
+const envOfId = (id) => { if (!isAlive(id)) return null; const e = ownEnvOf({ pid: id.pid, starttime: id.st }, { what: 'the launch env of the held daemon, read at its verb', values: ENV_NAMES }); return e.ok ? Object.fromEntries(Object.entries(e.values).filter(([, v]) => v != null)) : null; };   // B-1279 (主开发 r8939 (4)): the run's own table (heldTable), never the machine's listing
 const argvOfId = (id) => { if (!isAlive(id)) return null; let a = null; try { a = fs.readFileSync(`/proc/${id.pid}/cmdline`, 'utf8').replace(/\0+$/, '').split('\0'); } catch { a = null; } return isAlive(id) ? a : null; };
 const ownDir = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink() && st.uid === process.getuid(); } catch { return false; } };
 
 // ── the census: this root's processes only (argv or the daemon's env naming a world's folder, and their children) ──
 async function census(worlds, rowsP = null) {
-  const rows = await (rowsP || Ff.daemonRows()); const out = new Map();
+  const rows = await (rowsP || ownRows(worlds)); const out = new Map();   // B-1279 (主开发 r8939 (4)): the run's own table (heldTable), never the machine's listing
   for (const w of worlds) {
     const mine = typeof w.mine === 'function' ? w.mine : (r) => (r.argv || []).some((x) => String(x).split('=').some((v) => under(v, w.D))) || Object.values(r.env || {}).some((x) => under(x, w.D));
     const keep = new Set(rows.filter(mine).map((r) => r.pid));
@@ -169,7 +173,7 @@ const off = (w, t) => (w.T0 ? `${((t - w.T0) / 1000).toFixed(2)} s` : '?');
 const launched = (w) => (w.r.launchEnv || {}).AGENT_BROWSER_IDLE_TIMEOUT_MS;
 // the watches' census: ONE /proc walk shared by the three within a second (each keeper's own census walks fresh)
 let rowsAt = 0, rowsP = null;
-const rowsNow = () => { if (!rowsP || Date.now() - rowsAt > 1000) { rowsAt = Date.now(); rowsP = Ff.daemonRows(); } return rowsP; };
+const rowsNow = () => { if (!rowsP || Date.now() - rowsAt > 1000) { rowsAt = Date.now(); rowsP = ownRows(ARMS); } return rowsP; };   // B-1279 (主开发 r8939 (4)): the run's own table (heldTable), never the machine's listing
 /** What the daemon was REALLY launched with, read at its verb: its /proc environ and argv, the config it names, its
  *  Chrome and Xvfb (by pid + start time). */
 async function captureLaunch(w) {

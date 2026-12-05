@@ -34,7 +34,7 @@ import { endChild, idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980:
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)): the one scrub
+import { driverEnv, createHeld, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -61,6 +61,7 @@ async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;)
 // no desktop in the launch env (the hidden-window rung needs none — and never the owner's); the world's `browser.headed`
 // preference = a windowed browser asked for on a box with no desktop ⇒ the keeper's Xvfb (the no-desktop switch is OFF)
 const ROOT = scratch('bpasskey-chrome');
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });   // B-1279 (主开发 r8939 (4)/(7)): every kind the run starts, held by a fact the run holds
 // B-1279 (主开发 r8939 (2)): THE ONE SCRUB — none of the session's seven names (its bus and runtime folder among them), none of the runner's
 // own names; every Chrome the run starts (the driver's headed one through the keeper, the store legs' own) off any session bus
 const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
@@ -625,7 +626,7 @@ async function world(tag, { Dmod = D } = {}) {
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
-  const kk = Kk.create({ dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.headed' ? true : undefined), liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+  const kk = Kk.create({ daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.headed' ? true : undefined), liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
   const prof = kk.createProfile({ label: 'Mail ' + tag }, { owner: { kind: 'instance', id: null } });
   const TOKEN = 'vsst_bpasskey_' + tag;
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);

@@ -103,7 +103,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_STORE, CHROME_QUIET, driverArgs, driverHome, endRootedProcesses } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, verdict as endVerdict, withoutSession, boundedStop, ownProcesses, ownEnvOf, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1065,7 +1065,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
     // timer (attach / start ⇒ ensureTimer) fired between a daemon's SIGKILL and the orphan read under load and ended the
     // relaunched Chrome first: ④ r3 M1 `{"orphanB":[],"state":"stopped"}` (one tick injected in that window = the same
     // red, every run). `tickMs: 3600e3`, as every hand-ticked keeper leg of test-browser-ephemeral.
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, userTodos: inbox4, tickMs: 3600e3 });
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, userTodos: inbox4, tickMs: 3600e3 });
     // Chrome rewrites its process title — /proc/<pid>/cmdline is then ONE space-joined string, not NUL-separated argv
     // B-1279 (主开发 r8061): the Chrome on a profile directory, by Chrome's OWN record of who holds it — the directory's SingletonLock
     // (`<host>-<pid>`, read by the product's src/browser-facts.js readSingletonLock) — when that pid lives and its own command line names
@@ -1272,7 +1272,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
         const LB = '    if (rec.browserLost) { const p = profile(profileId); return {';
         if (ksrc.includes(HB) && ksrc.includes(LB)) {
           const KkNo = Mh.load('src/server/browser-keeper.js', editAnchor(editAnchor(ksrc, HB, HB + '    return Promise.resolve(null);\n', "src/server/browser-keeper.js"), LB, '    if (false) { const p = profile(profileId); return {', "src/server/browser-keeper.js"), 'no-heal');
-          const kc = KkNo.create({ dataDir: path.join(KR, 'data-ctl'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
+          const kc = KkNo.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data-ctl'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => live4, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
           try {
             const b2 = kc.createProfile({ label: 'Bank ctl' }, { owner: { kind: 'instance', id: null } });
             await kc.attach({ profileId: b2.id, browserKey: KC4, sessionId: 'sess-c4' });
@@ -1326,7 +1326,7 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
     // the plugin runs `--version` from its node --permission child, and Node 24 hands that sandbox to a NODE child through
     // NODE_OPTIONS (measured: the fake kernel then cannot even read node_modules/ws) — a native kernel ignores it; the fake drops it
     fs.writeFileSync(KP8, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG8 });
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG8 });
     let c8 = null;
     try {
       LD8.setEnabled(EID, true, { trusted: true });
@@ -1389,7 +1389,7 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
     const KPB = REGB.kernelPath(EID);
     fs.mkdirSync(path.dirname(KPB), { recursive: true });
     fs.writeFileSync(KPB, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? 'plugin:' + EID : undefined), liveKeys: () => new Set([KEYB]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGB });
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? 'plugin:' + EID : undefined), liveKeys: () => new Set([KEYB]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGB });
     let cB = null, eph = null;
     try {
       LDB.setEnabled(EID, true, { trusted: true });
@@ -1467,7 +1467,7 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
     fs.mkdirSync(path.dirname(KP9), { recursive: true });
     fs.writeFileSync(KP9, `#!/bin/sh\nunset NODE_OPTIONS\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(path.join(REPO, 'scripts/fixtures/fake-kernel.mjs'))} "$@"\n`, { mode: 0o755 });
     const KEY9 = 'bk-0000f9a1', TOKEN9 = 'vsst_mc9_surfaces', SID9 = 'sess-mc9';
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY9]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG9 });
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY9]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG9 });
     let srv9 = null, dw9 = null;
     try {
       LD9.setEnabled(EID, true, { trusted: true });
@@ -1558,7 +1558,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
     await new Promise((r) => tgt.listen(0, '127.0.0.1', r));
     const TP = tgt.address().port;
     const settings = { [ROWK]: 'listed.test' };
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => settings[k], liveKeys: () => new Set([KEYG]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGG,
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => settings[k], liveKeys: () => new Set([KEYG]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REGG,
       egressResolve: (h) => (h === 'listed.test' ? '127.0.0.1' : h) });
     let srvG = null, dwG = null;
     try {
@@ -1657,7 +1657,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
     // test-vault-login-chrome's world has it (the leg was written at r22–r29, before that law)
     const med10 = MED.create({ log: quiet });
     await med10.listen();
-    const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY10]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG10, mediator: med10 });
+    const kk = Kk.create({ daemonTable: heldTable(runHeld), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY10]), runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3, engines: REG10, mediator: med10 });
     let srv10 = null, dw10 = null;
     try {
       await eng10.setup(['mc10', crypto.randomBytes(4).toString('hex'), 'second'].join(' '));

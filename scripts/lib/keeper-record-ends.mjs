@@ -43,6 +43,9 @@
 //  (14) NOTHING BORN BEFORE THE RUN IS JUDGED, whatever folder names it (round wf_192948de-8d7, line 3's should): a record of the browser,
 //      desktop or VNC keeper naming a process whose start precedes this run's (a root of the same name and pid an earlier run left) is
 //      left and said, never held — as the driver's answer and the session keeper already were.
+//  (15) THE RUN's OWN TABLE (主开发 r8939 (4)): heldTable — a keeper's daemonTable and a leg's census rows, never the machine's
+//      listing: a row for each process the held set holds that is still that identity, and the named environment entries of a
+//      held driver's own process only (through ownEnvOf). The product's daemon listing opens every driver's environment on the box.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -491,6 +494,34 @@ export function verdictJudged(v, { ranDriver = false } = {}) {
   if (v.named > 0) return { judged: true, pass: v.standing.length === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${v.line}` };
   if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
+}
+
+/** The keeper census's own environment names (src/browser-facts.js DAEMON_ENV; test-pid-identity pins the two equal) */
+export const DAEMON_ENV_NAMES = Object.freeze(['AGENT_BROWSER_DAEMON', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SESSION', 'AGENT_BROWSER_CDP', 'XAUTHORITY']);
+/** THE RUN's OWN PROCESS TABLE (主开发 r8939 (4)): handed as a keeper's daemonTable seam, or read as a leg's census rows — never the
+ *  machine's listing. One row for each process the held set holds that is still that identity (its start read before and after its
+ *  command line): its argv, its parent and start, when it started; and, for a driver's own process only, the named entries of its
+ *  environment, read through the one single-identity reader. A stranger's command line and environment are never opened.
+ *  → async () => [{ pid, ppid, starttime, startedAt, argv, env? }] (the shape of the product's daemon rows) */
+export function heldTable(held, { names = DAEMON_ENV_NAMES, procRoot = '/proc', ...opts } = {}) {
+  const o = optsOf(opts);
+  return async () => {
+    let up = 0; try { up = Number(String(o.read(path.join(procRoot, 'uptime'))).split(' ')[0]) || 0; } catch { up = 0; }
+    const at = Date.now(), rows = [];
+    for (const id of [...held.ids.values()]) {
+      if (!sameIn(o.proc, id)) continue;
+      let argv = null; try { argv = String(o.read(path.join(procRoot, String(id.pid), 'cmdline'))).replace(/\0+$/, '').split('\0'); } catch { argv = null; }
+      if (!argv || !sameIn(o.proc, id)) continue;
+      const st = Number(id.starttime);
+      const row = { pid: Number(id.pid), ppid: Number(o.proc.ppid(id.pid)) || 0, starttime: Number.isFinite(st) ? st : null, startedAt: Number.isFinite(st) && up ? at - Math.max(0, up - st / 100) * 1000 : 0, argv };
+      if (/agent-browser/.test(String(argv[0] || '').split('/').pop())) {
+        const e = ownEnvOf(id, { what: "the run's own table: a held driver's row", values: names, procRoot, ...opts });
+        row.env = e.ok ? Object.fromEntries(Object.entries(e.values).filter(([, v]) => v != null)) : {};
+      }
+      rows.push(row);
+    }
+    return rows;
+  };
 }
 
 /** THE ROAD NAMED AT START (主开发 r8789): a suite names, BEFORE any browser starts, the PRODUCT's own closing road that ends every
