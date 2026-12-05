@@ -42,7 +42,8 @@
 //        data/grants.json written unparsable while the hub is down, the hub started again over it (24-*-PLANT). TWO SCENES NEED
 //        LANE B's commits (the browser route's four bracket helpers exported, resolveUseRows passing a {kind:'peer'} row): S2b the
 //        tick SAVED and read back (21b-*) and S5 a holder's newest commands in «Linked VibeSpaces» after three asks of its
-//        conversation (23-*). The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
+//        conversation (23-*), and S5b (row B-98ea unit 2b) «Watch» on that row, pressed: the owner's own window of the holder, watch only (25-*).
+//        The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
 //        hold, ONE named skip line each says which part is missing.
 // Artifacts: PNG + JSON per leg under <tmpdir>/vibespace-who-shots/run-<pid>-<time>/ (the newest three kept;
 // VIBESPACE_WHO_SHOTS names another root; else the kit's VS_UI_SHOTS_DIR, under its test-browser-who-ui/). SKIPs without chrome,
@@ -866,6 +867,17 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           ok(linkedVerdict(s5 && s5.head === w('Linked VibeSpaces') && s5.holders.some((x) => x.startsWith(holderWords)) && s5.recent.some((x) => x.startsWith(recentHead) && (x.match(/\bget\b/g) || []).length === 3)),
             `⑪ S5 ${lang}: "${s5 && s5.head}" — "${holderWords}", its newest commands "${s5 && s5.recent.join(' | ')}"`, s5);
           await shotLinked(`23-${lang}-linked-holder-commands`);
+          // ── S5b (row B-98ea unit 2b, 主开发 r8725): «Watch» on the holder's row; pressed, the owner's OWN live window of that holder
+          // opens WATCH ONLY — its badge says watching, no control that drives stands in it; then it is closed by its own ✕ ──
+          const watchWord = w('Watch'), watchingTitle = w('{label} · watching {who} of {name}', { label: 'work', who: 'Planner', name: L.main });
+          const wb = await until(() => p3.ev(`(() => { const b = document.querySelector('.bprof-linked-watch'); return b ? b.textContent : null; })()`), 5000, 80);
+          ok(linkedVerdict(wb === watchWord), `⑪ S5b ${lang}: the holder's row offers «${watchWord}» beside «${w('Close its tab')}»`, wb);
+          ok(linkedVerdict(await press('watch', `document.querySelector('.bprof-linked-watch')`)), `⑪ S5b ${lang}: «${watchWord}» pressed (a real mouse)`);
+          const wv = await until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); const root = win && win.querySelector('.browser-live'); if (!root) return null; win.setAttribute('data-who-test', 'watchwin'); const badge = root.querySelector('.browser-live-mode'); const drive = [...root.querySelectorAll('.browser-live-mode-btn')].filter((b) => b.style.display !== 'none' && b.offsetParent !== null).map((b) => b.textContent); return { badge: badge ? badge.textContent : null, drive }; })()`), 10000, 120);
+          ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.length === 0), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCH ONLY — its badge «${wv && wv.badge}», no control that drives (${J(wv && wv.drive)})`, wv);
+          await p3.frames(); await p3.shot(`25-${lang}-linked-watch`, '[data-who-test="watchwin"]');
+          await p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const x = win && win.querySelector('.win-close'); if (x) x.click(); return !!x; })()`);
+          await until(() => p3.ev(`!document.querySelector('[data-who-test="watchwin"]')`), 5000, 100);
         }
 
         // the link S4 ends under its plant: made the same way (the owner's code door, from this page; the other side's pair)
