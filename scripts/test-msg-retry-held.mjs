@@ -500,7 +500,7 @@ console.log('⑬ 主开发 r9100 (a), THE MONEY POINT: a post whose stamp did no
   const m = await run13(DELIVER0);
   if (!(m.refused >= 1)) console.log(`  SKIP ⑬: the placed refusal was never applied (${JSON.stringify(m)})`);
   else ok(m.posts === 0 && m.said && m.kept === 1 && m.nextIn > 0 && m.nextIn <= 5000, '⑬ a post whose stamp did not land is NOT posted (a hard kill inside it would post it again at the next start: a second billed turn) — the frame kept, put back for a short step, said', m);
-  const mx = await run13(cut(DSRC, "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && !retryHeld)) {", "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && false)) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
+  const mx = await run13(cut(DSRC, "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp', STAMP_FLUSH) && !retryHeld)) {", "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp', STAMP_FLUSH) && false)) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
   if (!(mx.refused >= 1)) console.log(`  SKIP ⑬ RED: the placed refusal was never applied (${JSON.stringify(mx)})`);
   else ok(mx.posts === 1, '⑬ RED CONTROL (the stamp door that ignores what its write came back with — the release\'s hole): the post goes with its stamp only owed', mx);
 }
@@ -569,6 +569,64 @@ console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: t
   else ok(c.steps.join() === '5000,10000,20000,40000,60000', `⑭c the step grows inside a spell, 5 s doubled to 60 s: ${c.steps.join(', ')} ms`, c);
   const cx = await runSteps(cut(DSRC, "    const step = Math.min(STAMP_STEP_MAX_MS, STAMP_STEP_MS * 2 ** (tries - 1));", "    const step = STAMP_STEP_MS;", 'a fixed step', 'mr-stamp-fixed-step'));
   if (cx.refused >= 1) ok(cx.steps.every((x) => x === 5000), `⑭c RED CONTROL (a fixed step): ${cx.steps.join(', ')} ms`, cx);
+}
+
+
+console.log('⑮ 主开发 r9181, THE STAMP\'s OWN BUDGET: the three stamp doors wait at most 500 ms for the park\'s landing, never the writer\'s sync bound; a stamp that misses it opens the spell; the landing posts it');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+  const PARK = 'msg-retry.json';
+  const cidN = (k) => `cccccccc-0000-4000-8000-${String(k).padStart(12, '0')}`;
+  const isPark = (names) => (names || []).some((f) => path.basename(String(f)) === PARK);
+  // the deliverer's clock moved to `to`, every timer fired in its order — NO settle between them (a settle waits for the park's
+  // landing, the very thing this leg places after the attempt)
+  const adv0 = async (w, to) => { for (;;) { w.c.timers.sort((x, y) => x.at - y.at); const t = w.c.timers[0]; if (!t || t.at > to) break; w.c.timers.shift(); w.c.now = Math.max(w.c.now, t.at); t.fn(); await tick(); await tick(); } w.c.now = to; await tick(); };
+  // (1) THE MEASURE (printed, judged nothing): a healthy landing of the park on THIS machine — the real store writer, its own thread's
+  // write and rename, timed around each synchronous flush of the park a door that answers «parked» at once asks
+  {
+    const wr = SW.create({ log: () => { } }), took = [];
+    const realFlush = wr.flushSync;
+    wr.flushSync = function (names, o) { const t0 = process.hrtime.bigint(); const r = realFlush.call(this, names, o); if (isPark(names) && r && !(r.left || []).length) took.push(Number(process.hrtime.bigint() - t0) / 1e6); return r; };
+    const w = world(DELIVER0, { writer: wr, posts: [] });
+    try {
+      w.d.registerOwedWake('test-held', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
+      for (let k = 1; k <= 20; k++) w.park(cidN(k), 'k-m' + k);
+      const sorted = took.slice().sort((x, y) => x - y), med = sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
+      let bytes = 0; try { bytes = fs.statSync(w.file).size; } catch { bytes = 0; }
+      console.log(`  ⏱ ⑮ a healthy landing of the park on this machine (the real store writer: its thread's write and rename, the loop's synchronous wait): ${took.length} landings, the median ${med == null ? '—' : med.toFixed(2)} ms, the longest ${sorted.length ? sorted[sorted.length - 1].toFixed(2) : '—'} ms${bytes ? `, the park ${bytes} bytes at the end` : ''} — measured, judged nothing`);
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
+  }
+  // (2) A WRITER THAT LANDS AFTER ONE SECOND of its clock (the stand-in thread holds the park's first write; the writer's clock runs
+  // twice real time, so one second of it is 500 ms): two conversations due at once. Judged by FACTS, never by a wall-clock bound
+  // (test-ci-gate-scripts): the flush came back with the park NOT landed and nothing posted — its milliseconds are read, not judged
+  const runSlow = async (DL) => {
+    const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
+    const R0 = Date.now(), S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => 1e9 + (Date.now() - R0) * 2 });
+    const realFlush = wr.flushSync, F = { n: 0, first: null };
+    wr.flushSync = function (names, o) { const r = realFlush.call(this, names, o); if (isPark(names)) { F.n++; if (!F.first) F.first = { ms: r && r.ms, budgetMs: r && r.budgetMs, left: !!(r && (r.left || []).some((x) => path.basename(String(x.file)) === PARK)) }; } return r; };
+    const posts = [], w = world(DL, { writer: wr, posts });
+    try {
+      w.d.registerOwedWake('test-held', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
+      w.park(cidN(31), 'k-x'); w.park(cidN(32), 'k-y');   // parked and on disk: the storage answers
+      S.holdSeq(PARK, [500, 0]); F.n = 0; F.first = null;
+      await adv0(w, w.c.now + 61_000);
+      const flushes = F.n, before = posts.length, first = F.first;
+      const landed = await w.d.whenRetryOnDisk({ timeoutMs: 10000 });
+      await new Promise((r) => setImmediate(r)); await tick();
+      await adv0(w, w.c.now + 1);   // ONE millisecond of the deliverer's clock — far under any put-back step
+      return { applied: S.applied(PARK), flushes, before, first, landed, after: posts.length };
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
+  };
+  const g = await runSlow(DELIVER0);
+  if (!g.applied.includes('hold')) ok(false, `⑮ NOT FORMED: the placed hold of the park's write was never applied (${JSON.stringify(g)})`, g);
+  else {
+    ok(!!g.first && g.first.budgetMs === 500 && g.first.left && g.before === 0, `⑮ a writer that lands after one second: the stamp's wait ends at its budget (${g.first && g.first.budgetMs} ms) — the flush came back with the park NOT landed (it waited ${g.first && g.first.ms} ms of the writer's clock, read), the frame put back, no post goes (${g.before})`, g);
+    ok(g.flushes === 1, `⑮ the count of synchronous flushes of the park stays ONE a spell (${g.flushes}): the second conversation's post put back with no wait`, g);
+    ok(g.landed === true && g.after === 2, `⑮ at the landing the frames go at once: ${g.after} of 2 posted within one millisecond of the deliverer's clock`, g);
+  }
+  const gx = await runSlow(cut(DSRC, "  const STAMP_FLUSH = { budgetMs: STAMP_BUDGET_MS };", "  const STAMP_FLUSH = {};", 'the default bound', 'mr-stamp-default-bound'));
+  if (gx.applied.includes('hold')) ok(!!gx.first && !gx.first.left && gx.before >= 1, `⑮ RED CONTROL (the default bound): the stamp's wait runs until the held write lands — the park landed inside the flush (${gx.first && gx.first.ms} ms of the writer's clock, read) — and the post goes late, inside it (${gx.before} posted)`, gx);
+  else ok(false, `⑮ RED CONTROL NOT FORMED: the placed hold was never applied (${JSON.stringify(gx)})`, gx);
 }
 
 report();

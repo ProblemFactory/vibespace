@@ -942,10 +942,19 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** A DOOR THAT ANSWERS «parked» AT ONCE: handed, then the writer's synchronous flush of the park on its answer lane (bounded). → landed
    *  now; not landed at the bound = owed (its write lands by itself) */
-  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once') => {
+  // 主开发 r9181 — THE STAMP's OWN BUDGET: the three stamp doors (the plain post's claim, the ladder's post, the resume line's posting
+  // mark) wait at most STAMP_BUDGET_MS for the park's landing, never the writer's sync bound (a third of the stop grace: 30 000 ms under
+  // systemd, 10 000 ms in a pod). The long wait buys nothing since r9100: a stamp that did not land means the post is put back, so a
+  // stamp that misses its budget opens the spell exactly as a failed one does, and the landing posts it. A healthy landing of the park
+  // took a median of 0.80 ms and at the longest 33.65 ms over twenty landings of a 10 KB park on the test kit at load 37 (the measure
+  // test-msg-retry-held ⑮ prints at every run): the budget is thirteen times the longest.
+  // Every other door that answers «parked» at once keeps the writer's bound (row B-574d: a census owed)
+  const STAMP_BUDGET_MS = 500;
+  const STAMP_FLUSH = { budgetMs: STAMP_BUDGET_MS };
+  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once', { budgetMs = null } = {}) => {
     if (!handRetry()) return false;
     let r = null;
-    try { r = SW().flushSync([retryFile], { waitedBy }); } catch (e) { retryWritten(false, e); return false; }
+    try { r = SW().flushSync([retryFile], { waitedBy, ...(budgetMs > 0 ? { budgetMs } : {}) }); } catch (e) { retryWritten(false, e); return false; }
     return !!r && !r.deferred && !(r.left || []).some((x) => x.file === retryFile);
   };
   /** the park as it is NOW, on disk — waited for OFF the loop, bounded → Promise<boolean> (false while HELD, at a failed write, or still
@@ -1605,7 +1614,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
     e.posting = clock.now();
-    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the resume line\'s posting mark') && !retryHeld)) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
+    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the resume line\'s posting mark', STAMP_FLUSH) && !retryHeld)) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
     return true;
   }
   /** THE RECORD SAYS WHAT HAPPENED (piece 7, place-8 follow-up — 主开发 2026-11-20 04:50Z): a wake whose start answered AFTER the line's
@@ -1935,7 +1944,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
       const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || null, ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: stashSummary.HELD_WHY.paced }) };
       for (const e of shown) e.inflight = now;
-      if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the ladder\'s post stamp') && !retryHeld)) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
+      if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the ladder\'s post stamp', STAMP_FLUSH) && !retryHeld)) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
         for (const e of shown) delete e.inflight;
         giveBack({ attempted: false });
         stampNotLanded(cid, shown, 'the ladder\'s post');
@@ -1996,7 +2005,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
     for (const e of shown) e.inflight = now;
-    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\'s claim stamp') && !retryHeld)) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
+    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\'s claim stamp', STAMP_FLUSH) && !retryHeld)) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
       for (const e of shown) delete e.inflight;
       if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
       giveBack({ attempted: false });
