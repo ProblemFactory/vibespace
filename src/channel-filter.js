@@ -77,7 +77,7 @@
  * survives a restart. This module owns the first and knows nothing of the
  * other two.
  */
-const { inertFrames, isSystemRecord, isDraftRecord } = require('./channel-record.js');   // + isSystemRecord: lane lark-system-records; + isDraftRecord: lane gmail-draft-not-a-message
+const { inertFrames, isSystemRecord, isDraftRecord, isFileRow } = require('./channel-record.js');   // + isSystemRecord: lane lark-system-records; + isDraftRecord: lane gmail-draft-not-a-message
 const { toAgentText, cutText, foldHidden } = require('./peer-text.js');
 const GM = require('./grant-model.js');   // lane grants-unify: THE one admission — a row names a member only through `admits`   // lane peer-census: THE belt (bound → fold → the frame rule per line / piece) every agent-facing line takes
 
@@ -902,8 +902,9 @@ function ruleHits(rule, record, ctx) {
       const s = lower(ctx && typeof ctx.subjectOf === 'function' ? ctx.subjectOf(rec) : null);
       return !!s && s.includes(lower(rule.value));
     }
-    // lane channel-rich: a mail's formatted BODY (`role: 'body'`) is the message, never an attachment it carries
-    case 'has-attachment': return Array.isArray(rec.attachments) && rec.attachments.some((a) => a && a.role !== 'body');
+    // lane channel-rich: a mail's formatted BODY (`role: 'body'`) is the message, never an attachment it carries; B-dbe2 (主开发 r8926
+    // (2)): nor is a picture carried inside it (`role: 'inline'`) — a person's rule keeps its meaning
+    case 'has-attachment': return Array.isArray(rec.attachments) && rec.attachments.some((a) => isFileRow(a));
     case 'time-window': {
       const at = Number(rec.at);
       if (!Number.isFinite(at)) return false;

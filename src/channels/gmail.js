@@ -77,7 +77,7 @@
  * host is declared too — it is a literal in a file that makes requests, and
  * the census reads code.
  */
-const { makeRecord, makeConversation, draftStateOf } = require('../channel-record.js');
+const { makeRecord, makeConversation, draftStateOf, MAX_TEXT, MAX_ATTACHMENTS } = require('../channel-record.js');
 const { ChannelError, notConnectedError, vaultLockedWhy, retryAfterSeconds, sentSecrets, withoutSent } = require('./index.js');
 const { budgetOf, paceOf } = require('../channel-settings.js');   // B-df40 part 3: the budget + pace rows are DECLARED there (the schema row, the engine bound and this caps all read it)
 const MANIFEST = require('./gmail/manifest.js');   // lane dc-channels-manifest: this vendor's declarations (PURE) — its settings table, integration row, option rows
@@ -524,7 +524,7 @@ function attrsOf(inner, names) {
 function addressShown(raw) {
   const a = decodeEntities(raw == null ? '' : raw).replace(/[\t\n\r]/g, '').trim();
   if (!a || !SHOWN_SCHEME.test(a)) return null;
-  const t = a.replace(/[<>"`\s\u0000-\u001f\u007f]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  const t = a.replace(/[<>"`\s\u0000-\u001f\u007f]/g, (c) => encodeURIComponent(c));   // UTF-8 escapes: a wide space is %E3%80%80, never «%3000»
   return t.length > ADDRESS_SHOWN_MAX ? { long: t.length } : { text: t };
 }
 /** A picture's alt words: decoded, folded to one line, no brackets (the mark's own), at most ALT_MAX (never half a pair). */
@@ -532,6 +532,26 @@ function altOf(raw) {
   let t = decodeEntities(raw == null ? '' : raw).replace(/\s+/g, ' ').replace(/\[/g, '(').replace(/\]/g, ')').trim();
   if (t.length > ALT_MAX) { let n = ALT_MAX; const c = t.charCodeAt(n - 1); if (c >= 0xd800 && c <= 0xdbff) n--; t = t.slice(0, n) + '…'; }
   return t;
+}
+/** Where a tag ends (主开发 r8926 (4)): the first `>` OUTSIDE a quoted attribute value, in ONE pass — a value's closing quote is
+ *  looked for once, from its opening. A value whose quote never closes ends the tag at the first `>` after it (the old rule), so an
+ *  unbalanced quote never makes the rest of the mail one tag. -1: no end. */
+function tagEnd(s, from) {
+  const n = s.length;
+  let i = from;
+  while (i < n) {
+    const c = s.charCodeAt(i);
+    if (c === 62) return i;
+    if (c !== 61) { i++; continue; }   // not «=»: no value opens here
+    let j = i + 1;
+    while (j < n && wsCode(s.charCodeAt(j))) j++;
+    const q = s[j];
+    if (q !== '"' && q !== "'") { i = j; continue; }
+    const e = s.indexOf(q, j + 1);
+    if (e < 0) return s.indexOf('>', j + 1);
+    i = e + 1;
+  }
+  return -1;
 }
 /** A cid address's key, as walkParts' Content-ID is matched: %-escapes decoded, angle brackets off, lower case. */
 function cidKey(v) {
@@ -560,7 +580,7 @@ function dataPicture(src) {
  *  walked and put in after the words' own decoding and folding (an address is never decoded twice). A tag the CUT left unfinished
  *  is dropped, never printed, and the text says what was not read. `keep`: the fetch's own walk keeps each inline picture's data.
  *  Returns {text, pictures (each mark, in order), picturesOver, inline (the derived rows), cut}. */
-function readHtml(html, { cids = null, keep = false } = {}) {
+function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, max = STRIP_HTML_MAX } = {}) {
   const whole = String(html || '');
   const cut = whole.length > STRIP_HTML_MAX;
   const s = whole.slice(0, STRIP_HTML_MAX).replace(/\u0000/g, '');
@@ -589,7 +609,7 @@ function readHtml(html, { cids = null, keep = false } = {}) {
     let where = null;
     if (data) {
       const d = dataPicture(src);
-      if (d.offered && offered < INLINE_OFFER_MAX) {
+      if (d.offered && offered < Math.min(INLINE_OFFER_MAX, room)) {   // r8926 (3): never a row the record's bound would cut (its id would answer not-found)
         offered++;
         const name = `image-${k}.${d.ext}`;
         inline.push({ k, id: `inline:${k}`, name, mime: d.mime, bytes: d.bytes, ...(keep ? { src } : {}) });
@@ -615,7 +635,7 @@ function readHtml(html, { cids = null, keep = false } = {}) {
     // a comment / a declaration: to its end, once
     if (s.startsWith('<!--', lt)) { const e = s.indexOf('-->', lt + 4); i = e < 0 ? s.length : e + 3; out += ' '; continue; }
     if (s[lt + 1] === '!' || s[lt + 1] === '?') { const e = s.indexOf('>', lt + 2); i = e < 0 ? s.length : e + 1; out += ' '; continue; }
-    const gt = s.indexOf('>', lt + 1);
+    const gt = tagEnd(s, lt + 1);
     if (gt < 0) { if (!cut) out += s.slice(lt); break; }   // an unfinished tag: the rest is words (a browser's rule) — unless the CUT made it
     const inner = s.slice(lt + 1, gt);
     const nm = /^\/?([A-Za-z][A-Za-z0-9-]*)/.exec(inner);
@@ -651,9 +671,9 @@ function readHtml(html, { cids = null, keep = false } = {}) {
   if (cut) notes.push(`(the rest of the formatted mail, past its first ${STRIP_HTML_MAX / 1024} KB, was not read)`);
   if (notes.length) {
     const tail = notes.join('\n');
-    if (text.length + tail.length + 2 > STRIP_HTML_MAX) text = text.slice(0, Math.max(0, STRIP_HTML_MAX - tail.length - 2));   // the text, notes and all, stays within the cut
+    if (text.length + tail.length + 2 > max) text = text.slice(0, Math.max(0, max - tail.length - 2));   // the text, notes and all, stays within its bound
     text = (text ? `${text}\n\n` : '') + tail;
-  } else if (text.length > STRIP_HTML_MAX) text = text.slice(0, STRIP_HTML_MAX);
+  } else if (text.length > max) text = text.slice(0, max);
   return { text, pictures, picturesOver: picsOver, inline, cut };
 }
 /** The words of an HTML-only mail (readHtml's text). */
@@ -725,9 +745,15 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
   const cids = new Map();
   for (const a of parts.attachments) if (a && a.cid && a.role !== 'body') cids.set(cidKey(a.cid), { id: a.id, name: a.name || 'image' });
   const plain = parts.plain && parts.plain.trim() ? parts.plain.trim() : null;
-  const read = parts.html ? readHtml(parts.html, { cids }) : null;
+  // r8926 (3): the derived rows only where the record's attachment bound keeps them (the body and every real file first); the text's
+  // notes and the pictures' block inside the record's MAX_TEXT (a long plain part is cut before them, and says so)
+  const read = parts.html ? readHtml(parts.html, { cids, room: Math.max(0, MAX_ATTACHMENTS - parts.attachments.length), max: MAX_TEXT }) : null;
   let text = plain || (read ? read.text : String(m.snippet || ''));
-  if (plain && read && (read.pictures.length || read.picturesOver)) text += `\n\nPictures in the formatted mail:\n${read.pictures.join('\n')}${read.picturesOver ? `\n(${read.picturesOver} more picture${read.picturesOver === 1 ? '' : 's'} not shown)` : ''}`;
+  if (plain && read && (read.pictures.length || read.picturesOver)) {
+    const block = `Pictures in the formatted mail:\n${read.pictures.join('\n')}${read.picturesOver ? `\n(${read.picturesOver} more picture${read.picturesOver === 1 ? '' : 's'} not shown)` : ''}`;
+    const fits = MAX_TEXT - block.length - 2;
+    text = `${plain.length > fits ? `${plain.slice(0, Math.max(0, fits - 80))}\n(the plain part is cut here: the pictures of the formatted mail follow)` : plain}\n\n${block}`;
+  }
   for (const x of read ? read.inline : []) parts.attachments.push({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' });
   const subject = header(headers, 'Subject') || null;
   // lane gmail-draft-not-a-message (fb-9aa1d3bd1e): THE KIND IS READ OFF THE LABELS — a message Gmail labels DRAFT is the

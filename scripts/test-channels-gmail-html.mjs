@@ -20,6 +20,14 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //   the fetch by itself never queues a derived picture — RED: a door without the skip
 //   ④ the bounds (200 addresses, 50 marks, a long address, a long alt, a part past 512 KB cut and said)
 //   ⑤ a mail with both parts: the plain part as written, then its pictures' block — RED: plain only
+// 主开发 r8926's REQUIRED FOLLOW (the FULL round wf_ed59634f-f15), each with its RED where it can have one:
+//   ⑧ (1)(2) a derived picture is not a FILE the mail carries: the window's file list, the «has an attachment» rule and the
+//      search's names ask ONE predicate (channel-record isFileRow) — RED: the rule as it stood (a mail of inline pictures only
+//      «has an attachment»)
+//   ⑨ (3) a derived row only where the record's bound keeps it: every id a mark names is a row — RED: the rows past the bound
+//   ⑩ (4) a tag ends at the first «>» outside a quoted value: a picture whose alt holds «>» keeps its mark and spills nothing — RED:
+//      the first «>» anywhere
+//   ⑪ (5) a wide space in an address is a UTF-8 escape; a long plain part is cut before the pictures' block, never the block
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -67,7 +75,7 @@ try {
   const SRC28 = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf-8');
   const LINK_RULE = "    if (name === 'a') { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }\n";
   const PICTURE_RULE = "    if (name === 'img' && !closing) {\n      const at = attrsOf(inner, ['src', 'alt', 'width', 'height']);\n";
-  const PLAIN_BLOCK = "  if (plain && read && (read.pictures.length || read.picturesOver)) text += ";
+  const PLAIN_BLOCK = "  if (plain && read && (read.pictures.length || read.picturesOver)) {\n";
   ok(verdictOf([LINK_RULE, PICTURE_RULE, PLAIN_BLOCK].every((x) => SRC28.split(x).length === 2)), 'the link rule, the picture rule and the plain part\'s picture block are present ONCE each (the REDs cut exactly them)');
   const M28 = mutantCopies('chan-gmail-dbe2', REPO);
   const noLinks = (t) => editAnchor(t, LINK_RULE, '', 'src/channels/gmail.js');
@@ -75,7 +83,7 @@ try {
   const gNoLinks = M28.load('src/channels/gmail.js', noLinks(SRC28), 'no-link-rule');
   const gNoPictures = M28.load('src/channels/gmail.js', noPictures(SRC28), 'no-picture-rule');
   const gRelease = M28.load('src/channels/gmail.js', noPictures(noLinks(SRC28)), 'the-release-stripper');
-  const gNoBlock = M28.load('src/channels/gmail.js', editAnchor(SRC28, PLAIN_BLOCK, '  if (false) text += ', 'src/channels/gmail.js'), 'no-plain-block');
+  const gNoBlock = M28.load('src/channels/gmail.js', editAnchor(SRC28, PLAIN_BLOCK, '  if (false) {\n', 'src/channels/gmail.js'), 'no-plain-block');
 
   // THE OWNER's SHAPE (made-up sender and hosts): an HTML-only confirmation mail — a code picture carried INSIDE the HTML, a second
   // one of a type not offered, a remote one, a part of the mail by its Content-ID, three links (http, mailto, javascript), a pixel
@@ -179,7 +187,7 @@ try {
   const f6b = await live.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
   const f6c = await live.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG2 });
   const f6d = await live.e2.attachment('gmail', CQ, 'inline:2', { msg: MQ, by: 'agent', principal: AG });
-  ok(gateOf(got6) && Buffer.compare(got6, PNG) === 0 && calls6.length <= 1 && calls6.every((c) => c === `GET /messages/${MQ}?format=full`) && f6b && f6b.ok === true && live.calls.length === c6b
+  ok(gateOf(got6) && Buffer.compare(got6, PNG) === 0 && calls6.length === 1 && calls6.every((c) => c === `GET /messages/${MQ}?format=full`) && f6b && f6b.ok === true && live.calls.length === c6b
     && f6c && f6c.ok === false && f6c.code === 'not-found' && f6d && f6d.ok === false && f6d.code === 'not-found',
     `⑥ the agent's ask for inline:1: the picture's ${got6 ? got6.length : 0} bytes, equal to its data address (vendor calls: ${J(calls6)}); asked again: served with no call; another agent: ${f6c && f6c.code}; inline:2 (said «not offered», no row): ${f6d && f6d.code}`, J({ f6, calls6, f6c, f6d }));
   // ⑦ A RECORD's TEXT IS WRITTEN ONCE: the read hands the stored text (no re-read of the formatted part, no vendor call)
@@ -221,6 +229,48 @@ try {
   const t5 = gmail.toRecord('gmail', CQ, both, {}).text, t5r = gNoBlock.toRecord('gmail', CQ, both, {}).text;
   ok(t5.startsWith('Your parking is confirmed.\nScan the QR code below at the gate:\n\nPictures in the formatted mail:\n[image: QR code — attachment image-1.png, id inline:1]\n') && !t5.includes('Manage booking (') && t5r === 'Your parking is confirmed.\nScan the QR code below at the gate:',
     `⑤ both parts: the plain part as written, then «Pictures in the formatted mail:» one mark a line (links not repeated) — RED (no block): «${t5r.replace(/\n/g, ' / ')}»`, J({ t5 }));
+
+  // ── 主开发 r8926: THE REQUIRED FOLLOW ──
+  const MF = mutantCopies('chan-gmail-dbe2-follow', REPO);
+  // ⑧ (1)(2) ONE predicate for «a file the mail carries»
+  const Att = require(path.join(REPO, 'src/channel-record.js'));   // isFileRow's home
+  const CF = require(path.join(REPO, 'src/channel-filter.js'));
+  const CF_SRC = fs.readFileSync(path.join(REPO, 'src/channel-filter.js'), 'utf-8');
+  const RULE_NOW = 'rec.attachments.some((a) => isFileRow(a))';
+  const CFold = MF.load('src/channel-filter.js', editAnchor(CF_SRC, RULE_NOW, "rec.attachments.some((a) => a && a.role !== 'body')", 'src/channel-filter.js'), 'rule-as-it-stood');   // stale-pins: kept — the RED's replacement, the rule before B-dbe2's follow
+  const HAS = { match: 'any', rules: [{ kind: 'has-attachment' }] };
+  const onlyInline = { ...rec1, attachments: rec1.attachments.filter((a) => a.role === 'body' || a.role === 'inline') };
+  const winSrc = fs.readFileSync(path.join(REPO, 'src/lib/channel-window.js'), 'utf-8'), storeSrc = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
+  ok(Att.isFileRow({ id: 'part:1' }) === true && Att.isFileRow({ id: 'part:0', role: 'body' }) === false && Att.isFileRow({ id: 'inline:1', role: 'inline' }) === false
+    && CF.matchRecord(HAS, onlyInline).hit === false && CF.matchRecord(HAS, rec1).hit === true && CFold.matchRecord(HAS, onlyInline).hit === true
+    && winSrc.includes('rec.attachments.filter((a) => a && a.id && isFileRow(a)') && storeSrc.includes('.map((a) => (isFileRow(a) ? a.name : \'\'))') && CF_SRC.split(RULE_NOW).length === 2,
+    `⑧ a picture carried inside is not a file the mail carries: a mail whose only rows are its body and its inline pictures does not «have an attachment» (one with its own part does); the window's file list and the search's names ask the same predicate — RED (the rule as it stood): ${CFold.matchRecord(HAS, onlyInline).hit}`);
+  // ⑨ (3) never an id the record's bound cut: 63 real files fill the list — the QR's mark says «not offered», no row, every named id a row
+  const fullMsg = { ...QMSG, payload: { ...QMSG.payload, parts: [QMSG.payload.parts[0], ...Array.from({ length: 63 }, (_, i) => ({ partId: String(i + 1), mimeType: 'application/pdf', filename: `f${i}.pdf`, headers: [], body: { attachmentId: `a${i}`, size: 10 } }))] } };
+  const G_SRC = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf-8');
+  const ROOM = "if (d.offered && offered < Math.min(INLINE_OFFER_MAX, room)) {";
+  const gNoRoom = MF.load('src/channels/gmail.js', editAnchor(G_SRC, ROOM, 'if (d.offered && offered < INLINE_OFFER_MAX) {', 'src/channels/gmail.js'), 'rows-past-the-bound');   // stale-pins: kept — the RED's replacement, the offer as it stood
+  const namedIds = (r) => [...r.text.matchAll(/, id (\S+?)\]/g)].map((x) => x[1]);
+  const full = gmail.toRecord('gmail', CQ, fullMsg, {}), fullR = gNoRoom.toRecord('gmail', CQ, fullMsg, {});
+  const rowsOf = (r) => new Set(r.attachments.map((a) => a.id));
+  ok(full.attachments.length === 64 && full.attachments.filter((a) => /\.pdf$/.test(a.name)).length === 63 && namedIds(full).every((id) => rowsOf(full).has(id)) && full.text.includes('[image: QR code — carried inside the mail (image/png), not offered]')
+    && !namedIds(fullR).every((id) => rowsOf(fullR).has(id)),
+    `⑨ a mail whose 63 files fill the record's list: all 63 kept, the QR said «not offered» with no id, every id a mark names is a row — RED (rows past the bound): a mark names ${J(namedIds(fullR).filter((id) => !rowsOf(fullR).has(id)))}, which the record cut`);
+  // ⑩ (4) the tag's end read with the quotes in mind: «>» inside an alt
+  const TAG_END = '    const gt = tagEnd(s, lt + 1);\n';
+  const gOldEnd = MF.load('src/channels/gmail.js', editAnchor(G_SRC, TAG_END, "    const gt = s.indexOf('>', lt + 1);\n", 'src/channels/gmail.js'), 'first-closing-bracket');   // stale-pins: kept — the RED's replacement, the tag end as it stood
+  const ALTY = `<p>before</p><img alt="a > b" src="data:image/png;base64,${PNG.toString('base64')}"><p>after</p>`;
+  const t10 = gmail.readHtml(ALTY).text, t10r = gOldEnd.readHtml(ALTY).text;
+  ok(t10.includes('[image: a > b — attachment image-1.png, id inline:1]') && !/data:|base64|src=/.test(t10) && t10.includes('after') && /data:image\/png;base64/.test(t10r),
+    `⑩ a picture whose alt holds «>»: its mark, and no byte of its data address in the words («${t10.replace(/\n/g, ' / ')}») — RED (the first «>» anywhere): «${t10r.slice(0, 90).replace(/\n/g, ' / ')}…»`);
+  // ⑪ (5) a wide space is a UTF-8 escape; a long plain part is cut before the pictures' block, never the block
+  const wide = gmail.readHtml('<a href="https://e.example/a　b">x</a>').text;
+  const longPlain = { ...both, payload: { ...both.payload, parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from('p'.repeat(70 * 1024)).toString('base64url'), size: 70 * 1024 } }, ...both.payload.parts.slice(1)] } };
+  const lp = gmail.toRecord('gmail', CQ, longPlain, {}).text;
+  const RC = require(path.join(REPO, 'src/channel-record.js'));
+  ok(wide === 'x (https://e.example/a%E3%80%80b)' && lp.length <= RC.MAX_TEXT && lp.includes('(the plain part is cut here: the pictures of the formatted mail follow)') && lp.includes('Pictures in the formatted mail:\n[image: QR code — attachment image-1.png, id inline:1]'),
+    `⑪ a wide space in an address is %E3%80%80 («${wide}»); a plain part of 70 KB is cut before the pictures' block, which stays inside the record's ${RC.MAX_TEXT} characters`);
+  for (const x of copiesCensus(MF.files, MF.dir, REPO, { minCopies: 3, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const e of RIGS28) { try { e.stop(); } catch {} }

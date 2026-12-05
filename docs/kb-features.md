@@ -3374,10 +3374,17 @@ the failure this design argues against.
   - **A picture: a MARK where it stood**, «[image: <alt> — <where>]»:
     - a part of the mail (a cid picture) names its attachment and its id (`part:N`, the id the read prints on that part's attachment line, so the attachment verb fetches it);
     - a remote picture gives its address. It is only printed, never fetched: nothing is fetched because a mail arrived.
-    - a picture carried INSIDE the HTML (a data address of png, jpeg, gif or webp, 1 byte to 5 MB) becomes a DERIVED attachment row, `inline:K` (image-K.png, role `inline`). It is decoded only from that message's formatted part, on an ask for it: the body the adapter still holds from the ingest, else one message read. The fetch by itself (the owner's automatic attachment keep) never takes one.
+    - a picture carried INSIDE the HTML (a data address of png, jpeg, gif or webp, 1 byte to 5 MB) becomes a DERIVED attachment row, `inline:K` (image-K.png, role `inline`).
+      - It is decoded only from that message's formatted part, on an ask for it: the body the adapter still holds from the ingest, else one message read. Once the ingest is done that is almost always the message read: reading the formatted body the hub already keeps is NOT built (no adapter reads a file today); it is named.
+      - The fetch by itself (the owner's automatic attachment keep) never takes one.
+      - **It is NOT a file the mail carries for the person:** the window's file list leaves it out (the frame already draws the picture, and a card would cost a message read), a «has an attachment» rule does not count it, and a search does not read its name. All three ask one predicate (`isFileRow` in src/channel-record.js), the one that leaves out the body.
+      - **Its real reach:** the walk reads the first 512 KB of the formatted part, so a data picture is seen only there (at most about 384 KB decoded). One past the cut gets no mark of its own; the text's «the rest … was not read» says it.
+      - **A row only where the record keeps it:** the body and every real file come first, and a derived row is made only while the record's 64-row bound has room. Past it, the mark says «not offered» with no id, so no id ever answers not-found.
     - any other data address, one over the bound, or one that does not decode is said in its mark as «carried inside the mail (its type), not offered» and gets NO row (never offered and then refused).
-    - a tracking pixel (width and height both 2 or less) gets no mark.
+    - a tracking pixel (width and height both 2 or less) gets no mark. A pixel sized only by CSS is not seen as one: its remote address is printed. The hub never fetches it; an agent that does tells the sender the mail was read.
+  - **A tag ends at the first `>` outside a quoted value** (one pass), so a `>` inside an alt never spills a data address into the words.
 - **A mail with a plain part** keeps the plain part as written. The pictures its formatted part holds follow it in one block, «Pictures in the formatted mail:», one mark a line. Links are not repeated: a plain part carries its own.
+  - A plain part too long for the record (64 KB) is cut BEFORE the block, and says so. The text's own notes stay inside that bound too.
 - **Bounds:**
   - the same one walk of the formatted part, cut at 512 KB; each tag's attributes are read once, inside the tag;
   - 200 link addresses and 50 marks a mail, then one «(N more … not shown)»;
@@ -3386,7 +3393,7 @@ the failure this design argues against.
   - a part past 512 KB ends at the cut: a tag the cut left unfinished is dropped (never printed), and the text says the rest was not read.
 - **An address is another party's text.**
   - It rides the record's text through the one belt. The census row is «src/server/channels-engine.js :: agentCopy(»: the agent's copy is re-judged at read through agentText.
-  - Its < > " ` spaces and control characters are percent-encoded.
+  - Its < > " ` spaces and control characters are percent-encoded as UTF-8 (a wide space is %E3%80%80).
   - A line that is only an address is a line of text to the agent, never an instruction.
 - **The raw HTML never reaches an agent:** only the words, the addresses and the marks. The formatted body stays the hidden body attachment the person's window draws.
 - **A mail stored BEFORE this release keeps its old text for agents.** The person's window still shows it whole. A record's text is written once at ingest, and the read hands the stored text back. So the owner's earlier mail is not cured by this release itself. A re-read of old records is not in this unit; it is named for the owner's word.

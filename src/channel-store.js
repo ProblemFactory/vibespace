@@ -169,7 +169,7 @@ const SH = require('./store-hold.js'); // B-f276 1b (主开发 r809): THE STORE 
 const crypto = require('crypto');
 const PC = require('./channel-index-pieces.js');   // row B-f37d A1: the one index file, read in pieces (PURE)
 const { DEDUP_SETS_BYTES, DEDUP_SET_BYTES, DEDUP_ID_BYTES, DEDUP_PLACE_BYTES, cacheRow } = require('./cache-bounds.js');   // row B-5ab4 (主开发 r7288 (1), r7731): the dedup sets' bound, in the one place of constants (PURE)
-const { sideKey, validateSide, isSystemRecord, asSystemRecord, isDraftRecord, asDraftRecord } = require('./channel-record.js');   // + the system pair: lane lark-system-records; + the draft pair: lane gmail-draft-not-a-message
+const { sideKey, validateSide, isSystemRecord, asSystemRecord, isDraftRecord, asDraftRecord, isFileRow } = require('./channel-record.js');   // + the system pair: lane lark-system-records; + the draft pair: lane gmail-draft-not-a-message
 // lane lark-threads (A1): THE PLACE PATCH's PURE rules (widen-only, the fold, the compaction) — imports only channel-record
 const Thr = require('./channel-thread.js');
 const { compactSide } = require('./channel-reactions.js');
@@ -3567,7 +3567,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (pred ? needle && !line.toLowerCase().includes(needle) : rest.length && !((low) => rest.every((w) => low.includes(w)))(line.toLowerCase())) return;
         let r; try { r = JSON.parse(line); } catch { return; }
         if (pred) { const rr = r.convId ? patchedOne(adapterId, String(r.convId), r) : r; let ok = false; try { ok = !!pred(rr); } catch { ok = false; } if (ok) { matched++; hits.push(rr); } return; }
-        const hay = `${r.text || ''}\n${(r.author && (r.author.name || '')) || ''}\n${(r.attachments || []).map((a) => (a && a.role !== 'body' ? a.name : '')).join(' ')}`.toLowerCase();
+        const hay = `${r.text || ''}\n${(r.author && (r.author.name || '')) || ''}\n${(r.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
         if (rest.every((w) => hay.includes(w))) { matched++; hits.push(r.convId ? patchedOne(adapterId, String(r.convId), r) : r); }
       };
       try {

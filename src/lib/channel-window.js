@@ -110,7 +110,7 @@ import { msgBarActions, msgMenuActions, barKey } from './msg-bar-model.js';
 import { renderMsgBar, syncMsgBar, holdBarOpen, msgActionMenu, renderMsgMore, isTouchFirst } from './channel-msg-bar.js';
 import * as P from '../channel-policy.js';
 import { firstLine } from '../channel-thread.js';
-import { draftsOf, isDraftRecord } from '../channel-record.js';   // lane gmail-draft-not-a-message: a draft is never a message
+import { draftsOf, isDraftRecord, isFileRow } from '../channel-record.js';   // lane gmail-draft-not-a-message: a draft is never a message
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 import { enterSubmits, imeOwnsKey } from './chat-enter-keys.js';
 
@@ -403,8 +403,9 @@ function attachmentNode(rec, a, base) {
   return card;
 }
 function renderAttachments(rec, base, { skip = null, unsaved = false } = {}) {
-  // a message's formatted BODY (`role: 'body'`, a mail's text/html part) is the mail frame, never a file chip
-  const list = Array.isArray(rec.attachments) ? rec.attachments.filter((a) => a && a.id && a.role !== 'body' && !(skip && skip.has(a.id))) : [];
+  // a message's formatted BODY (`role: 'body'`, a mail's text/html part) is the mail frame, never a file chip; nor a picture carried
+  // inside it (`role: 'inline'`, B-dbe2: the frame draws it already — a card would cost a message read for a picture already shown)
+  const list = Array.isArray(rec.attachments) ? rec.attachments.filter((a) => a && a.id && isFileRow(a) && !(skip && skip.has(a.id))) : [];
   if (!list.length || !(base || unsaved)) return null;
   const box = el('div', 'chanmsg-atts');
   for (const a of list) box.appendChild(unsaved ? unsavedChip(a) : attachmentNode(rec, a, base));

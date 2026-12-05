@@ -731,6 +731,10 @@ function asSystemRecord(r) {
 
 /** lane gmail-draft-not-a-message: is this record the account's unsent DRAFT (nobody's message)? */
 const isDraftRecord = (r) => !!r && typeof r === 'object' && r.kind === 'draft';
+/** A row a person or a rule counts as a FILE the message carries (B-dbe2, 主开发 r8926 (1) (2)): never the formatted body (`role:
+ *  'body'`, the mail frame), never a picture carried inside it (`role: 'inline'` — derived for an agent's ask; the frame already
+ *  draws it). The window's file list, the «has an attachment» rule and the search's file names ask THIS. */
+const isFileRow = (a) => !!a && a.role !== 'body' && a.role !== 'inline';
 /** A draft's state off the vendor's labels: in the bin (Trash / Spam) ⇒ `trashed`, else `saved`. */
 const draftStateOf = (labels) => (Array.isArray(labels) && labels.some((l) => DRAFT_BIN_LABELS.includes(l)) ? 'trashed' : 'saved');
 /** THE READ-SIDE RE-JUDGE for drafts (no migration): a record stored before `kind: 'draft'` existed whose vendor labels
@@ -1009,7 +1013,8 @@ function makeConversation(input) {
 module.exports = {
   RECORD_KINDS, SYSTEM_KINDS, isSystemRecord, asSystemRecord,   // lane lark-system-records
   DRAFT_STATES, isDraftRecord, draftStateOf, asDraftRecord, draftsOf,   // lane gmail-draft-not-a-message
-  RECORD_FIELDS, OPTIONAL_FIELDS, MAX_TEXT, MAX_RAW_BYTES, FRAME_TAG_RE, FRAME_LIVE_RE, FRAME_TAGS, FRAME_PASSES, FRAME_WITHHELD, foldFrames, MENTION_KINDS,
+  isFileRow,   // B-dbe2: what counts as a file a message carries
+  RECORD_FIELDS, OPTIONAL_FIELDS, MAX_TEXT, MAX_ATTACHMENTS, MAX_RAW_BYTES, FRAME_TAG_RE, FRAME_LIVE_RE, FRAME_TAGS, FRAME_PASSES, FRAME_WITHHELD, foldFrames, MENTION_KINDS,
   BLOCK_KINDS, RUN_KINDS, ATTACHMENT_ROLES, SYS_WHATS, BLOCK_LIMITS, LINK_SCHEMES,
   makeRecord, makeConversation, resolveMentions, inertFrames, inertFrameLine, inertOpeners, peerText, peerName, carriesFrame, recordKey, isSynthetic,
   safeHref, validateBlocks,
