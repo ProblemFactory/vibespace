@@ -437,9 +437,11 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   const BLIND = /^stopped by force: its wrapper was gone and its scope did not answer a read in 2 s — its list could not be read for 6\d s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
   const b = await writerScene(real2, 'r9134-blind', 'reap', { reads: [null], then: atBound, realSaid: true });
   ok(b.r.first === false && !b.r.firstWritten && !b.r.firstSent.length && b.r.then === true && b.written && BLIND.test(b.forced || ''), `r9134 AN UNREAD LIST WRITES NO KILL AT ONCE: the reap's first pass over a scope whose list does not read wrote nothing (answer ${b.r.first}); at the bound (its first unread pass's stamp 60 s back — a seam) its kill is written all the same: «${b.forced}»`, b);
-  const w = await writerScene(real2, 'r9134-reads', 'reap', { reads: [null, [J2, H2, P2]], then: readsLater, realSaid: true });
-  ok(w.r.first === false && !w.r.firstWritten && w.r.then === true && !w.written && !w.sent.includes(1) && !w.sent.includes(2) && w.sent.includes(3) && !/all the same/.test(w.forced || ''), `r9134 THE LIST READS INSIDE THE BOUND: its first pass unread (nothing written), the next reads J, H, P — killed around the hub (P alone), nothing blind: «${w.forced}»`, w);
-  for (const [tag, then, reads] of [['blind', atBound, [null]], ['reads', readsLater, [null, [J2, H2, P2]]]]) {
+  // its reads: the first pass's (none), the next pass's and the kill around the hub's first look (J, H, P), then its look after P's kill (J, H)
+  const READS = [null, [J2, H2, P2], [J2, H2, P2], [J2, H2]];
+  const w = await writerScene(real2, 'r9134-reads', 'reap', { reads: READS, then: readsLater, realSaid: true });
+  ok(w.r.first === false && !w.r.firstWritten && w.r.then === true && !w.written && !w.sent.includes(1) && !w.sent.includes(2) && w.sent.includes(3) && /its scope holds a VibeSpace hub of this checkout/.test(w.forced || '') && !/all the same/.test(w.forced || ''), `r9134 THE LIST READS INSIDE THE BOUND: its first pass unread (nothing written), the next reads J, H, P — killed around the hub (P alone), nothing blind: «${w.forced}»`, w);
+  for (const [tag, then, reads] of [['blind', atBound, [null]], ['reads', readsLater, READS]]) {
     const x = await writerScene(AT_ONCE, `r9134-${tag}-red`, 'reap', { reads, then });
     ok(x.r.firstWritten, `RED (the kill at once on an unread list) — ${tag}: the first pass wrote cgroup.kill over J (a hub by its shape) and H (the law above bites)`, x);
   }

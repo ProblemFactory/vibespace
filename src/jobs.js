@@ -2705,17 +2705,15 @@ class JobManager {
     // pass (the reap's: one read a pass), else its own — for a hub of this checkout by its SHAPE and what runs under one (each member's
     // parent read within the listing): one inside ⇒ the job's processes one by one around it ('hub'); a listing that cannot be read ⇒ no
     // kill written ('unread', said by the caller, retried) — no caller decides, no fact is carried from call to call
-    const listing = listed !== undefined ? listed : await this._scopeProcs(scope), since = this._unreadSince || (this._unreadSince = new Map());
+    const listing = listed !== undefined ? listed : await this._scopeProcs(scope), since = this._unreadMark(scope, listing);
     if (listing === null) {
       // 主开发 r9134, NOT READ IS NEVER YES FOR GOOD, AND NEVER NO AT ONCE: no kill at once — said, read again at every pass; an ENDED run's
       // scope still unread UNREAD_KILL_MS past its first unread pass is killed all the same, said with its own reason (whatever it held
       // ended, a hub the job started among it if there was one) — a person's stop is never left for ever because a list would not read
-      if (!since.has(scope.unit)) since.set(scope.unit, now());
       const unreadMs = now() - since.get(scope.unit);
       if (!ended || unreadMs < (this.d.unreadKillMs ?? UNREAD_KILL_MS)) { out.code = `its list ${this._listWords(scope)}`; return 'unread'; }
       out.blindAfter = Math.round(unreadMs / 1000);
     } else {
-      since.delete(scope.unit);
       if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }
     }
     const err = await fs.promises.writeFile(path.join(scope.dir, 'cgroup.kill'), '1', { flag: fs.constants.O_WRONLY }).then(() => null, (e) => e || {});
@@ -2991,6 +2989,7 @@ class JobManager {
     // the read's bound, then the bound again on a kill still in flight: 4 s, not 2)
     const until = now() + (this.d.reapReadMs ?? REAP_READ_MS), left = () => until - now();
     const pids = await this._scopeProcs(scope, left());
+    this._unreadMark(scope, pids);   // 主开发 r9134: this pass's own read is the scope's listing — stamped NOW, before the tick judges the pass
     if (pids && pids.length) st.n = Math.max(st.n || 0, pids.length);
     if (pids && !pids.length) return st.killed ? this._reapSaid(job, run, scope, 'killed', st.kill && st.kill.out) : true; // our kill's effect, seen now
     // round 6: a read past its bound never leaves an ended run's processes running — the scope is the run's own (its unit names
@@ -3011,6 +3010,9 @@ class JobManager {
     }
     return this._reapSaid(job, run, scope, r, k.out);
   }
+  /** 主开发 r9134: a scope's FIRST unread pass, stamped (its blind kill's bound runs from it); a list that reads clears it — one map
+   *  for every road (the reap marks its own read at once: the tick judges the pass the moment it ends) */
+  _unreadMark(scope, read) { const since = this._unreadSince || (this._unreadSince = new Map()); if (read !== null) since.delete(scope.unit); else if (!since.has(scope.unit)) since.set(scope.unit, now()); return since; }
   /** 主开发 r9134: the run's last reap pass read no list and its scope's blind kill is not due yet (UNREAD_KILL_MS from its first
    *  unread pass): the tick keeps it uncounted — REAP_TRIES passes of the tick (≈ 60 s) would drop it at about its bound */
   _unreadAhead(job, run) {
