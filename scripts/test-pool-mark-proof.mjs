@@ -1102,6 +1102,21 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         !!rpH && rpH.answer === 'checking' && rpH.gate === true && rpH.fileTried && rpH.second === 0);
       ck(`mark proof RED (r9062 (1), the store hearing no try out): the second press rewrites the lane fresh and the gate still says yes — nothing on the file, the restart places a second try (${J(rpHR)})`,
         !!rpHR && rpHR.gate === true && !rpHR.fileTried && rpHR.second === 1);
+      // 主开发 r9123: THE READER THAT CANNOT ANSWER — the store asks the engine which lanes a try holds and that reader THROWS at a second press:
+      // the earlier spent fact is kept (the money law's side), never a fresh lane. RED: the reader's error read as «no try out»
+      const RC_SRC = fs.readFileSync(path.resolve('src/usage-reset-claim.js'), 'utf8');
+      const readerThrows = (RCM) => {
+        const d = fs.mkdtempSync(path.join(scr, 'rt-')); const st = RCM.at(d);
+        const raw = { fetchedAt: Date.now(), sevenDay: { utilization: 1, resetsAt: nowS() + 86400 } };
+        const c1 = st.claim('acct-x', ['plan:7d'], raw); st.noteSpent('acct-x', { 'plan:7d': c1.at }, Date.now() - 1000);
+        st.setSpendOut(() => { throw new Error('a stand-in for a reader that cannot answer'); });
+        const c2 = st.claim('acct-x', ['plan:7d'], raw); const e = ((st.get('acct-x') || {}).lanes || {})['plan:7d'] || {};
+        return { again: !!c2.ok, tried: Number(e.triedAt) > 0 };
+      };
+      const errorFresh = copyOf('src/usage-reset-claim.js', RC_SRC, 'reader-error-fresh', [['catch { outUnknown = true; return null; } })();', 'catch { return null; } })();   /* RED: the reader\'s error read as no try out */']]);
+      const rt = readerThrows(RCS), rtR = errorFresh ? readerThrows(errorFresh) : null;
+      ck(`mark proof (r9123) the store's reader of the tries out THROWS at a second press: the lane keeps its earlier spent fact (${J(rt)}); RED, the error read as «no try out»: the lane written fresh (${J(rtR)})`,
+        !!rt && rt.again && rt.tried && !!rtR && rtR.again && !rtR.tried);
       if (!POOL_MARK_PROOF_AXIS) console.log('  · r9062: the money point\'s held write runs here, with its red; the press after the hand-off, the gate asked again, the start\'s two sends, the bind\'s harness row, the unwritten fact\'s words and the hand-off\'s early exit run in the heavy twin test-pool-mark-proof-axis, each with its red');
       if (POOL_MARK_PROOF_AXIS) {   // the tier rule: the follow's other roads run in the twin
       const rpA = await rePress(engReal, 'handed'), rpAR = outUnheard ? await rePress(outUnheard, 'handed') : null;

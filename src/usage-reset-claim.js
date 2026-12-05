@@ -205,11 +205,12 @@ function create({ file, now = () => Date.now(), log = (...a) => console.log(...a
     // 主开发 r9062 (1): …and a wall's, a start's or an attended try OUT on the lane (the engine says which: it writes no try record here)
     // keeps the lane SPENT while it is out — the earlier spent fact stays in this very write, so no instant of the file shows the lane fresh
     // under a try that was laid or handed (a restart then places no second try by itself). No try out: the press makes it fresh (A)
-    const outLanes = (() => { try { return spendOut ? new Set((spendOut(k) || []).map(String)) : null; } catch { return null; } })();
+    let outUnknown = false;   // 主开发 r9123: a reader that cannot answer keeps the earlier spent fact (the money law's side) — never a fresh lane on its error
+    const outLanes = (() => { try { return spendOut ? new Set((spendOut(k) || []).map(String)) : null; } catch { outUnknown = true; return null; } })();
     const fresh = want.some((l) => !(c.lanes[l] && c.lanes[l].servedAt));
     for (const l of want) {
       const r = known.find((x) => x.lane === l), was = c.lanes[l] || null;
-      const keptTried = sentTry && sentTry.parts[l] ? sentTry.sentAt : (outLanes && outLanes.has(l) && was && Number(was.triedAt) > 0 && !was.servedAt ? Number(was.triedAt) : null);
+      const keptTried = sentTry && sentTry.parts[l] ? sentTry.sentAt : ((outUnknown || (outLanes && outLanes.has(l))) && was && Number(was.triedAt) > 0 && !was.servedAt ? Number(was.triedAt) : null);
       c.lanes[l] = { at: t, by, before: r.usedPct, ...(r.name ? { name: r.name } : {}), ...(was && was.servedAt ? { servedAt: was.servedAt } : {}), ...(keptTried ? { triedAt: keptTried } : {}) };
     }
     if (fresh) delete state.rows[k];   // r8829: a new mark replaces the row's last word (the press says its own at once) — not a confirmed part's
