@@ -2868,7 +2868,7 @@ class JobManager {
       p.then(() => { if (reads.get(scope.dir) === p) reads.delete(scope.dir); });
     }
     let settled = false; p.then(() => { settled = true; });
-    return this._within(p, Math.max(0, ms)).then((r) => { if (r === null && !settled && this._listErr) this._listErr.delete(scope.dir); return r; });   // 主开发 02:46Z: a time-out says a time-out, never an older read's errno
+    return this._within(p, Math.max(0, ms)).then((r) => { if (r === null && !settled && this._listErr) this._listErr.delete(scope.dir); this._unreadMark(scope, r); return r; });   // 主开发 02:46Z: a time-out says a time-out, never an older read's errno; r9178 (3): every read of the list stamps its minute (the first unread) or clears it
   }
   /** THE KILL STEP of a stop / a timeout: the cgroup rung's scope — its wrapper, alive, writes the end once the scope is empty;
    *  a wrapper still there a step later (wedged) is killed with its group; any other rung: the group, as before. `why`
@@ -2950,7 +2950,7 @@ class JobManager {
     const inflight = this._reaping || (this._reaping = new WeakMap());
     if (run && inflight.has(run)) return inflight.get(run);
     const p = this._reapOnce(job, run).then((done) => {
-      if (run && done) { this._reapLater.delete(run); (this._reaped || (this._reaped = new WeakSet())).add(run); }
+      if (run && done) { this._reapLater.delete(run); (this._reaped || (this._reaped = new WeakSet())).add(run); if (run._scopeOwed) this._owedSettle(job, run); }
       else if (run && !this._reapLater.has(run)) this._reapLater.set(run, { job, tries: 0 });
       return done;
     });
@@ -2966,7 +2966,7 @@ class JobManager {
     const st = run._reap || (run._reap = {}); // this run's reap across its attempts (runtime only): the count it read, its kill
     // round 7: ONLY A WRAPPER PROVEN GONE — an unreadable stamp is no death (a LIVE service's scope was killed blind at a boot
     // that could not read its pid.json): deferred, said once with what could not be read; a wrapper alive after all reaps nothing
-    const unproven = this._wrapperUnproven(this._ctlJson(job, run, 'pid.json'));
+    const unproven0 = this._wrapperUnproven(this._ctlJson(job, run, 'pid.json')), unproven = unproven0 && unproven0 !== 'alive' && run._scopeOwed ? '' : unproven0;   // r9178: a one-shot road's hand-over carries its decision
     if (unproven === 'alive') { if (st.unprovenSaid) this._touch(job, { what: 'its wrapper is running after all (its pid.json read again) — nothing reaped' }); delete run._reap; return true; }
     if (unproven) {
       // round 8: its scope read EMPTY (or gone) — nothing of the run runs (the job IS its scope: a person's systemctl kill, or it
@@ -2991,7 +2991,7 @@ class JobManager {
     const pids = await this._scopeProcs(scope, left());
     this._unreadMark(scope, pids);   // 主开发 r9134: this pass's own read is the scope's listing — stamped NOW, before the tick judges the pass
     if (pids && pids.length) st.n = Math.max(st.n || 0, pids.length);
-    if (pids && !pids.length) return st.killed ? this._reapSaid(job, run, scope, 'killed', st.kill && st.kill.out) : true; // our kill's effect, seen now
+    if (pids && !pids.length) { if (st.killed) return this._reapSaid(job, run, scope, 'killed', st.kill && st.kill.out); if (run._scopeOwed) run._owedHow = 'empty'; return true; } // our kill's effect, seen now (r9178: an owed scope read empty)
     // round 6: a read past its bound never leaves an ended run's processes running — the scope is the run's own (its unit names
     // the run's start) and what it holds is an ended run's: its cgroup.kill is written all the same (ONE write per run in flight
     // — a late answer still counts: what it killed is said by the attempt that sees the scope empty). Round 7: a write still in
@@ -3002,7 +3002,7 @@ class JobManager {
     if (k.out && k.out.hub) st.hub = true;   // B-2c5c r2 (R5): the scope holds this hub — its drop words never say to kill the scope whole
     if (r === null || r === 'unread') { st.last = { why: 'unread' }; return false; }
     if (r === 'refused') { st.last = { why: 'refused', code: k.out.code || 'an error' }; return false; }
-    if (r === 'gone') return true; // nothing there (it ended on its own meanwhile) — nothing killed, nothing said
+    if (r === 'gone') { if (run._scopeOwed) run._owedHow = 'empty'; return true; } // nothing there (it ended on its own meanwhile) — nothing killed, nothing said
     if (r === 'hub') { run._scopeEmpty = true; return this._reapSaid(job, run, scope, r, k.out); }   // B-2c5c: the job's processes killed; the hub stays — never «survived», never retried
     if (r === 'killed') {
       const e = await this._scopeEmpty(scope, Math.min(this.d.reapConfirmMs ?? 1000, Math.max(0, left())));
@@ -3013,6 +3013,29 @@ class JobManager {
   /** 主开发 r9134: a scope's FIRST unread pass, stamped (its blind kill's bound runs from it); a list that reads clears it — one map
    *  for every road (the reap marks its own read at once: the tick judges the pass the moment it ends) */
   _unreadMark(scope, read) { const since = this._unreadSince || (this._unreadSince = new Map()); if (read !== null) since.delete(scope.unit); else if (!since.has(scope.unit)) since.set(scope.unit, now()); return since; }
+  /** 主开发 r9178, THE TWO ONE-SHOT ROADS: the clear's force and the doubt's force (a person's stop of a run not proven gone) write a
+   *  scope's kill ONCE; when that writer answers «unread» (or not at all) the run is HANDED to the reap's own passes — the tick reads
+   *  the scope again at every pass, uncounted while its bound is ahead, and the bound (UNREAD_KILL_MS from the first unread read of
+   *  the scope, by any road) is reached with no second press. `by` names whose decision the reap carries ('clear' | 'stop'): a run
+   *  whose wrapper is not proven gone is reaped on it — never one whose wrapper reads alive */
+  _handOver(job, run, by) {
+    run._scopeOwed = { by, at: now() };
+    if (this._reaped) this._reaped.delete(run);
+    const e = this._reapLater.get(run);   // a reap already queued (a boot's, unproven): the hand-over is a fresh decision — its tries start again
+    if (e) e.tries = 0; else if (!(this._reaping && this._reaping.has(run))) this._reapLater.set(run, { job, tries: 0 });
+  }
+  /** r9178: a hand-over's reap done — the clear's record settled by what the reap saw (killed, killed around a hub, read empty);
+   *  anything else (no cgroup.kill, a wrapper alive after all) leaves it not proven, as the clear stamped it */
+  _owedSettle(job, run) {
+    const o = run._scopeOwed, how = run._owedHow, l = run.left; delete run._scopeOwed; delete run._owedHow;
+    if (!o || o.by !== 'clear' || !l || !l.kept || l.cleared || l.gone || !['killed', 'hub', 'empty'].includes(how)) return;
+    delete l.cut; l.cleared = now(); this._dirty = true;
+    if (how === 'empty') { const what = 'what its last run left running has ended — its scope read empty'; this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what }); }
+  }
+  /** r9178: the reap's words for a person's stop it carries — its run was not proven gone, never «its wrapper was gone» */
+  _owedWho(run, s) { return s && run && run._scopeOwed && run._scopeOwed.by === 'stop' ? s.replace(/^its wrapper was gone/, 'its owner stopped it (its run not proven gone)') : s; }
+  /** r9178 (2): what a one-shot road says when its scope's kill was not written */
+  _owedWhy(scope, kr) { return kr === 'unread' ? `its list ${this._listWords(scope)}: its scope is not killed now; it is read again` : `its kill did not answer in ${2 * (this.d.reapReadMs ?? REAP_READ_MS) / 1000} s: its scope is not proven killed now; it is read again`; }
   /** 主开发 r9134: the run's last reap pass read no list and its scope's blind kill is not due yet (UNREAD_KILL_MS from its first
    *  unread pass): the tick keeps it uncounted — REAP_TRIES passes of the tick (≈ 60 s) would drop it at about its bound */
   _unreadAhead(job, run) {
@@ -3023,7 +3046,8 @@ class JobManager {
   /** a reap dropped after its tries (round 7: THREE CAUSES, THREE WORDS — the last attempt's): no read answered; its kill was
    *  refused (the errno); processes survived its kill (the count read) — or nothing more when it could not prove its wrapper
    *  gone (said at the first attempt) */
-  _reapDropWords(run, scope, tries) {
+  _reapDropWords(run, scope, tries) { return this._owedWho(run, this._reapDropWords0(run, scope, tries)); }
+  _reapDropWords0(run, scope, tries) {
     const last = (run._reap && run._reap.last) || { why: 'unread' }, n = (run._reap && run._reap.n) || 0, es = (k) => (k === 1 ? '' : 'es');
     const cmd = run._reap && run._reap.hub ? 'not reaped: its scope holds this VibeSpace hub — stop what is left of the job one by one (never systemctl kill its scope: that ends the hub)' : `not reaped: systemctl --user kill --signal=KILL ${scope ? scope.unit : '(its scope)'}`;
     if (last.why === 'unproven') return '';
@@ -3037,7 +3061,8 @@ class JobManager {
   _listWords(scope, bound) { const has = !!(scope && this._listErr && this._listErr.has(scope.dir)), e = has ? this._listErr.get(scope.dir) : ''; return has ? `could not be read${e ? ` (${e})` : ''}` : `did not answer a read${bound ? ` in ${bound}` : ''}`; }
   _reapSaid(job, run, scope, r, out = null) {
     const n = run._reap && run._reap.n, bound = this.d.reapReadMs ?? REAP_READ_MS;
-    const held = n ? `its wrapper was gone and its scope still held ${n} process${n === 1 ? '' : 'es'}` : `its wrapper was gone and its scope ${this._listWords(scope, `${bound / 1000} s`)}`;
+    const held = this._owedWho(run, n ? `its wrapper was gone and its scope still held ${n} process${n === 1 ? '' : 'es'}` : `its wrapper was gone and its scope ${this._listWords(scope, `${bound / 1000} s`)}`);
+    if (run._scopeOwed) run._owedHow = r;
     const words = r === 'killed' && out && out.blindAfter ? `stopped by force: ${held} — its list could not be read for ${out.blindAfter} s: its scope was killed all the same (whatever was in it ended — a VibeSpace hub the job started among it, if there was one)` : r === 'killed' ? `stopped by force: ${held} — its scope was killed` : r === 'hub' ? `stopped by force: ${held} — ${this._hubScopeWords(out)}` : `${held} — not killed: this kernel has no cgroup.kill — systemctl --user kill --signal=KILL ${scope.unit}`;
     delete run._reap;
     run.forced = run.forced || words;
@@ -3091,7 +3116,7 @@ class JobManager {
     const walkPoll = (rows) => PI.clearPoll(rows.map((id) => id.pid), { known: new Map(rows.map((id) => [id.pid, { id, ppid: Number(id.ppid) || 0 }])), readStat: () => null, heard });
     let firstListed = false;   // the scope road's first listing (or the record, on the blind path) spares nothing
     const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM
-    let n = 0, force = false, blind = false, seen = null;
+    let n = 0, force = false, blind = false, seen = null, owed = '';
     const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
     let notStopped = 0, notRead = 0;   // 主开发 r8777 / r8803 (b): of what the group road's hard end met, what still stood after its bounded wait, and what could not be read
     // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it
@@ -3111,8 +3136,8 @@ class JobManager {
       if (pids === null || pids.length) {
         for (const id of spared.values()) if (PI.aliveIdentity(id) === true) sparedEnd.add(keyOf(id));   // met by the deadline's kill
         force = true;
-        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);
-        await this._scopeEmpty(scope, 1000);
+        const kr = await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS));   // r9178: twice the read's bound — an unread list answers «unread» itself
+        if (kr === 'unread' || kr === null) owed = this._owedWhy(scope, kr); else await this._scopeEmpty(scope, 1000);   // r9178: no kill written — handed to the reap below
       }
       if (!n) n = pids === null ? l.n : 0;
     } else {
@@ -3212,6 +3237,13 @@ class JobManager {
     const ww = PI.walkWords(seen);   // r4324 (the round's MUST): the walk's words from the ONE builder — an ENDING process is said here too, never dropped silently
     const scanned = ww.othersUnread || ww.unread || ww.stillEnding ? ` (its mark searched in ${seen.scanned} processes${ww.othersUnread || ww.unread ? `; unreadable: ${[ww.othersUnread, ww.unread].filter(Boolean).join(', ')}` : ''}${ww.stillEnding ? `; ${ww.stillEnding}` : ''})` : '';
     this._dirty = true;
+    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it
+      l.cut = { at: now(), why: owed };
+      this._handOver(job, run, 'clear');
+      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;
+      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
+      return;
+    }
     if (!n) {
       l.gone = now();
       const what = `what its last run left running had already ended — nothing stopped${scanned}`;
@@ -3324,7 +3356,9 @@ class JobManager {
     }
     const scope = this._runScope(job, run);
     const ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
-    const killed = scope && scope.dir ? await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS) : null;
+    const killed = scope && scope.dir ? await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS)) : null;   // r9178: twice the read's bound (its own list read answers first)
+    const owedWhy = scope && scope.dir && (killed === 'unread' || killed === null) ? this._owedWhy(scope, killed) : '';   // r9178: no kill written — handed to the reap's passes
+    if (owedWhy) this._handOver(job, run, 'stop');
     const marked = await this._walkMarked({ mark: `VIBESPACE_JOB_ID=${job.id}` }), scan = marked.scan || {}, ww = PI.walkWords(scan), hubs = this._hubTest(ownW), found = marked.filter((id) => !hubs(id.pid));   // B-2c5c: a hub started inside the job carries its mark
     for (const id of found) PI.signalIdentity(id, 'SIGTERM');
     const until = now() + this._graceMs();
@@ -3332,7 +3366,7 @@ class JobManager {
     while (live.length && now() < until) { await pause(50); live = live.filter((id) => PI.aliveIdentity(id) === true); }
     for (const id of live) PI.signalIdentity(id, 'SIGKILL');
     const n = found.length, es = (k) => (k === 1 ? '' : 'es');
-    const did = `${killed === 'killed' ? 'its scope killed, ' : ''}${n} process${es(n)} carrying its mark stopped${live.length ? ` (${live.length} by force)` : ''}`;
+    const did = `${killed === 'killed' ? 'its scope killed, ' : owedWhy ? `${owedWhy}; ` : ''}${n} process${es(n)} carrying its mark stopped${live.length ? ` (${live.length} by force)` : ''}`;
     // round 9 (the ruling of choice 5): the person's word ends it — a cut scan is said, never a doubt with no way out (the
     // notice tells them «stop it, then start it again»)
     run.doubtOver = { by: 'stop', at: now() }; this._dirty = true;
@@ -5002,6 +5036,7 @@ class JobManager {
       if (++e.tries < tries || this._reapLater.get(r) !== e) return;
       this._reapLater.delete(r);
       const what = this._reapDropWords(r, this._runScope(e.job, r), tries); // round 7: why it did not finish — the last attempt's
+      delete r._scopeOwed; delete r._owedHow;   // r9178: a hand-over dropped — its record keeps what it said (not proven)
       if (what) { this.d.log(`[jobs] ${e.job.id} ${what}`); this._touch(e.job, { what }); }
     }));
     this._serviceDoor();

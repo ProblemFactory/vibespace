@@ -517,8 +517,12 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         ""],
       ["    const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';\n    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;\n",
         "    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${scanned}`;\n"],
-      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
-        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
+      ["        const kr = await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS));   // r9178: twice the read's bound — an unread list answers «unread» itself\n        if (kr === 'unread' || kr === null) owed = this._owedWhy(scope, kr); else await this._scopeEmpty(scope, 1000);   // r9178: no kill written — handed to the reap below\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n        await this._scopeEmpty(scope, 1000);\n"],   // 主开发 r9134 / r9178: the force's scope kill is an ENDED run's, its answer kept (after every commit here)
+      ["    let n = 0, force = false, blind = false, seen = null, owed = '';\n",
+        "    let n = 0, force = false, blind = false, seen = null;\n"],   // r9178: the force's answer
+      ["    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it\n      l.cut = { at: now(), why: owed };\n      this._handOver(job, run, 'clear');\n      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;\n      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });\n      return;\n    }\n    if (!n) {\n",
+        "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "3346c0916e003cc01269114ac0a85490742b039db188e85ff14172d097a04ac9");
     const C04B = asItStood("04b431490", [...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
@@ -541,8 +545,12 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "    if (spared.size) { l.spared = spared.size; if (sparedEnd.size) l.sparedEnded = sparedEnd.size; else delete l.sparedEnded; }   // B-e212's second road: said as the wrapper's drain says it\n"],
       ["    const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';\n",
         "    const sparedWords = spared.size ? ` (${spared.size} left to finish within the grace${sparedEnd.size ? `; ${sparedEnd.size} ended at the grace's close` : ''})` : '';\n"],
-      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
-        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
+      ["        const kr = await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS));   // r9178: twice the read's bound — an unread list answers «unread» itself\n        if (kr === 'unread' || kr === null) owed = this._owedWhy(scope, kr); else await this._scopeEmpty(scope, 1000);   // r9178: no kill written — handed to the reap below\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n        await this._scopeEmpty(scope, 1000);\n"],   // 主开发 r9134 / r9178: the force's scope kill is an ENDED run's, its answer kept (after every commit here)
+      ["    let n = 0, force = false, blind = false, seen = null, owed = '';\n",
+        "    let n = 0, force = false, blind = false, seen = null;\n"],   // r9178: the force's answer
+      ["    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it\n      l.cut = { at: now(), why: owed };\n      this._handOver(job, run, 'clear');\n      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;\n      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });\n      return;\n    }\n    if (!n) {\n",
+        "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "6f0a450d2badab4d440cbcdcb8c23e3c67b56e0a508a72baa0a4f412686b1b8b");
     const C35AC = asItStood("35ac26fc7", [...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
@@ -555,8 +563,12 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "      if (live.length) { force = true; for (const id of live) PI.signalIdentity(id, 'SIGKILL'); }\n"],
       ["    // B-e212's second road, (c) and r8477 (3): ONE number for the card and the journal line, the TRUE one — the run's count grows to what\n    // this clear stopped (what it found beyond the record and what it spared are the run's too), so «never more than it left» holds uncut\n    const spN = spared.size, spEndN = sparedEnd.size;\n    if (Number.isInteger(n) && n > (Number(l.n) || 0)) l.n = n;\n",
         "    // B-e212's second road, (c): ONE number for the card and the journal line — never more than the run left (the record's own rule)\n    const spN = Math.min(spared.size, Number.isInteger(l.n) && l.n > 0 ? l.n : spared.size), spEndN = Math.min(sparedEnd.size, spN);\n"],
-      ["        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);\n",
-        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n"],   // 主开发 r9134: the force's scope kill is an ENDED run's (after every commit here)
+      ["        const kr = await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), 2 * (this.d.reapReadMs ?? REAP_READ_MS));   // r9178: twice the read's bound — an unread list answers «unread» itself\n        if (kr === 'unread' || kr === null) owed = this._owedWhy(scope, kr); else await this._scopeEmpty(scope, 1000);   // r9178: no kill written — handed to the reap below\n",
+        "        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);\n        await this._scopeEmpty(scope, 1000);\n"],   // 主开发 r9134 / r9178: the force's scope kill is an ENDED run's, its answer kept (after every commit here)
+      ["    let n = 0, force = false, blind = false, seen = null, owed = '';\n",
+        "    let n = 0, force = false, blind = false, seen = null;\n"],   // r9178: the force's answer
+      ["    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it\n      l.cut = { at: now(), why: owed };\n      this._handOver(job, run, 'clear');\n      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;\n      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });\n      return;\n    }\n    if (!n) {\n",
+        "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "2db19f547a2780d2a32d2d4da6a9e80b18e44417fe3c4dbf55bcaad79c063283");
     const red = (anchor, to, tag) => MCt.load('src/jobs.js', anchored(JSRC, anchor, to, `r8475 the table's red: ${tag}`)).JobManager;
     const R_OLD_FIRST = red("{ const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }", "term(recorded); { const found = await scan(); spare(found, walkPoll(found)); term(found); }   /* RED: the first listing after the soft signal */", 'the first listing after the soft signal');
@@ -839,6 +851,58 @@ leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boo
   const xSaid = ER.events.filter((e) => e.jobId === jx.id && /not reaped/.test(e.what || '')).length;
   ok(xSaid === 1 && ER._reapLater.size === 0, `RED (the tick without its hold): the unread reap dropped after its 3 tries, said «not reaped» ${xSaid} time(s), before its bound (the law above bites)`, { said: xSaid, pending: ER._reapLater.size });
   stopEngine(ER);
+});
+
+leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s force and the doubt\'s force (a person\'s stop of a run not proven gone) call the scope\'s writer ONCE: on a list that never reads they write nothing then, say so, and HAND the run to the reap\'s passes, which reach the bound with no second press and say the blind kill ONCE; the minute starts at the first unread read of the road', async (ok) => {
+  // ONE SCENE for the tip and its RED (a copy with both hand-overs taken out): a task whose last run ended and KEPT one process in its
+  // scope (the clear's road), and one whose wrapper is not proven gone (its pid.json away — the doubt's road); both scopes never answer
+  // a read (a hung list) and their kill files take writes. Each job is placed AFTER the boot (no boot reap of its own); the scene calls the
+  // two roads as the stop does, then drives the tick itself; the bound is a CLOCK SEAM (each first unread read moved 60 s back)
+  const MC9178 = mutantCopies('r9178-roads', REPO), JSRC9178 = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+  const NO_HAND = MC9178.load('src/jobs.js', anchored(anchored(JSRC9178, "      this._handOver(job, run, 'clear');\n", '', 'r9178: the clear without its hand-over'), "    if (owedWhy) this._handOver(job, run, 'stop');\n", '', 'r9178: the stop without its hand-over')).JobManager;
+  const NO_MINUTE = MC9178.load('src/jobs.js', anchored(JSRC9178, ' this._unreadMark(scope, r); return r; });', ' return r; });', 'r9178 (3): the list reads stamp nothing')).JobManager;
+  const scene = async (JM, tag) => {
+    const dir = tmp('vs-jobs-mem-'), root = tmp('vs-jobs-mem-cg-'), C = fakeScope(root, `r9178-clear-${tag}`), S = fakeScope(root, `r9178-stop-${tag}`);
+    for (const x of [C, S]) Object.assign(FAULTS.get(x.unit), { readHang: true });
+    const E = engine(dir, { reapReadMs: 5, reapConfirmMs: 10, reapTries: 3, cgroupRoot: root, hubCgroup: '/fake.slice/elsewhere.scope', memorySample: { stopMs: 300 } }, () => { }, JM);   // the hub's own cgroup named: no read of /proc/self/cgroup inside the writer's bound
+    const ended = (j) => { j.state = 'done'; j.desiredUp = false; j.runs[0].endedAt = Date.now() - 30000; return j; };
+    const c = ended(deadJob(dir, `jb-r9178c${tag}`, { scope: C, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } }));
+    c.runs[0].left = { kept: true, n: 1, pids: [[DEAD + 1, 5]], boot: BOOT };
+    const d = ended(deadJob(dir, `jb-r9178s${tag}`, { scope: S }));
+    const ctlD = path.dirname(d.runs[0].log); fs.renameSync(path.join(ctlD, 'pid.json'), path.join(ctlD, 'pid.json.away'));   // not proven gone
+    MEMBERS.set(d.id, () => Object.assign([], { scan: { scanned: 40, total: 40, unreadable: 0, others: 0, cut: false } }));   // its mark nowhere
+    for (const j of [c, d]) E.jobs.set(j.id, j);
+    const [rc, rd] = [c.runs[0], d.runs[0]], t0 = Date.now();
+    await E._clearKept(c, rc);
+    const firstUnread = E._unreadSince && E._unreadSince.get(C.unit), tForce = Date.now();
+    await E._stopDoubt(d, rd);
+    const killFile = (x) => fs.readFileSync(path.join(x.dir, 'cgroup.kill'), 'utf8');
+    const at = { procs: [C.procs().length, S.procs().length], kill: [killFile(C), killFile(S)], queued: [E._reapLater.has(rc), E._reapLater.has(rd)], cut: rc.left.cut, cleared: rc.left.cleared, minute: firstUnread === undefined ? null : firstUnread - t0, force: tForce - t0 };
+    const clearSaid = E.events.filter((e) => e.jobId === c.id).map((e) => e.what), stopSaid = E.events.filter((e) => e.jobId === d.id).map((e) => e.what);
+    for (let i = 0; i < 4; i++) await E._sweep();   // past their 3 tries, the bound ahead: uncounted
+    const held = { procs: [C.procs().length, S.procs().length], queued: [E._reapLater.has(rc), E._reapLater.has(rd)] };
+    for (const x of [C, S]) if (E._unreadSince && E._unreadSince.has(x.unit)) E._unreadSince.set(x.unit, Date.now() - 60000);   // THE BOUND, a clock seam
+    await E._sweep();
+    const landed = await until(() => [rc, rd].every((r) => !E._reapLater.has(r) || (r._reap && r._reap.killed)), 5000, 5);
+    for (let i = 0; i < 3; i++) await E._sweep();
+    const blind = (j) => E.events.filter((e) => e.jobId === j.id && /killed all the same/.test(e.what || '')).map((e) => e.what);
+    const out = { at, held, landed, clearSaid, stopSaid, procs: [C.procs().length, S.procs().length], blindC: blind(c), blindS: blind(d), left: { cut: rc.left.cut || null, cleared: rc.left.cleared || null }, queued: [E._reapLater.has(rc), E._reapLater.has(rd)] };
+    stopEngine(E);
+    return out;
+  };
+  const NOW = 'its list did not answer a read: its scope is not killed now; it is read again';
+  const [t, r, m] = await Promise.all([scene(JobManager, 'tip'), scene(NO_HAND, 'red'), scene(NO_MINUTE, 'minute-red')]);   // three engines side by side (their scopes, jobs and walk stubs their own)
+  ok(t.at.procs.join() === '1,1' && t.at.kill.join('|') === '|' && t.at.queued.join() === 'true,true' && t.at.cut && t.at.cut.why === NOW && !t.at.cleared,
+    `(1) A FORCE THAT WROTE NO KILL HANDS THE RUN OVER: at the clear's force and at the doubt's force the list never read — nothing written (both kill files untouched), both runs queued for the reap's passes; the clear's record held not proven («${t.at.cut && t.at.cut.why}»), never cleared`, t.at);
+  ok(t.clearSaid.includes(`what its last run left running (1 process) was not stopped by force — ${NOW}`) && t.stopSaid.some((w) => w.startsWith(`stopped by its owner — the previous run was not proven gone: ${NOW}; 0 processes carrying its mark stopped`)) && ![...t.clearSaid, ...t.stopSaid].some((w) => /its scope killed|stopped what its last run/.test(w)),
+    `(2) THE WORDS, both roads: «${t.clearSaid[0]}» · «${t.stopSaid[0]}» — never «its scope killed», never «stopped what its last run left running»`, { clear: t.clearSaid, stop: t.stopSaid });
+  ok(t.at.minute !== null && t.at.minute < t.at.force - 150, `(3) THE MINUTE STARTS AT THE FIRST UNREAD READ OF THE ROAD: the clear's first grace read stamped it ${t.at.minute} ms after the clear began — its force came at ${t.at.force} ms (a list unread through the whole grace gets no fresh minute at the force)`, t.at);
+  const BLIND_C = /^stopped by force: its wrapper was gone and its scope did not answer a read in 0\.005 s — its list could not be read for 6\d s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
+  const BLIND_S = /^stopped by force: its owner stopped it \(its run not proven gone\) and its scope did not answer a read in 0\.005 s — its list could not be read for 6\d s: its scope was killed all the same \(/;
+  ok(t.held.procs.join() === '1,1' && t.held.queued.join() === 'true,true' && t.landed && t.procs.join() === '0,0' && t.blindC.length === 1 && BLIND_C.test(t.blindC[0]) && t.blindS.length === 1 && BLIND_S.test(t.blindS[0]) && !t.left.cut && t.left.cleared && t.queued.join() === 'false,false',
+    `THE REAP's PASSES REACH THE BOUND WITH NO SECOND PRESS: four ticks past the tries — both still held, unkilled; at the bound (a clock seam) both scopes killed, each said ONCE: «${t.blindC[0]}» · «${t.blindS[0]}»; the clear's record settled (cleared, its cut gone)`, t);
+  ok(r.procs.join() === '1,1' && !r.blindC.length && !r.blindS.length && r.queued.join() === 'false,false', `RED (no hand-over — the one-shot roads as r9134 left them): past the bound both scopes still hold their process, nothing said, nothing queued — never killed without a second press (the law above bites)`, r);
+  ok(m.at.minute !== null && m.at.minute >= m.at.force - 150, `RED (the list's reads stamp nothing — only the writer's own): the minute starts at the clear's force, ${m.at.minute} ms after it began (the law above bites)`, m.at);
 });
 
 leg('§3 IN-PROCESS ⑳ B-2c5c — a scope that holds THIS hub (started by hand inside the job) is never killed whole', async (ok) => {
