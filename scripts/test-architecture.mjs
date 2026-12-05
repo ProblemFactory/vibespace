@@ -3437,7 +3437,6 @@ await section(async () => {
   // row whose script reads none is struck; a row that says «names its own host» holds only while the script names HOST in its text.
   {
     const IFACE_ROWS = Object.freeze({
-      'test-browser-live-input.mjs': "OWED to lane bl-tests-a's cure (r8706, box row 2419): its viewer reaches the hub at the LAN address (a page with no secure context); the cure maps a made-up name to the loopback in the suite's own browser",
       'test-desktop-v2-latency-chrome.mjs': 'reaches no hub by them: its OWN stand-in server listens on the LAN address (the insecure-origin leg)',
       'test-desktop-webrtc.mjs': "reaches no hub by them: a self-probe of the machine's own addresses",
       'test-desktop-xpra.mjs': "names its own host (HOST '0.0.0.0'): its controls judge the product port bound to every address and reach it from far",
