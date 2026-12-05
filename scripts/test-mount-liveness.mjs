@@ -9,6 +9,8 @@
 //   ④ the REAL MountManager over stubbed probes: the verdict line + metric per strike, a named teardown, list().probe;
 //     the child resolver (a drive child never reads the s3 row's flag)
 //   ⑤ patched-copy controls: the verdict line removed ⇒ red · strikes 1 ⇒ red · the child resolver reverted ⇒ red
+//   (主开发 r8973: the legs count only the hub's own VERDICT lines — LIVENESS.verdictLine's form — and keep everything else the
+//   sweep caught to print it: a stray warning at a loaded moment neither fills the count nor hides in it)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -111,22 +113,25 @@ console.log('③ words');
 }
 
 // ── ④ the real MountManager over stubbed probes ──
-async function managerLegs(MM, Lx, tag) {
+// the hub's own verdict / teardown line (src/mount-liveness.js verdictLine): «[mounts] <id> <verdict>: attr …»
+const VERDICT_LINE = /^\[mounts\] \S+ [a-z-]+: attr /;
+async function managerLegs(MM, Lx, tag, { stray = false } = {}) {
   const D = fs.mkdtempSync(path.join(process.env.VS_TEST_TMP || '/tmp', 'vs-mlive-' + tag + '-'));
   const mm = new MM({ dataDir: D, broadcast: () => {} });
   mm._state.mounts.push({ id: 'od', name: 'OneDrive', type: 'onedrive', desired: 'mounted' }, { id: 'p', name: 'G', type: 'drive', kind: 'credential' }, { id: 'c', name: 'Gc', parentId: 'p' });
-  const lines = [], metrics = [], calls = [];
-  const warn = console.warn; console.warn = (s) => lines.push(String(s));
+  const lines = [], caught = [], metrics = [], calls = [];   // lines: the verdict lines counted · caught: every warn of the sweeps, printed
+  const warn = console.warn; console.warn = (s) => { const t = String(s); caught.push(t); if (VERDICT_LINE.test(t)) lines.push(t); };
   global.__vsMetric = (n, v, d) => metrics.push([n, v, d]);
   mm.isMounted = (m) => m.id === 'od'; mm._daemonAlive = () => true; mm._daemonPids = () => []; mm._kindOf = (m) => m.kind === 'credential' ? 'credential' : 'mount';
-  mm._probeMountpoint = async (mp, ms, verb) => verb === 'attr' ? { health: 'ok', ms: 4 } : { health: 'hung', ms };
+  let strayed = false;   // r8973: a warning of another kind at the sweep's moment (a loaded hub's own), planted once
+  mm._probeMountpoint = async (mp, ms, verb) => { if (stray && !strayed) { strayed = true; console.warn('[loop] held 312 ms by a sync read (a stray warning)'); } return verb === 'attr' ? { health: 'ok', ms: 4 } : { health: 'hung', ms }; };
   mm._probeBackendAccess = async () => 'ok';
   mm.unmount = async (id) => { calls.push(id); }; mm._killMountDaemon = () => {}; mm._noteReconnectBackoff = () => {}; mm._maybeAutoRemount = async () => {};
   try {
     await mm._healthSweep();
-    const r1 = { lines: lines.slice(), unmounts: calls.length, probe: mm.list().find((x) => x.id === 'od').probe, blocked: !!mm.pathBlocked(mm.pathOf(mm._get('od'))) };
+    const r1 = { lines: lines.slice(), caught: caught.slice(), unmounts: calls.length, probe: mm.list().find((x) => x.id === 'od').probe, blocked: !!mm.pathBlocked(mm.pathOf(mm._get('od'))) };
     await mm._healthSweep();
-    const r2 = { lines: lines.slice(), unmounts: calls.length, metrics: metrics.slice() };
+    const r2 = { lines: lines.slice(), caught: caught.slice(), unmounts: calls.length, metrics: metrics.slice() };
     let childS3 = null;
     try { const { rowFor } = MM.__module || {}; childS3 = (rowFor || (() => null))(mm, mm._get('c'))?.s3Backend ? true : false; } catch {}
     return { r1, r2, childS3, lx: Lx };
@@ -135,9 +140,9 @@ async function managerLegs(MM, Lx, tag) {
 console.log('④ the real MountManager');
 const MOUNTS = path.join(REPO, 'src/mounts.js');
 const mod = require(MOUNTS);
-const legs = async (m, tag) => { m.MountManager.__module = m; return managerLegs(m.MountManager, L, tag); };
+const legs = async (m, tag, o) => { m.MountManager.__module = m; return managerLegs(m.MountManager, L, tag, o); };
 const real = await legs(mod, 'real');
-ok(real.r1.unmounts === 0 && real.r1.lines.length === 1 && verdictOf(/od slow: attr 4ms · list hung · backend \d+ms/.test(real.r1.lines[0])), '④ sweep 1: ONE verdict line, no teardown', real.r1.lines.join(' | '));
+ok(real.r1.unmounts === 0 && real.r1.lines.length === 1 && verdictOf(/od slow: attr 4ms · list hung · backend \d+ms/.test(real.r1.lines[0])), '④ sweep 1: ONE verdict line, no teardown', real.r1.caught.join(' | '));
 ok(gateOf(real.r1.probe) && real.r1.probe.verdict === 'slow' && real.r1.probe.strikes === 1 && verdictOf(real.r1.blocked), '④ list() carries probe {verdict, strikes, lastMs}; the path is blocked', JSON.stringify(real.r1.probe));
 ok(real.r2.unmounts === 1 && verdictOf(/od wedged: .* — TEARDOWN: the listing hung 2 sweeps in a row while the backend answered/.test(real.r2.lines[1] || '')), '④ sweep 2: wedged — the teardown line names its cause', real.r2.lines[1]);
 ok(real.r2.metrics.length === 2 && verdictOf(real.r2.metrics.every(([n, , d]) => n === 'mount-probe-ms' && /^mount=od verdict=(slow|wedged)$/.test(d))), '④ ONE mount-probe-ms metric per strike / teardown', JSON.stringify(real.r2.metrics));
@@ -169,7 +174,12 @@ const MC = mutantCopies('mount-liveness', REPO);
   const from = 'console.warn(LIVENESS.verdictLine(m.id, v, w));';
   ok(verdictOf(src.includes(from)), '⑤ the verdict-line anchor exists');
   const m = await legs(require(MC.write('src/mounts.js', src.replace(from, 'void 0;'), 'noline')), 'noline');
-  ok(m.r1.lines.length === 0, '⑤ CONTROL: the verdict line removed ⇒ the ④ line assert is red (no journal line)');
+  ok(m.r1.lines.length === 0, `⑤ CONTROL: the verdict line removed ⇒ the ④ line assert is red (no journal line; the sweep caught ${m.r1.caught.length} warning(s) of other kinds${m.r1.caught.length ? ': ' + m.r1.caught.join(' | ') : ''})`);
+  // r8973: the same copy with a STRAY warning at the sweep's moment — not counted as a verdict line, and printed; the capture as it
+  // stood (every warn of the process) would have counted it: the control's red at a loaded moment
+  const ms = await legs(require(MC.write('src/mounts.js', src.replace(from, 'void 0;'), 'noline-stray')), 'noline-stray', { stray: true });
+  ok(ms.r1.lines.length === 0 && ms.r1.caught.some((l) => l.startsWith('[loop] held 312 ms')),
+    `⑤ a stray warning at the sweep (${JSON.stringify(ms.r1.caught)}): not counted as the hub's verdict line, and printed — the capture as it stood would have counted ${ms.r1.caught.length}`);
   const from2 = 'const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);';
   ok(verdictOf(src.includes(from2)), '⑤ the child-resolver anchor exists');
   const m2 = await legs(require(MC.write('src/mounts.js', src.replace(from2, 'const rowFor = (x, m) => rowOf(m);'), 'norowfor')), 'norowfor');
