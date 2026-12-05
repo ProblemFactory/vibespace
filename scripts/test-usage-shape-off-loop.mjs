@@ -16,6 +16,12 @@
 //   ④ A LATE SAMPLE (its read held past the bound) answers «judging», is said once as slow, and lands for a later pass
 //   ⑤ A WAITING VERDICT NEVER PAUSES OR RESUMES: a paused month whose shape is being read stays paused at its machine's next batch
 //   ⑥ THE WINDOW's WORDS: a waiting month's line (reading, unread) under the totals, in zh and ja
+//   ⑦ r8950 (2): A PAUSE RESTORED AT A START while its shape is read — kept, marked waiting, its size the file's, NO dedup started;
+//      the read lands and the month in shape resumes. RED (a copy whose made-up verdict carries no judging mark): a dedup starts
+//   ⑧ r8950 (3): past four waiting months the window COUNTS the rest — never a smaller number in silence
+//   ⑨ r8950 (4): a first index read that fails again and again: the month's wait is said «could not be read» with its code
+//   ⑩ (the round's should): a stat that FAILS with another code than not-found (EIO) is «unread», never in shape. RED (a copy with
+//      the release's catch): {ok: true}
 // Run: node scripts/test-usage-shape-off-loop.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -201,6 +207,57 @@ try {
     const zh = dict('src/lib/i18n-zh.js'), ja = dict('src/lib/i18n-ja.js');
     const keys = [LN.LEDGER_NOTE_WORDS.waitReading, LN.LEDGER_NOTE_WORDS.waitUnread];
     ok(keys.every((k) => zh[k] && ja[k] && ['{machine}', '{month}'].every((p) => zh[k].includes(p) && ja[k].includes(p))), `both words in zh and ja, with their {machine} and {month}`);
+  }
+
+  console.log('⑦ r8950 (2): a pause restored at a start while its shape is read — kept, marked, no dedup');
+  {
+    const leg7 = async (tag, Cls) => {
+      const { d, sh } = ledger(tag, 3 * MiB);
+      const uh = history(d, Cls);
+      let open; asyncGate = new Promise((z) => { open = z; });
+      const [rec] = await quiet(() => uh.restorePause(HOST, NAME, 'events-2026-10.ndjson', { why: 'ratio', exact: false, ratio: 2.4 }));
+      const mid = { waiting: !!(rec && rec.waiting), size: rec && rec.size, file: fs.statSync(sh).size, jobs: uh._dedupJobs ? uh._dedupJobs.size : 0, paused: uh.ingestPaused().length };
+      open(); asyncGate = null;
+      await quiet(async () => { await uh.ingestIndexSettled(); for (let i = 0; i < 100 && uh.ingestPaused().length; i++) await new Promise((z) => setTimeout(z, 10)); });
+      return { ...mid, after: uh.ingestPaused().length };
+    };
+    const r = await leg7('restored');
+    ok(r.paused === 1 && r.waiting && r.size === r.file && r.jobs === 0 && r.after === 0, `restored while its shape is read: kept paused (${r.paused}), marked waiting, its size the file's (${r.size} B), no dedup started (${r.jobs}); the read landed in shape and the month resumed (${r.after} paused)`, r);
+    const NOMARK = anchored(HR_SRC, ', shard, judging: true });', ', shard });', 'the made-up verdict with no judging mark');
+    const rr = await leg7('restored-red', withCopy('restorePause', NOMARK, 'no-judging-mark'));
+    ok(rr.jobs === 1, `RED (a copy whose made-up verdict carries no judging mark): a whole dedup started (${rr.jobs}) for a file that reads in shape`);
+  }
+
+  console.log('⑧ r8950 (3): past four waiting months the window counts the rest');
+  {
+    const ws = Array.from({ length: 6 }, (_, k) => ({ host: HOST, hostName: NAME, month: `2026-0${k + 1}`, why: 'judging' }));
+    const lines = LN.ledgerNote({ ingestWaiting: ws }).filter((x) => x.kind === 'waiting');
+    const last = lines[lines.length - 1];
+    ok(lines.length === 5 && last.words === LN.LEDGER_NOTE_WORDS.waitMore && last.vars.n === 2, `six waiting months: four said, then «${last && last.words.replace('{n}', last.vars.n)}»`);
+  }
+
+  console.log('⑨ r8950 (4): a first index read that fails again and again — «could not be read»');
+  {
+    const { d } = ledger('ix-fails', 3 * MiB);
+    const uh = history(d); uh.shapeRatioMinBytes = 64 * MiB;   // the product's rule: a 3 MiB shard needs no sample — only its index
+    asyncFail = 'EIO';
+    const [a1] = await quiet(() => uh.ingestRemoteEvents(HOST, NAME, batchOf(400000, 3)));
+    await quiet(() => settle(uh));
+    const [a2] = await quiet(() => uh.ingestRemoteEvents(HOST, NAME, batchOf(400000, 3)));
+    asyncFail = null;
+    const w = uh.ingestWaiting();
+    ok(a1.ack === false && a2.ack === false && w.length === 1 && w[0].why === 'unread' && w[0].code === 'EIO', `the first read failed: the next ask says the month's file «could not be read» (${w[0] && w[0].why} ${w[0] && w[0].code}), never «reading» for ever`, { a1, a2, w });
+  }
+
+  console.log('⑩ a stat that fails with EIO — «unread», never in shape');
+  {
+    const { d, sh } = ledger('stat-eio', 2 * MiB);
+    const plant = (fn) => { const s0 = fs.statSync; fs.statSync = function (p, ...x) { if (String(p) === sh) throw Object.assign(new Error('made-up failure (EIO)'), { code: 'EIO' }); return s0.call(this, p, ...x); }; try { return fn(); } finally { fs.statSync = s0; } };
+    const v = plant(() => history(d)._shapeVerdict(sh));
+    ok(!!v && v.wait === true && v.why === 'unread' && v.code === 'EIO', `the shard's stat failed (EIO): the verdict waits «unread» (${JSON.stringify(v)})`);
+    const REL = anchored(HR_SRC, "return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }", 'return { ok: true }; }', 'the release\'s catch');
+    const rv = plant(() => history(d, withCopy('_shapeVerdict', REL, 'release-stat'))._shapeVerdict(sh));
+    ok(!!rv && rv.ok === true, `RED (a copy with the release's catch): the same unread shard judged ${JSON.stringify(rv)}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 report();

@@ -39,6 +39,10 @@ export const LEDGER_NOTE_WORDS = {
   // silent smaller number: its ledger file being read or checked, or not read (the device keeps the rows; nothing is lost)
   waitReading: 'The newest usage of {machine} for {month} waits on that machine while its ledger file is read — nothing is lost: it is recorded once the read ends',
   waitUnread: 'The newest usage of {machine} for {month} waits on that machine: its ledger file could not be read ({error}) — nothing is lost: it is asked again at the machine\'s next harvest',
+  // r8950 (3): past the four months said, the rest COUNTED — never a smaller number in silence
+  waitMore: '{n} more months wait on their machines the same way — nothing is lost',
+  // r8950 (2): a pause said before a restart whose file is read again to judge its shape (no dedup started meanwhile)
+  pausedReading: 'Usage of {machine} for {month} is held: its ledger file {shard} ({size}) is being read again to judge its shape — recording resumes if it reads in shape',
 };
 /** The remedy's state → its words (a state this window does not know is said as `none`: paused, no claim). */
 export const PAUSED_WORDS = { running: 'pausedRunning', judging: 'pausedJudging', failed: 'pausedFailed', 'not-rewritten': 'pausedNotRewritten', insufficient: 'pausedStill', 'proven-over': 'pausedProvenOver', ids: 'pausedIds', none: 'pausedNone' };
@@ -76,17 +80,19 @@ export function ledgerNote(d, now = Date.now()) {
   if (d && Number.isFinite(d.asOf) && now - d.asOf > AS_OF_LAG_MS) out.push({ kind: 'asof', words: LEDGER_NOTE_WORDS.asOf, vars: { time: hhmm(d.asOf) } });
   for (const p of (d && Array.isArray(d.ingestPaused) ? d.ingestPaused : []).slice(0, 4)) {
     const r = (p && p.remedy) || {}, dr = (p && p.drain) || null, draining = !!(dr && (dr.state === 'failed' || dr.state === 'draining'));
-    const words = dr && dr.state === 'failed' ? LEDGER_NOTE_WORDS.pausedDrainFailed : dr && dr.state === 'draining' ? LEDGER_NOTE_WORDS.pausedDraining : LEDGER_NOTE_WORDS[(Object.prototype.hasOwnProperty.call(PAUSED_WORDS, r.state) && PAUSED_WORDS[r.state]) || 'pausedNone'];
+    const words = p.waiting ? LEDGER_NOTE_WORDS.pausedReading : dr && dr.state === 'failed' ? LEDGER_NOTE_WORDS.pausedDrainFailed : dr && dr.state === 'draining' ? LEDGER_NOTE_WORDS.pausedDraining : LEDGER_NOTE_WORDS[(Object.prototype.hasOwnProperty.call(PAUSED_WORDS, r.state) && PAUSED_WORDS[r.state]) || 'pausedNone'];
     const month = String(p.month || (/(\d{4}-\d{2})/.exec(String(p.shard || '')) || [])[1] || '');
-    const vars = { machine: String(p.hostName || p.host || ''), month, shard: String(p.shard || ''), size: `${((Number(p.size) || 0) / 2 ** 30).toFixed(2)} GiB`, error: String((dr && dr.code) || r.code || r.error || '').slice(0, 120), time: r.nextAt ? hhmm(r.nextAt) : '', held: String(Number(p.held) || 0), dropped: String(Number(p.dropped) || 0), bound: `${Math.round((Number(p.holdMax) || 64 * 2 ** 20) / 2 ** 20)} MiB` };
+    const vars = { machine: String(p.hostName || p.host || ''), month, shard: String(p.shard || ''), size: p.size == null ? '—' : `${((Number(p.size) || 0) / 2 ** 30).toFixed(2)} GiB`, error: String((dr && dr.code) || r.code || r.error || '').slice(0, 120), time: r.nextAt ? hhmm(r.nextAt) : '', held: String(Number(p.held) || 0), dropped: String(Number(p.dropped) || 0), bound: `${Math.round((Number(p.holdMax) || 64 * 2 ** 20) / 2 ** 20)} MiB` };
     out.push({ kind: 'paused', words, vars });
     if (Number(p.held) > 0 && !draining) out.push({ kind: 'paused', words: LEDGER_NOTE_WORDS.pausedHeld, vars }); // a drain's row says what is held
     if (Number(p.dropped) > 0) out.push({ kind: 'paused', words: p.unchecked ? LEDGER_NOTE_WORDS.pausedDroppedMaybe : LEDGER_NOTE_WORDS.pausedDropped, vars });
   }
-  for (const w of (d && Array.isArray(d.ingestWaiting) ? d.ingestWaiting : []).slice(0, 4)) {   // record 3128's hole (r8906)
+  const waiting = d && Array.isArray(d.ingestWaiting) ? d.ingestWaiting : [];
+  for (const w of waiting.slice(0, 4)) {   // record 3128's hole (r8906)
     const vars = { machine: String(w.hostName || w.host || ''), month: String(w.month || ''), error: String(w.code || '').slice(0, 60) };
     out.push({ kind: 'waiting', words: w.why === 'unread' ? LEDGER_NOTE_WORDS.waitUnread : LEDGER_NOTE_WORDS.waitReading, vars });
   }
+  if (waiting.length > 4) out.push({ kind: 'waiting', words: LEDGER_NOTE_WORDS.waitMore, vars: { n: waiting.length - 4 } });   // r8950 (3)
   return out;
 }
 /** The element under the totals (null when there is nothing to say); `t` = the window's translator. */
