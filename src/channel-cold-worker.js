@@ -58,12 +58,19 @@ async function readRange(file, offset = 0, length = null, size = null) {
   }
 }
 const bytesOf = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+/** B-f37d C4b (C4a's round, its should on a page's tear): a file NOT FOUND is a verdict on that file only while its FOLDER stands — the
+ *  archive's folder itself absent (a mount up late, a disk not there yet) is no verdict on any segment: ENOFOLDER, nothing marked,
+ *  asked again at the next read */
+async function notFound(dir, e) {
+  if (!e || e.code !== 'ENOENT') return e;
+  try { await fs.promises.stat(dir); return e; } catch (e2) { return e2 && e2.code === 'ENOENT' ? Object.assign(new Error('the archive\'s folder is not there'), { code: 'ENOFOLDER' }) : e; }
+}
 
 /** a segment read and judged WHOLE (C1a's parse: size, head, sums, offsets, every line and its print). A missing file or a refusal
  *  is TORN (its reason); any other failure of the read (EIO, EACCES…) is NO ANSWER — thrown, nothing marked. */
 async function judged(dir, m, s) {
   let buf;
-  try { buf = await readRange(path.join(dir, segName(s.seg)), 0, null, s.bytes); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ESHORT' || e.code === 'ESIZE')) return { torn: { seg: s.seg, reason: e.code === 'ENOENT' ? 'missing' : 'size' } }; throw e; }
+  try { buf = await readRange(path.join(dir, segName(s.seg)), 0, null, s.bytes); } catch (e0) { const e = await notFound(dir, e0); if (e && (e.code === 'ENOENT' || e.code === 'ESHORT' || e.code === 'ESIZE')) return { torn: { seg: s.seg, reason: e.code === 'ENOENT' ? 'missing' : 'size' } }; throw e; }   // C4b: ENOFOLDER is thrown — no answer, nothing marked
   try {
     const parsed = F.parse(bytesOf(buf), { acct: m.acct, owner: m.owner, seg: s.seg, rows: s.rows, bytes: s.bytes }, { sum });
     return { parsed, g: X.segmentOf(parsed, F.printOf), read: buf.length };
@@ -75,7 +82,8 @@ const beat = (m) => { try { parentPort.postMessage({ id: m.id, progress: true })
 const OPS = {
   /** the manifest: {missing} | {json} | {unparsed} — judged by the store */
   async manifest(m) {
-    let buf; try { buf = await readRange(path.join(m.dir, MANIFEST)); } catch (e) { if (e && e.code === 'ENOENT') return { missing: true }; throw e; }
+    // C4b: a manifest missing with its FOLDER absent says so (noFolder) — the store makes no new manifest over a folder that is not there
+    let buf; try { buf = await readRange(path.join(m.dir, MANIFEST)); } catch (e0) { const e = await notFound(m.dir, e0); if (e && e.code === 'ENOENT') return { missing: true }; if (e && e.code === 'ENOFOLDER') return { missing: true, noFolder: true }; throw e; }
     try { return { json: JSON.parse(buf.toString('utf8')) }; } catch { return { unparsed: true }; }
   },
   /** the generation from every listed segment; a torn one named and left out (its number stays used) */
@@ -108,7 +116,7 @@ const OPS = {
     const out = [];
     if (m.each) {   // C4a (主开发 r8567): a list page's lines, each its own answer — a range that cannot be read is null with its code
       const codes = [];
-      for (const x of m.reads) { try { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); codes.push(null); } catch (e) { out.push(null); codes.push((e && e.code) || 'error'); } }
+      for (const x of m.reads) { try { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); codes.push(null); } catch (e0) { const e = await notFound(m.dir, e0); out.push(null); codes.push((e && e.code) || 'error'); } }   // C4b: ENOFOLDER tears nothing
       return { lines: out, codes };
     }
     for (const x of m.reads) { const b = await readRange(path.join(m.dir, segName(x.seg)), x.offset, x.length); out.push(b.toString('utf8')); }
@@ -127,6 +135,18 @@ const OPS = {
       await turn();
     }
     return { hits, torn };
+  },
+  /** B-f37d C4b (主开发 r8892 / r8898): ONE SEGMENT OF A SEARCH — read and judged WHOLE (as the build judges it), every line whose names
+   *  entry holds EVERY letter-or-digit run of the query handed back (the list's own cheap half: for a cold row the entry IS nameCould's
+   *  sources — the title, the participants, the id); the list decides → {hits: [{i, line}], read} | {torn} */
+  async scanSeg(m) {
+    if (forgotten(m)) return { forgotten: true };
+    const r = await judged(m.dir, m, m.seg);
+    if (forgotten(m)) return { forgotten: true };
+    if (r.torn) return { torn: r.torn, read: r.read || 0 };
+    const runs = Array.isArray(m.runs) ? m.runs.map(String) : [], hits = [];
+    r.parsed.threads.forEach((l, i) => { const e = F.namesEntry(l); if (runs.every((x) => e.includes(x))) hits.push({ i, line: l }); });
+    return { hits, read: r.read };
   },
   /** the newest time of the archive — from the rows, proven by the whole parse (主开发 r7266: a head's times are never trusted alone) */
   async newest(m) {

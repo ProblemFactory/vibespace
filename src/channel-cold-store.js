@@ -111,7 +111,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       if (msg.progress) { c.arm(); return; }   // r8142 (2): a walk STARTED or read one more segment — its bound starts again
       if (msg.step) { try { if (c.onStep) c.onStep(msg.step); } catch { } return; }
       calls.delete(msg.id); clearTimeout(c.timer);
-      if (msg.error) c.reject(named('archive-unreadable', `the cold archive could not be read (${msg.code || 'error'})`, 503)); else c.resolve(msg);
+      if (msg.error) c.reject(Object.assign(named('archive-unreadable', `the cold archive could not be read (${msg.code || 'error'})`, 503), { readerCode: msg.code || null })); else c.resolve(msg);   // C4b: the reader's own code kept (ENOFOLDER, EIO…)
     });
     w.on('error', (e) => warn(`[channels] the cold archive's reader failed: ${(e && e.message) || e}`));
     w.on('exit', () => {
@@ -204,6 +204,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       const r = await call('manifest', { dir: A.folder });
       if (A.gone || r.forgotten) throw goneErr();
       if (r.missing) {
+        // B-f37d C4b (C4a's round): THE FOLDER ABSENT — a record that used segment numbers and a folder that is not there (a mount up late)
+        // is no LOST archive: nothing is made, the read is no answer, and the next need asks again
+        if (r.noFolder && checkNext > 0) throw named('archive-unreadable', 'the cold archive\'s folder is not there — nothing was made or marked; the next need asks again', 503);
         A.manifest = fresh(A, checkNext); A.want = A.manifest;
         if (checkNext > 0 && A.owner === null) {   // r8142 (7): no manifest is MADE while the owner is not known (it would be HELD for good once known)
           A.verdict = { kind: 'lost', why: `its manifest was missing while the record had used ${checkNext} segment numbers — no new one is made while the account's owner is not known` };
@@ -557,6 +560,89 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     return out;
   }
 
+  // ── B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 / r8898): THE SEARCH OVER OLDER MAIL — the reader proposes, the list decides ──
+  // A search reads an archive A SEGMENT AT A TIME, newest first by each segment's top time READ OFF THE ARRAYS in memory (no read to
+  // order them), each segment ONE reader call in the walks' line: a build, a merge or a batch posted meanwhile goes ahead of the next
+  // segment, and a keyed read never waits for one. The reader tests every line's names entry against the query's every letter-or-
+  // digit run (the list's cheap half) and hands back the lines that pass; the CALLER judges them (the list's deciding half: the shown
+  // name). THE EARLY STOP COUNTS JUDGED ROWS: the scan ends once `n` judged rows after the cursor — with the caller's own rows above
+  // the same time (aboveOf: its hot matches) — stand above the top of every segment not read yet. A segment found torn is marked as the
+  // build marks it, skipped and counted; a failed read of one segment skips that segment, counted — never the whole scan.
+  const SEG_TIMES = new WeakMap();   // gen → [{seg, first, rows, maxAt, minAt}]: every ord's time, live or not (a bound on the live ones)
+  function segTimes(gen) {
+    let t = SEG_TIMES.get(gen);
+    if (t) return t;
+    t = gen.table.map((g) => { let mx = -Infinity, mn = Infinity; for (let o = g.first; o < g.first + g.rows; o++) { const a = gen.A[o]; if (a > mx) mx = a; if (a < mn) mn = a; } return { seg: g.seg, first: g.first, rows: g.rows, maxAt: mx, minAt: mn }; });
+    SEG_TIMES.set(gen, t);   // ONE walk a generation (its arrays never change after the post; F is not read here)
+    return t;
+  }
+  /** a search's segments of ONE account after a cursor, from MEMORY (no read, no await) → {gen, segs: [{seg, top}]} — top: the newest
+   *  time the segment can hold at or after the cursor; a segment holding none is not read; null while the account's archive is not read */
+  function scanPlan(acct, before = null) {
+    const A = accts.get(acct);
+    if (!A || A.gone || !A.gen || !A.readyDone || !A.kept) return null;
+    const gen = A.gen, at = before ? Number(before.lastAt) : Infinity, segs = [];
+    for (const s of segTimes(gen)) if (!A.tornNow.has(s.seg) && s.minAt <= at) segs.push({ seg: s.seg, top: Math.min(s.maxAt, at) });
+    return { gen, segs };
+  }
+  /** ONE segment of a search (the reader's scanSeg): its lines that pass the query's runs, as rows of THIS generation's LIVE ords, each
+   *  proved by its print → {rows: [{key, ord, ...coldRow}], read} | {rows: [], torn: reason} (marked) | {rows: [], code} (not read: the
+   *  reader's code — ENOFOLDER marks nothing) */
+  async function scanSeg(acct, gen, seg, runs) {
+    const A = accts.get(acct);
+    if (!A || A.gone) throw goneErr();
+    const g = gen.table.find((x) => x.seg === seg), s = A.manifest && A.manifest.segs.find((x) => x.seg === seg);
+    if (!g || !s) return { rows: [], code: 'ENOSEG' };   // no longer listed (marked torn since the plan): skipped, counted
+    let r;
+    try { r = await call('scanSeg', { dir: A.folder, acct, owner: A.manifest.owner, seg: s, runs }); } catch (e) { if (A.gone) throw goneErr(); return { rows: [], code: (e && (e.readerCode || e.code)) || 'error' }; }
+    if (A.gone || r.forgotten) throw goneErr();
+    if (r.torn) { tearAt(A, new Map([[seg, r.torn.reason]])); return { rows: [], torn: r.torn.reason }; }
+    const rows = [];
+    for (const h of r.hits || []) {
+      const ord = g.first + h.i, l = h.line;
+      if (!(h.i >= 0 && h.i < g.rows) || (gen.F[ord] & (X.SHADOWED | X.DEAD))) continue;   // a hot key's copy and a dead one never answer
+      if (!l || typeof l.id !== 'string' || F.printOf(acct, l.id) !== gen.H[ord]) continue;
+      rows.push({ key: `${acct}/${l.id}`, ord, ...F.coldRow(l, { linkedAt: A.linkedAt }) });
+    }
+    return { rows, read: r.read || 0 };
+  }
+  /** THE STEPPED SCAN over one account or several (their segments in ONE order, by top) → {rows: [{acct, row}], scanned, unread
+   *  (torn + not read), torn, of, state: 'done' (the page whole: n judged rows above every unread segment, or every segment read) |
+   *  'over' (its bound, or superseded: segments unread), cut: the top of the first segment not read (-Infinity: none), ms}.
+   *  judge(row, acct) → the list's verdict (synchronous; PARSE_SLICE a turn); aboveOf(cut) → how many of the caller's own rows after
+   *  the cursor stand above that time; superseded() → stop between segments: a segment already in the reader's hands is read to its
+   *  end (one segment, the reader's step bound) and its lines are DROPPED UNJUDGED — that segment counts as not read (the cut stays
+   *  at its top) */
+  async function scanSteps(which, query, { before = null, n = 50, judge = () => true, aboveOf = () => 0, superseded = () => false, boundMs = Infinity } = {}) {
+    const list = Array.isArray(which) ? which : [which];
+    const s = String(query == null ? '' : query).trim().toLowerCase(), runs = s.match(/[\p{L}\p{N}]+/gu) || [];
+    const steps = [];
+    for (const acct of list) { const p = scanPlan(acct, before); if (p) for (const x of p.segs) steps.push({ acct, gen: p.gen, seg: x.seg, top: x.top }); }
+    steps.sort((a, b) => (b.top - a.top) || (a.acct < b.acct ? -1 : a.acct > b.acct ? 1 : 0) || (b.seg - a.seg));
+    const t0 = now(), found = [], seen = new Set(), gone = new Set();
+    const bA = before ? Number(before.lastAt) : 0, bK = before ? String(before.key) : '';
+    const after = (x) => !before || x.lastAt < bA || (x.lastAt === bA && x.key > bK);
+    const cutFrom = (k) => { for (; k < steps.length; k++) if (!gone.has(steps[k].acct)) return steps[k].top; return -Infinity; };
+    const above = (cut) => { let c = 0; for (const f of found) if (f.row.lastAt > cut) c++; return c + (Number(aboveOf(cut)) || 0); };
+    let scanned = 0, unread = 0, torn = 0, i = 0, state = 'done';
+    for (; i < steps.length; i++) {
+      const st = steps[i];
+      if (gone.has(st.acct)) continue;
+      if (above(st.top) >= n) break;   // the page stands whole above every segment not read
+      if (superseded() || now() - t0 >= boundMs) { state = 'over'; break; }
+      let r;
+      try { r = await scanSeg(st.acct, st.gen, st.seg, runs); } catch (e) { if (e && e.code === 'cold-gone') { gone.add(st.acct); continue; } throw e; }
+      if (superseded()) { state = 'over'; break; }   // r8898 (2): the segment in hand read to its end, its lines dropped unjudged
+      if (r.torn) torn++; else if (r.code) unread++; else scanned++;
+      for (let k = 0; k < r.rows.length; k++) {
+        const row = r.rows[k];
+        if (after(row) && !seen.has(row.key) && judge(row, st.acct)) { seen.add(row.key); found.push({ acct: st.acct, row }); }
+        if ((k + 1) % PARSE_SLICE === 0 && k + 1 < r.rows.length) await turn();
+      }
+    }
+    return { rows: found, scanned, unread: unread + torn, torn, of: steps.length, state, cut: cutFrom(i), ms: now() - t0 };
+  }
+
   // ── THE PURGE's HEAD (channel-store.js purgeOne, before its first removal) ──
   /** the account's arrays, tail and landing dropped; its landings refused; every cold file the writer holds forgotten; then the
    *  reader's own forget AWAITED (its queue drained, no descriptor open) → {forgotten, open} */
@@ -607,7 +693,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
 
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
-    candidates, linesAt, onChange, fillHeads, heads };   // + C4a's (the lists)
+    candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
+    scanPlan, scanSeg, scanSteps };   // + C4b's (the search)
   return api;
 }
 
