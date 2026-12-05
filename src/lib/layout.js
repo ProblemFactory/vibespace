@@ -5,6 +5,7 @@ import { cssVarDefault, showToast, showConfirmDialog, storeHeldWords } from './u
 import { heldBodyOf, noteStoreHeld, onStoreLift, setScratch } from './store-held.js'; // B-225b: the desktops HELD — the scratch surface, the stale base, the lift
 import { t } from './i18n.js';
 import { isTransientWindowType, windowTypeCapture, windowTypeRestore } from './window-types.js';
+import { listOpenActions } from './window-types.js';   // B-b7c3 (a): a recipe no kind on this page replays any more is SAID (its own line: the one above is an anchor suites read whole)
 import { legacyIdFor } from './agent-meta.js';
 import { wordlessTitleOf } from '../record-clear.js'; // PURE: the title a layout RECORD keeps for a window drawn from a record's words (lane-redact verify r7)
 import { chainSyncKey, ratioDiffers, heldRatio, releaseRatio, withoutMembers, restoreVerdict } from './chain-layout.js'; // agent browser P7 (§4.6): the sync key carries the layout; the ratio applies in place (unless a local divider drag holds it — v2 verify r1 ①)
@@ -141,6 +142,16 @@ export function scanStoppedInDesktopStates(data, activeId, live, all, getCustomN
  *  (× the attempt) — a failed read leaves the page on the stale base the read exists to end (verify r2 ⑥). */
 const RESYNC_RETRIES = 3;
 const RESYNC_RETRY_MS = 1500;
+
+// B-b7c3 (b): a named preset's words for the windows it could not give back — one part per kind with its count, null when none
+export function presetNotBackWords(n = {}) {
+  const parts = [];
+  if (n.stopped) parts.push(t('{n} stopped conversations — resume each from the sidebar', { n: n.stopped }));
+  if (n.away) parts.push(t('{n} conversations on another machine that is away or no longer runs them', { n: n.away }));
+  if (n.gone) parts.push(t('{n} conversations nothing names any more', { n: n.gone }));
+  if (n.unopened) parts.push(t('{n} windows this page can no longer open', { n: n.unopened }));
+  return parts.length ? t('Not given back by this preset: {parts}', { parts: parts.join(' · ') }) : null;
+}
 
 class LayoutManager {
   constructor(app) {
@@ -2113,22 +2124,17 @@ class LayoutManager {
       this.app.wm.setGrid(null);
     }
 
-    // Build maps of currently open terminal windows by backend session ID and server session ID
+    // THE OPEN CONVERSATION WINDOWS, a terminal's AND a chat's, by conversation id and by server id (B-b7c3 (c): these maps held
+    // terminals only — an open chat the preset names was never matched, its attach found it standing and answered null, and the
+    // minimize below took it). Each window is known by THE ONE CAPTURE's identity, the fields that wrote the preset's own row
+    // (window-types windowTypeCapture: the conversation id from the sidebar's list, else its recipe's, else its resume's; the server id)
     const openTermByBackendSessionId = new Map(); // backend:sessionId -> { winId, win, term }
     const openTermByServerId = new Map(); // serverSessionId -> { winId, win, term }
     for (const [winId, win] of this.app.wm.windows) {
-      if (win.type === 'terminal') {
-        const term = this.app.sessions.get(winId);
-        if (term) {
-          const sidebarSess = (this.app.sidebar._allSessions || []).find(s => s.webuiId === term.sessionId);
-          if (sidebarSess) {
-            const backend = sidebarSess.backend || 'claude';
-            const backendSessionId = sidebarSess.backendSessionId || sidebarSess.sessionId;
-            openTermByBackendSessionId.set(`${backend}:${backendSessionId}`, { winId, win, term });
-          }
-          openTermByServerId.set(term.sessionId, { winId, win, term });
-        }
-      }
+      const term = this.app.sessions.get(winId);
+      const who = windowTypeCapture(win, { session: term, sessions: this.app.sidebar?._allSessions || [], legacyIdFor }) || {};
+      if (who.backendSessionId) openTermByBackendSessionId.set(`${who.backend || 'claude'}:${who.backendSessionId}`, { winId, win, term });
+      if (who.serverSessionId) openTermByServerId.set(who.serverSessionId, { winId, win, term });
     }
 
     // Build a map of currently open non-terminal windows for matching
@@ -2142,6 +2148,22 @@ class LayoutManager {
         openNonTermWindows.set(`${win.type}:${win._filePath}`, { winId, win });
       }
     }
+
+    // B-b7c3 (c): an attach that finds the conversation's window STANDING raises it and answers null (session-lifecycle
+    // _focusExistingSession; _focusPendingAttach for one still attaching) — that window is the preset's: placed where the preset has
+    // it, never left to the minimize below
+    const placeStanding = (serverId, ws) => {
+      for (const [winId, s] of this.app.sessions) {
+        const win = s && s.sessionId === serverId && !matchedWinIds.has(winId) ? this.app.wm.windows.get(winId) : null;
+        if (win) { matchedWinIds.add(winId); applyPosition(win, ws); return true; }
+      }
+      for (const [winId, win] of this.app.wm.windows) {
+        if (!matchedWinIds.has(winId) && win._openSpec && win._openSpec.serverId === serverId) { matchedWinIds.add(winId); applyPosition(win, ws); return true; }
+      }
+      return false;
+    };
+    // B-b7c3 (b): what the preset could not give back, by kind — SAID at its end (presetNotBackWords), never dropped with no word
+    const notBack = { stopped: 0, away: 0, gone: 0, unopened: 0 };
 
     // Track which backend session IDs have already been processed (prevent duplicates)
     const processedBackendSessionIds = new Set();
@@ -2190,7 +2212,7 @@ class LayoutManager {
                   this.app._openExternalEditor(ws.editorState.filePath, ws.editorState.signalPath);
                 }, 500);
               }
-            }
+            } else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)
           } else if (backendSessionId) {
             // Check stopped sessions for resume
             const anyStopped = allSessions.find(s => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId && s.status === 'stopped');
@@ -2219,8 +2241,10 @@ class LayoutManager {
                 }
               }, 1500);
             }
-            // If session doesn't exist at all — skip
-          }
+            // B-b7c3 (b): one this machine lists but the preset does not resume (not stopped as a resume needs) — a stopped one; one it
+            // does not list — on another machine (its host named), else one nothing names any more — said at the end
+            if (!anyStopped) notBack[allSessions.some((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId) ? 'stopped' : hostOf(ws) ? 'away' : 'gone']++;
+          } else notBack.gone++;   // B-b7c3 (b): not running, and nothing names its conversation
         }
       } else if (ws.type === 'chat') {
         const backend = ws.backend || ws.openSpec?.backend || 'claude';
@@ -2242,7 +2266,9 @@ class LayoutManager {
             const customName = this.app.sidebar?.getCustomName(backendSessionId);
             const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { mode: 'chat', backend: activeMatch.backend || backend, machine: true, openAt: presetAt });
             if (winInfo) { matchedWinIds.add(winInfo.id); applyPosition(winInfo, ws); }
-          }
+            else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)
+          } else if (backendSessionId && allSessions.some((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === backendSessionId)) notBack.stopped++;   // B-b7c3 (b): a chat the preset never resumes
+          else notBack[backendSessionId && hostOf(ws) ? 'away' : 'gone']++;
         }
       } else if (ws.type === 'files') {
         const key = `files:${ws.explorerHost || ''}:${ws.explorerPath || ''}`;
@@ -2307,7 +2333,25 @@ class LayoutManager {
             applyPosition(winInfo, ws);
           }
         }
-      }
+      } else if (ws.openSpec?.action) {
+        // B-b7c3 (a): A KIND THE PRESET LOAD DOES NOT NAME (Settings, Usage, a desktop app, a task, a plugin's…) is given back by its
+        // saved openSpec, as the restore after a restart gives it back (restoreState's generic replay): the window itself when it is
+        // open now (by its id, else by the same recipe) — never a second; else the replay's window, placed. A recipe no kind on this
+        // page replays any more is said at the end (b)
+        const same = JSON.stringify(ws.openSpec);
+        const open = (ws.winId && !matchedWinIds.has(String(ws.winId)) && this.app.wm.windows.get(String(ws.winId)))
+          || [...this.app.wm.windows.values()].find((w) => !matchedWinIds.has(w.id) && w._openSpec && JSON.stringify(w._openSpec) === same);
+        if (open) { matchedWinIds.add(open.id); applyPosition(open, ws); }
+        else if (!listOpenActions().includes(ws.openSpec.action)) notBack.unopened++;
+        else {
+          const before = new Set(this.app.wm.windows.keys());
+          let got = null, threw = false;
+          try { got = this.app.replayOpenSpec(ws.openSpec); } catch { threw = true; }
+          const place = (w) => { if (w && w.id && this.app.wm.windows.get(w.id) === w && !matchedWinIds.has(w.id)) { matchedWinIds.add(w.id); applyPosition(w, ws); return true; } return false; };
+          if (got && typeof got.then === 'function') got.then(place, () => {});   // an opener that answers later: placed when it shows
+          else if (!place(got) && !place([...this.app.wm.windows.values()].find((w) => !before.has(w.id))) && threw) notBack.unopened++;
+        }
+      } else if (!isTransientWindowType(ws.type)) notBack.unopened++;   // B-b7c3 (b): a window saved with nothing to reopen it by
     }
 
     // Minimize windows not in the preset
@@ -2318,6 +2362,9 @@ class LayoutManager {
       }
     }
 
+    // B-b7c3 (b): WHAT THE PRESET COULD NOT GIVE BACK IS SAID, by count and kind, in its own toast — nothing leaves with no word
+    const notBackSaid = presetNotBackWords(notBack);
+    if (notBackSaid) showToast(notBackSaid, { type: 'info', duration: 15000 });
     // B-f64b cure 2 (主开发 12:17Z): the person who loaded the preset is TOLD how many rows it left because they are still being
     // checked — the boot's sentence, with the door to try again (the same preset, once the check has answered)
     if (stillChecking) showToast(t('{n} not resumed: still checking whether they run in another terminal — resume each one by itself', { n: stillChecking }), { type: 'info', duration: 15000, actions: [{ label: t('Try again'), run: () => { this.loadPreset(name); } }] });

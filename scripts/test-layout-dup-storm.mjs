@@ -639,12 +639,70 @@ async function r10Legs({ DM = RealDM, LM = RealLM, install = null, quiet = false
     P.app.sidebar._webuiSessions = live().concat([Tlive]);
     const att = [], a0 = P.app.attachSession, f0 = globalThis.fetch;
     P.app.attachSession = function (sid, ...rest) { att.push(sid); return a0.call(this, sid, ...rest); };
+    const mins = []; P.app.wm.minimize = (id) => { mins.push(id); const w = P.wins.get(id); if (w) w.isMinimized = true; };   // the minimize the preset's last loop asks
     globalThis.fetch = async (u) => ({ ok: true, json: async () => (u === '/api/active' ? { sessions: live().concat([Tlive]) } : { sessions: [] }) });
     const recipe = (id, type, sid, name, cwd, mode) => ({ winId: id, type, title: name + ' — ' + cwd, openSpec: { action: 'attachSession', serverId: sid, name, cwd, mode, backend: 'claude' } });
-    P.lm._savedPresets = { focus: { windows: [recipe('p-1', 'chat', D9, 'Dune log', '/srv/u/dune', 'chat'), recipe('p-2', 'terminal', T, 'Tide log', '/srv/u/tide', 'terminal'), { winId: 'p-3', type: 'chat', title: 'Atlas notes — /srv/u/atlas', backend: 'claude', backendSessionId: CID, serverSessionId: STALE9 }] } };
+    P.lm._savedPresets = { focus: { windows: [recipe('p-1', 'chat', D9, 'Dune log', '/srv/u/dune', 'chat'), recipe('p-2', 'terminal', T, 'Tide log', '/srv/u/tide', 'terminal'), { winId: 'p-3', type: 'chat', title: 'Atlas notes — /srv/u/atlas', backend: 'claude', backendSessionId: CID, serverSessionId: STALE9, gridBounds: GB(5) }] } };
     try { await P.lm.loadPreset('focus'); } finally { globalThis.fetch = f0; }
-    const dW = winsOf(P, D9), tW = winsOf(P, T), sW = winsOf(P, S);
-    leg(J(att) === J([D9, T, S]) && dW.length === 1 && tW.length === 1 && sW.length === 1 && toasts(t0).length === 0, `§R10 (p): A PRESET READS THE RESTORE'S LADDER (desktop-record liveSessionOf) — a chat row and a terminal row named by their recipe alone attach D and T (9d11dd973's two-rung copy: nothing); a row naming S's conversation beside a stale server id attaches S, its open window (as before) — attaches ${J(att)}, D windows ${J(dW)}, T windows ${J(tW)}, S windows ${J(sW)}, toasts ${toasts(t0).length}`);
+    const dW = winsOf(P, D9), tW = winsOf(P, T), sW = winsOf(P, S), sWin = P.wins.get('win-x-s');
+    // B-b7c3 (c) restated this leg: S's open chat is the conversation's OWN window — known by the capture's identity (its recipe's
+    // conversation id), matched and moved without a second attach (the release attached S again: the attach found it standing,
+    // answered null, and the preset's last loop minimized it)
+    leg(J(att) === J([D9, T]) && dW.length === 1 && tW.length === 1 && sW.length === 1 && toasts(t0).length === 0, `§R10 (p): A PRESET READS THE RESTORE'S LADDER (desktop-record liveSessionOf) — a chat row and a terminal row named by their recipe alone attach D and T (9d11dd973's two-rung copy: nothing); a row naming S's conversation beside a stale server id finds S's open window by its conversation — no second attach (B-b7c3) — attaches ${J(att)}, D windows ${J(dW)}, T windows ${J(tW)}, S windows ${J(sW)}, toasts ${toasts(t0).length}`);
+    leg(!!sWin && !mins.includes('win-x-s') && sWin.isMinimized === false && J(sWin.gridBounds) === J(GB(5)), `§R10 (p) place: B-b7c3 (c) — S's OPEN CHAT, named by the preset, ends WHERE THE PRESET HAS IT, never minimized (the release minimized it: its open-window maps held terminals only) — minimized ${J(mins)}, S's window at ${J(sWin && sWin.gridBounds)}`);
+  }
+  // B-b7c3 (lane bl-windows, 主开发 r9039): A NAMED PRESET GIVES BACK EVERY WINDOW IT SAVED — (c) the open chat placed (above and (ps)),
+  // (a) a kind the preset load does not name given back by its saved recipe (pa), (b) what it cannot give back SAID by count and kind (pb)
+  const presetPage = (desk, live0, all0) => {
+    const P = pageOn(hub(loadHandler(), DOC({ 'desk-x': desk, 'desk-y': [files('y-1', 0)], 'desk-v': [files('v-1', 0)] }), { alive: [S, T, D9] }), install, 'desk-x', { DM, LM, attachMs: 60000 });
+    const att = [], mins = [], a0 = P.app.attachSession;
+    P.app.attachSession = function (sid, ...rest) { att.push(sid); return a0.call(this, sid, ...rest); };
+    P.app.wm.minimize = (id) => { mins.push(id); const w = P.wins.get(id); if (w) w.isMinimized = true; };
+    const load = async (windows) => { const f0 = globalThis.fetch; globalThis.fetch = async (u) => ({ ok: true, json: async () => ({ sessions: u === '/api/active' ? live0 : all0 }) }); P.lm._savedPresets = { focus: { windows } }; try { await P.lm.loadPreset('focus'); } finally { globalThis.fetch = f0; } };
+    return { P, att, mins, load };
+  };
+  const at = (w) => J(w && w.gridBounds);
+  if (want('ps')) {
+    // (c), THE ATTACH's OWN ANSWER: an open chat the preset names by its RECIPE alone (no conversation id, no server id — no open-window
+    // map can know it): its attach finds the window standing and answers null; that window is placed where the preset has it
+    const { P, att, mins, load } = presetPage([files('x-1', 0), chat('win-x-d', D9, 2)], live(), []), t0 = made.length;
+    await load([{ winId: 'p-1', type: 'chat', title: 'Dune log — /srv/u/dune', gridBounds: GB(4), openSpec: { action: 'attachSession', serverId: D9, name: 'Dune log', cwd: '/srv/u/dune', mode: 'chat', backend: 'claude' } }]);
+    const dW = winsOf(P, D9), w = P.wins.get('win-x-d');
+    leg(J(att) === J([D9]) && dW.length === 1 && !!w && !mins.includes('win-x-d') && w.isMinimized === false && at(w) === J(GB(4)) && toasts(t0).length === 0, `§R10 (ps): B-b7c3 (c) — an open chat the preset names by its recipe alone: the attach finds it standing (answers null) and THAT window is placed where the preset has it, never minimized — attaches ${J(att)}, D windows ${J(dW)}, minimized ${J(mins)}, at ${at(w)}`);
+  }
+  if (want('pa') || want('pb')) {   // a window kind the preset load names no branch for (the product's own registration road — a plugin's is the same)
+    const WT = await import(pathToFileURL(path.join(LIB, 'window-types.js')).href);
+    if (!WT.getWindowType('b7c3-note')) WT.registerWindowType({ type: 'b7c3-note', label: 'Note', action: 'openB7c3Note', replay: () => null });
+  }
+  const note = (id, k, i) => ({ winId: id, title: 'Note ' + k, type: 'b7c3-note', isMinimized: false, isMaximized: false, gridBounds: GB(i), zIndex: 20 + i, openSpec: { action: 'openB7c3Note', note: k } });
+  const NOT_BACK = 'Not given back by this preset: ';
+  if (want('pa')) {
+    // (a): note 1 open now under the preset's own id, note 2 open now under ANOTHER id with the same recipe, note 3 not open, and a recipe
+    // no kind on this page replays any more — 1 and 2 are the windows themselves (placed, never a second), 3 is replayed and placed, the
+    // fourth is SAID
+    const { P, mins, load } = presetPage([files('x-1', 0), note('x-n1', 1, 1), note('x-n2', 2, 2)], [], []), t0 = made.length;
+    P.app.replayOpenSpec = (spec, winId) => P.app.wm.createWindow({ title: 'Note ' + spec.note, type: 'b7c3-note', syncId: winId, openSpec: spec });   // the kind's replay: its window built
+    await load([{ ...note('x-n1', 1, 3) }, { ...note('p-n2', 2, 4) }, { ...note('p-n3', 3, 5) }, { winId: 'p-gone', title: 'Gone', type: 'b7c3-gone', gridBounds: GB(0), openSpec: { action: 'openB7c3Gone' } }]);
+    const notes = (k) => [...P.wins.values()].filter((w) => w._openSpec && w._openSpec.note === k), n1 = P.wins.get('x-n1'), n2 = P.wins.get('x-n2'), n3 = notes(3)[0];
+    const said = toasts(t0).map(toastText);
+    leg(notes(1).length === 1 && notes(2).length === 1 && notes(3).length === 1 && !!n1 && !!n2 && !!n3 && ![n1, n2, n3].some((w) => w.isMinimized || mins.includes(w.id)) && at(n1) === J(GB(3)) && at(n2) === J(GB(4)) && at(n3) === J(GB(5)) && mins.includes('x-1'),
+      `§R10 (pa): B-b7c3 (a) — A KIND THE PRESET LOAD DOES NOT NAME comes back by its saved recipe: the open window itself (by its id; by the same recipe under another id) placed, never a second; one not open replayed and placed; a window the preset does not hold minimized as before — note windows ${J([1, 2, 3].map((k) => notes(k).length))}, at ${J([n1, n2, n3].map(at))}, minimized ${J(mins)}`);
+    leg(said.length === 1 && said[0] === NOT_BACK + '1 windows this page can no longer open', `§R10 (pa) said: the recipe no kind replays any more is SAID in the preset's own toast — ${J(said)}`);
+  }
+  if (want('pb')) {
+    // (b): a chat whose conversation this machine lists stopped, a terminal on another machine it does not list, a chat nothing names,
+    // and a recipe no kind replays — ONE toast, each kind with its count; nothing attached, nothing resumed
+    const STOP = 'a71a5000-0000-4000-8000-000000000011', AWAY = 'a71a5000-0000-4000-8000-000000000012';
+    const { att, load } = presetPage([files('x-1', 0)], [], [{ sessionId: STOP, backend: 'claude', status: 'stopped', cwd: '/srv/u/kept', name: 'Kept notes' }]), t0 = made.length;
+    await load([{ winId: 'p-st', type: 'chat', title: 'Kept notes — /srv/u/kept', backend: 'claude', backendSessionId: STOP }, { winId: 'p-aw', type: 'terminal', title: 'Lab run — /srv/u/lab', backend: 'claude', backendSessionId: AWAY, hostId: 'h-lab' },
+      { winId: 'p-gn', type: 'chat', title: 'Old notes — /srv/u/old' }, { winId: 'p-gone', title: 'Gone', type: 'b7c3-gone', openSpec: { action: 'openB7c3Gone' } }]);
+    const said = toasts(t0).map(toastText), want4 = NOT_BACK + ['1 stopped conversations — resume each from the sidebar', '1 conversations on another machine that is away or no longer runs them', '1 conversations nothing names any more', '1 windows this page can no longer open'].join(' · ');
+    leg(att.length === 0 && said.length === 1 && said[0] === want4, `§R10 (pb): B-b7c3 (b) — WHAT A PRESET CANNOT GIVE BACK IS SAID, by count and kind, in ONE toast (a stopped conversation, one on a machine that is away, one nothing names, a window no kind opens) — attaches ${J(att)}, said ${J(said)}`);
+    // the words in zh and ja: each of the five has its row in both dictionaries (either quote — i18n-key-twin), its placeholder kept
+    const KEYS5 = ['{n} stopped conversations — resume each from the sidebar', '{n} conversations on another machine that is away or no longer runs them', '{n} conversations nothing names any more', '{n} windows this page can no longer open', 'Not given back by this preset: {parts}'];
+    const rowOf = (src, k) => { for (const q of ['"', "'"]) { const head = '  ' + q + k.replace(/'/g, q === "'" ? "\\'" : "'") + q + ': '; const ln = src.split('\n').find((x) => x.startsWith(head)); if (ln) { const v = ln.slice(head.length).replace(/,\s*$/, ''); try { return JSON.parse(v.startsWith("'") ? '"' + v.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"') + '"' : v); } catch { return null; } } } return null; };
+    const words = Object.fromEntries(['zh', 'ja'].map((l) => { const src = read(`src/lib/i18n-${l}.js`); return [l, KEYS5.map((k) => rowOf(src, k))]; }));
+    leg(['zh', 'ja'].every((l) => words[l].every((v, i) => typeof v === 'string' && v.length > 0 && v !== KEYS5[i] && v.includes(i === 4 ? '{parts}' : '{n}'))), `§R10 (pb) words: the five words of a preset's toast have their zh and ja rows, each keeping its placeholder — ${J(words)}`);
   }
   return failed;
 }
@@ -2136,6 +2194,39 @@ await section('§6 MUTANTS — each fix removed turns its own legs RED', async (
       const LMp = (await import(pathToFileURL(M.write('src/lib/layout.js', editAnchor(editAnchor(L10, 'const activeMatch = ' + lp, two('          '), "src/lib/layout.js"), lt, '          ' + two('          ') + '\n', "src/lib/layout.js"), 'r10-preset-two-rungs', { esm: true })).href)).LayoutManager;
       const fl = await r10Legs({ LM: LMp, install: install10, quiet: true, legs: ['p'] });
       ok(fl.length === 1 && verdictOf(fl[0].startsWith('§R10 (p):')), `mutant r10-preset-two-rungs (9d11dd973's loadPreset: its own ladder, no recipe rung): the rows named by their recipe attach nothing — (p) RED (${fl.length})`);
+    }
+    // B-b7c3: each part of «a named preset gives back every window it saved» removed turns its own legs RED
+    const mapNow = `      const term = this.app.sessions.get(winId);
+      const who = windowTypeCapture(win, { session: term, sessions: this.app.sidebar?._allSessions || [], legacyIdFor }) || {};
+      if (who.backendSessionId) openTermByBackendSessionId.set(\`\${who.backend || 'claude'}:\${who.backendSessionId}\`, { winId, win, term });
+      if (who.serverSessionId) openTermByServerId.set(who.serverSessionId, { winId, win, term });
+`;
+    const mapThen = `      if (win.type === 'terminal') {
+        const term = this.app.sessions.get(winId);
+        if (term) {
+          const sidebarSess = (this.app.sidebar._allSessions || []).find(s => s.webuiId === term.sessionId);
+          if (sidebarSess) {
+            const backend = sidebarSess.backend || 'claude';
+            const backendSessionId = sidebarSess.backendSessionId || sidebarSess.sessionId;
+            openTermByBackendSessionId.set(\`\${backend}:\${backendSessionId}\`, { winId, win, term });
+          }
+          openTermByServerId.set(term.sessionId, { winId, win, term });
+        }
+      }
+`;
+    const standT = "            } else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)\n", standC = "            else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)\n";
+    const fallback = "      } else if (ws.openSpec?.action) {\n        // B-b7c3 (a)", said = "    if (notBackSaid) showToast(notBackSaid, { type: 'info', duration: 15000 });\n";
+    if (ok(gateOf([mapNow, standT, standC, fallback, said].every((a) => L10.split(a).length === 2)), 'mutants b7c3: the patched lines exist in layout.js, once each')) {
+      const lmOf = async (text, tag) => (await import(pathToFileURL(M.write('src/lib/layout.js', text, tag, { esm: true })).href)).LayoutManager;
+      const noStand = (t) => editAnchor(editAnchor(t, standT, '            }\n', 'src/lib/layout.js'), standC, '', 'src/lib/layout.js');
+      const fc = await r10Legs({ LM: await lmOf(noStand(editAnchor(L10, mapNow, mapThen, 'src/lib/layout.js')), 'b7c3-chat-then'), install: install10, quiet: true, legs: ['p', 'ps'] });
+      ok(fc.length === 3 && gateOf(fc.some((n) => n.startsWith('§R10 (p) place:'))) && verdictOf(fc.some((n) => n.startsWith('§R10 (ps):'))), `mutant b7c3-chat-then (the release's text for (c): maps of terminals only, no place at the attach's answer): S attached again and minimized, D minimized — (p), (p) place and (ps) RED (${fc.length}: ${fc.map((n) => n.slice(0, 15)).join(' | ')})`);
+      const fs1 = await r10Legs({ LM: await lmOf(noStand(L10), 'b7c3-no-standing'), install: install10, quiet: true, legs: ['p', 'ps'] });
+      ok(fs1.length === 1 && verdictOf(fs1[0].startsWith('§R10 (ps):')), `mutant b7c3-no-standing (no place at the attach's answer; the maps kept): S still placed by its conversation, the recipe-only chat minimized — (ps) RED alone (${fs1.length})`);
+      const fa = await r10Legs({ LM: await lmOf(editAnchor(L10, fallback, "      } else if (false) {\n        // B-b7c3 (a)", 'src/lib/layout.js'), 'b7c3-no-fallback'), install: install10, quiet: true, legs: ['pa'] });
+      ok(fa.length === 2 && verdictOf(fa[0].startsWith('§R10 (pa):')), `mutant b7c3-no-fallback (the release had no branch for a kind it does not name): the notes minimized, the third never built — (pa) RED, and its words count four (${fa.length})`);
+      const fb = await r10Legs({ LM: await lmOf(editAnchor(L10, said, "    if (false) showToast(notBackSaid, { type: 'info', duration: 15000 });\n", 'src/lib/layout.js'), 'b7c3-no-words'), install: install10, quiet: true, legs: ['pb'] });
+      ok(fb.length === 1 && verdictOf(fb[0].startsWith('§R10 (pb):')), `mutant b7c3-no-words (the release said nothing): the four rows leave with no word — (pb) RED (${fb.length})`);
     }
   }
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 4, label: '§6 ' })) ok(verdictOf(r.pass), r.name, r.detail);
