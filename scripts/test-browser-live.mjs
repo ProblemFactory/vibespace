@@ -105,13 +105,12 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
-import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // ⑭ row B-98ea unit 2c: its hub through the one boot (§57c)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -2593,24 +2592,30 @@ await (async () => {
 async function legLinkedHolder() {
   console.log('— ⑭ row B-98ea unit 2c: a REAL linked holder — its frame in the owner\'s watch, take over, hand back with a note (the linked side told)');
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000, env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }) }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3), r9083): the version probe through the one scrub, a home under the run (test-pid-identity's THE SCRUB / ONE HOME)
   if (!REAL_AB || !abVer) return skip(`${DRIVER.skip} ⑭ the real agent-browser is not resolvable here (${REAL_AB || 'nothing on PATH'})`);
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
-  // THE HUB THROUGH THE ONE BOOT (scripts/hub-boot.mjs — test-architecture §57c): a minted root holds its tree, its HOME (the driver's
-  // own line written: driverHome, §47g) and every process it starts (ended by the root at the end); the env carries the per-run
-  // singleton-Desktop names (§57)
-  const root14 = mintRoot('bl-holder'), wt = path.join(root14, 't');
-  const HOME14 = driverHome(path.join(root14, 'home'));
+  // 主开发 r9083 (FOR THIS BLOCK ONLY: §57b and §57d cannot both hold for a suite with one boot through the helper and three outside
+  // it — the four hubs onto the one boot are owed after 2.369.436): THE HUB BOOTED AS THE SUITE's THREE OTHERS ARE. Its tree under the
+  // run's own ROOT, as before the helper unit (the suite's end reads the keeper's records there and holds what they name by identity);
+  // its own scratch root (one of the run's roots: the suite's end asks every socket under it and ends what it holds by identity, then
+  // the shared narrowed end) holds its HOME (the driver's own line written: driverHome, §47g); the env the one scrub (the runner's
+  // names, the vendor keys and a daemon root never handed), the loopback named, sign-in ON; the per-run singleton-Desktop names (§57)
+  const root14 = scratch('bl-holder'), wt = path.join(ROOT, 'wt14'); EXTRA_ROOTS.push(root14);
+  const HOME14 = path.join(root14, 'home'); driverHome(HOME14);   // §113: a HOME the census follows to its scratch root; §47g: the driver's line written
   if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(HOME14, '.agent-browser', 'browsers'));   // the installed browser, read-only use
-  let hub = null, ws = null;
+  let hub = null, ws = null, journal14 = '';
   try {
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', env: gitEnvFrom(process.env) }); worktrees.add(wt);
     for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
     const PORT = await freePort(), origin = `http://127.0.0.1:${PORT}`, PASS = 'holder-leg-sign-in-14';
-    hub = startHub({ root: root14, tree: wt, port: PORT, log: 'holder-hub', env: { ...strippedEnv(), ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin } });
-    const up = await hub.ready().then(() => true, (e) => { console.log(`    (⑭ the hub's own end: ${String((e && e.message) || e).slice(0, 300)})`); return false; });
-    if (!ok(up, '⑭ the hub booted through the one boot — sign-in ON, its address named, the real agent-browser on its PATH', String(hub.log()).slice(-600))) return;
+    const env14 = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT, root14], tmp: RUN_TMP, xdg: RUN_XDG });
+    hub = spawn('node', ['server.js'], { cwd: wt, env: { ...env14, ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin, PORT: String(PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.add(hub);
+    hub.stdout.on('data', (d) => { journal14 += d; }); hub.stderr.on('data', (d) => { journal14 += d; });
+    const up = await until(() => journal14.includes('Ready.'), 40000, 100);
+    if (!ok(up, '⑭ the hub booted — sign-in ON, the loopback named, the real agent-browser on its PATH', journal14.slice(-600))) return;
     // the owner signs in (POST /api/login): the vs_token cookie rides every owner ask and the watch's handshake
     const lr = await fetch(`${origin}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ password: PASS }) });
     const cookie = String(lr.headers.get('set-cookie') || '').split(';')[0];
@@ -2667,7 +2672,12 @@ async function legLinkedHolder() {
     console.log('    (⑭ the watch on a profile drawn on its own display — the X road: this leg\'s profile draws by the page\'s own picture; that watch stays owed, as 主开发 r8978 named it)');
   } finally {
     try { if (ws) ws.close(); } catch { /* closed */ }
-    if (hub) { try { await hub.stop(); } catch { /* the minted root ends what is left at the end */ } }
+    // record 3168's form (主开发 r9083): what the run holds read once more, the hub by its handle, then the shared narrowed end over this
+    // leg's root (the session keeper by its socket, the run's lineage, the device daemon by its birth record); the suite's end asks
+    // every socket under the run's roots (this one among them) and ends what it holds by identity
+    holdNow();
+    if (hub) { try { hub.kill('SIGKILL'); } catch { } }
+    try { endRootedProcesses(root14); } catch { }
   }
 }
 

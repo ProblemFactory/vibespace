@@ -3537,7 +3537,11 @@ await section(async () => {
   // hub-boot.mjs is the helper). THE ONE COUNT of this fact (主开发 2026-11-17 06:00Z — no second counter). A RATCHET that
   // only falls: a re-pointed batch lowers BOOTS_OUTSIDE_HELPER in the same commit, a new boot outside the helper is red, and
   // at 0 it is the law. RED CONTROL: a re-pointed suite with its own spawn line restored counts one more.
-  const BOOTS_OUTSIDE_HELPER = 167;   // 168 → 167: test-browser-resources ⓒ boots through hub-boot.mjs startHub (主开发 r8525, lane bl-chat-c); 218 on master 2.369.406 (eacbf64df); piece 1 re-pointed test-chat-e2e (217), heavy batch 1 twenty suites (197); the rule WIDENED (主开发 06:00Z) found two the narrow pattern missed — test-boot-loop-hold's spread argv, test-update-road's stub server.js (its first line the real runtime boot) — 199. Heavy batch 2 re-pointed thirty-one: 199 → 168. THE FLOOR IS 1, not 0: test-update-road's stub is the one boot that can never move onto startHub (it measures the launcher's first line, no hub)
+  // 主开发 r9083, BY WORD, FOR THIS BLOCK ONLY: 167 → 168 — test-browser-live's leg ⑭ (row B-98ea unit 2c) boots its hub outside the
+  // helper again, as the suite's three other hubs do: §57b (a suite that spawns server.js itself calls scratch's rooted end) and §57d
+  // (a suite on the helper calls none) cannot both hold for a suite with one boot through the helper and three outside it. THE DEBT,
+  // named: test-browser-live's four hubs onto the one boot, after 2.369.436 — the count then falls by four.
+  const BOOTS_OUTSIDE_HELPER = 168;   // 168 → 167: test-browser-resources ⓒ boots through hub-boot.mjs startHub (主开发 r8525, lane bl-chat-c); 218 on master 2.369.406 (eacbf64df); piece 1 re-pointed test-chat-e2e (217), heavy batch 1 twenty suites (197); the rule WIDENED (主开发 06:00Z) found two the narrow pattern missed — test-boot-loop-hold's spread argv, test-update-road's stub server.js (its first line the real runtime boot) — 199. Heavy batch 2 re-pointed thirty-one: 199 → 168. THE FLOOR IS 1, not 0: test-update-road's stub is the one boot that can never move onto startHub (it measures the launcher's first line, no hub)
   // 171 on 2.369.411: the 168 above + the three suites of the links unit with setting-doors (lane login-request-card, restacked on the
   // release, the coordinator's word) — test-internal-links-chrome, test-setting-links-chrome and test-setting-propose-chrome,
   // written before this rule shipped, one site each by the widened rule; the narrow rule had them at 217 + 3 = 220. 168 again since
