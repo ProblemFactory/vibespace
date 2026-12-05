@@ -45,6 +45,9 @@
 //      JSON input`; through the CLI both forms run). .268 (B-a23c): each refusal is
 //      judged by its CODE against the PURE verdict, never stderr's first line — a
 //      CLI other than the flag table's version says `[flag_table_drift]` first.
+//   ⑪ row B-a64a (主开发 r9163 (1)): the REAL driver after a minute paused past its lease's unread bound (every call refused by
+//      groups_unread_bound, no event forwarded) while the person navigates and opens a tab — the same daemon stands, its next
+//      snapshot is the page as it is now, one act works
 //   ⑥ verify S2 r4 (2026-09-27): the CDP CENSUS (src/cdp-census.js) compared against
 //      the launched Chrome's OWN /json/protocol (a newer Chrome's extra methods PRINT
 //      and fail until classified), then every class's representative methods against
@@ -1735,6 +1738,72 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
       for (let i = 0; i < 5; i++) { try { fs.rmSync(KR, { recursive: true, force: true }); } catch { } if (!fs.existsSync(KR)) break; await sleep(250); }
     }
   })();
+}
+
+console.log('— ⑪ row B-a64a (主开发 r9163 (1)): THE REAL DRIVER after a minute of refused calls and dropped events — a session through its grant, its lease\'s Task Groups unread past the bound (the grant\'s pause fact = the unit\'s refusal), the page navigated and a tab opened by the person\'s own road, then the list reads again');
+if (!world) skip('no chrome for the real-driver leg of row B-a64a');
+else if (AB && med) {
+  const BP = require('../src/browser-profiles.js');
+  const PIDU = 'bp-0000a64a', BKU = 'bk-0000a64a';
+  const pause = { v: false };
+  const gu = await med.grantFor({ profileId: PIDU, browserKey: BKU, upstream: world.ver.webSocketDebuggerUrl, mode: M.SCOPE_MODE, paused: () => pause.v });
+  const envU = { ...BASE_ENV, HOME, AGENT_BROWSER_SESSION: 'vs-' + BKU, AGENT_BROWSER_NAMESPACE: NS_PREFIX + 'u', AGENT_BROWSER_CDP: gu.url, AGENT_BROWSER_IDLE_TIMEOUT_MS: '300000', AGENT_BROWSER_JSON: '1' };
+  const abU = (args, timeout = 45000) => new Promise((res) => execFile('agent-browser', args, { env: envU, encoding: 'utf8', timeout }, (e, so, se) => { let j = null; try { j = JSON.parse(String(so).trim().split('\n').filter(Boolean).pop()); } catch { j = null; } res({ ok: !e, json: j, out: String(so).slice(0, 600), err: String(se || (e && e.message) || '').slice(0, 600) }); }));
+  const say = (s) => console.log('  · ⑪ ' + s);
+  const words = (r) => `${r.ok ? 'ok' : 'FAILED'} — ${(r.json ? JSON.stringify(r.json) : r.out || r.err).slice(0, 300)}`;
+  const PAGE1 = 'data:text/html,<title>before</title><p>the page before the pause</p>';
+  const PAGE2 = "data:text/html,<title>after</title><button id=b2 onclick=\"document.title='clicked'\">go on</button>";
+  const o = await abU(['open', PAGE1]);
+  if (!o.ok || !o.json || o.json.success !== true) skip(`row B-a64a: the real agent-browser did not open through its grant: ${o.err || o.out}`);
+  else {
+    holdDrivers();
+    const info0 = await abU(['session', 'info']);
+    const d0 = ownDaemon(info0.json && info0.json.data, [XDG0, ROOT]);
+    // THE PAUSE: the lease's Task Groups stand unread past the bound — the keeper's grant fact turns to the unit's own refusal
+    const t0 = Date.now();
+    pause.v = BP.unreadBoundRefusal({ label: 'Team browser' });
+    const during1 = await abU(['snapshot']);
+    say(`while paused, the agent's snapshot through its daemon: ${words(during1)}`);
+    // the PERSON's own road (the browser's own address, never the grant): the lease's page navigates, and one new tab opens
+    const person = cdpClient(world.ver.webSocketDebuggerUrl); await person.open;
+    const tgs = (await person.call('Target.getTargets')).result.targetInfos;
+    const tg = tgs.find((x) => x.type === 'page' && x.title === 'before');
+    let navigated = false, personTab = null;
+    if (tg) {
+      const sid = (await person.call('Target.attachToTarget', { targetId: tg.targetId, flatten: true })).result.sessionId;
+      await person.call('Page.navigate', { url: PAGE2 }, sid);
+      for (let i = 0; i < 50 && !navigated; i++) { const r = await person.call('Runtime.evaluate', { expression: 'document.title', returnByValue: true }, sid); navigated = !!(r.result && r.result.result && r.result.result.value === 'after'); if (!navigated) await new Promise((r2) => setTimeout(r2, 100)); }
+      const ct = await person.call('Target.createTarget', { url: 'data:text/html,<title>person-tab</title>' });
+      personTab = ct.result ? ct.result.targetId : null;
+    }
+    // the rest of the minute, with one more ask of the agent half-way
+    while (Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 500));
+    const during2 = await abU(['get', 'title']);
+    say(`half a minute in, the agent's get title: ${words(during2)}`);
+    while (Date.now() - t0 < 61000) await new Promise((r) => setTimeout(r, 500));
+    const dropped = med.takeUnreadDropped({ profileId: PIDU, browserKey: BKU });
+    // THE LIST READS AGAIN: the pause lifts (the keeper's fact back to the person's drive, nobody drives)
+    pause.v = false;
+    const info1 = await abU(['session', 'info']);
+    const d1 = ownDaemon(info1.json && info1.json.data, [XDG0, ROOT]);
+    const snap = await abU(['snapshot']);
+    const snapText = snap.json && snap.json.data ? JSON.stringify(snap.json.data) : '';
+    const click = await abU(['click', '#b2']);
+    const title = await abU(['get', 'title']);
+    const tabs = await abU(['tab', 'list']);
+    say(`the minute: ${Math.round((Date.now() - t0) / 1000)} s · events not forwarded ${dropped} · the person's road navigated ${navigated}, its tab ${personTab ? 'opened' : 'NOT opened'}`);
+    say(`after the lift — session info: ${words(info1)}`);
+    say(`after the lift — snapshot: ${words(snap)}`);
+    say(`after the lift — click #b2: ${words(click)} · get title: ${words(title)} · tab list: ${words(tabs)}`);
+    ok(!!tg && navigated && !!personTab, '⑪ the premise: the person\'s own road navigated the lease\'s page and opened a tab of its own while the channel was paused', { tg: !!tg, navigated, personTab });
+    ok(!during1.ok && /groups_unread_bound/.test(during1.out + during1.err) && !during2.ok && /groups_unread_bound/.test(during2.out + during2.err),
+      '⑪ while paused the agent\'s asks through its REAL daemon are refused, and the unit\'s own code reaches it (never a bare driver error)', { during1: words(during1), during2: words(during2) });
+    ok(!!d0 && !!d1 && d0.pid === d1.pid && String(d0.starttime) === String(d1.starttime) && stillThat(d0), '⑪ after a minute of refused calls and dropped events the REAL daemon still stands — the same process (pid and start)', { d0, d1 });
+    ok(snap.ok && /go on/.test(snapText) && !/the page before the pause/.test(snapText), '⑪ its next snapshot shows the page AS IT IS NOW (the person\'s navigation), not the page at the pause', words(snap));
+    ok(click.ok && title.ok && title.json && title.json.data && JSON.stringify(title.json.data).includes('clicked'), '⑪ one act works after the lift (a click lands: the page\'s own title says it)', { click: words(click), title: words(title) });
+    try { person.ws.close(); } catch { /* gone */ }   // the daemon is ended with the run's own (holdDrivers, the run's end)
+  }
+  med.revoke({ profileId: PIDU, browserKey: BKU });
 }
 
 if (med) med.shutdown();

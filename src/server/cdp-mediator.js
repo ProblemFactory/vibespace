@@ -298,8 +298,8 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       try { msg = JSON.parse(String(data)); } catch { msg = null; }
       if (!msg) { try { sendOwn(JSON.stringify(M.refusal(null, 'bad_message', 'not JSON'))); } catch { /* gone */ } return; }
       g.lastUsedAt = now();
-      let paused = false;
-      try { paused = !!(typeof g.paused === 'function' && g.paused()); } catch (e) { paused = false; log.warn?.(`[cdp-mediator] paused() threw for ${g.profileId}/${g.browserKey}: ${e && e.message}`); }
+      let paused = false, pauseFact = null;
+      try { pauseFact = typeof g.paused === 'function' ? g.paused() : null; paused = !!pauseFact; } catch (e) { paused = false; pauseFact = null; log.warn?.(`[cdp-mediator] paused() threw for ${g.profileId}/${g.browserKey}: ${e && e.message}`); }
       // lane S2: the USER's own input (a live view's takeover, forwarded by the bridge) spends a credit and passes the
       // paused fence — its receipt is the browser's own reply; an Input.* with no credit is judged as before
       let credit = null;
@@ -308,6 +308,14 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         for (const x of tc.expired) settleCredit(x, M.creditExpiryReceipt(x));
         for (const x of tc.otherTab || []) x.otherTab = true; // verify r3: MARKED, never burnt — its expiry then says `other_tab` (honest), its own dispatch still spends it
         credit = tc.credit;
+      }
+      // row B-a64a (主开发 r9163): PAST THE LEASE's UNREAD BOUND the grant's pause fact is the keeper's closed refusal — EVERY call of the
+      // holder is refused by it, reads too (an open lease never gets more than a new ask in the same state), in BOTH modes (the scope
+      // mode reads only this part of the pause); the person's own input through a takeover (its credit) still passes
+      if (pauseFact && typeof pauseFact === 'object' && pauseFact.code && !credit) {
+        g.refusals = (g.refusals || 0) + 1; g.unreadRefused = (g.unreadRefused || 0) + 1;
+        if (msg.id != null) { try { sendOwn(JSON.stringify(M.refusal(msg.id, String(pauseFact.code), String(pauseFact.error || pauseFact.code), msg.sessionId == null ? null : String(msg.sessionId)))); } catch { /* gone */ } }
+        return;
       }
       // the owner's ruling (2026-09-27): no switch — every class but read / session / harmless is refused while the user drives
       const v = g.mode === M.SCOPE_MODE ? M.judgeScope(msg, g.scope, { place: g.place || null }) : M.judge(msg, g.scope, { paused: credit ? false : paused, browser: conn.browser, place: g.place || null });   // (lane chrome-157: the browser's version names itself in an unclassified refusal; r2: this connection's) // lane browser-shared-profile-freeze: the scope road passes every call
@@ -537,7 +545,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         // S3: heard ONCE per channel it asked on — a copy on a channel it never asked for (the window's own) is the mediator's alone
         const deliver = !!(guid && g.scope.downloads.has(guid) && conn.asked && conn.asked.get(msg.sessionId == null ? '' : String(msg.sessionId)) === true);
         const ended = msg.method === 'Browser.downloadProgress' && (p0.state === 'completed' || p0.state === 'canceled');
-        if (deliver) { try { sendClient(String(data)); } catch { /* gone */ } } else g.dropped = (g.dropped || 0) + 1;   // (lane chrome-157, the vault-login rebase: a download's frames pass the scrub by value too, as every frame the agent receives)
+        if (deliver && unreadPausedOf(g)) g.unreadDropped = (g.unreadDropped || 0) + 1; else if (deliver) { try { sendClient(String(data)); } catch { /* gone */ } } else g.dropped = (g.dropped || 0) + 1;   // (lane chrome-157, the vault-login rebase: a download's frames pass the scrub by value too, as every frame the agent receives)
         if (ended && guid) {
           if (mine) stepWindow(g.profileId, { kind: 'end', guid }, { g, conn });
           const rec = g.scope.downloads.get(guid);
@@ -595,6 +603,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       }
       if (msg.id != null) return; // a reply to nothing we forwarded
       let ev = M.filterEvent(msg, g.scope);
+      if (ev && unreadPausedOf(g)) { g.unreadDropped = (g.unreadDropped || 0) + 1; return; }   // row B-a64a: past the lease's unread bound no event reaches its daemon (counted; said at the lift)
       M.withhold(conn.withheld, msg, { shown: !!ev });   // B-70af: what this connection was not shown is kept (replayed if the keeper admits it); shown or destroyed ends it
       if (!ev) { g.dropped = (g.dropped || 0) + 1; return; }
       deliverEvent(ev, ev === msg ? String(data) : null);
@@ -604,6 +613,11 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     up.on('close', () => closeBoth(1011, 'upstream closed'));
     up.on('error', () => closeBoth(1011, 'upstream error'));
   }
+
+  /** row B-a64a: is this grant's channel paused past its lease's unread bound (the pause fact a refusal object)? */
+  function unreadPausedOf(g) { try { const f = typeof g.paused === 'function' ? g.paused() : null; return !!(f && typeof f === 'object' && f.code); } catch { return false; } }
+  /** row B-a64a: the events a grant's channel did not forward while paused past the unread bound — read once at the lift (→ null: no grant) */
+  function takeUnreadDropped({ profileId, browserKey } = {}) { const g = grantOf(profileId, browserKey); if (!g) return null; const n = g.unreadDropped || 0; g.unreadDropped = 0; return n; }
 
   // ── lifecycle ──
   function listen() {
@@ -976,7 +990,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     for (const conn of g.conns) for (const p of conn.pending.values()) if (p && p.aborted && p.interruptAt === g.lastInterrupt.at) unsettled++;
     return { ...g.lastInterrupt, methods: [...g.lastInterrupt.methods], landedMethods: [...(g.lastInterrupt.landedMethods || [])], terminateAnswers: [...g.lastInterrupt.terminateAnswers], unsettled };
   }
-  return { listen, port: () => port, grantFor, repoint, revoke, revokeWhere, putBackDownloads, adopt, onTold: (fn) => { if (typeof fn !== 'function') return () => { }; toldListeners.add(fn); return () => toldListeners.delete(fn); }, onFolder: (fn) => { if (typeof fn !== 'function') return () => { }; folderListeners.add(fn); return () => folderListeners.delete(fn); }, windowToldOf: (profileId, browserKey) => { const g = grantOf(profileId, browserKey); return g && g.windowTold ? { ...g.windowTold } : null; }, downloadWindowOf: (profileId) => { const w = windows.get(String(profileId)); return w && w.st ? { phase: w.st.phase, browserKey: w.browserKey, began: w.st.began ? w.st.began.length : 0, pending: !!w.st.pending, ordered: !!w.st.ordered, then: w.st.then || null, deadline: w.st.deadline || null } : null; }, admitTarget, urlFor, list, available: () => !closed, shutdown, creditInput, interrupt, interruptForFill, interruptionOf, setLoginFence, _grant: grantOf, _closeTargetsOf: closeTargetsOf };
+  return { listen, port: () => port, grantFor, repoint, revoke, revokeWhere, takeUnreadDropped, putBackDownloads, adopt, onTold: (fn) => { if (typeof fn !== 'function') return () => { }; toldListeners.add(fn); return () => toldListeners.delete(fn); }, onFolder: (fn) => { if (typeof fn !== 'function') return () => { }; folderListeners.add(fn); return () => folderListeners.delete(fn); }, windowToldOf: (profileId, browserKey) => { const g = grantOf(profileId, browserKey); return g && g.windowTold ? { ...g.windowTold } : null; }, downloadWindowOf: (profileId) => { const w = windows.get(String(profileId)); return w && w.st ? { phase: w.st.phase, browserKey: w.browserKey, began: w.st.began ? w.st.began.length : 0, pending: !!w.st.pending, ordered: !!w.st.ordered, then: w.st.then || null, deadline: w.st.deadline || null } : null; }, admitTarget, urlFor, list, available: () => !closed, shutdown, creditInput, interrupt, interruptForFill, interruptionOf, setLoginFence, _grant: grantOf, _closeTargetsOf: closeTargetsOf };
 }
 
 module.exports = { create, MAX_PAYLOAD, CLIENT_QUEUE_MAX_BYTES, FRAME_WITHHELD_CODE, frameWithheldWords /* r2445 */, REFUSE_TEXT, INTERNAL_ID_BASE, UNCLASSIFIED_KEEP, UNCLASSIFIED_SAY, VERSION_RETRY_MS, FETCH_MS, ADOPT_TRIES, ADOPT_GAP_MS, ADOPT_WAIT_MS };
