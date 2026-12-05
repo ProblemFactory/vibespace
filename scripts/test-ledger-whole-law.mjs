@@ -383,7 +383,11 @@ await leg('⑤', async () => {
   const [r3] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));
   const job = uh._dedupJobs && [...uh._dedupJobs.values()][0];
   await quietAsync(async () => { if (job) await job.catch(() => { }); });
-  const [r4] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));
+  let [r4] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));
+  // record 3128's hole (lane hub-loop-stalls, 主开发 r8892 (4) / r8910): the rewritten file's shape is read OFF the loop — the first ask
+  // after the dedup WAITS «judging» (unacked: nothing appended or held); once the read lands (the settle waits for it) the same batch
+  // is asked again, as its device does
+  if (r4 && (r4.holdFailed || []).some((f) => f.error === 'ledger-shape-judging') && !r4.appended) { await quietAsync(() => uh.ingestIndexSettled()); [r4] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5))); }
   const n4 = notices();
   // r4 re-derived: it PINNED «in shape ⇒ the re-sent batch appended (5)»; the batch was refused whole while paused. It PINS
   // NOW: the 5 events were HELD at the pauses (once), and in shape they are in the ledger exactly once — the hold's drain
@@ -443,7 +447,10 @@ await leg('⑦', async () => {
   await quietAsync(() => uh.ingestIndexSettled());
   const s0 = size(sh);
   const [r2] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));
-  ok(gateOf(r1.deferred) && gateOf(r2.paused) && r2.paused.why === 'ratio' && r2.appended === 0 && size(sh) === s0, `⑦ a ${(s0 / MiB).toFixed(0)} MiB shard, ${uniqueHead} unique rows over its first 64 MiB then one window 3×: its index read it whole ⇒ PAUSED, why ratio ${r2.paused && r2.paused.ratio}× (${rows} rows / ${distinct} distinct), nothing appended (e11e1f61: in shape — appended ${r2.appended})`, { r1, r2 });
+  // record 3128's hole (r8910): the first ask WAITS unacked, nothing appended — by the index still read («ledger-index-loading»: the
+  // release's deferral) or by the shape still read off the loop («ledger-shape-judging», the month alone)
+  const waited1 = !!r1 && r1.ack === false && !r1.appended && (!!r1.deferred || (r1.holdFailed || []).some((f) => /^ledger-(shape-judging|index-loading)$/.test(f.error)));
+  ok(gateOf(waited1) && gateOf(r2.paused) && r2.paused.why === 'ratio' && r2.appended === 0 && size(sh) === s0, `⑦ a ${(s0 / MiB).toFixed(0)} MiB shard, ${uniqueHead} unique rows over its first 64 MiB then one window 3×: its index read it whole ⇒ PAUSED, why ratio ${r2.paused && r2.paused.ratio}× (${rows} rows / ${distinct} distinct), nothing appended (e11e1f61: in shape — appended ${r2.appended})`, { r1, r2 });
   const job = uh._dedupJobs && [...uh._dedupJobs.values()][0];
   const [res] = await quietAsync(async () => (job ? job : null));
   const [r3] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));
