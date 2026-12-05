@@ -8528,7 +8528,17 @@ await section(async () => {
   // onto the machine, both measured as shipped by their lanes: the codex rollout index (lane mask-value-shape: 12,140 bytes) and the
   // paired listing's collector with its three disk operations (lane bl-chat-c: 36,940 bytes), on top of the 94,995 of 102,248 bytes the
   // block had already used at 5b5fb7a9d. At the cut the base was restated to the signed size and THE MARGIN RETURNED TO 0.02 (2 %).
-  const RELEASE_BUNDLE_BYTES = 5437513, DEVICE_BUNDLE_MARGIN = 0.02;
+  // 主开发 r9041 (§107's own words: the coordinator's to rule): 3 % FOR THE BLOCK 2.369.436 ONLY. The train's tip 764681426 built 5549258
+  // bytes, +111,745 over 2.369.435's signed 5437513 (+2.055 %): 668 inputs against 660, 8 NEW and none a library, each reached from code the
+  // device already runs — read-exact (the counted reader), transcript-folds, history-seam, history-weight and notice-ring (the transcript service
+  // and the message managers the device runs for its own conversations), x-display-leftovers and address-verdict (the desktop serve), who-rows
+  // (the browser profiles it serves). The largest growths: transcript-folds 24.7 KB new, account-pool-auto +16.1 KB, the codex adapter +9.4 KB,
+  // x-display-leftovers 7.7 KB new, the transcript service +7.3 KB, quota-model +6.5 KB, who-rows 6.4 KB new (the coordinator's comparison of
+  // both builds' metafiles: int359/cut436/bundle-read/inputs-435-vs-764681426.tsv). NAMED, NOT CURED IN THIS BLOCK: src/account-pool-auto.js
+  // (109 KB) is the hub's pool decisions and rides the device bundle only because the Claude descriptor's quota hook and the rate limit capture
+  // import it (93 KB at 2.369.435); the device decides no pool — splitting what the hook needs from it is a unit of its own after this train.
+  // At the cut the base is restated to the signed size and THE MARGIN RETURNS TO 0.02 (2 %); past 3 % before the cut is a new stop and a new reading.
+  const RELEASE_BUNDLE_BYTES = 5437513, DEVICE_BUNDLE_MARGIN = 0.03;
   ok(verdictOf(strips107), '§107 build:agentd strips the device bundle (scripts/agentd-bundle-strip.mjs) right after esbuild writes it to a side name, renaming it into data/bin/vibespace-agentd.js, and before agentd-release.mjs hashes it', script107);
   const r107 = await build107(ext107);
   const got107 = libs107(r107), extra107 = got107.filter((l) => !Object.hasOwn(DEVICE_LIBS, l));
