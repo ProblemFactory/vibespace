@@ -409,19 +409,22 @@ await leg('⑤b', async () => {
     const shapes = []; const on = uh.onShape; uh.onShape = (e) => { shapes.push(e); on && on(e); };
     const [r1, said1] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(9000, 5)));   // a 3× file: paused, its dedup started
     const job = uh._dedupJobs && [...uh._dedupJobs.values()][0];
-    const [, said2] = await quietAsync(async () => { if (job) await job.catch(() => { }); await uh.ingestIndexSettled(); for (let i = 0; i < 200 && uh.ingestPaused().length; i++) await sleep(10); });
+    // the try count is read RIGHT AFTER the dedup's own check (its job settled; the new file's shape read not landed yet): a month that
+    // resumes later clears its remedy record, so a count read at the end is 0 whatever the check booked (the first heavy read's red)
+    let tries = -1;
+    const [, said2] = await quietAsync(async () => { if (job) await job.catch(() => { }); tries = (uh._remedies.get(sh) || {}).tries || 0; await uh.ingestIndexSettled(); for (let i = 0; i < 200 && uh.ingestPaused().length; i++) await sleep(10); });
     const lines = [...said1, ...said2];
-    return { paused: !!(r1 && r1.paused), job: !!job, insufficient: shapes.some((e) => !!(e && e.remedy && e.remedy.state === 'insufficient')) || lines.some((l) => /still out of shape after/.test(l)), tries: (uh._remedies.get(sh) || {}).tries || 0, pausedAfter: uh.ingestPaused().length, once: onceIn(sh, [9000, 9001, 9002, 9003, 9004]) };
+    return { paused: !!(r1 && r1.paused), job: !!job, insufficient: shapes.some((e) => !!(e && e.remedy && e.remedy.state === 'insufficient')) || lines.some((l) => /still out of shape after/.test(l)), tries, pausedAfter: uh.ingestPaused().length, once: onceIn(sh, [9000, 9001, 9002, 9003, 9004]) };
   };
   const r = await run('w5b', UsageHistory);
-  ok(r.paused && r.job && !r.insufficient && r.tries === 0 && r.pausedAfter === 0 && gateOf(r.once), `⑤b a dedup that worked: no «insufficient» said (journal or notice), no try counted (${r.tries}), the month resumed once the new file's shape was read (${r.pausedAfter} paused), its 5 held events in the ledger once`, r);
+  ok(r.paused && r.job && !r.insufficient && r.tries === 0 && r.pausedAfter === 0 && gateOf(r.once), `⑤b a dedup that worked: no «insufficient» said (journal or notice), no try counted at its check (${r.tries}), the month resumed once the new file's shape was read (${r.pausedAfter} paused), its 5 held events in the ledger once`, r);
   const HR = fs.readFileSync(REPO + '/src/usage-hold-road.js', 'utf8');
   const BOOK = anchored(HR, '    if (v.wait && !err && !(r && r.why)) return;\n', '', 'the waiting verdict booked as the remedy\'s outcome');
   const P = mutantCopies('ledger-whole-law-5b', REPO).load('src/usage-hold-road.js', BOOK, 'books-waiting').UsageHoldRoad.prototype;
   class Rel extends UsageHistory { }
   Object.defineProperty(Rel.prototype, '_remedyMissed', Object.getOwnPropertyDescriptor(P, '_remedyMissed'));
   const rr = await run('w5b-red', Rel);
-  ok(rr.insufficient && rr.tries >= 1, `RED (a copy that books a waiting verdict as the remedy's outcome): «still out of shape after the repeated rows were removed» said, a try counted (${rr.tries})`, rr);
+  ok(rr.insufficient && rr.tries >= 1, `RED (a copy that books a waiting verdict as the remedy's outcome): «still out of shape after the repeated rows were removed» said, a try counted at its check (${rr.tries})`, rr);
 });
 
 console.log('⑥ F4 ONE NOTICE PER MACHINE, RECONCILED AT BOOT');
