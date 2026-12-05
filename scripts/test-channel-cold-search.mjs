@@ -259,7 +259,7 @@ try {
     const w = await world('label', { archive: T });
     await w.e.store.adapters.update(() => { w.rec().label = 'Zylo Mail'; });
     const r = await (await serve(w.e))(q({ q: 'zylo', limit: '5', who: 'lb', older: 'wait' }));
-    ok(r.status === 200 && r.body.rows.length === 5 && r.body.rows.every((x) => x.older) && r.body.archive.of === 0 && r.body.archive.state === 'done' && r.body.next,
+    ok(r.status === 200 && r.body.rows.length === 5 && r.body.rows.every((x) => x.older) && r.body.archive.of === 0 && r.body.archive.state === 'done' && !!r.body.next,
       `«zylo» matches the account's label: ${r.body && r.body.rows.length} older rows by the keyed read, ${r.body && r.body.archive.of} segments scanned, «${r.body && r.body.archive.state}», a cursor on`);
   }
 
@@ -293,7 +293,7 @@ try {
     const r = await leg('stuck');
     const keys = r.body && r.body.rows ? r.body.rows.map((x) => x.key.slice(A.length + 1)) : [];
     const acc = r.body && r.body.archive && r.body.archive.accounts && r.body.archive.accounts[0];
-    ok(r.status === 200 && keys.join() === 'hot_a,hot_b' && acc && acc.state === 'failed' && acc.code === 'archive-unreadable' && r.body.next,
+    ok(r.status === 200 && keys.join() === 'hot_a,hot_b' && acc && acc.state === 'failed' && acc.code === 'archive-unreadable' && !!r.body.next,
       `a page whose older lines cannot be read: ${r.status}, the hot rows above the newest untried older time (${keys.join()}), the account «${acc && acc.state}» (${acc && acc.code}), a cursor on`);
     const REF = anchored(ENG_SRC, "      return stuckPage(plan, code);   // C4b (C4a's round, should 2): ONE stuck read no longer refuses the page\n", '      return { ...ChannelsColdDoors.refusal(code), archive: { accounts: plan.accounts } };\n', 'the release\'s refusal');
     const rr = await leg('stuck-red', MC.load(ENG_REL, REF, 'refused'));
