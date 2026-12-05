@@ -31,8 +31,7 @@ const PI = require('../src/proc-identity.js');
 const L = await import(pathToFileURL(path.join(ROOT, 'src/lib/jobs-layout.js')).href);
 const ZH = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-zh.js')).href)).default;
 const JA = (await import(pathToFileURL(path.join(ROOT, 'src/lib/i18n-ja.js')).href)).default;
-const D = scratch('stop-record'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
-process.on('exit', () => { try { fs.rmSync(D, { recursive: true, force: true }); } catch { } });
+const D = scratch('stop-record'); fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });   // removed at the exit, AFTER the scenes' processes (r8930 (b), below)
 // THE STAND-IN FOR THE MACHINE's PROCESS TABLE (主开发 r7673): this suite walks NO machine table and opens nothing it did not make. The
 // suite's own process (the engine runs here), each wrapper copy (its header, in run()) and the engine's marked-walk child (this
 // environment) read /proc through scripts/fixtures/stop-record/standin-proc.cjs: OUR processes for real (the trees of this suite and of
@@ -62,7 +61,12 @@ const PACE = (src) => anchored(src, 'const RECORD = { paceMs: 2000,', 'const REC
 const caller = { conversationId: 'conv-rec', sessionId: 'sess-rec', sessionCreatedAt: 1, groups: new Set() };
 const owner = { conversation: { backend: 'claude', id: 'conv-rec' }, sessionId: 'sess-rec', sessionCreatedAt: 1, createdBy: 'agent', groupsSnapshot: [] };
 const ours = [];   // identities of the processes the scenes start that may outlive them: ended at the exit, by identity only
-process.on('exit', () => { for (const id of ours) { try { endId(id, 'SIGKILL'); } catch { } } });
+const endOurs = () => { for (const id of ours.splice(0)) { try { endId(id, 'SIGKILL'); } catch { } } };
+// r8930 (b) (主开发, lane bl-windows — the train's whole tier left 5 of this suite's processes in each zone): ONE exit hook, in this
+// order — the scenes' processes are ended WHILE THE STAND-IN STILL SEES THEM (its table lives in D: every read of /proc in this process
+// goes through it), and only then is D removed. The release removed D in an EARLIER hook: the stand-in, its table gone, showed none
+// of the processes the scenes set free, each end read «gone», and nothing was signalled
+process.on('exit', () => { endOurs(); try { fs.rmSync(D, { recursive: true, force: true }); } catch { } });
 
 /** one task on the real engine over the wrapper `src`: started, READY, stopped, its run judged — what it left and what it said */
 async function run(src, tag, script, ready) {
@@ -124,6 +128,24 @@ const R1k = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), 'if (n
 ok(R1k.aAlive === false, 'RED (recordNow without its start comparison): the STRANGER is signalled — witness A ended', { aAlive: R1k.aAlive, said: R1k.said, states: R1k.states });
 const R1h = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || keptNow.has(r[0])) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep');
 ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out at record time): H, under a hub\'s shape when it was walked, is ENDED at the stop', { hAlive: R1h.hAlive });
+// r8930 (b): THE SCENES' OWN PROCESSES ARE ENDED WHILE THE STAND-IN STILL SEES THEM — a witness set free like the scenes' (re-parented
+// away from here, held by identity in `ours`). RED first, the release's exit order: its table gone, the stand-in hides it, its end
+// reads it gone and NOTHING is signalled. Then the exit's own end, the table in place: every held process ended by identity
+{
+  const w = witness(), keep = fs.readFileSync(TABLE, 'utf8');
+  fs.rmSync(TABLE); await sleep(60);   // past the stand-in's 40 ms cache: the next read walks again, with no table
+  const hidden = endId(w, 'SIGKILL');
+  fs.writeFileSync(TABLE, keep); await sleep(60);
+  const stillUp = PI.aliveIdentity(w) === true;
+  ok(hidden.ok === false && stillUp, 'RED (the release\'s exit order — the scratch folder, the stand-in\'s table in it, removed FIRST): the set-free witness is hidden, its end reads it gone and nothing is signalled — it outlives the suite', { hidden, stillUp });
+  const held = ours.length;
+  endOurs();
+  const gone = await until(() => PI.aliveIdentity(w) === false, 3000);   // not our child: it is gone once it has exited and init has reaped it
+  ok(gone && held >= 5 && ours.length === 0, `the exit's end with the table in place: every process the scenes set free (${held} held) is ended by identity — the witness gone`, { held, gone });
+  const hooks = process.listeners('exit').map(String);
+  ok(hooks.some((h) => h.includes('endOurs()') && h.indexOf('endOurs()') < h.indexOf('fs.rmSync(D')) && !hooks.some((h) => h.includes('fs.rmSync(D') && !h.includes('endOurs()')),
+    'ONE exit hook ends the scenes\' processes FIRST and only then removes the scratch folder — no hook removes it alone', hooks.filter((h) => h.includes('fs.rmSync(D')));
+}
 
 // ════════ §2 WHAT A STOP COULD NOT LOOK AT — the exit record, the run's own line, the journal (never an alarm) ════════
 console.log('§2 what a stop could not look at rides the exit record to the run\'s own line and the journal — one sentence a cause, never an alarm');

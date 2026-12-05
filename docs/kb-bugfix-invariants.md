@@ -1039,6 +1039,7 @@
 - (2026-12-01) A SHORT READ WAS TAKEN FOR THE WHOLE FILE ON A DEVICE, IN EVIDENCE AND IN A PERSON'S FILES (主开发 r7297 / r7308, lane card-door-in-chat, unit D). 不变量 = a read by position checks its count; short is «not read» (kb-bugfix-invariants)
 - (2026-12-02) A JOB's STOP COULD END A CONVERSATION OF A HUB THE JOB STARTED (B-25a2): its record walk judged the keep-out by a chain read after the listing. 不变量 = judged from the listing; a doubt left alone; kept once in a run, never recorded later (kb-bugfix-invariants)
 - (2026-12-02) AN UNSCOPED WEEKLY REFUSAL BOOKED THE WHOLE PLAN WEEK (主开发 r8302): one Opus turn's `seven_day` refusal under «weekly usage limit» put the member out for every model. 不变量 = the plan week only when proved, else the family's own cap, guessed (kb-bugfix-invariants)
+- A SUITE's EXIT HOOK HID ITS OWN PROCESSES FROM ITS END (主开发 r8930 (b), lane bl-windows): test-stop-record removed its scratch folder — its /proc stand-in's table — before the hook that ends what its scenes set free; 5 a zone were left a whole tier. End first, then remove (kb-bugfix-invariants)
 
 ## A REFUSED TRY WAS NEVER SAID «FAILED» ON A REAL HUB (主开发 r8868, lane bl-accounts, the hotfix after .433; found by the train's move form's rebuilt table)
 
@@ -11333,3 +11334,13 @@ Otherwise the turn's family's own cap is marked, guessed. A record whose own wee
 - The guess is stored on the mark (`guessedAt`, `guess`) and said in the ring, the row, the armed line and the notice.
 - Three more places where it cannot hold: a sub-agent of another family (judged on the main thread's family); a restart (the proof is in memory); the fixed list of capped families.
 **Legs.** test-fable-cap-pool-storm §2c (a)–(h) and (1)–(7), each with its red; test-pool-mark-proof-chrome ⑧ (the pictures).
+
+## A SUITE's EXIT HOOK HID ITS OWN PROCESSES FROM ITS END (主开发 r8930 (b), lane bl-windows, 2026-12-05)
+
+THE SCENE: the train's first whole tier left ten processes of test-stop-record (five in each zone, node, 6 to 19 s old); the same stood in many gates before (lane bl-jobs saw 5 to 10 on 12-03). They were the suite's own set-free processes — witnesses started in their own session and held by identity in `ours`, ended at the exit by `endId`.
+
+THE CAUSE, by the code: every read of /proc in that process goes through the suite's stand-in (scripts/fixtures/stop-record/standin-proc.cjs), which shows OUR processes only as its table lists them — and the table lives in the scratch folder. The suite registered the folder's removal as its FIRST exit hook and the end of `ours` as a later one: at the exit the table was gone, the stand-in showed none of the set-free processes, each `endId` read «gone», and nothing was signalled.
+
+THE CURE: ONE exit hook, in this order — `endOurs()` (every held identity, by identity), then the folder. Leg: test-stop-record §1 (r8930 (b)) — a witness set free like the scenes'; RED: the release's order rebuilt live (the table removed first: the end reads it gone, nothing signalled, it stands); then the end with the table in place ends it; and the hooks' order is pinned.
+
+THE INVARIANT: a suite whose own reads go through a stand-in ends its processes BEFORE it removes what the stand-in reads; an exit hook that removes scratch state runs LAST.
