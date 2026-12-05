@@ -919,6 +919,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the writer's answer for a write of the park: LANDED — on disk again (said once after a failing spell); FAILED — said once a spell */
   const retryWritten = (ok, err) => {
     if (ok) {
+      if (stampSpell) setImmediate(endStampSpell);   // r9153: the landing ends a stamp spell (the next turn: never inside the writer's answer)
       if (parkFailing) { log(`[deliver] the retry park is on disk again (${parkFailing.n} failed write${parkFailing.n === 1 ? '' : 's'} since ${new Date(parkFailing.at).toISOString()})`); parkFailing = null; }
       return;
     }
@@ -1604,7 +1605,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
     e.posting = clock.now();
-    if (!writeRetryNow('msg-retry.json: the resume line\'s posting mark') && !retryHeld) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
+    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the resume line\'s posting mark') && !retryHeld)) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
     return true;
   }
   /** THE RECORD SAYS WHAT HAPPENED (piece 7, place-8 follow-up — 主开发 2026-11-20 04:50Z): a wake whose start answered AFTER the line's
@@ -1934,7 +1935,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
       const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || null, ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: stashSummary.HELD_WHY.paced }) };
       for (const e of shown) e.inflight = now;
-      if (!writeRetryNow('msg-retry.json: the ladder\'s post stamp') && !retryHeld) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
+      if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the ladder\'s post stamp') && !retryHeld)) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
         for (const e of shown) delete e.inflight;
         giveBack({ attempted: false });
         stampNotLanded(cid, shown, 'the ladder\'s post');
@@ -1995,7 +1996,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
     for (const e of shown) e.inflight = now;
-    if (!writeRetryNow('msg-retry.json: the post\'s claim stamp') && !retryHeld) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
+    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\'s claim stamp') && !retryHeld)) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
       for (const e of shown) delete e.inflight;
       if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
       giveBack({ attempted: false });
@@ -2068,10 +2069,34 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // A HELD park (its file unreadable: B-f276) keeps its own law — nothing is written over it BY DESIGN, so its stamp is never tried;
   // what a restart re-delivers then is the hold's own legs' (the older file's wake finds the claim empty) — the money point is a write
   // that was TRIED and did not land (failed, or held past the answer lane's bound)
-  const STAMP_STEP_MS = 5000;
+  // 主开发 r9153 — A STALL MUST NOT MULTIPLY THE LOOP's WAITS. Each stamp is a synchronous flush on the answer lane, bounded by the store
+  // writer's sync bound (a third of the stop grace: 30 000 ms under systemd's 90 s, 10 000 ms in a pod's 30 s). So the wait is paid ONCE A
+  // SPELL: after a stamp did not land, while the park's write is still pending at the writer or failing, a post of ANY conversation is put back
+  // at once with NO synchronous flush; the LANDING (the writer's own word that the park is on disk again) ends the spell and starts every
+  // put-back frame; the step is only the fallback and grows within a spell (5 s doubled to 60 s, a conversation's own tries); said ONCE a
+  // spell — its opening, and its end with the count
+  const STAMP_STEP_MS = 5000, STAMP_STEP_MAX_MS = 60000;
+  let stampSpell = null;   // { at, n, entries } while a stamp did not land
+  const stampTries = new Map();   // cid → put-backs in this spell
+  const stampSpellOpen = () => !!stampSpell && (!!parkFailing || !!SW().pending(retryFile));
   function stampNotLanded(cid, entries, what) {
-    log(`[deliver] ${cid}: ${what} of ${entries.map((e) => e.id).join(', ')} is NOT posted — its stamp did not land on disk (${parkFailing ? 'the park\'s writes fail' : 'still in flight at the bound'}): a post without it could go again after a hard kill (a second billed turn); put back for ${STAMP_STEP_MS / 1000} s`);
-    rescheduleMany(entries, clock.now() + STAMP_STEP_MS, 'stamp-not-landed');
+    if (!stampSpell) {
+      stampSpell = { at: clock.now(), n: 0, entries: new Set() };
+      log(`[deliver] ${cid}: ${what} of ${entries.map((e) => e.id).join(', ')} is NOT posted — its stamp did not land on disk (${parkFailing ? 'the park\'s writes fail' : 'still in flight at the bound'}): a post without it could go again after a hard kill (a second billed turn). Until the park is on disk again every post is put back with no synchronous wait (paid once a spell), its step growing from ${STAMP_STEP_MS / 1000} s to ${STAMP_STEP_MAX_MS / 1000} s`);
+    }
+    const tries = (stampTries.get(cid) || 0) + 1; stampTries.set(cid, tries);
+    const step = Math.min(STAMP_STEP_MAX_MS, STAMP_STEP_MS * 2 ** (tries - 1));
+    stampSpell.n += entries.length; for (const e of entries) stampSpell.entries.add(e);
+    rescheduleMany(entries, clock.now() + step, 'stamp-not-landed');
+  }
+  /** the park is on disk again (the writer's landing): the spell ends — said with its count — and every frame it put back goes now */
+  function endStampSpell() {
+    if (!stampSpell) return;
+    const sp = stampSpell; stampSpell = null; stampTries.clear();
+    const back = [...sp.entries].filter((e) => e && retry[e.cid] && retry[e.cid].includes(e) && !e.inflight);
+    for (const e of back) e.nextAt = clock.now();
+    log(`[deliver] the retry park is on disk again: ${sp.n} post${sp.n === 1 ? ' was' : 's were'} put back in this spell (${Math.round((clock.now() - sp.at) / 1000)} s) — ${back.length ? 'they go now' : 'none waits'}`);
+    if (back.length) { handRetry(); scheduleRetry(); }
   }
   function rescheduleMany(entries, at, why) {
     for (const e of entries) e.nextAt = at;

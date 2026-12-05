@@ -500,9 +500,75 @@ console.log('⑬ 主开发 r9100 (a), THE MONEY POINT: a post whose stamp did no
   const m = await run13(DELIVER0);
   if (!(m.refused >= 1)) console.log(`  SKIP ⑬: the placed refusal was never applied (${JSON.stringify(m)})`);
   else ok(m.posts === 0 && m.said && m.kept === 1 && m.nextIn > 0 && m.nextIn <= 5000, '⑬ a post whose stamp did not land is NOT posted (a hard kill inside it would post it again at the next start: a second billed turn) — the frame kept, put back for a short step, said', m);
-  const mx = await run13(cut(DSRC, "    if (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && !retryHeld) {", "    if (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && false) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
+  const mx = await run13(cut(DSRC, "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && !retryHeld)) {", "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && false)) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
   if (!(mx.refused >= 1)) console.log(`  SKIP ⑬ RED: the placed refusal was never applied (${JSON.stringify(mx)})`);
   else ok(mx.posts === 1, '⑬ RED CONTROL (the stamp door that ignores what its write came back with — the release\'s hole): the post goes with its stamp only owed', mx);
+}
+
+
+console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: the stamp\'s synchronous wait is paid ONCE a spell; the landing starts the put-back frames; the step grows; said once');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+  const PARK = 'msg-retry.json', NOT_POSTED = /is NOT posted — its stamp did not land on disk/, SPELL_END = /put back in this spell/;
+  const cidN = (k) => `bbbbbbbb-0000-4000-8000-${String(k).padStart(12, '0')}`;
+  // the suite's clock moved to `to`, every timer fired in its order, each attempt settled with a SHORT bound (a writer that never lands
+  // would hold the settle's own landing wait to its bound at every timer)
+  const adv = async (w, to) => { for (;;) { w.c.timers.sort((x, y) => x.at - y.at); const t = w.c.timers[0]; if (!t || t.at > to) break; w.c.timers.shift(); w.c.now = Math.max(w.c.now, t.at); t.fn(); await w.d.settleRetries(100); await tick(); } w.c.now = to; await tick(); };
+  const rig14 = (DL) => {
+    const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
+    const wclock = { t: 1e9 }, S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => wclock.t });
+    const realFlush = wr.flushSync; const F = { n: 0 };
+    wr.flushSync = function (names, o) { if ((names || []).some((f) => path.basename(String(f)) === PARK)) F.n++; return realFlush.call(this, names, o); };
+    const posts = [], w = world(DL, { writer: wr, posts });
+    w.d.registerOwedWake('test-held', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
+    return { S, wr, wclock, F, posts, w };
+  };
+  // (a)(b)(d): twelve conversations parked, a writer that never lands, sixty seconds of the suite's clock past their due; then the landing
+  const run12 = async (DL) => {
+    const R = rig14(DL), { S, wr, wclock, F, posts, w } = R;
+    try {
+      for (let k = 1; k <= 12; k++) w.park(cidN(k), 'k-s' + k);   // parked and on disk: the storage answers
+      S.failOn(PARK, true); F.n = 0;
+      const due = w.c.now + 61_000;
+      await adv(w, due + 60_000);
+      const flushes = F.n, opened = w.logs.filter((l) => NOT_POSTED.test(l)).length, before = posts.length;
+      S.failOn(PARK, false); wclock.t += 600000;
+      await w.d.whenRetryOnDisk({ timeoutMs: 10000 });   // the writer's own retry lands
+      await new Promise((r) => setImmediate(r)); await tick();
+      await adv(w, w.c.now + 1);   // ONE millisecond of the suite's clock — far under any put-back step
+      return { refused: S.applied(PARK).filter((x) => x === 'fail').length, flushes, opened, before, after: posts.length, ends: w.logs.filter((l) => SPELL_END.test(l)), opened2: w.logs.filter((l) => NOT_POSTED.test(l)).length };
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
+  };
+  const g = await run12(DELIVER0);
+  if (!(g.refused >= 1)) console.log(`  SKIP ⑭: the placed refusal was never applied (${JSON.stringify(g)})`);
+  else {
+    ok(g.before === 0 && g.flushes === 1, `⑭a twelve conversations parked, a writer that never lands, sixty seconds of the suite's clock: ONE synchronous flush of the park asked (${g.flushes}) — every later post put back with no wait; none posted (${g.before})`, g);
+    ok(g.after === 12, `⑭b the landing starts every put-back frame without waiting for its step: ${g.after} of 12 posted within one millisecond of the suite's clock`, g);
+    ok(g.opened === 1 && g.ends.length === 1 && /: (\d+) posts were put back in this spell/.test(g.ends[0]) && Number(/: (\d+) posts were/.exec(g.ends[0])[1]) >= 12, `⑭d said ONCE a spell: its opening line (${g.opened}) and its end with the count («${(g.ends[0] || '').slice(0, 120)}»)`, g);
+  }
+  const ga = await run12(cut(DSRC, "  const stampSpellOpen = () => !!stampSpell && (!!parkFailing || !!SW().pending(retryFile));", "  const stampSpellOpen = () => false;", 'no spell: a flush a try', 'mr-stamp-flush-each'));
+  if (ga.refused >= 1) ok(ga.flushes >= 12, `⑭a RED CONTROL (no spell: the bounded wait paid again at every try): ${ga.flushes} synchronous flushes of the park`, ga);
+  const gb = await run12(cut(DSRC, "    for (const e of back) e.nextAt = clock.now();\n", "", 'the landing starts nothing', 'mr-stamp-landing-idle'));
+  if (gb.refused >= 1) ok(gb.after === 0, `⑭b RED CONTROL (the landing starts nothing: each frame waits its step): ${gb.after} posted within the millisecond`, gb);
+  const gd = await run12(cut(DSRC, "    if (!stampSpell) {\n      stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", "    if (true) {\n      if (!stampSpell) stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", 'a line a try', 'mr-stamp-line-each'));
+  if (gd.refused >= 1) ok(gd.opened >= 12, `⑭d RED CONTROL (a line a try): ${gd.opened} lines in one spell`, gd);
+  // (c) THE STEP GROWS inside a spell: 5 s doubled to 60 s
+  const runSteps = async (DL) => {
+    const { S, wr, w } = rig14(DL), X = cidN(99);
+    try {
+      w.park(X, 'k-c'); S.failOn(PARK, true);
+      let prev = Number(w.d.retryPeek(X)[0].nextAt);   // its due: each try runs exactly at the last due, so a step is the next due minus the last
+      await adv(w, prev);
+      const steps = [];
+      for (let i = 0; i < 5; i++) { const e = w.d.retryPeek(X)[0]; if (!e) break; const n = Number(e.nextAt); steps.push(n - prev); prev = n; await adv(w, n); }
+      return { refused: S.applied(PARK).filter((x) => x === 'fail').length, steps };
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
+  };
+  const c = await runSteps(DELIVER0);
+  if (!(c.refused >= 1)) console.log(`  SKIP ⑭c: the placed refusal was never applied (${JSON.stringify(c)})`);
+  else ok(c.steps.join() === '5000,10000,20000,40000,60000', `⑭c the step grows inside a spell, 5 s doubled to 60 s: ${c.steps.join(', ')} ms`, c);
+  const cx = await runSteps(cut(DSRC, "    const step = Math.min(STAMP_STEP_MAX_MS, STAMP_STEP_MS * 2 ** (tries - 1));", "    const step = STAMP_STEP_MS;", 'a fixed step', 'mr-stamp-fixed-step'));
+  if (cx.refused >= 1) ok(cx.steps.every((x) => x === 5000), `⑭c RED CONTROL (a fixed step): ${cx.steps.join(', ')} ms`, cx);
 }
 
 report();
