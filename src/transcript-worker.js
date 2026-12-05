@@ -125,7 +125,8 @@ function parseTailLine(line, dropSub) {
 function runOp(op, payload = {}) {
   // E3 (lane lg-store-writes, 主开发 r7082 / r7106): a FOLD op asked with its page (codex.js foldedCall) runs as ONE page — its internal
   // «more» is an answer the driver asks again, never an error (src/transcript-folds.js paged)
-  if (payload && payload.page && !payload.__paged && (require('./transcript-folds.js').FOLD_OPS.has(op) || op === 'convert')) return _codex().pagedOp(payload, (p) => runOp(op, p));   // E4: the convert op pages the same way   // r7410 (7): the fold ops only — never another op whose payload happens to carry a `page`
+  if (payload && payload.page && !payload.__paged && require('./transcript-folds.js').FOLD_OPS.has(op)) return _codex().pagedOp(payload, (p) => runOp(op, p));   // r7410 (7): the fold ops only — never another op whose payload happens to carry a `page`
+  if (payload && payload.page && !payload.__paged && op === 'convert') return _codex().pagedOp(payload, (p) => runOp(op, p));   // E4 stage 1: the convert op pages the same way
   switch (op) {
     case 'boundedParsedPage': {
       // a big tail's records handed back in PAGES (lane resume-all-paced, L2 — measured: ONE structured clone of 68 000 records was

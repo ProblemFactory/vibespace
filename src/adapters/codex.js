@@ -826,7 +826,7 @@ function _transcriptPoolGet() {
         pathKeys: ['fp'],   // row B-422c: every op names its transcript `fp` — a blocked mount refused by name, a deadline remembered (B-23e5)
         climb: false,       // …that file alone: a transcript op's deadline may end a long parse, so two never name their folder (a project's every conversation)
         laneFor: (op, p) => (op === 'convert' ? 'convert' : FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),   // E4: the pass in a lane of its own   // E3 (law 2): a fold op in its FILE's lane — one worker a file
-        laneOpts: { convert: { hungMs: 0 } /* E4: no heap cap (B-12e0): its bound is the counted bytes */, fold: FOLD_LANE, fold2: FOLD_LANE, history: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm2: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 } },   // row B-422c: the history lane's pages parse a snapshot in memory — its deadline is a parse's, never a dead file: it ASKS the memory, never adds to it (B-23e5's parse-lane rule) · B-80cb cure: the claude warm's two lanes, the same bound and the same parse-lane rule each (they parse the same pages)
+        laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm2: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, convert: CONVERT_LANE },   // row B-422c: the history lane's pages parse a snapshot in memory — its deadline is a parse's, never a dead file: it ASKS the memory, never adds to it (B-23e5's parse-lane rule) · B-80cb cure: the claude warm's two lanes, the same bound and the same parse-lane rule each (they parse the same pages)
         // B-3b03: no inlineRun — the pool never runs an op on the main thread (a refusal reaches its callers; their own sync
         // fallback after ANY pool failure is theirs — SILENT but for parseCodexSessionJsonl's codex-parse-on-loop: row B-422c)
         timeouts: { default: 60000, convert: 60000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
@@ -866,16 +866,19 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 2048;
+let passBudget = PASS_BUDGET;
+const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bound is the counted bytes above
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + e.pass.mm.messages.length * CARD_BYTES;
 function passTrim(keep) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
-    if (all <= PASS_BUDGET) break;
-    if (e === keep || Date.now() - e.at < PASS_HELD_MS) continue;
+    if (all <= passBudget) break;
+    if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
     all -= passBytes(e); PASSES.delete(k);
   }
 }
-function headOf(fd, n) { const b = Buffer.alloc(n); const got = fs.readSync(fd, b, 0, n, 0); return b.subarray(0, got); }
+/** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
+function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
 function transcriptConvert(fp, backend, q = {}, page = null) {
@@ -897,7 +900,8 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const fd = fs.openSync(fp, 'r');
   const lineAt = (k) => {
     if (k < 0 || k >= ent.totalLines) return null;
-    const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size, buf = Buffer.allocUnsafe(b - a), got = fs.readSync(fd, buf, 0, b - a, a);
+    const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size, buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
+    if (got < b - a) throw Object.assign(new Error(`a short read of the transcript (line ${k}: ${got} of ${b - a} bytes at ${a}) — not read`), { code: FOLDS.SHORT });   // the driver asks once more, then refuses by name
     const t = buf.toString('utf8', 0, got).trim(); if (!t) return null;
     try { return { line: k, start: a, rec: JSON.parse(t) }; } catch { return null; }
   };
@@ -909,6 +913,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
     }
+    e.atEnd = e.pos >= ent.totalLines;
     passTrim(e);
     if (kind === 'range') {
       const a = Math.max(0, Number(q.a) || 0), b = Math.max(a, Number(q.b) || 0);
@@ -2303,7 +2308,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, _passesForTest: () => PASSES,
+  transcriptConvert, transcriptConvertAsync, _passesForTest: (budget) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; return PASSES; },
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

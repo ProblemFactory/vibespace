@@ -344,6 +344,12 @@ console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as
   fs.writeFileSync(fp, C.L.join('\n') + '\n');
   let g3 = null; for (let g = 0; g < 200; g++) { g3 = ask({ kind: 'pass' }); if (g3 && g3.__foldMore) continue; break; }
   ok(!!g3 && g3.done && g3.at === C.L.length, `a file replaced under its name starts the pass again (done at ${g3 && g3.at}, C's ${C.L.length} lines)`, g3);
+  // THE BOUND: one budget of counted bytes over every pass; past it the least recently asked pass that reached its file's end goes
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), fp2 = path.join(HOME, 'a-lane.jsonl'); fs.writeFileSync(fp2, A.L.join('\n') + '\n');
+  const toEnd = (f) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp: f, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'pass' }, page: PG }).result; if (x && x.__foldMore) continue; break; } return x; };
+  const kept = (budget) => { const P = CX._passesForTest(budget); P.clear(); toEnd(fp); toEnd(fp2); const ks = [...P.keys()].map((k) => path.basename(k)); CX._passesForTest(null); return ks; };
+  const small = kept(1), big = kept(64 * 1024 * 1024);
+  ok(small.join() === 'a-lane.jsonl' && big.length === 2, `two passes over a budget of 1 byte: the one asked first goes, the one asked last stays (${small.join(', ')}); CONTROL — under 64 MiB both stay (${big.join(', ')})`, { small, big });
 }
 
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');

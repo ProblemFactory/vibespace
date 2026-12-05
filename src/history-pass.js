@@ -46,7 +46,7 @@ class MintTable {
   _alloc(cap) { this.cap = cap; this.hi = new Uint32Array(cap); this.lo = new Uint32Array(cap); this.line = new Int32Array(cap).fill(-1); }
   _slot(h1, h2) { let i = h1 & (this.cap - 1); while (this.line[i] !== -1) { if (this.hi[i] === h1 && this.lo[i] === h2) return i; i = (i + 1) & (this.cap - 1); } return -1 - i; }
   /** a mint of key k at line l (the live pass's `_rkCounts.set`) */
-  add(k, l) {
+  mint(k, l) {
     const lines = this.multi.get(k); if (lines) { lines.push(l); return; }
     const [h1, h2] = this.hash(k), at = this._slot(h1, h2);
     if (at >= 0) { this.multi.set(k, [this.line[at], l]); return; }   // its second mint: the exact key keeps every line from now on
@@ -64,7 +64,7 @@ class MintTable {
   bytes() { let m = 0; for (const [k, ls] of this.multi) m += 2 * k.length + 8 * ls.length + 64; return this.hi.byteLength + this.lo.byteLength + this.line.byteLength + m; }
 }
 /** the live pass's `_rkCounts`: reads every mint so far, writes a mint at the record's line */
-const liveCounts = (table, mm) => ({ get: (k) => table.countBefore(k) || undefined, set(k, n) { table.add(k, Number.isFinite(mm._currentLine) ? mm._currentLine : -1); return this; }, has: (k) => table.countBefore(k) > 0 });
+const liveCounts = (table, mm) => ({ get: (k) => table.countBefore(k) || undefined, set(k, n) { table.mint(k, Number.isFinite(mm._currentLine) ? mm._currentLine : -1); return this; }, has: (k) => table.countBefore(k) > 0 });
 /** a restored manager's `_rkCounts`: the pass's mints before its checkpoint's line, then its own */
 const countsAt = (table, L) => { const own = new Map(); return { get: (k) => (own.has(k) ? own.get(k) : (table.countBefore(k, L) || undefined)), set(k, n) { own.set(k, n); return this; }, has: (k) => own.has(k) || table.countBefore(k, L) > 0 }; };
 // let go (r8358): `_cliUserUuids` — its one reader needs fields only the hub's own buffer copies carry
@@ -81,7 +81,7 @@ const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 
 const RW_CODE = { rollback: 1, superseded: 2 }, RW_NAME = [undefined, 'rollback', 'superseded'];
 const h64 = (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0];   // a uuid's own hash (never the tests' narrow one)
 class Ledger {
-  constructor() { this.n = 0; this._alloc(4096); this.toolIds = new Map(); this._ids = new MintTable({ wide: true }); }
+  constructor() { this.n = 0; this._alloc(4096); this._ids = new MintTable({ wide: true }); }
   _alloc(cap) {
     const old = this.cap ? this : null; this.cap = cap;
     const mk = (T, f) => { const a = new T(cap); if (old) a.set(old[f].subarray(0, old.n)); return a; };
@@ -89,7 +89,7 @@ class Ledger {
   }
   /** a card leaving the window at line `at` → its row (a view «as of» L holds the rows trimmed before L: a card trimmed later is still in
    *  that checkpoint's window, full) */
-  add(m, at) {
+  put(m, at) {
     if (this.n === this.cap) this._alloc(this.cap * 2);
     const i = this.n++;
     this.ord[i] = m.__ord >>> 0; this.line[i] = at; this.role[i] = ROLE_CODE[m.role] || 0;
@@ -101,7 +101,7 @@ class Ledger {
     this.flags[i] = f; this.rw[i] = RW_CODE[m.rewound] || 0; this.rwAt[i] = m.rewound ? -1 : 0x7fffffff;
   }
   /** a tool card's id seen (the repeated tool_use's guard reads it «as of» a line) */
-  noteToolId(id, line) { if (!this.toolIds.has(id)) this._ids.add(id, line); this.toolIds.set(id, 1); }
+  noteToolId(id, line) { if (this._ids.countBefore(id) === 0) this._ids.mint(id, line); }   // its FIRST line only: a second sighting moves no row
   bytes() { return this.cap * 31 + this._ids.bytes(); }
 }
 /** what the converter's hook reads: the ledger «as of» line L (Infinity: the live pass), its marks written globally (live) or into an
@@ -177,7 +177,7 @@ function stampAndTrim(mm, ledger, st, line, windowSize) {
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];
     if (i >= from || named.has(m.id)) { keep.push(m); continue; }
-    ledger.add(m, line); mm.messageIndex.delete(m.id);
+    ledger.put(m, line); mm.messageIndex.delete(m.id);
   }
   mm.messages = keep;
 }
