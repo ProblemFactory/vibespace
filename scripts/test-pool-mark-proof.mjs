@@ -1287,7 +1287,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       { kind: 'refused-other', at: 1, limit: 'plan:5h', words: VW }, { kind: 'refused-other', at: 1, words: VW },
       ...['breaker', 'spend', 'hold', 'gone', 'other-limit', 'paying', 'not-pressed', 'settled', 'moved', 'pinned', 'not-durable', 'restart', 'typed', 'not-delivered', 'an-unknown-code'].map((why) => ({ kind: 'not-run', why })),
       { kind: 'not-run', why: 'hold', rests: true },   // 主开发 r8865 (4): a start chosen for the mark twice sent no turn — the row says it rests
-      ...['fallback', 'moved', 'unproven', 'lost', 'restart', 'gone'].map((why) => ({ kind: 'no-answer', why })),
+      ...['fallback', 'moved', 'unproven', 'lost', 'restart', 'gone', 'unknown'].map((why) => ({ kind: 'no-answer', why })),   // + r9033 (b)
     ];
     const rows = STATES.map((st) => ({ st, en: AW.markTryRowWords(st, { name: 'Home', when }), zh: AW.markTryRowWords(st, { t: tZh, name: 'Home', when }), ja: AW.markTryRowWords(st, { t: tJa, name: 'Home', when }) }));
     const EN_LEFT = (x) => /[A-Za-z]{4,}/.test(String(x).replace(/Home|Billing export|You have reached your weekly limit for this model\./g, ''));
@@ -1886,10 +1886,12 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // where the banner is the source) and the turn's end; the try spent by its sending in all three (LAW A). RED: the release's reader (the
     // signal's lane field alone, which no capture writes) says the known marked refusal «a limit your reset mark did not name» ══
     {
-      const realTry = async (how, E = engReal) => {
+      const realTry = async (how, E = engReal, { bumpFails = false } = {}) => {   // bumpFails (r9033): the try's switch onto Home may not reach the program
         const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
         const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
-        const r0 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })) || {};
+        const ut0 = fs.utimesSync; if (bumpFails) fs.utimesSync = () => { throw Object.assign(new Error('EPERM — a stand-in for a bump that failed'), { code: 'EPERM' }); };   // the turn wall's own stand-in (test-reading-truth (f))
+        let r0 = {}; try { r0 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })) || {}; } finally { fs.utimesSync = ut0; }
+        const unconfirmed = !!(v.am.linkUnconfirmed && v.am.linkUnconfirmed(v.P, 'a'));
         const g = r0.code === 'moved' ? await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) : false;
         const sent = g ? await v.deliver('a') : false;
         if (how === 'known-marked') v.capture(s, 'seven_day');
@@ -1899,7 +1901,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         else v.capture(s, null, { banner: "You've reached your usage limit" });   // not known: the wording names no limit (the adapter's guess)
         await new Promise((res) => setImmediate(res));
         const row = v.eng.markTryRowFor(v.M) || {}, st = RCS.at(v.dataDir), c = st.get(v.M);
-        return { code: r0.code || null, gate: g, sent, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
+        return { code: r0.code || null, gate: g, sent, unconfirmed, held: !!(s._turnLedgerHeld && s._turnLedgerHeld.unknown), why: (st.tryRowOf(v.M) || {}).why || null, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
       };
       const km = await realTry('known-marked'), ko = await realTry('known-other'), nk = await realTry('not-known');
       console.log(`  THE REAL CAPTURE (r8868): known and marked ${J(km)} · known, not marked ${J(ko)} · not known ${J(nk)}`);
@@ -1913,6 +1915,22 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const kmR = lfo ? await realTry('known-marked', lfo) : null;
       ck(`mark try RED (r8868, the release's reader: the signal's lane field alone): the real capture's refusal of the marked week reads «a limit your reset mark did not name» (${J(kmR)})`,
         !!kmR && kmR.rec === 'refused-other');   // the store's ONE row record (the page hides a «refused-other» row once the refusal ended the mark)
+      // ══ 主开发 r9033: THE TRY's VERDICT READS WHAT THE TURN WALL KNOWS — the try's switch onto Home could not be bumped (the turn wall keeps
+      // it as link unconfirmed: the program may still be on Work). (a) its turn served: no answer (moved), never «served», nothing confirmed;
+      // (b) its turn refused, booked by the turn wall on no account: no answer (unknown), never «failed». RED: the verdict as it stands ══
+      const ua = await realTry('went-on', engReal, { bumpFails: true }), ub = await realTry('known-marked', engReal, { bumpFails: true });
+      console.log(`  THE TURN WALL's KNOWLEDGE (r9033): served on an unconfirmed switch ${J(ua)} · refused, booked on no account ${J(ub)}`);
+      ck(`mark try (r9033 (a)) a turn SERVED while the try's switch onto Home was never confirmed: no answer (moved) — never «served», nothing confirmed, the pool not moved (${J(ua)})`,
+        !!ua && ua.unconfirmed && ua.sent === true && ua.rec === 'no-answer' && ua.why === 'moved' && ua.confirmed === false);
+      ck(`mark try (r9033 (b)) a refusal the turn wall booked on NO account (the switch unconfirmed): no answer, «the hub could not tell which sign-in the refused request used» — never «failed», no undo of a correct mark (${J(ub)})`,
+        !!ub && ub.unconfirmed && ub.held && ub.sent === true && ub.rec === 'no-answer' && ub.why === 'unknown' && J(ub.presses) === J(['retry']));
+      const asIs = engRed('verdict-blind-to-the-wall', [
+        ["  if (session && session._turnLedgerHeld && session._turnLedgerHeld.unknown) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'unknown' }); return; }\n", '  /* RED: the verdict as it stood — the turn\'s unknown refusal not read */\n'],
+        ["    if (un && un.member === mp.member) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; } }\n", '    /* RED: the unconfirmed switch not read */ }\n'],
+      ]);
+      const uaR = asIs ? await realTry('went-on', asIs, { bumpFails: true }) : null, ubR = asIs ? await realTry('known-marked', asIs, { bumpFails: true }) : null;
+      ck(`mark try RED (r9033 (a), the verdict as it stood): the unconfirmed switch's served turn reads «served» and confirms Home's week — the pool would move onto it (${J(uaR)})`, !!uaR && uaR.unconfirmed && uaR.rec === 'served' && uaR.confirmed === true);
+      ck(`mark try RED (r9033 (b), the verdict as it stood): the refusal booked on no account reads «failed» on Home with the vendor's words (${J(ubR)})`, !!ubR && ubR.held && ubR.rec === 'failed');
       // ══ 主开发 r8871 (the follow of record 3131): (1) a NAMED part outranks one that is not; (2) a turn that went on is a refusal only by a
       // KNOWN, MARKED part — each through the real capture, each with its red (the a90c11b86 rule) ══
       const ng = await realTry('named-and-general'), wo = await realTry('went-on');
@@ -2062,7 +2080,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 107 : 64, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 108 : 65, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

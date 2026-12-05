@@ -5791,6 +5791,10 @@ function refusedPartOf(s2) {
  *  r8871 (1): A PART THAT IS NAMED OUTRANKS ONE THAT IS NOT — a general banner beside a named event never turns «the five-hour limit» into
  *  «failed» (whose undo would end a correct mark) */
 function markTryRefused(sid, session, mp, demoted, sigs, said) {
+  // 主开发 r9033 (b): A REFUSAL THE TURN WALL BOOKS ON NO ACCOUNT (L2 unknownRejection: the turn's refusal held as unknown — the hub cannot
+  // name the sign-in the refused request used; the held road's demotion key is only the link's member): never «failed» on the marked
+  // member, whose undo would end a correct mark — the try gave no answer, its reason said; it went (spent at its sending)
+  if (session && session._turnLedgerHeld && session._turnLedgerHeld.unknown) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'unknown' }); return; }
   const on = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
   if (on !== mp.member) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; }
   const onM = (sigs || []).filter((s2) => s2 && (!s2.key || s2.key === mp.member));
@@ -5827,6 +5831,11 @@ function markTryAnswered(sid, session, mp, { sigs = [], slot = null, said = null
   const onM = linkNow === mp.member && !(movedAt > (mp.sentAt || 0)) && (!slot || !slot.key || slot.key === mp.member);
   if (mp.fallback || !famOk) { markTryEnded(sid, mp, { kind: 'no-answer', why: mp.fallback || fams.length ? 'fallback' : 'unproven' }); return; }
   if (!onM) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; }
+  // 主开发 r9033 (a): A SUCCESS THAT WAS NEVER THAT MEMBER's — the try moved the link onto M, but its switch may not have reached the program
+  // (the turn wall keeps it: accounts.linkUnconfirmed, the sign-in file's time not bumped); the member before may have served the turn —
+  // no answer (moved), never «served»: nothing confirmed, the pool not moved
+  { let un = null; try { un = accounts.linkUnconfirmed ? accounts.linkUnconfirmed(mp.poolId, sessionHasOwnLink(mp.poolId, sid) ? sid : null) : null; } catch { un = null; }
+    if (un && un.member === mp.member) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; } }
   _markProofs.delete(sid);
   const at = Date.now();
   let done = []; try { const st = resetClaimsStore(); done = st.confirmLanes(mp.member, mp.parts, at); st.clearTry(mp.member, sid); } catch { done = []; }   // r8830 B: every part it carries, each against its OWN stamp

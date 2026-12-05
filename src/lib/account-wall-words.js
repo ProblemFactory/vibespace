@@ -237,7 +237,7 @@ export function staleLaneAge(readAt, freshestAt, nowMs = Date.now(), { t = id } 
  *                                      already ended the mark: the account shows its latest reading) — never a button that does nothing
  *   'refused-other' {at, limit, words} a part the mark did NOT name refused it: said as that; «Try again» (the mark is not spent)
  *   'not-run' {why}                    the try did not go (never «failed»): its reason; «Try again» (not spent)
- *   'no-answer' {why}                  it ran but proves nothing (another model, a moved link, the answer lost to a restart): «Try again»
+ *   'no-answer' {why}                  it ran but proves nothing (another model, a moved link, a sign-in the hub cannot name, the answer lost to a restart): «Try again»
  *  and the states with no press: 'trying' {title}, 'waiting', 'served' {title, at}. `when(ms)` words a time in the page's clock. */
 const MARK_TRY_NOT_RUN = Object.freeze({
   breaker: 'the conversation was tried on it in the last minutes',
@@ -262,6 +262,7 @@ const MARK_TRY_NO_ANSWER = Object.freeze({
   lost: 'its answer was not seen in time',
   restart: 'the hub restarted before its answer',
   gone: 'its conversation ended before its answer',
+  unknown: 'the hub could not tell which sign-in the refused request used',   // 主开发 r9033 (b): a refusal the turn wall booked on no account
 });
 export const MARK_TRY_WORDS = Object.freeze({
   trying: 'Trying {name} now: "{title}" continues on it — you marked it reset; one turn tells.',
