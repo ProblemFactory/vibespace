@@ -101,6 +101,9 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const cap = (f) => { const o = console.log, w2 = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return f(); } finally { console.log = o; console.warn = w2; } };
     const capA = async (f) => { const o = console.log, w2 = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return await f(); } finally { console.log = o; console.warn = w2; } };
     const wall = (s, key, bucket = 'sevenDay') => cap(() => { eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket, key, slot: true }); eng.noteTurnEnd(s); });
+    // 主开发 r8868 (3): A TRY's REFUSAL FORMS THROUGH THE REAL CAPTURE — Claude's rate-limit event (its own type) and the turn's end, the
+    // banner where the banner is the source (a cap's name; an unknown wording); never a field the capture does not write (no `lane`)
+    const capture = (s, type, { banner = null } = {}) => cap(() => { if (type) eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: type, resetsAt: nowS() + (type === 'five_hour' ? 3600 : 3 * 86400) } }); if (banner) eng.markLimitBanner(s, banner); eng.noteTurnEnd(s); });
     const on = (sid) => { const id = am.poolCurrentFor(P, sid); return id === X ? 'X' : id === M ? 'M' : id === Y ? 'Y' : String(id); };
     const proofArms = (sid) => arms.filter((a) => a.id === sid && a.cause && a.cause.kind === 'mark-proof');
     const said = (k) => notices.filter((n) => n.key === KEYS[k]).length;
@@ -110,7 +113,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const deliver = async (sid) => { const mt = lastTry(sid); const go = mt && typeof mt.sending === 'function' ? (await mt.sending()) === true : true; if (go) { const s0 = sessions.get(sid); if (s0) s0._stoppedBy = null; } return go; };   // r8830 A: the sending is awaited on disk
     const sendThenDrop = async (sid) => { const mt = lastTry(sid); if (!mt) return false; const go = typeof mt.sending === 'function' ? await mt.sending() : true; if (typeof mt.ended === 'function') mt.ended('running'); return go; };   // r8836: stamped, then the batch hands nothing
     const batchEnd = (sid, why) => { const mt = lastTry(sid); if (mt && typeof mt.ended === 'function') mt.ended(why); };
-    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, tries, noGo, deliver, sendThenDrop, batchEnd, mk, wall, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
+    return { ...st, eng, ar, sessions, notices, arms, lines, disarms, batches, tries, noGo, deliver, sendThenDrop, batchEnd, mk, wall, capture, on, cap, capA, proofArms, said, arOn: (v) => { on_ = v; } };
   };
   const J = JSON.stringify;
   const w = world();
@@ -470,6 +473,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   // judged against the law (lawOf, PURE: the ruling's words), and printed as a table. ══
   {
     const MARKS = { week: { 'plan:7d': 100 }, cap: { 'model:fable': 100 }, both: { 'plan:7d': 100, 'model:fable': 100 } };
+    const FABLE_BANNER = "You've reached your Fable limit. Switch to another model, or manage usage credits at claude.ai/settings/usage?from=cc_cli_limit_message, to continue.";   // the vendor's own wording (test-fable-cap-pool-storm)
     const MODEL = { fable: 'fable', sonnet: 'sonnet' };
     const STOPPED = {
       'none': [],
@@ -520,7 +524,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         out.gate = g;
         if (g) {
           await v.deliver(sid);   // the batch hands the continue (r8829 (6): the try is SENT now)
-          if (outcome === 'refused') v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: marked.includes('plan:7d') ? 'sevenDay' : 'scoped', scopedName: marked.includes('plan:7d') ? null : 'Fable', key: v.M, slot: true, lane: marked[0] }); v.eng.noteTurnEnd(s); });
+          if (outcome === 'refused') v.capture(s, 'seven_day', marked.includes('plan:7d') ? {} : { banner: FABLE_BANNER });   // r8868 (3): the real capture
           else {
             v.eng.noteServedModel(s, outcome === 'fallback' ? 'sonnet-4' : s._pickedModel);
             if (outcome === 'fallback' && s._pickedModel === 'sonnet') v.eng.noteModelFallback(s, 'sonnet', 'haiku');
@@ -558,7 +562,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const s = v.mk('a', v.X, 'fable'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
         v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d', 'model:fable'], { pressed: 'p' }));
         if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }))) await v.deliver('a');
-        v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: 'scoped', scopedName: 'Fable', key: v.M, slot: true, lane: 'model:fable' }); v.eng.noteTurnEnd(s); });
+        v.capture(s, 'seven_day', { banner: FABLE_BANNER });   // r8868 (3): the real capture — the Fable banner names the cap
         const row = v.eng.markTryRowFor(v.M) || {};
         extra.capRefused = { row: row.kind, partsStand: row.partsStand, pressed: (AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act) };
       }
@@ -568,7 +572,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
         v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' }));
         if (await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }))) await v.deliver('a');
-        v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + 3600) * 1000, bucket: 'fiveHour', key: v.M, slot: true, lane: 'plan:5h' }); v.eng.noteTurnEnd(s); });
+        v.capture(s, 'five_hour');   // r8868 (3): the real capture
         extra.otherPart = { row: (v.eng.markTryRowFor(v.M) || {}).kind, record: RCS.at(v.dataDir).tryOf(v.M), back: v.on('a') };   // not spent: its record cleared, a person's press tries again
       }
     }
@@ -668,11 +672,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       if (r0.code === 'moved') {
         const g = await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true }));
         if (g) await v.deliver('a');
-        const refuse = (bucket, lane, scopedName = null) => v.cap(() => { v.eng.noteWallSignal(s, { resetsAtMs: (nowS() + (lane === 'plan:5h' ? 3600 : 3 * 86400)) * 1000, bucket, scopedName, key: v.M, slot: true, lane }); v.eng.noteTurnEnd(s); });
+        const refuse = (type, banner = null) => v.capture(s, type, banner ? { banner } : {});   // r8868 (3): the real capture (the rate-limit event, the banner where it is the source, the turn's end)
         if (O.end === 'served') { v.eng.noteServedModel(s, 'sonnet'); v.cap(() => v.eng.noteTurnEnd(s)); }
-        else if (O.end === 'refused-week') { refuse('sevenDay', 'plan:7d'); st.noteLanesRead(v.M, [{ lane: 'plan:7d', at: Date.now(), refused: true, usedPct: 100 }]); }   // the capture states the refused lane (rate-limit-capture's write)
-        else if (O.end === 'refused-cap') { refuse('scoped', 'model:fable', 'Fable'); st.noteLanesRead(v.M, [{ lane: 'model:fable', at: Date.now(), refused: true, usedPct: 100 }]); }
-        else if (O.end === 'refused-5h') refuse('fiveHour', 'plan:5h');
+        else if (O.end === 'refused-week') { refuse('seven_day'); st.noteLanesRead(v.M, [{ lane: 'plan:7d', at: Date.now(), refused: true, usedPct: 100 }]); }   // the capture states the refused lane (rate-limit-capture's write)
+        else if (O.end === 'refused-cap') { refuse('seven_day', FABLE_BANNER); st.noteLanesRead(v.M, [{ lane: 'model:fable', at: Date.now(), refused: true, usedPct: 100 }]); }
+        else if (O.end === 'refused-5h') refuse('five_hour');
         else if (O.end === 'fallback') { v.eng.noteServedModel(s, 'sonnet-4'); v.eng.noteModelFallback(s, 'sonnet', 'haiku'); v.cap(() => v.eng.noteTurnEnd(s)); }
       }
       await new Promise((res) => setImmediate(res));
@@ -859,7 +863,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const c = st.get(v.M); out.row = (w.eng.markTryRowFor(v.M) || {}).kind || null; out.confirmed = c ? Object.keys(c.lanes).filter((l) => c.lanes[l].servedAt).length : 0;
         out.usable = w.eng.quotaVerdictFor(w.P, { model: 'sonnet', only: v.M }).usable === true;
       } else if (act === 'refused') {
-        w.cap(() => { w.eng.noteWallSignal(sa, { resetsAtMs: (nowS() + 3 * 86400) * 1000, bucket: 'sevenDay', key: v.M, slot: true, lane: 'plan:7d' }); w.eng.noteTurnEnd(sa); });
+        w.capture(sa, 'seven_day');   // r8868 (3): the real capture
         const r = w.eng.markTryRowFor(v.M) || {}; out.row = r.kind || null; out.presses = r.kind ? (AW.markTryRowWords(r, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act) : [];
       } else {
         const raw = JSON.parse(fs.readFileSync(path.join(v.cacheDir, v.M + '.json'), 'utf8'));
@@ -987,8 +991,39 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const back = RCS.at(d).get('acct-x');
       ck(`mark try (r8808 (5)): the store's withdraw takes the mark's parts and its try off, on disk — the release's dismiss left the mark standing (dismiss ${dismissed}, the mark still there after it: ${afterDismiss}; withdraw ${w1}, read back: ${J(back)})`, afterDismiss === true && w1 === true && back === null);
     }
+
+    // ══ 主开发 r8868 (2): THE TRY's REFUSAL READ AS THE REAL CAPTURE GIVES IT — three cases, each through the rate-limit event (or the banner
+    // where the banner is the source) and the turn's end; the try spent by its sending in all three (LAW A). RED: the release's reader (the
+    // signal's lane field alone, which no capture writes) says the known marked refusal «a limit your reset mark did not name» ══
+    {
+      const realTry = async (how, E = engReal) => {
+        const v = world({ E, mark: MARKS.week, readM: readFor('week') }); if (!v) return null;
+        const s = v.mk('a', v.X, 'sonnet'); s._stoppedBy = { kind: 'quota', at: Date.now() - 30 * 60e3, refusedAt: Date.now() - 30 * 60e3, memberId: v.X, bucket: 'sevenDay' };
+        const r0 = v.cap(() => v.eng.claimPressTest(v.M, ['plan:7d'], { pressed: 'p' })) || {};
+        const g = r0.code === 'moved' ? await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) : false;
+        const sent = g ? await v.deliver('a') : false;
+        if (how === 'known-marked') v.capture(s, 'seven_day');
+        else if (how === 'known-other') v.capture(s, 'five_hour');
+        else v.capture(s, null, { banner: "You've reached your usage limit" });   // not known: the wording names no limit (the adapter's guess)
+        await new Promise((res) => setImmediate(res));
+        const row = v.eng.markTryRowFor(v.M) || {}, st = RCS.at(v.dataDir), c = st.get(v.M);
+        return { code: r0.code || null, gate: g, sent, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
+      };
+      const km = await realTry('known-marked'), ko = await realTry('known-other'), nk = await realTry('not-known');
+      console.log(`  THE REAL CAPTURE (r8868): known and marked ${J(km)} · known, not marked ${J(ko)} · not known ${J(nk)}`);
+      ck(`mark try (r8868 (2)) a refusal of the MARKED week through the real capture (the rate-limit event, the turn's end): «the last use failed», the vendor's words, its press; spent (${J(km)})`,
+        !!km && km.sent === true && km.row === 'failed' && km.rec === 'failed' && km.presses.length === 1 && km.record === false && km.tried === true);
+      ck(`mark try (r8868 (2)) a refusal of a part NOT marked (the five-hour limit) through the real capture: said as that, its limit named, «Try again»; spent by its sending (${J(ko)})`,
+        !!ko && ko.sent === true && ko.row === 'refused-other' && ko.limit === 'plan:5h' && J(ko.presses) === J(['retry']) && ko.record === false);
+      ck(`mark try (r8868 (2)) a refusal whose part NO signal names (a banner of unknown wording, the adapter's guess): the use of the account failed — «the last use failed», no part named, never «a limit your mark did not name» (${J(nk)})`,
+        !!nk && nk.sent === true && nk.row === 'failed' && nk.limit === null && nk.record === false);
+      const lfo = (() => { const E = engRed('lane-field-only', [["  const parts = onM.map(refusedPartOf), refusedLanes = [...new Set(parts.filter(Boolean))];", "  const parts = onM.map((s2) => (s2.lane ? String(s2.lane) : null)), refusedLanes = [...new Set(parts.filter(Boolean))];"], ["  const unknown = !onM.length || parts.some((l) => !l);   // r8868 (2): a part no signal names for sure", "  const unknown = false;   // RED: the release's reader — the lane field alone"]]); return E; })();
+      const kmR = lfo ? await realTry('known-marked', lfo) : null;
+      ck(`mark try RED (r8868, the release's reader: the signal's lane field alone): the real capture's refusal of the marked week reads «a limit your reset mark did not name» (${J(kmR)})`,
+        !!kmR && kmR.rec === 'refused-other');   // the store's ONE row record (the page hides a «refused-other» row once the refusal ended the mark)
+    }
   }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 20, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: 21, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);

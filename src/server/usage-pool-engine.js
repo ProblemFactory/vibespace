@@ -5178,15 +5178,28 @@ function markTryEnded(sid, mp, row) {
   markTryRow(mp.member, { ...row, title: mp.title || null });
   console.log(`[pool] ${sid}: the reset mark's try on ${mp.member} ${row.kind === 'no-answer' ? `gave no answer (${row.why})` : `was not sent (${row.why})`}${!mp.sentAt && mp.prev ? `; its link is back on ${mp.prev}` : ''} — ${mp.sentAt ? 'it went: nothing more goes by itself; a person\'s press tries again' : 'the mark is not spent: a person\'s press tries again'}`);
 }
-/** a refusal of the try's turn on M: a MARKED part refused ⇒ «the last use failed», the try spent, the vendor's words kept on the store's
- *  own outcome (ONE record); a part the mark did not name ⇒ said as that, the try NOT spent (r8808 (6)) */
+/** 主开发 r8868 (1): THE ONE READER OF A REFUSED SIGNAL's PART — the signal's own lane where the capture resolved one, else the lane its
+ *  bucket and cap name mean by THE WALL ROAD's OWN RESOLVER (wallLaneOf, read as demoteWalledAccount reads it); a signal still provisional
+ *  at the turn's end, or a guessed bucket, names NO part. Every line of the try's verdict that asks a refused part asks this → lane | null */
+function refusedPartOf(s2) {
+  if (!s2) return null;
+  if (s2.lane) return String(s2.lane);
+  if (s2.provisional) return null;
+  return wallLaneOf(s2.bucket || 'fiveHour', s2.scopedName, !!s2.guessed);
+}
+/** a refusal of the try's turn on M (主开发 r8868 (2)) — THREE CASES, the try spent by its sending in all three (LAW A): a refused part KNOWN and
+ *  MARKED ⇒ «the last use failed», the vendor's words (its press: the undo while a part stands, else Dismiss); KNOWN and NOT marked (every
+ *  signal names its part, none of them marked) ⇒ said as that; NOT KNOWN (a signal of it names no part for sure) ⇒ the use of the account
+ *  DID fail: «the last use failed» with the vendor's words, no part named — never «a limit your mark did not name» on a guess */
 function markTryRefused(sid, session, mp, demoted, sigs, said) {
   const on = (demoted && demoted.key) || ((sigs || []).find((s2) => s2 && s2.key) || {}).key || null;
   if (on !== mp.member) { markTryEnded(sid, mp, { kind: 'no-answer', why: 'moved' }); return; }
-  const refusedLanes = [...new Set((sigs || []).map((s2) => s2 && s2.lane).filter(Boolean))];
+  const onM = (sigs || []).filter((s2) => s2 && (!s2.key || s2.key === mp.member));
+  const parts = onM.map(refusedPartOf), refusedLanes = [...new Set(parts.filter(Boolean))];
   const words = String(said || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const marked = refusedLanes.filter((l) => (mp.lanes || []).includes(l));
-  if (!marked.length) {
+  const unknown = !onM.length || parts.some((l) => !l);   // r8868 (2): a part no signal names for sure
+  if (!marked.length && !unknown) {
     const lane = refusedLanes[0] || null;
     _markProofs.delete(sid);   // r8829 (4): it went — the mark's one proof stays spent (no wall or start sends a second by itself); a person's press tries again
     try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8830: its one record cleared; its parts spent since the sending (A)
@@ -5197,11 +5210,11 @@ function markTryRefused(sid, session, mp, demoted, sigs, said) {
   _markProofs.delete(sid);
   try { resetClaimsStore().clearTry(mp.member, sid); } catch { }   // r8829 (2) / r8830 B: its ONE record cleared — a restart finds no try to call «no answer»; its parts spent since the sending (A)
   markTryRow(mp.member, { kind: 'failed', words, title: mp.title || null });   // the row's ONE record carries the vendor's words
-  console.log(`[pool] ${sid}: the reset mark on ${mp.member} was REFUSED at its one try (${marked.map((l) => quotaModel.laneText(l)).join(', ')}) — said on the row with the vendor's words; no second try by itself`);
+  console.log(`[pool] ${sid}: the reset mark on ${mp.member} was REFUSED at its one try (${marked.length ? marked.map((l) => quotaModel.laneText(l)).join(', ') : 'a part no signal names for sure — the use of the account failed'}) — said on the row with the vendor's words; no second try by itself`);
 }
 /** the try's turn ended without a refusal: commit B decides «served»; until it does, the turn told nothing the row can say */
 function markTryAnswered(sid, session, mp, { sigs = [], slot = null, said = null } = {}) {
-  const marked = (sigs || []).filter((s2) => s2 && s2.key === mp.member && (mp.lanes || []).includes(s2.lane));
+  const marked = (sigs || []).filter((s2) => { if (!s2 || s2.key !== mp.member) return false; const l = refusedPartOf(s2); return !l || (mp.lanes || []).includes(l); });   // r8868 (1): the one reader — a marked part, or one no signal names
   if (marked.length) { markTryRefused(sid, session, mp, null, sigs, said); return; }   // r8808 (6): refused, then went on working: a refusal
   // SERVED (主开发 r8810 (a)): that model — every family the turn served is the try's own, no fallback; that member — the turn's own slot,
   // resolved once at the turn, is M, and the link did not move from the send to the end; decided now from what is in hand (never a late row)
