@@ -1894,6 +1894,8 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         const unconfirmed = !!(v.am.linkUnconfirmed && v.am.linkUnconfirmed(v.P, 'a'));
         const g = r0.code === 'moved' ? await v.capA(() => v.eng.beforeAutoResumeFire('a', s, { personAsked: true })) : false;
         const sent = g ? await v.deliver('a') : false;
+        // r9033 (b): the turn's held mark is cleared at its end — the leg reads whether the turn ever HELD its refusal as unknown, while it held it
+        let heldSeen = false; { let hv = s._turnLedgerHeld; heldSeen = !!(hv && hv.unknown); Object.defineProperty(s, '_turnLedgerHeld', { configurable: true, enumerable: true, get: () => hv, set: (x) => { hv = x; if (x && x.unknown) heldSeen = true; } }); }
         if (how === 'known-marked') v.capture(s, 'seven_day');
         else if (how === 'known-other') v.capture(s, 'five_hour');
         else if (how === 'named-and-general') v.capture(s, 'five_hour', { banner: "You've reached your usage limit" });   // r8871 (1): ONE turn, the event names the five-hour limit, the banner names none
@@ -1901,7 +1903,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         else v.capture(s, null, { banner: "You've reached your usage limit" });   // not known: the wording names no limit (the adapter's guess)
         await new Promise((res) => setImmediate(res));
         const row = v.eng.markTryRowFor(v.M) || {}, st = RCS.at(v.dataDir), c = st.get(v.M);
-        return { code: r0.code || null, gate: g, sent, unconfirmed, held: !!(s._turnLedgerHeld && s._turnLedgerHeld.unknown), why: (st.tryRowOf(v.M) || {}).why || null, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
+        return { code: r0.code || null, gate: g, sent, unconfirmed, held: heldSeen, why: (st.tryRowOf(v.M) || {}).why || null, row: row.kind || null, rec: (st.tryRowOf(v.M) || {}).kind || null, confirmed: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].servedAt), limit: row.limit || null, words: !!row.words, presses: row.kind ? ((AW.markTryRowWords(row, { name: 'Home' }) || { presses: [] }).presses.map((p) => p.act)) : [], record: !!st.tryOf(v.M), tried: !!(c && c.lanes && c.lanes['plan:7d'] && c.lanes['plan:7d'].triedAt) || !c || !c.lanes || !c.lanes['plan:7d'] };
       };
       const km = await realTry('known-marked'), ko = await realTry('known-other'), nk = await realTry('not-known');
       console.log(`  THE REAL CAPTURE (r8868): known and marked ${J(km)} · known, not marked ${J(ko)} · not known ${J(nk)}`);
