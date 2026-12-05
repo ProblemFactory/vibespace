@@ -1172,9 +1172,15 @@ class MessageManager extends MessageWindow {
   // fork hand-off — name none of it)
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
-    const c = cutOf(this.messages, this._pendingRowCut);
-    return c.ids.some((id) => { const m = this.messageIndex.get(id); return !!m && m.uuid === leafUuid; });
+    const c = cutOf(this._cutCards(this._pendingRowCut), this._pendingRowCut);
+    return c.ids.some((id) => { const m = this._cardById(id); return !!m && m.uuid === leafUuid; });
   }
+  /** E4 «range cards» (主开发 r8154): the cards a cut reads. A pass of the converter (src/history-pass.js) keeps its older cards as ROWS of a
+   *  ledger (`_ledger`): the cut then reads the rows (in mint order, light objects carrying what a cut reads) merged with these cards.
+   *  With no ledger — every other conversion — these cards, as always. `cut` names its uuids (the rows carry them only as hashes) */
+  _cutCards(cut = null) { return this._ledger ? this._ledger.withCards(this.messages, cut) : this.messages; }
+  /** a card by id — or, under a pass's ledger, that row */
+  _cardById(id) { return this.messageIndex.get(id) || (this._ledger ? this._ledger.rowById(id) : undefined); }
   _flushRowCut(emit) {
     const c = this._pendingRowCut;
     this._pendingRowCut = null;
@@ -1183,14 +1189,17 @@ class MessageManager extends MessageWindow {
 
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
   _processRewindCut({ targetUuid = null, leafUuid = undefined, untilId = null } = {}, emit) {
-    const c = cutOf(this.messages, { targetUuid, leafUuid, untilId });
+    const list = this._cutCards({ targetUuid, leafUuid });
+    const c = cutOf(list, { targetUuid, leafUuid, untilId });
     if (c.already) { // a twin: its leftovers (a card drawn after the cut) join the cut it has — no second notice
-      const left = c.ids.length ? applyRewound(this.messages, c.ids, 'rollback') : [];
+      const left = c.ids.length ? applyRewound(list, c.ids, 'rollback') : [];
+      if (this._ledger) this._ledger.commit(list);
       if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
       return { taken: 0, already: true };
     }
-    const prompts = c.ids.filter((id) => isPersonPrompt(this.messageIndex.get(id))).length;
-    const ids = applyRewound(this.messages, c.ids, 'rollback');
+    const prompts = c.ids.filter((id) => isPersonPrompt(this._cardById(id))).length;
+    const ids = applyRewound(list, c.ids, 'rollback');
+    if (this._ledger) this._ledger.commit(list);
     if (c.placed && !ids.length) return { taken: 0 };
     const n = ids.length;
     // English fallback + the numbers (the 2.227.4 noticeKind contract)
@@ -2566,7 +2575,7 @@ class MessageManager extends MessageWindow {
         // device-parsed history) lands on the SAME id — duplicates become
         // no-ops instead of double cards (R0 join guarantee).
         const msgId = `${this.sessionId}:t:${block.id}`;
-        if (this.messageIndex.has(msgId)) {
+        if (this.messageIndex.has(msgId) || (this._ledger && this._ledger.hasId(msgId))) {   // E4: under a pass's ledger, an id its rows hold
           // already minted (replay overlap) — refresh the pending mapping so
           // a later tool_result still resolves it, and never re-create.
           if (!this.pendingToolCalls.has(block.id)) this.pendingToolCalls.set(block.id, { msgId, block });

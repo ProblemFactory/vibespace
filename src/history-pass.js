@@ -27,7 +27,7 @@ const WIRING = new Set(['listeners', 'recordTable']);
 // let go (主开发 r8358): its one reader needs fields only the hub's own buffer copies carry — a transcript record never does
 const LET_GO = new Set(['_cliUserUuids']);
 // global to the pass, never copied into a checkpoint (read «as of» its line)
-const GLOBAL = new Set(['_rkCounts']);
+const GLOBAL = new Set(['_rkCounts', '_ledger']);
 
 // ── THE MINT TABLE (主开发 r8352 / r8358): the converter's per-key card counts (`_rkCounts`: a key's cards are numbered `.1`, `.2`, … in
 // the order the file mints them) are CUMULATIVE over the whole conversation and never deleted — one table a pass, GLOBAL, never copied
@@ -41,13 +41,14 @@ let HASH_MASK = 0xffffffff;   // tests only (_setHashBitsForTest): a narrow hash
 const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 const hashPair = (k) => [fnv(k, 0x811c9dc5) & HASH_MASK, HASH_MASK === 0xffffffff ? (fnv(k, 0x9e3779b1) | 1) >>> 0 : 1];
 class MintTable {
-  constructor() { this._alloc(1 << 12); this.n = 0; this.multi = new Map(); }
+  /** `wide`: always the full 64-bit pair (an id set that must never drop a new id to a narrow test hash) */
+  constructor({ wide = false } = {}) { this._alloc(1 << 12); this.n = 0; this.multi = new Map(); this.hash = wide ? (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0] : hashPair; }
   _alloc(cap) { this.cap = cap; this.hi = new Uint32Array(cap); this.lo = new Uint32Array(cap); this.line = new Int32Array(cap).fill(-1); }
   _slot(h1, h2) { let i = h1 & (this.cap - 1); while (this.line[i] !== -1) { if (this.hi[i] === h1 && this.lo[i] === h2) return i; i = (i + 1) & (this.cap - 1); } return -1 - i; }
   /** a mint of key k at line l (the live pass's `_rkCounts.set`) */
   add(k, l) {
     const lines = this.multi.get(k); if (lines) { lines.push(l); return; }
-    const [h1, h2] = hashPair(k), at = this._slot(h1, h2);
+    const [h1, h2] = this.hash(k), at = this._slot(h1, h2);
     if (at >= 0) { this.multi.set(k, [this.line[at], l]); return; }   // its second mint: the exact key keeps every line from now on
     const i = -1 - at; this.hi[i] = h1; this.lo[i] = h2; this.line[i] = l; this.n++;
     if (this.n * 4 > this.cap * 3) this._grow();   // load ≤ 0.75
@@ -56,7 +57,7 @@ class MintTable {
   /** k's mints before line L (every mint when L is Infinity) */
   countBefore(k, L = Infinity) {
     const lines = this.multi.get(k); if (lines) { let c = 0; for (const l of lines) if (l < L) c++; return c; }
-    const [h1, h2] = hashPair(k), at = this._slot(h1, h2);
+    const [h1, h2] = this.hash(k), at = this._slot(h1, h2);
     return at >= 0 && this.line[at] < L ? 1 : 0;
   }
   /** its counted bytes: the three columns, and the exact keys with their lines */
@@ -68,6 +69,118 @@ const liveCounts = (table, mm) => ({ get: (k) => table.countBefore(k) || undefin
 const countsAt = (table, L) => { const own = new Map(); return { get: (k) => (own.has(k) ? own.get(k) : (table.countBefore(k, L) || undefined)), set(k, n) { own.set(k, n); return this; }, has: (k) => own.has(k) || table.countBefore(k, L) > 0 }; };
 // let go (r8358): `_cliUserUuids` — its one reader needs fields only the hub's own buffer copies carry
 const LET_GO_MAP = Object.freeze({ get: () => undefined, has: () => false, set() { return this; }, size: 0 });
+
+// ── THE LEDGER (v) (主开发 r8154; the plan check's find 33): the pass keeps a WINDOW of full cards (the last WINDOW placed, and every
+// card a carried field names); an older card becomes a ROW — what the converter's old-card readers in a transcript read (the rewind cut:
+// order, role, uuid, rewound, batchOf, the notice and prompt marks; the repeated tool_use: its id), ~31 bytes a row in typed columns.
+// The converter reads rows only through its ledger hook (message-manager.js `_cutCards` / `_cardById`, the tool_use's `hasId`), present
+// only under a pass. A row's rewound mark carries the LINE of the cut that set it, so a view at a checkpoint's line reads it «as of».
+const WINDOW = 64;   // never below the converter's tail readers: the 12-card look (a queued command's dedupe); the trim keeps WINDOW, the list grows to 2×WINDOW
+const ROLE_CODE = { user: 1, assistant: 2, tool: 3, system: 4 }, ROLE_NAME = [undefined, 'user', 'assistant', 'tool', 'system'];
+const F_NOTICE_REWIND = 1, F_NOTICE = 2, F_ORIGIN = 4, F_SYNTH = 8, F_MIDTURN = 16, F_BATCH = 32, F_UUID = 64;
+const RW_CODE = { rollback: 1, superseded: 2 }, RW_NAME = [undefined, 'rollback', 'superseded'];
+const h64 = (k) => [fnv(k, 0x811c9dc5), (fnv(k, 0x9e3779b1) | 1) >>> 0];   // a uuid's own hash (never the tests' narrow one)
+class Ledger {
+  constructor() { this.n = 0; this._alloc(4096); this.toolIds = new Map(); this._ids = new MintTable({ wide: true }); }
+  _alloc(cap) {
+    const old = this.cap ? this : null; this.cap = cap;
+    const mk = (T, f) => { const a = new T(cap); if (old) a.set(old[f].subarray(0, old.n)); return a; };
+    for (const [f, T] of [['ord', Uint32Array], ['line', Int32Array], ['role', Uint8Array], ['flags', Uint8Array], ['rw', Uint8Array], ['rwAt', Int32Array], ['uH', Uint32Array], ['uL', Uint32Array], ['bH', Uint32Array], ['bL', Uint32Array]]) this[f] = mk(T, f);
+  }
+  /** a card leaving the window at line `at` → its row (a view «as of» L holds the rows trimmed before L: a card trimmed later is still in
+   *  that checkpoint's window, full) */
+  add(m, at) {
+    if (this.n === this.cap) this._alloc(this.cap * 2);
+    const i = this.n++;
+    this.ord[i] = m.__ord >>> 0; this.line[i] = at; this.role[i] = ROLE_CODE[m.role] || 0;
+    let f = 0;
+    if (m.noticeKind === 'rewound') f |= F_NOTICE_REWIND; else if (m.noticeKind) f |= F_NOTICE;
+    if (m.originKind) f |= F_ORIGIN; if (m.synthetic) f |= F_SYNTH; if (m.midTurn) f |= F_MIDTURN;
+    if (m.batchOf) { f |= F_BATCH; [this.bH[i], this.bL[i]] = h64(String(m.batchOf)); }
+    if (typeof m.uuid === 'string' && m.uuid) { f |= F_UUID; [this.uH[i], this.uL[i]] = h64(m.uuid); }
+    this.flags[i] = f; this.rw[i] = RW_CODE[m.rewound] || 0; this.rwAt[i] = m.rewound ? -1 : 0x7fffffff;
+  }
+  /** a tool card's id seen (the repeated tool_use's guard reads it «as of» a line) */
+  noteToolId(id, line) { if (!this.toolIds.has(id)) this._ids.add(id, line); this.toolIds.set(id, 1); }
+  bytes() { return this.cap * 31 + this._ids.bytes(); }
+}
+/** what the converter's hook reads: the ledger «as of» line L (Infinity: the live pass), its marks written globally (live) or into an
+ *  overlay (a restored manager's own) */
+function ledgerView(ledger, L, liveLine) {
+  const overlay = L === Infinity ? null : new Map();
+  let lastById = null;
+  const rwOf = (i) => (overlay && overlay.has(i) ? overlay.get(i) : (ledger.rwAt[i] < L ? RW_NAME[ledger.rw[i]] : undefined));
+  return {
+    withCards(messages, cut) {
+      const t = cut && typeof cut.targetUuid === 'string' ? cut.targetUuid : null, lf = cut && typeof cut.leafUuid === 'string' ? cut.leafUuid : null;
+      const tH = t ? h64(t) : null, lH = lf ? h64(lf) : null;
+      const rows = []; lastById = new Map();
+      for (let i = 0; i < ledger.n; i++) {
+        if (ledger.line[i] >= L) continue;
+        const f = ledger.flags[i], r = { id: '#row:' + i, role: ROLE_NAME[ledger.role[i]], __row: i, __ord: ledger.ord[i] };
+        if (f & F_UUID) r.uuid = tH && ledger.uH[i] === tH[0] && ledger.uL[i] === tH[1] ? t : lH && ledger.uH[i] === lH[0] && ledger.uL[i] === lH[1] ? lf : '#uuid';
+        const rw = rwOf(i); if (rw) r.rewound = rw;
+        if (f & F_BATCH) r.batchOf = tH && ledger.bH[i] === tH[0] && ledger.bL[i] === tH[1] ? t : '#batch';
+        if (f & F_NOTICE_REWIND) r.noticeKind = 'rewound'; else if (f & F_NOTICE) r.noticeKind = '#notice';
+        if (f & F_ORIGIN) r.originKind = '#origin'; if (f & F_SYNTH) r.synthetic = true; if (f & F_MIDTURN) r.midTurn = true;
+        rows.push(r); lastById.set(r.id, r);
+      }
+      // the merge in MINT ORDER — rows are added when they LEAVE the window (a named card leaves late), so they are sorted first; a card
+      // newer than every row (no stamp yet) last, in its place
+      rows.sort((x, y) => x.__ord - y.__ord);
+      const out = []; let j = 0;
+      for (const m of messages) { const o = Number.isFinite(m.__ord) ? m.__ord : Infinity; while (j < rows.length && rows[j].__ord < o) out.push(rows[j++]); out.push(m); }
+      while (j < rows.length) out.push(rows[j++]);
+      return out;
+    },
+    /** a cut's marks on rows, written back (globally at the live line, or into this view's overlay) */
+    commit(list) {
+      for (const r of list) {
+        if (r.__row === undefined) continue;
+        const i = r.__row, now = r.rewound || undefined;
+        if (now === rwOf(i)) continue;
+        if (overlay) overlay.set(i, now); else { ledger.rw[i] = RW_CODE[now] || 0; ledger.rwAt[i] = liveLine(); }
+      }
+    },
+    rowById: (id) => (lastById ? lastById.get(id) : undefined),
+    hasId: (id) => ledger._ids.countBefore(id, L) > 0,
+  };
+}
+/** the ids the carried fields name (their cards stay FULL in the window, whatever their age) */
+function namedIds(mm) {
+  const out = new Set(), add = (x) => { if (typeof x === 'string') out.add(x); };
+  for (const v of (mm.pendingToolCalls || new Map()).values()) add(v && v.msgId);
+  for (const v of (mm.taskMsgByToolUse || new Map()).values()) add(v);
+  for (const v of (mm.taskMsgByTaskId || new Map()).values()) add(v);
+  for (const v of (mm.userMessageIds || new Map()).values()) add(v);
+  for (const v of (mm._shapeDrift || new Map()).values()) add(v && v.msgId);
+  for (const v of (mm._codeChangeCards || new Map()).values()) add(v);
+  for (const v of (mm._autoAllowLines || new Map()).values()) add(v);
+  for (const v of (mm._webuiCopies || new Map()).values()) add(v && v.id);
+  for (const id of (mm._askIds || [])) add(id);
+  for (const id of (mm._lateWaiting || [])) add(id);
+  add(mm._initMsgId); add(mm._lastHookCard && mm._lastHookCard.msgId); add(mm._openSafetyStop && mm._openSafetyStop.id); add(mm._rewindAsked && mm._rewindAsked.lastId);
+  for (const m of (mm._afloat || [])) add(m && m.id);
+  return out;
+}
+/** the live pass: every new card stamped (mint order, mint line — non-enumerable: never on a card that leaves the hub); then, past
+ *  twice the window, the cards older than the last WINDOW and named by nothing become rows */
+function stampAndTrim(mm, ledger, st, line, windowSize) {
+  const ms = mm.messages;
+  for (const m of ms) if (!Number.isFinite(m.__ord)) {
+    Object.defineProperty(m, '__ord', { value: st.ord++, enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(m, '__mline', { value: line, enumerable: false, configurable: true, writable: true });
+    if (m.role === 'tool' && typeof m.id === 'string') ledger.noteToolId(m.id, line);
+  }
+  if (ms.length <= 2 * windowSize) return;
+  const named = namedIds(mm), from = ms.length - windowSize, keep = [];
+  for (let i = 0; i < ms.length; i++) {
+    const m = ms[i];
+    if (i >= from || named.has(m.id)) { keep.push(m); continue; }
+    ledger.add(m, line); mm.messageIndex.delete(m.id);
+  }
+  mm.messages = keep;
+}
 
 const isSub = (r) => !!(r && (r.parent_tool_use_id || r.isSidechain));
 /** a record with its line riding non-enumerable (the converter reads it; JSON of the record never sees it) */
@@ -87,17 +200,22 @@ function snapshot(mm) {
     if (typeof v === 'function') continue;
     data[k] = v;
   }
-  const peers = [];
-  for (const m of mm.messages || []) if (m && m[PEER_RECORDED] !== undefined) peers.push([m.id, m[PEER_RECORDED]]);
-  return { blob: v8.serialize(data), peers };
+  const peers = [], stamps = [];
+  for (const m of mm.messages || []) {
+    if (m && m[PEER_RECORDED] !== undefined) peers.push([m.id, m[PEER_RECORDED]]);
+    if (m && Number.isFinite(m.__ord)) stamps.push([m.id, m.__ord, m.__mline]);
+  }
+  return { blob: v8.serialize(data), peers, stamps };
 }
 /** a fresh manager carrying a checkpoint's data (its wiring its own) */
-function restore(cp, { backend, prefix, threadId, mints }) {
+function restore(cp, { backend, prefix, threadId, mints, ledger }) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   Object.assign(mm, v8.deserialize(cp.blob));
   mm._live = false;
   mm._rkCounts = countsAt(mints, cp.line);
   mm._cliUserUuids = LET_GO_MAP;
+  if (ledger) mm._ledger = ledgerView(ledger, cp.line, () => -1);
+  if (cp.stamps && cp.stamps.length) { const byId = new Map(cp.stamps.map(([id, o, l]) => [id, [o, l]])); for (const m of mm.messages || []) { const s = byId.get(m.id); if (s) { Object.defineProperty(m, '__ord', { value: s[0], enumerable: false, configurable: true, writable: true }); Object.defineProperty(m, '__mline', { value: s[1], enumerable: false, configurable: true, writable: true }); } } }
   if (cp.peers.length) {
     const byId = new Map(cp.peers);
     for (const m of mm.messages || []) if (byId.has(m.id)) Object.defineProperty(m, PEER_RECORDED, { value: byId.get(m.id), enumerable: false, configurable: true, writable: true });
@@ -112,16 +230,18 @@ function feedOne(mm, rec) {
 
 /** THE PASS. `entries`: the file's records in order, each { line, start, rec } (start: its byte offset). → the pass:
  *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed } */
-function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY } = {}) {
+function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   mm._live = false;
-  const mints = new MintTable();
+  const mints = new MintTable(), ledger = windowSize > 0 ? new Ledger() : null, st = { ord: 0 };
   mm._rkCounts = liveCounts(mints, mm);
   mm._cliUserUuids = LET_GO_MAP;
+  let liveLine = -1;
+  if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine);
   const checkpoints = [], results = new Map();
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints,
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger,
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
@@ -136,7 +256,9 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
           lastCp = e.start;
         }
         for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
+        liveLine = e.line;
         feedOne(mm, withLine(rec, e.line));
+        if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize);
         prevKey = key; fed++; lastLine = e.line;
       }
       return pass;
@@ -186,4 +308,4 @@ function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, withLine, CHECKPOINT_EVERY, MintTable, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };

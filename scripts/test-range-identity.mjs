@@ -175,10 +175,11 @@ function e1Slab(L, fromLine, toLine) {
 // STAGE 1: THE RANGE OP (src/history-pass.js) — one pass a stand-in at a given checkpoint spacing, then rangeAt; equal everywhere
 const entriesOf = (L) => { let at = 0; return L.map((l, k) => { const start = at; at += Buffer.byteLength(l) + 1; let rec = null; try { rec = JSON.parse(l); } catch { } return rec ? { line: k, start, rec } : null; }); };
 const passes = new Map();
-const passOf = (L, every) => { const key = `${every}:${L.length}:${L[0] && L[0].length}`; if (!passes.has(key)) { const E = entriesOf(L); passes.set(key, { E, pass: PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every }).feed(E.filter(Boolean)).finish() }); } return passes.get(key); };   // .finish(): the file's real end, the whole's one end
-const rangeReader = (every) => (L, a, b) => { const { E, pass } = passOf(L, every); const r = PASS.rangeAt(pass, (k) => E[k] || null, a, b); return { messages: r.messages.filter((m) => !HUB_ONLY.test(m.id)), from: r.from, to: r.to, runCut: null }; };
+const passOf = (L, every, win) => { const key = `${every}:${win}:${L.length}:${L[0] && L[0].length}`; if (!passes.has(key)) { const E = entriesOf(L); passes.set(key, { E, pass: PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every, ...(win ? { window: win } : {}) }).feed(E.filter(Boolean)).finish() }); } return passes.get(key); };   // .finish(): the file's real end, the whole's one end
+const rangeReader = (every, win) => (L, a, b) => { const { E, pass } = passOf(L, every, win); const r = PASS.rangeAt(pass, (k) => E[k] || null, a, b); return { messages: r.messages.filter((m) => !HUB_ONLY.test(m.id)), from: r.from, to: r.to, runCut: null }; };
 const READERS = [{ name: 'E1\'s slab (today)', read: e1Slab, equal: false },
-  { name: 'the range op (a checkpoint every 512 B)', read: rangeReader(512), equal: true }, { name: 'the range op (a checkpoint every 3 KiB)', read: rangeReader(3 * 1024), equal: true }];
+  { name: 'the range op (a checkpoint every 512 B)', read: rangeReader(512), equal: true }, { name: 'the range op (a checkpoint every 3 KiB)', read: rangeReader(3 * 1024), equal: true },
+  { name: 'the range op (a checkpoint every 512 B, a window of 16 cards — the converter\'s 12-card look kept — the rest the ledger\'s rows)', read: rangeReader(512, 16), equal: true }];
 
 // ── THE COMPARISON on what a person sees (§3) ──
 const FIELDS = ['role', 'status', 'turnIndex', 'rewound', 'noticeKind', 'originKind', 'peerFrom', 'content', 'taskInfo'];
@@ -296,10 +297,11 @@ console.log('§7 D «a rewind reaching back»: a cut whose target lies past any 
   const marked = D.W.cards.filter((m) => m.rewound === 'rollback'), notice = D.W.cards.filter((m) => m.noticeKind === 'rewound'), dups = D.W.cards.filter((m) => m.id === DUP);
   ok(marked.length > 64 && notice.length === 1 && notice[0].content && notice[0].content[0] && notice[0].content[0].rewindData && notice[0].content[0].rewindData.prompts === 37 && dups.length === 1,
     `D formed (the whole): the cut marks ${marked.length} cards taken back (more than a 64-card window), ONE notice (${notice[0] && J(notice[0].content[0].rewindData)}), and the tool id used twice keeps ONE card`, notice.map(view));
-  const E = entriesOf(D.L), PD = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(E.filter(Boolean)).finish();
-  const lastW = D.W.cards.slice(-64), lastP = PD.mm.messages.slice(-64);
+  const E = entriesOf(D.L), PD = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512, window: 16 }).feed(E.filter(Boolean)).finish();
+  const k = Math.min(64, PD.mm.messages.length), lastW = D.W.cards.slice(-k), lastP = PD.mm.messages.slice(-k);
+  ok(PD.ledger && PD.ledger.n > 64, `the pass with a window of 16 cards keeps ${PD.ledger && PD.ledger.n} of D's cards as ledger rows (${PD.ledger && PD.ledger.bytes()} bytes counted), ${PD.mm.messages.length} full`);
   const passDiffs = compare(lastW.filter((m) => !HUB_ONLY.test(m.id)), lastP.filter((m) => !HUB_ONLY.test(m.id)));
-  ok(passDiffs.length === 0, `the pass's own last 64 cards equal the whole's (the notice, its counts and the marks within them)`, passDiffs.slice(0, 6));
+  ok(passDiffs.length === 0, `the pass's own last ${k} cards (its window: the notice, its counts read over the ledger's rows, the marks) equal the whole's`, passDiffs.slice(0, 6));
   // every range at three bounds; a range that ENDS before the cut's row may differ ONLY in what a later record writes into its cards —
   // the cut's marks (rewound) and the second use of the tool id (its card's result): STAGE 2's forward log, named here
   const cutLine = D.mark.cut, starts = runStarts(D.L), size = fs.statSync(D.fp).size;
