@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { idHash, COLD_ROW_BUDGET } = require('./cache-bounds.js');
+const { readExact } = require('./read-exact.js');   // the short-read law's one counted reader (r7700): readPlacesAsync's windows
 
 const CHUNK = 2 * 1024 * 1024;
 const stale = (why) => Object.assign(new Error('a ledger place went stale: ' + why), { code: 'STALE' });
@@ -143,7 +144,9 @@ async function readPlacesAsync(dir, shards, sh, off, n, stats = { missing: 0, mi
         let nl = buf.length ? buf.indexOf(10, o - base) : -1;
         while (nl < 0) {
           const more = Buffer.alloc(ASYNC_CHUNK);
-          const { bytesRead } = await fh.read(more, 0, ASYNC_CHUNK, base + buf.length);
+          // the short-read law (主开发 r8914): the window through the COUNTED reader — a count below the ask is the shard's end, and a
+          // place whose line it cuts is STALE below («not read»: the caller refuses the batch), never a shorter list of lines
+          const bytesRead = await readExact(fh, more, 0, ASYNC_CHUNK, base + buf.length);
           if (bytesRead <= 0) break;
           buf = buf.length ? Buffer.concat([buf, more.subarray(0, bytesRead)]) : more.subarray(0, bytesRead);
           nl = buf.indexOf(10, o - base);
