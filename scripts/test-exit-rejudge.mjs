@@ -534,19 +534,24 @@ console.log('③ control (a patched copy)');
 console.log('④ r8967 (2): a holder kept on a membership still being read — read again by itself, withdrawn at the bound by its own word');
 {
   const MF = require('../src/member-facts.js');
-  async function unreadScene(tag, { plan, Mgr = ExitProxyManager }) {
+  async function unreadScene(tag, { plan, plan2 = ['fail'], second = false, Mgr = ExitProxyManager }) {
     const w = world(Mgr);
     let T = 1e9; const due = []; const T0x = 1e9;
     w.ex.now = () => T;
     w.ex.timers = { set: (fn, ms) => { const h = { at: T + Math.max(0, Number(ms) || 0), fn, live: true }; due.push(h); return h; }, clear: (h) => { if (h) h.live = false; } };
     const cards = []; w.ex.emitCard = (sess, card) => { cards.push(card); return true; };
-    // the moved cwd's realpath answers by the plan (a failure: the reader's timeout, a fact UNKNOWN); every other path reads as itself
-    let tries = 0;
+    // the moved cwd's realpath answers by the plan (a failure: the reader's timeout, a fact UNKNOWN); every other path reads as itself.
+    // r9081: a plan is a list by try, or a function of the time since the first holder's move (ms → step); a step { after, then } is a
+    // read still OUT for `after` ms of the scene's clock; '/elsewhere2' (the second holder's move) answers by plan2
+    let tries = 0, tries2 = 0, Tm = null;
+    const late = () => Object.assign(new Error('the reader timed out'), { safeFsTimeout: true });
+    const stepOf = (pl, n) => (typeof pl === 'function' ? pl(T - (Tm == null ? T : Tm)) : pl[Math.min(n, pl.length - 1)]);
     const reader = { call: (op, { path: p }) => {
       if (op === 'stat') return Promise.resolve({ isDirectory: true, isFile: false });
-      if (p !== '/elsewhere') return Promise.resolve({ path: p });
-      const step = plan[Math.min(tries, plan.length - 1)]; tries++;
-      return step === 'fail' ? Promise.reject(Object.assign(new Error('the reader timed out'), { safeFsTimeout: true })) : Promise.resolve({ path: step });
+      if (p !== '/elsewhere' && p !== '/elsewhere2') return Promise.resolve({ path: p });
+      const step = p === '/elsewhere' ? stepOf(plan, tries++) : stepOf(plan2, tries2++);
+      if (step && typeof step === 'object') return new Promise((res, rej) => { due.push({ at: T + step.after, live: true, fn: () => (step.then === 'fail' ? rej(late()) : res({ path: step.then })) }); });
+      return step === 'fail' ? Promise.reject(late()) : Promise.resolve({ path: step });
     } };
     w.tasks._mfacts = MF.create({ reader: () => reader, fallback: null, onMoved: (op, p, v) => w.tasks._memberMoved(op, p, v), now: () => T });
     const turns = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -563,18 +568,34 @@ console.log('④ r8967 (2): a holder kept on a membership still being read — r
     grantBoth(w, hid, [{ kind: 'group', id: g.id }]);
     try { w.ex.ctxFor(w.sessions.get('w1'), 'w1'); } catch { } await turns();   // the start cwd read FIRST (a use on a still-read answer is refused)
     const a = await arm(w, hid, 'w1', { ask: false });
-    const T0 = T;
+    let b = null;
+    if (second) {   // r9081 (1): a SECOND holder of the same machine, a member now — its folder moves later (moveSecond)
+      w.sessions.set('w2', { name: 'cy', backend: 'codex', backendSessionId: 'T2', cwd: '/work/a/x2' });
+      try { w.ex.ctxFor(w.sessions.get('w2'), 'w2'); } catch { } await turns();
+      b = await arm(w, hid, 'w2', { ask: false });
+    }
+    const T0 = T; Tm = T;
     w.sessions.get('w1').cwd = '/elsewhere'; w.broadcastActiveSessions(); await turns();
-    const live = () => { const lv = w.ex._live.get(hid); return !!(lv && lv.users.has('w1')); };
-    return { w, hid, a, T0, cards, advanceTo, live, tries: () => tries, row: () => w.ex.publicExit(w.ex._raw(hid)) };
+    const liveOf = (sid) => { const lv = w.ex._live.get(hid); return !!(lv && lv.users.has(sid)); };
+    const live = () => liveOf('w1');
+    const moveSecond = async () => { w.sessions.get('w2').cwd = '/elsewhere2'; w.broadcastActiveSessions(); await turns(); };
+    return { w, hid, a, b, T0, cards, advanceTo, live, liveOf, moveSecond, tries: () => tries, tries2: () => tries2, timers: () => due.filter((h) => h.live).length, row: () => w.ex.publicExit(w.ex._raw(hid)) };
   }
   const stopsOf = (w) => (w.ex._judgedOut || []).flatMap((o) => (o && o.stopped) || []);
-  const end = (sc) => { try { sc.a.o.s.destroy(); } catch { } for (const [k] of sc.w.ex._live) { try { sc.w.ex.stop(k); } catch { } } sc.w.todos.stop(); };
+  const end = (sc) => { try { sc.a.o.s.destroy(); } catch { } try { if (sc.b) sc.b.o.s.destroy(); } catch { } for (const [k] of sc.w.ex._live) { try { sc.w.ex.stop(k); } catch { } } sc.w.todos.stop(); };
+  // r9081 (3): the row's note through the PAGE's own function (src/lib/sidebar-mounts.js exitEndedWords — its body read from the file,
+  // the words as the English dictionary has them)
+  const endedWords = (() => { const SM = read('src/lib/sidebar-mounts.js'), i = SM.indexOf('export function exitEndedWords('); if (i < 0) throw new Error('GONE: exitEndedWords');
+    const body = SM.slice(i + 'export '.length, SM.indexOf('\n}\n', i) + 2); const tr = (k, v) => String(k).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? String(v[n]) : m));
+    return new Function('tr', body + '; return exitEndedWords;')(tr); })();
   // (i) THE READ FAILS FOR GOOD: kept up to the bound — read again by itself meanwhile — withdrawn AT it by its own word
   {
     const sc = await unreadScene('fails', { plan: ['fail'] });
+    const key1 = [...sc.w.ex._unreadSince.keys()][0], since0 = sc.w.ex._unreadSince.get(key1);
     await sc.advanceTo(sc.T0 + 59000);
-    const keptAt59 = sc.live(), triesAt59 = sc.tries(), readsAt59 = sc.w.ex._unreadReads;
+    const keptAt59 = sc.live(), triesAt59 = sc.tries(), readsAt59 = sc.w.ex._unreadReads, sinceAt59 = sc.w.ex._unreadSince.get(key1);
+    ok(since0 === sc.T0 && sinceAt59 === since0 && triesAt59 >= 4,
+      `④ r9081 (3): a read that LANDS UNREAD AGAIN never restarts the clock — ${triesAt59} failed landings, the bound still counted from the first keep`, JSON.stringify({ since0, sinceAt59, T0: sc.T0, triesAt59 }));
     await sc.advanceTo(sc.T0 + 60000);
     const gone = !sc.live(), st = stopsOf(sc.w).filter((x) => x.sessionId === 'w1');
     const v = gone ? await echoOrClose(sc.a.o, 'two') : 'kept';
@@ -586,6 +607,15 @@ console.log('④ r8967 (2): a holder kept on a membership still being read — r
       '④ …and AT the bound (60 s after the re-judge that first kept it) it is WITHDRAWN: the forward stopped, the holder dropped, the pair refused — by its own reason (folder-unread), never a person\'s revoke', JSON.stringify({ gone, v, pair, st }));
     ok(sc.cards.length === 1 && /its folder could not be read|folder could not be read/.test(sc.cards[0].text) && !!(row && row.ended && row.ended.why === 'folder-unread'),
       '④ …said ONCE: the agent\'s one card (its words: the folder could not be read) and the machine row\'s note (publicExit ended) — no For-you item', JSON.stringify({ cards: sc.cards.length, row: row && row.ended }));
+    ok(sc.w.ex._unreadTimer == null && sc.w.ex._unreadSince.size === 0 && sc.w.ex._unreadPlan.size === 0,
+      '④ r9081 (3): the hub\'s own read-again timer is LET GO at the withdrawal (no holder kept)', JSON.stringify({ timer: sc.w.ex._unreadTimer != null, since: sc.w.ex._unreadSince.size }));
+    // r9081 (3): THE ROW's NOTE, drawn by the page's own words function and TAKEN AWAY at the machine's next use (the folder reads again)
+    const drawn = endedWords({ exit: row });
+    sc.w.sessions.get('w1').cwd = '/work/a/x'; sc.w.broadcastActiveSessions(); await sc.advanceTo(sc.T0 + 60500);
+    let again = null; try { again = await sc.w.ex.use(sc.w.sessions.get('w1'), 'w1', 'Box'); } catch (e) { again = { e: e.code || e.message }; }
+    const after = endedWords({ exit: sc.row() });
+    ok(drawn === 'cx: its borrowed network was ended — its folder could not be read' && !!(again && again.url) && after === '',
+      '④ r9081 (3): the machine row\'s note DRAWN by sidebar-mounts exitEndedWords («cx: its borrowed network was ended — its folder could not be read») and TAKEN AWAY at the machine\'s next use', JSON.stringify({ drawn, again: again && (again.e || !!again.url), after }));
     end(sc);
   }
   // (ii) THE READ LANDS AS A MEMBER inside the bound: kept, never dropped in between, and the bound's clock gone
@@ -595,8 +625,8 @@ console.log('④ r8967 (2): a holder kept on a membership still being read — r
     const at30 = sc.live();
     await sc.advanceTo(sc.T0 + 61000);
     const v = await echoOrClose(sc.a.o, 'two');
-    ok(at30 && sc.live() && v === 'echo' && sc.w.ex._unreadSince.size === 0 && !stopsOf(sc.w).some((x) => x.sessionId === 'w1') && sc.cards.length === 0,
-      '④ the read LANDING AS A MEMBER inside the bound (a symlinked cwd into the folder): kept at 30 s and past 61 s, the connection still carrying bytes, never dropped in between — the bound\'s clock gone', JSON.stringify({ at30, now: sc.live(), v, since: sc.w.ex._unreadSince.size, cards: sc.cards.length }));
+    ok(at30 && sc.live() && v === 'echo' && sc.w.ex._unreadSince.size === 0 && sc.w.ex._unreadTimer == null && !stopsOf(sc.w).some((x) => x.sessionId === 'w1') && sc.cards.length === 0,
+      '④ the read LANDING AS A MEMBER inside the bound (a symlinked cwd into the folder): kept at 30 s and past 61 s, the connection still carrying bytes, never dropped in between — the bound\'s clock gone, and its timer let go (r9081 (3))', JSON.stringify({ at30, now: sc.live(), v, since: sc.w.ex._unreadSince.size, cards: sc.cards.length }));
     end(sc);
   }
   // (iii) THE READ LANDS AS NOT A MEMBER: cut at the landing, long before the bound (the folder rule's ordinary end, no folder-unread)
@@ -608,11 +638,98 @@ console.log('④ r8967 (2): a holder kept on a membership still being read — r
       '④ the read LANDING AS NOT A MEMBER: cut at the landing (the retry 1 s on), never kept to the bound — the folder rule\'s own end, not folder-unread', JSON.stringify({ gone, st, cards: sc.cards.length }));
     end(sc);
   }
+  // ── 主开发 r9081 (1): EACH HOLDER ITS OWN STEPS, AND NO HOLDER CUT ON A READ THAT WAS NEVER ANSWERED ──
+  // (iv) a second holder kept forty seconds into the first's window, its folder landing as a member at 61 s: kept (its own steps read
+  // it); the first, failing for good, withdrawn at its own bound
+  const twoHolders = async (tag, Mgr) => {
+    const sc = await unreadScene(tag, { plan: ['fail'], plan2: (ms) => (ms < 61000 ? 'fail' : '/work/a/y'), second: true, Mgr });
+    await sc.advanceTo(sc.T0 + 40000); await sc.moveSecond();
+    await sc.advanceTo(sc.T0 + 60000);
+    const firstGone = !sc.live();
+    await sc.advanceTo(sc.T0 + 101000);
+    const st2 = stopsOf(sc.w).filter((x) => x.sessionId === 'w2');
+    const v2 = sc.liveOf('w2') ? await echoOrClose(sc.b.o, 'two') : 'gone';
+    const o = { firstGone, second: sc.liveOf('w2'), v2, st2, tries2: sc.tries2() };
+    end(sc); return o;
+  };
+  // (v) one holder whose folder reads again at 32 s (its reader's own back-off next reads at 63 s, past the bound)
+  const at32 = async (tag, Mgr) => {
+    const sc = await unreadScene(tag, { plan: (ms) => (ms < 32000 ? 'fail' : '/work/a/y'), Mgr });
+    await sc.advanceTo(sc.T0 + 61000);
+    const st = stopsOf(sc.w).filter((x) => x.sessionId === 'w1');
+    const v = sc.live() ? await echoOrClose(sc.a.o, 'two') : 'gone';
+    const o = { live: sc.live(), v, st, tries: sc.tries(), since: sc.w.ex._unreadSince.size, timer: sc.w.ex._unreadTimer != null };
+    end(sc); return o;
+  };
+  // (vi) the last read still OUT at the bound: asked at 55 s, it lands at 61 s as a member
+  const slowLast = async (tag, Mgr) => {
+    const sc = await unreadScene(tag, { plan: (ms) => (ms < 55000 ? 'fail' : { after: 6000, then: '/work/a/y' }), Mgr });
+    await sc.advanceTo(sc.T0 + 60000);
+    const at60 = sc.live();
+    await sc.advanceTo(sc.T0 + 62000);
+    const st = stopsOf(sc.w).filter((x) => x.sessionId === 'w1');
+    const v = sc.live() ? await echoOrClose(sc.a.o, 'two') : 'gone';
+    const o = { at60, live: sc.live(), v, st };
+    end(sc); return o;
+  };
+  {
+    const o4 = await twoHolders('two', ExitProxyManager);
+    ok(o4.firstGone && o4.second && o4.v2 === 'echo' && o4.st2.length === 0,
+      '④ r9081 (1): EACH HOLDER ITS OWN STEPS — a second holder kept 40 s into the first\'s window, its folder landing as a member at 61 s, is KEPT past its own bound (101 s), bytes flowing; the first, failing for good, withdrawn at its own (60 s)', JSON.stringify(o4));
+    const o5 = await at32('at32', ExitProxyManager);
+    ok(o5.live && o5.v === 'echo' && o5.st.length === 0 && o5.since === 0 && !o5.timer,
+      '④ r9081 (1): ONE holder whose folder reads again at 32 s is KEPT — its last read, asked in the five seconds before the bound PAST its reader\'s back-off (next at 63 s), lands as a member; the clock and its timer gone', JSON.stringify(o5));
+    const o6 = await slowLast('slow', ExitProxyManager);
+    ok(o6.at60 && o6.live && o6.v === 'echo' && o6.st.length === 0,
+      '④ r9081 (1): the withdrawal is JUDGED ON THE LAST READ\'s ANSWER — still out at the bound (asked at 55 s, landing at 61 s as a member), the holder is kept through the bound, never cut on a read never answered', JSON.stringify(o6));
+  }
+  // (vii) r9081 (3)(4): THE MACHINE UNPAIRED — a kept holder's timer let go with it, and the row's note of an earlier withdrawal goes too
+  {
+    const sc = await unreadScene('unpair', { plan: ['fail'], plan2: ['fail'], second: true });
+    await sc.advanceTo(sc.T0 + 40000); await sc.moveSecond();
+    await sc.advanceTo(sc.T0 + 60000);   // the first withdrawn (the row's note stands), the second kept on its own steps
+    const before = { note: endedWords({ exit: sc.row() }), kept: sc.liveOf('w2'), timer: sc.w.ex._unreadTimer != null };
+    sc.w.ex.onMachineUnpaired(sc.hid);
+    const after = { note: endedWords({ exit: sc.row() }), kept: sc.liveOf('w2'), timer: sc.w.ex._unreadTimer != null, since: sc.w.ex._unreadSince.size, plans: sc.w.ex._unreadPlan.size, timersLive: sc.timers() };
+    ok(!!before.note && before.kept && before.timer && after.note === '' && !after.kept && !after.timer && after.since === 0 && after.plans === 0,
+      '④ r9081 (3)(4): the machine UNPAIRED — the kept holder dropped with its timer LET GO, and the row\'s note of the earlier withdrawal taken away with it', JSON.stringify({ before, after }));
+    end(sc);
+  }
+  // (viii) r9081 (3): NOTHING AT A HUB START — a manager just made, a conversation whose folder is not read, no holder: no timer, no word
+  {
+    const w = world(); let set = 0; w.ex.timers = { set: () => { set++; return {}; }, clear: () => { } };
+    const cards = []; w.ex.emitCard = (sess, card) => { cards.push(card); return true; };
+    w.sessions.set('w9', { name: 'cz', backend: 'codex', backendSessionId: 'T9', cwd: '/elsewhere' });
+    const out = w.ex.rejudgeAll('hub-start');
+    ok(set === 0 && w.ex._unreadTimer == null && w.ex._unreadSince.size === 0 && w.ex._ended.size === 0 && out.stopped.length === 0 && cards.length === 0,
+      '④ r9081 (3): NOTHING AT A HUB START — no holder, no read-again timer, nothing withdrawn, no card, no row note', JSON.stringify({ set, stopped: out.stopped.length, cards: cards.length }));
+    w.todos.stop();
+  }
+  // THE REDS of r9081 (1): each leg above on a copy without its rule
+  {
+    const M2 = mutantCopies('exitrejudge-r9081', REPO);
+    const src = read('src/exit-proxy.js');
+    const noAnswer = editAnchor(src, '              else if (t - since >= UNREAD_HOLD_MS && !asked.reading) { end = true; unreadEnd = true; }', '              else if (t - since >= UNREAD_HOLD_MS) { end = true; unreadEnd = true; }', 'src/exit-proxy.js');
+    const oneStep = editAnchor(noAnswer, 'this._unreadPlan.set(ukey, { gap: UNREAD_BACKOFF_MS, nextAt: t + UNREAD_BACKOFF_MS, lastAsked: false });', 'this._unreadPlan.set(ukey, [...this._unreadPlan.values()][0] || { gap: UNREAD_BACKOFF_MS, nextAt: t + UNREAD_BACKOFF_MS, lastAsked: false });', 'src/exit-proxy.js');
+    const noLast = editAnchor(src, 'MF.asking(() => this.ctxFor(s, owner), { again: last })', 'MF.asking(() => this.ctxFor(s, owner), { again: false })', 'src/exit-proxy.js');
+    const { ExitProxyManager: Release } = M2.load('src/exit-proxy.js', oneStep, 'release-steps');
+    const { ExitProxyManager: NoLast } = M2.load('src/exit-proxy.js', noLast, 'no-last-read');
+    const { ExitProxyManager: NoAnswer } = M2.load('src/exit-proxy.js', noAnswer, 'not-on-its-answer');
+    const r4 = await twoHolders('red-two', Release);
+    ok(!r4.second && r4.st2.length === 1 && r4.st2[0].why === 'folder-unread',
+      'RED (the release: a later holder on the first one\'s steps, withdrawn in the same call that starts its read): the second holder, its folder readable since 61 s, is WITHDRAWN at its bound — leg (iv) is red on it', JSON.stringify(r4));
+    const r5 = await at32('red-at32', NoLast);
+    ok(!r5.live && r5.st.length === 1 && r5.st[0].why === 'folder-unread',
+      'RED (no last read past the back-off): the folder that reads again at 32 s is WITHDRAWN at 60 s — leg (v) is red on it', JSON.stringify(r5));
+    const r6 = await slowLast('red-slow', NoAnswer);
+    ok(!r6.at60 && r6.st.length === 1 && r6.st[0].why === 'folder-unread',
+      'RED (withdrawn while its last read is out): cut at the bound on a read never answered — leg (vi) is red on it', JSON.stringify(r6));
+  }
   // RED: the release's rule (no bound) — the same failing read still carries bytes past the bound
   {
     const M = mutantCopies('exitrejudge-unread', REPO);
     const src = read('src/exit-proxy.js');
-    const rel = editAnchor(src, '              else if (this.now() - since >= UNREAD_HOLD_MS) { end = true; unreadEnd = true; }\n', '', 'src/exit-proxy.js');
+    const rel = editAnchor(src, "              else if (t - since >= UNREAD_HOLD_MS && !asked.reading) { end = true; unreadEnd = true; }   // judged on the read's ANSWER, never while it is out\n", '', 'src/exit-proxy.js');
     ok(rel !== src, '(the release\'s rule applies: no bound on a membership not read)');
     const { ExitProxyManager: Unbound } = M.load('src/exit-proxy.js', rel, 'unbound');
     const sc = await unreadScene('red', { plan: ['fail'], Mgr: Unbound });

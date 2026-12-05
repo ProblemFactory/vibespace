@@ -46,6 +46,12 @@ const E = require('./exit-reach.js');
 const UNREAD_HOLD_MS = E.ASK_TTL_MS;
 const UNREAD_BACKOFF_MS = 1000, UNREAD_BACKOFF_MAX_MS = 60000;
 const UNREAD_STEP_MIN_MS = 100;   // the hub's own read again is NEVER re-armed sooner (a bound already passed must not spin the loop)
+// 主开发 r9081 (1): EACH HOLDER ITS OWN STEPS, AND NO HOLDER CUT ON A READ THAT WAS NEVER ANSWERED — a holder's waiting starts its own
+// back-off (never another holder's), a read is asked in the last UNREAD_LAST_READ_MS before its bound PAST the reader's own back-off
+// (member-facts asking … again), and the withdrawal is judged on that read's ANSWER: never while a read of its answer is out, so a
+// folder that reads again up to five seconds before the bound is never withdrawn (still not read at the bound: withdrawn, as ruled)
+const UNREAD_LAST_READ_MS = 5000;
+const MF = require('./member-facts.js');
 // the agent's one card when its borrowed network ends on that bound (the row says it in the person's language: sidebar-mounts)
 const folderUnreadCard = (machine) => `Your borrowed network on ${machine} was ended: your conversation's folder could not be read for ${Math.round(UNREAD_HOLD_MS / 1000)} s, so whether a Task Group still opens ${machine} to you could not be judged. Ask again (vibespace-exit use ${machine}) once its folder reads.`;
 const XS = require('./exit-shell.js');
@@ -142,7 +148,8 @@ class ExitProxyManager {
     this._pullTargets = new Set(); // fix r1: the local paths a pull is writing now — one pull per local target at a time
     this._asks = new Map(); // askId → { askId, hostId, machine, sessionKey, sessionId, name, cmd, askedAt, timer, resolve, todoId }
     this._unreadSince = new Map();   // r8967 (2): `${hostId}\u0000${holder}` → when a re-judge first KEPT it on a membership not read
-    this._unreadTimer = null; this._unreadStep = 0; this._unreadReads = 0;   // the hub's own read again of it: its timer, back-off step, count
+    this._unreadPlan = new Map();    // r9081 (1): the same key → its OWN steps { gap, nextAt, lastAsked } (the read before its bound asked)
+    this._unreadTimer = null; this._unreadReads = 0;   // the hub's own read again: its ONE timer (the earliest holder's next step), a count
     this._ended = new Map();   // r8967 (2)(d): hostId → the last holder withdrawn on that bound {at, sessionId, name, why} — the row says it once
     this._settled = new Map(); // askId → outcome — a SECOND answer says settled / expired by name (bounded: the last 256)
     // THE ITEM AND THE ASK ARE ONE STATE (verify-r2 ask-b): the For-you item leaving 'open' by any door but our own
@@ -565,7 +572,6 @@ class ExitProxyManager {
   rejudgeAll(why = 'task-groups', { goneSessions = [], goneHosts = [], goneJobs = [] } = {}) {
     const out = { stopped: [], settled: [], asks: [], hosts: [] };
     const stopping = [];
-    let keptUnread = 0;   // r8967 (2): holders kept on a membership not read (the hub reads again by itself while any is)
     const ended = [];   // …and the ones that bound ended (said once: the row, the agent's card)
     if (/^hosts-/.test(String(why))) this.pruneLists();   // lane grants-unify: a hosts.json write that dropped a machine drops its lists
     try {
@@ -588,17 +594,21 @@ class ExitProxyManager {
           const ukey = `${hostId}\u0000${sid}`;
           let end = !s, unreadEnd = false;
           if (!end) {
-            const c = this.ctxFor(s, owner), v = E.exitVerdict(now, 'use', c);
+            const t = this.now(), since = this._unreadSince.get(ukey), plan = this._unreadPlan.get(ukey);
+            // r9081 (1): its last read before the bound is asked AGAIN now, past the reader's back-off (once a bound)
+            const last = since != null && !!plan && !plan.lastAsked && t >= since + UNREAD_HOLD_MS - UNREAD_LAST_READ_MS;
+            const asked = MF.asking(() => this.ctxFor(s, owner), { again: last });
+            const c = asked.value, v = E.exitVerdict(now, 'use', c);
+            if (last) plan.lastAsked = true;
             if (this._endsOn(v, c)) end = true;
             else if (!v.ok && c && c.unread && v.code === 'groups_unreadable') {
-              const since = this._unreadSince.get(ukey);
-              if (since == null) this._unreadSince.set(ukey, this.now());
-              else if (this.now() - since >= UNREAD_HOLD_MS) { end = true; unreadEnd = true; }
-              if (!end) keptUnread++;
-            } else this._unreadSince.delete(ukey);
+              if (since == null) { this._unreadSince.set(ukey, t); this._unreadPlan.set(ukey, { gap: UNREAD_BACKOFF_MS, nextAt: t + UNREAD_BACKOFF_MS, lastAsked: false }); }
+              else if (t - since >= UNREAD_HOLD_MS && !asked.reading) { end = true; unreadEnd = true; }   // judged on the read's ANSWER, never while it is out
+              else if (plan) while (plan.nextAt <= t) { plan.gap = Math.min(UNREAD_BACKOFF_MAX_MS, plan.gap * 2); plan.nextAt += plan.gap; }   // its OWN next step
+            } else { this._unreadSince.delete(ukey); this._unreadPlan.delete(ukey); }
           }
           if (end) {
-            this._unreadSince.delete(ukey); live.users.delete(sid); this._dropCred(live, sid);
+            this._unreadSince.delete(ukey); this._unreadPlan.delete(ukey); live.users.delete(sid); this._dropCred(live, sid);
             out.stopped.push({ hostId, sessionId: sid, ...(jobId ? { job: jobId } : {}), ...(unreadEnd ? { why: 'folder-unread' } : {}) });
             if (unreadEnd) ended.push({ hostId, owner, s, jobId });
           }
@@ -611,28 +621,35 @@ class ExitProxyManager {
         if (kwhy) { this._settleAsk(k, 'denied', kwhy); out.settled.push(k.askId); out.asks.push({ askId: k.askId, hostId: k.hostId, why: kwhy }); }
       }
       for (const e of ended) this._sayFolderUnread(e);
-      for (const k of [...this._unreadSince.keys()]) { const [hid, holder] = k.split('\u0000'); const lv = this._live.get(hid); if (!lv || !lv.users.has(holder)) this._unreadSince.delete(k); }   // a holder gone by another road
-      this._armUnreadRead(keptUnread > 0);
+      for (const k of [...this._unreadSince.keys()]) { const [hid, holder] = k.split('\u0000'); const lv = this._live.get(hid); if (!lv || !lv.users.has(holder)) { this._unreadSince.delete(k); this._unreadPlan.delete(k); } }   // a holder gone by another road
+      for (const hid of [...this._ended.keys()]) if (endedH.has(hid) || !this._raw(hid)) this._ended.delete(hid);   // r9081 (4): the row's note goes with an unpaired or removed machine
       if (out.stopped.length || out.settled.length) {
         this.log(`who can use a machine re-judged (${why}): ${out.stopped.length} network holder(s) dropped with their connections, ${out.settled.length} waiting ask(s) settled`);
         try { this.bcastAll({ type: 'hosts-updated' }); } catch { }
       }
     } catch (e) { this.log(`re-judge (${why}) failed: ${e.message}`); }
+    finally { try { this._armUnreadRead(); } catch { } }   // r9081 (2): a throw anywhere above never leaves a kept holder with no bound
     Object.defineProperty(out, 'done', { value: Promise.all(stopping), enumerable: false });
     return out;
   }
 
-  /** 主开发 r8967 (2)(a): WHILE A HOLDER STANDS ON A MEMBERSHIP NOT READ, THE HUB READS AGAIN BY ITSELF — a re-judge (it asks the
-   *  membership, so its reader starts the read again once that read's own back-off allows) 1 s, 2 s, 4 s … 60 s apart, and never later
-   *  than the earliest such holder's bound (UNREAD_HOLD_MS after it was first kept) — driven by the holder's standing, never by somebody
-   *  else's ask. One timer at a time; none kept: it ends and its back-off starts over. */
-  _armUnreadRead(any) {
-    if (!any || !this._unreadSince.size) { if (this._unreadTimer != null) { try { this.timers.clear(this._unreadTimer); } catch { } } this._unreadTimer = null; this._unreadStep = 0; return; }
-    if (this._unreadTimer != null) return;
+  /** 主开发 r8967 (2)(a) and r9081 (1): WHILE A HOLDER STANDS ON A MEMBERSHIP NOT READ, THE HUB READS AGAIN BY ITSELF — each holder
+   *  on its OWN steps from the re-judge that first kept it (1 s, 2 s, 4 s … apart), its last read asked in the last UNREAD_LAST_READ_MS
+   *  before its bound, then its bound (UNREAD_HOLD_MS after that first keep) — a re-judge asks the membership, so its reader reads.
+   *  ONE timer, at the earliest holder's next step; a holder past its bound with its read out waits that read's landing (it re-judges;
+   *  a fallback a step later, never a spin). None kept: the timer is let go. */
+  _armUnreadRead() {
+    if (this._unreadTimer != null) { try { this.timers.clear(this._unreadTimer); } catch { } this._unreadTimer = null; }
+    if (!this._unreadSince.size) return;
     const t = this.now();
-    const bound = Math.min(...[...this._unreadSince.values()].map((at) => at + UNREAD_HOLD_MS)) - t;
-    const ms = Math.max(UNREAD_STEP_MIN_MS, Math.min(Math.min(UNREAD_BACKOFF_MAX_MS, UNREAD_BACKOFF_MS * 2 ** this._unreadStep), bound));
-    this._unreadStep++;
+    let at = Infinity;
+    for (const [k, since] of this._unreadSince) {
+      const plan = this._unreadPlan.get(k) || { nextAt: Infinity, lastAsked: true };
+      const bound = since + UNREAD_HOLD_MS, last = bound - UNREAD_LAST_READ_MS;
+      const due = bound <= t ? t + UNREAD_LAST_READ_MS : Math.min(plan.nextAt < last ? plan.nextAt : Infinity, plan.lastAsked ? Infinity : last, bound);
+      if (due < at) at = due;
+    }
+    const ms = Math.max(UNREAD_STEP_MIN_MS, at - t);
     const h = this.timers.set(() => { this._unreadTimer = null; this._unreadReads++; try { this.rejudgeAll('membership-unread'); } catch { } }, ms);
     try { if (h && typeof h.unref === 'function') h.unref(); } catch { }
     this._unreadTimer = h;

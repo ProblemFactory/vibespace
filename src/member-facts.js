@@ -13,6 +13,9 @@
  *                    when `ms` passed first, null AT ONCE when none of the open ones has a read in flight (each waits its
  *                    back-off: UNKNOWN now — nothing lands before a later ask, so nobody waits a bound for it; cure r2)
  *   pending()  → FIRST reads in flight now (a re-read of a known fact does not count: the store's settle waits only for these)
+ *   asking(fn, {again}) (the MODULE's, not an instance's) → { value: fn(), reading }: fn runs (synchronously) with every ask in it
+ *                    seen — `reading` counts the keys with no fact it asked whose read is in flight now; with `again`, such a key
+ *                    that waits its back-off starts its read NOW (主开发 r9081: the exit's last read before a holder's bound)
  *
  * A FAILED READ IS NOT A FACT (cure r1, the readers' MUST 1): only an fs code that states a fact — ENOENT / ENOTDIR /
  * ELOOP / EACCES / EPERM / ENAMETOOLONG / EINVAL — answers 'missing' / null, as the release's throwing sync call did; a
@@ -26,6 +29,15 @@
  * until the back-off — the store's settle goes out, the keeping sites re-judge; cure r2). Imports nothing.
  */
 const FACT_CODES = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES', 'EPERM', 'ENAMETOOLONG', 'EINVAL']);
+// 主开发 r9081 (1): THE ASKER's SCOPE. A site that judges on «not read» (the exit's bound) reaches this reader only through
+// other modules' synchronous calls (the hub's wiring hands it a plain groupsOf), so the scope is the module's while fn runs:
+// set and restored around ONE synchronous call, never across an await.
+let scope = null;
+function asking(fn, { again = false } = {}) {
+  const prev = scope, me = { again: !!again, reading: new Set() };
+  scope = me;
+  try { return { value: fn(), reading: me.reading.size }; } finally { scope = prev; }
+}
 function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 10 * 60 * 1000, timeoutMs = 5000, backoffMs = 1000, backoffMaxMs = 60000,
   onMoved = () => {}, log = () => {}, now = () => Date.now() } = {}) {
   const facts = new Map();   // key → { value, at, asked, inflight, waiters, fails, retryAt }
@@ -78,7 +90,9 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
     let f = facts.get(k);
     if (!f) { f = { value: undefined, at: 0, asked: t, inflight: null, waiters: [], fails: 0, retryAt: 0 }; facts.set(k, f); }
     f.asked = t;
-    if (!f.inflight && t >= f.retryAt && (f.at === 0 || (op === 'stat' && t - f.at >= ttlMs))) start(f, op, p);
+    const again = !!(scope && scope.again && f.at === 0);   // r9081 (1): a key with no fact, asked AGAIN now — past its back-off
+    if (!f.inflight && (t >= f.retryAt || again) && (f.at === 0 || (op === 'stat' && t - f.at >= ttlMs))) start(f, op, p);
+    if (scope && f.at === 0 && f.inflight) scope.reading.add(f);   // …and the asker told a read of its answer is out
     prune(t);
     return f;
   }
@@ -112,4 +126,4 @@ function create({ reader = () => null, fallback = null, ttlMs = 4000, keepMs = 1
   return { kind, real, need, wait, settled, busy, pending, unknown, gen: () => gen, size: () => facts.size, clear: () => { facts.clear(); gen++; } };
 }
 
-module.exports = { create };
+module.exports = { create, asking };

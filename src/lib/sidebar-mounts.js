@@ -270,6 +270,12 @@ export function publicKeyWhy(code) {
   if (code === 'human_only' || code === 'cross_site') return tr('The key is shown only to you, on this VibeSpace page — this request was refused.');
   return tr('Could not reach VibeSpace to read the key — press it again.');
 }
+/** 主开发 r8967 (2)(d) / r9081 (3): the machine row's note of a borrowed network its bound ended — its words, or '' (none: the
+ *  machine's next use, an unpair or its removal took the hub's `exit.ended` away) */
+export function exitEndedWords(h) {
+  const en = h && h.exit && h.exit.ended;
+  return en && en.why === 'folder-unread' ? tr('{name}: its borrowed network was ended — its folder could not be read', { name: String(en.name || '?') }) : '';
+}
 export function installSidebarMounts(Sidebar) {
   Object.assign(Sidebar.prototype, {
 
@@ -1444,7 +1450,7 @@ export function installSidebarMounts(Sidebar) {
         { const lr = this._lastRunLine(h); if (lr) row.appendChild(lr); } // B-a31a: the same line the row patch replaces in place
         // 主开发 r8967 (2)(d): a conversation's borrowed network WITHDRAWN because its folder could not be read for a minute — said ONCE on
         // the row (until the machine's next use), never as a person's revoke
-        if (h.exit && h.exit.ended && h.exit.ended.why === 'folder-unread') { const en = document.createElement('div'); en.className = 'mounts-path mounts-exit-line mounts-exit-ended'; en.textContent = tr('{name}: its borrowed network was ended — its folder could not be read', { name: String(h.exit.ended.name || '?') }); row.appendChild(en); }
+        { const ew = exitEndedWords(h); if (ew) { const en = document.createElement('div'); en.className = 'mounts-path mounts-exit-line mounts-exit-ended'; en.textContent = ew; row.appendChild(en); } }
         // lane device-upgrade-stuck: the agent's failed update stays on the row until the device reports the version
         const up = agentUpgradeText(h);
         if (up) { const ul = document.createElement('div'); ul.className = 'mounts-path mounts-exit-line mounts-agent-stuck'; ul.textContent = up; row.appendChild(ul); }
