@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { scratchDir, anchored } from './scratch.mjs';
+import { idOf, endId } from './lib/ends-by-identity.mjs';   // B-882d's wider gap: the stand-in agent ended by SIGKILL BY ITS IDENTITY (never a bare number)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WRAPPER = path.join(REPO, 'data/bin/acp-wrapper.js');
@@ -718,21 +719,29 @@ console.log('— B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): the 
   // `childExitCode` / `childExitSignal` (data/bin/chat-wrapper.js's form): the hub's teardown reads them (src/exit-facts.js) and keeps HOW it
   // ended. RED: the release's wrapper — a copy whose finalizeExit writes no pair (it lives at <scratch>/data/bin beside <scratch>/src → the repo's
   // src, as the wrapper's own optional requires expect)
-  const ROOT = scratchDir('acp-harness-pair');
+  const ROOT = scratchDir('acp-harness-pair'), KILL = 'killed by SIGKILL, by its identity';
   fs.mkdirSync(path.join(ROOT, 'data', 'bin'), { recursive: true });
   try { fs.symlinkSync(path.join(REPO, 'src'), path.join(ROOT, 'src')); } catch { }
   const NOPAIR = path.join(ROOT, 'data', 'bin', 'acp-wrapper-nopair.js');
   fs.writeFileSync(NOPAIR, anchored(read('data/bin/acp-wrapper.js'), '  if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }\n', '', 'the release: no pair'));
   const pairOf = async (wrapper, body) => {
     const dir = fs.mkdtempSync(path.join(ROOT, 'w-'));
-    const metaFile = path.join(dir, 's.json');
-    const child = spawn(process.execPath, [wrapper, path.join(dir, 's.buf'), metaFile, process.execPath, '-e', body], { env: { ...CLEAN_ENV, ACP_WEBUI_CWD: dir, ACP_WEBUI_BACKEND: 'opencode' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const metaFile = path.join(dir, 's.json'), pidFile = path.join(dir, 'agent.pid');
+    // KILLED: the stand-in agent records its own pid and waits; the suite ends it by SIGKILL by its IDENTITY (pid + start, read once it is up)
+    const src = body === KILL ? `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => { }, 1000);` : body;
+    const child = spawn(process.execPath, [wrapper, path.join(dir, 's.buf'), metaFile, process.execPath, '-e', src], { env: { ...CLEAN_ENV, ACP_WEBUI_CWD: dir, ACP_WEBUI_BACKEND: 'opencode' }, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdout.resume(); child.stderr.resume();
+    if (body === KILL) {
+      let pid = 0;
+      for (let i = 0; i < 250 && !pid; i++) { try { pid = Number(fs.readFileSync(pidFile, 'utf8')) || 0; } catch { pid = 0; } if (!pid) await new Promise((r) => setTimeout(r, 20)); }
+      const id = pid ? idOf(pid) : null;
+      if (id) endId(id, 'SIGKILL');
+    }
     const code = await new Promise((r) => { const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch { } r('timeout'); }, 10000); child.on('exit', (c) => { clearTimeout(t); r(c); }); });
     let meta = null; try { meta = JSON.parse(fs.readFileSync(metaFile, 'utf8')); } catch { meta = null; }
     return { code, has: !!meta && Object.prototype.hasOwnProperty.call(meta, 'childExitCode'), childExitCode: meta ? meta.childExitCode : undefined, childExitSignal: meta ? meta.childExitSignal : undefined };
   };
-  const EXIT3 = 'process.exit(3)', KILL = "process.kill(process.pid, 'SIGKILL')";
+  const EXIT3 = 'process.exit(3)';
   const [three, kill, red3, redK] = await Promise.all([pairOf(WRAPPER, EXIT3), pairOf(WRAPPER, KILL), pairOf(NOPAIR, EXIT3), pairOf(NOPAIR, KILL)]);
   ok('the agent EXITS 3 by itself: the wrapper\'s last record carries the pair — childExitCode 3, childExitSignal null (the wrapper ends 3, as before)', three.code === 3 && three.has && three.childExitCode === 3 && three.childExitSignal === null, three);
   ok('the agent KILLED by SIGKILL: the pair says so — childExitCode null, childExitSignal «SIGKILL» (named, never a guess)', kill.has && kill.childExitCode === null && kill.childExitSignal === 'SIGKILL', kill);

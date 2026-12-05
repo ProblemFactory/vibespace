@@ -530,7 +530,9 @@ console.log('⑤ the words and the census of stopReason readers');
   // the census: every src file that reads a SESSION's stopReason is a row; the model's own stop reason is another meaning
   const SESSION_READERS = ['src/server/boot-restore.js', 'src/sessions-assemble.js' /* int411 moved the kept-stopped merge out of src/routes/sessions.js (B-891e) */, 'src/lib/stopped-why.js', 'src/lib/session-card.js', 'src/lib/chat-view.js', 'src/server/conversation-facts.js', 'src/lib/layout.js',
     // the manager design's piece 7: how an ENDED conversation ended, read through piece 4's reader (resume-line keptFacts hands it) by the delivery's gate
-    'src/server/resume-line.js', 'src/delivery-wake.js', 'src/server/delivery-wake.js'];
+    'src/server/resume-line.js', 'src/delivery-wake.js', 'src/server/delivery-wake.js',
+    // B-882d's wider gap (主开发 r9147 (7)): the teardown reads the kept record's reason to say the list once it LANDED (an end by itself)
+    'src/server/session-stdout.js'];
   const OTHER_MEANING = { 'src/opencode-serve.js': 'the model\'s stop reason', 'src/harnesses/antigravity-wall.js': 'the model\'s stop reason', 'src/record-shape.js': 'a record field\'s name',
     'src/message-manager.js': 'the model\'s stop reason', 'src/codex-message-manager.js': 'the model\'s stop reason', 'src/acp-message-manager.js': 'the model\'s stop reason',
     // int411's B-a5a4 (2): how an ACP prompt ENDED (prompt_end's own field), stamped as the session's _promptStopReason for turnRan

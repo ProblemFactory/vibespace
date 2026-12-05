@@ -871,8 +871,11 @@ await section('§12 THE RE-ATTACH LADDER\'s END (主开发 r6507 / r6510) — bo
   await withPath(W, () => quiet(async () => { await next.probeSockets(); next.restoreSessions(); await next.stoppedSettled(); }));
   for (let i = 0; i < 100 && fs.existsSync(sp); i++) await tick(10);
   const k2 = W.json(sock + '.json.stopped');
-  ok(!fs.existsSync(sp) && !fs.existsSync(liveMeta) && gateOf(k2) && k2.stopReason === 'dead-socket-at-boot' && k2.name === 'Ledger two',
-    '§12 (g) the NEXT hub start takes the boot\'s own dead-socket road as before: the dead socket and the live record go once its stopped copy landed (that road, and only it, removes a dead socket)', { sockLeft: fs.existsSync(sp), metaLeft: fs.existsSync(liveMeta), k2 });
+  // B-882d's wider gap (主开发 r9147 (2)): that road keeps what the hub SAW — the ladder's «process-gone» — never its own «dead-socket-at-boot»
+  // over it (which a delivery reads as a restart and resumes by itself); the files go as before
+  const how2 = gateOf(k2) ? DW.endedHow(k2) : null;
+  ok(!fs.existsSync(sp) && !fs.existsSync(liveMeta) && gateOf(k2) && k2.stopReason === 'process-gone' && k2.name === 'Ledger two' && !!how2 && how2.kind === 'unknown',
+    '§12 (g) the NEXT hub start takes the boot\'s own dead-socket road for the files (the dead socket and the live record go once its stopped copy landed — that road, and only it, removes a dead socket) and KEEPS the run-time reason «process-gone»: no delivery resumes it after the start either (B-882d\'s wider gap)', { sockLeft: fs.existsSync(sp), metaLeft: fs.existsSync(liveMeta), k2, how2 });
   // (7) the words: the stopped row's reason and the exited notice, in en / zh / ja
   const WHY = read('src/lib/stopped-why.js'), CV = read('src/lib/chat-view.js'), ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const KEYS = ['Its process ended outside VibeSpace.', 'Session ended — its process ended outside VibeSpace; it answered none of five reconnects.', '{n} message(s) you sent here never reached it — send them again after Resume.'];
