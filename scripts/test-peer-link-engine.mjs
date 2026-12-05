@@ -369,6 +369,35 @@ console.log('⑪ the mint\'s name is the one the owner typed and sees (主开发
   const m = await (await mk('noname')).e.mint({ address: ADDR, name: '' });
   ok(!m.ok && m.code === 'bad_name', `a mint with no typed name makes no code (${m.code})`);
 }
+console.log('⑫ row B-98ea unit 2c (r8718 line 3): THE OWNER\'s DRIVING IS USE — noteUse moves the holder\'s last use; the idle bound runs from it');
+{
+  const { e, W } = await mk('use');
+  const m = await e.mint({ address: ADDR, name: 'Studio A' });
+  const p = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(12)), name: 'Desk B' }, from: '192.0.2.12' });
+  const h = await e.holderFor({ link: p.link, key: 'conv-u-1', name: 'Planner' });
+  const facts = { link: p.link, key: 'conv-u-1' };
+  ok(p.ok && h.ok, 'the premise: a pairing and its holder', { p, h });
+  clock += E.HOLDER_IDLE_MS - 60000;            // the owner drives near the end of the bound
+  const w0 = W.writes;
+  const noted = e.noteUse(h.browserKey), unknown = e.noteUse('bk-ffffffff');
+  await W.durable(W.file);
+  const at = clock;
+  clock += E.HOLDER_IDLE_MS - 1000;             // past the bound counted from the ask, inside it counted from the owner's use
+  const liveAfter = e.live(h.browserKey, facts);
+  const row = (e.list().find((l) => l.id === p.link) || { holders: [] }).holders.find((x) => x.browserKey === h.browserKey) || {};
+  clock += 2000;                                 // and past the bound counted from the owner's use
+  const goneAfter = e.live(h.browserKey, facts);
+  ok(noted === true && unknown === false && W.writes > w0 && liveAfter === true && goneAfter === false && (row.lastUsedAt === at || row.lastUsedAt === undefined),
+    'noteUse moves the holder\'s last use (and its link\'s), written; an unknown key notes nothing; the holder lives 30 min from the owner\'s LAST use, then not', { noted, unknown, writes: W.writes - w0, liveAfter, goneAfter, row });
+  const { e: e2 } = await mk('use-red');
+  const m2 = await e2.mint({ address: ADDR, name: 'Studio A' });
+  const p2 = await e2.pair({ body: { v: 1, nonce: nonceOf(m2.code), proof: sha(secretOf(13)), name: 'Desk B' }, from: '192.0.2.13' });
+  const h2 = await e2.holderFor({ link: p2.link, key: 'conv-u-2', name: 'Planner' });
+  clock += E.HOLDER_IDLE_MS - 60000;
+  clock += E.HOLDER_IDLE_MS - 1000;              // no use noted: the bound counted from the ask
+  ok(e2.live(h2.browserKey, { link: p2.link, key: 'conv-u-2' }) === false, 'RED as it must be (no use noted while the owner drove): the holder is past its bound — ⑫ reads the use', { h2 });
+}
+
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   const TW = [

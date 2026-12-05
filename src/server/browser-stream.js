@@ -232,14 +232,19 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   /** Row B-98ea unit 2b: A's own watch of a linked VibeSpace's holder — a relay of its own kind, keyed by the holder and the profile */
   const isHolder = (relay) => !!(relay && relay.target && relay.target.holder === true);
   const holderAlive = (relay) => { try { return !!(keeper && typeof keeper.holderLive === 'function' && keeper.holderLive(relay.target.holderKey, relay.target.profileId)); } catch { return false; } };
-  /** 2b is WATCH ONLY (主开发 r8725): what a holder relay's viewer may send — the picture's pace, a fresh picture, a ping, its own
-   *  chip's view; a pane report is IGNORED (the linked agent's page keeps its own size); everything else is refused by name */
-  const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping']);   // r8932 (1): no watch-tab — a window titled «watching X» never shows another tab of that browser
-  const HOLDER_WATCH_ONLY = 'this window watches a linked VibeSpace\'s use of the profile — it does not drive, answer or resize it';
+  /** What a holder relay's viewer may send (2b 主开发 r8725: the picture's pace, a fresh picture, a ping; r8932 (1): never another tab's
+   *  watch) — and since unit 2c (r8718 line 3) the owner's Take over, input while driving and Hand back (their own handlers refuse a
+   *  viewer who does not drive). A pane report is IGNORED (the linked agent's page keeps its own size); everything else is refused
+   *  by name: no other tab, no tab act, no display ticket, no passkey press, no pass */
+  const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping', 'takeover', 'input', 'handback']);
+  const HOLDER_WATCH_ONLY = 'this window shows a linked VibeSpace\'s use of the profile — it takes over and hands back, and switches no tab, resizes nothing and presses no passkey';
+  const HOLDER_ANSWER_DRIVES = 'answer it after Take over — while the linked VibeSpace\'s agent drives, its tab\'s dialogs are its own';
   /** r8932 (5): the unit's own end words — said whichever road ends the watch (the lease's event, the link engine's word, an upstream that closed) */
   const HOLDER_ENDED = 'the linked VibeSpace\'s use of this profile ended';
   /** → true (and the viewer told, by name) when `relay` is a holder's watch: every answer, prompt, passkey and ticket handler asks it first */
   const holderRefused = (relay, viewer) => { if (!isHolder(relay)) return false; send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_WATCH_ONLY }); return true; };
+  /** row B-98ea unit 2c: a dialog's or a sign-in's answer on a holder's window is the DRIVING owner's only (refused by name otherwise) */
+  const holderAnswerRefused = (relay, viewer) => { if (!isHolder(relay) || (relay.mode === 'takeover' && relay.holder === viewer.id)) return false; send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_ANSWER_DRIVES }); return true; };
   // B-1327 (主开发 03:40Z: the law is wider than the row) — ONE verdict for every act a live view makes AS THE USER: a sign-in
   // answer (a file chooser's dismissal rides the same road), a takeover's start, a forwarded input (keys, pointer, paste, text)
   // and a dialog's answer (a page dialog, a kernel surface's values and files). A view whose handshake carried a bearer (any
@@ -358,7 +363,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     });
   }
   function answerDialog(relay, viewer, msg) {
-    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
+    if (holderAnswerRefused(relay, viewer)) return;   // row B-98ea unit 2c: on a holder's window only the DRIVING owner answers
     const pid = relayProfileId(relay);
     const ack = (o) => send(viewer.ws, { type: 'dialog-ack', id: String(msg.id || ''), ...o });
     if (credentialView(viewer)) return ack({ ok: false, code: 'agent_forbidden', error: 'a dialog is the user\'s to answer — a view opened with a bearer token cannot answer it' }); // B-1327
@@ -389,7 +394,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   /** lane browser-ui-prompts: the live view's answer to a browser prompt, as the USER — the credential goes to the watch (and on
    *  to Chrome) and nowhere else: not into the ack, a journal line or the trace. */
   function answerPromptFor(relay, viewer, msg) {
-    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
+    if (holderAnswerRefused(relay, viewer)) return;   // row B-98ea unit 2c: on a holder's window only the DRIVING owner answers
     const pid = relayProfileId(relay);
     const ack = (o) => send(viewer.ws, { type: 'prompt-ack', id: String(msg.id || '').slice(0, 80), ...o });
     // B-b56d (the owner's ruling B, law 2): ON THE PERSON'S OWN WINDOW a sign-in is the person's to answer — a window whose handshake
@@ -1836,7 +1841,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (msg && msg.type === 'prompt-answer') { answerPromptFor(relay, viewer, msg); return; } // lane browser-ui-prompts: the sign-in boxes / Dismiss — the message is never kept, traced or logged
     if (msg && msg.type === 'x-ticket') { if (holderRefused(relay, viewer)) return; viewer.xWanted = true; viewer.xOwed = true; xTicketFor(relay, viewer); return; } // lane browser-x-in-window (B2): the X picture's ticket for THIS viewer
     if (msg && msg.type === 'dialog-answer') { answerDialog(relay, viewer, msg); return; } // lane browser-stuck: the user's Accept / Dismiss on a page dialog (any viewer — the user's own chrome, not a forwarded page input)
-    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY — a pane report is ignored, every other unlisted message refused by name
+    if (isHolder(relay)) {   // row B-98ea unit 2b / 2c: a pane report is ignored, every unlisted message refused by name (take over, input, hand back pass)
       const hv = S.viewerMessageVerdict(msg, { holder: relay.holder, viewerId: viewer.id, mode: relay.mode });
       if (hv.kind === 'fit') return;
       if (!HOLDER_VIEW_KINDS.includes(hv.kind)) { holderRefused(relay, viewer); return; }

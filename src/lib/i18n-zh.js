@@ -6475,7 +6475,8 @@ export default {
   "Close its tab": "关闭它的标签页",
   "Watching": "正在观看",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "{label} · watching {who} of {name}": "{label} · 正在观看 {name} 的 {who}",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
-  "Watching {who} of {name} use this profile — this window does not drive it": "正在观看 {name} 的 {who} 使用这个配置 — 这个窗口不会操作它",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "Watching {who} of {name} use this profile — Take over to drive it": "正在观看 {name} 的 {who} 使用这个配置 — 点「接管」来操作它",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "Hand back — the agent of {name} is not told; it finds out at its next command": "交还控制 — 不会通知 {name} 的 agent；它在下一条命令时才会知道",   // row B-98ea unit 2c (line 4)
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "这个浏览器在它自己的显示器上绘制 — 观看只显示这个标签页本身的画面，从不显示那个显示器",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "查看它的浏览器状态",
   "Manage its browser profiles": "管理它的浏览器配置",

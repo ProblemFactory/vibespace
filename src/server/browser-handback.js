@@ -137,6 +137,13 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
    */
   async function announce(ev) {
     const cause = ev.cause || 'explicit';
+    // row B-98ea unit 2c (line 4): a linked holder's hand-back DELIVERS NOTHING — before any session is looked for: nothing delivered,
+    // stashed, noticed or filed, whatever session stands beside it (the keeper marks the event `peer`)
+    if (ev && ev.peer) {
+      const verdict = T.announceVerdict({ cause, linked: true });
+      log.log?.(`[browser] handback (${cause}) for the linked holder ${ev.browserKey}: ${verdict.why}`);
+      return { cause, target: 'browser', sessionId: null, verdict, delivered: false, stashed: false, noticed: false, inbox: false, why: verdict.why, linked: true };
+    }
     const win = isWindow(ev);
     const sess = sessionFor(ev.sessionId, ev.browserKey);
     const label = win ? (ev.label || ev.handle || null) : labelOf(ev.profileId);
@@ -524,6 +531,10 @@ function create({ keeper = null, deliver = null, serverSetting = () => undefined
       // nobody's takeover — no card, no notice, no delivery, no stale sweep, no inbox item (it is no conversation's)
       if (ev && ev.human) return;
       try { onLiveFactsChanged?.(ev); } catch { /* optional */ }
+      // row B-98ea unit 2c (line 4): a LINKED holder's takeover / hand-back tells no conversation here — no card, no notice, no sweep, no
+      // inbox item (its agent is on the other VibeSpace: its door answers browser_paused while the owner drives); the hand-back's own
+      // verdict is still logged by announce()
+      if (ev && ev.peer) { if (ev.kind === 'handback') announce(ev).catch((e) => log.warn?.(`[browser] handback announce failed — ${e && e.message}`)); return; }
       // lane J r2: both moments sweep the conversation's pending browser approvals (answered stale, browser_paused)
       if (ev.kind === 'takeover' || ev.kind === 'handback') { try { sweepStale(ev, ev.kind); } catch (e) { log.warn?.(`[browser] stale-approval sweep failed — ${e && e.message}`); } }
       // the owner's ruling (2026-09-27): the takeover TELLS — one card + one zero-spend notice per cycle, nothing billed

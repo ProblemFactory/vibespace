@@ -876,7 +876,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           ok(linkedVerdict(wb === watchWord), `⑪ S5b ${lang}: the holder's row offers «${watchWord}» beside «${w('Close its tab')}»`, wb);
           ok(linkedVerdict(await press('watch', `document.querySelector('.bprof-linked-watch')`)), `⑪ S5b ${lang}: «${watchWord}» pressed (a real mouse)`);
           const wv = await until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); const root = win && win.querySelector('.browser-live'); if (!root) return null; win.setAttribute('data-who-test', 'watchwin'); const badge = root.querySelector('.browser-live-mode'); const drive = [...root.querySelectorAll('.browser-live-mode-btn')].filter((b) => b.style.display !== 'none' && b.offsetParent !== null).map((b) => b.textContent); const tb = root.querySelector('.browser-live-side-btn[data-pane="tabs"]'); return { badge: badge ? badge.textContent : null, drive, tabsPane: !!(tb && tb.offsetParent !== null) }; })()`), 10000, 120);
-          ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.length === 0 && wv.tabsPane === false), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCH ONLY — its badge «${wv && wv.badge}», no control that drives (${J(wv && wv.drive)}), no Tabs pane (r8932 (1))`, wv);
+          ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.join() === w('Take over') && wv.tabsPane === false), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCHING — its badge «${wv && wv.badge}», its one control «${w('Take over')}» (unit 2c; no Hand back while the linked agent drives: ${J(wv && wv.drive)}), no Tabs pane (r8932 (1))`, wv);
           await p3.frames();
           const settled = await until(() => p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const t = win && win.querySelector('.window-title'); return t && t.textContent === ${J(watchingTitle)} ? t.textContent : null; })()`), 3000, 100);
           ok(linkedVerdict(settled === watchingTitle), `⑪ S5b ${lang}: once the stream has answered, the window still says whose use it watches ("${settled}")`, settled);
@@ -942,19 +942,24 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       ok(linkedVerdict(Array.isArray(stand6) && stand6.length === 4), `⑪ S6: FOUR links stand (${J(stand6)})`);
       const phone6 = async (tag) => {
         await p3.load('zh', 360, 740, true);
-        await p3.ev(`(() => { window.app.openBrowserProfiles(); return true; })()`);
+        // 主开发 r8978 (a first try's red at 19791d19f: the who-dialog never opened, two windows on the phone): the scene starts from the
+        // panel ALONE — every window the phone load restored is closed first, as the desktop's openPanel2 does — its click is judged, and
+        // a dialog that does not open names the windows standing and the element at the click point
+        await p3.ev(`(() => { for (const id of [...window.app.wm.windows.keys()]) { try { window.app.wm.closeWindow(id); } catch {} } window.app.openBrowserProfiles(); return true; })()`);
         await until(() => p3.ev(`!!document.querySelector('${ROW2} .bprof-who-change')`), 10000, 100);
         await p3.ev(`(() => { const b = document.querySelector('${ROW2} .bprof-who-change'); b.scrollIntoView({ block: 'center' }); return true; })()`);
-        await p3.click(`${ROW2} .bprof-who-change`);
-        await until(() => p3.ev(`!!document.querySelector('${DLG} .bwho-peers[data-links-read]')`), 10000, 80);
+        const clicked = await p3.click(`${ROW2} .bprof-who-change`);
+        const opened = !!(await until(() => p3.ev(`!!document.querySelector('${DLG} .bwho-peers[data-links-read]')`), 10000, 80));
+        const stood = opened ? null : await p3.ev(`(() => { const b = document.querySelector('${ROW2} .bprof-who-change'); const q = b && b.getBoundingClientRect(); const at = q ? document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2) : null; return { windows: [...window.app.wm.windows.values()].map((x) => ({ type: x.type || null, title: x.title || null })), at: at ? at.tagName + '.' + (typeof at.className === 'string' ? at.className : '') : null }; })()`);
+        if (stood) console.log(`    (⑪ S6 ${tag}: the who-dialog did not open — its click ${clicked ? 'was sent' : 'found its button covered'}; standing: ${J(stood)})`);
         const r = await p3.rects({ pairs: [[DLG, '.pp-chip, button, .bwho-answer, .pp-input'], [`${DLG} .pp-list`, '.pp-row', { h: true }], [`${DLG} .bwho-peer-list`, '.bwho-peer-row, .bwho-peer-head', { h: true }]], viewport: false, minHeights: [[`${DLG} .pp-row`, 40], [`${DLG} .pp-chip`, 36]] });
         const last = await p3.ev(`(() => { const d = document.querySelector('${DLG}'), l = d && d.querySelector('.bwho-peer-list'); if (!l) return null; const rows = l.querySelectorAll('.bwho-peer-row'); const z = rows[rows.length - 1]; if (!z) return { rows: 0 }; z.scrollIntoView({ block: 'nearest' }); const a = z.getBoundingClientRect(), b = l.getBoundingClientRect(), c = d.getBoundingClientRect(); return { rows: rows.length, inList: a.top >= b.top - 1 && a.bottom <= b.bottom + 1, listInDialog: b.top >= c.top - 1 && b.bottom <= c.bottom + 1, bounded: l.scrollHeight > l.clientHeight + 1, list: Math.round(b.height) }; })()`);
         console.log(`    (⑪ S6 ${tag}: ${J({ problems: r.problems, last })})`);
-        return { r, last };
+        return { r, last, clicked, opened, stood };
       };
       const g6 = await phone6('the cure');
-      ok(linkedVerdict(!g6.r.problems.length && !!g6.last && g6.last.rows === 4 && g6.last.inList && g6.last.listInDialog && g6.last.bounded),
-        `⑪ S6 (zh, 360 × 740, FOUR links): ⑧'s census green, every part inside the dialog; the links list bounded (${g6.last && g6.last.list} px, it scrolls) and its LAST row reached by a scroll, inside the list and the list inside the dialog`, { problems: g6.r.problems, last: g6.last });
+      ok(linkedVerdict(g6.clicked && g6.opened && !g6.r.problems.length && !!g6.last && g6.last.rows === 4 && g6.last.inList && g6.last.listInDialog && g6.last.bounded),
+        `⑪ S6 (zh, 360 × 740, FOUR links): ⑧'s census green, every part inside the dialog; the links list bounded (${g6.last && g6.last.list} px, it scrolls) and its LAST row reached by a scroll, inside the list and the list inside the dialog`, { problems: g6.r.problems, last: g6.last, clicked: g6.clicked, opened: g6.opened, stood: g6.stood });
       await p3.frames();
       await p3.shot('25-zh-linked-360-four-links', DLG);
       // its RED: the bound taken off by ONE rule at the end of the second hub's style.css (the page reloads it; nothing is built)

@@ -391,28 +391,35 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   const nope = await open(port, `holder=${LOCAL}&profile=${w.own.id}`, page(port));
   const nopeEnd = await until(() => nope.got.find((m) => m.type === 'status' && m.state === 'error'), 3000);
   ok(v1.status === 101 && !!hello && hello.linked === true && !!k2 && !!nopeEnd && nopeEnd.code === 'not_holding', '(c) THE RELAY OF ITS OWN KIND: two holders of one profile are two relays (holder:<key>|<profile>), the hello says linked, a key holding nothing there is refused by name', { k2, nopeEnd });
-  const WATCH_MSGS = [{ type: 'takeover' }, { type: 'input', ev: { type: 'key', key: 'a' } }, { type: 'dialog-answer', accept: true }, { type: 'tab-act', act: 'close', targetId: 'x' }, { type: 'prompt-answer', id: 'p' },
+  // since unit 2c (r8718 line 3) Take over passes on a holder's window (⑧ judges it); WHILE WATCHING these stay refused by name — a dialog's
+  // or a prompt's answer (the driving owner's only), a tab act, another tab's watch (r8932 (1)), a passkey's cancel and retry and the
+  // picture's ticket (r8932 (2)) — and an input is refused (nobody here drives: the existing watch-mode refusal)
+  const WATCH_MSGS = [{ type: 'dialog-answer', accept: true }, { type: 'tab-act', act: 'close', targetId: 'x' }, { type: 'prompt-answer', id: 'p' },
     { type: 'watch-tab', targetId: 'A'.repeat(32) }, { type: 'passkey-cancel' }, { type: 'passkey-retry' }, { type: 'x-ticket' }];
   /** a holder's viewer on `br` sends every drive / answer / tab / ticket message and a pane report → what came back and what moved */
   const watchOnly = async (br, v) => {
     const before = v.got.length, up0 = upGot.length;
     for (const m of WATCH_MSGS) v.ws.send(JSON.stringify(m));
+    v.ws.send(JSON.stringify({ type: 'input', ev: { type: 'key', key: 'a' } }));
     v.ws.send(JSON.stringify({ type: 'fit', width: 800, height: 600, dpr: 1, visible: true, claim: true }));
-    const refused = await until(() => { const l = v.got.slice(before).filter((m) => m.type === 'refused'); return l.length >= WATCH_MSGS.length ? l : null; }, 2000) || v.got.slice(before).filter((m) => m.type === 'refused');
+    const all = () => v.got.slice(before).filter((m) => m.type === 'refused');
+    await until(() => (all().length >= WATCH_MSGS.length + 1 ? true : null), 2000);
     await sleep(300);
+    const refused = all(), named = refused.filter((m) => m.code === 'watch_only'), other = refused.filter((m) => m.code !== 'watch_only');
     const rel = br._relays.get(`holder:${HOLDER}|${w.own.id}`);
-    return { refused: refused.length, codes: [...new Set(refused.map((m) => m.code))], fits: rel ? rel.fits.size : -1, upInputs: upGot.slice(up0).filter((x) => /"type":"(input|key|mouse|touch|text|insertText)"/.test(x)).length };
+    return { refused: named.length, codes: [...new Set(named.map((m) => m.code))], inputRefused: other.length, fits: rel ? rel.fits.size : -1, upInputs: upGot.slice(up0).filter((x) => /"type":"(input|key|mouse|touch|text|insertText)"/.test(x)).length };
   };
   const wo = await watchOnly(bridge, v1);
-  ok(wo.refused === WATCH_MSGS.length && wo.codes.join() === 'watch_only' && wo.fits === 0 && wo.upInputs === 0, `(d) WATCH ONLY: take over, input, a dialog's answer, a tab act, a prompt's answer, another tab's watch (r8932 (1)), a passkey's cancel and retry and the picture's ticket (r8932 (2)) — ${WATCH_MSGS.length} messages — are each refused by name (watch_only); a pane report is ignored (no pane kept, the linked agent's page keeps its size); nothing of it reaches the browser`, wo);
+  ok(wo.refused === WATCH_MSGS.length && wo.codes.join() === 'watch_only' && wo.inputRefused >= 1 && wo.fits === 0 && wo.upInputs === 0, `(d) WHILE WATCHING: a dialog's answer, a tab act, a prompt's answer, another tab's watch (r8932 (1)), a passkey's cancel and retry and the picture's ticket (r8932 (2)) — ${WATCH_MSGS.length} messages — are each refused by name (watch_only); an input is refused (nobody here drives); a pane report is ignored (no pane kept, the linked agent's page keeps its size); nothing of it reaches the browser`, wo);
   {
     const BSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
-    const blk = BSRC.slice(BSRC.indexOf("    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY"), BSRC.indexOf("\n    }\n", BSRC.indexOf("    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY")) + 7);
+    const HEAD = "    if (isHolder(relay)) {   // row B-98ea unit 2b / 2c: a pane report is ignored";
+    const blk = BSRC.slice(BSRC.indexOf(HEAD), BSRC.indexOf("\n    }\n", BSRC.indexOf(HEAD)) + 7);
     const Bw = M.load('src/server/browser-stream.js', anchored(BSRC, blk, '', 'u2b-no-watch-only'), 'u2b-no-watch-only');
     const bw = bridgeOf(Bw); const pw = await serve(bw);
     const vw = await open(pw, HQ, page(pw)); await until(() => vw.got.find((m) => m.type === 'hello'), 3000);
     const r = await watchOnly(bw, vw);
-    ok(r.refused < WATCH_MSGS.length || r.fits > 0, 'RED (the bridge without its watch-only block): a holder\'s watch is no longer refused on every drive message, or keeps a pane — (d) reads it', r);
+    ok(r.refused < WATCH_MSGS.length || r.fits > 0, 'RED (the bridge without its holder block): a holder\'s window is no longer refused a tab act / another tab / a ticket, or keeps a pane — (d) reads it', r);
     if (vw.ws) vw.ws.close(); bw.shutdown();
   }
   bridge.closeForSession(null);
@@ -472,7 +479,8 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   const LW = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8'), TV = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
   const pins = {
     'the holder shape': LW.includes("LK ? new URLSearchParams({ holder: LK.key })"),
-    'no Take over, no Hand back': LW.includes("    if (LK) {\n      takeBtn.style.display = 'none'; handBtn.style.display = 'none';"),
+    '2c: Take over and Hand back stand, the hand-back says the linked agent is not told': !LW.includes("takeBtn.style.display = 'none'; handBtn.style.display = 'none';") && LW.includes("    if (LK) handBtn.title = t('Hand back — the agent of {name} is not told; it finds out at its next command', { name: LK.name || '?' });"),
+    '2c: no «Hand back and continue…» on a linked holder': LW.includes('    const show = !LK && (ref === EPHEMERAL_REF || kind === \'attachment\')'),
     'the opener': LW.includes('export function openBrowserLinked(app, { profileId, key,'),
     'the replay': LW.includes("(spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, who: spec.who || '', name: spec.name || '', syncId }) :"),
     'r8932 (3): who and name kept in the open spec': LW.includes("openSpec: { action: 'openBrowserLive', profileId, linked: key, who: who || '', name: name || '' }"),
@@ -482,10 +490,60 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
     '«Watch» on the owner\'s holder row': TV.includes("const watch = btn(t('Watch'), null, 'bprof-linked-watch');") && TV.includes('app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey,'),
   };
   const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
-  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — this window does not drive it', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
+  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — Take over to drive it', 'Hand back — the agent of {name} is not told; it finds out at its next command', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
   const has = (src, k) => src.includes(`"${k}":`) || src.includes(`'${k}':`);
   const missing = WORDS.filter((k) => !has(ZH, k) || !has(JA, k));
   ok(Object.values(pins).every(Boolean) && missing.length === 0, `(f) THE PAGE: ${Object.keys(pins).join(', ')}; its ${WORDS.length} words in zh and ja`, { pins, missing });
+}
+// ═══ ⑧ ROW B-98ea UNIT 2c (r8718 lines 3 and 4): THE OWNER DRIVES A LINKED HOLDER — the takeover, each input while the owner drives and the
+// hand-back are the holder's USE (told to the link engine through the door: the idle bound runs from the owner's last act); a hand-back
+// wakes nobody (a lease with peer facts counts no wake; the event is marked `peer` for the announcer). REDs: the keeper without the mark,
+// without the no-wake branch, without the input's note; the door without its create-time arm ═══
+console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; its hand-back wakes nobody');
+{
+  const KS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  /** one keeper world: a linked holder's lease and a conversation's own beside; the door armed over an engine stand-in → what each act reached */
+  const drive = async (Kmod, tag, Dmod = null) => {
+    const w8 = keeperOf(Kmod, tag, { witness: { on: true } });
+    const at = await tryAttach(w8.k, { profileId: w8.own.id, browserKey: HOLDER, peer: FACTS });
+    const loc = await tryAttach(w8.k, { profileId: w8.all.id, browserKey: LOCAL });
+    const engineUses = [], uses = [], evs = [];
+    const door = (Dmod || require(path.join(REPO, 'src/server/browser-peer-door.js'))).create({ keeper: () => w8.k, engine: { noteUse: (bk) => { engineUses.push(bk); return true; } }, log: quiet });
+    w8.k.onHolderUse((u) => uses.push({ ...u })); w8.k.onInput((ev) => evs.push(ev));
+    const tk = w8.k.takeover({ browserKey: HOLDER, profileId: w8.own.id, viewerId: 7, holderAlive: true });
+    const n0 = uses.length;
+    w8.k.noteUserInput(HOLDER, w8.own.id); w8.k.noteUserInput(HOLDER, w8.own.id);
+    const n1 = uses.length;
+    clock += 61000; w8.k.noteUserInput(HOLDER, w8.own.id);
+    const n2 = uses.length;
+    const wakes = w8.k.handbackWakesFor(HOLDER, w8.own.id);
+    const hb = w8.k.handback({ browserKey: HOLDER, profileId: w8.own.id, viewerId: 7, cause: 'explicit' });
+    const n3 = uses.length;
+    const tl = w8.k.takeover({ browserKey: LOCAL, profileId: w8.all.id, viewerId: 8, holderAlive: true });
+    const localWakes = w8.k.handbackWakesFor(LOCAL, w8.all.id), nLocal = uses.length;
+    const hl = w8.k.handback({ browserKey: LOCAL, profileId: w8.all.id, viewerId: 8, cause: 'explicit' });
+    const ev = (kind, bk) => evs.find((e) => e.kind === kind && e.browserKey === bk) || null;
+    w8.k.shutdown();
+    return { premise: at.ok && loc.ok && tk.ok && hb.ok && tl.ok && hl.ok, armed: door._useArmed(), n0, n1, n2, n3, nLocal, wakes, localWakes, engineUses: engineUses.length, engineKeys: [...new Set(engineUses)],
+      peerTake: !!(ev('takeover', HOLDER) || {}).peer, peerBack: !!(ev('handback', HOLDER) || {}).peer, localPeer: !!(ev('takeover', LOCAL) || {}).peer || !!(ev('handback', LOCAL) || {}).peer, uses };
+  };
+  const g = await drive(K, 'drive');
+  ok(g.premise, 'the premise: a linked holder\'s lease and a conversation\'s own lease beside it; a takeover and a hand-back of each', g);
+  ok(g.peerTake && g.peerBack && !g.localPeer && g.n0 === 1 && g.n3 === 3,
+    '(a) a linked holder\'s takeover and hand-back are marked `peer` and are its use (noted at once, each); a conversation\'s own lease beside is neither', g);
+  ok(g.n1 === 1 && g.n2 === 2 && g.uses.every((u) => u.browserKey === HOLDER),
+    '(b) an input while the owner drives is the holder\'s use — at most ONE note a minute (two inputs at once: one note; a minute later: the next)', g);
+  ok(g.wakes === 0 && g.localWakes === 1, '(c) a hand-back of the linked holder counts NO wake (its agent lives on the other VibeSpace); the conversation\'s own counts its one', g);
+  ok(g.armed && g.engineUses === 3 && g.engineKeys.join() === HOLDER, '(d) THE DOOR carries each note to the link engine (armed at its create: the owner may take over before any ask) — the holder\'s key only', g);
+  const r1 = await drive(M.load('src/server/browser-keeper.js', anchored(KS, "    if (ev && (ev.kind === 'takeover' || ev.kind === 'handback') && peerLeaseOf(ev.browserKey, ev.profileId)) { ev = { ...ev, peer: true }; noteHolderUse(ev.browserKey, ev.profileId, { force: true }); }\n", '', 'u2c-no-mark'), 'u2c-no-mark'), 'drive-red-mark');
+  ok(!r1.peerTake || r1.n0 !== 1, 'RED (the keeper without the peer mark): the takeover is neither marked nor noted — (a) reads it', r1);
+  const r2 = await drive(M.load('src/server/browser-keeper.js', anchored(KS, "    if (peerLeaseOf(browserKey, profileId)) return 0;   // row B-98ea unit 2c (line 4): a linked holder's agent is never woken by a hand-back\n", '', 'u2c-wakes'), 'u2c-wakes'), 'drive-red-wakes');
+  ok(r2.wakes !== 0, 'RED (handbackWakesFor without its peer branch): the linked hand-back counts a wake — (c) reads it', r2);
+  const r3 = await drive(M.load('src/server/browser-keeper.js', anchored(KS, "    noteHolderUse(browserKey, profileId);   // row B-98ea unit 2c (line 3): the owner's input on a linked holder's tab is its use (a minute's note)\n", '', 'u2c-no-input'), 'u2c-no-input'), 'drive-red-input');
+  ok(r3.n2 === r3.n1, 'RED (noteUserInput without the holder\'s note): the owner\'s input is no use — (b) reads it', r3);
+  const r4 = await drive(K, 'drive-red-door', M.load('src/server/browser-peer-door.js', anchored(DSRC, '\n  armUse();\n', '\n', 'u2c-door-arm'), 'u2c-door-arm'));
+  ok(!r4.armed && r4.engineUses === 0, 'RED (the door armed only at an ask): an owner\'s takeover before any ask is never told to the engine — (d) reads it', r4);
 }
 reapAll();
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');

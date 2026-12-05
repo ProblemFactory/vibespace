@@ -6541,5 +6541,34 @@ console.log('— §16 the pool\'s own setting: a turn nobody typed on a conversa
   ok('§16 (f) the guard reads no mark: src/server/spend-guard.js names no stop fact (the fact is the engine\'s, of now)', !/_stoppedBy|stoppedBy/.test(GSRC));
 }
 
+console.log('§17 row B-98ea unit 2c (r8718 line 4): A LINKED HOLDER\'s HAND-BACK DELIVERS NOTHING — the real announcer, a live session planted beside carrying the holder\'s own key');
+{
+  const HBSRC = read('src/server/browser-handback.js');
+  const HOLDER = 'bk-5eed00c1', PID = 'bp-0000c2c1', CID = '00000000-0000-4000-8000-0000000002c1';
+  /** the announcer `HBm` over stand-in carriers → what each linked hand-back cause reached */
+  const linkedRun = async (HBm) => {
+    const calls = { deliver: 0, todos: 0, notices: 0, cards: 0 };
+    const beside = { name: 'Beside', backend: 'claude', backendSessionId: CID, claudeSessionId: CID, mode: 'chat', _browserKey: HOLDER };   // the worst case: a live session carrying the holder's key
+    const deliver = { deliverToConversation: async () => { calls.deliver++; return { ok: true, via: 'stand-in' }; } };
+    const hb = HBm.create({ keeper: { profile: () => ({ label: 'work' }), takeoverIdleMs: () => 600000 }, deliver, activeSessions: new Map([['s-beside', beside]]),
+      serverSetting: (k) => (k === 'browser.announceIdleHandback' ? true : undefined), userTodos: { add: () => { calls.todos++; } }, sessionKeyFor: () => 'k-beside',
+      notice: () => { calls.notices++; }, emitCard: () => { calls.cards++; return true; }, log: { log() { }, warn() { } } });
+    const outs = [];
+    for (const cause of ['explicit', 'idle', 'viewer-left']) outs.push(await hb.announce({ kind: 'handback', cause, browserKey: HOLDER, profileId: PID, sessionId: null, url: 'https://example.test/', heldMs: 1000, peer: true }));
+    return { calls, outs: outs.map((x) => ({ cause: x.cause, delivered: !!x.delivered, stashed: !!x.stashed, noticed: !!x.noticed, inbox: !!x.inbox, linked: !!x.linked })) };
+  };
+  const g = await linkedRun(require(path.join(REPO, 'src/server/browser-handback.js')));
+  ok(`§17 a linked holder's hand-back — explicit, idle with browser.announceIdleHandback ON, viewer-left — delivers nothing, stashes nothing, queues no notice and files no inbox item, with a live session beside carrying its key (${JSON.stringify(g.calls)})`,
+    g.outs.length === 3 && g.outs.every((x) => x.linked && !x.delivered && !x.stashed && !x.noticed && !x.inbox) && g.calls.deliver === 0 && g.calls.todos === 0 && g.calls.notices === 0 && g.calls.cards === 0);
+  const T = require(path.join(REPO, 'src/browser-takeover.js'));
+  const lv = ['explicit', 'idle', 'viewer-left', 'continue'].map((cause) => T.announceVerdict({ cause, announceIdle: true, linked: true }));
+  ok('§17 the verdict: a linked event opens no turn and queues no notice, whatever its cause or the idle setting', lv.every((v) => v.deliver === false && v.notice === false));
+  const KSRC = read('src/server/browser-keeper.js');
+  ok('§17 the keeper counts no wake for a lease with peer facts (handbackWakesFor\'s one branch), and marks a linked takeover / hand-back `peer`',
+    KSRC.includes("    if (peerLeaseOf(browserKey, profileId)) return 0;   // row B-98ea unit 2c (line 4)") && KSRC.includes("peerLeaseOf(ev.browserKey, ev.profileId)) { ev = { ...ev, peer: true };"));
+  const red = await linkedRun(MUT.load('src/server/browser-handback.js', anchored(HBSRC, '    if (ev && ev.peer) {\n', '    if (false) {\n', 'the linked branch'), 'u2c-no-linked'));
+  ok(`§17 RED (the announcer without its linked branch): the session beside is woken by the linked hand-back (${JSON.stringify(red.calls)})`, red.calls.deliver >= 1);
+}
+
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass}${skipped16 ? `; ${skipped16} SKIPPED — §16 (b): the release's file is not in this clone` : ''})`);
 process.exit(fail ? 1 : 0);

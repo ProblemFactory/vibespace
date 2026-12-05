@@ -230,8 +230,11 @@ function idleHandbackVerdict({ state = null, now = 0, idleMs = DEFAULT_TAKEOVER_
  * §4.3.1's three moments, as one verdict: does THIS handback open a billed
  * turn through the ladder? `announceIdle` = setting browser.announceIdleHandback.
  */
-function announceVerdict({ cause = 'explicit', announceIdle = false, sibling = false, rerun = [] } = {}) {
+function announceVerdict({ cause = 'explicit', announceIdle = false, sibling = false, rerun = [], linked = false } = {}) {
   const c = HANDBACK_CAUSES.includes(cause) ? cause : 'explicit';
+  // row B-98ea unit 2c (line 4): A LINKED VIBESPACE's HOLDER IS NEVER WOKEN — its agent lives on the other VibeSpace; no turn, no
+  // notice, no inbox item here: it finds out at its next command (its door answers that the owner handed it back)
+  if (linked) return { deliver: false, reason: null, notice: false, why: 'a linked VibeSpace\'s holder — its agent is not told; it finds out at its next command' };
   // verify r7 (S2, spend): a handback MIRRORED to a sibling conversation (taken WITH the primary — the user never looked at
   // its view) is delivered only when ITS cycle interrupted or refused something (its agent was told to wait for the handback
   // that names it); with nothing of its own to re-run, a billed wake would tell an idle agent nothing it needs now — the

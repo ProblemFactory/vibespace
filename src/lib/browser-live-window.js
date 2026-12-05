@@ -932,7 +932,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const f = st.fact || factNow();
     const kept = f && f.own && f.own.kept;
     const resumed = st.resumedHere || !!(ref === EPHEMERAL_REF && kept && kept.restoreBy === 'user' && !kept.handedBack && !st.handedBack);
-    const show = (ref === EPHEMERAL_REF || kind === 'attachment') && st.connected && !st.stopped && !st.hollow && ((st.mode === 'takeover' && st.mine) || resumed);
+    const show = !LK && (ref === EPHEMERAL_REF || kind === 'attachment') && st.connected && !st.stopped && !st.hollow && ((st.mode === 'takeover' && st.mine) || resumed);   // row B-98ea unit 2c: «Hand back and continue…» stashes for a conversation HERE — a linked holder has none
     const want = show ? '' : 'none';
     if (contBtn.style.display !== want) contBtn.style.display = want;
   }
@@ -969,10 +969,10 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       closeBtn.style.display = ended ? 'none' : ''; quitBtn.style.display = ended ? 'none' : '';
       renderEnds();
     }
-    // row B-98ea unit 2b: the owner's watch of a linked holder — no control that drives (2c adds Take over and Hand back here)
-    if (LK) {
-      takeBtn.style.display = 'none'; handBtn.style.display = 'none';
-      const lw = t('Watching {who} of {name} use this profile — this window does not drive it', { who: LK.who || '?', name: LK.name || '?' });
+    // row B-98ea unit 2b / 2c: the owner's window of a linked holder — while the linked agent drives it says WHOSE use it watches; Take
+    // over and Hand back stand as on any agent's view (2c), and the hand-back says the linked agent is not told
+    if (LK && !taken) {
+      const lw = t('Watching {who} of {name} use this profile — Take over to drive it', { who: LK.who || '?', name: LK.name || '?' });
       modeBadge.textContent = t('Watching'); modeBadge.title = lw;
     }
     // r6 A-F9 (money): the control says how many conversations ONE press wakes (the keeper's count, the announcer's own
@@ -981,6 +981,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     handBtn.textContent = wakes > 1 ? t('Hand back (wakes {n})', { n: wakes }) : t('Hand back');
     const handWords = t('Hand the controls back to the agent — it is told the current URL') + ' · ' + (wakes > 1 ? t('This wakes {n} conversations = {n} billed turns: this one and each one sharing this browser that had something interrupted', { n: wakes }) : t('This wakes 1 conversation = 1 billed turn'));
     handBtn.title = taken && !st.mine ? t('Another viewer holds the controls') + ' — ' + handWords : handWords;
+    if (LK) handBtn.title = t('Hand back — the agent of {name} is not told; it finds out at its next command', { name: LK.name || '?' });   // row B-98ea unit 2c (line 4): no wake, no turn
     handBtn.setAttribute('aria-label', handBtn.title);
     root.classList.toggle('driving', taken && st.mine);
     // lane J r2: entering a takeover of OUR OWN claims the keyboard (a re-claim moves this view to the end — the last

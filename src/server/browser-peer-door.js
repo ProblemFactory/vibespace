@@ -62,6 +62,18 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   const asks = new Map();     // link id → its asks' instants in the last minute
   const K = () => (typeof keeper === 'function' ? keeper() : keeper);
   const D = () => (typeof dialogs === 'function' ? dialogs() : dialogs);
+  // row B-98ea unit 2c (line 3): THE OWNER's DRIVING IS THE HOLDER's USE — the keeper's notes (a takeover, the hand-back, an input
+  // while the owner drives) reach the link engine here, the one place that holds both; armed at the create when the keeper exists,
+  // else at the first ask (a holder exists only after an ask, or from the disk with the keeper already standing)
+  let useArmed = false;
+  const armUse = () => {
+    if (useArmed) return;
+    const k = K();
+    if (!k || typeof k.onHolderUse !== 'function' || !engine || typeof engine.noteUse !== 'function') return;
+    useArmed = true;
+    k.onHolderUse((u) => { try { engine.noteUse(u && u.browserKey); } catch (e) { log.warn?.(`[peer-link] the holder's use was not noted — ${e && e.message}`); } });
+  };
+  armUse();
   const R = () => {
     if (bracket) return BRACKET.every((n) => typeof bracket[n] === 'function') ? bracket : null;   // a bracket handed whole, or none
     let r = null; try { r = require('../routes/browser.js'); } catch { r = null; }
@@ -81,6 +93,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
    *  what the keeper EXPORTS — namedIds() and profile(); test-browser-peer-holder holds this file's keeper calls to the real export list) */
   function profiles({ link, conversation }) {
     const k = K(); if (!k) return no('browser_unavailable');
+    armUse();
     let ids = []; try { ids = k.namedIds() || []; } catch { ids = []; }
     const out = [];
     for (const id of ids) { if (!admitted(k, id, link.id, conversation.key)) continue; const p = k.profile(id); if (p) out.push({ id: p.id, label: String(p.label || '').slice(0, 80) }); }
@@ -91,6 +104,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   /** browser.run: ONE command (argv already judged by the PURE verb table at the door) */
   async function run({ link, conversation, profile: profileId, argv }) {
     const k = K(); if (!k) return no('browser_unavailable');
+    armUse();
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
     const pv = PV.peerVerdict(argv);   // THE PURE VERB TABLE AGAIN: this side never trusts the door's own check (askVerdict ran it)
     if (!pv.ok) return no(pv.code || 'peer_verb_refused', pv.why ? { why: pv.why } : {});
@@ -196,7 +210,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       busy.delete(bk);
     }
   }
-  return { rate, profiles, run, cutAt, _busy: busy };
+  return { rate, profiles, run, cutAt, _busy: busy, _useArmed: () => useArmed };
 }
 
 module.exports = { create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS };

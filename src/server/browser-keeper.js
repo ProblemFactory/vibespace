@@ -7202,7 +7202,27 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const l = B.findLease(reg.leases, profileId, browserKey);
     if (l && l.input !== input) { l.input = input; commit(); }
   }
-  function emitInput(ev) { requestOnInput(ev); for (const fn of inputListeners) { try { fn(ev); } catch (e) { log.warn?.(`[browser] input listener failed: ${e && e.message}`); } } }
+  /** row B-98ea unit 2c (line 3): THE OWNER's DRIVING OF A LINKED HOLDER IS ITS USE — a takeover, the hand-back and the inputs while the
+   *  owner drives are told to the link engine (through the door's subscription, src/server/browser-peer-door.js), so its idle bound
+   *  runs from the owner's last act. An input is noted at most once a key per HOLDER_USE_NOTE_MS (the bound is 30 min); a takeover and
+   *  a hand-back always. A lease with no peer facts notes nothing. */
+  const HOLDER_USE_NOTE_MS = 60 * 1000;
+  const holderUseAt = new Map(), holderUseListeners = new Set();
+  function peerLeaseOf(browserKey, profileId) { if (!profileId) return null; const l = B.findLease(reg.leases, profileId, browserKey); return l && l.peer ? l : null; }
+  function noteHolderUse(browserKey, profileId, { force = false } = {}) {
+    if (!peerLeaseOf(browserKey, profileId)) return false;
+    const k = inputKey(browserKey, profileId), t = now();
+    if (!force && t - (holderUseAt.get(k) || 0) < HOLDER_USE_NOTE_MS) return false;
+    holderUseAt.set(k, t);
+    for (const fn of holderUseListeners) { try { fn({ browserKey: String(browserKey), profileId: String(profileId), at: t }); } catch (e) { log.warn?.(`[browser] holder use listener failed: ${e && e.message}`); } }
+    return true;
+  }
+  function onHolderUse(fn) { holderUseListeners.add(fn); return () => holderUseListeners.delete(fn); }
+  function emitInput(ev) {
+    // row B-98ea unit 2c: a linked holder's takeover / hand-back is marked `peer` (the announcer delivers nothing for it) and is its use
+    if (ev && (ev.kind === 'takeover' || ev.kind === 'handback') && peerLeaseOf(ev.browserKey, ev.profileId)) { ev = { ...ev, peer: true }; noteHolderUse(ev.browserKey, ev.profileId, { force: true }); }
+    requestOnInput(ev); for (const fn of inputListeners) { try { fn(ev); } catch (e) { log.warn?.(`[browser] input listener failed: ${e && e.message}`); } }
+  }
   /** Subscribe to every takeover/handback (the bridge flips its relays, the
    *  announcer decides what to deliver, server.js re-publishes live facts). */
   function onInput(fn) { inputListeners.add(fn); return () => inputListeners.delete(fn); }
@@ -7361,6 +7381,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  conversation + each sibling taken WITH it whose own cycle has something to re-run (PURE `handbackWakes` = the
    *  announcer's own `announceVerdict` per conversation). 0 when nobody drives. */
   function handbackWakesFor(browserKey, profileId = null) {
+    if (peerLeaseOf(browserKey, profileId)) return 0;   // row B-98ea unit 2c (line 4): a linked holder's agent is never woken by a hand-back
     const k = inputKey(browserKey, profileId);
     const s = inputs.get(k);
     if (!s || s.input !== 'user') return 0;
@@ -7423,6 +7444,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     s.lastUserInputAt = Number(at) || now();
     // verify r6: the siblings taken WITH this one (the same viewer) share its idle clock — one user drives one browser
     if (profileId && s.takenBy) for (const sib of siblingsHeldBy(browserKey, profileId, s.takenBy.viewerId)) sib.state.lastUserInputAt = s.lastUserInputAt;
+    noteHolderUse(browserKey, profileId);   // row B-98ea unit 2c (line 3): the owner's input on a linked holder's tab is its use (a minute's note)
     return true;
   }
   /** The bridge learned the page the user is on (the `url` mirror) — carried into the handback. */
@@ -10187,7 +10209,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,
     start, stop, attach: attachTimed, detach, statusFor,
     // BROWSE YOURSELF (B-6ae8): the user as one more holder on his own tab — the button, his window's controls, the two ends
-    browse, humanOf, humanTargetFor, holderTargetFor, holderLive, humanInputState, humanAttach, humanTake, humanPass, humanRelease, noteHumanInput, navigateHuman, closeHuman, quitHuman, endHuman, holdersOn, setViewerAlive, humanKeepOf: (id) => { const h = humans.get(String(id || '')); return h ? humanKeepOf(h) : null; },
+    browse, humanOf, humanTargetFor, holderTargetFor, holderLive, noteHolderUse, onHolderUse, humanInputState, humanAttach, humanTake, humanPass, humanRelease, noteHumanInput, navigateHuman, closeHuman, quitHuman, endHuman, holdersOn, setViewerAlive, humanKeepOf: (id) => { const h = humans.get(String(id || '')); return h ? humanKeepOf(h) : null; },
     // P3 (§4.3 / §4.3.1): the input side — takeover/handback/idle, the typed paused refusal, the confirmation registry
     takeoverIdleMs, inputStateFor, inputsFor, inputSummaryFor, takeover, handback, handbackWakesFor, passControl, noteUserInput, noteUserUrl, pausedVerdictFor, onInput,
     requestTakeover, resolveTakeoverRequest, takeoverRequests, takeoverRequest, openRequestFor: openRequestAsked /* r3261: the hold by name */, onTakeoverRequest, noteRequestItem, takeoversHeld, takeoversDamaged, noteTakeoverPutBack /* r4130 */, _takeoverHold: tqHold /* the suite's seam */, // lane browser-takeover-queue: the request record's ONE writer

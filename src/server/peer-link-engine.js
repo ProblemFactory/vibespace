@@ -151,6 +151,16 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     x.recent = [...(Array.isArray(x.recent) ? x.recent : []), { verb: String(verb || '?').slice(0, 32), at: Number(at) || now(), ok: ok !== false }].slice(-RECENT_MAX);
     persist('command');
   }
+  /** row B-98ea unit 2c (line 3): THE OWNER's DRIVING IS USE — a takeover, an input while the owner drives and the hand-back move the
+   *  holder's lastUsedAt (and its link's), so the idle bound runs from the owner's last act and the tab is never taken from under the
+   *  owner's hands; the keeper notes it (at most one note a key a minute) through the door (src/server/browser-peer-door.js) */
+  function noteUse(bk) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !st.links[x.link]) return false;
+    const t = now(); x.lastUsedAt = t; st.links[x.link].lastUsedAt = t;
+    persist('use');
+    return true;
+  }
   /** the keeper's two asks (src/server/browser-keeper.js peerHolders) */
   const heldKey = (bk) => !!st.holders[String(bk || '')];
   function live(bk, facts) {
@@ -165,7 +175,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
   const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, standingIds, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, noteUse, standingIds, file, _state: () => st };
 }
 
 module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };

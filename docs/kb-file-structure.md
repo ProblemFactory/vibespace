@@ -19510,7 +19510,18 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   browser-trace-view.js «Watch» on the holder row. Judged by scripts/test-browser-peer-holder.mjs ⑦ (the real keeper's asks, the real
   bridge over a stand-in upstream, seven reds: the held word, the live verdict, the gate, the watch-only block, the close guard, the
   lease event's words, the upstream close's words) and the heavy scripts/test-browser-who-ui.mjs S5b (23b-*, the reloaded window
-  23c-*, the links-list replay). The takeover, the hand-back and the holder's trace tap come next (2c).
+  23c-*, the links-list replay).
+- **The owner drives a linked holder (row B-98ea unit 2c, r8718 lines 3 and 4).** src/server/browser-stream.js HOLDER_VIEW_KINDS gains
+  takeover / input / handback (their own handlers refuse a viewer who does not drive); `holderAnswerRefused` keeps a dialog's and a
+  sign-in's answer to the DRIVING viewer. src/server/browser-keeper.js: `emitInput` marks a lease-with-peer-facts takeover / hand-back
+  `peer` and notes it (`noteHolderUse`, forced), `noteUserInput` notes the owner's input (at most one a key per HOLDER_USE_NOTE_MS = 60 s),
+  `onHolderUse(fn)`; `handbackWakesFor` → 0 for a peer lease. src/server/browser-peer-door.js (the one place holding the keeper and the
+  engine; no server.js line) subscribes at its create → src/server/peer-link-engine.js `noteUse(bk)` (lastUsedAt, persist 'use').
+  src/browser-takeover.js `announceVerdict({ linked })` → no delivery, no notice; src/server/browser-handback.js `announce` returns
+  before any session lookup for a `peer` event, and its input subscription sends a linked takeover no card, notice or sweep. Client: LK
+  draws Take over / Hand back (the hand-back's title: the linked agent is not told), no «Hand back with a note…». Judged by
+  test-browser-peer-holder ⑧ (four REDs), test-spend-paths §17 (RED: no linked branch), test-peer-link-engine ⑫. The linked agent's
+  rows (B), the note on the holder record, the restart and the holder's trace tap come next (C2, C3).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:
