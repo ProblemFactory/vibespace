@@ -233,7 +233,7 @@ try {
   check(`C3: B SHOWN again says «${line}», then loads WHOLE (its last turn drawn again; the hub holds ${back && back.historiesOff && back.historiesOff.loaded} histories loaded whole)`, line === 'Loading its saved history…' && !!whole && !!back && back.historiesOff.loaded === 3, { line, whole, back: back && back.historiesOff });
   check(`C3 (r8894 (4)): the draft typed before the let-go is STILL in B's box («${box}») — the act rebuilds the history, never the box`, box === DRAFT, { box });
   const seen = await P.ev(`(() => { const v = ${VIEW(Sb)}; const nums = [], ids = []; let reply = 0, turn = 0;
-    for (const m of v._messages || []) { ids.push(m.id); const s = JSON.stringify(m); const k = /(?:Question|Answer) (\d+): /.exec(s); if (k) nums.push(Number(k[1])); if (s.includes('REPLY-after-let-go 1')) reply++; if (s.includes(${JSON.stringify(TURN)})) turn++; }
+    for (const m of v._messages || []) { ids.push(m.id); const s = JSON.stringify(m); const k = /(?:Question|Answer) (\\d+): /.exec(s); if (k) nums.push(Number(k[1])); if (s.includes('REPLY-after-let-go 1')) reply++; if (s.includes(${JSON.stringify(TURN)})) turn++; }
     return { nums, ids: ids.length, distinctIds: new Set(ids).size, reply, turn }; })()`);
   const nums = (seen && seen.nums) || [], uniq = [...new Set(nums)].sort((x, y) => x - y);
   const contiguous = uniq.length > 0 && uniq.length === nums.length && uniq.every((n, i) => i === 0 || n === uniq[i - 1] + 1) && uniq[uniq.length - 1] === 300;
