@@ -1881,6 +1881,10 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
               } else if (m.method === 'Runtime.evaluate') {
                 const expr = String(m.params?.expression || '');
                 evalStep++;
+                // B-33da (record 3093, the train's hosted run 47510785866 placed): the fill sets its WITNESS OF INPUT before the insert and
+                // STOPS unless the page answers true (its listeners added) — this stand-in page answers it as a page does, or the mutant's
+                // insert never comes and the control does not form
+                if (expr.includes('window.vsFillWitness = w;')) { sock.send(JSON.stringify({ id: m.id, sessionId: m.sessionId, result: { result: { value: true } } })); return; }
                 if (expr.includes('isoOrigin')) {
                   sock.send(JSON.stringify({ id: m.id, sessionId: m.sessionId, result: { result: { value: { ok: true, isoOrigin: 'https://shop.example.test', isoHref: 'https://shop.example.test/login' } } } }));
                 } else if (expr.includes('vsFocusHijacked = false')) {
@@ -2268,6 +2272,9 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
               }
               if (m.method === 'Runtime.evaluate') {
                 const expr = String(m.params?.expression || '');
+                // B-33da (record 3093): the fill's WITNESS OF INPUT, set before the insert — a page that added its listeners answers true
+                // (the r27 scenes' second fill, and the mutants' first, reach their insert only through it)
+                if (expr.includes('window.vsFillWitness = w;')) return send({ result: { value: true } });
                 if (expr.includes('isoOrigin')) {
                   return send({ result: { value: { ok: true, isoOrigin: 'https://shop.example.test', isoHref: 'https://shop.example.test/login' } } });
                 }
