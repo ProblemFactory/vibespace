@@ -132,7 +132,8 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       const paused = typeof k.pausedVerdictFor === 'function' ? k.pausedVerdictFor(bk, profileId, { handles: [], verb }) : null;
       // 主开发 r7813 (2): the paused answer (src/browser-takeover.js browserPausedRefusal) names the moment the person took over
       // `takenAt` — «since» was read here, a field no paused answer has: the moment was never said
-      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt } : {});
+      // row B-98ea unit 2c (r8718 line 3): with THIS side's own clock (`at`), so the asking side says for how long with no clock of its own
+      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt, at: k.clock() } : {});
       const road = k.peerRoadOf(profileId, bk);
       if (!road.ok) return no(road.code, { why: road.why });
       const at = k.clock(); f = { browserKey: bk, sessionId: null };

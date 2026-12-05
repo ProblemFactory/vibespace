@@ -327,6 +327,26 @@ const OK_RUN = () => ({ ok: true, status: 200, body: J({ ok: true, code: 0, out:
     '(d) the name sent is the one the person typed (none typed: refused, nothing sealed or sent); the wiring hands the client no host name', { nn, sent: N.sent.length });
 }
 
+console.log('⑦b row B-98ea unit 2c (r8718 line 3): THE OWNER DRIVES THERE — the paused answer says who and for how long; a command the takeover interrupted has its own row');
+{
+  const R = await linked();
+  const T0 = Date.UTC(2026, 11, 5, 9, 0, 0);
+  R.answer = () => ({ ok: false, status: 409, body: J({ ok: false, code: 'browser_paused', since: T0, at: T0 + 12 * 60000 }) });
+  const p = await run(R, ['read']);
+  R.answer = () => ({ ok: false, status: 409, body: J({ ok: false, code: 'browser_paused' }) });
+  const old = await run(R, ['read']);
+  R.answer = REFUSED('browser_interrupted');
+  const it = await run(R, ['click', '@e1']);
+  ok(p.code === 'browser_paused' && p.error === 'The owner of Main office has been driving this browser for 12 min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back'
+    && old.code === 'browser_paused' && /^The owner of that profile is driving it now/.test(old.error)
+    && it.code === 'browser_interrupted' && /^The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it/.test(it.error),
+    'the paused answer with the other side\'s two instants says WHO drives and for how long (12 min — no clock of this side); an older side\'s says the table\'s sentence; a command the takeover interrupted is said in its own row, never as an unknown code', { p, old, it });
+  const RED = await linked({ mod: MC.load(CLIENT, anchored(CLIENT_SRC, "{ aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null }", "{ aName: r.name }", 'paused-no-instants'), 'paused-no-instants') });
+  RED.answer = () => ({ ok: false, status: 409, body: J({ ok: false, code: 'browser_paused', since: T0, at: T0 + 12 * 60000 }) });
+  const rp = await run(RED, ['read']);
+  ok(!/12 min/.test(String(rp.error)), 'RED (the client handing the words no instants): the paused answer never says for how long — ⑦b reads it', rp);
+}
+
 console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
 {
   // (2) a write in flight is owed from its START: a press in that window sweeps nothing the disk may still name

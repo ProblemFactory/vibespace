@@ -172,10 +172,14 @@ console.log('⑤ busy; ⑥ the rate; ⑦ the scrub; ⑧ a prompt; ⑨ no bracket
   // person took over `takenAt` — the door read «since», which no paused answer has; a reply over the SCRUB's bound answers by name
   const wpz = world({ paused: clock - 5000 });
   const pz = await doorOf(wpz).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
-  ok(!pz.ok && pz.code === 'browser_paused' && pz.since === clock - 5000 && wpz.asked.exec.length === 0, `the browser PAUSED (the person took over): browser_paused with the moment it was taken (${pz.since}), nothing run`, pz);
-  const TODAYP = anchored(SRC8, "      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt } : {});\n", "      if (paused) return no('browser_paused', paused.since ? { since: paused.since } : {});\n", 'the paused answer read by «since»');
+  ok(!pz.ok && pz.code === 'browser_paused' && pz.since === clock - 5000 && pz.at === clock && wpz.asked.exec.length === 0, `the browser PAUSED (the person took over): browser_paused with the moment it was taken (${pz.since}), nothing run`, pz);
+  const PLINE = "      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt, at: k.clock() } : {});\n";
+  const TODAYP = anchored(SRC8, PLINE, "      if (paused) return no('browser_paused', paused.since ? { since: paused.since } : {});\n", 'the paused answer read by «since»');
   const rp = await doorOf(world({ paused: clock - 5000 }), M.load('src/server/browser-peer-door.js', TODAYP, 'paused-since')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!rp.ok && rp.code === 'browser_paused' && rp.since === undefined, 'RED (today\'s line: «since», a field no paused answer has): the moment the person took over is never said', rp);
+  // row B-98ea unit 2c (r8718 line 3): THIS side's own clock rides the paused answer, so the asking side says for how long with no clock of its own
+  const rpa = await doorOf(world({ paused: clock - 5000 }), M.load('src/server/browser-peer-door.js', anchored(SRC8, PLINE, "      if (paused) return no('browser_paused', paused.takenAt ? { since: paused.takenAt } : {});\n", 'the paused answer without this side\'s clock'), 'paused-no-at')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(!rpa.ok && rpa.code === 'browser_paused' && rpa.at === undefined, 'RED (the paused answer without this side\'s clock — the release before unit 2c): the asking side cannot say for how long', rpa);
   const wtl = world({ scrubTooLarge: true });
   const tl = await doorOf(wtl).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(!tl.ok && tl.code === 'scrub_too_large' && tl.out === undefined, 'a reply over the scrub\'s bound (the real answer: refused, tooLarge, cap, sizes): scrub_too_large by name, no output crosses', tl);

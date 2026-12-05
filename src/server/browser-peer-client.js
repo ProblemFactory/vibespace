@@ -68,11 +68,13 @@ const saidCode = (c, fallback) => (typeof c === 'string' && c !== 'vault_locked'
 function askerRefusal(token) {
   return String(token || '').startsWith('vsst_') ? null : { ok: false, code: 'peer_conversation_only', error: 'only a conversation\'s own token asks a linked VibeSpace: POST /api/agent/browser/peer-run refuses a job\'s token, an automation key and any other bearer' };
 }
-function peerRefusalText(code, { aName = '' } = {}) {
+function peerRefusalText(code, { aName = '', since = null, at = null } = {}) {
   if (code === A_LOCKED_CODE) return toAgentText(A_LOCKED_WORDS.replace('{name}', () => aName || 'the linked VibeSpace'), { kind: 'line' });
-  const w = code === 'vault_locked' ? { key: PL.UNKNOWN_CODE_WORDS, params: { code: 'vault_locked' } } : PL.wordsOf(code);   // r7199 (b): said as the other side's code, never as THIS vault's lock
+  // row B-98ea unit 2c (r8718 line 3): the paused answer says WHO drives and for how long (the owning side's two instants)
+  const paused = code === 'browser_paused' ? PL.pausedWords({ name: aName, since, at }) : null;
+  const w = paused || (code === 'vault_locked' ? { key: PL.UNKNOWN_CODE_WORDS, params: { code: 'vault_locked' } } : PL.wordsOf(code));   // r7199 (b): said as the other side's code, never as THIS vault's lock
   const said = w.params ? String(w.key).replace(/\{(\w+)\}/g, (m, k) => (w.params[k] !== undefined ? w.params[k] : m)) : w.key;
-  return toAgentText(`${said}${aName ? ` (${aName})` : ''}`, { kind: 'line' });
+  return toAgentText(`${said}${aName && !(paused && paused.params) ? ` (${aName})` : ''}`, { kind: 'line' });
 }
 
 class PeerCopiesSync extends SyncStore {
@@ -244,7 +246,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (a && a.code === 'lost') return refused('outcome_unknown', LOST_WORDS);
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
-    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name })); }
+    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
     return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 

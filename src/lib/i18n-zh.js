@@ -17159,6 +17159,8 @@ export default {
   "That command is not offered through a linked VibeSpace": "这个命令不能通过关联的 VibeSpace 使用",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The vault here is locked — unlock it, then ask again": "这里的保险库已锁定 — 解锁后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The owner of that profile is driving it now": "该浏览器配置的所有者正在操作它",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The owner of {name} has been driving this browser for {n} min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back": "{name} 的所有者已经操作这个浏览器 {n} 分钟了。这里没有人能交还它，交还时也不会有任何东西告诉这个对话",   // row B-98ea unit 2c (r8718 line 3)
+  "The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it": "这条命令运行时那个 VibeSpace 的所有者接管了浏览器 — 它可能生效了，也可能没有；浏览器交还后，先读一遍页面再重复它",   // row B-98ea unit 2c (r8718 line 3)
   "That browser is restarting — ask again in a moment": "该浏览器正在重启 — 稍后再请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile changed — read its page again before acting": "该浏览器配置已变化 — 先重新读取页面再操作",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile cannot be used from a linked VibeSpace": "该浏览器配置不能从关联的 VibeSpace 使用",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words

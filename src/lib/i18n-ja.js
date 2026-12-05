@@ -17158,6 +17158,8 @@ export default {
   "That command is not offered through a linked VibeSpace": "このコマンドはリンク先の VibeSpace 経由では使えません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The vault here is locked — unlock it, then ask again": "ここの保管庫はロックされています — ロックを解除してから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "The owner of that profile is driving it now": "そのプロファイルの所有者が今操作しています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
+  "The owner of {name} has been driving this browser for {n} min. Nobody here can hand it back, and nothing will tell this conversation when it is handed back": "{name} の所有者がこのブラウザを {n} 分間操作しています。ここからは誰も戻せず、戻されてもこの会話には何も知らされません",   // row B-98ea unit 2c (r8718 line 3)
+  "The owner of that VibeSpace took over while this command ran — it may or may not have taken effect; when the browser is handed back, read the page before repeating it": "このコマンドの実行中にその VibeSpace の所有者が引き継ぎました — 効いたかどうかはわかりません。ブラウザが戻されたら、繰り返す前にページを読み直してください",   // row B-98ea unit 2c (r8718 line 3)
   "That browser is restarting — ask again in a moment": "そのブラウザは再起動中です — 少し待ってから、もう一度依頼してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile changed — read its page again before acting": "そのプロファイルは変わりました — 操作する前にページを読み直してください",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That profile cannot be used from a linked VibeSpace": "そのプロファイルはリンク先の VibeSpace からは使えません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
