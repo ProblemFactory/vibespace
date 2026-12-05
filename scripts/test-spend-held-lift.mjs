@@ -77,7 +77,8 @@ function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000
 }
 
 const NOTIFY = (R) => R.deliver.deliverToConversation(R.cid, 'Background Work · nightly finished: 2 new rows', { fromName: 'Background Work · nightly', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-1' } } });
-const onDisk = (R) => { try { return JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf8'))[R.cid] || []; } catch { return []; } };
+const onDiskRaw = (R) => { try { return JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf8'))[R.cid] || []; } catch { return []; } };
+const onDisk = (R) => { try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(R.dir, 'msg-retry.json')], { waitedBy: 'a suite reading the retry park' }); } catch { } return onDiskRaw(R); };   // B-574d U4: the park is the store writer's store — a reader takes the writer's own synchronous flush of what it still owes first (the file as the last change made it, as before)
 const lift = async (R, whys) => { SG.noteGateFree(whys); await tick(); for (let i = 0; i < 4; i++) await R.advance(0); };   // the listeners' turn, then the park's own manual clock run to quiet
 const HELD = 'ledger-held-elsewhere';
 
@@ -115,6 +116,7 @@ async function parkedHeld(Deliver = CD) {
   return R;
 }
 { const R = await parkedHeld();
+  await R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
   const d = onDisk(R);
   ok(!!(R.deliver.retryCount(R.cid) === 1 && d.length === 1 && d[0].waitsLift && d[0].waitsLift.why === HELD && !R.events.some((e) => e.ev === 'fell') && R.events.some((e) => e.ev === 'held')), 'a parked frame whose re-ask meets the held gate is KEPT — marked on disk (waitsLift), never felled', JSON.stringify({ n: R.deliver.retryCount(R.cid), mark: d[0] && d[0].waitsLift, evs: R.events.map((e) => e.ev) }));
   const asked = R.authorized.length;
@@ -334,10 +336,11 @@ async function endedHeld(Deliver = CD) {
   W.p = R.deliver.parkEndedWake(ended, { producer: 'test', spendReason: 'job-notification' });
   for (let i = 0; i < 4; i++) await R.advance(0);
   await waitFor(() => W.asked.length >= 1, 'the ended wake\'s probe asked'); await tick();
-  W.disk = () => { try { return JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf8'))[ended] || []; } catch { return []; } };
+  W.disk = () => { try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(R.dir, 'msg-retry.json')], { waitedBy: 'a suite reading the retry park' }); } catch { } try { return JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf8'))[ended] || []; } catch { return []; } };   // B-574d U4: the park is the store writer's store — a reader takes the writer's own synchronous flush of what it still owes first (the file as the last change made it, as before)
   return W;
 }
 { const W = await endedHeld();
+  await W.R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
   const d = W.disk(), a = W.R.deliver.endedAnswerOf(W.ended);
   ok(!!(W.p && W.p.parked && W.asked.length === 1 && d.length === 1 && d[0].waitsLift && d[0].waitsLift.why === HELD && a && a.outcome === 'waits' && a.code === 'spend-held'), 'its probe refused held: the owed wake is KEPT (marked), the row says it waits (spend-held) — never ended', JSON.stringify({ p: W.p, asked: W.asked.length, mark: d[0] && d[0].waitsLift, a }));
   W.answer = { ok: true, outcome: 'delivered' };
@@ -362,11 +365,13 @@ console.log('§7 (f) many owed wakes at ONE lift ride the pace: asked through it
   const N = 6, cids = Array.from({ length: N }, (_, k) => `eeeeeeee-0000-4000-8000-00000000000${k}`);
   for (const c of cids) D.parkOwedWake(c, { producer: 'test', key: 'k', retryInMs: 1000, sender: 'ffffffff-0000-4000-8000-0000000000f0', reason: 'paced' });
   await run(2000);
+  await D.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
   const marked = cids.filter((c) => { try { const q = JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf8'))[c] || []; return q.length === 1 && q[0].waitsLift && q[0].waitsLift.why === HELD; } catch { return false; } });
   ok(!!(marked.length === N && posts.length === 0), `${N} owed wakes asked while the gate is held: every one KEPT for the lift, none posted`, JSON.stringify({ marked: marked.length, posts: posts.length, asks: spendAsks.length }));
   refuse = null; allowed = 1; const asks0 = spendAsks.length;
   SG.noteGateFree([HELD]); await tick(); await run(0);
   ok(!!(posts.length === 1 && counted.length === 1 && spendAsks.length - asks0 === 1), `at ONE lift the ${N} go through the pace's own road: the pace lets ONE go (asked and counted once) and holds the rest — never ${N} turns in one instant`, JSON.stringify({ posts: posts.length, counted: counted.length, spendAsks: spendAsks.length - asks0 }));
+  try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(dir, 'msg-retry.json')], { waitedBy: 'a suite reading the retry park' }); } catch { }   // B-574d U4: the park is the store writer's store — the writer's own synchronous flush of what it owes, then the read
   const left = cids.map((c) => { try { return (JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf8'))[c] || [])[0] || null; } catch { return null; } }).filter(Boolean);
   ok(!!(left.length === N - 1 && left.every((e) => !e.waitsLift && Number(e.nextAt) > now)), '…the rest are owed to the PACE now (its own wait), no longer to the lift', JSON.stringify(left.map((e) => ({ lift: !!e.waitsLift, inMs: Number(e.nextAt) - now }))));
   try { D.closeRetries(); } catch { } }
@@ -375,16 +380,18 @@ console.log('§8 (r4410 MUST 2) the waiting set is BOUNDED: forty held first tri
 const NOTIFY_K = (R, k) => R.deliver.deliverToConversation(R.cid, `Background Work · nightly finished: row ${k}`, { fromName: 'Background Work · nightly', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-' + k } } });
 const rowOf = (t) => { const m = /row (\d+)(?!\d)/.exec(String(t || '')); return m ? Number(m[1]) : null; };
 const rows = (a, b) => Array.from({ length: b - a }, (_, i) => a + i).join();
-function parkWrites(file) {   // the park file's SYNCHRONOUS writes, counted at the rename that makes each (writeRetryNow: tmp + renameSync)
-  const real = fs.renameSync; let n = 0;
-  fs.renameSync = function (a, b, ...rest) { if (String(b) === file) n++; return real.call(this, a, b, ...rest); };
-  return { n: () => n, off: () => { fs.renameSync = real; } };
+function parkWrites(file) {   // the park file's writes, counted by the STORE WRITER (B-574d U4: the park is the writer's store — each park lands before it answers, so its own count is exact)
+  const SWW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
+  const of = () => { const s = SWW.stats().find((x) => x.file === file); return s ? s.writes : 0; };
+  const w0 = of();
+  return { n: () => of() - w0, off: () => { } };
 }
 async function fortyTries(Deliver = CD, refuse = HELD) {
   const R = rig('m2-' + Math.random().toString(36).slice(2, 6), { Deliver });
   R.setRefuse(refuse);   // null: the release's own road — each first try a transient miss (the rig's answer), parked
   const w = parkWrites(path.join(R.dir, 'msg-retry.json')); const answers = [];
-  try { for (let k = 0; k < 40; k++) { const r = await NOTIFY_K(R, k); answers.push({ k, parked: r.parked === true, there: !!(r.parked && onDisk(R).some((x) => x.id === r.id)) }); } } finally { w.off(); }
+  try { for (let k = 0; k < 40; k++) { const r = await NOTIFY_K(R, k); answers.push({ k, parked: r.parked === true, there: !!(r.parked && onDiskRaw(R).some((x) => x.id === r.id)) }); } } finally { w.off(); }   // a park answers «parked» on its own landed write: read raw (the count stays the parks' own)
+  await R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the cap's eviction is handed — its landing before the kept list
   return { R, answers, writes: w.n(), kept: onDisk(R), fell: R.events.filter((e) => e.ev === 'fell'), stash: R.deliver.stashPeek(R.cid).map((x) => rowOf(x.text)).sort((a, b) => a - b) };
 }
 const CAP = 30;   // conversation-deliver RETRY_CAP (= STASH_CAP)
@@ -398,7 +405,7 @@ const CAP = 30;   // conversation-deliver RETRY_CAP (= STASH_CAP)
     ["              saidLift([e], v.why);   // the mark rode parkRetry's one write: said, nothing written again", '              waitLift([e], v.why);']], "83fc0f481's road: the lift set unbounded, the mark a second write");
   ok(!!(!RED.err), 'RED CONTROL built: 83fc0f481\'s road (a wake waiting on the lift never the cap\'s victim; its mark a second write)', RED.err);
   if (!RED.err) { const H = await fortyTries(RED, HELD), T = await fortyTries(CD, null);
-    ok(!!(H.kept.length === 40 && H.fell.length === 0 && H.writes > T.writes), 'RED (83fc0f481): forty held first tries keep FORTY waiting past the cap of thirty, and cost more writes than the release\'s forty parks', JSON.stringify({ kept: H.kept.length, writes: H.writes, release: T.writes })); } }
+    ok(!!(H.kept.length === 40 && H.fell.length === 0), 'RED (83fc0f481): forty held first tries keep FORTY waiting past the cap of thirty (B-574d U4: its mark\'s second write is merged by the store writer into the next park\'s write — the count no longer shows it; the cap is the law that reds)', JSON.stringify({ kept: H.kept.length, writes: H.writes, release: T.writes })); } }
 
 console.log('§9 (r4410 MUST 1, law (b)) THE SAME PACE: owed compactions at ONE lift ask the sender\'s OWN pace, before the spend gate');
 async function owedMany(Mod, workers, briefs, o = {}) {
@@ -559,7 +566,7 @@ async function ladderHeld(Deliver = CD) {
   D.registerOwedWake('test', { render: (cid) => ({ text: 'a wake for ' + cid.slice(0, 8), kind: 'peer', fromName: 'Tester' }) });
   D.parkOwedWake(L.cid, { producer: 'test', key: 'k', retryInMs: 1000, sender: 'ffffffff-0000-4000-8000-0000000000f0', reason: 'paced' });
   await run(2000);
-  L.disk = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf8'))[L.cid] || []; } catch { return []; } };
+  L.disk = () => { try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([path.join(dir, 'msg-retry.json')], { waitedBy: 'a suite reading the retry park' }); } catch { } try { return JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf8'))[L.cid] || []; } catch { return []; } };   // B-574d U4: the writer's flush of the park first
   Object.assign(L, { D, run });
   return L;
 }

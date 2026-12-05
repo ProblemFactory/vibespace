@@ -265,7 +265,6 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     setImmediate(() => { for (const fn of landListeners) { try { fn(); } catch (err) { log('[deliver] a landing listener failed:', err && err.message); } } });
   };
   let lastWriteError = null, stashInFlight = false;   // stashInFlight: the last door's write was left at its bound still IN FLIGHT (r8169 (4))
-  const STASH_RETRY_MS = 30 * 1000;   // the retry park's own clock (its file is not the writer's)
   /** the list's bytes, made when the writer TAKES them (memory is the truth: a burst of changes is ONE write). HELD: refused — nothing is
    *  written over a file that could not be read (r3720); the lift writes */
   const stashProduce = () => {
@@ -892,39 +891,69 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // jobs store writes through the store writer): gone from the park in memory (no taker here sees them), STILL in its file until
   // the producer's landing — a kill first finds the park's copy, never neither (the step that cannot be undone rides the landing)
   const handing = new Set();
-  let parkFailing = null, parkRetryTimer = null;   // r5164 (2): a failed park write, said once a spell; its own retry clock
-  const writeRetryNow = () => {
+  // B-574d U4 (lane lg-store-writes, 主开发 r8948) — THE PARK IS ONE STORE OF THE STORE WRITER ('msg-retry.write', on the writer's ANSWER
+  // LANE, as the list is since U3b). Its probe (test-zz-probe-lgsw-park, never lined) read ONE synchronous replace of the whole file ON
+  // THE LOOP per act — ten parks were ten writes, a second of a held loop at a slow storage's 100 ms. Now THREE KINDS OF DOOR, by name:
+  //  · HANDED (handRetry — the writer's next write, urgent; the loop never waits): every move, result, sweep, fold, the resume line's
+  //    LINE stamp, a hand-over's claim and its release, a prompt's take; a burst of changes is ONE write (the writer takes memory as it
+  //    stands then — the 50 ms coalescing of the merges is its own now);
+  //  · A DOOR THAT ANSWERS «parked» AT ONCE (writeRetryNow — handed, then the writer's synchronous flush on its answer lane, bounded: it
+  //    waits at most for one small write of that lane, never a large store's): a delivery's park, a paced wake's park and its move, a
+  //    stopped conversation's first wake, a person's clear; not landed at the bound = owed (it lands by itself);
+  //  · A STAMP ON DISK BEFORE A POST (R4: the plain post's claim, the ladder's post, the resume line's posting mark) WAITS as a park does:
+  //    writeRetryNow — «the first park and the in-flight stamp stay synchronous (durable before anything acts on them)», now SYNCED and
+  //    on the answer lane (never behind a large store's write); a stamp not landed at the bound is owed (it lands by itself).
+  // ONE WRITER OF THE FILE: the bytes are made when the writer TAKES them (memory is the truth; the `handing` entries ride them). A failed
+  // write is said ONCE A SPELL with what it holds (主开发 r5164 (2)) and written again by the writer on its own clock — the park's own
+  // clock is gone.
+  let parkFailing = null;   // r5164 (2): a failed park write, said once a spell (the writer writes it again)
+  const parkedCount = (o) => Object.values(o).reduce((k, q) => k + (Array.isArray(q) ? q.length : 0), 0);
+  /** the park's bytes, made when the writer TAKES them. HELD: refused — nothing is written over a file that could not be read */
+  const retryProduce = () => {
+    if (retryHeld) throw Object.assign(new Error('msg-retry.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' });
+    for (const [cid, q] of Object.entries(retry)) if (!Array.isArray(q) || !q.length) delete retry[cid];
+    let out = retry;
+    if (handing.size) { out = { ...retry }; for (const e of handing) out[e.cid] = [...(out[e.cid] || []), e]; }
+    return JSON.stringify(out);
+  };
+  /** the writer's answer for a write of the park: LANDED — on disk again (said once after a failing spell); FAILED — said once a spell */
+  const retryWritten = (ok, err) => {
+    if (ok) {
+      if (parkFailing) { log(`[deliver] the retry park is on disk again (${parkFailing.n} failed write${parkFailing.n === 1 ? '' : 's'} since ${new Date(parkFailing.at).toISOString()})`); parkFailing = null; }
+      return;
+    }
+    if (err && err.code === 'EHELD') return;   // the hold says itself (handRetry)
+    if (!parkFailing) {
+      parkFailing = { at: clock.now(), n: 0 };
+      const n = parkedCount(retry) + handing.size;
+      log(`[deliver] the retry park could not be saved to disk (${(err && err.code) || 'an error'}) — its ${n} parked entr${n === 1 ? 'y is' : 'ies are'} held in memory only: ${retryClosed ? 'the stop\'s own write, so they are lost with this stop' : 'lost if VibeSpace restarts before it is written; the store writer writes it again on its own clock'}`);
+    }
+    parkFailing.n++;
+  };
+  /** HANDED: the park's next write (urgent, no debounce) — the loop never waits. → false while HELD (memory keeps it; the lift writes) */
+  function handRetry() {   // a declaration: the timed-store census reads its site by name (test-architecture §72)
     if (retryHeld) {   // B-f276's remainder: the file could not be read — NOTHING is written over it (said once a hold)
       if (!retryHeld.saidWrite) { retryHeld.saidWrite = true; log('[deliver] the retry park is not written: data/msg-retry.json is HELD (it could not be read) — nothing is written over it until it reads; what is parked now lives in memory'); }
       return false;
     }
-    for (const [cid, q] of Object.entries(retry)) if (!Array.isArray(q) || !q.length) delete retry[cid];
-    let out = retry;
-    if (handing.size) { out = { ...retry }; for (const e of handing) out[e.cid] = [...(out[e.cid] || []), e]; }
-    try {
-      fs.writeFileSync(retryFile + '.tmp', JSON.stringify(out)); fs.renameSync(retryFile + '.tmp', retryFile);
-      if (parkFailing) { log(`[deliver] the retry park is on disk again (${parkFailing.n} failed write${parkFailing.n === 1 ? '' : 's'} since ${new Date(parkFailing.at).toISOString()})`); parkFailing = null; }
-      if (parkRetryTimer) { clock.clearTimeout(parkRetryTimer); parkRetryTimer = null; }   // healed by another write: no retry left behind
-      return true;
-    } catch (e) {
-      // 主开发 r5164 (2), a silence of the release: the park's failed write was a log line at every call with NO retry clock (the stash has
-      // its own 30 s one). Now said ONCE A SPELL with what it holds, and written again on its own clock — the stash's form
-      if (!parkFailing) {
-        parkFailing = { at: clock.now(), n: 0 };
-        const n = Object.values(out).reduce((k, q) => k + (Array.isArray(q) ? q.length : 0), 0);
-        log(`[deliver] the retry park could not be saved to disk (${(e && e.code) || 'an error'}) — its ${n} parked entr${n === 1 ? 'y is' : 'ies are'} held in memory only: ${retryClosed ? 'the stop\'s own write, so they are lost with this stop' : `lost if VibeSpace restarts before it is written; written again every ${STASH_RETRY_MS / 1000} s`} (counted at this first failure)`);
-      }
-      parkFailing.n++;
-      if (!parkRetryTimer && !retryClosed) parkRetryTimer = clock.setTimeout(() => { parkRetryTimer = null; if (!retryClosed) writeRetryNow(); }, STASH_RETRY_MS);   // the park's own clock (unref'd); never after the stop
-      return false;
-    }
+    SW().dirty(retryFile, { name: 'msg-retry.write', produce: retryProduce, onWritten: retryWritten, mode: 0o600, rank: 0, urgent: true, answers: true });
+    return true;
+  }
+  /** A DOOR THAT ANSWERS «parked» AT ONCE: handed, then the writer's synchronous flush of the park on its answer lane (bounded). → landed
+   *  now; not landed at the bound = owed (its write lands by itself) */
+  const writeRetryNow = (waitedBy = 'msg-retry.json: a park that answers at once') => {
+    if (!handRetry()) return false;
+    let r = null;
+    try { r = SW().flushSync([retryFile], { waitedBy }); } catch (e) { retryWritten(false, e); return false; }
+    return !!r && !r.deferred && !(r.left || []).some((x) => x.file === retryFile);
   };
-  // THE MERGES ARE COALESCED (the manager design's piece 7, 主开发 12:46Z: a storm of thirty results did thirty whole-file writes
-  // in a row on the main thread): a delivery that RIDES an owed wake is written once per 50 ms; the first park and the in-flight
-  // stamp stay synchronous (durable before anything acts on them), and a stop flushes (closeRetries)
-  let retryWriteTimer = null;
-  const writeRetrySoon = () => { if (retryWriteTimer) return; retryWriteTimer = setTimeout(() => { retryWriteTimer = null; writeRetryNow(); }, 50); if (retryWriteTimer.unref) retryWriteTimer.unref(); };
-  const flushRetryWrite = () => { if (!retryWriteTimer) return; clearTimeout(retryWriteTimer); retryWriteTimer = null; writeRetryNow(); };
+  /** the park as it is NOW, on disk — waited for OFF the loop, bounded → Promise<boolean> (false while HELD, at a failed write, or still
+   *  in flight at the bound) */
+  const whenRetryOnDisk = ({ timeoutMs = 3000 } = {}) => {
+    if (retryHeld) return Promise.resolve(false);
+    if (!SW().pending(retryFile)) return Promise.resolve(true);
+    return SW().durable(retryFile, { timeoutMs }).then((ok) => !!ok, () => false);
+  };
   // BOOT: the previous process's holds are gone (the guard is in-memory) — every parked entry is re-judged at its
   // next attempt. An entry stamped `inflight` was being posted when that process stopped: its frame MAY HAVE LANDED
   // (a connect + write on a live socket completes in milliseconds; the stamp is cleared only after the post) — it is
@@ -964,7 +993,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   {
     const { notes, waitedOut } = adoptRetryDoc(retry);
-    if (Object.keys(retry).length) writeRetryNow();
+    if (Object.keys(retry).length) handRetry();
     for (const n of notes) log(`[deliver] ${n}`);
     if (waitedOut) log(`[deliver] ${waitedOut} paced wake${waitedOut === 1 ? '' : 's'} waited through the downtime — paced out from this boot, never dumped at once`);
     const n = Object.values(retry).reduce((a, q) => a + q.length, 0);
@@ -1060,7 +1089,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     endedSettledHeld.clear();
     log(`[deliver] data/msg-retry.json ${how} — the retry park's hold is lifted (held ${Math.round((clock.now() - H.at) / 1000)} s)${n ? `; ${n} parked deliver${n === 1 ? 'y' : 'ies'} of the last run join the park` : ''}`);
-    writeRetryNow();
+    handRetry();
     scheduleRetry();
   }
   function onRetry(fn) { if (typeof fn !== 'function') return () => { }; retryListeners.add(fn); return () => retryListeners.delete(fn); }
@@ -1082,9 +1111,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the park's copy of entries a producer took leaves the FILE once every taker's store landed (`riders` — each `ride(step)`
    *  runs step at its landing); none ⇒ now */
   function leaveParkWhenLanded(entries, riders) {
-    if (!riders.length) { for (const e of entries) handing.delete(e); writeRetryNow(); return; }
+    if (!riders.length) { for (const e of entries) handing.delete(e); handRetry(); return; }
     let left = riders.length;
-    const one = () => { if (--left > 0) return; for (const e of entries) handing.delete(e); writeRetryNow(); };
+    const one = () => { if (--left > 0) return; for (const e of entries) handing.delete(e); handRetry(); };
     for (const r of riders) { try { r(one); } catch (err) { log('[deliver] a landing ride threw — the park\'s copy leaves now:', err && err.message); one(); } }
   }
   function onTurnEnd(fn) { if (typeof fn !== 'function') return () => { }; turnEndListeners.add(fn); return () => turnEndListeners.delete(fn); }
@@ -1154,7 +1183,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let writeOwed = false;
     const leaveOne = (e, riders) => {
       let left = riders.length;
-      const one = () => { if (--left > 0) return; handing.delete(e); if (writeOwed) return; writeOwed = true; queueMicrotask(() => { writeOwed = false; writeRetryNow(); }); };
+      const one = () => { if (--left > 0) return; handing.delete(e); if (writeOwed) return; writeOwed = true; queueMicrotask(() => { writeOwed = false; handRetry(); }); };
       for (const r of riders) { try { r(one); } catch (err) { log('[deliver] a landing ride threw — the park\'s copy leaves now:', err && err.message); one(); } }
     };
     for (const e of dropped) { const threw = !!e._judgeThrew; delete e._judgeThrew; const riders = []; emitRetry('dropped', cid, e, { attempts: e.attempts.length, ...(threw ? { threw: true } : {}) }, riders); if (riders.length) leaveOne(e, riders); else leaveNow.push(e); }   // r5: a judge that threw is said as such
@@ -1223,7 +1252,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       floorDrops.set(cid, now); lastPostAt.delete(cid); n++;
       log(`[deliver] ${cid}: the last landed post was stamped ${Math.round((at - now) / 60000)} min in the future — the clock went back; the witness is dropped (no floor)`);
     }
-    if (n) writeRetryNow();
+    if (n) handRetry();
     return n;
   }
   /** schedule the one park timer at the earliest due attempt or hold release */
@@ -1245,7 +1274,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const now = clock.now();
     let changed = false;
     for (const q of Object.values(retry)) for (const e of q) if (e && !e.inflight && holdDueAt(e) <= now) { releaseHoldOf(e); changed = true; }   // never an in-flight entry's (verify r1): the post's own outcome converts or keeps it within seconds
-    if (changed) writeRetryNow();
+    if (changed) handRetry();
     const due = [];
     for (const [cid, q] of Object.entries(retry)) if (q.some((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= now)) due.push(cid);
     const dueOf = (cid) => (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= clock.now());
@@ -1261,7 +1290,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // paced to the first step, never left to re-arm the timer at 0 ms (a hot loop is the one failure a park must not have)
     let belted = 0;
     for (const cid of due) for (const e of (retry[cid] || [])) if (e && !e.inflight && !e.ho && !e.waitsReadopt && !e.waitsLift && Number(e.nextAt) <= clock.now()) { e.nextAt = clock.now() + RETRY_STEPS_MS[0]; belted++; }
-    if (belted) { writeRetryNow(); log(`[deliver] ${belted} parked entr${belted === 1 ? 'y was' : 'ies were'} still due after the sweep — paced to ${RETRY_STEPS_MS[0] / 1000} s (a sweep that moves nothing must not re-arm at once)`); }
+    if (belted) { handRetry(); log(`[deliver] ${belted} parked entr${belted === 1 ? 'y was' : 'ies were'} still due after the sweep — paced to ${RETRY_STEPS_MS[0] / 1000} s (a sweep that moves nothing must not re-arm at once)`); }
     scheduleRetry();
   }
   /** `opts` = the ladder call's own (the relay of its caller's fromName / cardText / group / retry) */
@@ -1352,7 +1381,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const marked = (entries || []).filter((e) => e && retry[e.cid] && retry[e.cid].includes(e));
     if (!marked.length) return 0;
     for (const e of marked) { e.waitsLift = { why: String(why), since: at }; delete e.inflight; }
-    writeRetryNow();
+    handRetry();
     return saidLift(marked, why, at);
   }
   /** the saying of a mark (law h) — its event, its journal line, the senders' notice — with NO write (the mark is already on disk) */
@@ -1383,7 +1412,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       delete e.waitsLift; e.nextAt = clock.now(); n++;
     }
     if (!n) return 0;
-    writeRetryNow();
+    handRetry();
     log(`[deliver] the spend gate's hold lifted (${whys.join(', ')}) — ${n} wake${n === 1 ? '' : 's'} owed to it asked again, each once, by its own road`);
     scheduleRetry();
     return n;
@@ -1460,7 +1489,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       lifted.push(e);
     }
     if (!marked.length && !lifted.length) return 0;
-    writeRetryNow();
+    handRetry();
     if (lifted.length) scheduleRetry();   // a lifted wake goes at once, whichever road asked the door
     if (marked.length) log(`[deliver] ${cid}: ${marked.length} wake${marked.length === 1 ? '' : 's'} set aside, held — ${marked[0].waitsHeld.why} (${marked.map((e) => e.id).join(', ')}): no fall, no post, asked again every ${HELD_STEP_MS / 1000} s`);
     if (lifted.length) log(`[deliver] ${cid}: ${lifted.length} held wake${lifted.length === 1 ? '' : 's'} can be judged again (${lifted.map((e) => e.id).join(', ')}) — on their way, the bound moved by the hold`);
@@ -1477,7 +1506,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the stores chain's two roads (主开发 02:59Z): the boot's re-adoption of the machines' left-running conversations SETTLED (the wiring's
    *  adoptedRemote) — every wake that waited for it runs now, ONCE (a later refusal is that attempt's own answer) */
   let readoptDone = false;
-  function readoptSettled() { readoptDone = true; let n = 0; for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsReadopt) { delete e.waitsReadopt; e.nextAt = clock.now(); n++; } if (n) { log(`[deliver] the re-adoption settled — ${n} wake(s) that waited for it go now`); writeRetryNow(); scheduleRetry(); } return n; }
+  function readoptSettled() { readoptDone = true; let n = 0; for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsReadopt) { delete e.waitsReadopt; e.nextAt = clock.now(); n++; } if (n) { log(`[deliver] the re-adoption settled — ${n} wake(s) that waited for it go now`); handRetry(); scheduleRetry(); } return n; }
   /** The owed wakes of a conversation (COPIES): the row's «not resumed» line reads the last answer off the producers, not here. */
   function endedEntries(cid) { return (retry[cid] || []).filter(isEnded).map((e) => ({ ...e })); }
   /** A producer whose delivery found the conversation ENDED, after it stashed the words (they are durable before this): the
@@ -1503,7 +1532,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (!same.cardText && cardText) { same.cardText = String(cardText).slice(0, 2000); same.fromName = fromName || same.fromName; }
       same.deliveries = (Number(same.deliveries) || 1) + 1;
       if (same.waitsHeld && same.waitsHeld.kept) { liftHeld(same); scheduleRetry(); }   // B-f276 1a: new words — the kept-only wait ends
-      writeRetrySoon();
+      handRetry();
       log(`[deliver] ${cid}: another delivery for the ended conversation rides the wake it is already owed (${same.id}${same.inflight ? ', in the resume line' : ''})`);
       return { parked: true, id: same.id, merged: true, inLine: !!same.inflight };
     }
@@ -1529,7 +1558,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const ends = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && !x.waitsReadopt && !aside(x));   // a wake that waits for the re-adoption runs at its settle (readoptSettled); a held one (B-f276 1a) at the lift
     const waiting = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && !x.ho && x.waitsReadopt && !aside(x));   // …unless it runs again first (a person resumed it): then that is its answer too
     if (!ends.length && !waiting.length) return;
-    if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3; writeRetrySoon(); scheduleRetry(); return; }   // B-95fc U1: a held list ENDS NOTHING (bl-jobs: never «running» with nobody to carry it) — asked again after the read
+    if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3; handRetry(); scheduleRetry(); return; }   // B-95fc U1: a held list ENDS NOTHING (bl-jobs: never «running» with nobody to carry it) — asked again after the read
     // B-2566's remainder — THE LAW (主开发 r1277): a wake held for a machine that did not reply ends «running» ONLY on that machine's
     // own word about THAT conversation (a delivery that landed there; its own answer: it runs ⇒ running, it ended ⇒ the resume line),
     // never on the link's word alone and never on the absence of a mark; the hold stands from the entry's own `away` (durable)
@@ -1542,7 +1571,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const t of twins) { for (const x of t.senders) if (!e.senders.includes(x)) e.senders.push(x); e.producers = mergeProducers(e, t); e.metas = [...metasOf(e), ...metasOf(t)].slice(-ENDED_METAS); if (!e.cardText && t.cardText) { e.cardText = t.cardText; e.fromName = t.fromName || e.fromName; } e.deliveries = (Number(e.deliveries) || 1) + (Number(t.deliveries) || 1); removeRetry(t); }
     e.inflight = clock.now();
     e.attempts.push({ at: e.inflight, reason: 'handed to the resume line', phase: 'line', busy: null, late: 0, why: 'ended' });
-    writeRetryNow();
+    handRetry();
     let p;
     try { p = Promise.resolve(endedHook(cid, e)); } catch (err) { p = Promise.resolve({ outcome: 'failed', why: (err && err.message) || String(err) }); }
     const done = p.then((r) => r || { outcome: 'failed', why: 'the line gave no answer' }, (err) => ({ outcome: 'failed', why: (err && err.message) || String(err) }))
@@ -1550,14 +1579,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         delete e.inflight;
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
         // next attempt finds it running (the words ride its next turn) or puts it on the line anew. Bounded: the third ends it.
-        if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); writeRetryNow(); scheduleRetry(); return; }
+        if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }
         // the stores chain's two roads (主开发 02:59Z): refused ONLY because the boot's re-adoption of the machines' left-running conversations has
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
         // when the stash keeps none (or a new delivery brings words) — never ended «nothing is waiting» over entries that wait
-        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); writeRetryNow();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'held') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); const hh = r.code === 'kept' ? null : heldWhy(e); setAside(e, r.why || 'every entry waiting for it is kept (its reach cannot be judged now)', clock.now(), r.code === 'kept' ? { kept: true } : hh && hh.by ? { by: hh.by } : hh && hh.stash ? { stash: true } : {}); endedAnswers.delete(e.cid); handRetry();   /* no refusal: the row keeps «{n} notices are waiting for it» — true */ stashChanged(e.cid); scheduleRetry(); return; }
         if (r && r.outcome === 'refused' && r.code === 'spend' && SA.isHeldWhy(r.spendWhy)) { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); endedAnswers.set(e.cid, { outcome: 'waits', code: 'spend-held', why: r.why || null, until: null, at: clock.now() }); waitLift([e], r.spendWhy); return; }   // B-ef83 unit 1: kept, asked at the lift
-        if (r && r.outcome === 'waits') { e.waitsReadopt = true; endedAnswers.set(e.cid, { outcome: 'waits', code: r.code || 'readopt-pending', why: r.why || null, until: null, at: clock.now() }); if (readoptDone) { delete e.waitsReadopt; e.nextAt = clock.now(); } writeRetryNow(); stashChanged(e.cid); scheduleRetry(); return; }
+        if (r && r.outcome === 'waits') { e.waitsReadopt = true; endedAnswers.set(e.cid, { outcome: 'waits', code: r.code || 'readopt-pending', why: r.why || null, until: null, at: clock.now() }); if (readoptDone) { delete e.waitsReadopt; e.nextAt = clock.now(); } handRetry(); stashChanged(e.cid); scheduleRetry(); return; }
         endEnded(e, r && r.outcome === 'again' ? { outcome: 'failed', why: r.why } : r);
       });
     retryInFlight.add(done);
@@ -1574,7 +1603,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
     e.posting = clock.now();
-    writeRetryNow();
+    writeRetryNow('msg-retry.json: the resume line\'s posting mark');   // R4: on disk before the hand-over — a stamp that waits (the answer lane)
     return true;
   }
   /** THE RECORD SAYS WHAT HAPPENED (piece 7, place-8 follow-up — 主开发 2026-11-20 04:50Z): a wake whose start answered AFTER the line's
@@ -1601,7 +1630,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (r.outcome === 'refused' || r.outcome === 'failed') endedAnswers.set(e.cid, { outcome: r.outcome, code: r.code || null, why: r.why || null, until: r.until || null, ...(r.pool ? { pool: String(r.pool).slice(0, 80) } : {}), at: clock.now() });   // r6490: the answer keeps its pool
     else endedAnswers.delete(e.cid);
     removeRetry(e);
-    writeRetryNow();
+    handRetry();
     log(`[deliver] ${e.cid}: the wake owed to the ended conversation (${e.id}, ${Number(e.deliveries) || 1} deliver${(Number(e.deliveries) || 1) === 1 ? 'y' : 'ies'}) — ${r.outcome || 'ended'}${r.why ? ': ' + r.why : ''}`);
     emitRetry('wake', e.cid, e, { outcome: r.outcome || 'failed', why: r.why || null, code: r.code || null, until: r.until || null, sessionId: r.sessionId || null, attempts: e.attempts.length });
     stashChanged(e.cid);
@@ -1713,7 +1742,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       removeRetry(e);
       n++;
     }
-    if (n) { writeRetryNow(); log(`[deliver] ${cid}: ${n} owed wake${n === 1 ? '' : 's'} folded into the entry of the same group (one entry, one report in a frame)`); }
+    if (n) { handRetry(); log(`[deliver] ${cid}: ${n} owed wake${n === 1 ? '' : 's'} folded into the entry of the same group (one entry, one report in a frame)`); }
     return n;
   }
   /** an owed wake that could not go this time (no inbox at this instant, its words unreadable, a hand-over carrying them): an attempt on the backoff, the last AT the bound, then a fall that is SAID — every owed entry is bounded, whatever stopped it */
@@ -1767,7 +1796,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const who = (Array.isArray(senders) ? senders : []).filter((s) => e && Array.isArray(e.senders) && e.senders.includes(s));
     if (!e || !isOwed(e) || !who.length || !(retry[cid] && retry[cid].includes(e))) return 0;
     e.senders = e.senders.filter((s) => !who.includes(s));
-    writeRetryNow();
+    handRetry();
     const extra = { kind: 'not-reachable', reason, attempts: e.attempts.length, phase: 'render', busy: null, ...detail };
     log(`[deliver] ${cid}: ${e.id}: ${who.length} of its senders fall, the frame does not carry their messages — ${reason}`);
     sayOwedFall({ ...e, senders: who, meta: { ...(e.meta || {}), vids: [] } }, extra);
@@ -1870,7 +1899,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
                 e.attempts.push({ at, reason: String(p.reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why });
                 if (e.attempts.length > RETRY_MAX_ATTEMPTS) { const i = e.attempts.findIndex((a, n) => n > 0 && a && a.phase === 'pace'); if (i > 0) e.attempts.splice(i, 1); }
               }
-              writeRetryNow();
+              handRetry();
               stashChanged(cid);
               for (const e of first) emitRetry('attempt', e.cid, e, { why: 'paced', nextAt: e.nextAt, attempts: e.attempts.length });
               log(`[deliver] ${cid}: the frame of ${all.map((e) => e.id).join(', ')} (${all.filter(owedOverdue).length} past the hard bound) — the pacer refused the force (${String(p.reason).slice(0, 120)}): no post; asked again in ${Math.ceil(step / 1000)} s, said once`);
@@ -1904,14 +1933,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
       const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || null, ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: stashSummary.HELD_WHY.paced }) };
       for (const e of shown) e.inflight = now;
-      writeRetryNow();
+      writeRetryNow('msg-retry.json: the ladder\'s post stamp');   // R4: on disk before the post — a stamp that waits (the answer lane)
       let r;
       try { r = await deliverToConversation(cid, frame.text, ladderOpts); }
       catch (err) { r = { ok: false, reason: err.message }; }
       for (const e of shown) delete e.inflight;
       if (r && r.ok) {
         for (const e of shown) { e.retries = e.attempts.length; removeRetry(e); }
-        writeRetryNow();
+        handRetry();
         log(`[deliver] ${cid}: ${shown.map((e) => e.id).join(', ')} delivered on retry (${why}, via the ladder's ${r.lane || 'lane'}; the wake the pace held)`);
         const at = clock.now();
         for (const e of shown) emitRetry('delivered', cid, e, { lane: r.lane || null, peerName: r.peerName || null, attempts: e.attempts.length + 1, why, deliveredAt: at, parkedFor: at - e.firstAt, via: 'message', ...(shown.length > 1 ? { frame: shown.length } : {}) });
@@ -1960,7 +1989,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
     for (const e of shown) e.inflight = now;
-    writeRetryNow();   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so
+    writeRetryNow('msg-retry.json: the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane)
     const busy = busyOf(cid);
     const undo = armTurnFor(cid);
     let r;
@@ -1971,7 +2000,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       machineTurnFor(cid);
       if (charged && noteSpend) { try { noteSpend({ reason: charged.reason, session: localSessionFor(cid), identity: charged.identity, hold: charged.hold }); } catch (err) { log('[deliver] spend accounting failed:', err.message); } }
       for (const e of shown) { if (e.charged && e.charged !== charged) releaseHoldOf(e); e.charged = null; e.retries = e.attempts.length; removeRetry(e); }
-      writeRetryNow();
+      handRetry();
       // THE CARD DRAWS THE WORDS AS THEY STAND, `recorded` IS THE FRAME AS WRITTEN (verify r2, reproduced: a clear that landed
       // while the post was on the wire left the single card's `recorded` = the cleared sentence — the rebuild then rendered
       // the transcript's record AND replayed the card, two cards — and the batch card's body, rendered before the post,
@@ -2022,7 +2051,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the survivors of one frame share one next instant: one write, one timer, one fact change, an `attempt` each */
   function rescheduleMany(entries, at, why) {
     for (const e of entries) e.nextAt = at;
-    writeRetryNow();
+    handRetry();
     scheduleRetry();
     if (entries.length) stashChanged(entries[0].cid);
     for (const e of entries) emitRetry('attempt', e.cid, e, { why, nextAt: at, attempts: e.attempts.length });
@@ -2045,12 +2074,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     try { offGateFree(); } catch { }   // B-ef83 unit 1's cure (r4410 (g)): a closed park hears no lift
     // line 494's follow (r2695 (2)): A STOP WHILE HELD — what was parked in memory is not written (the file is kept as it is): said, with its count
     if (retryHeld) { const n = Object.values(retry).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); if (n) log(`[deliver] the retry park stops HELD (data/msg-retry.json could not be read): ${n} deliver${n === 1 ? 'y' : 'ies'} parked during the hold lived in memory only and ${n === 1 ? 'is' : 'are'} not written — the file is kept as it is`); }
-    const flushedNow = !!retryWriteTimer, failedBefore = parkFailing ? parkFailing.n : 0;   // r5235 should: the stop's write is ONE write
-    flushRetryWrite();
-    // r5164 (2): a failing park's retry clock ends at the stop with ITS last write (closeRetries is reached after retryClosed: no timer after
-    // it); a last write that fails is said by name — what memory alone held is lost with this stop
-    if (parkRetryTimer) { clock.clearTimeout(parkRetryTimer); parkRetryTimer = null; }
-    if (parkFailing && !retryHeld && (flushedNow ? parkFailing.n > failedBefore : !writeRetryNow())) { const n = Object.values(retry).reduce((a, q) => a + (Array.isArray(q) ? q.length : 0), 0); log(`[deliver] the retry park stops NOT on disk: its last write failed — ${n} parked entr${n === 1 ? 'y' : 'ies'} held in memory only ${n === 1 ? 'is' : 'are'} lost with this stop`); }
+    // U4: THE STOP's WRITE IS ONE WRITE (r5235 should) — what the store writer still owes of the park, flushed on its answer lane now; a
+    // last write that does not land is said by name (r5164 (2)): what memory alone held is lost with this stop
+    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop')) { const n = parkedCount(retry); log(`[deliver] the retry park stops NOT on disk: its last write did not land — ${n} parked entr${n === 1 ? 'y' : 'ies'} held in memory only ${n === 1 ? 'is' : 'are'} lost with this stop`); }
     if (parkTimer) { clock.clearTimeout(parkTimer); parkTimer = null; }
   }
   function retryInFlightCount() { return retryInFlight.size; }
@@ -2058,7 +2084,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function settleRetries(maxMs = 5000) {
     const ps = [...retryInFlight];
     if (!ps.length) return Promise.resolve(0);
-    return Promise.race([Promise.allSettled(ps).then(() => ps.length), new Promise((res) => { const t = setTimeout(() => res(-ps.length), maxMs); if (t.unref) t.unref(); })]);
+    const t0 = Date.now();   // B-574d U4: «settled» = the posts' ends ON DISK too — their removal is handed now, so the park's landing is waited for within the same bound (a graceful stop never leaves an in-flight stamp)
+    return Promise.race([Promise.allSettled(ps).then(() => whenRetryOnDisk({ timeoutMs: Math.max(0, maxMs - (Date.now() - t0)) }).then(() => ps.length, () => ps.length)), new Promise((res) => { const t = setTimeout(() => res(-ps.length), maxMs); if (t.unref) t.unref(); })]);
   }
   /** A TURN ENDED on a live local session (server.js wraps the pool engine's noteTurnEnd): every parked delivery of
    *  that conversation is attempted now, then the registered turn-end listeners (the stash hand-over's auto arm). */
@@ -2080,7 +2107,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     for (const x of (entries instanceof Set ? [...entries] : Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) mine.push(e); }   // never one in flight (verify r1)
     if (!mine.length) return [];
     for (const e of mine) { releaseHoldOf(e); delete e.ho; removeRetry(e); }
-    writeRetryNow();
+    handRetry();
     for (const e of mine) emitRetry('delivered', cid, e, { lane, attempts: e.attempts.length, via, deliveredAt: clock.now(), parkedFor: clock.now() - e.firstAt });
     for (const e of mine) if (isOwed(e)) { const h = owedProducers.get(e.producer); try { if (h && typeof h.cancelled === 'function') h.cancelled(cid, e); } catch (err) { log('[deliver] an owed wake\'s producer threw at its cancel:', err && err.message); } }
     stashChanged(cid);
@@ -2092,9 +2119,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const tag = id ? String(id) : 'ho';
     const mine = [];
     for (const x of (Array.isArray(entries) ? entries : [])) { const e = x && x._retry ? x._retry : x; if (e && !e.inflight && retry[cid] && retry[cid].includes(e)) { e.ho = tag; mine.push(e); } }   // never one in flight (verify r1)
-    if (mine.length) writeRetryNow();
+    if (mine.length) writeRetryNow('msg-retry.json: a hand-over\'s claim');   // B-574d U4: a claim is a stamp before the hand-over's post (as R4's three) — it waits on the answer lane; its release is handed
     let released = false;
-    return () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { writeRetryNow(); scheduleRetry(); } };
+    return () => { if (released) return; released = true; let n = 0; for (const e of mine) if (e.ho === tag) { delete e.ho; n++; } if (n) { handRetry(); scheduleRetry(); } };
   }
   scheduleRetry();
   // THE ARMED HAND-OVER (R3): a prompt's injection could not carry the waiting notices under the inline cap (the
@@ -2231,7 +2258,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return { since: Number.isFinite(first) ? first : (silentSinceOf(hid) || (m ? m.since : clock.now())), held };
   }
   /** a wake's `away` is over: the machine gave its word about this conversation (a delivery landed; its answer) — written (durable) */
-  function clearAway(cid) { wordlessSince.delete(cid); let n = 0; for (const e of retry[cid] || []) if (e && e.away) { delete e.away; n++; } if (n) writeRetrySoon(); return n; }
+  function clearAway(cid) { wordlessSince.delete(cid); let n = 0; for (const e of retry[cid] || []) if (e && e.away) { delete e.away; n++; } if (n) handRetry(); return n; }
   const AWAY_HOLD_MS = 60e3;
   const awayAsking = new Set();
   /** THE HOLD and THE ASK (r1277). Away (the link not online): held — its next look in a minute, moved in memory only (r1277 (1): the
@@ -2889,7 +2916,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     stashTornActed: (cid) => tornActed.has(cid),
     onStashLift: (fn) => { if (typeof fn !== 'function') return () => { }; liftListeners.add(fn); return () => liftListeners.delete(fn); },
     // r3988 (A): the stash's own word that an entry is IN THE FILE (the last write that landed held it), and who hears a write land after none did
-    stashOnDisk, whenStashLanded, whenStashOnDisk, afterStashWrite, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
+    stashOnDisk, whenStashLanded, whenStashOnDisk, whenRetryOnDisk, afterStashWrite, onStashLanded: (fn) => { if (typeof fn !== 'function') return () => { }; landListeners.add(fn); return () => landListeners.delete(fn); }, capUnclaimed, redactStash, registerRedactor, registerStashJudge,   // stashEntries: the SAME objects; claimStash / claimedCount: the hand-over's claim (a full drain leaves a claimed entry in place; the `ho` stamp is on disk); restoreStash / restoreFrame: a frame that came back is its original entries
     registerStashGate,   // verify r3 (lane channel-threads): a producer re-asks, at every read, whether an entry's `about` still reaches its conversation
     settleRpcDelivery,   // the wrapper's own peer_message_result settles a predicted-free steer
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records

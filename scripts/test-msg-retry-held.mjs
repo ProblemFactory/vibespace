@@ -46,7 +46,7 @@ const tick = () => new Promise((z) => setImmediate(z));
 
 let wn = 0;
 /** one deliverer over a scratch data/: `failBoot` = the start's read fails by that code, `asideFails` = the start's set-aside refused */
-function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [] } = {}) {
+function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false, dir = null, posts = null, c: c0 = null, dead = [], writer = null } = {}) {
   const dataDir = dir || path.join(ROOT, `w${++wn}`); fs.mkdirSync(dataDir, { recursive: true });
   const file = path.resolve(path.join(dataDir, 'msg-retry.json'));
   if (text != null) fs.writeFileSync(file, text);
@@ -57,7 +57,7 @@ function world(DL = DELIVER0, { text = null, failBoot = null, asideFails = false
   if (asideFails) fs.renameSync = function (a, b) { if (path.resolve(String(a)) === file) throw stand('EACCES'); return realRename.call(this, a, b); };
   let d;
   try {
-    d = DL.create({ dataDir, activeSessions: new Map(), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')),
+    d = DL.create({ dataDir, activeSessions: new Map(), serverSetting: () => undefined, log: (...a) => logs.push(a.join(' ')), ...(writer ? { writer } : {}),
       peerMsg: { findPeer: (cid) => (dead.includes(cid) ? null : { name: cid, socketPath: '/dev/null' }),   // `dead`: ENDED conversations (no inbox — a wake owed to one goes to the resume line)
                  postToPeer: async (peer, text) => { if (!posts) return { ok: false }; posts.push({ cid: peer.name, text }); return { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
       retryClock: { now: () => c.now, setTimeout: (fn, ms) => { const t = { at: c.now + ms, fn }; c.timers.push(t); return t; }, clearTimeout: (t) => { const i = c.timers.indexOf(t); if (i >= 0) c.timers.splice(i, 1); } } });
@@ -83,6 +83,7 @@ const heldRun = async (DL) => {
   const during = { code: h && h.code, parked: !!(p1 && p1.parked), memB: w.d.retryPeek(B).length, memA: w.d.retryPeek(A).length, kept: w.onDisk() === OLD };
   w.c.now = T0 + 31_000;   // past the store read's first gap
   w.park(B, 'k-new-2'); await w.settle();   // the park's own road reads the file again
+  await w.d.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
   const disk = JSON.parse(w.onDisk() || '{}');
   return { during, after: { held: !!w.d.retryHeldState(), memA: w.d.retryPeek(A).length, oldBack: w.d.retryPeek(A).some((e) => e.id === 'rt-old-1'), diskA: (disk[A] || []).length, diskB: (disk[B] || []).length } };
 };
@@ -419,57 +420,60 @@ console.log('⑨ B-0248 unit 3: desktop-apps-hosts.json written off the loop; a 
   ok(!C9x.after, '⑨c RED control (the stop hands the write and returns): the file does not hold it when the stop returns (red)', C9x);
 }
 
-console.log('⑫ 主开发 r5164 (2), a silence of the release: the park\'s FAILED write — said ONCE a spell with its count, written again on the park\'s own clock (the stash\'s 30 s form)');
+console.log('⑫ 主开发 r5164 (2), a silence of the release: the park\'s FAILED write — said ONCE a spell with its count, written again (B-574d U4: the park is the store writer\'s store — the writer writes it again on ITS clock; the park\'s own clock is gone)');
 {
-  const RELEASE_CATCH = "    try { fs.writeFileSync(retryFile + '.tmp', JSON.stringify(out)); fs.renameSync(retryFile + '.tmp', retryFile); return true; }\n    catch (e) { log('[deliver] retry park persist failed:', e.message); return false; }\n  };\n";   // stale-pins: kept (the release's text — this red control's own)
-  const NEW_CATCH = "    try {\n      fs.writeFileSync(retryFile + '.tmp', JSON.stringify(out)); fs.renameSync(retryFile + '.tmp', retryFile);\n      if (parkFailing) { log(`[deliver] the retry park is on disk again (${parkFailing.n} failed write${parkFailing.n === 1 ? '' : 's'} since ${new Date(parkFailing.at).toISOString()})`); parkFailing = null; }\n      if (parkRetryTimer) { clock.clearTimeout(parkRetryTimer); parkRetryTimer = null; }   // healed by another write: no retry left behind\n      return true;\n    } catch (e) {\n      // 主开发 r5164 (2), a silence of the release: the park's failed write was a log line at every call with NO retry clock (the stash has\n      // its own 30 s one). Now said ONCE A SPELL with what it holds, and written again on its own clock — the stash's form\n      if (!parkFailing) {\n        parkFailing = { at: clock.now(), n: 0 };\n        const n = Object.values(out).reduce((k, q) => k + (Array.isArray(q) ? q.length : 0), 0);\n        log(`[deliver] the retry park could not be saved to disk (${(e && e.code) || 'an error'}) — its ${n} parked entr${n === 1 ? 'y is' : 'ies are'} held in memory only: ${retryClosed ? 'the stop\\'s own write, so they are lost with this stop' : `lost if VibeSpace restarts before it is written; written again every ${STASH_RETRY_MS / 1000} s`} (counted at this first failure)`);\n      }\n      parkFailing.n++;\n      if (!parkRetryTimer && !retryClosed) parkRetryTimer = clock.setTimeout(() => { parkRetryTimer = null; if (!retryClosed) writeRetryNow(); }, STASH_RETRY_MS);   // the park's own clock (unref'd); never after the stop\n      return false;\n    }\n  };\n";
+  const SW = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+  const PARK = 'msg-retry.json';
+  // the rig: a stand-in writer thread that REFUSES the park's writes while `failOn` (its `applied` list is the plant's WITNESS — r5135 law 1)
+  const rig = (DL) => {
+    const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
+    const wclock = { t: 1e9 }, S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => wclock.t });
+    return { S, wr, wclock, w: world(DL, { writer: wr }) };
+  };
   const failRun = async (DL) => {
-    const w = world(DL), realRename = fs.renameSync; let refused = 0, failing = true, writes = 0;
-    // the plant: the park's rename refused (EIO) while `failing`; `refused` is its WITNESS (r5135 law 1: a plant never read is a skip)
-    fs.renameSync = function (a, b, ...x) { if (path.resolve(String(b)) === w.file) { writes++; if (failing) { refused++; throw stand('EIO'); } } return realRename.call(this, a, b, ...x); };
+    const { S, wr, wclock, w } = rig(DL);
+    S.failOn(PARK, true);
     try {
-      w.park(B, 'k-f1'); w.park(B, 'k-f2');   // two parks: two failed writes
+      w.park(B, 'k-f1'); w.park(B, 'k-f2');   // two parks, each a door that answers at once: two refused writes
+      const refused = S.applied(PARK).filter((x) => x === 'fail').length;
       const said = w.logs.filter((l) => /the retry park could not be saved to disk/.test(l)).length, before = w.onDisk();
-      failing = false; const w0 = writes;
-      await w.advanceTo(w.c.now + 31_000);   // the park's own clock moves past one retry (its due wake at 60 s is not reached)
+      S.failOn(PARK, false); wclock.t += 600000;   // the storage answers again; the writer's own clock stepped past its backoff
+      const landed = await w.d.whenRetryOnDisk({ timeoutMs: 10000 });
       const disk = JSON.parse(w.onDisk() || '{}');
-      return { refused, said, before, windowWrites: writes - w0, healed: (disk[B] || []).length, back: w.logs.some((l) => /the retry park is on disk again/.test(l)) };
-    } finally { fs.renameSync = realRename; }
+      return { refused, said, before, landed, healed: (disk[B] || []).length, back: w.logs.some((l) => /the retry park is on disk again/.test(l)) };
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
   };
   const f = await failRun(DELIVER0);
-  if (!(f.refused >= 1)) console.log(`  SKIP ⑫: the placed refusal was never read (${JSON.stringify(f)})`);
+  if (!(f.refused >= 1)) console.log(`  SKIP ⑫: the placed refusal was never applied (${JSON.stringify(f)})`);
   else {
-    ok(f.said === 1 && f.before === null, '⑫ the park\'s failed write is said ONCE for the spell (two failed writes, one line naming what it holds) — nothing on disk meanwhile', f);
-    ok(f.healed === 2 && f.back, '⑫ …and written again on the park\'s own clock: past 30 s both parked wakes are on disk, the heal said', f);
-    ok(f.windowWrites === 1, '⑫ …by ONE timer: two failed writes, ONE retry write in its window (no pile-up)', f);
+    ok(f.said === 1 && f.before === null, '⑫ the park\'s failed write is said ONCE for the spell (two refused writes, one line naming what it holds) — nothing on disk meanwhile', f);
+    ok(f.landed && f.healed === 2 && f.back, '⑫ …and written again by the store writer: once the storage answers, both parked wakes are on disk, the heal said', f);
   }
-  const fp = await failRun(cut(DSRC, "      if (!parkRetryTimer && !retryClosed) parkRetryTimer = clock.setTimeout(", "      if (!retryClosed) parkRetryTimer = clock.setTimeout(", 'a timer armed at every failed write', 'mr-park-pile'));
-  if (!(fp.refused >= 2)) console.log(`  SKIP ⑫ PILE RED: the placed refusal was not read twice (${JSON.stringify(fp)})`);
-  else ok(fp.windowWrites >= 2, '⑫ RED CONTROL (a timer armed at EVERY failed write): two retry writes in one window', fp);
-  const fx = await failRun(cut(DSRC, NEW_CATCH, RELEASE_CATCH, 'the release\'s catch: a log line, no retry clock', 'mr-park-noclock'));
-  if (!(fx.refused >= 1)) console.log(`  SKIP ⑫ RED: the placed refusal was never read (${JSON.stringify(fx)})`);
-  else ok(fx.healed === 0 && fx.said === 0, '⑫ RED CONTROL (the release\'s catch: a log line per call, no clock): nothing is written again — the parked wakes stay in memory only', fx);
-  // ⑫b THE STOP while failing: its own last write is tried, its failure said by name, and NO retry after it (the park's clock ends at closeRetries)
+  const fy = await failRun(cut(DSRC, "    if (!parkFailing) {\n      parkFailing = { at: clock.now(), n: 0 };", "    if (true) {\n      parkFailing = { at: clock.now(), n: 0 };", 'said at every failed write', 'mr-park-saideach'));
+  if (!(fy.refused >= 2)) console.log(`  SKIP ⑫ RED: the placed refusal was not applied twice (${JSON.stringify(fy)})`);
+  else ok(fy.said >= 2, '⑫ RED CONTROL (said at EVERY failed write): two lines for one spell', fy);
+  const fz = await failRun(cut(DSRC, "      if (parkFailing) { log(`[deliver] the retry park is on disk again", "      if (false) { log(`[deliver] the retry park is on disk again", 'the heal never said', 'mr-park-healsilent'));
+  if (!(fz.refused >= 1)) console.log(`  SKIP ⑫ RED 2: the placed refusal was never applied (${JSON.stringify(fz)})`);
+  else ok(!fz.back, '⑫ RED CONTROL (the heal never said): the park is on disk again and no line says so', fz);
+  // ⑫b THE STOP while failing: its own last write is tried (the writer's flush on its answer lane) and its failure said by name
   const stopRun = async (DL) => {
-    const w = world(DL), realRename = fs.renameSync; let refused = 0;
-    fs.renameSync = function (a, b, ...x) { if (path.resolve(String(b)) === w.file) { refused++; throw stand('EIO'); } return realRename.call(this, a, b, ...x); };
+    const { S, wr, w } = rig(DL);
+    S.failOn(PARK, true);
     try {
-      w.park(B, 'k-s1');   // the spell begins (a refused write), its retry armed
+      w.park(B, 'k-s1');   // the spell begins (a refused write)
+      const atPark = S.applied(PARK).filter((x) => x === 'fail').length;
       w.d.closeRetries();   // the stop
-      const atStop = refused, said = w.logs.some((l) => /the retry park stops NOT on disk: its last write failed — 1 parked entry held in memory only is lost with this stop/.test(l));
-      await w.advanceTo(w.c.now + 61_000);
-      return { refused, atStop, after: refused - atStop, said };
-    } finally { fs.renameSync = realRename; }
+      const atStop = S.applied(PARK).filter((x) => x === 'fail').length;
+      const said = w.logs.some((l) => /the retry park stops NOT on disk: its last write did not land — 1 parked entry held in memory only is lost with this stop/.test(l));
+      return { atPark, atStop, said };
+    } finally { try { wr.stop(); } catch { } }
   };
   const s1 = await stopRun(DELIVER0);
-  if (!(s1.atStop >= 2)) console.log(`  SKIP ⑫b: the placed refusal was not read at the park and at the stop (${JSON.stringify(s1)})`);
-  else ok(s1.said && s1.after === 0, '⑫b the STOP while failing: its last write tried and its failure SAID by name (what is lost with the stop); no retry after it', s1);
-  const s1x = await stopRun(cut(DSRC, "      if (!parkRetryTimer && !retryClosed) parkRetryTimer = clock.setTimeout(() => { parkRetryTimer = null; if (!retryClosed) writeRetryNow(); }, STASH_RETRY_MS);", "      if (!parkRetryTimer) parkRetryTimer = clock.setTimeout(() => { parkRetryTimer = null; writeRetryNow(); }, STASH_RETRY_MS);", 'a retry armed after the stop', 'mr-park-afterstop'));
-  if (!(s1x.atStop >= 2)) console.log(`  SKIP ⑫b RED: the placed refusal was not read at the park and at the stop (${JSON.stringify(s1x)})`);
-  else ok(s1x.after >= 1, '⑫b RED CONTROL (the retry armed with no stop guard): a write is tried AFTER the stop', s1x);
-  const s1y = await stopRun(cut(DSRC, "    if (parkFailing && !retryHeld && (flushedNow ? parkFailing.n > failedBefore : !writeRetryNow())) {", "    if (false) {", 'the stop neither writes nor says', 'mr-park-stopsilent'));
-  if (!(s1y.atStop >= 1)) console.log(`  SKIP ⑫b RED 2: the placed refusal was never read (${JSON.stringify(s1y)})`);
-  else ok(!s1y.said && s1y.atStop === 1, '⑫b RED CONTROL (the stop neither writes nor says): what memory alone held is lost with no word', s1y);
+  if (!(s1.atPark >= 1)) console.log(`  SKIP ⑫b: the placed refusal was never applied (${JSON.stringify(s1)})`);
+  else ok(s1.said && s1.atStop > s1.atPark, '⑫b the STOP while failing: its last write TRIED at the stop and its failure SAID by name (what is lost with the stop)', s1);
+  const s1y = await stopRun(cut(DSRC, "    if (!retryHeld && SW().pending(retryFile) && !writeRetryNow('msg-retry.json: the stop')) {", "    if (false) {", 'the stop neither writes nor says', 'mr-park-stopsilent'));
+  if (!(s1y.atPark >= 1)) console.log(`  SKIP ⑫b RED: the placed refusal was never applied (${JSON.stringify(s1y)})`);
+  else ok(!s1y.said && s1y.atStop === s1y.atPark, '⑫b RED CONTROL (the stop neither writes nor says): what memory alone held is lost with no word', s1y);
 }
 
 report();

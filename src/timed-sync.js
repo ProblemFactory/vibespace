@@ -46,6 +46,7 @@ const STORES = Object.freeze({
   'jobs-archive.write': row('write', 'jobs-archive', 'src/jobs.js', ['_writeArchive']),   // through the store writer (lane bl-loop-b, B-0248 step 3: the archive — an act, the records released at its landing)
   'jobs-notifs.write': row('write', 'job-notifications', 'src/jobs.js', ['_save', '_saveNotifs']),
   'msg-stash.write': row('write', 'msg-stash', 'src/server/conversation-deliver.js', ['handStash']),   // B-574d U3b (lane lg-store-writes, 主开发 r7856 / r7888): the messages waiting for a conversation's next turn, through the store writer on every road (its answer lane)
+  'msg-retry.write': row('write', 'msg-retry', 'src/server/conversation-deliver.js', ['handRetry']),   // B-574d U4 (lane lg-store-writes, 主开发 r8948): the retry park, through the store writer on every road (its answer lane: a park, a paced wake, a stamp and a clear wait for their own small write; every other move is handed)
   'jobs.read': row('read', 'jobs', 'src/jobs.js'),
   'jobs-logs-sweep.write': row('write', 'jobs-logs-sweep', 'src/jobs.js', ['_logsSave']),   // through the store writer (lane job-logs-sweep: the job-logs catch-up's record — paced, the hub's bookkeeping)
   'conversation-index.write': row('write', 'conversation-index', 'src/conversation-index.js', ['_schedule']),   // B-574d (lane bl-jobs): through the store writer, paced (1.5 s)

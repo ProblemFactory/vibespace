@@ -203,6 +203,7 @@ const NOTIFY = (R, extra = {}) => R.deliver.deliverToConversation(R.cid, 'Backgr
   ok(R.ledger.length === 1 && R.ledger[0].reason === 'job-notification' && R.ledger[0].hold === 'h1' && R.authorized.length === 1 && R.releases.length === 0, '(a) …ONE wake billed: the original hold converted, no second authorization, nothing released', JSON.stringify({ l: R.ledger, a: R.authorized, r: R.releases }));
   ok(R.cards.length === 1 && R.cards[0].kind === 'notification' && R.deliver.retryCount(R.cid) === 0, '(a) …the card drawn once, the park empty');
   ok(gateOf(R.events.some((e) => e.ev === 'parked')) && verdictOf(R.events.some((e) => e.ev === 'delivered' && e.extra.lane === 'message' && e.extra.attempts === 2)), '(a) …the producer heard parked then delivered (attempts 2)', JSON.stringify(R.events));
+  await R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
   ok(!fs.existsSync(path.join(R.dir, 'msg-retry.json')) || Object.keys(JSON.parse(fs.readFileSync(path.join(R.dir, 'msg-retry.json'), 'utf-8'))).length === 0, '(a) …the file is empty again');
   await R.deliver.noteTurnEnd(R.session);
   ok(R.posts.length === 1, '(a) a second turn end posts nothing (never twice)');
@@ -977,8 +978,10 @@ await (async () => {
     await sleep(10);
     const parked = R.deliver.retryCount(R.cid) === 1 && /a ride check/.test(parkFile(R));
     R.setThrow(true); await R.advance(4 * 60 * 1000);   // the re-judge fails closed: the entry FALLS — the jobs store takes it
+    await R.deliver.whenRetryOnDisk({ timeoutMs: 5000 });   // B-574d U4: the park's move is handed — its landing first
     const before = { parked, park: R.deliver.retryCount(R.cid), inFile: /a ride check/.test(parkFile(R)), stashed: jm.peekNotifs(R.cid).length };
     H.land();
+    for (let i = 0; i < 50 && /a ride check/.test(parkFile(R)); i++) { await sleep(10); await R.deliver.whenRetryOnDisk({ timeoutMs: 1000 }); }   // B-574d U4: the park's write rides the jobs landing, handed — waited for on its fact, bounded (500 ms)
     return { before, afterInFile: /a ride check/.test(parkFile(R)) };
   };
   const f1 = await fallScene({ JobManager }, 'ride-fall');
@@ -2506,7 +2509,8 @@ await (async () => {
     R.notifsFile = path.join(R.jdir, 'job-notifications.json'); R.parkFile = path.join(dir, 'msg-retry.json');
     R.hold = () => { fs.rmSync(R.notifsFile, { recursive: true, force: true }); fs.mkdirSync(R.notifsFile); };   // the storage answers EISDIR: the engine's own read FAILS — held
     R.lift = (body = '{}') => { fs.rmSync(R.notifsFile, { recursive: true, force: true }); fs.writeFileSync(R.notifsFile, body); };
-    R.parkIds = () => { try { return (JSON.parse(fs.readFileSync(R.parkFile, 'utf-8'))[cid] || []).map((e) => e.id); } catch { return []; } };
+    R.parkIds = () => { try { require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([R.parkFile], { waitedBy: 'a suite reading the retry park' }); } catch { }   // B-574d U4: the park is the store writer's store — the reader takes the writer's own synchronous flush of what it still owes first
+      try { return (JSON.parse(fs.readFileSync(R.parkFile, 'utf-8'))[cid] || []).map((e) => e.id); } catch { return []; } };
     R.onDisk = () => { try { return (JSON.parse(fs.readFileSync(R.notifsFile, 'utf-8'))[cid] || []).map((n) => n.rt || null); } catch { return []; } };
     R.mem = () => (R.jm.pendingNotifs.get(cid) || []).map((n) => n.rt || null);
     R.boot = (Mod, CDm = CD, { sameInstant = false } = {}) => {

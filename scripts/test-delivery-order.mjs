@@ -106,7 +106,7 @@ const NEEDLE_P = 'a made-up notice that may have landed';
 const plantPark = (dir, cid) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [cid]: [{ id: 'rt-order-1', cid, text: NEEDLE_P, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: T0, attempts: [{ at: T0, reason: 'posted' }], nextAt: T0, retries: 0 }] }));
 /** the start's read of `file` fails once (EIO): the list is HELD (unread) until its read again */
 const placeRead = (file) => { const f = path.resolve(file), real = fs.readFileSync; let n = 0; fs.readFileSync = function (p, ...a) { if (typeof p === 'string' && path.resolve(p) === f && n < 1) { n++; throw Object.assign(new Error('a placed EIO at the read'), { code: 'EIO' }); } return real.call(this, p, ...a); }; return { restore: () => { fs.readFileSync = real; } }; };
-const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteTurnEnd(s); await sleep(10); };
+const sweep = async (r, cid) => { const s = r.goLive(cid); await r.deliver.noteTurnEnd(s); await sleep(10); if (typeof r.deliver.whenRetryOnDisk === 'function') await r.deliver.whenRetryOnDisk({ timeoutMs: 5000 }); };   // B-574d U4: the park's moves are handed — a sweep ends on its landing
 
 // the U1 lines, word for word, and the release's (the red copies plant them back, their witness marked)
 const FALL_U1 = " if (!(st && st.stored === true)) riders.push((step) => { whenStashLanded(() => step()); }); }   // U1 (r6888): not on disk yet (a failed or held write) — the park keeps its copy until the list lands";
