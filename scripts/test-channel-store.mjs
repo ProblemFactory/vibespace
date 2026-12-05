@@ -1016,7 +1016,9 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
 // re-read + re-written per event; a reaction event scanned the store). This is the census of the class:
 //  (a) STATIC, grep-derived (comments stripped): nothing outside the store names the side log's place; every store
 //      function that touches a side file is on a CLOSED table with its bound; none reads a file whole
-//      (`fs.readFileSync`) — every read is `sideTail`'s bounded `readSync` (the newest SIDE_READ_BYTES); a write is
+//      (`fs.readFileSync`) — every read is `sideTail`'s bounded read through the counted reader (`readExactSync`, the newest
+//      SIDE_READ_BYTES; a count short of the ask is never parsed — r7700 / r8953; RED: a side function that reads the file whole,
+//      and the tail read back on a plain uncounted readSync); a write is
 //      `appendLines` (append-only) or the compaction's temp + rename; the engine never widens a side read.
 //  (b) BYTES, deterministic: 100 reaction events (the append + the broadcast fold's read) on a 1 / 2 / 4 MiB log read
 //      at most one window per event after the first, the SAME bytes whatever the log's size — with a working
@@ -1035,7 +1037,7 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   // (a) THE STATIC CENSUS
   const SIDE_FNS = {
     sidePath: 'the path — `msgs/<a>/~side/<conv>.ndjson`',
-    sideTail: 'THE READ PRIMITIVE: one readSync of at most `maxBytes` from the end (a partial first line dropped)',
+    sideTail: 'THE READ PRIMITIVE: one counted read (readExactSync) of at most `maxBytes` from the end (a partial first line dropped; a short count never parsed)',
     sideWindow: 'the lines of the read window — sideTail(…, SIDE_READ_BYTES)',
     sideLines: 'sideWindow',
     sideDedupSet: 'the dedup rebuild — sideLines (the window)',
@@ -1049,20 +1051,41 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   const VIA_ONLY = new Set(['trim', 'trimAsync']);   // touches a side file only through a listed function
   const code = strip(srcS);
   // each function's body = its declaration to its own closing brace at the factory's indent (a one-line arrow: its line)
-  const bodies = new Map();
-  for (const m of code.matchAll(/\n  (?:async\s+)?function\s+(\w+)\s*\(|\n  const (\w+) = \(/g)) {
-    const end = m[1] ? code.indexOf('\n  }\n', m.index + 1) + 4 : code.indexOf('\n', m.index + 1);
-    bodies.set(m[1] || m[2], code.slice(m.index, end > m.index ? end : code.length));
-  }
+  const bodiesOf = (text) => {
+    const c = strip(text), bs = new Map();
+    for (const m of c.matchAll(/\n  (?:async\s+)?function\s+(\w+)\s*\(|\n  const (\w+) = \(/g)) {
+      const end = m[1] ? c.indexOf('\n  }\n', m.index + 1) + 4 : c.indexOf('\n', m.index + 1);
+      bs.set(m[1] || m[2], c.slice(m.index, end > m.index ? end : c.length));
+    }
+    return bs;
+  };
+  const bodies = bodiesOf(srcS);
   const touches = [...bodies].filter(([n, b]) => /\b(?:sidePath|sideTail|sideWindow|sideLines|sideDedupSet|trimSide)\(|SIDE_DIR\b/.test(b) && n !== 'sidePath').map(([n]) => n);
   const unlisted = touches.filter((n) => !SIDE_FNS[n]);
   const dead = Object.keys(SIDE_FNS).filter((n) => !bodies.has(n));
-  const wholeReads = Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bodies.has(n) && /\bfs\.(?:readFileSync|promises\.readFile)\(/.test(bodies.get(n)));
-  const tailRead = /const n = fs\.readSync\(fd, b, 0, maxBytes, size - maxBytes\);/.test(bodies.get('sideTail') || '') && /if \(size <= maxBytes\)/.test(bodies.get('sideTail') || '');
-  const windowRead = /sideTail\(sidePath\(adapterId, convId\), SIDE_READ_BYTES/.test(bodies.get('sideWindow') || '') && /sideTail\(sidePath\(adapterId, convId\), Math\.max\(64 \* 1024, Number\(maxBytes\) \|\| SIDE_READ_BYTES\)\)/.test(bodies.get('readSide') || '');
+  // 主开发 r8953 (the train's hosted run 47510785866: test-channel-store red on both tries): record 3102 (r7700, the hand loops) moved
+  // sideTail's reads onto THE COUNTED READER (src/read-exact.js readExactSync: a short count asked again, then said) and this pin was
+  // not restated — it follows the reader: the tail branch reads at most `maxBytes` from the end through it, a count short of the ask is
+  // never parsed, the small branch (size ≤ maxBytes) reads through it too, and no plain readSync stands in sideTail
+  const readsOf = (bs) => {
+    const tail = bs.get('sideTail') || '';
+    return {
+      wholeReads: Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bs.has(n) && /\bfs\.(?:readFileSync|promises\.readFile)\(/.test(bs.get(n))),
+      tailRead: /const n = readExactSync\(fd, b, 0, maxBytes, size - maxBytes\);/.test(tail) && /if \(n !== maxBytes\) return short\(\);/.test(tail)
+        && /if \(size <= maxBytes\) \{ const b = Buffer\.allocUnsafe\(size\); const n = readExactSync\(fd, b, 0, size, 0\);/.test(tail) && !/\bfs\.readSync\(/.test(tail),
+      windowRead: /sideTail\(sidePath\(adapterId, convId\), SIDE_READ_BYTES/.test(bs.get('sideWindow') || '') && /sideTail\(sidePath\(adapterId, convId\), Math\.max\(64 \* 1024, Number\(maxBytes\) \|\| SIDE_READ_BYTES\)\)/.test(bs.get('readSide') || ''),
+    };
+  };
+  const { wholeReads, tailRead, windowRead } = readsOf(bodies);
   const writes = Object.keys(SIDE_FNS).filter((n) => !VIA_ONLY.has(n) && bodies.has(n) && /\bfs\.(?:writeFileSync|appendFileSync|renameSync)\(|\bFC\.renameSynced\(|\bappendLines\(/.test(bodies.get(n)));   // B-574d (r5680): trimSide's replace goes through the synced door
   ok(touches.length >= 6 && !unlisted.length && !dead.length, `(a) every store function that touches a side file is on the closed table (${touches.join(', ')})${unlisted.length ? ' — UNLISTED: ' + unlisted.join(', ') : ''}${dead.length ? ' — dead rows: ' + dead.join(', ') : ''}`);
-  ok(!wholeReads.length && gateOf(tailRead) && verdictOf(windowRead), `(a) no side function reads a file whole — every read is sideTail's bounded readSync, the window SIDE_READ_BYTES (${(S.SIDE_READ_BYTES / 1048576).toFixed(0)} MiB)${wholeReads.length ? ' — whole reads in: ' + wholeReads.join(', ') : ''}`);
+  ok(!wholeReads.length && gateOf(tailRead) && verdictOf(windowRead), `(a) no side function reads a file whole — every read is sideTail's bounded read through the counted reader (readExactSync), the window SIDE_READ_BYTES (${(S.SIDE_READ_BYTES / 1048576).toFixed(0)} MiB)${wholeReads.length ? ' — whole reads in: ' + wholeReads.join(', ') : ''}`);
+  // RED CONTROLS of (a) (r8953): copies of the store's text read by the same census — one whose sideWindow reads the side file whole,
+  // one whose tail read is back on a plain, uncounted readSync (the form the pin held before r8953)
+  const wholeCopy = readsOf(bodiesOf(editAnchor(srcS, 'tail = sideTail(sidePath(adapterId, convId), SIDE_READ_BYTES, { strict });', "tail = { text: fs.readFileSync(sidePath(adapterId, convId), 'utf-8'), cut: false };", STORE)));   // stale-pins: kept — the RED's replacement, a side function that reads the file whole
+  const plainCopy = readsOf(bodiesOf(editAnchor(srcS, 'const n = readExactSync(fd, b, 0, maxBytes, size - maxBytes);', 'const n = fs.readSync(fd, b, 0, maxBytes, size - maxBytes);', STORE)));   // stale-pins: kept — the RED's replacement, the tail read as it stood before r7700
+  ok(wholeCopy.wholeReads.join() === 'sideWindow' && plainCopy.tailRead === false && plainCopy.wholeReads.length === 0 && plainCopy.windowRead === true,
+    `RED CONTROL (a): a copy whose sideWindow reads the side file whole is named (${wholeCopy.wholeReads.join(', ') || 'none'}); a copy whose tail read is a plain uncounted readSync fails the counted reader's pin (${plainCopy.tailRead}) — the leg above is red on each`);
   ok(writes.sort().join() === 'appendSide,trimSide' && gateOf(/appendLines\(fp, /.test(bodies.get('appendSide'))) && verdictOf(/const tmp = `\$\{fp\}\.tmp-\$\{process\.pid\}`;[\s\S]*FC\.renameSynced\(tmp, fp, /.test(bodies.get('trimSide'))), `(a) the side writes are appendSide's append (append-only) and trimSide's temp + SYNCED rename (src/fd-close.js renameSynced, B-574d r5680) (${writes.join(', ')})`);
   const walkJs = (d, out = []) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walkJs(f, out); else if (/\.(c|m)?js$/.test(e.name)) out.push(f); } return out; };
   const namers = walkJs('src').filter((f) => f !== STORE && /\bsidePath\(|\bSIDE_DIR\b|['"`]~side\b|\bsideTail\(|\bsideLines\(/.test(strip(fs.readFileSync(path.join(REPO, f), 'utf-8'))));
