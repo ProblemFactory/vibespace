@@ -2051,7 +2051,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
       let ranOut = false; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
       if (!entry && specs && specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes, standing: standingFor(w, e, ledger) }).catch(() => null);
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
+        if (e.pk && e.pk.auth) await pkRevive(w, e, 'after a ref\'s resolution'); // B-8b15 stage 1: the resolve keeps its short socket (test-browser-login N2: an AX reply past 4 MiB never reaches the watch's socket) — its close took the tab's authenticator, paired again before the read goes on
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
         ranOut = !!(rr && rr.reason === 'ax_timeout');
       }
@@ -2611,7 +2612,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (tabs.length) await Promise.all(tabs.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
   }
   // B-8b15 stage 1 (主开发 r9031 (a)): THE WATCH's OWN SESSION of a tab for a read that must never open a second one there (the cover
-  // read, both calls of the ref resolve) — src/server/browser-login-fill.js standingCdpSession; the tab's share keeps what those reads
+  // read; the ref resolve keeps its short socket for N2's 4 MiB bound and is paired again at its close) — src/server/browser-login-fill.js standingCdpSession; the tab's share keeps what those reads
   // turned on until the last of them closes. A cover read's ledger hears each ask as on socket 0 (the watch's own; a short socket is 1, 2 …)
   const standingShare = new WeakMap();
   function standingFor(w, e, ledger = null) {
@@ -6023,8 +6024,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           maxPayloadBytes: axMaxPayloadBytes,
           timeoutMs: axQueryTimeoutMs,
           maxNodes: axMaxNodes,
-          standing: standingFor(w, e), // B-8b15 stage 1 (主开发 r9031 (a)): the watch's own session — a second one's detach takes the tab's authenticator
         });
+        if (e.pk && e.pk.auth) await pkRevive(w, e, 'after a ref\'s resolution'); // B-8b15 stage 1: its short socket (N2's bound) took the tab's authenticator at its close — paired again before the fill goes on
         if (!rr || !rr.ok || !rr.entry) {
           return {
             ok: false,

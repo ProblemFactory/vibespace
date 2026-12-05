@@ -6,10 +6,10 @@
 // ③ the walk (COVER_WALK_FN) over a stand-in DOM: inside / through shadow roots / a label / a dialog cover / a pseudo-element's owner.
 // ④ THE READ (src/server/browser-cover-read.js readCover) over a CDP stand-in in the scenes' shapes: the verdict each gives, READS ONLY
 // (r7995 (3): no input, no scroll, no focus, no overlay; the two evaluated functions are its own), a read past its bound «not judged».
-// ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read and the ref's resolution RIDE the watch's own session of the tab (no second session:
-// its detach takes the tab's virtual authenticator, box row 2575), and THE BELT pairs a lost one again before a verb — the REAL watch
-// over a stand-in that drops a target's environment at ANY session's detach; each with its red (a copy without the watch's session, a
-// copy without the belt).
+// ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch's own session of the tab (no second session: its detach takes the
+// tab's virtual authenticator, box row 2575); the ref's resolution keeps its short socket (N2's 4 MiB bound) and the watch pairs the
+// authenticator again at its close; THE BELT pairs a lost one again before a verb — the REAL watch over a stand-in that drops a target's
+// environment at ANY session's detach; each with its red (no watch's session for the read, no pairing after the resolve, no belt).
 // The route and the CLI over the real hub: scripts/test-browser-stuck.mjs ③v (heavy). The real driver: test-browser-x-picture ⑩ (box).
 // Run: node scripts/test-browser-cover.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any code
@@ -387,7 +387,7 @@ console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated 
   }
 }
 
-console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch\'s own session of the tab — no second session there, whose detach takes the tab\'s virtual authenticator (box row 2575); THE BELT pairs a lost one again before the verb');
+console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch\'s own session of the tab; the ref\'s resolution keeps its short socket (test-browser-login N2\'s 4 MiB bound) and the watch pairs the tab\'s authenticator again at its close; THE BELT pairs a lost one again before the verb');
 {
   const http = require('node:http');
   const crypto = require('node:crypto');
@@ -461,43 +461,47 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES th
       dl.noteActiveTab(tgt, 'T1');
       await dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
       const rec = await dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs: 2000 });
-      const during = ch.log.slice(at).filter((x) => x.method);
-      const read = { a0, rec, sockets: ch.sockets() - s0, attaches: during.filter((x) => x.method === 'Target.attachToTarget').length, detaches: during.filter((x) => x.method === 'Target.detachFromTarget').length, dropped: ch.log.slice(at).filter((x) => x.dropped).length, known: ch.known(a0), released: during.filter((x) => x.method === 'Runtime.releaseObject').length, disabled: [...new Set(during.filter((x) => /\.disable$/.test(x.method)).map((x) => x.method))].sort(), asks: during.length };
+      const during = ch.log.slice(at).filter((x) => x.method), aPress = authOf(dl);
+      const read = { a0, aPress, rec, sockets: ch.sockets() - s0, attaches: during.filter((x) => x.method === 'Target.attachToTarget').length, dropped: ch.log.slice(at).filter((x) => x.dropped).length, known: ch.known(aPress), repaired: !!aPress && aPress !== a0, saidResolve: lines.filter((l) => / the passkey authenticator of tab T1 was gone after a ref's resolution — paired again/.test(l)).length, released: during.filter((x) => x.method === 'Runtime.releaseObject').length, disabled: [...new Set(during.filter((x) => /\.disable$/.test(x.method)).map((x) => x.method))].sort(), asks: during.length };
       // the box's step: a second session of the stand-in's own on the tab, detached — the authenticator goes (the stand-in's fact)
       await secondSession(ch.url);
-      const lost = !ch.known(a0);
+      const lost = !ch.known(aPress);
       const t1 = performance.now(); await dl.arm(PID); const msLost = performance.now() - t1;
       const a1 = authOf(dl);
       const t2 = performance.now(); await dl.arm(PID); const msKept = performance.now() - t2;
       const said = lines.filter((l) => / the passkey authenticator of tab T1 was gone before a verb — paired again/.test(l));
-      return { read, lost, a1, revived: !!a1 && a1 !== a0 && ch.known(a1), said: said.length, msLost, msKept, kept: authOf(dl) === a1 };
+      return { read, lost, a1, revived: !!a1 && a1 !== aPress && ch.known(a1), said: said.length, msLost, msKept, kept: authOf(dl) === a1 };
     } finally { dl.shutdown(); await ch.close(); }
   };
   const real = await run(D);
   const r = real.read;
-  ok(!!r.a0 && r.sockets === 0 && r.attaches === 0 && r.detaches === 0 && r.dropped === 0 && r.known === true && !!r.rec && r.asks > 0,
-    '⑥ (a) THE READ RIDES THE WATCH: a press by the snapshot\'s ref — the ref\'s resolution AND the read — opens NO socket, attaches nothing, detaches nothing; the tab\'s authenticator (paired by the watch) is still KNOWN after it', J(r));
-  ok(r.released >= 1 && J(r.disabled) === J(['Accessibility.disable', 'DOM.disable']),
-    '⑥ (a) its close releases what it made there and nothing more: the remote objects its answers named (Runtime.releaseObject), the DOM and Accessibility agents it turned on — never a detach', J({ released: r.released, disabled: r.disabled }));
+  ok(!!r.a0 && r.sockets === 1 && r.attaches === 1 && r.dropped === 1 && r.repaired && r.known === true && r.saidResolve === 1 && !!r.rec && r.asks > 0,
+    '⑥ (a) a press by the snapshot\'s ref: the ref\'s resolution opens its ONE short socket (N2\'s bound) whose close takes the tab\'s authenticator — the watch pairs it again before the read goes on, said once; the READ itself rides the watch (no second socket); the authenticator is KNOWN when the press returns', J(r));
+  ok(r.released >= 1 && J(r.disabled) === J(['DOM.disable']),
+    '⑥ (a) the read\'s close releases what it made on the watch\'s session and nothing more: the remote objects its answers named (Runtime.releaseObject), the DOM agent it turned on — never a detach', J({ released: r.released, disabled: r.disabled }));
   ok(real.lost === true, '⑥ CONTROL (the box\'s fact, row 2575): the stand-in\'s own second session — the tab attached flat, DOM enabled, detached, the socket closed — takes the tab\'s authenticator («' + NOT_ENABLED + '»)');
   ok(real.revived && real.said === 1 && real.kept,
     `⑥ (b) THE BELT: the next verb's arm reads the authenticator back on the watch's session, finds it gone, pairs it again BEFORE the verb runs and says so ONCE with the tab; the arm after it finds it there and pairs nothing — the belt's cost over the stand-in: ${real.msLost.toFixed(1)} ms for an arm that paired again, ${real.msKept.toFixed(1)} ms for an arm that read back one live authenticator`, J({ a1: real.a1, said: real.said, kept: real.kept }));
   // RED (a): a copy whose two reads open their short sockets as before (no standing session) — the tab is attached and detached by
   // a second session and the authenticator goes, exactly as the box read
   const dsrc6 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-  const noStanding = anchored(anchored(dsrc6, 'maxNodes: axMaxNodes, standing: standingFor(w, e, ledger) })', 'maxNodes: axMaxNodes })', 'stage 1: the ref resolve without the watch\'s session'), 'timeoutMs: left, standing: standingFor(w, e, ledger) })', 'timeoutMs: left })', 'stage 1: the read without the watch\'s session');
+  const noStanding = anchored(dsrc6, 'timeoutMs: left, standing: standingFor(w, e, ledger) })', 'timeoutMs: left })', 'stage 1: the read without the watch\'s session');
   const redA = await run(mutantCopies('b8b15-no-standing', REPO).load('src/server/browser-dialogs.js', noStanding));
   ok(redA.read.sockets === 2 && redA.read.attaches === 2 && redA.read.known === false,
-    '⑥ RED (a) «the reads open their own sessions»: a copy without the watch\'s session opens two sockets, attaches the tab twice — and the tab\'s authenticator is GONE after the press', J(redA.read));
+    '⑥ RED (a) «the read opens its own session»: a copy without the watch\'s session opens a second socket, attaches the tab again — and the tab\'s authenticator is GONE after the press', J(redA.read));
+  const noRepair = anchored(dsrc6, "        if (e.pk && e.pk.auth) await pkRevive(w, e, 'after a ref\\'s resolution'); // B-8b15 stage 1: the resolve keeps", "        if (false) await pkRevive(w, e, ''); // B-8b15 stage 1: the resolve keeps", 'stage 1: no pairing again after the resolve');
+  const redA2 = await run(mutantCopies('b8b15-no-repair', REPO).load('src/server/browser-dialogs.js', noRepair));
+  ok(redA2.read.sockets === 1 && redA2.read.known === false && !redA2.read.repaired,
+    '⑥ RED (a2) «the resolve\'s close is not answered»: a copy that does not pair again after the resolve — the tab\'s authenticator is GONE when the press returns', J(redA2.read));
   // RED (b): a copy whose arm has no belt — the authenticator a second session took stays gone through the next verb
   const noBelt = anchored(dsrc6, "    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w);", "    if (false) await pkBelt(w);", 'stage 1: no belt in the arm');
   const redB = await run(mutantCopies('b8b15-no-belt', REPO).load('src/server/browser-dialogs.js', noBelt));
   ok(redB.lost === true && !redB.revived && redB.said === 0,
     '⑥ RED (b) «no belt»: the same second session, then the next verb\'s arm — the authenticator stays GONE, nothing said', J({ revived: redB.revived, said: redB.said }));
   // the fill's own ref resolution rides the watch's session too (its call, by text: the fill road's whole leg is test-browser-login's)
-  const fillCall = (dsrc6.match(/const rr = await LF\(\)\.resolveSnapshotRef\(\{\n[\s\S]*?\n {8}\}\);/g) || []).filter((x) => /frameTree: iso\.frameTree/.test(x));
-  ok(fillCall.length === 1 && /\n {10}standing: standingFor\(w, e\),/.test(fillCall[0]),
-    '⑥ (a) the vault fill\'s own ref resolution (the release\'s road since before 2.369.430) is handed the watch\'s session as well', fillCall.length);
+  const fillCall = (dsrc6.match(/const rr = await LF\(\)\.resolveSnapshotRef\(\{\n[\s\S]*?\n {8}\}\);\n[^\n]*/g) || []).filter((x) => /frameTree: iso\.frameTree/.test(x));
+  ok(fillCall.length === 1 && /\n {8}if \(e\.pk && e\.pk\.auth\) await pkRevive\(w, e, 'after a ref\\'s resolution'\);/.test(fillCall[0]),
+    '⑥ (a) the vault fill\'s own ref resolution (the release\'s road since before 2.369.430) is answered the same way: the watch pairs the tab\'s authenticator again at its close, before the fill goes on', fillCall.length);
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
