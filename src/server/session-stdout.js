@@ -440,8 +440,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // Session already torn down (e.g. this is a stale PTY exiting after kill) — nothing to do
     if (!activeSessions.has(id)) return;
     // B-318f (主开发 r8919 / r8920): an end under way owns the session — its holder, ended FIRST while the row stands, starts no re-attach
-    // ladder and no teardown of its own here (the end answers, then removes the row itself)
-    if (session._ending) return;
+    // ladder and no teardown of its own here (the end answers, then removes the row itself). 主开发 r9058: nor does a row ENDED and not
+    // proven gone (its later look under way, or given up) — a person ended it, nothing attaches to it again by itself; and an exit seen
+    // under either LETS ITS HANDLE GO (off the row, as the ladder does below): no door signals a number whose process was reaped
+    if (session._ending || session._endState) { if (session.pty === ptyProcess) session.pty = null; return; }
     const isCurrent = session.pty === ptyProcess;
 
     // Detach path: dtach socket still alive → the session survives, only this
@@ -1098,7 +1100,7 @@ function ptyQuietSince(session, since) { return !(Number(session._lastPtyDataAt)
  *  Deliberately local: the daemon is the thing under suspicion. */
 function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
   if (!activeSessions.has(id) || !session.socketPath) return false;
-  if (session._ending) return false;   // B-318f: never under an end that is under way (its holder is being ended on purpose)
+  if (session._ending || session._endState) return false;   // B-318f: never under an end that is under way (its holder is being ended on purpose) — 主开发 r9058 (1): nor on a row ENDED and not proven gone (the dead-bridge watch and the broken-stdin heal land here: they stand aside)
   // B-b675 (belt): a daemon PIPE session (R6, src/pty-duck.js pipePtyShim) has no dtach behind it — this "re-attach"
   // would kill a healthy pipe (the daemon's kill-pipe-session) and spawn a client against a socket that never existed.
   // ws-create nulls an R6 session's socketPath (the braces); this refuses one that keeps it. A daemonPtyShim is NOT

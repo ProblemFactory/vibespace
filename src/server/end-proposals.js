@@ -185,7 +185,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const r = await endConversation({ sessionId: nowRow.id, backendSessionId: cid }, { ...(by || {}), proposedBy: { key: proposer, name: (card.proposer && card.proposer.name) || null } });   // law 12: the record names the proposer
       if (r && r.ok === false) {
         if (mine.length) { try { await storeWakeTicks(mine.map((x) => ({ id: x.id, grant: !x.grant })), personBy(by)); } catch { /* said below: the end failed */ } }   // not ended ⇒ its ticks go back
-        out.failed.push({ ...d, failed: r.code || 'failed' }); still.push({ ...EP.drawnRow(nowRow), failed: r.code || 'failed' }); continue;
+        out.failed.push({ ...d, failed: r.code || 'failed', ...(r.why ? { why: String(r.why) } : {}) }); still.push({ ...EP.drawnRow(nowRow), failed: r.code || 'failed' }); continue;   // 主开发 r9058 (3): the end's own words (end_broke) ride the answer
       }
       out.terminated.push(d);
       for (const x of mine) (x.grant ? out.granted : out.withdrawn).push({ id: x.id, name: x.id });

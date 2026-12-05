@@ -17800,5 +17800,6 @@ export default {
   "Ending…": "終了中…",
   "Ended, not proven gone": "終了済み・停止を確認できず",   // B-318f (主开发 r8995, B-318f's full round)
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "「{name}」は終了しましたが、2 分たっても {n} 個のプロセスが終わったと確かめられません（pid {pids}）。行は残ります。このマシンでそれらを終了するか、もう一度「終了」を押してください。",
+  "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "「{name}」は終了し、そのプロセスもなくなりましたが、残ったものの片付けに失敗しました（{error}）。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "会話の終了が途中で失敗しました。プロセスの一部がまだ動いている可能性があります。もう一度「終了」を押してください。",
 };

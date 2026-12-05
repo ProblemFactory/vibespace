@@ -17,7 +17,7 @@
  *   {ok:true, msgId}
  *   | {ok:false, code, error} with code:
  *       no_session     — no live session under that id
- *       not_chat       — no pty, or not a chat-mode session
+ *       not_chat       — no pty, or not a chat-mode session, or a conversation ended (B-318f r9058: its end under way, or not proven gone)
  *       input_rejected — the adapter's POISON GUARD refused the frame (2.360.0)
  *       too_large      — > 1 MiB for a wrapper without the frame-file verb (2.361.1)
  * `send.framesReady(sessionId)` (B-51dd) → may a big frame go now: true unless this LOCAL session's wrapper has not
@@ -83,6 +83,9 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null } = {}) {
     const session = activeSessions.get(sessionId);
     if (!session) return { ok: false, code: 'no_session', error: 'no live session ' + sessionId };
+    // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO WORDS — while its end runs, and once it was ended and is not proven gone (a person ended
+    // it), nothing is written into it and nothing attaches to it: refused by name (not_chat: no live conversation takes it), never queued
+    if (session._ending || session._endState) return { ok: false, code: 'not_chat', error: session._endState === 'not-proven-gone' ? 'this conversation was ended (some of its processes are not proven gone) — nothing is sent to it; press Terminate again to end them' : 'this conversation is being ended — this message was not sent' };
     if (!session.pty && typeof session._attachPending === 'function') session._attachPending();   // B-cd4b: a restored survivor whose batched attach still waits is attached at its first use
     // r5965 (5): TRUE WORDS by road — a dtach survivor's attach is tried again at this very use (its _attachPending above); a daemon pipe's
     // refused attach is not tried again before the hub's next start

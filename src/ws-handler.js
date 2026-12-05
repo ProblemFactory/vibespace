@@ -527,6 +527,7 @@ function registerWsHandler(wss, ctx) {
   const META_UNREAD_PASSES = new Set(['attach', 'kill', 'view-close', 'resize', 'size-override']);   // r3749: what a listed unread conversation takes (the attach refuses by name itself) — ws message types, not a signal's argv (listed so the pid census never reads one as an argv)
   // B-318f (主开发 r8995, B-318f's full round (b)): a local dtach conversation's later look that ENDS with something still standing — told
   // once where notices are read (the end's own notice road), by name and pids (zh / ja rows)
+  const END_CLEAN_BROKE = i18nKey('“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).');   // 主开发 r9058 (4): the later look's own failure after all was gone
   const END_NOT_GONE = i18nKey('“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.');
   const endSessionBody = async (data, { reply, actBy, endTree = false } = {}) => {
     // Stale-serverId robustness (2.179.0): after a server restart the
@@ -639,7 +640,7 @@ function registerWsHandler(wss, ctx) {
       const endWait = async (ids, ms) => { const t0 = Date.now(), every = PI.hasProc() ? END_BOUNDS.pollMs : END_BOUNDS.noProcPollMs; let left = await standingNow(ids); while (left.length && Date.now() - t0 < ms) { await new Promise((r) => setTimeout(r, every)); left = await standingNow(left); } return left; };
       let endSettle = null;   // the ending's one answer: a kill meanwhile joins it (→ true once, when it settles; false after)
       const endLocalDtach = async () => {   // → the identities still standing ([] = every process it named is proven gone)
-        const what = `conversation ${data.sessionId}`, named = [], standing = [];
+        const what = `conversation ${data.sessionId}`, named = [], standing = [], unread = [];
         // the ending is MARKED (a kill meanwhile joins it, at the body's head) and SAID to the conversation's pages before the first wait
         session._ending = new Promise((res) => { let done = false; endSettle = (a) => { if (done) return false; done = true; res(a); return true; }; });
         session._endSettle = endSettle;   // 主开发 r8995 (a): the one end door (endSessionSettled, below the body) settles it by name if the body throws
@@ -649,17 +650,19 @@ function registerWsHandler(wss, ctx) {
         try {
           // the holder: the create's record of its own child, read at the spawn; else (a restored or re-attached pty) read now off the handle the hub holds
           // 主开发 r8995 (B-318f's full round, MUST 2): that read is KEPT on the conversation (a later end judges the record: gone or
-          // recycled, never signalled), and a handle whose holder was proven gone — or read gone — is LET GO: no later end reads an
-          // identity off a handle whose exit was seen (its number may name a stranger by then; onExit stood aside, so the handle stays)
-          const letGo = holderOwn && session._holderLetGo === session.pty;
-          const holder = holderOwn && !letGo ? (session._holderId && Number(session._holderId.pid) === hp ? session._holderId : PI.identityOf(hp)) : null;
+          // recycled, never signalled). 主开发 r9058 (its other half): a handle whose holder was proven gone — or read gone — is LET GO:
+          // taken OFF the row, as the exit ladder does when it sees an exit. No door reaches it then — the hub's stop (bridge-watch
+          // endAttachPtys), the re-attach (session-stdout reattachLocalPty), a later end — whose number may name a stranger by then
+          // (node-pty's kill is a hangup by that number alone); the end's own reads go by the kept identity
+          const letGo = () => { if (session.pty && Number(session.pty.pid) === hp) session.pty = null; };
+          const holder = holderOwn ? (session._holderId && Number(session._holderId.pid) === hp ? session._holderId : PI.identityOf(hp)) : null;
           if (holder) session._holderId = holder;
-          else if (holderOwn) session._holderLetGo = session.pty;
+          else if (holderOwn) letGo();
           if (holder) {
             PI.signalIdentity(holder, 'SIGHUP', { what: `the holder of ${what}` });
             let left = await endWait([holder], END_BOUNDS.holderMs);
             if (left.length) { PI.signalIdentity(holder, 'SIGKILL', { what: `the holder of ${what}` }); left = await endWait(left, END_BOUNDS.holderHardMs); }
-            if (!left.length) session._holderLetGo = session.pty;   // proven gone: its handle is let go
+            if (!left.length) letGo();   // proven gone: its handle is let go (off the row)
             standing.push(...left);
           }
           const masters = [];
@@ -670,7 +673,12 @@ function registerWsHandler(wss, ctx) {
             // 主开发 r8995 (c) + (d): only a dtach of THIS socket (its program DTACH_CMD's, the path its own socket argument) and its
             // children — its argv read AFTER its identity (where no /proc is, the match and the identity are two reads apart): a pid
             // handed on between them reads another program, or another start at the signal
-            if (!dtachOfSocket(procCmdline(dpid), session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;
+            const argv = procCmdline(dpid);
+            // 主开发 r9058 (2): NOT READ IS NOT GONE — an argument list that cannot be read after its identity was read (a `ps` that failed
+            // or timed out where no /proc is; a read that failed where it is) is never taken for «not ours»: that process is judged as it
+            // stands at the end, UNSIGNALLED — still there, the end answers not proven gone and keeps the socket (it may be the master)
+            if (argv == null) { unread.push(mid); continue; }
+            if (!dtachOfSocket(argv, session.socketPath, DTACH_CMD, { joined: !PI.hasProc() })) continue;
             if (ownTree) readTree(dpid);   // B-c134: its tree read first
             const under = new Map(), kids = PI.treeOf([dpid], { since: Number(mid.starttime) || 0, under }).filter((m) => under.get(m.pid) === dpid);   // its wrapper: the master's own children, named before the first signal
             masters.push(mid); named.push(mid, ...kids);
@@ -679,7 +687,8 @@ function registerWsHandler(wss, ctx) {
           let left = await endWait(named, END_BOUNDS.namedMs);
           if (left.length) { for (const m of left) PI.signalIdentity(m, 'SIGKILL', { what: `a process of ${what}` }); left = await endWait(left, END_BOUNDS.namedHardMs); }
           standing.push(...left);
-        } catch (e) { console.warn(`[session] ${data.sessionId}: its end's order broke (${(e && e.message) || e}) — what it named is judged as it stands`); for (const m of await standingNow(named)) if (!standing.includes(m)) standing.push(m); }
+          if (unread.length) standing.push(...(await standingNow(unread)));   // r9058 (2): its argv not read — judged as it stands, never signalled
+        } catch (e) { console.warn(`[session] ${data.sessionId}: its end's order broke (${(e && e.message) || e}) — what it named is judged as it stands`); for (const m of await standingNow([...named, ...unread])) if (!standing.includes(m)) standing.push(m); }
         return standing;
       };
       // a remote conversation's LOCAL half (its dtach runs the ssh) keeps its one-turn road: the scan, each master signalled in the same pass
@@ -883,12 +892,23 @@ function registerWsHandler(wss, ctx) {
             if (activeSessions.get(data.sessionId) !== session) { clearInterval(look); return; }
             if (!left.length) {
               clearInterval(look);
+              // 主开发 r9058 (4): ALL GONE — the row's word «not proven gone» is no longer true from here, whatever a step below meets; each
+              // step is its own try, and one that broke is said ONCE where notices are read (by name, with what broke), never only in the journal
+              session._endState = null;
               console.log(`[session] ${data.sessionId}: what its end left is gone now — its socket, its record, its files and its row go`);
-              if (session.socketPath) fs.unlink(session.socketPath, () => { });   // MUST 1: the socket and the record only now (off the loop: a timer's turn)
-              if (session.sockName) deleteSessionMeta(session.sockName);
-              dropFiles();
+              const broke = [];
+              try { if (session.socketPath) fs.unlink(session.socketPath, () => { }); } catch (e) { broke.push(e); }   // MUST 1: the socket and the record only now (off the loop: a timer's turn)
+              try { if (session.sockName) deleteSessionMeta(session.sockName); } catch (e) { broke.push(e); }
+              try { dropFiles(); } catch (e) { broke.push(e); }
               try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }
-              finish();
+              try { finish(); } catch (e) { broke.push(e); }
+              if (broke.length) {
+                const name = session.name || data.sessionId, error = broke.map((e) => String((e && e.message) || e)).join('; ');
+                console.warn(`[session] ${data.sessionId}: its processes are gone, but clearing what it left broke (${error}) — told once where notices are read`);
+                if (activeSessions.get(data.sessionId) === session) { session._ending = null; session._endSettle = null; }   // a row the step left: a new Terminate is a new end
+                try { ctx.serverNotice?.(`end-clean-broke:${data.sessionId}`, END_CLEAN_BROKE.replace('{name}', name).replace('{error}', error), { level: 2, keep: false, i18n: { key: END_CLEAN_BROKE, params: { name, error } } }); } catch { }
+                try { broadcastActiveSessions(); } catch { }
+              }
             } else if (Date.now() - since >= END_BOUNDS.lookForMs) {
               clearInterval(look);
               session._ending = null; session._endSettle = null;   // a new Terminate is a new end (the row keeps its word)
@@ -910,7 +930,7 @@ function registerWsHandler(wss, ctx) {
         return;
       }
       // 'exited' silently broke terminate-from-sidebar.
-      broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' });
+      try { broadcastToSession(session, data.sessionId, { type: 'exited', sessionId: data.sessionId, reason: 'terminated' }); } catch { }   // 主开发 r9058 (5): a throw here never reads «may still be running» — all of it is gone
       try { reply({ type: 'killed', sessionId: requestedKillId, resolvedId: data.sessionId, ok: true }); } catch {}
       if (endSettle) endSettle({ type: 'killed', resolvedId: data.sessionId, ok: true });   // B-318f: a kill that joined is answered the same
       finish();
@@ -1470,6 +1490,9 @@ function registerWsHandler(wss, ctx) {
         case 'input': {
           const session = activeSessions.get(data.sessionId);
           if (!session?.pty) break;
+          // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO KEYS — while its end runs, and once it was ended and is not proven gone, a person
+          // ended it: nothing typed is written into it (its row's own word, «Ending…» / «Ended, not proven gone», says why)
+          if (session._ending || session._endState) break;
           // Terminal query-response arbitration: with dtach every attached
           // browser client is a full terminal emulator, so an app's query
           // (\e[6n cursor pos, \e]11;? bg color, DA…) is answered by EVERY

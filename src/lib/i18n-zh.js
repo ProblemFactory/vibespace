@@ -17801,5 +17801,6 @@ export default {
   "Ending…": "正在结束…",
   "Ended, not proven gone": "已结束，未能确认进程退出",   // B-318f (主开发 r8995, B-318f's full round)
   "“{name}” was ended, but after two minutes {n} of its processes are still not proven gone (pid {pids}) — its row stays; end them on this machine, or press Terminate again.": "“{name}”已结束，但两分钟后仍有 {n} 个进程未能确认已退出（pid {pids}）——它的条目保留；请在本机结束这些进程，或再按一次“终止”。",
+  "“{name}” was ended and its processes are gone, but clearing what it left broke ({error}).": "“{name}”已结束，其进程也已不在，但清理它留下的内容时出错（{error}）。",
   "Ending the conversation broke partway — some of its processes may still be running. Press Terminate again.": "结束对话时中途出错——它的部分进程可能仍在运行。请再按一次“终止”。",
 };
