@@ -14557,7 +14557,7 @@ export default {
   "What happened: the file was not rewritten — {error}. Recording stays paused; VibeSpace tries again after {next}.": "起きたこと：ファイルは書き直されませんでした — {error}。記録は一時停止のままです。VibeSpace は {next} 以降にもう一度試します。",
   "What happened: {removed} repeated row(s) were removed, but the file is still {size} — still out of shape. Recording stays paused; VibeSpace checks it again after {next}.": "起きたこと：重複行を {removed} 行削除しましたが、ファイルはまだ {size} あり、異常なままです。記録は一時停止のままです。VibeSpace は {next} 以降にもう一度確認します。",
   "What happens now: recording stays paused while the file is out of shape.": "これから：ファイルが異常な間、記録は一時停止のままです。",
-  "What: data/usage-history/{shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：data/usage-history/{shard}（{size}）は VibeSpace の再起動前に一時停止され、形状を判断するため読み直しています——読めていないファイルは正常とも異常ともみなしません。",
+  "What: the usage ledger file {shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：使用量台帳ファイル {shard}（{size}）は VibeSpace の再起動前に一時停止され、形状を判断するため読み直しています——読めていないファイルは正常とも異常ともみなしません。",
   "What happens now: recording stays paused until the file is read; it resumes by itself if the file reads in shape.": "これから：ファイルを読み終えるまで記録は一時停止のままです。形状が正常なら自動で再開します。",
   "What to do: free space on the disk that holds VibeSpace's data folder — removing the repeated rows writes a new copy of the file beside it.": "すること：VibeSpace のデータフォルダーがあるディスクの空き容量を増やしてください — 重複行の削除では、隣にファイルの新しいコピーを書き出します。",
   "What to do: send feedback from the gear menu — the file needs a look. VibeSpace keeps trying meanwhile.": "すること：歯車メニューからフィードバックを送ってください — このファイルは確認が必要です。その間も VibeSpace は試し続けます。",

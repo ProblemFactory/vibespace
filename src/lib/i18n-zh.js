@@ -14558,7 +14558,7 @@ export default {
   "What happened: the file was not rewritten — {error}. Recording stays paused; VibeSpace tries again after {next}.": "发生了什么：文件没有被重写——{error}。记录仍然暂停；VibeSpace 会在 {next} 之后再试。",
   "What happened: {removed} repeated row(s) were removed, but the file is still {size} — still out of shape. Recording stays paused; VibeSpace checks it again after {next}.": "发生了什么：已删除 {removed} 条重复记录，但文件仍有 {size}——仍然异常。记录仍然暂停；VibeSpace 会在 {next} 之后再检查。",
   "What happens now: recording stays paused while the file is out of shape.": "现在：文件异常期间，记录保持暂停。",
-  "What: data/usage-history/{shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：data/usage-history/{shard}（{size}）在 VibeSpace 重启前已暂停，正在重新读取以判断其形状——未读取的文件既不算正常，也不算异常。",
+  "What: the usage ledger file {shard} ({size}) was paused before VibeSpace restarted and is being read again to judge its shape — not read is never in shape, nor out of it.": "内容：用量账本文件 {shard}（{size}）在 VibeSpace 重启前已暂停，正在重新读取以判断其形状——未读取的文件既不算正常，也不算异常。",
   "What happens now: recording stays paused until the file is read; it resumes by itself if the file reads in shape.": "现在：在读取完文件之前，记录保持暂停；如果文件形状正常，记录会自动恢复。",
   "What to do: free space on the disk that holds VibeSpace's data folder — removing the repeated rows writes a new copy of the file beside it.": "需要做什么：在存放 VibeSpace 数据文件夹的磁盘上腾出空间——删除重复记录时会在旁边写一份新的文件副本。",
   "What to do: send feedback from the gear menu — the file needs a look. VibeSpace keeps trying meanwhile.": "需要做什么：请从齿轮菜单发送反馈——这个文件需要检查。在此期间 VibeSpace 会继续尝试。",
