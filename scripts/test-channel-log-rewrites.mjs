@@ -49,6 +49,11 @@ const S = require(path.join(REPO, 'src/channel-store.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js'));
 const SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
 const MB = mutantCopies('channel-log-rewrites', REPO);
+// B-7e49 (主开发 r8916, lane bl-ci): ⑱ (k)'s SCALE. The fast row judges the let-go's constant work and its red at 2 000 sets past a
+// ceiling of 1 000 sets' weight; the heavy twin test-channel-log-rewrites-scale (CHANNEL_LOG_REWRITES_SCALE=1) runs this whole file
+// at r7787's own scale — 20 000 sets past a ceiling of 10 000 (its red, the walk past every set the poll holds, is quadratic in it)
+const LET_GO_CEIL = process.env.CHANNEL_LOG_REWRITES_SCALE === '1' ? 10000 : 1000;
+const spaced = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const T = Date.parse('2026-11-30T12:00:00Z'), DAY = 86400e3;
 const quiet = { info() { }, log() { }, debug() { }, error() { }, warn() { } };
 let seq = 0;
@@ -747,24 +752,24 @@ console.log('⑱ r7287 (2) / r7288 / r7731: THE PREPEND ROAD\'s FIRST DEDUP READ
   const rb2 = await rebuilt(S);
   ok(rb2.letGo >= 1 && rb2.appended === 1 && rb2.duplicates === 1 && rb2.copies === 1, `⑱ (d) …a conversation whose set was let go (${rb2.letGo} let go) builds it again on its next prepend, and the REBUILT SET answers an id OUTSIDE the head window (the log's newest record): a duplicate, stored once (${rb2.copies})`, rb2);
 
-  // (k) r7787 THE LET-GO IS CONSTANT WORK A VICTIM: 20 000 sets, every one the poll's, past a ceiling of 10 000 sets' weight — one more
+  // (k) r7787 THE LET-GO IS CONSTANT WORK A VICTIM: 2 × LET_GO_CEIL sets (the twin's scale: 20 000), every one the poll's, past a ceiling of LET_GO_CEIL sets' weight — one more
   // conversation the poll writes costs a constant number of the let-go's steps (each key it looks at, each set it lets go: the store's
   // own count, never a time); RED (the cure's first form: the let-go walks the use order past every set the poll holds)
   const letGoWork = async (Smod) => {
     let steps = 0, counting = false;
-    const t = open({ dedupSetsBytes: 10000 * one, dedupStep: () => { if (counting) steps++; } }, Smod);
-    for (let i = 0; i < 20000; i++) t.st.appendRecords(A, `k${i}`, [rec(860000 + i, T - 3600e3)], { poll: true });
+    const t = open({ dedupSetsBytes: LET_GO_CEIL * one, dedupStep: () => { if (counting) steps++; } }, Smod);
+    for (let i = 0; i < 2 * LET_GO_CEIL; i++) t.st.appendRecords(A, `k${i}`, [rec(860000 + i, T - 3600e3)], { poll: true });
     const c1 = census(t);
     counting = true; t.st.appendRecords(A, 'k-last', [rec(890000, T - 3600e3)], { poll: true }); counting = false;
     const c2 = census(t); shut(t);
     return { steps, kept: c1.sets, letGo: c1.letGo, hot: c1.hot, after: c2.sets };
   };
   const lw = await letGoWork(S);
-  ok(lw.kept === 10000 && lw.letGo === 10000 && lw.hot === 10000 && lw.after === 10000 && lw.steps > 0 && lw.steps <= 8, `⑱ (k) r7787: 20 000 sets, every one the poll's, past a ceiling of 10 000 sets' weight (${lw.kept} kept, ${lw.letGo} let go): one more conversation the poll writes costs ${lw.steps} let-go steps — constant, whatever the number kept`, lw);
+  ok(lw.kept === LET_GO_CEIL && lw.letGo === LET_GO_CEIL && lw.hot === LET_GO_CEIL && lw.after === LET_GO_CEIL && lw.steps > 0 && lw.steps <= 8, `⑱ (k) r7787: ${spaced(2 * LET_GO_CEIL)} sets, every one the poll's, past a ceiling of ${spaced(LET_GO_CEIL)} sets' weight (${lw.kept} kept, ${lw.letGo} let go): one more conversation the poll writes costs ${lw.steps} let-go steps — constant, whatever the number kept`, lw);
   const VICTIM = "      const victim = firstOf(coldOrder, keep) ?? firstOf(hotOrder, keep);   // r7787: the walk's least recently used, else the poll's — at most two looks an order\n";
   const WALKED = "      let victim; for (const k of dedup.keys()) { if (dedupStep) dedupStep('look'); if (k !== keep && !hotOrder.has(k)) { victim = k; break; } } if (victim === undefined) for (const k of dedup.keys()) { if (dedupStep) dedupStep('look'); if (k !== keep) { victim = k; break; } }   // RED: the cure's first form, the walk\n";
   const lr = await letGoWork(MB.load('src/channel-store.js', anchored(SRC, VICTIM, WALKED, 'the walk past every set the poll holds'), 'dedup-walk'));
-  ok(lr.steps > 5000, `RED CONTROL (the cure's first form: the let-go walks the use order past every set the poll holds): ${lr.steps} steps for that one append`, lr);
+  ok(lr.steps > LET_GO_CEIL / 2, `RED CONTROL (the cure's first form: the let-go walks the use order past every set the poll holds): ${lr.steps} steps for that one append (more than half the ${spaced(LET_GO_CEIL)} kept)`, lr);
   // (e) a FAILED first read caches nothing: the prepend says it; the next one builds the set and judges exactly
   const failedFirst = async (Smod) => {
     const t = copyOf(Smod); let fired = false;
