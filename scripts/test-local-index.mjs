@@ -22,7 +22,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -426,6 +426,78 @@ ok('M7 a union anchored on the FIRST record the two share is caught by ⑫ (a re
   const SRC_W = fs.readFileSync(path.join(REPO, 'src/server/local-index.js'), 'utf8');
   ok('the writer asks the witness (its loop-held time over the write\'s own span) BEFORE it says a disk is not answering — the disk line comes only from those words',
     gateOf(/held = \(cfg\.loopHeld \|\| loopHeldOf\(\)\)\(inFlight\.at, Date\.now\(\)\)/.test(SRC_W)) && gateOf(/const w = slowWriteWords\(file, waited, held\);/.test(SRC_W)) && (SRC_W.match(/that disk is not answering/g) || []).length === 1, null); }
+
+console.log('⑰ B-d448 (主开发 r8970): the person\'s CLI reads a child\'s output to the CLOSE of its streams, never to its exit');
+if (CLI) {
+  const cpm = require('node:child_process');
+  const D448 = path.join(DIR, 'd448'); fs.mkdirSync(D448, { recursive: true });
+  // the child: part A (more than a pipe holds), its marker, then — once the leg's gate file stands — part B and the end, and it exits
+  const A_BYTES = 200000, B_BYTES = 30000, HOLD_MS = 900;
+  const writer = (gate) => `const fs = require('fs'); process.stdout.write(Buffer.alloc(${A_BYTES}, 0x61)); process.stdout.write('\\nA-DONE\\n'); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(gate)})) { clearInterval(t); process.stdout.write(Buffer.alloc(${B_BYTES}, 0x62)); process.stdout.write('\\nEND\\n'); } }, 5);`;
+  // THE STALL, PLACED (never load): the CLI's own `cp` is this module — while a reader runs, its child's stdout STOPS READING the pipe
+  // at part A's marker (as net.Socket's own pause does it: its handle's reading flag down, readStop) and only then the gate opens: the
+  // child writes part B into the pipe and exits while it sits there unread; the reader is let go 80 ms after the exit. A paused
+  // stream alone holds nothing past the exit's turn: Node resumes a child's stdio the tick after its exit (flushStdio), and a paused
+  // stream keeps reading up to its high-water mark — the pipe's end must still be IN THE PIPE when the exit is told
+  const held = async (tag, call) => {
+    const gate = path.join(D448, `gate-${tag}`), log = {}, spawn0 = cpm.spawn;
+    cpm.spawn = function (...x) {
+      const ch = spawn0.apply(this, x);
+      let seen = '';
+      const on = (d) => { seen = (seen + String(d)).slice(-32); if (seen.includes('A-DONE')) { ch.stdout.off('data', on); ch.stdout.pause(); const h = ch.stdout._handle; log.stop = h ? typeof h.readStop : 'no handle'; if (h && typeof h.readStop === 'function') { h.reading = false; log.stopErr = h.readStop(); log.readingAfter = h.reading; } log.paused = true; ch.once('exit', () => { log.exited = true; setTimeout(() => ch.stdout.resume(), 80); }); fs.writeFileSync(gate, '1'); } };
+      ch.stdout.on('data', on);
+      log.ch = ch;
+      return ch;
+    };
+    try { const r = await call(writer(gate)); const ch = log.ch; delete log.ch; if (ch && ch.stdout) { log.endedAtAnswer = ch.stdout.readableEnded; log.bufferedAtAnswer = ch.stdout.readableLength; } return { r, log }; } finally { cpm.spawn = spawn0; }
+  };
+  const bs = (s) => (String(s || '').match(/b/g) || []).length;
+  const viaNode = (mod) => (script) => mod.nodeChild(script, null, { timeoutMs: 10000 });
+  const viaShort = (mod) => (script) => mod.runShort(process.execPath, ['-e', script], 10000);
+  ok('B-d448 (c) THE GRACE IS STATED: 0.5 s (the CLI\'s clocks are 2 s), and its words say what happened', CLI.PIPE_GRACE_MS === 500 && typeof CLI.whenRead === 'function'
+    && CLI.cutWords() === 'the output was cut 0.5 s after the command exited: a process it left behind held its output open — what is shown may lack its end', CLI.cutWords && CLI.cutWords());
+  const n1 = await held('n1', viaNode(CLI));
+  ok(`B-d448 (c) nodeChild (the job logs' tail, the index, a frame's push): a child that writes more than a pipe holds exits while the reader is held (a stall placed at its marker) — the WHOLE output arrives (${bs(n1.r.out)} of part B's ${B_BYTES}, its end «END»)`,
+    n1.r.ok === true && n1.log.paused === true && n1.log.exited === true && String(n1.r.out).endsWith('\nEND\n') && bs(n1.r.out) === B_BYTES, { ok: n1.r.ok, len: String(n1.r.out || '').length, b: bs(n1.r.out), log: n1.log });
+  const s1 = await held('s1', viaShort(CLI));
+  ok(`B-d448 (c) runShort (the hub's journal lines): the same held child — the WHOLE output arrives (${bs(s1.r)} of part B's ${B_BYTES}, its end «END»)`,
+    typeof s1.r === 'string' && s1.log.paused === true && s1.r.endsWith('\nEND\n') && bs(s1.r) === B_BYTES, { len: String(s1.r || '').length, b: bs(s1.r), log: s1.log });
+  // the release's readers (each answered at the exit and a turn of the loop) — a copy of the CLI beside its PURE half: the census's and
+  // the stray's reds read it. NO RED OF A LOST END STANDS HERE (主开发 r9034): no runtime of ours forms it — Node 22 and 24 resume every
+  // readable stream of a child the tick after its exit (flushStdio) and read the pipe to its end before the reader's next turn; with the
+  // socket stopped at the marker (readStop 0, its reading flag down) the stream had ended at the answer with every byte (v24.22.1 and
+  // v22.23.5, both zones: runs f49151e7a-20261205144623-both, 4903a469a-20261205155001-both)
+  const CLI_TEXT = fs.readFileSync(path.join(REPO, 'data/bin/vibespace'), 'utf8');
+  const copyOf = (tag, text) => { const d = path.join(D448, `cli-${tag}`); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'vibespace'), text); fs.copyFileSync(LI_PATH, path.join(d, 'vibespace-local-index.js')); return require(path.join(d, 'vibespace')); };
+  let REL = CLI_TEXT;
+  for (const [from, to] of [
+    ["    w = whenRead(ch, (code, cut) => end(cut ? cutR() : code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() }), graceMs);\n",
+      "    ch.on('exit', (code) => setImmediate(() => end(code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() })));\n"],   // stale-pins: kept — the RED's replacement, nodeChild's reader as it stood before B-d448
+    ["    w = whenRead(ch, (code, cut) => end(cut ? cutText() : out), graceMs);\n", "    ch.on('exit', () => setImmediate(() => end(out)));\n"],   // stale-pins: kept — the RED's replacement, runShort's reader as it stood before B-d448
+  ]) REL = anchored(REL, from, to, 'B-d448 the release\'s reader');
+  const RELM = copyOf('release', REL);
+  // EVERY child reader of the CLI answers through whenRead: its own grace is the one 'exit' listener; no read at the exit's turn
+  const exits = (t) => (t.match(/\.on\('exit'/g) || []).length, turns = (t) => (t.match(/setImmediate\(/g) || []).length;
+  ok(`B-d448 (c) every child reader of the CLI (nodeChild, the probe, runShort) answers through whenRead — one 'exit' listener (its grace), no read at the exit's turn (${exits(CLI_TEXT)}, ${turns(CLI_TEXT)})`,
+    exits(CLI_TEXT) === 1 && turns(CLI_TEXT) === 0 && (CLI_TEXT.match(/= whenRead\(ch, /g) || []).length === 3);
+  ok(`RED CONTROL (c): the release's readers stand beside it (${exits(REL)} 'exit' listeners, ${turns(REL)} reads at the exit's turn)`, exits(REL) === 3 && turns(REL) === 2);
+  // THE GRACE: a grandchild left behind holds the pipe open past it — the answer comes AT the grace (its own done file not yet written:
+  // a fact, never a signal or a clock) and SAYS it was cut; the grace a parameter here (150 ms)
+  const holder = (done) => { const g = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(done)}, '1'), ${HOLD_MS})`; return `const { spawn } = require('child_process'); const g = spawn(process.execPath, ['-e', ${JSON.stringify(g)}], { stdio: ['ignore', 'inherit', 'inherit'] }); g.unref(); process.stdout.write('held by ' + g.pid + '\\n');`; };
+  const graceNode = async (mod, tag) => { const done = path.join(D448, `held-${tag}`); const r = await mod.nodeChild(holder(done), null, { timeoutMs: 10000, graceMs: 150 }); return { r, heldAtAnswer: !fs.existsSync(done) }; };
+  const g1 = await graceNode(CLI, 'node');
+  ok(`B-d448 (c) THE GRACE (nodeChild): a grandchild holds the pipe open past it — the answer comes at the grace (the grandchild still holding it) and SAYS it was cut: «${g1.r.err}»`,
+    g1.r.ok === false && g1.r.cut === true && g1.heldAtAnswer === true && g1.r.err === CLI.cutWords(150), { r: g1.r, held: g1.heldAtAnswer });
+  const doneS = path.join(D448, 'held-short');
+  const g2 = await CLI.runShort(process.execPath, ['-e', holder(doneS)], 10000, 150), g2held = !fs.existsSync(doneS);
+  ok(`B-d448 (c) THE GRACE (runShort): the text it hands back ends with its words in brackets — «${String(g2).split('\n').pop()}»`, typeof g2 === 'string' && g2held === true && /^held by \d+\n\[the output was cut 0\.15 s after the command exited: a process it left behind held its output open — what is shown may lack its end\]$/.test(g2), { g2, held: g2held });
+  const g1rel = await graceNode(RELM, 'release');
+  ok(`RED CONTROL (c) (the release's nodeChild under the same stray): it answers at the exit as a whole answer — the stray holding its pipe never said («${g1rel.r.err || ''}», ok ${g1rel.r.ok})`, g1rel.r.cut !== true && !/the output was cut/.test(String(g1rel.r.err || '')), { r: g1rel.r, held: g1rel.heldAtAnswer });
+  const NOGRACE = copyOf('nograce', anchored(CLI_TEXT, "  ch.on('exit', (code) => { t = setTimeout(() => fin(code, true), graceMs); });\n", '', 'B-d448 a reader with no grace'));
+  const g1r = await graceNode(NOGRACE, 'red');
+  ok(`RED CONTROL (c) (no grace): the answer waits for the stray grandchild — it came only once the grandchild let go (${HOLD_MS} ms), the cut unsaid`, g1r.heldAtAnswer === false && g1r.r.cut !== true, { r: g1r.r, held: g1r.heldAtAnswer });
+  for (let i = 0; i < 100 && !(fs.existsSync(path.join(D448, 'held-node')) && fs.existsSync(doneS)); i++) await new Promise((r) => setTimeout(r, 20));   // the grandchildren gone before their folder
+}
 
 fs.rmSync(DIR, { recursive: true, force: true });
 console.log(`\ntest-local-index: ${pass} passed, ${fail} failed`);

@@ -57,6 +57,20 @@ const C = LI.clean;
 /** A child the clock gave up on: killed AND its pipes dropped — a child stuck in a mount's kernel wait cannot even be
  *  killed (measured on a stopped FUSE daemon: state D), and an open pipe to it would hold this process forever. */
 function abandon(ch) { if (!ch) return; try { ch.kill('SIGKILL'); } catch { } for (const s of [ch.stdin, ch.stdout, ch.stderr]) { try { if (s) s.destroy(); } catch { } } try { ch.unref(); } catch { } }
+/** B-d448 (主开发 r8970): A CHILD'S OUTPUT IS READ TO THE CLOSE OF ITS STREAMS, never to its exit (and a turn of the loop) — the exit
+ *  can come while the pipe still holds the output's end, and a tail read there lacks it, silently. A process the child left behind
+ *  may hold a pipe: PIPE_GRACE_MS after the exit the read is CUT and SAID (cutWords) — never a short answer handed back as a whole
+ *  one. Each reader's clock still bounds it all; a clock that ends AFTER the child's exit is a cut too, never «no answer». */
+const PIPE_GRACE_MS = 500;
+const cutWords = (ms = PIPE_GRACE_MS) => `the output was cut ${ms / 1000} s after the command exited: a process it left behind held its output open — what is shown may lack its end`;
+/** done(code, cut) ONCE: at the child's 'close' (cut false), or `graceMs` after its 'exit' with a pipe still held (cut true) → {exited()}. */
+function whenRead(ch, done, graceMs = PIPE_GRACE_MS) {
+  let t = null, fired = false;
+  const fin = (code, cut) => { if (fired) return; fired = true; if (t) clearTimeout(t); done(code, cut); };
+  ch.on('close', (code) => fin(code, false));
+  ch.on('exit', (code) => { t = setTimeout(() => fin(code, true), graceMs); });
+  return { exited: () => t !== null };
+}
 const readProc = (rel) => { try { return fs.readFileSync('/proc/' + rel, 'utf8'); } catch { return null; } };
 const HAS_PROC = readProc('self/stat') != null;
 const BOOT_ID = (readProc('sys/kernel/random/boot_id') || '').trim();
@@ -67,16 +81,18 @@ const clock = (ms) => { const d = new Date(ms); return Number.isFinite(d.getTime
 /** A checkout's own data/bin (not the installed copy): its root — whose THROWAWAY hub keeps its index under it. A string fact. */
 const OWN_ROOT = /\/data\/bin$/.test(__dirname) ? path.dirname(path.dirname(__dirname)) : null;
 
-/** Run a node child with a clock → {ok, out} | {ok: false, late} | {ok: false, code, err}. Its env is EMPTY (§94). */
-function nodeChild(script, arg, { timeoutMs = PROBE_MS, input = null } = {}) {
+/** Run a node child with a clock → {ok, out} | {ok: false, late} | {ok: false, code, err} | {ok: false, cut: true, err: its words}
+ *  (B-d448: read to the close of its streams). Its env is EMPTY (§94). */
+function nodeChild(script, arg, { timeoutMs = PROBE_MS, input = null, graceMs = PIPE_GRACE_MS } = {}) {
   return new Promise((resolve) => {
-    let ch, out = [], err = '', settled = false;
+    let ch, out = [], err = '', settled = false, w = null;
     const end = (r) => { if (settled) return; settled = true; clearTimeout(t); abandon(ch); resolve(r); };
     try { ch = cp.spawn(process.execPath, ['-e', script, JSON.stringify(arg)], { stdio: [input == null ? 'ignore' : 'pipe', 'pipe', 'pipe'], env: {} }); } catch (e) { return resolve({ ok: false, err: e.message }); }
-    const t = setTimeout(() => end({ ok: false, late: true }), timeoutMs);
+    const cutR = () => ({ ok: false, cut: true, err: cutWords(graceMs) });
+    const t = setTimeout(() => end(w && w.exited() ? cutR() : { ok: false, late: true }), timeoutMs);
     ch.stdout.on('data', (d) => out.push(d));
     ch.stderr.on('data', (d) => { err += d; });
-    ch.on('exit', (code) => setImmediate(() => end(code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() })));
+    w = whenRead(ch, (code, cut) => end(cut ? cutR() : code === 0 ? { ok: true, out: Buffer.concat(out).toString('utf8') } : { ok: false, code, err: err.trim() }), graceMs);
     ch.on('error', (e) => end({ ok: false, err: e.message }));
     if (input != null) { ch.stdin.on('error', () => { }); ch.stdin.end(input); }
     ch.unref();
@@ -160,12 +176,13 @@ for (const p of sockets) {
 function probe({ sockets = [], stats = [], reads = [], timeoutMs = PROBE_MS } = {}) {
   return new Promise((resolve) => {
     const sock = new Map(), stat = new Map(), read = new Map();
-    const finish = () => { for (const p of sockets) if (!sock.has(p)) sock.set(p, 'no-answer'); for (const p of stats) if (!stat.has(p)) stat.set(p, 'no-answer'); for (const p of reads) if (!read.has(p)) read.set(p, 'no-answer'); resolve({ sock, stat, read }); };
+    let cut = false;   // B-d448: the child's output cut at the grace — said by the caller, its facts not read stay «no-answer»
+    const finish = () => { for (const p of sockets) if (!sock.has(p)) sock.set(p, 'no-answer'); for (const p of stats) if (!stat.has(p)) stat.set(p, 'no-answer'); for (const p of reads) if (!read.has(p)) read.set(p, 'no-answer'); resolve({ sock, stat, read, ...(cut ? { cut: cutWords() } : {}) }); };
     if (!sockets.length && !stats.length && !reads.length) return finish();
-    let ch, buf = '', settled = false;
-    const end = () => { if (settled) return; settled = true; clearTimeout(t); abandon(ch); finish(); };
+    let ch, buf = '', settled = false, w = null;
+    const end = (c) => { if (settled) return; settled = true; if (c === true) cut = true; clearTimeout(t); abandon(ch); finish(); };
     try { ch = cp.spawn(process.execPath, ['-e', PROBE_CHILD, JSON.stringify({ sockets, stats, reads })], { stdio: ['ignore', 'pipe', 'ignore'], env: {} }); } catch { return finish(); }
-    const t = setTimeout(end, timeoutMs);
+    const t = setTimeout(() => end(!!(w && w.exited())), timeoutMs);
     ch.stdout.setEncoding('utf8');   // across chunks (round 9): a read's text is a file's
     ch.stdout.on('data', (d) => {
       buf += d;
@@ -176,8 +193,8 @@ function probe({ sockets = [], stats = [], reads = [], timeoutMs = PROBE_MS } = 
         if (o.sock) sock.set(o.sock, LI.socketFactOf(o.code)); else if (o.stat) stat.set(o.stat, { ok: !!o.ok, code: o.code || null }); else if (o.read) read.set(o.read, { ok: !!o.ok, text: o.text || '', code: o.code || null });
       }
     });
-    ch.on('exit', () => setImmediate(end));
-    ch.on('error', end);
+    w = whenRead(ch, (code, c) => end(c));
+    ch.on('error', () => end(false));
     ch.unref();
   });
 }
@@ -195,16 +212,18 @@ async function readTail(file, bytes = CHUNK, timeoutMs = PROBE_MS) {
   if (r.ok) return { ok: true, text: r.out };
   return { ok: false, late: !!r.late, why: r.late ? (timeoutMs >= PROBE_MS / 2 ? `no answer in ${secs(timeoutMs)} (its file system is not answering)` : `no answer in the ${secs(timeoutMs)} left of the ${PROBE_MS / 1000} s clock`) : r.err === 'ENOENT' ? 'it does not exist' : (r.err || 'unreadable') };
 }
-/** A short command's output in a child with a clock → text | null. */
-function runShort(cmd, args, timeoutMs = PROBE_MS) {
+/** A short command's output in a child with a clock → text | null (B-d448: read to the close of its streams; a text cut at the
+ *  grace ends with its words in brackets). */
+function runShort(cmd, args, timeoutMs = PROBE_MS, graceMs = PIPE_GRACE_MS) {
   return new Promise((resolve) => {
-    let ch, out = '', settled = false;
+    let ch, out = '', settled = false, w = null;
     const end = (v) => { if (settled) return; settled = true; clearTimeout(t); abandon(ch); resolve(v); };
     try { ch = cp.spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME, LANG: process.env.LANG || 'C.UTF-8', XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || '' } }); } catch { return resolve(null); }   // a named env (the spawn-env census §94): what journalctl needs, nothing else
-    const t = setTimeout(() => end(out || null), timeoutMs);
+    const cutText = () => (out ? out.replace(/\n?$/, '\n') : '') + `[${cutWords(graceMs)}]`;
+    const t = setTimeout(() => end(w && w.exited() ? cutText() : (out || null)), timeoutMs);
     ch.stdout.setEncoding('utf8');   // across chunks (round 9)
     ch.stdout.on('data', (d) => { out += d; });
-    ch.on('exit', () => setImmediate(() => end(out)));
+    w = whenRead(ch, (code, cut) => end(cut ? cutText() : out), graceMs);
     ch.on('error', () => end(null));
     ch.unref();
   });
@@ -229,6 +248,7 @@ async function judgeAll(docs, { ask = false, reads = [] } = {}) {
   const sockets = [...new Set(all.map((r) => r.socket).filter(Boolean))];
   const stats = ask ? [...new Set(docs.map((d) => d.doc.hub && d.doc.hub.dataDir).filter(Boolean))] : [];
   const [facts, https] = await Promise.all([probe({ sockets, stats, reads }), Promise.all(docs.map((d) => (ask ? askHub(d.doc.hub) : Promise.resolve(null))))]);
+  if (facts.cut) warn(`vibespace: the look at the hubs' sockets and folders: ${facts.cut} — a fact it did not read is said «no-answer»`);
   const hubs = docs.map((d, i) => {
     const rebooted = !!(d.doc.hub && d.doc.hub.bootId && BOOT_ID && d.doc.hub.bootId !== BOOT_ID);
     const items = d.doc.sessions.map((row) => ({ row, verdict: LI.judgeRow(row, { child: row.child ? childVerdict(row.child) : null, socket: row.socket ? facts.sock.get(row.socket) : null, rebooted }) }));
@@ -635,7 +655,7 @@ s.on('connect', () => s.end(LI.dtachPush(a.line), () => process.exit(0)));
 s.on('error', (e) => { process.stderr.write(e.code || 'error'); process.exit(2); });`;
 async function pushFrame(socket, frame) {
   const r = await nodeChild(PUSH_CHILD, { pure: PURE.file, socket, line: JSON.stringify(frame) + '\n' });
-  return r.ok ? { ok: true } : { ok: false, why: r.late ? `its socket did not answer in ${PROBE_MS / 1000} s` : `its socket refused (${C(r.err || 'error')})` };
+  return r.ok ? { ok: true } : { ok: false, why: r.late ? `its socket did not answer in ${PROBE_MS / 1000} s` : r.cut ? r.err : `its socket refused (${C(r.err || 'error')})` };
 }
 
 async function cmdChat(q, opts) {
@@ -866,4 +886,4 @@ async function main() {
 }
 // a verb that answered ends the process: nothing it gave up on (a child in a mount's kernel wait) may hold it
 if (require.main === module) main().then((code) => { if (typeof code === 'number') { process.exitCode = code; setTimeout(() => process.exit(code), 500).unref(); } }, (e) => { warn('vibespace: ' + (e && e.stack || e)); process.exit(1); });
-module.exports = { parseArgs, historySources, goneWords, dtachBin, USAGE, TAKE_WORDS, seenOf, gapFilter, realUuid, PLACEHOLDER_UUID, keysOf };
+module.exports = { parseArgs, historySources, goneWords, dtachBin, USAGE, TAKE_WORDS, seenOf, gapFilter, realUuid, PLACEHOLDER_UUID, keysOf, nodeChild, runShort, whenRead, PIPE_GRACE_MS, cutWords };
