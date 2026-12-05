@@ -66,8 +66,8 @@ const Wr = SW.create({ log: { warn() { }, log() { }, error() { } } });
 const store = CS.createColdStore({ dir: ROOT, writer: Wr, log: { warn() { }, log() { }, error() { } }, segOf: safeSeg, workerPath: WRAP }).start();
 const t1 = Date.now();
 await store.ready(ACCT, OWNER);
-for (let s = 0; s < SEGS; s++) await store.land(ACCT, Array.from({ length: ROWS }, (_, k) => thread(s * ROWS + k)));
-await store.settled(ACCT);
+// each landing waits for its merge (the store holds at most four landed segments waiting for theirs: cold-merge-behind past it)
+for (let s = 0; s < SEGS; s++) { await store.land(ACCT, Array.from({ length: ROWS }, (_, k) => thread(s * ROWS + k))); if (!(await store.settled(ACCT))) throw new Error(`segment ${s}'s merge did not end in 10 s`); }
 const k = store.counts(ACCT);
 log(`MEASURE stand-in: ${SEGS} segments × ${ROWS} threads = ${SEGS * ROWS} threads landed by land() in ${ms(t1)} ms; live ${k ? k.live : '?'}; the reader's counts so far ${JSON.stringify(counts())}`);
 
