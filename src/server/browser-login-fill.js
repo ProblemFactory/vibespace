@@ -1532,6 +1532,7 @@ function openShortCdpSession({
   maxPayloadBytes = DEFAULT_AX_MAX_PAYLOAD_BYTES,
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   standing = null,
+  onClosed = null, // B-8b15 (主开发 r9050): told { seen, hard } by close() once the socket's close is SEEN
 } = {}) {
   if (standing) return Promise.resolve(standingCdpSession({ standing, timeoutMs })); // B-8b15 stage 1: the watch stands on the tab — ride it
   const WSClass = WebSocketImpl || DefaultWS;
@@ -1679,7 +1680,9 @@ function openShortCdpSession({
         const inTime = await Promise.race([seen.then(() => true), new Promise((r) => { t = setTimeout(() => r(false), 1500); if (t.unref) t.unref(); })]);
         if (t) clearTimeout(t);
         if (!inTime) { hard = true; terminateSocket(); }
-        return { seen: inTime, hard };
+        const end = { seen: inTime, hard };
+        if (typeof onClosed === 'function') { try { onClosed(end); } catch { /* the caller's */ } }
+        return end;
       };
       if (!settled) {
         settled = true;
@@ -1794,7 +1797,7 @@ async function resolveSnapshotRef({
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   maxNodes = DEFAULT_AX_MAX_NODES,
   standing = null, // B-8b15 stage 1: the watch's own session of the tab (standingCdpSession) — no second session where it stands
-  onClosed = null, // B-8b15 (主开发 r9050): told { seen, hard } once its short socket's close is SEEN — the watch's door reads the tab back then
+  onClosed = null, // B-8b15 (主开发 r9050): handed to its short socket, told { seen, hard } once that socket's close is SEEN — the watch's door reads the tab back then
 } = {}) {
   if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) {
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: 'missing snapshot ref descriptor' };
@@ -1815,7 +1818,7 @@ async function resolveSnapshotRef({
     };
   }
 
-  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs, standing });
+  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs, standing, onClosed });
   if (!shortSess || !shortSess.ok) {
     if (shortSess && shortSess.tooLarge) {
       return {
@@ -1915,8 +1918,7 @@ async function resolveSnapshotRef({
       error: `element ${key} is no longer present in the current tab — run \`vibespace-browser snapshot -i\` and retry`,
     };
   } finally {
-    const end = await shortSess.close();
-    if (typeof onClosed === 'function') { try { onClosed(end || {}); } catch { /* the caller's */ } }
+    await shortSess.close();
   }
 }
 
