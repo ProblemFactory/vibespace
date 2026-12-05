@@ -17796,4 +17796,6 @@ export default {
   "Usage limit reached ({label}). This task continues by itself about a minute after the reset at {when} (cancel from the status bar).": "使用量の上限に達しました（{label}）。{when} のリセットの約 1 分後にこのタスクは自動で続きます（ステータスバーで取り消せます）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached. This task continues by itself after the reset at {when} (cancel from the status bar).": "使用量の上限に達しました。{when} のリセット後にこのタスクは自動で続きます（ステータスバーで取り消せます）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "{name}: its borrowed network was ended — its folder could not be read": "{name}：借りていたネットワークは終了しました — フォルダーを読み取れませんでした",
+  "The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.": "会話は終了しましたが、そのプロセスのうち {n} 個がまだ動いている可能性があります（pid {pids}）。VibeSpace が 2 分間もう一度確かめ、終わり次第この会話を取り除きます。",   // B-318f (主开发 r8919 / r8920): a Terminate that could not prove every process gone
+  "Ending…": "終了中…",
 };

@@ -140,7 +140,9 @@ export const ROWS = [
   ['src/writer-sweep.js', 'kill -0 "$cpid" 2>/dev/null && echo "UNPROVEN:$cpid"', 'probe', 'B-0bd4 U1: a birth-less daemon meta\'s pid — does it answer (UNPROVEN: the resume is refused by name, never a signal)', 'nothing'],
   // int237: fork-flag-server-side's fork-resumed-parent kill — the pid is the lock the proof step read in the same pass
   ['src/ws-create.js', "try { process.kill(Number(lock.pid), 'SIGKILL'); } catch { }", 'scan', 'captureForkProof\\(', 'a pending fork\'s own CLI holding its parent\'s id (B-8b7b: the lock dir, the ppid walk to its wrapper and lockWrittenByItsPid read in the same proof step, 2 sightings)'],
-  ['src/ws-handler.js', "try { process.kill(dpid, 'SIGTERM'); } catch {}", 'scan', 'pidsMatchingCmdline\\(', 'a stale dtach of this socket (cmdline scan, same pass)', 4],
+  // B-318f (主开发 r8919 / r8920, lane bl-chat-c): the Terminate's SIGTERM by number to each dtach master the scan named LEFT — a local
+  // conversation's end signals its holder first, then each master and its wrapper, through proc-identity's signalIdentity (identities
+  // read in the scan's own pass); a remote conversation's local half the same, in one turn. No row: signalIdentity is the identity road
   ['src/ws-handler.js', 'kill -9 $P 2>/dev/null; true;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'a remote session\'s CLI (the ssh kill\'s second step: its birth read again — B-0bd4 U1: a birth-less meta is never signalled)', 0],
   ['src/ws-handler.js', '[ -n "$P" ] && kill $P 2>/dev/null;', 'identity', 'vs_same_proc "\\$P" "\\$T"', 'the ssh kill\'s TERM (dashless, B-0bd4 U1 (F)): only a P its recorded birth names — a birth-less one is UNPROVEN, never signalled', 0],
   ['src/mic-install.js', '( sleep "$VS_MIC_WAIT"; kill $pid 2>/dev/null ) & w=$!', 'handle', 'kill $pid', 'the shell\'s own background job ($! of its osascript, the line above) at the wait\'s end — never a recorded pid'],

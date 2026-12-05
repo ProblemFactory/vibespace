@@ -392,6 +392,9 @@ function opsOver(getDeps) {
       await D().endSession({ sessionId: hit.id }, { reply: (m) => answers.push(m), actBy: SPEC.actByOf(by), endTree: endTree === true });
       const a = answers[answers.length - 1] || null;
       if (a && a.ok) await keepEndedAfter(before, by);
+      // B-318f (主开发 r8920 (3)): ended, but not every process of it is proven gone — said as that (the pids alone), never «not found»;
+      // the hub keeps its row and looks again
+      if (a && a.reason === 'not-proven-gone') return { ...refusal('not_proven_gone', `the conversation was ended, but ${(a.pids || []).length} of its processes may still run (pid ${(a.pids || []).join(', ')}) — the hub looks again for two minutes`), sessionId: hit.id, pids: a.pids || [] };
       return a && a.ok ? { ok: true, sessionId: hit.id } : refusal('not_found', 'no live conversation by that id');
     }
     // the session the kill body will end: the id as sent, else (a stale page id) the live session that ADDRESSES the conversation

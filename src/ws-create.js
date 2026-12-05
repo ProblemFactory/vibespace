@@ -1943,6 +1943,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (!r6Handle && !ocPty) createPty = pty.spawn(DTACH_CMD, ['-c', socketPath, '-E', '-r', 'none', ...r6Argv], {
               name: 'xterm-256color', cols: data.cols || 120, rows: data.rows || 30, cwd: spawnCwd, env: r6Env,
             });
+            // B-318f (主开发 r8919 / r8920): the HOLDER's identity, read in the spawn's own turn (its pid and start, while the hub's own child
+            // is surely that process) — the end signals it FIRST by this record (src/ws-handler.js endSessionBody), never by its number alone
+            if (createPty) { try { session._holderId = require('./proc-identity').identityOf(createPty.pid); } catch { session._holderId = null; } }
           } catch (err) {
             if (sessionSpec && sessionSpec.ownFile) fs.promises.unlink(sessionSpec.ownFile).catch(() => { });   // B-e7c0 cure: the merged file goes with the failed start
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, message: `Failed to spawn session: ${err.message}\ndtach=${DTACH_CMD} node=${NODE_CMD} cwd=${cwd}` })); // the request named (r4 N2): the page's window says it failed

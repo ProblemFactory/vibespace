@@ -405,7 +405,9 @@ console.log('§8 B-c134 cure — WHICH END ENDS THE BACKGROUND TREE (the coordin
 console.log('§5 THE CONVERSATION DOOR — wiring (read before the first signal; survivors only, after the teardown)');
 {
   const ws = fs.readFileSync(path.join(ROOT, 'src/ws-handler.js'), 'utf8');
-  const iRead = ws.indexOf('if (ownTree) readTree(dpid);'), iKill = ws.indexOf("try { process.kill(dpid, 'SIGTERM'); } catch {}"), iLocal = ws.indexOf('if (localPty) readTree(localPty);'), iPty = ws.indexOf('      if (session.pty) session.pty.kill();'), iEnd = ws.indexOf('PI.endTree(left, { graceMs: 5000 })');
+  // B-318f (主开发 r8919 / r8920): the masters' SIGTERM goes through proc-identity (signalIdentity, its identity read in the scan's own pass),
+  // and the pty's kill is every road's but a local dtach one (its holder ended first, by identity) — the order read is the same
+  const iRead = ws.indexOf('if (ownTree) readTree(dpid);'), iKill = ws.indexOf("for (const m of masters) PI.signalIdentity(m, 'SIGTERM'"), iLocal = ws.indexOf('if (localPty) readTree(localPty);'), iPty = ws.indexOf('      if (session.pty && !holderOwn) session.pty.kill();'), iEnd = ws.indexOf('PI.endTree(left, { graceMs: 5000 })');
   ok(iRead > 0 && iKill > iRead && iLocal > iKill && iPty > iLocal && iEnd > iLocal && iEnd < iPty, 'ws-handler kill: each dtach master\'s tree is read BEFORE its SIGTERM, a chat conversation\'s BEFORE the pty\'s kill; ended through PI.endTree', { iRead, iKill, iLocal, iPty, iEnd });
   ok(/const ownTree = \(endTree === true \|\| data\.endTree === true\) && !capsOf\(session\.backend\)\.terminalOnly;/.test(ws) && /session\.pty\.constructor\.name !== 'Object'/.test(ws) && /treeRoots\.filter\(\(m\) => PI\.aliveIdentity\(m\) === true\)/.test(ws) && /\}, 3000\);/.test(ws), 'ws-handler kill: never a plain shell\'s (the declared row terminalOnly — never an id), an OpenCode serve\'s or a pipe conversation\'s (a shim pty: the remainder); only what SURVIVED the teardown hears the stop, 3 s on (never a second signal)');
   const js = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');

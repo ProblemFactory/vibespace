@@ -17797,4 +17797,6 @@ export default {
   "Usage limit reached ({label}). This task continues by itself about a minute after the reset at {when} (cancel from the status bar).": "用量已达上限（{label}）。已安排在 {when} 重置约 1 分钟后自动继续（状态栏可取消）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "Usage limit reached. This task continues by itself after the reset at {when} (cancel from the status bar).": "用量已达上限。已安排在 {when} 重置后自动继续（状态栏可取消）。",   // lane bl-accounts: auto-resume's armed card in the page's language (主开发 r8373)
   "{name}: its borrowed network was ended — its folder could not be read": "{name}：它借用的网络已结束——它的文件夹无法读取",
+  "The conversation was ended, but {n} of its processes may still be running (pid {pids}) — VibeSpace checks again for two minutes and removes it once they are gone.": "对话已结束，但它有 {n} 个进程可能仍在运行（pid {pids}）——VibeSpace 会在两分钟内再查看，这些进程结束后即移除它。",   // B-318f (主开发 r8919 / r8920): a Terminate that could not prove every process gone
+  "Ending…": "正在结束…",
 };

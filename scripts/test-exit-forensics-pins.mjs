@@ -118,7 +118,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
 {
   const KILL_CALL = /\b(?:process\.kill|\.kill)\s*\((?:[^()]|\([^()]*\))*\)/g;   // a liveness probe `kill(pid, 0)` is no door
   const KILL_DOORS = {
-    'src/ws-handler.js': [2, 'actor terminate: the ws kill case — every client door is App.killSession'],
+    'src/ws-handler.js': [1, 'actor terminate: the ws kill case — every client door is App.killSession (B-318f, 主开发 r8919 / r8920: its SIGTERM by number to each scanned master left; the masters, a local holder and its wrapper are signalled through proc-identity signalIdentity, which is no kill call here — the one left is the pty handle\'s, for every road but a local dtach one)'],
     'src/server/vault-run-door.js': [3, 'vibespace-vault run (lane vault-run-door; declared by lane vault-manual-and-lock): its OWN child\'s process group (SIGTERM, SIGKILL after the grace — a timeout, a lock, the caller gone, the run\'s end) with the child handle as its fallback, and a stray carrying the run\'s mark found by a fresh /proc scan — never a pid read from a file'],
     'src/server/sysinfo-wiring.js': [1, 'actor user-signal: the System panel'],
     'src/server/hub-port.js': [1, 'not a conversation: the hub\'s OWN end (endSelf: process.kill(process.pid, \'SIGTERM\') — its normal shutdown, the stores flushed), the ONE site of every end the separation\'s port module makes (a bad start, no interface within the re-join bound, a refused join)'],
@@ -197,7 +197,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   };
   // the actor pins: the mark is set BEFORE the kill it names (the teardown reads it; the kill case deletes the session late)
   const ACTOR_PINS = [
-    ['src/ws-handler.js', "session._exitAsked = { by: 'terminate', at: Date.now() };", ["process.kill(dpid, 'SIGTERM')", 'if (session.pty) session.pty.kill();']],
+    ['src/ws-handler.js', "session._exitAsked = { by: 'terminate', at: Date.now() };", ['standing = await endLocalDtach();', 'else await endRemoteHalf();', 'if (session.pty && !holderOwn) session.pty.kill();']],   // B-318f: the two roads' signals are called here (their helpers stand above the mark, as B-c134's readers do)
     ['src/adapters/claude-code.js', "session._exitAsked = { by: 'interrupt', at: Date.now() };", ["PI.signalIdentity(session._childIdentity, 'SIGINT'"]],   // B-0bd4 U1: the interrupt's ONE signal (no birth: none at all)
     ['src/server/sysinfo-wiring.js', "markAskedByPid(pid, 'user-signal', { refreshOnly: sig === 'CONT' })", ["process.kill(pid, 'SIG' + sig)"]],
     ['src/routes/sessions.js', "markAskedByPid(pid, 'user-kill')", ["process.kill(pid, 'SIGTERM')"]],
@@ -250,7 +250,7 @@ console.log('— §6c every kill door is declared: an actor marked before the ki
   {
     const MARK = "session._exitAsked = { by: 'terminate', at: Date.now() };";
     const far = (s) => s.replace(MARK, MARK + '\n      // ' + 'x'.repeat(2600));
-    const farWs = far(read('src/ws-handler.js')), gap = farWs.indexOf("process.kill(dpid, 'SIGTERM')", farWs.indexOf(MARK)) - farWs.indexOf(MARK);
+    const farWs = far(read('src/ws-handler.js')), gap = farWs.indexOf('standing = await endLocalDtach();', farWs.indexOf(MARK)) - farWs.indexOf(MARK);   // B-318f: the local road's call (its SIGTERM by number left)
     ok(farWs.includes(MARK) && gap > 2500, `control, its plant first: the copy holds the ws kill case's mark ${gap} chars before its kill (past the 2500 window)`);
     ok(killDoorCensus(mut('src/ws-handler.js', far), files).some((b) => /actor mark does not precede/.test(b)), 'control: a mark farther than the window from its kill is red');
   }
