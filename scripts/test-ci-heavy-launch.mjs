@@ -1021,8 +1021,18 @@ console.log('ALL PASS (1)');
     // refused …», the lanes' catch) reaches the legs and stays red
     const reaperLines = out.split('\n').map((l) => l.trim()).filter((l) => /\[ci\] scratch reaper|scratch reaper skipped|\[ci\] reaping /.test(l));
     console.log(`  · the runner's own reaper lines (${reaperLines.length}): ${reaperLines.map((l) => l.slice(0, 220)).join(' | ') || 'none'}`);
-    const skippedLine = reaperLines.find((l) => /\[ci\] scratch reaper SKIPPED — /.test(l));
-    if (skippedLine && !reaperLines.some((l) => /listed under the test seam/.test(l))) console.log(`  ⓘ NOT FORMED: the stub tier's reaper judged nothing between suites — its own line «${skippedLine.slice(0, 220)}» — so the lanes' judgement of the orphan is not judged in this run (its row is asked again)`);
+    // r8897 (the short round wf_192948de-8d7, both readers' should): NOT FORMED only when EVERY reaper call of the run judged nothing —
+    // each call prints «judging the FAKE process table» when it judges, or its own skip line; one call that judged (the launch's, or the
+    // one between suites) and found nothing leaves the legs to be judged, and they red. A NOT FORMED is a ✗ line: the gate counts it
+    // red, never a green and never placed (ci.mjs placedVerdict: a ✗ naming NOT FORMED is not placeable), and its row is asked again
+    const reaperFormed = (lines) => { const judged = lines.filter((l) => /\[ci\] scratch reaper: judging the FAKE process table/.test(l)).length, skipped = lines.filter((l) => /\[ci\] scratch reaper skipped — /i.test(l)); return { judged, skipped: skipped.length, first: skipped[0] || null, notFormed: skipped.length > 0 && judged === 0 && !lines.some((l) => /listed under the test seam/.test(l)) }; };
+    {
+      const J = '[ci] scratch reaper: judging the FAKE process table /tmp/vs-x/p (VIBESPACE_CI_REAP_PROCFS, a test seam)', S = '[ci] scratch reaper skipped — the lock holder did not answer: nothing judged, nothing signalled';   // the reaper's own skip line (its case read either way)
+      const all = reaperFormed([S, S]), one = reaperFormed([J, S]), none = reaperFormed([]);
+      ok(all.notFormed === true && one.notFormed === false && none.notFormed === false, `PLANTED: every reaper call judging nothing is NOT FORMED; one call that judged beside one that judged nothing is no NOT FORMED (its legs are judged and red); no reaper line at all is no NOT FORMED (the legs red) — ${JSON.stringify({ all: all.notFormed, one: one.notFormed, none: none.notFormed })}`);
+    }
+    const formed = reaperFormed(reaperLines);
+    if (formed.notFormed) ok(false, `NOT FORMED: every one of the stub tier's ${formed.skipped} reaper call(s) judged nothing between suites — its own first line «${formed.first.slice(0, 200)}» — so the lanes' judgement of the orphan is not judged in this run: no reading, the row is asked once more`);
     else {
     // verify r2 (R2, 2026-09-29): a test seam LISTS and never signals — the lanes JUDGE the leak between suites and print it
     // with its evidence; the real process the stub left is still alive (this suite ends it below, by pid + starttime)
