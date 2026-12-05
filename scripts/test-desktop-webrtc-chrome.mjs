@@ -611,6 +611,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
       if (/\\/stream\\/start$/.test(url)) { window.__asked.push(body); if (/^regrant/.test(window.__macMode || '')) return J({ take: false, code: 'helper_changed_regrant', why: 'the screen helper was updated' }); if (window.__macMode !== 'displays') return J({ take: false, code: 'screen_permission', why: 'Screen Recording is off for vibespace-screen' });
         const j = await (await real(u, o)).json(); window.__streamKey = j.key || window.__streamKey || null; if (j.take) j.source = { ...j.source, display: body && body.source ? body.source.id : '3', displays: [{ id: '3', main: true, x: 0, y: 0, w: 1920, h: 1080, name: 'Studio 27 (2)' }, { id: '2', main: false, x: -1920, y: 0, w: 1920, h: 1080, name: 'Studio 27 (1)' }] }; return J(j); }
       if (/\\/handover\\/still$/.test(url)) { (window.__stillPosts = window.__stillPosts || []).push(body); return J({ ok: true }); } // B-cef0 U2: the window's answer, recorded
+      if (/\\/stream\\/watch\\?/.test(url)) { const res = await real(u, o); if (!window.__fed) return res; if (window.__fedOff) { window.__watchRaw = (window.__watchRaw || 0) + 1; return res; } const j = await res.json(); if (j && typeof j === 'object') { j.handover = window.__fed.f; window.__watchFed = (window.__watchFed || 0) + 1; } return J(j); } // r9045: the leg's FED hand-over rides the hub's own watch answers (this hub has none) — judged when each answer ARRIVES (a poll sent before the first feed included)
       if (/\\/settings-open$/.test(url)) { window.__asked.push(body); if (window.__macMode === 'regrant-ok') return J({ ok: true, pane: body.pane, opened: body.reveal === 'helper' ? ['settings', 'finder'] : ['settings'] }); if (window.__macMode === 'regrant-old') return J({ ok: true, pane: body.pane, opened: ['settings'], reveal: { ok: false, code: 'agent_too_old', have: '0' } }); return J(window.__macMode === 'tcc-ok' ? { ok: true, pane: body.pane } : { ok: false, code: 'agent_too_old', error: 'the agent predates it' }); }
       return real(u, o); };
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } }, configurable: true }); return true; })()`;
@@ -639,7 +640,9 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
   await p.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`).catch(() => null);
   // B-cef0 U2 (the page's half): the window that plays a handed Mac's stream answers a still ask with ONE frame of its own <video> — its
   // size, its stream's key, in view, playing; a window whose hand-over is paused answers nothing (nothing of the screen leaves)
-  const feed = (facts) => p.ev(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
+  // r9045: what the leg feeds is also what the hub's watch answers carry from then on (the wrap above) — this hub has no hand-over, and
+  // every stats push (1 s) answers the watch with none: the fed lease was undone mid-encode and the window rightly dropped its still
+  const feed = (facts) => p.ev(`(() => { window.__fed = { f: ${JSON.stringify(facts)} }; const w = [...window.__app.wm.windows.values()].find((x) => x._handover); if (!w) return false; w._handover.facts(${JSON.stringify(facts)}); return true; })()`);
   await p.ev('window.__stillPosts = []; true');
   const fed = await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id: 'ask-page-1' } });
   const got1 = await p.until('(window.__stillPosts || []).length > 0', 8000);
@@ -679,12 +682,30 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
       let k = 0; for (let i = 0; i < 16; i++) { const d = g.getImageData(i * 80 + 40, 670, 1, 1).data; k = k * 2 + (d[0] > 128 ? 1 : 0); }
       return { band: k, visible: b.visible, state: b.state, w: b.w, h: b.h }; })()`) : null;
     await p.ev(`(() => { const el = document.querySelector('${WIN} video').closest('.vs-win'); el.style.display = ''; el.style.visibility = ''; el.style.pointerEvents = ''; el.removeAttribute('aria-hidden'); return true; })()`);
-    return { how, ...(h || {}), got, ...(r || {}), adv: r && h && r.band != null && h.b0 != null ? (r.band - h.b0 + 300) % 300 : null };
+    const did = ((await marksOf(p)).stills || {})[id] || null;   // r9045: the window's own mark of this ask (posted / dropped)
+    return { how, ...(h || {}), got, did, ...(r || {}), adv: r && h && r.band != null && h.b0 != null ? (r.band - h.b0 + 300) % 300 : null };
   };
   const hidMin = await hiddenAsk('minimized', 'ask-hidden-min'), hidDesk = await hiddenAsk('desktop', 'ask-hidden-desk');
   const hiddenOk = (x) => x.shown === false && x.frames >= 15 && x.got && x.visible === true && x.state === 'playing' && x.adv != null && x.adv >= 12 && x.adv < 150;
   ok(gateOf(minLine) && deskMarks.visibility === 'hidden' && gateOf(hiddenOk(hidMin)) && verdictOf(hiddenOk(hidDesk)),
     'r6834 (1) «in view» MEASURED: a window MINIMISED (display none, as src/lib/window.js minimize writes it) and one ON ANOTHER DESKTOP (visibility hidden, view-visibility.js\'s marks) — each truly not shown (checkVisibility false) — keep playing: 15 frames presented after the hide, and the still answered then carries a frame number past the one at the hide (the picture CHANGED after it was hidden) — the code stays, the words say minimised or on another desktop is fine, its tab in front', { minLine, hidMin, hidDesk });
+  // r9045 PLACED (the kit's read of 781cc7c1b, its first try at load 4.6: r6834 (1) red on the MINIMISED window's still alone — its 15
+  // frames presented, no still posted in 8 s): the leg's fed hand-over is not the hub's; every stats push (1 s) woke the stream's watch,
+  // whose answer drew the window's hand-over as none, and an encode that outlasted it was DROPPED by the window's own re-check (r6834
+  // (4), right). A STALL placed, never load: the encode held 2.5 s (two stats pushes inside it) — without the ride of the fed facts the
+  // ask is dropped, nothing posted (the old scene: RED); with it the still is posted
+  const stallAsk = async (off, id) => {
+    await p.ev(`(() => { window.__stillPosts = []; window.__watchRaw = 0; window.__watchFed = 0; window.__fedOff = ${off}; window.__realToBlob = window.__realToBlob || HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { return window.__realToBlob.call(this, (b) => setTimeout(() => cb(b), 2500), ...a); }; return true; })()`);
+    try {
+      await feed({ state: 'agent', own: true, holder: { key: 'claude:cid-look', name: 'Alpha' }, stillAsk: { id } });
+      const settled = await p.until(`(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._handover); const d = w && w._handover.stills[${JSON.stringify(id)}]; return d === 'dropped' || (d === 'posted' && (window.__stillPosts || []).length > 0); })()`, 10000);
+      const m = await marksOf(p), w = await p.ev('({ raw: window.__watchRaw || 0, fed: window.__watchFed || 0 })');
+      return { settled, did: m.stills ? m.stills[id] : null, posts: m.posts, raw: w.raw, fed: w.fed };   // the watch answers inside it: raw (the hub's none) / fed
+    } finally { await p.ev('(HTMLCanvasElement.prototype.toBlob = window.__realToBlob, window.__fedOff = false, true)'); }
+  };
+  const stOld = await stallAsk(true, 'ask-stall-old'), stNew = await stallAsk(false, 'ask-stall-new');
+  if (!(stOld.settled && stNew.settled && stOld.raw >= 1 && stNew.fed >= 1)) ok(false, 'r9045 PLACED: its scene did NOT FORM (each stalled still ask settled, a hub answer of its kind inside each stall: raw for the old, fed for the new) — it judges nothing of the product', { stOld, stNew });
+  else ok(stOld.did === 'dropped' && stOld.posts === 0 && stNew.did === 'posted' && stNew.posts === 1, 'r9045 PLACED: the still\'s encode held 2.5 s — the hub\'s own watch answers (no hand-over) undo the fed lease mid-encode and the window drops the ask (the old scene: RED); the fed facts riding the watch keep it, the still is posted', { stOld, stNew });
   // r6834 (4): THE WINDOW's RE-CHECK AFTER THE ENCODE — the encode's callback (toBlob's) is HELD in the page, the owner's input pauses the
   // hand-over meanwhile, then the callback lands: nothing is posted, the window marks the ask dropped. Its RED: the page without the re-check
   const holdOnce = async (pp, feedFn, id) => {
