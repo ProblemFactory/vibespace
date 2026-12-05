@@ -3403,8 +3403,12 @@ the failure this design argues against.
 - **A mail stored BEFORE this release** (THE KEPT BODY, 主开发 r9001 / r9003) is still stored as it was: its record is never rewritten.
   - **An agent's read of its conversation gives it with its link addresses and pictures when its formatted part is kept on this hub.** That means a body kept since 2.369.197, at most 4 MB, not removed by the person's own attachment limit. They are derived at the read from the kept body, never by a vendor call. A picture carried inside it is then decoded from that body too.
   - **When the formatted part is not kept,** the agent reads the stored text and one plain line: «(this mail's formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)».
+  - **When it is kept but cannot be read just now** (a disk error), the line says that instead: «(this mail's formatted part could not be read just now; another read may give its link addresses and pictures)», never «not kept». A picture of that mail asked for then is refused as «could not be read just now», never «not found» (主开发 r9135).
   - **Opening that mail's formatted view in the window is what fetches and keeps a missing body.** From then on, an agent's read gives it whole.
-  - A thread read, and a read past 50 such mails, say where the links and pictures are given instead of deriving them.
+  - A thread read, and a read past 50 such mails, say where the links and pictures are given instead of deriving them. The 50 are the newest of the mails the read gives (after its `since`); a read whose caller has gone stops between mails (r9135).
+  - A picture inside a mail that a read --around SHOWED (one the saved copy does not hold) is fetched as before: one message read. A stored new mail whose kept body is missing or cannot be read takes the same road (r9135 MUST).
+  - A new mail whose stored raw passed the record's bound (a very long To) keeps its text form's mark, so it is never taken for an old one (r9135).
+  - **Not derived, said here (r9135, not required):** an old HTML-only mail whose stored text the record's normalize changed (a frame opener made inert) or whose formatted part held a NUL (the release's walk kept it, the bare walk drops it) does not match the release's walk. It keeps its stored text, with the pictures' block when it has pictures, and no line: the read cannot tell it from a mail with a plain part, which takes the same branch, so a line there would be said of every plain mail.
 
 ### Channels: a Gmail draft is never a message of its thread (lane gmail-draft-not-a-message, .346; fleet feedback fb-9aa1d3bd1e)
 

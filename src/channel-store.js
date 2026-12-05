@@ -224,6 +224,9 @@ const DEDUP_MAX = 8000;
  *  until it has enough — r3; it used to read exactly one and stop). */
 const FIND_SYNC_BYTES = 64 * 1024 * 1024;   // row B-5ab4 unit 2a: findRecord's synchronous walk reads at most the newest 64 MiB of a log
 const TAIL_BYTES = 2 * 1024 * 1024;
+/** B-dbe2 (主开发 r9003, r9135 (5)): the head of a kept formatted body read for an agent's read or a derived picture — the one bound,
+ *  readHeadAsync's own (its callers pass none) */
+const KEPT_BODY_HEAD_BYTES = 2 * 1024 * 1024;
 
 /** Coalesced flush (the `JobManager` shape: memory is authoritative, disk is
  *  debounced, and SIGINT/SIGTERM flush). */
@@ -1865,7 +1868,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  a kept set (no set walked) and SWEEPS the orphan places maps first (r7731 (c), r7787: the one periodic sweep — never on a writer's
    *  road). Bytes ESTIMATED from the stated per-entry costs. */
   // ── B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): THE KEPT-BODY TEXTS' MEMO — an old mail's text derived from its kept formatted part
-  // (the engine's keptMailsFor), keyed by its kept file and size; at most 1000 mails or 32 MB of text, oldest out; dropped with a
+  // (the engine's keptRecordsFor), keyed by its kept file and size; at most 1000 mails or 32 MB of text, oldest out; dropped with a
   // conversation's removed records (the write hook) and with an account (its purge)
   const KEPT_TEXT_MAX_N = 1000, KEPT_TEXT_MAX_BYTES = 32 * 1024 * 1024;
   const keptTexts = new Map();   // `${adapterId}\0${convId}\0${msg}` → { sig, value, bytes }
@@ -1894,8 +1897,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     return cacheRow('channel kept-body texts', { bytes: keptTextBytes, count: keptTexts.size, unit: 'mails (an old mail\'s text derived from its kept formatted part)', ceiling: KEPT_TEXT_MAX_BYTES, enforced: { by: ['src/channel-store.js#keptTextSet'], when: 'at each set: the oldest out past 1000 mails or 32 MB' } });
   }
   /** The first `max` bytes of a file this store keeps (a kept formatted body: the engine's keptBodyFile names it) — off the loop,
-   *  bounded (at most 8 MB asked). */
-  async function readHeadAsync(file, max) {
+   *  bounded (KEPT_BODY_HEAD_BYTES unless asked; at most 8 MB asked). */
+  async function readHeadAsync(file, max = KEPT_BODY_HEAD_BYTES) {
     const fh = await fs.promises.open(file, 'r');
     // r7700: the hub's one counted reader — a head shorter than asked is the file's whole (a body under 2 MiB), never a short read
     // taken for more: the count it answers is the bytes handed back
@@ -5043,4 +5046,5 @@ module.exports = {
   RETENTION_DAYS, RETENTION_MAX_RECORDS, RETENTION_FLOOR_DAYS, DEDUP_MAX, TAIL_BYTES, OUTBOX_KEEP, OUTBOX_PRUNABLE, OUTBOX_PRUNE_RANK,
   SIDE_DEDUP_MAX, SIDE_READ_MAX, SIDE_DIR, SIDE_READ_BYTES, SIDE_COMPACT_BYTES, SIDE_KEEP_BYTES, PLACE_CACHE_MAX, PLACE_KEEP_MAX,
   SIDE_WINDOW_CAP, REWRITE_PACE_MS,   // B-574d (r5834): the growth bound's cap below the read window; the unasked rewrites' pace
+  KEPT_BODY_HEAD_BYTES,   // B-dbe2 r9135 (5): a kept formatted body's head bound (the suite reads it from here)
 };

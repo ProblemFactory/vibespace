@@ -2354,7 +2354,8 @@ function create(engineCtx) {
     try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg, signal }); } catch (e) { if (e && (e.code === 'EPAGESBUSY' || e.code === 'EGONE')) busy = e; else unread = true; }
     // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): the page's old mails derived from their kept bodies (the engine's local road — no vendor
     // call); the grants are asked again below, after this await too
-    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records);
+    // r9135 (3) (4): only the mails this read gives (its `since`, as the reply filters below), the newest first; the read's end ends it
+    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records, { since, signal });
     const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)
     if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();

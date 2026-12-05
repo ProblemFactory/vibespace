@@ -601,7 +601,7 @@ function boundRaw(raw) {
   let json;
   try { json = JSON.stringify(raw); } catch { return { truncated: true }; }
   if (json === undefined) return {};
-  if (json.length > MAX_RAW_BYTES) return { truncated: true, synthetic: raw.synthetic === true };
+  if (json.length > MAX_RAW_BYTES) return { truncated: true, synthetic: raw.synthetic === true, ...(Number.isFinite(raw.textForm) ? { textForm: raw.textForm } : {}) };   // B-dbe2 r9135 (2): a new mail's text form survives the cut (never judged old)
   return JSON.parse(json);
 }
 

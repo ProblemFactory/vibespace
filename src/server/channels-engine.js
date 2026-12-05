@@ -7152,6 +7152,7 @@ function create(deps = {}) {
       if (!part && KEPT_INLINE_RE.test(String(attId))) {   // B-dbe2 r9003: an OLD record's derived picture — a row only while its body is kept
         const kd = await keptOneOf(adapterId, convId, carrier);
         if (!agentStillSees()) return ACL.notFound();   // the reach again after that await
+        if (kd && kd.unread) return { ok: false, code: 'store-error', error: KEPT_UNREAD_ASK };   // r9135 (1): kept, not read just now — said as that
         part = kd && kd.value && Array.isArray(kd.value.rows) ? kd.value.rows.find((a) => a && String(a.id) === String(attId)) || null : null;
       }
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
@@ -7232,19 +7233,35 @@ function create(deps = {}) {
     // local road above: no vendor unit). With no kept body a STORED row goes the vendor road below (one message read, as before); a
     // DERIVED one (an old record's) is not found — never a fetch because an agent asked
     if (KEPT_INLINE_RE.test(String(attId))) {
-      const carrier0 = scope ? await findStored(adapterId, convId, scope) : null;
-      const kf = carrier0 ? await keptBodyFile(adapterId, convId, carrier0) : null;
+      // B-dbe2's follow (主开发 r9135, the round's MUST): the kept body is a STORED carrier's only; the «carries that row» test takes the
+      // stored carrier or else the one a read --around SHOWED (row B-5f20: what a read showed with a file can be fetched). A STORED row
+      // (a new record's, stored or shown) whose kept body is missing or cannot be read goes the road the base took: one message read, on
+      // this ask for this one file. A DERIVED row (an old record's) exists only while its body is kept: not kept is not found, a body that
+      // cannot be read is said as that — never «carries no such picture»
+      const stored0 = scope ? await findStored(adapterId, convId, scope) : null;
+      const kf = stored0 ? await keptBodyFile(adapterId, convId, stored0) : null;
       if (agent && !agentStillSees()) return ACL.notFound();   // the reach again after those awaits
+      const carrier0 = stored0 || shownCarrier(adapterId, convId, attId, msg);
+      const storedRow = !!(carrier0 && Array.isArray(carrier0.attachments) && carrier0.attachments.some((a) => a && String(a.id) === String(attId)));
       const e0 = adapterFor(rec);
-      if (kf && e0 && e0.adapter && typeof e0.adapter.inlinePicture === 'function') {
-        let html = null; try { html = (await store.readHeadAsync(kf.file, KEPT_BODY_HEAD)).toString('utf8'); } catch { html = null; }
+      let unread = !!(kf && kf.unread);
+      if (kf && !kf.unread && e0 && e0.adapter && typeof e0.adapter.inlinePicture === 'function') {
+        let html = null;
+        if (kf.data) html = kf.data.toString('utf8');
+        else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { unread = true; log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); } }
         const pic = html == null ? null : e0.adapter.inlinePicture(html, Number(String(attId).slice(7)));
-        if (!pic) return { ok: false, code: 'not-found', error: 'that mail carries no such picture inside its formatted part' };
-        const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data: pic.data, name: peerName(pic.name, 256) || null, mime: pic.mime || null }, { budgetBytes: attachmentBudgetBytes() });
-        if (!put) return answer({ ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' });
-        return answer({ ok: true, file: put.file, meta: put.meta, cached: false, kept: true, source: 'archive' });
+        if (pic) {
+          const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data: pic.data, name: peerName(pic.name, 256) || null, mime: pic.mime || null }, { budgetBytes: attachmentBudgetBytes() });
+          if (!put) return answer({ ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' });
+          return answer({ ok: true, file: put.file, meta: put.meta, cached: false, kept: true, source: 'archive' });
+        }
+        if (html != null && !storedRow) return { ok: false, code: 'not-found', error: 'that mail carries no such picture inside its formatted part' };
+        if (html != null) unread = true;   // a stored row the kept body does not decode: the road the base took asks the vendor
       }
-      if (!(carrier0 && Array.isArray(carrier0.attachments) && carrier0.attachments.some((a) => a && String(a.id) === String(attId)))) return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
+      if (!storedRow) {
+        if (unread) return { ok: false, code: 'store-error', error: KEPT_UNREAD_ASK };
+        return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
+      }
     }
     // 主开发 r7808 (2): A PERSON's OPEN asks the disk FRESH (a «not read» is never remembered as a state of the disk): read, it has no
     // bound but the open floor; NOT read, that one open keeps the release's bound — a file over it is refused by its cause and kept nowhere,
@@ -7615,74 +7632,89 @@ function create(deps = {}) {
   // kept formatted part — the local road only (a kept file, the cache, the held body; never the fetch), its first 2 MiB read off the
   // loop, the adapter's PURE textFromBody, a memo in the store (1000 mails / 32 MB); at most 50 a read, one turn of the loop between
   // mails. The stored record is never rewritten: the agent's copy carries the derived text and rows, through agentCopy (the belt)
-  const KEPT_BODY_HEAD = 2 * 1024 * 1024, KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;
+  const KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;   // the head read's bound is the store's (KEPT_BODY_HEAD_BYTES, 2 MiB)
   const KEPT_LINES = Object.freeze({
     notKept: '(this mail\'s formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)',
+    unread: '(this mail\'s formatted part could not be read just now; another read may give its link addresses and pictures)',
     over: '(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)',
     elsewhere: '(this mail was stored before its link addresses and pictures were kept in its text: a read of its conversation gives them where its formatted part is still kept on this hub)',
   });
+  const KEPT_UNREAD_ASK = 'the kept formatted part of that mail could not be read just now; another ask may give its picture';
   /** a record's kept formatted body — THE LOCAL ROAD, never the attachment road's fetch: a file kept for good (the person's open may
-   *  land it there), the cache (where the ingest keeps it), the body the adapter still holds (written into the cache): {file, sig} | null */
+   *  land it there), the cache (where the ingest keeps it), the body the adapter still holds (written into the cache; if that write
+   *  fails, said, and the bytes in hand serve). {file, sig} | {data, sig} | {unread: true} (a body there that could not be read) | null */
   async function keptBodyFile(adapterId, convId, r) {
     const b = r && r.vendorId && Array.isArray(r.attachments) ? r.attachments.find((a) => a && a.role === 'body' && a.id) : null;
     const rec = b ? adapterRecords().adapters.find((x) => x.id === adapterId) : null;
     if (!b || !rec) return null;
     const msg = String(r.vendorId), att = String(b.id);
+    let unread = false;
     if (store.files) {
       try {
         const spec = { account: adapterId, kind: rec.kind, convTitle: conversationName(adapterId, convId), conv: convId, msg, msgAt: r.at, att, name: peerName(b.name, 256) || null, mime: b.mime || null, stated: Number.isFinite(Number(b.bytes)) && b.bytes != null ? Number(b.bytes) : null, author: r.author && r.author.name };
         const kept = await store.files.get(spec);
         if (kept && kept.file) return { file: kept.file, sig: `${kept.file}#${(kept.record && kept.record.kept && kept.record.kept.bytes) || ''}` };
-      } catch { /* not kept for good: the cache next */ }
+      } catch (err) { if (!(err && err.code === 'ENOENT')) { unread = true; log.warn(`[channels] ${adapterId}/${convId}: a kept file could not be looked up (${(err && err.code) || (err && err.message) || err})`); } }
     }
     const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);
     if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}` };
     const e = adapterFor(rec), held = e && e.adapter && typeof e.adapter.heldAttachment === 'function' ? e.adapter.heldAttachment(msg, att) : null;
     if (held && held.data) {
-      const put = await store.attachmentPut(adapterId, convId, att, { msg, data: held.data, mime: held.mime || b.mime || null }, { budgetBytes: attachmentBudgetBytes() });
-      if (put && put.file) return { file: put.file, sig: `${put.file}#${held.data.length}` };
+      try {
+        const put = await store.attachmentPut(adapterId, convId, att, { msg, data: held.data, mime: held.mime || b.mime || null }, { budgetBytes: attachmentBudgetBytes() });
+        if (put && put.file) return { file: put.file, sig: `${put.file}#${held.data.length}` };
+      } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a held formatted body could not be kept (${(err && err.code) || (err && err.message) || err}) — read from the bytes in hand`); }
+      return { data: Buffer.isBuffer(held.data) ? held.data : Buffer.from(held.data), sig: `held#${msg}#${held.data.length}` };
     }
-    return null;
+    return unread ? { unread: true } : null;
   }
-  /** one record: {value: {text, rows}} derived (the memo first), {notKept: true}, or null (not the old kind) */
+  /** one record: {value: {text, rows}} derived (the memo first), {notKept: true}, {unread: true} (kept, not read just now), or null
+   *  (not the old kind) */
   async function keptOneOf(adapterId, convId, r) {
     const rec = adapterRecords().adapters.find((x) => x.id === adapterId);
     const e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
     if (!r || !ad || typeof ad.keptTextNeeded !== 'function' || typeof ad.textFromBody !== 'function' || !ad.keptTextNeeded(r)) return null;
     const kf = await keptBodyFile(adapterId, convId, r);
     if (!kf) return { notKept: true };
+    if (kf.unread) return { unread: true };
     const msg = String(r.vendorId);
     let value = store.keptTextGet(adapterId, convId, msg, kf.sig);
     if (!value) {
-      let html = null; try { html = (await store.readHeadAsync(kf.file, KEPT_BODY_HEAD)).toString('utf8'); } catch { html = null; }
-      if (html == null) return { notKept: true };
+      let html = null;
+      if (kf.data) html = kf.data.toString('utf8');
+      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }
       try { value = ad.textFromBody(html, r); } catch { value = null; }
-      if (value) store.keptTextSet(adapterId, convId, msg, kf.sig, value);
+      if (!value) return { unread: true };
+      store.keptTextSet(adapterId, convId, msg, kf.sig, value);
     }
-    return value ? { value } : { notKept: true };
+    return { value };
   }
   /** a page's old mails as an agent's read gives them (copies — the stored records untouched): the derived text and rows, or the
-   *  stored text and its line; each copy marked handled for the view below */
+   *  stored text and its line; each copy marked handled for the view below. r9135 (3) (4): only the mails the read gives (its
+   *  `since`), the NEWEST first, and the read's end (its signal) ends the work between mails */
   const keptHandled = new WeakSet();
-  async function keptRecordsFor(adapterId, convId, records) {
+  async function keptRecordsFor(adapterId, convId, records, { since = null, signal = null } = {}) {
     const list = Array.isArray(records) ? records : [];
     const rec = adapterRecords().adapters.find((x) => x.id === adapterId), e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
     if (!ad || typeof ad.keptTextNeeded !== 'function') return list;
-    const out = [];
+    const out = list.slice();
+    const sinceAt = since !== null && Number.isFinite(Number(since)) ? Number(since) : null;
     let n = 0;
-    for (const r of list) {
-      if (!r || !r.vendorId || !ad.keptTextNeeded(r)) { out.push(r); continue; }
+    for (let i = list.length - 1; i >= 0; i--) {   // newest first: the page is in stored order, oldest first
+      const r = list[i];
+      if (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r)) continue;
+      if (signal && signal.aborted) break;   // the read ended: nothing more is read for it
       let x;
       if (n >= KEPT_PER_READ) x = { ...r, text: `${r.text || ''}\n\n${KEPT_LINES.over}` };
       else {
         n++;
         const one = await keptOneOf(adapterId, convId, r);
         x = one && one.value ? { ...r, text: one.value.text, attachments: [...(Array.isArray(r.attachments) ? r.attachments : []), ...(Array.isArray(one.value.rows) ? one.value.rows : [])] }
-          : { ...r, text: `${r.text || ''}\n\n${KEPT_LINES.notKept}` };
+          : { ...r, text: `${r.text || ''}\n\n${one && one.unread ? KEPT_LINES.unread : KEPT_LINES.notKept}` };
         await new Promise((res) => setImmediate(res));   // one turn of the loop between mails: at most one mail's parse holds it
       }
       keptHandled.add(x);
-      out.push(x);
+      out[i] = x;
     }
     return out;
   }

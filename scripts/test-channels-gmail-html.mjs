@@ -38,6 +38,17 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //      body gone: exactly one message read — RED (no kept-body decode): one read with the body kept
 //   ⑮ the person's open of the formatted view keeps a missing body, then the agent's read derives it; the synchronous read says
 //      where they are given (never «not kept»); 50 a read, then the line; a kept file's head read is bounded
+// 主开发 r9135's FOLLOW (the kept body's FULL round, not taken: its MUST and five REQUIRED), each with its RED:
+//   ⑯ (MUST) a mail a read --around SHOWED (the saved copy lacks it): its picture inside served, exactly one message read — RED (the
+//      «carries that row» test on the stored carrier only): not found
+//   ⑰ (1) a kept body that cannot be read just now: the read says so in a line of its own (never «not kept»), the old record's
+//      picture names the read failure, a NEW record's stored row goes the base road (one message read); a held body whose keep
+//      throws is said and its bytes serve — REDs: the failure taken for «not kept»; the keep uncaught (the read rejects)
+//   ⑱ (2) a new mail whose raw is cut (a long To) keeps its text form: never judged old — RED (the cut form without it)
+//   ⑲ (3) (4) derived after the read's `since`, the newest first; the read's end stops the work between mails — REDs: no since,
+//      the oldest first, no stop
+//   ⑳ (5) the memo dropped with a conversation's trimmed records and with an account's purge (a bare store) — REDs: each drop
+//      line removed; the head read's bound is the store's KEPT_BODY_HEAD_BYTES (the engine passes none)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -60,6 +71,8 @@ const gmail = require(path.join(REPO, 'src/channels/gmail.js'));
 const CH = require(path.join(REPO, 'src/channels/index.js'));
 const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
 const STORE = require(path.join(REPO, 'src/server/integration-store.js'));
+const CS = require(path.join(REPO, 'src/channel-store.js'));   // r9135 (5): the memo's drops on a bare store, the head read's bound
+const SW = require(path.join(REPO, 'src/store-writer.js'));
 const FX = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/gmail/recorded.json'), 'utf-8'));
 const ROOT = scratch('chan-gmail-html');
 const FAST_PACE = (() => { let t = 0; return { paceClock: () => t, sleep: (ms) => new Promise((r) => { t += ms; setImmediate(r); }) }; })();
@@ -130,7 +143,7 @@ try {
 
   // ③④⑥⑦ through the REAL engine over a fake vendor, read by an AGENT (the read route's engine call, readForAsync → agentCopy)
   const RIGS28 = [];
-  async function qrRig(mod, tag, engMod = ENG, { msgs = null } = {}) {
+  async function qrRig(mod, tag, engMod = ENG, { msgs = null, log = quiet } = {}) {
     const calls = [], wake = [];
     const fetchFn = async (url, init = {}) => {
       const u = new URL(String(url));
@@ -148,7 +161,7 @@ try {
     };
     const dir = path.join(ROOT, `qr-${tag}`); fs.mkdirSync(dir, { recursive: true });
     const reg = CH.createChannelRegistry(); reg.register(mod.adapter);
-    const e2 = engMod.create({ dataDir: dir, env: {}, now, broadcast: () => { for (const f of wake.splice(0)) f(); }, integrations, fetch: fetchFn, log: quiet, registry: reg, ...FAST_PACE });
+    const e2 = engMod.create({ dataDir: dir, env: {}, now, broadcast: () => { for (const f of wake.splice(0)) f(); }, integrations, fetch: fetchFn, log, registry: reg, ...FAST_PACE });
     RIGS28.push(e2); ENGINES.push(e2);
     const r = await e2.connect('gmail');
     await get(`${r.flow.redirectUri}/?state=${new URL(r.flow.consentUrl).searchParams.get('state')}&code=auth-code-qr-${tag}`);
@@ -286,9 +299,9 @@ try {
   const MK = mutantCopies('chan-gmail-kept', REPO);
   const READ_NOW = "  const read = parts.html ? readHtml(parts.html, { cids, room: Math.max(0, MAX_ATTACHMENTS - parts.attachments.length), max: MAX_TEXT }) : null;\n";
   const MARK_NOW = "to: header(headers, 'To') || null, textForm: 2 },";
-  const gOld = MK.load('src/channels/gmail.js', editAnchor(editAnchor(SRC28, READ_NOW, "  const read = parts.html ? readHtml(parts.html, { cids, room: 0, max: MAX_TEXT, bare: true }) : null;\n", 'src/channels/gmail.js'), MARK_NOW, "to: header(headers, 'To') || null },", 'src/channels/gmail.js'), 'the-release-ingest');   // stale-pins: kept — the release's ingest (old text, no mark): an old record made by the product's own road
+  const OLD_SRC = editAnchor(editAnchor(SRC28, READ_NOW, "  const read = parts.html ? readHtml(parts.html, { cids, room: 0, max: MAX_TEXT, bare: true }) : null;\n", 'src/channels/gmail.js'), MARK_NOW, "to: header(headers, 'To') || null },", 'src/channels/gmail.js'); const gOld = MK.load('src/channels/gmail.js', OLD_SRC, 'the-release-ingest');   // stale-pins: kept — the release's ingest (old text, no mark): an old record made by the product's own road
   const ESRCK = engineSource(REPO);
-  const DERIVE = "    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records);\n";
+  const DERIVE = "    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records, { since, signal });\n";
   const LOCAL = '    const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);\n';
   const DECODE = '    if (KEPT_INLINE_RE.test(String(attId))) {\n';
   ok(verdictOf([DERIVE, LOCAL, DECODE].every((x) => ESRCK.split(x).length === 2)), '⑫ control setup: the read\'s derive step, the local road\'s cache look and the kept-body decode are present ONCE each in the engine (its families inlined)');
@@ -296,6 +309,22 @@ try {
   const ENG_noFlag = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, LOCAL, "    const hit = await attachment(adapterId, convId, att, { msg, by: 'owner' });\n", 'src/server/channels-engine.js'), 'body-by-the-attachment-road');
   const ENG_noDecode = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, DECODE, '    if (false) {\n', 'src/server/channels-engine.js'), 'no-kept-body-decode');
   const OLD_TEXT = gOld.toRecord('gmail', CQ, QMSG, {}).text;
+  // r9135: the follow's anchors, and the REDs cut at them
+  const SHOWN = "      const carrier0 = stored0 || shownCarrier(adapterId, convId, attId, msg);\n";
+  const NEWEST = "    for (let i = list.length - 1; i >= 0; i--) {   // newest first: the page is in stored order, oldest first\n";
+  const SINCE = "      if (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r)) continue;\n";
+  const ABORT = "      if (signal && signal.aborted) break;   // the read ended: nothing more is read for it\n";
+  const UNREAD_READ = "      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }\n";
+  const PUT_CATCH = "      } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a held formatted body could not be kept (${(err && err.code) || (err && err.message) || err}) — read from the bytes in hand`); }\n";
+  ok(verdictOf([SHOWN, NEWEST, SINCE, ABORT, UNREAD_READ, PUT_CATCH].every((x) => ESRCK.split(x).length === 2)), '⑯–⑲ control setup: the shown carrier\'s test, the newest-first walk, the since filter, the signal\'s stop, the head read\'s «unread» and the held body\'s caught keep are present ONCE each in the engine (its families inlined)');
+  const ENG_storedOnly = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SHOWN, '      const carrier0 = stored0;\n', 'src/server/channels-engine.js'), 'stored-carrier-only');
+  const ENG_unreadNotKept = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, UNREAD_READ, UNREAD_READ.replace('return { unread: true }', 'return { notKept: true }'), 'src/server/channels-engine.js'), 'unread-as-not-kept');
+  const ENG_putUncaught = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, PUT_CATCH, '      } finally { }\n', 'src/server/channels-engine.js'), 'held-keep-uncaught');
+  const ENG_noSince = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SINCE, '      if (!r || !r.vendorId || !ad.keptTextNeeded(r)) continue;\n', 'src/server/channels-engine.js'), 'every-mail-derived');
+  const ENG_noAbort = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, ABORT, '', 'src/server/channels-engine.js'), 'no-stop-at-the-end');
+  const ENG_oldestFirst = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, NEWEST, '    for (let i = 0; i < list.length; i++) {\n', 'src/server/channels-engine.js'), 'oldest-first');
+  const HELD_TAKE = "      held.delete(k); heldBytes -= h.data.length;\n      return { data: h.data, mime: 'text/html', name: BODY_NAME };\n";
+  const gOldHeld = MK.load('src/channels/gmail.js', editAnchor(OLD_SRC, HELD_TAKE, "      return { data: h.data, mime: 'text/html', name: BODY_NAME };\n", 'src/channels/gmail.js'), 'release-ingest-held-stays');
   const vCalls = (rig, from) => rig.calls.slice(from).filter((c) => c.host === 'gmail.googleapis.com').map((c) => `${c.method} ${c.path.replace('/gmail/v1/users/me', '')}${c.q.format ? `?format=${c.q.format}` : ''}`);
   const storedOf = (rig) => rig.e2.messages('gmail', CQ, { limit: 10 }).find((x) => x.vendorId === MQ);
   const bodyGone = async (rig) => { const b = await rig.e2.store.attachmentGetAsync('gmail', CQ, 'part:0', MQ); if (b && b.file) { fs.rmSync(b.file, { force: true }); fs.rmSync(b.file + '.json', { force: true }); } return !!(b && b.file); };
@@ -346,10 +375,132 @@ try {
   const ar = await manyRig.e2.readForAsync(AG, 'gmail', CQ, { limit: 60 });
   const texts = ar && Array.isArray(ar.records) ? ar.records.map((x) => x.text) : [];
   const derived = texts.filter((t) => t.includes(MARK_QR)).length, over = texts.filter((t) => t.endsWith('(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)')).length;
-  const big3 = path.join(ROOT, 'head-3m.bin'); fs.writeFileSync(big3, Buffer.alloc(3 * 1024 * 1024, 120));
-  const head = await manyRig.e2.store.readHeadAsync(big3, 2 * 1024 * 1024);
-  ok(texts.length === 52 && derived === 50 && over === 2 && head.length === 2 * 1024 * 1024,
-    `⑮ a read of 52 old mails derives 50 (${derived}) and says the line on the other ${over}; a kept file's head read stops at 2 MiB (${head.length})`);
+  const OVER_LINE = '(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)';
+  const overIds = (x) => (x && Array.isArray(x.records) ? x.records.filter((y) => String(y.text).endsWith(OVER_LINE)).map((y) => y.vendorId) : []);
+  const order52 = ar && Array.isArray(ar.records) ? ar.records.map((x) => x.vendorId) : [];
+  const big3 = path.join(ROOT, 'head-over.bin'); fs.writeFileSync(big3, Buffer.alloc(CS.KEPT_BODY_HEAD_BYTES + 1024 * 1024, 120));   // past the store's bound, whatever it is
+  const head = await manyRig.e2.store.readHeadAsync(big3);   // r9135 (5): the bound the engine's reads take — the store's own (they pass none)
+  const headCalls = ESRCK.split('readHeadAsync(').length - 1, headBare = ESRCK.split('store.readHeadAsync(kf.file)').length - 1;
+  const manyRed = await qrRig(gOld, 'old-many-red', ENG_oldestFirst, { msgs: many52 });
+  const arRed = await manyRed.e2.readForAsync(AG, 'gmail', CQ, { limit: 60 });
+  ok(texts.length === 52 && derived === 50 && over === 2 && J(overIds(ar)) === J(['m-k00', 'm-k01']) && J(order52) === J(many52.map((m) => m.id))
+    && Number.isInteger(CS.KEPT_BODY_HEAD_BYTES) && CS.KEPT_BODY_HEAD_BYTES > 0 && head.length === CS.KEPT_BODY_HEAD_BYTES && headCalls === 2 && headBare === 2
+    && J(overIds(arRed)) === J(['m-k50', 'm-k51']),
+    `⑮ ⑲ (3) a read of 52 old mails derives 50 (${derived}), the NEWEST first: the line on the ${over} oldest (${J(overIds(ar))}), the page in its own order; a kept file's head read stops at the store's KEPT_BODY_HEAD_BYTES (${head.length}), the engine's ${headCalls} head reads passing none (${headBare}) — RED (the oldest first): the line on ${J(overIds(arRed))}`);
+  // ── 主开发 r9135: THE KEPT BODY's FOLLOW ──
+  const UNREAD_LINE = "(this mail's formatted part could not be read just now; another read may give its link addresses and pictures)";
+  const NOT_KEPT_LINE = "(this mail's formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)";
+  // ⑯ (MUST) a mail a read --around SHOWED (the vendor's thread gained it after the saved copy): its picture inside — one message read
+  const MQ2 = 'm-q2';
+  const QMSG2 = { ...QMSG, id: MQ2, internalDate: String(T0 - 1800e3), payload: { ...QMSG.payload, headers: QMSG.payload.headers.map((h) => (h.name === 'Message-ID' ? { name: 'Message-ID', value: '<qr2@parking.example>' } : h)) } };
+  const shownLeg = async (engMod, tag) => {
+    const msgs = [QMSG];
+    const rig = await qrRig(gmail, tag, engMod, { msgs });
+    msgs.push(QMSG2);
+    const around = await rig.e2.readAroundFor(AG, 'gmail', CQ, MQ);
+    const c0 = rig.calls.length;
+    const p = await rig.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ2, by: 'agent', principal: AG });
+    return { rig, around, p, calls: vCalls(rig, c0), stored2: !!rig.e2.messages('gmail', CQ, { limit: 10 }).find((x) => x.vendorId === MQ2) };
+  };
+  const s16 = await shownLeg(ENG, 'shown'), s16r = await shownLeg(ENG_storedOnly, 'shown-red');
+  const got16 = s16.p && s16.p.ok && s16.p.file ? fs.readFileSync(s16.p.file) : null;
+  const shown16 = !!(s16.around && s16.around.ok && Array.isArray(s16.around.records) && s16.around.records.some((x) => x.vendorId === MQ2));
+  ok(shown16 && !s16.stored2 && gateOf(got16) && Buffer.compare(got16, PNG) === 0 && J(s16.calls) === J([`GET /messages/${MQ2}?format=full`]) && !!s16r.p && s16r.p.ok === false && s16r.p.code === 'not-found',
+    `⑯ (MUST) a mail a read --around SHOWED (${shown16 ? 'shown' : 'NOT shown'}; the saved copy lacks it: ${!s16.stored2}): its picture inside served (${got16 ? got16.length : 0} bytes), exactly one message read (${J(s16.calls)}) — RED (the «carries that row» test on the stored carrier only): ${s16r.p && s16r.p.code}`,
+    J({ p: s16.p && { ok: s16.p.ok, code: s16.p.code, error: s16.p.error }, around: s16.around && { ok: s16.around.ok, code: s16.around.code, error: s16.around.error } }));
+  // ⑰ (1) TRUE ON EVERY ROAD: a kept body that cannot be read just now (its head read fails)
+  const EIO = () => Promise.reject(Object.assign(new Error('the head read failed (this leg)'), { code: 'EIO' }));
+  const unreadLeg = async (engMod, tag) => {
+    const rig = await qrRig(gOld, tag, engMod);
+    const rh = rig.e2.store.readHeadAsync;
+    rig.e2.store.readHeadAsync = EIO;
+    const c0 = rig.calls.length;
+    const a = await agentText(rig);
+    const p = await rig.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
+    const calls = vCalls(rig, c0);
+    rig.e2.store.readHeadAsync = rh;
+    const again = await agentText(rig);
+    return { a, p, calls, again };
+  };
+  const u17 = await unreadLeg(ENG, 'old-unread'), u17r = await unreadLeg(ENG_unreadNotKept, 'old-unread-red');
+  const rhN = s16.rig.e2.store.readHeadAsync; s16.rig.e2.store.readHeadAsync = EIO;   // a NEW record's stored row, its kept body unreadable
+  const c17n = s16.rig.calls.length;
+  const p17n = await s16.rig.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
+  const calls17n = vCalls(s16.rig, c17n); s16.rig.e2.store.readHeadAsync = rhN;
+  ok(u17.a.text.startsWith(OLD_TEXT) && u17.a.text.endsWith(UNREAD_LINE) && !u17.a.text.includes(NOT_KEPT_LINE) && !!u17.p && u17.p.ok === false && u17.p.code === 'store-error' && /could not be read just now/.test(String(u17.p.error)) && u17.calls.length === 0
+    && u17.again.text.includes(MARK_QR) && !!p17n && p17n.ok === true && J(calls17n) === J([`GET /messages/${MQ}?format=full`]) && u17r.a.text.endsWith(NOT_KEPT_LINE),
+    `⑰ (1) a kept body that cannot be read just now: the agent's read says it in a line of its own (never «not kept»), the old record's picture names the read failure (${u17.p && u17.p.code}), ZERO vendor calls (${J(u17.calls)}); once it reads, the next read derives it; a NEW record's stored row goes the base road (${J(calls17n)}, ${p17n && p17n.ok ? 'served' : 'NOT served'}) — RED (the failure taken for «not kept»): «…${u17r.a.text.slice(-50)}»`,
+    J({ tail: u17.a.text.slice(-140), p: u17.p, p17n: p17n && { ok: p17n.ok, code: p17n.code, error: p17n.error } }));
+  const putLeg = async (engMod, tag) => {
+    const warns = [];
+    const rig = await qrRig(gOldHeld, tag, engMod, { log: { log() {}, info() {}, warn: (x) => warns.push(String(x)), error() {} } });
+    await bodyGone(rig);
+    const put0 = rig.e2.store.attachmentPut;
+    rig.e2.store.attachmentPut = () => Promise.reject(Object.assign(new Error('the disk refused (this leg)'), { code: 'EIO' }));
+    const c0 = rig.calls.length;
+    let a = null, threw = null;
+    try { a = await agentText(rig); } catch (e) { threw = e; }
+    rig.e2.store.attachmentPut = put0;
+    return { a, threw, warns, calls: vCalls(rig, c0) };
+  };
+  const p17 = await putLeg(ENG, 'old-put-throws'), p17r = await putLeg(ENG_putUncaught, 'old-put-throws-red');
+  const said17 = p17.warns.find((w) => w.includes('a held formatted body could not be kept')) || '';
+  ok(!!p17.a && p17.a.text.includes(MARK_QR) && p17.threw === null && said17 !== '' && p17.calls.length === 0 && p17r.threw !== null,
+    `⑰ (1) a held body whose keep throws: caught and said («${said17.slice(0, 90)}»), the bytes in hand derive the text, ZERO vendor calls (${J(p17.calls)}) — RED (the keep uncaught): the read rejected (${p17r.threw && p17r.threw.message})`,
+    J({ threw: p17.threw && String(p17.threw.stack || p17.threw).slice(0, 300), tail: p17.a && p17.a.text.slice(-140) }));
+  // ⑱ (2) A NEW MAIL JUDGED OLD: a raw over the record's bound (a long To) — the cut form keeps the text form
+  const BIG_TO = Array.from({ length: 450 }, (_, i) => `member.${i}@example.com`).join(', ');
+  const QBIG = { ...QMSG, id: 'm-bigto', payload: { ...QMSG.payload, headers: QMSG.payload.headers.map((h) => (h.name === 'To' ? { name: 'To', value: BIG_TO } : h)) } };
+  const recBig = gmail.toRecord('gmail', CQ, QBIG, {});
+  const SRC_CR = fs.readFileSync(path.join(REPO, 'src/channel-record.js'), 'utf-8');
+  const CUT_FORM = "  if (json.length > MAX_RAW_BYTES) return { truncated: true, synthetic: raw.synthetic === true, ...(Number.isFinite(raw.textForm) ? { textForm: raw.textForm } : {}) };   // B-dbe2 r9135 (2): a new mail's text form survives the cut (never judged old)";
+  const CRr = MK.load('src/channel-record.js', editAnchor(SRC_CR, CUT_FORM, '  if (json.length > MAX_RAW_BYTES) return { truncated: true, synthetic: raw.synthetic === true };', 'src/channel-record.js'), 'cut-form-without-text-form');   // stale-pins: kept — the RED's replacement, the cut form as it stood
+  const redBig = CRr.makeRecord({ ...recBig, raw: { subject: 'Your parking is confirmed', labelIds: ['INBOX'], messageId: '<qr1@parking.example>', to: BIG_TO, textForm: 2 } });
+  ok(!!recBig.raw && recBig.raw.truncated === true && recBig.raw.textForm === 2 && gmail.keptTextNeeded(recBig) === false && !!redBig.raw && redBig.raw.truncated === true && !('textForm' in redBig.raw) && gmail.keptTextNeeded(redBig) === true,
+    `⑱ (2) a new mail whose raw passes the record's bound (a ${BIG_TO.length}-character To) keeps its text form in the cut form (${J(recBig.raw)}): never judged old — RED (the cut form without it): judged old (${gmail.keptTextNeeded(redBig)})`);
+  // ⑲ (3) (4) THE FIFTY GO WHERE THE READ LOOKS, AND THE READ's END ENDS THE WORK
+  const six = Array.from({ length: 6 }, (_, i) => ({ ...QMSG, id: `m-s${i}`, internalDate: String(T0 - 7200e3 + i * 1000) }));
+  const walkLeg = async (engMod, tag) => {
+    const rig = await qrRig(gOld, tag, engMod, { msgs: six });
+    const st = rig.e2.store, n0 = st.keptTextCensus().count;
+    const rs = await rig.e2.readForAsync(AG, 'gmail', CQ, { limit: 50, since: T0 - 7200e3 + 3 * 1000 });   // m-s4 and m-s5 come after it
+    const nSince = st.keptTextCensus().count - n0;
+    const signal = { get aborted() { return st.keptTextCensus().count >= 3; } };   // the read's end lands once three are derived
+    await rig.e2.readForAsync(AG, 'gmail', CQ, { limit: 50, signal });
+    return { rs, nSince, nAbort: st.keptTextCensus().count - n0 };
+  };
+  const w19 = await walkLeg(ENG, 'old-walk'), w19s = await walkLeg(ENG_noSince, 'old-walk-nosince'), w19a = await walkLeg(ENG_noAbort, 'old-walk-noabort');
+  const ids19 = w19.rs && Array.isArray(w19.rs.records) ? w19.rs.records.map((x) => x.vendorId) : [];
+  ok(J(ids19) === J(['m-s4', 'm-s5']) && w19.rs.records.every((x) => x.text.includes(MARK_QR)) && w19.nSince === 2 && w19.nAbort === 3 && w19s.nSince === 6 && w19a.nAbort === 6,
+    `⑲ (3) (4) a read with a since derives only the mails it gives (${w19.nSince} of 6: ${J(ids19)}); a read whose end lands after three derived stops there (${w19.nAbort}) — REDs: every mail derived (${w19s.nSince}), no stop (${w19a.nAbort})`);
+  // ⑳ (5) THE MEMO GOES WITH THE RECORDS: a trim of one conversation, then the account's purge (a bare store and its writer)
+  const SRC_CS = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf-8');
+  const HOOK_DROP = "    if (!what || (what.kind !== 'append' && what.kind !== 'side')) dropKeptTexts(adapterId, convId);   // B-dbe2 r9003: a conversation's kept-body texts go where its records are removed (the counts' rule)\n";
+  const PURGE_DROP = "    dropKeptTexts(adapterId);   // B-dbe2 r9003: and its kept-body texts\n";
+  const CSnoHook = MK.load('src/channel-store.js', editAnchor(SRC_CS, HOOK_DROP, '', 'src/channel-store.js'), 'memo-past-a-trim');
+  const CSnoPurge = MK.load('src/channel-store.js', editAnchor(SRC_CS, PURGE_DROP, '', 'src/channel-store.js'), 'memo-past-a-purge');
+  const memoLeg = async (mod, tag) => {
+    const dir = path.join(ROOT, `memo-${tag}`); fs.mkdirSync(dir, { recursive: true });
+    const w = SW.create({ log: quiet });
+    let t = T0;
+    const st = mod.createChannelStore({ dir, now: () => (t += 1000), log: quiet, writer: w });
+    try {
+      const r = (conv, id, at) => ({ ...rec1, convId: conv, vendorId: id, at });
+      st.appendRecords('gmail', 'c-a', [r('c-a', 'a1', T0 - 2000), r('c-a', 'a2', T0 - 1000)]);
+      st.appendRecords('gmail', 'c-b', [r('c-b', 'b1', T0 - 1000)]);
+      st.keptTextSet('gmail', 'c-a', 'a1', 'fa#1', { text: 'A', rows: [] });
+      st.keptTextSet('gmail', 'c-b', 'b1', 'fb#1', { text: 'B', rows: [] });
+      const n0 = st.keptTextCensus().count;
+      const tr = st.trim('gmail', 'c-a', { days: 36500, maxRecords: 1, floorDays: 0 });
+      const n1 = st.keptTextCensus().count, aGone = !st.keptTextGet('gmail', 'c-a', 'a1', 'fa#1'), bStays = !!st.keptTextGet('gmail', 'c-b', 'b1', 'fb#1');
+      const pg = await st.purgeAccount('gmail');
+      return { n0, n1, n2: st.keptTextCensus().count, aGone, bStays, bGone: !st.keptTextGet('gmail', 'c-b', 'b1', 'fb#1'), removed: tr && tr.removed, purge: pg && (pg.ok === false ? pg.code : 'ok') };
+    } finally { try { st.close(); } catch { } try { w.stop(); } catch { } }
+  };
+  const m20 = await memoLeg(CS, 'live'), m20h = await memoLeg(CSnoHook, 'nohook'), m20p = await memoLeg(CSnoPurge, 'nopurge');
+  ok(m20.n0 === 2 && m20.removed === 1 && m20.n1 === 1 && m20.aGone && m20.bStays && m20.purge === 'ok' && m20.n2 === 0 && m20.bGone && m20h.n1 === 2 && m20p.n2 === 1,
+    `⑳ (5) the kept-body texts' memo goes with the records: a trim of one conversation drops its mail's entry (${m20.n0} → ${m20.n1}, the other kept), the account's purge the rest (${m20.n2}); a later read finds none and parses again — REDs: the write hook's drop removed (${m20h.n1} after the trim), the purge's (${m20p.n2} after it)`,
+    J({ m20, m20h, m20p }));
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
