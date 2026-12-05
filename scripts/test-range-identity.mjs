@@ -275,6 +275,29 @@ for (const R of READERS) {
   else ok(tally.every((t) => t.diffs > 0), `${R.name} differs from the whole at every bound of every stand-in (the red control, its kinds counted above)`, tally.filter((t) => !t.diffs));
 }
 
+console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
+{
+  // the stated cost (主开发 r8358, corrected): the later key's cards count one higher than a full load — the same cards, the same words,
+  // their ids differing only in the run's number; the pass and every range agree with each other (one table)
+  PASS._setHashBitsForTest(4);   // 8 bits planted none: FNV-1a's low bits are near one-to-one in the last character, and these keys differ there
+  let ranges = 0, cards = 0, shifted = 0; const bad = [];
+  try {
+    for (const St of [A, B, C]) {
+      const E = entriesOf(St.L), P8 = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(E.filter(Boolean)).finish();
+      const rs = rangesAt(St.L, runStarts(St.L), Math.ceil(fs.statSync(St.fp).size / 5));
+      for (const [a, b] of rs) {
+        const got = PASS.rangeAt(P8, (k) => E[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id)), w = wholeIn(St.W, a, b); ranges++;
+        if (got.length !== w.length) { bad.push({ at: `${St.name} ${a}–${b}`, got: got.length, whole: w.length }); continue; }
+        got.forEach((m, i) => { cards++; const x = w[i], stem = (id) => id.replace(/\.\d+$/, '');
+          if (J(view(m)) !== J(view(x)) || stem(m.id) !== stem(x.id)) bad.push({ at: `${St.name} ${a}–${b} #${i}`, got: m.id, whole: x.id });
+          else if (m.id !== x.id) shifted++; });
+      }
+    }
+  } finally { PASS._setHashBitsForTest(null); }
+  ok(bad.length === 0 && shifted > 0 && ranges >= 6,
+    `a collision costs only a card's number: over ${ranges} ranges, ${cards} cards — every card there, in order, with the whole's words; ${shifted} of them carry their run's number one higher (the plant formed)`, bad.slice(0, 6));
+}
+
 console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gapSlabAt, its lines pinned)');
 {
   const TS = read('src/transcript-service.js');

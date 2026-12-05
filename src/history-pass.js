@@ -26,6 +26,48 @@ const CHECKPOINT_EVERY = 8 * 1024 * 1024;   // a checkpoint at the first run sta
 const WIRING = new Set(['listeners', 'recordTable']);
 // let go (主开发 r8358): its one reader needs fields only the hub's own buffer copies carry — a transcript record never does
 const LET_GO = new Set(['_cliUserUuids']);
+// global to the pass, never copied into a checkpoint (read «as of» its line)
+const GLOBAL = new Set(['_rkCounts']);
+
+// ── THE MINT TABLE (主开发 r8352 / r8358): the converter's per-key card counts (`_rkCounts`: a key's cards are numbered `.1`, `.2`, … in
+// the order the file mints them) are CUMULATIVE over the whole conversation and never deleted — one table a pass, GLOBAL, never copied
+// into a checkpoint: a key's 64-bit hash and its FIRST mint line in typed arrays (open addressing), the exact key with every mint line
+// only for the few keys minted twice or more. A manager restored at line L counts a key «as of» L (its mints before L) plus its own.
+// A COLLISION (two keys of one 64-bit hash; about 2 in 100 million at 800 000 keys): the later key's cards count one higher than a
+// full load counts them (`…:m:B.1` where a full load mints `…:m:B`) — never another card's id, the key being in the id; the pass, the
+// resident and every range count alike, so they agree at every seam; only beside an exact count (an off-road slab, a live edit naming
+// the full load's id) is that one card drawn twice or left with its earlier state until the next load — never lost.
+let HASH_MASK = 0xffffffff;   // tests only (_setHashBitsForTest): a narrow hash plants collisions
+const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
+const hashPair = (k) => [fnv(k, 0x811c9dc5) & HASH_MASK, HASH_MASK === 0xffffffff ? (fnv(k, 0x9e3779b1) | 1) >>> 0 : 1];
+class MintTable {
+  constructor() { this._alloc(1 << 12); this.n = 0; this.multi = new Map(); }
+  _alloc(cap) { this.cap = cap; this.hi = new Uint32Array(cap); this.lo = new Uint32Array(cap); this.line = new Int32Array(cap).fill(-1); }
+  _slot(h1, h2) { let i = h1 & (this.cap - 1); while (this.line[i] !== -1) { if (this.hi[i] === h1 && this.lo[i] === h2) return i; i = (i + 1) & (this.cap - 1); } return -1 - i; }
+  /** a mint of key k at line l (the live pass's `_rkCounts.set`) */
+  add(k, l) {
+    const lines = this.multi.get(k); if (lines) { lines.push(l); return; }
+    const [h1, h2] = hashPair(k), at = this._slot(h1, h2);
+    if (at >= 0) { this.multi.set(k, [this.line[at], l]); return; }   // its second mint: the exact key keeps every line from now on
+    const i = -1 - at; this.hi[i] = h1; this.lo[i] = h2; this.line[i] = l; this.n++;
+    if (this.n * 4 > this.cap * 3) this._grow();   // load ≤ 0.75
+  }
+  _grow() { const { hi, lo, line, cap } = this; this._alloc(cap * 2); for (let i = 0; i < cap; i++) if (line[i] !== -1) { const j = -1 - this._slot(hi[i], lo[i]); this.hi[j] = hi[i]; this.lo[j] = lo[i]; this.line[j] = line[i]; } }
+  /** k's mints before line L (every mint when L is Infinity) */
+  countBefore(k, L = Infinity) {
+    const lines = this.multi.get(k); if (lines) { let c = 0; for (const l of lines) if (l < L) c++; return c; }
+    const [h1, h2] = hashPair(k), at = this._slot(h1, h2);
+    return at >= 0 && this.line[at] < L ? 1 : 0;
+  }
+  /** its counted bytes: the three columns, and the exact keys with their lines */
+  bytes() { let m = 0; for (const [k, ls] of this.multi) m += 2 * k.length + 8 * ls.length + 64; return this.hi.byteLength + this.lo.byteLength + this.line.byteLength + m; }
+}
+/** the live pass's `_rkCounts`: reads every mint so far, writes a mint at the record's line */
+const liveCounts = (table, mm) => ({ get: (k) => table.countBefore(k) || undefined, set(k, n) { table.add(k, Number.isFinite(mm._currentLine) ? mm._currentLine : -1); return this; }, has: (k) => table.countBefore(k) > 0 });
+/** a restored manager's `_rkCounts`: the pass's mints before its checkpoint's line, then its own */
+const countsAt = (table, L) => { const own = new Map(); return { get: (k) => (own.has(k) ? own.get(k) : (table.countBefore(k, L) || undefined)), set(k, n) { own.set(k, n); return this; }, has: (k) => own.has(k) || table.countBefore(k, L) > 0 }; };
+// let go (r8358): `_cliUserUuids` — its one reader needs fields only the hub's own buffer copies carry
+const LET_GO_MAP = Object.freeze({ get: () => undefined, has: () => false, set() { return this; }, size: 0 });
 
 const isSub = (r) => !!(r && (r.parent_tool_use_id || r.isSidechain));
 /** a record with its line riding non-enumerable (the converter reads it; JSON of the record never sees it) */
@@ -40,7 +82,7 @@ const resultIdsOf = (rec) => SEAM.toolResultIdsOf(rec);
 function snapshot(mm) {
   const data = {};
   for (const k of Object.keys(mm)) {
-    if (WIRING.has(k) || LET_GO.has(k)) continue;
+    if (WIRING.has(k) || LET_GO.has(k) || GLOBAL.has(k)) continue;
     const v = mm[k];
     if (typeof v === 'function') continue;
     data[k] = v;
@@ -50,10 +92,12 @@ function snapshot(mm) {
   return { blob: v8.serialize(data), peers };
 }
 /** a fresh manager carrying a checkpoint's data (its wiring its own) */
-function restore(cp, { backend, prefix, threadId }) {
+function restore(cp, { backend, prefix, threadId, mints }) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   Object.assign(mm, v8.deserialize(cp.blob));
   mm._live = false;
+  mm._rkCounts = countsAt(mints, cp.line);
+  mm._cliUserUuids = LET_GO_MAP;
   if (cp.peers.length) {
     const byId = new Map(cp.peers);
     for (const m of mm.messages || []) if (byId.has(m.id)) Object.defineProperty(m, PEER_RECORDED, { value: byId.get(m.id), enumerable: false, configurable: true, writable: true });
@@ -71,10 +115,13 @@ function feedOne(mm, rec) {
 function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   mm._live = false;
+  const mints = new MintTable();
+  mm._rkCounts = liveCounts(mints, mm);
+  mm._cliUserUuids = LET_GO_MAP;
   const checkpoints = [], results = new Map();
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm,
+    backend, prefix, threadId, every, checkpoints, results, mm, mints,
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
@@ -136,4 +183,7 @@ function rangeAt(pass, entryAt, a, b) {
 /** a record fed twice (the pass, then a range) must not carry the first feed's marks: a deep copy of its data */
 function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
 
-module.exports = { createPass, rangeAt, withLine, CHECKPOINT_EVERY };
+/** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
+function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
+
+module.exports = { createPass, rangeAt, withLine, CHECKPOINT_EVERY, MintTable, _setHashBitsForTest };
