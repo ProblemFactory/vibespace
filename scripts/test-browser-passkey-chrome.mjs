@@ -695,7 +695,52 @@ async function world(tag, { Dmod = D } = {}) {
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
     dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r()));
   };
-  return { tag, kk, prof, KEY, cli, dialogs, events, coverLog, jsonList, chrome, close };
+  // 主开发 r9176 (c): a leg may hand the world's routes (and the keeper's stuck source) a dialogs of its own, then this one back
+  const swapDialogs = (d) => { kk.setStuckSource((bk) => d.stuckForKey(bk)); R.setup({ keeper: kk, activeSessions: sessions, dialogs: d, tasksForSession: () => [] }); };
+  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, jsonList, chrome, close };
+}
+/** 主开发 r9176 (c): THE PRODUCT's OWN PAIRING on a world's tab — the world's dialogs wires no passkey store, so its watch pairs nothing
+ *  and the door (src/server/browser-dialogs.js tabLetGo) has nothing to bring back. Here a dialogs of the leg's own wires a passkey FILE
+ *  store (src/server/browser-passkey-file.js, in the run's own folder) holding ONE stored passkey for localhost (policy yes, agents on);
+ *  the world's dialogs disarmed, its routes and stuck source swapped to this one (lane bl-vault's r9029 shape), its watch armed: it
+ *  pairs the tab's EMPTY authenticator at the attach, as production does. Its journal lines naming a passkey or an authenticator are
+ *  kept (the door's «paired again» among them). → { planted, paired, tab, known, storedCount, journal, done } */
+async function productPairing(w, tgt) {
+  const PSx = require('../src/browser-passkey-store.js');
+  const dir = fs.mkdtempSync(path.join(ROOT, 'pk-r9176-'));
+  const store = require('../src/server/browser-passkey-file.js').passkeyFileStore({ dataDir: dir });
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const credId = Buffer.from('vs-passkey-stored').toString('base64url');
+  const sealed = PSx.seal(store.cipher, privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'));
+  const planted = typeof sealed === 'string';
+  if (planted) store.write(PSx.normalizeStore({ v: 1, profiles: { [w.prof.id]: { agentsOff: false, rows: [{ credentialId: credId, rpId: 'localhost', userHandle: Buffer.from('vs-telling').toString('base64url'), userName: 'telling', displayName: 'Telling', keySealed: sealed, signCount: 0, createdBy: 'agent', createdAt: Date.now(), policy: 'yes' }] } } }));
+  const journal = [];
+  const keep = (m) => { const x = String(m); if (/^\[browser-cover\]/.test(x)) w.coverLog.push({ at: Date.now(), m: x.slice(0, 300) }); if (/passkey|authenticator/i.test(x)) journal.push({ at: Date.now(), m: x.slice(0, 300) }); };
+  const d = D.create({ keeper: w.kk, passkeys: store, log: { warn: keep, log: keep, error: keep }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + w.tag });
+  d.onChange((e) => { if (e.kind === 'passkey') w.events.push({ at: Date.now(), state: e.state }); });
+  w.dialogs.disarm(w.prof.id, 'r9176-leg');
+  w.swapDialogs(d);
+  await d.arm(w.prof.id);
+  const watch = () => (d._watches ? d._watches.get(String(w.prof.id)) : null);
+  const tab = () => { const W = watch(); return W && W.targets && tgt ? W.targets.get(tgt) : null; };
+  const paired = await until(() => { const e = tab(); return e && e.sid && e.pk && e.pk.auth ? true : null; }, 15000);
+  const call = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the leg's watch's own socket and its session of the tab
+    const W = watch(), e = tab();
+    if (!W || !W.ws || W.ws.readyState !== 1 || !e || !e.sid) return resolve({ error: { message: 'no watch session on this tab' } });
+    const id = ++W.id; const tm = setTimeout(() => { if (W.waiting.delete(id)) resolve({ late: ms }); }, ms);
+    W.waiting.set(id, (m) => { clearTimeout(tm); resolve(m); });
+    try { W.ws.send(JSON.stringify({ id, method, params, sessionId: e.sid })); } catch (err) { W.waiting.delete(id); clearTimeout(tm); resolve({ error: { message: String(err && err.message) } }); }
+  });
+  const known = async () => {
+    const e = tab(), aid = e && e.pk ? e.pk.auth : null;
+    if (!aid) return { answered: false, said: 'no authenticator of the product on the tab' };
+    const g = await call('WebAuthn.getCredentials', { authenticatorId: aid });
+    if (g && g.late) return { answered: false, said: `no answer in ${g.late} ms` };
+    return g && g.result ? { answered: true, known: true, signCount: (g.result.credentials || []).map((c) => c.signCount) } : { answered: true, known: false, said: String((g && g.error && g.error.message) || '(an empty answer)').slice(0, 160) };
+  };
+  const storedCount = () => { try { const r = PSx.profileOf(store.read(), w.prof.id).rows.find((x) => x.credentialId === credId); return r ? r.signCount : null; } catch { return null; } };
+  const done = async () => { try { d.disarm(w.prof.id, 'r9176-leg-end'); } catch { } try { d.shutdown(); } catch { } w.swapDialogs(w.dialogs); };
+  return { planted, paired: !!paired, tab, known, storedCount, journal, done };
 }
 /** The hidden window's X display: Chrome's environ is overwritten by its own title rewrite, so the display is read off
  *  the Xvfb its daemon started beside it (a sibling or an uncle of the browser process; 0.38.1 runs `Xvfb -displayfd`,
@@ -911,9 +956,18 @@ try {
     // next, said. It decides nothing: its one check is that each measure formed. The tab is left as found (the authenticator removed,
     // the domain off) before CONTROL 1 sets up its own. It starts nothing the suite does not start already (one more verb of its own
     // CLI against the world's own hub) and opens nothing outside the run's world (sockets to the world's own Chrome only)
+    // 主开发 r9176 (c) — THE ROW READS THE CURE: the world's dialogs wires no passkey store, so its watch pairs nothing on the tab and the
+    // door (src/server/browser-dialogs.js tabLetGo) has nothing to bring back. The OLD step (2) read the LEG's authenticator through the
+    // agent's click: at ecff94381 it stood because the cover read rode the watch's own session (nothing detached); since the r9092 must
+    // the cover read has its own short socket, Chrome drops the tab's whole environment at its detach, and no product road keeps what the
+    // product never paired. So steps (0), (1) and (3) keep the leg's own authenticator, as they measure the browser; (3) runs BEFORE (2),
+    // and (2) — with CONTROL 1 and its red after it — runs on the PRODUCT's OWN PAIRING (productPairing above: a passkey store with one
+    // stored passkey for localhost, the watch's EMPTY authenticator paired at the tab's attach, the door's «paired again» kept)
+    let PKW = null;
+    const vauthTgt = cdp ? ((await w.jsonList()).find((x) => x.type === 'page' && /\/vauth$/.test(x.url)) || {}).id || null : null;
     {
       const T = {};
-      const tgt = cdp ? ((await w.jsonList()).find((x) => x.type === 'page' && /\/vauth$/.test(x.url)) || {}).id || null : null;
+      const tgt = vauthTgt;
       const W0 = w.dialogs._watches && w.dialogs._watches.get(String(w.prof.id));
       const tabOf = () => (W0 && W0.targets && tgt ? W0.targets.get(tgt) : null);
       const watchCall = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the watch's own socket and its own session of the tab
@@ -956,16 +1010,6 @@ try {
       await sleep(300);   // the browser's own teardown of that session
       T.s1 = { attached: !!S1, domEnabled: !!(d1 && d1.result), detached: !!(x1 && x1.result), auth: await known() };
       console.log(`  · (c) THE BARE FACT (主开发 r9011): a second session of the leg's own attached the tab flat (${T.s1.attached}), enabled DOM only (${T.s1.domEnabled}), detached (${T.s1.detached}) and closed its socket; the authenticator added on the watch's own session then reads ${knownSaid(T.s1.auth)}`);
-      // (2) the agent's click through the product's press verb (the guard's own short session)
-      await readd(2);
-      const t2 = Date.now(), e2 = w.events.length, g2 = w.coverLog.length;
-      const c2 = await w.cli(['click', '#go']);
-      const o2 = await settled(t2);
-      T.s2 = { exit: c2.code, started: starts(t2).length > 0, page: o2 ? o2.v : null, pageText: await pageText(), auth: await known(), states: w.events.slice(e2).map((x) => x.state), guard: w.coverLog.slice(g2).map((x) => x.m) };
-      await sleep(GUARD_MS);
-      T.s2.later = { ms: GUARD_MS, page: (last('vauth', 'pk', t2) || {}).v || null, auth: await known(), states: w.events.slice(e2).map((x) => x.state) };
-      say(`(c) the telling leg (2), the agent's click through the press verb: the page ${T.s2.page}, the authenticator ${knownSaid(T.s2.auth)}; ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; the guard said ${JSON.stringify(T.s2.guard)}`);
-      if (!o2) await freePage(t2, 2);
       // (3) a click through the leg's own page session (open above: no second session)
       await readd(3);
       const t3 = Date.now(), e3 = w.events.length;
@@ -1007,27 +1051,44 @@ try {
       // the tab as found: the authenticator removed, the domain off (CONTROL 1 below enables its own)
       if (authId) T.left = { removed: !!((await watchCall('WebAuthn.removeVirtualAuthenticator', { authenticatorId: authId })) || {}).result };
       T.left = { ...(T.left || {}), disabled: !!((await watchCall('WebAuthn.disable')) || {}).result };
+      // (2) THE AGENT's CLICK THROUGH THE PRESS VERB, ON THE PRODUCT's OWN PAIRING (r9176 (c)): the leg's authenticator gone (above),
+      // the world's dialogs swapped for the leg's own with the passkey store; the cover read's short socket ends at the door, which
+      // reads the product's authenticator LOST and pairs it again (its own words kept); the page's ceremony then loads the stored key
+      PKW = await productPairing(w, tgt);
+      const a2 = PKW.tab() && PKW.tab().pk ? PKW.tab().pk.auth : null;
+      const t2 = Date.now(), e2 = w.events.length, g2 = w.coverLog.length, j2 = PKW.journal.length;
+      const c2 = await w.cli(['click', '#go']);
+      const o2 = await settled(t2);
+      const a2now = PKW.tab() && PKW.tab().pk ? PKW.tab().pk.auth : null;
+      T.s2 = { store: { planted: PKW.planted, paired: PKW.paired }, exit: c2.code, started: starts(t2).length > 0, page: o2 ? o2.v : null, auth: await PKW.known(), pairedAgain: !!a2 && !!a2now && a2now !== a2, stored: PKW.storedCount(), states: w.events.slice(e2).map((x) => x.state), guard: w.coverLog.slice(g2).map((x) => x.m), words: PKW.journal.slice(j2).map((x) => x.m) };
+      await sleep(GUARD_MS);
+      T.s2.later = { ms: GUARD_MS, page: (last('vauth', 'pk', t2) || {}).v || null, auth: await PKW.known(), stored: PKW.storedCount(), states: w.events.slice(e2).map((x) => x.state) };
+      say(`(c) the telling leg (2), the agent's click through the press verb ON THE PRODUCT's OWN PAIRING (r9176 (c); a store with one stored passkey: ${T.s2.store.planted}, the watch's authenticator paired at the attach: ${T.s2.store.paired}): the page ${T.s2.page}, the product's authenticator ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}; the stored passkey's sign count ${T.s2.stored}); ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; the guard said ${JSON.stringify(T.s2.guard)}; the product's own words ${JSON.stringify(T.s2.words)}`);
+      if (!o2) await freePage(t2, 2);
       console.log(`  · (c) THE TELLING LEG (主开发 r9008 / r9011), MEASURED: ${JSON.stringify(T)}`);
-      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
-      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (2) the agent's click: the page ${T.s2.page}, ${knownSaid(T.s2.auth)}, ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}`;
+      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.store.planted && T.s2.store.paired && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
+      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}; (2) the agent's click on the product's own pairing: the page ${T.s2.page}, ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}, the stored sign count ${T.s2.stored}), ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}`;
       // 主开发 r9027: THE BOX TOLD (row 2575 at 690117ee5): (1) UNKNOWN after a second session's flat attach and detach, (2) UNKNOWN after
       // the press verb's guard, (3) KNOWN and signed with no second session — the product's (lane bl-tests-chrome's cure, r9026). The leg
       // JUDGES step (3) only: the road with no second session keeps the authenticator and the ceremony completes (a red there is a new
       // fact); (1) and (2) stay measures until that cure, then they turn into its own asserts. (4), the vault's own fill, cannot be made in
       // this world: it holds no vault, and its profile is unmediated (a login fill runs only on a local mediated channel, vault-login
-      // r29, refused before any session opens); a mediated profile is a new browser behind a mediator — asked of lane bl-vault's suite
+      // r29, refused before any session opens); a mediated profile is a new browser behind a mediator — asked of lane bl-vault's suite.
+      // r9176 (c): (2) now runs on the PRODUCT's own pairing (productPairing), measured here; CONTROL 1 below judges that ceremony
       if (formed) {
-        console.log(`  · (c) THE TELLING LEG (主开发 r9011 / r9027 / r9032), measured — steps (1), (2), (5) and (6) not judged until the product's cure: ${said}`);
+        console.log(`  · (c) THE TELLING LEG (主开发 r9011 / r9027 / r9032), measured — steps (1), (5) and (6) measure the browser, (2) the product's own pairing (CONTROL 1 below judges its ceremony): ${said}`);
         ok(T.s3.page === 'ok' && T.s3.auth.known === true && T.s3.auth.signCount.some((x) => Number(x) >= 1), `(c) THE TELLING LEG (3), judged (主开发 r9027): a click through the leg's own page session with no second session — the page ${T.s3.page}, the authenticator ${knownSaid(T.s3.auth)}: it keeps the authenticator and signs`, T.s3);
       }
-      else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), a ceremony at (2) and (3) (${T.s2.started}, ${T.s3.started}), the iframe's own target at (5) (${T.s5.target}${T.s5.why ? ': ' + T.s5.why : ''}), the page socket at (6) (${T.s6.opened}, ${T.s6.read}) or a read-back went unanswered — ${said}`, T);
+      else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), the product's store and its pairing at (2) (${T.s2 && T.s2.store && T.s2.store.planted}, ${T.s2 && T.s2.store && T.s2.store.paired}), a ceremony at (2) and (3) (${T.s2 && T.s2.started}, ${T.s3.started}), the iframe's own target at (5) (${T.s5.target}${T.s5.why ? ': ' + T.s5.why : ''}), the page socket at (6) (${T.s6.opened}, ${T.s6.read}) or a read-back went unanswered — ${said}`, T);
     }
-    const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-    const a1 = cdp && await cdp.send('WebAuthn.enable', { enableUI: false });
-    const a2 = cdp && await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
-    const aid = a2 && a2.result && a2.result.authenticatorId;
-    const a3 = aid && await cdp.send('WebAuthn.addCredential', { authenticatorId: aid, credential: { credentialId: Buffer.from('vs-passkey-control').toString('base64'), isResidentCredential: true, rpId: 'localhost', privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'), userHandle: Buffer.from('vs-user').toString('base64'), signCount: 0 } });
-    ok(gateOf(a1) && !a1.error && gateOf(aid) && gateOf(a3) && !a3.error, 'CONTROL 1: WebAuthn.enable + addVirtualAuthenticator (ctap2, internal, UV) + a resident credential for localhost', { a1, a2, a3 });
+    // CONTROL 1 ON THE PRODUCT's OWN PAIRING (主开发 r9176 (c)): its old form added the LEG's authenticator on the leg's own page session
+    // (WebAuthn.enable + addVirtualAuthenticator + a resident credential) and clicked through the agent's verb — since the r9092 must the
+    // cover read's short socket drops that environment and nothing of the product's brings back what the product never paired (row 2587).
+    // Now: the passkey store's ONE stored passkey for localhost (policy yes) and the watch's EMPTY authenticator the product paired; the
+    // gate loads the stored key at the ceremony
+    if (!PKW) PKW = await productPairing(w, vauthTgt);
+    const pairedC = await until(() => { const e = PKW.tab(); return e && e.pk && e.pk.auth ? e.pk.auth : null; }, 8000);
+    ok(gateOf(PKW.planted) && gateOf(pairedC), 'CONTROL 1 (r9176 (c)): the PRODUCT\'s own pairing — the watch\'s EMPTY authenticator on the tab, ONE stored passkey for localhost (policy yes) in its passkey store', { planted: PKW.planted, paired: !!pairedC, stored: PKW.storedCount() });
     const tv = Date.now(); const ev0 = w.events.length;
     // r4456 (the flake census, round 2): the hook's `end` reaches the server by its CDP binding, a channel apart from the page's own
     // report (vo) — so the leg WAITS for the `end` record (generous, its expiry a named harness line), then reads the events: a
@@ -1066,6 +1127,7 @@ try {
       if (!said) say('HARNESS (c) RED: the product did not say passkey_open within 15000 ms of a start whose end it never matched');
       ok(!!(endR && oldRead && said && !curedRead), `(c) CONTROL 1's RED (r4579): a copy of the product's apply that drops the end's match — the end arrived (${!!endR}), the record stayed pending and the product said passkey_open (${!!said}); the reading at the end's arrival was GREEN (${oldRead}), the reading after the product's own «none» is RED (${evr.map((e) => e.state).join(' → ')})`, { evr });
     }
+    if (PKW) { say(`(c) the stored passkey's sign count after CONTROL 1 and its red: ${PKW.storedCount()}`); await PKW.done(); }
     if (cdp) cdp.close();
     await w.close();
   }

@@ -17836,7 +17836,7 @@ The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<c
   - scripts/test-browser-passkey.mjs ⑩ (the person's sign-in by the read-back) and ⑩b (a take-over between the pairing's two asks);
   - scripts/test-browser-login.mjs: a vault fill by a ref through the door, over the fake kernel's opt-in virtual environment;
   - scripts/test-frontends-chrome.mjs ⑳: the telling measure on real Chrome, bounded;
-  - the box: test-browser-passkey-chrome's telling leg.
+  - the box: test-browser-passkey-chrome's telling leg — its step (2) (the agent's click through the press verb) and CONTROL 1 with its red run on the PRODUCT's OWN PAIRING (主开发 r9176 (c)): a dialogs of the leg's own wiring a passkey file store with ONE stored passkey for localhost (policy yes); the watch pairs the tab's EMPTY authenticator, the door pairs it again after the cover read, and the ceremony loads the stored key. An authenticator the product never paired (a leg's own) is nothing the door keeps: row 2587 read exactly that.
 
 ### src/browser-windows.js — PURE A WINDOW PER HOLDER (lane browser-windows, 2026-10-01, NEW)
 
