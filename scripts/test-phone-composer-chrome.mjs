@@ -15,7 +15,12 @@
 //     capture; a photo set on the camera input (DOM.setFileInputFiles — headless Chrome has no camera) = ONE chip, sent with
 //     the message as an image block; a cancelled camera adds nothing and says nothing; a phone-wide window on a FINE pointer
 //     (no finger device) has no 拍照 row; the desk has no camera input at all
-// PNGs: PHONE_COMPOSER_PNG_DIR (default: the scratch dir), named <PHONE_COMPOSER_TAG|after>-390.png, -412.png,
+//   ⑥ THE BOX KEEPS ITS WIDTH (主开发 r8870, a colleague's report: «Resumed … to deliver: …» squeezed the box to one letter a line):
+//     at 390 (phone) and 520, en / zh / ja, every form of the resumed line with a long name stands on a line of its own and the field
+//     keeps its placeholder on one line (measured: its inner width against the placeholder's one-line width); the squeeze's own scene
+//     (a name grown until the note leaves the box ~24 px) on the cure and, RED, on the release (chat.css with the block stripped);
+//     every other note of the row shown with one word never shares the box's line. PNGs box-width-<en|zh>-<390|520>-<before|after>.png
+// PNGs: PHONE_COMPOSER_PNG_DIR (default: the scratch dir; else the kit's --shots folder VS_UI_SHOTS_DIR), named <PHONE_COMPOSER_TAG|after>-390.png, -412.png,
 //   -412-light.png, -390-rec.png, -390-settings.png, -390-sheet.png, -390-shot.png, desk-1100.png
 import fs from 'node:fs';
 import http from 'node:http';
@@ -38,7 +43,7 @@ const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new Ty
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = scratch('phonecomp');
-const SHOTS = process.env.PHONE_COMPOSER_PNG_DIR || root;
+const SHOTS = process.env.PHONE_COMPOSER_PNG_DIR || process.env.VS_UI_SHOTS_DIR || root;   // the kit's --shots folder (r7403's pictures)
 const TAG = process.env.PHONE_COMPOSER_TAG || 'after';
 let chrome = null, srv = null, vendor = null;
 const end = (code) => { try { chrome && chrome.kill('SIGKILL'); } catch { } try { srv && srv.close(); vendor && vendor.close(); } catch { } process.exit(code); };
@@ -85,7 +90,8 @@ app.use(require(path.join(REPO, 'src/routes/voice.js')).create({ client, prefs: 
 // chat.css variants for the desk proof: as shipped · the lane's phone block stripped · the same block un-gated (RED control)
 const chatCss = fs.readFileSync(path.join(REPO, 'public/chat.css'), 'utf8');
 const BLOCK = /\/\* ── THE PHONE COMPOSER[\s\S]*?\/\* ── end THE PHONE COMPOSER ── \*\//;
-const cssVariant = { real: chatCss, stripped: chatCss.replace(BLOCK, ''), leak: chatCss.replace(BLOCK, (b) => b.replace(/@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\)/g, '@media all')) };
+const BOX_BLOCK = /\/\* ── THE BOX KEEPS ITS WIDTH[\s\S]*?\/\* ── end THE BOX KEEPS ITS WIDTH ── \*\//;   // ⑥: the row's law, stripped = the release
+const cssVariant = { real: chatCss, stripped: chatCss.replace(BLOCK, ''), leak: chatCss.replace(BLOCK, (b) => b.replace(/@media \(max-width: 768px\), \(pointer: coarse\) and \(max-width: 1023px\)/g, '@media all')), release: chatCss.replace(BOX_BLOCK, '') };
 for (const n of ['style', 'viewers', 'fonts']) if (fs.existsSync(path.join(REPO, `public/${n}.css`))) app.get(`/${n}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${n}.css`))));
 app.get('/chat.css', (q, s) => s.type('text/css').send(cssVariant[q.query.v] || chatCss));
 app.get('/page.js', (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, 'page.js'))));
@@ -120,7 +126,7 @@ const FAKE_MIC = `(() => {
   HTMLInputElement.prototype.click = function () { if (this.type === 'file') { window.__picked.push(this.hasAttribute('webkitdirectory') ? 'folder' : this.hasAttribute('capture') ? 'camera' : (this.accept === 'image/*' ? 'image' : 'file')); return; } return click.call(this); };
 })();`;
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 15; SM-S938B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
-async function page(w, h, { phone, theme = 'dark', css = 'real' }) {
+async function page(w, h, { phone, theme = 'dark', css = 'real', lang = 'zh' }) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -129,7 +135,7 @@ async function page(w, h, { phone, theme = 'dark', css = 'real' }) {
   const cdp = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, { r, method, at: Date.now() }); ws.send(JSON.stringify({ id, method, params })); });
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', 'zh'); } catch {} ${FAKE_MIC}` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {} ${FAKE_MIC}` });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (phone) { await cdp('Emulation.setUserAgentOverride', { userAgent: ANDROID_UA, platform: 'Linux armv8l' }); await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: phone ? 3 : 1, mobile: !!phone });
@@ -350,6 +356,98 @@ console.log('② desk 1100 — the composer + bar untouched (DOM signature pinne
   ok('desk: with no delivery resume the resumed line (piece 7) is in the composer, hidden, and takes no room (display none, height 0)', !!rlDesk && rlDesk.hidden === true && rlDesk.display === 'none' && rlDesk.h === 0, rlDesk);
   ok(`desk CONTROL: the same measure sees a SHOWN resumed line (${rlShown} px high) — the zero above is the line's own, not a blind probe`, typeof rlShown === 'number' && rlShown > 0, rlShown);
   ok('RED control: the phone block un-gated changes the desk PNG', leak !== real && leakSig === sig, { leak, real });
+}
+
+console.log('\n⑥ the box keeps its width (主开发 r8870): a note in the composer\'s row takes a line of its own; the box keeps a width to type in');
+{
+  // A COLLEAGUE's REPORT (2026-12-05): a chat window ~530 px wide, «Resumed 1:15 AM PT to deliver: <a job>» beside the message box,
+  // the box squeezed to a column one letter wide. The row (.chat-input-area) wraps; the note (.chat-resumed-line) had no width of its
+  // own, so a sentence a little narrower than the row sat beside the box (basis 0) and left it the pixels over. MEASURED, never by eye:
+  // the field's inner width against its placeholder's one-line width (the canvas, the field's own font), and the note's box against
+  // the box's — on a line of its own when one ends where the other begins.
+  ok('setup: chat.css holds THE BOX KEEPS ITS WIDTH block exactly once (the red below strips it: the release)', chatCss.split('/* ── THE BOX KEEPS ITS WIDTH').length === 2 && BOX_BLOCK.test(chatCss) && cssVariant.release !== chatCss);
+  const MEASURE = `(() => {
+    const row = document.querySelector('#frame .chat-input-area'), wrap = row && row.querySelector(':scope > .chat-input-wrap'), ta = row && row.querySelector('textarea'), rl = row && row.querySelector(':scope > .chat-resumed-line');
+    if (!row || !wrap || !ta || !rl) return null;
+    const R = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom), w: Math.round(b.width), h: Math.round(b.height) }; };
+    const cs = getComputedStyle(ta), cv = document.createElement('canvas').getContext('2d'); cv.font = cs.font;
+    const inner = ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return { row: R(row), wrap: R(wrap), field: R(ta), note: R(rl), shown: !rl.hidden, inner: Math.round(inner), ph: Math.ceil(cv.measureText(ta.placeholder).width), placeholder: ta.placeholder, text: rl.textContent };
+  })()`;
+  const ownLine = (a, b) => !!a && !!b && (a.b <= b.t + 0.5 || a.t >= b.b - 0.5);   // two boxes on different lines of the row
+  const keeps = (m) => !!m && m.inner >= m.ph;                                         // the placeholder on one line
+  const AT = Date.UTC(2026, 11, 5, 9, 15);
+  const LONG = 'nightly reconciliation of every regional office\'s invoices for the quarterly finance review';
+  const FORMS = [
+    ['plain', { at: AT, params: { what: LONG } }],
+    ['you allowed it', { at: AT, params: { what: LONG }, by: { kind: 'person' } }],
+    ['allowed by a key', { at: AT, params: { what: LONG, by: 'nightly-finance-reconciliation' }, by: { kind: 'key' } }],
+    ['the hand-over refused', { at: AT, params: { what: LONG }, refused: { code: 'timer_marked' } }],
+    ['the inbox not opened', { at: AT, params: { what: LONG, seconds: 60 }, refused: { code: 'inbox_not_open' } }],
+    ['no message mid-session', { at: AT, params: { what: LONG }, refused: { code: 'no_mid_session' } }],
+    ['the inbox gone', { at: AT, params: { what: LONG }, refused: { code: 'inbox_gone' } }],
+  ];
+  // THE SQUEEZE's SCENE: the plain form with a name grown until the note's one-line width leaves the box ~24 px beside the send
+  // column (the reported shape) — the same name on the release and on the cure
+  const BAND = `(() => {
+    const row = document.querySelector('#frame .chat-input-area'), rl = row.querySelector(':scope > .chat-resumed-line'), send = row.querySelector(':scope > .chat-send-col');
+    const cs = getComputedStyle(row), inner = row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 0;
+    const target = inner - 2 * gap - send.getBoundingClientRect().width - 24;
+    const oneLine = () => { const c = rl.cloneNode(true); c.hidden = false; c.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;'; document.body.append(c); const w = c.getBoundingClientRect().width; c.remove(); return w; };
+    let name = 'Q', w = 0;
+    for (let i = 0; i < 600; i++) { window.__ci.setResumedBy({ at: ${AT}, params: { what: name } }); w = oneLine(); if (w >= target - 4) break; name += 'q'; }
+    return { name, w: Math.round(w), target: Math.round(target) };
+  })()`;
+  // EVERY OTHER NOTE of the row: each child that is not a control (the box, the steer and hold buttons, the send column) and stands in
+  // the row's flow, shown with ONE short word (the case a note sized by its words is narrowest) — never on the box's line
+  const NOTES = `(() => {
+    const row = document.querySelector('#frame .chat-input-area'), wrap = row.querySelector(':scope > .chat-input-wrap');
+    const R = (e) => { const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom }; };
+    const out = [];
+    for (const el of [...row.children]) {
+      if (el.matches('.chat-input-wrap, .chat-steer-btn, .chat-hold-btn, .chat-send-col')) continue;
+      const pos = getComputedStyle(el).position; if (pos === 'absolute' || pos === 'fixed') continue;   // a toast stands over the row, not in it
+      el.hidden = false; el.classList.remove('hidden'); el.textContent = 'x'; el.style.display = '';
+      if (getComputedStyle(el).display === 'none') { out.push({ cls: el.className, shown: false }); continue; }
+      const a = R(el), b = R(wrap);
+      out.push({ cls: String(el.className).split(' ')[0], own: a.b <= b.t + 0.5 || a.t >= b.b - 0.5 });
+      el.hidden = true;
+    }
+    return out;
+  })()`;
+  for (const [w, h, phone] of [[390, 844, true], [520, 760, false]]) {
+    for (const lang of ['en', 'zh', 'ja']) {
+      const d = await page(w, h, { phone, lang });
+      const bad = [];
+      for (const [form, line] of FORMS) {
+        await d.ev(`window.__ci.setResumedBy(${JSON.stringify(line)})`);
+        await d.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        const m = await d.ev(MEASURE);
+        if (!(m && m.shown && ownLine(m.note, m.wrap) && keeps(m))) bad.push({ form, m });
+      }
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang}: every form of the resumed line, with a long name, stands on a line of its own and the box keeps its placeholder on one line (${FORMS.length} forms)`, bad.length === 0, bad.slice(0, 2));
+      if (lang === 'ja') { d.close(); continue; }
+      const band = await d.ev(BAND);
+      await d.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      const cure = await d.ev(MEASURE);
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang}: THE SQUEEZE's SCENE (a note ${band.w} px of a ${cure ? cure.row.w : '?'} px row) — the note on a line of its own, the box ${cure ? cure.field.w : '?'} px, its placeholder on one line (${cure ? cure.inner : '?'} ≥ ${cure ? cure.ph : '?'} px)`, !!cure && ownLine(cure.note, cure.wrap) && keeps(cure), { band, cure });
+      await d.shot(`box-width-${lang}-${w}-after.png`, 300);
+      if (lang === 'en' && w === 520) {
+        const notes = await d.ev(NOTES);
+        const shared = notes.filter((n) => n.shown !== false && !n.own);
+        ok(`${w} ${lang}: EVERY OTHER NOTE of the row (${notes.filter((n) => n.shown !== false).map((n) => n.cls).join(', ')}) shown with one word stands on a line of its own — none shares the box's line`, notes.filter((n) => n.shown !== false).length >= 8 && shared.length === 0, notes);
+      }
+      d.close();
+      // RED: the release (the block stripped) — the same name, the same width: the note sits beside the box and squeezes it
+      const r = await page(w, h, { phone, lang, css: 'release' });
+      const rb = await r.ev(BAND);
+      await r.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      const rel = await r.ev(MEASURE);
+      await r.shot(`box-width-${lang}-${w}-before.png`, 300);
+      r.close();
+      ok(`${w}${phone ? ' (phone)' : ''} ${lang} RED: the release squeezes the box — the note (${rb.w} px) on the box's line, the field ${rel ? rel.field.w : '?'} px, its placeholder cut (${rel ? rel.inner : '?'} < ${rel ? rel.ph : '?'} px)`, !!rel && !ownLine(rel.note, rel.wrap) && !keeps(rel), { rb, rel });
+    }
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

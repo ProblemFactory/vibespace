@@ -1001,6 +1001,15 @@
   background: var(--bg-titlebar); align-items: flex-end; flex-wrap: wrap;
   position: relative; /* anchor for the upload toast */
 }
+/* ── THE BOX KEEPS ITS WIDTH (主开发 r8870; a colleague's report of 2026-12-05: «Resumed … to deliver: …» took the composer's
+   row and squeezed the message box to a column one letter wide). The row above is a WRAPPING flex row. Its CONTROLS are the box
+   (.chat-input-wrap, basis 0, grows), the steer and hold buttons and the send column; every other child is a NOTE, and a note
+   never shares the box's line: it takes a line of its own at every width (a note sized by its own words, a little narrower than
+   the row, used to sit beside the box and leave it the few pixels over). The box keeps a floor besides, a width a person can
+   type in, so no child to come can squeeze it. test-phone-composer-chrome ⑥ measures both and strips this block for its red. ── */
+.chat-input-area > :not(.chat-input-wrap):not(.chat-steer-btn):not(.chat-hold-btn):not(.chat-send-col) { flex-basis: 100%; }
+.chat-input-area > .chat-input-wrap { min-width: min(100%, 12em); }
+/* ── end THE BOX KEEPS ITS WIDTH ── */
 .chat-stream-status {
   width: 100%; font-size: 12px; color: var(--text-dim); padding: 0 2px 2px;
   display: flex; align-items: center; gap: 6px;
