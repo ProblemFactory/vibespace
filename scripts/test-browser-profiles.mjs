@@ -60,6 +60,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)): the one scrub
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1385,13 +1386,13 @@ console.log('\n⑨ the installed binary (skips with evidence when absent)');
   // 2.369.198: resolved the way the PRODUCT resolves it (browser-facts, past the VibeSpace shim) — the push shell's PATH
   // has data/bin first, where the bare name is the shim (exit 2): this leg skipped on every post-push heavy run
   const AB9 = (() => { try { return require('../src/browser-facts.js').binaryResolver('agent-browser', process.env)(); } catch { return null; } })() || 'agent-browser';
-  const v = spawnSync(AB9, ['--version'], { encoding: 'utf8', timeout: 10000 });
+  const v = spawnSync(AB9, ['--version'], { encoding: 'utf8', timeout: 10000, env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }) });
   if (v.error || v.status !== 0) {
     skip(`${DRIVER.skip} agent-browser not runnable here (${v.error ? v.error.code || v.error.message : 'exit ' + v.status}) — the floor verdict and the four variable NAMES are asserted above against a fake binary; what cannot be checked without it is that this build still accepts these names, and that its own socket-root reader honours AGENT_BROWSER_SOCKET_DIR`);
   } else {
     const out = String(v.stdout || '').trim();
     ok(verdictOf(/\d+\.\d+\.\d+/.test(out)), `installed: ${out}`);
-    const help = spawnSync(AB9, ['--help'], { encoding: 'utf8', timeout: 20000 });
+    const help = spawnSync(AB9, ['--help'], { encoding: 'utf8', timeout: 20000, env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }) });
     const h = String(help.stdout || '') + String(help.stderr || '');
     for (const name of ['AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_IDLE_TIMEOUT_MS', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_PROFILE']) {
       ok(verdictOf(h.includes(name)), `the installed build documents ${name} (the P0 environment is not aspirational)`);
@@ -1416,7 +1417,7 @@ console.log('\n⑨ the installed binary (skips with evidence when absent)');
     const e9 = BE.create({ dataDir: path.join(ROOT, 'data-9'), homeDir: H9, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
     const K9 = 'bk-09090901';
     const r9 = e9.envFor({ browserKey: K9, integrationOn: true });
-    const env9 = { PATH: process.env.PATH, HOME: H9 };
+    const env9 = driverEnv({ PATH: process.env.PATH, HOME: H9 });   // B-1279 (主开发 r8939 (2)): the one scrub (an allow list already: PATH and the leg's own HOME)
     for (const p of r9.pairs) { const i = p.indexOf('='); env9[p.slice(0, i)] = p.slice(i + 1); }
     const sdir = path.join(SOCKBASE, `vs-ab-${uid}`);
     if (ok(H9.length > 38 && env9.AGENT_BROWSER_SOCKET_DIR === sdir, `setup: a ${H9.length}-char HOME made the resolver emit AGENT_BROWSER_SOCKET_DIR (a mutant must go RED, not crash)`)) {

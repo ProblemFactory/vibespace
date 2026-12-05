@@ -150,7 +150,8 @@ if (!fs.existsSync(path.join(REPO, 'public', 'bundle.js'))) { ok(false, 'public/
 // ── the machine's facts ──
 const envNoAb = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', envNoAb); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(envNoAb), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+const PROBE_ENV = driverEnv(envNoAb, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false });   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: PROBE_ENV, encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) => fs.existsSync(p)) || null;
 const binOf = (n) => DD.binOnPath(n, { env: envNoAb });
 const dtachOk = (() => { try { execFileSync('dtach', ['--help'], { stdio: 'ignore' }); return true; } catch (e) { return e && e.status !== undefined && e.code !== 'ENOENT'; } })();
@@ -158,12 +159,12 @@ if (!CHROME) { skip('no Google Chrome — the attach road and the viewer both ne
 if (!dtachOk) { skip('dtach is not installed — a local session cannot be created'); await done(); }
 if (!binOf('xpra') || !binOf('xauth')) { skip('xpra / xauth not on PATH — no display session, no X picture (the screencast stays, as before)'); await done(); }
 if (!REAL_AB || !abAtLeast(abVer, ATTACH_MIN_DRIVER)) { skip(`${DRIVER.skip} the real agent-browser is not resolvable at ${ATTACH_MIN_DRIVER} or newer (the attach road's own minimum) (${REAL_AB || 'none'} ${abVer || ''}) — the attach road needs it`); await done(); }
-console.log(`box: ${abVer}, ${execFileSync(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--version'], { encoding: 'utf8' }).trim()}, ${execFileSync(binOf('xpra'), ['--version'], { encoding: 'utf8' }).trim()}`);
+console.log(`box: ${abVer}, ${execFileSync(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--version'], { encoding: 'utf8', env: PROBE_ENV }).trim()}, ${execFileSync(binOf('xpra'), ['--version'], { encoding: 'utf8', env: PROBE_ENV }).trim()}`);
 
 /** A throwaway headless Chrome (the VIEWER) with its own profile under ROOT; → { port, close }. */
 async function launchChrome(bin, { name, args = [], url = 'about:blank' } = {}) {
   const ud = path.join(ROOT, 'ud-' + name);
-  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--use-mock-keychain', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...envNoAb, HOME: path.join(ROOT, 'vh'), DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
+  const ch = doorLaunchChrome(bin, [...CHROME_QUIET, '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${ud}`, '--no-first-run', '--no-default-browser-check', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--password-store=basic', '--use-mock-keychain', ...args, url], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...driverEnv({ ...envNoAb, NO_AT_BRIDGE: '1' }, { roots: [ROOT], tmp: RUN_TMP, home: path.join(ROOT, 'vh'), runnerNames: false }), DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
   procs.add(ch);
   let port = null, buf = '';
   ch.stderr.on('data', (d) => { buf += d; const m = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/.exec(buf); if (m) port = Number(m[1]); }); await waitPortFile(ud, { child: ch, polls: 60 });

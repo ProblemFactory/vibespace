@@ -1293,7 +1293,7 @@ async function launchChrome({ userDataDir, args = [], deadlineMs = 30000, stdio 
   fs.mkdirSync(userDataDir, { recursive: true });
   const apf = path.join(userDataDir, 'DevToolsActivePort');
   try { fs.unlinkSync(apf); } catch { }
-  const proc = doorLaunchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio, env: driverEnv({ ...process.env }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG }) });
+  const proc = doorLaunchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0', '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${userDataDir}`, ...args, 'about:blank'], { stdio, env: driverEnv({ ...process.env }, { roots: [ROOT], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(ROOT, 'chrome-home'), runnerNames: false }) });
   const tail = []; let tailLen = 0;
   if (proc.stderr) proc.stderr.on('data', (d) => { const s = d.toString(); tail.push(s); tailLen += s.length; while (tail.length > 1 && tailLen > 4000) tailLen -= tail.shift().length; });
   let exited = null; proc.on('exit', (code, signal) => { exited = { code, signal }; });
@@ -1794,7 +1794,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 {
   // the REAL binary, resolved the way the server resolves it (the VibeSpace shim is first on every session's PATH and
   // exits 2 — a bare `agent-browser --version` made this leg SKIP whenever the suite ran inside a VibeSpace session)
-  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }
+  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
   const CHROME_ANY = CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
   // lane P verify (finding 2, 2026-09-26): the live view of a conversation that has NOT opened its browser yet — the
   // REAL binary, the REAL keeper, no record: `no-browser` (not-started) and `session info` under its pairs still says
@@ -2031,7 +2031,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 console.log('— ⑤ lane J: the real rung — a real agent browser (headless and headed), the live view as the owner\'s client, a click on grid cell (10,5)');
 await (async () => {
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
   const XVFB = ['/usr/bin/Xvfb', '/usr/local/bin/Xvfb'].find((p) => fs.existsSync(p)) || null;
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
   if (!CHROME) return skip('⑤ no chrome/chromium for the client');

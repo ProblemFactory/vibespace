@@ -77,7 +77,7 @@ const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
 const ROAD = nameRoad(held, "the hub's own stop of every browser its keeper names (hubStopAll), before the hub is ended");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [scratch('browser-live-fit')], home: path.join(scratch('browser-live-fit'), 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names (ROOT's own path, made before ROOT is set)
 const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
 let dtachOk = false; try { execFileSync('which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) { skip('no chrome/chromium for the client'); done(); }
@@ -226,7 +226,7 @@ await (async () => {
     return { sessionId: c.sessionId, name, pairs, vb };
   }
   // ── the client chrome: one browser, a DESKTOP page and (later) a PHONE page ──
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'client')}`, '--window-size=1920,1080', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'client')}`, '--window-size=1920,1080', 'about:blank'], { stdio: 'ignore', env: { ...driverEnv({ ...baseEnv, NO_AT_BRIDGE: '1' }, { roots: [ROOT, XDG], tmp: RUN_TMP, home: path.join(ROOT, 'client-home') }), DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
   procs.add(chrome); clientChrome = chrome;
   let first = null;
   for (let i = 0; i < 120 && !first; i++) { try { first = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!first) await sleep(250); }

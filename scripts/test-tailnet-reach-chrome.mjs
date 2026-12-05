@@ -168,7 +168,7 @@ const QUIET = ['--disable-background-networking', '--disable-component-update', 
 // ── a headless Chrome over raw CDP ──
 async function chrome(argv, tag) {
   const ud = argv.find((a) => a.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
-  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false, env: withoutSession(process.env) });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
+  const c = launchChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', ...QUIET, ...argv.filter((a) => a !== '--ozone-platform=x11')], { stdio: ['ignore', 'ignore', 'pipe'], detached: false, env: { ...driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'chrome-home'), runnerNames: false }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' } });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
   kids.add(c); roots.add(c.pid);
   let err = ''; c.stderr.on('data', (d) => { err += d; if (err.length > 20000) err = err.slice(-10000); }); await waitPortFile(ud, { child: c, polls: 60 });
   holdKid(c, 'the suite\'s own Chrome');   // B-1279: held the moment it answers, its children read then

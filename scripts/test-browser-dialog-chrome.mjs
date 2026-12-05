@@ -110,7 +110,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
 // the push shell's PATH has data/bin first, where `agent-browser` is the shim (exit 2), so a bare-name probe skipped this
 // whole suite on every post-push heavy run while the keeper under test resolved the real CLI itself
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
+let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
 if (!ver) { skip(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); console.log(`\nALL PASS (${pass}, ${skipped} skipped)`); process.exit(0); }
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
 

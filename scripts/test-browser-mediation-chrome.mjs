@@ -338,7 +338,7 @@ let AB = null;
 async function launchChrome() {
   const port = await freePort();
   const dir = path.join(ROOT, 'chrome'); fs.mkdirSync(dir, { recursive: true });
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...withoutSession(process.env), HOME: CHROME_HOME } });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
+  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, '--window-size=1024,768', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: driverEnv(process.env, { roots: [ROOT], home: CHROME_HOME, runnerNames: false }) });   // (lane chrome-157: a scratch HOME — the person's download place is ITS Downloads, never the runner's)
   procs.add(c);
   let err = ''; c.stderr.on('data', (d) => { if (err.length < 4000) err += d; });
   let ver = null;
@@ -1046,7 +1046,7 @@ if (AB && CHROME) {
 console.log('— ④ naive study 2: the real keeper + the real binary — two sessions on ONE named profile, one Chrome');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Ss = require('../src/browser-stream.js'), Bp = require('../src/browser-profiles.js');
-  let ver4 = null; try { ver4 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { }
+  let ver4 = null; try { ver4 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!ver4) skip(`${DRIVER.skip} ④ agent-browser is not runnable here (put the real binary first on PATH) — the keeper-launcher leg needs it`);
   else if (!CHROME) skip('④ no chrome on this box for the keeper-launcher leg');
   else await (async () => {
@@ -1308,7 +1308,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
 console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAKE KERNEL as a profile\'s browser; VibeSpace.getVersion through our own socket');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Bp = require('../src/browser-profiles.js');
-  let ver8 = null; try { ver8 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { }
+  let ver8 = null; try { ver8 = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!ver8) skip(`${DRIVER.skip} ⑧ agent-browser is not runnable here (put the real binary first on PATH) — the fake-kernel leg needs it`);
   else await (async () => {
     const KR = scratch('mc8'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1368,7 +1368,7 @@ console.log('— ⑧ lane engine-plugin: the real agent-browser launches the FAK
 console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on the engine, launched by the REAL agent-browser with the keeper\'s derived config');
 {
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js'), Bp = require('../src/browser-profiles.js');
-  let verB = null; try { verB = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim(); } catch { }
+  let verB = null; try { verB = execFileSync('agent-browser', ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim(); } catch { }
   if (!verB) skip(`${DRIVER.skip} ⑧b agent-browser is not runnable here (put the real binary first on PATH) — the conversation-browser leg needs it`);
   else await (async () => {
     const KR = scratch('mc8b'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1450,7 +1450,7 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
   const D9 = require('../src/server/browser-dialogs.js');
   // the product's own resolver (past the VibeSpace shim — the push shell's PATH has data/bin first)
   const REAL9 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
+  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver9) skip(`${DRIVER.skip} ⑨ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the surfaces leg needs it`);
   else await (async () => {
     const KR = scratch('mc9'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1536,7 +1536,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D9 = require('../src/server/browser-dialogs.js');
   const REALg = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
+  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!verg) skip(`${DRIVER.skip} ⑨b no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the egress leg needs it`);
   else await (async () => {
     const KR = scratch('mc9g'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1628,7 +1628,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D10 = require('../src/server/browser-dialogs.js'), BL10 = require('../src/browser-login.js'), VE10 = require('../src/server/vault-engine.js');
   const REAL10 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
+  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver10) skip(`${DRIVER.skip} ⑩ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the login leg needs it`);
   else await (async () => {
     const KR = scratch('mc10'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);

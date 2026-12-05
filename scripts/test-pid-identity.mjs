@@ -916,6 +916,9 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       return out;
     };
     const texts = Object.fromEntries(BOX.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')])), CS = census(texts);
+    // r8939: THE SIXTEEN BOX ROWS — the thirteen and the three driver-handed walker rows; the scrub, the home and the loopback read them all
+    const ROWS = [...BOX, 'scripts/test-browser-environment-measure.mjs', 'scripts/test-browser-passkey-chrome.mjs', 'scripts/test-browser-profiles.mjs'];
+    const rowTexts = Object.fromEntries(ROWS.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     console.log(`  · THE CENSUS (B-1279) of the ${BOX.length} box suites: signals chosen by a walk ${CS.walks.length ? CS.walks.join(', ') : 0} (no walk of the process table at all); environment reads outside the one reader ${CS.env.length ? CS.env.join(', ') : 0}; single-identity reads by name ${CS.named}; read-only counts through the one reader ${CS.reader}`);
     ok(!CS.walks.length && !CS.env.length && !CS.unnamed.length && !CS.strange.length && CS.named === 4,
       `THE CENSUS (B-1279, 主开发 r8537 / r8647 / r8655) of the ${BOX.length} box suites: no walk of the process table (so no signal is chosen by one), no environment read outside the helper (ownEnvOf), the single-identity reads exactly the three ruled measures by name (${CS.named} reads: live ⑨ and ④b, mediation's leg 4 twice), ${CS.reader} read-only count(s) through the one reader (ownProcesses)`);
@@ -960,8 +963,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     // r8722: THE SCRUB IS TOTAL — every start of the driver in the thirteen box suites (its binary, the shipped CLI, a hub, an in-process
     // runtime or facts object) takes an environment built through driverEnv: the call's own env, or a name whose EVERY definition in the
     // file is one or spreads one; the helper's own asks scrub inside. A start with no scrub is RED by its line
-    const START = /\b(execFileSync|execFile|spawnSync|spawn|fork|createBrowserRuntime|createBrowserFacts)\(/g;
-    const DRIVER_ARG = /^\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|bin|'agent-browser')\b/;
+    const START = /\b(execFileSync|execFile|spawnSync|spawn|fork|createBrowserRuntime|createBrowserFacts|launchChrome|doorLaunchChrome)\(/g;
+    const DRIVER_ARG = /^\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|AB9|bin|'agent-browser')\b/;
     const callText = (s, i) => {
       let k = s.indexOf('(', i), depth = 0; const st = [];
       while (k < s.length) {
@@ -976,7 +979,10 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       }
       return s.slice(i);
     };
-    const isStart = (name, t) => { if (name === 'createBrowserRuntime' || name === 'createBrowserFacts') return true; const args = t.slice(t.indexOf('(') + 1); if (DRIVER_ARG.test(args)) return true; const head = args.slice(0, 400); return head.includes('vibespace-browser') || head.includes("'server.js'"); };
+    // r8939 (2): A BROWSER START counts too — the door's launchChrome (where the file defines no launchChrome of its own), doorLaunchChrome,
+    // and a spawn of the Chrome program itself; a facts or runtime object handed its own execFileImpl starts nothing (a leg's stand-in)
+    const isBrowser = (name, t, s = '') => name === 'doorLaunchChrome' || (name === 'launchChrome' ? !/(?:async\s+)?function\s+launchChrome\b|const\s+launchChrome\s*=/.test(s) : /^\s*(CHROME|INNER_CHROME)\b/.test(t.slice(t.indexOf('(') + 1)));
+    const isStart = (name, t, s = '') => { if (name === 'launchChrome' || name === 'doorLaunchChrome') return isBrowser(name, t, s); if (name === 'createBrowserRuntime' || name === 'createBrowserFacts') return !/\bexecFileImpl\s*:/.test(t); const args = t.slice(t.indexOf('(') + 1); if (DRIVER_ARG.test(args)) return true; const head = args.slice(0, 400); return head.includes('vibespace-browser') || head.includes("'server.js'") || isBrowser(name, t, s); };
     const envOf = (t) => {
       const m = /\benv\s*:\s*/.exec(t);
       if (!m) return /[{,]\s*env\s*[,}]/.test(t) ? 'env' : null;
@@ -996,21 +1002,19 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
         const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
         if (ln.startsWith('//') || ln.startsWith('*')) continue;
-        const t = callText(s, m.index); if (!isStart(m[1], t)) continue;
+        const t = callText(s, m.index); if (!isStart(m[1], t, s)) continue;
         if (!okEnv(s, envOf(t))) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
       }
       return out;
     };
-    const starts = Object.entries(texts).reduce((n, [, s]) => n + [...s.matchAll(START)].filter((m) => isStart(m[1], callText(s, m.index))).length, 0), raw = unscrubbed(texts);
-    console.log(`  · THE SCRUB (r8722): ${starts} start(s) of the driver in the ${BOX.length} box suites; without the one scrub: ${raw.length}`);
-    ok(raw.length === 0 && starts > 0, `THE SCRUB IS TOTAL (B-1279, 主开发 r8722): every start of the driver in the ${BOX.length} box suites (its binary, the CLI, a hub, an in-process runtime) takes an environment built through driverEnv (${starts} starts)`, raw);
+    const starts = Object.entries(rowTexts).reduce((n, [, s]) => n + [...s.matchAll(START)].filter((m) => isStart(m[1], callText(s, m.index), s)).length, 0), raw = unscrubbed(rowTexts);
+    console.log(`  · THE SCRUB (r8722 / r8939): ${starts} start(s) of the driver or a browser in the ${ROWS.length} box-row suites; without the one scrub: ${raw.length}`);
+    ok(raw.length === 0 && starts > 0, `THE SCRUB IS TOTAL (B-1279, 主开发 r8722 / r8939 (2)): every start of the driver or of a browser in the ${ROWS.length} box-row suites (its binary, the CLI, a hub, an in-process runtime, a Chrome) takes an environment built through driverEnv (${starts} starts)`, raw);
     const CLI = 'data/bin/' + 'vibespace-browser';
     ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
       'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
     // r8939 (1): THE LOOPBACK — every scratch hub a box-row suite starts (a start of server.js) names HOST: '127.0.0.1' in its own
     // environment: the server's default is every interface, and the box suites' hubs run with sign-in off. 7 hub starts named none at 9848e7656
-    const ROWS = [...BOX, 'scripts/test-browser-environment-measure.mjs', 'scripts/test-browser-passkey-chrome.mjs', 'scripts/test-browser-profiles.mjs'];
-    const rowTexts = Object.fromEntries(ROWS.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     const hubOpen = (txts) => {
       const out = [];
       for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
@@ -1026,6 +1030,52 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const LV2 = 'scripts/test-browser-live.mjs';
     ok(hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT) } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '0.0.0.0' } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '127.0.0.1' } });" }).length === 0,
       'RED (a planted hub start naming no host, one naming every interface) — each counted; one on the loopback is not');
+    ok(unscrubbed(plantText("spawn(CHROME, ['--headless=new', 'about:blank'], { stdio: 'ignore' });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['--headless=new'], { env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['--headless=new'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'h') }) });")).length === 0,
+      'RED (a planted Chrome started with the whole environment, a viewer handed the session-less copy beside the one scrub) — each counted; one through driverEnv is not');
+    // r8939 (2)/(3): ONE HOME — every browser start and every probe of the driver (--version, --help) names its HOME: the env's own HOME, or
+    // driverEnv's home (a folder under the run's own roots, refused by name elsewhere); the end's asks get theirs inside the helper (the leg below)
+    const homeNamed = (s, e, seen = new Set()) => {
+      if (!e) return false;
+      if (/\bHOME\s*:|\bhome\s*:/.test(e)) return true;
+      const ar = /^\(\)\s*=>\s*(\w+)$/.exec(e); if (ar) e = ar[1];
+      const names = /^\w+$/.test(e) ? [e] : [...e.matchAll(/\.\.\.\(?\s*(\w+)/g)].map((x) => x[1]);
+      return names.some((nm) => {
+        if (seen.has(nm)) return false; seen.add(nm);
+        if (new RegExp(`Object\\.assign\\(\\s*${nm}\\s*,\\s*\\{[^;]*\\bHOME\\b`).test(s) || new RegExp(`\\b${nm}\\.HOME\\s*=`).test(s)) return true;
+        return declsOf(s, nm).some((d) => homeNamed(s, s.slice(d.index + d[0].length, d.index + d[0].length + 600).split('\n')[0], seen));
+      });
+    };
+    const isProbe = (t) => { const a = t.slice(t.indexOf('(') + 1); return DRIVER_ARG.test(a) && /^\s*(?:\w+|'agent-browser')\s*,\s*\[\s*'--(?:version|help)'/.test(a); };
+    const homeless = (txts) => {
+      const out = [];
+      for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
+        const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
+        if (ln.startsWith('//') || ln.startsWith('*')) continue;
+        const t = callText(s, m.index); if (!(isBrowser(m[1], t, s) || isProbe(t))) continue;
+        if (!homeNamed(s, envOf(t))) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
+      }
+      return out;
+    };
+    const homes = homeless(rowTexts);
+    ok(homes.length === 0, `ONE HOME (B-1279, 主开发 r8939 (2)/(3)): every browser start and every probe of the driver in the ${ROWS.length} box-row suites names its HOME (the env's own, or driverEnv's home under the run's roots)`, homes);
+    ok(homeless(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText("spawn(CHROME, ['about:blank'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 0,
+      'RED (a planted probe and a planted Chrome on the process\'s own home) — each counted; one handed a home under the run is not');
+    // r8939 (2)/(3): driverEnv's home and runnerNames — the home under the roots made and set, one outside them REFUSED by name; the runner's own names dropped
+    const dIn2 = { PATH: '/stand-in/bin', HOME: '/stand-in/home', VIBESPACE_API: 'http://stand-in', AGENT_BROWSER_CONFIG: '/stand-in/c.json', DISPLAY: ':9' };
+    const ph = path.join(KR, 'probe-home'), dH = K.driverEnv(dIn2, { roots: KR, home: ph, runnerNames: false });
+    let outHome = null; try { K.driverEnv(dIn2, { roots: KR, home: '/stand-in/elsewhere' }); } catch (e) { outHome = e && e.code; }
+    ok(dH.HOME === ph && fs.existsSync(ph) && !('VIBESPACE_API' in dH) && !('AGENT_BROWSER_CONFIG' in dH) && !('DISPLAY' in dH) && dH.PATH === '/stand-in/bin' && outHome === 'not-own-home' && K.driverEnv(dIn2).VIBESPACE_API === 'http://stand-in' && dIn2.HOME === '/stand-in/home',
+      'r8939: driverEnv — home under the roots made and set, one outside them REFUSED by name (not-own-home); runnerNames:false drops the runner\'s VIBESPACE_* and AGENT_BROWSER_* names; by default they stay; the env handed untouched');
+    // r8939 (3): THE END's ASK — the driver is asked with a HOME under the run's own roots (never the caller's, when it is not one), none
+    // of the runner's VIBESPACE_* names, and of its AGENT_BROWSER_* names only the three the ask sets itself. Read through the run seam
+    const askEnvOf = (Km, env) => { let seen = null; Km.askDriverDaemon(held(), { bin: '/stand-in', roots: KR, what: 'r8939 the ask', ...q, env, run: (b, a, x) => { seen = x.env; return { status: 0, stdout: JSON.stringify({ data: { active: false } }) }; } }); return seen; };
+    const ASK_IN = { HOME: '/stand-in/the-runner-home', PATH: '/stand-in/bin', VIBESPACE_API: 'http://stand-in', AGENT_BROWSER_CONFIG: '/stand-in/c.json', AGENT_BROWSER_SOCKET_DIR: path.join(SOCK, 'a'), AGENT_BROWSER_NAMESPACE: 'ns-a', AGENT_BROWSER_SESSION: 's-a' };
+    const askOk = (e) => !!e && K.tiedUnder(String(e.HOME), KR) && !('VIBESPACE_API' in e) && !('AGENT_BROWSER_CONFIG' in e) && e.AGENT_BROWSER_SOCKET_DIR === path.join(SOCK, 'a') && e.AGENT_BROWSER_NAMESPACE === 'ns-a' && e.AGENT_BROWSER_SESSION === 's-a' && e.PATH === '/stand-in/bin' && e.AGENT_BROWSER_JSON === '1';
+    const askHere = askEnvOf(K, ASK_IN), ownHome = path.join(KR, 'own-home'), askOwn = askEnvOf(K, { ...ASK_IN, HOME: ownHome });
+    const pAsk = plant('ask-env', "  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home') }), AGENT_BROWSER_JSON: '1' };", "  const askEnv = { ...driverEnv(env, { roots: rs }), AGENT_BROWSER_JSON: '1' };");
+    const askPlanted = askEnvOf(await import(pathToFileURL(pAsk).href), ASK_IN);
+    ok(askOk(askHere) && askHere.HOME === path.join(KR, 'driver-ask-home') && askOk(askOwn) && askOwn.HOME === ownHome && !askOk(askPlanted),
+      'r8939 (3): the end\'s ask runs with a HOME under the run\'s roots (the caller\'s when it is one), none of the runner\'s VIBESPACE_* names, of its AGENT_BROWSER_* names only the ask\'s own three; RED (a planted copy with the ask as it was: the runner\'s home and names)');
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });
@@ -1046,8 +1096,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       'r8789: nameRoad — a road with no words throws; a daemon left outside the run\'s roots stands while the named road never ran, not once it ran; a held set that named no road is judged as before (the census below makes every box suite name one)');
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
-    const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index))); return !!first && first.index < m.index; }).map(([f]) => f);
-    const noRoads = roadless(texts);
+    const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index), s)); return !!first && first.index < m.index; }).map(([f]) => f);
+    const noRoads = roadless(texts);   // (a browser start is a start: the road is named before it too)
     ok(noRoads.length === 0, `THE ROAD NAMED AT START (B-1279, 主开发 r8789): every one of the ${BOX.length} box suites names the product road that ends its browsers before its first start of the driver, and marks it run`, noRoads);
     ok(roadless({ ...texts, [LV]: texts[LV].split('nameRoad(').join('nameRoadNot(') }).length === 1 && roadless({ ...texts, [LV]: texts[LV].split('ROAD.ran()').join('ROAD.never()') }).length === 1,
       'RED (a box suite that names no road, and one that never marks its road run) — each counted');

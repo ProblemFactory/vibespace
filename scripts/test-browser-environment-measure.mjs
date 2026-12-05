@@ -26,7 +26,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, CHROME_QUIET, CHROME_STORE, endRootedProcesses, driverArgs } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
-import { tiedUnder } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
+import { tiedUnder, driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const WS = require('ws');
@@ -40,8 +40,7 @@ const PLACE = Object.freeze({ latitude: 35.6762, longitude: 139.6503, accuracy: 
 
 const ROOT = scratch('envmeasure');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true, mode: 0o700 });
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')
-  && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'XDG_RUNTIME_DIR'].includes(k)));
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT] });   // B-1279 (主开发 r8939 (2)): the one scrub (the session's seven names)
 const skipWhole = (why) => { console.log(`\nSKIP: ${why} — no leg ran on this machine`); process.exit(0); };
 const CHROME = ATL.chromeExecutable(BASE_ENV);
 if (!CHROME) skipWhole('no Chrome on PATH (the keeper\'s own lookup, src/server/browser-attach-launch.js chromeExecutable)');

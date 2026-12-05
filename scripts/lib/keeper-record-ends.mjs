@@ -296,7 +296,13 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   const o = optsOf(opts), rs = runRoots(roots, o);
   if (!bin) { held.leave(`${what}: no driver binary to ask — its daemon, if any, is left`); return null; }
   const run = opts.run || ((b, args, x) => spawnSync(b, args, x));   // the leg's seam: a stand-in answer, in-process
-  const r = run(bin, ['session', 'info', '--json'], { env: { ...driverEnv(env, { roots: rs }), AGENT_BROWSER_JSON: '1' }, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
+  // 主开发 r8939 (3): the ask runs with a HOME under the run's own roots (the caller's when it is one, else <first root>/driver-ask-home),
+  // none of the runner's VIBESPACE_* names, and of the AGENT_BROWSER_* names only the three the ask itself sets (socket folder, namespace, session)
+  const ASK_OWN = ['AGENT_BROWSER_SOCKET_DIR', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_SESSION'];
+  const base = Object.fromEntries(Object.entries(env || {}).filter(([k]) => !k.startsWith('VIBESPACE_') && (!k.startsWith('AGENT_BROWSER_') || ASK_OWN.includes(k))));
+  const homeOwn = !!base.HOME && rs.some((x) => { try { return path.resolve(String(base.HOME)) === x || tiedUnder(String(base.HOME), x, { lstat: o.lstat }); } catch { return false; } });
+  const askEnv = { ...driverEnv(base, { roots: rs, home: homeOwn ? null : path.join(rs[0], 'driver-ask-home') }), AGENT_BROWSER_JSON: '1' };
+  const r = run(bin, ['session', 'info', '--json'], { env: askEnv, encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] });   // 主开发 r8722: the one scrub
   let d = null; try { d = JSON.parse(String(r.stdout || '').trim().split('\n').pop()).data; } catch { d = null; }
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
@@ -378,13 +384,22 @@ export function withoutSession(env = {}) { const o = { ...env }; for (const k of
 /** THE ONE SCRUB of an environment the run hands the driver — directly, or through a CLI, a hub or an in-process runtime that starts
  *  it (主开发 r8722): DISPLAY, WAYLAND_DISPLAY, XDG_SESSION_TYPE, DBUS_SESSION_BUS_ADDRESS and XAUTHORITY never; TMPDIR and
  *  XDG_RUNTIME_DIR only when they are, or lie under, one of the run's own `roots` (by path segments through no link); `tmp` and `xdg`,
- *  the run's own folders, set when given. test-pid-identity's census reads every start of the driver in the box suites through it */
-export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null } = {}) {
+ *  the run's own folders, set when given. test-pid-identity's census reads every start of the driver in the box suites through it.
+ *  主开发 r8939 (2)/(3), ONE HOME: `home` — a folder under one of the `roots`, made if missing — is the HOME every program started
+ *  with this environment gets (a home outside the run's own roots is refused by name: not-own-home); `runnerNames: false` drops the
+ *  runner's own VIBESPACE_* and AGENT_BROWSER_* names (a probe, a browser: none of them is the run's to hand) */
+export function driverEnv(env = {}, { roots = [], tmp = null, xdg = null, home = null, runnerNames = true } = {}) {
   const o = { ...env };
   const own = (v) => !!v && [].concat(roots || []).some((r) => { try { return path.resolve(String(v)) === path.resolve(String(r)) || tiedUnder(String(v), String(r)); } catch { return false; } });
   for (const k of SESSION_NAMES) if (!((k === 'TMPDIR' || k === 'XDG_RUNTIME_DIR') && own(o[k]))) delete o[k];
+  if (!runnerNames) for (const k of Object.keys(o)) if (k.startsWith('VIBESPACE_') || k.startsWith('AGENT_BROWSER_')) delete o[k];
   if (tmp) o.TMPDIR = tmp;
   if (xdg) o.XDG_RUNTIME_DIR = xdg;
+  if (home) {
+    if ([].concat(roots || []).length && !own(home)) throw Object.assign(new Error(`keeper-record-ends: driverEnv refuses the home ${JSON.stringify(String(home))} — not under ${[].concat(roots).join(' or ')} (主开发 r8939: one home rule, under the run's own folder)`), { code: 'not-own-home' });
+    try { fs.mkdirSync(home, { recursive: true, mode: 0o700 }); } catch { /* the program says what it could not do */ }
+    o.HOME = home;
+  }
   return o;
 }
 

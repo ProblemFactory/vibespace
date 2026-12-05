@@ -34,6 +34,7 @@ import { endChild, idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980:
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)): the one scrub
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -59,8 +60,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
 // no desktop in the launch env (the hidden-window rung needs none — and never the owner's); the world's `browser.headed`
 // preference = a windowed browser asked for on a box with no desktop ⇒ the keeper's Xvfb (the no-desktop switch is OFF)
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'].includes(k)));
 const ROOT = scratch('bpasskey-chrome');
+// B-1279 (主开发 r8939 (2)): THE ONE SCRUB — none of the session's seven names (its bus and runtime folder among them), none of the runner's
+// own names; every Chrome the run starts (the driver's headed one through the keeper, the store legs' own) off any session bus
+const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }), DBUS_SESSION_BUS_ADDRESS: 'disabled:', NO_AT_BRIDGE: '1' };
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 let cleaned = false;
 const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
@@ -567,7 +570,7 @@ async function kernelLegs(Dm, tag) {
 }
 
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
+let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
 // THE GATE (主开发 r2876): the driver is judged against THE TREE's declared row (src/browser-verbs.js AGENT_BROWSER_CLI — package.json's
 // install line and floor and the image's install are pinned to it by test-browser-cli-pin), never a version typed here: a driver older
 // than the floor is the named skip. Until r2876 this line asked for EXACTLY 0.38.1, so with the declared 0.38.2 every leg below skipped on
