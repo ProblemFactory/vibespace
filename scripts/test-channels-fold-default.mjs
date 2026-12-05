@@ -27,6 +27,9 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tree = process.env.FDF_TREE ? path.resolve(process.env.FDF_TREE) : repo;
+// the RUNNER'S face (主开发 r8956, the train's hosted red): the Actions runner draws DejaVu Sans — ⑦'s pages force it where this machine
+// has it (fc-list), as test-channels-i18n's driver does, so the kit reads what the hosted run reads
+const FACE = (() => { try { return /DejaVu Sans/.test(require('node:child_process').execFileSync('fc-list', [':', 'family'], { encoding: 'utf8', timeout: 10000 })) ? 'DejaVu Sans' : ''; } catch { return ''; } })();
 const SHOTS = process.env.FDF_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-channels-fold-default') : '');   // the kit's --shots folder too (B-243d)
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -88,7 +91,7 @@ try {
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style><script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(tree, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(tree, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
@@ -256,7 +259,7 @@ LONG = true;
 const fits = {};
 for (const px of [260, 180, 140]) for (const lang of ['en', 'zh', 'ja']) {
   US = { channelsPanelFolds: { 'acct:gmail:a': true } };   // folded by the person's own choice (a section that needs the person opens by default)
-  const pg = await page(1100, 700, `b=after.js&w=${px}px&lang=${lang}`);
+  const pg = await page(1100, 700, `b=after.js&w=${px}px&lang=${lang}&face=runner`);
   fits[`${lang}-${px}`] = await pg.ev(HEADFIT);
   await pg.ev(`(() => { const s = document.querySelector('.chan-account[data-adapter="gmail:a"]'); if (s) s.scrollIntoView({ block: 'center' }); return 1; })()`);   // the folded head IN the picture (a narrow panel scrolls it below)
   await sleep(150);
@@ -265,7 +268,7 @@ for (const px of [260, 180, 140]) for (const lang of ['en', 'zh', 'ja']) {
 }
 const F = Object.entries(fits);
 ok(F.length === 9 && F.every(([, v]) => v && v.folded && v.needN === 12 && v.digits && !v.clipped && (v.whole || v.cutShown) && v.spaced),
-  `⑦ B-243d: a FOLDED head (a long account name, 12 needing the person) at 260, 180 and 140 px (under 160 px of panel the digits stand alone, the sentence on the count's title) in en, zh and ja — the count's DIGITS whole, its words whole or cut WITH an ellipsis, never clipped at the fold's edge, its spaces drawn: ${F.map(([k, v]) => `${k} ${v && v.whole ? 'whole' : v && v.cutShown ? 'words cut, shown' : 'BAD'}`).join(' · ')}`, JSON.stringify(fits));
+  `⑦ B-243d: a FOLDED head (a long account name, 12 needing the person) at 260, 180 and 140 px (under 160 px of panel the digits stand alone, the sentence on the count's title) in en, zh and ja — the count's DIGITS whole, its words whole or cut WITH an ellipsis, never clipped at the fold's edge, its spaces drawn: ${F.map(([k, v]) => `${k} ${v && v.whole ? 'whole' : v && v.cutShown ? 'words cut, shown' : `BAD(${!v ? 'no head' : [!v.digits && 'digits', v.clipped && `clipped: need ${v.at.need} fold ${v.at.fold} head ${v.at.head}`, !v.spaced && 'spaces'].filter(Boolean).join(', ') || 'words'})`}`).join(' · ')} — the face: ${FACE || 'this machine\'s own (no DejaVu Sans here)'}`, JSON.stringify(fits));
 ok(F.every(([, v]) => v && v.nameGave), '⑦ …the account\'s name gave way first (its own ellipsis, or out of the way: its tile names the account)', JSON.stringify(F.map(([k, v]) => [k, v && v.nameGave])));
 if (RED_WHY) ok(false, `⑦ RED not built: ${RED_WHY}`);
 else {
@@ -274,7 +277,7 @@ else {
   const reds = {};
   for (const px of [260, 180]) {
     US = { channelsPanelFolds: { 'acct:gmail:a': true } };
-    const pr = await page(1100, 700, `b=foldrelease.js&w=${px}px&lang=ja&css=red`);
+    const pr = await page(1100, 700, `b=foldrelease.js&w=${px}px&lang=ja&css=red&face=runner`);
     reds[px] = await pr.ev(HEADFIT);
     pr.close();
   }

@@ -7112,10 +7112,14 @@ button.session-placeholder .session-placeholder-say { color: var(--accent); }
    the glyph steps aside too (its ⋯ menu's first row is New path…), else the ⋯ leaves the list and it scrolls sideways */
 @container chan-panel (max-width: 160px) { .chan-sec-head .chan-wh-new { display: none; } }
 /* B-243d (lane nl-mounts): under 160 px of panel a FOLDED head keeps its count's DIGITS alone, in the accent — the separator, the
-   words, the unread part and the dot ride the count's own title; the pencil steps aside (Edit stays in the open head) */
+   words, the unread part and the dot ride the count's own title; the pencil and the account's own count step aside (Edit stays in the
+   open head) — train cure (主开发 r8956): its floor is the digits' own width, never a ch guess, and it fits under the runner's face */
 @container chan-panel (max-width: 160px) {
   .chan-sec.chan-collapsed .chan-sec-fold-sep, .chan-sec.chan-collapsed .chan-sec-fold-w, .chan-sec.chan-collapsed .chan-sec-fold-unread, .chan-sec.chan-collapsed .chan-sec-news { display: none; }
-  .chan-sec.chan-collapsed .chan-sec-fold, .chan-sec.chan-collapsed .chan-sec-fold-need { min-width: var(--fold-n, 0px); }
+  .chan-sec.chan-collapsed .chan-sec-fold, .chan-sec.chan-collapsed .chan-sec-fold-need { min-width: min-content; }   /* the digits alone: their own width in ANY face (the hosted runner draws DejaVu Sans) */
+  /* the account's own count steps aside where the head holds a need count (never «12 12»); the fold takes its place before the buttons */
+  .chan-sec.chan-collapsed .chan-sec-head:has(.chan-sec-fold:not([data-need="0"])) .chan-sec-count { display: none; }
+  .chan-sec.chan-collapsed .chan-sec-head:has(.chan-sec-fold:not([data-need="0"])) .chan-sec-fold { flex: 1 1 auto; }
   .chan-sec.chan-collapsed .chan-sec-head .chan-sec-edit { display: none; }
 }
 @media (max-width: 480px) { .chan-wh-new-label { display: none; } .chan-wh-new { width: 36px; height: 36px; padding: 0; justify-content: center; } }
