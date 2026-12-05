@@ -47,7 +47,7 @@ const STRANGERS = [
   { pid: SB, files: { stat: STAT(SB, 'made-up-b'), environ: 'HOME=/nowhere\0', cmdline: 'made-up\0' } },
 ];
 const OWN = new Set();
-const addOwn = (...pids) => { let more = false; for (const p of pids) if (Number(p) > 1 && !OWN.has(Number(p))) { OWN.add(Number(p)); more = true; } if (more || !fs.existsSync(TABLE)) fs.writeFileSync(TABLE, JSON.stringify({ own: [...OWN], strangers: STRANGERS })); };
+const addOwn = (...pids) => { let more = false; for (const p of pids) if (Number(p) > 1 && !OWN.has(Number(p))) { OWN.add(Number(p)); more = true; } if (more || !fs.existsSync(TABLE)) { const tmp = `${TABLE}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ own: [...OWN], strangers: STRANGERS })); fs.renameSync(tmp, TABLE); }   /* r8947 the belt: the table is written WHOLE or not at all — a reader never meets it half-written */ };
 addOwn();
 Object.assign(process.env, { VS_STANDIN_TABLE: TABLE, VS_STANDIN_ROOT: String(process.pid), VS_STANDIN_LOG: READS, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${STANDIN}`.trim() });
 const SI = require(STANDIN);   // installed here too (the env above): the engine's own reads in this process go through it
@@ -160,10 +160,15 @@ const WORDS = anchored(anchored(PACE(WRAP), 'max: 4096,', 'max: 1,', 'a record t
 // life doubled (1, 2, 4, 8 s), at most four tries, the try said; a scene still not formed after its last try is the suite's red BY ITS
 // OWN NAME (主开发 r6219), judged by a pure control. FORMED AT WILL below: a record that never walks before the stop — the gate's reading
 const WALK_END = '  if (Date.now() - t0 > 2 * RECORD.walkMs) RECORD.skip = true;\n';
+const COUNT_SAY = '  if (!scoped() && (RECORD.unseen || RECORD.cut)) sayOwn(';   // the line right after the stop's count (the copy's witness goes before it)
 const pidIn = (f) => { try { return Number(fs.readFileSync(f, 'utf8').trim()) || 0; } catch { return 0; } };
 const wordsScene = async (src, tag, life = 1, { ignoreTerm = false } = {}) => {
-  const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`), PAST = path.join(D, `${tag}.past`);
-  const seen = anchored(src, WALK_END, WALK_END + `  try { require('fs').writeFileSync(${JSON.stringify(PAST)}, JSON.stringify({ past: [...RECORD.over.values()].map((r) => r[0]), cut: !!RECORD.cut })); } catch { }   /* the suite's witness: who stands past the rows, and whether that walk was cut */\n`, 'the walk says who stands past the record\'s rows');
+  const READY = path.join(D, `${tag}.ready`), S1 = path.join(D, `${tag}.s1`), S2 = path.join(D, `${tag}.s2`), PAST = path.join(D, `${tag}.past`), COUNTW = path.join(D, `${tag}.count`);
+  // r8947 (2) THE LEG NAMES ITS MISS: right after the stop's count, the copy writes what the stand-in saw for each member past the rows
+  // (the cached moment the count used — its table read ok / unread / absent, its rows, whether it holds the member — a fresh look, and
+  // each member straight from the process table where the fresh look holds it as ours) beside the count itself
+  const counted = (x) => anchored(x, COUNT_SAY, `  try { const pf = require('fs'), ids = [...RECORD.over.values()].map((r) => r[0]); pf.writeFileSync(${JSON.stringify(COUNTW)}, JSON.stringify({ unseen: RECORD.unseen, recorded: [...RECORD.over.values()].map((r) => ({ pid: r[0], start: r[1] })), view: typeof pf.__vsStandinView === 'function' ? pf.__vsStandinView(ids) : null })); } catch { }   /* the suite's witness of its count (r8947) */\n` + COUNT_SAY, 'the count says what it saw');
+  const seen = counted(anchored(src, WALK_END, WALK_END + `  try { require('fs').writeFileSync(${JSON.stringify(PAST)}, JSON.stringify({ past: [...RECORD.over.values()].map((r) => r[0]), cut: !!RECORD.cut })); } catch { }   /* the suite's witness: who stands past the rows, and whether that walk was cut */\n`, 'the walk says who stands past the record\'s rows'));
   // each member: its own session, no environment (so the machine's scan has no mark either), started by a subshell that ends after the
   // job's life — then the members are re-parented OUT of the tree; `trap` (when asked) makes a member outlive the stop's SIGTERM
   const member = (f) => `setsid env -i /bin/sh -c '${ignoreTerm ? 'trap "" TERM; ' : ''}echo $$ > ${f}; exec sleep 300'`;
@@ -172,8 +177,9 @@ const wordsScene = async (src, tag, life = 1, { ignoreTerm = false } = {}) => {
   clearInterval(watch);
   for (const f of [S1, S2]) idOf(f);   // ours: ended by identity at the suite's end
   let w = { past: [], cut: false }; try { w = JSON.parse(fs.readFileSync(PAST, 'utf8')); } catch { }
+  let count = null; try { count = JSON.parse(fs.readFileSync(COUNTW, 'utf8')); } catch { }
   const members = [pidIn(S1), pidIn(S2)].filter((n) => n > 1);
-  return { ...r, past: w.past, walkCutSeen: w.cut, met: members.length === 2 && members.every((n) => w.past.includes(n)), life };
+  return { ...r, past: w.past, walkCutSeen: w.cut, met: members.length === 2 && members.every((n) => w.past.includes(n)), life, count };
 };
 const unformedRec = (z) => `THE SCENE «two members outside the group, a record of one» DID NOT FORM in ${z.tries} tries (not both members past the record's row at its last walk before the stop — the job's life last ${z.life} s): the suite's own red, its last reading (${JSON.stringify(z.past)})`;
 let R2 = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2 = { ...(await wordsScene(WORDS, `words-${k}`, life)), tries: k }; if (R2.met) break; }
@@ -184,7 +190,7 @@ ok(R2.up && R2.ended, `PLANT: the job ran with three members (a record that hold
 // THE COUNT's LAW is «each once, never once a pace»: the two outside its group past the record's one row, over TEN paces and more (the
 // release form would have counted ten or more) — EXACTLY 2: only the record knew them and no reach of the stop signalled them; the
 // walk's cut said as the witness saw it at the last walk (true facts, never a clock)
-ok(re.unseen === 2 && re.lookCut === true && !!re.walkCut === !!R2.walkCutSeen, `the run's record carries what its stop could not look at — EACH ONCE (r6110 (b)): ${re.unseen} of the two outside its group past the record's one row, over ten paces (never once a pace); the last look cut`, { reach: re, walkCutSeen: R2.walkCutSeen });
+ok(re.unseen === 2 && re.lookCut === true && !!re.walkCut === !!R2.walkCutSeen, `the run's record carries what its stop could not look at — EACH ONCE (r6110 (b)): ${re.unseen} of the two outside its group past the record's one row, over ten paces (never once a pace); the last look cut${re.unseen === 2 ? '' : ` — r8947: THE COUNT SAW ${JSON.stringify(R2.count)}`}`, { reach: re, walkCutSeen: R2.walkCutSeen, count: R2.count });
 ok(R2.logs.some((l) => l.includes('its stop could not look at') && l.includes('its stop could not check the whole machine for a process that left it at once')), 'the journal says both, one sentence a cause', R2.logs.filter((l) => /could not/.test(l)));
 ok(R2.snap.run && R2.snap.run.reach && R2.snap.run.reach.lookCut === true && R2.snap.run.reach.unseen === re.unseen, 'the snapshot hands the run\'s line its facts', R2.snap.run && R2.snap.run.reach);
 ok(/\[job-wrapper\] stop: its stop could not look at 2 processes it started \(its record holds 1\) — they may be left running/.test(R2.log), 'the job\'s own log says the first reach\'s limit', R2.log.split('\n').filter((l) => /could not look/.test(l)));
@@ -257,6 +263,20 @@ console.log('§4 the stand-in for the machine\'s process table: what this suite 
   fs.writeFileSync(LOW, anchored(fs.readFileSync(STANDIN, 'utf8'), '.filter((s) => s && Number.isSafeInteger(Number(s.pid)) && Number(s.pid) >= NEVER_A_PID_FROM)', '', 'a stand-in that honours any number'));
   ok(require(LOW).strangersOf([{ pid: NEVER_A_PID - 3 }]).size === 1, 'RED: a copy without the bound honours a stranger numbered below 2^22 — a number a real process on the box can hold (the law above bites)');
   ok(bornSaid === 'read' && staleSaid === 'ENOENT', 'a child born inside the cache\'s moment is asked fresh and read as OUR OWN; RED: a copy that trusts its cached moment refuses it — the first try\'s «H not alive» and its crash (the law above bites)', { bornSaid, staleSaid });
+  // r8947 THE BELT (a belt, not a placed cure — the 431 proof's first-try red stays NOT PLACED): a table the stand-in could not PARSE is
+  // NOT READ — a process it cannot judge then answers EIO, never «no such file»; an ABSENT table stays the empty answer (the suite's end)
+  const unread = (table) => ({ own: new Set([process.pid]), strangers: new Map(), table });
+  const said2 = (j, q) => { try { j(`/proc/${q}/stat`); return 'read'; } catch (e) { return e.code; } };
+  ok(said2(SI.makeJudge({ state: () => unread('unread') }), parent) === 'EIO' && said2(SI.makeJudge({ state: () => unread('absent') }), parent) === 'ENOENT' && said2(SI.makeJudge({ state: () => unread('ok') }), parent) === 'ENOENT',
+    'r8947 the belt (reading nothing): a table the stand-in could not parse makes every process it cannot judge NOT READ (EIO), never «no such file»; an absent or a read table refuses as before');
+  // …and the whole road, in a child of this suite: a TORN table (half-written JSON) beside a witness the scenes set free
+  const tw = witness(), TORN = path.join(D, 'standin-table-torn.json'), RELEASE = path.join(D, 'standin-release-reader.cjs');
+  fs.writeFileSync(TORN, JSON.stringify({ own: [tw.pid], strangers: [] }).slice(0, 12));
+  fs.writeFileSync(RELEASE, anchored(fs.readFileSync(STANDIN, 'utf8'), /^ {2}const table = \(\) => \{ let raw;[^\n]*\n/m, "  const table = () => { try { return JSON.parse(rf.call(fs, tablePath, 'utf8')); } catch { return { own: [], strangers: [] }; } };\n", 'the release\'s reader (an empty table on a parse failure)'));
+  const readVia = (mod, table) => String(spawnSync(process.execPath, ['-e', `try { require('fs').readFileSync('/proc/${tw.pid}/stat'); console.log('read'); } catch (e) { console.log(e.code); }`], { encoding: 'utf8', env: { PATH: process.env.PATH, VS_STANDIN_TABLE: table, VS_STANDIN_ROOT: String(process.pid), NODE_OPTIONS: `--require ${mod}` } }).stdout || '').trim();
+  const tornNow = readVia(STANDIN, TORN), tornRelease = readVia(RELEASE, TORN), absentNow = readVia(STANDIN, path.join(D, 'no-such-table.json'));
+  ok(tornNow === 'EIO' && absentNow === 'ENOENT', `r8947 the belt: a set-free process under a TORN table is NOT READ (${tornNow}); under an absent table it is refused as before (${absentNow})`, { tornNow, absentNow });
+  ok(tornRelease === 'ENOENT', `RED (the release's reader — an empty table on a parse failure): the same process reads «no such file» (${tornRelease}) — every set-free process hidden at once, the 431 count's «0» by this road`, { tornRelease });
 }
 // ════════ §5 B-25a2 (主开发 r7981) — WHAT A RECORD WALK KEEPS OUT IS JUDGED FROM ITS LISTING ════════
 console.log('§5 B-25a2 (主开发 r7981): what a record walk keeps out is judged from its LISTING — a row listed under a kept process stays kept though that process has gone since; a doubt is left alone; a row kept once in a run is never recorded later in it; nothing else moves');
