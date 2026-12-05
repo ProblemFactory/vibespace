@@ -1007,6 +1007,25 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const CLI = 'data/bin/' + 'vibespace-browser';
     ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
       'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
+    // r8939 (1): THE LOOPBACK — every scratch hub a box-row suite starts (a start of server.js) names HOST: '127.0.0.1' in its own
+    // environment: the server's default is every interface, and the box suites' hubs run with sign-in off. 7 hub starts named none at 9848e7656
+    const ROWS = [...BOX, 'scripts/test-browser-environment-measure.mjs', 'scripts/test-browser-passkey-chrome.mjs', 'scripts/test-browser-profiles.mjs'];
+    const rowTexts = Object.fromEntries(ROWS.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
+    const hubOpen = (txts) => {
+      const out = [];
+      for (const [f, s] of Object.entries(txts)) for (const m of s.matchAll(START)) {
+        const ls = s.lastIndexOf('\n', m.index) + 1, ln = s.slice(ls, m.index).trimStart();
+        if (ln.startsWith('//') || ln.startsWith('*')) continue;
+        const t = callText(s, m.index); if (!t.slice(0, 400).includes("'server.js'")) continue;
+        if (!/\bHOST\s*:\s*'127\.0\.0\.1'/.test(envOf(t) || '')) out.push(`${f}:${s.slice(0, m.index).split('\n').length} ${t.slice(0, 90)}`);
+      }
+      return out;
+    };
+    const hubs = Object.values(rowTexts).reduce((n, s) => n + [...s.matchAll(START)].filter((m) => callText(s, m.index).slice(0, 400).includes("'server.js'")).length, 0), openHubs = hubOpen(rowTexts);
+    ok(openHubs.length === 0 && hubs >= 7, `THE LOOPBACK (B-1279, 主开发 r8939 (1)): every scratch hub the ${ROWS.length} box-row suites start (${hubs}) names HOST 127.0.0.1 — never every interface with sign-in off`, openHubs);
+    const LV2 = 'scripts/test-browser-live.mjs';
+    ok(hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT) } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '0.0.0.0' } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '127.0.0.1' } });" }).length === 0,
+      'RED (a planted hub start naming no host, one naming every interface) — each counted; one on the loopback is not');
     // round wf_192948de-8d7 (line 3's should): A ROOT OF THE SAME NAME AND PID AN EARLIER RUN LEFT — its records name processes born before this
     // run. The daemon and its browser are LEFT and said, never held: nothing born before the run is judged, whatever folder names it
     const BB = path.join(KR, 'born-before'); fs.mkdirSync(BB, { recursive: true });

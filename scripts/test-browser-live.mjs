@@ -1335,7 +1335,7 @@ else await (async () => {
   for (const k of Object.keys(baseEnv)) if (k.startsWith('AGENT_BROWSER_')) delete baseEnv[k];
   let journal = '';
   const PORT = await freePort();   // picked right before the bind (mirror-197: a port held free across a copy + boot is a race)
-  const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(srv);
   srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
   const booted = await until(() => journal.includes('Ready.'), 40000, 100);
@@ -1578,7 +1578,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
   for (const k of Object.keys(env2)) if (k.startsWith('AGENT_BROWSER_')) delete env2[k];
   let journal2 = '';
   const PORT2 = await freePort();   // picked right before the bind — after the copy and the rebuild (mirror-197)
-  const srv2 = spawn('node', ['server.js'], { cwd: wt2, env: { ...env2, ...VNC_ENV, PORT: String(PORT2), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv2 = spawn('node', ['server.js'], { cwd: wt2, env: { ...env2, ...VNC_ENV, PORT: String(PORT2), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   procs.add(srv2);
   srv2.stdout.on('data', (d) => { journal2 += d; }); srv2.stderr.on('data', (d) => { journal2 += d; });
   let chrome2 = null, cdp2 = null, wsMain2 = null;
@@ -2120,7 +2120,7 @@ await (async () => {
     if (DISPLAY_N !== null) baseEnv.DISPLAY = `:${DISPLAY_N}`; else delete baseEnv.DISPLAY;
     const PORT5 = await freePort();
     let journal = '';
-    const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, ...VNC_ENV, PORT: String(PORT5) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, ...VNC_ENV, PORT: String(PORT5), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(srv); procs5.push(srv);
     srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
     if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 40000, 100)), '⑤ the worktree server booted (real agent-browser on its PATH)', journal.slice(-600))) return;

@@ -277,7 +277,7 @@ fs.symlinkSync(process.execPath, path.join(BIN, 'node')); // node by itself (nev
 const NP = chromeNamesProgram(path.join(ROOT, 'chrome-bin'), { PATH: `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin` });
 Object.assign(env, { PATH: NP ? NP.env.PATH : `${BIN}:${path.dirname(REAL_AB)}:/usr/bin:/bin`, CLAUDE_CMD: path.join(BIN, 'claude'), HOME, XDG_RUNTIME_DIR: XDG, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AT_BRIDGE: '1', MESA_SHADER_CACHE_DISABLE: 'true', DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
 let journal = '';
-const bootHub = (port) => spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });   // B-1279 (主开发 r8789): the suite's ONE boot site, the second hub after (g1) boots through it
+const bootHub = (port) => spawn(process.execPath, ['server.js'], { cwd: INST, env: { ...env, ...VNC, PORT: String(port), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });   // B-1279 (主开发 r8789): the suite's ONE boot site, the second hub after (g1) boots through it
 const srv = bootHub(PORT);
 procs.add(srv); hubSrv = srv;
 holdTick = setInterval(() => { try { holdHub(); } catch { /* the next tick reads again */ } }, 1000); holdTick.unref();   // B-1279: the hub's records, read while what they name lives
