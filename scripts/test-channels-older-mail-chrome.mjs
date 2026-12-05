@@ -239,8 +239,19 @@ try {
   const coldDir = fs.readFileSync(COLDDIR, 'utf8');
   /** the panel's end row brought into view (a phone's screen is short), then the picture */
   const shotNote = async (name) => { await evaljs(`(() => { const n = document.querySelector('.rail-panel-channels .chan-list-note'); if (n) n.scrollIntoView({ block: 'center' }); return !!n; })()`); await sleep(300); return shot(name); };
+  // «No conversation matches» FIRST, at a desk's width — before any scene removes a segment's file (a file removed and not yet read is
+  // «unread» at the next search, where the no-match sentence is never drawn, by design)
+  let pic = 26;
+  for (const lang of ['en', 'zh']) {
+    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app at a desk's width again`);
+    ok(verdictOf(await filter('zzzz-no-such-words')), `${lang}: words nothing matches`);
+    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } return { none: false }; })()`);
+    ok(!!(none && none.none && !none.searching), `${lang}: «${W[lang].none}…» drawn — at «done» only, nothing searching beside it`, none);
+    await shot(`${pic++}-no-match-${lang}`);   // pictures 26 (en), 27 (zh)
+    await filter('');
+  }
   const sizes = [['desk', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false }], ['phone', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }]];
-  let pic = 10, tear = 1, words = 0;
+  pic = 10; let tear = 1, words = 0;
   for (const lang of ['en', 'zh']) for (const [size, metrics] of sizes) {
     const w = W[lang];
     // the app loaded and the Channels rail opened at a desk's width; a phone's width then NARROWS THE VIEWPORT IN PLACE (the panel stays
@@ -248,7 +259,8 @@ try {
     await cdp('Emulation.clearDeviceMetricsOverride');
     ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app and the Channels rail's All list at a desk's width`);
     if (size === 'phone') { await cdp('Emulation.setDeviceMetricsOverride', metrics); await sleep(600); }
-    ok(verdictOf(await evaljs(`window.innerWidth === ${metrics.width} && !!document.querySelector('.rail-panel-channels')`)), `${lang} at a ${size}'s width (${metrics.width}): the Channels panel stands`);
+    const stands = await evaljs(`({ panel: !!document.querySelector('.rail-panel-channels .chan-find-input'), inner: window.innerWidth, screen: screen.width })`);   // the layout width is a fact said, not judged (a page with no viewport tag lays out wider than the screen)
+    ok(verdictOf(!!(stands && stands.panel)), `${lang} at a ${size}'s width (${metrics.width} px screen; the page lays out at ${stands && stands.inner} px): the Channels panel and its filter stand`, stands);
     words++;
     try {
     // (1) searching: the scan held by the suite's mark
@@ -283,14 +295,6 @@ try {
     } finally { fs.rmSync(SCANHOLD, { force: true }); fs.rmSync(OVER, { force: true }); }   // a scene that failed never leaves a later search held
   }
   await cdp('Emulation.clearDeviceMetricsOverride');
-  for (const lang of ['en', 'zh']) {
-    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app at a desk's width again`);
-    ok(verdictOf(await filter('zzzz-no-such-words')), `${lang}: words nothing matches`);
-    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } return { none: false }; })()`);
-    ok(!!(none && none.none && !none.searching), `${lang}: «${W[lang].none}…» drawn — at «done» only, nothing searching beside it`, none);
-    await shot(`${pic++}-no-match-${lang}`);
-    await filter('');
-  }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally { try { ws.close(); } catch { } }
 say(`pictures: ${SHOTS}`);
