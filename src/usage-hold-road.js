@@ -178,7 +178,7 @@ class UsageHoldRoad {
     // HELD (its hold, in order) and that month paused and said; a month back in shape drains its hold first (these rows
     // then queued in the hold behind it); every other month ingests as usual
     for (const shard of shards) {
-      const v = this._shapeVerdict(shard), paused = this._pausedShards.has(this._pauseKey(hostId, shard));
+      const paused = this._pausedShards.has(this._pauseKey(hostId, shard)), v = this._shapeVerdict(shard, { kick: !paused });   // record 3128's hole: an unpaused month's index read is started with its verdict
       // record 3128's hole (r8892 (4) line 4): A MONTH WHOSE SHAPE IS BEING READ (or could not be read) WAITS — nothing of it appended
       // or held, the batch unacked (the device keeps its rows, its cursor unmoved), retryAfter; the batch's other months go on (r9).
       // It is SAID: the Usage window's ledger note (ingestWaiting), and an unread file once in the journal by month and machine id
@@ -394,7 +394,7 @@ class UsageHoldRoad {
     }, { limit });
   }
   /** Resolves when no index is loading in steps (a suite; a caller that wants the batch it was deferred for in). */
-  ingestIndexSettled() { return Promise.all([...this._ingestIx.values()].map((ix) => ix.loading || null).filter(Boolean)).then(() => { }); }
+  ingestIndexSettled() { return Promise.all([...[...this._ingestIx.values()].map((ix) => ix.loading || null), ...(this._shapeReads ? [...this._shapeReads.values()].map((r) => r.p) : [])].filter(Boolean)).then(() => { }); }   // record 3128's hole: and every shape read in flight
   _noteDuplicates(hostId, appended, duplicates) {
     const d = this._dupLog.get(hostId) || { at: 0, appended: 0, duplicates: 0, calls: 0 };
     d.appended += appended; d.duplicates += duplicates; d.calls++;
@@ -417,11 +417,12 @@ class UsageHoldRoad {
    *  inode the pass read, `_isProven`: a file rewritten since is unproven and gets its dedup); a pause the INDEX judged
    *  before a restart (`_judging`, restorePause) is judged by the index again, never by the sample (`judging` until it is
    *  read — after the ledger loads). */
-  _shapeVerdict(shard) {
+  _shapeVerdict(shard, { kick = false } = {}) {
     // record 3128's hole (r8892 (4) line 5): a shard that does not exist yet is in shape (a new month); a stat that FAILED is no
     // verdict — «unread», never «in shape» (the release answered {ok: true} for both)
     let st; try { st = fs.statSync(shard); } catch (e) { this._judging.delete(shard); return e && e.code === 'ENOENT' ? { ok: true } : this._shapeWait(shard, null, e); }
-    const ix = this._ingestIx.get(shard), j = this._judging.get(shard);
+    let ix = this._ingestIx.get(shard);
+    const j = this._judging.get(shard);
     if (j && j.ino == null) j.ino = st.ino; // the file the boot found (restorePause judges at once)
     // the ids bound and the size are exact rules of their own: either one judging it out ends a «judging» wait
     if (ix && ix.over && ix.ino === st.ino) { this._judging.delete(shard); return { ok: false, why: 'ids', size: st.size, ratio: null, shard, exact: true }; }
@@ -432,6 +433,10 @@ class UsageHoldRoad {
       this._judging.delete(shard); // the index read it: its count judges below
     }
     if (st.size < this._shapeRatioMinBytes()) return { ok: true, size: st.size };
+    // record 3128's hole (r8910): the INGEST's verdict of a month nobody paused, whose index has not read the shard, starts that read
+    // (`kick`: inline when it is one read, off the loop otherwise) — its exact count then judges; the sample answers only while the
+    // index is still being read. A paused month is never read for its index (F4, r4): its callers never kick.
+    if (kick && !(ix && !ix.loading && ix.ino === st.ino && ix.size > 0)) { try { this._ingestIndex(shard); } catch { } ix = this._ingestIx.get(shard); }
     if (ix && !ix.loading && ix.ino === st.ino && ix.size > 0 && ix.rids.size) {
       const ratio = (ix.rows || 0) / ix.rids.size;
       if (ratio > SHAPE_MAX_RATIO) return { ok: false, why: 'ratio', size: st.size, ratio, shard, exact: true };
