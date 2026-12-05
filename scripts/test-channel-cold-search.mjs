@@ -32,6 +32,13 @@
 //   ⑮ r8898 (1), at the train standing on 2.369.435: FOR A MAIL ACCOUNT (the fake's directory class read as the mail kind's 'single',
 //      this process only), an agent with no visible reach of its own is told NO count and NO mark of older threads, whatever the
 //      account's directory switches say (off, single chats on, both on). CONTROL: the account grain visible to it — the count said
+//   ⑯ r9038 MUST 1 — NOT READ IS NEVER EMPTY: two archived accounts in scope, one ready, one never searched (its archive not read):
+//      a query nothing matches in the ready one answers «unread» (the account counted, the count open), never «done». RED (a copy that
+//      makes the state from the scan alone): «done» — the no-match sentence over mail nobody searched
+//   ⑰ r9038 (c): A REQUESTER THAT WENT AWAY (its awaited ask's connection closed) frees its scan still waiting — out of the queue at
+//      once. RED (a copy whose awaited ask never hears it leave): the wait slot held
+//   ⑱ the queued scan's bound (PERSON_MS, shortened in this process) ends it «busy»; the same words asked again START a new scan that
+//      runs to «done» (r9038's should, taken). RED (a copy whose re-ask joins the ended one): «busy» again, for ever
 // Run: node scripts/test-channel-cold-search.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -174,8 +181,8 @@ try {
     const dir2 = coldDirOf(w2.dataDir), segs2 = segFiles(dir2);
     fs.rmSync(path.join(dir2, segs2[2])); fs.mkdirSync(path.join(dir2, segs2[2]));   // a name that is no file: the read fails (no verdict on the bytes)
     const r2 = await (await serve(w2.e))(q({ q: 'made-up', who: 'fl', older: 'wait' }));
-    ok(r2.status === 200 && r2.body.archive.state === 'unread' && r2.body.archive.parts === 1 && r2.body.rows.length === 14 && w2.e.store.cold.verdictOf(A).torn.length === 0,
-      `a failed read of one segment: «${r2.body && r2.body.archive.state}», counted (${r2.body && r2.body.archive.parts}), the other ${r2.body && r2.body.rows.length} rows shown, NOTHING marked torn`);
+    ok(r2.status === 200 && r2.body.archive.state === 'unread' && r2.body.archive.parts === 1 && r2.body.rows.length === 14 && !!r2.body.next && w2.e.store.cold.verdictOf(A).torn.length === 0,
+      `a failed read of one segment (the oldest): «${r2.body && r2.body.archive.state}», counted (${r2.body && r2.body.archive.parts}), the ${r2.body && r2.body.rows.length} rows above it shown, the page cut at its top (a cursor: ${!!(r2.body && r2.body.next)} — r9038 MUST 2), NOTHING marked torn`);
     const w3 = await world('torn-rel', { archive: T });
     const dir3 = coldDirOf(w3.dataDir); fs.rmSync(path.join(dir3, segFiles(dir3)[1]));
     const rel = await w3.e.store.cold.scan(A, 'made-up');
@@ -192,8 +199,8 @@ try {
     const r = await call(q({ q: 'made-up', who: 'nf1', older: 'wait' }));
     const p = await call(q({ limit: '10' }));
     const v = w.e.store.cold.verdictOf(A);
-    ok(r.status === 200 && r.body.archive.state === 'unread' && r.body.archive.parts === 2 && r.body.archive.of === 2 && v.torn.length === 0 && !fs.existsSync(dir),
-      `the folder away: the search «${r.body && r.body.archive.state}» (${r.body && r.body.archive.parts} of ${r.body && r.body.archive.of} parts), no segment marked torn, the folder not made again`, { s: r.body && r.body.archive, torn: v.torn });
+    ok(r.status === 200 && r.body.archive.state === 'unread' && r.body.archive.parts === 1 && r.body.archive.of === 2 && r.body.rows.length === 0 && !!r.body.next && v.torn.length === 0 && !fs.existsSync(dir),
+      `the folder away: the search «${r.body && r.body.archive.state}» — its first part not read ends the page at its top (${r.body && r.body.archive.parts} of ${r.body && r.body.archive.of} parts counted, the rest below the cut, a cursor: ${!!(r.body && r.body.next)}), no segment marked torn, the folder not made again`, { s: r.body && r.body.archive, torn: v.torn });
     ok(p.status === 200 && p.body.archive && p.body.archive.unread > 0 && w.e.store.cold.verdictOf(A).torn.length === 0, `a list page with the folder away: ${p.body && p.body.archive && p.body.archive.unread} lines counted unread, no segment marked torn (C4a's page tear met the folder first)`);
     await w.e.store.cold.forgetMemory(A);
     let refused = null;
@@ -323,6 +330,9 @@ try {
     const panel = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
     const miss = KEYS.filter((k) => !zh[k] || !ja[k] || !panel.includes(`t('${k}'`) || (/\{n\}/.test(k) && (!zh[k].includes('{n}') || !ja[k].includes('{n}'))));
     ok(!miss.length, `${KEYS.length} keys drawn by the panel, each in zh and ja with its placeholders`, miss);
+    // r9038 (a): no state stands with nothing left that can change it — the panel asks again while the answer says searching or busy (or failed)
+    ok(/let pause = SEARCH_REASK_MS;\n\s+for \(;;\) \{\n\s+const gen2 = store\.gen;\n\s+const later = await fetchJson\(url\(\{ \.\.\.qs, older: 'wait' \}\)\);/.test(panel) && /if \(st !== 'searching' && st !== 'busy' && st !== 'failed'\) break;/.test(panel) && /const SEARCH_REASK_MS = 2000, SEARCH_REASK_MAX_MS = 30000;/.test(panel),
+      'PIN (r9038 (a)): the panel asks again while its answer says «searching» or «busy» or the ask failed (a pause from 2 s doubled to at most 30 s) — the browser suite\'s busy scene reads it at a turn waited past its bound', null);
     // the chrome suite's no-match pictures (26, 27): a hub with no group and no attention row drew «No groups yet» over a search that found nothing
     ok(/\} else if \(!rows\.length && !q\.trim\(\)\) \{/.test(panel), 'PIN: «No groups yet» is drawn with no query only — a search that found nothing says «No conversation matches» with no group and no attention row too', null);
   }
@@ -341,6 +351,75 @@ try {
     const ga = await w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] });
     const seen = w.e.listFor(AG, {});
     ok(!!(ga && ga.ok) && !!seen.archive && seen.archive.rows === 9, `CONTROL: the same account, its grain visible to the agent, says its older threads (${JSON.stringify(seen.archive)}) — a count that leaked would be seen`);
+  }
+  console.log('⑯ r9038 MUST 1: two archived accounts in scope, one never searched — never «done»');
+  {
+    const T = Array.from({ length: 14 }, (_, i) => arch(i));
+    const leg16 = async (tag, eng) => {
+      const w = await world(tag, { archive: T, eng });
+      const push = () => w.e.adapterRecords().adapters.find((r) => r.id === 'fake-push');
+      await w.e.store.adapters.update(() => { const r = push(); r.identity = { email: 'push@example.invalid' }; r.linkedAt = T0; r.archive = { next: 1, rows: 7 }; });   // an archive on record, its folder never made: not read
+      const r = await (await serve(w.e))(q({ q: 'nothing-like-this', who: 'mx', older: 'wait' }));
+      const a = r.body && r.body.archive;
+      return { status: r.status, state: a && a.state, unreadAccts: a && a.accountsUnread, open: a && a.open, push: a && (a.accounts || []).find((x) => x.id === 'fake-push') };
+    };
+    const r = await leg16('mixed');
+    ok(r.status === 200 && r.state === 'unread' && r.unreadAccts === 1 && r.open === true && r.push && r.push.state !== 'ready', `fake-poll ready and searched, fake-push «${r.push && r.push.state}» never searched: «${r.state}», ${r.unreadAccts} account counted, the count open — never «done» (no «No conversation matches» over mail nobody searched)`, r);
+    const SCANONLY = anchored(ENG_SRC, "const notSearched = (S.accounts || []).filter((a) => a && a.state !== 'ready').length;", 'const notSearched = 0;', 'the state made from the scan alone');
+    const rr = await leg16('mixed-red', MC.load(ENG_REL, SCANONLY, 'scan-alone'));
+    ok(rr.state === 'done' && rr.open === false, `RED (a copy that makes the state from the scan alone): «${rr.state}», the count closed — the no-match sentence's state over an account nobody searched`, rr);
+  }
+
+  /** scans HELD: every scan of this engine waits for the gate before its first segment (as the browser suite's preload holds them) */
+  const holdScans = (w) => { let open; const gate = new Promise((z) => { open = z; }); const real = w.e.store.cold.scanSteps; w.e.store.cold.scanSteps = async (...x) => { await gate; return real(...x); }; return () => { open(); }; };
+  const askOf = (w) => (who, older) => { const a = { view: 'all', q: 'made-up', who, older: older ? 'wait' : '', limit: 200 }; return w.e.rowsCold(a, w.e.rows(a)); };
+
+  console.log('⑰ r9038 (c): a requester that went away frees its scan still waiting');
+  {
+    const T = Array.from({ length: 21 }, (_, i) => arch(i));
+    const leg17 = async (tag, eng) => {
+      const w = await world(tag, { archive: T, eng });
+      const lift = holdScans(w), ask = askOf(w);
+      const running = [1, 2, 3, 4].map((k) => ask(`g${k}`, true));
+      ask('g5', false);   // the fifth waits its turn
+      const c5 = ask('g5', true), before = w.e.searchStats().waiting;
+      const r5 = c5.search ? await w.e.rowsMerged(c5, { left: Promise.resolve() }) : c5.answer;   // its page closed before the answer
+      const after = w.e.searchStats().waiting;
+      lift(); await Promise.all(running.map((c) => w.e.rowsMerged(c)));
+      return { before, after, state: r5 && r5.archive && r5.archive.state };
+    };
+    const r = await leg17('left');
+    ok(r.before === 1 && r.after === 0, `the fifth scan waiting (${r.before}); its awaited ask's connection closed: out of the queue at once (${r.after} waiting) — the slot never held to its bound`, r);
+    const DEAF = anchored(ENG_SRC, '    if (gone) searchLeft(S);', '    if (gone) { }', 'an awaited ask that never hears its requester leave');
+    const rr = await leg17('left-red', MC.load(ENG_REL, DEAF, 'deaf'));
+    ok(rr.after === 1, `RED (a copy whose awaited ask never hears its requester leave): the wait slot held (${rr.after} waiting)`, rr);
+  }
+
+  console.log('⑱ the queued scan\'s bound ends it «busy»; the same words asked again start a new scan (r9038\'s should, taken)');
+  {
+    const T = Array.from({ length: 21 }, (_, i) => arch(i));
+    const leg18 = async (tag, eng) => {
+      const w = await world(tag, { archive: T, eng });
+      const lift = holdScans(w), ask = askOf(w), was = CD.PERSON_MS;
+      let expired, again;
+      try {
+        CD.PERSON_MS = 150;   // the product's 20 s, shortened in this process
+        const running = [1, 2, 3, 4].map((k) => ask(`h${k}`, true));
+        ask('h5', false);
+        const c5 = ask('h5', true);
+        expired = c5.search ? await w.e.rowsMerged(c5) : c5.answer;   // its turn never came within its bound
+        lift(); await Promise.all(running.map((c) => w.e.rowsMerged(c)));
+        CD.PERSON_MS = was;
+        const c5b = ask('h5', true);   // the same words asked again (the panel's re-ask)
+        again = c5b.search ? await w.e.rowsMerged(c5b) : c5b.answer;
+      } finally { CD.PERSON_MS = was; lift(); }
+      return { expired: expired && expired.archive && expired.archive.state, again: again && again.archive && again.archive.state, rows: again && again.rows ? again.rows.length : 0 };
+    };
+    const r = await leg18('reask');
+    ok(r.expired === 'busy' && r.again === 'done' && r.rows === 21, `a turn waited past its bound: «${r.expired}»; the same words asked again: a new scan, «${r.again}» with ${r.rows} rows`, r);
+    const JOINS = anchored(ENG_SRC, "    if (S && (S.superseded || (S.ended && S.result && S.result.never))) { if (!S.ended) S.superseded = true; searches.delete(key); S = null; }\n", '', 'a re-ask that joins the ended scan');
+    const rr = await leg18('reask-red', MC.load(ENG_REL, JOINS, 'joins-ended'));
+    ok(rr.again === 'busy', `RED (a copy whose re-ask joins the ended scan): «${rr.again}» again — nothing left that can change it`, rr);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {

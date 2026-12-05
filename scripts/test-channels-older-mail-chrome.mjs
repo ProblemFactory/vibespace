@@ -18,8 +18,10 @@
 //      phone's (390), en and zh, each its own picture: «Searching older mail…» (the scan held by the suite's mark), «Many searches are
 //      running…» (three more requesters' scans held: the panel's newer query waits its turn), «Older mail further down is searched as
 //      you scroll» (the scan's bound placed at nought by the suite's mark), «Part of the older mail could not be searched (1 of n
-//      parts)» (one segment's file removed, its folder standing: marked torn and counted) — and at a desk's width the no-match
-//      sentence, drawn only at «done»                                     pictures 10–17 (en), 18–25 (zh), 26 (en), 27 (zh)
+//      parts)» (one segment's file removed, its folder standing: marked torn and counted). At en/desk the busy turn is held past its
+//      bound (PERSON_MS): the page asks again by itself and the search runs once a turn frees (r9038 (a)). And at a desk's width, words
+//      nothing matches while fake-push's older mail cannot be read (held): NEVER «No conversation matches» — an account in scope nobody
+//      searched leaves the search unfinished (r9038 MUST 1), its own words stand        pictures 10–17 (en), 18–25 (zh), 26 (en), 27 (zh)
 // All's rows (.chan-groups .chan-grow) wear no freshness pill, hot or older (the release's look): the pill is the account card's rows'
 // (.chan-row) and the thread window's. All's older rows are told by key — the threads the preload landed (ARCHIVED_RE).
 // Shots: OLDER_MAIL_SHOTS, else the kit's --shots folder (VS_UI_SHOTS_DIR), else a scratch folder; <n>-<leg>-<lang>.png, the run's words beside them (run.log).
@@ -179,9 +181,12 @@ async function waitFor(olderWord, cond, ms = 40000) { const t0 = Date.now(); let
 const W = { en: { older: 'older mail', reading: 'Older mail is being read…', cannot: 'The older mail of this account cannot be read now', searching: 'Searching older mail…', busy: 'Many searches are running — older mail is searched when one ends', over: 'Older mail further down is searched as you scroll', unread: 'Part of the older mail could not be searched', none: 'No conversation matches' } };
 const zhRow = (k) => { const line = fs.readFileSync(path.join(repo, 'src/lib/i18n-zh.js'), 'utf8').split('\n').find((x) => x.trim().startsWith(JSON.stringify(k) + ':')); return line ? JSON.parse(line.trim().replace(/^"(?:[^"\\]|\\.)*":\s*/, '').replace(/,\s*(\/\/.*)?$/, '')) : null; };
 W.zh = { older: zhRow('older mail'), cannot: zhRow('The older mail of this account cannot be read now'), searching: zhRow('Searching older mail…'), busy: zhRow('Many searches are running — older mail is searched when one ends'), over: zhRow('Older mail further down is searched as you scroll'), unread: (zhRow('Part of the older mail could not be searched ({n} of {m} parts)') || '').split('（')[0], none: (zhRow('No conversation matches "{q}".') || '').split('{q}')[0].replace(/[“"「]$/, '') };
+// r9038 (e): an expected word that is EMPTY is a red — «» is in every text, a scene would pass on nothing (a zh row missing or reshaped)
+const emptyWords = Object.entries({ ...Object.fromEntries(Object.entries(W.en).map(([k, v]) => ['en.' + k, v])), ...Object.fromEntries(Object.entries(W.zh).map(([k, v]) => ['zh.' + k, v])) }).filter(([, v]) => typeof v !== 'string' || !v.trim()).map(([k]) => k);
 const filter = (words) => evaljs(`(() => { const i = document.querySelector('.rail-panel-channels .chan-find-input'); if (!i) return false; i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
 
 try {
+  ok(emptyWords.length === 0, `every expected word is read and non-empty (en and zh: ${Object.keys(W.en).length} + ${Object.keys(W.zh).length}) — an empty one would be in every text`, emptyWords);
   console.log('① the All list while fake-poll\'s older mail is read: its end row says so');
   ok(verdictOf(await load('en')), 'the page loaded the app (en)');
   ok(verdictOf(await openAll()), 'the Channels rail opened on its All list');
@@ -239,16 +244,19 @@ try {
   const coldDir = fs.readFileSync(COLDDIR, 'utf8');
   /** the panel's end row brought into view (a phone's screen is short), then the picture */
   const shotNote = async (name) => { await evaljs(`(() => { const n = document.querySelector('.rail-panel-channels .chan-list-note'); if (n) n.scrollIntoView({ block: 'center' }); return !!n; })()`); await sleep(300); return shot(name); };
-  // «No conversation matches» FIRST, at a desk's width — before any scene removes a segment's file (a file removed and not yet read is
-  // «unread» at the next search, where the no-match sentence is never drawn, by design). This hub has no group and no attention row:
-  // the sentence stands where «No groups yet» stood (that hint is drawn with no query only)
+  // words nothing matches FIRST, at a desk's width — before any scene removes a segment's file. r9038 MUST 1: fake-push's older mail
+  // cannot be read (held) — an account in scope nobody searched leaves the search unfinished: NEVER «No conversation matches», the
+  // account's own words stand (the sentence's «done» is read by test-channel-cold-search ① and its pin). This hub has no group and no
+  // attention row: «No groups yet» is drawn with no query only
   let pic = 26;
   for (const lang of ['en', 'zh']) {
     ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app at a desk's width again`);
     ok(verdictOf(await filter('zzzz-no-such-words')), `${lang}: words nothing matches`);
-    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } const p = document.querySelector('.rail-panel-channels'), g = p && p.querySelector('.chan-groups'); return { none: false, filter: p && p.querySelector('.chan-find-input') ? p.querySelector('.chan-find-input').value : null, notes: p ? [...p.querySelectorAll('.chan-list-note, .empty-hint')].map((n) => n.textContent.slice(0, 160)) : null, rows: g ? g.querySelectorAll('.chan-grow').length : null, view: p && p.querySelector('.chan-view-btn[aria-pressed="true"], .chan-view-btn.active') ? p.querySelector('.chan-view-btn[aria-pressed="true"], .chan-view-btn.active').dataset.view : null, listTail: g ? g.textContent.slice(-240) : null }; })()`);   // a miss says what the panel showed
-    ok(!!(none && none.none && !none.searching), `${lang}: «${W[lang].none}…» drawn — at «done» only, nothing searching beside it`, none);
-    await shot(`${pic++}-no-match-${lang}`);   // pictures 26 (en), 27 (zh)
+    // the search settles: its words leave «searching» (at most 40 s), then a breath for the awaited answer's draw
+    const none = await evaljs(`(async () => { const p0 = () => document.querySelector('.rail-panel-channels'); for (let i = 0; i < 160; i++) { const t = p0() ? p0().textContent : ''; if (!t.includes(${JSON.stringify(W[lang].searching)}) && t.includes(${JSON.stringify(W[lang].cannot)})) { await new Promise((r) => setTimeout(r, 1500)); const t2 = p0() ? p0().textContent : ''; return { none: t2.includes(${JSON.stringify(W[lang].none)}), settled: true }; } await new Promise((r) => setTimeout(r, 250)); } return { none: (p0() ? p0().textContent : '').includes(${JSON.stringify(W[lang].none)}), settled: false }; })()`);
+    const held = await evaljs(`(() => { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; return { none: t.includes(${JSON.stringify(W[lang].none)}), cannot: t.includes(${JSON.stringify(W[lang].cannot)}), searching: t.includes(${JSON.stringify(W[lang].searching)}) }; })()`);
+    ok(!!(none && none.settled && !none.none && held && !held.none && held.cannot && !held.searching), `${lang}: words nothing matches while fake-push's older mail cannot be read — NEVER «${W[lang].none}…» (r9038 MUST 1), «${W[lang].cannot}» stands, nothing searching`, { none, held });
+    await shot(`${pic++}-no-match-held-${lang}`);   // pictures 26 (en), 27 (zh)
     await filter('');
   }
   const sizes = [['desk', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false }], ['phone', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }]];
@@ -281,6 +289,9 @@ try {
     const s2 = await waitFor(w.older, (f) => f.notes.some((n) => n.includes(w.busy)));
     ok(s2.ok, `${lang}/${size}: «${w.busy}» — the newer words wait their turn`, s2.f && s2.f.notes);
     await shotNote(`${pic++}-busy-${size}-${lang}`);
+    // r9038 (a): at en/desk the turn is held PAST ITS BOUND (PERSON_MS 20 s: the waiting scan ends «busy», the page's awaited ask
+    // answers «busy») — the page asks again by itself (2 s, doubled), so once a turn frees the search runs with no word typed again
+    if (lang === 'en' && size === 'desk') await sleep(24000);
     fs.rmSync(SCANHOLD, { force: true });
     const s2b = await waitFor(w.older, (f) => f.older.length >= 1 && !f.notes.some((n) => n.includes(w.busy) || n.includes(w.searching)));
     ok(s2b.ok, `${lang}/${size}: the mark lifted, the waiting search ran in its turn: ${s2b.f && s2b.f.older.length} older row(s)`, s2b.f && s2b.f.notes);

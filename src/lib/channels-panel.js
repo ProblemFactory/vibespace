@@ -1317,6 +1317,8 @@ const SEARCH_DEBOUNCE_MS = 250;
 const REREAD_PAGES = 10;
 // a screen the pages do not fill reads on by itself — at most this many pages while the list's end stays in view
 const FILL_PAGES = 5;
+// r9038 (a): a search answered «busy» (or an ask that failed) is asked again after this, doubled each time, at most the max — while its words stand
+const SEARCH_REASK_MS = 2000, SEARCH_REASK_MAX_MS = 30000;
 const raf = (f) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(f, 16));
 /** R3 (2026-09-26, design §23 — the owner: "开头不要把所有消息都放进来 … 只放重要
  *  消息/conversation … 并展示一个小tag表示状态"): the first screen is the
@@ -1542,13 +1544,26 @@ export function renderChannelsPanel(app, c) {
       applyPage(store, name, page, { replace: !more, gen, q });
       landed = true;
       // B-f37d C4b (主开发 r8892 line 5): the search's FIRST answer is the hot matches and «searching» (or «busy»: a turn awaited) —
-      //  drawn now; then ONE awaited ask (older=wait), answered at the scan's end or its bound, never a timer loop
-      const st = name === 'search' && page.archive ? page.archive.state : null;
+      //  drawn now; then the awaited ask (older=wait), answered at the scan's end or its bound. r9038 (a): NO STATE STANDS WITH NOTHING
+      //  LEFT THAT CAN CHANGE IT — while the answer still says «searching» (a scan past the ask's bound) the page asks again at once (the
+      //  ask itself waits for the scan); «busy» (no turn: the queue full, or a turn waited past its bound) or an ask that failed is asked
+      //  again after a pause that grows (SEARCH_REASK_MS, doubled, at most SEARCH_REASK_MAX_MS) — as long as these words are the search
+      //  and the panel stands; so «older mail is searched when one ends» is what happens
+      let st = name === 'search' && page.archive ? page.archive.state : null;
       if (st === 'searching' || st === 'busy') {
         if (digest !== null && groups !== null) draw();
-        const gen2 = store.gen;
-        const later = await fetchJson(url({ ...qs, older: 'wait' }));
-        if (c.isConnected && later && !later.error && (store.lists.get('search') || {}).q === q) applyPage(store, name, later, { replace: !more, gen: gen2, q });
+        let pause = SEARCH_REASK_MS;
+        for (;;) {
+          const gen2 = store.gen;
+          const later = await fetchJson(url({ ...qs, older: 'wait' }));
+          if (!c.isConnected || (store.lists.get('search') || {}).q !== q || searchQ !== q) break;
+          if (later && !later.error) applyPage(store, name, later, { replace: !more, gen: gen2, q });
+          st = later && !later.error && later.archive ? later.archive.state : 'failed';
+          if (st !== 'searching' && st !== 'busy' && st !== 'failed') break;
+          if (digest !== null && groups !== null) draw();
+          if (st !== 'searching') { await new Promise((z) => setTimeout(z, pause)); pause = Math.min(SEARCH_REASK_MAX_MS, pause * 2); }
+          if (!c.isConnected || (store.lists.get('search') || {}).q !== q || searchQ !== q) break;
+        }
       }
       // a deeper page scans again from its cursor: its total counts the older matches it found — the list keeps the larger, open
       if (total0 != null) { const l = store.lists.get(name); if (l && l.archive && l.archive.open) l.total = Math.max(Number(total0) || 0, Number(l.total) || 0); }
@@ -1633,7 +1648,7 @@ export function renderChannelsPanel(app, c) {
     if (ss === 'searching') words.push(t('Searching older mail…'));
     else if (ss === 'busy') words.push(t('Many searches are running — older mail is searched when one ends'));
     else if (ss === 'over') words.push(t('Older mail further down is searched as you scroll'));
-    else if (ss === 'unread' && Number(a.of) > 0) words.push(t('Part of the older mail could not be searched ({n} of {m} parts)', { n: Math.max(1, Number(a.parts) || 0), m: Number(a.of) }));
+    else if (ss === 'unread' && Number(a.parts) > 0 && Number(a.of) > 0) words.push(t('Part of the older mail could not be searched ({n} of {m} parts)', { n: Number(a.parts), m: Number(a.of) }));   // r9038: parts counted only (an account not searched is said by its own state's words above)
     else if (ss === 'unread' && Number(a.parts) > 0 && !words.length) words.push(t('The older mail of this account cannot be read now'));
     if (a && Number(a.unread) > 0) words.push(t('{n} older threads could not be read now', { n: Number(a.unread) }));
     if (!words.length) return null;

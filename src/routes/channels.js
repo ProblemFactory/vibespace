@@ -851,7 +851,11 @@ router.get('/api/channels/rows', async (req, res) => {
     if (!r.ok) return res.status(r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code });
     // B-f37d C4a (主开发 r8567): ONE synchronous question — does older mail bear on this answer; awaited only where a cold row reaches it
     const c = typeof eng.rowsCold === 'function' ? eng.rowsCold(args, r) : null;
-    if (c) r = c.answer || await eng.rowsMerged(c.plan || c);
+    // r9038 (c): the awaited search ask hears its requester leave (the connection closed before the answer) — the scan is freed
+    let leftNow = null;
+    const left = c && c.search ? new Promise((z) => { leftNow = z; }) : null;
+    if (left) res.on('close', () => { if (!res.writableFinished) leftNow(); });
+    if (c) r = c.answer || await eng.rowsMerged(c.plan || c, left ? { left } : undefined);
     // C4b (C4a's round): ONE STATUS BY CODE — the hot page taken again and refused answers as the first rows() does (never 503 for its code)
     if (!r.ok) return res.status(r.status || (r.code === 'not-found' ? 404 : r.code === 'bad-request' ? 400 : 503)).json({ error: r.error, code: r.code, ...(r.retryAfterSec ? { retryAfterSec: r.retryAfterSec } : {}), ...(r.archive ? { archive: r.archive } : {}) });
     res.json({ rows: r.rows, next: r.next, total: r.total, ...(r.archive ? { archive: r.archive } : {}), ...(r.olderKeys ? { olderKeys: r.olderKeys } : {}) });

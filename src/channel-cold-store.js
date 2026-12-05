@@ -576,14 +576,17 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     SEG_TIMES.set(gen, t);   // ONE walk a generation (its arrays never change after the post; F is not read here)
     return t;
   }
-  /** a search's segments of ONE account after a cursor, from MEMORY (no read, no await) → {gen, segs: [{seg, top}]} — top: the newest
-   *  time the segment can hold at or after the cursor; a segment holding none is not read; null while the account's archive is not read */
+  /** a search's segments of ONE account after a cursor, from MEMORY (no read, no await) → {gen, segs: [{seg, top}], torn: n} — top: the
+   *  newest time the segment can hold at or after the cursor; a segment holding none is not read; `torn`: the segments in that range a
+   *  page or a search marked torn (r9038 (b): not read, COUNTED in every later search — never a smaller count the second time); null
+   *  while the account's archive is not read */
   function scanPlan(acct, before = null) {
     const A = accts.get(acct);
     if (!A || A.gone || !A.gen || !A.readyDone || !A.kept) return null;
     const gen = A.gen, at = before ? Number(before.lastAt) : Infinity, segs = [];
-    for (const s of segTimes(gen)) if (!A.tornNow.has(s.seg) && s.minAt <= at) segs.push({ seg: s.seg, top: Math.min(s.maxAt, at) });
-    return { gen, segs };
+    let torn = 0;
+    for (const s of segTimes(gen)) { if (s.minAt > at) continue; if (A.tornNow.has(s.seg)) torn++; else segs.push({ seg: s.seg, top: Math.min(s.maxAt, at) }); }
+    return { gen, segs, torn };
   }
   /** ONE segment of a search (the reader's scanSeg): its lines that pass the query's runs, as rows of THIS generation's LIVE ords, each
    *  proved by its print → {rows: [{key, ord, ...coldRow}], read} | {rows: [], torn: reason} (marked) | {rows: [], code} (not read: the
@@ -617,14 +620,15 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const list = Array.isArray(which) ? which : [which];
     const s = String(query == null ? '' : query).trim().toLowerCase(), runs = s.match(/[\p{L}\p{N}]+/gu) || [];
     const steps = [];
-    for (const acct of list) { const p = scanPlan(acct, before); if (p) for (const x of p.segs) steps.push({ acct, gen: p.gen, seg: x.seg, top: x.top }); }
+    let tornBefore = 0;   // r9038 (b): segments marked torn before this search, in its range — not read, counted
+    for (const acct of list) { const p = scanPlan(acct, before); if (p) { for (const x of p.segs) steps.push({ acct, gen: p.gen, seg: x.seg, top: x.top }); tornBefore += p.torn; } }
     steps.sort((a, b) => (b.top - a.top) || (a.acct < b.acct ? -1 : a.acct > b.acct ? 1 : 0) || (b.seg - a.seg));
     const t0 = now(), found = [], seen = new Set(), gone = new Set();
     const bA = before ? Number(before.lastAt) : 0, bK = before ? String(before.key) : '';
     const after = (x) => !before || x.lastAt < bA || (x.lastAt === bA && x.key > bK);
     const cutFrom = (k) => { for (; k < steps.length; k++) if (!gone.has(steps[k].acct)) return steps[k].top; return -Infinity; };
     const above = (cut) => { let c = 0; for (const f of found) if (f.row.lastAt > cut) c++; return c + (Number(aboveOf(cut)) || 0); };
-    let scanned = 0, unread = 0, torn = 0, i = 0, state = 'done';
+    let scanned = 0, unread = 0, torn = tornBefore, i = 0, state = 'done';
     for (; i < steps.length; i++) {
       const st = steps[i];
       if (gone.has(st.acct)) continue;
@@ -633,14 +637,14 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       let r;
       try { r = await scanSeg(st.acct, st.gen, st.seg, runs); } catch (e) { if (e && e.code === 'cold-gone') { gone.add(st.acct); continue; } throw e; }
       if (superseded()) { state = 'over'; break; }   // r8898 (2): the segment in hand read to its end, its lines dropped unjudged
-      if (r.torn) torn++; else if (r.code) unread++; else scanned++;
+      if (r.torn) torn++; else if (r.code) { unread++; break; } else scanned++;   // r9038 MUST 2: a segment NOT READ (its code: EIO, a step's bound, a merge that moved it) ends the page at ITS top — every row below it waits for the next page, which plans that segment again; a torn one is marked and out of every later count's reach, so the scan goes on
       for (let k = 0; k < r.rows.length; k++) {
         const row = r.rows[k];
         if (after(row) && !seen.has(row.key) && judge(row, st.acct)) { seen.add(row.key); found.push({ acct: st.acct, row }); }
         if ((k + 1) % PARSE_SLICE === 0 && k + 1 < r.rows.length) await turn();
       }
     }
-    return { rows: found, scanned, unread: unread + torn, torn, of: steps.length, state, cut: cutFrom(i), ms: now() - t0 };
+    return { rows: found, scanned, unread: unread + torn, torn, of: steps.length + tornBefore, state, cut: cutFrom(i), ms: now() - t0 };
   }
 
   // ── THE PURGE's HEAD (channel-store.js purgeOne, before its first removal) ──

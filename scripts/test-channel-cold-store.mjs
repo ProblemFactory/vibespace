@@ -18,6 +18,8 @@
 //   the refusals with no leg before (the account id, the full archive, the owed manifest, the unwritable lost one, the owed merges).
 //   ITS FOLLOW (主开发 r8359): an account held for «owner not known» is read again once the owner is named; a thread's own start is
 //   not a step (its keyed calls bound from its «up»).
+//   C4b's ROUND (主开发 r9038): MUST 2 — a segment NOT READ ends a search page at its top (the next page plans it again); (b) a segment
+//   marked torn stays counted as not searched in every later search.
 // Each law with its RED in a copy. Run: node scripts/test-channel-cold-store.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -674,6 +676,46 @@ try {
     fs.rmSync(segAt('c4a-cand-red', 1));
     const re = await codeOf(se.linesAt(ACCT, alle.gen, alle.ords.map((o) => o.ord)));
     ok(re === 'archive-unreadable', `RED (the reader answering the page whole, in a copy): one missing file refuses the whole page «${re}»`);
+  }
+
+  console.log('C4b r9038 MUST 2: a segment NOT READ ends the page at its top — the next page plans it again');
+  {
+    const leg = async (tag, mod = CS) => {
+      const s = storeAt(tag, {}, mod).start();
+      await s.ready(ACCT, KNOWN);
+      for (const [a, b] of [[30, 40], [20, 30], [10, 20], [0, 10]]) { await s.land(ACCT, range(a, b)); await s.settled(ACCT); }   // the newest last
+      const dir = coldOf(tag), names = fs.readdirSync(dir).filter((n) => /^seg-\d+\.vsc$/.test(n)).sort(), newest = path.join(dir, names[names.length - 1]);
+      fs.renameSync(newest, newest + '.aside'); fs.mkdirSync(newest);   // a name that is no file: its read fails by its code (no verdict on the bytes)
+      const p1 = await s.scanSteps(ACCT, 'made-up', { n: 100 });
+      fs.rmdirSync(newest); fs.renameSync(newest + '.aside', newest);   // it reads again
+      const p2 = p1.cut > -Infinity ? await s.scanSteps(ACCT, 'made-up', { n: 100, before: { lastAt: p1.cut, key: '' } }) : null;
+      return { cut: p1.cut, unread: p1.unread, scanned1: p1.scanned, rows2: p2 ? p2.rows.length : null, state2: p2 && p2.state, torn: s.verdictOf ? (s.verdictOf(ACCT).torn || []).length : 0 };
+    };
+    const r = await leg('c4b-notread');
+    ok(r.cut === T0 && r.unread === 1 && r.scanned1 === 0 && r.rows2 === 40 && r.state2 === 'done' && r.torn === 0,
+      `the newest segment not read: the page cut at its top (${r.cut === T0 ? 'T0' : r.cut}), ${r.unread} counted, nothing below it read (${r.scanned1}); it reads again — the next page plans it: ${r.rows2} rows, «${r.state2}»; nothing marked torn`, r);
+    const GOESON = anchored(STORE_SRC, "else if (r.code) { unread++; break; } else scanned++;", 'else if (r.code) unread++; else scanned++;', 'the scan that goes on past a segment not read');
+    const rr = await leg('c4b-notread-red', storeCopy(GOESON, 'goes-on'));
+    ok(rr.cut === -Infinity && rr.scanned1 === 3, `RED (a copy whose scan goes on past it, today's): the page not cut (${rr.cut}) — ${rr.scanned1} segments below read and shown, a deeper page would plan below the one not read, and its matches never come`, rr);
+  }
+
+  console.log('C4b r9038 (b): a segment marked torn stays counted in every later search');
+  {
+    const leg = async (tag, mod = CS) => {
+      const s = storeAt(tag, {}, mod).start();
+      await s.ready(ACCT, KNOWN);
+      for (const [a, b] of [[20, 30], [10, 20], [0, 10]]) { await s.land(ACCT, range(a, b)); await s.settled(ACCT); }
+      const dir = coldOf(tag), names = fs.readdirSync(dir).filter((n) => /^seg-\d+\.vsc$/.test(n)).sort();
+      fs.rmSync(path.join(dir, names[1]));   // its file gone, its folder standing: torn when read
+      const a = await s.scanSteps(ACCT, 'made-up', { n: 100 });
+      const b = await s.scanSteps(ACCT, 'made-up', { n: 100 });
+      return { first: { unread: a.unread, torn: a.torn, of: a.of }, second: { unread: b.unread, torn: b.torn, of: b.of } };
+    };
+    const r = await leg('c4b-torn-again');
+    ok(r.first.torn === 1 && r.first.of === 3 && r.second.torn === 1 && r.second.unread === 1 && r.second.of === 3, `the first search: ${r.first.torn} torn of ${r.first.of}; the same words again: ${r.second.torn} torn, ${r.second.unread} not searched of ${r.second.of} — the same count, never less the second time`, r);
+    const DROPS = anchored(STORE_SRC, "if (A.tornNow.has(s.seg)) torn++; else segs.push(", "if (A.tornNow.has(s.seg)) { } else segs.push(", 'a plan that leaves a torn segment out of the count');
+    const rr = await leg('c4b-torn-again-red', storeCopy(DROPS, 'drops-torn'));
+    ok(rr.second.torn === 0 && rr.second.of === 2, `RED (a copy whose plan leaves a torn segment out, today's): the second search counts ${rr.second.torn} torn of ${rr.second.of} — it says less than the first`, rr);
   }
 
   console.log('C4a (主开发 r8567 / r8393 D3): THE UNITS\' ORDER — no product code starts the cold store, lands a segment or writes a record\'s archive');

@@ -4187,8 +4187,11 @@ function create(deps = {}) {
     const key = JSON.stringify([who, s, args.adapter == null ? '' : String(args.adapter), before ? [Number(before.lastAt), String(before.key)] : null, n]);
     let S = searches.get(key);
     if (S && S.ended && now() - S.endedAt > SCAN_KEEP_MS) { searches.delete(key); S = null; }
+    // r9038 (the round's shoulds, taken): the same words asked again restart a scan that never ran («busy»: no turn) or was superseded
+    // (A → B → A) — a person's re-ask never joins an answer that cannot change
+    if (S && (S.superseded || (S.ended && S.result && S.result.never))) { if (!S.ended) S.superseded = true; searches.delete(key); S = null; }
     if (!S) {
-      for (const [k2, o] of [...searches]) if (o.who === who && k2 !== key) { if (o.ended) searches.delete(k2); else o.superseded = true; }   // a NEWER ask of the same requester
+      for (const [k2, o] of [...searches]) if (o.who === who && k2 !== key) { if (o.ended) searches.delete(k2); else { o.superseded = true; dropQueued(o); } }   // a NEWER ask of the same requester (r9038: one still waiting leaves the queue at once)
       if (scansRunning >= SCANS_MAX && scanQueue.length >= SCAN_WAIT_MAX) return { answer: { ...hot, next: null, archive: { accounts, state: 'busy', open: true } } };
       S = { key, who, s, n, args: { ...args, older: '' }, ids: ready.map((a) => a.rec.id), accounts, hotTimes: hot.rows.map((r) => Number(r.lastAt)), started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
       S.done = new Promise((z) => { S.finish = z; });
@@ -4200,6 +4203,21 @@ function create(deps = {}) {
     if (S.ended) return { answer: searchAnswer(S) };
     if (args.older !== 'wait') return { answer: { ...hot, next: null, archive: { accounts, state: S.started ? 'searching' : 'busy', open: true } } };
     return { search: S };
+  }
+  /** r9038: a scan still WAITING for its turn that nobody wants any more (superseded, its requester gone) leaves the queue now — never a
+   *  wait slot held to its bound → true when it was waiting */
+  function dropQueued(S) {
+    const i = scanQueue.indexOf(S);
+    if (i < 0) return false;
+    scanQueue.splice(i, 1); endScan(S, null, 'over');
+    return true;
+  }
+  /** r9038 (c): A REQUESTER THAT WENT AWAY (its awaited ask's connection closed before the answer: the page closed or reloaded) frees its
+   *  scan when no other awaited ask waits on it — out of the queue at once, or a running scan stopped between segments (the segment in
+   *  hand read to its end and dropped, as a newer ask's supersede does) */
+  function searchLeft(S) {
+    if (!S || S.ended || (S.awaiting || 0) > 0) return;
+    if (!dropQueued(S)) S.superseded = true;
   }
   /** a scan that ended — its result, or none (it never ran: «busy» / «over») — and the next one waiting takes its turn */
   function endScan(S, result, state = 'over') {
@@ -4270,16 +4288,23 @@ function create(deps = {}) {
       next = further ? cur : null;
     } else if (cut > -Infinity) next = { lastAt: cut, key: '' };   // an EMPTY page above a segment not read: the next page starts at its top, every key at that time after the cursor
     const parts = (r.unread || 0) + (r.label.unread || 0);
-    const state = r.never ? r.state : r.failed || parts > 0 ? 'unread' : r.state;
+    // r9038 MUST 1 — NOT READ IS NEVER EMPTY: an archived account in scope that was NOT SEARCHED (its archive still being read after a
+    // start, failed, or held) makes the search unfinished — never «done» (the no-match sentence's only state), its count open; the
+    // account is said by its own state's words (being read / cannot be read now) and counted in accountsUnread
+    const notSearched = (S.accounts || []).filter((a) => a && a.state !== 'ready').length;
+    const state = r.never ? r.state : r.failed || parts > 0 ? 'unread' : notSearched > 0 && r.state === 'done' ? 'unread' : r.state;   // «over» stays «over» (further down as one scrolls): only «done» is never said
     return { ok: true, rows: page, next, total: hot2.total + views.length,
-      archive: { accounts: S.accounts, state, scanned: r.scanned, of: r.of, ...(parts || r.failed ? { parts: parts || 1 } : {}), open: state !== 'done' || cut > -Infinity } };
+      archive: { accounts: S.accounts, state, scanned: r.scanned, of: r.of, ...(parts || r.failed ? { parts: parts || 1 } : {}), ...(notSearched ? { accountsUnread: notSearched } : {}), open: state !== 'done' || cut > -Infinity } };
   }
   /** the awaited ask (older=wait): the scan's end — its own bounds end it (a turn waited at most PERSON_MS, a run at most PERSON_MS
    *  and the step in hand) — then the merged page; past a last bound the hot matches and the scan's state now */
-  async function rowsSearch(S) {
-    let t = null;
-    await Promise.race([S.done, new Promise((z) => { t = setTimeout(z, 2 * ChannelsColdDoors.PERSON_MS + 10000); if (t.unref) t.unref(); })]);
-    clearTimeout(t);
+  async function rowsSearch(S, { left = null } = {}) {
+    let t = null, gone = false;
+    S.awaiting = (S.awaiting || 0) + 1;
+    try {
+      await Promise.race([S.done, new Promise((z) => { t = setTimeout(z, 2 * ChannelsColdDoors.PERSON_MS + 10000); if (t.unref) t.unref(); }), ...(left ? [left.then(() => { gone = true; })] : [])]);
+    } finally { clearTimeout(t); S.awaiting -= 1; }
+    if (gone) searchLeft(S);   // r9038 (c): its requester went away — the scan is freed (no answer is read)
     if (S.ended) return searchAnswer(S);
     const hot = rows(S.args);
     return hot.ok ? { ...hot, next: null, archive: { accounts: S.accounts, state: S.started ? 'searching' : 'busy', open: true } } : hot;
@@ -12859,7 +12884,7 @@ function create(deps = {}) {
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
     // B-f37d C4a: the list over older mail — the route's ONE synchronous question after rows(), and its awaited merges
-    rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan) => (plan && plan.conv ? convMerged(plan.conv) : plan && plan.search ? rowsSearch(plan.search) : rowsMerged(plan)),
+    rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan, opts) => (plan && plan.conv ? convMerged(plan.conv) : plan && plan.search ? rowsSearch(plan.search, opts) : rowsMerged(plan)),
     searchStats,   // B-f37d C4b: the search over older mail's census
     // verify r3: a READ-ONLY count of the per-account memories on the table above (the census leg + a diagnostic)
     keptAccountsOf: (adapterId) => ({ heads: firstKept.heads.has(adapterId), sums: rowKept.by.has(adapterId), negative: !!(rowKept.by.get(adapterId) && Object.values(rowKept.by.get(adapterId)).some((v) => v < 0)) }),   // r7461: a READ-ONLY look for the gates
