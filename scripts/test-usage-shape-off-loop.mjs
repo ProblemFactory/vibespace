@@ -221,7 +221,7 @@ try {
   console.log('⑦ r8950 (2): a pause restored at a start while its shape is read — kept, marked, no dedup');
   {
     const leg7 = async (tag, Cls) => {
-      const { d, sh } = ledger(tag, 3 * MiB);
+      const { d, sh } = ledger(tag, 512 * 1024);   // what the scene needs (a read held or failed off the loop, a dedup) — the suite's time (r9014's line)
       const uh = history(d, Cls);
       let open; asyncGate = new Promise((z) => { open = z; });
       const shapes = []; uh.onShape = (e) => { shapes.push(e); };
@@ -289,7 +289,7 @@ try {
   console.log('⑪ r9014 (a): a dedup that renamed the file while the old file\'s read ran — the new file is read, the month resumes');
   {
     const leg11 = async (tag, Cls) => {
-      const { d, sh } = ledger(tag, 3 * MiB);
+      const { d, sh } = ledger(tag, 512 * 1024);   // what the scene needs (a read held or failed off the loop, a dedup) — the suite's time (r9014's line)
       const uh = history(d, Cls);
       const real = uh.dedupShard; uh.dedupShard = () => new Promise(() => { });   // the pause's own remedy is not started here
       await quiet(() => uh._pause(HOST, NAME, sh, { ok: false, why: 'ratio', size: fs.statSync(sh).size, ratio: 2.4, shard: sh }));
@@ -315,7 +315,7 @@ try {
   console.log('⑫ r9014 (b): a read that fails while a month is paused is read again by the hub on its back-off');
   {
     const leg12 = async (tag, Cls) => {
-      const { d, sh } = ledger(tag, 3 * MiB);
+      const { d, sh } = ledger(tag, 512 * 1024);   // what the scene needs (a read held or failed off the loop, a dedup) — the suite's time (r9014's line)
       const uh = history(d, Cls); uh.shapeRetryMs = 30;   // the seam (the product's 1 min, doubled, ≤ 30 min)
       uh.dedupShard = () => new Promise(() => { });
       await quiet(() => uh._pause(HOST, NAME, sh, { ok: false, why: 'ratio', size: fs.statSync(sh).size, ratio: 2.4, shard: sh }));
@@ -330,7 +330,7 @@ try {
     const r = await leg12('retry');
     ok(r.timed && r.after === 0 && r.left === 0, `the read failed while the month was paused: read again by the hub on its back-off (${r.timed}), it landed in shape and the month resumed (${r.after} paused), no retry left (${r.left})`, r);
     {
-      const { d, sh } = ledger('retry-none', 3 * MiB);
+      const { d, sh } = ledger('retry-none', 512 * 1024);   // what the scene needs (a read held or failed off the loop, a dedup) — the suite's time (r9014's line)
       const uh = history(d);
       asyncFail = 'EIO';
       uh._shapeVerdict(sh);
