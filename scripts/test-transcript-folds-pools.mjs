@@ -215,7 +215,9 @@ console.log('F17 a range of large lines');
   // the runtime keeps a large ASCII decode outside the worker's heap and the parsed values are slices of it. A range of NON-ASCII text (a
   // conversation in Chinese: three bytes a character, two in the heap) decodes INTO the heap: two lines of 96 MiB of CJK text are a
   // 128 MiB string there. Written in pieces (no such string on this thread before the answer)
-  const LINE = 96 * 1048576, CHARS = LINE / 3, fp = path.join(DIR, 'large-lines.jsonl');
+  // 主开发 r9142: a line past the 64 MiB LINE BOUND is never parsed (its card stands in its place — test-range-identity §20), so the
+  // large lines are 60 MiB, just under it: two of them still decode a 120 MiB range INTO the heap (a 40 MiB string a line, twice)
+  const LINE = 60 * 1048576, CHARS = LINE / 3, fp = path.join(DIR, 'large-lines.jsonl');
   { const fd = fs.openSync(fp, 'w'); try {
       const fill = Buffer.alloc(LINE, Buffer.from('中'));
       for (let i = 0; i < 2; i++) {

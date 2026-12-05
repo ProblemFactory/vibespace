@@ -533,6 +533,7 @@ export function installChatSeek(ChatView) {
         // E4 stage 1 (the ten lines §4 find 11; 主开发 r9089 (6)): an older card drawn before whose new copy differs is REPLACED IN PLACE by id
         // (the range's cards only: E1's slab answers as it stood) — BEFORE the place to insert is taken: the anchor and the reader's card
         // follow the new element, and a part the person opened stays open
+        const replacedIds = new Set();   // r9142's scene find: a card replaced here is never drawn again — E1's draw rule keeps a «gap:» id (a view's form) out of its one-id check
         if (data && data.cards === 'range') {
           const drawnEls = new Map();
           for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) drawnEls.set(g.dataset.gapId, g);
@@ -543,7 +544,7 @@ export function installChatSeek(ChatView) {
             el.dataset.gapId = msg.id; el._gapMark = cardMark(msg);
             const opens = [...old.querySelectorAll('details')].map((d) => d.open);
             [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
-            old.replaceWith(el);
+            old.replaceWith(el); replacedIds.add(String(msg.id));
             if (markerEl._gapAnchor === old) markerEl._gapAnchor = el;
             if (reader && reader.el === old) reader.el = el;
           }
@@ -555,6 +556,7 @@ export function installChatSeek(ChatView) {
         const held = new Set((this._messages || []).map((m) => m && m.id).filter(Boolean));
         for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) held.add(g.dataset.gapId);
         for (const msg of slabCardsToDraw(msgs, held)) {   // r8097: in the conversation's own id form only (src/lib/history-causes.js)
+          if (msg && msg.id != null && replacedIds.has(String(msg.id))) continue;   // replaced in place above: one card
           const el = this._renderGapMsg(msg);
           if (!el) continue;
           if (msg && msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }   // E4: the mark of the copy it was drawn with (the replace rule)

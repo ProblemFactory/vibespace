@@ -562,6 +562,9 @@ console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; 
     `a held older card whose new copy differs is replaced in place (${slabCard && slabCard.status} → ${rangeCard && rangeCard.status}); the same copy again is not (${same.length}); a card the page does not hold is drawn, not replaced (${fresh.length})`, { slab: slabCard && slabCard.status, range: rangeCard && rangeCard.status });
   const SKs = read('src/lib/chat-view-seek.js');
   const iRep = SKs.indexOf('for (const msg of slabCardsToReplace(msgs, drawn)) {'), iIns = SKs.indexOf('const insRef = markerEl._gapAnchor && markerEl._gapAnchor.parentNode === this._messageList');
+  const gapHeld = HC.slabCardsToDraw([{ id: 'gap:t:toolu_e4gap0000001' }], new Set(['gap:t:toolu_e4gap0000001'])).length;   // E1's rule: a «gap:» id is drawn again
+  ok(gapHeld === 1 && /if \(msg && msg\.id != null && replacedIds\.has\(String\(msg\.id\)\)\) continue;/.test(SKs) && /old\.replaceWith\(el\); replacedIds\.add\(String\(msg\.id\)\);/.test(SKs),
+    `a card replaced in place is never drawn again — E1's draw rule draws a held «gap:» id again (${gapHeld}), so the page skips what it replaced (the scene's find: two far cards in a history view)`);
   ok(iRep > 0 && iIns > iRep && /if \(markerEl\._gapAnchor === old\) markerEl\._gapAnchor = el;/.test(SKs) && /if \(reader && reader\.el === old\) reader\.el = el;/.test(SKs) && /if \(opens\[i\]\) d\.open = true;/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapMark = cardMark\(msg\); \}/.test(SKs) && /^\d+:[0-9a-f]+$/.test(HC.cardMark(rangeCard || {})),
     'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place) BEFORE the place to insert is taken (the anchor and the reader\'s card follow the new element, an open part stays open); each drawn card keeps a short mark of its copy, never its whole content');
 }

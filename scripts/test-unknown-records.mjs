@@ -417,7 +417,7 @@ console.log('§10 lane classifier-stop-card: system/informational is HANDLED on 
 
   // the renderer + its words
   const cr = read('src/lib/chat-renderers.js');
-  const br = (kind) => { const i = cr.indexOf(`noticeKind === '${kind}'`); return i >= 0 ? cr.slice(i, i + 1600) : ''; };
+  const br = (kind) => { const i = cr.indexOf(`noticeKind === '${kind}'`); return i >= 0 ? cr.slice(i, i + 2000) : ''; };   // 2000: the banner's branch grew one `say` (E4 r9142: a record past the line bound)
   ok('renderer: the banner escapes the CLI text and titles the level through t(); the stop card escapes the model and the CLI lines (in a details expander) and words its head through t()', gateOf(/escHtml\(b\.text \|\| ''\)/.test(br('harness-informational'))) && gateOf(/t\('Harness message · \{level\}'/.test(br('harness-informational'))) && gateOf(/escHtml\(b\.model\)/.test(br('safety-stop'))) && gateOf(/<details|createElement\('details'\)/.test(br('safety-stop'))) && gateOf(/escHtml\(cli\)/.test(br('safety-stop'))) && verdictOf(/t\('A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it'\)/.test(br('safety-stop'))));
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   ok('zh / ja carry both new keys (the zh head is the owner\'s wording)', gateOf(zh.includes('"A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it": "安全检查拦下了上面这条回复——其余内容已被扣下，agent 已被告知不要重复"')) && gateOf(/"Harness message · \{level\}": "/.test(zh)) && gateOf(/"A safety check stopped the reply above[^"]*": "安全チェック/.test(ja)) && verdictOf(/"Harness message · \{level\}": "/.test(ja)));
