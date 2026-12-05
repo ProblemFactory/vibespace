@@ -973,6 +973,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
         const x = chosen[j], hx = holdOf.get(x.id);
         if (hx && releaseSpend) { try { releaseSpend(x.id, null, hx.hold); } catch (err) { log('[auto-resume] releasing a batch hold failed: ' + err.message); } }
         holdOf.delete(x.id); open.delete(x.id);
+        if (noteDelivered) { try { noteDelivered(x.id, false, 'stopped'); } catch { } }   // 主开发 r8899 (2): its end said — an attended proof the gate placed ends at once
         rec.stopped.push({ id: x.id, name: x.name, kind: x.kind, at: x.at });
       }
       log(`[auto-resume] bulk resume ${batchId}: stopped — ${chosen.length - from} not started, their holds given back`);
@@ -1023,7 +1024,11 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
           // stopped or skipped — the in-flight flag stays up until THE GATE ITSELF settles (bounded: BULK_GATE_HOLD_MS)
           // …and frees only ITS hold (U2 cure's should): the bound's timer may free the flag first, a single continue raise it again
           // for its own gate — the old gate settling later must not take that one down
-          if (gateP && (gate === 'stopped' || gate === 'no-answer')) { let t2 = null; const tok = {}; gateHeld.set(e.id, tok); const free = () => { clearTimeout(t2); if (gateHeld.get(e.id) === tok) { gateHeld.delete(e.id); session._arFiring = false; } }; t2 = setTimeout(free, bulkGateHoldMs); if (t2.unref) t2.unref(); gateP.then(free, free); }
+          // 主开发 r8899 (2): …and when it settles while its hold is still its own, the item's end is said AGAIN (the batch said it
+          // at its Stop or its skip, before the gate had placed anything): a person's Continue the gate placed as the reset mark's
+          // proof AFTER the batch stopped waiting ends then — never «trying» until its ten-minute hold (markProofDelivered: a `why`
+          // ends only a person's Continue, unsent)
+          if (gateP && (gate === 'stopped' || gate === 'no-answer')) { let t2 = null; const tok = {}; gateHeld.set(e.id, tok); const free = () => { clearTimeout(t2); if (gateHeld.get(e.id) === tok) { gateHeld.delete(e.id); session._arFiring = false; return true; } return false; }; t2 = setTimeout(free, bulkGateHoldMs); if (t2.unref) t2.unref(); gateP.then(() => { if (free() && noteDelivered) { try { noteDelivered(e.id, false, gate); } catch { } } }, free); }
           else session._arFiring = false;
         }
         if (rec.stopAsked) { stopRest(i); break; }   // …and after EVERY gate (a stop during the gate's wait ends the wait)

@@ -1349,7 +1349,7 @@ function persistFallbackStamp(session) {
 /** A main-thread assistant record named the model that ANSWERED. */
 function noteServedModel(session, model, rec = null, feed = 'parse') {
   if (!session || !model) return;
-  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record — a try on record heard too (r8836 C)
+  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(session._webuiId, mp, session, Date.now(), true); /* r8899 (1): the start's first record IS its turn running */ if (mp && mp.sentAt) (mp.served || (mp.served = new Set())).add(familyOfModel(model) || String(model)); }   // r8810 (a): what the try's turn served, every record — a try on record heard too (r8836 C)
   session._servedModel = model;
   session._servedModelAt = Date.now();
   // THE FALLBACK IS OVER THE MOMENT SOMETHING ELSE ANSWERS. The stamp is a
@@ -1372,7 +1372,7 @@ function noteServedModel(session, model, rec = null, feed = 'parse') {
  *  sidechain's reroute says nothing about what the main thread is requesting. */
 function noteModelFallback(session, from, to) {
   if (!session || !to) return;
-  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try (r8836 C: a try on record too)
+  { const mp = session._webuiId ? (_markProofs.get(session._webuiId) || markTryLive(session._webuiId)) : null; if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(session._webuiId, mp, session, Date.now(), true); if (mp && mp.sentAt) mp.fallback = true; }   // r8810 (a): another model answered the try (r8836 C: a try on record too)
   // ONE WRITE PER REROUTE, not one per record: the incident announced the same
   // reroute twice (a `fallback` content block, then a `model_refusal_fallback`
   // system record), and a meta write is not free (it re-runs the ledger's
@@ -5105,16 +5105,25 @@ function markProofStartWhyNot(poolId, d, { forDefault = false, model = null } = 
 }
 /** 主开发 r7397 (3): A START's PROOF IS SPENT WHEN A TURN RUNS — its conversation streaming (read wherever the proof is asked), or its turn's
  *  end / refusal (markProofRan, markProofRefused), stamps it SENT and spends the mark; until then the mark is only reserved */
+/** 主开发 r8899 (4): THE SPENT FACT ON DISK for a wall's, a start's and an attended proof — the store's own stamp (triedAt on the parts it
+ *  carries, never over an earlier one) at its sending, as the press's noteSent writes it: a restart never sends a second try by itself */
+function markProofSpentOnDisk(p, at) {
+  try { const st = resetClaimsStore(); if (st && typeof st.noteSpent === 'function') st.noteSpent(p.member, p.parts || {}, at); } catch (e) { console.warn(`[pool] the reset mark's spent fact on ${p.member} could not be written: ${e.message}`); }
+}
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {
   if (!p || p.cause !== 'start' || p.sentAt || !(told || (live && live._isStreaming === true))) return;
-  p.sentAt = now; markProofSpend(p.keys);
+  p.sentAt = now; markProofSpend(p.keys); markProofSpentOnDisk(p, now);
   console.log(`[pool] ${sid}: the reset mark's proof — the new conversation's first turn runs on ${p.member}; the mark is spent now (one turn tells)`);
 }
 /** 主开发 r7397 (3): THE START's PROOF, BOUND to its conversation at its created frame (ws-create) — the reservation of the member this new
  *  conversation's link names becomes its proof, UNSENT, held as any unsent proof (its hold, then «not tried», the mark given back)
  *  → { member, name } (created.billing.proof: the page says it) | null */
-function markProofStartBind(session, { startProofId = null } = {}, now = Date.now()) {
+function markProofStartBind(session, { startProofId = null, end = false } = {}, now = Date.now()) {
   try {
+    if (end) {   // 主开发 r8899 (3): the create ENDED (ws-create's finally) — a reservation of THIS create still unbound never binds: dropped, no lapse
+      for (const [m, r] of [..._markProofStartRes]) if (startProofId && r && r.startProofId === startProofId) { _markProofStartRes.delete(m); console.log(`[pool] ${m}'s reset mark: its reservation for a new conversation is dropped — that create ended without binding it (no lapse)`); }
+      return null;
+    }
     const sid = session && session._webuiId, poolId = session && session._accountId;
     if (!sid || !poolId || session.host || _markProofs.has(sid)) return null;
     const on = sessionBillingMember(session, poolId).id;
@@ -5150,7 +5159,7 @@ function markProofEnded(sid, p, why) {
   // journal only, and the mark keeps its one proof
   if (p.sentAt) { console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} was sent and ended (${MARK_PROOF_WHY[why] || why}) — the mark keeps its one proof; nothing is said in the conversation`); markTryRow(p.member, { kind: 'no-answer', why: why === 'gone' ? 'gone' : 'lost', title: p.title || null }); return; }   // r8865: its end on the row
   markProofSpend(p.keys, false);
-  if (p.cause === 'start') markProofLapse(p.member, p.keys);   // r8865 (4): a bound start that sent no turn — unspent; its second lapse rests
+  if (p.cause === 'start') markProofLapse(p.member, p.keys, why);   // r8865 (4): a bound start that sent no turn — unspent; its second lapse rests
   else markTryRow(p.member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold', title: p.title || null });   // r8865 (5): its end on the row, «Try again»
   console.log(`[pool] ${sid}: the reset mark's proof on ${p.member} ended unsent (${MARK_PROOF_WHY[why] || why}) — the mark may ask again`);
   const s = activeSessions.get(sid);
@@ -5163,10 +5172,10 @@ function markProofFiresOut(member, now = Date.now()) {
 /** 主开发 r7633 + r8865 (4): A START CHOSEN FOR THE MARK THAT NEVER SENDS A TURN leaves the mark UNSPENT (its reservation or its bound proof
  *  lapsed) — the row says «not tried», «Try again»; at the SECOND lapse of the same mark the start road asks it no more and the ROW says it
  *  rests (the store's row, one source: markProofRests reads the same count) */
-function markProofLapse(member, keys) {
+function markProofLapse(member, keys, why = 'hold') {
   const lk = (keys || []).join(','), n = (_markProofLapses.get(lk) || 0) + 1;
   _markProofLapses.set(lk, n); while (_markProofLapses.size > 256) _markProofLapses.delete(_markProofLapses.keys().next().value);
-  markTryRow(member, { kind: 'not-run', why: 'hold', ...(n >= 2 ? { rests: true } : {}) });
+  markTryRow(member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold', ...(n >= 2 ? { rests: true } : {}) });   // r8899 (the round's should): the lapse's own reason (a conversation gone is said as that)
   return n;
 }
 function markProofOutFor(member, now = Date.now()) {
@@ -5296,7 +5305,7 @@ function markProofDelivered(id, ok, why = null, now = Date.now()) {
   const p = id ? _markProofs.get(id) : null;
   if (!p || p.sentAt) return;
   if (p.cause === 'press') return;   // the press's try: its batch's own pair (markTrySending / markTryBatchEnded)
-  if (ok) { p.sentAt = now; console.log(`[pool] ${id}: the reset mark's proof — its continue was delivered on ${p.member} (one turn tells)`); return; }
+  if (ok) { p.sentAt = now; markProofSpentOnDisk(p, now); console.log(`[pool] ${id}: the reset mark's proof — its continue was delivered on ${p.member} (one turn tells)`); return; }
   // 主开发 r7710 (A): THE BATCH's SKIP (a `why`: it passed this conversation over) ends ONLY a person's Continue placed as the proof — a
   // press's or a wall's proof whose OWN continue is in flight (its gate still on its probe: the batch's «running») is never touched by it;
   // its own delivery answers for it (the two delivery sites pass no why)

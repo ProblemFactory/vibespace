@@ -431,7 +431,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const r = await sentScene(engReal);
     ck(`mark proof (r7270 THE MUST) a proof SENT whose turn runs past the placing's ten minutes: no «not tried» line, the conversation left on Home, still counted as out (a later wall takes none); past its bound from the sending it ends in the journal ONLY, its mark kept spent (a wall after it takes none) (${J(r)})`,
       !!r && r.gate === true && r.at10.s === 'M' && r.at10.notTried === 0 && r.at10.tArms === 0 && r.uArms === 0 && r.silent && r.notTried === 0);
-    const red = engRed('sent-unstamped', [["  if (ok) { p.sentAt = now; console.log(", "  if (ok) { console.log("]]);   // the RED: the delivery's stamp dropped (r7378 (1): a wall's proof is stamped there, never at its gate)
+    const red = engRed('sent-unstamped', [["  if (ok) { p.sentAt = now; markProofSpentOnDisk(p, now); console.log(", "  if (ok) { console.log("]]);   // the RED: the delivery's stamp dropped (r7378 (1): a wall's proof is stamped there, never at its gate)
     const b = red ? await sentScene(red) : null;
     ck(`mark proof RED (r7270): a delivery that does not stamp the proof SENT — ten minutes into its turn the conversation is told «not tried» while that turn runs on Home, and its mark is given back (another conversation takes a second proof) (${J(b && b.at10)})`, !!b && b.at10.notTried === 1 && b.at10.tArms === 1);
   }
@@ -598,6 +598,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     const st = await startScene(engReal);
     ck(`mark proof (r7397 (3)) the start road: the new conversation on Home is BOUND as the proof (its created frame says it; the row «trying»), a second start goes to Work; with no turn run within ten minutes it says «not tried», the ROW says «not tried» (its hold), and the mark is given back — the next wall takes it (${J(st)})`,
       !!st && st.first === 'M' && st.second === 'X' && !!st.bound && st.bound.member === 'M' && st.bound.name === 'Home' && st.rowBound === 'trying' && !!st.rowLapsed && st.rowLapsed.kind === 'not-run' && st.rowLapsed.why === 'hold' && !st.rowLapsed.rests && st.notTried === 1 && st.tTakes === 1);
+    if (POOL_MARK_PROOF_AXIS) {   // the round's lens three (主开发 r8899, the page's should): markedForProof's guard — Work and Spare carry no mark, Home does; its leg is st.first === 'M' above
+      const dryOrder = engRed('marked-dry-order', [["      if (!keys) continue;\n      { const k0 = standingPlanMark(m.id); if (k0 && (_markProofLapses.get(k0.join(',')) || 0) >= 2) continue; }", "      if ((_markProofLapses.get(standingPlanMark(m.id).join(',')) || 0) >= 2) continue;   /* RED: the dry's order — a member with no mark read before the guard */\n      if (!keys) continue;"]]);
+      const stD = dryOrder ? await startScene(dryOrder) : null;
+      ck(`mark proof RED (the round's lens three: markedForProof in the dry's order, the lapse read before its guard): a member with no mark throws, the catch swallows it — the start road reserves nothing, the first start is not Home and binds no proof (${J(stD && { first: stD.first, bound: stD.bound })})`, !!stD && stD.first !== 'M' && !stD.bound);
+    }
     const stRun = await startScene(engReal, { runs: true });
     ck(`mark proof (r7397 (3)) a start's first turn that RUNS spends the mark: no «not tried», and no wall takes a second proof (${J(stRun && { notTried: stRun.notTried, tTakes: stRun.tTakes })})`, !!stRun && stRun.notTried === 0 && stRun.tTakes === 0);
     const redSpawn = engRed('spent-at-spawn', [["      if (d.proving && d.proving.state === 'marked') { _markProofStartRes.set(d.to,", "      if (d.proving && d.proving.state === 'marked') { markProofSpend(standingPlanMark(d.to)); _markProofStartRes.set(d.to,"]]);
@@ -647,7 +652,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       !!lp && lp.first === 'M' && lp.second === 'M' && !!lp.row1 && lp.row1.kind === 'not-run' && lp.row1.why === 'hold' && !lp.row1.rests && lp.third === 'X'
       && !!lp.row2 && lp.row2.kind === 'not-run' && lp.row2.why === 'hold' && lp.row2.rests === true && lp.lapsedLines === 2
       && !!lp.words && lp.words.en.includes(RESTS) && typeof ZH[RESTS] === 'string' && lp.words.zh.includes(ZH[RESTS]) && typeof JA[RESTS] === 'string' && !!JA[RESTS]);
-    const noRests = engRed('lapse-no-rests', [["  markTryRow(member, { kind: 'not-run', why: 'hold', ...(n >= 2 ? { rests: true } : {}) });", "  markTryRow(member, { kind: 'not-run', why: 'hold' });   /* RED: the lapse without its rests flag */"]]);
+    const noRests = engRed('lapse-no-rests', [["  markTryRow(member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold', ...(n >= 2 ? { rests: true } : {}) });", "  markTryRow(member, { kind: 'not-run', why: MARK_PROOF_ROW_WHY[why] || 'hold' });   /* RED: the lapse without its rests flag */"]]);
     const lpR = noRests ? await lapses(noRests) : null;
     ck(`mark try RED (r8865 (4), the lapse without its rests flag): after two lapses the row says nothing of it — the person is left to believe new conversations still try the mark (${J(lpR && lpR.row2)})`, !!lpR && !!lpR.row2 && lpR.row2.kind === 'not-run' && !lpR.row2.rests);
     { const AWR0 = read('src/lib/account-wall-words.js');
@@ -714,6 +719,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       !!cRef && cRef.sent && !!cRef.end && cRef.end.kind === 'failed' && cRef.refused === 1);
     ck(`mark try (r8865 (5) + r7633 (1)) passed over by the batch after its gate («running»): ended at once with its reason — its link back on Work, «not tried» in it and on the row (${J(cUn && { end: cUn.end, on: cUn.on, notDelivered: cUn.notDelivered, passed: cUn.passed })})`,
       !!cUn && !!cUn.end && cUn.end.kind === 'not-run' && cUn.end.why === 'not-delivered' && cUn.on === 'X' && cUn.notDelivered === 1 && cUn.passed);
+    if (POOL_MARK_PROOF_AXIS) {   // the round's lens three (主开发 r8899, the page's should): the attended link-back's own planted red — its leg is cUn.on === 'X' above
+      const noBack = engRed('attended-no-link-back', [["(p.attended || p.rider) && p.prev", "(p.rider) && p.prev"]]);
+      const cUnR = noBack ? await contScene(noBack, 'unsent') : null;
+      ck(`mark try RED (the round's lens three: markProofEnded's link back without its attended case): the passed-over Continue stays on Home — its link not put back (${J(cUnR && { end: cUnR.end, on: cUnR.on })})`, !!cUnR && !!cUnR.end && cUnR.end.kind === 'not-run' && cUnR.on === 'M');
+    }
     const noAttended = engRed('attended-branch-removed', [["      if (personAsked && pooled && markProofPlace(id, session, null, at, { attended: true })) { const mpA = _markProofs.get(id); return !!mpA && markProofGate(id, session, mpA, at); }", '      /* RED: the attended branch removed */']]);
     const c0R = noAttended ? await contScene(noAttended) : null;
     ck(`mark try RED (r8865 (5), the attended branch removed): the person's Continue is held on Work's wait — nothing tried, no row (${J(c0R)})`, !!c0R && c0R.gate === false && c0R.placed === 'X' && c0R.tries === 0 && c0R.row === null);
@@ -801,6 +811,153 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       PERSON.test(ARS) && /if \(personAsked && pooled && markProofPlace\(id, session, null, at, \{ attended: true \}\)\)/.test(ENG_SRC));
     ck('mark proof RED (r7633 (5)): a batch that hands personAsked to every fire fails the person\'s-turn pin',
       (() => { try { return !PERSON.test(anchored(ARS, 'v && v.attended ? { personAsked: true } : undefined', '{ personAsked: true }', 'every fire handed personAsked')); } catch { return false; } })());
+    // ── 主开发 r8899: THE ROUND's CURE, FIVE CELLS, each with its red on a copy — (1) a start's first record stamps it SENT before its served
+    // family is noted; (2) a Stop in the gate's wait ends a person's Continue proof at once; (3) a create that ended unbound drops its
+    // reservation, no lapse; (4) the spent fact ON DISK at a wall's delivery and at a start's first turn; (5) a lapse says its own reason
+    // (a) A BOUND START SERVED WITH NO LOOK WHILE IT STREAMS: its first record is its turn running — served, the part confirmed, Home usable
+    {
+      const startServed = async (E) => {
+        const v = world({ E }); if (!v) return null;
+        const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+        const n1 = v.mk('n1', first || v.X);
+        const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
+        n1._isStreaming = true;   // its first turn streams; nothing looks at the proof (no markProofHeld, no markProofOutFor) before its end
+        v.cap(() => v.eng.noteServedModel(n1, 'sonnet'));
+        n1._isStreaming = false; v.cap(() => v.eng.noteTurnEnd(n1)); await new Promise((res) => setImmediate(res));
+        return { first: first === v.M ? 'M' : first === v.X ? 'X' : first, bound: !!bound && bound.member === v.M, row: (rowOf(v) || {}).kind || null, confirmed: servedOf(v), usable: v.eng.quotaVerdictFor(v.P, { model: 'sonnet', only: v.M }).usable === true };
+      };
+      const ss = await startServed(engReal);
+      const noStamp = engRed('start-unstamped-at-its-record', [["if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(session._webuiId, mp, session, Date.now(), true); /* r8899 (1): the start's first record IS its turn running */", '/* RED: no stamp at the first record */'], ["if (mp && mp.cause === 'start' && !mp.sentAt) markProofStartRuns(session._webuiId, mp, session, Date.now(), true); if (mp && mp.sentAt) mp.fallback = true;", 'if (mp && mp.sentAt) mp.fallback = true;   /* RED: no stamp at the first record */']]);
+      const ssR = noStamp ? await startServed(noStamp) : null;
+      ck(`mark try (r8899 (a)) a bound start whose first turn is SERVED with no look while it streams: its first record stamps it sent — the row «served», the part confirmed, the pool reads Home usable (${J(ss)})`,
+        !!ss && ss.first === 'M' && ss.bound && ss.row === 'served' && J(ss.confirmed) === J(['plan:7d']) && ss.usable);
+      ck(`mark try RED (r8899 (a), the stamps at the first record removed): the served family is never noted — the row is not «served», nothing confirmed (${J(ssR)})`, !!ssR && ssR.bound && ssR.row !== 'served' && ssR.confirmed.length === 0);
+    }
+    // (b) A STOP ASKED IN THE GATE's WAIT, through the REAL batch (auto-resume's resumeBatch, attended — a person's press —, the engine's gate
+    // and noteDelivered wired as server.js wires them: r7710 (A)'s road), on a person's Continue placed as the wall's proof: its end at once
+    {
+      const stopInGate = async (AM, early = false) => {   // early: the Stop comes while the gate's probe is still out, BEFORE it places
+        const v = world({ arOn: false }); if (!v) return null;
+        stop(v.mk('s'), v.X, 5);
+        let seen = null; const gateSeen = new Promise((res) => { seen = res; });
+        let placed = null; const gatePlaced = new Promise((res) => { placed = res; });
+        const ar = AM.create({ dataDir: fs.mkdtempSync(path.join(scr, 'ars-')), activeSessions: v.sessions, serverSetting: () => false, sendToSession: () => true,
+          fireIdentity: () => ({ key: v.M, name: 'Home' }),
+          beforeFire: async (id, s0, o) => {
+            if (early) { seen({ early: true, on: v.on(id), row: (rowOf(v) || {}).kind || null }); await new Promise((res) => setTimeout(res, 40)); }   // the probe still out: the Stop comes now
+            const g = await v.eng.beforeAutoResumeFire(id, s0, o); const at = { gate: g, attended: !!(o && o.personAsked), on: v.on(id), row: (rowOf(v) || {}).kind || null };
+            if (early) { placed(at); return g; }
+            seen(at); await new Promise((res) => setTimeout(res, 50)); return g;
+          },
+          authorizeSpendBatch: (items) => ({ ok: true, attended: true, holds: items.map((it, i) => ({ sessionId: it.id, identity: it.identity, hold: 'h' + i })) }),
+          renewSpend() { }, releaseSpend() { }, noteBatchSpend() { }, wallVerdict: () => ({ usable: true, blockedUntil: 0 }),
+          noteDelivered: (id, ok, why) => { try { v.eng.markProofDelivered(id, ok, why); } catch { } }, bulkPaceMs: 5, bulkGateWaitMs: 3000, bulkGateHoldMs: early ? 3000 : 100 });
+        let stt = null, atGate = null, late = null;
+        await v.capA(async () => {
+          const r0 = ar.resumeBatch({ ids: ['s'] });
+          atGate = await Promise.race([gateSeen, new Promise((res) => setTimeout(() => res(null), 3000))]);
+          ar.stopBatch(r0.batchId);   // the person's Stop, while the gate has not answered
+          const until = Date.now() + 3000; while (Date.now() < until && !(ar.batchStatus(r0.batchId) || {}).done) await new Promise((res) => setTimeout(res, 5));
+          stt = ar.batchStatus(r0.batchId);
+          if (early) { late = await Promise.race([gatePlaced, new Promise((res) => setTimeout(() => res(null), 3000))]); await new Promise((res) => setTimeout(res, 20)); }   // the gate settles after the batch stopped
+        });
+        return { atGate, late, stopped: ((stt && stt.stopped) || []).map((y) => y.id), on: v.on('s'), row: (rowOf(v) || {}).kind || null };
+      };
+      const sg = await stopInGate(AR);
+      const STOP_TELL = "        if (noteDelivered) { try { noteDelivered(x.id, false, 'stopped'); } catch { } }";
+      const arUntold = ARS.split(STOP_TELL).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(ARS, STOP_TELL, '        /* RED: the stop not told */', 'stop-untold'), 'stop-untold') : null;
+      const sgR = arUntold ? await stopInGate(arUntold) : null;
+      ck(`mark proof (r8899 (b)) a Stop asked in the gate's wait through the real batch, on a person's Continue placed as the wall's proof: its end is said at once — the row «not tried», the link back on Work, never «trying» (${J(sg)})`,
+        !!sg && !!sg.atGate && sg.atGate.attended && sg.atGate.on === 'M' && sg.atGate.row === 'trying' && sg.stopped.includes('s') && sg.row === 'not-run' && sg.on === 'X');
+      ck(`mark proof RED (r8899 (b), stopRest without its noteDelivered): the stopped Continue's proof stays out — the row «trying», the link on Home (${J(sgR)})`, !!sgR && !!sgR.atGate && sgR.atGate.on === 'M' && sgR.row === 'trying' && sgR.on === 'M');
+      // …and the Stop asked while the gate's PROBE IS STILL OUT (the round's lens two): the batch says the end before anything is placed;
+      // the gate then places the person's Continue on the marked member — its late settle says the end again, and the proof ends then
+      const se = await stopInGate(AR, true);
+      const LATE_TELL = 'gateP.then(() => { if (free() && noteDelivered) { try { noteDelivered(e.id, false, gate); } catch { } } }, free); }';
+      const arLate = ARS.split(LATE_TELL).length === 2 ? MPM.load('src/server/auto-resume.js', anchored(ARS, LATE_TELL, 'gateP.then(free, free); }   /* RED: the late settle says nothing */', 'late-untold'), 'late-untold') : null;
+      const seR = arLate ? await stopInGate(arLate, true) : null;
+      ck(`mark proof (r8899 (b), the Stop in the gate's PROBE) nothing was placed at the Stop; the gate placed the person's Continue on Home after the batch stopped — its late settle ends it: the row «not tried», the link back on Work (${J(se)})`,
+        !!se && !!se.atGate && se.atGate.early && se.atGate.on === 'X' && se.atGate.row !== 'trying' && !!se.late && se.late.attended && se.late.on === 'M' && se.late.row === 'trying' && se.stopped.includes('s') && se.row === 'not-run' && se.on === 'X');
+      ck(`mark proof RED (r8899 (b), the late settle untold): the Continue the gate placed after the Stop stays out — the row «trying», the link on Home (${J(seR)})`, !!seR && !!seR.late && seR.late.on === 'M' && seR.row === 'trying' && seR.on === 'M');
+    }
+    // (c) A START's RESERVATION ITS CREATE NEVER BOUND: the create's end (ws-create's finally) drops it at once — no proof of the mark is out
+    // (the next start's own «why not» reads it), and past the hold no lapse is counted (the row unchanged, the start road still asks the mark)
+    {
+      const endDrop = (E) => {
+        const v = world({ E }); if (!v) return null;
+        const nm = (x) => (x === v.M ? 'M' : x === v.X ? 'X' : x === v.Y ? 'Y' : x);
+        const real = Date.now; const out = {};
+        try {
+          out.first = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' })));   // Home reserved for create sp-1
+          out.bind = v.cap(() => v.eng.markProofStartBind(null, { startProofId: 'sp-1', end: true }));   // that create ended, its conversation never made
+          out.dropped = v.lines.filter((l) => /its reservation for a new conversation is dropped/.test(l)).length;
+          const n0 = v.lines.length;
+          out.second = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet' })));   // at once: Home still in flight as a start, its «why not» said
+          const why = v.lines.slice(n0).filter((l) => /a new conversation takes no proof of .*'s reset mark — /.test(l));
+          out.whyNot = why.length; out.outSaid = why.filter((l) => /its one proof is out/.test(l)).length;
+          out.rowBefore = v.cap(() => rowOf(v));
+          Date.now = () => real() + 11 * MIN;
+          out.third = nm(v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-3' })));   // past the hold: a reservation still standing would lapse here
+          out.rowAfter = v.cap(() => rowOf(v));
+          out.lapsed = v.lines.filter((l) => /reservation lapsed unbound/.test(l)).length;
+        } finally { Date.now = real; }
+        return out;
+      };
+      const ed = endDrop(engReal);
+      const noEnd = engRed('create-end-unheard', [["    if (end) {   // 主开发 r8899 (3): the create ENDED (ws-create's finally)", "    if (false) {   /* RED: the create's end unheard */   // 主开发 r8899 (3): the create ENDED (ws-create's finally)"]]);
+      const edR = noEnd ? endDrop(noEnd) : null;
+      ck(`mark proof (r8899 (c)) a reservation whose create ended unbound is dropped at once — no proof of the mark is out, and past the hold no lapse is counted: the row unchanged, the next start takes the mark (${J(ed)})`,
+        !!ed && ed.first === 'M' && ed.bind === null && ed.dropped === 1 && ed.whyNot === 1 && ed.outSaid === 0 && ed.lapsed === 0 && J(ed.rowAfter) === J(ed.rowBefore) && ed.third === 'M');
+      ck(`mark proof RED (r8899 (c), the end branch removed): the unbound reservation stands — its proof out, then a lapse counted past the hold (${J(edR)})`, !!edR && edR.first === 'M' && edR.dropped === 0 && (edR.outSaid === 1 || edR.lapsed === 1));
+    }
+    // (d) THE SPENT FACT ON DISK: a wall's proof delivered, and a start's first turn, write triedAt on the store's claim — a fresh engine over
+    // the same stores (the hub restarted, its memory of the spend gone) then places NO second proof of that mark by itself
+    {
+      const spentOnDisk = async (E) => {
+        const triedOf = (v) => { const c = RCS.at(v.dataDir).get(v.M); return !!(c && c.lanes && c.lanes['plan:7d'] && Number(c.lanes['plan:7d'].triedAt) > 0); };
+        const out = {};
+        { const v = world({ E }); if (!v) return null;
+          const s = v.mk('s'); v.wall(s, v.X);
+          const g = await v.capA(() => v.eng.beforeAutoResumeFire('s', s));
+          v.cap(() => v.eng.markProofDelivered('s', g === true));   // auto-resume's delivery answer: the proof is SENT
+          const tried = triedOf(v); await RCS.at(v.dataDir).persisted();
+          const f = world({ E, reuse: v }); const t = f.mk('t'); f.wall(t, f.X);
+          out.wall = { placed: v.on('s'), gate: g, tried, tOn: f.on('t'), second: f.proofArms('t').length }; }
+        { const v = world({ E }); if (!v) return null;
+          const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+          const n1 = v.mk('n1', first || v.X); const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
+          n1._isStreaming = true; v.cap(() => v.eng.noteServedModel(n1, 'sonnet'));   // the first record of its turn
+          const tried = triedOf(v); await RCS.at(v.dataDir).persisted();
+          const f = world({ E, reuse: v }); const t = f.mk('t'); f.wall(t, f.X);
+          out.start = { bound: !!bound && bound.member === v.M, tried, tOn: f.on('t'), second: f.proofArms('t').length }; }
+        return out;
+      };
+      const sd = await spentOnDisk(engReal);
+      const noDisk = engRed('spent-not-on-disk', [["if (st && typeof st.noteSpent === 'function') st.noteSpent(p.member, p.parts || {}, at);", '/* RED: the spent fact never written */']]);
+      const sdR = noDisk ? await spentOnDisk(noDisk) : null;
+      ck(`mark proof (r8899 (d)) the spent fact on disk: a wall's proof delivered and a start's first turn each write triedAt on the store's claim, and a restarted engine places NO second proof of that mark by itself (${J(sd)})`,
+        !!sd && !!sd.wall && sd.wall.placed === 'M' && sd.wall.gate === true && sd.wall.tried && sd.wall.second === 0 && sd.wall.tOn === 'X'
+        && !!sd.start && sd.start.bound && sd.start.tried && sd.start.second === 0 && sd.start.tOn === 'X');
+      ck(`mark proof RED (r8899 (d), markProofSpentOnDisk's body emptied): no triedAt — the restarted engine places a second try (${J(sdR)})`,
+        !!sdR && !!sdR.wall && !sdR.wall.tried && sdR.wall.second === 1 && !!sdR.start && !sdR.start.tried && sdR.start.second === 1);
+    }
+    // (e) A BOUND START WHOSE CONVERSATION IS GONE BEFORE ITS FIRST TURN: the lapse says its own reason — the row «not tried», why «gone»
+    {
+      const startGone = (E) => {
+        const v = world({ E }); if (!v) return null;
+        const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
+        const n1 = v.mk('n1', first || v.X);
+        const bound = v.cap(() => v.eng.markProofStartBind(n1, { startProofId: 'sp-1' }));
+        v.sessions.delete('n1');   // its process gone before any turn ran
+        v.cap(() => v.eng.markTryRowFor(v.M));   // the row's own read asks whether the try is out: the start whose conversation is gone ends there
+        return { bound: !!bound && bound.member === v.M, row: v.cap(() => rowOf(v)) };
+      };
+      const sgo = startGone(engReal);
+      const holdAlways = engRed('lapse-why-hold', [["why: MARK_PROOF_ROW_WHY[why] || 'hold', ...(n >= 2", "why: 'hold', ...(n >= 2"]]);
+      const sgoR = holdAlways ? startGone(holdAlways) : null;
+      ck(`mark try (r8899 (e)) a bound start whose conversation is gone before its first turn: the row says «not tried» for its own reason, gone (${J(sgo)})`, !!sgo && sgo.bound && !!sgo.row && sgo.row.kind === 'not-run' && sgo.row.why === 'gone');
+      ck(`mark try RED (r8899 (e), the lapse's row reason fixed to «hold»): the gone start reads as its hold (${J(sgoR && sgoR.row)})`, !!sgoR && !!sgoR.row && sgoR.row.kind === 'not-run' && sgoR.row.why === 'hold');
+    }
     // ── r7877 (2): THE START's PROMISE — «waiting» is said only where a new conversation would start on the mark: a pool whose own verdict
     // has a member usable (its default serves the start) promises none. RED: the release's promise (the placing's gates alone)
     const pr2 = (() => { const v = world({ readY: reading({ u7: 0.2 }) }); if (!v) return null; return press(v); })();
@@ -1545,6 +1702,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const planAlways = engRed('unscoped-booked-plan', [["  if (week != null) return (cap.name ? guess : unnamed)(`${weekWords} — not the plan week`);", "  if (week != null) return plan(`${weekWords} — booked on the plan week whatever it reads`);   /* RED: the law before 3110 */"]]);
       const gR = planAlways ? await unscopedTry(0.65, planAlways) : null;
       ck(`mark try RED (r8865, 3110 × 432, the law before 3110: an unscoped refusal is the plan week whatever its record reads): the try's refusal at 65 % books the plan week (${J(gR)})`, !!gR && gR.booked === 'plan-week');
+      if (POOL_MARK_PROOF_AXIS) {   // the round's lens three (主开发 r8899, the page's should): the form's guessed line's own planted red — its leg is «guessed» above
+        const guessNamed = engRed('guessed-names-a-part', [["  if (s2.decided && s2.decided.guessed) return null;", "  /* RED: a lane decided by a guess names its part */"]]);
+        const gN = guessNamed ? await unscopedTry(0.65, guessNamed) : null;
+        ck(`mark try RED (the round's lens three, 3110 × 3131, the form's guessed line removed): the guessed Fable cap reads as a known part the mark did not name — not «failed» with no limit (${J(gN)})`, !!gN && gN.booked === 'fable-cap' && !(gN.row === 'failed' && gN.limit === null));
+      }
     }
   }
   // ══ 主开发 r7418: THE CAMERA's FINDS — (3) a start with no model family takes the proof, and a start that takes none says why; (4) the
@@ -1645,7 +1807,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     if (!SC || !SC.skip) ck(`mark proof (r8033, the pictures' setup — test-pool-mark-proof-chrome's fast twin): the second press after a start held the mark promises nothing (${J(SC && SC.second && SC.second.reply)}) and the next start goes to ${J(SC && SC.second && SC.second.next)}; the riders' press (${J(SC && SC.riders && SC.riders.reply)}) moved ${J(SC && SC.riders && SC.riders.went)}${SC && SC.error ? ` — the setup threw: ${SC.error}` : ''}`,
       !!SC && !SC.error && !!SC.second && SC.second.first === 'Home' && SC.second.bound && !!SC.second.reply && SC.second.reply.code === 'nobody' && SC.second.next !== 'Home'
       && !!SC.riders && !!SC.riders.reply && SC.riders.reply.code === 'moved' && Array.isArray(SC.riders.went) && SC.riders.went.length === 1 && SC.riders.stayed === 19); }
-  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 87 : 55, label: 'mark proof: ' })) ck(r.name, r.pass);
+  for (const r of copiesCensus(MPM.files, MPM.dir, path.resolve('.'), { minCopies: POOL_MARK_PROOF_AXIS ? 96 : 61, label: 'mark proof: ' })) ck(r.name, r.pass);
 }
 
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
