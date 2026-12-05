@@ -1888,16 +1888,16 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   // a: hidden 30 min ago; b: hidden 15 min ago; c: shown; d: never shown, loaded 40 min ago; e: never shown, loaded 2 min ago; f: an older page
   const mk = (o) => ({ _historyLoaded: true, clients: cl(), ...o });
   const hid = (ago) => ({ by: new Set(), endAt: T0 - ago, startAt: T0 - ago - MIN });
-  const W = { a: 400, b: 300, c: 500, d: 200, e: 100, f: 50 };
+  const W = { a: 400, b: 300, c: 500, d: 200, e: 100, f: 50, g: 70 };
   const world = () => {
-    const S = { a: mk({ _shown: hid(30 * MIN) }), b: mk({ _shown: hid(15 * MIN) }), c: mk({ _shown: { by: new Set(['p']), endAt: 0, startAt: T0 - MIN } }), d: mk({ _loadedAt: T0 - 40 * MIN }), e: mk({ _loadedAt: T0 - 2 * MIN }), f: mk({ _shown: hid(50 * MIN), clients: cl([]) }) };
+    const S = { a: mk({ _shown: hid(30 * MIN) }), b: mk({ _shown: hid(15 * MIN) }), c: mk({ _shown: { by: new Set(['p']), endAt: 0, startAt: T0 - MIN } }), d: mk({ _loadedAt: T0 - 40 * MIN }), e: mk({ _loadedAt: T0 - 2 * MIN }), f: mk({ _shown: hid(50 * MIN), clients: cl([]) }), g: mk({ _shown: hid(60 * MIN), clients: new Map([[{ _headless: true }, {}], [{}, { caps: ['op-seq', 'history-on-show', SC.LET_GO_CAP] }]]) }) };   // g: a headless creator's sink (no caps) beside a page that said the word
     for (const [k, s] of Object.entries(S)) s.tag = k;
     return S;
   };
   const plan = (SCx, budget, S = world()) => { const r = SCx.releaseOrder(Object.values(S), T0, { budget, floorMs: FLOOR, weightOf: (s) => W[s.tag], ringOk: () => true }); return { ...r, order: r.order.map((s) => s.tag) }; };
   const P = plan(SC, 1000);
-  ok(P.stop === null && JSON.stringify(P.order) === '["d","a","b"]' && P.loadedChars === 1550 && P.heldChars === 650,
-    `C3 (PURE): the order is LEAST RECENTLY SHOWN FIRST — a history no page ever showed counts off since it LOADED (d, 40 min), then the oldest end (a, 30 min), then b (15 min); the shown (c), the just loaded (e: 2 min, less than the floor) and the older page (f) are held — ${JSON.stringify(P)}`);
+  ok(P.stop === null && JSON.stringify(P.order) === '["g","d","a","b"]' && P.loadedChars === 1620 && P.heldChars === 650,
+    `C3 (PURE): the order is LEAST RECENTLY SHOWN FIRST — g (60 min: its clients a headless creator's sink, which is no page, and a page that said the word), a history no page ever showed counted off since it LOADED (d, 40 min), then a (30 min), then b (15 min); the shown (c), the just loaded (e: 2 min, less than the floor) and the older page (f) are held — ${JSON.stringify(P)}`);
   const stops = { off: plan(SC, 0).stop, under: plan(SC, 2000).stop, heldOver: plan(SC, 600).stop };
   ok(stops.off === 'off' && stops.under === 'under' && stops.heldOver === 'held-over',
     'C3 (PURE): the stops — the budget OFF lets nothing go; a hub within its budget nothing; the HELD part alone over the budget NOTHING (memo 2: else every hidden window goes for nothing)', JSON.stringify(stops));
@@ -1907,8 +1907,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const R2 = plan(red("  if (heldChars > budget) return out('held-over');", "  /* C3 RED: no held-over stop */", 'c3-no-held-over'), 600);
   const R3 = plan(red("  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';", "  if (since == null) return 'recent';   // C3 RED: no floor", 'c3-no-floor'), 1000);
   const R4 = plan(red("  if (end > 0) return end;\n  const at = Number(session._loadedAt) || 0;\n  return at > 0 ? at : null;", "  if (end > 0) return end;\n  return 0;   // C3 RED: never shown = off for ever", 'c3-never-forever'), 1000);
-  const R5 = plan(red("for (const c of s.clients.values()) if (!(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "for (const c of s.clients.values()) if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
-  ok(JSON.stringify(R1.order) === '["b","a","d"]' && R2.stop === null && R2.order.length === 3 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
+  const R5 = plan(red("if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';", "if (!c) return 'old-page';   /* C3 RED: the caps word not read */", 'c3-no-caps'), 1000);
+  ok(JSON.stringify(R1.order) === '["b","a","d","g"]' && R2.stop === null && R2.order.length === 4 && R3.order.includes('e') && R4.order.includes('e') && R5.order.includes('f'),
     'C3 RED CONTROLS: newest first lets go of the window hidden last; without the held-over stop every hidden window goes; without the floor the window loaded 2 min ago goes; «never shown = off for ever» lets the just-loaded one go; without the caps word an older page\'s window goes',
     JSON.stringify({ R1: R1.order, R2: [R2.stop, R2.order], R3: R3.order, R4: R4.order, R5: R5.order }));
   // THE SEAM's TEXT (the load line's form): absent ⇒ the default (lane lg-rewind's number); 0 / off ⇒ off; a number, with Ki / Mi / Gi;
@@ -1923,8 +1923,8 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const letGoFn = (cvSrc.match(/\n  _onHistoryLetGo\(\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
   ok(/session\._historyLoaded = false;[^\n]*\n  session\._loadedAt = 0;\n  const done = deps\.rebuildHistory\(session, sid, sm\.raw\(\), \{[^\n]*notLoaded: 'not_shown'/.test(hrSrc) && !/drafts|uploads|saveDraft|stateSync|getSyncStore/i.test(hrSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''))
     && /if \(hidden && !session\._historyNotLoaded\) \{/.test(wsSrc) && wsSrc.includes("require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory });")
-    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];") && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
-    'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
+    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('clients: new Map([[ws, { cols: data.cols || 120, rows: data.rows || 30, caps: clientCaps(data) }]]),') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
+    'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed${C2_COST ? '; ' + C2_COST : ''})` : `\nALL PASS (${pass}${C2_COST ? '; ' + C2_COST : ''})`);

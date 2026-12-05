@@ -64,7 +64,7 @@ async function releaseHistory(session, sid) {
   try { await done; } catch (e) { journal(`[history-release] ${sid}: the ring rebuild failed (${e && e.message}) — its pages re-attach and load it`); }
   const after = weightOf(session);
   const frame = JSON.stringify({ type: 'history-let-go', sessionId: sid, epoch: session._normEpoch || null });
-  if (session.clients && typeof session.clients.keys === 'function') for (const ws of session.clients.keys()) { try { if (ws && ws.readyState === 1) ws.send(frame); } catch { } }
+  if (session.clients && typeof session.clients.keys === 'function') for (const ws of session.clients.keys()) { try { if (ws && ws._headless !== true && ws.readyState === 1) ws.send(frame); } catch { } }   // pages only: a headless sink hears nothing
   return { done: true, chars: Math.max(0, before - after), after };
 }
 

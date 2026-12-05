@@ -170,8 +170,8 @@ function offSince(session) {
 /** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
  *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: codex and
  *  ACP histories are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
- *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting; a page attached that did
- *  not say LET_GO_CAP. → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'old-page' | null */
+ *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting; a PAGE attached that did
+ *  not say LET_GO_CAP (its attach or its create — the creating page's entry keeps its create's caps; a headless sink is no page). → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'old-page' | null */
 function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false } = {}) {
   const s = session;
   if (!s || typeof s !== 'object') return 'none';
@@ -183,7 +183,7 @@ function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false 
   if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
   if (s._isStreaming === true || s._turnState === 'running') return 'running';
   if (askingNow(s)) return 'asking';
-  if (s.clients && typeof s.clients.values === 'function') for (const c of s.clients.values()) if (!(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';
+  if (s.clients && typeof s.clients.entries === 'function') for (const [k, c] of s.clients.entries()) if (!(k && k._headless === true) && !(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';   // a headless creator's sink (an agent's or a job's open) is no page: it hears no frame and holds nothing
   return null;
 }
 

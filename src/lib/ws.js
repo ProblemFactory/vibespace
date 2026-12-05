@@ -7,7 +7,7 @@ import { metric } from './telemetry-client.js';
 // applied at the wire so no attach site can forget it (and `request`'s
 // pending-dedup compares the same text `send` queued).
 const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];   // history-on-show (STAGE B, r7043): this page says `shown: false` for a window it does not paint and loads its history at the first show; history-let-go (C3, r8894): it re-attaches at the hub's frame of that name (src/shown-clock.js LET_GO_CAP)
-const wireText = (d) => JSON.stringify(d && d.type === 'attach' && !d.caps ? { ...d, caps: ATTACH_CAPS } : d);
+const wireText = (d) => JSON.stringify(d && (d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS } : d);   // C3 (r8894): a CREATE carries them too — the creating page's entry is the conversation's first client, and it never re-attaches while it lives
 
 class WsManager {
   constructor() {

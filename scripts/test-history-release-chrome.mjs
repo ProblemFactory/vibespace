@@ -4,7 +4,7 @@
 // idle — no vendor, VS_NO_REAL_CLI) and headless Chrome over raw CDP; the hub starts with ITS BUDGET set from the very records this
 // suite writes (VIBESPACE_HISTORY_BUDGET = A + C + half of B, characters fed, by lane lg-rewind's own recordWeight) and the floor's
 // seam at 2 s (VIBESPACE_HISTORY_FLOOR_MS — the policy's ten minutes are a suite's wait otherwise). Three conversations, each opened
-// through the page's own resume road (shown, so loaded whole):
+// through the page's own resume road, then attached by the page's own reconnect road (shown, so loaded whole):
 //   A — small, stays SHOWN (held: on a page);
 //   B — long, a draft typed in its box, then MINIMIZED: off every page past the floor, the pass the census tick starts lets it go —
 //       the page hears «history-let-go», re-attaches hidden (answered from its ring, «not_shown»); RESTORED, it says
@@ -153,16 +153,23 @@ try {
   const P = await newPage();
   check('the page is up', !!P.ready);
 
-  // THE THREE CONVERSATIONS, each shown at its opening (loaded whole); C's attaches leave the caps word out (the older page)
-  const Sa = await living(P, SIDS.a, TITLES.a), Sb = await living(P, SIDS.b, TITLES.b);
-  await P.ev('(window.__stripLetGo = true, true)');
-  const Sc = await living(P, SIDS.c, TITLES.c);
-  const cOld = Sc && await waitFor('C\'s attach to leave out the caps word', () => P.ev(`window.__attachOut.some((x) => x.sid === ${JSON.stringify(Sc)} && Array.isArray(x.caps) && x.caps.includes('history-on-show') && !x.caps.includes('history-let-go')) || null`), 30000);
-  await P.ev('(window.__stripLetGo = false, true)');
-  const bCaps = Sb && await P.ev(`window.__attachOut.filter((x) => x.sid === ${JSON.stringify(Sb)}).map((x) => x.caps)`);
+  // THE THREE CONVERSATIONS. A resumed window reads its history over HTTP and the creating page never re-attaches (session-lifecycle:
+  // «the creator never gets an 'attached' payload»): the hub holds it NOT loaded until an attach. Each window then attaches by the
+  // page's own road (the reconnect's: chat-view _reattach) — shown, so the hub loads it whole; C's attach leaves the caps word out
+  const Sa = await living(P, SIDS.a, TITLES.a), Sb = await living(P, SIDS.b, TITLES.b), Sc = await living(P, SIDS.c, TITLES.c);
+  const attach = async (S0, strip) => {
+    const t0 = await P.ev('Date.now()');
+    await P.ev(`(window.__stripLetGo = ${strip ? 'true' : 'false'}, ${VIEW(S0)}._reattach(), true)`);
+    const sent = await waitFor('the attach of ' + S0, () => P.ev(`window.__attachOut.find((x) => x.sid === ${JSON.stringify(S0)} && x.at >= ${t0}) || null`), 15000, 50);
+    await P.ev('(window.__stripLetGo = false, true)');
+    return sent;
+  };
+  const aA = Sa && await attach(Sa, false), aB = Sb && await attach(Sb, false), aC = Sc && await attach(Sc, true);
+  const cOld = !!aC && Array.isArray(aC.caps) && aC.caps.includes('history-on-show') && !aC.caps.includes('history-let-go');
+  const bCaps = aB ? [aB.caps] : null;
   const loaded0 = await waitFor('the three histories to be loaded', async () => { const s = await sysinfo(); return s && s.historiesOff && s.historiesOff.loaded === 3 ? s.historiesOff : null; }, 60000, 500);
   check(`three living conversations, each loaded at its showing (${loaded0 && loaded0.loaded} loaded, ${loaded0 && loaded0.loadedChars} characters fed); B's page said «history-let-go», C's attach left it out; the budget in force is the suite's (${loaded0 && loaded0.budget})`,
-    !!Sa && !!Sb && !!Sc && !!loaded0 && loaded0.loadedChars > BUDGET && loaded0.budget === BUDGET && Array.isArray(bCaps) && bCaps.some((c) => Array.isArray(c) && c.includes('history-let-go')) && !!cOld, { Sa, Sb, Sc, loaded0, bCaps, cOld });
+    !!Sa && !!Sb && !!Sc && !!loaded0 && loaded0.loadedChars > BUDGET && loaded0.budget === BUDGET && Array.isArray(bCaps) && bCaps.some((c) => Array.isArray(c) && c.includes('history-let-go')) && !!cOld, { Sa, Sb, Sc, loaded0, aA, aB, aC });
 
   // THE DRAFT in B's box, then B and C off every page (minimized); A stays shown
   const DRAFT = 'a draft typed before the window was let go';
