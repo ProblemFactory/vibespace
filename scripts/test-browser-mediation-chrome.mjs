@@ -1422,8 +1422,11 @@ console.log('— ⑧b lane engine-args-string: a conversation\'s browser born on
       // record AND its browser now (nothing of a carried conversation is ended) — the retire then joins the detach's own (single flight)
       const preB = recordedIds(kk);   // B-1279: the identities its keeper recorded, read before its end
       // B-1279 (主开发 r8677): the product's closing road — the detach said when it fails, the retire with the suite's own bound (30 s), said
-      try { kk.detach({ profileId: eph.profileId, browserKey: KEYB, by: 'user' }); } catch (e) { console.log(`  · the conversation's detach from ${eph.profileId} failed (${e && e.message}) — the identity end follows`); }
-      await boundedStop(kk.retireEphemeral(eph.profileId, 'test'), `the keeper's retire of ${eph.profileId}`);
+      // B-1279 (fence read wf_627adabf-df7, should): a leg with no ephemeral record says so — the later legs and the verdict line stay
+      if (eph) {
+        try { kk.detach({ profileId: eph.profileId, browserKey: KEYB, by: 'user' }); } catch (e) { console.log(`  · the conversation's detach from ${eph.profileId} failed (${e && e.message}) — the identity end follows`); }
+        await boundedStop(kk.retireEphemeral(eph.profileId, 'test'), `the keeper's retire of ${eph.profileId}`);
+      } else console.log('  · ⑧b: no ephemeral record to detach or retire — the identity end follows');
       LDB.shutdown();
       await sleep(600);
       const leftB = standingIn(KR, preB).map((pid) => { let c = ''; try { c = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').slice(0, 120); } catch { } return `${pid} ${c}`; });

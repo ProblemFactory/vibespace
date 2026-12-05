@@ -1389,7 +1389,10 @@ else await (async () => {
     let dpids = []; try { dpids = fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n').map((l) => Number(l.split(' ')[0])).filter(Boolean); } catch { }
     const cwds = dpids.map((pid) => { try { return fs.readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } });
     const wtReal = fs.realpathSync(wt);
-    ok(dpids.length >= 1 && verdictOf(cwds.every((c) => c && c === F.runDir().dir && c !== wtReal && !c.startsWith(wtReal + '/') && !wtReal.startsWith(c + '/'))), `lane L r5 F1(b): the worktree server's KEEPER launched ${dpids.length} daemon(s), each running in the private directory (${[...new Set(cwds)].join(', ')}) — never its checkout ${wtReal}`, JSON.stringify({ dpids, cwds }));
+    // B-1279 (fence read wf_627adabf-df7, should): the folder is the HUB's own — under the temp folder the hub was handed (the run's own,
+    // TMPDIR: RUN_TMP), never the one this suite's process computes under its own temp folder
+    const hubRun = (() => { const b = path.basename(String((F.runDir() || {}).dir || '')); try { return b ? fs.realpathSync(path.join(baseEnv.TMPDIR || os.tmpdir(), b)) : null; } catch { return null; } })();
+    ok(dpids.length >= 1 && verdictOf(cwds.every((c) => c && c === hubRun && c !== wtReal && !c.startsWith(wtReal + '/') && !wtReal.startsWith(c + '/'))), `lane L r5 F1(b): the worktree server's KEEPER launched ${dpids.length} daemon(s), each running in the private directory (${[...new Set(cwds)].join(', ')}) — never its checkout ${wtReal}`, JSON.stringify({ dpids, cwds }));
   }
   await j('POST', '/api/browser/pin', { sessionId, profile: 'Work' });
   // pin Work ⇒ the default; the strip shows both
