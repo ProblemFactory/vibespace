@@ -477,9 +477,13 @@ console.log('§6 claude, live — the REAL chat-wrapper over a stand-in CLI, its
     const got = () => (fs.existsSync(cap) ? fs.readFileSync(cap, 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }) : []);
     const gotUser = (t) => got().some((f) => f.type === 'user' && JSON.stringify(f).includes(t));
     const turns = () => recs.filter((r) => r.type === 'system' && r.state === 'running').length;
+    const inits = (from = 0) => recs.slice(from).filter((r) => r.type === 'system' && r.subtype === 'init').length;
     await until(() => fs.existsSync(path.join(dir, 's.json')));
     w.stdin.write(ad.formatChatInput('LONG-A the running turn', 'm-a').stdinPayload + '\n');
-    await until(() => turns() >= 1);
+    // A's OWN init read first (主开发 r8918: the control red once under ~1100 suites — «turns 2»): the stand-in says 'running'
+    // and THEN the turn's init, and the control's wait below reads the CLI's capture FILE, not this stream — A's init landing
+    // after recsAtStop was counted as a turn the Stop let run
+    await until(() => turns() >= 1 && inits() >= 1);
     w.stdin.write(ad.formatChatInput('B typed while A runs', 'm-b').stdinPayload + '\n');
     await until(() => recs.some((r) => r.type === 'queue_changed' && (r.items || []).length) || gotUser('B typed while A runs'), 2000);
     const heldBeforeStop = !gotUser('B typed while A runs');
@@ -488,6 +492,7 @@ console.log('§6 claude, live — the REAL chat-wrapper over a stand-in CLI, its
     w.stdin.write(stopLine + '\n');
     await until(() => got().some((f) => f.type === 'control_request'));
     await sleep(400);   // anything that would run after the interrupt has run by now (the CLI's own: +27 ms)
+    if (label === 'control') await until(() => inits(recsAtStop) >= 1, 5000);   // the control's run is a PRESENCE: waited for, bounded (the lane's is an absence: the window above)
     const after = recs.slice(recsAtStop).filter((r) => r.type !== '_stdin_ack');
     const out = { heldBeforeStop, bRan: gotUser('B typed while A runs'), turnsAfterStop: after.filter((r) => r.type === 'system' && r.subtype === 'init').length, after, recs };
     try { w.kill('SIGKILL'); } catch { }
