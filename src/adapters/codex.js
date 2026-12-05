@@ -897,7 +897,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
   if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e), passes: PASSES.size };
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
-  const target = kind === 'range' ? Math.min(ent.totalLines, Math.max(0, Number(q.b) || 0)) : ent.totalLines;
+  const target = ent.totalLines;   // a range, a seed: the pass walks the file to its end first (the records after b, a far result's line)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');
   const lineAt = (k) => {
@@ -918,10 +918,19 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     e.atEnd = e.pos >= ent.totalLines;
     passTrim(e);
     if (kind === 'range') {
-      const a = Math.max(0, Number(q.a) || 0), b = Math.max(a, Number(q.b) || 0);
-      if (e.pos < b) return { notYet: true, at: e.pos };
+      let a = Math.max(0, Math.min(ent.totalLines, Number(q.a) || 0)), b = Math.max(a, Math.min(ent.totalLines, Number(q.b) || 0));
+      // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
+      // its end and moves its start down the file, a downward read (q.down) keeps its start; the answer says the lines it covers
+      const lim = Number(q.maxBytes) > 0 ? Number(q.maxBytes) : Infinity, endOf = (k) => (k < ent.totalLines ? ent.offsets[k] : ent.size);
+      if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
       const r = HP.rangeAt(e.pass, lineAt, a, b);
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
+    }
+    if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start)
+      const byte = Math.max(0, Number(q.byte) || 0); let L = 0, hi = ent.totalLines;
+      while (L < hi) { const m = (L + hi) >>> 1; if (ent.offsets[m] < byte) L = m + 1; else hi = m; }
+      if (L >= ent.totalLines || ent.offsets[L] !== byte) return { notALine: true, byte };   // a stamp that is no line's start: no seed (said)
+      return { seed: HP.seedAt(e.pass, lineAt, L, ent.totalLines) };
     }
     return { at: e.pos, lines: ent.totalLines, done: e.pos >= ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
   } finally { fs.closeSync(fd); }

@@ -390,6 +390,31 @@ console.log('§9 THE INPUTS (the plan check\'s finds 17 / 29): the sent rows and
   ok(withIn.length === 0 && without.length === 0 && hooks(wholeIn(WI, a0, b0)) === 1, `the lane's range ${a0}–${b0} with the hub's inputs equals the whole made with them; asked again without them, a new pass equals the whole made without (the hook card: ${hooks(wholeIn(WI, a0, b0))} and ${hooks(wholeIn(W0, a0, b0))})`, { withIn: withIn.slice(0, 2), without: without.slice(0, 2) });
 }
 
+console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 / 16 / 27): a resident converted from a run start with the pass\'s seed draws the whole\'s cards');
+{
+  const E = written('e-inputs', convE());
+  let stamps = 0; const bad = [], red = [];
+  for (const St of [A, B, C, E]) {
+    const En = entriesOf(St.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(En.filter(Boolean)).finish();
+    const W = St === E ? wholeOf(E.L) : St.W, n = St.L.length;
+    for (const L of runStarts(St.L).filter((k) => k > 0)) {
+      const seed = PASS.seedAt(P, (k) => En[k] || null, L, n);
+      const resident = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); PASS.applySeed(mm, sd); mm.convertHistory(St.L.slice(L).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return mm.messages.filter((m) => !HUB_ONLY.test(m.id)); };
+      const d = compare(wholeIn(W, L, n), resident(seed)), d0 = compare(wholeIn(W, L, n), resident(null)); stamps++;
+      if (d.length) bad.push({ st: St.name, L, d: d.slice(0, 3) });
+      if (d0.length) red.push(L);
+    }
+  }
+  ok(bad.length === 0 && stamps >= 20, `a resident from each of ${stamps} run starts, seeded by the pass, draws the whole's cards from that line on (ids, turns, content, status)`, bad.slice(0, 3));
+  ok(red.length >= stamps / 2, `RED: unseeded (numbered from 0, as today) ${red.length} of ${stamps} residents differ from the whole`, red.slice(0, 5));
+  // the lane answers the same seed by the stamp's BYTE (a line's start); a byte inside a line answers no seed, said
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), PG = { bytes: 4096, ms: 60000 }, En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean)).finish();
+  const L0 = runStarts(A.L).filter((k) => k > 0)[3], at = En[L0].start;
+  const laneSeed = (byte) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp: A.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'seed', byte }, page: PG }).result; if (x && x.__foldMore) continue; break; } return x; };
+  const got = laneSeed(at), want = PASS.seedAt(P, (k) => En[k] || null, L0, A.L.length), inside = laneSeed(at + 3);
+  ok(!!got && J(got.seed) === J(want) && want.turnIndex > 0 && !!inside && inside.notALine === true, `the lane's seed at byte ${at} (line ${L0}) equals the pass's: turn ${want.turnIndex}, ${want.counts.length} keys counted; a byte inside a line: no seed (notALine)`, { got, want, inside });
+}
+
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
 {
   // the stated cost (主开发 r8358, corrected): the later key's cards count one higher than a full load — the same cards, the same words,

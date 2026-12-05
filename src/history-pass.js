@@ -296,8 +296,7 @@ function rangeIn(pass, entryAt, a, b) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
-  const mm = restore(cp, pass);
-  const fresh = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(structuredCloneRec(e.rec), e.line) : null);
+  const mm = restore(cp, pass), fresh = freshOf;
   for (let k = cp.line; k < a; k++) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); }
   const before = new Set(mm.messageIndex.keys());
   for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); }
@@ -323,8 +322,35 @@ function rangeIn(pass, entryAt, a, b) {
 }
 /** a record fed twice (the pass, then a range) must not carry the first feed's marks: a deep copy of its data */
 function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
+/** a line's record as a restored manager is fed it: a fresh copy, its line riding (a sub-agent's record, a blank or broken line: null) */
+const freshOf = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(structuredCloneRec(e.rec), e.line) : null);
+
+/** THE RESIDENT's SEED at line L, its stamp's line (the ten lines §1, finds 7 / 16 / 27): what a resident converted from L needs to mint
+ *  the whole's ids and turn numbers — the turn count at L, and for every key the records [L, end) mint, its cards before L. → { line,
+ *  turnIndex, counts: [[key, n], …] } (n > 0 only). A key's count is read at its FIRST touch from L on, before any mint of its own
+ *  there. `entryAt` as rangeAt's; the pass must have passed `end` (its mint table is read «as of» the checkpoint, plus the warm-up) */
+function seedAt(pass, entryAt, L, end) { return withInputs(pass.inputs, () => seedIn(pass, entryAt, L, end)); }
+function seedIn(pass, entryAt, L, end) {
+  let cp = null;
+  for (const c of pass.checkpoints) { if (c.line <= L) cp = c; else break; }
+  if (!cp) throw new Error(`no checkpoint at or below line ${L}`);
+  const mm = restore(cp, pass);
+  for (let k = cp.line; k < L; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
+  const turnIndex = mm.turnIndex, base = mm._rkCounts, first = new Map();
+  const touch = (k) => { if (!first.has(k)) first.set(k, base.get(k) || 0); };
+  mm._rkCounts = { get: (k) => { touch(k); return base.get(k); }, set(k, n) { touch(k); base.set(k, n); return this; }, has: (k) => { touch(k); return base.has(k); } };
+  for (let k = L; k < end; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
+  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0) };
+}
+/** a fresh manager seeded (before its first record): its turn count and its keys' counts are the whole's at the seed's line */
+function applySeed(mm, seed) {
+  if (!seed || !Number.isInteger(seed.turnIndex) || !Array.isArray(seed.counts)) return mm;
+  mm.turnIndex = seed.turnIndex;
+  for (const [k, n] of seed.counts) if (typeof k === 'string' && Number.isInteger(n) && n > 0) mm._rkCounts.set(k, n);
+  return mm;
+}
 
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
