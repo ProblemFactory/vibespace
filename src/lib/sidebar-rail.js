@@ -770,9 +770,10 @@ export function installSidebarRail(Sidebar) {
         // summed above) and the part a release would let go first (src/shown-clock.js offScreenPart: GET /api/sysinfo's historiesOff)
         // r8512 MUST 3: BOTH ROWS FROM ONE MOMENT — the loaded figure computed at the ask beside the part (historiesOff.loaded*), the
         // sampler's (up to a minute old) only when an older hub sent no part; its ceiling stays the sampler's. (e): the page's language
+        // C3 (r8894): the BUDGET IN FORCE, from the same part (historiesOff.budget — 0 = off, the hub's seam); an older hub: the census row's ceiling
         const h = c.histories, off = c.historiesOff || null, mi = (n) => ((Number(n) || 0) / 1048576).toFixed(1) + ' Mi';
         const now = off && off.at ? { loaded: off.loaded, loadedChars: off.loadedChars } : h;
-        if (h) out.push(`<div class="sys-mem-row sys-mem-worker" data-mem="histories-loaded">${row(tr('chat histories loaded'), null, tr('{n} conversations · characters', { n: now.loaded }) + (h.ceiling ? ' · ' + (h.proposed ? tr('≤ {x} proposed', { x: mi(h.ceiling) }) : '≤ ' + mi(h.ceiling)) : ''), mi(now.loadedChars))}</div>`);
+        if (h) out.push(`<div class="sys-mem-row sys-mem-worker" data-mem="histories-loaded">${row(tr('chat histories loaded'), null, tr('{n} conversations · characters', { n: now.loaded }) + (off && Number.isFinite(off.budget) ? ' · ' + (off.budget > 0 ? tr('budget {x}', { x: mi(off.budget) }) : tr('no budget')) : h.ceiling ? ' · ' + (h.proposed ? tr('≤ {x} proposed', { x: mi(h.ceiling) }) : '≤ ' + mi(h.ceiling)) : ''), mi(now.loadedChars))}</div>`);
         if (h && off) out.push(`<div class="sys-mem-row sys-mem-worker" data-mem="histories-off">${row(tr('chat histories off screen'), null, tr('{n} conversations · characters · off screen {m} min or more', { n: off.count, m: off.floorMin }), mi(off.chars))}</div>`);
         out.push('</details>');
       }

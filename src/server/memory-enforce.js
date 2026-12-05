@@ -3,19 +3,23 @@
 // enforced only at their NEXT put (the transcript tails, the estimator's anchor lines — the census said «128 MB · OVER» for a
 // set held over its floor as long as nothing new arrived) are trimmed here too, once a minute: a cache drop — nothing read,
 // nothing asked, a walk of two small maps. THE HELD CONVERSATIONS are named here, once a tick, and handed to the tails' cache:
-// a conversation with a client attached (a window open on the live session) or a turn running (session._isStreaming) keeps its
-// tail whatever its last read; a history window still open is held by session-store itself (noteJsonlView at its view-only
+// a conversation SHOWN on a page (C3, 主开发 r8894 / memo 2: the shown clock, src/shown-clock.js — a window attached but off screen
+// no longer holds it; a page that never said it is shown counts as shown) or a turn running (session._isStreaming) keeps its tail
+// whatever its last read; a history window still open is held by session-store itself (noteJsonlView at its view-only
 // attach, dropJsonlView at the page's `view-close`, dropJsonlViews at its socket's close — r1374).
+// C3: the tick also STARTS the release of loaded histories over their budget (src/server/history-release.js) — never awaited here.
 // Called by src/server/memory-sampler.js's `enforce` hook (server.js hands it in, beside the census's owners).
 const ss = require('../session-store.js');
+const { shownNow } = require('../shown-clock.js');
+const historyRelease = require('./history-release.js');
 
-/** the conversation ids held by the live sessions: a client attached, or a turn running */
+/** the conversation ids held by the live sessions: shown on a page (C3: the shown clock), or a turn running */
 function heldOf(activeSessions) {
   const out = new Set();
   try {
     for (const s of activeSessions.values()) {
       if (!s) continue;
-      if (!(s._isStreaming === true || (s.clients && typeof s.clients.size === 'number' && s.clients.size > 0))) continue;
+      if (!(s._isStreaming === true || shownNow(s))) continue;
       for (const id of [s.claudeSessionId, s.backendSessionId]) if (id) out.add(String(id));   // r1374: under the cache's own key whichever id it is
     }
   } catch { /* a map being changed: the next tick */ }
@@ -30,6 +34,7 @@ function tick({ activeSessions = null, usageEstimator = null, now = Date.now() }
   const tails = ss.jsonlCacheTrim(now);
   let lines = null;
   try { lines = usageEstimator && typeof usageEstimator.lineCacheTrim === 'function' ? usageEstimator.lineCacheTrim(now) : null; } catch { lines = null; }
+  try { historyRelease.tick(); } catch { }   // C3: a pass of its own (single-flight, its own turns); what it did is its stats, not this tick's
   return { tails, lines };
 }
 

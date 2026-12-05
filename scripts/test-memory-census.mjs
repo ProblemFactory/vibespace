@@ -377,8 +377,8 @@ console.log('§7 the weight of a loaded history: the walk, the count at the two 
     `(d) the row: 4 of 6 conversations loaded, ${row.chars / MB} M characters fed (a helper view's manager included), the largest 3 as counts (${row.largest.map((x) => x / MB).join(', ')} M); a manager with no count weighs 0`);
   const hc = C.memoryCensus({ main, workers, smaps: sm, histories: { ...row, names: [SECRET_ID] } });
   const bl = C.bootLine(hc), hl = C.hourLine(hc, 2, 3);
-  ok(bl.endsWith('; loaded histories: 4 of 6 conversations, 72 M characters fed (largest 42, 20, 9 M; each feed counted: a record fed to two managers, or again while it streams, counts each time); proposed: 256 M characters; not enforced: measuring only') && hl.includes('; loaded histories: 4 of 6'),
-    `(d) the boot and hourly census lines say it (r7049's words): «${bl.slice(bl.indexOf('; loaded histories'))}»`);
+  ok(bl.endsWith('; loaded histories: 4 of 6 conversations, 72 M characters fed (largest 42, 20, 9 M; each feed counted: a record fed to two managers, or again while it streams, counts each time); ceiling 256 M characters') && hl.includes('; loaded histories: 4 of 6'),
+    `(d) the boot and hourly census lines say it (r7049's words; since C3, 主开发 r8894, the row's ceiling is ENFORCED — no «proposed», no «not enforced»): «${bl.slice(bl.indexOf('; loaded histories'))}»`);
   ok(![bl, hl, JSON.stringify(hc.histories)].some((t) => t.includes(SECRET_ID) || t.includes(SECRET_TITLE)) && !('names' in hc.histories), '(d) no conversation\'s id or title in the row, the lines or the census (a name handed in is not carried)');
   ok(!C.censusRows(hc).caches.length && !C.censusRows(hc).rows.some((r) => /histor/i.test(r.key)), '(d) the row is NOT a cache row: the System window, which sums cache rows as main-heap bytes, never counts characters as bytes');
   ok(C.bootLine(C.memoryCensus({ main, workers, smaps: sm })) === C.bootLine(c) && !C.bootLine(c).includes('loaded histories'), '(d) no row handed ⇒ the line is the release\'s, byte for byte');

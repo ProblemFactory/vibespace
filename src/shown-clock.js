@@ -1,7 +1,8 @@
 'use strict';
 /**
  * shown-clock.js — C2 OF STAGE C (主开发 r7043 / r7047 / r7067 «C2 stands»; re-formed r7676 on lane lg-rewind's weight): THE HUB
- * LEARNS WHAT IS ON SCREEN — INERT (a person sees two rows in the System window; nothing is released: that is C3). PURE: no
+ * LEARNS WHAT IS ON SCREEN (a person sees two rows in the System window) — AND, since C3 (主开发 r8894, at the end of this file), WHICH
+ * LOADED HISTORIES A HUB OVER ITS BUDGET LETS GO (the act: src/server/history-release.js, its one caller). PURE: no
  * require, no clock (every time is handed in), no I/O. THE WEIGHT IS NOT HERE: a loaded history's weight is lane lg-rewind's
  * src/history-weight.js (the characters each manager was fed, `fedChars`, and its historyCensus); this file only says which
  * conversations are on screen and which would be let go first.
@@ -118,4 +119,99 @@ function offScreenPart(sessions, now, census, { floorMs = OFF_SCREEN_FLOOR_MS } 
   return { count: Number(c.loaded) || 0, chars: Number(c.loadedChars) || 0, floorMin: floorMs / 60000, loaded: Number(all.loaded) || 0, loadedChars: Number(all.loadedChars) || 0, at: Number(now) || 0 };
 }
 
-module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteCreator, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, askingNow, offScreenPart };
+
+// ── C3 OF STAGE C (主开发 r8894 GO, on memo 3 §4 «policy kept, the act behind one seam» and memo 2's C3): A HUB OVER ITS BUDGET LETS GO OF
+// LOADED HISTORIES — WHICH ONES, AND IN WHAT ORDER (PURE; the act is src/server/history-release.js, its one caller). A history let go
+// goes back to the state a window not on screen has after a start (stage B): drawn from its output ring, not loaded; nothing on disk
+// changes; its next showing loads it whole («Loading its saved history…», the newest message; a scroll place in old history is lost).
+
+/** THE PAGE's CAPS WORD (beside op-seq and history-on-show): this page hears the frame «history-let-go» and re-attaches. A conversation
+ *  with a page attached that did not say it is never let go (an older page would keep cards of a dead epoch, then load it all back). */
+const LET_GO_CAP = 'history-let-go';
+/** THE BUDGET's DEFAULT, in characters fed (the weight lane lg-rewind's src/history-weight.js counts): its proposed 256 Mi, ON by the
+ *  owner's ruling of 2026-12-01 as 主开发 r8894 reads it (no whole history resident). About 0.3 GB of heap (E0: 1.2 to 1.4 bytes a
+ *  character fed). */
+const HISTORY_BUDGET_DEFAULT = 256 * 1048576;
+const OFF_WORDS = new Set(['0', 'off', 'false', 'disabled', 'no']);
+
+/** The budget from its seam's text (VIBESPACE_HISTORY_BUDGET, read once at load — the load line's form): absent or empty ⇒ the default;
+ *  «0» / off / false / disabled / no ⇒ 0 = OFF (today: nothing is let go — the rollback); a whole number of characters ⇒ it; a number
+ *  with a unit (Ki, Mi, Gi: 512Mi) ⇒ it; anything else ⇒ the default, and budgetWords says so. → a number ≥ 0 */
+function budgetOf(text) {
+  const s = text == null ? '' : String(text).trim();
+  if (!s) return HISTORY_BUDGET_DEFAULT;
+  if (OFF_WORDS.has(s.toLowerCase())) return 0;
+  const m = /^(\d+)\s*(Ki|Mi|Gi)?$/i.exec(s);
+  if (!m) return HISTORY_BUDGET_DEFAULT;
+  const unit = { ki: 1024, mi: 1048576, gi: 1073741824 }[String(m[2] || '').toLowerCase()] || 1;
+  const n = Number(m[1]) * unit;
+  return Number.isSafeInteger(n) ? n : HISTORY_BUDGET_DEFAULT;
+}
+/** The words for a seam value that was NOT read as written (never silent: the hub's journal says it once at load) → string | null */
+function budgetWords(text) {
+  const s = text == null ? '' : String(text).trim();
+  if (!s || OFF_WORDS.has(s.toLowerCase()) || /^(\d+)\s*(Ki|Mi|Gi)?$/i.test(s)) return null;
+  return `VIBESPACE_HISTORY_BUDGET=${JSON.stringify(s.slice(0, 40))} is not a number of characters (or 0 / off): the default ${HISTORY_BUDGET_DEFAULT} stands`;
+}
+/** The floor from its seam (VIBESPACE_HISTORY_FLOOR_MS, a suite's: the heavy leg cannot wait ten minutes) → ms ≥ 1000, else the policy's 10 min */
+const floorOf = (text) => { const n = Number(String(text == null ? '' : text).trim()); return Number.isInteger(n) && n >= 1000 ? n : OFF_SCREEN_FLOOR_MS; };
+
+/** Since when a conversation has been on no page: the END of its last showing; never shown since the hub started ⇒ since its history
+ *  LOADED (`_loadedAt`, stamped at the load) — so «for the whole floor» (主开发 r8894 (4)) holds for a history no page ever showed too;
+ *  shown now ⇒ null. → ms | null (null: no moment known ⇒ never let go) */
+function offSince(session) {
+  if (!session || shownNow(session)) return null;
+  const end = session._shown ? Number(session._shown.endAt) || 0 : 0;
+  if (end > 0) return end;
+  const at = Number(session._loadedAt) || 0;
+  return at > 0 ? at : null;
+}
+
+/** WHY a loaded history may NOT be let go at `now` — or null when it may (memo 2's C3 candidate, 主开发 r8894 (4)). The facts in the
+ *  order of their cost: not loaded; its harness reads no output ring (`ringOk` — the caller's word off the harness's store: codex and
+ *  ACP histories are never let go in C3); a rebuild in flight; on a page's screen now; off screen for less than the WHOLE floor; a turn
+ *  running (the flag a person's send sets in the same turn it is read); a question or a permission waiting; a page attached that did
+ *  not say LET_GO_CAP. → 'none' | 'not-loaded' | 'harness' | 'rebuild' | 'shown' | 'recent' | 'running' | 'asking' | 'old-page' | null */
+function letGoBar(session, now, { floorMs = OFF_SCREEN_FLOOR_MS, ringOk = false } = {}) {
+  const s = session;
+  if (!s || typeof s !== 'object') return 'none';
+  if (s._historyLoaded !== true) return 'not-loaded';
+  if (!ringOk) return 'harness';
+  if (s._rebuildPromise) return 'rebuild';
+  if (shownNow(s)) return 'shown';
+  const since = offSince(s);
+  if (since == null || (Number(now) || 0) - since < floorMs) return 'recent';
+  if (s._isStreaming === true || s._turnState === 'running') return 'running';
+  if (askingNow(s)) return 'asking';
+  if (s.clients && typeof s.clients.values === 'function') for (const c of s.clients.values()) if (!(c && Array.isArray(c.caps) && c.caps.includes(LET_GO_CAP))) return 'old-page';
+  return null;
+}
+
+/** THE PASS's PLAN at `now` over the live sessions (an iterable): the loaded histories a hub over `budget` would let go, LEAST RECENTLY
+ *  SHOWN FIRST (the oldest «off since»), and why the pass stops. `weightOf(s)` = its weight (lane lg-rewind's historyCensus of that
+ *  one conversation — never a second count); `ringOk(s)` = its harness reads its output ring. The caller lets go ONE AT A TIME and reads
+ *  each again right before its act (letGoBar), counting the weight it freed.
+ *  → { order: [session…], loadedChars, heldChars, budget, stop } — stop: 'off' (budget 0: nothing, today's hub) · 'under' (the loaded
+ *  total is within the budget) · 'held-over' (the HELD part alone — every loaded history that may not be let go — is over the budget:
+ *  NOTHING is let go, memo 2's should: a hub of codex or shown histories would let every hidden claude window go for nothing) ·
+ *  null (go: `order` is the list — never empty: over the budget with the held part within it, a candidate stands) */
+function releaseOrder(sessions, now, { budget = HISTORY_BUDGET_DEFAULT, floorMs = OFF_SCREEN_FLOOR_MS, weightOf = () => 0, ringOk = () => false } = {}) {
+  const cands = [];
+  let loadedChars = 0, heldChars = 0;
+  for (const s of sessions || []) {
+    if (!s || typeof s !== 'object' || s._historyLoaded !== true) continue;
+    const w = Number(weightOf(s)) || 0;
+    loadedChars += w;
+    if (letGoBar(s, now, { floorMs, ringOk: !!ringOk(s) }) === null) cands.push({ s, w, since: offSince(s) });
+    else heldChars += w;
+  }
+  const out = (stop, order = []) => ({ order, loadedChars, heldChars, budget, stop });
+  if (!(budget > 0)) return out('off');
+  if (loadedChars <= budget) return out('under');
+  if (heldChars > budget) return out('held-over');   // (over the budget with the held part within it ⇒ a candidate stands: no fourth stop)
+  cands.sort((a, b) => (a.since - b.since) || (b.w - a.w));
+  return out(null, cands.map((c) => c.s));
+}
+
+module.exports = { OFF_SCREEN_FLOOR_MS, shownClock, noteShown, noteCreator, noteGone, shownNow, offScreenFor, heldVerdict, factsOf, askingNow, offScreenPart,
+  LET_GO_CAP, HISTORY_BUDGET_DEFAULT, budgetOf, budgetWords, floorOf, offSince, letGoBar, releaseOrder };

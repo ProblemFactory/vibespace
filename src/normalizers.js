@@ -786,6 +786,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       // cards' replay, which matched the record by its original text)
       try { upgradeWakeCards(mm, session._groupCards); } catch (err) { console.error('[normalizer] group wake cards skipped:', err.message); }
       if (!notLoaded) session._historyLoaded = true;   // row B-422c: a history the transcript reader refused stays unloaded — the next attach reads it again
+      if (!notLoaded) session._loadedAt = Date.now();   // C3 (主开发 r8894 (4)): when it loaded — a history no page ever showed is off screen since then (shown-clock offSince)
       session._historyNotLoaded = notLoaded || null;   // …and THIS rebuild says so — never an attach that joined it with its own reader's answer
       session._historyNotLoadedInfo = notLoaded ? (notLoadedInfo || null) : null;   // r1243: which door refused, when the page asks again
       // lane S1: the rebuilt cards carry the helpers' unanswered asks — every

@@ -648,7 +648,7 @@ app.get('/api/sysinfo', async (req, res) => {
   try {
     const hostId = String(req.query.host || '');
     if (hostId) return res.json(await remoteSysinfo(hostId));
-    res.json({ ...(await sysinfo.read(path.join(__dirname, 'data'))), storeWrites: storeTiming.enabled() ? storeTiming.slowest() : undefined, serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/shown-clock.js').offScreenPart(activeSessions.values(), Date.now(), require('./src/history-weight.js').historyCensus) }); // the System window's "slowest store writes (last hour)" (design 011 lane 1); C2 (stage C, r7676): the off-screen part beside the census's histories field
+    res.json({ ...(await sysinfo.read(path.join(__dirname, 'data'))), storeWrites: storeTiming.enabled() ? storeTiming.slowest() : undefined, serverMemory: memSampler.latest() || undefined, historiesOff: require('./src/server/history-release.js').offPart(activeSessions.values()) }); // the System window's "slowest store writes (last hour)" (design 011 lane 1); C2 (stage C, r7676): the off-screen part beside the census's histories field
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // Process manager (2.354.0, btop-like): full table + user-initiated signal.

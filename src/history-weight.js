@@ -77,7 +77,7 @@ function historyCensus(sessions) {
     }
   }
   return { name: 'loaded histories', unit: 'characters fed', basis: 'characters fed, not heap bytes', conversations, loaded, chars, loadedChars, largest,
-    ceiling: HISTORY_LOADED_PROPOSED_CHARS, proposed: true, enforced: { not: NOT_ENFORCED } };
+    ceiling: HISTORY_LOADED_PROPOSED_CHARS, proposed: false, enforced: { by: ['src/server/history-release.js#releaseHistory'], when: 'past the budget, by the memory census tick: the least recently shown history off every page for ten minutes is drawn from its output ring until shown (C3, lane bl-chat-a, 主开发 r8894: VIBESPACE_HISTORY_BUDGET sets it; 0 = off)' } };
 }
 
 module.exports = { recordWeight, historyCensus, WEIGHT_DEPTH, WEIGHT_NODES_MAX, HISTORY_LOADED_PROPOSED_CHARS, LARGEST_N, NOT_ENFORCED };

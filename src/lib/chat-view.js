@@ -1523,6 +1523,8 @@ class ChatView {
         else this._historyLoadedNow(msg);   // B-a60e (r2439 (2)): a rollout found absent ends in its final word
       } else if (msg.type === 'history-ready' && msg.sessionId === sessionId) {
         this._onHistoryReady();   // r1243 item 2: the server loaded it — ask again now (once: a re-ask on its way is that ask)
+      } else if (msg.type === 'history-let-go' && msg.sessionId === sessionId) {
+        this._onHistoryLetGo();   // C3 (r8894): the hub let go of this window's history (off screen on every page past the floor)
       } else if (msg.type === 'error' && msg.sessionId === sessionId) {
         this._onSessionError(msg);
       } else if (msg.type === 'jobs-updated' && msg.held) {
@@ -4070,6 +4072,17 @@ class ChatView {
   }
   /** the server says the history is readable (`history-ready`: the push, or the cheap ask's reply) */
   _onHistoryReady() { this._reaskEvent({ type: 'ready' }); }
+  /** C3 OF STAGE C (主开发 r8894): THE HUB LET GO OF THIS WINDOW's HISTORY (on no page of any client for the whole floor; its act drew
+   *  it from the output ring as not loaded, under a new epoch). What this view drew stands on that dead epoch, so it re-attaches by its
+   *  own road, the reorder heal's (_reorderStale): the watermark poisoned, no seq asked — hidden, the hub answers from the ring
+   *  (not_shown, nothing read) and the view takes that slab; at its showing it asks once and loads the history whole. The box is not
+   *  touched: the typed words (the drafts store) and an upload's line live in chat-input, which a re-attach keeps. */
+  _onHistoryLetGo() {
+    if (this._readOnly || this._disposed) return;
+    try { this._trace('history:let-go', { suspended: !!this._suspended }); } catch { }
+    this._seqPoisoned = true;
+    try { this._reattach(); } catch { }
+  }
   /** a VIEW window hears its own `history-ready` (a live window's attach handler does): the push of its view id, or its ask's reply */
   _listenHistoryReady() {
     const spec = this._viewSpecNow();

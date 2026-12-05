@@ -254,14 +254,21 @@ console.log('§4b B-360d (A) (主开发 r1358): a stated ceiling is enforced whe
   const [idle2, live2] = SS.jsonlCacheCensus(later);
   console.log(`      the census tick: evicted ${tk.tails.evicted}, freed ${(tk.tails.freedBytes / MB).toFixed(0)} MB in ${tk.tails.ms.toFixed(3)} ms → idle ${(idle2.bytes / MB).toFixed(0)} MB, ${tk.tails.entries} entries`);
   ok(idle2.bytes <= FLOOR && !idle2.over && tk.tails.evicted > 0 && tk.tails.freedBytes > 100 * MB && live2.bytes === 0, '(a) THE TICK enforces the idle floor (a cache drop, no put): the idle set is at ≤ 128 MB within a minute of going idle');
-  // HELD: a window open on the live session (a client attached), a turn running, a history window an open socket opened —
-  // each keeps its 32 MiB tail through the tick; RED: the same tick with nothing held drops them (the oldest go first)
-  const sessions = new Map([['s-open', { claudeSessionId: 't0', clients: new Map([[{}, {}]]) }], ['s-turn', { claudeSessionId: 't1', _isStreaming: true, clients: new Map() }], ['s-shut', { claudeSessionId: 't3', clients: new Map() }]]);
+  // HELD: a window SHOWN on a page of the live session (C3, 主开发 r8894: the shown clock — no more «a client attached»), a turn running,
+  // a history window an open socket opened — each keeps its 32 MiB tail through the tick; a window attached but OFF SCREEN does not
+  // (t4); RED: the same tick with nothing held drops them (the oldest go first); the release's rule (a client attached) kept t4
+  const pageSock = {};
+  const sessions = new Map([['s-open', { claudeSessionId: 't0', clients: new Map([[pageSock, {}]]), _shown: { by: new Set([pageSock]), endAt: 0, startAt: 1 } }], ['s-turn', { claudeSessionId: 't1', _isStreaming: true, clients: new Map() }], ['s-shut', { claudeSessionId: 't3', clients: new Map() }], ['s-hidden', { claudeSessionId: 't4', clients: new Map([[{}, {}]]), _shown: { by: new Set(), endAt: 5, startAt: 1 } }]]);
   const sock = {};
-  fill(); SS.noteJsonlView(sock, 't2', 'view-t2');
+  fill(); SS.jsonlCacheTestPut('t4', 32 * MB); SS.noteJsonlView(sock, 't2', 'view-t2');
   const kept = ME.tick({ activeSessions: sessions, now: later });
-  const heldAfter = ['t0', 't1', 't2', 't3'].map((k) => SS.jsonlHas(k));
-  ok(JSON.stringify(heldAfter) === '[true,true,true,false]' && kept.tails.evicted > 0, `HELD through the tick: a window open (t0), a turn running (t1), a history window of an open socket (t2) keep their tails; a session with nothing open (t3) does not — ${JSON.stringify(heldAfter)}`);
+  const heldAfter = ['t0', 't1', 't2', 't3', 't4'].map((k) => SS.jsonlHas(k));
+  // RED CONTROL: a copy of the enforcer with the release's rule (a client attached holds) keeps the hidden window's tail — C3 changed it
+  const meSrc = fs.readFileSync(path.join(REPO, 'src/server/memory-enforce.js'), 'utf8');
+  const RULE = "      if (!(s._isStreaming === true || shownNow(s))) continue;\n";
+  const MEold = meSrc.includes(RULE) ? mutantCopies('cachebounds-held', REPO).load('src/server/memory-enforce.js', meSrc.replace(RULE, () => "      if (!(s._isStreaming === true || (s.clients && typeof s.clients.size === 'number' && s.clients.size > 0))) continue;\n"), 'client-attached') : null;
+  const oldRule = !!MEold && MEold.heldOf(new Map([['s-hidden', sessions.get('s-hidden')]])).has('t4');
+  ok(JSON.stringify(heldAfter) === '[true,true,true,false,false]' && kept.tails.evicted > 0 && oldRule === true, `HELD through the tick: a window SHOWN on a page (t0), a turn running (t1), a history window of an open socket (t2) keep their tails; a session with nothing open (t3) and a window attached but OFF SCREEN (t4, C3 r8894) do not — ${JSON.stringify(heldAfter)}; RED CONTROL (the release's rule, a client attached): it kept t4 — ${oldRule}`);
   fill(); SS.dropJsonlViews(sock); ME.tick({ activeSessions: new Map(), now: later });
   const unheld = ['t0', 't1', 't2'].map((k) => SS.jsonlHas(k));
   ok(JSON.stringify(unheld) === '[false,false,false]', `RED (nothing held — the release's rule): the same tick drops all three — ${JSON.stringify(unheld)}`);
@@ -408,8 +415,8 @@ console.log('§5b B-360d (A): THE SWEEP — every ceiling the census states is p
   // rows) states its ceiling as PROPOSED and not enforced, judged by the same sweep; CONTROL: the row with no statement is red by name
   const HWR = require('../src/history-weight.js').historyCensus([]);
   const hwRed = judge({ ...HWR, enforced: null });
-  ok(judge(HWR) === null && /^not enforced: measuring only/.test(HWR.enforced.not) && HWR.proposed === true && HWR.ceiling === 256 * 1048576 && !!hwRed && /loaded histories: a ceiling and no statement/.test(hwRed),
-    `the loaded histories' row: proposed ${HWR.ceiling / 1048576} M characters, «${HWR.enforced.not.slice(0, 40)}…»; CONTROL (no statement): «${hwRed}»`);
+  ok(judge(HWR) === null && HWR.proposed === false && JSON.stringify(HWR.enforced.by) === '["src/server/history-release.js#releaseHistory"]' && /past the budget/.test(HWR.enforced.when || '') && HWR.ceiling === 256 * 1048576 && !!hwRed && /loaded histories: a ceiling and no statement/.test(hwRed),
+    `the loaded histories' row (C3, 主开发 r8894): ${HWR.ceiling / 1048576} M characters ENFORCED by ${HWR.enforced.by[0]} («${String(HWR.enforced.when).slice(0, 40)}…»), judged by the same sweep; CONTROL (no statement): «${hwRed}»`);
   const mc = MC.memoryCensus({ main: {}, caches: rows });
   ok(verdictOf(mc.caches.every((x, i) => JSON.stringify(x.enforced) === JSON.stringify(rows[i].enforced || null))), 'the census (the System window, /api/sysinfo) carries each row\'s statement');
   fs.rmSync(edir, { recursive: true, force: true });

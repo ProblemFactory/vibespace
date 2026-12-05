@@ -1159,6 +1159,8 @@ export default {
   "chat histories off screen": "画面外のチャット履歴",   // C2 (r8512 (e)): the System column's two rows
   "{n} conversations · characters": "{n} 件の会話 · 文字数",   // C2 (r8512 (e)): the System column's two rows
   "≤ {x} proposed": "≤ {x}（提案値）",   // C2 (r8512 (e)): the System column's two rows
+  "budget {x}": "予算 {x}",   // C3 (r8894): the System column's loaded row — the budget in force
+  "no budget": "予算なし",   // C3 (r8894): the same row with the budget off (VIBESPACE_HISTORY_BUDGET=0)
   "{n} conversations · characters · off screen {m} min or more": "{n} 件の会話 · 文字数 · 画面外 {m} 分以上",   // C2 (r8512 (e)): the System column's two rows
   "Try now": "今すぐ再試行",   // r8031: the «not loaded» line's one press
   "Loading task…": "タスクを読み込み中…",
