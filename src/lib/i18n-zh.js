@@ -1352,7 +1352,7 @@ export default {
   "{count} of {limit} requests this minute": "本分钟 {count} / {limit} 次请求",   // row B-3dc8 P2 U2a: paired frontends
   "Calls itself “{name}”": "自称“{name}”",   // row B-3dc8 P2 U2a: paired frontends
   "A frontend with no name": "未提供名称的前端",   // row B-3dc8 P2 U2a: paired frontends
-  "Its browser stated {origin}": "其浏览器声明的来源：{origin}",   // row B-3dc8 P2 U2a: paired frontends
+  "It states the origin {origin}": "它声明的来源：{origin}",   // row B-3dc8 P2 (主开发 r8944 (5)): what the request said — a caller that is no browser states one too
   "Not a web page: no origin": "不是网页：没有来源",   // row B-3dc8 P2 U2a: paired frontends
   "Revoked {when}": "已于 {when} 撤销",   // row B-3dc8 P2 U2a: paired frontends
   "Pinned {when}": "已于 {when} 固定密钥",   // row B-3dc8 P2 U2a: paired frontends

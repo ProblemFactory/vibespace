@@ -1351,7 +1351,7 @@ export default {
   "{count} of {limit} requests this minute": "この1分間のリクエスト {count} / {limit}",   // row B-3dc8 P2 U2a: paired frontends
   "Calls itself “{name}”": "自称「{name}」",   // row B-3dc8 P2 U2a: paired frontends
   "A frontend with no name": "名前のないフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
-  "Its browser stated {origin}": "そのブラウザが示したオリジン：{origin}",   // row B-3dc8 P2 U2a: paired frontends
+  "It states the origin {origin}": "名乗っている送信元: {origin}",   // row B-3dc8 P2 (主开发 r8944 (5)): what the request said — a caller that is no browser states one too
   "Not a web page: no origin": "Webページではありません：オリジンなし",   // row B-3dc8 P2 U2a: paired frontends
   "Revoked {when}": "{when} に取り消し済み",   // row B-3dc8 P2 U2a: paired frontends
   "Pinned {when}": "{when} に鍵を固定",   // row B-3dc8 P2 U2a: paired frontends

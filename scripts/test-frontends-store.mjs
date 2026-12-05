@@ -35,6 +35,12 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      the asking origin echoed, «null» never echoed and refused for a pairing; no Origin = not a web page
 //   ⑮ THE DOOR's FILE: never the cookie, none of the person's verdicts, its request handed to no shared function; the app's bundle
 //      holds no call of the card's pin or refuse routes
+//   ⑰ 主开发 r8944 (U2b's required follow): the pointer's row declares plain words (RED: the switch cut); a revoke holds at once
+//      in the status read; «pinned» only once on disk (a row not landed is «saving», its frontend hears pending); a new request of a
+//      key replaces its decided one; the switch off ends a pending request; after its keep, the row answers
+//   ⑱ r8944 (2): a flood of signed asks from throwaway keys fills no memory and is charged to the stranger gate, and a real frontend
+//      still pairs and reads (RED: the store's knowledge cut — the flood fills the key table and the real frontend is refused); the
+//      key's own rate: its 61st ask in a minute is frontend_limit (RED: the rate cut)
 //   ⑯ 主开发 r8901: the address told is the instance's ONE resolver's (never the raw setting); the switch turned off drops every
 //      unspent word at the store's next touch; a revoked row past 30 days leaves at the list's read and the row of another shape is
 //      written back beside the rest; the dialog draws through no markup sink
@@ -300,13 +306,13 @@ function frontendKey() {
   return { pub, sign, privateKey };
 }
 /** a door on a real HTTP server over a scratch store → { store, door, ask, close } */
-async function doorServer(name, { held = false, mod = FD } = {}) {
+async function doorServer(name, { held = false, mod = FD, hops = 0 } = {}) {
   const D = dirOf(name); if (held) fs.mkdirSync(path.join(D, 'frontends.json'));
   const T = fakeTodos();
   const store = FS.create({ dataDir: D, wss: fakeWss(), writer: fakeWriter(), log: quiet, getUserTodos: () => T });
   const express = require(path.join(REPO, 'node_modules/express'));
   const app = express();
-  const door = mod.register(app, { store, serverSetting: () => undefined });
+  const door = mod.register(app, { store, serverSetting: (k) => (k === 'webhook.trustProxyHops' ? hops : undefined) });
   const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
   const ask = (pth, { method = 'POST', headers = {}, body = null, chunked = false } = {}) => new Promise((resolve) => {
     const h = { ...headers }; if (body != null && !chunked && h['content-length'] === undefined) h['content-length'] = String(Buffer.byteLength(body));
@@ -374,7 +380,7 @@ console.log('— ⑫ the signature, the nonce, the body');
   // RED: a copy that notes the nonce BEFORE the verify — a forged request carrying the real one's nonce burns it
   const M = mutantCopies('frontend-door-nonce', REPO);
   const src = read('src/routes/frontend-door.js');
-  const early = M.load('src/routes/frontend-door.js', anchored(anchored(src, "    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify\n", '', 'the commit moved'),
+  const early = M.load('src/routes/frontend-door.js', anchored(anchored(src, "    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify and the rate\n", '', 'the commit moved'),
     "    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });\n", "    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));\n    const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });\n", 'the commit before the verify'), 'nonce-early');
   const R = await doorServer('d2r', { mod: early });
   const w2 = R.store.mintWord({ pressed: press() });
@@ -436,6 +442,89 @@ console.log('— ⑮ the door\'s file, and the app\'s bundle');
   const callers = libs.filter(([, t]) => t.includes('/api/frontends/requests/')).map(([n]) => n);
   ok(!/cookie/i.test(code) && !/\b(pressOf|ownerPageWhy|personVerdict|pageVerdict|crossSiteVerdict)\b/.test(code) && !/authorization/i.test(code) && reqCalls.every((n) => LOCAL.includes(n)) && callers.length === 0,
     '⑮ the door\'s file reads no cookie, calls none of the person\'s verdicts, reads no Authorization, hands its request to its own helpers only; no file of the app\'s bundle calls the card\'s pin or refuse routes (the pin lives on the card page alone)', { reqCalls, callers });
+}
+
+console.log('— ⑰ r8944: the follow — plain words, a revoke held at once, pinned once on disk, the switch, the keep');
+{
+  const FA = require(path.join(REPO, 'src/foryou-actions.js'));
+  const MP = mutantCopies('foryou-actions-plain', REPO);
+  const loose = MP.load('src/foryou-actions.js', anchored(read('src/foryou-actions.js'), " plainWords: true /* r8944 (1)", ' plainWords: false /* r8944 (1)', 'the plain words off'), 'plainless');
+  ok(FA.plainWordsOf('frontend-pair') === true && loose.plainWordsOf('frontend-pair') === false,
+    '⑰ (1) the pairing pointer\'s row declares PLAIN words — the frontend\'s own name and stated origin are never a link toward another site on any surface; RED: the switch cut reads false', { now: FA.plainWordsOf('frontend-pair') });
+  let on = true, now = T0;
+  const T = fakeTodos(), W = fakeWriter();
+  const st = FS.create({ dataDir: dirOf('s17'), wss: fakeWss(), writer: W, now: () => now, log: quiet, getUserTodos: () => T, pairingOn: () => on });
+  const w1 = st.mintWord({ pressed: press() });
+  st.fileRequest({ word: w1.word, pub: PUB1, name: 'Notes' });
+  const q1 = st.list().pairing[0];
+  const pinned = await st.pin(q1.id, { perMinute: 60, pressed: press() });
+  const before = st.statusOf(PUB1);
+  await st.revoke(pinned.row.id, { pressed: press() });
+  const after = st.statusOf(PUB1);
+  ok(pinned.ok && before.state === 'pinned' && after.state === 'gone', '⑰ (3) a revoke holds AT ONCE in the status read: «pinned» only while its row is pinned, even inside the request\'s two minutes', { before, after });
+  const w2 = st.mintWord({ pressed: press() });
+  st.fileRequest({ word: w2.word, pub: PUB2, name: 'Phone' });
+  st.refuse(st.list().pairing[0].id, { pressed: press() });
+  const refused = st.statusOf(PUB2).state;
+  const w3 = st.mintWord({ pressed: press() });
+  st.fileRequest({ word: w3.word, pub: PUB2, name: 'Phone' });
+  const q2 = st.list().pairing[0];
+  ok(refused === 'gone' && st.statusOf(PUB2).state === 'pending', '⑰ a new request of a key replaces its decided one: refused, then filed again with a new word, its status read says pending (the round\'s lens two)');
+  on = false;
+  const offList = st.list(), offPin = await st.pin(q2.id, { perMinute: 60, pressed: press() });
+  ok(offList.pairing.length === 0 && T.items.every((i) => i.status === 'done') && st.statusOf(PUB2).state === 'gone' && !offPin.ok && offPin.code === 'request_ended',
+    '⑰ the switch turned off ENDS every pending request at the next touch: none listed, every pointer retracted, its frontend hears gone', { pairing: offList.pairing.length, items: T.items.map((i) => i.status) });
+  on = true;
+  const D2 = dirOf('s17b'), T2 = fakeTodos();
+  const sN = FS.create({ dataDir: D2, wss: fakeWss(), writer: fakeWriter({ landed: false }), now: () => now, log: quiet, getUserTodos: () => T2 });
+  const w4 = sN.mintWord({ pressed: press() });
+  sN.fileRequest({ word: w4.word, pub: PUB3, name: 'Desk' });
+  const q4 = sN.list().pairing[0];
+  const pN = await sN.pin(q4.id, { perMinute: 30, pressed: press() });
+  const view = sN.requestView(q4.id), heard = sN.statusOf(PUB3), again = await sN.pin(q4.id, { perMinute: 30, pressed: press() });
+  ok(!pN.ok && pN.code === 'not_written' && /not yet saved/.test(pN.error) && view.state === 'saving' && heard.state === 'pending' && !again.ok && again.code === 'request_ended' && sN.list().frontends.length === 1,
+    '⑰ (4) «PINNED» ONLY WHEN IT IS ON DISK: a row whose write has not landed leaves its request «saving» — the card reads saving, the frontend still hears pending, a second press pins nothing more', { pN: pN.code, view: view.state, heard });
+  now = T0 + 11 * 60000;   // past the request's keep: the row answers for itself
+  ok(sN.statusOf(PUB3).state === 'pinned' && sN.requestView(q4.id) === null, '⑰ once its request is forgotten, the frontend\'s status read answers from the row: pinned (kept in memory, written again by the writer)');
+}
+
+console.log('— ⑱ r8944 (2): a stranger fills nothing; the key\'s own rate');
+{
+  const XA = { 'x-forwarded-for': '198.51.100.7' }, XB = { 'x-forwarded-for': '203.0.113.9' };
+  const flood = async (S, n) => { let last = null; for (let i = 0; i < n; i++) { const K = frontendKey(); const x = K.sign(i % 2 ? { op: 'status', pub: K.pub } : { op: 'pair', word: '00000-00000', pub: K.pub, name: 'flood' }); last = await S.ask('/api/frontend/pair', { headers: { ...JSONH, ...XA, 'x-vibespace-frontend': x.header }, body: x.raw }); } return last; };
+  const real = async (S, F, word) => { const p1 = F.sign({ op: 'pair', word, pub: F.pub, name: 'Real' }); const a = await S.ask('/api/frontend/pair', { headers: { ...JSONH, ...XB, 'x-vibespace-frontend': p1.header }, body: p1.raw }); const p2 = F.sign({ op: 'status', pub: F.pub }); const b = await S.ask('/api/frontend/pair', { headers: { ...JSONH, ...XB, 'x-vibespace-frontend': p2.header }, body: p2.raw }); return [a, b]; };
+  const S = await doorServer('d18', { hops: 1 });
+  const w = S.store.mintWord({ pressed: press() });
+  const last = await flood(S, 300);
+  const st = S.door.stats();
+  const [a, b] = await real(S, frontendKey(), w.word);
+  ok(last.status === 429 && last.j.code === 'rate' && st.stamps === 0 && st.nonces === 0 && a.status === 200 && a.j.state === 'pending' && b.status === 200 && b.j.state === 'pending',
+    '⑱ a flood of 300 signed asks from throwaway keys (no word) fills NO memory (keys 0, nonces 0) and is charged to the stranger gate (429); a real frontend from another address still pairs and reads its state', { last: last.j, stamps: st.stamps, nonces: st.nonces, a: a.j, b: b.j });
+  await S.close();
+  const M = mutantCopies('frontend-door-knows', REPO);
+  const src = read('src/routes/frontend-door.js');
+  const line = src.split('\n').find((l) => l.startsWith('    if (!store.knows(v.pub) && '));
+  const blind = M.load('src/routes/frontend-door.js', anchored(src, line + '\n', '', 'the store\'s knowledge cut'), 'blind');
+  const R = await doorServer('d18r', { hops: 1, mod: blind });
+  const wr = R.store.mintWord({ pressed: press() });
+  await flood(R, 300);
+  const [ar] = await real(R, frontendKey(), wr.word);
+  ok(ar.status === 503 && ar.j && ar.j.code === 'busy', '⑱ RED: a copy without the store\'s knowledge lets the throwaway keys fill the key table, and the real frontend is refused busy (the leg above can fail)', ar.j);
+  await R.close();
+  const rateLeg = async (mod, name) => {
+    const D = await doorServer(name, { mod }), F = frontendKey(), w0 = D.store.mintWord({ pressed: press() });
+    const p0 = F.sign({ op: 'pair', word: w0.word, pub: F.pub, name: 'Fast poller' });
+    await D.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': p0.header }, body: p0.raw });
+    const out = []; for (let i = 0; i < 60; i++) { const x = F.sign({ op: 'status', pub: F.pub }); out.push(await D.ask('/api/frontend/pair', { headers: { ...JSONH, 'x-vibespace-frontend': x.header }, body: x.raw })); }
+    await D.close(); return out;
+  };
+  const rl = await rateLeg(FD, 'd18a');
+  const firstRefused = rl.findIndex((x) => x.status !== 200);
+  ok(firstRefused === 59 && rl[59].status === 429 && rl[59].j.code === 'frontend_limit' && Number.isFinite(rl[59].j.freesAt), '⑱ the key\'s own rate: its 61st ask in a minute (one pair + 59 status reads answered) is frontend_limit, with when it frees', { firstRefused, last: rl[59].j });
+  const MR = mutantCopies('frontend-door-rate', REPO);
+  const noRate = MR.load('src/routes/frontend-door.js', anchored(src, '    const rv = keyRate(v.pub, t);', '    const rv = { ok: true };', 'the rate cut'), 'norate');
+  const rr = await rateLeg(noRate, 'd18b');
+  ok(rr.every((x) => x.status === 200), '⑱ RED: with the key\'s rate cut from a copy, all 61 asks are answered (the leg above can fail)');
 }
 
 console.log('— ⑯ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');

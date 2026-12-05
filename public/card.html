@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9tNPFv6qaq4yfVe/0nSD4X98/L7xHormv/HgClbGYwU='; style-src 'sha256-Pf1as/HjB+OA56hCBoirON/HPQS1xhchethHvDPBBJs='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+ht/ZIeeXe9nV3yuge6aaiGZb6F5q+iyhQEUxm4sCj4='; style-src 'sha256-Gnyk/+oRxVTPcW6QIkXNK4cEr72whbDx//TRiLTasaY='; connect-src 'self'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>VibeSpace</title>
 <style>:root{--err:#f87171;color-scheme:dark;--bg:#0f1115;--card:#161a21;--ink:#e2e5ea;--muted:#8a93a3;--line:#262c37;--plain:#3b4252;--accent:#2dd4bf;--on-accent:#042f2a;font:16px/1.45 -apple-system,'Segoe UI',Roboto,system-ui,sans-serif}
@@ -14,14 +14,14 @@ h1,.detail{white-space:pre-wrap;overflow-wrap:anywhere}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 button,.door{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--plain);color:var(--ink);text-decoration:none;display:inline-block}
 .main{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
-textarea{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea,input.limit{box-sizing:border-box;width:100%;min-height:5.5em;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .arming button{opacity:.55}
 .mark{border:1px solid var(--line);border-radius:3px;padding:0 3px;margin:0 1px;font-size:.85em;color:var(--muted)}
 .body{border-left:3px solid var(--line);padding-left:8px;white-space:pre-wrap}
 .note.end{font-size:1.05rem;font-weight:600;color:var(--ink)}
 .vault-secret-form{display:contents}
 input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-radius:8px;margin:6px 0}
-.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}.act~.door{position:static;box-shadow:none}html{scroll-padding-bottom:7rem}.keywords{font:600 1.7em/1.3 ui-monospace,monospace;letter-spacing:.06em;margin:10px 0 14px}.tick{display:block;margin:6px 0}</style>
+.answer{margin:12px 0 8px}.answer:empty{display:none}.answer.err{color:var(--err)}.act{position:sticky;bottom:0;z-index:1;background:var(--card);padding:8px 0;margin-bottom:0}.act .answer,.act .note{flex-basis:100%;margin:0}main>.door{position:sticky;bottom:10px;z-index:1;box-shadow:0 0 0 10px var(--card)}.act~.door{position:static;box-shadow:none}html{scroll-padding-bottom:7rem}.keywords{font:600 1.7em/1.3 ui-monospace,monospace;letter-spacing:.06em;margin:10px 0 14px}.tick{display:block;margin:6px 0}input.limit{width:6em;min-height:0;margin-left:6px}</style>
 </head><body><main id="c"></main>
 <script>(() => {
   'use strict';
@@ -271,7 +271,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     f_asks: { en: '“{name}” asks to be paired', zh: '“{name}” 请求配对', ja: '「{name}」がペアリングを求めています' },
     f_asksNoName: { en: 'A frontend with no name asks to be paired', zh: '一个没有名字的前端请求配对', ja: '名前のないフロントエンドがペアリングを求めています' },
     f_nameTaken: { en: 'A paired frontend already carries this name.', zh: '已有一个配对的前端使用这个名字。', ja: 'この名前はペアリング済みのフロントエンドがすでに使っています。' },
-    f_origin: { en: 'Its browser stated {origin}', zh: '它的浏览器声明的地址：{origin}', ja: 'ブラウザが示した送信元: {origin}' },
+    f_origin: { en: 'It states the origin {origin}', zh: '它声明的来源：{origin}', ja: '名乗っている送信元: {origin}' },
     f_noOrigin: { en: 'Not a web page: no origin', zh: '不是网页：没有来源地址', ja: 'Web ページではありません: 送信元なし' },
     f_compare: { en: 'Compare these key words with the ones the frontend shows on its own screen:', zh: '请把这些密钥词与该前端在它自己屏幕上显示的核对：', ja: 'この鍵の単語を、フロントエンド自身の画面に出ているものと照合してください:' },
     f_reads: { en: 'Once pinned, it reads your For-you list and its items, as this page draws them, and nothing else.', zh: '固定后，它只读取你的“待你处理”列表及其中各项（按本页的画法），别无其他。', ja: '固定すると、「あなた宛て」リストとその各項目（このページの表示どおり）だけを読み、それ以外は読みません。' },
@@ -280,6 +280,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
     f_pin: { en: 'Pin this key', zh: '固定这个密钥', ja: 'この鍵を固定' },
     f_refuse: { en: 'Refuse', zh: '拒绝', ja: '拒否' },
     f_pinned: { en: 'Pinned: it reads with its own id from now on.', zh: '已固定：从现在起，它用自己的 ID 读取。', ja: '固定しました。これからは自分の ID で読み取ります。' },
+    f_notSaved: { en: 'Pinned here, not yet saved: VibeSpace writes it again by itself. The frontend hears «pinned» once it is saved.', zh: '已在这里固定，但尚未保存：VibeSpace 会自动再次写入。保存之后，该前端才会听到“已固定”。', ja: 'ここで固定しましたが、まだ保存されていません: VibeSpace が自動で書き直します。保存されてから、フロントエンドに「固定済み」と伝わります。' },
     f_refused: { en: 'Refused — nothing was pinned.', zh: '已拒绝 — 没有固定任何密钥。', ja: '拒否しました — 何も固定していません。' },
   };
   // B-3dc8 U3: the vault cards' word keys — the app's OWN zh / ja (src/lib/i18n-zh.js, -ja.js; test-one-card-vault holds them equal): EVERY key a
@@ -890,7 +891,7 @@ input.secret{box-sizing:border-box;width:100%;font:inherit;padding:8px;border-ra
   }
   function renderF(note, hold) {
     const q = curF || {}, P = (c, t) => el('p', c, t), parts = [];
-    if (q.state !== 'pending') return draw(P('note end', q.state === 'pinned' ? w('f_pinned') : w('f_refused')), ...(note ? [P('note', note)] : []), door());
+    if (q.state !== 'pending') return draw(P('note end', q.state === 'pinned' ? w('f_pinned') : q.state === 'saving' ? w('f_notSaved') : w('f_refused')), ...(note ? [P('note', note)] : []), door());
     parts.push(el('h1', null, q.name ? w('f_asks', { name: q.name }) : w('f_asksNoName')));
     if (q.nameTaken) parts.push(P('note', w('f_nameTaken')));
     const lim = el('input', 'limit'), ll = el('label', 'tick', w('f_limit') + ' '); lim.type = 'number'; lim.min = '1'; lim.max = '600'; lim.value = String(q.limitProposed || 60); ll.append(lim);

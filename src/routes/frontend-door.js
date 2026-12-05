@@ -11,8 +11,12 @@
 //   · ⑤ the stamp within ±60 s (refused with the hub's own time) · ⑥ any Content-Encoding refused · ⑦ a declared length over 2 KB
 //   refused — THEN one bounded raw read of at most 2 KB (the door's own: no shared parser touches it, server.js OWN_BODY_RE), the
 //   sha256 of THOSE bytes, the key the body names (the pair road's key rides its body), the signature over the seven-line text
-//   (src/frontend-key.js), the nonce (noted only after the signature verified; a full memory refuses), the key's own rate, then
-//   the rest of the body.
+//   (src/frontend-key.js), the body's fields, THE STORE's KNOWLEDGE (主开发 r8944 (2): only a key with its own request or row, or one
+//   naming a live word, goes further — a stranger's throwaway keys fill no memory), the key's own rate, then the nonce (noted only
+//   after the signature verified and the rate allowed it; a full memory refuses). Every refusal from the store's knowledge on is
+//   charged to the stranger gate, but a replay's.
+// A caller with no word can tell whether pairing is open right now (a shut door answers pairing_closed before the signature; an
+// open one judges the signature): the stated design (r8944, named in the kb) — no word, key, name or address is told.
 // WHAT IT ANSWERS: {v:1, state} — pending (with the key words the person will compare), pinned (with the hub's own id for it),
 // or gone (refused, ended or never: one word) — or {v:1, code}. An unknown, ended or spent word and a shut door are ONE answer.
 // CORS on this door only: the asking origin echoed (the answer is the requester's own state), Allow-Methods POST, Allow-Headers
@@ -28,7 +32,7 @@ const HEADER = 'x-vibespace-frontend';
 const BODY_MAX = 2048;          // the pair road's body: an op, a word, a key and a name
 const RATE_PER_MIN = 60;        // one key's requests at this door a minute (its status reads while it waits)
 const STAMPS_MAX = 256;         // keys whose minute is remembered (a full table forgets only ended minutes, else refuses)
-const STATUS = Object.freeze({ rate: 429, request_line: 400, bad_header: 401, try_again: 503, pairing_closed: 403, clock: 401, encoding: 415, too_large: 413, bad_body: 400, bad_signature: 401, replayed: 401, busy: 503, frontend_limit: 429, origin_null: 403 });
+const STATUS = Object.freeze({ gone: 200, rate: 429, request_line: 400, bad_header: 401, try_again: 503, pairing_closed: 403, clock: 401, encoding: 415, too_large: 413, bad_body: 400, bad_signature: 401, replayed: 401, busy: 503, frontend_limit: 429, origin_null: 403 });
 const BODY_KEYS = Object.freeze({ pair: ['op', 'word', 'pub', 'name'], status: ['op', 'pub'] });
 
 function register(app, { store, serverSetting = () => undefined, now = Date.now } = {}) {
@@ -100,17 +104,21 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now 
     if (!v || typeof v !== 'object' || Array.isArray(v) || !FK.isPub(v.pub)) return refuse(res, 'bad_body', 'parse');
     const text = FK.signedText({ label: 'pair', id: null, verb: 'pair', time: h.time, nonce: h.nonce, bodyHash });
     if (!text || !FK.verify({ pub: v.pub, text, sig: h.sig }, crypto)) { ipGate.charge(addr, t); return refuse(res, 'bad_signature', 'signature'); }
-    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify
-    if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
-    if (nc === 'full') return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' });
-    const rv = keyRate(v.pub, t);
-    if (!rv.ok) return rv.why === 'busy' ? refuse(res, 'busy', 'rate', {}, { 'Retry-After': '60' }) : refuse(res, 'frontend_limit', 'rate', { freesAt: rv.freesAt });
     const keys = BODY_KEYS[v.op];
     if (!keys || Object.keys(v).some((k) => !keys.includes(k))) return refuse(res, 'bad_body', 'parse', { why: keys ? 'field' : 'op' });
+    if (v.op === 'pair' && (typeof v.word !== 'string' || (v.name != null && typeof v.name !== 'string'))) return refuse(res, 'bad_body', 'parse', { why: 'field' });
+    // r8944 (2): A STRANGER FILLS NOTHING. A signature proves only that the caller holds SOME key (anyone can make one): only a key the
+    // store knows (its own request or a pinned row) or one naming a live word reaches the per-key memory; the rest is refused and
+    // charged to the stranger gate. Then the key's own rate, THEN its nonce — and a refusal of either is charged too
+    if (!store.knows(v.pub) && !(v.op === 'pair' && store.wordLive(v.word))) { ipGate.charge(addr, t); return v.op === 'status' ? refuse(res, 'gone', 'unknown', { state: 'gone' }) : refuse(res, 'pairing_closed', 'word'); }
+    const rv = keyRate(v.pub, t);
+    if (!rv.ok) { ipGate.charge(addr, t); return rv.why === 'busy' ? refuse(res, 'busy', 'rate', {}, { 'Retry-After': '60' }) : refuse(res, 'frontend_limit', 'rate', { freesAt: rv.freesAt }); }
+    const nc = nonces.commit(h.nonce, h.time, Math.floor(t / 1000));                                          // after the verify and the rate
+    if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
+    if (nc === 'full') { ipGate.charge(addr, t); return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' }); }
     let r;
     if (v.op === 'status') r = store.statusOf(v.pub);
     else {
-      if (typeof v.word !== 'string' || (v.name != null && typeof v.name !== 'string')) return refuse(res, 'bad_body', 'parse', { why: 'field' });
       const stated = originOf(req);
       if (stated === 'null') return refuse(res, 'origin_null', 'origin');
       const origin = stated === undefined ? null : normOrigin(stated);
@@ -122,7 +130,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now 
     res.set('Cache-Control', 'no-store');
     res.json({ v: 1, state: r.state, ...(r.id ? { id: r.id } : {}), ...(r.keyWords ? { keyWords: r.keyWords } : {}), ...(r.endsAt ? { endsAt: r.endsAt } : {}) });
   }
-  return { stats: () => JSON.parse(JSON.stringify(stats)), ipGate, nonces };
+  return { stats: () => ({ ...JSON.parse(JSON.stringify(stats)), stamps: stamps.size, nonces: nonces.size }), ipGate, nonces };
 }
 
 module.exports = { register, BODY_MAX, RATE_PER_MIN };

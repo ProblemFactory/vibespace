@@ -45,7 +45,7 @@ function drawRow(r, refresh, kept) {
   const name = el('div', 'frontend-name', '');
   name.textContent = r.name ? t('Calls itself “{name}”', { name: r.name }) : t('A frontend with no name');
   const origin = el('div', 'bnew-hint frontend-origin', '');
-  origin.textContent = r.origin ? t('Its browser stated {origin}', { origin: r.origin }) : t('Not a web page: no origin');
+  origin.textContent = r.origin ? t('It states the origin {origin}', { origin: r.origin }) : t('Not a web page: no origin');
   const words = el('div', 'frontend-keywords', ''); words.textContent = r.keyWords || '';
   const state = el('div', 'bnew-hint frontend-state', '');
   state.textContent = r.state === 'revoked' ? t('Revoked {when}', { when: at(r.revokedAt) }) : t('Pinned {when}', { when: at(r.pinnedAt) });
@@ -83,7 +83,7 @@ function drawRequest(q) {
   name.textContent = q.name ? t('Calls itself “{name}”', { name: q.name }) : t('A frontend with no name');
   const taken = q.nameTaken ? [el('div', 'bnew-hint frontend-name-taken', t('A paired frontend already carries this name.'))] : [];
   const origin = el('div', 'bnew-hint frontend-origin', '');
-  origin.textContent = q.origin ? t('Its browser stated {origin}', { origin: q.origin }) : t('Not a web page: no origin');
+  origin.textContent = q.origin ? t('It states the origin {origin}', { origin: q.origin }) : t('Not a web page: no origin');
   const ends = el('div', 'bnew-hint frontend-ends', t('It ends at {time}.', { time: clock(q.endsAt) }));
   const link = document.createElement('a');
   link.className = 'frontend-compare'; link.href = `/card.html#frontend/${encodeURIComponent(q.id)}`; link.target = '_blank'; link.rel = 'noopener';

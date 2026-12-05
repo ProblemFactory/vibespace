@@ -49,7 +49,7 @@ const ITEM_KEY = 'frontends';
 const ITEM_TYPE = 'frontend-pair';
 const ITEM_TEXT = i18nKey('A frontend that calls itself “{name}” asks to be paired');
 const ITEM_TEXT_NONAME = i18nKey('A frontend with no name asks to be paired');
-const ITEM_ORIGIN = i18nKey('Its browser stated {origin}');
+const ITEM_ORIGIN = i18nKey('It states the origin {origin}');   // r8944 (5): what the request said — a caller that is no browser states one too
 const ITEM_NO_ORIGIN = i18nKey('Not a web page: no origin');
 const ITEM_DETAIL = i18nKey('Compare its key words on the hub’s card page, then pin it or refuse it there. The request ends by itself ten minutes after its word was made.');
 const fill = (key, params) => String(key).replace(/\{(\w+)\}/g, (m, n) => (params && n in params ? String(params[n]) : m));
@@ -254,6 +254,11 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
     held: () => !!unread(),
     /** the door is OPEN only while a word or a request lives: else it answers its one fixed refusal and reads nothing */
     doorOpen() { sweepWords(); sweepPairing(); return words.size > 0 || pairing.size > 0; },
+    /** r8944 (2): a key the store KNOWS — its own request (any state, within its keep) or a pinned row; only such a key (or one
+     *  naming a live word) reaches the door's per-key memory, so a stranger's throwaway keys fill nothing */
+    knows(pub) { sweepPairing(); return [...pairing.values()].some((q) => q.pub === pub) || [...rows.values()].some((r) => r.state === 'pinned' && r.pub === pub); },
+    /** a word that is live now (its hash among the unspent words) */
+    wordLive(word) { sweepWords(); const h = FK.wordHashOf(word, cryptoImpl); return !!h && words.has(h); },
     /** a frontend that PROVED its key names a word → its request (the word spent) | its state when it asked before | a key
      *  already pinned answers its id (no word spent) | `pairing_closed` — an unknown, ended or spent word: ONE answer */
     fileRequest({ word, pub, name = null, origin = null } = {}) {
@@ -267,6 +272,7 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
       const h = FK.wordHashOf(word, cryptoImpl), w = h ? words.get(h) : null;
       if (!w) return { ok: false, code: 'pairing_closed' };
       words.delete(h);
+      for (const old of [...pairing.values()]) if (old.pub === pub && old.state !== 'pending') { clearTimeout(old.timer); pairing.delete(old.id); }   // a new request of the key replaces its decided one (the round's lens two)
       let id; do { id = 'fr-' + cryptoImpl.randomBytes(6).toString('hex'); } while (pairing.has(id));
       const q = { id, pub, keyWords: FK.keyWordsOf(pub, cryptoImpl), name: FK.frontendNameOf(name), origin: typeof origin === 'string' && ORIGIN_RE.test(origin) && origin.length <= LIMITS.originMax ? origin : null,
         at: now(), until: w.endsAt, state: 'pending', frontendId: null, itemId: null, timer: null };
@@ -276,8 +282,16 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
     /** a frontend's own signed status read: pending (its key words), pinned (its id), or gone (refused, ended or never) */
     statusOf(pub) {
       sweepPairing();
-      const q = [...pairing.values()].find((x) => x.pub === pub);
-      if (q) return q.state === 'pending' ? { state: 'pending', keyWords: q.keyWords, endsAt: q.until } : q.state === 'pinned' ? { state: 'pinned', id: q.frontendId } : { state: 'gone' };
+      const mine = [...pairing.values()].filter((x) => x.pub === pub);
+      const q = mine.find((x) => x.state === 'pending' || x.state === 'saving') || mine[0];
+      const pinnedRow = (id) => { const r = id ? rows.get(id) : null; return r && r.state === 'pinned' ? r : null; };
+      if (q) {
+        // «saving»: pinned here, its row not yet on disk — the frontend still hears pending (r8944 (4))
+        if (q.state === 'pending' || q.state === 'saving') return { state: 'pending', keyWords: q.keyWords, endsAt: q.until };
+        // r8944 (3): «pinned» only while its row IS pinned — a revoke holds at once
+        if (q.state === 'pinned') { const r = pinnedRow(q.frontendId); return r ? { state: 'pinned', id: r.id } : { state: 'gone' }; }
+        return { state: 'gone' };
+      }
       const r = [...rows.values()].find((x) => x.state === 'pinned' && x.pub === pub);
       return r ? { state: 'pinned', id: r.id } : { state: 'gone' };
     },
@@ -303,8 +317,13 @@ function create({ dataDir, wss = { clients: new Set() }, writer = null, now = Da
       const row = { id: fid, pub: q.pub, state: 'pinned', name: q.name, origin: q.origin, pinnedAt: now(), pinnedBy: typeof by === 'string' && HANDLE_RE.test(by) ? by : null,
         gen: 0, limitPerMinute: n, revokedAt: null, lastSeen: null, scopes: [...SCOPES] };
       rows.set(row.id, row); sync.set(row.id, publicRow(row));
-      q.state = 'pinned'; q.frontendId = row.id; q.until = Math.max(q.until, now() + DECIDED_KEEP_MS); arm(q); retract(q); tick();
-      return answer(row);
+      // r8944 (4): THE STATE FOLLOWS THE LANDING — «saving» until the row is on disk (the frontend hears pending meanwhile); not landed:
+      // it stays «saving», the card says «not yet saved», the writer writes it again (and once the request is forgotten, the row answers)
+      q.state = 'saving'; q.frontendId = row.id; q.until = Math.max(q.until, now() + DECIDED_KEEP_MS); arm(q); retract(q); tick();
+      return land().then((landed) => {
+        if (landed && q.state === 'saving') q.state = 'pinned';
+        return landed ? { ok: true, row: publicRow(row) } : { ok: false, code: 'not_written', row: publicRow(row), error: 'pinned here, not yet saved: VibeSpace writes it again by itself' };
+      });
     },
     /** «Refuse» — the card page's press: the request ends, its frontend hears «gone»; nothing is written */
     refuse(id, { pressed } = {}) {

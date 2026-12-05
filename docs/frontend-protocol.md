@@ -39,7 +39,7 @@ fetch.
 
 ## The pair door (`POST /api/frontend/pair`)
 - The body is JSON, at most 2 KB: `{"op":"pair","word":"<the word>","pub":"<your key>","name":"<your name>"}` to ask, then `{"op":"status","pub":"<your key>"}` to read your own request (signed the same way, a fresh nonce each time; at most 60 a minute).
-- The answer is `{"v":1,"state":"pending","keyWords":…}` (show those key words: the person compares them with the hub's card page), `{"v":1,"state":"pinned","id":"fe-…"}` (keep the id: every later request carries it), or `{"v":1,"state":"gone"}` (refused or ended: ask the person for a new word). A refusal is `{"v":1,"code":…}`; `clock` carries the hub's `hubTime`.
+- The answer is `{"v":1,"state":"pending","keyWords":…}` (show those key words: the person compares them with the hub's card page), `{"v":1,"state":"pinned","id":"fe-…"}` (keep the id: every later request carries it), or `{"v":1,"state":"gone"}` (refused, ended or revoked: ask the person for a new word). While the person's pin is still being saved you hear `pending`; `pinned` comes once it is on disk. A refusal is `{"v":1,"code":…}`; `clock` carries the hub's `hubTime`.
 - A web page: send `Content-Type: application/json` and `X-VibeSpace-Frontend` with `credentials: 'omit'`; the hub answers the preflight for exactly those two headers. A page in a sandboxed frame (`Origin: null`) cannot pair.
 - The hub answers only while a word or a request is live; otherwise every request gets the same `pairing_closed`.
 
