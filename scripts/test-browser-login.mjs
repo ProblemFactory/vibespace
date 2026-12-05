@@ -1446,7 +1446,8 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
   const ROOT4C = scratch('vl-b21cc-current');
   fs.rmSync(ROOT4C, { recursive: true, force: true });
   fs.mkdirSync(ROOT4C, { recursive: true });
-  const fkC = await startFakeKernel({ firstUrl: 'https://shop.example.test/login', mode: { standard: true } });
+  const modeC = { standard: true };   // (B-8b15: its virtualAuth switched on for one leg below)
+  const fkC = await startFakeKernel({ firstUrl: 'https://shop.example.test/login', mode: modeC });
   const engC = VE.create({ dataDir: ROOT4C, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false });
   await engC.setup('B21ccProof#Master9');
   const wsC = [];
@@ -1559,6 +1560,35 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     const rR = await fillC(wR);
     ok(!!(rR && !rR.ok && rR.code === 'login_phishing' && /other\.example\.test/.test(rR.error || '')) && valOf(tidS) === '',
       'RED CONTROL (B-21cc): the release\'s pick — the sign-in tab is the current one, yet the fill judged the watch\'s entry, the OTHER tab: refused login_phishing naming the other site (fb-03ae550a21, exactly)', { rR: rR && { code: rR.code, error: rR.error } });
+    // B-8b15 stage 1 (主开发 r9092 (7)): A VAULT FILL BY A REF ENDS AT THE WATCH's ONE DOOR — BY BEHAVIOUR. The kernel keeps Chromium's
+    // virtual environment for this leg (any session's end of a tab takes it with its authenticators, box row 2575); the watch carries a
+    // passkey store, so it pairs each tab's authenticator. The fill by a reference resolves on its OWN short socket (N2), whose end takes
+    // the tab's authenticator; the door pairs it again before the fill returns. RED: a copy of the watch without the fill's door.
+    modeC.virtualAuth = true;
+    const pkStoreV = () => { let file = null; const PSv = require(path.join(REPO, 'src/browser-passkey-store.js')); return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PSv.cipherOf(crypto, crypto.randomBytes(32)) }; };
+    const fillByRef = async (Dmod) => {
+      fkC.setDom(tidS, { url: 'https://shop.example.test/login', elements: [{ id: 'pw', tag: 'input', type: 'password', name: 'Password' }] });
+      const w = Dmod.create({ keeper: mkKeeper(true), log: quiet, enableTimeoutMs: 400, holdersOf: () => [{ browserKey: T.browserKey, sessionId: 's-b21cc' }], leaseCountOf: () => 1, logins: lgC, passkeys: pkStoreV() });
+      wsC.push(w);
+      await w.arm(T.profileId);
+      const authS = () => { const x = w._watches.get(T.profileId); const e = x && x.targets.get(tidS); return e && e.pk ? e.pk.auth || null : null; };
+      for (let i = 0; i < 200 && !(authS() && fkC.vaKnown(authS())); i++) await new Promise((r) => setTimeout(r, 10));
+      const a0 = authS();
+      curAnswer = { ok: true, targetId: tidS };
+      await w.noteSnapshot(T, { parsedRefs: [{ ref: '@e8', role: 'textbox', name: 'Password', nth: 0 }] });
+      const r = await w.fillVaultField(T, { target: '@e8', spec: 'shop.example.test#alice/password', facts: { conversationKeys: ['conv-b21cc'] } });
+      const a1 = authS();
+      const out = { ok: !!(r && r.ok), code: r && r.code, filled: valOf(tidS) === PW_C, a0: !!a0 && fkC.vaKnown(a0) === false, paired: !!a1 && a1 !== a0, known: fkC.vaKnown(a1) };
+      w.shutdown();
+      return out;
+    };
+    const vf = await fillByRef(Dm);
+    ok(vf.ok && vf.filled && vf.a0 && vf.paired && vf.known,
+      'B-8b15 stage 1 (r9092 (7)): a vault fill BY A REFERENCE — its resolution\'s short socket took the tab\'s virtual authenticator at its end; the watch\'s ONE door paired it again before the fill returned: the value filled, the authenticator KNOWN', vf);
+    const noDoorV = anchored(bdSrcC, "        await tabLetGo(w.profileId, e.targetId, 'a ref\\'s resolution', { hard: !!(await rEnd.wait()).hard });", '        // (no door)', 'B-8b15: the fill without its door');
+    const vfRed = await fillByRef(MC.load('src/server/browser-dialogs.js', noDoorV, 'b8b15-fill-no-door'));
+    ok(vfRed.ok && vfRed.filled && !vfRed.known, 'B-8b15 RED «the fill without its door»: the same fill — the tab\'s authenticator stays GONE when it returns', vfRed);
+    modeC.virtualAuth = false;
     for (const r of copiesCensus(MC.files, MC.dir, REPO, { label: 'B-21cc controls: ' })) ok(verdictOf(r.pass), r.name, r.detail);
   } finally {
     for (const w of wsC) { try { w.shutdown(); } catch { } }

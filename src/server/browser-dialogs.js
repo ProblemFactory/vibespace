@@ -1023,7 +1023,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── arming ──
   /** Arm the watch on a LOCAL live browser (idempotent; a down watch re-resolves the endpoint — the browser may have
    *  restarted on a new port). Waits at most `budgetMs` for the tabs to be enabled and their passkey hook armed — never holds a verb longer. */
-  async function arm(profileId, { budgetMs = 800, rearm = false, by = 'agent' } = {}) {
+  async function arm(profileId, { budgetMs = 800, rearm = false, by = 'agent', target = null } = {}) {
     const pid = String(profileId || '');
     if (!rearm) { gaveUp.delete(pid); const r = rearms.get(pid); if (r && !r.t) rearms.delete(pid); } // acceptance r1: any arm but a re-arm's own starts the tries over
     const rm = remode(pid); // acceptance r1: an arm (a verb, the person's press, the person's window) re-reads WHO holds it
@@ -1049,7 +1049,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     let t = null;
     await Promise.race([w.readyP, new Promise((r) => { t = setTimeout(r, budgetMs); if (t.unref) t.unref(); })]);
     if (t) clearTimeout(t);
-    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w); // B-8b15 stage 1 (主开发 r9031 (b)): THE BELT — every authenticator read back before the verb runs
+    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w, target); // B-8b15 stage 1 (主开发 r9031 (b) / r9094): THE BELT — the verb's own tab's authenticator read back before the verb runs (the route hands the conversation)
     return { ok: w.state === 'open', code: w.state === 'open' ? null : 'not_watched', watched: w.state === 'open' };
   }
   function disarm(profileId, why = 'the browser stopped') {
@@ -2049,10 +2049,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       } else if (CV.pendingFresh({ slot: s, epoch0: ep0, epoch1: ep1, navSeqAtNote: s && s.navSeqs && s.navSeqs.has(e.targetId) ? s.navSeqs.get(e.targetId) : null, navSeq: e.navSeq })) specs = s.specs;
       else return out({});
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
-      let ranOut = false, resolveEnd = null; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
+      let ranOut = false; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
       if (!entry && specs && specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes, onClosed: (x) => { resolveEnd = x; } }).catch(() => null);
-        await tabLetGo(pid, e.targetId, 'a ref\'s resolution', { hard: !!(resolveEnd && resolveEnd.hard) }); // B-8b15 stage 1 (r9050): the resolve keeps its short socket (test-browser-login N2: an AX reply past 4 MiB never reaches the watch's socket); its close, SEEN, took the tab's authenticator — the ONE door pairs it again before the read goes on
+        const rEnd = shortEnd();   // B-8b15 stage 1 (r9092 (3)): its socket's end, told on every end
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes, onClosed: rEnd.tell }).catch(() => null);
+        await tabLetGo(pid, e.targetId, 'a ref\'s resolution', { hard: !!(await rEnd.wait()).hard }); // B-8b15 stage 1 (r9050): the resolve keeps its short socket (test-browser-login N2: an AX reply past 4 MiB never reaches the watch's socket); its close, SEEN, took the tab's authenticator — the ONE door pairs it again before the read goes on
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
         ranOut = !!(rr && rr.reason === 'ax_timeout');
       }
@@ -2061,10 +2062,17 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     else return out({});
     const left = boundMs - (now() - t0);
     if (left <= 0) return out({ timedOut: true });
-    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left, standing: standingFor(w, e, ledger) }).catch(() => null);
-    if (!sess || !sess.ok) return out({ timedOut: !!(sess && sess.timedOut) });
+    // B-8b15 stage 1 (主开发 r9092's must): the read rides its OWN bounded short socket — nothing read off a page's content rides the
+    // watch's socket (a node's attributes whole can be megabytes: past 4 MiB this socket refuses by name, «too_large»); its end, told,
+    // goes through the ONE door before the guard answers
+    const cEnd = shortEnd();
+    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left, onClosed: cEnd.tell }).catch(() => null);
+    if (!sess || !sess.ok) { await tabLetGo(pid, e.targetId, 'a cover read', { hard: !!(await cEnd.wait()).hard }); return out({ timedOut: !!(sess && sess.timedOut), tooLarge: !!(sess && sess.tooLarge) }); }
     let facts = await require('./browser-cover-read.js').readCover({ send: sess.send, attach: sess.attachTarget, topFrameId: e.targetId, entry, selector, deadline: t0 + boundMs, now, worlds: worldsOf(e), close: sess.close });
+    const tooLarge = typeof sess.isTooLarge === 'function' && sess.isTooLarge();
+    await tabLetGo(pid, e.targetId, 'a cover read', { hard: !!(await cEnd.wait()).hard });
     if (tabEpochOf(pid, t.browserKey).seq !== ep0) return out({}); // a tab mover came during the read: what it read may not be the driver's tab
+    if (tooLarge) facts = { ...facts, tooLarge: true }; // r9092: a page's answer past the socket's bound — «not judged» by that name
     if (now() - t0 > boundMs || (typeof sess.isTimedOut === 'function' && sess.isTimedOut())) facts = { ...facts, timedOut: true }; // r8576: the read's own socket ran out (its deadline IS the bound): said «bound» by that fact
     return out(facts);
   }
@@ -2564,7 +2572,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
 
   // ── B-8b15 stage 1 (主开发 r9026 / r9031 — box row 2575): THE BELT ──
   // ANY session attached to a tab and detached takes the tab's virtual authenticator with it («The Virtual Authenticator Environment
-  // has not been enabled for this session»). The product's own short reads ride the watch's session now (standingFor); a driver's
+  // has not been enabled for this session»). The product's own short sockets end at the ONE door (tabLetGo); a driver's
   // own session, a person's DevTools or a road that keeps a session of its own still can. So before every agent verb (its arm)
   // each tab holding an authenticator reads it back ONCE on the watch's own session: LOST ⇒ paired again before the verb runs,
   // said once with the tab, and what each sign-in still in flight had loaded goes back in. A sign-in's gate judges by the same.
@@ -2584,7 +2592,16 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const dead = e.pk.auth;
     if (!dead || !e.sid) return false;
     e.pk.pairs = (e.pk.pairs || 0) + 1;
-    const id = await pairAuthenticator(w, e, e.sid, { ui: !!e.pk.once });
+    const sid0 = e.sid, once0 = !!e.pk.once;
+    const id = await pairAuthenticator(w, e, sid0, { ui: once0 });
+    // r9092 (2): THE PAIRING LOOKS AGAIN BEFORE IT WRITES — a watch that went to the person's own mode meanwhile (a take-over: toPerson
+    // took the authenticator away and dropped the environment), or a tab whose standing changed (its session, or the authenticator it
+    // held), gets the new one taken away again and nothing written: a person's watch never holds an empty one with no prompt
+    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (w.mode === 'person' && !once0))) {
+      await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, sid0);
+      if (w.mode === 'person' && !once0) await call(w, 'WebAuthn.disable', {}, sid0);
+      return false;
+    }
     e.pk.auth = id;
     if (!id) { if (e.pk.once) { e.pk.once = false; e.pk.onceFor = null; } return false; }
     let back = 0, store = null;
@@ -2595,9 +2612,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (!store) store = pkRead();
       for (const cid of own.ids || []) {
         const row = PS.profileOf(store, w.profileId).rows.find((r) => r.credentialId === cid); if (!row) continue;
-        const key = PS.open(pks.cipher, row); if (!key || PS.keyRefusal(key)) continue;
+        const key = PS.open(pks.cipher, row), refused = PS.keyRefusal(key);
+        if (refused || !key) { say('pk-open:' + cid.slice(0, 8), `${w.profileId}: a stored passkey (${cid.slice(0, 8)}) was not loaded back — ${refused ? 'the key file cannot open the store' : 'it could not be unsealed'}`); continue; }   // r9092 (4): as the gate's own load says it
         const r = await call(w, 'WebAuthn.addCredential', { authenticatorId: id, credential: pkCredential(row, key, own.loadAs && own.loadAs.has(cid) ? own.loadAs.get(cid) : row.signCount) }, e.sid);
         if (r && r.result && !r.error) back++;
+        else if (r && r.error && !/already registered/i.test(String(r.error.message || ''))) say('pk-add:' + w.profileId, `${w.profileId}: a stored passkey was not loaded back — ${r.error.message}`);
       }
       if (own.uv) await call(w, 'WebAuthn.setUserVerified', { authenticatorId: id, isUserVerified: true }, e.sid);
     }
@@ -2605,10 +2624,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     return true;
   }
   const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false)); // (read again inside the drain: a job before it may have paired already)
-  /** THE BELT: every tab of this watch that holds an authenticator, read back at once (each bounded); a lost one paired again. */
-  async function pkBelt(w) {
-    if (!pks || w.state !== 'open' || w.mode === 'person') return;
-    const tabs = [...w.targets.values()].filter((e) => e.sid && e.pk && e.pk.auth);
+  /** THE BELT (r9092 (5) / r9094): the VERB's OWN tab — the one the conversation's remembered tab names (the tab the cover read judges);
+   *  where it names none, the tabs of that conversation's own scope; never the whole profile's (a silent tab of another conversation
+   *  never makes this verb wait). Each read back at once (bounded); a lost one paired again. */
+  async function pkBelt(w, target = null) {
+    if (!pks || w.state !== 'open' || w.mode === 'person' || !target) return;
+    const tid = rememberedTabOf(target), scope = scopeFor(target);
+    const tabs = (tid ? [w.targets.get(tid)] : [...w.targets.values()].filter((x) => inScope(scope, x.targetId))).filter((e) => e && e.sid && e.pk && e.pk.auth);
     if (tabs.length) await Promise.all(tabs.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
   }
   // ── B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's OWN target has CLOSED, its close SEEN ──
@@ -2618,37 +2640,28 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // go by the browser AFTER we saw it close: when the first read finds the authenticator still there, the door waits lateReadMs and
   // reads once more (that road is a failed read anyway). Stage 1's callers: the ref resolve's short socket (the cover read's, the vault
   // fill's). Stage 2 adds callers only (the keeper's page sockets, the geo hold). → true when it paired again
+  /** a short socket's end as its helper tells it (onClosed: once, on EVERY end) → { tell, wait }; the wait is bounded: an end not told
+   *  within the helper's own close wait (and a little) is taken as HARD */
+  function shortEnd() {
+    let r = null; const p = new Promise((res) => { r = res; });
+    return { tell: (x) => r(x || {}), wait: () => Promise.race([p, new Promise((res) => { const t = setTimeout(() => res({ seen: false, hard: true }), LF().SHORT_CLOSE_WAIT_MS + 200); if (t.unref) t.unref(); })]) };
+  }
   async function tabLetGo(profileId, targetId, road, { hard = false } = {}) {
     const w = watches.get(String(profileId || ''));
     const e = w && w.state === 'open' ? w.targets.get(String(targetId || '')) : null;
     if (!e || !e.pk || !e.pk.auth) return false;
     const why = `after ${road}`;
-    if (await pkRevive(w, e, why)) return true;
-    if (!hard) return false;
-    await new Promise((r) => { const t = setTimeout(r, lateReadMs); if (t.unref) t.unref(); });
-    return w.state === 'open' && !!e.pk.auth && (await pkRevive(w, e, why)) === true;
+    // r9092 (1): the door READS FIRST, outside the tab's drain, and enters the pairing (the drain, which reads again) only when the read
+    // says LOST — a press never waits behind a sign-in in flight when nothing was lost
+    let rb = await pkReadBack(w, e);
+    if (rb !== 'lost' && hard) {
+      await new Promise((r) => { const t = setTimeout(r, lateReadMs); if (t.unref) t.unref(); });
+      if (w.state !== 'open' || !e.pk.auth) return false;
+      rb = await pkReadBack(w, e);
+    }
+    return rb === 'lost' && (await pkRevive(w, e, why)) === true;
   }
-  // B-8b15 stage 1 (主开发 r9031 (a)): THE WATCH's OWN SESSION of a tab for a read that must never open a second one there (the cover
-  // read; the ref resolve keeps its short socket for N2's 4 MiB bound and is paired again at its close) — src/server/browser-login-fill.js standingCdpSession; the tab's share keeps what those reads
-  // turned on until the last of them closes. A cover read's ledger hears each ask as on socket 0 (the watch's own; a short socket is 1, 2 …)
-  const standingShare = new WeakMap();
-  function standingFor(w, e, ledger = null) {
-    if (!w || w.state !== 'open' || !e || !e.sid) return null;
-    if (!standingShare.has(e)) standingShare.set(e, { n: 0, on: new Map() });
-    const sid = e.sid;
-    return {
-      sid,
-      share: standingShare.get(e),
-      frameSid: (tid) => { for (const [fs, f] of (w.frameSessions || new Map())) if (f && f.tab === e.targetId && String(f.frameTid) === String(tid)) return fs; return null; },
-      call: async (m, p, s, ms) => {
-        const a = ledger && Array.isArray(ledger.asks) && ledger.asks.length < 48 ? { socket: 0, method: m, on: !s ? 'browser' : s === sid ? 'tab' : 'frame', to: m === 'Target.attachToTarget' ? 'frame' : null, at: now(), ms: null, err: false } : null;
-        if (a) ledger.asks.push(a);
-        const r = await call(w, m, p, s, ms);
-        if (a && r && !r.timeout) { a.ms = Math.max(0, now() - a.at); a.err = !!r.error; }
-        return r;
-      },
-    };
-  }
+
   const pkWhy = (method, r, a) => `${method.replace(/^WebAuthn\./, '')}: ${a === 'silent' ? 'did not answer' : 'refused (' + String((r && r.error && r.error.message) || '?').slice(0, 120) + ')'}`;
   const pkTabName = (e) => tabName({ title: e.title, url: e.url }); // ONE name for a tab, in the server log and the tray alike (module-level tabName)
   /** THE LOOK (round 2): after a missed step, what the authenticator HOLDS NOW is read on the live session — what is said is what
@@ -6032,7 +6045,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         refEntry = snapAtCall.map.get(tgtStr) || null;
       } else if (snapFresh && snapAtCall.specs && snapAtCall.specs.has(tgtStr)) {
         const specItem = snapAtCall.specs.get(tgtStr);
-        let resolveEnd = null;   // B-8b15 (r9050): how the resolve's short socket ended, once its close was seen
+        const rEnd = shortEnd();   // B-8b15 stage 1 (r9050 / r9092 (3)): its short socket's end, told on every end
         const rr = await LF().resolveSnapshotRef({
           wsUrl: w.url || '',
           WebSocketImpl,
@@ -6042,9 +6055,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           maxPayloadBytes: axMaxPayloadBytes,
           timeoutMs: axQueryTimeoutMs,
           maxNodes: axMaxNodes,
-          onClosed: (x) => { resolveEnd = x; },
+          onClosed: rEnd.tell,
         });
-        await tabLetGo(w.profileId, e.targetId, 'a ref\'s resolution', { hard: !!(resolveEnd && resolveEnd.hard) }); // B-8b15 stage 1 (r9050): its short socket (N2's bound), its close SEEN, took the tab's authenticator — the ONE door pairs it again before the fill goes on
+        await tabLetGo(w.profileId, e.targetId, 'a ref\'s resolution', { hard: !!(await rEnd.wait()).hard }); // B-8b15 stage 1 (r9050): its short socket (N2's bound), its close SEEN, took the tab's authenticator — the ONE door pairs it again before the fill goes on
         if (!rr || !rr.ok || !rr.entry) {
           return {
             ok: false,
@@ -6425,6 +6438,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   return { arm, disarm, factFor, openOn, stuckForKey, pageStuckMap, waitForOpen, waitSettled /* int347: the alert race */, answer, noteOutcome, resetOutcomes, verbStarted, verbEnded, verbRunning, scopeFor, onChange, setTabsOf, stats, bindTab, orphansOf, // verify r4 #1: the `tab new` ack binds
     ownsTab, pickTab, stopTab, closeTab, captureTab, noteCut, busyFor, // lane site-reset: a looping tab never disables the browser
     tabLetGo, // B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's own target closed (stage 2 adds callers)
+    _readBack: (profileId, targetId) => { const w = watches.get(String(profileId || '')); const e = w && w.targets.get(String(targetId || '')); return w && e ? pkReadBack(w, e) : Promise.resolve('none'); }, // B-8b15: a suite's read of a tab's authenticator, on the watch's own session
     coverAt, noteFrameVerb, noteFrameVerbEnd, // row B-8b15 (主开发 r8038): the press's target read before the driver runs; the driver's frame scope
     pageAnswers, // lane browser-shared-profile-freeze: the verb's own tab asked first, bounded (a silent page answered page_busy by name)
     ownTabs, clearSite, // lane site-reset step 2: one site's stored login, cleared

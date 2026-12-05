@@ -2026,6 +2026,36 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     ok(red.on2 === red.on1 && !red.alive && red.said === 0,
       '⑩ RED «the gate judges by the id»: a copy without the read-back keeps the dead id — the second sign-in loads into nothing and nothing is paired', red);
   }
+  // ⑩b B-8b15 stage 1 (主开发 r9092 (2)): THE PAIRING LOOKS AGAIN BEFORE IT WRITES. An agent's tab lost its authenticator; the belt
+  // (the verb's arm) pairs it again — and a TAKE-OVER lands between the pairing's two asks (WebAuthn.enable answered, the
+  // addVirtualAuthenticator still out): toPerson took the authenticator away and the watch is the person's now. The new authenticator
+  // is taken away again and nothing is written: a person's watch never holds an empty one with no prompt. RED: the copy without the look.
+  {
+    const takeOver = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      await X.D.arm(PID); await until2(() => !!authOf5(X), 2000);
+      const on1 = authOf5(X), c = X.world.chrome;
+      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach (the box's step)
+      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
+      const armed = X.D.arm(PID, { target: { profileId: PID, browserKey: CK } });
+      await until2(() => X.world.held.length > 0, 2000);
+      const w = X.w(), e = w.targets.get('T1'); w.mode = 'person'; e.pk.auth = null;   // the take-over between the two asks (what toPerson does)
+      X.world.hold = null; for (const a of X.world.held.splice(0)) a();
+      await armed; await sleep2(20);
+      const added = X.calls('WebAuthn.addVirtualAuthenticator').length, removed = X.calls('WebAuthn.removeVirtualAuthenticator').map((m) => m.params.authenticatorId);
+      const out = { on1, auth: e.pk.auth, held: c.auths.size, removedLast: removed[removed.length - 1] || null, added };
+      X.D.shutdown();
+      return out;
+    };
+    const tk = await takeOver(null);
+    ok(!!tk.on1 && tk.auth === null && tk.held === 0 && !!tk.removedLast && tk.removedLast !== tk.on1,
+      '⑩b (r9092 (2)) a take-over between the pairing\'s two asks: the new authenticator is taken away again and nothing is written — the person\'s watch holds none', tk);
+    const dsrc10b = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const noLook = mutantCopies('browser-passkey-b8b15-look', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10b, "    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (w.mode === 'person' && !once0))) {", '    if (false) {', 'stage 1: the pairing that never looks again'), 'b8b15-no-look');
+    const red = await takeOver(noLook);
+    ok(!!red.auth && red.held === 1, '⑩b RED «the pairing never looks again»: the take-over\'s person watch is left holding an empty authenticator', red);
+  }
   // (b) the gate race: his request ends while its authenticator is being paired, and the page retries — at once / while the remove is in flight
   {
     const X = world2({ holders: 'human', store: VAULT5(), print: false });

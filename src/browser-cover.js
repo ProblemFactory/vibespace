@@ -32,7 +32,7 @@ function guardOf(verb) {
   return PRESS_GUARDED.includes(v) ? 'guarded' : PRESS_UNMEASURED.includes(v) ? 'unmeasured' : null;
 }
 
-const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor', 'host_light']);
+const NOT_JUDGED_WHYS = Object.freeze(['no_read', 'unmeasured_verb', 'frame_context', 'bound', 'unresolved', 'unplaced', 'out_of_view', 'no_hit', 'other_site_frame', 'not_watched', 'scrolled', 'ancestor', 'host_light', 'too_large']);
 const STATES = Object.freeze(['clear', 'covered', 'not_judged']);
 
 /** THE VERDICT from the read's facts. `facts`:
@@ -45,6 +45,7 @@ function coverVerdict(facts) {
   if (!f) return nj('no_read');
   if (f.notWatched) return nj('not_watched');
   if (f.frameContext) return nj('frame_context');
+  if (f.tooLarge) return nj('too_large');   // B-8b15 stage 1 (主开发 r9092): a page's answer past the read's own socket bound (4 MiB), refused by that name
   if (f.timedOut) return nj('bound');
   // r8201 (1): a top page scrolled or zoomed — whether the browser's node-at-a-location call takes the viewport's or the document's
   // coordinates is MEASURED on the box (test-browser-x-picture ⑩'s scrolled scenes) before it is stood on; until then not judged

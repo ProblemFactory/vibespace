@@ -2333,7 +2333,7 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
   const t = dialogTargetFor(k, f, profileId);
   if (!t.ok) return {};
   try {
-    if (arm) await D.arm(t.profileId);
+    if (arm) await D.arm(t.profileId, { target: t });   // B-8b15 stage 1 (主开发 r9094, this ONE line): the belt reads the VERB's own tab
     // lane browser-swiftshader-cpu: a page frozen for idle paint is shown again BEFORE the verb runs (the CLI's /resolve door)
     if (arm && typeof D.thawPaint === 'function') { try { await D.thawPaint(t.profileId, { holder: t }); } catch { /* the verb runs on the page as it is */ } } // r2: THIS conversation's tabs only
     // verify r4 #1: the tab a `tab new`'s ack named is bound to this conversation FIRST — the fact below reads it as its own

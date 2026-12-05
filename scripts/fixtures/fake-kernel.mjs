@@ -83,6 +83,12 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
   const targets = new Map(); // targetId → {targetId, url, title, sessions:Set, held:null|surfaceId}
   const sessions = new Map(); // sessionId → {targetId, ws, page:false, vs:false}
   const surfaces = new Map(); // surfaceId → the surface as raised (+ targetId)
+  // B-8b15 stage 1 (主开发 r9092 (7)): mode.virtualAuth — Chromium's WebAuthn virtual environment, per target; ANY session of the target
+  // that ends (a detach, or the socket holding it closing) takes it with its authenticators (box row 2575). Opt-in: off, every
+  // WebAuthn ask answers {} as before
+  const vEnv = new Set(), vAuths = new Map();
+  const vDrop = (tid) => { if (!mode.virtualAuth || !vEnv.delete(tid)) return; for (const [a, x] of [...vAuths]) if (x === tid) vAuths.delete(a); };
+  const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
   const answered = [];        // every answerSurface / cancelSurface asked (the suites read it)
   const waPending = new Map(); // lane passkey-sink: surfaceId / requestId → the ceremony the page waits on
   const waAnswered = [];      // every webauthnAnswer asked
@@ -787,8 +793,13 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
       case 'Target.setAutoAttach': if (!m.sessionId && p.autoAttach && !autoAttach) { autoAttach = true; for (const x of targets.values()) attach(ws, x); } return {};
       case 'Target.createTarget': { const x = newTarget(p.url); all({ method: 'Target.targetCreated', params: { targetInfo: info(x) } }); if (autoAttach) attach(ws, x); return { targetId: x.targetId }; }
       case 'Target.attachToTarget': { const x = targets.get(p.targetId); if (!x) return { __error: { code: -32602, message: 'No target with given id found' } }; return { sessionId: attach(ws, x) }; }
-      case 'Target.detachFromTarget': { const sid = p.sessionId || m.sessionId; const x = targets.get((sessions.get(sid) || {}).targetId); if (x) x.sessions.delete(sid); sessions.delete(sid); return {}; }
+      case 'Target.detachFromTarget': { const sid = p.sessionId || m.sessionId; const x = targets.get((sessions.get(sid) || {}).targetId); if (x) x.sessions.delete(sid); sessions.delete(sid); if (x) vDrop(x.targetId); return {}; }
       case 'Target.closeTarget': { const x = targets.get(p.targetId); if (!x) return { success: false }; targets.delete(x.targetId); for (const s of [...surfaces.values()]) if (s.targetId === x.targetId) surfaces.delete(s.surfaceId); all({ method: 'Target.targetDestroyed', params: { targetId: x.targetId } }); return { success: true }; }
+      case 'WebAuthn.enable': if (mode.virtualAuth && t) vEnv.add(t.targetId); return {};
+      case 'WebAuthn.disable': if (mode.virtualAuth && t) vDrop(t.targetId); return {};
+      case 'WebAuthn.addVirtualAuthenticator': { if (!mode.virtualAuth) return {}; if (!t || !vEnv.has(t.targetId)) return { __error: { code: -32000, message: NOT_ENABLED } }; const a = 'VA-' + crypto.randomUUID().slice(0, 8); vAuths.set(a, t.targetId); return { authenticatorId: a }; }
+      case 'WebAuthn.removeVirtualAuthenticator': if (mode.virtualAuth) vAuths.delete(p.authenticatorId); return {};
+      case 'WebAuthn.getCredentials': { if (!mode.virtualAuth) return {}; if (!t || !vEnv.has(t.targetId)) return { __error: { code: -32000, message: NOT_ENABLED } }; return vAuths.has(p.authenticatorId) ? { credentials: [] } : { __error: { code: -32000, message: 'Could not find a Virtual Authenticator matching the ID' } }; }
       case 'Page.enable': if (ss) ss.page = true; if (t && mode.holdEnable && mode.holdEnable.has(t.targetId)) return { __noreply: true }; return {};
       case 'Page.getFrameTree': {
         const x = t || [...targets.values()][0];
@@ -1053,7 +1064,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => {
     sockets.add(ws);
-    ws.on('close', () => { sockets.delete(ws); for (const [sid, s] of [...sessions]) if (s.ws === ws) { sessions.delete(sid); const x = targets.get(s.targetId); if (x) x.sessions.delete(sid); } });
+    ws.on('close', () => { sockets.delete(ws); for (const [sid, s] of [...sessions]) if (s.ws === ws) { sessions.delete(sid); const x = targets.get(s.targetId); if (x) x.sessions.delete(sid); vDrop(s.targetId); } });
     ws.on('message', (d) => {
       let m; try { m = JSON.parse(String(d)); } catch { return; }
       const on = m.sessionId ? sessions.get(m.sessionId) : null, tab = on ? on.targetId : !m.sessionId && /^Target\./.test(String(m.method)) && m.params && m.params.targetId ? String(m.params.targetId) : null;
@@ -1078,7 +1089,7 @@ export async function startFakeKernel({ port = 0, dir = null, firstUrl = 'about:
   const wsPath = `/devtools/browser/${browserId}`;
   if (dir) { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'DevToolsActivePort'), `${bound}\n${wsPath}`); } catch { /* the caller reads stderr then */ } }
   async function close() { for (const ws of sockets) { try { ws.terminate(); } catch { /* gone */ } } await new Promise((r) => server.close(() => r())); }
-  return { port: bound, wsUrl: `ws://127.0.0.1:${bound}${wsPath}`, calls: () => calls.slice(), mark: () => heard, close, // lane vault-login-chrome r2c: + mark()
+  return { port: bound, wsUrl: `ws://127.0.0.1:${bound}${wsPath}`, calls: () => calls.slice(), mark: () => heard, close, vaKnown: (a) => vAuths.has(a) /* B-8b15 (mode.virtualAuth) */, // lane vault-login-chrome r2c: + mark()
     // lane browser-surfaces: the suites' hands on the surface protocol
     mode, targets: () => [...targets.values()].map(info), addTarget: (url) => { const x = newTarget(url); all({ method: 'Target.targetCreated', params: { targetInfo: info(x) } }); return x.targetId; },
     closeTarget: (tid) => { const x = targets.get(tid); if (!x) return false; targets.delete(x.targetId); for (const s of [...surfaces.values()]) if (s.targetId === x.targetId) surfaces.delete(s.surfaceId); all({ method: 'Target.targetDestroyed', params: { targetId: x.targetId } }); return true; }, // B-21cc (r2849): a page gone, as Target.closeTarget does it

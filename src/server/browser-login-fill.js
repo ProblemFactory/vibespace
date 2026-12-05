@@ -1463,80 +1463,25 @@ function axRoleAliasesOf(wantRole) {
   return [w];
 }
 
-/** B-8b15 stage 1 (主开发 r9026 / r9031 — box row 2575: a second session's flat attach and detach on a tab takes the tab's virtual
- *  authenticator with it, «The Virtual Authenticator Environment has not been enabled for this session»): THE SAME SESSION
- *  INTERFACE over a session that already STANDS on the tab — the dialogs watch's own. No socket, no attach of the tab, and its
- *  close NEVER detaches the tab's session: it releases only what it made there — the remote objects its answers named, and the
- *  DOM / Accessibility agents it turned on once no other standing read holds the tab. An out-of-process frame rides a session the
- *  watch already holds for it; else it is attached through the same socket and detached at the close (a frame's target, never
- *  the tab's). `standing` = { call(method, params, sessionId|null, ms) → the answer, sid: the tab's session, share: the tab's own
- *  { n, on } kept by the caller across reads, frameSid(targetId) → a session the watch holds for that frame, or null }. */
-function standingCdpSession({ standing, timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS } = {}) {
-  const call = standing && typeof standing.call === 'function' ? standing.call : null;
-  const sid = standing && standing.sid ? String(standing.sid) : '';
-  if (!call || !sid) return { ok: false, error: 'no standing session' };
-  const share = standing.share && typeof standing.share === 'object' ? standing.share : { n: 0, on: new Map() };
-  if (!(share.on instanceof Map)) share.on = new Map();
-  const deadline = Date.now() + Math.max(250, Number(timeoutMs) || DEFAULT_AX_QUERY_TIMEOUT_MS);
-  let timedOut = false, closed = false;
-  const objects = []; // [sessionId, objectId] — what its answers named, released at its close
-  const own = new Set(); // the frame sessions it attached itself (detached at its close)
-  share.n = (share.n || 0) + 1;
-  const turnedOn = (s, domain) => { if (own.has(s)) return; if (!share.on.has(s)) share.on.set(s, new Set()); share.on.get(s).add(domain); };
-  const ask = async (method, params = {}, s = null) => {
-    if (closed) return { error: { message: 'the standing read is closed' } };
-    const left = deadline - Date.now();
-    if (left <= 0) { timedOut = true; return { timeout: true }; }
-    if (s && (method === 'DOM.enable' || method === 'DOM.getDocument')) turnedOn(s, 'DOM'); // (getDocument turns DOM on by itself)
-    if (s && /^Accessibility\./.test(method)) turnedOn(s, 'Accessibility');
-    const r = await call(method, params, s, left);
-    if (r && r.timeout) timedOut = true; // (each ask's bound is what is left of the read's)
-    const o = r && r.result ? (r.result.object || r.result.result || null) : null;
-    if (s && o && typeof o.objectId === 'string' && o.objectId) objects.push([s, o.objectId]);
-    return r;
-  };
-  const close = async () => {
-    if (closed) return;
-    closed = true;
-    share.n = Math.max(0, (share.n || 0) - 1);
-    const ends = objects.map(([s, objectId]) => call('Runtime.releaseObject', { objectId }, s, 250));
-    for (const s of own) ends.push(call('Target.detachFromTarget', { sessionId: s }, null, 250));
-    if (share.n === 0) { for (const [s, set] of share.on) for (const d of set) ends.push(call(d + '.disable', {}, s, 250)); share.on.clear(); }
-    await Promise.all(ends.map((p) => Promise.resolve(p).catch(() => null)));
-  };
-  return {
-    ok: true,
-    sid,
-    standing: true,
-    send: (m, p) => ask(m, p, sid),
-    browserSend: (m, p) => ask(m, p, null),
-    attachTarget: async (tid) => {
-      const held = typeof standing.frameSid === 'function' ? standing.frameSid(String(tid)) : null;
-      if (held) return { sid: String(held), send: (m, p) => ask(m, p, String(held)) };
-      const a = await ask('Target.attachToTarget', { targetId: String(tid), flatten: true }, null);
-      const s2 = a && !a.timeout && !a.error && a.result && a.result.sessionId ? String(a.result.sessionId) : '';
-      if (!s2) return null;
-      own.add(s2);
-      return { sid: s2, send: (m, p) => ask(m, p, s2) };
-    },
-    isTooLarge: () => false,
-    isTimedOut: () => timedOut,
-    close,
-  };
-}
-
+// B-8b15 stage 1 (主开发 r9050 / r9092 (3)): how long a short socket's close is waited for once asked (its close EVENT, seen) — past it the
+// socket is ended and its end said HARD. Set from the telling measure (test-frontends-chrome ⑳) as the line states it
+const SHORT_CLOSE_WAIT_MS = 1500;
 function openShortCdpSession({
   wsUrl,
   WebSocketImpl = null,
   targetId,
   maxPayloadBytes = DEFAULT_AX_MAX_PAYLOAD_BYTES,
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
-  standing = null,
-  onClosed = null, // B-8b15 (主开发 r9050): told { seen, hard } by close() once the socket's close is SEEN
+  // B-8b15 stage 1 (r9092 (3)): told ONCE, on EVERY end of this socket, { seen, hard } — at its close EVENT (seen), or when the close was
+  // not seen within closeWaitMs. hard = it was not let go by answered detaches and a clean close (a deadline, an attach answered late or
+  // refused, a reply too large, a socket that ended under it): the browser may let go of the tab AFTER we saw it close
+  onClosed = null,
+  closeWaitMs = SHORT_CLOSE_WAIT_MS,
 } = {}) {
-  if (standing) return Promise.resolve(standingCdpSession({ standing, timeoutMs })); // B-8b15 stage 1: the watch stands on the tab — ride it
   const WSClass = WebSocketImpl || DefaultWS;
-  if (!wsUrl || !WSClass || !targetId) return Promise.resolve({ ok: false, error: 'missing short CDP socket endpoint or targetId' });
+  let told = false;
+  const tell = (x) => { if (told || typeof onClosed !== 'function') return; told = true; try { onClosed(x); } catch { /* the caller's */ } };
+  if (!wsUrl || !WSClass || !targetId) { tell({ seen: true, hard: false, opened: false }); return Promise.resolve({ ok: false, error: 'missing short CDP socket endpoint or targetId' }); }
   return new Promise((resolve) => {
     let ws = null;
     let settled = false;
@@ -1544,9 +1489,11 @@ function openShortCdpSession({
     let tooLarge = false;
     let timedOut = false;
     let idSeq = 0;
+    let cleanAsked = false;   // r9092 (3): set only when every detach was answered and the close asked cleanly
     const pending = new Map();
     const attachedSids = new Set();
-    const closeWaiters = []; // B-8b15 (主开发 r9050 (1)): a close is SEEN at the socket's close event, never at its asking
+    const closeWaiters = [];
+    const unseenEnd = () => { const t = setTimeout(() => { if (!closed) tell({ seen: false, hard: true }); }, Math.max(100, Number(closeWaitMs) || SHORT_CLOSE_WAIT_MS)); if (t.unref) t.unref(); };
 
     const terminateSocket = () => {
       if (!ws) return;
@@ -1569,6 +1516,7 @@ function openShortCdpSession({
       timedOut = true;
       failPending({ timeout: true });
       terminateSocket();
+      unseenEnd();   // r9092 (3): the deadline firing while the attach is out — its close is told, hard
       if (!settled) { settled = true; resolve({ ok: false, timedOut: true, tooLarge: false, error: 'short CDP socket timed out' }); }
     }, Math.max(250, Number(timeoutMs) || DEFAULT_AX_QUERY_TIMEOUT_MS));
     if (deadline.unref) deadline.unref();
@@ -1582,6 +1530,7 @@ function openShortCdpSession({
     } catch (err) {
       clearTimeout(deadline);
       settled = true;
+      tell({ seen: true, hard: false, opened: false });   // (no socket was made: nothing was attached)
       resolve({ ok: false, error: String((err && err.message) || err) });
       return;
     }
@@ -1642,6 +1591,7 @@ function openShortCdpSession({
     ws.on('close', (code) => {
       closed = true;
       for (const r of closeWaiters.splice(0)) { try { r(); } catch { /* */ } }
+      tell({ seen: true, hard: !cleanAsked });   // r9092 (3): EVERY end of this socket, at its close event
       if (code === 1009) tooLarge = true;
       failPending(tooLarge ? { tooLarge: true, error: { message: 'Max payload size exceeded' } } : { error: { message: 'ws closed' } });
       if (!settled) {
@@ -1657,32 +1607,29 @@ function openShortCdpSession({
         clearTimeout(deadline);
         const attErr = att && att.error && att.error.message ? `attach failed: ${String(att.error.message).slice(0, 160)}` : 'attach failed';
         terminateSocket();
+        unseenEnd();   // r9092 (3): an attach answered late (or refused): its close is told, hard
         if (!settled) { settled = true; resolve({ ok: false, tooLarge, timedOut: Boolean(att && att.timeout) || timedOut, error: attErr }); }
         return;
       }
       attachedSids.add(sid);
-      // → { seen, hard }: `seen` the socket's close event came (within 1500 ms); `hard` it was not let go by its detaches answered
-      // and a clean close (a time-out, a reply too large, a socket already ended): the browser may let go of the tab AFTER we saw it
       const close = async () => {
         clearTimeout(deadline);
-        let hard = timedOut || tooLarge;
-        const seen = new Promise((r) => { if (closed || !ws) r(); else closeWaiters.push(r); });
+        const seen = new Promise((r) => { if (closed) r(); else closeWaiters.push(r); });
         if (!closed && ws && ws.readyState === 1) {
+          let answered = true;
           for (const s of [...attachedSids]) {
-            try { const d = await rawCall('Target.detachFromTarget', { sessionId: s }, null, 250); if (!d || d.error || d.timeout) hard = true; } catch { hard = true; }
+            try { const d = await rawCall('Target.detachFromTarget', { sessionId: s }, null, 250); if (!d || d.error || d.timeout) answered = false; } catch { answered = false; }
           }
-          try { ws.close(1000); } catch { hard = true; terminateSocket(); }
+          cleanAsked = answered && !tooLarge && !timedOut;
+          try { ws.close(1000); } catch { cleanAsked = false; terminateSocket(); }
         } else if (!closed) {
-          hard = true;
           terminateSocket();
         }
+        // r9050 (1) / r9092 (3): the close is SEEN (its event), bounded; past the bound the socket is ended and told hard
         let t = null;
-        const inTime = await Promise.race([seen.then(() => true), new Promise((r) => { t = setTimeout(() => r(false), 1500); if (t.unref) t.unref(); })]);
+        const inTime = await Promise.race([seen.then(() => true), new Promise((r) => { t = setTimeout(() => r(false), Math.max(100, Number(closeWaitMs) || SHORT_CLOSE_WAIT_MS)); if (t.unref) t.unref(); })]);
         if (t) clearTimeout(t);
-        if (!inTime) { hard = true; terminateSocket(); }
-        const end = { seen: inTime, hard };
-        if (typeof onClosed === 'function') { try { onClosed(end); } catch { /* the caller's */ } }
-        return end;
+        if (!inTime) { terminateSocket(); tell({ seen: false, hard: true }); }
       };
       if (!settled) {
         settled = true;
@@ -1796,10 +1743,11 @@ async function resolveSnapshotRef({
   maxPayloadBytes = DEFAULT_AX_MAX_PAYLOAD_BYTES,
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   maxNodes = DEFAULT_AX_MAX_NODES,
-  standing = null, // B-8b15 stage 1: the watch's own session of the tab (standingCdpSession) — no second session where it stands
-  onClosed = null, // B-8b15 (主开发 r9050): handed to its short socket, told { seen, hard } once that socket's close is SEEN — the watch's door reads the tab back then
+  onClosed = null, // B-8b15 stage 1 (r9050 / r9092 (3)): handed to its short socket — told once on every end, { seen, hard }
 } = {}) {
+  const unopened = () => { if (typeof onClosed === 'function') { try { onClosed({ seen: true, hard: false, opened: false }); } catch { /* the caller's */ } } };   // (an end before any socket: nothing attached)
   if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) {
+    unopened();
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: 'missing snapshot ref descriptor' };
   }
   const key = String(parsedRef.ref).startsWith('@') ? String(parsedRef.ref) : `@${parsedRef.ref}`;
@@ -1807,9 +1755,11 @@ async function resolveSnapshotRef({
   const wantName = normSpace(parsedRef.name || '');
   const wantNth = Number.isInteger(parsedRef.nth) && parsedRef.nth >= 0 ? parsedRef.nth : 0;
   if (!wantRole) {
+    unopened();
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: `element ${key} has no accessibility role in the latest snapshot` };
   }
-  if ((!wsUrl && !standing) || !targetId) {
+  if (!wsUrl || !targetId) {
+    unopened();
     return {
       ok: false,
       code: 'target_not_found',
@@ -1818,7 +1768,7 @@ async function resolveSnapshotRef({
     };
   }
 
-  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs, standing, onClosed });
+  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs, onClosed });
   if (!shortSess || !shortSess.ok) {
     if (shortSess && shortSess.tooLarge) {
       return {
@@ -2512,7 +2462,7 @@ module.exports = {
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
-  standingCdpSession, // B-8b15 stage 1 (主开发 r9031): the same interface over the watch's own session of the tab
+  SHORT_CLOSE_WAIT_MS, // B-8b15 stage 1 (r9092 (6)): the short socket's close wait
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse
   ownFrameTargetInfos, // B-5f2e (line 2)
   fillVaultElement,

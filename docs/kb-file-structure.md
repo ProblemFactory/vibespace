@@ -17813,6 +17813,31 @@ The Design window replaced the Claude CLI's /design kit, and `data/design-kit/<c
   - Box ⑩ names oopUnder and scrollFrameOop «cannot always be judged in time». Each accepts its judged verdict OR «not judged (bound)», and its line says which with its milliseconds. Any other scene that ends on its bound stays a red of its own.
 - **NOT MEASURED:** whether the DRIVER itself drops its frame scope at a navigation. The hub ends its mark there (the safe side for the hub's own read); a driver that kept its scope would press inside the old frame's place, which the hub then judges in the top document.
 
+### src/server/browser-dialogs.js tabLetGo — NO PRODUCT CONNECTION LEAVES A TAB WITHOUT ITS VIRTUAL AUTHENTICATOR (row B-8b15 stage 1; 主开发 r9026 / r9031 / r9050 / r9092 / r9094)
+- **THE FACT (box rows 2575 / 2576, the real driver):** any connection that attaches to a tab's OWN target and lets go takes the tab's virtual authenticator with it — «The Virtual Authenticator Environment has not been enabled for this session». A child frame's own target does not. A navigation never pairs it again: the watch pairs once per attach, and e.pk.auth kept the dead id.
+- **THE LAW:** a passkey ceremony on a tab the watch armed never finds the tab without its authenticator because of something the product itself did.
+- **NOTHING READ OFF A PAGE's CONTENT RIDES THE WATCH's SOCKET (r9092's must).** The cover read and the ref resolve (the cover read's and the vault fill's) each keep their OWN short socket, bounded at 4 MiB (`axMaxPayloadBytes`). A node's attributes past it are refused by name: «not judged: too_large». One past 16 MiB on the watch's socket would end the watch, and every tab's authenticator with it.
+- **EVERY END OF A SHORT SOCKET IS TOLD, ONCE (src/server/browser-login-fill.js openShortCdpSession `onClosed`):**
+  - `{ seen, hard }` at its close EVENT;
+  - an end not seen within SHORT_CLOSE_WAIT_MS is terminated and told hard;
+  - hard = not let go by answered detaches and a clean close (a deadline with the attach out, an attach answered late or refused, a reply too large);
+  - an end before any socket says so (nothing attached).
+- **THE ONE DOOR, tabLetGo(profileId, targetId, road, { hard }):**
+  - it reads the authenticator back on the watch's own session FIRST, outside the tab's drain, and enters the pairing (the drain, which reads again) only when the read says LOST: a press never waits behind a sign-in in flight when nothing was lost;
+  - a hard end that still found it is read once more at lateReadMs before the door returns;
+  - pairing again is the same pairAuthenticator, said once in the journal by the tab and the road; a sign-in in flight gets its keys loaded back (a key that cannot be loaded back is said, as the gate's own load says it).
+- **THE PAIRING LOOKS AGAIN BEFORE IT WRITES:** a watch that went to the person's own mode meanwhile, or a tab whose session or authenticator changed, gets the new authenticator taken away again and nothing is written.
+- **THE BELT:** the verb's arm (the route hands its conversation, r9094) reads the VERB's OWN tab back first. That is the tab its remembered tab names, else its scope's tabs, never the whole profile's. A sign-in's gate judges by the same read-back, never by an id that may be dead.
+- **NAMED, not built (r9092 (8)):**
+  - a key loaded back into a sign-in that had already signed once loads at the count it was first loaded as, so a relying party that checks counts may see the same count twice;
+  - the journal's said-once marks (`pk-revive:<profile>:<tab>:<dead id>`, like the existing pk-left-clean marks) are kept for the hub's life and never leave.
+- **LEGS:**
+  - scripts/test-browser-cover.mjs ⑥: the REAL watch over a stand-in that drops a target's environment at ANY session's end, each with its red;
+  - scripts/test-browser-passkey.mjs ⑩ (the person's sign-in by the read-back) and ⑩b (a take-over between the pairing's two asks);
+  - scripts/test-browser-login.mjs: a vault fill by a ref through the door, over the fake kernel's opt-in virtual environment;
+  - scripts/test-frontends-chrome.mjs ⑳: the telling measure on real Chrome, bounded;
+  - the box: test-browser-passkey-chrome's telling leg.
+
 ### src/browser-windows.js — PURE A WINDOW PER HOLDER (lane browser-windows, 2026-10-01, NEW)
 
 Imports nothing (CJS: keeper, mediator, bridge, bundle, suites). `WINDOWS_PROOF` = the dated, versioned measurement (scripts/measure-browser-windows.mjs; agent-browser 0.38.1 + Chrome 154.0.8037.57; headless + the hidden window; the real desktop named NOT measured) — every rule below stands on it: one daemon per conversation (nothing serializes two conversations), a background tab of a window paints nothing (0 fps, rAF 0, a click 4.6–5 s, a CDP press lands but nothing repaints), a window's foreground tab paints at 60 fps focused or not, a create names no window (a plain one lands in Chrome's last focused window), a page-opened tab lands in its opener's window. `ownWindowParams` (a lease's create → `newWindow:true, focus:false`; window / hidden / tab-type as written; never mutates), `windowCreateParams`, `instanceOf` (a browser run = its startedAt), `hasOwnWindow(lease, inst)` (`lease.windowIn`), `windowMates` (the leases a takeover of a window takes WITH it: nobody for an own window, the other old-run shared-window leases otherwise, everyone when no run is known — fail closed), lease labels (`withTabLabel`/`labelTargetOf`/`withLabelsOnRows`, ≤ 32, the binary labels only its own creates), `tabClickVerdict` (driving: front / switch; watching: watch / follow; never another's tab), `watchModeVerdict` + `WATCH_FIRST_FRAME_MS` 1000 / `WATCH_POLL_MS` 500 / `BACKGROUND_SILENCE_MS` 2000, `maxRunningOf` (browser.maxRunning, [1, 32], default CONCURRENT_CAP). In test-architecture's PURE set. Gates: test-browser-share-model (the tables + the proof), test-browser-windows, test-browser-mediation.

@@ -363,26 +363,27 @@ try {
   // the watch's door bound (lateReadMs) from these numbers.
   {
     const ver = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json();
-    const open = (url) => new Promise((res) => {
-      const s = new WebSocket(url, { maxPayload: 8 * 1024 * 1024 }); let n = 0; const p2 = new Map();
+    // r9092 (7): every ask of the measure is BOUNDED (2 s), and so is a socket's open — a browser that stops answering ends the measure, never the suite
+    const open = (url) => new Promise((res, rej) => {
+      const s = new WebSocket(url, { maxPayload: 8 * 1024 * 1024, handshakeTimeout: 3000 }); let n = 0; const p2 = new Map();
       const closed = new Promise((r) => s.on('close', () => r(Date.now())));
       s.on('message', (d) => { const m = JSON.parse(d); if (m.id && p2.has(m.id)) { p2.get(m.id)(m); p2.delete(m.id); } });
-      s.on('error', () => { });
-      s.on('open', () => res({ s, closed, ask: (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; p2.set(id, r); s.send(J({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }) }));
+      s.on('error', (e) => rej(e));
+      s.on('open', () => res({ s, closed, ask: (method, params = {}, sessionId) => new Promise((r) => { const id = ++n; const t = setTimeout(() => { p2.delete(id); r({ error: { message: `${method}: no answer in 2000 ms` } }); }, 2000); p2.set(id, (m) => { clearTimeout(t); r(m); }); try { s.send(J({ id, method, params, ...(sessionId ? { sessionId } : {}) })); } catch (e) { clearTimeout(t); p2.delete(id); r({ error: { message: String(e.message) } }); } }) }));
     });
-    const A = await open(ver.webSocketDebuggerUrl);
-    const sidA = (await A.ask('Target.attachToTarget', { targetId: target.id, flatten: true })).result.sessionId;
+    let A = null, sidA = null;
+    try { A = await open(ver.webSocketDebuggerUrl); const at = await A.ask('Target.attachToTarget', { targetId: target.id, flatten: true }); sidA = at.result && at.result.sessionId; } catch { A = null; }
     const pair = async () => { await A.ask('WebAuthn.enable', { enableUI: false }, sidA); const a = await A.ask('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: true } }, sidA); return a.result ? a.result.authenticatorId : null; };
     const known = async (auth) => !!auth && !(await A.ask('WebAuthn.getCredentials', { authenticatorId: auth }, sidA)).error;
-    const second = async (kind, end) => {   // → the second connection's close, SEEN (its time)
+    const second = async (kind, end) => {   // → the second connection's close, SEEN (its time) — bounded (3 s)
       const B = await open(kind === 'page' ? target.webSocketDebuggerUrl : ver.webSocketDebuggerUrl);
-      if (kind === 'browser') { const sid = (await B.ask('Target.attachToTarget', { targetId: target.id, flatten: true })).result.sessionId; await B.ask('DOM.enable', {}, sid); if (end === 'clean') await B.ask('Target.detachFromTarget', { sessionId: sid }); }
+      if (kind === 'browser') { const at = await B.ask('Target.attachToTarget', { targetId: target.id, flatten: true }); const sid = at.result && at.result.sessionId; if (sid) { await B.ask('DOM.enable', {}, sid); if (end === 'clean') await B.ask('Target.detachFromTarget', { sessionId: sid }); } }
       else await B.ask('Page.getLayoutMetrics', {});
       if (end === 'hard') B.s.terminate(); else B.s.close(1000);
-      return B.closed;
+      return Promise.race([B.closed, sleep(3000).then(() => Date.now())]);
     };
     const rows20 = [];
-    for (const [kind, end] of [['browser', 'clean'], ['browser', 'hard'], ['page', 'clean'], ['page', 'hard']]) {
+    if (A && sidA) for (const [kind, end] of [['browser', 'clean'], ['browser', 'hard'], ['page', 'clean'], ['page', 'hard']]) try {
       const old = await pair();
       const seenAt = await second(kind, end);
       const atSeen = await known(old);
@@ -392,8 +393,8 @@ try {
       let lostAgainMs = null;
       while (lostAgainMs === null && Date.now() - seen2 < 1000) { await sleep(5); if (!(await known(atOnce))) lostAgainMs = Date.now() - seen2; }
       rows20.push({ kind, end, atSeen, dropMs, pairedAtOnce: !!atOnce, lostAgainMs, freshGoneToo: !(await known(fresh)) });
-    }
-    try { A.s.close(1000); } catch { }
+    } catch (e) { rows20.push({ kind, end, error: String((e && e.message) || e) }); }
+    try { if (A) A.s.close(1000); } catch { }
     console.log(`  · ⑳ THE TELLING MEASURE (B-8b15, r9047 / r9050), this Chrome — measured, judged nothing: ${J(rows20)}`);
     check('⑳ the telling measure ran: four connections to the tab\'s own target (a browser socket and a page socket, each let go cleanly and ended hard), each read back from the close SEEN', rows20.length === 4 && rows20.every((r) => r.pairedAtOnce), rows20);
   }

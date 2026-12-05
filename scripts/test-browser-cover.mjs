@@ -6,10 +6,10 @@
 // ③ the walk (COVER_WALK_FN) over a stand-in DOM: inside / through shadow roots / a label / a dialog cover / a pseudo-element's owner.
 // ④ THE READ (src/server/browser-cover-read.js readCover) over a CDP stand-in in the scenes' shapes: the verdict each gives, READS ONLY
 // (r7995 (3): no input, no scroll, no focus, no overlay; the two evaluated functions are its own), a read past its bound «not judged».
-// ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch's own session of the tab (no second session: its detach takes the
-// tab's virtual authenticator, box row 2575); the ref's resolution keeps its short socket (N2's 4 MiB bound) and the watch pairs the
-// authenticator again at its close; THE BELT pairs a lost one again before a verb — the REAL watch over a stand-in that drops a target's
-// environment at ANY session's detach; each with its red (no watch's session for the read, no pairing after the resolve, no belt).
+// ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r9094): the ref's resolution and the cover read each keep their OWN bounded short
+// socket, and each end — told on every road, hard when it was — goes through the watch's ONE door before the press returns; a 5 MiB
+// attribute is refused by the bound's name; a browser that lets go late is read again; THE BELT reads the verb's own tab — the REAL
+// watch over a stand-in that drops a target's environment at ANY session's end; each with its red.
 // The route and the CLI over the real hub: scripts/test-browser-stuck.mjs ③v (heavy). The real driver: test-browser-x-picture ⑩ (box).
 // Run: node scripts/test-browser-cover.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any code
@@ -48,7 +48,7 @@ const SCENES = [
 const say = (v) => (v.state === 'covered' ? `covered:${v.role}` : v.state === 'not_judged' ? `not_judged:${v.why}` : v.state);
 const got = SCENES.map(([n, f, want]) => ({ n, want, got: say(CV.coverVerdict(f)) }));
 ok(got.every((x) => x.got === x.want), `① the ONE rule (r8038) over the 13 measured scenes: covered where the top page's own hit is not the target, inside it, its label or the frame holding it — the three holes included; never a refusal inside another site's frame`, got.filter((x) => x.got !== x.want));
-const DOUBTS = [[{ ...base, hit: { kind: 'same_frame', pseudo: true, pseudoOwnerInside: false, pseudoOwnerAncestor: true, pseudoCoversTarget: false } }, 'ancestor'], [{ ...base, hit: { kind: 'same_frame', inside: false, hostLight: true } }, 'host_light'], [{ ...base, scrolled: true }, 'scrolled'], [{ ...base, hit: { kind: 'same_frame', inside: false, ancestor: true, dialog: true } }, 'ancestor'], [{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
+const DOUBTS = [[{ ...base, tooLarge: true }, 'too_large'] /* B-8b15 stage 1 (r9092): a page's answer past the read's own socket bound */, [{ ...base, hit: { kind: 'same_frame', pseudo: true, pseudoOwnerInside: false, pseudoOwnerAncestor: true, pseudoCoversTarget: false } }, 'ancestor'], [{ ...base, hit: { kind: 'same_frame', inside: false, hostLight: true } }, 'host_light'], [{ ...base, scrolled: true }, 'scrolled'], [{ ...base, hit: { kind: 'same_frame', inside: false, ancestor: true, dialog: true } }, 'ancestor'], [{ frameContext: true, ...base }, 'frame_context'], [{ ...base, timedOut: true }, 'bound'], [{ resolved: false }, 'unresolved'], [{ resolved: true, placed: false }, 'unplaced'], [{ resolved: true, placed: true, inView: false }, 'out_of_view'], [{ ...base, hit: null }, 'no_hit'], [{ notWatched: true }, 'not_watched'], [null, 'no_read']];
 const dg = DOUBTS.map(([f, why]) => ({ why, got: say(CV.coverVerdict(f)) }));
 ok(dg.every((x) => x.got === `not_judged:${x.why}`), '① every doubt is «not judged» by its closed reason (r7995 (1): never refused on a doubt): a scrolled or zoomed top page until measured (r8201 (1)), a hit that is an ANCESTOR of the target (r8201 (2)), the driver in a frame, the bound, not resolved, not placed, out of view, no hit, not watched, no read', dg);
 ok(J(CV.PRESS_GUARDED) === J(['click', 'dblclick']) && CV.guardOf('check') === 'unmeasured' && CV.guardOf('uncheck') === 'unmeasured' && ['hover', 'focus', 'fill', 'type', 'select', 'scrollintoview', 'batch', 'open'].every((v) => CV.guardOf(v) === null),
@@ -387,37 +387,39 @@ console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated 
   }
 }
 
-console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch\'s own session of the tab; the ref\'s resolution keeps its short socket (test-browser-login N2\'s 4 MiB bound) and the watch pairs the tab\'s authenticator again at its close; THE BELT pairs a lost one again before the verb');
+console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r9094): every short socket of the product on a tab ends at the watch\'s ONE door, its end told on EVERY road; the cover read keeps its own bounded socket; THE BELT reads the verb\'s own tab');
 {
   const http = require('node:http');
   const crypto = require('node:crypto');
   const WS = require('ws');
   const D = require('../src/server/browser-dialogs.js');
+  const LF = require('../src/server/browser-login-fill.js');
   const PS = require('../src/browser-passkey-store.js');
-  const PID = 'bp-a0008b16', BK = 'bk-00008b16', tgt = { profileId: PID, browserKey: BK };
-  const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session'; // the box's own words (row 2575)
-  // THE STAND-IN that drops a target's WebAuthn environment at ANY session's detach of that target — an explicit detach, or the socket
-  // that held the session closing — as the box measured; the read's own asks answered in ④c's shapes (the tab T1 alone)
-  const standIn = ({ holdAx = 0 } = {}) => {
+  const PID = 'bp-a0008b16', BK = 'bk-00008b16', BK2 = 'bk-00008b26', tgt = { profileId: PID, browserKey: BK }, tgt2 = { profileId: PID, browserKey: BK2 };
+  const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
+  // THE STAND-IN: a tab's WebAuthn environment goes when ANY session of it goes — an explicit detach drops it at once (the browser answers
+  // after); a socket that ends drops it `lateDropMs` later (the browser lets go after we saw it close: r9092 (6)'s deterministic red)
+  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0 } = {}) => {
     const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, sockets = 0;
     const drop = (tid, why) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
-    const wss = new WS.WebSocketServer({ noServer: true });
+    const wss = new WS.WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
     const srv = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
     srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws)));
     wss.on('connection', (ws) => {
       const k = ++sockets, mine = new Set();
-      ws.on('close', () => { for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) drop(t, `socket ${k} closed`); } });
+      ws.on('close', () => { for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) { if (lateDropMs) setTimeout(() => drop(t, `socket ${k} closed (late)`), lateDropMs); else drop(t, `socket ${k} closed`); } } });
       ws.on('message', (d) => {
         const m = JSON.parse(String(d)), p = m.params || {}, tid = m.sessionId ? sessions.get(m.sessionId) || '' : '';
-        log.push({ k, method: m.method, sid: m.sessionId || null, tid, to: p.targetId || null });
+        log.push({ k, method: m.method, sid: m.sessionId || null, tid });
         const reply = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); };
         switch (m.method) {
-          case 'Target.getTargets': return reply({ result: { targetInfos: [{ targetId: 'T1', type: 'page', url: 'https://top.example/', title: 'top', attached: false }] } });
-          case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; sessions.set(sid, String(p.targetId)); mine.add(sid); return reply({ result: { sessionId: sid } }); }
-          case 'Target.detachFromTarget': { const sid = String(p.sessionId || ''), t = sessions.get(sid); sessions.delete(sid); mine.delete(sid); if (t) drop(t, 'detach'); return reply({ result: {} }); }
+          case 'Target.getTargets': return reply({ result: { targetInfos: tabs.map((t) => ({ targetId: t, type: 'page', url: 'https://top.example/' + t, title: t, attached: false })) } });
+          case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; const go = () => { sessions.set(sid, String(p.targetId)); mine.add(sid); reply({ result: { sessionId: sid } }); }; if (attachLateMs) { setTimeout(go, attachLateMs); return undefined; } return go(); }
+          case 'Target.detachFromTarget': { const sid = String(p.sessionId || ''), t = sessions.get(sid); if (detachRefuse) return reply({ error: { message: 'No session with given id' } }); sessions.delete(sid); mine.delete(sid); if (t) drop(t, 'detach'); return reply({ result: {} }); }
           case 'WebAuthn.enable': if (tid) env.add(tid); return reply({ result: {} });
           case 'WebAuthn.addVirtualAuthenticator': { if (!env.has(tid)) return reply({ error: { message: NOT_ENABLED } }); const a = `AUTH-${++n}`; auths.set(a, tid); return reply({ result: { authenticatorId: a } }); }
-          case 'WebAuthn.getCredentials': return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
+          case 'WebAuthn.removeVirtualAuthenticator': auths.delete(p.authenticatorId); return reply({ result: {} });
+          case 'WebAuthn.getCredentials': if (silent.includes(tid)) return undefined; return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
           case 'Page.getFrameTree': return reply({ result: { frameTree: { frame: { id: tid, loaderId: 'L-' + tid, url: 'https://top.example/' } } } });
           case 'Page.createIsolatedWorld': return reply({ result: { executionContextId: 5 } });
           case 'Runtime.evaluate': return reply({ result: { result: { type: 'object', objectId: 'doc-' + tid } } });
@@ -425,19 +427,18 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES th
           case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
           case 'DOM.resolveNode': return reply({ result: { object: { objectId: 'o-' + p.backendNodeId } } });
           case 'Runtime.callFunctionOn': return reply({ result: { result: { value: p.functionDeclaration === CR.RECT_FN ? { x: 100, y: 100, w: 120, h: 50, vw: 400, vh: 300 } : p.functionDeclaration === CV.COVER_WALK_FN ? { inside: true, label: false, dialog: false, owner: false } : null } } });
-          case 'DOM.getNodeForLocation': return reply({ result: { backendNodeId: 77, frameId: 'T1' } });
-          case 'DOM.describeNode': return reply({ result: { node: { nodeName: 'BUTTON', backendNodeId: p.backendNodeId } } });
+          case 'DOM.getNodeForLocation': return reply({ result: { backendNodeId: 78, frameId: tid } });
+          case 'DOM.describeNode': return reply({ result: { node: { nodeName: 'DIV', backendNodeId: p.backendNodeId, attributes: bigAttr && p.backendNodeId === 78 ? ['style', 'background:url(data:image/png;base64,' + 'A'.repeat(bigAttr) + ')'] : [] } } });
           default: return reply({ result: {} });
         }
       });
     });
     return {
-      log, sockets: () => sockets, known: (a) => !!a && auths.has(a),
+      log, sockets: () => sockets, known: (a) => !!a && auths.has(a), pairs: () => log.filter((x) => x.method === 'WebAuthn.addVirtualAuthenticator').length,
       async listen() { await new Promise((r) => srv.listen(0, '127.0.0.1', r)); this.url = `ws://127.0.0.1:${srv.address().port}/devtools/browser/stand-in`; return this; },
       async close() { for (const c of wss.clients) c.terminate(); await new Promise((r) => srv.close(() => r())); },
     };
   };
-  // the box's step 1 on the stand-in: a second socket attaches the tab flat, enables DOM, detaches, closes
   const secondSession = (url) => new Promise((resolve) => {
     const c = new WS(url); let id = 0; const asks = new Map();
     const ask = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; asks.set(i, r); c.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
@@ -447,66 +448,87 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES th
   const sleep6 = (ms) => new Promise((r) => setTimeout(r, ms));
   const until6 = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep6(5); } return f(); };
   const passkeys = () => { let file = null; return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PS.cipherOf(crypto, crypto.randomBytes(32)) }; };
-  const authOf = (dl) => { const w = dl._watches.get(PID); const e = w && w.targets.get('T1'); return e && e.pk ? e.pk.auth || null : null; };
-  // THE RUN: the REAL watch (a passkey store wired, so it pairs the tab's authenticator), a press by the snapshot's ref (the ref's
-  // resolution AND the read), then the box's second session, then the next verb's arm
-  const run = async (Dm, { holdAx = 0, boundMs = 2000 } = {}) => {
-    const ch = await standIn({ holdAx }).listen();
-    const lines = [];
-    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys() });
-    try {
-      await dl.arm(PID);
-      await until6(() => ch.known(authOf(dl)));
-      const a0 = authOf(dl), s0 = ch.sockets(), at = ch.log.length;
-      dl.noteActiveTab(tgt, 'T1');
-      await dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
-      const rec = await dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs });
-      const during = ch.log.slice(at).filter((x) => x.method), aPress = authOf(dl), atReturn = ch.known(aPress);
-      await sleep6(600);   // r9050 (1): a drop that lands late shows here
-      const aLate = authOf(dl), late = ch.known(aLate);
-      const read = { a0, aPress, rec, sockets: ch.sockets() - s0, attaches: during.filter((x) => x.method === 'Target.attachToTarget').length, dropped: ch.log.slice(at).filter((x) => x.dropped).length, known: atReturn, late, aLate, repaired: !!aPress && aPress !== a0, saidResolve: lines.filter((l) => / the passkey authenticator of tab T1 was gone after a ref's resolution — paired again/.test(l)).length, released: during.filter((x) => x.method === 'Runtime.releaseObject').length, disabled: [...new Set(during.filter((x) => /\.disable$/.test(x.method)).map((x) => x.method))].sort(), asks: during.length };
-      // the box's step: a second session of the stand-in's own on the tab, detached — the authenticator goes (the stand-in's fact)
-      await secondSession(ch.url);
-      const lost = !ch.known(aLate);
-      const t1 = performance.now(); await dl.arm(PID); const msLost = performance.now() - t1;
-      const a1 = authOf(dl);
-      const t2 = performance.now(); await dl.arm(PID); const msKept = performance.now() - t2;
-      const said = lines.filter((l) => / the passkey authenticator of tab T1 was gone before a verb — paired again/.test(l));
-      return { read, lost, a1, revived: !!a1 && a1 !== aLate && ch.known(a1), said: said.length, msLost, msKept, kept: authOf(dl) === a1 };
-    } finally { dl.shutdown(); await ch.close(); }
+  const authOf = (dl, tid = 'T1') => { const w = dl._watches.get(PID); const e = w && w.targets.get(tid); return e && e.pk ? e.pk.auth || null : null; };
+  const world6 = async (Dm, opts = {}, { tabsOf = null } = {}) => {
+    const ch = await standIn(opts).listen(); const lines = [];
+    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys(), ...(tabsOf ? { tabsOf } : {}) });
+    await dl.arm(PID); await until6(() => (opts.tabs || ['T1']).every((t) => ch.known(authOf(dl, t))));
+    return { ch, dl, lines, done: async () => { dl.shutdown(); await ch.close(); } };
   };
-  const real = await run(D);
-  const r = real.read;
-  ok(!!r.a0 && r.sockets === 1 && r.attaches === 1 && r.dropped === 1 && r.repaired && r.known === true && r.late === true && r.saidResolve === 1 && !!r.rec && r.asks > 0,
-    '⑥ (a) a press by the snapshot\'s ref: the ref\'s resolution opens its ONE short socket (N2\'s bound) whose close takes the tab\'s authenticator — THE ONE DOOR, once that close is SEEN, pairs it again before the read goes on, said once; the READ itself rides the watch (no second socket); the authenticator is KNOWN when the press returns AND 600 ms later', J(r));
-  const hardRun = await run(D, { holdAx: 900, boundMs: 300 });
-  ok(hardRun.read.sockets === 1 && hardRun.read.rec && hardRun.read.rec.state === 'not_judged' && hardRun.read.known === true && hardRun.read.late === true,
-    '⑥ (a) a resolution that ends HARD (its AX query held past the read\'s bound: the socket timed out and was ended, not let go): the door reads at its close AND once more late — the authenticator is KNOWN at the press\'s return AND 600 ms later', J(hardRun.read));
-  ok(r.released >= 1 && J(r.disabled) === J(['DOM.disable']),
-    '⑥ (a) the read\'s close releases what it made on the watch\'s session and nothing more: the remote objects its answers named (Runtime.releaseObject), the DOM agent it turned on — never a detach', J({ released: r.released, disabled: r.disabled }));
-  ok(real.lost === true, '⑥ CONTROL (the box\'s fact, row 2575): the stand-in\'s own second session — the tab attached flat, DOM enabled, detached, the socket closed — takes the tab\'s authenticator («' + NOT_ENABLED + '»)');
-  ok(real.revived && real.said === 1 && real.kept,
-    `⑥ (b) THE BELT: the next verb's arm reads the authenticator back on the watch's session, finds it gone, pairs it again BEFORE the verb runs and says so ONCE with the tab; the arm after it finds it there and pairs nothing — the belt's cost over the stand-in: ${real.msLost.toFixed(1)} ms for an arm that paired again, ${real.msKept.toFixed(1)} ms for an arm that read back one live authenticator`, J({ a1: real.a1, said: real.said, kept: real.kept }));
-  // RED (a): a copy whose two reads open their short sockets as before (no standing session) — the tab is attached and detached by
-  // a second session and the authenticator goes, exactly as the box read
+  // A PRESS BY A REF: the ref's resolution's short socket, then the cover read's own — each ends at the door before the press returns
+  const press = async (Dm, opts = {}, { boundMs = 2000 } = {}) => {
+    const X = await world6(Dm, opts);
+    try {
+      const a0 = authOf(X.dl), s0 = X.ch.sockets(), w0 = X.dl._watches.get(PID).ws;
+      X.dl.noteActiveTab(tgt, 'T1');
+      await X.dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
+      const rec = await X.dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs });
+      const aRet = authOf(X.dl), atReturn = X.ch.known(aRet);
+      await sleep6(600);   // r9050 (1): a drop that lands late shows here
+      const late = X.ch.known(authOf(X.dl));
+      const w1 = X.dl._watches.get(PID);
+      return { a0, rec, sockets: X.ch.sockets() - s0, atReturn, late, repaired: !!aRet && aRet !== a0, watchSame: !!w1 && w1.ws === w0 && w1.state === 'open',
+        saidResolve: X.lines.filter((l) => / the passkey authenticator of tab T1 was gone after a ref's resolution — paired again/.test(l)).length,
+        saidRead: X.lines.filter((l) => / the passkey authenticator of tab T1 was gone after a cover read — paired again/.test(l)).length };
+    } finally { await X.done(); }
+  };
+  const r = await press(D);
+  ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 1 && !!r.rec && r.watchSame,
+    '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said once by its road — KNOWN when the press returns AND 600 ms later', J(r));
+  const big = await press(D, { bigAttr: 5 * 1024 * 1024 });
+  ok(!!big.rec && big.rec.state === 'not_judged' && big.rec.why === 'too_large' && big.watchSame && big.atReturn && big.late,
+    '⑥ (r9092\'s must) a press whose covering node carries a 5 MiB attribute: the cover read\'s own socket refuses it by its bound\'s name («not judged: too_large»), the watch\'s socket untouched — and the tab\'s authenticator KNOWN when the press returns', J(big));
+  const hardLate = await press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 });
+  ok(!!hardLate.rec && hardLate.rec.state === 'not_judged' && hardLate.atReturn && hardLate.late,
+    '⑥ (r9092 (6)) a resolution that ENDS HARD (its AX answer held past the bound) on a browser that lets go 100 ms AFTER the close: the door\'s first read finds the authenticator, its late read finds it gone and pairs it again — KNOWN at the press\'s return AND 600 ms later', J(hardLate));
+  // THE BELT (r9094): the verb's OWN tab — two conversations on one profile, the other's tab silent: this verb never waits for it
+  const belt = async (Dm) => {
+    const X = await world6(Dm, { tabs: ['T1', 'T2'], silent: ['T2'] }, { tabsOf: ({ browserKey }) => (browserKey === BK ? ['T1'] : browserKey === BK2 ? ['T2'] : []) });
+    try {
+      await secondSession(X.ch.url);   // the box's step: the stand-in's own session takes T1's authenticator
+      const lost = !X.ch.known(authOf(X.dl));
+      const t1 = performance.now(); await X.dl.arm(PID, { target: tgt }); const ms = performance.now() - t1;
+      const back = X.ch.known(authOf(X.dl));
+      const t2 = performance.now(); await X.dl.arm(PID, { target: tgt }); const msKept = performance.now() - t2;
+      return { lost, back, ms, msKept, said: X.lines.filter((l) => / the passkey authenticator of tab T1 was gone before a verb — paired again/.test(l)).length };
+    } finally { await X.done(); }
+  };
+  const b = await belt(D);
+  ok(b.lost && b.back && b.said === 1 && b.ms < 400 && b.msKept < 400,
+    `⑥ (b) THE BELT reads the VERB's OWN tab (r9094): a second session took T1's authenticator; this conversation's verb arms it back BEFORE it runs, said once — and never waits for the OTHER conversation's silent tab (T2). Its cost over the stand-in: ${b.ms.toFixed(1)} ms for an arm that paired again, ${b.msKept.toFixed(1)} ms for an arm that read back one live authenticator`, J(b));
+  // EVERY END OF A SHORT SOCKET IS TOLD, ONCE, and HARD when it was (r9092 (3)) — the helper itself over the stand-in
+  const endOf = async (opts, { timeoutMs = 2000 } = {}) => {
+    const ch = await standIn(opts).listen(); const told = [];
+    try {
+      const sess = await LF.openShortCdpSession({ wsUrl: ch.url, targetId: 'T1', timeoutMs, onClosed: (x) => told.push(x) });
+      if (sess && sess.ok) await sess.close();
+      await until6(() => told.length >= 1, LF.SHORT_CLOSE_WAIT_MS + 500); await sleep6(60);
+      return { ok: !!(sess && sess.ok), told };
+    } finally { await ch.close(); }
+  };
+  const ends = { clean: await endOf({}), refused: await endOf({ detachRefuse: true }), deadline: await endOf({ attachLateMs: 400 }, { timeoutMs: 200 }), attachLate: await endOf({ attachLateMs: 1700 }, { timeoutMs: 4000 }) };
+  ok(ends.clean.ok && ends.clean.told.length === 1 && ends.clean.told[0].seen === true && ends.clean.told[0].hard === false
+    && ends.refused.ok && ends.refused.told.length === 1 && ends.refused.told[0].hard === true
+    && !ends.deadline.ok && ends.deadline.told.length === 1 && ends.deadline.told[0].hard === true
+    && !ends.attachLate.ok && ends.attachLate.told.length === 1 && ends.attachLate.told[0].hard === true,
+    '⑥ (r9092 (3)) every end of a short socket is told ONCE, hard when it was: a clean close after answered detaches (not hard); a refused detach (hard); the deadline firing while the attach is out (hard); an attach answered late (hard)', J(ends));
+  // REDS
   const dsrc6 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-  const noStanding = anchored(dsrc6, 'timeoutMs: left, standing: standingFor(w, e, ledger) })', 'timeoutMs: left })', 'stage 1: the read without the watch\'s session');
-  const redA = await run(mutantCopies('b8b15-no-standing', REPO).load('src/server/browser-dialogs.js', noStanding));
-  ok(redA.read.sockets === 2 && redA.read.attaches === 2 && redA.read.known === false,
-    '⑥ RED (a) «the read opens its own session»: a copy without the watch\'s session opens a second socket, attaches the tab again — and the tab\'s authenticator is GONE after the press', J(redA.read));
-  const noRepair = anchored(dsrc6, "        await tabLetGo(pid, e.targetId, 'a ref\\'s resolution', { hard: !!(resolveEnd && resolveEnd.hard) }); // B-8b15 stage 1 (r9050): the resolve keeps", "        // (no door) B-8b15 stage 1 (r9050): the resolve keeps", 'stage 1: no door after the resolve');
-  const redA2 = await run(mutantCopies('b8b15-no-repair', REPO).load('src/server/browser-dialogs.js', noRepair));
-  ok(redA2.read.sockets === 1 && redA2.read.known === false && !redA2.read.repaired,
-    '⑥ RED (a2) «the resolve\'s close is not answered»: a copy without the door after the resolve — the tab\'s authenticator is GONE when the press returns', J(redA2.read));
-  // RED (b): a copy whose arm has no belt — the authenticator a second session took stays gone through the next verb
-  const noBelt = anchored(dsrc6, "    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w);", "    if (false) await pkBelt(w);", 'stage 1: no belt in the arm');
-  const redB = await run(mutantCopies('b8b15-no-belt', REPO).load('src/server/browser-dialogs.js', noBelt));
-  ok(redB.lost === true && !redB.revived && redB.said === 0,
-    '⑥ RED (b) «no belt»: the same second session, then the next verb\'s arm — the authenticator stays GONE, nothing said', J({ revived: redB.revived, said: redB.said }));
-  // the fill's own ref resolution rides the watch's session too (its call, by text: the fill road's whole leg is test-browser-login's)
+  const onWatch = anchored(dsrc6, "    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left, onClosed: cEnd.tell }).catch(() => null);",
+    "    const sess = { ok: true, send: (m, p) => call(w, m, p, e.sid, left), attachTarget: async () => null, close: async () => { cEnd.tell({ seen: true, hard: false }); }, isTimedOut: () => false, isTooLarge: () => false };", 'the cover read on the watch\'s session');
+  const redBig = await press(mutantCopies('b8b15-read-on-watch', REPO).load('src/server/browser-dialogs.js', onWatch), { bigAttr: 5 * 1024 * 1024 });
+  ok(!!redBig.rec && redBig.rec.why !== 'too_large', '⑥ RED (r9092\'s must) «the cover read on the watch\'s session»: the 5 MiB attribute rides the watch\'s own socket — no bound refuses it by name', J({ rec: redBig.rec, watchSame: redBig.watchSame }));
+  const noLate = anchored(dsrc6, "    if (rb !== 'lost' && hard) {", "    if (false) {", 'the door without its late read');
+  const redLate = await press(mutantCopies('b8b15-no-late', REPO).load('src/server/browser-dialogs.js', noLate), { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 });
+  ok(!(redLate.atReturn && redLate.late), '⑥ RED (r9092 (6)) «no late read»: the same hard end on a browser that lets go 100 ms after the close — the tab\'s authenticator is GONE', J(redLate));
+  const wholeProfile = anchored(dsrc6, "    const tid = rememberedTabOf(target), scope = scopeFor(target);\n    const tabs = (tid ? [w.targets.get(tid)] : [...w.targets.values()].filter((x) => inScope(scope, x.targetId))).filter((e) => e && e.sid && e.pk && e.pk.auth);",
+    "    const tabs = [...w.targets.values()].filter((e) => e && e.sid && e.pk && e.pk.auth);", 'the belt over the whole profile');
+  const redBelt = await belt(mutantCopies('b8b15-belt-profile', REPO).load('src/server/browser-dialogs.js', wholeProfile));
+  ok(redBelt.ms >= 500, `⑥ RED (r9094) «the arm with the profile alone»: the belt reads every tab of the profile — this verb waits ${redBelt.ms.toFixed(0)} ms for the other conversation's silent tab`, J(redBelt));
+  // the vault fill's own call ends at the same door (its text; its behaviour: test-browser-login's fill by a ref)
   const fillCall = (dsrc6.match(/const rr = await LF\(\)\.resolveSnapshotRef\(\{\n[\s\S]*?\n {8}\}\);\n[^\n]*/g) || []).filter((x) => /frameTree: iso\.frameTree/.test(x));
-  ok(fillCall.length === 1 && /\n {10}onClosed: \(x\) => \{ resolveEnd = x; \},\n {8}\}\);\n {8}await tabLetGo\(w\.profileId, e\.targetId, 'a ref\\'s resolution', \{ hard: !!\(resolveEnd && resolveEnd\.hard\) \}\);/.test(fillCall[0]),
-    '⑥ (a) the vault fill\'s own ref resolution (the release\'s road since before 2.369.430) is answered the same way: the ONE door, once its socket\'s close is seen (hard or not), before the fill goes on', fillCall.length);
+  ok(fillCall.length === 1 && /\n {10}onClosed: rEnd\.tell,\n {8}\}\);\n {8}await tabLetGo\(w\.profileId, e\.targetId, 'a ref\\'s resolution', \{ hard: !!\(await rEnd\.wait\(\)\)\.hard \}\);/.test(fillCall[0]),
+    '⑥ the vault fill\'s ref resolution (the release\'s road) ends at the same door, its end waited for', fillCall.length);
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
