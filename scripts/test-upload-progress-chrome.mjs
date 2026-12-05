@@ -16,11 +16,16 @@
 //   popover's entry says the two lines):
 //   ⑤ one large file midway  ⑥ several files: «N of 8 files sent» (the one multipart knows what it SENT, never «done»)
 //   ⑦ every byte sent, the answer held: «sent, being written…»
-//   ⑧ r8019 (d): the reporting sender's request carries the page's own Origin, Sec-Fetch-* and cookie, as the fetch before it does
+//   ⑧ r8019 (d): the reporting sender's request carries the page's own Origin, Sec-Fetch-* and cookie, as the fetch before it does —
+//      the request that carried ①'s bytes: since B-e0c3 a file of one piece or more goes the resume road, so its piece (an
+//      XMLHttpRequest PUT /api/upload/resume/piece); a smaller one the one-shot POST /api/upload (主开发 r8957: the train's hosted red)
 //   ⑨ 主开发 r8047 (2): two uploads at once in one chat window, the first refused (its answer made at the Fetch domain): a row each —
 //      the refusal's words stand in their own row while the second's line moves on beside them
-//   ⑩ r8047 (1): a re-send shown as one — two files sent whole, the answer a proxy's 504 page (made at the Fetch domain's response
-//      stage): «sending again · 0 of 2 files · NN% · …» while the per-file fallback sends them again
+//   ⑩ r8047 (1): a re-send shown as one — two files, the answer a proxy's 504 page made BEFORE the hub has them (at the Fetch domain's
+//      request stage: a proxy that never forwarded them): the page asks what landed under its mark (nothing), then «sending again · 0
+//      of 2 files · NN% · …» while the per-file fallback sends them again. (主开发 r8957: a 504 made at the RESPONSE stage comes after
+//      the hub placed both on the conversation's kept folder — since B-e0c3 (r8078 (11)) they are «there», never placed twice and
+//      never sent again: test-upload-resume ㉒ ㉓ judge that road)
 //   ⑪ 主开发 r8078 (A) / r8090: a TOAST STANDING beside the line — the app's own «Kept with this conversation…» (an upload's end)
 //      while the next upload's line runs: the two boxes never share a place — a phone: the stack LIFTED above the line (RED, the stack
 //      at its release place: the toast lies over the line); a desktop with the chat window low and ASIDE: nothing lifted, apart
@@ -106,6 +111,7 @@ const load = async (lang) => {
 const throttle = (rate) => cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: rate });
 let holdRule = null; const held = [];
 const isUpload = (q) => { try { return q.method === 'POST' && new URL(q.url).pathname === '/api/upload'; } catch { return false; } };
+const isPiece = (q) => { try { return q.method === 'PUT' && new URL(q.url).pathname === '/api/upload/resume/piece'; } catch { return false; } };   // B-e0c3: a file of one piece or more
 const go = (p) => (p.responseStatusCode != null || p.responseErrorReason != null
   ? cdp('Fetch.continueResponse', { requestId: p.requestId }).catch(() => cdp('Fetch.continueRequest', { requestId: p.requestId })) : cdp('Fetch.continueRequest', { requestId: p.requestId })).catch(() => null);
 let fulfillRule = null;   // ⑨ / ⑩: the nth upload request answered by the browser itself ({status, type, body})
@@ -216,12 +222,12 @@ try {
           if (tag === 'en.desktop') {
             // ⑧ r8019 (d): the reporting sender's request (an XMLHttpRequest) carries the page's own headers, as its fetch before it
             const mine = [...reqs.values()].slice(mark);
-            const check = mine.filter((q) => q.method === 'POST' && /\/api\/upload\/check$/.test(new URL(q.url).pathname)).pop(), up = mine.filter((q) => isUpload(q)).pop();
+            const check = mine.filter((q) => q.method === 'POST' && /\/api\/upload\/check$/.test(new URL(q.url).pathname)).pop(), up = mine.filter((q) => isUpload(q) || isPiece(q)).pop();   // the request that carried the bytes, on either road
             const KEYS = ['origin', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'cookie', 'referer', 'user-agent', 'accept-language'];
             const hv = (q) => Object.fromEntries(KEYS.map((k) => [k, q && q.headers ? (Object.entries(q.headers).find(([x]) => x.toLowerCase() === k) || [])[1] ?? null : undefined]));
             const a = hv(check), b = hv(up);
             ok(!!check && !!up && !!up.headers && J(a) === J(b) && a.origin && a['sec-fetch-site'] === 'same-origin',
-              `⑧ the upload (${up && up.type}) and the page's fetch before it (${check && check.type}) carry the same ${KEYS.join(', ')} — ${J(b)}`);
+              `⑧ the upload (${up && up.type}, ${up && up.method} ${up && new URL(up.url).pathname}) and the page's fetch before it (${check && check.type}) carry the same ${KEYS.join(', ')} — ${J(b)}`);
           }
         });
         const several = (k) => [...Array.from({ length: 40 }, (_, i) => [`s${String(i).padStart(2, '0')}-${k}-${tag}.txt`, 50 * 1024]), ...Array.from({ length: 5 }, (_, i) => [`L${i}-${k}-${tag}.bin`, 2 * MB])];
@@ -291,14 +297,14 @@ try {
         await scene(`⑩ ${tag}`, async () => {
           console.log(`⑩ the chat window: a re-send shown as one (${tag})`);
           await fresh(sid);
-          await fulfillAt(1, { status: 504, type: 'text/html', body: '<html><body>504 Gateway Time-out</body></html>' }, 'Response'); await throttle(RATE);
+          await fulfillAt(1, { status: 504, type: 'text/html', body: '<html><body>504 Gateway Time-out</body></html>' }, 'Request'); await throttle(RATE);   // r8957: before the hub has them
           await chatUpload(sid, [[`ra-${tag}.bin`, 4 * MB], [`rb-${tag}.bin`, 4 * MB]]);
           const sh = shape(w, { again: w.again, files: w.files(0, 2), total: '8.0 MB', tail: w.left });
           const { r, formed } = await poll(LINE_C(sid), (x) => x.text.includes(w.again) && pctOf(x) >= 10 && pctOf(x) <= 90 && new RegExp(w.left).test(x.text), { timeout: 30000 });
           await shot(`10-chat-again.${tag}.png`);
           if (!formed) { ok(false, `⑩ ${tag}: NOT FORMED — the first request answered with a 504 page, no «${w.again}» line with a time left (read: ${J(r)})`); return; }
           const j = judge(r, sh, 'chat');
-          ok(j.ok, `⑩ ${tag}: every byte sent, a proxy's 504 page, the files sent again — ${j.why}`);
+          ok(j.ok, `⑩ ${tag}: a proxy's 504 page before the hub had them, nothing landed under the mark, the files sent again — ${j.why}`);
           await release(); await throttle(-1); await chatEnd(sid);
         });
         await scene(`⑪ ${tag}`, async () => {
