@@ -451,6 +451,7 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
 }
 console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that writes a scope\'s kill file or signals a process group is a row; a job\'s scope or group asks for a hub first; a new site, or a job\'s without its test, is red');
 {
+  const PK = 'process' + '.kill(';   // (never the literal: the kill law's census counts a suite's signal sites)
   const SITE14 = /cgroup\.kill'|'cgroup\.kill|process\.kill\(\s*-|signalIdentity\([^)]*group: *(true|!)|'kill', `--signal=/, COMMENT14 = /^\s*(\/\/|\/?\*|#)/;
   const WRAP_HELD = /const judge = list && kept && kept\.listing \? kept\.listing\(listingOf\(list\)\) : kept;\n\s+const held = list === null \? keptInScope\(\) : judge \?/;
   const WRAP_TERM = /const scopeTerm = \(sig\) => \{[^\n]*const inside = keptInScope\(\); if \(inside\)/;
@@ -461,22 +462,22 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
     ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL' && job\._treeHubInGroup\) inGroup = true;/]],
     ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
     ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],   // SIGTERM, a stop's soft signal: this hub in the group ⇒ the leader alone; a hub by its shape there hears it as it hears every stop (r9010 (a)'s premise)
-    ['src/claude-oat-probe.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the tracer groups it spawned itself (detached)'],
-    ['src/claude-oat-probe.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 3, 'the tracer group it spawned'],
-    ['src/claude-oat-probe.js', "process.kill(-vc.pid, 'SIGKILL')", 'own', 2, 'its --version run\'s tracer group'],
-    ['src/codex-reset-helper.js', 'process.kill(-child.pid, sig)', 'own', 1, 'its own reset child\'s group'],
-    ['src/desktop-serve.js', "process.kill(-leaderPid, 'SIGTERM')", 'own', 1, 'the display session it started'],
-    ['src/desktop-serve.js', "process.kill(-leaderPid, 'SIGKILL')", 'own', 1, 'the display session it started'],
-    ['src/device-mount.js', "process.kill(-rc.pid, 'SIGKILL')", 'own', 1, 'its own rclone child\'s group'],
-    ['src/server/browser-cli-install.js', "process.kill(-child.pid, 'SIGTERM')", 'own', 1, 'its own install step\'s group'],
-    ['src/server/browser-installs.js', "process.kill(-pid, 'SIGTERM')", 'own', 1, 'a stalled install step it started'],
-    ['src/server/child-starter-proc.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the starter\'s session child\'s own group'],
-    ['src/server/child-starter.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the old road\'s session child\'s own group'],
-    ['src/server/cli-models-door.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 1, 'its own CLI child\'s group'],
-    ['src/server/cli-models-door.js', "process.kill(-held, 'SIGKILL')", 'own', 1, 'its own CLI group after the leader\'s exit (proven)'],
-    ['src/server/provider-test.js', "process.kill(-held, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group after the leader\'s exit (proven)'],
-    ['src/server/provider-test.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group'],
-    ['src/server/vault-run-door.js', 'process.kill(-child.pid, sig)', 'own', 1, 'its own vault run child\'s group'],
+    ['src/claude-oat-probe.js', PK + "-c.pid, 'SIGKILL')", 'own', 1, 'the tracer groups it spawned itself (detached)'],
+    ['src/claude-oat-probe.js', PK + "-child.pid, 'SIGKILL')", 'own', 3, 'the tracer group it spawned'],
+    ['src/claude-oat-probe.js', PK + "-vc.pid, 'SIGKILL')", 'own', 2, 'its --version run\'s tracer group'],
+    ['src/codex-reset-helper.js', PK + '-child.pid, sig)', 'own', 1, 'its own reset child\'s group'],
+    ['src/desktop-serve.js', PK + "-leaderPid, 'SIGTERM')", 'own', 1, 'the display session it started'],
+    ['src/desktop-serve.js', PK + "-leaderPid, 'SIGKILL')", 'own', 1, 'the display session it started'],
+    ['src/device-mount.js', PK + "-rc.pid, 'SIGKILL')", 'own', 1, 'its own rclone child\'s group'],
+    ['src/server/browser-cli-install.js', PK + "-child.pid, 'SIGTERM')", 'own', 1, 'its own install step\'s group'],
+    ['src/server/browser-installs.js', PK + "-pid, 'SIGTERM')", 'own', 1, 'a stalled install step it started'],
+    ['src/server/child-starter-proc.js', PK + "-c.pid, 'SIGKILL')", 'own', 1, 'the starter\'s session child\'s own group'],
+    ['src/server/child-starter.js', PK + "-c.pid, 'SIGKILL')", 'own', 1, 'the old road\'s session child\'s own group'],
+    ['src/server/cli-models-door.js', PK + "-child.pid, 'SIGKILL')", 'own', 1, 'its own CLI child\'s group'],
+    ['src/server/cli-models-door.js', PK + "-held, 'SIGKILL')", 'own', 1, 'its own CLI group after the leader\'s exit (proven)'],
+    ['src/server/provider-test.js', PK + "-held, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group after the leader\'s exit (proven)'],
+    ['src/server/provider-test.js', PK + "-child.pid, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group'],
+    ['src/server/vault-run-door.js', PK + '-child.pid, sig)', 'own', 1, 'its own vault run child\'s group'],
   ];
   const tracked = spawnSync('git', ['-C', ROOT, 'ls-files', '-z', '--', 'src', 'data/bin', 'server.js'], { encoding: 'utf8', env: gitEnvFrom(process.env), maxBuffer: 1 << 24 }).stdout.split('\0').filter(Boolean);
   const census14 = (read) => {
@@ -490,7 +491,7 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
   const readTree = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const c14 = census14(readTree);
   ok(c14.found === KR.reduce((n, r) => n + r[3], 0) && !c14.unlisted.length && !c14.wrong.length && !c14.untested.length, `r9097 THE CENSUS: ${c14.found} sites in ${tracked.length} tracked files — ${KR.filter((r) => r[2] === 'job').length} rows of a JOB's scope or group, each asking for a hub before it writes or signals; ${KR.filter((r) => r[2] === 'own').length} rows of a group a module spawned itself`, c14);
-  const planted = census14((f) => (f === 'src/jobs.js' ? readTree(f) + "\n  try { process.kill(-made.pid, 'SIGKILL'); } catch { }\n" : readTree(f)));
+  const planted = census14((f) => (f === 'src/jobs.js' ? readTree(f) + "\n  try { " + PK + "-made.pid, 'SIGKILL'); } catch { }\n" : readTree(f)));
   ok(planted.unlisted.length === 1, 'RED (a new site with no row): the census names it (the law above bites)', planted.unlisted);
   const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace('    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '') : readTree(f)));
   ok(bare.untested.length === 1 && /cgroup\.kill/.test(bare.untested[0]), 'RED (the writer without its test): the census names the job\'s row (the law above bites)', bare.untested);
