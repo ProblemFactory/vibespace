@@ -789,7 +789,21 @@ function birthReading(pid, { start = '', boot = '' } = {}, opts) {
   return { proc: true, state: r ? r[0] : null, verdict, startMs: r && !born ? wallStartOf(r[19], opts) : null };
 }
 
-module.exports = {
+/** B-25a2's round (主开发 r9010 (e)): a process that IS a VibeSpace hub of `checkout` by its SHAPE — `node <checkout>/server.js` by its
+ *  argv, or `server.js` / `./server.js` run with the checkout as its cwd; its executable node (an unreadable link: judged by its argv).
+ *  The wrapper's hubShaped, for the engine: a hub started inside a job (one booting, or one with another data folder) is no stop's,
+ *  nor what it runs */
+function hubShapedIn(pid, checkout, popts) {
+  const root = rootOf(popts), p = Number(pid), co = String(checkout || '').replace(/\/+$/, '');
+  if (!pidOk(p) || !co) return false;
+  try { if (!/node/i.test(String(fs.readlinkSync(`${root}/${p}/exe`)).split('/').pop())) return false; } catch { }
+  let args = [];
+  try { args = fs.readFileSync(`${root}/${p}/cmdline`, 'latin1').split('\0'); } catch { return false; }
+  if (args.includes(`${co}/server.js`)) return true;
+  if (!args.some((a) => a === 'server.js' || a === './server.js')) return false;
+  try { return fs.readlinkSync(`${root}/${p}/cwd`) === co; } catch { return false; }
+}
+module.exports = { hubShapedIn,
   childTreeOf, keptByChain, hubChain, treeOf, endTree, treeLine, treeNotice, TREE_NOTICE, keepOut, keptOut,
   PROC_ROOT, UNPROVABLE, WITHHELD_KEY, LEGACY_LINE,
   hasProc, bootIdOf, starttimeOf, stateOf, pgidOf, ppidOf, statOf, statRest, identityOf, judge, sameProcess, aliveIdentity, signalIdentity, membersOf, walkWords, sparedOf, clearPoll, reportOnce, startToken,

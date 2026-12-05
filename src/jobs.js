@@ -10,6 +10,7 @@ const fs = require('fs');
 const { readExactSync, readWholeSync, readWhole } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const path = require('path');
 const net = require('net');
+const HUB_CHECKOUT = path.resolve(__dirname, '..');   // B-25a2's round (主开发 r9010 (e)): this checkout — a hub of it by its SHAPE (PI.hubShapedIn) is no stop's
 const http = require('http');
 const PI = require('./proc-identity.js'); // B-1cc6: a pid is never an identity
 const HB = require('./heap-bound.js'); // INCIDENT H1 (主开发 r6948 (4)): the instance's limit by ONE rule — the hub's boot reads its heap bound by the same
@@ -2587,9 +2588,11 @@ class JobManager {
     if (!this._verifyAlive(stamp)) return false;
     // B-2c5c: a hub started by hand inside the job may sit in the job's PROCESS GROUP — the group signal would reach this hub: the
     // wrapper alone hears it (its stop ends its group's rows — never the hub's) and, for a SIGKILL, the job's whole tree by identity
-    const inGroup = PI.pgidOf(process.pid) === Number(stamp.pid);
+    let inGroup = PI.pgidOf(process.pid) === Number(stamp.pid);
     if (inGroup && !this._hubGroupSaid) { this._hubGroupSaid = true; this.d.log(`[jobs] ${job.id}: this VibeSpace hub runs in the job's process group (started inside it) — the job is stopped process by process, never by its group`); }
+    job._treeHubInGroup = false;
     if (sig === 'SIGKILL') this._killTree(job, stamp, { group: inGroup });   // B-c134: a SIGKILL ends the wrapper before it can end its tree — the engine does, first
+    if (sig === 'SIGKILL' && job._treeHubInGroup) inGroup = true;   // r9010 (e): a hub of this checkout in the job's group (started inside it) — its members died one by one above, the hub's left: the leader alone
     return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok; // the group, else its leader
   }
   /** B-c134 A STOP ENDS THE WHOLE TREE IT STARTED — where the wrapper cannot: a FORCE stop and the ladder's kill step SIGKILL it (its
@@ -2597,7 +2600,15 @@ class JobManager {
    *  tree's own cost, procfs, bounded), each member SIGKILLed by identity (pid + start at the act), said in the log; then the caller's
    *  SIGKILL of the group / the scope, in the same tick. A SIGTERM is never sent here (the wrapper's stop step delivers a stop's). */
   _killTree(job, stamp, { group = false } = {}) {
-    const t = PI.treeOf([Number(stamp.pid)], { since: Number(stamp.starttime) || 0 }), tree = group ? t : t.filter((m) => m.pgid !== Number(stamp.pid));   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
+    const t = PI.treeOf([Number(stamp.pid)], { since: Number(stamp.starttime) || 0 }), hubT = this._hubTest(Number(stamp.pid)), listed = new Map(t.map((m) => [m.pid, m]));
+    // B-25a2's round (主开发 r9010 (e)): THE SAME RULE AS THE WRAPPER's — a member is judged by THIS listing: a hub of this checkout by its
+    // shape (started inside the job, standing) and every member LISTED under one are no stop's, never killed here (the fresh chain, the
+    // engine's hub test, a second keep); a hub in the job's group makes the group's kill go member by member (the caller's word)
+    const shapeM = new Map(), isHubM = (pid) => { if (!shapeM.has(pid)) shapeM.set(pid, PI.hubShapedIn(pid, HUB_CHECKOUT)); return shapeM.get(pid); };
+    const heldOf = (m) => { for (let q = m, hop = 0; q && hop < 64; q = listed.get(q.ppid), hop++) if (isHubM(q.pid)) return true; return hubT(m.pid); };
+    const held = new Set(t.filter(heldOf).map((m) => m.pid)), hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid));
+    const tree = (group || hubInGroup ? t : t.filter((m) => m.pgid !== Number(stamp.pid))).filter((m) => !held.has(m.pid));
+    job._treeHubInGroup = hubInGroup;   // read by _killGroup in the same tick: its group's SIGKILL goes to the leader alone   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
     const killed = [], refused = [];
     let unjudged = 0;
     for (const m of tree) { const r = PI.signalIdentity(m, 'SIGKILL', { what: `job ${job.id}'s tree` }); if (r.ok) killed.push(m.comm); else if (r.why === 'not-ours') refused.push(m.comm); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++; }   // a recycled pid: that member had ended
@@ -2625,8 +2636,9 @@ class JobManager {
       + (refused.length ? `; could not end ${refused.length} (${[...new Set(refused)].join(', ')}: not ours to signal)` : '') + (unjudged ? `; ${unjudged} could not be judged (its identity unreadable): not signalled` : '') + (t.cut ? ' — its tree was read only in part: what it started may be left' : '') + (mscan.cut ? ` — its mark's scan read ${mscan.scanned} of ${mscan.total} processes: what left its group may be left` : '') + (mscan.unread ? ` — its mark's scan could not list the processes (${mscan.unread}): what left its group may be left` : '')   // B-d8f4 (10, its read's S1: the errno, never a guess at the machine)
       + (ww.unread ? ` — its mark could not be read in ${ww.unread}: what carries its mark there may be left` : '')   // B-d8f4 (主开发 r2215): a still-unread member SAID here too, in the clear's words
       + (ww.stillEnding ? ` — ${ww.stillEnding}` : '')   // r4302: an ENDING process by its true word — never «could not be read», never silently
+      + (held.size ? `; left alone ${held.size} process${es(held.size)}: a VibeSpace hub started inside the job and what it runs` : '')   // r9010 (e)
       + (marked.ended ? ` — ${require('./server/marked-walk.js').endedWords(marked.ended)}: what left its group may be left` : '');   // B-d8f4 (9): an ended walk SAID, the stop going on with what it found
-    if (n || escaped || refused.length || unjudged || t.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${line}`); }
+    if (n || escaped || held.size || refused.length || unjudged || t.cut || mscan.cut || mscan.unread || ww.ours > 0 || ww.ending > 0 || marked.ended) { this.d.log(`[jobs] ${job.id}: ${line}`); this._runLogLine(this._runLogFile(job), `[jobs] stop: ${line}`); }
     return n + escaped;
     };
     const done = marks ? this._walkMarked({ mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`, since: Number(stamp.starttime) || 0 }).then(finish) : Promise.resolve(finish([]));
@@ -2697,13 +2709,13 @@ class JobManager {
   /** B-2c5c: a process of THIS hub — the hub itself or under it by the parent chain (a hub started by hand inside a job: the job's scope,
    *  group and mark hold the hub and what it runs) — never a stop's to end */
   _hubsOwn(pid, wrapper = 0) {
-    const p = Number(pid);
+    const p = Number(pid), isRoot = arguments.length > 2 && typeof arguments[2] === 'function' ? arguments[2] : null;   // r9010 (e): _hubTest's shape root (_hubShapeRoot)
     if (p === process.pid) return true;
     // its read r1 (M1): the walk ends at THE JOB'S OWN wrapper — the hub spawned it, so past it every job process reads as the hub's.
     // Its read r2 (R1): only that one — once the hub runs INSIDE a job, every wrapper it spawns later sits in that job's scope; another
     // job's wrapper is the hub's (its chain reaches the hub first), never this job's. No wrapper known: every held one (r1's form)
     const stop = Number(wrapper) > 1 ? new Set([Number(wrapper)]) : new Set(this._wrappersHeld().map(([w]) => w));
-    return PI.keptByChain(p, this._hubKeep || (this._hubKeep = new Map([[process.pid, 0]])), { stop });
+    return PI.keptByChain(p, this._hubKeep || (this._hubKeep = new Map([[process.pid, 0]])), { stop, ...(isRoot ? { isRoot } : {}) });   // r9010 (e): `isRoot` — a hub of this checkout by its shape, started inside the job
   }
   /** B-2c5c r2: the wrapper pid a run's pid.json names (0 when none) — the stop of its hub test */
   _runWrapper(job, run) { const s = run ? this._ctlJson(job, run, 'pid.json') : null; return Number(s && s.pid) || 0; }
@@ -2755,7 +2767,11 @@ class JobManager {
   }
   /** B-2c5c (主开发's small 4): the hub test for ONE pass — memoised per pid, as the wrapper's keptTest is (a pass asks it of every
    *  process of a scope or of the job's mark: each walk read the same chain again) */
-  _hubTest(wrapper = 0) { const memo = new Map(); let anc = null; return (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, this._hubsOwn(p, wrapper) || (anc || (anc = this._hubAncestors())).has(p)); return memo.get(p); }; }
+  // B-25a2's round (主开发 r9010 (e)): the wrapper's rule on the engine — a hub of THIS checkout by its SHAPE (one booting, one with another
+  // data folder) started inside the job is a root of the chain too, read once a pass
+  _hubTest(wrapper = 0) { const memo = new Map(), isRoot = typeof this._hubShapeRoot === 'function' ? this._hubShapeRoot() : null; let anc = null; return (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, this._hubsOwn(p, wrapper, isRoot) || (anc || (anc = this._hubAncestors())).has(p)); return memo.get(p); }; }
+  /** r9010 (e): a hub of THIS checkout by its SHAPE, read once a pass — a root of _hubsOwn's chain */
+  _hubShapeRoot() { const shaped = new Map(); return (q) => { const k = Number(q); if (!shaped.has(k)) shaped.set(k, k !== process.pid && PI.hubShapedIn(k, HUB_CHECKOUT)); return shaped.get(k); }; }
   /** B-2c5c, its readers' should (round wwa7r2uc1): a process UP this hub's own parent chain — its launcher (`./run.sh`, `npm start`)
    *  and what started it — is the hub's too: a reap after a killed wrapper SIGKILLed the launcher one by one (the hub left with no
    *  supervisor). Read up from our parent ONCE a pass (a live ancestor's pid is that process now) */
@@ -2768,7 +2784,10 @@ class JobManager {
       if (typeof this.d.hubCgroup === 'string') this._hubCg = this.d.hubCgroup;
       else this._hubCg = await fs.promises.readFile('/proc/self/cgroup', 'utf8').then((t) => { const l = t.split('\n').find((x) => x.startsWith('0::')); return l ? l.slice(3).trim() : ''; }, () => '');
     }
-    return !!this._hubCg && (this._hubCg === scope.cg || this._hubCg.startsWith(scope.cg + '/'));
+    if (this._hubCg && (this._hubCg === scope.cg || this._hubCg.startsWith(scope.cg + '/'))) return true;
+    // B-25a2's round (主开发 r9010 (e)): a hub of THIS checkout by its shape in the job's scope (started inside it) — never killed whole either
+    const pids = await this._scopeProcs(scope);
+    return !!pids && pids.some((q) => PI.hubShapedIn(q, HUB_CHECKOUT));
   }
   /** B-2c5c: the job's processes of a scope that holds this hub, by force, one by one (identity re-read at the act) — never the hub's
    *  own subtree → 'hub'; `out.hub` = { killed, kept } */
