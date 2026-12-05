@@ -364,6 +364,19 @@ console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as
   const kept = (budget) => { const P = CX._passesForTest(budget); P.clear(); toEnd(fp); toEnd(fp2); const ks = [...P.keys()].map((k) => path.basename(k.split('\n')[0])); CX._passesForTest(null); return ks; };
   const small = kept(1), big = kept(64 * 1024 * 1024);
   ok(small.join() === 'a-lane.jsonl' && big.length === 2, `two passes over a budget of 1 byte: the one asked first goes, the one asked last stays (${small.join(', ')}); CONTROL — under 64 MiB both stay (${big.join(', ')})`, { small, big });
+  // ONE PASS PAST THE BUDGET (the probe's 1 GiB: 106.8 MiB counted, 82.3 of it checkpoints): its checkpoints are thinned, every range still the whole's
+  const stat = () => TW.runOp('convert', { fp: fp2, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result;
+  const P2 = CX._passesForTest(null, 512); P2.clear(); toEnd(fp2); const fat = stat();
+  P2.clear(); const budget = Math.floor(fat.bytes * 0.8); CX._passesForTest(budget, 512); toEnd(fp2); const thin = stat();
+  const bad2 = [];
+  for (const [a, b] of rangesAt(A.L, runStarts(A.L), Math.ceil(fs.statSync(A.fp).size / 5))) {
+    let x = null; for (let g = 0; g < 200; g++) { x = TW.runOp('convert', { fp: fp2, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'range', a, b }, page: PG }).result; if (x && x.__foldMore) continue; break; }
+    const d = compare(wholeIn(A.W, a, b), (x.messages || []).filter((m) => !HUB_ONLY.test(m.id))).filter((y) => !(b === A.L.length && y.kind === 'field' && y.field === 'status'));
+    if (d.length) bad2.push({ at: `${a}–${b}`, d: d.slice(0, 2) });
+  }
+  CX._passesForTest(null, null); P2.clear();
+  ok(fat.checkpoints >= 4 && thin.checkpoints < fat.checkpoints && (thin.bytes <= budget || thin.checkpoints === 1) && bad2.length === 0,
+    `one pass past its budget (${budget} of its ${fat.bytes} bytes): its checkpoints thinned ${fat.checkpoints} → ${thin.checkpoints} (${thin.bytes} bytes counted), and every range it answers is still the whole's`, { fat, thin, bad: bad2.slice(0, 2) });
 }
 
 console.log('§9 THE INPUTS (the plan check\'s finds 17 / 29): the sent rows and chat.hideEmptyHooks — the pass converts with the hub\'s own');
@@ -578,6 +591,22 @@ console.log('§14 THE MEMORY CENSUS ROW (主开发 r8154): the convert lane\'s c
   ok(/w\.counted \? `\$\{w\.counted\.name\} \$\{fmt\(w\.counted\.bytes\)\}/.test(SRs) && /setCounted\(\(\) => \{ const C = require\.cache\[require\.resolve\('\.\/adapters\/codex'\)\] \? _codex\(\) : null;/.test(TWs),
     'the System window draws it on the worker\'s row; the transcript worker hands it (none before its lane loaded the converter)');
   CX._passesForTest().clear();
+}
+
+console.log('§15 THE PASS THINS ITS CHECKPOINTS (src/history-pass.js thin): every other goes, the spacing doubles, every range the whole\'s');
+{
+  for (const St of [A, D]) {
+    const En = entriesOf(St.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 256 }).feed(En.filter(Boolean)).finish(), n0 = P.checkpoints.length;
+    const f1 = P.thin(), n1 = P.checkpoints.length, f2 = P.thin(), n2 = P.checkpoints.length;
+    const bad = [];
+    for (const [a, b] of rangesAt(St.L, runStarts(St.L), Math.ceil(fs.statSync(St.fp).size / 5))) {
+      let d = compare(wholeIn(St.W, a, b), PASS.rangeAt(P, (k) => En[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id)));
+      if (St === D && b <= D.mark.cut) d = d.filter((y) => !(y.kind === 'field' && y.field === 'rewound') && y.id !== `${PREFIX}:t:toolu_e4d000000dup`);   // stage 2's, as in §7
+      if (d.length) bad.push({ at: `${a}–${b}`, d: d.slice(0, 2) });
+    }
+    ok(n0 >= 6 && n1 === Math.ceil(n0 / 2) && n2 === Math.ceil(n1 / 2) && f1 > 0 && f2 > 0 && P.every === 1024 && P.checkpoints[0].line === 0 && bad.length === 0,
+      `${St.name}: ${n0} checkpoints thinned to ${n1}, then ${n2} (${f1 + f2} bytes let go; the spacing ${P.every} B), the first kept — every range still the whole's`, bad.slice(0, 2));
+  }
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);

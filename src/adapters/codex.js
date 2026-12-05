@@ -866,7 +866,7 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 2048;
-let passBudget = PASS_BUDGET;
+let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bound is the counted bytes above
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + e.pass.mm.messages.length * CARD_BYTES;
 function passTrim(keep) {
@@ -875,6 +875,15 @@ function passTrim(keep) {
     if (all <= passBudget) break;
     if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
     all -= passBytes(e); PASSES.delete(k);
+  }
+  // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
+  // them checkpoints): still past the budget, the pass with the most checkpoint bytes is thinned — every other checkpoint goes and its
+  // spacing doubles — until the counted bytes fit or no pass has two left. A range's warm-up grows with the spacing, never its answer
+  const cpBytes = (e) => e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0);
+  while (all > passBudget) {
+    let big = null; for (const e of PASSES.values()) if (e.pass.checkpoints.length >= 2 && (!big || cpBytes(e) > cpBytes(big))) big = e;
+    if (!big) break;
+    all -= big.pass.thin();
   }
 }
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
@@ -892,7 +901,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try {
     const head = headOf(fd0, Math.min(4096, st.size));
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(key); e = null; }
-    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
+    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
   if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e), passes: PASSES.size };
@@ -910,7 +919,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   try {
     let spent = 0;
     while (e.pos < target) {
-      if (spent >= bytesCap || Date.now() - t0 >= msCap) throw FOLDS.more(ent.offsets[e.pos], ent.size);
+      if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e); throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
       const batch = []; let k = e.pos;
       while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
@@ -2326,7 +2335,7 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; return PASSES; },
+  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; },
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

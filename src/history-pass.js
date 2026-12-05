@@ -105,7 +105,7 @@ class Ledger {
   /** a card leaving the window at line `at` → its row (a view «as of» L holds the rows trimmed before L: a card trimmed later is still in
    *  that checkpoint's window, full) */
   put(m, at) {
-    if (this.n === this.cap) this._alloc(this.cap * 2);
+    if (this.n === this.cap) this._alloc(Math.ceil(this.cap * 1.25));   // by a quarter: doubling held 64 B a row (the probe's 1 GiB), 31 B is its own
     const i = this.n++;
     this.ord[i] = m.__ord >>> 0; this.line[i] = at; this.role[i] = ROLE_CODE[m.role] || 0;
     let f = 0;
@@ -267,13 +267,23 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
     },
     /** the file's real end: the converter's one end (a trailing rewind's row stands, a streaming card closes) */
     finish() { if (!done) { withInputs(inputs, () => mm._finishHistory()); done = true; } return pass; },
+    /** THE BUDGET's THINNING (the ten lines §6; the probe's 1 GiB held 82.3 MiB of checkpoints): every other checkpoint goes — the first
+     *  stays — and the spacing doubles from here on; a range restores from the nearest kept one (a longer warm-up), equal all the same.
+     *  → the bytes let go (0: fewer than two to thin) */
+    thin() {
+      if (checkpoints.length < 2) return 0;
+      let freed = 0; const kept = checkpoints.filter((c, i) => { if (i % 2 === 0) return true; freed += c.blob.length; return false; });
+      checkpoints.length = 0; for (const c of kept) checkpoints.push(c);
+      pass.every *= 2;
+      return freed;
+    },
   };
   function feedAll(entries) {
     for (const e of entries) {
       const rec = e.rec;
       if (!rec || typeof rec !== 'object' || isSub(rec)) continue;
       const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
-      if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= every)) {
+      if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= pass.every)) {
         checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm) });
         lastCp = e.start;
       }
