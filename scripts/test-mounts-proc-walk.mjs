@@ -128,8 +128,14 @@ else {
 }
 const cut = async (k, f) => { globalThis.__mpCut = Object.fromEntries([].concat(k).map((x) => [x, true])); try { return await f(); } finally { globalThis.__mpCut = {}; } };
 const { MountManager } = require(path.join(SRC, 'mounts.js'));
+// 主开发 r8994 (the box's red of 12-05): THE r9 LAW MADE TRUE AT THE CONSTRUCTOR. `_save` was stubbed only AFTER `new MM()`, whose
+// env import (src/mounts.js _maybeImportEnvStorage) saves at once — mounts.json dirtied on the PROCESS's store writer, and the NEXT
+// manager's _load flushed it («a list made again in this process»): the process's first write, which on a loaded box held the loop
+// past the writer's 250 ms and said so through console.warn — inside ①'s count, its facts untouched. Every manager here gets a
+// stand-in writer: nothing written, nothing owed, nothing said (the old road is placed, red at will, by its CONTROL after ②)
+const NO_WRITE = { pending: () => false, dirty: () => { }, flushSync: () => ({ left: [] }) };
 const make = (MM, { root = P, kill = () => { }, dataDir = D, recs = RECS } = {}) => {
-  const mm = new MM({ dataDir, broadcast: () => { } }); mm._procOpts = { procRoot: root, kill };
+  const mm = new MM({ dataDir, broadcast: () => { }, storeWriter: NO_WRITE }); mm._procOpts = { procRoot: root, kill };
   mm._save = () => { };   // r9: a leg never writes mounts.json — the next manager would load its records twice (and slower)
   mm._probeMountpoint = async () => ({ health: mm.__zombie ? 'error' : 'ok', ms: 1 });   // the witness: a dead FUSE entry fails `ls -d`
   mm._state.mounts.push(...recs.map((r) => ({ ...r })));
@@ -367,10 +373,26 @@ const said = [], warn0 = console.warn; console.warn = (l) => said.push(String(l)
 const J = (x) => JSON.stringify(x);
 try {
   console.log('① ② ③ ④ our daemons, named by their log');
+  // 主开发 r8994 (the box's red of 12-05, run aba321f07-20261205085920-box: ① red on «silently» alone — its daemon adopted, alive and
+  // killed as itself): ① judges the words of ITS OWN road (o1's), never ②'s (o2 ran inside its count before), and a red prints the
+  // words it heard — they were swallowed; ② prints the words of its road beside its facts (judged by nobody: its law has no «silently»)
   const s0 = said.length;
-  const o1 = await ours(MountManager), o2 = await ours(MountManager, { state: 'D' });
-  ok(J(o1.pids) === J([o1.z]) && o1.alive === true && J(o1.sig) === J([[o1.z, 'SIGKILL']]) && said.length === s0, '① this mount\'s daemon (named by its log; not another record\'s awake or asleep, not bash naming the path, not the authorize, not a zombie): adopted, alive, killed as itself — silently', o1);
-  ok(J(o2.pids) === J([o2.z]) && o2.alive === true && J(o2.sig) === J([[o2.z, 'SIGKILL']]), '② ASLEEP in the kernel: named like an awake one — adopted, alive (never «died»), killed as itself (a FUSE wait is killable)', o2);
+  const o1 = await ours(MountManager), s1 = said.length, o2 = await ours(MountManager, { state: 'D' }), s2 = said.length;
+  for (const [leg, a, b] of [['①', s0, s1], ['②', s1, s2]]) if (b > a) console.log(`  · ${leg}'s road said ${b - a} line(s): ${JSON.stringify(said.slice(a, b)).slice(0, 600)}`);
+  ok(J(o1.pids) === J([o1.z]) && o1.alive === true && J(o1.sig) === J([[o1.z, 'SIGKILL']]) && s1 === s0, '① this mount\'s daemon (named by its log; not another record\'s awake or asleep, not bash naming the path, not the authorize, not a zombie): adopted, alive, killed as itself — silently', { saidN: s1 - s0, ...o1, said: said.slice(s0, s1) });
+  ok(J(o2.pids) === J([o2.z]) && o2.alive === true && J(o2.sig) === J([[o2.z, 'SIGKILL']]), '② ASLEEP in the kernel: named like an awake one — adopted, alive (never «died»), killed as itself (a FUSE wait is killable)', { saidN: s2 - s1, ...o2, said: said.slice(s1, s2) });
+  // r8994 ① PLACED, RED AT WILL — the old road: two managers on ONE store writer of their own (no stand-in), its first write HELD 400 ms
+  // by the stand-in thread (scripts/fixtures/store-stand-writer.cjs, the REAL writeJob): the first one's constructor saves (its env
+  // import), the second one's list waits for that write — and the writer says so, the line ① counted while its facts stood right
+  {
+    const STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs')).make(path.join(tmp, 'r8994-stand'));
+    STAND.hold('mounts.json', 400);
+    const heard = [], W = require(path.join(SRC, 'store-writer.js')).create({ workerPath: STAND.path, log: { warn: (l) => heard.push(String(l)), log: () => { }, error: () => { } } });
+    const dd = path.join(tmp, 'r8994-data'); fs.mkdirSync(dd, { recursive: true });
+    try { for (let i = 0; i < 2; i++) new MountManager({ dataDir: dd, broadcast: () => { }, storeWriter: W }); } finally { W.stop(); }
+    const waited = heard.filter((l) => /the main loop WAITED .*mounts\.json, a list made again in this process/.test(l));
+    ok(waited.length === 1 && STAND.applied('mounts.json').includes('hold'), 'CONTROL (r8994: managers made on a store writer, not the stand-in): the second one\'s list WAITS for the first one\'s save and the writer says so — the line ① counted (red)', { heard, applied: STAND.applied('mounts.json') });
+  }
   const r1 = await ours(MountManager, { state: 'D', out: LOG + '.1' }), r2 = await ours(MountManager, { state: 'D', out: LOG + '.1 (deleted)' }), r3 = await ours(MountManager, { state: 'D', dataDir: DL });
   ok(J(r1.pids) === J([r1.z]) && J(r2.pids) === J([r2.z]) && J(r3.pids) === J([r3.z]), '③ a daemon asleep (only its log can name it) is named through the log\'s rotation, a rotated file since deleted, and a data dir reached through a symlink', { r1: r1.pids, r2: r2.pids, r3: r3.pids });
   const sh4 = await shared(MountManager), ot4 = await others(MountManager);
