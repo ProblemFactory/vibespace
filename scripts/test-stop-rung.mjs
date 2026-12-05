@@ -382,10 +382,10 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
   const WR2 = 4194304 + 9200, J2 = WR2 + 1, H2 = WR2 + 2, P2 = WR2 + 3, KF = path.join(D, 'r9097-scope');
   fs.mkdirSync(KF, { recursive: true });
   const parents2 = { [J2]: WR2, [H2]: J2, [P2]: WR2 };
-  const writerScene = async (Mod, tag, road) => {
+  const writerScene = async (Mod, tag, road, opts = {}) => {
     const dd = path.join(D, `r9097-${tag}`); fs.mkdirSync(dd, { recursive: true });
     fs.writeFileSync(path.join(KF, 'cgroup.kill'), '');
-    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000 });
+    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000, reapConfirmMs: 5 });
     const scope = { unit: `jobs-r9097-${tag}.scope`, dir: KF, cg: '/fake/r9097' };
     const keep = {}; for (const k of ['statRest', 'hubShapedIn', 'keptByChain', 'identityOf', 'signalIdentity']) keep[k] = PI[k];
     const sent = [];
@@ -394,7 +394,7 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     PI.keptByChain = (p, k, o = {}) => { for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = parents2[q] || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };
     PI.identityOf = (p) => ({ pid: Number(p), starttime: 5, bootId: 'b' });
     PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; };
-    jm._scopeProcs = async () => [J2, H2, P2].map(String);
+    const reads = (opts.reads || [[J2, H2, P2]]).slice(); jm._scopeProcs = async () => { const r = reads.length > 1 ? reads.shift() : reads[0]; return r === null ? null : r.map(String); };
     jm._hubAncestors = () => new Set(); jm._runScope = () => scope; jm._runWrapper = () => WR2; jm._hubIsMain = () => false;
     let r = null;
     try {
@@ -406,20 +406,42 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
         r = p ? await p : 'not asked';
       } else {   // the reap: the wrapper's end said «not empty» (or left none) — its one read of the pass handed to the writer
         const job = { id: `jb-r9097-${tag}`, kind: 'task', runs: [{ startedAt: 1 }] };
-        jm._readExit = () => null; jm._hubMainOf = () => false; jm._wrapperUnproven = () => ''; jm._ctlJson = () => null; jm._reapSaid = () => true;
+        jm._readExit = () => null; jm._hubMainOf = () => false; jm._wrapperUnproven = () => ''; jm._ctlJson = () => null; if (!opts.realSaid) jm._reapSaid = () => true;
         r = await jm._reapOnce(job, job.runs[0]);
+        if (opts.then) {   // a later pass of the same reap (the first's kill no longer in flight: a fresh one) — what the first did, read before it
+          const w1 = fs.readFileSync(path.join(KF, 'cgroup.kill'), 'utf8') === '1', s1 = sent.map((p) => p - WR2);
+          r = { first: r, firstWritten: w1, firstSent: s1, then: await opts.then(jm, job, scope) };
+        }
+        if (r && typeof r === 'object') r.forced = job.runs[0].forced;
       }
     } finally { Object.assign(PI, keep); }
     const written = fs.readFileSync(path.join(KF, 'cgroup.kill'), 'utf8') === '1';
     try { jm.shutdown(); } catch { }
-    return { r, written, sent: [...new Set(sent)].map((p) => p - WR2) };
+    return { r, written, sent: [...new Set(sent)].map((p) => p - WR2), forced: r && r.forced };
   };
   const real2 = require(path.join(ROOT, 'src/jobs.js')), JSRC2 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  const NOTEST = MJ.load('src/jobs.js', anchored(JSRC2, '    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '', 'r9097: the writer without its test'), 'r9097-notest');
+  const NOTEST = MJ.load('src/jobs.js', anchored(JSRC2, '      if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '', 'r9097: the writer without its test'), 'r9097-notest');
   for (const road of ['retry', 'reap']) {
     const c = await writerScene(real2, road, road), x = await writerScene(NOTEST, `${road}-red`, road);
     ok(!c.written && !c.sent.includes(1) && !c.sent.includes(2) && c.sent.includes(3), `r9097 THE TEST AT THE WRITER — ${road === 'retry' ? 'the kill step\'s NEXT tick after a first way round that answered «refused»' : 'the reap, its one read handed to the writer'}: the scope's kill is NOT written; nothing of J (a hub by its shape) or H is signalled; the job's P one by one (answer ${c.r})`, c);
     ok(x.written, `RED (the test taken out of the writer) — ${road}: cgroup.kill written over J and H (the law above bites)`, x);
+  }
+  // 主开发 r9134, NOT READ IS NEVER YES FOR GOOD, AND NEVER NO AT ONCE — the reap of an ENDED run (its wrapper gone) whose scope's list
+  // does not read: its first pass writes no kill (said by the caller, read again at every pass); at the bound — UNREAD_KILL_MS from its
+  // first unread pass, a CLOCK SEAM (the engine's stamp moved back), never a real minute — the kill is written all the same and said
+  // with its own reason. A second scene: the list reads inside the bound — killed around the hub, nothing blind. RED: a copy whose
+  // writer kills at once on an unread list — over J, a hub by its shape
+  const AT_ONCE = MJ.load('src/jobs.js', anchored(JSRC2, '      if (!ended || unreadMs < (this.d.unreadKillMs ?? UNREAD_KILL_MS)) {', '      if (false) {', 'r9134: the blind kill at once'), 'r9134-at-once');
+  const atBound = (jm, job, scope) => { jm._unreadSince.set(scope.unit, jm._unreadSince.get(scope.unit) - 60000); return jm._reapOnce(job, job.runs[0]); };
+  const readsLater = (jm, job) => jm._reapOnce(job, job.runs[0]);
+  const BLIND = /^stopped by force: its wrapper was gone and its scope did not answer a read in 2 s — its list could not be read for 60 s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
+  const b = await writerScene(real2, 'r9134-blind', 'reap', { reads: [null], then: atBound, realSaid: true });
+  ok(b.r.first === false && !b.r.firstWritten && !b.r.firstSent.length && b.r.then === true && b.written && BLIND.test(b.forced || ''), `r9134 AN UNREAD LIST WRITES NO KILL AT ONCE: the reap's first pass over a scope whose list does not read wrote nothing (answer ${b.r.first}); at the bound (its first unread pass's stamp 60 s back — a seam) its kill is written all the same: «${b.forced}»`, b);
+  const w = await writerScene(real2, 'r9134-reads', 'reap', { reads: [null, [J2, H2, P2]], then: readsLater, realSaid: true });
+  ok(w.r.first === false && !w.r.firstWritten && w.r.then === true && !w.written && !w.sent.includes(1) && !w.sent.includes(2) && w.sent.includes(3) && !/all the same/.test(w.forced || ''), `r9134 THE LIST READS INSIDE THE BOUND: its first pass unread (nothing written), the next reads J, H, P — killed around the hub (P alone), nothing blind: «${w.forced}»`, w);
+  for (const [tag, then, reads] of [['blind', atBound, [null]], ['reads', readsLater, [null, [J2, H2, P2]]]]) {
+    const x = await writerScene(AT_ONCE, `r9134-${tag}-red`, 'reap', { reads, then });
+    ok(x.r.firstWritten, `RED (the kill at once on an unread list) — ${tag}: the first pass wrote cgroup.kill over J (a hub by its shape) and H (the law above bites)`, x);
   }
 }
 {
@@ -460,7 +482,7 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
     ['data/bin/job-wrapper.js', "'kill', `--signal=${sig}`, `${unit}.scope`", 'job', 1, [WRAP_HELD, WRAP_TERM]],   // the manager's kill: forceScope's held judge (its listing); scopeTerm only on an UNREAD list, its kept-out roots by their cgroup file (named: a hub by its shape there is not known)
     ['data/bin/job-wrapper.js', "path.join(scopeDir, 'cgroup.kill')", 'job', 1, [WRAP_HELD]],
     ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL' && job\._treeHubInGroup\) inGroup = true;/]],
-    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
+    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined, \{ ended = false \} = \{\}\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
     ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],   // SIGTERM, a stop's soft signal: this hub in the group ⇒ the leader alone; a hub by its shape there hears it as it hears every stop (r9010 (a)'s premise)
     ['src/claude-oat-probe.js', PK + "-c.pid, 'SIGKILL')", 'own', 1, 'the tracer groups it spawned itself (detached)'],
     ['src/claude-oat-probe.js', PK + "-child.pid, 'SIGKILL')", 'own', 3, 'the tracer group it spawned'],
@@ -493,7 +515,7 @@ console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that wr
   ok(c14.found === KR.reduce((n, r) => n + r[3], 0) && !c14.unlisted.length && !c14.wrong.length && !c14.untested.length, `r9097 THE CENSUS: ${c14.found} sites in ${tracked.length} tracked files — ${KR.filter((r) => r[2] === 'job').length} rows of a JOB's scope or group, each asking for a hub before it writes or signals; ${KR.filter((r) => r[2] === 'own').length} rows of a group a module spawned itself`, c14);
   const planted = census14((f) => (f === 'src/jobs.js' ? readTree(f) + "\n  try { " + PK + "-made.pid, 'SIGKILL'); } catch { }\n" : readTree(f)));
   ok(planted.unlisted.length === 1, 'RED (a new site with no row): the census names it (the law above bites)', planted.unlisted);
-  const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace('    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '') : readTree(f)));
+  const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace('      if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '') : readTree(f)));
   ok(bare.untested.length === 1 && /cgroup\.kill/.test(bare.untested[0]), 'RED (the writer without its test): the census names the job\'s row (the law above bites)', bare.untested);
 }
 ok(!expired.length, 'r4294 HARNESS: every wait of the stop scenes met its fact inside its bound — a process read gone or quiet, the forced end\'s sentences in the job\'s log; an expiry is NAMED here, never read silently', expired);

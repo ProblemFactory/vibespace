@@ -198,6 +198,7 @@ const STOP_GRACE_MS = 10_000;
 const CLEAR_LATE_WALKS = 3;   // 主开发 r8475 (A): the late walks of a service's clear before its deadline (each after what it told to end has ended)
 const URL_GRACE_MS = 2 * 60 * 1000, URL_CHECK_TRIES = 3, URL_CHECK_EVERY_MS = 30_000, URL_LOOK_MS = 5000, URL_RELOOK_MS = 15_000, URL_ROUNDS = 3; // B-74f5: a URL change is judged after a restart's grace (the hub's, the job's own, the vault unlock's re-publish) by looks at both addresses (≤ 3, 30 s apart, 5 s each); «the old one failed» needs two looks 15 s apart; a change not said is looked at again at the next publish read — ≤ 3 checks of one pair in a run (conclusive or not), then it leaves the record
 const REAP_READ_MS = 2000;
+const UNREAD_KILL_MS = 60000;   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
 const REAP_TRIES = 12;
 // THE LADDER's last rung (round 7): a wrapper still there WEDGE_MS after its scope was killed is killed with its group
 const WEDGE_MS = 3000;
@@ -2695,7 +2696,7 @@ class JobManager {
    *  'killed'; 'gone' (nothing there to kill: the scope is gone, or empty); 'nokill' (the scope still holds processes and has no
    *  cgroup.kill — a kernel before 5.14); 'refused' (another error); 'unread' (its read did not answer) — round 5 said «no
    *  cgroup.kill» for a scope that was merely gone */
-  async _killScope(scope, out = {}, wrapper = 0, listed = undefined) {
+  async _killScope(scope, out = {}, wrapper = 0, listed = undefined, { ended = false } = {}) {
     if (!scope || !scope.dir) return 'gone';
     // B-2c5c: a scope that holds THIS hub (started by hand inside the job) is never killed WHOLE — its cgroup.kill would end the hub
     // and everything it runs: the job's own processes are killed one by one instead ('hub'), the hub's left alone
@@ -2704,11 +2705,21 @@ class JobManager {
     // pass (the reap's: one read a pass), else its own — for a hub of this checkout by its SHAPE and what runs under one (each member's
     // parent read within the listing): one inside ⇒ the job's processes one by one around it ('hub'); a listing that cannot be read ⇒ no
     // kill written ('unread', said by the caller, retried) — no caller decides, no fact is carried from call to call
-    const listing = listed !== undefined ? listed : await this._scopeProcs(scope);
-    if (listing === null) { out.code = `its list ${this._listWords(scope)}`; return 'unread'; }
-    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }
+    const listing = listed !== undefined ? listed : await this._scopeProcs(scope), since = this._unreadSince || (this._unreadSince = new Map());
+    if (listing === null) {
+      // 主开发 r9134, NOT READ IS NEVER YES FOR GOOD, AND NEVER NO AT ONCE: no kill at once — said, read again at every pass; an ENDED run's
+      // scope still unread UNREAD_KILL_MS past its first unread pass is killed all the same, said with its own reason (whatever it held
+      // ended, a hub the job started among it if there was one) — a person's stop is never left for ever because a list would not read
+      if (!since.has(scope.unit)) since.set(scope.unit, now());
+      const unreadMs = now() - since.get(scope.unit);
+      if (!ended || unreadMs < (this.d.unreadKillMs ?? UNREAD_KILL_MS)) { out.code = `its list ${this._listWords(scope)}`; return 'unread'; }
+      out.blindAfter = Math.round(unreadMs / 1000);
+    } else {
+      since.delete(scope.unit);
+      if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }
+    }
     const err = await fs.promises.writeFile(path.join(scope.dir, 'cgroup.kill'), '1', { flag: fs.constants.O_WRONLY }).then(() => null, (e) => e || {});
-    if (!err) return 'killed';
+    if (!err) { since.delete(scope.unit); return 'killed'; }
     out.code = err.code || 'an error'; // round 7: a refused kill says its errno
     const pids = await this._scopeProcs(scope);
     return pids === null ? 'unread' : !pids.length ? 'gone' : err.code === 'ENOENT' ? 'nokill' : 'refused';
@@ -2981,13 +2992,13 @@ class JobManager {
     const until = now() + (this.d.reapReadMs ?? REAP_READ_MS), left = () => until - now();
     const pids = await this._scopeProcs(scope, left());
     if (pids && pids.length) st.n = Math.max(st.n || 0, pids.length);
-    if (pids && !pids.length) return st.killed ? this._reapSaid(job, run, scope, 'killed') : true; // our kill's effect, seen now
+    if (pids && !pids.length) return st.killed ? this._reapSaid(job, run, scope, 'killed', st.kill && st.kill.out) : true; // our kill's effect, seen now
     // round 6: a read past its bound never leaves an ended run's processes running — the scope is the run's own (its unit names
     // the run's start) and what it holds is an ended run's: its cgroup.kill is written all the same (ONE write per run in flight
     // — a late answer still counts: what it killed is said by the attempt that sees the scope empty). Round 7: a write still in
     // flight from an earlier attempt is INSPECTED, never awaited again
     const fresh = !st.kill, k = st.kill || (st.kill = { out: {} });
-    if (fresh) k.p = this._killScope(scope, k.out, this._runWrapper(job, run), pids).then((r) => { k.r = r; if (r === 'killed') st.killed = true; else if (r !== 'nokill' && st.kill === k) delete st.kill; return r; });
+    if (fresh) k.p = this._killScope(scope, k.out, this._runWrapper(job, run), pids, { ended: true }).then((r) => { k.r = r; if (r === 'killed') st.killed = true; else if (r !== 'nokill' && st.kill === k) delete st.kill; return r; });
     const r = k.r !== undefined ? k.r : fresh && left() > 0 ? await this._within(k.p, left()) : null;
     if (k.out && k.out.hub) st.hub = true;   // B-2c5c r2 (R5): the scope holds this hub — its drop words never say to kill the scope whole
     if (r === null || r === 'unread') { st.last = { why: 'unread' }; return false; }
@@ -2998,7 +3009,14 @@ class JobManager {
       const e = await this._scopeEmpty(scope, Math.min(this.d.reapConfirmMs ?? 1000, Math.max(0, left())));
       if (typeof e === 'number') { st.last = { why: 'survived', n: e }; return false; } // still there: never «killed» unproven — retried
     }
-    return this._reapSaid(job, run, scope, r);
+    return this._reapSaid(job, run, scope, r, k.out);
+  }
+  /** 主开发 r9134: the run's last reap pass read no list and its scope's blind kill is not due yet (UNREAD_KILL_MS from its first
+   *  unread pass): the tick keeps it uncounted — REAP_TRIES passes of the tick (≈ 60 s) would drop it at about its bound */
+  _unreadAhead(job, run) {
+    const last = run && run._reap && run._reap.last, scope = last && last.why === 'unread' ? this._runScope(job, run) : null;
+    const t = scope && this._unreadSince ? this._unreadSince.get(scope.unit) : undefined;
+    return t !== undefined && now() - t < (this.d.unreadKillMs ?? UNREAD_KILL_MS);
   }
   /** a reap dropped after its tries (round 7: THREE CAUSES, THREE WORDS — the last attempt's): no read answered; its kill was
    *  refused (the errno); processes survived its kill (the count read) — or nothing more when it could not prove its wrapper
@@ -3018,7 +3036,7 @@ class JobManager {
   _reapSaid(job, run, scope, r, out = null) {
     const n = run._reap && run._reap.n, bound = this.d.reapReadMs ?? REAP_READ_MS;
     const held = n ? `its wrapper was gone and its scope still held ${n} process${n === 1 ? '' : 'es'}` : `its wrapper was gone and its scope ${this._listWords(scope, `${bound / 1000} s`)}`;
-    const words = r === 'killed' ? `stopped by force: ${held} — its scope was killed` : r === 'hub' ? `stopped by force: ${held} — ${this._hubScopeWords(out)}` : `${held} — not killed: this kernel has no cgroup.kill — systemctl --user kill --signal=KILL ${scope.unit}`;
+    const words = r === 'killed' && out && out.blindAfter ? `stopped by force: ${held} — its list could not be read for ${out.blindAfter} s: its scope was killed all the same (whatever was in it ended — a VibeSpace hub the job started among it, if there was one)` : r === 'killed' ? `stopped by force: ${held} — its scope was killed` : r === 'hub' ? `stopped by force: ${held} — ${this._hubScopeWords(out)}` : `${held} — not killed: this kernel has no cgroup.kill — systemctl --user kill --signal=KILL ${scope.unit}`;
     delete run._reap;
     run.forced = run.forced || words;
     this.d.log(`[jobs] ${job.id} ${words}`);
@@ -3091,7 +3109,7 @@ class JobManager {
       if (pids === null || pids.length) {
         for (const id of spared.values()) if (PI.aliveIdentity(id) === true) sparedEnd.add(keyOf(id));   // met by the deadline's kill
         force = true;
-        await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS);
+        await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS);
         await this._scopeEmpty(scope, 1000);
       }
       if (!n) n = pids === null ? l.n : 0;
@@ -3304,7 +3322,7 @@ class JobManager {
     }
     const scope = this._runScope(job, run);
     const ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk
-    const killed = scope && scope.dir ? await this._within(this._killScope(scope, {}, ownW), this.d.reapReadMs ?? REAP_READ_MS) : null;
+    const killed = scope && scope.dir ? await this._within(this._killScope(scope, {}, ownW, undefined, { ended: true }), this.d.reapReadMs ?? REAP_READ_MS) : null;
     const marked = await this._walkMarked({ mark: `VIBESPACE_JOB_ID=${job.id}` }), scan = marked.scan || {}, ww = PI.walkWords(scan), hubs = this._hubTest(ownW), found = marked.filter((id) => !hubs(id.pid));   // B-2c5c: a hub started inside the job carries its mark
     for (const id of found) PI.signalIdentity(id, 'SIGTERM');
     const until = now() + this._graceMs();
@@ -4977,6 +4995,7 @@ class JobManager {
     // hold never runs on — retried at once (a pass waits ONE bounded read), REAP_TRIES times, then said once and dropped
     await Promise.allSettled([...this._reapLater].map(async ([r, e]) => {
       if (await this._reapScope(e.job, r)) return;
+      if (this._unreadAhead(e.job, r)) return;   // 主开发 r9134: an unread list waits out its bound uncounted — never dropped before its blind kill had its tries
       const tries = this.d.reapTries || REAP_TRIES; // a suite's seam
       if (++e.tries < tries || this._reapLater.get(r) !== e) return;
       this._reapLater.delete(r);

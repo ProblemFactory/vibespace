@@ -659,8 +659,8 @@ const NO_LIMIT = (() => { const d = tmp('vs-jobs-mem-nolimit-'); fs.writeFileSyn
 const BOOT = (() => { try { return fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return ''; } })();
 // a pid no process can have (past pid_max): a wrapper that is gone, without starting one to watch it die
 const DEAD = (() => { try { return Number(fs.readFileSync('/proc/sys/kernel/pid_max', 'utf8').trim()) + 1; } catch { return 4194305; } })();
-const engine = (dir, extra = {}, before = () => { }) => {
-  const E = new JobManager({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => logs.push(a.join(' ')), memoryUnitPrefix: 'jobs-memory-bound-fast', memoryLimitDir: NO_LIMIT, ...extra });
+const engine = (dir, extra = {}, before = () => { }, JM = JobManager) => {
+  const E = new JM({ dataDir: dir, broadcast: () => { }, notifyUser: (n) => said.push({ ...n, text: String(n.words.key).replace(/\{(\w+)\}/g, (m, k) => (n.words.params && n.words.params[k] !== undefined ? String(n.words.params[k]) : m)), i18n: { text: n.words } }), log: (...a) => logs.push(a.join(' ')), memoryUnitPrefix: 'jobs-memory-bound-fast', memoryLimitDir: NO_LIMIT, ...extra });
   E.spawned = [];
   E._spawn = (job, trigger) => { E.spawned.push({ id: job.id, trigger }); job.runs.push({ startedAt: Date.now(), trigger, log: '' }); job.state = 'starting'; }; // never a process: the start, recorded
   before(E); // a stub the boot itself must meet
@@ -767,13 +767,15 @@ leg('§3 IN-PROCESS ⑩ ONE JUDGE PER RUN END — five overlapping ticks while a
   stopEngine(E);
 });
 
-leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boot\'s, a start\'s — and one that never answers is said ONCE (ef0012b5: the boot\'s answer was dropped — an ended run\'s scope ran on for ever, unsaid)', async (ok) => {
+leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boot\'s, a start\'s — and one that never answers is said ONCE (ef0012b5: the boot\'s answer was dropped — an ended run\'s scope ran on for ever, unsaid); 主开发 r9134: AN UNREAD LIST WRITES NO KILL AT ONCE — the blind kill only at its bound (a clock seam), said with its own reason', async (ok) => {
   const dir = tmp('vs-jobs-mem-'), root = tmp('vs-jobs-mem-cg-');
   const A = fakeScope(root, 'boot-exit'), B = fakeScope(root, 'boot-noexit'), C = fakeScope(root, 'never'), D = fakeScope(root, 'replay');
-  // the hub's boot meets a busy threadpool: these scopes' reads AND writes are held (past the read's bound, 0.005 s here); C's
-  // never answer at all
-  for (const s of [A, B]) Object.assign(FAULTS.get(s.unit), { readMs: 20, writeMs: 20 });
-  let openD; Object.assign(FAULTS.get(D.unit), { readMs: 20, writeGate: new Promise((r) => { openD = r; }) }); // D's kill lands once its replay started — by state, never a race of delays (the legs run at once)
+  // the hub's boot meets a busy threadpool: these scopes' reads are HELD until the leg frees them (by state, never a delay — r9134: a
+  // read answering on a later pass would read the list, and no blind kill would be left to see); their writes late (A, B) or held
+  // until D's replay started; C's never answer at all
+  const rA = gate(), rB = gate(), rD = gate();
+  Object.assign(FAULTS.get(A.unit), { readGate: rA.p, writeMs: 20 }); Object.assign(FAULTS.get(B.unit), { readGate: rB.p, writeMs: 20 });
+  let openD; Object.assign(FAULTS.get(D.unit), { readGate: rD.p, writeGate: new Promise((r) => { openD = r; }) });
   Object.assign(FAULTS.get(C.unit), { readHang: true, writeHang: true });
   const jobs = [
     deadJob(dir, 'jb-bootexit', { scope: A, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } }), // a task judged from its exit record
@@ -793,21 +795,44 @@ leg('§3 IN-PROCESS ⑮ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boo
   // leaves only at a later reap (E._sweep below): so the leg WAITS FOR THAT STATE — every reap queued — bounded, red by name
   const queued = await until(() => E._reapLater.size >= 4, 30000, 5);
   const atSpawn = { pending: [...E._reapLater.keys()].map((r) => [a, b, c, d].find((j) => j.runs.includes(r)).id).sort(), dProcs: D.procs(), queued };
-  openD(); // the threadpool lets D's kill through — late: still ours
+  openD(); // D's writes may land — its replay started
   ok(lastRun(a).cause === 'ok' && a.state === 'done' && lastRun(b).cause === 'env-restart' && E.spawned.length === 1 && E.spawned[0].trigger === 'boot' && journal(E, d, /^its last run's scope did not answer a read in 0\.005 s — its next run starts anyway \(the reap is retried\)$/),
     'the boot judges what it finds (done; env-restart) without its reads; the replay waits out its bound, then starts — said', { a: lastRun(a).cause, b: lastRun(b).cause, spawned: E.spawned });
   ok(JSON.stringify(atSpawn.pending) === JSON.stringify(['jb-bootexit', 'jb-bootnever', 'jb-bootnoex', 'jb-bootrepl']), `every reap that did not finish ENQUEUED ITSELF — the boot's, and the one the replay waited on: ${atSpawn.pending.join(', ') || 'none'}${atSpawn.queued ? '' : ' — NOT ALL QUEUED within 30 s of the replay\'s start (the last read above)'} (ef0012b5: none — the boot's answers dropped, the replay's given up)`, atSpawn);
-  const killsLanded = await until(() => [a, b, d].every((j) => j.runs[0]._reap && j.runs[0]._reap.killed), 30000, 5); // the held kills land (late — still ours)
-  ok(spawnedOne && queued && killsLanded, `the scene's facts came, each waited for: the replay spawned (${spawnedOne}), every reap queued (${queued}), the held kills landed (${killsLanded})`);
-  for (const s of [A, B, D]) Object.assign(FAULTS.get(s.unit), { readMs: 0, writeMs: 0 }); // the threadpool is free again
+  // r9134: NOTHING WRITTEN AT ONCE — four ticks, past the 3 tries, while every list stays unread: each scope still holds its process,
+  // no kill was written, every reap still queued (an unread list waits out its bound UNCOUNTED: the tick's tries would drop it before
+  // its blind kill), nothing said
+  for (let i = 0; i < 4; i++) await E._sweep();
+  const ids = [a, b, c, d].map((j) => j.id), early = { left: [A, B, C, D].map((s) => s.procs().length), pending: E._reapLater.size, killed: [a, b, d].filter((j) => j.runs[0]._reap && j.runs[0]._reap.killed).length, said: E.events.filter((e) => ids.includes(e.jobId) && /not reaped|was killed/.test(e.what || '')).map((e) => e.what) };
+  ok(early.left.every((n) => n === 1) && early.pending === 4 && !early.killed && !early.said.length, `r9134 AN UNREAD LIST WRITES NO KILL AT ONCE: four ticks past their 3 tries — every scope still holds its process [${early.left.join(' ')}], no kill written, all ${early.pending} reaps still queued, nothing said (round 6: the kill written blind at the boot)`, early);
+  // THE BOUND, a CLOCK SEAM (never a real minute): each scope's first unread pass moved 60 s back — the next tick writes the kill all
+  // the same (A's and B's land 20 ms late, D's at once; C's write never answers)
+  for (const s of [A, B, C, D]) E._unreadSince.set(s.unit, Date.now() - 60000);
+  await E._sweep();
+  const killsLanded = await until(() => [a, b, d].every((j) => j.runs[0]._reap && j.runs[0]._reap.killed), 30000, 5); // the blind kills land (late — still ours)
+  ok(spawnedOne && queued && killsLanded, `the scene's facts came, each waited for: the replay spawned (${spawnedOne}), every reap queued (${queued}), the blind kills landed at the bound (${killsLanded})`);
+  for (const [s, g] of [[A, rA], [B, rB], [D, rD]]) { Object.assign(FAULTS.get(s.unit), { readGate: null, writeMs: 0 }); g.open(); } // the threadpool is free again
   await E._sweep(); // a later tick, whatever the jobs' states (done, interrupted, up)
-  const W1 = 'stopped by force: its wrapper was gone and its scope did not answer a read in 0.005 s — its scope was killed';
-  ok([A, B, D].every((s) => !s.procs().length) && [a, b, d].every((j) => j.runs[0].forced === W1 && journal(E, j, new RegExp(W1))),
-    `the next tick finishes them — the scopes empty (each one's kill, written blind past the read's bound, landed late: still OURS, said), each run says «${W1}» (ef0012b5: [${atSpawn.dProcs.join(' ')}] kept running, nothing said)`, [a, b, d].map((j) => j.runs[0].forced));
-  await E._sweep(); await E._sweep(); await E._sweep(); // C never answers: tries 2, 3 — then said, dropped; a fourth tick says nothing
+  const W1 = /^stopped by force: its wrapper was gone and its scope did not answer a read in 0\.005 s — its list could not be read for 6\d s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
+  ok([A, B, D].every((s) => !s.procs().length) && [a, b, d].every((j) => W1.test(j.runs[0].forced || '') && journal(E, j, /its scope was killed all the same/)),
+    `the next tick finishes them — the scopes empty (each one's kill, written blind at its bound, landed late: still OURS, said), each run says «${a.runs[0].forced}» (ef0012b5: [${atSpawn.dProcs.join(' ')}] kept running, nothing said)`, [a, b, d].map((j) => j.runs[0].forced));
+  await E._sweep(); await E._sweep(); await E._sweep(); // C never answers (its blind kill's write neither): its third counted try — then said, dropped; the later ticks say nothing
   const cSaid = E.events.filter((e) => e.jobId === c.id && /its scope did not answer a read in 3 tries — not reaped: systemctl --user kill --signal=KILL jobs-memory-bound-fast-never-/.test(e.what || ''));
-  ok(cSaid.length === 1 && E._reapLater.size === 0 && C.procs().length === 1, `a scope that never answers is retried a bounded number of times, then said ONCE — «${(cSaid[0] || {}).what || 'nothing'}» (ef0012b5: never retried; round 5's sweep retried for ever at 2 s a pass, unsaid)`, { said: cSaid.length, pending: E._reapLater.size });
+  ok(cSaid.length === 1 && E._reapLater.size === 0 && C.procs().length === 1, `a scope that never answers is retried a bounded number of times past its bound, then said ONCE — «${(cSaid[0] || {}).what || 'nothing'}» (ef0012b5: never retried; round 5's sweep retried for ever at 2 s a pass, unsaid)`, { said: cSaid.length, pending: E._reapLater.size });
   stopEngine(E);
+  // RED (the tick's hold taken out — an unread list's tries counted before its bound): the same boot over a scope that never answers
+  // is dropped after its 3 tries, said «not reaped», before its blind kill was ever due
+  const dirR = tmp('vs-jobs-mem-'), rootR = tmp('vs-jobs-mem-cg-'), X = fakeScope(rootR, 'never-red');
+  Object.assign(FAULTS.get(X.unit), { readHang: true, writeHang: true });
+  const jx = deadJob(dirR, 'jb-r9134red', { scope: X, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } });
+  fs.writeFileSync(path.join(dirR, 'jobs.json'), JSON.stringify([jx]));
+  const NOHOLD = mutantCopies('r9134-hold', REPO).load('src/jobs.js', anchored(fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8'), '      if (this._unreadAhead(e.job, r)) return;', '', 'r9134: the tick without its hold')).JobManager;
+  const ER = engine(dirR, { reapReadMs: 5, reapConfirmMs: 10, reapTries: 3, cgroupRoot: rootR }, () => { }, NOHOLD);
+  await until(() => ER._reapLater.size === 1, 30000, 5);
+  for (let i = 0; i < 4; i++) await ER._sweep();
+  const xSaid = ER.events.filter((e) => e.jobId === jx.id && /not reaped/.test(e.what || '')).length;
+  ok(xSaid === 1 && ER._reapLater.size === 0, `RED (the tick without its hold): the unread reap dropped after its 3 tries, said «not reaped» ${xSaid} time(s), before its bound (the law above bites)`, { said: xSaid, pending: ER._reapLater.size });
+  stopEngine(ER);
 });
 
 leg('§3 IN-PROCESS ⑳ B-2c5c — a scope that holds THIS hub (started by hand inside the job) is never killed whole', async (ok) => {

@@ -1038,7 +1038,7 @@ leg('§3 REAL ㉗ A REAP THAT DID NOT FINISH IS ALWAYS RETRIED — the boot meet
     const j = E.jobs.get(job.id);
     await until(() => E._reapLater.size === 1, 2000, 5); // its read and its kill past their bound (0.05 s each): enqueued
     atBoot = { pending: E._reapLater.size, state: j.state, procs: procsOfCg(cg).length };
-    held = false; release(); // the threadpool is free again — the held kill lands (late: still ours, said by the attempt that sees it)
+    held = false; release(); // the threadpool is free again — the held read answers; 主开发 r9134: an unread list wrote no kill at the boot, a later tick kills on what it lists, said
     for (let i = 0; i < 3; i++) { await E._sweep(); await sleep(100); } // later ticks
     procsAt = procsOfCg(cg);
     ok(atBoot.pending === 1 && atBoot.state === 'done' && !procsAt.length && /^stopped by force: its wrapper was gone and its scope (still held 1 process|did not answer a read in 0\.05 s) — its scope was killed$/.test(j.runs[0].forced || '') && journal(E, j, /its scope was killed/),
