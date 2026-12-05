@@ -173,7 +173,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
   {
     const r = await ranScene(engReal);
     if (r) ck(`mark proof ④: the proof's turn RAN (a turn end, no wall) — the proof is over, said in the journal, and a later wall ("t") asks no second proof of that mark (${J(r)})`, r.ran && r.t === 'X' && r.tArms === 0);
-    const red = engRed('spend-dropped', [['  _markProofs.set(id, mp); markProofSpend(mp.keys);\n', '  _markProofs.set(id, mp);   // PATCHED: the mark is never spent\n']]);
+    const red = engRed('spend-dropped', [['  _markProofs.set(id, mp); markProofSpend(mp.keys);\n', '  _markProofs.set(id, mp);   // PATCHED: the mark is never spent\n'], ["  let stamped = false; try { stamped = !!(st && typeof st.noteSpent === 'function' && st.noteSpent(mp.member, mp.parts || {}, now)); } catch { stamped = false; }", '  let stamped = true;   /* RED: the gate lays no spent fact either */']]);   // r8941 (1): the gate's spent fact on disk taken out too
     const rr = red ? await ranScene(red) : null;
     if (r) ck(`mark proof ④ RED: a placing that never spends the mark sends a SECOND conversation ("t") onto Home for the same mark after the first proof's turn ran (${J(rr)})`, !!rr && rr.t === 'M' && rr.tArms === 1);
   }
@@ -934,7 +934,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         return out;
       };
       const sd = await spentOnDisk(engReal);
-      const noDisk = engRed('spent-not-on-disk', [["if (st && typeof st.noteSpent === 'function') st.noteSpent(p.member, p.parts || {}, at);", '/* RED: the spent fact never written */']]);
+      const noDisk = engRed('spent-not-on-disk', [["if (st && typeof st.noteSpent === 'function') st.noteSpent(p.member, p.parts || {}, at);", '/* RED: the spent fact never written */'], ["  let stamped = false; try { stamped = !!(st && typeof st.noteSpent === 'function' && st.noteSpent(mp.member, mp.parts || {}, now)); } catch { stamped = false; }", '  let stamped = true;   /* RED: the gate lays no spent fact either */']]);   // r8941 (1): the gate's stamp too
       const sdR = noDisk ? await spentOnDisk(noDisk) : null;
       ck(`mark proof (r8899 (d)) the spent fact on disk: a wall's proof delivered and a start's first turn each write triedAt on the store's claim, and a restarted engine places NO second proof of that mark by itself (${J(sd)})`,
         !!sd && !!sd.wall && sd.wall.placed === 'M' && sd.wall.gate === true && sd.wall.tried && sd.wall.second === 0 && sd.wall.tOn === 'X'
@@ -1114,7 +1114,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     { const SL = read('src/lib/session-lifecycle.js'), SP = read('src/lib/session-props.js'), WC = read('src/ws-create.js');
       const START = "t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.'";
       ck('mark proof (r7397 (3)) the page says the start proof: the created frame binds it (ws-create), the created branch toasts it, Billing › This run draws it from the pooled identity (server.js proofStart)',
-        /\.\.\.\(\(\) => \{ try \{ const pf = markProofStartBind\?\.\(session, \{ startProofId: data\._startProofId \|\| null \}\); return pf \? \{ proof: pf \} : \{\}; \} catch \{ return \{\}; \} \}\)\(\),/.test(WC) && SL.includes('if (msg.billing && msg.billing.proof) { try { showToast(' + START) && SP.includes('if (a && a.proofStart && a.proofStart.name) row(bilSec, \'\', escHtml(' + START) && /proofStart: s\._markProofStart \|\| null \}\); \};/.test(SVS)); }
+        /\.\.\.\(\(\) => \{ try \{ const pf = markProofStartBind\?\.\(session, \{ startProofId: data\._startProofId \|\| null, sent: !!data\.initialPrompt \}\); return pf \? \{ proof: pf \} : \{\}; \} catch \{ return \{\}; \} \}\)\(\),/.test(WC) && SL.includes('if (msg.billing && msg.billing.proof) { try { showToast(' + START) && SP.includes('if (a && a.proofStart && a.proofStart.name) row(bilSec, \'\', escHtml(' + START) && /proofStart: s\._markProofStart \|\| null \}\); \};/.test(SVS)); }
   }
   // ══ THE OWNER's RULING OF 2026-12-03 (主开发 r8794 / r8801 / r8808 (6)): THE ROW SAYS WHAT THE MARK's TRY DID, AT ONCE — FOUR OUTCOMES,
   // FOUR SENTENCES, in en, zh and ja. «The last use failed» only for a request REALLY refused on a marked part (its press: the undo while a

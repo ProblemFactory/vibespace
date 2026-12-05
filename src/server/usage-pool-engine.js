@@ -5327,6 +5327,9 @@ function markProofSpentOnDisk(p, at) {
 async function markProofSpentFirst(id, mp, now = Date.now()) {
   if (!mp || mp.cause === 'press' || mp.cause === 'start' || mp.sentAt || mp.spentAt) return true;
   let st = null; try { st = resetClaimsStore(); } catch { st = null; }
+  // the parts as they STAND: a press of the same lane while the try is out re-marks it (a new stamp) — the one try spends the mark that
+  // stands (r8829 (3): one claim), and its answer confirms those stamps
+  { let c0 = null; try { c0 = st ? st.get(mp.member) : null; } catch { c0 = null; } const cur = {}; for (const l of Object.keys(mp.parts || {})) { const e = c0 && c0.lanes && c0.lanes[l]; if (e) cur[l] = Number(e.at) || 0; } if (Object.keys(cur).length) mp.parts = cur; }
   let stamped = false; try { stamped = !!(st && typeof st.noteSpent === 'function' && st.noteSpent(mp.member, mp.parts || {}, now)); } catch { stamped = false; }
   if (!stamped) {
     let c = null; try { c = st ? st.get(mp.member) : null; } catch { c = null; }
