@@ -1580,6 +1580,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         // LOOK AGAIN (主开发 12:46Z): the wake joined a resume already in the line (a key's) — its answer was no delivery's; the
         // next attempt finds it running (the words ride its next turn) or puts it on the line anew. Bounded: the third ends it.
         if (r && r.outcome === 'again' && (e.agains = (Number(e.agains) || 0) + 1) < 3) { e.nextAt = clock.now(); handRetry(); scheduleRetry(); return; }
+        if (r && r.outcome === 'not-posted') { if (e.attempts.length && e.attempts[e.attempts.length - 1] && e.attempts[e.attempts.length - 1].phase === 'line') e.attempts.pop(); stampNotLanded(cid, [e], 'the resume line\'s hand-over'); return; }   // r9100 (a): its posting mark did not land — never handed over
         // the stores chain's two roads (主开发 02:59Z): refused ONLY because the boot's re-adoption of the machines' left-running conversations has
         // not settled — the wake STAYS OWED (kept on disk, marked), runs ONCE at the settle (readoptSettled), never on a timer; the row says so
         // B-f276 1a: the line found NOTHING BUT KEPT entries (their reach cannot be judged now): the wake stays owed, set aside, and goes
@@ -1603,7 +1604,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const e = (retry[cid] || []).find((x) => isEnded(x) && x.inflight);
     if (!e) return false;
     e.posting = clock.now();
-    writeRetryNow('msg-retry.json: the resume line\'s posting mark');   // R4: on disk before the hand-over — a stamp that waits (the answer lane)
+    if (!writeRetryNow('msg-retry.json: the resume line\'s posting mark') && !retryHeld) { delete e.posting; return 'not-landed'; }   // R4: on disk before the hand-over — a stamp that waits (the answer lane); r9100 (a): the line does not hand over
     return true;
   }
   /** THE RECORD SAYS WHAT HAPPENED (piece 7, place-8 follow-up — 主开发 2026-11-20 04:50Z): a wake whose start answered AFTER the line's
@@ -1933,7 +1934,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       const one = shown.length === 1 ? wordsOf(shown[0]) : null;
       const ladderOpts = one ? { kind: one.kind, spendReason: shown[0].spendReason, fromName: one.fromName || null, cardText: one.cardText || null, ...(one.group ? { group: one.group } : {}), ...(one.channel ? { channel: one.channel } : {}) } : { kind: 'notification', spendReason: shown[0].spendReason, fromName: FROM_NAME, cardText: stashSummary.handoverCardText(shown.length, frame.body, { why: stashSummary.HELD_WHY.paced }) };
       for (const e of shown) e.inflight = now;
-      writeRetryNow('msg-retry.json: the ladder\'s post stamp');   // R4: on disk before the post — a stamp that waits (the answer lane)
+      if (!writeRetryNow('msg-retry.json: the ladder\'s post stamp') && !retryHeld) {   // R4: on disk before the post — a stamp that waits (the answer lane); r9100 (a): not landed ⇒ not posted
+        for (const e of shown) delete e.inflight;
+        giveBack({ attempted: false });
+        stampNotLanded(cid, shown, 'the ladder\'s post');
+        return;
+      }
       let r;
       try { r = await deliverToConversation(cid, frame.text, ladderOpts); }
       catch (err) { r = { ok: false, reason: err.message }; }
@@ -1989,7 +1995,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       shown[0].charged = charged;   // ONE entry carries the frame's fresh verdict (the others keep their own, released on landing)
     }
     for (const e of shown) e.inflight = now;
-    writeRetryNow('msg-retry.json: the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane)
+    if (!writeRetryNow('msg-retry.json: the post\'s claim stamp') && !retryHeld) {   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4: a stamp that waits — the answer lane); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
+      for (const e of shown) delete e.inflight;
+      if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
+      giveBack({ attempted: false });
+      stampNotLanded(cid, shown, 'the post');
+      return;
+    }
     const busy = busyOf(cid);
     const undo = armTurnFor(cid);
     let r;
@@ -2049,6 +2061,18 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     } finally { for (const w of words.values()) { try { if (typeof w.release === 'function') w.release(); } catch { } } }
   }
   /** the survivors of one frame share one next instant: one write, one timer, one fact change, an `attempt` each */
+  // 主开发 r9100 (a) THE MONEY POINT: A POST WHOSE STAMP DID NOT LAND IS NOT POSTED. The boot never posts again what may have gone (an
+  // entry stamped `inflight`); a post whose stamp is only OWED (the write failed, or the storage held it past the answer lane's bound) and
+  // a hard kill inside it would be posted again at the next start — a second billed turn. So the frame is put back for a short step,
+  // never posted, no attempt counted, the fresh charge and the pace's grant given back; said once a spell with the park's own words.
+  // A HELD park (its file unreadable: B-f276) keeps its own law — nothing is written over it BY DESIGN, so its stamp is never tried;
+  // what a restart re-delivers then is the hold's own legs' (the older file's wake finds the claim empty) — the money point is a write
+  // that was TRIED and did not land (failed, or held past the answer lane's bound)
+  const STAMP_STEP_MS = 5000;
+  function stampNotLanded(cid, entries, what) {
+    log(`[deliver] ${cid}: ${what} of ${entries.map((e) => e.id).join(', ')} is NOT posted — its stamp did not land on disk (${parkFailing ? 'the park\'s writes fail' : 'still in flight at the bound'}): a post without it could go again after a hard kill (a second billed turn); put back for ${STAMP_STEP_MS / 1000} s`);
+    rescheduleMany(entries, clock.now() + STAMP_STEP_MS, 'stamp-not-landed');
+  }
   function rescheduleMany(entries, at, why) {
     for (const e of entries) e.nextAt = at;
     handRetry();
@@ -2085,7 +2109,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const ps = [...retryInFlight];
     if (!ps.length) return Promise.resolve(0);
     const t0 = Date.now();   // B-574d U4: «settled» = the posts' ends ON DISK too — their removal is handed now, so the park's landing is waited for within the same bound (a graceful stop never leaves an in-flight stamp)
-    return Promise.race([Promise.allSettled(ps).then(() => whenRetryOnDisk({ timeoutMs: Math.max(0, maxMs - (Date.now() - t0)) }).then(() => ps.length, () => ps.length)), new Promise((res) => { const t = setTimeout(() => res(-ps.length), maxMs); if (t.unref) t.unref(); })]);
+    return Promise.race([Promise.allSettled(ps).then(() => whenRetryOnDisk({ timeoutMs: Math.max(0, maxMs - (Date.now() - t0)) }).then((landed) => { if (!landed) log(`[deliver] the posts in flight settled (${ps.length}) but the retry park's last write did NOT land within the bound (${parkFailing ? 'its writes fail' : 'still in flight'}) — what it holds lands by itself, or is lost with a hard stop`); return ps.length; }, () => ps.length)), new Promise((res) => { const t = setTimeout(() => res(-ps.length), maxMs); if (t.unref) t.unref(); })]);
   }
   /** A TURN ENDED on a live local session (server.js wraps the pool engine's noteTurnEnd): every parked delivery of
    *  that conversation is attempted now, then the registered turn-end listeners (the stash hand-over's auto arm). */

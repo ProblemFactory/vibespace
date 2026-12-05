@@ -359,7 +359,7 @@ console.log('\n§5 the door census: every engine door is a table event, every ev
     ['the landing', CDS, /emitRetry\('delivered', cid, e, \{ lane: 'message', peerName: peer\.name \|\| null/, ['post-ok']],
     ['the transient miss: rescheduled', CDS, /if \(keep\.length\) rescheduleMany\(keep\.filter\(\(e\) => retry\[cid\] && retry\[cid\]\.includes\(e\)\), clock\.now\(\) \+ step, why\);/, ['post-refused-transient']],
     ['the final miss', CDS, /fellRetry\(e, 'not-running', attempt\.reason\)/, ['post-refused-final']],
-    ['the stamp on disk before the post', CDS, /writeRetryNow\([^)]*\);   \/\/ the claim door: a process that dies inside the post leaves the stamp/, ['server-death-mid-post']],   // B-574d U4: the stamp's door names itself (the answer lane's synchronous wait)
+    ['the stamp on disk before the post', CDS, /writeRetryNow\([^)]*\)[^{\n]*\{   \/\/ the claim door: a process that dies inside the post leaves the stamp/, ['server-death-mid-post']],   // B-574d U4: the stamp's door names itself (the answer lane's synchronous wait); r9100 (a): it reads what its write came back with
     ['the graceful stop', CDS, /function settleRetries\(maxMs = 5000\)/, ['graceful-stop-mid-post']],
     ['the poster\'s own bound', PMS, /const POST_BOUND_MS = POST_TIMEOUT_MS \+ WRITE_GRACE_MS \+ FLUSH_GRACE_MS;/, ['poster-never-answers']],
     ['the boot: an inflight stamp', CDS, /if \(e\.inflight\) \{ notes\.push\(/, ['boot-inflight']],

@@ -189,7 +189,12 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
       return { ok: false, outcome: 'failed', code: inbox.code, why, sessionId: r.sessionId };
     }
     // the POSTING mark goes on the entry, durably, before the frame can land (a hard kill now ⇒ «maybe delivered» at the boot)
-    try { if (typeof seams.markPosting === 'function') seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
+    let marked = null;
+    try { if (typeof seams.markPosting === 'function') marked = seams.markPosting(cid); } catch (e) { log(`[delivery-wake] ${cid}: the posting mark could not be written — ${(e && e.message) || e}`); }
+    if (marked === 'not-landed') {   // 主开发 r9100 (a): the mark did not land on disk — the hand-over does not go (a hard kill inside it would post it again at the next start); the claim given back
+      sh.releaseWake(cid, claim);
+      return { ok: false, outcome: 'not-posted', code: 'stamp-not-landed', why: 'the posting mark did not land on disk', sessionId: r.sessionId };
+    }
     const ho = await sh.handOverWake(cid, claim, { reason: entry.spendReason, tail: D.FRAME_TAIL, lead: peer ? D.peerLead(entry.fromName) : '', from: entry.fromName || null, card: entry.cardText || null, ...(inbox.remote ? { inboxWaitMs: INBOX_WAIT_MS } : {}) });
     if (ho && ho.ok) {
       // RULE 3: the wake is SEEN — the window's line and the System panel's row read this fact (no For-you item per wake)

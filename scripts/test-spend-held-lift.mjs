@@ -380,11 +380,11 @@ console.log('§8 (r4410 MUST 2) the waiting set is BOUNDED: forty held first tri
 const NOTIFY_K = (R, k) => R.deliver.deliverToConversation(R.cid, `Background Work · nightly finished: row ${k}`, { fromName: 'Background Work · nightly', kind: 'notification', spendReason: 'job-notification', retry: { producer: 'test', meta: { jobId: 'jb-' + k } } });
 const rowOf = (t) => { const m = /row (\d+)(?!\d)/.exec(String(t || '')); return m ? Number(m[1]) : null; };
 const rows = (a, b) => Array.from({ length: b - a }, (_, i) => a + i).join();
-function parkWrites(file) {   // the park file's writes, counted by the STORE WRITER (B-574d U4: the park is the writer's store — each park lands before it answers, so its own count is exact)
+function parkWrites(file) {   // the park file's WRITE REQUESTS, counted at the store writer's own door (dirty) — B-574d U4 / 主开发 r9100 (c): each door that writes the park asks ONCE; a held first try's mark rides its park's own request, never a second (landings would merge them, so they are not what is counted)
   const SWW = require(path.join(REPO, 'src/store-writer.js')).storeWriter();
-  const of = () => { const s = SWW.stats().find((x) => x.file === file); return s ? s.writes : 0; };
-  const w0 = of();
-  return { n: () => of() - w0, off: () => { } };
+  const real = SWW.dirty; let n = 0;
+  SWW.dirty = function (f, ...a) { if (f === file) n++; return real.call(this, f, ...a); };
+  return { n: () => n, off: () => { SWW.dirty = real; } };
 }
 async function fortyTries(Deliver = CD, refuse = HELD) {
   const R = rig('m2-' + Math.random().toString(36).slice(2, 6), { Deliver });
@@ -399,13 +399,13 @@ const CAP = 30;   // conversation-deliver RETRY_CAP (= STASH_CAP)
   ok(!!(H.kept.length === CAP && H.R.deliver.retryCount(H.R.cid) === CAP && H.kept.every((e) => e.waitsLift && e.waitsLift.why === HELD) && H.kept.map((e) => rowOf(e.text)).join() === rows(10, 40)), `forty held first tries to ONE conversation leave no more than the park's cap (${CAP}) waiting — the newest thirty, each marked for the lift`, JSON.stringify({ kept: H.kept.length, rows: H.kept.map((e) => rowOf(e.text)) }));
   ok(!!(H.fell.length === 10 && H.fell.every((e) => e.extra && e.extra.evicted === true) && H.stash.join() === rows(0, 10)), 'past it the OLDEST waiting falls, as at the release: rows 0–9 fell (evicted), their words in the stash', JSON.stringify({ fell: H.fell.length, stash: H.stash }));
   ok(!!(H.answers.every((a) => a.parked && a.there)), 'every answer «parked» is TRUE when it is given: its entry is on disk at that moment (r4410 (e): never «parked» for an entry that fell at once)', JSON.stringify(H.answers.filter((a) => !(a.parked && a.there)).slice(0, 3)));
-  ok(!!(T.kept.length === CAP && T.fell.length === 10 && H.writes <= T.writes), `the writes COUNTED: forty held first tries cost ${H.writes} synchronous park-file writes, the release's forty parked misses ${T.writes} — the mark rides the write that parks it`, JSON.stringify({ held: H.writes, release: T.writes })); }
+  ok(!!(T.kept.length === CAP && T.fell.length === 10 && H.writes <= T.writes), `the writes COUNTED: forty held first tries ask ${H.writes} park-file writes (at the store writer's door), the release's forty parked misses ${T.writes} — the mark rides the write that parks it`, JSON.stringify({ held: H.writes, release: T.writes })); }
 { const RED = copyOfAll('src/server/conversation-deliver.js', [
     ["waiting().find((x) => !x.waitsHeld));) {   // B-ef83 unit 1's cure (r4410 MUST 2)", "waiting().find((x) => !aside(x)));) {   // B-ef83 unit 1's cure (r4410 MUST 2)"],
     ["              saidLift([e], v.why);   // the mark rode parkRetry's one write: said, nothing written again", '              waitLift([e], v.why);']], "83fc0f481's road: the lift set unbounded, the mark a second write");
   ok(!!(!RED.err), 'RED CONTROL built: 83fc0f481\'s road (a wake waiting on the lift never the cap\'s victim; its mark a second write)', RED.err);
   if (!RED.err) { const H = await fortyTries(RED, HELD), T = await fortyTries(CD, null);
-    ok(!!(H.kept.length === 40 && H.fell.length === 0), 'RED (83fc0f481): forty held first tries keep FORTY waiting past the cap of thirty (B-574d U4: its mark\'s second write is merged by the store writer into the next park\'s write — the count no longer shows it; the cap is the law that reds)', JSON.stringify({ kept: H.kept.length, writes: H.writes, release: T.writes })); } }
+    ok(!!(H.kept.length === 40 && H.fell.length === 0 && H.writes > T.writes), 'RED (83fc0f481): forty held first tries keep FORTY waiting past the cap of thirty, and ask more park writes than the release\'s forty parks (r9100 (c): counted as requests at the store writer\'s door)', JSON.stringify({ kept: H.kept.length, writes: H.writes, release: T.writes })); } }
 
 console.log('§9 (r4410 MUST 1, law (b)) THE SAME PACE: owed compactions at ONE lift ask the sender\'s OWN pace, before the spend gate');
 async function owedMany(Mod, workers, briefs, o = {}) {

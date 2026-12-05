@@ -476,4 +476,33 @@ console.log('⑫ 主开发 r5164 (2), a silence of the release: the park\'s FAIL
   else ok(!s1y.said && s1y.atStop === s1y.atPark, '⑫b RED CONTROL (the stop neither writes nor says): what memory alone held is lost with no word', s1y);
 }
 
+
+console.log('⑬ 主开发 r9100 (a), THE MONEY POINT: a post whose stamp did not land is NOT posted — the frame put back for a short step, said');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js')), STAND = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+  const PARK = 'msg-retry.json';
+  const run13 = async (DL) => {
+    const sdir = path.join(ROOT, `ws${++wn}`); fs.mkdirSync(sdir, { recursive: true });
+    const S = STAND.make(sdir), wr = SW.create({ log: () => { }, workerPath: S.path, now: () => 1e9 });
+    const posts = [];
+    const w = world(DL, { writer: wr, posts });
+    try {
+      w.d.registerOwedWake('test-held', { render: () => ({ text: 'the words of the wake', kind: 'peer', fromName: 'Stand-in' }), fell: () => true, cancelled: () => { } });
+      w.park(A, 'k-m1');   // parked and on disk: the storage answers
+      S.failOn(PARK, true);   // now it refuses — the post's stamp cannot land
+      await w.advanceTo(w.c.now + 61_000);   // the wake falls due: the sweep reaches its post
+      const refused = S.applied(PARK).filter((x) => x === 'fail').length;
+      const said = w.logs.some((l) => /is NOT posted — its stamp did not land on disk/.test(l));
+      const left = w.d.retryPeek(A);
+      return { refused, posts: posts.length, said, kept: left.length, nextIn: left[0] ? Number(left[0].nextAt) - w.c.now : null };
+    } finally { try { w.d.closeRetries(); } catch { } try { wr.stop(); } catch { } }
+  };
+  const m = await run13(DELIVER0);
+  if (!(m.refused >= 1)) console.log(`  SKIP ⑬: the placed refusal was never applied (${JSON.stringify(m)})`);
+  else ok(m.posts === 0 && m.said && m.kept === 1 && m.nextIn > 0 && m.nextIn <= 5000, '⑬ a post whose stamp did not land is NOT posted (a hard kill inside it would post it again at the next start: a second billed turn) — the frame kept, put back for a short step, said', m);
+  const mx = await run13(cut(DSRC, "    if (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && !retryHeld) {", "    if (!writeRetryNow('msg-retry.json: the post\\'s claim stamp') && false) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
+  if (!(mx.refused >= 1)) console.log(`  SKIP ⑬ RED: the placed refusal was never applied (${JSON.stringify(mx)})`);
+  else ok(mx.posts === 1, '⑬ RED CONTROL (the stamp door that ignores what its write came back with — the release\'s hole): the post goes with its stamp only owed', mx);
+}
+
 report();

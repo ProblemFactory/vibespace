@@ -431,7 +431,7 @@ console.log('⑭ B-2566\'s remainder: a paired machine that CANNOT BE REACHED �
   // the link's word alone and never on the absence of a mark; the hold stands from what is durable (the entry's `away`), read with the
   // link's state. Three scenes on stand-ins with a placed clock, each with its RED copy of the ladder.
   const X = CID(140);
-  const OLD_HOLD = "    if (!localSessionFor(cid) && hostUnreachable(ownerHostOf(cid))) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 60e3; writeRetrySoon(); scheduleRetry(); return; }";   // de4ba0831's hold: the mark in memory, the link's word
+  const OLD_HOLD = "    if (!localSessionFor(cid) && hostUnreachable(ownerHostOf(cid))) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 60e3; handRetry(); scheduleRetry(); return; }";   // de4ba0831's hold: the mark in memory, the link's word (B-574d U4: the park's writes are handRetry's — the red copy fails for its own reason, never a removed name)
   const LAW = "    if (held.length && !localSessionFor(cid)) { judgeAway(cid, held[0].away.hostId, [...ends, ...waiting]); return; }";
   const DURABLE = "    return h && linkOf(h.away.hostId) !== 'online' ? { hostId: h.away.hostId, since: Number(h.away.since) || null } : null;";
   const LINKS_WORD = mutantCopies('peer-state-links-word', REPO).load('src/server/conversation-deliver.js', anchored(anchored(DSRC, LAW, OLD_HOLD, 'the-links-word'), DURABLE, '    return null;', 'no-durable-hold'), 'the-links-word');
