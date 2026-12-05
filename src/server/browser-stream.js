@@ -235,6 +235,8 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  chip's view; a pane report is IGNORED (the linked agent's page keeps its own size); everything else is refused by name */
   const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping', 'watch-tab']);
   const HOLDER_WATCH_ONLY = 'this window watches a linked VibeSpace\'s use of the profile — it does not drive, answer or resize it';
+  /** → true (and the viewer told, by name) when `relay` is a holder's watch: every answer, prompt, passkey and ticket handler asks it first */
+  const holderRefused = (relay, viewer) => { if (!isHolder(relay)) return false; send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_WATCH_ONLY }); return true; };
   // B-1327 (主开发 03:40Z: the law is wider than the row) — ONE verdict for every act a live view makes AS THE USER: a sign-in
   // answer (a file chooser's dismissal rides the same road), a takeover's start, a forwarded input (keys, pointer, paste, text)
   // and a dialog's answer (a page dialog, a kernel surface's values and files). A view whose handshake carried a bearer (any
@@ -343,6 +345,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  moved — when the fact moved, every viewer was told by the broadcast), then the ack: ok (the arm opened a watch), changed (the
    *  fact moved), the arm's error when it failed (the view shows it only as the line's tip). */
   function retryPasskey(relay, viewer) {
+    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
     const before = relay.pkDigest || '';
     armDialogs(relay).then((r) => {
       pushPasskey(relay); // a rejected arm pushed nothing: the present fact read once more (said only when it moved)
@@ -352,6 +355,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     });
   }
   function answerDialog(relay, viewer, msg) {
+    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
     const pid = relayProfileId(relay);
     const ack = (o) => send(viewer.ws, { type: 'dialog-ack', id: String(msg.id || ''), ...o });
     if (credentialView(viewer)) return ack({ ok: false, code: 'agent_forbidden', error: 'a dialog is the user\'s to answer — a view opened with a bearer token cannot answer it' }); // B-1327
@@ -371,6 +375,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   }
   /** lane browser-passkey: the live view's Cancel — every pending passkey request of this view's conversation, as the USER. */
   function cancelPasskeyFor(relay, viewer) {
+    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
     const pid = relayProfileId(relay);
     const ack = (o) => send(viewer.ws, { type: 'passkey-ack', ...o });
     if (!dialogs || !pid || typeof dialogs.cancelPasskey !== 'function') return ack({ ok: false, code: 'not_watched', error: 'VibeSpace is not watching this browser' });
@@ -381,6 +386,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   /** lane browser-ui-prompts: the live view's answer to a browser prompt, as the USER — the credential goes to the watch (and on
    *  to Chrome) and nowhere else: not into the ack, a journal line or the trace. */
   function answerPromptFor(relay, viewer, msg) {
+    if (holderRefused(relay, viewer)) return;   // row B-98ea unit 2b: a holder's watch answers nothing
     const pid = relayProfileId(relay);
     const ack = (o) => send(viewer.ws, { type: 'prompt-ack', id: String(msg.id || '').slice(0, 80), ...o });
     // B-b56d (the owner's ruling B, law 2): ON THE PERSON'S OWN WINDOW a sign-in is the person's to answer — a window whose handshake
@@ -1822,17 +1828,16 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   }
   function onViewerMessage(relay, viewer, d) {
     let msg = null; try { msg = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch { send(viewer.ws, { type: 'refused', code: 'bad-message', error: 'not JSON' }); return; }
-    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY — a pane report is ignored, every other unlisted message refused by name
-      const hv = S.viewerMessageVerdict(msg, { holder: relay.holder, viewerId: viewer.id, mode: relay.mode });
-      const special = msg && ['passkey-cancel', 'passkey-retry', 'prompt-answer', 'x-ticket', 'dialog-answer'].includes(msg.type);
-      if (!special && hv.kind === 'fit') return;
-      if (special || !HOLDER_VIEW_KINDS.includes(hv.kind)) { send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_WATCH_ONLY }); return; }
-    }
     if (msg && msg.type === 'passkey-cancel') { cancelPasskeyFor(relay, viewer); return; } // lane browser-passkey: the banner's ONE button
     if (msg && msg.type === 'passkey-retry') { retryPasskey(relay, viewer); return; } // acceptance r2 of lane passkey-browse-yourself: the gave-up line's Retry — a fresh arm, then its reply (r1505)
     if (msg && msg.type === 'prompt-answer') { answerPromptFor(relay, viewer, msg); return; } // lane browser-ui-prompts: the sign-in boxes / Dismiss — the message is never kept, traced or logged
-    if (msg && msg.type === 'x-ticket') { viewer.xWanted = true; viewer.xOwed = true; xTicketFor(relay, viewer); return; } // lane browser-x-in-window (B2): the X picture's ticket for THIS viewer
+    if (msg && msg.type === 'x-ticket') { if (holderRefused(relay, viewer)) return; viewer.xWanted = true; viewer.xOwed = true; xTicketFor(relay, viewer); return; } // lane browser-x-in-window (B2): the X picture's ticket for THIS viewer
     if (msg && msg.type === 'dialog-answer') { answerDialog(relay, viewer, msg); return; } // lane browser-stuck: the user's Accept / Dismiss on a page dialog (any viewer — the user's own chrome, not a forwarded page input)
+    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY — a pane report is ignored, every other unlisted message refused by name
+      const hv = S.viewerMessageVerdict(msg, { holder: relay.holder, viewerId: viewer.id, mode: relay.mode });
+      if (hv.kind === 'fit') return;
+      if (!HOLDER_VIEW_KINDS.includes(hv.kind)) { holderRefused(relay, viewer); return; }
+    }
     const v = S.viewerMessageVerdict(msg, { holder: relay.holder, viewerId: viewer.id, mode: relay.mode });
     if (v.kind === 'config') { if (v.maxFps !== undefined) { viewer.maxFps = v.maxFps; pushMaxFps(relay); armTrail(relay, viewer); } send(viewer.ws, { type: 'config-ack', maxFps: viewer.maxFps, upstreamMaxFps: relay.upstreamMaxFps }); return; } // lane S4: a viewer back from 2 fps (a hidden tab) catches up on the latest frame
     // lane S4: the view verbs — a pane report (the page follows the ruling pane) and "send me a fresh picture"

@@ -944,7 +944,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         const hr = el('div', 'bprof-linked-holder chat-status-dim', t('in use by {who} of {name} · {label}', { who: String(h.name || '?'), name: String(l.name || ''), label: String(p.label || p.profileId || '') }));
         const close = btn(t('Close its tab'), null, 'bprof-linked-close');   // r7695 (2): the same house button
         close.onclick = async () => { await act(`/api/peer-link/holders/${encodeURIComponent(h.browserKey)}/close`, jsonInit('POST', { profileId: p.profileId }), t('Close its tab')); loadLinked(); load(); };
-        // row B-98ea unit 2b (主开发 r8725): the owner WATCHES that holder's tab in his own live view (watch only; a view starts nothing)
+        // row B-98ea unit 2b (主开发 r8725): the owner WATCHES that holder's tab in the owner's own live view (watch only; a view starts nothing)
         const watch = btn(t('Watch'), null, 'bprof-linked-watch');
         watch.onclick = () => { try { app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey, name: String(l.name || ''), who: String(h.name || ''), label: String(p.label || p.profileId || '') }); } catch { /* the live view is optional */ } };
         hr.append(watch, close);

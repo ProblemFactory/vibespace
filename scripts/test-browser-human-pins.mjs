@@ -139,6 +139,9 @@ console.log('— ③ THE HOLDER CENSUS');
     // row B-98ea lane A (lane hub-loop-stalls): the live set's LINKED holders — a lease whose stored facts name a link adds its own
     // key while that link and record stand (the engine's witness); the person's own row is no lease and never in the live set
     liveKeys: 1,
+    // row B-98ea unit 2b (lane lg-vault-file): the owner's watch asks for ONE linked holder's lease by its key and profile (its peer
+    // facts) — a question about that holder's own lease, never «who holds this browser»; the person's own row is no lease
+    holderLeaseOf: 1,
   };
   // holder: "who holds this browser / is it used" — through holdersOn (the conversations' leases + their row)
   const HOLDER = { list: 1, holdersOn: 1 };

@@ -332,7 +332,7 @@ export function openBrowserHuman(app, { profileId, key = null, fresh = null, syn
   return winInfo;
 }
 /**
- * Row B-98ea unit 2b (主开发 r8725): the owner of THIS VibeSpace WATCHES a linked VibeSpace's holder on one of his profiles — the
+ * Row B-98ea unit 2b (主开发 r8725): the owner of THIS VibeSpace WATCHES a linked VibeSpace's holder on one of the owner's profiles — the
  * same `browser-live` window type, keyed by the holder and the profile (sync id `win-blinked-<key>-<profileId>`, two clients
  * converge on one window), WATCH ONLY: no take over, no hand back, no address row (2c brings the takeover on the same socket).
  */
@@ -1839,6 +1839,8 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const sessionName = () => { const r = row(); return r ? (r.webuiName || r.name || '') : ''; };
   const renderTitle = () => {
     if (H) { const lbl = (st.target && st.target.label) || H.label || humanLabel() || ''; try { app.wm.setTitle(winInfo.id, lbl ? t('{label} · you', { label: lbl }) : t('Browse yourself')); } catch { /* window gone */ } return; }
+    // row B-98ea unit 2b: the owner's watch keeps saying WHOSE use it watches (the target's label alone was drawn over it at the hello)
+    if (LK) { const lbl = (st.target && st.target.label) || LK.label || ''; try { app.wm.setTitle(winInfo.id, t('{label} · watching {who} of {name}', { label: lbl || '?', who: LK.who || '?', name: LK.name || '?' })); } catch { /* window gone */ } return; }
     const name = sessionName();
     const tg = st.target;
     const row = (st.rows || []).find((x) => x.ref === curRef());

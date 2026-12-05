@@ -42,7 +42,7 @@
 //        data/grants.json written unparsable while the hub is down, the hub started again over it (24-*-PLANT). TWO SCENES NEED
 //        LANE B's commits (the browser route's four bracket helpers exported, resolveUseRows passing a {kind:'peer'} row): S2b the
 //        tick SAVED and read back (21b-*) and S5 a holder's newest commands in «Linked VibeSpaces» after three asks of its
-//        conversation (23-*), and S5b (row B-98ea unit 2b) «Watch» on that row, pressed: the owner's own window of the holder, watch only (25-*).
+//        conversation (23-*), and S5b (row B-98ea unit 2b) «Watch» on that row, pressed: the owner's own window of the holder, watch only (23b-*).
 //        The two lift BY THE FACT, read from the tree the hub runs (never a flag or an env word); while it does not
 //        hold, ONE named skip line each says which part is missing.
 // Artifacts: PNG + JSON per leg under <tmpdir>/vibespace-who-shots/run-<pid>-<time>/ (the newest three kept;
@@ -875,7 +875,10 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
           ok(linkedVerdict(await press('watch', `document.querySelector('.bprof-linked-watch')`)), `⑪ S5b ${lang}: «${watchWord}» pressed (a real mouse)`);
           const wv = await until(() => p3.ev(`(() => { const t = [...document.querySelectorAll('.window-title')].find((x) => x.textContent === ${J(watchingTitle)}); const win = t && t.closest('.window'); const root = win && win.querySelector('.browser-live'); if (!root) return null; win.setAttribute('data-who-test', 'watchwin'); const badge = root.querySelector('.browser-live-mode'); const drive = [...root.querySelectorAll('.browser-live-mode-btn')].filter((b) => b.style.display !== 'none' && b.offsetParent !== null).map((b) => b.textContent); return { badge: badge ? badge.textContent : null, drive }; })()`), 10000, 120);
           ok(linkedVerdict(!!wv && wv.badge === w('Watching') && wv.drive.length === 0), `⑪ S5b ${lang}: the window "${watchingTitle}" opens WATCH ONLY — its badge «${wv && wv.badge}», no control that drives (${J(wv && wv.drive)})`, wv);
-          await p3.frames(); await p3.shot(`25-${lang}-linked-watch`, '[data-who-test="watchwin"]');
+          await p3.frames();
+          const settled = await until(() => p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const t = win && win.querySelector('.window-title'); return t && t.textContent === ${J(watchingTitle)} ? t.textContent : null; })()`), 3000, 100);
+          ok(linkedVerdict(settled === watchingTitle), `⑪ S5b ${lang}: once the stream has answered, the window still says whose use it watches ("${settled}")`, settled);
+          await p3.shot(`23b-${lang}-linked-watch`, '[data-who-test="watchwin"]');
           await p3.ev(`(() => { const win = document.querySelector('[data-who-test="watchwin"]'); const x = win && win.querySelector('.win-close'); if (x) x.click(); return !!x; })()`);
           await until(() => p3.ev(`!document.querySelector('[data-who-test="watchwin"]')`), 5000, 100);
         }
