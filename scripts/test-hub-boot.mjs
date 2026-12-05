@@ -464,6 +464,27 @@ const same = (s) => s.size === aSet.size && [...aSet].every((p) => s.has(p));
   saidDuring(() => NOGRACE.endRooted(R, { procRoot: FN, graceMs: 80, kill: (pid, s) => sigN.push(s) }));
   ok(sigN.join(' ') === 'SIGKILL', 'RED: with the grace cut the first signal is the hard one (an X server ended so leaves its socket and lock)', sigN);
 }
+// ── ⑫c r8930 (a) (主开发, lane bl-windows — test-deliveries-resume-hub's 432 first-try red, placed): «LEFT» IS WHAT MAY STILL RUN. Two
+// rooted processes; the first one signalled takes the other with it (a child that ends with its parent), so the other is GONE at its
+// re-read just before its signal. Nothing of it is left: the stop's «left» is empty on the no-grace road (the restart leg's graceMs: 0)
+// and on the graced one; the primitive endByIdentity still answers that entry «gone» (⑦).
+{
+  console.log('⑫c r8930 (a): a process gone before its signal is not «left»');
+  const HOMEG = path.join(R, 'h');
+  const scene = (H, tag, graceMs) => {
+    const D = scratchDir(tag), fk = fakeIn(D); fk(7401, { env: { HOME: HOMEG } }); fk(7402, { env: { HOME: HOMEG } });
+    const sig = [];
+    const kill = (pid, s) => { sig.push([pid, s]); fs.rmSync(path.join(D, String(pid === 7401 ? 7402 : 7401)), { recursive: true, force: true }); };   // the first signalled takes the other with it
+    const { out } = saidDuring(() => H.endRooted(R, { procRoot: D, graceMs, kill }));
+    return { left: out.left.map((x) => `${x.pid}:${x.why}`), signalled: out.signalled.map((x) => x.pid), sig };
+  };
+  const g0 = scene(HB, 'hb-gone-0', 0), g1 = scene(HB, 'hb-gone-80', 80);
+  ok(g0.left.length === 0 && g0.signalled.length === 1 && g1.left.length === 0 && g1.signalled.length === 1,
+    'the one gone at its re-read is neither signalled nor «left» — on the no-grace road (a restart\'s graceMs: 0) and on the graced one', { g0, g1 });
+  const GONELEFT = await mutant('gone-left', patch('const leftMayRun = (h) => h.why !== \'gone\';\n', 'const leftMayRun = () => true;\n'));
+  const r0 = scene(GONELEFT, 'hb-gone-red', 0);
+  ok(r0.left.length === 1 && /:gone$/.test(r0.left[0]), 'RED (the release\'s answer, every entry kept): the child its own parent took with it is reported «left … gone» — the restart leg\'s «left is empty» goes red with nothing running', r0);
+}
 ok(verdictOf(same(endedOver(HB))), 'THE HELPER over the snapshot: exactly A\'s four (the hub, g1, g2, g3), never the outsider — the snapshot controls are judged against this');
 const NEAR = await mutant('near-unfiltered', patch("      if (done.has(`${n.pid}:${n.starttime}`)) continue;\n", ''));
 const m9x = hubMidExit(NEAR, 'midexit-red');

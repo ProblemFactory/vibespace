@@ -373,7 +373,17 @@ const settle = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer
  *  { signalled, left } + `hard`: the identities that needed the hard signal. */
 export const GRACE_MS = 2000, GRACE_STEP_MS = 20;
 const aliveAs = (x, procRoot) => { const f = statFields(x.pid, procRoot); return !!f && f.starttime === x.starttime && f.state !== 'Z'; };
-export function endGraced(list, { signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
+/** «LEFT» IS WHAT MAY STILL RUN (主开发 r8930 (a), lane bl-windows — test-deliveries-resume-hub's 432 red, placed): an end's `left` names the
+ *  processes this end did not end and that may still run. One found GONE at its re-read just before its signal (no such pid any more:
+ *  a child that ended with its parent, between the listing and its signal) ended by itself — nothing of it is left. The hard pass
+ *  already dropped it (r7311); the soft pass and the no-grace road (a stop with graceMs: 0) kept it, so a restart's «left» named a
+ *  child its own hub took with it. endByIdentity (the primitive) still answers every listed entry's fate, «gone» included. */
+const leftMayRun = (h) => h.why !== 'gone';
+export function endGraced(list, opts = {}) {
+  const r = endGracedAll(list, opts);
+  return { ...r, left: r.left.filter(leftMayRun) };
+}
+function endGracedAll(list, { signal = 'SIGKILL', procRoot = '/proc', kill, graceMs = GRACE_MS } = {}) {
   if (signal !== 'SIGKILL') return endByIdentity(list, { signal, procRoot, kill });
   const grace = graceOnRoad(graceMs);   // the signal's road: only what is left of its ONE deadline, the rest of the end keeps 1.5 s (r7620 (5))
   if (!grace) return { ...endByIdentity(list, { signal, procRoot, kill }), hard: [] };
