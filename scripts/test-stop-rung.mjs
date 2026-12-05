@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
-import { inProcessWalker } from './lib/mark-walk-in-process.mjs';   // B-d8f4 (9): the engine's mark walk left the hub's loop — this suite's membersOf stub answers it in-process
+import { inProcessWalker } from './lib/mark-walk-in-process.mjs';
+import { gitEnvFrom } from './git-env.mjs';   // §14: the census lists the TRACKED files   // B-d8f4 (9): the engine's mark walk left the hub's loop — this suite's membersOf stub answers it in-process
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PI = require(path.join(ROOT, 'src/proc-identity.js'));
@@ -211,7 +212,7 @@ console.log('§11 B-7ca1 — the group rung (no scope): a TASK\'s stop ends what
   const anyRun = anchored(WRAP, OURS, "  const ours = () => true;   // MUTANT: the job's mark alone", 'b7ca1-run-mark-cut');
   // (b) a FORCE stop: the wrapper is SIGKILLed (its stop step never runs) — the ENGINE ends what carries THIS run's mark, beside the tree
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
-  const MK = "      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!group && PI.pgidOf(id.pid) === Number(stamp.pid)) || hubs(id.pid) || ko.has(id.pid)) continue;";
+  const MK = "      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || hubs(id.pid) || ko.has(id.pid)) continue;";   // r9097 (1): the group skipped only when its signal was sent
   const RM = "mark: `VIBESPACE_JOB_RUN=${job.id}:${run0.startedAt}`";
   ok(JSRC.split(MK).length === 2 && JSRC.split(RM).length === 2, 'control setup: the engine\'s mark kill and its run\'s mark are found once each in jobs.js');
   const noMark = MJ.load('src/jobs.js', anchored(JSRC, MK, '      continue;   /* MUTANT: no mark kill */', 'b7ca1-engine-mark-cut'), 'b7ca1-engine-mark-cut');
@@ -365,14 +366,134 @@ console.log('§13 B-25a2\'s round (主开发 r9010 (e)): THE ENGINE\'s HARD STEP
     PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.hubShapedIn = (p) => !!shapes[p]; PI.keptByChain = () => false;
     try { jm._killTree(job, { pid: WR, starttime: 1 }, { group: false }); } finally { Object.assign(PI, keep); }
     try { jm.shutdown(); } catch { }
-    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup, held: job._treeHubHeld };
+    return { sent: sent.map((p) => p - WR), said: logs.join(' | '), hubInGroup: job._treeHubInGroup };
   };
   const tree = [[J, WR, J, 'node'], [H, J, H, 'claude'], [P, WR, P, 'sleep']];
   const e = await hardStep('e', { members: tree, shapes: { [J]: true } }), er = await hardStep('e-red', { members: tree, shapes: {} });
-  ok(e.sent.join() === '3' && /left alone 2 processes: a VibeSpace hub started inside the job and what it runs/.test(e.said) && e.held === true && er.held === false, '(e) THE ENGINE\'s HARD STEP judges its tree by its listing: J (a hub of this checkout by its shape, standing) and H (listed under it) are never killed — P is; said in the job\'s log; and it tells the scope\'s kill to go AROUND the hub (held)', e);
+  ok(e.sent.join() === '3' && /left alone 2 processes: a VibeSpace hub started inside the job and what it runs/.test(e.said), '(e) THE ENGINE\'s HARD STEP judges its tree by its listing: J (a hub of this checkout by its shape, standing) and H (listed under it) are never killed — P is; said in the job\'s log', e);
   ok(er.sent.includes(1) && er.sent.includes(2), 'RED (the shape rule\'s input taken away — no hub by its shape): the hard step kills the hub and its conversation (the law above bites)', er);
   const g = await hardStep('e-group', { members: [[J, WR, WR, 'node'], [H, J, H, 'claude'], [G, WR, WR, 'sleep']], shapes: { [J]: true } });
   ok(g.hubInGroup === true && g.sent.join() === '4', '(e) A HUB IN THE JOB\'s GROUP: the group\'s members killed one by one (G), the hub and H left — and the group\'s SIGKILL goes to the leader alone (_killGroup reads it)', g);
+}
+{
+  // 主开发 r9097, THE TEST LIVES AT THE WRITER: a scope holding J (a hub of this checkout by its shape, standing), its conversation H and the
+  // job's own P (deaf). PI stubbed (no read of the machine, every signal a note); the fake kernel's cgroup.kill a scratch file (written ⇒
+  // the scope killed whole). Each road with its RED: a copy of the engine whose writer has no test
+  const WR2 = 4194304 + 9200, J2 = WR2 + 1, H2 = WR2 + 2, P2 = WR2 + 3, KF = path.join(D, 'r9097-scope');
+  fs.mkdirSync(KF, { recursive: true });
+  const parents2 = { [J2]: WR2, [H2]: J2, [P2]: WR2 };
+  const writerScene = async (Mod, tag, road) => {
+    const dd = path.join(D, `r9097-${tag}`); fs.mkdirSync(dd, { recursive: true });
+    fs.writeFileSync(path.join(KF, 'cgroup.kill'), '');
+    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [], hubCgroup: '/not/this/hub', reapReadMs: 2000 });
+    const scope = { unit: `jobs-r9097-${tag}.scope`, dir: KF, cg: '/fake/r9097' };
+    const keep = {}; for (const k of ['statRest', 'hubShapedIn', 'keptByChain', 'identityOf', 'signalIdentity']) keep[k] = PI[k];
+    const sent = [];
+    PI.statRest = (p) => (parents2[p] ? ['S', String(parents2[p])] : null);
+    PI.hubShapedIn = (p) => Number(p) === J2;
+    PI.keptByChain = (p, k, o = {}) => { for (let q = Number(p), hop = 0; q > 1 && hop < 8; q = parents2[q] || 0, hop++) { if (o.stop && o.stop.has(q)) return false; if (o.isRoot && o.isRoot(q)) return true; } return false; };
+    PI.identityOf = (p) => ({ pid: Number(p), starttime: 5, bootId: 'b' });
+    PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; };
+    jm._scopeProcs = async () => [J2, H2, P2].map(String);
+    jm._hubAncestors = () => new Set(); jm._runScope = () => scope; jm._runWrapper = () => WR2; jm._hubIsMain = () => false;
+    let r = null;
+    try {
+      if (road === 'retry') {   // the FIRST way round answered «refused»: this is the NEXT tick of the kill step
+        const job = { id: `jb-r9097-${tag}`, kind: 'task', runs: [{ startedAt: 1 }] };
+        job._scopeKilled = { unit: scope.unit, at: Date.now(), r: 'refused' };
+        let p = null; const ks = jm._killScope.bind(jm); jm._killScope = (...a) => (p = ks(...a));
+        jm._escalate(job, scope, 'it did not end');
+        r = p ? await p : 'not asked';
+      } else {   // the reap: the wrapper's end said «not empty» (or left none) — its one read of the pass handed to the writer
+        const job = { id: `jb-r9097-${tag}`, kind: 'task', runs: [{ startedAt: 1 }] };
+        jm._readExit = () => null; jm._hubMainOf = () => false; jm._wrapperUnproven = () => ''; jm._ctlJson = () => null; jm._reapSaid = () => true;
+        r = await jm._reapOnce(job, job.runs[0]);
+      }
+    } finally { Object.assign(PI, keep); }
+    const written = fs.readFileSync(path.join(KF, 'cgroup.kill'), 'utf8') === '1';
+    try { jm.shutdown(); } catch { }
+    return { r, written, sent: [...new Set(sent)].map((p) => p - WR2) };
+  };
+  const real2 = require(path.join(ROOT, 'src/jobs.js')), JSRC2 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+  const NOTEST = MJ.load('src/jobs.js', anchored(JSRC2, '    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '', 'r9097: the writer without its test'), 'r9097-notest');
+  for (const road of ['retry', 'reap']) {
+    const c = await writerScene(real2, road, road), x = await writerScene(NOTEST, `${road}-red`, road);
+    ok(!c.written && !c.sent.includes(1) && !c.sent.includes(2) && c.sent.includes(3), `r9097 THE TEST AT THE WRITER — ${road === 'retry' ? 'the kill step\'s NEXT tick after a first way round that answered «refused»' : 'the reap, its one read handed to the writer'}: the scope's kill is NOT written; nothing of J (a hub by its shape) or H is signalled; the job's P one by one (answer ${c.r})`, c);
+    ok(x.written, `RED (the test taken out of the writer) — ${road}: cgroup.kill written over J and H (the law above bites)`, x);
+  }
+}
+{
+  // r9097 (1) THE GROUP RUNG's OTHER HALF: a hub J in the job's GROUP sends the group's SIGKILL to the leader alone — so the marked walk
+  // must not skip the group's members: G, the job's own helper re-parented out of the tree but still in its group, carrying the run's
+  // mark, is signalled by the walk; RED: the old skip (as if the group's signal had reached it)
+  const WR3 = 4194304 + 9300, J3 = WR3 + 1, G3 = WR3 + 2;
+  const walkScene = async (Mod, tag) => {
+    const dd = path.join(D, `r9097g-${tag}`); fs.mkdirSync(dd, { recursive: true });
+    const logs = [], sent = [];
+    const jm = new Mod.JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
+    jm._hubAncestors = () => new Set(); jm._runLogLine = () => { }; jm._runLogFile = () => null; jm._runScope = () => null;
+    const job = { id: `jb-r9097g-${tag}`, kind: 'task', runs: [{ startedAt: 1700000000000 }] };
+    const keep = {}; for (const k of ['treeOf', 'membersOf', 'signalIdentity', 'keptOut', 'pgidOf', 'hubShapedIn', 'keptByChain']) keep[k] = PI[k];
+    PI.treeOf = () => Object.assign([{ pid: J3, starttime: 5, bootId: 'b', comm: 'node', pgid: WR3, ppid: WR3 }], { cut: false, pruned: 0 });
+    PI.membersOf = () => Object.assign([{ pid: G3, starttime: 5, bootId: 'b' }], { scan: { scanned: 1, total: 1, cut: false } });
+    PI.signalIdentity = (id) => { sent.push(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = (p) => (Number(p) === G3 ? WR3 : 0);
+    PI.hubShapedIn = (p) => Number(p) === J3; PI.keptByChain = () => false;
+    const MW = require(path.join(ROOT, 'src/server/marked-walk.js')); MW.setRunImpl(inProcessWalker(PI));
+    try { jm._killTree(job, { pid: WR3, starttime: 1 }, { group: false }); if (typeof jm.markWalksSettled === 'function') await jm.markWalksSettled(); } finally { Object.assign(PI, keep); MW.setRunImpl(null); }
+    try { jm.shutdown(); } catch { }
+    return { sent: sent.map((p) => p - WR3), hubInGroup: job._treeHubInGroup };
+  };
+  const JSRC3 = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
+  const OLDSKIP = MJ.load('src/jobs.js', anchored(JSRC3, '(!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid))', '(!group && PI.pgidOf(id.pid) === Number(stamp.pid))', 'r9097 (1): the old skip'), 'r9097-oldskip');
+  const g = await walkScene(require(path.join(ROOT, 'src/jobs.js')), 'cure'), gx = await walkScene(OLDSKIP, 'red');
+  ok(g.hubInGroup === true && g.sent.includes(2) && !g.sent.includes(1), 'r9097 (1) A HUB IN THE JOB\'s GROUP: the group\'s SIGKILL goes to the leader alone, so the marked walk ends G (the job\'s helper out of the tree, still in its group, carrying the run\'s mark) — J never', g);
+  ok(!gx.sent.includes(2), 'RED (the old skip — as if the group\'s signal had reached it): G survives the force, unsaid (the law above bites)', gx);
+}
+console.log('§14 主开发 r9097 THE CENSUS — every place in the tree that writes a scope\'s kill file or signals a process group is a row; a job\'s scope or group asks for a hub first; a new site, or a job\'s without its test, is red');
+{
+  const SITE14 = /cgroup\.kill'|'cgroup\.kill|process\.kill\(\s*-|signalIdentity\([^)]*group: *(true|!)|'kill', `--signal=/, COMMENT14 = /^\s*(\/\/|\/?\*|#)/;
+  const WRAP_HELD = /const judge = list && kept && kept\.listing \? kept\.listing\(listingOf\(list\)\) : kept;\n\s+const held = list === null \? keptInScope\(\) : judge \?/;
+  const WRAP_TERM = /const scopeTerm = \(sig\) => \{[^\n]*const inside = keptInScope\(\); if \(inside\)/;
+  // [file, needle, kind, sites, tests (job: each must match the file) | why (own)]
+  const KR = [
+    ['data/bin/job-wrapper.js', "'kill', `--signal=${sig}`, `${unit}.scope`", 'job', 1, [WRAP_HELD, WRAP_TERM]],   // the manager's kill: forceScope's held judge (its listing); scopeTerm only on an UNREAD list, its kept-out roots by their cgroup file (named: a hub by its shape there is not known)
+    ['data/bin/job-wrapper.js', "path.join(scopeDir, 'cgroup.kill')", 'job', 1, [WRAP_HELD]],
+    ['src/jobs.js', "return PI.signalIdentity(stamp, sig, { group: !inGroup, what: `job ${job.id}` }).ok;", 'job', 1, [/let inGroup = PI\.pgidOf\(process\.pid\) === Number\(stamp\.pid\);/, /if \(sig === 'SIGKILL' && job\._treeHubInGroup\) inGroup = true;/]],
+    ['src/jobs.js', "path.join(scope.dir, 'cgroup.kill')", 'job', 1, [/async _killScope\(scope, out = \{\}, wrapper = 0, listed = undefined\) \{/, /if \(this\._shapeHeldIn\(listing\)\) \{ out\.shaped = true; return this\._killAroundHub\(scope, out, wrapper\); \}/]],
+    ['src/jobs.js', "{ group: !hubInGroup, what: `job ${l.job.id}'s late wrapper` }", 'job', 1, [/const hubInGroup = PI\.pgidOf\(process\.pid\) === Number\(st\.pid\);/]],   // SIGTERM, a stop's soft signal: this hub in the group ⇒ the leader alone; a hub by its shape there hears it as it hears every stop (r9010 (a)'s premise)
+    ['src/claude-oat-probe.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the tracer groups it spawned itself (detached)'],
+    ['src/claude-oat-probe.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 3, 'the tracer group it spawned'],
+    ['src/claude-oat-probe.js', "process.kill(-vc.pid, 'SIGKILL')", 'own', 2, 'its --version run\'s tracer group'],
+    ['src/codex-reset-helper.js', 'process.kill(-child.pid, sig)', 'own', 1, 'its own reset child\'s group'],
+    ['src/desktop-serve.js', "process.kill(-leaderPid, 'SIGTERM')", 'own', 1, 'the display session it started'],
+    ['src/desktop-serve.js', "process.kill(-leaderPid, 'SIGKILL')", 'own', 1, 'the display session it started'],
+    ['src/device-mount.js', "process.kill(-rc.pid, 'SIGKILL')", 'own', 1, 'its own rclone child\'s group'],
+    ['src/server/browser-cli-install.js', "process.kill(-child.pid, 'SIGTERM')", 'own', 1, 'its own install step\'s group'],
+    ['src/server/browser-installs.js', "process.kill(-pid, 'SIGTERM')", 'own', 1, 'a stalled install step it started'],
+    ['src/server/child-starter-proc.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the starter\'s session child\'s own group'],
+    ['src/server/child-starter.js', "process.kill(-c.pid, 'SIGKILL')", 'own', 1, 'the old road\'s session child\'s own group'],
+    ['src/server/cli-models-door.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 1, 'its own CLI child\'s group'],
+    ['src/server/cli-models-door.js', "process.kill(-held, 'SIGKILL')", 'own', 1, 'its own CLI group after the leader\'s exit (proven)'],
+    ['src/server/provider-test.js', "process.kill(-held, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group after the leader\'s exit (proven)'],
+    ['src/server/provider-test.js', "process.kill(-child.pid, 'SIGKILL')", 'own', 1, 'the provider Test\'s own CLI group'],
+    ['src/server/vault-run-door.js', 'process.kill(-child.pid, sig)', 'own', 1, 'its own vault run child\'s group'],
+  ];
+  const tracked = spawnSync('git', ['-C', ROOT, 'ls-files', '-z', '--', 'src', 'data/bin', 'server.js'], { encoding: 'utf8', env: gitEnvFrom(process.env), maxBuffer: 1 << 24 }).stdout.split('\0').filter(Boolean);
+  const census14 = (read) => {
+    const found = [];
+    for (const f of tracked) { let t = ''; try { t = read(f); } catch { continue; } for (const l of t.split('\n')) if (!COMMENT14.test(l) && SITE14.test(l)) found.push({ f, l }); }
+    const unlisted = found.filter((x) => !KR.some((r) => r[0] === x.f && x.l.includes(r[1]))).map((x) => `${x.f}: ${x.l.trim().slice(0, 100)}`);
+    const wrong = KR.filter((r) => found.filter((x) => x.f === r[0] && x.l.includes(r[1])).length !== r[3]).map((r) => `${r[0]} «${r[1].slice(0, 50)}»`);
+    const untested = KR.filter((r) => r[2] === 'job' && !r[4].every((rx) => rx.test(read(r[0])))).map((r) => `${r[0]} «${r[1].slice(0, 50)}»`);
+    return { found: found.length, unlisted, wrong, untested };
+  };
+  const readTree = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const c14 = census14(readTree);
+  ok(c14.found === KR.reduce((n, r) => n + r[3], 0) && !c14.unlisted.length && !c14.wrong.length && !c14.untested.length, `r9097 THE CENSUS: ${c14.found} sites in ${tracked.length} tracked files — ${KR.filter((r) => r[2] === 'job').length} rows of a JOB's scope or group, each asking for a hub before it writes or signals; ${KR.filter((r) => r[2] === 'own').length} rows of a group a module spawned itself`, c14);
+  const planted = census14((f) => (f === 'src/jobs.js' ? readTree(f) + "\n  try { process.kill(-made.pid, 'SIGKILL'); } catch { }\n" : readTree(f)));
+  ok(planted.unlisted.length === 1, 'RED (a new site with no row): the census names it (the law above bites)', planted.unlisted);
+  const bare = census14((f) => (f === 'src/jobs.js' ? readTree(f).replace('    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }\n', '') : readTree(f)));
+  ok(bare.untested.length === 1 && /cgroup\.kill/.test(bare.untested[0]), 'RED (the writer without its test): the census names the job\'s row (the law above bites)', bare.untested);
 }
 ok(!expired.length, 'r4294 HARNESS: every wait of the stop scenes met its fact inside its bound — a process read gone or quiet, the forced end\'s sentences in the job\'s log; an expiry is NAMED here, never read silently', expired);
 

@@ -14537,6 +14537,7 @@ export default {
   "{n} processes not stopped: not proven the job's — they may still be running": "{n} 個のプロセスは停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
   "1 process not stopped (pid {pids}): not proven the job's — it may still be running": "1 個のプロセス（pid {pids}）は停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 round (lane bl-jobs, 主开发 r9010 (c): with its numbers)
   "{n} processes not stopped (pid {pids}): not proven the job's — they may still be running": "{n} 個のプロセス（pid {pids}）は停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 round (lane bl-jobs, 主开发 r9010 (c): with its numbers)
+  "{n} processes not stopped (pid {pids} and {more} more): not proven the job's — they may still be running": "{n} 個のプロセス（pid {pids} ほか {more} 個）は停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 round (lane bl-jobs, 主开发 r9097 (4): the rest's count)
   "its stop could not look at 1 process it started — it may still be running": "停止時、このジョブが起動した 1 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止時、このジョブが起動した {n} 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止時、このジョブが起動したすべてのプロセスを確認できませんでした——一部はまだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at

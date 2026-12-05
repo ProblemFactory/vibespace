@@ -713,7 +713,7 @@ async function forceScope(why) {
   const held = list === null ? keptInScope() : judge ? list.filter((p) => judge(p)).length : 0;   // its read r1 (S1): a list unread is no proof the hub is not there
   // its read (round wwa7r2uc1, MUST): the end says what was DONE — the job's own processes killed one by one (the hub's left alone), or,
   // its list unread, nothing (the end says «could not be read: may still run») — never «its scope was killed»
-  if (held) { sayKept(held, 'its kill', list === null); let n = 0; for (const p of scopeRows() || []) if (killNow(p)) n++; if (n && !forced) forced = why.replace(/its scope was killed$/, 'its own processes were killed one by one (the VibeSpace hub in its scope left alone)'); return n > 0; }   // the end says what was DONE: «by force» only when one was killed
+  if (held) { sayKept(held, 'its kill', list === null); let n = 0; for (const p of scopeRows() || []) if (killNow(p)) { n++; killedK.add(termKey(p)); } if (n && !forced) forced = why.replace(/its scope was killed$/, 'its own processes were killed one by one (the VibeSpace hub in its scope left alone)'); return n > 0; }   // the end says what was DONE: «by force» only when one was killed
   if (list !== null && !list.length) return false;   // its fresh read (SHOULD 3): the list GONE or empty — nothing of the job is left: no kill, never «its scope was killed»
   if (!forced) forced = why; // the first kill's why — and every call kills (round 5: a label is never the guard)
   await scopeKill('SIGKILL');

@@ -601,7 +601,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
     const env = { scopeDir: '/fake/scope', keptTest: () => (scope.hub ? (p) => String(p) === '4100' : null), procsOf: () => scope.procs.slice(), procsOrNull: () => (scope.unread ? null : scope.procs.slice()), keptInScope: () => scope.inside || 0,
       scopeRows: () => scope.procs.filter((p) => p !== '4100').map((p) => [Number(p), 1, 1]), killNow: (r) => { calls.push('kill ' + r[0]); return true; },
       scopeKill: async (sig) => { calls.push('scope ' + sig); return true; }, sayKept: (n, w, u) => calls.push(`said ${n} ${w}${u ? ' unread' : ''}`),
-      fs: { writeFileSync: (f) => calls.push('write ' + path.basename(f)) }, path };
+      fs: { writeFileSync: (f) => calls.push('write ' + path.basename(f)) }, path, killedK: new Set(), termKey: ([p, st]) => `${p}:${st}` };   // r9097 (2): the force's kills join the stop's own doing
     const f = new Function(...Object.keys(env), `let forced = null; ${fnOf(src, 'async function forceScope(why) {')}\nreturn forceScope;`)(...Object.values(env));   // eslint-disable-line no-new-func
     return f('it did not end').then(() => calls);
   };
@@ -834,7 +834,7 @@ console.log('§10 B-2c5c — the job\'s stop never ends a hub that runs inside i
   // scope was killed»); its list unread, nothing (no «stopped by force» at all: the end says «could not be read: may still run»)
   const forcedOf = async (src, scope) => {
     const env = { scopeDir: '/fake/scope', keptTest: () => (scope.hub ? (p) => String(p) === '4100' : null), procsOf: () => scope.procs.slice(), procsOrNull: () => (scope.unread ? null : scope.procs.slice()), keptInScope: () => scope.inside || 0,
-      scopeRows: () => (scope.unread ? null : scope.procs.filter((p) => p !== '4100').map((p) => [Number(p), 1, 1])), killNow: () => true, scopeKill: async () => true, sayKept: () => { }, fs: { writeFileSync: () => { } }, path };
+      scopeRows: () => (scope.unread ? null : scope.procs.filter((p) => p !== '4100').map((p) => [Number(p), 1, 1])), killNow: () => true, scopeKill: async () => true, sayKept: () => { }, fs: { writeFileSync: () => { } }, path, killedK: new Set(), termKey: ([p, st]) => `${p}:${st}` };
     const o = new Function(...Object.keys(env), `let forced = ''; ${fnOf(src, 'async function forceScope(why) {')}\nreturn { f: forceScope, forced: () => forced };`)(...Object.values(env));   // eslint-disable-line no-new-func
     await o.f('it did not end on SIGTERM in 10 s — its scope was killed'); return o.forced();
   };

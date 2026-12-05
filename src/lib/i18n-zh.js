@@ -14538,6 +14538,7 @@ export default {
   "{n} processes not stopped: not proven the job's — they may still be running": "{n} 个进程未停止：未能证明它们属于此作业——它们可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
   "1 process not stopped (pid {pids}): not proven the job's — it may still be running": "1 个进程未停止（pid {pids}）：未能证明它属于此作业——它可能仍在运行",   // B-25a2 round (lane bl-jobs, 主开发 r9010 (c): with its numbers)
   "{n} processes not stopped (pid {pids}): not proven the job's — they may still be running": "{n} 个进程未停止（pid {pids}）：未能证明它们属于此作业——它们可能仍在运行",   // B-25a2 round (lane bl-jobs, 主开发 r9010 (c): with its numbers)
+  "{n} processes not stopped (pid {pids} and {more} more): not proven the job's — they may still be running": "{n} 个进程未停止（pid {pids} 及另外 {more} 个）：未能证明它们属于此作业——它们可能仍在运行",   // B-25a2 round (lane bl-jobs, 主开发 r9097 (4): the rest's count)
   "its stop could not look at 1 process it started — it may still be running": "停止时有 1 个它启动的进程没能查看——它可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止时有 {n} 个它启动的进程没能查看——它们可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止时没能查看它启动的每一个进程——有些可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at

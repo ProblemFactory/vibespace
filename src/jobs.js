@@ -2608,7 +2608,7 @@ class JobManager {
     const heldOf = (m) => { for (let q = m, hop = 0; q && hop < 64; q = listed.get(q.ppid), hop++) if (isHubM(q.pid)) return true; return hubT(m.pid); };
     const held = new Set(t.filter(heldOf).map((m) => m.pid)), hubInGroup = t.some((m) => held.has(m.pid) && m.pgid === Number(stamp.pid));
     const tree = (group || hubInGroup ? t : t.filter((m) => m.pgid !== Number(stamp.pid))).filter((m) => !held.has(m.pid));
-    job._treeHubInGroup = hubInGroup; job._treeHubHeld = held.size > 0;   // read in the same tick: the group's SIGKILL to the leader alone (_killGroup); the scope killed around the hub (_escalate)   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
+    job._treeHubInGroup = hubInGroup;   // read by _killGroup in the same tick: its group's SIGKILL goes to the leader alone   // the group dies with the group's SIGKILL — B-2c5c: unless the hub is in it (then the group's members too, the hub's pruned)
     const killed = [], refused = [];
     let unjudged = 0;
     for (const m of tree) { const r = PI.signalIdentity(m, 'SIGKILL', { what: `job ${job.id}'s tree` }); if (r.ok) killed.push(m.comm); else if (r.why === 'not-ours') refused.push(m.comm); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++; }   // a recycled pid: that member had ended
@@ -2627,7 +2627,7 @@ class JobManager {
     const mscan = marked.scan || {}, ww = PI.walkWords(mscan);   // r4324: the walk's words from the ONE builder
     let escaped = 0;
     for (const id of marked) {
-      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!group && PI.pgidOf(id.pid) === Number(stamp.pid)) || hubs(id.pid) || ko.has(id.pid)) continue;   // the group's own die with the group's SIGKILL — unless the hub is in it (never signalled: each one here)
+      if (id.pid === Number(stamp.pid) || inTree.has(`${id.pid}:${id.starttime}`) || (!(group || hubInGroup) && PI.pgidOf(id.pid) === Number(stamp.pid)) || hubs(id.pid) || ko.has(id.pid)) continue;   // r9097 (1): a hub in the group ⇒ no group signal goes — its members are this walk's (the hub's own spared by hubs)   // the group's own die with the group's SIGKILL — unless the hub is in it (never signalled: each one here)
       const r = PI.signalIdentity(id, 'SIGKILL', { what: `job ${job.id}'s mark` }); if (r.ok) escaped++; else if (r.why === 'not-ours') refused.push(`pid ${id.pid}`); else if (r.why !== 'gone' && r.why !== 'stale' && r.why !== 'pid-recycled') unjudged++;
     }
     // B-c134 cure (MUST B): said where the person reads — the job's OWN log (a force stop's wrapper is dead: nobody else writes it),
@@ -2695,11 +2695,18 @@ class JobManager {
    *  'killed'; 'gone' (nothing there to kill: the scope is gone, or empty); 'nokill' (the scope still holds processes and has no
    *  cgroup.kill — a kernel before 5.14); 'refused' (another error); 'unread' (its read did not answer) — round 5 said «no
    *  cgroup.kill» for a scope that was merely gone */
-  async _killScope(scope, out = {}, wrapper = 0) {
+  async _killScope(scope, out = {}, wrapper = 0, listed = undefined) {
     if (!scope || !scope.dir) return 'gone';
     // B-2c5c: a scope that holds THIS hub (started by hand inside the job) is never killed WHOLE — its cgroup.kill would end the hub
     // and everything it runs: the job's own processes are killed one by one instead ('hub'), the hub's left alone
     if (await this._hubInScope(scope)) return this._killAroundHub(scope, out, wrapper);
+    // 主开发 r9097, THE TEST LIVES AT THE WRITER: before its cgroup.kill this function reads the scope's OWN listing — the caller's of the same
+    // pass (the reap's: one read a pass), else its own — for a hub of this checkout by its SHAPE and what runs under one (each member's
+    // parent read within the listing): one inside ⇒ the job's processes one by one around it ('hub'); a listing that cannot be read ⇒ no
+    // kill written ('unread', said by the caller, retried) — no caller decides, no fact is carried from call to call
+    const listing = listed !== undefined ? listed : await this._scopeProcs(scope);
+    if (listing === null) { out.code = `its list ${this._listWords(scope)}`; return 'unread'; }
+    if (this._shapeHeldIn(listing)) { out.shaped = true; return this._killAroundHub(scope, out, wrapper); }
     const err = await fs.promises.writeFile(path.join(scope.dir, 'cgroup.kill'), '1', { flag: fs.constants.O_WRONLY }).then(() => null, (e) => e || {});
     if (!err) return 'killed';
     out.code = err.code || 'an error'; // round 7: a refused kill says its errno
@@ -2770,6 +2777,14 @@ class JobManager {
   // B-25a2's round (主开发 r9010 (e)): the wrapper's rule on the engine — a hub of THIS checkout by its SHAPE (one booting, one with another
   // data folder) started inside the job is a root of the chain too, read once a pass
   _hubTest(wrapper = 0) { const memo = new Map(), isRoot = typeof this._hubShapeRoot === 'function' ? this._hubShapeRoot() : null; let anc = null; return (pid) => { const p = Number(pid); if (!memo.has(p)) memo.set(p, this._hubsOwn(p, wrapper, isRoot) || (anc || (anc = this._hubAncestors())).has(p)); return memo.get(p); }; }
+  /** 主开发 r9097: of a scope's OWN listing, is a member a hub of this checkout by its SHAPE, or listed under one (its parent read in the same
+   *  pass, the chain walked WITHIN the listing — nothing outside the scope read)? The scope-kill writer's one test */
+  _shapeHeldIn(pids) {
+    const isHub = this._hubShapeRoot(), up = new Map(), own = new Set((pids || []).map(Number));
+    for (const p of own) { const r = PI.statRest(p); if (r) up.set(p, Number(r[1])); }
+    for (const p of own) for (let q = p, hop = 0; own.has(q) && hop < 64; q = up.get(q), hop++) { if (isHub(q)) return true; if (!up.has(q)) break; }
+    return false;
+  }
   /** r9010 (e): a hub of THIS checkout by its SHAPE, read once a pass — a root of _hubsOwn's chain */
   _hubShapeRoot() { const shaped = new Map(); return (q) => { const k = Number(q); if (!shaped.has(k)) shaped.set(k, k !== process.pid && PI.hubShapedIn(k, HUB_CHECKOUT)); return shaped.get(k); }; }
   /** B-2c5c, its readers' should (round wwa7r2uc1): a process UP this hub's own parent chain — its launcher (`./run.sh`, `npm start`)
@@ -2808,7 +2823,7 @@ class JobManager {
   /** B-2c5c: the words of a scope killed around the hub */
   _hubScopeWords(out) {
     const h = (out && out.hub) || {}, k = h.killed || 0;
-    return `its scope holds this VibeSpace hub (started inside the job) — never killed whole: ${k} of its process${k === 1 ? '' : 'es'} killed one by one, the hub and what it runs left alone`;
+    return `its scope holds ${out && out.shaped ? 'a VibeSpace hub of this checkout' : 'this VibeSpace hub'} (started inside the job) — never killed whole: ${k} of its process${k === 1 ? '' : 'es'} killed one by one, the hub and what it runs left alone`;
   }
   /** THE STOP'S GRACE (round 5) — the wrapper's drain bound is the same number (a suite's seam shortens both: memorySample.stopMs) */
   _graceMs() { const s = Number(this.d.memorySample && this.d.memorySample.stopMs); return s > 0 ? Math.min(s, STOP_GRACE_MS) : STOP_GRACE_MS; }
@@ -2868,11 +2883,9 @@ class JobManager {
     }
     if (k && !['refused', 'unread', 'nokill'].includes(k.r)) return true; // its kill in flight or landed: the next rung waits its step
     const rec = job._scopeKilled = { unit: scope.unit, at: k ? k.at : now() };
-    job._treeHubHeld = false;
     if (!k) { const st = this._readStamp(job); if (this._verifyAlive(st)) this._killTree(job, st); }   // B-c134: what moved out of the scope dies with it (read first)
     const ko = {};
-    // r9010 (e): the tree held a hub of this checkout by its shape (started inside the job, standing) — its scope is killed AROUND it, never whole
-    (job._treeHubHeld ? this._killAroundHub(scope, ko, this._runWrapper(job, run)) : this._killScope(scope, ko, this._runWrapper(job, run))).then((r) => { rec.r = r; if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); });   // B-2c5c
+    this._killScope(scope, ko, this._runWrapper(job, run))   // r9097: the writer reads its scope for a hub by its shape, every call.then((r) => { rec.r = r; if (r === 'killed') said('its scope was killed'); else if (r === 'hub') said(this._hubScopeWords(ko)); });   // B-2c5c
     return true;
   }
   /** a run's SIGTERM — a stop's, a timeout's, an until-marker's — and (round 7) the STOP'S INTENT before it, beside the run's
@@ -2974,7 +2987,7 @@ class JobManager {
     // — a late answer still counts: what it killed is said by the attempt that sees the scope empty). Round 7: a write still in
     // flight from an earlier attempt is INSPECTED, never awaited again
     const fresh = !st.kill, k = st.kill || (st.kill = { out: {} });
-    if (fresh) k.p = this._killScope(scope, k.out, this._runWrapper(job, run)).then((r) => { k.r = r; if (r === 'killed') st.killed = true; else if (r !== 'nokill' && st.kill === k) delete st.kill; return r; });
+    if (fresh) k.p = this._killScope(scope, k.out, this._runWrapper(job, run), pids).then((r) => { k.r = r; if (r === 'killed') st.killed = true; else if (r !== 'nokill' && st.kill === k) delete st.kill; return r; });
     const r = k.r !== undefined ? k.r : fresh && left() > 0 ? await this._within(k.p, left()) : null;
     if (k.out && k.out.hub) st.hub = true;   // B-2c5c r2 (R5): the scope holds this hub — its drop words never say to kill the scope whole
     if (r === null || r === 'unread') { st.last = { why: 'unread' }; return false; }

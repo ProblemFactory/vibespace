@@ -355,8 +355,9 @@ export function runReachWords(run, t) {
   else if (r.unseen > 1) a.push(t('its stop could not look at {n} processes it started — they may still be running', { n: r.unseen }));
   else if (r.walkCut) a.push(t('its stop could not look at every process it started — some may still be running'));
   if (r.lookCut) a.push(t('its stop could not check the whole machine for a process that left it at once'));
-  const dp = Array.isArray(r.doubtPids) && r.doubtPids.length ? `${r.doubtPids.join(', ')}${r.doubt > r.doubtPids.length ? ', …' : ''}` : '';   // r9010 (c): with its numbers (an older record has none)
+  const dp = Array.isArray(r.doubtPids) && r.doubtPids.length ? r.doubtPids.join(', ') : '', more = dp ? Math.max(0, r.doubt - r.doubtPids.length) : 0;   // r9010 (c): with its numbers (an older record has none); r9097 (4): «and N more» as the log says it
   if (r.doubt === 1 && dp) a.push(t('1 process not stopped (pid {pids}): not proven the job\'s — it may still be running', { pids: dp }));
+  else if (r.doubt > 1 && dp && more) a.push(t('{n} processes not stopped (pid {pids} and {more} more): not proven the job\'s — they may still be running', { n: r.doubt, pids: dp, more }));
   else if (r.doubt > 1 && dp) a.push(t('{n} processes not stopped (pid {pids}): not proven the job\'s — they may still be running', { n: r.doubt, pids: dp }));
   else if (r.doubt === 1) a.push(t('1 process not stopped: not proven the job\'s — it may still be running'));   // B-25a2 (r8125 (a); 主开发 r8908 (2))
   else if (r.doubt > 1) a.push(t('{n} processes not stopped: not proven the job\'s — they may still be running', { n: r.doubt }));
