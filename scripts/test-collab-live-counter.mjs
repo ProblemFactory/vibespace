@@ -503,6 +503,7 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
   })()`);
 
   // fire the turn from the node ws (the browser window just renders it)
+  const tTurn = Date.now();   // r9045: the turn's send — the stub's exec card comes 7 s after its own start (never before 7 s from here)
   liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'orchestrate the research', msgId: 'live-m1' }));
 
   // ── the head COUNT grows as rows arrive ──
@@ -559,13 +560,32 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
     (await probe()).label === 'thinking...', (await probe()).label);
 
   // ── a NON-collab record lands: the label yields ──
+  // 主开发 r9045: as written this leg proved nothing — the attach leg above leaves the line on the SERVER's label («thinking...»), so its
+  // loop ended on its first probe, before any other record. Its scene is now FORMED: the collab claim noted again by the product's own
+  // door (a collab record noted: _noteRecordKind), the line in the sub-agents form, before the stub's exec card (7 s after its turn);
+  // the yield is judged on a DIFFERENT record that arrived meanwhile (one non-collab message more than at the scene); the red that forms
+  // is ⑥c below (a view that counts every record as collab traffic never yields)
+  const nonCollab = () => evaljs('window.__live._messages.filter((m) => !m.collab).length');
+  const old0 = await probe();
+  // the scene in ONE step of the page: the non-collab count, the burst's last row time, the claim noted, the moment — the stub's exec
+  // card comes 5.5 s after its last row (1500 → 7000 ms), the next collab row 7.5 s after it
+  const sc = await evaljs(`(() => { const v = window.__live; const nc = v._messages.filter((m) => !m.collab).length, st = v._liveCollabStats(); v._noteRecordKind({ collab: {} }); return { nc, lastTs: (st && st.lastTs) || null, at: Date.now() }; })()`);
+  const nc0 = sc ? sc.nc : null, inTime = !!sc && !!sc.lastTs && sc.at < sc.lastTs + 5000;
+  const scene = await probe(), ncScene = await nonCollab();
   let yielded = null;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 60 && inTime; i++) {
     const p = await probe();
-    if (p.label && !/Sub-agents working/.test(p.label)) { yielded = p; break; }
+    if (p.label && !/Sub-agents working/.test(p.label)) { yielded = { ...p, nc: await nonCollab() }; break; }
     await sleep(300);
   }
-  check('the spinner YIELDS the moment a different record arrives (the exec card)', !!yielded && !/Sub-agents working/.test(yielded.label || ''), JSON.stringify(yielded));
+  // (the record that made it yield: its label may reach the line a moment before the message itself is in — bounded 3 s)
+  for (const t0 = Date.now(); yielded && yielded.nc <= nc0 && Date.now() - t0 < 3000;) { await sleep(150); yielded.nc = await nonCollab(); }
+  // …and the line STAYS yielded once that record is in (before the next collab row)
+  const after = yielded ? await probe() : null, afterAt = Date.now();
+  const stillYielded = !!after && (!/Sub-agents working/.test(after.label || '') || afterAt > sc.lastTs + 7000);
+  const yieldFacts = JSON.stringify({ scene: scene.label, yielded, after: after && after.label, nc0, ncScene, msAfterLastRow: sc && sc.lastTs ? afterAt - sc.lastTs : null, msAfterTurn: afterAt - tTurn, oldFirst: old0.label });
+  if (!inTime || ncScene !== nc0 || !/Sub-agents working/.test(scene.label || '')) check('the spinner YIELDS — its scene did NOT FORM (the sub-agents line shown before the exec card) — it judges nothing of the product', false, yieldFacts);
+  else check('the spinner YIELDS the moment a different record arrives (the exec card) — from the sub-agents line, on a record that arrived (the old reading ended on its first probe, the server\'s label already there)', !!yielded && yielded.nc > nc0 && stillYielded, yieldFacts);
   // ── …and switches back when collab traffic resumes ──
   let back = null;
   for (let i = 0; i < 60; i++) {
@@ -660,6 +680,27 @@ console.log('— ⑥ a LIVE turn: the head grows, the age ticks, the label switc
     stops === 10, `${stops}/10 delivered`);
   check('…and the first click left the button in the 2.369.55 pending state (disabled, "Stopping…") — single-flight, not a rebuilt button',
     pendingAfterFirst?.disabled === true && verdictOf(/Stopping/.test(pendingAfterFirst?.text || '')), JSON.stringify(pendingAfterFirst));
+
+  // ── ⑥c r9045 PLACED: the yield's RED that forms — on the live line, by the product's own door for a landing record (_noteRecordKind):
+  // a different record noted ⇒ the line yields at once and the ticks keep it yielded (the real view); the same record on a view that
+  // counts EVERY record as collab traffic (the claim never let go) ⇒ the sub-agents line stays — the red. The collab line restored after
+  const yieldRed = await evaljs(`(async () => {
+    const v = window.__live, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const label = () => { const s = v._container.querySelector('.chat-stream-status'); return s && !s.classList.contains('hidden') ? (s.textContent || '').replace(/\\s*■\\s*Stop\\s*$/, '').trim() : null; };
+    const out = {};
+    v._noteRecordKind({ collab: {} }); out.pre = label();
+    v._noteRecordKind({}); out.real = label(); await sleep(1500); out.realLater = label();
+    v._noteRecordKind({ collab: {} }); out.pre2 = label();
+    v._noteRecordKind = function () { this._lastRecordCollab = true; this._applyStreamLabel(); };   // RED: every record counted as collab
+    try { v._noteRecordKind({}); out.red = label(); await sleep(1500); out.redLater = label(); } finally { delete v._noteRecordKind; }
+    v._noteRecordKind({ collab: {} }); out.after = label();
+    return out;
+  })()`);
+  const sub = (l) => /Sub-agents working/.test(l || '');
+  const formed6c = !!yieldRed && sub(yieldRed.pre) && sub(yieldRed.pre2) && sub(yieldRed.after);
+  if (!formed6c) check('⑥c PLACED (r9045): its scene did NOT FORM (the sub-agents line before each record) — it judges nothing of the product', false, JSON.stringify(yieldRed));
+  else check('⑥c PLACED (r9045): a different record noted ⇒ the line yields and the ticks keep it so; RED: a view that counts every record as collab traffic keeps the sub-agents line',
+    !sub(yieldRed.real) && !sub(yieldRed.realLater) && sub(yieldRed.red) && sub(yieldRed.redLater), JSON.stringify(yieldRed));
 
   // ── turn end: everything FREEZES to the absolute span ──
   let frozen = null;
