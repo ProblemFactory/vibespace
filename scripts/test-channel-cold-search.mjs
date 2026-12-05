@@ -29,6 +29,9 @@
 //      older time, the account «failed» with its code. RED (a copy with the release's refusal): 503, no row
 //   ⑬ A SEARCH HIT IN AN OLDER THREAD answers its older title, known:'archived'. RED (a copy with no older titles): «not synced»
 //   ⑭ THE WORDS: every new key of the panel in zh and ja
+//   ⑮ r8898 (1), at the train standing on 2.369.435: FOR A MAIL ACCOUNT (the fake's directory class read as the mail kind's 'single',
+//      this process only), an agent with no visible reach of its own is told NO count and NO mark of older threads, whatever the
+//      account's directory switches say (off, single chats on, both on). CONTROL: the account grain visible to it — the count said
 // Run: node scripts/test-channel-cold-search.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -48,6 +51,7 @@ const ROOT = scratchDir('channel-cold-search');
 const express = require('express');
 const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
 require(path.join(REPO, 'src/channels/fake.js')).fakePoll.caps.titleForm = 'subject';   // the mail kind's titles (a stand-in, this process only)
+require(path.join(REPO, 'src/channels/fake.js')).fakePoll.caps.directoryClass = 'single';   // ⑮: the mail kind's directory class (gmail.js declares 'single'; a stand-in, this process only)
 const ENG_REL = 'src/server/channels-engine.js', ROUTES_REL = 'src/routes/channels.js';
 const ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
 const quiet = { log() {}, warn() {}, error() {}, info() {} };
@@ -319,6 +323,22 @@ try {
     const panel = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
     const miss = KEYS.filter((k) => !zh[k] || !ja[k] || !panel.includes(`t('${k}'`) || (/\{n\}/.test(k) && (!zh[k].includes('{n}') || !ja[k].includes('{n}'))));
     ok(!miss.length, `${KEYS.length} keys drawn by the panel, each in zh and ja with its placeholders`, miss);
+  }
+
+  console.log('⑮ r8898 (1): a mail account\'s archive and an agent with no visible reach — no count, no mark, whatever the directory switches say');
+  {
+    const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const w = await world('no-reach', { archive: Array.from({ length: 9 }, (_, i) => arch(i)), hot: [{ id: 'hot_0', title: 'Made-up hot thread 0', lastAt: T0 - 1000 }] });
+    const got = [];
+    for (const dir of [{ groups: false, singles: false }, { groups: false, singles: true }, { groups: true, singles: true }]) {
+      const set = await w.e.setAgentDirectory(A, dir);
+      const l = w.e.listFor(AG, {});
+      got.push({ dir, set: !!(set && set.ok), archive: l && 'archive' in l ? l.archive : null, listed: ((l && l.conversations) || []).length });
+    }
+    ok(got.every((r) => r.set && r.archive === null), `no visible reach of its own — the directory off / single chats on / both on: no archive key in the agent's list (${got.map((r) => `${JSON.stringify(r.dir)} → ${r.archive === null ? 'none' : JSON.stringify(r.archive)}, ${r.listed} listed`).join(' · ')})`, got);
+    const ga = await w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] });
+    const seen = w.e.listFor(AG, {});
+    ok(!!(ga && ga.ok) && !!seen.archive && seen.archive.rows === 9, `CONTROL: the same account, its grain visible to the agent, says its older threads (${JSON.stringify(seen.archive)}) — a count that leaked would be seen`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
