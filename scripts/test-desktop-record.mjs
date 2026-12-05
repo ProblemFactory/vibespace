@@ -420,6 +420,8 @@ const { LayoutManager: RealLM } = await import('../src/lib/layout.js');
 
 /** Two desktops, the page booted on `active` with its windows BUILT (as the boot restore builds them); the other
  *  desktop's record lives only in the held cache (lazy — never opened). */
+// r8431: every chain the stand-in window manager rebuilt (its restoreTabChain below), as «id,id,…» — read by the chain-unheld control
+const STANDIN_RESTORED = [];
 function world(DM, LM, { records, active = 'desk-fin', failReplay = [], desks = null, server = null } = {}) {
   const sent = [], handlers = [], stateHandlers = [], closed = [], detached = [], ungrouped = [], pending = [];
   const wins = new Map();
@@ -444,6 +446,28 @@ function world(DM, LM, { records, active = 'desk-fin', failReplay = [], desks = 
       // the chain's two breakers (tab-group.js), spied (verify r2: a record of the desktop on show broke hidden groups)
       _detachFromChain: (chain, id) => { detached.push(id); const i = chain.tabs.indexOf(id); if (i >= 0) chain.tabs.splice(i, 1); const w = wins.get(id); if (w) w._tabChain = null; },
       _ungroupLast: (chain) => { ungrouped.push(chain.tabs.join(',')); for (const id of chain.tabs) { const w = wins.get(id); if (w) w._tabChain = null; } },
+      // r8431 (主开发, the desktop row 2365's output): THE STAND-IN REPLIES IN THE REAL SHAPE — src/lib/tab-group.js restoreTabChain (a
+      // record's chain rebuilt), its DATA part as the product writes it: the chain object, every member's _tabChain, a guest moved to
+      // the host's desktop and given the host's bounds; spied in STANDIN_RESTORED. NOT COVERED (this world has no DOM): the members'
+      // content moved under the host, the tab bar, the focus mark and the stage hook. The product's other window-manager calls no leg
+      // of this world reaches (that row's whole run printed no other missing method): createWindow, requestClose, rekeyWindow,
+      // _focusMostRecent, _notify — a leg that reaches one throws, and the output says so
+      restoreTabChain: (tabIds, activeIndex, { layout, split, order } = {}) => {
+        if (!tabIds || tabIds.length < 2) return;
+        const host = wins.get(tabIds[0]);
+        if (!host) return;
+        const list = (a) => (Array.isArray(a) ? a.map(String) : undefined);
+        const chain = { tabs: [host.id], active: activeIndex || 0, layout: layout === 'split' ? 'split' : 'tabs', order: list(order), split: split ? { pair: Array.isArray(split.pair) ? [...split.pair] : [], ratio: split.ratio, dir: 'row', left: list(split.left), right: list(split.right) } : undefined };
+        host._tabChain = chain;
+        for (let i = 1; i < tabIds.length; i++) {
+          const g = wins.get(tabIds[i]);
+          if (!g) continue;
+          chain.tabs.push(g.id); g._tabChain = chain;
+          if (host._desktopId && g._desktopId !== host._desktopId) g._desktopId = host._desktopId;
+          g.gridBounds = host.gridBounds ? { ...host.gridBounds } : null;
+        }
+        STANDIN_RESTORED.push(chain.tabs.join(','));
+      },
       setSplitRatio() {}, applyChainRecord: (chain, rec) => { chain.layout = rec.layout === 'split' ? 'split' : 'tabs'; chain.order = rec.order; return false; },
       setWindowHidden(win, r = {}) { if (win && r && 'desktop' in r) win._hiddenByDesktop = !!r.desktop; if (win && r && 'stage' in r) win._hiddenByStage = !!r.stage; }, // lane stage-blank's ONE hider, as its window.js spells it (the reasons set the flags) — inert on this tree, the merged desktop manager's _hideWin / _showWin route through it
       witnessChain(chain, extra = []) { const t = Date.now(); for (const id of [...((chain && chain.tabs) || []), ...extra]) { const w = wins.get(id); if (w) w._chainAt = t; } } }, // tab-group's ONE stamp (verify r5 ②)
@@ -1780,7 +1804,10 @@ console.log('— §7 negative controls (patched copies, scripts/mutant-copy.mjs)
     const f1 = '            if (this.actHeld(w._chainAt, receivedAt, w)) { heldKept = true; continue; }\n';
     const f2 = "          if ((tc.tabs || []).some((id) => { const m = this.app.wm.windows.get(String(id)); return m && this.actHeld(m._chainAt, receivedAt, m); })) { heldKept = true; continue; }\n";
     ok(gateOf(LSRC0.includes(f1)) && verdictOf(LSRC0.includes(f2)), 'control chain-unheld: the patched lines exist in layout.js');
+    const before = STANDIN_RESTORED.length;
     const f = await doorLegs(RealDM, (await import(M.write('src/lib/layout.js', editAnchor(editAnchor(LSRC0, f1, '', "src/lib/layout.js"), f2, '', "src/lib/layout.js"), 'chain-unheld', { esm: true }))).LayoutManager, { quiet: true, legs: ['ch'] });
+    // r8431: the tear-off's red is THE REBUILD (the older record's 3-group restored by the stand-in's restoreTabChain), never a throw
+    ok(verdictOf(STANDIN_RESTORED.slice(before).includes('fin-1,fin-2,fin-3')), `control chain-unheld: the older record's 3-group is rebuilt through the window manager's restoreTabChain (${JSON.stringify(STANDIN_RESTORED.slice(before))})`);
     ok(gateOf(f.some((n) => /a MERGE made in the cooldown/.test(n))) && gateOf(f.some((n) => /a SIDE-BY-SIDE made in the cooldown/.test(n))) && verdictOf(f.some((n) => /a TEAR-OFF made in the cooldown/.test(n))), `control chain-unheld: without the hold the merge dissolves, the split falls back to tabs and the tear-off is re-grouped — RED (${f.length})`);
     // ((ch)'s text half — bindSplit without its stamp is RED by §6's chain-witness pin, a patched src/lib/tab-group.js string: MOVED to the fast scripts/test-desktop-record-pins.mjs — lane lg-text-legs-2, B-94d3: a leg that reads only source text runs in every lane's gate)
   }
