@@ -1238,6 +1238,8 @@ const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, '
 /** B-25a2 round (主开发 r9010 (b)): a stat read that keeps the row's LISTED COMMAND (its comm, `.comm`) — a listing carries what each
  *  row was when it was listed, so a judge after it can tell an ancestor that could never be a hub (a shell, a pty's `script`) */
 function statRow(pid) { try { const t = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), o = t.indexOf('('), e = t.lastIndexOf(')'); if (o < 0 || e < o) return null; const r = t.slice(e + 2).split(' '); r.comm = t.slice(o + 1, e).slice(0, 32); return r; } catch { return null; } }
+/** r9010 (c): the numbers of what a stop left, said — «pid 4242, 4243 and 3 more» (the job's log; the journal's words are job-model reachWords) */
+function pidsSaid(pids, n) { const l = (pids || []).slice(0, 8); return `pid ${l.join(', ')}${n > l.length ? ` and ${n - l.length} more` : ''}`; }
 function startOf(pid) { const r = statRow(pid); return r ? Number(r[19]) || 0 : 0; }
 /** B-25a2 round (r9010): ONE listing for the judges that read a list of pids (the scope's rows, the drain's own, its end, the force):
  *  pid → [its listed parent, its listed start, its listed group, its listed command], each from that row's one stat read */
@@ -1525,8 +1527,9 @@ async function ended(code, signal) {
   // r8125 (a): WHAT THE RECORD LEFT ALONE ON A DOUBT and no reach of the stop signalled, still standing (the same pid AND start) outside
   // the group — said, never silent: the run's reach `doubt` and one line of the job's log; r9010: on BOTH rungs (a scope's listing
   // judges keep and doubt as the group's do — its doubt was never said)
-  RECORD.doubtLeft = stopping ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }).length : 0;
-  if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
+  const doubtLeft = stopping ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }) : [];
+  RECORD.doubtLeft = doubtLeft.length; RECORD.doubtPids = doubtLeft.slice(0, 8).map((k) => Number(k.split(':')[0]));   // r9010 (c): WITH ITS NUMBERS — a person told something may still run can find it: at most eight, then the count of the rest
+  if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending: ${pidsSaid(RECORD.doubtPids, RECORD.doubtLeft)}) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
   const named = memory.cause === 'oom-bound' ? ` — stopped: used more than ${memory.mb >= 1024 ? Math.round(memory.mb / 102.4) / 10 + ' GB' : memory.mb + ' MB'} (${memory.how})`
     : memory.cause === 'oom' ? ` — killed: out of memory (${memory.how})` : '';
   const end = (drained.left ? ` — ${leftWords(drained.left)}` : forced ? ` — stopped by force: ${forced}` : '') + (drained.scopeUnread ? ` — its scope's list could not be read${typeof drained.scopeUnread === 'string' ? ` (${drained.scopeUnread})` : ''}: what it started may still run` : '');
@@ -1540,7 +1543,7 @@ async function ended(code, signal) {
   }
   drainOwn('end');   // r3732: every own line the drain queued, after what the masker held (its ONE end above)
   sayOwn(`\n[job-wrapper] exit code=${code} signal=${signal || ''}${named}${end}\n`); drainOwn('end');
-  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft } : {}) } } : {})});
+  writeExit({ code, signal: signal || null, endedAt: Date.now(), memory, ...(mainWasHub ? { hubMain: true } : {}), ...(stopping ? { stop: stopping, stopBy, ...(mainBy ? { mainBy } : {}) } : {}), ...(forced ? { forced: `stopped by force: ${forced}` } : {}), ...(drained.left ? { left: drained.left } : {}), ...(scoped() ? { scopeEmpty: drained.scopeEmpty, ...(drained.scopeUnread ? { scopeUnread: drained.scopeUnread } : {}) } : {}) , ...(stopping && (RECORD.unseen || RECORD.cut || LAST_LOOK.cut || RECORD.doubtLeft) ? { reach: { ...(RECORD.unseen ? { unseen: RECORD.unseen } : {}), ...(RECORD.cut ? { walkCut: true } : {}), ...(LAST_LOOK.cut ? { lookCut: true } : {}), ...(RECORD.doubtLeft ? { doubt: RECORD.doubtLeft, doubtPids: RECORD.doubtPids } : {}) } } : {})});
   process.exit(code === null ? 143 : code);
 }
 // THE START (protocol 3): the values first — drained from OUR fd 3 (a socket the hub wrote and ended) on a non-blocking handle

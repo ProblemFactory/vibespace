@@ -612,6 +612,9 @@ function reachRecord(r) {
   if (r.lookCut === true) out.lookCut = true;
   const d = Number(r.doubt);   // B-25a2 (r8125 (a)): what the record left alone on a doubt, still standing, that no reach signalled
   if (Number.isInteger(d) && d > 0) out.doubt = Math.min(d, 1e6);
+  // r9010 (c): its NUMBERS, at most eight — the job's log, the card and the journal say them (a person can find what may still run)
+  const dp = Array.isArray(r.doubtPids) ? r.doubtPids.map(Number).filter((p) => Number.isInteger(p) && p > 1).slice(0, 8) : [];
+  if (out.doubt && dp.length) out.doubtPids = dp;
   return Object.keys(out).length ? out : null;
 }
 /** its words, one sentence a cause (the journal's and the agent's; the panel's are jobs-layout runReachWords, zh / ja) */
@@ -619,7 +622,7 @@ function reachWords(r) {
   const a = [];
   if (r && (r.unseen || r.walkCut)) a.push(`its stop could not look at ${r.unseen ? `${r.unseen} process${r.unseen === 1 ? '' : 'es'}` : 'every process'} it started — they may still be running`);
   if (r && r.lookCut) a.push('its stop could not check the whole machine for a process that left it at once');
-  if (r && r.doubt) a.push(`${r.doubt} process${r.doubt === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending) — ${r.doubt === 1 ? 'it' : 'they'} may still be running`);   // B-25a2 (r8125 (a); its words 主开发 r8908 (2): never «stopped»)
+  if (r && r.doubt) a.push(`${r.doubt} process${r.doubt === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending${r.doubtPids && r.doubtPids.length ? `: pid ${r.doubtPids.join(', ')}${r.doubt > r.doubtPids.length ? ` and ${r.doubt - r.doubtPids.length} more` : ''}` : ''}) — ${r.doubt === 1 ? 'it' : 'they'} may still be running`);   // B-25a2 (r8125 (a); its words 主开发 r8908 (2): never «stopped»)
   return a.join('; ');
 }
 function leftRecordFault(l) {

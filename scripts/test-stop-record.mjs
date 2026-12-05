@@ -405,13 +405,13 @@ const holdScene = async (form, src) => {
     E5.stop(job);
     out.ended = await until(async () => { await E5._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
     out.gAlive = g ? PI.aliveIdentity(g) === true : null;
-    { const r0 = job.runs[job.runs.length - 1] || {}, ctl = E5._ctlDir(job, r0.startedAt); out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null; out.saidDoubt = (() => { try { return /\[job-wrapper\] stop: 2 processes not stopped: not proven the job's \(listed under one that was ending\) — they may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })(); }
+    { const r0 = job.runs[job.runs.length - 1] || {}, ctl = E5._ctlDir(job, r0.startedAt); out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null; out.saidDoubt = (() => { try { return /\[job-wrapper\] stop: 2 processes not stopped: not proven the job's \(listed under one that was ending: pid \d+, \d+\) — they may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })(); }
   } finally { clearInterval(watch); E5.shutdown(); }
   out.ever = (jsonOf(NOTE) || { ever: [] }).ever;
   try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')).map(([p, w]) => [Number(p), w]); } catch { out.sigs = []; }
   return out;
 };
-const COUNT_CUT = (src) => anchored(src, '  RECORD.doubtLeft = stopping ? ', '  RECORD.doubtLeft = 0 && stopping ? ', 'a stop that counts no doubt');   // r9010: both rungs
+const COUNT_CUT = (src) => anchored(src, '  RECORD.doubtLeft = doubtLeft.length;', '  RECORD.doubtLeft = 0 && doubtLeft.length;', 'a stop that counts no doubt');   // r9010: both rungs, said with its numbers
 const [B5, B5r, B5c] = await Promise.all([holdScene('cure', WRAP), holdScene('release', RELEASE_WALK(WRAP)), holdScene('nocount', COUNT_CUT(WRAP))]);
 const formed5 = (z) => !!z.held && z.held.listed.includes(K1) && z.held.listed.includes(H1) && !!z.gone && z.gone.k1Gone === true && z.judged && z.laterOk && z.outOk && z.ready;
 const sent5 = (z, p) => z.sigs.filter((s) => s[0] === p).map((s) => s[1]);
@@ -420,7 +420,7 @@ const facts5 = (z) => ({ form: z.form, up: z.up, held: z.held && z.held.listed.m
 ok(B5.up && B5.ended && formed5(B5) && B5r.up && B5r.ended && formed5(B5r), 'PLANT (its witness, both copies): the first walk that LISTED H1 under the hub K1 held; K1 exited and the copy read it GONE before its judgement; a later walk listed H2 with its hub gone (under the job\'s first process S); then H2 left the tree; the stop ended the run', [facts5(B5), facts5(B5r)]);
 ok(formed5(B5) && made5(B5).length === 0, 'THE HOLD SCENE (the probe\'s, a fast leg on the stand-in table): H1, listed under the hub and judged after the hub\'s exit, NEVER entered the record and the stop signalled none of it; H2, kept while its hub stood and listed under S at a later walk, never entered the record either (law (3)); nor either hub', { madeUpInRecordOrSignalled: made5(B5), sigs: B5.sigs.map(([p, w]) => [p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours', w]) });
 ok(formed5(B5) && B5.held.listed.includes(X1) && B5.held.listed.includes(Y1) && !B5.ever.includes(Y1) && sent5(B5, Y1).length === 0, 'r8125 (c) THE COST AS BUILT, pinned: a PLAIN child Y, listed under a plain lister caught in its exit instant (PF_EXITING), is a doubt — never recorded, and the stop (Y out of the tree since, no mark) does not end it', { yInRecord: B5.ever.includes(Y1), ySent: sent5(B5, Y1) });
-ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «2 processes not stopped: not proven the job's (listed under one that was ending) — they may still be running» (主开发 r8908 (2))`, { reach: B5.reach, said: B5.saidDoubt });
+ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «2 processes not stopped: not proven the job's (listed under one that was ending: pid H1, Y) — they may still be running» (主开发 r8908 (2))`, { reach: B5.reach, said: B5.saidDoubt });
 ok(formed5(B5c) && !(B5c.reach && B5c.reach.doubt) && !B5c.saidDoubt && !B5c.ever.includes(Y1), 'RED (a stop that counts no doubt): the same two are left and NOTHING says it (the law above bites)', { reach: B5c.reach, said: B5c.saidDoubt });
 ok(B5.gRecorded && B5.g > 1 && sent5(B5, B5.g).length === 1 && B5.gAlive === false, 'THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today', { gRecorded: B5.gRecorded, sent: sent5(B5, B5.g), gAlive: B5.gAlive });
 ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.ever.includes(H2) && sent5(B5r, H2).length > 0, 'RED (the release\'s walk, the same scene): H1 ENTERED the record and the stop SIGNALLED it (the probe\'s race); H2 entered it at the later walk and was signalled too, each a made-up number, so the signal reached nothing (the law above bites)', { madeUpInRecordOrSignalled: made5(B5r) });
@@ -480,7 +480,7 @@ console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by t
       out.ended = await until(async () => { await E6._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
       const r0 = job.runs[job.runs.length - 1] || {}, ctl = E6._ctlDir(job, r0.startedAt);
       out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null;
-      out.said = (() => { try { return /\[job-wrapper\] stop: 1 process not stopped: not proven the job's \(listed under one that was ending\) — it may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })();
+      out.said = (() => { try { return /\[job-wrapper\] stop: 1 process not stopped: not proven the job's \(listed under one that was ending: pid \d+\) — it may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })();
     } finally { E6.shutdown(); }
     out.listed = jsonOf(f('listed.json'));
     try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => Number(l.split(' ')[0])); } catch { out.sigs = []; }
