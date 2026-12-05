@@ -208,11 +208,35 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     };
     walk(W, 6);
     seen.recordRootAgrees = !!recordRoot && seen.walkRoots.includes(recordRoot);   // the record's root, checked against the socket the walk found
+    // 主开发 r9048 (box row 2577 at 40eaeb087): the ask at the right root did not come back (exit null, SIGTERM, ETIMEDOUT, no words)
+    // while the page was free (the dialog is planted AFTER this ask). MEASURED, each timed and kept for the leg's line: (A) the same
+    // ask made ASYNCHRONOUSLY — the helper's ask runs the driver with spawnSync, which holds THIS whole process (the world's hub, its
+    // page server, the watch's socket) for the ask; here the loop stays free; (B) the helper's own synchronous ask, as before; (C) the
+    // keeper record's own daemon (its pid and start, alive or not). A daemon named by (A) is held as the helper holds one; else (B)'s
+    seen.record = (() => { const rp = b && Number(b.pid) > 1 ? idOf(Number(b.pid)) : null; return { pid: (b && b.pid) || null, start: (b && b.starttime) || null, alive: !!rp && b.starttime != null && String(rp.starttime) === String(b.starttime) }; })();
+    const me = idOf(process.pid);
+    const askAsync = (c) => new Promise((resolve) => {
+      const askEnv6 = { ...driverEnv(Object.fromEntries(Object.entries(kenv).filter(([k]) => !k.startsWith('VIBESPACE_') && !k.startsWith('AGENT_BROWSER_'))), { roots: [W], home: KH, runnerNames: false }), AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_JSON: '1' };
+      const t0 = Date.now(); let out = '', ch = null;
+      try { ch = spawn(REAL_AB, ['session', 'info', '--json'], { env: askEnv6, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { resolve({ ms: 0, error: String((e && e.message) || e).slice(0, 120) }); return; }
+      ch.stdout.on('data', (d) => { out += d; });
+      const tm = setTimeout(() => { try { ch.kill('SIGTERM'); } catch { /* gone */ } }, 15000);
+      ch.on('error', (e) => { clearTimeout(tm); resolve({ ms: Date.now() - t0, error: String((e && e.code) || e).slice(0, 120) }); });
+      ch.on('close', (code, signal) => { clearTimeout(tm); let d = null; try { d = JSON.parse(out.trim().split('\n').pop()).data; } catch { d = null; } resolve({ ms: Date.now() - t0, exit: code, signal: signal || null, active: !!(d && typeof d === 'object' && d.active), pid: d && Number(d.pid) > 1 ? Number(d.pid) : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, words: out.trim().slice(-240) }); });
+    });
     for (const c of cands.filter((x, i) => cands.findIndex((y) => y.ns === x.ns && y.root === x.root) === i)) {
-      const saw = { ns: c.ns, root: c.root };
-      const id = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess }, roots: [W], what: `leg 6: the lease ${sess} in ${c.ns}`, saw });
+      const a = { road: 'async (A)', ns: c.ns, root: c.root, ...(await askAsync(c)) };
+      seen.asked.push(a);
+      let id = null;
+      if (a.active && a.pid && tiedUnder(String(a.socketDir || ''), W, { lstat: fs.lstatSync })) {
+        const x = idOf(a.pid);
+        if (x && me && Number(x.starttime) >= Number(me.starttime)) { id = x; held.add(x, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns} (asked with the loop free)`, { group: true }); held.addTree(x, 'driver daemon (asked)', `leg 6: the lease ${sess} in ${c.ns}`); }
+      }
+      const saw = { road: 'sync (B)', ns: c.ns, root: c.root }, t0 = Date.now();
+      const idB = askDriverDaemon(held, { bin: REAL_AB, env: { ...kenv, AGENT_BROWSER_SOCKET_DIR: c.root, AGENT_BROWSER_NAMESPACE: c.ns, AGENT_BROWSER_SESSION: sess }, roots: [W], what: `leg 6: the lease ${sess} in ${c.ns}`, saw });
+      saw.ms = Date.now() - t0;
       seen.asked.push(saw);
-      if (id) return id;
+      if (id || idB) return id || idB;
     }
     return null;
   };
@@ -273,6 +297,7 @@ try {
     r = await typeDraft(w, 'second draft');
     // B-1279: the lease's daemon named by the driver itself, read while nothing holds the page (the same daemon holds it next)
     const id6 = await w.leaseDaemonId();
+    console.log(`  · ⑥ the lease daemon's asks (主开发 r9048, measured: (A) with the loop free, (B) the helper's synchronous ask, (C) the keeper's record): ${JSON.stringify(w.leaseSeen())}`);
     const held6 = await w.cli(['open', U('/other-3')]);
     ok(held6.code === 1 && verdictOf(held6.out.startsWith(HEAD)), '⑥ a dialog holds the page again', held6);
     const pids = id6 && endId(id6, 'SIGKILL').ok ? [id6.pid] : []; // by identity (主开发 r5980): only while it is still that process
