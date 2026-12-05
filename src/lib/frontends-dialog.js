@@ -26,7 +26,7 @@ const clock = (ms) => (Number.isFinite(ms) ? clockOf(ms) : '');
 
 /** a refusal the hub names by its code, in this page's words (the hub's own sentence is the fallback) */
 const REFUSED = {
-  bad_name: () => t('A name needs at least one visible character.'),
+  bad_name: () => t('That name has no visible character.'),
   bad_limit: () => t('The limit is a whole number of requests a minute, from 1 to 600.'),
   not_revoked: () => t('Revoke it first: a pinned frontend is not forgotten while it can still act.'),
   no_such_frontend: () => t('That frontend is no longer on the list.'),

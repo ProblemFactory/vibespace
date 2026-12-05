@@ -9006,7 +9006,7 @@ label.chan-cap-row { cursor: default; }
 /* row B-3dc8 P2 («Paired frontends…», 主开发 r8901 (4)): each frontend — and each pairing request — a BOUNDED row of its own, so a
    person sees where one ends and the next begins; the key words and the one-time word in a fixed-width face */
 .frontends-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-.frontend-row, .frontend-request { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-secondary); }
+.frontend-row, .frontend-request { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .frontend-row.revoked { opacity: 0.75; }
 .frontend-request { border-style: dashed; }
 .frontend-name { font-weight: 600; }

@@ -1383,7 +1383,7 @@ export default {
   "ON: you may pair a frontend of your own (an app, a command-line tool or a web page on another address) by a one-time word. OFF (the default): no word is made; a frontend already pinned keeps reading until you revoke it.": "オン：一度きりの単語で、あなた自身のフロントエンド（別のアドレスにあるアプリ、コマンドラインツール、Webページ）をペアリングできます。オフ（既定）：単語は作られません。固定済みのフロントエンドは取り消すまで読み続けます。",   // row B-3dc8 P2 U2a: paired frontends
   "your paired frontends": "ペアリング済みのフロントエンド",   // row B-3dc8 P2 U2a: paired frontends
   "VibeSpace did not answer": "VibeSpace から応答がありません",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
-  "A name needs at least one visible character.": "名前には少なくとも 1 文字の見える文字が必要です。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
+  "That name has no visible character.": "その名前には見える文字がありません。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "The limit is a whole number of requests a minute, from 1 to 600.": "上限は 1 分あたりのリクエスト数で、1 から 600 までの整数です。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "Revoke it first: a pinned frontend is not forgotten while it can still act.": "先に取り消してください: 固定されたフロントエンドは、まだ操作できる間は忘れられません。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
   "That frontend is no longer on the list.": "そのフロントエンドはもう一覧にありません。",   // row B-3dc8 P2 (主开发 r8901): the paired frontends dialog
