@@ -315,7 +315,7 @@ try {
     const BACKENDS = Object.freeze([Object.freeze({ ...vncRow, needs: Object.freeze([Object.freeze(['fakex'])]), recipes: Object.freeze({ fakex: 'fake-x' }) })]);
     const ROWS = Object.freeze([Object.freeze({ id: 'standin', label: 'Stand-in App', exec: APP, args: Object.freeze([]), category: 'app' })]);
     const lines = [], warned = []; const log = { log: (s) => lines.push(String(s)), warn: (s) => { lines.push(String(s)); warned.push(String(s)); }, error: (s) => lines.push(String(s)) };
-    const scene = async (tag, { hold = false, onHold = null } = {}) => {
+    const scene = async (tag, { hold = false, onHold = null, settled = null } = {}) => {
       const keeper = K.create({ dataDir: path.join(root, `k-${tag}`), env: () => ({ PATH: `${bin}:${process.env.PATH}`, HOME: home }), broadcast: () => {}, display, backends: BACKENDS, registryRows: ROWS, log, tickMs: 3600e3, serverNotice: () => 1 });
       const r0 = await keeper.launch({ appId: 'standin' });
       const id = r0 && (r0.id || (r0.app && r0.app.id));
@@ -328,15 +328,23 @@ try {
       const answered = await Promise.race([keeper.stop(id, { why: 'user' }).then(() => 'answered'), sleep(8000).then(() => 'held')]);
       const startedAtAnswer = started;
       if (hold) { if (onHold) onHold(); release(); XL.removeEndedDisplayFiles = real; }
-      const gone = await until(() => !exists(sockOf(N)) && !exists(lockOf(N)), 3000);
+      // B-7e49 (lane bl-ci): a scene that KEEPS its files waits on its own fact (`settled`: the judgement's warning), never the removal's
+      // 3 s bound — the shutdown below still comes after the judgement said what it kept
+      const gone = settled ? !!(await until(settled, 3000)) && !exists(sockOf(N)) && !exists(lockOf(N)) : await until(() => !exists(sockOf(N)) && !exists(lockOf(N)), 3000);
       try { keeper.shutdown(); } catch { }
       return { id, up: !!up, answered, startedAtAnswer, gone: !!gone };
     };
+    // B-7e49 (主开发 r8972, lane bl-ci): a FACT then a quiet window — `afterFact` holds once the fact has stood 400 ms
+    const FACT_QUIET_MS = 400;
+    const afterFact = (fact) => { let at = 0; return () => { if (!fact()) return false; if (!at) at = Date.now(); return Date.now() - at >= FACT_QUIET_MS; }; };
     const real = XL.removeEndedDisplayFiles;
-    XL.removeEndedDisplayFiles = async () => ({ removed: [], socket: 'kept: cut', lock: 'kept: cut', said: 'cut' });
-    const red = await scene('red');
+    // the red's road ends at the teardown's own judgement CALL (here the cut one, which removes nothing): the release removes nothing
+    // after it — so its wait ends on that call, then the quiet window, never the removal's 3 s bound
+    let cutAsked = 0;
+    XL.removeEndedDisplayFiles = async () => { cutAsked++; return { removed: [], socket: 'kept: cut', lock: 'kept: cut', said: 'cut' }; };
+    const red = await scene('red', { settled: afterFact(() => cutAsked > 0) });
     XL.removeEndedDisplayFiles = real;
-    ok(red.up && !red.gone && exists(sockOf(N)) && exists(lockOf(N)), 'RED: the teardown without the call — the display part\'s socket and lock stay (the release)', red);
+    ok(red.up && cutAsked > 0 && !red.gone && exists(sockOf(N)) && exists(lockOf(N)), `RED: the teardown without the call — the display part's socket and lock stay (the release) — its wait ended on the teardown's own judgement call, then ${FACT_QUIET_MS} ms quiet`, red);
     try { fs.unlinkSync(sockOf(N)); fs.unlinkSync(lockOf(N)); } catch { }
     const green = await scene('green', { hold: true });
     ok(green.up && green.answered === 'answered' && green.startedAtAnswer === true, 'r7311 (3): the person\'s Stop ANSWERED while the judgement of its display\'s files was still held open — the teardown never awaits it (the reply\'s bound stays the grace: STOP_GRACE_MS + 1.5 s a part)', green);
@@ -346,7 +354,10 @@ try {
     // stand-in gives it: while the judgement is held, the dead server's lock is rewritten to name another process
     try { fs.unlinkSync(sockOf(N)); fs.unlinkSync(lockOf(N)); } catch { }
     const w0 = warned.length;
-    const other = await scene('another', { hold: true, onHold: () => fs.writeFileSync(lockOf(N), String(424242).padStart(10) + '\n') });
+    // B-7e49 (lane bl-ci): the scene settles on its OWN warning, then on a quiet window of 400 ms in which no further warning comes —
+    // «said ONCE» stays judged over what the judgement says after its first line (a second line in that window is counted below)
+    const quietAfter = (fact) => { let n = -1, at = 0; return () => { const k = warned.length; if (k !== n) { n = k; at = Date.now(); } return fact() && Date.now() - at >= 400; }; };
+    const other = await scene('another', { hold: true, onHold: () => fs.writeFileSync(lockOf(N), String(424242).padStart(10) + '\n'), settled: quietAfter(() => warned.slice(w0).some((l) => /display :31 — .*kept: another's lock \(pid 424242\)/.test(l))) });
     const said = await until(() => { const w = warned.slice(w0).filter((l) => /display :31 — .*kept: another's lock \(pid 424242\)/.test(l)); return w.length ? w : null; }, 3000);
     ok(other.up && !!said && said.length === 1 && exists(sockOf(N)) && exists(lockOf(N)), 'r7622: a lock that names another process keeps both files and is said ONCE, as a WARNING (never the ordinary level: the xpra rung\'s ordinary reply after a Stop is «absent»)', { said, other });
     try { fs.unlinkSync(sockOf(N)); fs.unlinkSync(lockOf(N)); } catch { }
@@ -414,8 +425,11 @@ try {
       'scripts/test-window-targets.mjs': "process.kill(c.pid, 'SIGTERM')",   // r7620 K6: started through a lookup (binOnPath)
     });
     const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    // B-7e49 (lane bl-ci): each file's verdict is judged once by its text — the planted variants below change one file, the rest
+    // were read already (the census read every scripts/*.mjs again for each variant: six whole reads)
+    const startsMemo = new Map();
     const judge = (files, ledger) => {
-      const starts = files.filter(([, t]) => startsIn(codeOf(t))).map(([f]) => f);
+      const starts = files.filter(([, t]) => { let v = startsMemo.get(t); if (v === undefined) { v = startsIn(codeOf(t)); startsMemo.set(t, v); } return v; }).map(([f]) => f);
       return { unrowed: starts.filter((f) => !(f in ledger)), stale: Object.keys(ledger).filter((f) => !starts.includes(f)), noAnchor: Object.entries(ledger).filter(([f, a]) => { const e = files.find(([g]) => g === f); return e && !e[1].includes(a); }).map(([f]) => f), starts };
     };
     const files = fs.readdirSync(path.join(repo, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => [`scripts/${n}`, fs.readFileSync(path.join(repo, 'scripts', n), 'utf8')]);
@@ -451,11 +465,14 @@ setInterval(() => {}, 1000); process.stdout.write('up\\n');
       await new Promise((r) => { p.stdout.once('data', r); setTimeout(r, 5000); });
       const hit = endRootedProcesses(RT, opts);
       const latePid = await until(() => { try { return Number(fs.readFileSync(LATE, 'utf8')) || null; } catch { return null; } }, 3000);
-      const gone = latePid ? !!(await until(() => !standing(latePid), 2000)) : null;
+      // B-7e49 (主开发 r8972, lane bl-ci): the rooted end is SYNCHRONOUS — its grace, its late listing and its hard signal all inside the
+      // call (Atomics.wait, no timer queued) — so its RETURN is the road's terminal fact: a child it did not end stands for good; the
+      // 400 ms after it are the kernel's own reaping of one it did end
+      const gone = latePid ? !!(await until(() => !standing(latePid), 400)) : null;
       return { parent: p.pid, latePid, hit, gone };
     };
     const red = await run({ late: false });
-    ok(!!red.latePid && red.gone === false, 'RED (the listing once, as before the cure): the child a dying rooted process started inside the grace is left standing', red);
+    ok(!!red.latePid && red.gone === false, 'RED (the listing once, as before the cure): the child a dying rooted process started inside the grace is left standing — its wait ended on the rooted end\'s RETURN (synchronous, no timer queued), then 400 ms quiet', red);
     try { endRootedProcesses(RT); } catch { }   // the red's child, ended by the same rooted end (by identity), before the green scene
     await until(() => !red.latePid || !standing(red.latePid), 3000);
     const green = await run({});
