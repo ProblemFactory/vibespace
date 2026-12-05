@@ -305,15 +305,15 @@ const STORED_WORDS_LEGACY = Object.freeze({
   'vault-blocked-row': Object.freeze({ left: '2.369.428', filedBy: 'src/server/vault-hooks.js', key: '{who} — {what}' }),
   // B-edbe (lane bl-scratch, 主开发 r7240): a parked mount is tried again by itself — its item says the next try now; the words of the
   // parked item a hub up to 2.369.427 filed stay drawable (B-5ce7's: «kept disconnected», «does not reconnect it by itself»)
-  'mount-park-text': Object.freeze({ left: '2.369.430', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while {provider} answered' }),
-  'mount-park-text-noprov': Object.freeze({ left: '2.369.430', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while its provider answered' }),
-  'mount-park-detail': Object.freeze({ left: '2.369.430', filedBy: 'src/server/mount-for-you.js', key: 'A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.' }),
+  'mount-park-text': Object.freeze({ left: '2.369.435', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while {provider} answered' }),
+  'mount-park-text-noprov': Object.freeze({ left: '2.369.435', filedBy: 'src/server/mount-for-you.js', key: 'Storage {name} is kept disconnected: its listing hung {n} times in a row while its provider answered' }),
+  'mount-park-detail': Object.freeze({ left: '2.369.435', filedBy: 'src/server/mount-for-you.js', key: 'A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.' }),
   // lane lg-vault-file r6891: the vault's DAILY FAILING card is flat words now (a head by actor class, the entry, the door, the last answer
-  // each its own line) — the head and the door line a hub up to 2.369.430 filed stay drawable (主开发 r8214: record 3027's rule names the
-  // LAST release that stored a sentence — the flat card ships after 2.369.430, so every release up to it stored these)
-  'vault-failing-head': Object.freeze({ left: '2.369.430', filedBy: 'src/server/vault-hooks.js', key: '{who} was refused {what} {n} times in a day — the vault handed nothing out. Look at what it is doing.' }),
-  'vault-failing-pw-head': Object.freeze({ left: '2.369.430', filedBy: 'src/server/vault-hooks.js', key: '{who} entered a wrong second password {n} times in a day.' }),
-  'vault-failing-door': Object.freeze({ left: '2.369.430', filedBy: 'src/server/vault-hooks.js', key: 'Through {door}; the last answer was {code}.' }),
+  // each its own line) — the head and the door line a hub up to 2.369.435 filed stay drawable (主开发 r8214: record 3027's rule names the
+  // LAST release that stored a sentence — the flat card ships after 2.369.435, so every release up to it stored these)
+  'vault-failing-head': Object.freeze({ left: '2.369.435', filedBy: 'src/server/vault-hooks.js', key: '{who} was refused {what} {n} times in a day — the vault handed nothing out. Look at what it is doing.' }),
+  'vault-failing-pw-head': Object.freeze({ left: '2.369.435', filedBy: 'src/server/vault-hooks.js', key: '{who} entered a wrong second password {n} times in a day.' }),
+  'vault-failing-door': Object.freeze({ left: '2.369.435', filedBy: 'src/server/vault-hooks.js', key: 'Through {door}; the last answer was {code}.' }),
   // B-574d (lane nl-paired, 主开发 r5047): a machine pinning this hub whose key it could not read — the item's detail says what to check and
   // when it is read again now; the detail a hub up to 2.369.422 filed stays drawable (r5422: the last release that stored it — the hotfix
   // 2.369.422 still stores it; the row moved onto the train's first candidate by r5384 named 2.369.421)
