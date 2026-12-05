@@ -28,6 +28,16 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //   ⑩ (4) a tag ends at the first «>» outside a quoted value: a picture whose alt holds «>» keeps its mark and spills nothing — RED:
 //      the first «>» anywhere
 //   ⑪ (5) a wide space in an address is a UTF-8 escape; a long plain part is cut before the pictures' block, never the block
+// 主开发 r9001 / r9003, THE KEPT BODY — an OLD record (stored by the release's ingest: a copy of gmail.js whose toRecord walks bare and
+// marks nothing) read by an agent, through the real engine over the fake vendor, each with its RED:
+//   ⑫ its body kept: the agent's read gives its addresses and marks and its derived picture row, the stored record untouched, ZERO
+//      vendor calls; the memo holds it; a new-kind record is never derived — RED (no derive at the read): the old text
+//   ⑬ its body gone (r9003 (2)): the read says «not kept», the old record's picture is not found, ZERO calls — RED (the kept body asked
+//      through the attachment road, its fetch, not the local road): the read fetches
+//   ⑭ a derived picture from the kept body first: an OLD record's derived row and a NEW record's row, zero calls; a new record's
+//      body gone: exactly one message read — RED (no kept-body decode): one read with the body kept
+//   ⑮ the person's open of the formatted view keeps a missing body, then the agent's read derives it; the synchronous read says
+//      where they are given (never «not kept»); 50 a read, then the line; a kept file's head read is bounded
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -73,8 +83,8 @@ try {
   const PT = require(path.join(REPO, 'src/peer-text.js'));
   const J = JSON.stringify;
   const SRC28 = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf-8');
-  const LINK_RULE = "    if (name === 'a') { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }\n";
-  const PICTURE_RULE = "    if (name === 'img' && !closing) {\n      const at = attrsOf(inner, ['src', 'alt', 'width', 'height']);\n";
+  const LINK_RULE = "    if (name === 'a' && !bare) { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }\n";
+  const PICTURE_RULE = "    if (name === 'img' && !closing && !bare) {\n      const at = attrsOf(inner, ['src', 'alt', 'width', 'height']);\n";
   const PLAIN_BLOCK = "  if (plain && read && (read.pictures.length || read.picturesOver)) {\n";
   ok(verdictOf([LINK_RULE, PICTURE_RULE, PLAIN_BLOCK].every((x) => SRC28.split(x).length === 2)), 'the link rule, the picture rule and the plain part\'s picture block are present ONCE each (the REDs cut exactly them)');
   const M28 = mutantCopies('chan-gmail-dbe2', REPO);
@@ -120,7 +130,7 @@ try {
 
   // ③④⑥⑦ through the REAL engine over a fake vendor, read by an AGENT (the read route's engine call, readForAsync → agentCopy)
   const RIGS28 = [];
-  async function qrRig(mod, tag, engMod = ENG) {
+  async function qrRig(mod, tag, engMod = ENG, { msgs = null } = {}) {
     const calls = [], wake = [];
     const fetchFn = async (url, init = {}) => {
       const u = new URL(String(url));
@@ -132,8 +142,8 @@ try {
       if (p0 === '/profile') return jsonRes({ emailAddress: 'member.a@example.com', historyId: '900', messagesTotal: 1 });
       if (p0 === '/threads') return jsonRes({ threads: [{ id: CQ, snippet: 'confirmed', historyId: '900' }], resultSizeEstimate: 1 });
       if (p0 === '/history') return jsonRes({ historyId: '900' });
-      if (p0 === `/threads/${CQ}`) return jsonRes({ id: CQ, historyId: '900', messages: [QMSG] });
-      if (p0 === `/messages/${MQ}`) return jsonRes(QMSG);
+      if (p0 === `/threads/${CQ}`) return jsonRes({ id: CQ, historyId: '900', messages: msgs || [QMSG] });
+      { const one = (msgs || [QMSG]).find((x) => p0 === `/messages/${x.id}`); if (one) return jsonRes(one); }
       return jsonRes({ error: { code: 404, message: `unrouted ${p0}` } }, 404);
     };
     const dir = path.join(ROOT, `qr-${tag}`); fs.mkdirSync(dir, { recursive: true });
@@ -187,9 +197,9 @@ try {
   const f6b = await live.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
   const f6c = await live.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG2 });
   const f6d = await live.e2.attachment('gmail', CQ, 'inline:2', { msg: MQ, by: 'agent', principal: AG });
-  ok(gateOf(got6) && Buffer.compare(got6, PNG) === 0 && calls6.length === 1 && calls6.every((c) => c === `GET /messages/${MQ}?format=full`) && f6b && f6b.ok === true && live.calls.length === c6b
+  ok(gateOf(got6) && Buffer.compare(got6, PNG) === 0 && calls6.length === 0 && f6b && f6b.ok === true && live.calls.length === c6b
     && f6c && f6c.ok === false && f6c.code === 'not-found' && f6d && f6d.ok === false && f6d.code === 'not-found',
-    `⑥ the agent's ask for inline:1: the picture's ${got6 ? got6.length : 0} bytes, equal to its data address (vendor calls: ${J(calls6)}); asked again: served with no call; another agent: ${f6c && f6c.code}; inline:2 (said «not offered», no row): ${f6d && f6d.code}`, J({ f6, calls6, f6c, f6d }));
+    `⑥ the agent's ask for inline:1: the picture's ${got6 ? got6.length : 0} bytes, equal to its data address, decoded from the kept body (vendor calls: ${J(calls6)}, r9003); asked again: served with no call; another agent: ${f6c && f6c.code}; inline:2 (said «not offered», no row): ${f6d && f6d.code}`, J({ f6, calls6, f6c, f6d }));
   // ⑦ A RECORD's TEXT IS WRITTEN ONCE: the read hands the stored text (no re-read of the formatted part, no vendor call)
   const a7 = await agentText(live);
   ok(a7.vendorCalls === 0 && a7.text === a3.text, `⑦ the agent's read is the stored text: ${a7.vendorCalls} vendor calls, the text unchanged — a mail stored before this release keeps its old text (no re-read of old records in this unit)`);
@@ -257,7 +267,7 @@ try {
     && !namedIds(fullR).every((id) => rowsOf(fullR).has(id)),
     `⑨ a mail whose 63 files fill the record's list: all 63 kept, the QR said «not offered» with no id, every id a mark names is a row — RED (rows past the bound): a mark names ${J(namedIds(fullR).filter((id) => !rowsOf(fullR).has(id)))}, which the record cut`);
   // ⑩ (4) the tag's end read with the quotes in mind: «>» inside an alt
-  const TAG_END = '    const gt = tagEnd(s, lt + 1);\n';
+  const TAG_END = "    const gt = bare ? s.indexOf('>', lt + 1) : tagEnd(s, lt + 1);\n";
   const gOldEnd = MF.load('src/channels/gmail.js', editAnchor(G_SRC, TAG_END, "    const gt = s.indexOf('>', lt + 1);\n", 'src/channels/gmail.js'), 'first-closing-bracket');   // stale-pins: kept — the RED's replacement, the tag end as it stood
   const ALTY = `<p>before</p><img alt="a > b" src="data:image/png;base64,${PNG.toString('base64')}"><p>after</p>`;
   const t10 = gmail.readHtml(ALTY).text, t10r = gOldEnd.readHtml(ALTY).text;
@@ -271,6 +281,76 @@ try {
   ok(wide === 'x (https://e.example/a%E3%80%80b)' && lp.length <= RC.MAX_TEXT && lp.includes('(the plain part is cut here: the pictures of the formatted mail follow)') && lp.includes('Pictures in the formatted mail:\n[image: QR code — attachment image-1.png, id inline:1]'),
     `⑪ a wide space in an address is %E3%80%80 («${wide}»); a plain part of 70 KB is cut before the pictures' block, which stays inside the record's ${RC.MAX_TEXT} characters`);
   for (const x of copiesCensus(MF.files, MF.dir, REPO, { minCopies: 3, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+
+  // ── 主开发 r9001 / r9003: THE KEPT BODY ──
+  const MK = mutantCopies('chan-gmail-kept', REPO);
+  const READ_NOW = "  const read = parts.html ? readHtml(parts.html, { cids, room: Math.max(0, MAX_ATTACHMENTS - parts.attachments.length), max: MAX_TEXT }) : null;\n";
+  const MARK_NOW = "to: header(headers, 'To') || null, textForm: 2 },";
+  const gOld = MK.load('src/channels/gmail.js', editAnchor(editAnchor(SRC28, READ_NOW, "  const read = parts.html ? readHtml(parts.html, { cids, room: 0, max: MAX_TEXT, bare: true }) : null;\n", 'src/channels/gmail.js'), MARK_NOW, "to: header(headers, 'To') || null },", 'src/channels/gmail.js'), 'the-release-ingest');   // stale-pins: kept — the release's ingest (old text, no mark): an old record made by the product's own road
+  const ESRCK = engineSource(REPO);
+  const DERIVE = "    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records);\n";
+  const LOCAL = '    const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);\n';
+  const DECODE = '    if (KEPT_INLINE_RE.test(String(attId))) {\n';
+  ok(verdictOf([DERIVE, LOCAL, DECODE].every((x) => ESRCK.split(x).length === 2)), '⑫ control setup: the read\'s derive step, the local road\'s cache look and the kept-body decode are present ONCE each in the engine (its families inlined)');
+  const ENG_noDerive = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, DERIVE, '    ;\n', 'src/server/channels-engine.js'), 'no-derive-at-read');
+  const ENG_noFlag = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, LOCAL, "    const hit = await attachment(adapterId, convId, att, { msg, by: 'owner' });\n", 'src/server/channels-engine.js'), 'body-by-the-attachment-road');
+  const ENG_noDecode = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, DECODE, '    if (false) {\n', 'src/server/channels-engine.js'), 'no-kept-body-decode');
+  const OLD_TEXT = gOld.toRecord('gmail', CQ, QMSG, {}).text;
+  const vCalls = (rig, from) => rig.calls.slice(from).filter((c) => c.host === 'gmail.googleapis.com').map((c) => `${c.method} ${c.path.replace('/gmail/v1/users/me', '')}${c.q.format ? `?format=${c.q.format}` : ''}`);
+  const storedOf = (rig) => rig.e2.messages('gmail', CQ, { limit: 10 }).find((x) => x.vendorId === MQ);
+  const bodyGone = async (rig) => { const b = await rig.e2.store.attachmentGetAsync('gmail', CQ, 'part:0', MQ); if (b && b.file) { fs.rmSync(b.file, { force: true }); fs.rmSync(b.file + '.json', { force: true }); } return !!(b && b.file); };
+  const old = await qrRig(gOld, 'old');
+  // ⑫ the body kept
+  const s12 = storedOf(old), c12 = old.calls.length;
+  const a12 = await agentText(old);
+  const calls12 = vCalls(old, c12);
+  const rows12 = (a12.rc && a12.rc.attachments) || [];
+  const memo12 = old.e2.store.keptTextCensus().count, a12again = await agentText(old), memo12b = old.e2.store.keptTextCensus().count;
+  const s12after = storedOf(old);
+  await agentText(live); const liveMemo = live.e2.store.keptTextCensus().count;
+  const oldR = await qrRig(gOld, 'old-red', ENG_noDerive); const a12r = await agentText(oldR);
+  ok(s12 && s12.text === OLD_TEXT && !(s12.raw && s12.raw.textForm) && !s12.text.includes('[image') && a12.text.includes(MARK_QR) && a12.text.includes('Manage booking (https://parking.example/b/123?x=1&y=2)') && rows12.some((a) => a.id === 'inline:1' && a.role === 'inline')
+    && calls12.length === 0 && J(s12after) === J(s12) && memo12 === 1 && memo12b === 1 && a12again.text === a12.text && liveMemo === 0 && !a12r.text.includes('[image') && a12r.text.includes('a read of its conversation gives them'),
+    `⑫ an OLD mail (stored by the release's ingest: no mark, «${OLD_TEXT.slice(0, 40).replace(/\n/g, ' / ')}…»), its body kept: the agent's read gives «${MARK_QR}» and the booking's address, its derived row inline:1; the stored record unchanged; ZERO vendor calls (${J(calls12)}); the memo holds 1 and a second read parses nothing; a NEW record is never derived (memo ${liveMemo}) — RED (no derive at the read): the old text and the line «… a read of its conversation gives them …»`, J({ a12: a12.text.slice(0, 300), calls12 }));
+  // ⑬ (r9003 (2)) the body gone: the local road proven local
+  const gone13 = await bodyGone(old), c13 = old.calls.length;
+  const a13 = await agentText(old);
+  const p13 = await old.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
+  const calls13 = vCalls(old, c13);
+  const oldNF = await qrRig(gOld, 'old-noflag', ENG_noFlag); await bodyGone(oldNF); const c13r = oldNF.calls.length; await agentText(oldNF); const calls13r = vCalls(oldNF, c13r);
+  ok(gone13 && a13.text.startsWith(OLD_TEXT) && a13.text.endsWith("(this mail's formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)") && p13 && p13.ok === false && p13.code === 'not-found' && calls13.length === 0
+    && calls13r.length > 0,
+    `⑬ the body gone: the agent's read is the stored text and the one plain line «not kept», the old record's picture is not found (${p13 && p13.code}), ZERO vendor calls (${J(calls13)}) — RED (the kept body asked through the attachment road, its fetch, not the local road): the read fetches (${J(calls13r)})`, J({ tail: a13.text.slice(-160) }));
+  // ⑮ the person's open of the formatted view keeps the body again; then the agent's read derives it — with no vendor call of its own
+  const c15 = old.calls.length;
+  const open15 = await old.e2.attachment('gmail', CQ, 'part:0', { msg: MQ });
+  const opened15 = vCalls(old, c15), c15b = old.calls.length;
+  const a15 = await agentText(old);
+  const calls15 = vCalls(old, c15b);
+  const sync15 = old.e2.readFor(AG, 'gmail', CQ, { limit: 50 });
+  const syncText = sync15 && sync15.ok ? (sync15.records.find((x) => x.vendorId === MQ) || {}).text || '' : '';
+  // ⑭ a derived picture from the kept body first; a NEW record's body gone: exactly one message read; RED: no kept-body decode
+  const c14 = old.calls.length;
+  const p14 = await old.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
+  const calls14 = vCalls(old, c14), got14 = p14 && p14.ok && p14.file ? fs.readFileSync(p14.file) : null;
+  const gone14 = await bodyGone(live); const pic = await live.e2.store.attachmentGetAsync('gmail', CQ, 'inline:1', MQ); if (pic && pic.file) { fs.rmSync(pic.file, { force: true }); fs.rmSync(pic.file + '.json', { force: true }); }
+  const c14n = live.calls.length; const p14n = await live.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG }); const calls14n = vCalls(live, c14n);
+  const newR = await qrRig(gmail, 'new-nodecode', ENG_noDecode); const c14r = newR.calls.length; await newR.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG }); const calls14r = vCalls(newR, c14r);
+  ok(gateOf(got14) && Buffer.compare(got14, PNG) === 0 && calls14.length === 0 && gone14 && p14n && p14n.ok === true && J(calls14n) === J([`GET /messages/${MQ}?format=full`]) && J(calls14r) === J([`GET /messages/${MQ}?format=full`]),
+    `⑭ an OLD record's derived picture decoded from its kept body: ${got14 ? got14.length : 0} bytes, ZERO calls; a NEW record's, its body gone: exactly one message read (${J(calls14n)}) — RED (no kept-body decode): one read with the body kept (${J(calls14r)})`);
+  ok(open15 && open15.ok === true && opened15.length >= 1 && a15.text.includes(MARK_QR) && calls15.length === 0 && syncText.startsWith(OLD_TEXT) && syncText.endsWith('(this mail was stored before its link addresses and pictures were kept in its text: a read of its conversation gives them where its formatted part is still kept on this hub)') && !syncText.includes('is not kept on this hub;'),
+    `⑮ the person's open of the formatted view fetched and kept the body (${J(opened15)}); the agent's next read derives it with no call of its own (${J(calls15)}); the synchronous read says where they are given, never «not kept»`, J({ syncTail: syncText.slice(-200) }));
+  // ⑮ 50 a read, then the line; a kept file's head read is bounded
+  const many52 = Array.from({ length: 52 }, (_, i) => ({ ...QMSG, id: `m-k${String(i).padStart(2, '0')}`, internalDate: String(T0 - 3600e3 + i * 1000) }));
+  const manyRig = await qrRig(gOld, 'old-many', ENG, { msgs: many52 });
+  const ar = await manyRig.e2.readForAsync(AG, 'gmail', CQ, { limit: 60 });
+  const texts = ar && Array.isArray(ar.records) ? ar.records.map((x) => x.text) : [];
+  const derived = texts.filter((t) => t.includes(MARK_QR)).length, over = texts.filter((t) => t.endsWith('(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)')).length;
+  const big3 = path.join(ROOT, 'head-3m.bin'); fs.writeFileSync(big3, Buffer.alloc(3 * 1024 * 1024, 120));
+  const head = await manyRig.e2.store.readHeadAsync(big3, 2 * 1024 * 1024);
+  ok(texts.length === 52 && derived === 50 && over === 2 && head.length === 2 * 1024 * 1024,
+    `⑮ a read of 52 old mails derives 50 (${derived}) and says the line on the other ${over}; a kept file's head read stops at 2 MiB (${head.length})`);
+  for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const e of RIGS28) { try { e.stop(); } catch {} }

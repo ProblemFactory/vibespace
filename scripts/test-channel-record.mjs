@@ -550,6 +550,7 @@ const base = { adapterId: 'a', convId: 'c', vendorId: 'v1', at: 1700000000000, t
     ['src/server/channels-engine.js', 'name: peerName(att.name, 256) || peerName(r && r.name, 256)', 'the door (the fetched file name is the vendor\'s)'],
     ['src/server/channels-engine.js', 'name: peerName(a.name, 256) || null, mime: h.mime', 'the door (lane channel-rich: a formatted body the adapter held at ingest — the .197 integration routed its name through it)'],
     ['src/server/channels-engine.js', 'name: peerName(hatt.name, 256) || null, mime: held.mime', 'the door (lane channel-rich: a held body written on first open)'],
+    ['src/server/channels-engine.js', 'name: peerName(pic.name, 256) || null, mime: pic.mime', 'the door (B-dbe2 r9003: a picture carried inside a kept formatted body, decoded on its ask)'],
     ['src/server/channels-engine.js', 'name: `${k}.png`', 'our own file name from a judged key'],
   ];
   const judgeTree = (read) => {

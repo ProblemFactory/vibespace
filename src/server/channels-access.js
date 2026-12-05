@@ -47,6 +47,7 @@ function create(engineCtx) {
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases goes out through the same flush
     judgedRoadFor,   // lane judged-watch-state: a judged rule's road, as its doors word it (the watch answer, --show, watches)
     CG,              // lane grants-unify: the channel doors' rows in THE grants store (src/server/channels-grants.js)
+    keptRecordsFor,  // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body (the engine's local road)
   } = engineCtx;
   // created AFTER this family: read through the context at call time
   const sendIdentityFor = (...a) => engineCtx.sendIdentityFor(...a);
@@ -2351,6 +2352,9 @@ function create(engineCtx) {
     if (at !== null && !(Number.isFinite(at) && at > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
     let pg = null, unread = false, busy = null;
     try { pg = await store.readPageAsync(adapterId, convId, { limit: n, before: at, beforeMsg: msg, signal }); } catch (e) { if (e && (e.code === 'EPAGESBUSY' || e.code === 'EGONE')) busy = e; else unread = true; }
+    // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): the page's old mails derived from their kept bodies (the engine's local road — no vendor
+    // call); the grants are asked again below, after this await too
+    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records);
     const c = convFor(adapterId, convId);   // the grants again, after the await — before EVERY reply, «unreadable» too (follow r6617 R5)
     if (!c.en || !c.rec || c.rec.enabled === false) return ACL.notFound();
     if (!ACL.canSee(reachFor(ctx, c.rec, c.en).level)) return ACL.notFound();

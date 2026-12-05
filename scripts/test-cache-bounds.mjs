@@ -351,7 +351,7 @@ console.log('§4b B-360d (A) (主开发 r1358): a stated ceiling is enforced whe
   }
   // r1374 (2): the rows FLATTENED in server.js — without it the four idle / live rows are nested arrays the census drops
   {
-    ok(verdictOf(/caches: \(\) => \[\.\.\.usageHistory\.cacheCensus\(\), require\('\.\/src\/session-store'\)\.jsonlCacheCensus\(\), usageEstimator\.lineCacheCensus\(\), \(\(\) => \{ const st = channelsWiring\.channels && channelsWiring\.channels\.store; return st && typeof st\.dedupCensus === 'function' \? \[st\.dedupCensus\(\)\] : \[\]; \}\)\(\)\]\.flat\(\)/.test(files['server.js'])), 'server.js flattens the owners\' rows (two of them hand back two rows each; the channel store\'s dedup sets one, r7288)');
+    ok(verdictOf(/caches: \(\) => \[\.\.\.usageHistory\.cacheCensus\(\), require\('\.\/src\/session-store'\)\.jsonlCacheCensus\(\), usageEstimator\.lineCacheCensus\(\), \(\(\) => \{ const st = channelsWiring\.channels && channelsWiring\.channels\.store; return st && typeof st\.dedupCensus === 'function' \? \[st\.dedupCensus\(\), \.\.\.\(typeof st\.keptTextCensus === 'function' \? \[st\.keptTextCensus\(\)\] : \[\]\)\] : \[\]; \}\)\(\)\]\.flat\(\)/.test(files['server.js'])), 'server.js flattens the owners\' rows (two of them hand back two rows each; the channel store\'s dedup sets one, r7288)');
     const owners = [[CB.cacheRow('a', { bytes: 1 })], [CB.cacheRow('t (idle)', { bytes: 1, ceiling: 2 }), CB.cacheRow('t (live)', { bytes: 1, ceiling: 2 })], [CB.cacheRow('e (idle)', { bytes: 1, ceiling: 2 }), CB.cacheRow('e (live)', { bytes: 1, ceiling: 2 })]];
     const flat = MC.memoryCensus({ main: {}, caches: [...owners[0], owners[1], owners[2]].flat() }).caches.length, nested = MC.memoryCensus({ main: {}, caches: [...owners[0], owners[1], owners[2]] }).caches.length;
     ok(flat === 5 && nested === 1, `RED (no .flat()): the four idle / live rows vanish from the census with nothing said — ${flat} rows flattened, ${nested} nested`);
@@ -375,7 +375,7 @@ const line = MC.bootLine(MC.memoryCensus({ main, caches }));
 ok(gateOf(named(line)) && verdictOf(line.includes('usage ledger window 61/96 MB (120345 rows)')), 'the boot line names each cache: ' + line.slice(line.indexOf('; in')));
 ok(!named(MC.bootLine(MC.memoryCensus({ main }))), 'control ③: the boot line without the owners ⇒ RED');
 eq(MC.censusRows(MC.memoryCensus({ main, caches })).caches.map((x) => x.name), caches.map((x) => x.name), 'the System window rows carry the caches (/api/sysinfo serverMemory)');
-ok(verdictOf(/caches: \(\) => \[\.\.\.usageHistory\.cacheCensus\(\), require\('\.\/src\/session-store'\)\.jsonlCacheCensus\(\), usageEstimator\.lineCacheCensus\(\), \(\(\) => \{ const st = channelsWiring\.channels && channelsWiring\.channels\.store; return st && typeof st\.dedupCensus === 'function' \? \[st\.dedupCensus\(\)\] : \[\]; \}\)\(\)\]/.test(files['server.js'])), 'server.js hands the sampler the four owners (r7288: + the channel store\'s dedup sets, asked of the wired store)');
+ok(verdictOf(/caches: \(\) => \[\.\.\.usageHistory\.cacheCensus\(\), require\('\.\/src\/session-store'\)\.jsonlCacheCensus\(\), usageEstimator\.lineCacheCensus\(\), \(\(\) => \{ const st = channelsWiring\.channels && channelsWiring\.channels\.store; return st && typeof st\.dedupCensus === 'function' \? \[st\.dedupCensus\(\), \.\.\.\(typeof st\.keptTextCensus === 'function' \? \[st\.keptTextCensus\(\)\] : \[\]\)\] : \[\]; \}\)\(\)\]/.test(files['server.js'])), 'server.js hands the sampler the four owners (r7288: + the channel store\'s dedup sets, asked of the wired store)');
 ok(verdictOf(/caches = \(\) => \[\][\s\S]*memoryCensus\(\{[^}]*caches: rows/.test(files['src/server/memory-sampler.js'])), 'the sampler asks the owners on every sample');
 
 { // §12 (verify #4): one unit per row; ArrayBuffers never summed into the main heap
@@ -404,7 +404,9 @@ console.log('§5b B-360d (A): THE SWEEP — every ceiling the census states is p
   // row B-5ab4 (主开发 r7288 (1)): the channel store's dedup sets — the hub's owners' line (server.js `caches`) states their row too
   { const CS = require('../src/channel-store.js'), SWr = require('../src/store-writer.js'), q = { info() { }, log() { }, debug() { }, error() { }, warn() { } };
     const cdir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-cache-bounds-dedup-')), w = SWr.create({ log: q }), cs = CS.createChannelStore({ dir: cdir, log: q, writer: w });
-    rows.push(cs.dedupCensus()); try { cs.close(); } catch { } try { w.stop(); } catch { } fs.rmSync(cdir, { recursive: true, force: true }); }
+    rows.push(cs.dedupCensus(), cs.keptTextCensus()); try { cs.close(); } catch { } try { w.stop(); } catch { } fs.rmSync(cdir, { recursive: true, force: true }); }
+  // B-dbe2 (主开发 r9003): the kept-body texts' memo — its ceiling (32 MB, 1000 mails) and what enforces it, and the owners' line takes it
+  ok(rows.some((r) => r.name === 'channel kept-body texts' && r.ceiling === 32 * 1024 * 1024 && r.enforced && (r.enforced.by || []).includes('src/channel-store.js#keptTextSet')) && /keptTextCensus\(\)/.test(files['server.js']), 'the channel kept-body texts\' row states its ceiling (32 MB, oldest out past 1000 mails) and what enforces it (keptTextSet), and the hub\'s owners\' line takes it');
   ok(rows.some((r) => r.name === 'channel dedup sets' && r.ceiling > 0 && r.enforced && (r.enforced.by || []).includes('src/channel-store.js#keepSet')) && /dedupCensus\(\)/.test(files['server.js']), 'the channel dedup sets\' row states its bound and what enforces it (keepSet), and the hub\'s owners\' line states it (r7288)');
   // r1374 (3): each enforcer is named WITH its file («src/x.js#name») and judged in THAT file only — a generic name defined
   // somewhere else proves nothing

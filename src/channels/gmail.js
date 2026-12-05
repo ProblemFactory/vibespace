@@ -580,7 +580,7 @@ function dataPicture(src) {
  *  walked and put in after the words' own decoding and folding (an address is never decoded twice). A tag the CUT left unfinished
  *  is dropped, never printed, and the text says what was not read. `keep`: the fetch's own walk keeps each inline picture's data.
  *  Returns {text, pictures (each mark, in order), picturesOver, inline (the derived rows), cut}. */
-function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, max = STRIP_HTML_MAX } = {}) {
+function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, max = STRIP_HTML_MAX, bare = false } = {}) {   // bare: the release-2.369.430 walk (no link or picture rule, a tag's end at its first «>», no notes) — the old text a record may hold
   const whole = String(html || '');
   const cut = whole.length > STRIP_HTML_MAX;
   const s = whole.slice(0, STRIP_HTML_MAX).replace(/\u0000/g, '');
@@ -635,8 +635,8 @@ function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, ma
     // a comment / a declaration: to its end, once
     if (s.startsWith('<!--', lt)) { const e = s.indexOf('-->', lt + 4); i = e < 0 ? s.length : e + 3; out += ' '; continue; }
     if (s[lt + 1] === '!' || s[lt + 1] === '?') { const e = s.indexOf('>', lt + 2); i = e < 0 ? s.length : e + 1; out += ' '; continue; }
-    const gt = tagEnd(s, lt + 1);
-    if (gt < 0) { if (!cut) out += s.slice(lt); break; }   // an unfinished tag: the rest is words (a browser's rule) — unless the CUT made it
+    const gt = bare ? s.indexOf('>', lt + 1) : tagEnd(s, lt + 1);
+    if (gt < 0) { if (!cut || bare) out += s.slice(lt); break; }   // an unfinished tag: the rest is words (a browser's rule) — unless the CUT made it
     const inner = s.slice(lt + 1, gt);
     const nm = /^\/?([A-Za-z][A-Za-z0-9-]*)/.exec(inner);
     const name = nm ? nm[1].toLowerCase() : '';
@@ -650,8 +650,8 @@ function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, ma
       out += ' ';
       continue;
     }
-    if (name === 'a') { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }
-    if (name === 'img' && !closing) {
+    if (name === 'a' && !bare) { closeLink(); out += ' '; if (!closing) link = { href: attrsOf(inner, ['href']).href, at: out.length }; i = gt + 1; continue; }
+    if (name === 'img' && !closing && !bare) {
       const at = attrsOf(inner, ['src', 'alt', 'width', 'height']);
       const pixel = at.width != null && at.height != null && parseFloat(at.width) <= 2 && parseFloat(at.height) <= 2;   // a tracking pixel: no mark
       out += pixel ? ' ' : pictureOf(at);
@@ -669,12 +669,38 @@ function readHtml(html, { cids = null, keep = false, room = INLINE_OFFER_MAX, ma
   if (linksOver) notes.push(`(${linksOver} more link address${linksOver === 1 ? '' : 'es'} not shown)`);
   if (picsOver) notes.push(`(${picsOver} more picture${picsOver === 1 ? '' : 's'} not shown)`);
   if (cut) notes.push(`(the rest of the formatted mail, past its first ${STRIP_HTML_MAX / 1024} KB, was not read)`);
-  if (notes.length) {
+  if (notes.length && !bare) {
     const tail = notes.join('\n');
     if (text.length + tail.length + 2 > max) text = text.slice(0, Math.max(0, max - tail.length - 2));   // the text, notes and all, stays within its bound
     text = (text ? `${text}\n\n` : '') + tail;
   } else if (text.length > max) text = text.slice(0, max);
   return { text, pictures, picturesOver: picsOver, inline, cut };
+}
+/** A plain part with the formatted part's pictures after it, in one block — the plain part cut before the block when both would
+ *  pass the record's MAX_TEXT, and saying so (r8926 (5)). */
+function plainWithPictures(plain, read) {
+  const block = `Pictures in the formatted mail:\n${read.pictures.join('\n')}${read.picturesOver ? `\n(${read.picturesOver} more picture${read.picturesOver === 1 ? '' : 's'} not shown)` : ''}`;
+  const fits = MAX_TEXT - block.length - 2;
+  return `${plain.length > fits ? `${plain.slice(0, Math.max(0, fits - 80))}\n(the plain part is cut here: the pictures of the formatted mail follow)` : plain}\n\n${block}`;
+}
+/** B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a record whose text is the OLD kind — stored before this release's ingest, which
+ *  marks every record raw.textForm 2 — and that has a formatted part (a body row). PURE. */
+function keptTextNeeded(rec) {
+  return !!rec && !(rec.raw && rec.raw.textForm === 2) && Array.isArray(rec.attachments) && rec.attachments.some((a) => a && a.role === 'body');
+}
+/** THE KEPT BODY's TEXT for such a record (PURE): its text as this release's ingest writes it, derived from the kept formatted part,
+ *  with the picture rows it derives (role inline). A record whose stored text was the stripped HTML (it equals the old walk's) gets
+ *  readHtml's; one whose text was its plain part keeps it and gains the pictures' block. Its own Content-ID rows name its parts. */
+function textFromBody(html, rec) {
+  const stored = String((rec && rec.text) || '');
+  const atts = Array.isArray(rec && rec.attachments) ? rec.attachments : [];
+  const cids = new Map();
+  for (const a of atts) if (a && a.cid && a.role !== 'body') cids.set(cidKey(a.cid), { id: a.id, name: a.name || 'image' });
+  const read = readHtml(html, { cids, room: Math.max(0, MAX_ATTACHMENTS - atts.length), max: MAX_TEXT });
+  const old = readHtml(html, { bare: true, max: MAX_TEXT }).text;
+  const wasHtml = stored === old || (stored.length > 0 && old.startsWith(stored));
+  const text = wasHtml ? read.text : (read.pictures.length || read.picturesOver ? plainWithPictures(stored, read) : stored);
+  return { text, rows: read.inline.map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' })) };
 }
 /** The words of an HTML-only mail (readHtml's text). */
 function stripHtml(html) {
@@ -750,9 +776,7 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
   const read = parts.html ? readHtml(parts.html, { cids, room: Math.max(0, MAX_ATTACHMENTS - parts.attachments.length), max: MAX_TEXT }) : null;
   let text = plain || (read ? read.text : String(m.snippet || ''));
   if (plain && read && (read.pictures.length || read.picturesOver)) {
-    const block = `Pictures in the formatted mail:\n${read.pictures.join('\n')}${read.picturesOver ? `\n(${read.picturesOver} more picture${read.picturesOver === 1 ? '' : 's'} not shown)` : ''}`;
-    const fits = MAX_TEXT - block.length - 2;
-    text = `${plain.length > fits ? `${plain.slice(0, Math.max(0, fits - 80))}\n(the plain part is cut here: the pictures of the formatted mail follow)` : plain}\n\n${block}`;
+    text = plainWithPictures(plain, read);
   }
   for (const x of read ? read.inline : []) parts.attachments.push({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' });
   const subject = header(headers, 'Subject') || null;
@@ -773,7 +797,7 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
     attachments: parts.attachments,
     replyTo: null,          // In-Reply-To names a Message-ID header, not a vendor id; the thread is the link
     threadKey: String(m.threadId || convId),
-    raw: { subject, labelIds: Array.isArray(m.labelIds) ? m.labelIds.slice(0, 20) : [], messageId: header(headers, 'Message-ID') || null, to: header(headers, 'To') || null },
+    raw: { subject, labelIds: Array.isArray(m.labelIds) ? m.labelIds.slice(0, 20) : [], messageId: header(headers, 'Message-ID') || null, to: header(headers, 'To') || null, textForm: 2 },   // B-dbe2 r9003: this text is readHtml's (addresses, marks) — a record without it is the old kind
     blocks: Blocks.emailToBlocks(text, { subject, attachments: parts.attachments }),
     // lane message-facts (B-f066): the envelope — To / Cc / Bcc (own sent mail) / Reply-To / Sender / List-Id /
     // Delivered-To / Subject / Importance / Automated — from the headers `format=full` already carries (`raw.to` stays)
@@ -2079,6 +2103,8 @@ function create(record = {}, deps = {}) {
      */
     /** D2 (lane channel-rich): the formatted body this adapter READ at ingest, TAKEN once by the engine
      *  (`persistHeldBodies`, or the route's first ask) — zero vendor units. */
+    // B-dbe2 THE KEPT BODY (r9003): the engine derives an old record's text, and decodes a picture carried inside, from the kept body
+    keptTextNeeded, textFromBody, inlinePicture,
     heldAttachment(messageId, attachmentId) {
       const k = `${messageId}|${attachmentId}`;
       const h = held.get(k);
@@ -2148,7 +2174,7 @@ async function integrationTest({ resolved } = {}) {
 module.exports = {
   kind: KIND, caps, create, manifest: MANIFEST, api: API_ROW, API_ROW, consent: CONSENT, label: LABEL, integration: INTEGRATION, integrationTest, OPTIONS, UNGATED, RATE_OK, clientTypeOf,
   EGRESS, SCOPE, SCOPE_SEND, SCOPE_COMPOSE, SCOPE_MODIFY, SCOPE_MAIL, sendVerbsOf, PROPOSAL_HEADER, PUBSUB_SCOPE, TOKEN_URL, AUTH_URL, API, MAILBOX_MEMO_MS, THREAD_MEMO_MS, META_PER_LIST, NAME_READ_UNITS, unitsFor, queryOf, scopeOf, effectiveOptions,
-  toRecord, walkParts, parseAddress, addressList, stripHtml, readHtml, inlinePicture, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
+  toRecord, walkParts, parseAddress, addressList, stripHtml, readHtml, inlinePicture, textFromBody, keptTextNeeded, typedFailure, buildMime, replyHeaders, encodeHeader, encodeAddressHeader,
   rawRequest, JSON_RAW_MAX, UPLOAD_API,   // design 005 §2.B: the upload form past the JSON body's cap
   blocksOf, sendCapsOf,
   rawFacts, unavailableWords: UNAVAILABLE_WORDS,   // lane dc-channels-blocks

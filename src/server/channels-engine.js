@@ -7135,6 +7135,7 @@ function create(deps = {}) {
     // lane channel-attach-read (B-d6b9): AN AGENT'S FETCH is the read route's reach FIRST — a conversation it may not
     // read (hidden, requestable, a disabled account, none at all) is the uniform not-found, before the cache is asked
     const agent = by === 'agent';
+    const agentStillSees = () => !!(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId));   // B-dbe2 r9003: the reach, asked again after an await
     if (agent && !(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();
     const answer = (x) => (agent ? agentAttachmentAnswer(ctx, adapterId, convId, attId, msg, x) : x);
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
@@ -7147,7 +7148,12 @@ function create(deps = {}) {
       const carrier = (msg ? await findStored(adapterId, convId, String(msg)) : null) || shownCarrier(adapterId, convId, attId, msg);
       if (!(ctx && ctx.kind === 'agent' && stillSees(ctx, adapterId, convId))) return ACL.notFound();   // r7024: the reach again after the carrier lookup's await — a revoke inside it answers the uniform not-found
       if (!carrier) return { ok: false, code: 'not-found', error: NOT_IN_EITHER };
-      const part = carrier && Array.isArray(carrier.attachments) ? carrier.attachments.find((a) => a && String(a.id) === String(attId)) : null;
+      let part = carrier && Array.isArray(carrier.attachments) ? carrier.attachments.find((a) => a && String(a.id) === String(attId)) : null;
+      if (!part && KEPT_INLINE_RE.test(String(attId))) {   // B-dbe2 r9003: an OLD record's derived picture — a row only while its body is kept
+        const kd = await keptOneOf(adapterId, convId, carrier);
+        if (!agentStillSees()) return ACL.notFound();   // the reach again after that await
+        part = kd && kd.value && Array.isArray(kd.value.rows) ? kd.value.rows.find((a) => a && String(a.id) === String(attId)) || null : null;
+      }
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
     }
     const scope = msg ? String(msg) : null;
@@ -7222,6 +7228,24 @@ function create(deps = {}) {
     if (v.act === 'serve') return answer({ ok: true, file: hit.file, meta: hit.meta, cached: true });
     if (v.act === 'refuse') return { ok: false, code: v.code, error: remembered.error, retryAfterSec: remembered.retryAfterSec ? Math.max(1, Math.ceil((remembered.until - t) / 1000)) : undefined, remembered: true };
     if (retry) attRefused.delete(k);
+    // B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a picture carried inside a mail's formatted part is decoded from the KEPT body (the
+    // local road above: no vendor unit). With no kept body a STORED row goes the vendor road below (one message read, as before); a
+    // DERIVED one (an old record's) is not found — never a fetch because an agent asked
+    if (KEPT_INLINE_RE.test(String(attId))) {
+      const carrier0 = scope ? await findStored(adapterId, convId, scope) : null;
+      const kf = carrier0 ? await keptBodyFile(adapterId, convId, carrier0) : null;
+      if (agent && !agentStillSees()) return ACL.notFound();   // the reach again after those awaits
+      const e0 = adapterFor(rec);
+      if (kf && e0 && e0.adapter && typeof e0.adapter.inlinePicture === 'function') {
+        let html = null; try { html = (await store.readHeadAsync(kf.file, KEPT_BODY_HEAD)).toString('utf8'); } catch { html = null; }
+        const pic = html == null ? null : e0.adapter.inlinePicture(html, Number(String(attId).slice(7)));
+        if (!pic) return { ok: false, code: 'not-found', error: 'that mail carries no such picture inside its formatted part' };
+        const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data: pic.data, name: peerName(pic.name, 256) || null, mime: pic.mime || null }, { budgetBytes: attachmentBudgetBytes() });
+        if (!put) return answer({ ok: false, code: 'account-changed', error: 'the account changed while the attachment was fetched — nothing was kept' });
+        return answer({ ok: true, file: put.file, meta: put.meta, cached: false, kept: true, source: 'archive' });
+      }
+      if (!(carrier0 && Array.isArray(carrier0.attachments) && carrier0.attachments.some((a) => a && String(a.id) === String(attId)))) return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
+    }
     // 主开发 r7808 (2): A PERSON's OPEN asks the disk FRESH (a «not read» is never remembered as a state of the disk): read, it has no
     // bound but the open floor; NOT read, that one open keeps the release's bound — a file over it is refused by its cause and kept nowhere,
     // and a fetch by itself stays paused (its own floor holds on «unread»). THE FORM's FOLLOW (主开发 r8539 (2)): read ONLY where a fetch
@@ -7587,10 +7611,93 @@ function create(deps = {}) {
    * ({quote, thread}) + its `reactions` (the fold). `agent` = the agent's copy: no render tree, reactions WITHOUT
    * `by` (§6.4 — counts and "the account owner", never who), the place as words (`placeText`).
    */
+  // ── B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): an OLD mail's text (stored before raw.textForm 2) derived AT AN AGENT's READ from its
+  // kept formatted part — the local road only (a kept file, the cache, the held body; never the fetch), its first 2 MiB read off the
+  // loop, the adapter's PURE textFromBody, a memo in the store (1000 mails / 32 MB); at most 50 a read, one turn of the loop between
+  // mails. The stored record is never rewritten: the agent's copy carries the derived text and rows, through agentCopy (the belt)
+  const KEPT_BODY_HEAD = 2 * 1024 * 1024, KEPT_PER_READ = 50, KEPT_INLINE_RE = /^inline:[1-9][0-9]{0,3}$/;
+  const KEPT_LINES = Object.freeze({
+    notKept: '(this mail\'s formatted part — its link addresses and pictures — is not kept on this hub; the text above is as it was stored)',
+    over: '(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)',
+    elsewhere: '(this mail was stored before its link addresses and pictures were kept in its text: a read of its conversation gives them where its formatted part is still kept on this hub)',
+  });
+  /** a record's kept formatted body — THE LOCAL ROAD, never the attachment road's fetch: a file kept for good (the person's open may
+   *  land it there), the cache (where the ingest keeps it), the body the adapter still holds (written into the cache): {file, sig} | null */
+  async function keptBodyFile(adapterId, convId, r) {
+    const b = r && r.vendorId && Array.isArray(r.attachments) ? r.attachments.find((a) => a && a.role === 'body' && a.id) : null;
+    const rec = b ? adapterRecords().adapters.find((x) => x.id === adapterId) : null;
+    if (!b || !rec) return null;
+    const msg = String(r.vendorId), att = String(b.id);
+    if (store.files) {
+      try {
+        const spec = { account: adapterId, kind: rec.kind, convTitle: conversationName(adapterId, convId), conv: convId, msg, msgAt: r.at, att, name: peerName(b.name, 256) || null, mime: b.mime || null, stated: Number.isFinite(Number(b.bytes)) && b.bytes != null ? Number(b.bytes) : null, author: r.author && r.author.name };
+        const kept = await store.files.get(spec);
+        if (kept && kept.file) return { file: kept.file, sig: `${kept.file}#${(kept.record && kept.record.kept && kept.record.kept.bytes) || ''}` };
+      } catch { /* not kept for good: the cache next */ }
+    }
+    const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);
+    if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}` };
+    const e = adapterFor(rec), held = e && e.adapter && typeof e.adapter.heldAttachment === 'function' ? e.adapter.heldAttachment(msg, att) : null;
+    if (held && held.data) {
+      const put = await store.attachmentPut(adapterId, convId, att, { msg, data: held.data, mime: held.mime || b.mime || null }, { budgetBytes: attachmentBudgetBytes() });
+      if (put && put.file) return { file: put.file, sig: `${put.file}#${held.data.length}` };
+    }
+    return null;
+  }
+  /** one record: {value: {text, rows}} derived (the memo first), {notKept: true}, or null (not the old kind) */
+  async function keptOneOf(adapterId, convId, r) {
+    const rec = adapterRecords().adapters.find((x) => x.id === adapterId);
+    const e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
+    if (!r || !ad || typeof ad.keptTextNeeded !== 'function' || typeof ad.textFromBody !== 'function' || !ad.keptTextNeeded(r)) return null;
+    const kf = await keptBodyFile(adapterId, convId, r);
+    if (!kf) return { notKept: true };
+    const msg = String(r.vendorId);
+    let value = store.keptTextGet(adapterId, convId, msg, kf.sig);
+    if (!value) {
+      let html = null; try { html = (await store.readHeadAsync(kf.file, KEPT_BODY_HEAD)).toString('utf8'); } catch { html = null; }
+      if (html == null) return { notKept: true };
+      try { value = ad.textFromBody(html, r); } catch { value = null; }
+      if (value) store.keptTextSet(adapterId, convId, msg, kf.sig, value);
+    }
+    return value ? { value } : { notKept: true };
+  }
+  /** a page's old mails as an agent's read gives them (copies — the stored records untouched): the derived text and rows, or the
+   *  stored text and its line; each copy marked handled for the view below */
+  const keptHandled = new WeakSet();
+  async function keptRecordsFor(adapterId, convId, records) {
+    const list = Array.isArray(records) ? records : [];
+    const rec = adapterRecords().adapters.find((x) => x.id === adapterId), e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
+    if (!ad || typeof ad.keptTextNeeded !== 'function') return list;
+    const out = [];
+    let n = 0;
+    for (const r of list) {
+      if (!r || !r.vendorId || !ad.keptTextNeeded(r)) { out.push(r); continue; }
+      let x;
+      if (n >= KEPT_PER_READ) x = { ...r, text: `${r.text || ''}\n\n${KEPT_LINES.over}` };
+      else {
+        n++;
+        const one = await keptOneOf(adapterId, convId, r);
+        x = one && one.value ? { ...r, text: one.value.text, attachments: [...(Array.isArray(r.attachments) ? r.attachments : []), ...(Array.isArray(one.value.rows) ? one.value.rows : [])] }
+          : { ...r, text: `${r.text || ''}\n\n${KEPT_LINES.notKept}` };
+        await new Promise((res) => setImmediate(res));   // one turn of the loop between mails: at most one mail's parse holds it
+      }
+      keptHandled.add(x);
+      out.push(x);
+    }
+    return out;
+  }
+  /** an agent's view of records no read handled: an old mail says where its links and pictures are given (never «not kept» for a
+   *  body that may be kept — 主开发 r9003 (1)) */
+  function keptViews(rec, records) {
+    const e = rec ? adapterFor(rec) : null, ad = e && e.adapter;
+    if (!ad || typeof ad.keptTextNeeded !== 'function' || !Array.isArray(records)) return records;
+    return records.map((x) => (x && !keptHandled.has(x) && ad.keptTextNeeded(x) ? { ...x, text: `${x.text || ''}\n\n${KEPT_LINES.elsewhere}` } : x));
+  }
   function withView(rec, records, { convId = null, agent = false } = {}) {
     // the agent's copy passes the same read-time view as the window's page (lane channel-rich: a bot's name, markup read)
     // — then agentCopy (lark-search-poll verify r3: withoutBlocks — no tree, no formatted body — and the frame rule +
     // the name door re-run on the way out); the window's page = withBlocks (which runs viewsOf itself)
+    if (agent) records = keptViews(rec, records);   // B-dbe2 r9003: an old mail no read derived says where its links and pictures are given
     const base = agent ? viewsOf(rec, records).map(agentCopy) : withBlocks(rec, records);
     if (!rec || !base.length) return base;
     const cid = convId || (base[0] && base[0].convId);
@@ -11600,6 +11707,7 @@ function create(deps = {}) {
     RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos, serverSetting, broadcast, deliver, integrations, mountClients,
     fetchFn, store, box, flows, signState, consentRowOf, consentDepsOf, agentsWanted, resolveIntegration, rowOf, live, paceCarry, BOOT_ID,
     adapterRecords, saveAdapters, refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, refreshAuth, tiers, agentShareRefusal, affordable, vendor, isWatched,
+    keptRecordsFor,   // B-dbe2 r9003: the agent's read derives an old mail's text from its kept body
     laneOf, EMPTY_SCAN, pass, effectiveConvCaps, rejudgeConvCaps, rawFactsOf, ownRecordOf, viewOf, agentCopy, humanNameOf, accountsBrief, conversationName,
     presetsOf, clientFieldDecls, customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, kick, known, budgetRefusal,
     dropLive, outlived, reactionsPerMin, threadIxOf, vocabularyOf, reactionsFor, withView, offerNow, NOT_A_THREAD, threadRead, threadRefresh,

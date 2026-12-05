@@ -476,6 +476,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  {kind:'append'|'prepend'|'trim'|'side', fresh?, msgs?})` — so the engine's derived caches (the thread index,
    *  the message → conversation map) follow every writer, never a list of call sites. A throwing hook is logged. */
   const wrote = (adapterId, convId, what) => { if (!what || (what.kind !== 'side' && what.kind !== 'place')) { const b = dedupBuilds.get(`${adapterId}/${convId}`); if (b) b.written++; }   // r7288: a dedup build in flight reads again
+    if (!what || (what.kind !== 'append' && what.kind !== 'side')) dropKeptTexts(adapterId, convId);   // B-dbe2 r9003: a conversation's kept-body texts go where its records are removed (the counts' rule)
     if (!what || (what.kind !== 'append' && what.kind !== 'side')) forgetCount(adapterId, convId); if (typeof onWrite !== 'function') return; try { onWrite(adapterId, convId, what); } catch (e) { try { (log.warn || console.warn)('[channels] store write hook threw:', (e && e.message) || e); } catch { } } };
   if (!dir) throw new Error('channel-store: dir is required');
   const warn = (...a) => { try { (log.warn || log.log || console.warn).apply(log, a); } catch { } };
@@ -1863,6 +1864,44 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
   /** row B-5ab4 (主开发 r7288 (1), r7731): the dedup sets' census row — the sets kept against their WEIGHT's bound; it reads one size
    *  a kept set (no set walked) and SWEEPS the orphan places maps first (r7731 (c), r7787: the one periodic sweep — never on a writer's
    *  road). Bytes ESTIMATED from the stated per-entry costs. */
+  // ── B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): THE KEPT-BODY TEXTS' MEMO — an old mail's text derived from its kept formatted part
+  // (the engine's keptMailsFor), keyed by its kept file and size; at most 1000 mails or 32 MB of text, oldest out; dropped with a
+  // conversation's removed records (the write hook) and with an account (its purge)
+  const KEPT_TEXT_MAX_N = 1000, KEPT_TEXT_MAX_BYTES = 32 * 1024 * 1024;
+  const keptTexts = new Map();   // `${adapterId}\0${convId}\0${msg}` → { sig, value, bytes }
+  let keptTextBytes = 0;
+  const keptTextKey = (adapterId, convId, msg) => `${adapterId}\0${convId}\0${msg}`;
+  function keptTextGet(adapterId, convId, msg, sig) {
+    const k = keptTextKey(adapterId, convId, msg), x = keptTexts.get(k);
+    if (!x || x.sig !== sig) return null;
+    keptTexts.delete(k); keptTexts.set(k, x);   // the newest used last: the oldest goes first
+    return x.value;
+  }
+  function keptTextSet(adapterId, convId, msg, sig, value) {
+    const k = keptTextKey(adapterId, convId, msg), was = keptTexts.get(k);
+    if (was) { keptTexts.delete(k); keptTextBytes -= was.bytes; }
+    const bytes = 2 * String((value && value.text) || '').length + 256 * ((value && value.rows) || []).length + 128;
+    if (bytes > KEPT_TEXT_MAX_BYTES) return;
+    keptTexts.set(k, { sig, value, bytes }); keptTextBytes += bytes;
+    while (keptTexts.size > KEPT_TEXT_MAX_N || keptTextBytes > KEPT_TEXT_MAX_BYTES) { const [k0, x0] = keptTexts.entries().next().value; keptTexts.delete(k0); keptTextBytes -= x0.bytes; }
+  }
+  function dropKeptTexts(adapterId, convId = null) {
+    if (!keptTexts.size) return;
+    const p = convId == null ? `${adapterId}\0` : `${adapterId}\0${convId}\0`;
+    for (const [k, x] of [...keptTexts]) if (k.startsWith(p)) { keptTexts.delete(k); keptTextBytes -= x.bytes; }
+  }
+  function keptTextCensus() {
+    return cacheRow('channel kept-body texts', { bytes: keptTextBytes, count: keptTexts.size, unit: 'mails (an old mail\'s text derived from its kept formatted part)', ceiling: KEPT_TEXT_MAX_BYTES, enforced: { by: ['src/channel-store.js#keptTextSet'], when: 'at each set: the oldest out past 1000 mails or 32 MB' } });
+  }
+  /** The first `max` bytes of a file this store keeps (a kept formatted body: the engine's keptBodyFile names it) — off the loop,
+   *  bounded (at most 8 MB asked). */
+  async function readHeadAsync(file, max) {
+    const fh = await fs.promises.open(file, 'r');
+    // r7700: the hub's one counted reader — a head shorter than asked is the file's whole (a body under 2 MiB), never a short read
+    // taken for more: the count it answers is the bytes handed back
+    try { const buf = Buffer.alloc(Math.max(0, Math.min(Number(max) || 0, 8 * 1024 * 1024))); const n = await readExact(fh, buf, 0, buf.length, 0); return buf.subarray(0, n); }
+    finally { await fh.close().catch((e) => warn(`[channels] a kept file's close failed (${(e && e.code) || (e && e.message) || e}) — its head was read`)); }
+  }
   function dedupCensus() {
     dropOrphans();
     let ids = 0, places = 0;
@@ -4824,6 +4863,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     purgeSeq.set(adapterId, (purgeSeq.get(adapterId) || 0) + 1);
     goneAccounts.add(adapterId);
     forgetCounts(adapterId);   // row B-5ab4 unit 2b: the account's kept page counts go with it
+    dropKeptTexts(adapterId);   // B-dbe2 r9003: and its kept-body texts
     // B-92fc (主开发 r2819): THE ACCOUNT'S OWN FOLDER goes too (data/channels/<account>/: its pictures, the people memo, the memos) —
     // its owed writes forgotten first (synchronously, before any wait: a late write of this account refuses from here on)
     peopleCache.delete(adapterId);
@@ -4943,6 +4983,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     startDamagedEmpty,   // B-f276 1b: the damaged family's one door (a person's choice — the engine's route asks it)
     appendRecords, readTail, readTailAsync, readPageAsync, countSince, prependRecordsAsync, findRecordAsync, findRecordsAsync, findRecordsBounded, trim, audit, auditTail, close,
     dedupCensus,   // row B-5ab4 (主开发 r7288 (1)): the dedup sets' census row (server.js's owners' line)
+    keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
     prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
