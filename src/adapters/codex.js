@@ -885,14 +885,14 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const HP = require('../history-pass.js');
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
-  let e = PASSES.get(fp);
+  const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
+  const key = `${fp}\n${prefix}\n${threadId || ''}\n${HP.inputsSig(inputs)}`;   // one pass a file, ids and inputs: a live window and a history view of one file never restart each other's
+  let e = PASSES.get(key);
   const fd0 = fs.openSync(fp, 'r');
   try {
     const head = headOf(fd0, Math.min(4096, st.size));
-    const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
-    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(fp); e = null; }
-    else if (e && kind !== 'status' && (e.pass.prefix !== prefix || e.pass.threadId !== threadId || e.pass.sig !== HP.inputsSig(inputs))) { PASSES.delete(fp); e = null; }   // another conversation's ids or inputs: another pass
-    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(fp, e); }
+    if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(key); e = null; }
+    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
   if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e), passes: PASSES.size };
@@ -926,7 +926,8 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       const r = HP.rangeAt(e.pass, lineAt, a, b);
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
-    if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start)
+    if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start; q.ino: the stamp's file)
+      if (q.ino != null && String(q.ino) !== String(st.ino)) return { notThisFile: true };   // a stamp of a file since replaced: no seed
       const byte = Math.max(0, Number(q.byte) || 0); let L = 0, hi = ent.totalLines;
       while (L < hi) { const m = (L + hi) >>> 1; if (ent.offsets[m] < byte) L = m + 1; else hi = m; }
       if (L >= ent.totalLines || ent.offsets[L] !== byte) return { notALine: true, byte };   // a stamp that is no line's start: no seed (said)

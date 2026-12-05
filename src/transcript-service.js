@@ -60,6 +60,11 @@ function picturePool() {
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');   // E4 stage 1: a range's records, the route's wait
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
+/** the passes the convert lane was asked a range of (file, prefix, conversation), newest last, bounded: (1)'s seed is asked only of one
+ *  the lane already walked (r8938: never a pass started for a conversation nobody reads) */
+const PASS_ASKED = new Map(), PASS_ASKED_MAX = 256;
+const passAsked = (fp, prefix, conv) => `${fp}\n${prefix}\n${conv}`;
+function notePassAsked(k) { PASS_ASKED.delete(k); PASS_ASKED.set(k, 1); if (PASS_ASKED.size > PASS_ASKED_MAX) PASS_ASKED.delete(PASS_ASKED.keys().next().value); }
 const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
@@ -500,11 +505,24 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
     let x;
     try { x = await Promise.race([ask, late]); } finally { clearTimeout(timer); }
+    notePassAsked(passAsked(fp, prefix, r.sessionId));   // the lane walks this pass (answered or still walking)
     if (x === RANGE_LATE) return { notHere: 'late' };
     const from = Number(x && x.from), to = Number(x && x.to);
     let messages = Array.isArray(x && x.messages) ? x.messages : [];
     if (cutKey && !seeded) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });
     return { messages, fromLine: Number.isFinite(from) ? from : fromLine, toLine: Number.isFinite(to) ? to : toLine };
+  }
+
+  /** E4 stage 1 (主开发 r8937 / r8938 (1)): THE RESIDENT's SEED at a stamp {ino, byte} — the whole's turn count and key counts there
+   *  (src/history-pass.js seedAt, in the lane) — asked ONLY of a pass the lane already holds for this file and conversation (a range was
+   *  asked of it); a paired machine's file, another harness, a stamp of a replaced file: null. Never on an attach's road (it never waits) */
+  async function residentSeed(ref, fp, stamp, { prefix = 'gap' } = {}) {
+    const r = norm(ref);
+    if (!stamp || !Number.isFinite(stamp.byte) || r.host || (r.backend || 'claude') !== 'claude') return null;
+    if (!fp) fp = await localTranscriptPathAsync(r);   // the path the route's gap info resolves (the pass's own key)
+    if (!fp || isDeviceHandle(fp) || !PASS_ASKED.has(passAsked(fp, prefix, r.sessionId))) return null;
+    const x = await require('./adapters/codex.js').transcriptConvertAsync(fp, 'claude', { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() });
+    return x && x.seed ? { ...x.seed, byte: stamp.byte, ino: stamp.ino } : null;   // the stamp it was taken for rides it
   }
 
   async function searchFull(ref, fp, q) {
@@ -673,6 +691,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     filePath: 'the file\'s place on this machine — it reads none of it',
     refreshRemote: 'pulls the paired machine\'s copy into the cache — it replies an error or nothing, never the history',
     rescue: 'a person\'s repair of the file (POST) — it replies what it rewrote; the page then reads the history through a door',
+    residentSeed: 'two numbers a rebuild starts from (E4: a turn count, key counts) — no card of the history; the rebuild\'s page reads through its own door',
     picture: 'one picture\'s bytes out of a message the page already shows (its history replied first)',
     pictureHere: 'the picture read on this machine (the same)',
     folds: 'a range\'s seed (turn starts, cut rows) — the range\'s own door replies the history and consumes the mark (E3, inert: E4 reads it)',
@@ -689,7 +708,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, rangeCardsAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, rangeCardsAt, residentSeed, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
