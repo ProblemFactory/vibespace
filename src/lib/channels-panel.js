@@ -1835,7 +1835,7 @@ export function renderChannelsPanel(app, c) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', t('The agent groups are paused — a file of theirs could not be read, so this list is not the whole list; nothing is sent until it reads again')));   // B-f276 1c
     } else if (pausedNow) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-paused', t('The channels are paused: {what} could not be read, so this list is not the whole list; nothing is fetched or sent until it reads again', { what: heldName(pausedNow[0]) })));   // B-f276 (r566 #8)
-    } else if (!rows.length) {
+    } else if (!rows.length && !q.trim()) {   // B-f37d C4b: under a query the search's own answer is said (no group and no attention row never hide «No conversation matches»)
       list.appendChild(chanLine('empty-hint chan-groups-empty', t('No groups yet. "New group" starts one with live agent sessions; an agent can too (vibespace-msg group create). Every conversation of an account you connect below appears here as well.')));
     } else if (fs.view === 'focus' && !focusN) {
       list.appendChild(chanLine('empty-hint chan-groups-empty chan-focus-empty', t('Nothing here needs you or an agent yet. A conversation appears here when you hand it to an agent, an agent reads it, a draft waits for your approval, a wake is held, or you reply in it. Every conversation is under All ({n}).', { n: allN })));

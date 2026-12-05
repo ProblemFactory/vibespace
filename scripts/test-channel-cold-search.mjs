@@ -323,6 +323,8 @@ try {
     const panel = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
     const miss = KEYS.filter((k) => !zh[k] || !ja[k] || !panel.includes(`t('${k}'`) || (/\{n\}/.test(k) && (!zh[k].includes('{n}') || !ja[k].includes('{n}'))));
     ok(!miss.length, `${KEYS.length} keys drawn by the panel, each in zh and ja with its placeholders`, miss);
+    // the chrome suite's no-match pictures (26, 27): a hub with no group and no attention row drew «No groups yet» over a search that found nothing
+    ok(/\} else if \(!rows\.length && !q\.trim\(\)\) \{/.test(panel), 'PIN: «No groups yet» is drawn with no query only — a search that found nothing says «No conversation matches» with no group and no attention row too', null);
   }
 
   console.log('⑮ r8898 (1): a mail account\'s archive and an agent with no visible reach — no count, no mark, whatever the directory switches say');

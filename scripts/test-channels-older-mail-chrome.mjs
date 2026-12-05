@@ -240,12 +240,13 @@ try {
   /** the panel's end row brought into view (a phone's screen is short), then the picture */
   const shotNote = async (name) => { await evaljs(`(() => { const n = document.querySelector('.rail-panel-channels .chan-list-note'); if (n) n.scrollIntoView({ block: 'center' }); return !!n; })()`); await sleep(300); return shot(name); };
   // «No conversation matches» FIRST, at a desk's width — before any scene removes a segment's file (a file removed and not yet read is
-  // «unread» at the next search, where the no-match sentence is never drawn, by design)
+  // «unread» at the next search, where the no-match sentence is never drawn, by design). This hub has no group and no attention row:
+  // the sentence stands where «No groups yet» stood (that hint is drawn with no query only)
   let pic = 26;
   for (const lang of ['en', 'zh']) {
     ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app at a desk's width again`);
     ok(verdictOf(await filter('zzzz-no-such-words')), `${lang}: words nothing matches`);
-    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } return { none: false }; })()`);
+    const none = await evaljs(`(async () => { for (let i = 0; i < 160; i++) { const p = document.querySelector('.rail-panel-channels'); const t = p ? p.textContent : ''; if (t.includes(${JSON.stringify(W[lang].none)})) return { none: true, searching: t.includes(${JSON.stringify(W[lang].searching)}) }; await new Promise((r) => setTimeout(r, 250)); } const p = document.querySelector('.rail-panel-channels'), g = p && p.querySelector('.chan-groups'); return { none: false, filter: p && p.querySelector('.chan-find-input') ? p.querySelector('.chan-find-input').value : null, notes: p ? [...p.querySelectorAll('.chan-list-note, .empty-hint')].map((n) => n.textContent.slice(0, 160)) : null, rows: g ? g.querySelectorAll('.chan-grow').length : null, view: p && p.querySelector('.chan-view-btn[aria-pressed="true"], .chan-view-btn.active') ? p.querySelector('.chan-view-btn[aria-pressed="true"], .chan-view-btn.active').dataset.view : null, listTail: g ? g.textContent.slice(-240) : null }; })()`);   // a miss says what the panel showed
     ok(!!(none && none.none && !none.searching), `${lang}: «${W[lang].none}…» drawn — at «done» only, nothing searching beside it`, none);
     await shot(`${pic++}-no-match-${lang}`);   // pictures 26 (en), 27 (zh)
     await filter('');
@@ -254,12 +255,17 @@ try {
   pic = 10; let tear = 1, words = 0;
   for (const lang of ['en', 'zh']) for (const [size, metrics] of sizes) {
     const w = W[lang];
-    // the app loaded and the Channels rail opened at a desk's width; a phone's width then NARROWS THE VIEWPORT IN PLACE (the panel stays
-    // drawn — test-channels-aggregate-ui ⑪b's road: a page LOADED at a phone's width draws the phone's own navigation, no rail)
-    await cdp('Emulation.clearDeviceMetricsOverride');
-    ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app and the Channels rail's All list at a desk's width`);
-    if (size === 'phone') { await cdp('Emulation.setDeviceMetricsOverride', metrics); await sleep(600); }
-    const stands = await evaljs(`({ panel: !!document.querySelector('.rail-panel-channels .chan-find-input'), inner: window.innerWidth, screen: screen.width })`);   // the layout width is a fact said, not judged (a page with no viewport tag lays out wider than the screen)
+    // a desk: the app and the Channels RAIL's All list. A phone: the page LOADED at a phone's width (its own navigation, no rail) and the
+    // phone bar's Channels pressed — the Channels WINDOW, the same panel (test-duo-layout ⑤'s road: #mobile-nav-dest-channels)
+    if (size === 'phone') {
+      await cdp('Emulation.setDeviceMetricsOverride', metrics);
+      ok(verdictOf(await load(lang)), `${lang}: the app at a phone's width`);
+      await evaljs(`(async () => { const b = document.getElementById('mobile-nav-dest-channels'); if (!b) return false; b.click(); for (let i = 0; i < 80; i++) { const v = document.querySelector('.rail-panel-channels .chan-view-btn[data-view="all"]'); if (v) { v.click(); await new Promise((r) => setTimeout(r, 300)); return true; } await new Promise((r) => setTimeout(r, 250)); } return false; })()`);
+    } else {
+      await cdp('Emulation.clearDeviceMetricsOverride');
+      ok(verdictOf(await load(lang)) && verdictOf(await openAll()), `${lang}: the app and the Channels rail's All list at a desk's width`);
+    }
+    const stands = await evaljs(`({ panel: !!document.querySelector('.rail-panel-channels .chan-find-input'), inner: window.innerWidth, screen: screen.width, phoneBar: !!document.getElementById('mobile-nav-dest-channels') })`);   // the layout width is a fact said, not judged
     ok(verdictOf(!!(stands && stands.panel)), `${lang} at a ${size}'s width (${metrics.width} px screen; the page lays out at ${stands && stands.inner} px): the Channels panel and its filter stand`, stands);
     words++;
     try {
