@@ -6835,6 +6835,25 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!h) return { ok: false, code: 'not_browsing', error: HM.humanRefusalText('not_browsing', { label: p.label }) };
     return require('../browser-stream.js').humanTarget({ key: h.key, profileId: p.id, label: p.label });
   }
+  /** Row B-98ea unit 2b (主开发 r8725): A's OWN watch of a linked VibeSpace's holder. The lease of that holder key on that profile
+   *  stands (its peer facts read) and the link engine holds the key — else refused by name; a view never starts a browser
+   *  (streamPortFor says a stopped one). The target is the profile's browser as that lease sees it. */
+  function holderLeaseOf(holderKey, profileId) {
+    const k = String(holderKey || ''), pid = String(profileId || '');
+    const l = (reg.leases || []).find((x) => x && x.browserKey === k && x.profileId === pid && x.peer) || null;
+    if (!l || !B.leasePeerOf(l)) return null;
+    try { if (!peerHolders || typeof peerHolders.held !== 'function' || !peerHolders.held(k)) return null; } catch { return null; }
+    return l;
+  }
+  function holderTargetFor(holderKey, profileId) {
+    ensureLoaded();
+    const p = profile(String(profileId || ''));
+    if (!p || isEph(p)) return { ok: false, code: 'not-found', error: 'that profile no longer exists' };
+    if (!holderLeaseOf(holderKey, p.id)) return { ok: false, code: 'not_holding', error: `no linked VibeSpace is using "${p.label}" by that key now` };
+    return require('../browser-stream.js').holderTarget({ holderKey, profileId: p.id, label: p.label, dir: p.dir || null });
+  }
+  /** The watch's witness (the live view asks it at its liveness check): that holder still holds that profile here. */
+  function holderLive(holderKey, profileId) { ensureLoaded(); return !!holderLeaseOf(holderKey, profileId); }
   /** Who holds his tab's controls, as the keeper's `inputs` shape (the bridge mirrors it; never in `inputs`). */
   function humanInputState(key) { const h = humanByKey(key); return h ? { ...h.input, key: `${h.key}|${h.profileId}`, browserKey: h.key, profileId: h.profileId } : null; }
   function emitHuman(h, kind, cause = null) { emitInput({ kind, human: true, browserKey: h.key, profileId: h.profileId, sessionId: null, state: { ...h.input }, cause: cause || (kind === 'takeover' ? 'takeover' : 'handback'), url: h.input.url || '' }); }
@@ -10167,7 +10186,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,
     start, stop, attach: attachTimed, detach, statusFor,
     // BROWSE YOURSELF (B-6ae8): the user as one more holder on his own tab — the button, his window's controls, the two ends
-    browse, humanOf, humanTargetFor, humanInputState, humanAttach, humanTake, humanPass, humanRelease, noteHumanInput, navigateHuman, closeHuman, quitHuman, endHuman, holdersOn, setViewerAlive, humanKeepOf: (id) => { const h = humans.get(String(id || '')); return h ? humanKeepOf(h) : null; },
+    browse, humanOf, humanTargetFor, holderTargetFor, holderLive, humanInputState, humanAttach, humanTake, humanPass, humanRelease, noteHumanInput, navigateHuman, closeHuman, quitHuman, endHuman, holdersOn, setViewerAlive, humanKeepOf: (id) => { const h = humans.get(String(id || '')); return h ? humanKeepOf(h) : null; },
     // P3 (§4.3 / §4.3.1): the input side — takeover/handback/idle, the typed paused refusal, the confirmation registry
     takeoverIdleMs, inputStateFor, inputsFor, inputSummaryFor, takeover, handback, handbackWakesFor, passControl, noteUserInput, noteUserUrl, pausedVerdictFor, onInput,
     requestTakeover, resolveTakeoverRequest, takeoverRequests, takeoverRequest, openRequestFor: openRequestAsked /* r3261: the hold by name */, onTakeoverRequest, noteRequestItem, takeoversHeld, takeoversDamaged, noteTakeoverPutBack /* r4130 */, _takeoverHold: tqHold /* the suite's seam */, // lane browser-takeover-queue: the request record's ONE writer

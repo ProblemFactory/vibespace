@@ -332,6 +332,25 @@ export function openBrowserHuman(app, { profileId, key = null, fresh = null, syn
   return winInfo;
 }
 /**
+ * Row B-98ea unit 2b (主开发 r8725): the owner of THIS VibeSpace WATCHES a linked VibeSpace's holder on one of his profiles — the
+ * same `browser-live` window type, keyed by the holder and the profile (sync id `win-blinked-<key>-<profileId>`, two clients
+ * converge on one window), WATCH ONLY: no take over, no hand back, no address row (2c brings the takeover on the same socket).
+ */
+export function openBrowserLinked(app, { profileId, key, name = '', who = '', label = '', syncId = null } = {}) {
+  if (!profileId || !key) return null;
+  const id = syncId || `win-blinked-${key}-${profileId}`;
+  const existing = app.wm.windows.get(id) || null;
+  if (existing && existing._browserLive) { goToWin(app, existing.id); return existing; }
+  app._hideWelcome?.();
+  const title = t('{label} · watching {who} of {name}', { label: label || profileId, who: who || '?', name: name || '?' });
+  const winInfo = app.wm.createWindow({ title, type: 'browser-live', syncId: id, openSpec: { action: 'openBrowserLive', profileId, linked: key } });
+  const L = createLiveView(app, winInfo, { sessionId: null, profileId, linked: { key, name, who, label } });
+  winInfo._browserLive = L;
+  winInfo.onClose = () => L.dispose();
+  L.connect();
+  return winInfo;
+}
+/**
  * THE BUTTON: Browse yourself (the Agent browser panel's row, the switch dialog's "Open it yourself"). ONE POST — the
  * keeper starts / joins the browser and opens HIS tab (nothing of any agent is paused: the owner, 2) — then the window.
  * A refusal is said in the device's words (PURE humanRefusalText by its code; a launch-time refusal keeps the server's).
@@ -374,11 +393,14 @@ export function openBrowserLiveBeside(app, hostWin, sessionId) {
   return openBrowserLive(app, { sessionId, intoChain: { hostId: host.id, split: true, side: 'right' } });
 }
 
-function createLiveView(app, winInfo, { sessionId, profileId, human = null, takeOnOpen = false }) {
+function createLiveView(app, winInfo, { sessionId, profileId, human = null, takeOnOpen = false, linked = null }) {
   // BROWSE YOURSELF (B-6ae8): `human` = {key, fresh, label} — the user's OWN browsing window (his tab of the profile's
   // browser): no session, no strip, no bind, no owner dots, no web-view hand-off; the address row; Close / Quit the whole
   // browser; his controls are his windows' (Continue browsing / Continue here), never an agent's takeover
   const H = human && typeof human === 'object' ? { key: String(human.key || ''), fresh: human.fresh || null, label: human.label || null, ended: null } : null;
+  // row B-98ea unit 2b: `linked` = {key, name, who, label} — the owner WATCHES a linked VibeSpace's holder (watch only: the server
+  // refuses every drive, answer and size message on that socket by name; this view offers none of them)
+  const LK = !H && linked && typeof linked === 'object' ? { key: String(linked.key || ''), name: String(linked.name || ''), who: String(linked.who || ''), label: String(linked.label || '') } : null;
   const takeFlag = !!takeOnOpen && !H; // lane browser-takeover-queue: the queue's Take over (an agent's view only)
   const st = {
     sessionId, profileRef: profileId || '', ws: null, closed: false, connected: false,
@@ -934,6 +956,12 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       takeBtn.title = taken && !st.mine ? t("You're browsing this in another window") : t('Continue browsing');
       closeBtn.style.display = ended ? 'none' : ''; quitBtn.style.display = ended ? 'none' : '';
       renderEnds();
+    }
+    // row B-98ea unit 2b: the owner's watch of a linked holder — no control that drives (2c adds Take over and Hand back here)
+    if (LK) {
+      takeBtn.style.display = 'none'; handBtn.style.display = 'none';
+      const lw = t('Watching {who} of {name} use this profile — this window does not drive it', { who: LK.who || '?', name: LK.name || '?' });
+      modeBadge.textContent = t('Watching'); modeBadge.title = lw;
     }
     // r6 A-F9 (money): the control says how many conversations ONE press wakes (the keeper's count, the announcer's own
     // rule — this chat plus each chat sharing this browser that had something interrupted); the press carries the count
@@ -2359,7 +2387,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     setStatus(t('Connecting…'));
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     // BROWSE YOURSELF (B-6ae8): his own window asks for HIS tab (`browse`), with the press's one-time token on its first attach
-    const q = H ? new URLSearchParams({ browse: H.key }) : new URLSearchParams({ session: sessionId });
+    const q = H ? new URLSearchParams({ browse: H.key }) : LK ? new URLSearchParams({ holder: LK.key }) : new URLSearchParams({ session: sessionId });   // row B-98ea unit 2b: the holder shape (its profile below)
     if (H && H.fresh) { q.set('fresh', H.fresh); H.fresh = null; }
     if (!H && st.profileRef) q.set('profile', st.profileRef);
     const ws = new WebSocket(`${proto}://${location.host}${STREAM_PATH}?${q}`);
@@ -3428,6 +3456,7 @@ export function installBrowserLive(App) {
   // BROWSE YOURSELF (B-6ae8): the button (the Agent browser panel's row, the switch dialog's "Open it yourself") and the window
   App.prototype.browseYourself = function (profileId, opts) { return browseYourself(this, profileId, opts || {}); };
   App.prototype.openBrowserHuman = function (opts) { return openBrowserHuman(this, opts || {}); };
+  App.prototype.openBrowserLinked = function (opts) { return openBrowserLinked(this, opts || {}); };   // row B-98ea unit 2b
 }
 
 // ── WINDOW-TYPE REGISTRATION (Plugin Ph1) ── one window per (session, pane); N windows = N viewers on ONE upstream
@@ -3435,5 +3464,5 @@ registerWindowType({
   type: 'browser-live', label: 'Agent browser (live)',
   icon: UI_ICONS.browserLive, // the ONE agent-browser glyph (icons.js; design-browser-faces direction B)
   // BROWSE YOURSELF (B-6ae8): `human:true` replays HIS own browsing window (no token: the keeper decides who holds his tab; no apostrophe here: test-window-types parses this literal string-aware)
-  action: 'openBrowserLive', replay: (app, spec, { syncId } = {}) => (spec.human ? app.openBrowserHuman({ profileId: spec.profileId, syncId }) : app.openBrowserLive({ sessionId: spec.sessionId, profileId: spec.profileId || null, syncId })),
+  action: 'openBrowserLive', replay: (app, spec, { syncId } = {}) => (spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, syncId }) : spec.human ? app.openBrowserHuman({ profileId: spec.profileId, syncId }) : app.openBrowserLive({ sessionId: spec.sessionId, profileId: spec.profileId || null, syncId })),
 });

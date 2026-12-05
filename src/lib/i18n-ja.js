@@ -6455,6 +6455,9 @@ export default {
   "Run several browser steps": "複数のブラウザ操作を実行",
   "Close this conversation's browser": "この会話のブラウザを閉じる",
   "Close its tab": "自分のタブを閉じる",
+  "Watching": "見ています",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "{label} · watching {who} of {name}": "{label} · {name} の {who} を見ています",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "Watching {who} of {name} use this profile — this window does not drive it": "{name} の {who} がこのプロファイルを使うのを見ています — このウィンドウは操作しません",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",
   "Run the browser command “{verb}”": "ブラウザコマンド「{verb}」を実行",

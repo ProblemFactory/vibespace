@@ -13,6 +13,10 @@
 //     the grace. RED: no witness (the release's live keys) drops it.
 //   ⑥ (主开发 r6995 (1)) the keeper's one raw hand-out on the mediated road: currentTabOf reads a mediated lease's tabs under its own
 //     mediated view (its grant's address). RED: the release's read (leaseCliOpts on every road: the raw endpoint).
+//   ⑦ (row B-98ea unit 2b, 主开发 r8725 / r8729) THE OWNER WATCHES A LINKED HOLDER: the keeper's holderTargetFor / holderLive (RED:
+//     without the link engine's word); the REAL bridge — ONE gate before the socket on the holder shape only (every bearer, no page
+//     headers, another site: 403, sign-in on and off; RED: no gate), a relay of its own kind, watch only, its witness (RED: a session's
+//     close ends it); the page's pins and words.
 // Run: node scripts/test-browser-peer-holder.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -281,6 +285,134 @@ console.log('⑧ the linked door over the REAL keeper (主开发 r7319 M1): brow
   const rr = M.load('src/server/browser-peer-door.js', REL, 'named-read').create({ keeper: w.k, engine, bracket, log: quiet }).profiles({ link: { id: LINK }, conversation: { key: FACTS.key } });
   ok(rr.ok && rr.profiles.length === 0 && callsOf(REL).filter((m) => !have.has(m)).includes('named'), 'RED (the release\'s read of a member the keeper keeps to itself): browser.profiles answers NONE, and the export census names it', rr);
   w.k.shutdown();
+}
+// ═══ ⑦ ROW B-98ea UNIT 2b (主开发 r8725 / r8729): THE OWNER WATCHES A LINKED HOLDER — the keeper's two asks, the gate before the socket,
+//     the relay of its own kind, watch only, its witness, the page ═══
+console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s asks, the one gate, the relay kind, watch only, the witness, the page');
+{
+  const { WebSocket, WebSocketServer } = require('ws');
+  const http = require('node:http');
+  const Bmod = require('../src/server/browser-stream.js');
+  const SB = require('../src/browser-stream.js');
+  const until = async (fn, ms = 3000, step = 20) => { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = null; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };   // a wait's bound, never a verdict
+  const HOLDER2 = 'bk-5eed0002', FACTS2 = { link: LINK, key: 'conv-b-0002', name: 'Researcher (its own name)' };
+  const w = keeperOf(K, 'watch', { witness: { on: true } });
+  w.k.setPeerHolders({ held: (bk) => bk === HOLDER || bk === HOLDER2, live: (bk, f) => (bk === HOLDER || bk === HOLDER2) && !!f && f.link === LINK });
+  const at1 = await tryAttach(w.k, { profileId: w.own.id, browserKey: HOLDER, peer: FACTS });
+  const at2 = await tryAttach(w.k, { profileId: w.own.id, browserKey: HOLDER2, peer: FACTS2 });
+  ok(at1.ok && at2.ok, 'the premise: two linked holders of one link hold «Linked use» here (the real keeper, their own link\'s entry)', [at1, at2]);
+  // THE KEEPER's TWO ASKS
+  const tg = w.k.holderTargetFor(HOLDER, w.own.id);
+  const refusals = { 'a key holding no lease there': w.k.holderTargetFor(LOCAL, w.own.id), 'a profile it does not hold': w.k.holderTargetFor(HOLDER, w.all.id), 'a profile that does not exist': w.k.holderTargetFor(HOLDER, 'bp-ffffffff'), 'a key of another shape': w.k.holderTargetFor('bk-zz', w.own.id) };
+  ok(!!tg && tg.ok === true && tg.kind === 'attachment' && tg.holder === true && tg.holderKey === HOLDER && tg.browserKey === HOLDER && tg.profileId === w.own.id && tg.sessionName === 'vs-' + HOLDER && w.k.holderLive(HOLDER, w.own.id) === true
+    && Object.values(refusals).every((r) => r && r.ok === false && (r.code === 'not_holding' || r.code === 'not-found')) && w.k.holderLive(HOLDER, w.all.id) === false,
+    '(a) the keeper names the target of a holder\'s watch (the profile\'s browser as that holder\'s lease sees it, keyed by its key, never a session here) and its witness; a key with no lease there, a profile it does not hold or that does not exist are refused by name', { tg, refusals });
+  w.k.setPeerHolders({ held: () => false, live: () => false });
+  const unheld = w.k.holderTargetFor(HOLDER, w.own.id), unheldLive = w.k.holderLive(HOLDER, w.own.id);
+  w.k.setPeerHolders({ held: (bk) => bk === HOLDER || bk === HOLDER2, live: (bk, f) => (bk === HOLDER || bk === HOLDER2) && !!f && f.link === LINK });
+  ok(unheld.ok === false && unheld.code === 'not_holding' && unheldLive === false, '(a) a key the link engine no longer holds is no holder to watch, whatever lease is left', unheld);
+  {
+    const Ku = M.load('src/server/browser-keeper.js', anchored(KSRC, "    try { if (!peerHolders || typeof peerHolders.held !== 'function' || !peerHolders.held(k)) return null; } catch { return null; }\n", '', 'u2b-no-held-check'), 'u2b-no-held-check');
+    const wu = keeperOf(Ku, 'watch-red'); await tryAttach(wu.k, { profileId: wu.own.id, browserKey: HOLDER, peer: FACTS });
+    wu.k.setPeerHolders({ held: () => false, live: () => false });
+    const r = wu.k.holderTargetFor(HOLDER, wu.own.id);
+    ok(r.ok === true, 'RED (the keeper without the link engine\'s word): a key the link engine no longer holds is offered as a holder to watch — (a) reads it', r);
+    wu.k.shutdown();
+  }
+  // THE BRIDGE over a stand-in upstream; the keeper's two asks are the REAL keeper's
+  const upWss = new WebSocketServer({ port: 0, host: '127.0.0.1' }); await new Promise((r) => upWss.on('listening', r));
+  const upPort = upWss.address().port; const ups = [];
+  upWss.on('connection', (ws) => { ups.push(ws); ws.send(JSON.stringify({ type: 'status', connected: true })); });
+  let live = true; const fitAsks = [];
+  const SK = {
+    holderTargetFor: (k, p) => w.k.holderTargetFor(k, p), holderLive: (k, p) => live && w.k.holderLive(k, p),
+    streamPortFor: async () => ({ ok: true, port: upPort, error: null, code: null }), inputStateFor: () => ({ input: 'agent' }),
+    setFor: () => ({ attachments: [], handles: [], children: [] }), list: () => ({ profiles: [] }), noteViewers: () => { },
+    tabOwnersFor: async () => ({ ok: true, owners: {} }), tabVisibilityFor: async () => ({ ok: true, visibility: 'visible' }), captureTabFor: async () => ({ ok: false, error: 'none here' }),
+    setViewport: async (...a) => { fitAsks.push(a); return { ok: true }; }, noteViewport: (...a) => { fitAsks.push(a); },
+  };
+  let signIn = false; let clock8 = 1790000000000;
+  const authed = (req) => !signIn || /(?:^|;\s*)vs=ok(?:;|$)/.test(String((req.headers && req.headers.cookie) || ''));
+  const bridgeOf = (mod) => mod.create({ keeper: SK, activeSessions: new Map([['sess-a', { _browserKey: LOCAL, _browserEnv: ['AGENT_BROWSER_SESSION=vs-' + LOCAL], webuiId: 'sess-a' }]]), requestAuthed: authed, log: quiet, now: () => clock8 });
+  const serve = async (bridge) => { const hs = http.createServer(); servers.push(hs); hs.on('upgrade', (req, sock, head) => bridge.handleUpgrade(req, sock, head)); await new Promise((r) => hs.listen(0, '127.0.0.1', r)); return hs.address().port; };
+  const open = (port, query, headers = {}) => new Promise((resolve) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${SB.STREAM_PATH}?${query}`, { headers }); const got = [];
+    ws.on('message', (d) => { try { got.push(JSON.parse(d)); } catch { /* not ours */ } });
+    ws.on('unexpected-response', (_q, res) => resolve({ status: res.statusCode, ws: null, got }));
+    ws.on('open', () => resolve({ status: 101, ws, got })); ws.on('error', () => resolve({ status: 0, ws: null, got }));
+  });
+  const bridge = bridgeOf(Bmod); const port = await serve(bridge);
+  const page = (p) => ({ Origin: `http://127.0.0.1:${p}` });
+  const HQ = `holder=${HOLDER}&profile=${w.own.id}`;
+  const BEARERS = { 'an agent\'s session': 'Bearer vsst_0000000000000001', 'a job\'s': 'Bearer jbt_0000000000000001', 'an automation key\'s': 'Bearer vsak_0000000000000001', 'a link\'s': 'Bearer vslk_0000000000000001', 'any other': 'Bearer x' };
+  const gate = [];
+  for (const on of [false, true]) {
+    signIn = on; const cookie = on ? { Cookie: 'vs=ok' } : {};
+    for (const [who, b] of Object.entries(BEARERS)) { const r = await open(port, HQ, { ...page(port), ...cookie, Authorization: b }); gate.push([on ? 'sign-in on' : 'sign-in off', who, r.status]); if (r.ws) r.ws.close(); }
+    const bare = await open(port, HQ, { ...cookie }); gate.push([on ? 'sign-in on' : 'sign-in off', 'a client with no page headers', bare.status]); if (bare.ws) bare.ws.close();
+    const site = await open(port, HQ, { ...cookie, 'Sec-Fetch-Site': 'cross-site', Origin: 'https://elsewhere.example' }); gate.push([on ? 'sign-in on' : 'sign-in off', 'another site\'s page', site.status]); if (site.ws) site.ws.close();
+  }
+  signIn = false;
+  const sess = await open(port, 'session=sess-a', {});
+  ok(gate.every(([, , st]) => st === 403) && sess.status === 101, `(b) THE ONE GATE before the socket opens, on the holder shape only: every bearer (${Object.keys(BEARERS).join(', ')}), a client with no page headers and another site's page get 403 — with sign-in on and off (${gate.length} asks); the session shape is unchanged (a header-less client still opens it with no sign-in)`, gate);
+  if (sess.ws) sess.ws.close();
+  {
+    const BSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
+    const Bu = M.load('src/server/browser-stream.js', anchored(BSRC, "      if (pressBearer(req.headers) || !pageVerdict(req.headers, own).ok) { socket.write('HTTP/1.1 403 Forbidden\\r\\n\\r\\n'); socket.destroy(); return; }\n", '', 'u2b-no-gate'), 'u2b-no-gate');
+    const bu = bridgeOf(Bu); const pu = await serve(bu);
+    const r = await open(pu, HQ, { Authorization: BEARERS['an agent\'s session'] });
+    ok(r.status === 101, 'RED (the bridge without the gate): an agent\'s bearer opens the owner\'s watch of a linked holder — (b) reads it', r.status);
+    if (r.ws) r.ws.close(); bu.shutdown();
+  }
+  // THE RELAY KIND, WATCH ONLY, THE WITNESS
+  const v1 = await open(port, HQ, page(port)), v2 = await open(port, `holder=${HOLDER2}&profile=${w.own.id}`, page(port));
+  const hello = await until(() => v1.got.find((m) => m.type === 'hello'), 3000);
+  const keys = () => bridge.stats().map((r) => r.key);
+  const k2 = await until(() => { const k = keys(); return k.includes(`holder:${HOLDER}|${w.own.id}`) && k.includes(`holder:${HOLDER2}|${w.own.id}`) ? k : null; }, 3000);
+  const nope = await open(port, `holder=${LOCAL}&profile=${w.own.id}`, page(port));
+  const nopeEnd = await until(() => nope.got.find((m) => m.type === 'status' && m.state === 'error'), 3000);
+  ok(v1.status === 101 && !!hello && hello.linked === true && !!k2 && !!nopeEnd && nopeEnd.code === 'not_holding', '(c) THE RELAY OF ITS OWN KIND: two holders of one profile are two relays (holder:<key>|<profile>), the hello says linked, a key holding nothing there is refused by name', { k2, nopeEnd });
+  const before = v1.got.length;
+  for (const m of [{ type: 'takeover' }, { type: 'input', ev: { type: 'key', key: 'a' } }, { type: 'dialog-answer', accept: true }, { type: 'tab-act', act: 'close', targetId: 'x' }, { type: 'prompt-answer', id: 'p' }]) v1.ws.send(JSON.stringify(m));
+  v1.ws.send(JSON.stringify({ type: 'fit', width: 800, height: 600, dpr: 1, visible: true, claim: true }));
+  const refused = await until(() => { const l = v1.got.slice(before).filter((m) => m.type === 'refused'); return l.length >= 5 ? l : null; }, 3000);
+  await sleep(200);
+  ok(!!refused && refused.length === 5 && refused.every((m) => m.code === 'watch_only') && fitAsks.length === 0, '(d) WATCH ONLY: take over, input, a dialog\'s answer, a tab act and a prompt\'s answer are refused by name (watch_only); a pane report is ignored — the linked agent\'s page keeps its own size', { refused: refused && refused.map((m) => m.code), fitAsks: fitAsks.length });
+  bridge.closeForSession(null);
+  const afterClose = keys().filter((k) => k.startsWith('holder:')).length;
+  const s2 = await open(port, 'session=sess-a', {});
+  await until(() => keys().some((k) => k.startsWith('sess-a|')), 3000);
+  live = false; clock8 += 60000;
+  for (const u of ups) { try { u.send(JSON.stringify({ type: 'status', connected: true })); } catch { /* gone */ } }
+  const ended = await until(() => v1.got.find((m) => m.type === 'status' && m.state === 'ended'), 3000);
+  const left = keys();
+  ok(afterClose === 2 && !!ended && /use of this profile ended/.test(ended.error || '') && !left.some((k) => k.startsWith('holder:')) && left.some((k) => k.startsWith('sess-a|')),
+    '(e) THE WITNESS: a session\'s close never ends a holder\'s watch; when the keeper no longer holds that lease the watch ends with its words, and a conversation\'s own relay beside it is untouched', { afterClose, ended, left });
+  {
+    const BSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-stream.js'), 'utf8');
+    const Bc = M.load('src/server/browser-stream.js', anchored(BSRC, 'if (r.sessionId === sessionId && !isHolder(r)) endRelay(r, 1001, why);', 'if (r.sessionId === sessionId) endRelay(r, 1001, why);', 'u2b-close-all'), 'u2b-close-all');
+    live = true; const bc = bridgeOf(Bc); const pc = await serve(bc);
+    const vc = await open(pc, HQ, page(pc)); await until(() => bc.stats().some((r) => r.key.startsWith('holder:')), 3000);
+    bc.closeForSession(null);
+    ok(!bc.stats().some((r) => r.key.startsWith('holder:')), 'RED (closeForSession without its guard): a session\'s close ends the owner\'s watch of a linked holder — (e) reads it');
+    if (vc.ws) vc.ws.close(); bc.shutdown();
+  }
+  for (const v of [v1, v2, s2, nope]) if (v.ws) { try { v.ws.close(); } catch { /* closed */ } }
+  bridge.shutdown(); upWss.close(); w.k.shutdown();
+  // THE PAGE (the client): the holder shape, no control that drives, «Watch» on the owner's row, the replay; its words in zh and ja
+  const LW = fs.readFileSync(path.join(REPO, 'src/lib/browser-live-window.js'), 'utf8'), TV = fs.readFileSync(path.join(REPO, 'src/lib/browser-trace-view.js'), 'utf8');
+  const pins = {
+    'the holder shape': LW.includes("LK ? new URLSearchParams({ holder: LK.key })"),
+    'no Take over, no Hand back': LW.includes("    if (LK) {\n      takeBtn.style.display = 'none'; handBtn.style.display = 'none';"),
+    'the opener': LW.includes('export function openBrowserLinked(app, { profileId, key,'),
+    'the replay': LW.includes("(spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, syncId }) :"),
+    '«Watch» on the owner\'s holder row': TV.includes("const watch = btn(t('Watch'), null, 'bprof-linked-watch');") && TV.includes('app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey,'),
+  };
+  const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
+  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — this window does not drive it'];
+  const has = (src, k) => src.includes(`"${k}":`) || src.includes(`'${k}':`);
+  const missing = WORDS.filter((k) => !has(ZH, k) || !has(JA, k));
+  ok(Object.values(pins).every(Boolean) && missing.length === 0, `(f) THE PAGE: ${Object.keys(pins).join(', ')}; its ${WORDS.length} words in zh and ja`, { pins, missing });
 }
 reapAll();
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');

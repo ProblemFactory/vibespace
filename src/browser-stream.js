@@ -249,6 +249,15 @@ function humanTarget({ key = '', profileId = '', label = null } = {}) {
   return { ok: true, kind: 'human', ref: pid, key: k, profileId: pid, alias: null, label: label ? String(label) : null, isDefault: false, chosen: 'human', ns: sessionNameFor(pid), sessionName: sessionNameFor(k) };
 }
 
+/** Row B-98ea unit 2b (主开发 r8725): the target of A's own watch of a LINKED VibeSpace's holder — the profile's browser as that
+ *  holder's lease sees it (an attachment of the profile, keyed by the holder's key, never a session of this VibeSpace). → a target
+ *  the keeper's streamPortFor reads as an attachment (`holder: true` beside it), or a refusal. */
+function holderTarget({ holderKey = '', profileId = '', label = null, dir = null } = {}) {
+  const k = String(holderKey || ''), pid = String(profileId || '');
+  if (!/^bk-[0-9a-f]{8}$/.test(k) || !/^bp-[0-9a-f]{8}$/.test(pid)) return { ok: false, code: 'bad-request', error: 'not a linked holder of a profile here', handles: [] };
+  return { ok: true, kind: 'attachment', holder: true, holderKey: k, browserKey: k, ref: pid, profileId: pid, alias: null, label: label ? String(label) : null, isDefault: false, chosen: 'holder', ns: sessionNameFor(pid), sessionName: sessionNameFor(k), dir: dir || null };
+}
+
 /** `['K=V', …]` → `{K: V}` (the P0 spawn pairs, for one CLI call). */
 function pairsToEnv(pairs) {
   const out = {};
@@ -1043,6 +1052,7 @@ module.exports = {
   frameGateWait, // lane S4: the trailing edge of the per-viewer frame gate
   EPHEMERAL_REF, sessionNameFor, classifyUpstream, parseStreamStatus, streamPlan, originHeaderFor, streamTargetFor, pairsToEnv,
   humanTarget, // BROWSE YOURSELF (B-6ae8): the user's own browsing window's target
+  holderTarget, // row B-98ea unit 2b: A's own watch of a linked VibeSpace's holder
   // naive study 2: the sub-agent tap ref (finding 4), one view per session (finding 2), a stopped view resumes (finding 3)
   CHILD_REF_PREFIX, childRefFor, childKeyOfRef, liveViewPlan, viewTargetRunning,
   clampFps, maxFpsAcross, viewerMessageVerdict, frameGate, backpressureVerdict, hello, drawnRect, pointerToDevice, deviceToViewport, liveTitle,

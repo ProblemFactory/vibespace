@@ -6456,6 +6456,9 @@ export default {
   "Run several browser steps": "执行多个浏览器步骤",
   "Close this conversation's browser": "关闭本对话的浏览器",
   "Close its tab": "关闭它的标签页",
+  "Watching": "正在观看",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "{label} · watching {who} of {name}": "{label} · 正在观看 {name} 的 {who}",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
+  "Watching {who} of {name} use this profile — this window does not drive it": "正在观看 {name} 的 {who} 使用这个配置 — 这个窗口不会操作它",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Check its browser": "查看它的浏览器状态",
   "Manage its browser profiles": "管理它的浏览器配置",
   "Run the browser command “{verb}”": "运行浏览器命令“{verb}”",

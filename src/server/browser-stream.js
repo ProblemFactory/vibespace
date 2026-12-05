@@ -229,6 +229,12 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  session; its controls are the keeper's `human*` verbs (never a takeover: nothing of any agent is paused), no tab
    *  anchor (every tab change on it is his), and his forwarded input becomes ACTS on its taps (the recorder's). */
   const isHuman = (relay) => !!(relay && relay.target && relay.target.kind === 'human');
+  /** Row B-98ea unit 2b: A's own watch of a linked VibeSpace's holder — a relay of its own kind, keyed by the holder and the profile */
+  const isHolder = (relay) => !!(relay && relay.target && relay.target.holder === true);
+  /** 2b is WATCH ONLY (主开发 r8725): what a holder relay's viewer may send — the picture's pace, a fresh picture, a ping, its own
+   *  chip's view; a pane report is IGNORED (the linked agent's page keeps its own size); everything else is refused by name */
+  const HOLDER_VIEW_KINDS = Object.freeze(['config', 'refresh', 'ack', 'ping', 'watch-tab']);
+  const HOLDER_WATCH_ONLY = 'this window watches a linked VibeSpace\'s use of the profile — it does not drive, answer or resize it';
   // B-1327 (主开发 03:40Z: the law is wider than the row) — ONE verdict for every act a live view makes AS THE USER: a sign-in
   // answer (a file chooser's dismissal rides the same road), a takeover's start, a forwarded input (keys, pointer, paste, text)
   // and a dialog's answer (a page dialog, a kernel surface's values and files). A view whose handshake carried a bearer (any
@@ -512,15 +518,22 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
 
   function handleUpgrade(req, socket, head) {
     if (!requestAuthed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return; }
-    let sessionId = '', profileRef = '', browse = '', fresh = '';
-    try { const q = new URL(req.url || '/', 'http://x').searchParams; sessionId = String(q.get('session') || '').slice(0, 80); profileRef = String(q.get('profile') || '').slice(0, 80); browse = String(q.get('browse') || '').slice(0, 40); fresh = String(q.get('fresh') || '').slice(0, 40); } catch { /* bad url → refused below */ }
+    let sessionId = '', profileRef = '', browse = '', fresh = '', holderKey = '';
+    try { const q = new URL(req.url || '/', 'http://x').searchParams; sessionId = String(q.get('session') || '').slice(0, 80); profileRef = String(q.get('profile') || '').slice(0, 80); browse = String(q.get('browse') || '').slice(0, 40); fresh = String(q.get('fresh') || '').slice(0, 40); holderKey = String(q.get('holder') || '').slice(0, 40); } catch { /* bad url → refused below */ }
+    // row B-98ea unit 2b (主开发 r8725 (2)): ONE GATE, BEFORE THE SOCKET OPENS, on the holder shape only (the existing shapes are
+    // unchanged, r8729): no bearer of ANY kind (an agent's, a job's, an automation key's, a link's) and the strict page verdict over
+    // the handshake's own headers — so the picture, and every press 2c adds on this socket, are a page's of this VibeSpace
+    if (holderKey) {
+      const own = ownOriginOf(req.headers, { encrypted: !!(req.socket && req.socket.encrypted) });
+      if (pressBearer(req.headers) || !pageVerdict(req.headers, own).ok) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
+    }
     // verify r1 (H1): the user's own browsing window is HIS — an agent's session / job token never opens one (an auth-off
     // instance lets every upgrade through requestAuthed). verify r2: judged on the PARSED query — the one the handler reads
     // (a raw-url regex let `?%62rowse=` / `?brows%65=` through: the parser decodes a name)
     if (browse && /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || ''))) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => {
       // BROWSE YOURSELF (B-6ae8): a third query shape — the user's own browsing window (cookie auth as above)
-      const go = browse ? attachHumanViewer(ws, { key: browse, fresh, bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }) : attachViewer(ws, { sessionId, profileRef, agent: /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')), bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }); // lane browser-x-in-window: an agent's token never gets the X picture's ticket
+      const go = holderKey ? attachHolderViewer(ws, { key: holderKey, profileId: profileRef, page: pageOfUpgrade(req) }) : browse ? attachHumanViewer(ws, { key: browse, fresh, bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }) : attachViewer(ws, { sessionId, profileRef, agent: /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')), bearer: pressBearer(req.headers), page: pageOfUpgrade(req) }); // lane browser-x-in-window: an agent's token never gets the X picture's ticket
       go.catch((e) => { log.warn?.(`[browser-live] viewer attach failed: ${e && e.message}`); refuse(ws, 'internal', String(e && e.message)); });
     });
   }
@@ -599,10 +612,39 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     await relay.ensureUpstream();
   }
 
+  /** Row B-98ea unit 2b (主开发 r8725 (1)): A's OWN WATCH of a linked VibeSpace's holder — a relay of a third kind, keyed by the
+   *  holder and the profile (`holder:<key>|<profile>`; two holders of one profile are two relays), whose witness is the keeper's
+   *  lease of that key (holderLive); a view starts nothing and attaches nothing (streamPortFor never starts a browser). WATCH ONLY:
+   *  no input, no takeover, no answer, no fit (2c builds the takeover and the hand-back on this same gated socket). */
+  async function attachHolderViewer(ws, { key, profileId, page = null }) {
+    if (!keeper || typeof keeper.holderTargetFor !== 'function') return refuse(ws, 'unavailable', 'watching a linked VibeSpace\'s use of a profile is not available on this server');
+    let target = null;
+    try { target = keeper.holderTargetFor(key, profileId); } catch (e) { target = { ok: false, code: 'internal', error: String((e && e.message) || e) }; }
+    if (!target || !target.ok) return refuse(ws, (target && target.code) || 'not-found', (target && target.error) || 'not a linked holder of a profile here');
+    const rk = relayKeyFor(null, target);
+    let relay = relays.get(rk);
+    if (!relay) { relay = createRelay(rk, null, target); relays.set(rk, relay); }
+    const viewer = { id: nextViewerId++, ws, maxFps: S.MAX_FPS_DEFAULT, lastFrameAt: 0, sent: 0, dropped: 0, since: now(), sentSeq: 0, trailTimer: null, watch: null, watchSeq: 0, bearer: false, page, owner: true };
+    relay.viewers.set(viewer.id, viewer);
+    armBg(relay);
+    noteViewers(relay);
+    send(ws, { ...S.hello({ viewers: relay.viewers.size, target, mode: relay.mode, holder: relay.holder, platform }), you: viewer.id, mine: false, since: relay.modeSince || 0, linked: true });
+    for (const t of S.REPLAYED_TYPES) if (relay.last[t]) send(ws, relay.last[t]);
+    if (relay.lastFrame) { sendFrame(ws, relay.lastFrame); viewer.lastFrameAt = now(); viewer.sent++; viewer.sentSeq = relay.frameSeq; }
+    if (relay.viewport) send(ws, relay.viewport);
+    if (relay.lastOwners) send(ws, relay.lastOwners);
+    if (relay.lastBg) send(ws, relay.lastBg);
+    if (relay.upstream && relay.upstream.readyState === 1) send(ws, { type: 'status', state: 'upstream-open' });
+    broadcastViewers(relay);
+    ws.on('message', (d) => onViewerMessage(relay, viewer, d));
+    watchViewer(relay, viewer);
+    await relay.ensureUpstream();
+  }
+
   /** ONE upstream per (session, target): an attachment by its profile, a HELPER by its child key — the live view's
    *  `child` target (lane P, by handle) and the recorder's `~child:` tap (lane H naive study 2 finding 4, `child: true` +
    *  its browserKey) name the SAME browser and share ONE relay — the session's own browser otherwise. */
-  function relayKeyFor(sessionId, target) { if (target.kind === 'human') return 'human:' + target.key; return `${sessionId}|${target.kind === 'attachment' ? target.profileId : target.kind === 'child' ? 'child:' + target.handle : target.child ? 'child:' + target.browserKey : 'ephemeral'}`; }
+  function relayKeyFor(sessionId, target) { if (target.holder) return `holder:${target.holderKey}|${target.profileId}`; if (target.kind === 'human') return 'human:' + target.key; return `${sessionId}|${target.kind === 'attachment' ? target.profileId : target.kind === 'child' ? 'child:' + target.handle : target.child ? 'child:' + target.browserKey : 'ephemeral'}`; }
   /** MULTIVIEW B-325a: the keeper releases no browser somebody is watching — tell it how many watch this pair. */
   function noteViewers(relay) { try { keeper?.noteViewers?.(relay.browserKey, relay.target.profileId || null, relay.viewers.size); } catch { /* optional */ } if (isHuman(relay)) tellPersonWindows(relayProfileId(relay)); }
   /** B-b56d (the owner's ruling B, law 6): the person's own windows of a browser, counted over every relay of theirs on it — the watch
@@ -692,7 +734,9 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const t = now();
     if (t - relay.lastLiveCheck > LIVE_CHECK_MS) {
       relay.lastLiveCheck = t;
-      if (!isHuman(relay) && !activeSessions.has?.(relay.sessionId)) { closeForSession(relay.sessionId, 'the session ended'); return; } // BROWSE YOURSELF: his window has no session
+      // row B-98ea unit 2b: a holder's watch lives while the keeper holds that holder's lease on that profile (no session of this VibeSpace)
+      if (isHolder(relay)) { let alive = false; try { alive = !!(keeper && keeper.holderLive(relay.target.holderKey, relay.target.profileId)); } catch { alive = false; } if (!alive) { endRelay(relay, 1001, 'the linked VibeSpace\'s use of this profile ended'); return; } }
+      else if (!isHuman(relay) && !activeSessions.has?.(relay.sessionId)) { closeForSession(relay.sessionId, 'the session ended'); return; } // BROWSE YOURSELF: his window has no session
     }
     if (isBinary) { for (const v of relay.viewers.values()) send(v.ws, d); applyBackpressure(relay); return; }
     const text = typeof d === 'string' ? d : d.toString();
@@ -1778,6 +1822,12 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
   }
   function onViewerMessage(relay, viewer, d) {
     let msg = null; try { msg = JSON.parse(typeof d === 'string' ? d : d.toString()); } catch { send(viewer.ws, { type: 'refused', code: 'bad-message', error: 'not JSON' }); return; }
+    if (isHolder(relay)) {   // row B-98ea unit 2b: WATCH ONLY — a pane report is ignored, every other unlisted message refused by name
+      const hv = S.viewerMessageVerdict(msg, { holder: relay.holder, viewerId: viewer.id, mode: relay.mode });
+      const special = msg && ['passkey-cancel', 'passkey-retry', 'prompt-answer', 'x-ticket', 'dialog-answer'].includes(msg.type);
+      if (!special && hv.kind === 'fit') return;
+      if (special || !HOLDER_VIEW_KINDS.includes(hv.kind)) { send(viewer.ws, { type: 'refused', code: 'watch_only', error: HOLDER_WATCH_ONLY }); return; }
+    }
     if (msg && msg.type === 'passkey-cancel') { cancelPasskeyFor(relay, viewer); return; } // lane browser-passkey: the banner's ONE button
     if (msg && msg.type === 'passkey-retry') { retryPasskey(relay, viewer); return; } // acceptance r2 of lane passkey-browse-yourself: the gave-up line's Retry — a fresh arm, then its reply (r1505)
     if (msg && msg.type === 'prompt-answer') { answerPromptFor(relay, viewer, msg); return; } // lane browser-ui-prompts: the sign-in boxes / Dismiss — the message is never kept, traced or logged
@@ -2138,7 +2188,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (up) { try { up.close(1000); } catch { /* closing */ } }
   }
   function closeForSession(sessionId, why = 'the session ended') {
-    for (const r of [...relays.values()]) if (r.sessionId === sessionId) endRelay(r, 1001, why);
+    for (const r of [...relays.values()]) if (r.sessionId === sessionId && !isHolder(r)) endRelay(r, 1001, why);   // row B-98ea unit 2b: a holder's watch ends by its own witness only
     // lane S4: a conversation that ended has no page size to keep or put back
     for (const [k, f] of [...fitStates]) if (k.startsWith(sessionId + '|')) { if (f.restoreTimer) clearTimeout(f.restoreTimer); fitStates.delete(k); }
   }

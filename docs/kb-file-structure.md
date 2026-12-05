@@ -19472,6 +19472,16 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   table holds exactly those refs; ⑦ also prints the name the table holds for each kind and what an asker loses by the refused forms.
   The fast suite (scripts/test-browser-peer-verbs.mjs ⑧) judges a generated TABLE — typed shapes × kinds of field — no typed character
   in any cell, each red one line of the function put back.
+- **The owner's watch of a linked holder (row B-98ea unit 2b, 主开发 r8725 / r8729).** src/browser-stream.js `holderTarget` (PURE: an
+  attachment-shaped target, `holder: true`, keyed by the holder key, session name `vs-<key>`); src/server/browser-keeper.js
+  `holderTargetFor` / `holderLive` (a lease of that key on that profile with its peer facts, AND the link engine's `held`); src/server/
+  browser-stream.js: the `holder` query shape, ONE GATE before `wss.handleUpgrade` on that shape only (pressBearer — every bearer — or a
+  failed pageVerdict over the handshake's headers ⇒ 403; the session and browse shapes unchanged), `attachHolderViewer` (relay key
+  `holder:<key>|<profile>`, sessionId null, hello `linked: true`), the liveness check by `holderLive` (its end words), closeForSession
+  never ends a holder relay, and WATCH ONLY (HOLDER_VIEW_KINDS: config, refresh, ack, ping, watch-tab; a fit report ignored; the rest
+  refused `watch_only`). Client: src/lib/browser-live-window.js `openBrowserLinked` (LK mode: no Take over / Hand back), src/lib/
+  browser-trace-view.js «Watch» on the holder row. Judged by scripts/test-browser-peer-holder.mjs ⑦ (the real keeper's asks, the real
+  bridge over a stand-in upstream, three reds). The takeover, the hand-back and the holder's trace tap come next (2c).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:
