@@ -147,18 +147,24 @@ try {
   // glob's expansion and its stat's read; an awk handed the file names ends on the first one it cannot open (mawk, the test machines'
   // awk, exits 2), and the run's whole session went unnamed and was left (the train's box zone, load about 30). The pass reads one
   // stream now. Over a stand-in table: a stat that cannot be opened listed first, the run's leader and its child after it, a stranger
+  // of another session. (主开发 r9000) A NAME MAY HOLD A LINE BREAK: the stat's second line begins with the name's rest, so a pid read
+  // from a line's first field named the number after the break (here the stranger's); the pid is the file's own now, and only a
+  // whole number is named. The control that cannot form on a machine says so in the tree's skipped-leg form (the row is partial there).
   {
     const PS = path.join(D, 'proc-standin');
-    const putStat = (pid, sid) => { fs.mkdirSync(path.join(PS, String(pid)), { recursive: true }); fs.writeFileSync(path.join(PS, String(pid), 'stat'), `${pid} (sh) S 1 ${sid} ${sid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${pid}00 0 0\n`); };
+    const putStat = (pid, sid, name = 'sh') => { fs.mkdirSync(path.join(PS, String(pid)), { recursive: true }); fs.writeFileSync(path.join(PS, String(pid), 'stat'), `${pid} (${name}) S 1 ${sid} ${sid} 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 ${pid}00 0 0\n`); };
     fs.mkdirSync(path.join(PS, '9000'), { recursive: true }); fs.symlinkSync(path.join(PS, 'gone'), path.join(PS, '9000', 'stat'));   // a process gone since the glob
-    putStat(9001, 9001); putStat(9002, 9001); putStat(9003, 9003);
+    putStat(9001, 9001); putStat(9002, 9001); putStat(9003, 9003); putStat(9004, 9001, 'x\n9003 y');   // 9004: the run's, its name broken by a line
     const pass = (txt) => spawnSync('bash', ['-c', txt], { encoding: 'utf-8' }).stdout || '';
-    const now = pass(R.sessionPass('9001', { proc: PS }));
+    const now = pass(R.sessionPass('9001', { proc: PS })), named = now.trim().split('\n').filter(Boolean);
     const was = pass(`awk -v R=9001 '{ s = $0; sub(/^.*\\) /, "", s); split(s, f, " "); if (f[4] == R) { p = FILENAME; sub(/^.*\\/proc-standin\\//, "", p); sub(/\\/stat$/, "", p); print p " session" } }' ${PS}/[0-9]*/stat 2>/dev/null`);
     ok(/^9001 session$/m.test(now) && /^9002 session$/m.test(now) && !/^9003 /m.test(now), '⑥ r8969: the session pass names the run\'s leader and its child though a process listed before them is gone since the glob; a stranger\'s session is not named', now.trim());
+    ok(/^9004 session$/m.test(now) && named.length === 3 && named.every((l) => /^[0-9]+ session$/.test(l)), '⑥ r9000: a process whose name holds a line break is named by its own pid (its file\'s), and the number after the break is not; every name a whole number', now.trim());
+    const stream = pass(`cat ${PS}/[0-9]*/stat 2>/dev/null | awk -v R=9001 '{ p = $1; s = $0; sub(/^.*\\) /, "", s); split(s, f, " "); if (f[4] == R) print p " session" }'`);
+    ok(/^9003 session$/m.test(stream) && !/^9004 /m.test(stream), 'CONTROL ⑥ r9000: the one stream as r8969 read it (the pid its line\'s first field) names the stranger 9003 from the broken name\'s second line, and not 9004', stream.trim());
     const awkIs = (spawnSync('bash', ['-c', '{ awk -W version 2>/dev/null || awk --version 2>/dev/null; } | head -1'], { encoding: 'utf-8' }).stdout || '').trim().slice(0, 60);
     if (!/^9001 session$/m.test(was)) ok(true, `CONTROL ⑥ r8969: the pass as it was (awk handed the names) names no one past the gone process — ${awkIs || 'this awk'} ends on it`);
-    else console.log(`  · CONTROL ⑥ r8969 NOT FORMED: this machine's awk (${awkIs || 'unknown'}) skips a file it cannot open; the pass as it was named the session here`);
+    else console.log(`  ⊘ SKIP CONTROL ⑥ r8969: this machine's awk (${awkIs || 'unknown'}) skips a file it cannot open — the pass as it was named the session here, so this control judged nothing`);
   }
   // ⑦ the desktop batch
   const b = R.parseArgs(['--host', 'aidev', '--snapshot', '/t', '--batch', 'desktop', '--lanes', '8', '--range', 'a..b']);

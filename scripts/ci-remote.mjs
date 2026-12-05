@@ -126,11 +126,14 @@ const SSH = (host) => ['-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', '-
 
 // The remote half. TEARDOWN is its own script so a local interrupt can run it on a second connection.
 /** The teardown's SESSION PASS (主开发 r8969): every process whose session id is the run's recorded leader, read from ONE stream of
- *  every stat (cat skips a process gone since the glob's expansion). An awk handed the file names ends on the first one it cannot
- *  open — mawk, the test machines' awk: «If it fails to open, execution terminates with exit code 2» — so on a loaded machine a
- *  process that exited in that window left the whole session unnamed, never signalled. `proc` is the leg's seam. → shell text */
+ *  every stat (grep -s skips a process gone since the glob's expansion). An awk handed the file names ends on the first one it
+ *  cannot open — mawk, the test machines' awk: «If it fails to open, execution terminates with exit code 2» — so on a loaded machine
+ *  a process that exited in that window left the whole session unnamed, never signalled. (主开发 r9000) THE PID IS THE FILE's: a
+ *  process name may hold a line break, and its stat's second line begins with the name's rest — its first field is no pid (or a
+ *  number that is another process's) — so grep prints each line after its file's name, the pid is read from that name, and only a
+ *  whole number is named. `proc` is the leg's seam. → shell text */
 export function sessionPass(rp, { proc = '/proc' } = {}) {
-  return String.raw`cat ${proc}/[0-9]*/stat 2>/dev/null | awk -v R=${rp} '{ p = $1; s = $0; sub(/^.*\) /, "", s); split(s, f, " "); if (f[4] == R) print p " session" }'`;
+  return String.raw`grep -asH '' ${proc}/[0-9]*/stat 2>/dev/null | awk -v R=${rp} '{ i = index($0, "/stat:"); if (!i) next; p = substr($0, 1, i - 1); sub(/^.*\//, "", p); s = substr($0, i + 6); sub(/^.*\) /, "", s); split(s, f, " "); if (p ~ /^[0-9]+$/ && f[4] == R) print p " session" }'`;
 }
 
 export function teardownScript(snap, id, { graceS = 3 } = {}) {
