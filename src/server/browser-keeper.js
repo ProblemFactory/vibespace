@@ -2512,6 +2512,31 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     for (const pid of new Set([...unreadAt.keys()].map((k) => k.slice(0, k.indexOf('|'))))) { try { rejudgeLeases(pid, 'unread-reread', { quietUndecided: true }); n++; } catch (e) { log.warn?.(`[browser] ${pid}: the unread re-read failed — ${e && e.message}`); } }
     return n;
   }
+  /** row B-a64a (主开发 r9159 (a)): THE JUDGE an act route asks at its head (src/routes/browser.js heldActJudged) — every lease THIS
+   *  key holds (on the named profile, else every one) judged by the resolve's own facts, as attach judges a held lease: admitted ⇒
+   *  null (its unread clock cleared); its Task Groups unread ⇒ groups_unreadable at once (its clock starts), groups_unread_bound past
+   *  the bound; not admitted ⇒ the one re-judge detaches it (its tab closes) and the refusal says so. A conversation's own temporary
+   *  browser is no grant, and a linked holder never asks here: neither is judged. → null | the refusal {ok:false, code, error, remedy?} */
+  function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = [], groupsUnreadable = false, conversationKeys = null } = {}) {
+    ensureLoaded();
+    const bk = String(browserKey || '');
+    if (!bk) return null;
+    let only = null;
+    if (profileId) { let p0 = profile(String(profileId)); if (!p0) { try { const r = profileByRef(String(profileId)); p0 = r && !r.ambiguous && r.id ? profile(r.id) : null; } catch { p0 = null; } } only = p0 ? p0.id : null; }
+    const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: !!groupsUnreadable };
+    const keys = Array.isArray(conversationKeys) && conversationKeys.length ? conversationKeys : keysOfKey(bk);
+    for (const l of B.leasesOf(reg.leases, bk).filter((x) => !only || x.profileId === only)) {
+      const p = profile(l.profileId);
+      if (!p || isEph(p) || l.peer) continue;
+      const may = mayAttachL(p, { browserKey: bk, conversationKeys: keys, taskIds: facts.ids, groupsUnreadable: facts.unreadable });
+      if (may.ok) { clearUnread(p.id, l.browserKey); continue; }
+      if (may.code === 'groups_unreadable') { markUnread(p, l.browserKey, sessionId); return unreadBoundOf(p, l.browserKey, sessionId) || may; }
+      let closed = false;
+      if (may.code === 'not_owner') { const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(bk), facts }); closed = rj.detached.length > 0; if (closed) tell(B.parentKeyOf(bk)); }
+      return { ...may, error: closed ? `${may.error} (Your tab in its browser was closed.)` : may.error };
+    }
+    return null;
+  }
   /**
    * THE RE-JUDGE (§3.1, ONE function): every lease on `profileId` (only the conversation `onlyKey`'s, when given) is
    * judged by the list as it is NOW with the holder's Task Groups as they are NOW (`facts` = the asker's, already read,
@@ -10289,7 +10314,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // writes the list, the keys a write may name, the Task Group seams (the routes' GET …/use reads them)
     // row B-a64a: a held lease's Task Groups unread past the bound → the closed refusal (the act routes' one judge), else null;
     // the re-read a tick runs (a suite's seam)
-    unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(),
+    unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(), judgeHeldAct,
     rejudgeLeases, rejudgeAll, addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
     taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,

@@ -16,6 +16,10 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      every lease.
 //   ⑤ A HUB START while the store is held pauses nothing for 60 s from the start. RED: the clock taken from before the start.
 //   ⑥ the wiring: the keeper's three grants hand the bound in their pause fact; the resolve's status is 409.
+//   ⑦ THE ACT ROUTES (r9159 (a), the second commit): the REAL routes over the real keeper — each of the seven that reads or drives
+//      through a held lease is refused at once by the resolve's own facts (groups_unreadable, groups_unread_bound past the bound); the
+//      acts that only let go (close its own tab, withdraw its own takeover request, cancel its own passkey ask) never are. RED: a
+//      routes copy where one route does not ask the judge.
 // Run: node scripts/test-browser-lease-unread-bound.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,7 +39,7 @@ const { ok, report } = checker();
 const MC = mutantCopies('browser-lease-unread-bound', REPO);
 const quiet = { log() { }, warn() { }, error() { } };
 const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const KSRC = src('src/server/browser-keeper.js'), MSRC = src('src/server/cdp-mediator.js');
+const KSRC = src('src/server/browser-keeper.js'), MSRC = src('src/server/cdp-mediator.js'), RSRC = src('src/routes/browser.js');
 let clock = Date.UTC(2026, 11, 5, 12, 0, 0);
 const now = () => clock;
 const ROOT = scratchDir('browser-lease-unread-bound');
@@ -210,6 +214,65 @@ try {
     ok(grants.length === 3 && grants.every((l) => /paused: \(\) => unreadBoundOf\(profile\(p\.id\) \|\| p, (?:String\(browserKey\)|browserKey|bk)\) \|\| inputStateFor\(/.test(l)), `each of the keeper's ${grants.length} grants hands the lease's bound in its ONE pause fact, beside the person's drive`, grants.map((l) => l.trim().slice(0, 80)));
     ok(/groups_unread_bound: 409/.test(src('src/routes/browser.js')), 'the resolve answers groups_unread_bound 409 (routes/browser.js STATUS)');
     ok(B.UNREAD_BOUND_MS === 60000 && B.pastUnreadBound(0, 59999) === false && B.pastUnreadBound(0, 60000) === true && B.pastUnreadBound(NaN, 1e9) === false, 'PURE: the bound is 60 s, counted from the first unreadable judgement; no clock, no bound');
+  }
+
+  console.log('⑦ THE ACT ROUTES — each that reads or drives through a held lease judged at once by the resolve\'s own facts; a let-go act never');
+  {
+    const express = require('express');
+    const TOKEN = 'vsst_' + 'a64a'.repeat(6);
+    let tasksUnread = true;
+    const tasksForSession = () => { const a = tasksUnread ? [] : [G]; if (tasksUnread) Object.defineProperty(a, 'unread', { value: true }); return a; };
+    const routesWorld = async (Rmod, tag) => {
+      const w = keeperOf(K, tag);
+      const app = express(); app.use(express.json());
+      Rmod.setup({ keeper: w.k, activeSessions: new Map([['sess-a64a', { agentToken: TOKEN, _browserKey: KEY, _browserVariant: null, sockName: 'cw-a64a', name: 'Lease holder', webuiName: 'Lease holder' }]]), tasksForSession, notice: () => { }, persistPin: () => { } });
+      app.use(Rmod.router);
+      const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+      const API = `http://127.0.0.1:${srv.address().port}`;
+      const ask = async (method, p, body) => { const r = await fetch(API + p, { method, headers: { Authorization: 'Bearer ' + TOKEN, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code, error: j && j.error }; };
+      return { w, ask, close: () => new Promise((r) => srv.close(() => r())) };
+    };
+    const PROF = 'bp-0000a641';
+    const ACTS = [
+      ['the dialog wait', 'GET', `/api/agent/browser/dialog?profile=${PROF}&wait=0`, null],
+      ['a dialog answer', 'POST', '/api/agent/browser/dialog', { profile: PROF, action: 'status' }],
+      ['passkey', 'POST', '/api/agent/browser/passkey', { profile: PROF, action: 'status' }],
+      ['direct screenshot', 'POST', '/api/agent/browser/direct', { profile: PROF, action: 'screenshot' }],
+      ['restart', 'POST', '/api/agent/browser/restart', { profile: PROF }],
+      ['site-reset', 'POST', '/api/agent/browser/site-reset', { profile: PROF, host: 'example.test' }],
+      ['a takeover request', 'POST', '/api/agent/browser/takeover-request', { text: 'please look', handle: PROF }],
+      ['its answer\'s wait', 'GET', '/api/agent/browser/takeover-request?id=tr-0000a64a&wait=0', null],
+    ];
+    const LETGO = [
+      ['close its own tab', 'POST', '/api/agent/browser/direct', { profile: PROF, action: 'close' }],
+      ['withdraw its own takeover request', 'POST', '/api/agent/browser/takeover-request', { withdraw: true, handle: PROF }],
+      ['cancel its own passkey ask', 'POST', '/api/agent/browser/passkey', { profile: PROF, action: 'cancel' }],
+    ];
+    const R = require('../src/routes/browser.js');
+    const rw = await routesWorld(R, 'routes');
+    tasksUnread = true;
+    const t0 = clock;
+    const acts = []; for (const [n, m, p, b] of ACTS) acts.push([n, await rw.ask(m, p, b)]);
+    const letgo = []; for (const [n, m, p, b] of LETGO) letgo.push([n, await rw.ask(m, p, b)]);
+    clock = t0 + 61 * 1000;
+    const past = await rw.ask('POST', '/api/agent/browser/restart', { profile: PROF });
+    tasksUnread = false; member(KEY, [G]);
+    clock = t0 + 62 * 1000;
+    const readable = await rw.ask('POST', '/api/agent/browser/restart', { profile: PROF });
+    await rw.close(); clock = t0 + 3600 * 1000; try { rw.w.k.shutdown(); } catch { /* */ }
+    const wrong = acts.filter(([, r]) => !(r.status === 409 && r.code === 'groups_unreadable'));
+    ok(wrong.length === 0, `each of the ${acts.length} act routes through a held lease, its Task Groups unread: refused AT ONCE, 409 groups_unreadable (the resolve's own facts)`, wrong);
+    ok(letgo.every(([, r]) => r.code !== 'groups_unreadable' && r.code !== B.UNREAD_BOUND_CODE), 'the acts that only let go are never refused for the unread list (close its own tab, withdraw its own takeover request, cancel its own passkey ask)', letgo);
+    ok(past.status === 409 && past.code === B.UNREAD_BOUND_CODE, 'past the lease\'s bound an act route answers the closed groups_unread_bound', past);
+    ok(readable.code !== 'groups_unreadable' && readable.code !== B.UNREAD_BOUND_CODE, 'once the list reads (still a member) the act route is no longer refused for it', readable);
+    // RED: a routes copy whose restart does not ask the judge
+    const Rred = MC.load('src/routes/browser.js', anchored(RSRC, "  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts\n  if (typeof k.restartProfile !== 'function')", "  if (typeof k.restartProfile !== 'function')", 'restart without the judge'), 'r7-restart');
+    const rr = await routesWorld(Rred, 'routes-red');
+    tasksUnread = true;
+    const red = await rr.ask('POST', '/api/agent/browser/restart', { profile: PROF });
+    await rr.close(); try { rr.w.k.shutdown(); } catch { /* */ }
+    try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* the router's own state back to nothing */ }
+    ok(red.code !== 'groups_unreadable', 'RED (a routes copy where restart does not ask the judge): the restart goes on through a lease whose list cannot be read — ⑦ reads it', red);
   }
   try { chrome.close(); } catch { /* */ }
 } catch (e) {
