@@ -3,6 +3,8 @@
 // its writers' call sites), CW (`_compactedAt` / `_cacheFact` / `_compactedBy`) and r1 (the pool link's writers, the symlink primitive and
 // the agent fence) — MOVED VERBATIM: pure reads of the tree (about 1.6 s of regex work, probed alone), with no scene of the pool engine.
 // test-pool-auto keeps every scene; these censuses read only src/ and server.js from the checkout, as they did there.
+// + THE POOL's NOTICES IN THE PAGE's LANGUAGE (主开发 r8373, its census of the engine's notices and its templates' zh/ja rows), moved
+//   VERBATIM by 主开发 r9033: its two dictionaries' load put test-pool-auto over the fast bound (9400 → 10046 ms alone)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -53,5 +55,59 @@ console.log('K2 / CW / r1 — the writer censuses (moved from test-pool-auto)');
     const first = (head) => { const i = routes.indexOf(head); if (i < 0) return false; const body = routes.slice(i + head.length, i + head.length + 400); return body.indexOf(fence) >= 0 && !/accounts\.|engine\./.test(body.slice(0, body.indexOf(fence)).replace(/const id = req\.params\.id;/, '')); };
     ck('r1 census: the members/priority PATCH, the gather and the pin refuse an agent\'s token BEFORE they read anything; the retired target route answers 410 to everyone', gateOf(first("app.patch('/api/accounts/pool/:id', (req, res) => {")) && gateOf(first("app.post('/api/accounts/pool/:id/gather', (req, res) => {")) && gateOf(first("app.post('/api/accounts/:poolId/pin', (req, res) => {")) && verdictOf(/app\.post\('\/api\/accounts\/pool\/:id\/target', \(req, res\) => \{\n\s*res\.status\(410\)/.test(routes)));
   }
+// ── THE POOL's NOTICES IN THE PAGE's LANGUAGE (主开发 r8329 / r8373, lane bl-accounts) ───────────────────────────────────────────
+// ONE door: a pool notice is a said tree; the server's English is that tree filled (enOfSaid), the page words it in its own language
+// (src/lib/notice-words.js noticeWords). The census: every serverNotice call of the pool engine hands its i18n frame.
+console.log('— the pool\'s notices in the page\'s language (r8373)');
+{
+  const fs = require('node:fs');
+  const { pathToFileURL } = require('node:url');
+  const APA = require(path.resolve('src/account-pool-auto.js'));
+  const NW = await import(pathToFileURL(path.resolve('src/lib/notice-words.js')).href);
+  const ZH = (await import(pathToFileURL(path.resolve('src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.resolve('src/lib/i18n-ja.js')).href)).default;
+  const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
+  const tOf = (dict) => (k, p) => fill(dict && dict[k] != null ? dict[k] : k, p);
+  const hhmm = (ms) => new Date(Number(ms)).toISOString().slice(11, 19) + 'Z';   // the server's own instant words (resetAtText)
+  const keys = APA.poolNoticeKeys();
+  const missing = keys.filter((k) => ZH[k] == null || JA[k] == null);
+  ck(`r8373 every one of the pool notices' ${keys.length} templates has its zh and ja row${missing.length ? ' — missing: ' + missing.slice(0, 3).join(' | ') : ''}`, keys.length > 100 && missing.length === 0);
+  const d = { reason: 'no-members', deadBuckets: ['7d 0%'], liveBuckets: ['5h 80%'], bestRemaining: 12,
+    quotaBlocked: [{ id: 'b', name: 'Member B', buckets: [{ label: 'opus', remaining: 0, resetsAt: 1900000000, guess: 'cap' }] }],
+    unplaceable: [{ id: 'c', name: 'Member C', why: { code: 'expired' } }, { id: 'd', name: 'Member D', why: { code: 'expired' } }, { id: 'g', name: 'Member G', why: { code: 'auth-failed', agoMin: 4 } }],
+    authFailed: [{ id: 'e', name: 'Member E', agoMin: 3 }], loginBlocked: [{ id: 'f', name: 'Member F', state: 'logged-out' }],
+    rejectedMembers: [{ id: 'h', name: 'H1' }, { id: 'i', name: 'H2' }, { id: 'j', name: 'H3' }, { id: 'k', name: 'H4' }] };
+  const s = APA.poolBlockedSaid(d, { poolName: 'Pool', currentName: 'Member A' });
+  const en = APA.poolBlockedNotice(d, { poolName: 'Pool', currentName: 'Member A' });
+  ck('r8373 ONE DOOR: the English the server sends beside the frame IS the said tree filled (the two cannot drift)', en === APA.enOfSaid(s) && /^Pool "Pool": no member can serve it — Member A is spent: 7d 0% \(still available: 5h 80%\)\./.test(en));
+  const pageEn = NW.noticeWords({ text: en, i18n: APA.i18nOfSaid(s) }, tOf(null), { when: hhmm });
+  ck('r8373 …and the page in English says the very sentence the server sent', pageEn === en);
+  if (pageEn !== en) console.log('    server: ' + en + '\n    page:   ' + pageEn);
+  const zh = NW.noticeWords({ text: en, i18n: APA.i18nOfSaid(s) }, tOf(ZH), { when: hhmm });
+  ck('r8373 …the page in Chinese says the WHOLE notice in Chinese (no English clause left; names, labels and the vendor\'s words verbatim): ' + zh.slice(0, 120),
+    /^池“Pool”：/.test(zh) && /推测/.test(zh) && /池无法安排/.test(zh) && /被服务商拒绝/.test(zh) && !/Out of quota|cannot place|Refused by the vendor|Just refused|nowhere better|re-login|and \d+ more/.test(zh) && !/。 /.test(zh));
+  const ja = NW.noticeWords({ text: en, i18n: APA.i18nOfSaid(s) }, tOf(JA), { when: hhmm });
+  ck('r8373 …and in Japanese: ' + ja.slice(0, 100), /^プール“Pool”：/.test(ja) && !/Out of quota|cannot place|Refused by the vendor|nowhere better/.test(ja));
+  // the reasons' twin: every store code says the same words through the tree as unplaceableText says them
+  const WHYS = [{ code: 'cli-unmeasured', cli: '2.1.4', local: { state: 'checking', typicalMin: 5, elapsedMin: 2, late: true } }, { code: 'cli-unmeasured', cli: '2.1.4', local: { state: 'cannot-run' } }, { code: 'cli-unmeasured', cli: '2.1.4', file: false },
+    { code: 'cli-unmeasured', cli: '2.1.4' }, { code: 'vault-locked' }, { code: 'oat-not-in-folder', reason: 'no-scopes', choose: true }, { code: 'oat-not-in-folder', reason: 'no-scopes' }, { code: 'oat-not-in-folder', reason: 'pending' },
+    { code: 'oat-not-in-folder', reason: 'gone-dir' }, { code: 'auth-failed', agoMin: 7 }, { code: 'auth-failed' }, { code: 'lapsed' }, { code: 'held-out' }, { code: 'oat-expired' }, { code: 'oat-mismatch' }, { code: 'logged-out' },
+    { code: 'expired' }, { code: 'no-file' }, { code: 'unreadable' }, { code: '??' }];
+  const twin = WHYS.filter((w) => APA.enOfSaid(APA.unplaceableSaid(w)) !== APA.unplaceableText(w));
+  ck(`r8373 the store's reasons: each of ${WHYS.length} codes says the same words through the tree as unplaceableText${twin.length ? ' — differ: ' + JSON.stringify(twin[0]) : ''}`, twin.length === 0);
+  { const lit = [...APA.UNPLACEABLE_PLURALS].sort(), made = APA.unplaceablePluralsOf().sort();
+    ck(`r8373 THE PLURALS SAID LITERALLY: the ${lit.length} sentences for many the dictionaries carry are exactly the ones pluralOf makes of the reasons`, lit.length > 10 && JSON.stringify(lit) === JSON.stringify(made)); }
+  // the vendor's own words stay verbatim and quoted, in a sentence of the page's language
+  const K = APA.POOL_NOTICE_KEYS;
+  const auth = APA.said(K.authStuck, { pool: 'Pool', name: 'Member E', state: APA.said(K.authFailing, { why: { quote: 'invalid_grant: token revoked' } }) });
+  const authZh = NW.noticeWords({ text: APA.enOfSaid(auth), i18n: APA.i18nOfSaid(auth) }, tOf(ZH));
+  ck('r8373 a sign-in failure: the vendor\'s own words stay verbatim inside a Chinese sentence: ' + authZh, /^池“Pool”：账号 Member E 认证失败（invalid_grant: token revoked）/.test(authZh) && APA.enOfSaid(auth) === 'Pool "Pool": account Member E is failing authentication (invalid_grant: token revoked) and no other member can take over — re-login or replace it in Manage Agents.');
+  // THE CENSUS: every serverNotice call of the pool engine hands an i18n frame (or goes through sayPoolNotice); RED: a planted call
+  const census = (src) => { const bad = []; const re = /serverNotice\(/g; let m; while ((m = re.exec(src))) { const from = m.index, end = src.indexOf(';\n', from); const call = src.slice(from, end < 0 ? from + 400 : end); if (!/\bi18n\b/.test(call)) bad.push(src.slice(from, from + 90)); } return bad; };
+  const ENG = fs.readFileSync(path.resolve('src/server/usage-pool-engine.js'), 'utf8');
+  const bad = census(ENG);
+  ck(`r8373 THE CENSUS: every serverNotice call of the pool engine hands its i18n frame (${bad.length} without${bad.length ? ': ' + bad[0] : ''})`, bad.length === 0 && /function sayPoolNotice\(/.test(ENG));
+  const planted = census(ENG.replace('function sayPoolNotice(', "function plantedNotice() { serverNotice('planted-' + Date.now(), 'Pool \"x\": a planted English sentence.', { level: 'warn' });\n}\nfunction sayPoolNotice("));
+  ck('r8373 RED CONTROL: a planted serverNotice call with no i18n frame is named by the census', planted.length === 1 && /planted-/.test(planted[0]));
+}
 console.log(fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
