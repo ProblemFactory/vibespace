@@ -92,7 +92,7 @@ console.log('③ NO REMOVER REMOVES BY IT');
   const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
   const linkDir = path.join(TMP, 'pool-links', 'pool-made-up'); fs.mkdirSync(linkDir, { recursive: true });
   fs.writeFileSync(path.join(linkDir, 'sess-made-up-old-id'), 'made-up link');
-  const fake = { dataDir: TMP, _state: { accounts: [] }, _clearUnplaced: () => false, _save: () => { } };
+  const fake = { dataDir: TMP, _state: { accounts: [] }, _clearUnplaced: () => false, _save: () => { }, _linksAgainstRecord: AccountManager.prototype._linksAgainstRecord };   // the sweep ends with the start's check (B-87fd (3)): no slot record here, it writes nothing
   const dropped = AccountManager.prototype.sweepSessionPoolLinks.call(fake, new Set());
   ok(!!(dropped === 0 && fs.existsSync(path.join(linkDir, 'sess-made-up-old-id'))), `the pool-link sweep removes NOTHING while a conversation's record is unread (its link kept: the record may name it — ${dropped} dropped) — RED: the release unlinked it`);
   REFUSE.delete(fc); await readAgain(c);
@@ -120,7 +120,7 @@ console.log('④ TORN BYTES — kept aside once; the record STAYS UNREAD until a
   const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
   const linkDir = path.join(TMP, 'pool-links', 'pool-made-up-2'); fs.mkdirSync(linkDir, { recursive: true });
   fs.writeFileSync(path.join(linkDir, 'sess-made-up-torn'), 'made-up link'); fs.writeFileSync(path.join(linkDir, 'sess-made-up-gone'), 'made-up link');
-  const fake = { dataDir: TMP, _state: { accounts: [] }, _clearUnplaced: () => false, _save: () => { } };
+  const fake = { dataDir: TMP, _state: { accounts: [] }, _clearUnplaced: () => false, _save: () => { }, _linksAgainstRecord: AccountManager.prototype._linksAgainstRecord };   // the sweep ends with the start's check (B-87fd (3)): no slot record here, it writes nothing
   AccountManager.prototype.sweepSessionPoolLinks.call(fake, new Set());
   const tornLink = fs.existsSync(path.join(linkDir, 'sess-made-up-torn')), goneLink = fs.existsSync(path.join(linkDir, 'sess-made-up-gone'));
   ok(!!(unread(m) && copies.length === 1 && copyBytes === TORN && kept === TORN && stillUnread && tornLink && !goneLink),

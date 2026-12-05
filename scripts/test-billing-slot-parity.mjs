@@ -169,6 +169,7 @@ export const ROWS = Object.freeze([
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'fireIdentityFor', 'pile', 1],
   ['poolCurrent', 'server.js', 'poolDefault', 'routes', 1],
   ['poolCurrent', 'src/accounts.js', '_healPoolsAfterRemoval', 'pool', 1],
+  ['poolCurrent', 'src/accounts.js', '_linksAgainstRecord', 'pool', 1],   // B-87fd (3), r6642 (2): the start's check compares each pool's default link with the slot record
   ['poolCurrent', 'src/accounts.js', '_poolLoginCandidates', 'pool', 1],
   ['poolCurrent', 'src/accounts.js', '_resolveHomeSpawn', 'spend', 1],   // the member a home spawn bills
   ['poolCurrent', 'src/accounts.js', 'evaluateOnHost', 'pool', 1],
@@ -602,6 +603,7 @@ export const CONSUMERS = Object.freeze({
   "hubStart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5913 the hub's restart inside its place in the resume line: its count (spendGuard.authorize on the identity the door handed, where it lands), then end and resume; linkMemberOf only names the member by its code in the journal; returns {ok, why?} — no account"},
   "(module)": {"file": "src/server/account-usage-routes.js", "fields": [], "why": "module-level route code: poolCurrent before / after, setConversationPin and the default's decide arrow (a conditional arrow the scan files here: it answers, handed to updatePool as chooseMember) go into HTTP answers or the store; nothing returned"},
   "_healPoolsAfterRemoval": {"file": "src/accounts.js", "fields": [], "why": "Re-points pool defaults and session links off a deleted member; poolCurrent only picks a link's fallback target; returns nothing."},
+  "_linksAgainstRecord": {"file": "src/accounts.js", "fields": [], "why": "B-87fd (3) r6642 (2) the start's check: poolCurrent reads a pool's default link only to compare it with the slot record's latest row and write the link's row where they differ; returns the count of rows written, no account."},
   "_poolLoginCandidates": {"file": "src/accounts.js", "fields": ["id", "name"], "why": "Returns the pool's login candidates [{id, name}] (members plus poolCurrent's target), a membership set for login and token checks."},
   "activeSessionsPayload": {"file": "server.js", "fields": ["accountId", "accountName", "accountTail", "auth", "poolPin"], "why": "Builds the session list rows for the page (an array); sessionAuth's billing chip rides each row's auth field as display, never a spend's account."},
   "armIfEnabled": {"file": "src/server/auto-resume.js", "fields": ["cause"], "why": "Arms an auto-resume wait; resetCreditOffer only decorates the arm card's notice, and the arm record returned echoes the caller's cause."},

@@ -3384,10 +3384,8 @@ class AccountManager {
         if (!p || p.type !== 'pooled') continue;
         const dflt = this.poolCurrent(p.id);
         if (dflt) { const row = st.latestAt(null, { poolId: p.id }); if (!row || row.unplaced || row.id !== dflt) { if (st.record({ sessionId: null, poolId: p.id, from: row && !row.unplaced ? row.id : null, to: dflt, at: Date.now(), why: 'start-check' })) wrote++; } }
-        const dir = path.dirname(this.sessionPoolLinkPath(p.id, 'x'));
-        let keys = []; try { keys = fs.readdirSync(dir); } catch { keys = []; }
-        for (const k of keys) {
-          let to = null; try { to = path.basename(fs.readlinkSync(path.join(dir, k))); } catch { to = null; }
+        for (const { sessKey: k, path: lp } of this.sessionPoolLinks(p.id)) {   // the pool's links as every lister reads them: the run's one read (run-reads)
+          let to = null; try { to = path.basename(RR.readlink(lp)); } catch { to = null; }
           if (!to || !this.get(to)) continue;
           const row = st.latestAt(k, { poolId: p.id });
           if (!row || row.scope !== 'session' || row.unplaced || row.id !== to) { if (st.record({ sessionId: k, poolId: p.id, from: row && row.scope === 'session' && !row.unplaced ? row.id : null, to, at: Date.now(), why: 'start-check' })) wrote++; }
