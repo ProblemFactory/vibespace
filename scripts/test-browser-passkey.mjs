@@ -20,6 +20,8 @@
 //      decided THIS ceremony, the count written before the answer, the use law's line; the refusals by name; cancel ⇒ the page
 //      sees NotAllowedError; the page's own abort; P1's dismiss; an orphan surface; the vault locked; a kernel without the
 //      feature unchanged; no store
+//   ⑩ B-8b15 stage 1 (主开发 r9031 (b)): his sign-in judges by the read-back — his once-authenticator taken by a second session's
+//      detach (box row 2575) is paired again at his next sign-in, what was loaded loaded back (RED: the copy that judges by the id)
 //   ⑨r11 its acceptance r10: a grant SPENT is marked used on every road (⑧'s kernel road: a later answer never tells its card);
 //       a refusal right before the release unloads what went in (UV off at its end); a grant whose 10 minutes run out while its
 //       registration waits is refused by that reason (expired-waiting) — never answered-again, never released
@@ -880,6 +882,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
         if (world.onSend) world.onSend(m);
         const failMsg = world.fail && world.fail.has(m.method) ? (typeof world.fail.get(m.method) === 'function' ? world.fail.get(m.method)(m) : world.fail.get(m.method)) : null; // round 3: a function refuses by its params (one credential)
         if (failMsg) error = { message: failMsg }; // B-97ae walk (b): the browser REFUSES this method (its state unchanged)
+        else if (world.chrome && world.chrome.envWords && !world.chrome.env && /^WebAuthn\.(getCredentials|addCredential|removeCredential|setUserVerified|removeVirtualAuthenticator|addVirtualAuthenticator)$/.test(m.method)) error = { message: 'The Virtual Authenticator Environment has not been enabled for this session' }; // ⑩ (B-8b15 stage 1): the box's own words once the environment went
         else if (m.method === 'Target.getTargets') result = { targetInfos: [{ targetId: 'T1', type: 'page', url: 'https://vercel.com/login', title: 'Use Your Passkey', browserContextId: 'CTX1' }, ...(world.two ? [{ targetId: 'T2', type: 'page', url: 'https://example.test/', title: 'Two', browserContextId: 'CTX1' }] : []) /* ⑨r8 */, ...(world.print ? [{ targetId: 'PR', type: 'page', url: 'chrome://print/', title: 'Print', browserContextId: 'CTX1' }] : [])] };
         else if (m.method === 'Target.attachToTarget') result = { sessionId: 'S-' + m.params.targetId };
         else if (m.method === 'Browser.getVersion') result = { userAgent: 'Mozilla/5.0 Chrome/154.0.0.0' };
@@ -1994,6 +1997,34 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     ok(!!on2 && c.outcome5 === 'aborted-by-page' && c.rm >= 0 && c.dis > c.rm && c.pass > c.dis && c.auth === null && c.env === false,
       '⑨r6 MAJOR (a sign-in iframe\'s document goes, the top page\'s AUTOFILL starts in the same batch): his autofill is handed to Chrome only after the once-authenticator\'s remove and disable are answered — never into an environment being dropped under it', { ...c, tr: tr2.filter((s) => /WebAuthn|:pass/.test(s)).slice(0, 8) });
     X.D.shutdown();
+  }
+  // ⑩ B-8b15 stage 1 (主开发 r9026 / r9031 (b)): HIS SIGN-IN JUDGES BY THE READ-BACK, never by an id that may be dead. His once-authenticator
+  // (a sign-in of his in flight, its key loaded) is taken by a second session's detach — Chromium drops the tab's whole environment
+  // (box row 2575, its words); his NEXT sign-in on the tab finds the dead id: the gate reads it back, pairs again (his UI kept), loads
+  // back what the first had loaded, then his own key for the second — said once with the tab. RED: a copy without the gate's read-back
+  // loads into the dead id and pairs nothing.
+  {
+    const gateLeg = async (modPath) => {
+      const X = world2({ holders: 'human', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      await X.opened();
+      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
+      const on1 = authOf5(X), c = X.world.chrome;
+      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear(); // a second session attached the tab and detached (the box's step)
+      X.start(2, 'vercel.com'); await until2(() => released(X) > 1, 1500);
+      const on2 = authOf5(X);
+      const out = { on1, on2, alive: !!on2 && c.auths.has(on2), env: c.env, creds: on2 ? [...(c.creds.get(on2) || [])] : [], loaded2: rec6(X, 2).loaded || null, released: released(X), said: X.world.said.filter((l) => /the passkey authenticator of tab T1 was gone at a sign-in — paired again, 1 key\(s\) of a sign-in in flight loaded back/.test(l)).length, ui: X.calls('WebAuthn.enable', (m) => m.params && m.params.enableUI === true).length };
+      X.D.shutdown();
+      return out;
+    };
+    const g = await gateLeg(null);
+    ok(!!g.on1 && !!g.on2 && g.on2 !== g.on1 && g.alive && g.env && JSON.stringify(g.creds) === '["Kvault005"]' && JSON.stringify(g.loaded2) === '["Kvault005"]' && g.released >= 2 && g.said === 1 && g.ui >= 2,
+      '⑩ B-8b15 stage 1 (r9031 (b)): his once-authenticator taken by a second session\'s detach — his NEXT sign-in on the tab reads it back, pairs again with his UI, loads back the key the first had loaded and his own for the second, said once with the tab', g);
+    const dsrc10 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const noRead = mutantCopies('browser-passkey-b8b15', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10, "      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'stage 1: the gate without its read-back'), 'b8b15-gate-no-read-back');
+    const red = await gateLeg(noRead);
+    ok(red.on2 === red.on1 && !red.alive && red.said === 0,
+      '⑩ RED «the gate judges by the id»: a copy without the read-back keeps the dead id — his second sign-in loads into nothing and nothing is paired', red);
   }
   // (b) the gate race: his request ends while its authenticator is being paired, and the page retries — at once / while the remove is in flight
   {

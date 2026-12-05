@@ -180,7 +180,7 @@ function tabName({ title = '', url = '' } = {}) {
 }
 
 function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.now,
-  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, coverReadMs = 600 /* row B-8b15: the cover read's bound, measured on the box leg */, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
+  enableTimeoutMs = ST.ENABLE_TIMEOUT_MS, connectTimeoutMs = 3000, callTimeoutMs = 5000, pageAnswerMs = ST.PAGE_ANSWER_MS, coverReadMs = 600 /* row B-8b15: the cover read's bound, measured on the box leg */, beltReadMs = 600 /* B-8b15 stage 1 (主开发 r9031): the belt's ONE read-back on the same socket — the cover read's bound */, closeGoneMs = 2000 /* lane browser-shared-profile-freeze */, captureTimeoutMs = ST.LOOP_SCREENSHOT_MS, quietMs = ST.LOOP_QUIET_MS, reEnableMs = RE_ENABLE_MS, // verify r1: the quiet rule is a clock a fast gate shortens (lane browser-held-not-hung: the re-ask too)
   tabsOf = null, holdersOf = null, leaseCountOf = null, labelOf = null, notice = null, withdraw = null, forYou = null, rearmMs = REARM_MS /* lane passkey-browse-yourself */,
   promptAskMs = ST.PROMPT_ASK_MS, authHoldMaxMs = ST.AUTH_HOLD_MAX_MS,
   boundScale = 1, // r4176 (c): a fast gate's seam — every call bound of this watch × this, so a leg judges the product's own lines in milliseconds
@@ -1049,6 +1049,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     let t = null;
     await Promise.race([w.readyP, new Promise((r) => { t = setTimeout(r, budgetMs); if (t.unref) t.unref(); })]);
     if (t) clearTimeout(t);
+    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w); // B-8b15 stage 1 (主开发 r9031 (b)): THE BELT — every authenticator read back before the verb runs
     return { ok: w.state === 'open', code: w.state === 'open' ? null : 'not_watched', watched: w.state === 'open' };
   }
   function disarm(profileId, why = 'the browser stopped') {
@@ -2050,7 +2051,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       entry = refs ? ((refs.resolved && refs.resolved.get(key)) || (refs.map && refs.map.get(key)) || null) : null;
       let ranOut = false; // r8576: the resolution's OWN socket ran out of the read's time (its deadline is what is left of the bound)
       if (!entry && specs && specs.has(key)) {
-        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes }).catch(() => null);
+        const rr = await LF().resolveSnapshotRef({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, parsedRef: specs.get(key), maxPayloadBytes: axMaxPayloadBytes, timeoutMs: Math.max(200, boundMs - (now() - t0)), maxNodes: axMaxNodes, standing: standingFor(w, e, ledger) }).catch(() => null);
         entry = rr && rr.ok && rr.entry ? rr.entry : null;
         ranOut = !!(rr && rr.reason === 'ax_timeout');
       }
@@ -2059,7 +2060,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     else return out({});
     const left = boundMs - (now() - t0);
     if (left <= 0) return out({ timedOut: true });
-    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left }).catch(() => null);
+    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left, standing: standingFor(w, e, ledger) }).catch(() => null);
     if (!sess || !sess.ok) return out({ timedOut: !!(sess && sess.timedOut) });
     let facts = await require('./browser-cover-read.js').readCover({ send: sess.send, attach: sess.attachTarget, topFrameId: e.targetId, entry, selector, deadline: t0 + boundMs, now, worlds: worldsOf(e), close: sess.close });
     if (tabEpochOf(pid, t.browserKey).seq !== ep0) return out({}); // a tab mover came during the read: what it read may not be the driver's tab
@@ -2473,6 +2474,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const back = () => { if (taken && latest()) pkGrants.set(gk, taken); }; // r8: a job that lets its ceremony go WITHOUT the vault (over before its turn, over while the authenticator paired, no authenticator) gives the grant back as it was — its own 10-min clock, never extended. r9 (acceptance r8 MAJOR): only while the owner's LATEST answer at that key is still this grant — a «no» or a newer «once» answered meanwhile (standing or already spent) outranks it, and it is dropped
     await pkDrain(w, e, async () => { // r7: the gate's touch of the authenticator is ONE drain — his pairing (r6: with the gate race's remove), the load, the release; an end that lands meanwhile unloads after it, what it loaded
       if (rec.outcome !== 'pending') return back(); // over before its turn: nothing paired, nothing loaded (r8: its grant back)
+      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in'); // B-8b15 stage 1 (主开发 r9031 (b)): the sign-in judges by the read-back, never by an id that may be dead — a person's chosen ceremony pairs its own only where none LIVES
       let why = stands(); if (why) return outranked(why); // r10 (acceptance r9 MAJOR): the owner answered again while it waited its turn — before anything is paired or loaded (r11: or its grant ran out meanwhile)
       if (person && !e.pk.auth) { // the vault key he chose: an authenticator for THIS ceremony only, Chrome's UI on (acceptance r3: `onceFor` — only ITS end removes it; r5: an end that landed while it was paired found no authenticator in pkEnd — it goes here, no key loaded)
         e.pk.pairs = (e.pk.pairs || 0) + 1; e.pk.auth = await pairAuthenticator(w, e, e.sid, { ui: true }); e.pk.once = !!e.pk.auth; e.pk.onceFor = e.pk.auth ? rec : null;
@@ -2491,7 +2493,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         const b = PS.bumpSignCount(row); store = PS.withRow(store, pid, b.row); loaded.push({ row, key, loadAs: b.loadAs });
       }
       if (loaded.length) pkWrite(store); // the count on disk BEFORE the release
-      const own = { auth: e.pk.auth, ids: loaded.map((l) => l.row.credentialId), uv: !!v.uv }; // r7 (acceptance r6 MAJOR): what THIS ceremony loads, captured before it loads — its clean-up acts on this alone (pkUnload)
+      const own = { auth: e.pk.auth, ids: loaded.map((l) => l.row.credentialId), uv: !!v.uv, loadAs: new Map(loaded.map((l) => [l.row.credentialId, l.loadAs])) }; // B-8b15 stage 1: + each key's count as loaded (a revive loads it back the same) // r7 (acceptance r6 MAJOR): what THIS ceremony loads, captured before it loads — its clean-up acts on this alone (pkUnload)
       for (const r of e.pk.holds.keys()) if (!e.pk.records.includes(r)) e.pk.holds.delete(r); // (a record the tab let go of holds nothing)
       e.pk.holds.set(rec, own);
       rec.loaded = own.ids; rec.uvSet = own.uv; // r11 (acceptance r10 MINOR 1): marked as the CDP calls go out, before any later check — a refusal after the load (outranked) unloads what went in and turns UV off at its end (pkUnload)
@@ -2558,6 +2560,77 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   const PK_GONE_RE = /session with given id not found|no session with given id|target closed|not connected|session closed/i;
   const PK_NO_AUTH_RE = /could not find a virtual authenticator/i;
   const pkAnswer = (w, e, r) => { const live = w.state === 'open' && !!e.sid && w.sessions.has(e.sid); if (!r) return live ? 'silent' : 'gone'; if (!r.error && !r.timeout) return 'ok'; if (!live || (r.error && PK_GONE_RE.test(String(r.error.message || '')))) return 'gone'; return r.timeout ? 'silent' : 'refused'; };
+
+  // ── B-8b15 stage 1 (主开发 r9026 / r9031 — box row 2575): THE BELT ──
+  // ANY session attached to a tab and detached takes the tab's virtual authenticator with it («The Virtual Authenticator Environment
+  // has not been enabled for this session»). The product's own short reads ride the watch's session now (standingFor); a driver's
+  // own session, a person's DevTools or a road that keeps a session of its own still can. So before every agent verb (its arm)
+  // each tab holding an authenticator reads it back ONCE on the watch's own session: LOST ⇒ paired again before the verb runs,
+  // said once with the tab, and what each sign-in still in flight had loaded goes back in. A sign-in's gate judges by the same.
+  const PK_ENV_GONE_RE = /virtual authenticator environment has not been enabled/i;
+  /** → 'ok' · 'lost' (the session lives and Chrome knows no such authenticator: it, or its environment, went) · 'gone' · 'silent' · 'refused' · 'none' */
+  async function pkReadBack(w, e, ms = beltReadMs) {
+    if (!e || !e.pk || !e.pk.auth || !e.sid) return 'none';
+    const r = await call(w, 'WebAuthn.getCredentials', { authenticatorId: e.pk.auth }, e.sid, ms);
+    const a = pkAnswer(w, e, r), said = String((r && r.error && r.error.message) || '');
+    return a === 'refused' && (PK_ENV_GONE_RE.test(said) || PK_NO_AUTH_RE.test(said)) ? 'lost' : a;
+  }
+  const pkCredential = (row, key, signCount) => ({ credentialId: b64(row.credentialId), isResidentCredential: true, rpId: row.rpId, privateKey: key, ...(row.userHandle ? { userHandle: b64(row.userHandle) } : {}), signCount, ...(row.userName ? { userName: row.userName } : {}), ...(row.displayName ? { userDisplayName: row.displayName } : {}) }); // (the gate's own shape)
+  /** Pair the tab's authenticator again — the same pairAuthenticator; a person's once-authenticator keeps its UI and its end — and
+   *  load back what each sign-in still pending had loaded in the lost one (each key at the count it was loaded as, UV as it was).
+   *  Runs inside a drain: the gate's own, or pkRevive's. → true | false */
+  async function pkReviveNow(w, e, why) {
+    const dead = e.pk.auth;
+    if (!dead || !e.sid) return false;
+    e.pk.pairs = (e.pk.pairs || 0) + 1;
+    const id = await pairAuthenticator(w, e, e.sid, { ui: !!e.pk.once });
+    e.pk.auth = id;
+    if (!id) { if (e.pk.once) { e.pk.once = false; e.pk.onceFor = null; } return false; }
+    let back = 0, store = null;
+    for (const [rec, own] of e.pk.holds) {
+      if (own.auth !== dead) continue;
+      own.auth = id;
+      if (rec.outcome !== 'pending') continue;
+      if (!store) store = pkRead();
+      for (const cid of own.ids || []) {
+        const row = PS.profileOf(store, w.profileId).rows.find((r) => r.credentialId === cid); if (!row) continue;
+        const key = PS.open(pks.cipher, row); if (!key || PS.keyRefusal(key)) continue;
+        const r = await call(w, 'WebAuthn.addCredential', { authenticatorId: id, credential: pkCredential(row, key, own.loadAs && own.loadAs.has(cid) ? own.loadAs.get(cid) : row.signCount) }, e.sid);
+        if (r && r.result && !r.error) back++;
+      }
+      if (own.uv) await call(w, 'WebAuthn.setUserVerified', { authenticatorId: id, isUserVerified: true }, e.sid);
+    }
+    say(`pk-revive:${w.profileId}:${e.targetId}:${dead}`, `${w.profileId}: the passkey authenticator of tab ${e.targetId} was gone ${why} — paired again${back ? `, ${back} key(s) of a sign-in in flight loaded back` : ''}`);
+    return true;
+  }
+  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false)); // (read again inside the drain: a job before it may have paired already)
+  /** THE BELT: every tab of this watch that holds an authenticator, read back at once (each bounded); a lost one paired again. */
+  async function pkBelt(w) {
+    if (!pks || w.state !== 'open' || w.mode === 'person') return;
+    const tabs = [...w.targets.values()].filter((e) => e.sid && e.pk && e.pk.auth);
+    if (tabs.length) await Promise.all(tabs.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
+  }
+  // B-8b15 stage 1 (主开发 r9031 (a)): THE WATCH's OWN SESSION of a tab for a read that must never open a second one there (the cover
+  // read, both calls of the ref resolve) — src/server/browser-login-fill.js standingCdpSession; the tab's share keeps what those reads
+  // turned on until the last of them closes. A cover read's ledger hears each ask as on socket 0 (the watch's own; a short socket is 1, 2 …)
+  const standingShare = new WeakMap();
+  function standingFor(w, e, ledger = null) {
+    if (!w || w.state !== 'open' || !e || !e.sid) return null;
+    if (!standingShare.has(e)) standingShare.set(e, { n: 0, on: new Map() });
+    const sid = e.sid;
+    return {
+      sid,
+      share: standingShare.get(e),
+      frameSid: (tid) => { for (const [fs, f] of (w.frameSessions || new Map())) if (f && f.tab === e.targetId && String(f.frameTid) === String(tid)) return fs; return null; },
+      call: async (m, p, s, ms) => {
+        const a = ledger && Array.isArray(ledger.asks) && ledger.asks.length < 48 ? { socket: 0, method: m, on: !s ? 'browser' : s === sid ? 'tab' : 'frame', to: m === 'Target.attachToTarget' ? 'frame' : null, at: now(), ms: null, err: false } : null;
+        if (a) ledger.asks.push(a);
+        const r = await call(w, m, p, s, ms);
+        if (a && r && !r.timeout) { a.ms = Math.max(0, now() - a.at); a.err = !!r.error; }
+        return r;
+      },
+    };
+  }
   const pkWhy = (method, r, a) => `${method.replace(/^WebAuthn\./, '')}: ${a === 'silent' ? 'did not answer' : 'refused (' + String((r && r.error && r.error.message) || '?').slice(0, 120) + ')'}`;
   const pkTabName = (e) => tabName({ title: e.title, url: e.url }); // ONE name for a tab, in the server log and the tray alike (module-level tabName)
   /** THE LOOK (round 2): after a missed step, what the authenticator HOLDS NOW is read on the live session — what is said is what
@@ -5950,6 +6023,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
           maxPayloadBytes: axMaxPayloadBytes,
           timeoutMs: axQueryTimeoutMs,
           maxNodes: axMaxNodes,
+          standing: standingFor(w, e), // B-8b15 stage 1 (主开发 r9031 (a)): the watch's own session — a second one's detach takes the tab's authenticator
         });
         if (!rr || !rr.ok || !rr.entry) {
           return {

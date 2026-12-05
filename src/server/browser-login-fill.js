@@ -1463,13 +1463,77 @@ function axRoleAliasesOf(wantRole) {
   return [w];
 }
 
+/** B-8b15 stage 1 (主开发 r9026 / r9031 — box row 2575: a second session's flat attach and detach on a tab takes the tab's virtual
+ *  authenticator with it, «The Virtual Authenticator Environment has not been enabled for this session»): THE SAME SESSION
+ *  INTERFACE over a session that already STANDS on the tab — the dialogs watch's own. No socket, no attach of the tab, and its
+ *  close NEVER detaches the tab's session: it releases only what it made there — the remote objects its answers named, and the
+ *  DOM / Accessibility agents it turned on once no other standing read holds the tab. An out-of-process frame rides a session the
+ *  watch already holds for it; else it is attached through the same socket and detached at the close (a frame's target, never
+ *  the tab's). `standing` = { call(method, params, sessionId|null, ms) → the answer, sid: the tab's session, share: the tab's own
+ *  { n, on } kept by the caller across reads, frameSid(targetId) → a session the watch holds for that frame, or null }. */
+function standingCdpSession({ standing, timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS } = {}) {
+  const call = standing && typeof standing.call === 'function' ? standing.call : null;
+  const sid = standing && standing.sid ? String(standing.sid) : '';
+  if (!call || !sid) return { ok: false, error: 'no standing session' };
+  const share = standing.share && typeof standing.share === 'object' ? standing.share : { n: 0, on: new Map() };
+  if (!(share.on instanceof Map)) share.on = new Map();
+  const deadline = Date.now() + Math.max(250, Number(timeoutMs) || DEFAULT_AX_QUERY_TIMEOUT_MS);
+  let timedOut = false, closed = false;
+  const objects = []; // [sessionId, objectId] — what its answers named, released at its close
+  const own = new Set(); // the frame sessions it attached itself (detached at its close)
+  share.n = (share.n || 0) + 1;
+  const turnedOn = (s, domain) => { if (own.has(s)) return; if (!share.on.has(s)) share.on.set(s, new Set()); share.on.get(s).add(domain); };
+  const ask = async (method, params = {}, s = null) => {
+    if (closed) return { error: { message: 'the standing read is closed' } };
+    const left = deadline - Date.now();
+    if (left <= 0) { timedOut = true; return { timeout: true }; }
+    if (s && (method === 'DOM.enable' || method === 'DOM.getDocument')) turnedOn(s, 'DOM'); // (getDocument turns DOM on by itself)
+    if (s && /^Accessibility\./.test(method)) turnedOn(s, 'Accessibility');
+    const r = await call(method, params, s, left);
+    if (r && r.timeout) timedOut = true; // (each ask's bound is what is left of the read's)
+    const o = r && r.result ? (r.result.object || r.result.result || null) : null;
+    if (s && o && typeof o.objectId === 'string' && o.objectId) objects.push([s, o.objectId]);
+    return r;
+  };
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    share.n = Math.max(0, (share.n || 0) - 1);
+    const ends = objects.map(([s, objectId]) => call('Runtime.releaseObject', { objectId }, s, 250));
+    for (const s of own) ends.push(call('Target.detachFromTarget', { sessionId: s }, null, 250));
+    if (share.n === 0) { for (const [s, set] of share.on) for (const d of set) ends.push(call(d + '.disable', {}, s, 250)); share.on.clear(); }
+    await Promise.all(ends.map((p) => Promise.resolve(p).catch(() => null)));
+  };
+  return {
+    ok: true,
+    sid,
+    standing: true,
+    send: (m, p) => ask(m, p, sid),
+    browserSend: (m, p) => ask(m, p, null),
+    attachTarget: async (tid) => {
+      const held = typeof standing.frameSid === 'function' ? standing.frameSid(String(tid)) : null;
+      if (held) return { sid: String(held), send: (m, p) => ask(m, p, String(held)) };
+      const a = await ask('Target.attachToTarget', { targetId: String(tid), flatten: true }, null);
+      const s2 = a && !a.timeout && !a.error && a.result && a.result.sessionId ? String(a.result.sessionId) : '';
+      if (!s2) return null;
+      own.add(s2);
+      return { sid: s2, send: (m, p) => ask(m, p, s2) };
+    },
+    isTooLarge: () => false,
+    isTimedOut: () => timedOut,
+    close,
+  };
+}
+
 function openShortCdpSession({
   wsUrl,
   WebSocketImpl = null,
   targetId,
   maxPayloadBytes = DEFAULT_AX_MAX_PAYLOAD_BYTES,
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
+  standing = null,
 } = {}) {
+  if (standing) return Promise.resolve(standingCdpSession({ standing, timeoutMs })); // B-8b15 stage 1: the watch stands on the tab — ride it
   const WSClass = WebSocketImpl || DefaultWS;
   if (!wsUrl || !WSClass || !targetId) return Promise.resolve({ ok: false, error: 'missing short CDP socket endpoint or targetId' });
   return new Promise((resolve) => {
@@ -1717,6 +1781,7 @@ async function resolveSnapshotRef({
   maxPayloadBytes = DEFAULT_AX_MAX_PAYLOAD_BYTES,
   timeoutMs = DEFAULT_AX_QUERY_TIMEOUT_MS,
   maxNodes = DEFAULT_AX_MAX_NODES,
+  standing = null, // B-8b15 stage 1: the watch's own session of the tab (standingCdpSession) — no second session where it stands
 } = {}) {
   if (!parsedRef || typeof parsedRef !== 'object' || !parsedRef.ref) {
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: 'missing snapshot ref descriptor' };
@@ -1728,7 +1793,7 @@ async function resolveSnapshotRef({
   if (!wantRole) {
     return { ok: false, code: 'target_not_found', reason: 'not_found', error: `element ${key} has no accessibility role in the latest snapshot` };
   }
-  if (!wsUrl || !targetId) {
+  if ((!wsUrl && !standing) || !targetId) {
     return {
       ok: false,
       code: 'target_not_found',
@@ -1737,7 +1802,7 @@ async function resolveSnapshotRef({
     };
   }
 
-  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs });
+  const shortSess = await openShortCdpSession({ wsUrl, WebSocketImpl, targetId, maxPayloadBytes, timeoutMs, standing });
   if (!shortSess || !shortSess.ok) {
     if (shortSess && shortSess.tooLarge) {
       return {
@@ -2431,6 +2496,7 @@ module.exports = {
   openIsolatedOrigin,
   openIsolatedChildOrigin, // B-5f2e (r5720)
   resolveSnapshotRef,
+  standingCdpSession, // B-8b15 stage 1 (主开发 r9031): the same interface over the watch's own session of the tab
   openShortCdpSession, // row B-8b15 (主开发 r8038): the cover read's own short session — the fill's rule (never the standing watch socket), read-only reuse
   ownFrameTargetInfos, // B-5f2e (line 2)
   fillVaultElement,

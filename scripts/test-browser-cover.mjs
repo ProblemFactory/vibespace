@@ -6,6 +6,10 @@
 // ③ the walk (COVER_WALK_FN) over a stand-in DOM: inside / through shadow roots / a label / a dialog cover / a pseudo-element's owner.
 // ④ THE READ (src/server/browser-cover-read.js readCover) over a CDP stand-in in the scenes' shapes: the verdict each gives, READS ONLY
 // (r7995 (3): no input, no scroll, no focus, no overlay; the two evaluated functions are its own), a read past its bound «not judged».
+// ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read and the ref's resolution RIDE the watch's own session of the tab (no second session:
+// its detach takes the tab's virtual authenticator, box row 2575), and THE BELT pairs a lost one again before a verb — the REAL watch
+// over a stand-in that drops a target's environment at ANY session's detach; each with its red (a copy without the watch's session, a
+// copy without the belt).
 // The route and the CLI over the real hub: scripts/test-browser-stuck.mjs ③v (heavy). The real driver: test-browser-x-picture ⑩ (box).
 // Run: node scripts/test-browser-cover.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any code
@@ -381,6 +385,119 @@ console.log('— ⑤ THE FAST TWIN of the box matrix (r8212 (c)): the generated 
     const judged = rows5.filter((r) => r.twin), lawBroken = judged.filter((r) => r.onTarget && /^covered/.test(r.twin)), differs = judged.filter((r) => String(r.box || '').split(':')[0] !== r.twin.split(':')[0]);
     ok(judged.length === coverScenes().length && lawBroken.length === 0 && differs.length === 0, `⑤ the twin over the ${judged.length} generated scenes: the rule refuses none whose unguarded press landed on the target, and gives the box row's own word on each`, { lawBroken, differs, unjudged: rows5.filter((r) => !r.twin) });
   }
+}
+
+console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031): the read RIDES the watch\'s own session of the tab — no second session there, whose detach takes the tab\'s virtual authenticator (box row 2575); THE BELT pairs a lost one again before the verb');
+{
+  const http = require('node:http');
+  const crypto = require('node:crypto');
+  const WS = require('ws');
+  const D = require('../src/server/browser-dialogs.js');
+  const PS = require('../src/browser-passkey-store.js');
+  const PID = 'bp-a0008b16', BK = 'bk-00008b16', tgt = { profileId: PID, browserKey: BK };
+  const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session'; // the box's own words (row 2575)
+  // THE STAND-IN that drops a target's WebAuthn environment at ANY session's detach of that target — an explicit detach, or the socket
+  // that held the session closing — as the box measured; the read's own asks answered in ④c's shapes (the tab T1 alone)
+  const standIn = () => {
+    const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, sockets = 0;
+    const drop = (tid, why) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
+    const wss = new WS.WebSocketServer({ noServer: true });
+    const srv = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
+    srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws)));
+    wss.on('connection', (ws) => {
+      const k = ++sockets, mine = new Set();
+      ws.on('close', () => { for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) drop(t, `socket ${k} closed`); } });
+      ws.on('message', (d) => {
+        const m = JSON.parse(String(d)), p = m.params || {}, tid = m.sessionId ? sessions.get(m.sessionId) || '' : '';
+        log.push({ k, method: m.method, sid: m.sessionId || null, tid, to: p.targetId || null });
+        const reply = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); };
+        switch (m.method) {
+          case 'Target.getTargets': return reply({ result: { targetInfos: [{ targetId: 'T1', type: 'page', url: 'https://top.example/', title: 'top', attached: false }] } });
+          case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; sessions.set(sid, String(p.targetId)); mine.add(sid); return reply({ result: { sessionId: sid } }); }
+          case 'Target.detachFromTarget': { const sid = String(p.sessionId || ''), t = sessions.get(sid); sessions.delete(sid); mine.delete(sid); if (t) drop(t, 'detach'); return reply({ result: {} }); }
+          case 'WebAuthn.enable': if (tid) env.add(tid); return reply({ result: {} });
+          case 'WebAuthn.addVirtualAuthenticator': { if (!env.has(tid)) return reply({ error: { message: NOT_ENABLED } }); const a = `AUTH-${++n}`; auths.set(a, tid); return reply({ result: { authenticatorId: a } }); }
+          case 'WebAuthn.getCredentials': return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
+          case 'Page.getFrameTree': return reply({ result: { frameTree: { frame: { id: tid, loaderId: 'L-' + tid, url: 'https://top.example/' } } } });
+          case 'Page.createIsolatedWorld': return reply({ result: { executionContextId: 5 } });
+          case 'Runtime.evaluate': return reply({ result: { result: { type: 'object', objectId: 'doc-' + tid } } });
+          case 'Accessibility.queryAXTree': return reply({ result: { nodes: [{ backendDOMNodeId: 77, role: { value: 'button' }, name: { value: 'Go' } }] } });
+          case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
+          case 'DOM.resolveNode': return reply({ result: { object: { objectId: 'o-' + p.backendNodeId } } });
+          case 'Runtime.callFunctionOn': return reply({ result: { result: { value: p.functionDeclaration === CR.RECT_FN ? { x: 100, y: 100, w: 120, h: 50, vw: 400, vh: 300 } : p.functionDeclaration === CV.COVER_WALK_FN ? { inside: true, label: false, dialog: false, owner: false } : null } } });
+          case 'DOM.getNodeForLocation': return reply({ result: { backendNodeId: 77, frameId: 'T1' } });
+          case 'DOM.describeNode': return reply({ result: { node: { nodeName: 'BUTTON', backendNodeId: p.backendNodeId } } });
+          default: return reply({ result: {} });
+        }
+      });
+    });
+    return {
+      log, sockets: () => sockets, known: (a) => !!a && auths.has(a),
+      async listen() { await new Promise((r) => srv.listen(0, '127.0.0.1', r)); this.url = `ws://127.0.0.1:${srv.address().port}/devtools/browser/stand-in`; return this; },
+      async close() { for (const c of wss.clients) c.terminate(); await new Promise((r) => srv.close(() => r())); },
+    };
+  };
+  // the box's step 1 on the stand-in: a second socket attaches the tab flat, enables DOM, detaches, closes
+  const secondSession = (url) => new Promise((resolve) => {
+    const c = new WS(url); let id = 0; const asks = new Map();
+    const ask = (method, params = {}, sessionId) => new Promise((r) => { const i = ++id; asks.set(i, r); c.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); });
+    c.on('message', (d) => { const m = JSON.parse(String(d)); if (m.id && asks.has(m.id)) { asks.get(m.id)(m); asks.delete(m.id); } });
+    c.on('open', async () => { const a = await ask('Target.attachToTarget', { targetId: 'T1', flatten: true }); const sid = a.result.sessionId; await ask('DOM.enable', {}, sid); await ask('Target.detachFromTarget', { sessionId: sid }); c.close(); c.on('close', () => resolve(true)); });
+  });
+  const sleep6 = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until6 = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep6(5); } return f(); };
+  const passkeys = () => { let file = null; return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PS.cipherOf(crypto, crypto.randomBytes(32)) }; };
+  const authOf = (dl) => { const w = dl._watches.get(PID); const e = w && w.targets.get('T1'); return e && e.pk ? e.pk.auth || null : null; };
+  // THE RUN: the REAL watch (a passkey store wired, so it pairs the tab's authenticator), a press by the snapshot's ref (the ref's
+  // resolution AND the read), then the box's second session, then the next verb's arm
+  const run = async (Dm) => {
+    const ch = await standIn().listen();
+    const lines = [];
+    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys() });
+    try {
+      await dl.arm(PID);
+      await until6(() => ch.known(authOf(dl)));
+      const a0 = authOf(dl), s0 = ch.sockets(), at = ch.log.length;
+      dl.noteActiveTab(tgt, 'T1');
+      await dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
+      const rec = await dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs: 2000 });
+      const during = ch.log.slice(at).filter((x) => x.method);
+      const read = { a0, rec, sockets: ch.sockets() - s0, attaches: during.filter((x) => x.method === 'Target.attachToTarget').length, detaches: during.filter((x) => x.method === 'Target.detachFromTarget').length, dropped: ch.log.slice(at).filter((x) => x.dropped).length, known: ch.known(a0), released: during.filter((x) => x.method === 'Runtime.releaseObject').length, disabled: [...new Set(during.filter((x) => /\.disable$/.test(x.method)).map((x) => x.method))].sort(), asks: during.length };
+      // the box's step: a second session of the stand-in's own on the tab, detached — the authenticator goes (the stand-in's fact)
+      await secondSession(ch.url);
+      const lost = !ch.known(a0);
+      const t1 = performance.now(); await dl.arm(PID); const msLost = performance.now() - t1;
+      const a1 = authOf(dl);
+      const t2 = performance.now(); await dl.arm(PID); const msKept = performance.now() - t2;
+      const said = lines.filter((l) => / the passkey authenticator of tab T1 was gone before a verb — paired again/.test(l));
+      return { read, lost, a1, revived: !!a1 && a1 !== a0 && ch.known(a1), said: said.length, msLost, msKept, kept: authOf(dl) === a1 };
+    } finally { dl.shutdown(); await ch.close(); }
+  };
+  const real = await run(D);
+  const r = real.read;
+  ok(!!r.a0 && r.sockets === 0 && r.attaches === 0 && r.detaches === 0 && r.dropped === 0 && r.known === true && !!r.rec && r.asks > 0,
+    '⑥ (a) THE READ RIDES THE WATCH: a press by the snapshot\'s ref — the ref\'s resolution AND the read — opens NO socket, attaches nothing, detaches nothing; the tab\'s authenticator (paired by the watch) is still KNOWN after it', J(r));
+  ok(r.released >= 1 && J(r.disabled) === J(['Accessibility.disable', 'DOM.disable']),
+    '⑥ (a) its close releases what it made there and nothing more: the remote objects its answers named (Runtime.releaseObject), the DOM and Accessibility agents it turned on — never a detach', J({ released: r.released, disabled: r.disabled }));
+  ok(real.lost === true, '⑥ CONTROL (the box\'s fact, row 2575): the stand-in\'s own second session — the tab attached flat, DOM enabled, detached, the socket closed — takes the tab\'s authenticator («' + NOT_ENABLED + '»)');
+  ok(real.revived && real.said === 1 && real.kept,
+    `⑥ (b) THE BELT: the next verb's arm reads the authenticator back on the watch's session, finds it gone, pairs it again BEFORE the verb runs and says so ONCE with the tab; the arm after it finds it there and pairs nothing — the belt's cost over the stand-in: ${real.msLost.toFixed(1)} ms for an arm that paired again, ${real.msKept.toFixed(1)} ms for an arm that read back one live authenticator`, J({ a1: real.a1, said: real.said, kept: real.kept }));
+  // RED (a): a copy whose two reads open their short sockets as before (no standing session) — the tab is attached and detached by
+  // a second session and the authenticator goes, exactly as the box read
+  const dsrc6 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+  const noStanding = anchored(anchored(dsrc6, 'maxNodes: axMaxNodes, standing: standingFor(w, e, ledger) })', 'maxNodes: axMaxNodes })', 'stage 1: the ref resolve without the watch\'s session'), 'timeoutMs: left, standing: standingFor(w, e, ledger) })', 'timeoutMs: left })', 'stage 1: the read without the watch\'s session');
+  const redA = await run(mutantCopies('b8b15-no-standing', REPO).load('src/server/browser-dialogs.js', noStanding));
+  ok(redA.read.sockets === 2 && redA.read.attaches === 2 && redA.read.known === false,
+    '⑥ RED (a) «the reads open their own sessions»: a copy without the watch\'s session opens two sockets, attaches the tab twice — and the tab\'s authenticator is GONE after the press', J(redA.read));
+  // RED (b): a copy whose arm has no belt — the authenticator a second session took stays gone through the next verb
+  const noBelt = anchored(dsrc6, "    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w);", "    if (false) await pkBelt(w);", 'stage 1: no belt in the arm');
+  const redB = await run(mutantCopies('b8b15-no-belt', REPO).load('src/server/browser-dialogs.js', noBelt));
+  ok(redB.lost === true && !redB.revived && redB.said === 0,
+    '⑥ RED (b) «no belt»: the same second session, then the next verb\'s arm — the authenticator stays GONE, nothing said', J({ revived: redB.revived, said: redB.said }));
+  // the fill's own ref resolution rides the watch's session too (its call, by text: the fill road's whole leg is test-browser-login's)
+  const fillCall = (dsrc6.match(/const rr = await LF\(\)\.resolveSnapshotRef\(\{\n[\s\S]*?\n {8}\}\);/g) || []).filter((x) => /frameTree: iso\.frameTree/.test(x));
+  ok(fillCall.length === 1 && /\n {10}standing: standingFor\(w, e\),/.test(fillCall[0]),
+    '⑥ (a) the vault fill\'s own ref resolution (the release\'s road since before 2.369.430) is handed the watch\'s session as well', fillCall.length);
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
