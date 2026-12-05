@@ -3042,7 +3042,7 @@ class JobManager {
     const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM
     let n = 0, force = false, blind = false, seen = null;
     const sparedEnd = new Set();   // B-e212's second road: of the spared, what the deadline's kill met
-    let notStopped = 0;   // 主开发 r8777: of what the group road's hard end met, what still stood after its bounded wait
+    let notStopped = 0, notRead = 0;   // 主开发 r8777 / r8803 (b): of what the group road's hard end met, what still stood after its bounded wait, and what could not be read
     // an ended walk in its own words; 主开发 r8607 (4): what the second read of the record's own answered, said beside it
     const endedSaid = (s) => `${require('./server/marked-walk.js').endedWords(s.ended)}${s.again === 'read' ? '; its record\'s own processes read again' : s.again ? `; a second read of its record's own ${s.again === 'deadline' ? 'was ended at its bound too' : 'did not answer either'}` : ''}`;
     if (scope && scope.dir) {
@@ -3082,7 +3082,7 @@ class JobManager {
         // (主开发 r8642 (B): on this road the FIRST walk and its second read come BEFORE any soft signal — the record's own children are read
         // while their parent stands, never after a SIGTERM that ended it)
         if (found.ended) { const again = await ask({ firstOnly: true }); again.endedFirst = found.ended; found = again; }
-        if (found.scan) seen = { ...found.scan, cut: !!(found.scan.cut || (seen && seen.cut)) }; // round 7: what it could not read, said
+        if (found.scan) seen = { ...found.scan, cut: !!(found.scan.cut || (seen && seen.cut)), ...(seen && seen.ended ? { ended: seen.ended, ...(seen.again ? { again: seen.again } : {}) } : {}) }; // round 7: what it could not read, said; r8803 (a): an earlier walk's «ended» and «again» carried as its «cut» is (never «could not check 0 of N»)
         if (found.ended) seen = { scanned: 0, total: 0, ...(seen || {}), cut: true, ended: found.ended };   // B-d8f4 (9): an ended walk proves nothing — said as a cut
         if (found.endedFirst) seen = { ...seen, cut: true, ended: found.endedFirst, again: found.ended || 'read' };   // r8607 (4): the first read ended; what the second answered
         return found;
@@ -3129,9 +3129,13 @@ class JobManager {
         force = true; for (const id of standing) PI.signalIdentity(id, 'SIGKILL');
         // 主开发 r8777: the hard end AWAITS the end it sent — the scope road's form (its kill confirmed within reapConfirmMs, 1 s): alive
         // checks only, 50 ms apart; what still stands after it is «not stopped», never said stopped, and the record is not cleared
-        const t1 = now() + (this.d.reapConfirmMs ?? 1000); let still = standing.filter(alive);
-        while (still.length && now() < t1) { await pause(50); still = still.filter(alive); }
-        notStopped = still.length;
+        // r8803 (b): a process whose identity could not be read is kept as «not read», never taken as stopped — ONE read of each per pass,
+        // the last pass's verdicts the ones said (r7941: one act, one read)
+        const t1 = now() + (this.d.reapConfirmMs ?? 1000), look = (xs) => xs.map((x) => ({ id: x.id, v: PI.aliveIdentity(x.id) })).filter((x) => x.v !== false);
+        let still = look(standing.map((id) => ({ id })));
+        while (still.length && now() < t1) { await pause(50); still = look(still); }
+        notStopped = still.filter((x) => x.v === true).length; notRead = still.length - notStopped;
+        for (const x of still) sparedEnd.delete(keyOf(x.id));   // r8803: «ended at the grace's close» counts only what ended
       }
     }
     // round 7: `cleared` only when something was stopped — what had already ended on its own is said so, never «stopped at».
@@ -3142,10 +3146,14 @@ class JobManager {
     // (_runDoubt: said, ONE For-you notice) — round 8 walked /proc twice every 50 ms for the whole grace (38 walks at 10 s, the
     // hub's loop 91 % stalled). A later decision (a start, the person's stop, a boot) walks once more; a finished walk ends it
     run._clearSent = (run._clearSent || 0) + n; n = run._clearSent;
-    const notStoppedWords = notStopped ? `${notStopped} not stopped: still standing ${(this.d.reapConfirmMs ?? 1000) / 1000} s after its SIGKILL` : '';
+    // 主开发 r8803 (the round's MUST): the words count what ended and what stands APART — what still stands (or could not be read) is never
+    // inside a «stopped» count
+    const held = notStopped + notRead, stoppedN = n - held, s1 = (this.d.reapConfirmMs ?? 1000) / 1000;
+    const heldParts = [notStopped ? `${notStopped} still standing ${s1} s after its SIGKILL` : '', notRead ? `${notRead} not read ${s1} s after its SIGKILL — not proven gone` : ''].filter(Boolean).join('; ');
     if (seen && seen.cut) {
-      if (!l.cut) l.cut = { at: now(), why: `${seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`}${n ? `; ${n} found and stopped` : ''}` }; // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)
-      if (notStoppedWords) l.cut.why = `${l.cut.why}; ${notStoppedWords}`;   // r8777: what still stands, said with the cut
+      const cutBase = seen.ended ? endedSaid(seen) : `could not check ${seen.total - seen.scanned} of ${seen.total} processes for what it left running`;   // the late walk's cut — an ENDED late walk in its own words (主开发 r2228 (1): never «could not check 0 of N»)
+      if (!l.cut) l.cut = { at: now(), why: `${cutBase}${n ? `; ${n} found and stopped` : ''}` };
+      if (held) l.cut.why = `${cutBase}${stoppedN ? `; ${stoppedN} found and stopped` : ''}; not stopped: ${heldParts}`;   // r8777 / r8803: what still stands, said with the cut — never counted stopped (an earlier stamp's count included)
       this._dirty = true;
       return;
     }
@@ -3159,7 +3167,7 @@ class JobManager {
       this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
       return;
     }
-    if (notStopped) l.cut = { at: now(), why: notStoppedWords };   // r8777: never cleared while something it met still stands — the next start held, as for a cut
+    if (held) l.cut = { at: now(), why: `not stopped: ${heldParts}` };   // r8777: never cleared while something it met still stands (or is not proven gone) — the next start held, as for a cut
     else l.cleared = now();
     // B-e212's second road, (c) and r8477 (3): ONE number for the card and the journal line, the TRUE one — the run's count grows to what
     // this clear stopped (what it found beyond the record and what it spared are the run's too), so «never more than it left» holds uncut
@@ -3168,7 +3176,9 @@ class JobManager {
     if (spN) { l.spared = spN; if (spEndN) l.sparedEnded = spEndN; else delete l.sparedEnded; }
     const how = !force ? '' : blind && !sent.size ? ` — by force: its scope ${this._listWords(scope, `${grace / 1000} s`)}, so no SIGTERM could reach it` : blind ? ` — by force, ${grace / 1000} s after its SIGTERM (sent to what it recorded: its scope did not answer a read)` : ` — by force, ${grace / 1000} s after its SIGTERM`;
     const sparedWords = spN ? ` (${spN} left to finish within the grace${spEndN ? `; ${spEndN} ended at the grace's close` : ''})` : '';
-    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${notStoppedWords ? `; ${notStoppedWords}` : ''}${scanned}`;
+    const what = !held ? `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`
+      : stoppedN ? `stopped ${stoppedN} of the ${n} processes its last run left running${how}${sparedWords}; not stopped: ${heldParts}${scanned}`   // r8803: counted apart
+      : `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped${how}${sparedWords}: ${heldParts}${scanned}`;
     this.d.log(`[jobs] ${job.id} ${what}`);
     this._touch(job, { what });
   }

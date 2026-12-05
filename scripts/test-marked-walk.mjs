@@ -163,7 +163,7 @@ try {
 
   // a kept service run — what the service clear walks for: its pid.json on this boot, one recorded pid, its scope none
   const KEPT = 4194311;
-  const keptSvc = (Mod, tag, { alive = () => false, live = new Set(), killEnds = true, deps = {} } = {}) => {
+  const keptSvc = (Mod, tag, { alive = () => false, live = new Set(), killEnds = true, termEnds = false, deps = {} } = {}) => {
     const { jm, job, logs } = engine(Mod, tag, deps);
     const run = job.runs[0], ctl = jm._ctlDir(job, run.startedAt); fs.mkdirSync(ctl, { recursive: true });
     fs.writeFileSync(path.join(ctl, 'pid.json'), JSON.stringify({ pid: WRAPPER, starttime: 1, bootId: PI.bootIdOf(), startedAt: run.startedAt }));
@@ -173,7 +173,7 @@ try {
     const keep2 = {}; for (const k of ['aliveIdentity', 'signalIdentity', 'keptOut', 'pgidOf', 'treeOf']) keep2[k] = PI[k];
     // 主开发 r8777: the hard end now awaits the end it sent — a made-up SIGKILL ends its process, as a real one does (else the clear waits
     // its bound and says it «not stopped»)
-    const stub = () => { const killed = new Set(); PI.aliveIdentity = (id) => (id && !killed.has(id.pid) && (id.pid === KEPT ? alive() : live.has(id.pid))); PI.signalIdentity = (id, sig) => { sent.push(`${id.pid}:${sig}`); if (sig === 'SIGKILL' && killEnds) killed.add(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = () => 0; PI.treeOf = () => []; };
+    const stub = () => { const killed = new Set(); PI.aliveIdentity = (id) => (id && !killed.has(id.pid) && (id.pid === KEPT ? alive() : live.has(id.pid))); PI.signalIdentity = (id, sig) => { sent.push(`${id.pid}:${sig}`); if ((sig === 'SIGKILL' && killEnds) || (sig === 'SIGTERM' && termEnds)) killed.add(id.pid); return { ok: true }; }; PI.keptOut = () => []; PI.pgidOf = () => 0; PI.treeOf = () => []; };
     return { jm, job, run, logs, stub, unstub: () => Object.assign(PI, keep2) };
   };
   const ENDED = { started: true, timedOut: true, code: null, signal: 'SIGKILL', stdout: '', stderr: '' };
@@ -211,11 +211,27 @@ try {
       return { why: (s.run.left.cut && s.run.left.cut.why) || '', cleared: !!s.run.left.cleared, sent: [...sent] };
     };
     const ld = await lateDeaf(realJM, 'late-deaf');
-    okP(ld.why === `${BOTH}; 1 found and stopped; 1 not stopped: still standing 0.1 s after its SIGKILL` && !ld.cleared && ld.sent.includes(`${KEPT}:SIGKILL`), 'r8777: a cut clear whose hard end could not end what it met says so in the cut\'s own words — «1 not stopped: still standing 0.1 s after its SIGKILL» — the record never cleared', ld);
-    const noNs = MC.load('src/jobs.js', anchored(JSRC, "      if (notStoppedWords) l.cut.why = `${l.cut.why}; ${notStoppedWords}`;   // r8777: what still stands, said with the cut\n", '', 'red-cut-not-stopped-unsaid'), 'red-cut-not-stopped-unsaid');
+    okP(ld.why === `${BOTH}; not stopped: 1 still standing 0.1 s after its SIGKILL` && !ld.cleared && ld.sent.includes(`${KEPT}:SIGKILL`), 'r8777 / r8803: a cut clear whose hard end could not end what it met says so in the cut\'s own words, never counting it stopped — «not stopped: 1 still standing 0.1 s after its SIGKILL», no «found and stopped» for it — the record never cleared', ld);
+    const noNs = MC.load('src/jobs.js', anchored(JSRC, "      if (held) l.cut.why = `${cutBase}${stoppedN ? `; ${stoppedN} found and stopped` : ''}; not stopped: ${heldParts}`;", '      /* MUTANT: the stamp as it was — what stands counted «found and stopped» */', 'red-cut-not-stopped-unsaid'), 'red-cut-not-stopped-unsaid');
     const ldx = await lateDeaf(noNs, 'late-deaf-red');
-    okP(ldx.why === `${BOTH}; 1 found and stopped` && !ldx.cleared, 'RED: the cut\'s words without what still stands — KEPT met and standing, the cut says only «1 found and stopped»', ldx);
-    const oldWords = MC.load('src/jobs.js', anchored(JSRC, "${seen.ended ? endedSaid(seen) : `could not check", "${false ? '' : `could not check", 'red-late-words'), 'red-late-words');
+    okP(ldx.why === `${BOTH}; 1 found and stopped` && !ldx.cleared, 'RED: the cut\'s stamp as it was — KEPT met and standing, counted «1 found and stopped», nothing said of it standing', ldx);
+    // r8803 (a): a LATE walk ENDED, its second read (the record's own) finds a fresh child whose parent has gone — told to end, it ends —
+    // and the walk after it answers whole: the merge keeps the ended walk's words and «read again» as it keeps its cut, never «could not
+    // check 0 of N». RED: the merge without the carry
+    const LATE_CHILD = 4194315;
+    const lateTwice = async (Mod, tag) => {
+      let nw = 0; const s = keptSvc(Mod, tag, { alive: () => true, termEnds: true, live: new Set([LATE_CHILD]) }); s.jm._graceMs = () => 1000;
+      answer = (args) => Promise.resolve(args[args.length - 1] === '--first-only' ? rowsLine([[LATE_CHILD, 13, KEPT]]) : ++nw === 2 ? ENDED : rowsLine([])); runs.length = 0; sent.length = 0; s.stub();
+      try { await s.jm._clearKept(s.job, s.run); } finally { s.unstub(); }
+      try { s.jm.shutdown(); } catch { }
+      return { why: (s.run.left.cut && s.run.left.cut.why) || '', sent: [...sent], asks: runs.map((r) => (r.args[r.args.length - 1] === '--first-only' ? 'first-only' : 'walk')) };
+    };
+    const lt = await lateTwice(realJM, 'late-twice');
+    okP(lt.why === `${MW.endedWords('deadline')}; its record's own processes read again; 2 found and stopped` && lt.sent.includes(`${LATE_CHILD}:SIGTERM`) && lt.asks.join() === 'walk,walk,first-only,walk', 'r8803 (a): a late walk ENDED, its second read finding a fresh child, the walk after it answering whole — the stamp keeps the ended walk\'s own words and «read again», never «could not check 0 of 3»', lt);
+    const noCarry = MC.load('src/jobs.js', anchored(JSRC, ", ...(seen && seen.ended ? { ended: seen.ended, ...(seen.again ? { again: seen.again } : {}) } : {}) }; // round 7", ' }; // round 7', 'red-merge-drops-ended'), 'red-merge-drops-ended');
+    const ltx = await lateTwice(noCarry, 'late-twice-red');
+    okP(/^could not check 0 of 3 processes/.test(ltx.why), 'RED (the merge without the carry): the whole answer after the ended walk drops its words — «could not check 0 of 3 processes»', ltx);
+    const oldWords = MC.load('src/jobs.js', anchored(JSRC, "const cutBase = seen.ended ? endedSaid(seen) : `could not check", "const cutBase = false ? '' : `could not check", 'red-late-words'), 'red-late-words');
     const lx = await lateEnded(oldWords, 'late-ended-red');
     okP(/^could not check 0 of 3 processes/.test(lx.why), 'RED: the late walk\'s ended words cut — «could not check 0 of 3 processes»: zero unchecked, yet refused', lx);
     // 主开发 r8607 (4), THE HOLE: the first walk is ENDED (no row at all) while the record's KEPT stands, and so does its CHILD, forked
