@@ -104,11 +104,19 @@ try {
     // the hang-up is sent once the temp STANDS (a fact, polled with a counted ceiling), never after a fixed wait
     // the hang-up is sent once the write is UNDER WAY (a fact, polled with a counted ceiling): our temp stands / the release's file was cut
     const hang = async (cmd, s, ready) => new Promise((resolve) => { const c = cp.spawn('sh', ['-c', cmd], { env: s.e, detached: true, stdio: ['pipe', 'ignore', 'ignore'] }); c.stdin.write(NEW.slice(0, 300));
-      let tries = 0; const go = () => { if (!ready() && ++tries < 500) return setTimeout(go, 10); endChild(c, 'SIGHUP', { group: true }); }; go(); c.on('close', () => resolve(tries)); });   // its own group (detached), signalled only while the child is still ours
-    const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const tries = await hang(cmdOf(f, 'abc124'), s, () => temps(s.d).some((x) => { try { return fs.statSync(path.join(s.d, x)).size > 0; } catch { return false; } }));   // the temp holds bytes: cat runs only after the temp is marked ours (r6035 S5: a signal before that mark leaves it, said)
+      let tries = 0; const go = () => { if (!ready() && ++tries < 500) return setTimeout(go, 10); endChild(c, 'SIGHUP', { group: true }); }; go();   // its own group (detached), signalled only while the child is still ours
+      // 主开发 r8973 (a): the child's own «close» is NOT the remover's end. The command is `sh -c <script> sh <file>`: a shell under a
+      // shell. Where the outer one stays as the script's parent (it has no trap), it dies at the hang-up at once, and Node says «close»
+      // then (stdin is not waited for, the other two are ignored), while the script's shell is still waiting for its cat to end before its HUP trap removes the temp. At a
+      // loaded moment the folder was read in that gap (run 2d866ab1c-20261205101107-both, UTC: «tries 5, left .vs-save-abc124»).
+      // The leg reads the folder once the save's WHOLE process group has ended (its own group: every shell of it, its trap's rm
+      // done), asked by the zero probe and polled with a counted ceiling, never a clock guess
+      const groupGone = () => { try { process.kill(-c.pid, 0); return false; } catch (e) { return !!e && e.code === 'ESRCH'; } };
+      c.on('close', () => { let waits = 0; const after = () => { if (!groupGone() && ++waits < 500) return setTimeout(after, 10); resolve({ tries, waits, gone: groupGone() }); }; after(); }); });
+    const s = scene(), f = path.join(s.d, 'notes.txt'); fs.writeFileSync(f, OLD); const { tries, waits, gone } = await hang(cmdOf(f, 'abc124'), s, () => temps(s.d).some((x) => { try { return fs.statSync(path.join(s.d, x)).size > 0; } catch { return false; } }));   // the temp holds bytes: cat runs only after the temp is marked ours (r6035 S5: a signal before that mark leaves it, said)
     const s0 = scene(), f0 = path.join(s0.d, 'notes.txt'); fs.writeFileSync(f0, OLD); await hang(RELEASE(f0), s0, () => fs.readFileSync(f0, 'utf8') !== OLD);
     const sc3 = made.get(cmdOf(f, 'abc124')).script, TRAP = `trap '[ -z "$own" ] || [ -n "$copying" ] || rm -f -- "$t"; exit 1' HUP INT TERM`, trapFirst = sc3.indexOf(TRAP) > 0 && sc3.indexOf(TRAP) < sc3.indexOf('mko "$t"') && sc3.includes('} && own=1 && bs=1 ||');
-    ok(trapFirst && tries < 500 && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && fs.readFileSync(f0, 'utf8') !== OLD, `a hang-up after 300 bytes: no temp left (its traps stand before the temp is made), the old file whole; RED (the release's write): the file cut to ${fs.readFileSync(f0, 'utf8').length} bytes`, { tries, left: temps(s.d) });
+    ok(trapFirst && tries < 500 && gone && fs.readFileSync(f, 'utf8') === OLD && !temps(s.d).length && fs.readFileSync(f0, 'utf8') !== OLD, `a hang-up after 300 bytes: no temp left (its traps stand before the temp is made), the old file whole; RED (the release's write): the file cut to ${fs.readFileSync(f0, 'utf8').length} bytes`, { tries, waits, gone, left: temps(s.d) });
   }
   console.log('④ a rename refused (a file mounted on its own, held open): the counted temp copied INTO the file, never refused');
   {
