@@ -6476,6 +6476,9 @@ export default {
   "{label} · watching {who} of {name}": "{label} · {name} の {who} を見ています",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Watching {who} of {name} use this profile — Take over to drive it": "{name} の {who} がこのプロファイルを使うのを見ています — 操作するには「引き継ぐ」",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Hand back — the agent of {name} is not told; it finds out at its next command": "戻す — {name} の agent には知らせません。次のコマンドで気づきます",   // row B-98ea unit 2c (line 4)
+  "Hand back — the agent of {name} reads it with its next command": "戻す — {name} の agent は次のコマンドで読みます",   // row B-98ea unit 2c (r8718 line 4)
+  "A note for that agent (optional). Nothing is sent now; it is told with its next command": "その agent へのひとこと（任意）。今は何も送りません。次のコマンドで伝わります",   // row B-98ea unit 2c (r8718 line 4)
+  "A hand-back to {who} was never told — its holder ended first ({time})": "{who} への返却は伝わりませんでした — 先に持ち手が終わりました（{time}）",   // row B-98ea unit 2c (r8718 line 4)
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "このブラウザは自分のディスプレイに描いています — 見るのはタブそのものの画面で、ディスプレイは決して映しません",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",

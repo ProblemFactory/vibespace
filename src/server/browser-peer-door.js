@@ -72,6 +72,13 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     if (!k || typeof k.onHolderUse !== 'function' || !engine || typeof engine.noteUse !== 'function') return;
     useArmed = true;
     k.onHolderUse((u) => { try { engine.noteUse(u && u.browserKey); } catch (e) { log.warn?.(`[peer-link] the holder's use was not noted — ${e && e.message}`); } });
+    // r8718 line 4: THE HAND-BACK's NOTE — a linked holder's hand-back (the keeper marks it `peer`) is kept on the holder record until its
+    // next ask tells it (below); the owner's typed words ride it when the hand-back carried some
+    if (typeof k.onInput === 'function' && typeof engine.noteHandback === 'function') k.onInput((ev) => {
+      if (!ev || !ev.peer || ev.kind !== 'handback') return;
+      try { engine.noteHandback(ev.browserKey, { at: (ev.state && ev.state.handedBackAt) || now(), heldMs: ev.heldMs || 0, text: typeof ev.note === 'string' ? ev.note : null }); }
+      catch (e) { log.warn?.(`[peer-link] the hand-back's note was not kept — ${e && e.message}`); }
+    });
   };
   armUse();
   const R = () => {
@@ -102,7 +109,14 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   /** the 256 KiB cut on a CHARACTER's edge (主开发 r7319 should: never half a character) */
   const cutAt = (text, max) => { const b = Buffer.from(text, 'utf8'); let e = Math.min(max, b.length); while (e > 0 && e < b.length && (b[e] & 0xc0) === 0x80) e--; return b.subarray(0, e).toString('utf8'); };
   /** browser.run: ONE command (argv already judged by the PURE verb table at the door) */
-  async function run({ link, conversation, profile: profileId, argv }) {
+  /** row B-98ea unit 2c (r8718 line 4): the holder's untold hand-back note rides THIS ask's answer, whatever it is — once (taken from
+   *  the record as soon as the holder is known), with this side's own clock so the asking side says how long ago with no clock of its own */
+  async function run(args) {
+    const told = { note: null };
+    const ans = await runAsk(args, told);
+    return told.note && ans && typeof ans === 'object' ? { ...ans, handedBack: told.note } : ans;
+  }
+  async function runAsk({ link, conversation, profile: profileId, argv }, told = { note: null }) {
     const k = K(); if (!k) return no('browser_unavailable');
     armUse();
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
@@ -115,6 +129,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const h = await engine.holderFor(facts);
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
+    try { const n = typeof engine.takeNote === 'function' ? engine.takeNote(bk) : null; if (n) told.note = { ...n, now: k.clock() }; } catch { told.note = null; }   // r8718 line 4
     if (busy.has(bk)) return no('busy');
     busy.add(bk);
     // 主开发 r7319 M4: THE LINK AND ITS HOLDER STILL STAND and the row admits NOW — asked after the attach (End link pressed while the

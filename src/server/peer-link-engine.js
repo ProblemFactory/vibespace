@@ -17,9 +17,14 @@ const HOLDER_IDLE_MS = 30 * 60 * 1000;   // 主开发 r6995 (6): a linked holder
 const HOLDERS_PER_LINK = 8;              // 主开发 r6995 (6): at most 8 leases (holders) a link
 const ENDED_MAX = 200;                   // tombstones kept (the oldest leave first)
 const RECENT_MAX = 5;                    // 主开发 r7022: a holder's newest commands kept for its row (the verb and the time only)
+/** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE on the holder record — one a holder (the newest), its typed text bounded; a
+ *  holder that ends with one untold leaves one line on its link (at most UNTOLD_MAX), for the owner's row */
+const NOTE_TEXT_MAX = 500, UNTOLD_MAX = 4;
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
+/** row B-98ea unit 2c: a hand-back's note as kept — when, how long the owner held the tab, the owner's own text (bounded) or none */
+const noteOf = (n) => ({ at: Number(n && n.at) || 0, heldMs: Math.max(0, Number(n && n.heldMs) || 0), text: n && typeof n.text === 'string' && n.text.trim() ? String(n.text).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, NOTE_TEXT_MAX) : null });
 /** A record read back as this release keeps it, or null (a malformed one is dropped and SAID, never trusted) */
 function readDoc(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== V) return null;
@@ -27,12 +32,15 @@ function readDoc(raw) {
   for (const [id, l] of Object.entries(raw.links || {})) {
     if (!l || !/^pl-[0-9a-f]{8}$/.test(id) || !/^[0-9a-f]{64}$/.test(String(l.proof || ''))) continue;
     out.links[id] = { id, name: String(l.name || '').slice(0, 64), proof: String(l.proof), from: l.from ? String(l.from).slice(0, 120) : null, at: Number(l.at) || 0, lastUsedAt: Number(l.lastUsedAt) || 0 };
+    const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0 }));
+    if (un.length) out.links[id].untold = un;   // row B-98ea unit 2c: a hand-back note its holder never told
   }
   for (const [h, t] of Object.entries(raw.ended || {})) if (/^[0-9a-f]{64}$/.test(h) && t) out.ended[h] = { id: String(t.id || ''), name: String(t.name || '').slice(0, 64), endedAt: Number(t.endedAt) || 0 };
   for (const p of Array.isArray(raw.pending) ? raw.pending : []) if (p && /^[0-9a-f]{64}$/.test(String(p.nonceHash || ''))) out.pending.push({ nonceHash: String(p.nonceHash), e: Number(p.e) || 0, spent: !!p.spent, at: Number(p.at) || 0, m: String(p.m || '').slice(0, 64) });
   for (const [bk, h] of Object.entries(raw.holders || {})) {
     if (!/^bk-[0-9a-f]{8}$/.test(bk) || !h || !out.links[h.link]) continue;
     out.holders[bk] = { link: String(h.link), key: String(h.key || ''), name: String(h.name || '').slice(0, 120), at: Number(h.at) || 0, lastUsedAt: Number(h.lastUsedAt) || 0, recent: (Array.isArray(h.recent) ? h.recent : []).filter((r) => r && typeof r.verb === 'string').slice(-RECENT_MAX).map((r) => ({ verb: String(r.verb).slice(0, 32), at: Number(r.at) || 0, ok: r.ok !== false })) };
+    if (h.note && typeof h.note === 'object') out.holders[bk].note = noteOf(h.note);   // row B-98ea unit 2c: the hand-back's note, untold yet
   }
   return out;
 }
@@ -134,7 +142,7 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     // lease still standing, counts
     const leased = (bk) => { try { return !!hasLease(bk); } catch { return true; } };
     const idle = Object.entries(st.holders).filter(([bk, x]) => x.link === link && t - (x.lastUsedAt || x.at) >= HOLDER_IDLE_MS && !leased(bk));
-    for (const [bk] of idle) delete st.holders[bk];
+    for (const [bk] of idle) { untoldOf(bk, t); delete st.holders[bk]; }
     if (Object.values(st.holders).filter((x) => x.link === link).length >= HOLDERS_PER_LINK) { if (idle.length) persist('holders-idle'); return { ok: false, code: 'peer_lease_cap', cap: HOLDERS_PER_LINK }; }
     const bk = uniq('bk-', (x) => !!st.holders[x] || !!keyTaken(x));
     if (!bk) return { ok: false, code: 'no_key', error: 'no free holder key' };
@@ -161,6 +169,28 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     persist('use');
     return true;
   }
+  /** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE — kept on the holder record (on disk with it) until its next ask tells it
+   *  (takeNote: once, then dropped) or the holder ends (its link keeps one line: «a note was not told, its holder ended first») */
+  function noteHandback(bk, n = {}) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !st.links[x.link]) return false;
+    x.note = noteOf({ at: n.at || now(), heldMs: n.heldMs, text: n.text });
+    persist('note');
+    return true;
+  }
+  function takeNote(bk) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !x.note) return null;
+    const n = { ...x.note }; delete x.note;
+    persist('note-told');
+    return n;
+  }
+  /** a holder about to go: its untold note leaves one line on its link (bounded) */
+  function untoldOf(bk, t) {
+    const x = st.holders[String(bk || '')]; const l = x && st.links[x.link];
+    if (!x || !x.note || !l) return;
+    l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: x.note.at, endedAt: t }].slice(-UNTOLD_MAX);
+  }
   /** the keeper's two asks (src/server/browser-keeper.js peerHolders) */
   const heldKey = (bk) => !!st.holders[String(bk || '')];
   function live(bk, facts) {
@@ -170,12 +200,12 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   }
   /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
   function list() {
-    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, recent: (x.recent || []).slice() })) }));
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, untold: Array.isArray(l.untold) ? l.untold.map((u) => ({ ...u })) : [], holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, noteWaits: !!x.note, recent: (x.recent || []).slice() })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
   const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, noteUse, standingIds, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, noteUse, noteHandback, takeNote, standingIds, file, _state: () => st };
 }
 
 module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, FILE, sha256 };

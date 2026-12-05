@@ -885,11 +885,11 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (keeper && typeof keeper.handbackWakesFor === 'function') { try { return Number(keeper.handbackWakesFor(relay.browserKey, relay.target.profileId || null)) || 0; } catch { return 1; } }
     return 1;
   }
-  function handbackFor(relay, viewerId, cause, expectWakes, pressed = null) {
+  function handbackFor(relay, viewerId, cause, expectWakes, pressed = null, note = null) {
     const url = lastUrlOf(relay);
     if (isHuman(relay)) { flushActs(relay, true); return keeper && typeof keeper.humanRelease === 'function' ? keeper.humanRelease({ key: relay.target.key, viewerId, cause, url }) : { ok: false, code: 'unavailable', error: 'not available' }; } // BROWSE YOURSELF: his window lets go — he goes away (his tab kept)
     if (keeper && typeof keeper.handback === 'function') {
-      const r = keeper.handback({ browserKey: relay.browserKey, profileId: relay.target.profileId || null, viewerId, cause, url, sessionId: relay.sessionId, expectWakes, pressed });
+      const r = keeper.handback({ browserKey: relay.browserKey, profileId: relay.target.profileId || null, viewerId, cause, url, sessionId: relay.sessionId, expectWakes, pressed, ...(isHolder(relay) && note ? { note } : {}) });   // row B-98ea unit 2c: a linked holder's hand-back may carry the owner's note (kept on its record)
       if (r.ok && !unsubInput) applyInputState(relay, r.state, cause);
       return r;
     }
@@ -1914,7 +1914,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       // explicit handback is an attended turn). r3: THIS message is the person's act — its press is minted here, from the
       // page the handshake proved, and bound to this message's chain (write-origin pressOf); never one kept on the socket
       if (viewer.bearer) { send(viewer.ws, { type: 'refused', code: 'agent_forbidden', error: 'Hand back is the user\'s press — a view opened with a bearer token cannot make it', mode: relay.mode }); return; }
-      const r = handbackFor(relay, viewer.id, 'explicit', v.expectWakes, pressOf(viewer.page, 'WS /api/browser/stream hand-back'));
+      const r = handbackFor(relay, viewer.id, 'explicit', v.expectWakes, pressOf(viewer.page, 'WS /api/browser/stream hand-back'), isHolder(relay) && typeof msg.note === 'string' ? msg.note.slice(0, 500) : null);
       if (!r.ok) send(viewer.ws, { type: 'refused', code: r.code || 'not_taken', error: r.error || 'refused', mode: relay.mode, ...(Number.isInteger(r.wakes) ? { wakes: r.wakes } : {}) }); // r6 A-F9: wake_count_changed carries the count now
       else send(viewer.ws, { type: 'mode-ack', ok: true, mode: relay.mode, mine: false, heldMs: r.heldMs || 0 });
       return;

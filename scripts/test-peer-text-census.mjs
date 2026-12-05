@@ -809,6 +809,9 @@ function printPiecesOnce(src) {
 // id / a conversation key ending in an opener was live before the next line's `>` — an id is a line piece through `agentId`.
 const JUDGES = ['judged', 'own', 'vibespace', 'user', 'lineage', 'log'];
 const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
+  // row B-98ea unit 2c (r8718 line 4): the owning side's hand-back note (its owner's own words) told to a conversation HERE — ONE line
+  // through the belt, before the answer's own words (src/server/browser-peer-client.js handedBackLine)
+  handedBackLine: ['src/server/browser-peer-client.js', /^  return toAgentText\(line, \{ kind: 'line' \}\);$/],
   // B-82c2: a proposal's mention decision in the DRAFTER's view — every name a member bears (a peer's text) through the belt, a line piece, no vendor id
   agentPrepared: ['src/server/channels-outbound.js', /const agentPrepared = \(pr\) => \{ const names = \(v\) => \(Array\.isArray\(v\) \? v : \[\]\)\.slice\(0, 50\)\.map\(\(n\) => agentText\(String\(n == null \? '' : n\), \{ kind: 'line', max: 100 \}\)\); return \{ notifies: names\(pr\.notifies\), plain: names\(pr\.plain\), open: names\(pr\.open\), over: names\(pr\.over\)/],
   // B-2198 the raw API: every string of a vendor's answer (body, header values, a proposal's result) through redaction + the belt

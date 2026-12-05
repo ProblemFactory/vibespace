@@ -19520,8 +19520,15 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   src/browser-takeover.js `announceVerdict({ linked })` → no delivery, no notice; src/server/browser-handback.js `announce` returns
   before any session lookup for a `peer` event, and its input subscription sends a linked takeover no card, notice or sweep. Client: LK
   draws Take over / Hand back (the hand-back's title: the linked agent is not told), no «Hand back with a note…». Judged by
-  test-browser-peer-holder ⑧ (four REDs), test-spend-paths §17 (RED: no linked branch), test-peer-link-engine ⑫. The linked agent's
-  rows (B), the note on the holder record, the restart and the holder's trace tap come next (C2, C3).
+  test-browser-peer-holder ⑧ (four REDs), test-spend-paths §17 (RED: no linked branch), test-peer-link-engine ⑫.
+  THE LINKED SIDE's ROWS (C2): src/server/browser-peer-door.js answers browser_paused with `since` AND its own `at`; src/peer-link.js
+  `pausedWords` («The owner of ‹A› has been driving this browser for N min…») and a browser_interrupted row; src/server/browser-peer-
+  client.js `peerRefusalText` reads both. THE NOTE: the bridge passes a holder window's hand-back `note` to keeper.handback (its event
+  carries it for a peer lease); the door's create subscribes to a peer hand-back → engine `noteHandback` (on the holder record, bounded
+  500; `untoldOf` leaves one line on the link when the holder ends first); `run()` wraps `runAsk()` and hands the note ONCE as
+  `handedBack` (engine `takeNote`); the client's `handedBackLine` says it, belted (test-peer-text-census JUDGED_DOORS row). Tests:
+  peer-door ⑮b, peer-link-client ⑦b / ⑦c, peer-link ④b, peer-link-engine ⑬, peer-holder ⑧ (e). The restart and the holder's trace
+  tap come next (C3).
 - **The paste check's exemption** reaches only the table's own `keyboard type` (`TEXT_SUBS = ['type']`): a later row inherits
   no exemption nobody judged.
 - **The measured rows.** The measurement suite (scripts/test-browser-peer-driver.mjs ④) reads its reading rows from the table:

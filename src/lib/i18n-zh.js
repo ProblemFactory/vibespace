@@ -6477,6 +6477,9 @@ export default {
   "{label} · watching {who} of {name}": "{label} · 正在观看 {name} 的 {who}",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Watching {who} of {name} use this profile — Take over to drive it": "正在观看 {name} 的 {who} 使用这个配置 — 点「接管」来操作它",   // row B-98ea unit 2b (lane lg-vault-file, 主开发 r8725): the owner watches a linked holder
   "Hand back — the agent of {name} is not told; it finds out at its next command": "交还控制 — 不会通知 {name} 的 agent；它在下一条命令时才会知道",   // row B-98ea unit 2c (line 4)
+  "Hand back — the agent of {name} reads it with its next command": "交还 — {name} 的 agent 在下一条命令时读到它",   // row B-98ea unit 2c (r8718 line 4)
+  "A note for that agent (optional). Nothing is sent now; it is told with its next command": "给那个 agent 的一句话（可选）。现在什么都不发送；它在下一条命令时得知",   // row B-98ea unit 2c (r8718 line 4)
+  "A hand-back to {who} was never told — its holder ended first ({time})": "给 {who} 的一次交还从未告知 — 它的持有者先结束了（{time}）",   // row B-98ea unit 2c (r8718 line 4)
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "这个浏览器在它自己的显示器上绘制 — 观看只显示这个标签页本身的画面，从不显示那个显示器",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "查看它的浏览器状态",
   "Manage its browser profiles": "管理它的浏览器配置",

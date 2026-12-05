@@ -77,6 +77,21 @@ function peerRefusalText(code, { aName = '', since = null, at = null } = {}) {
   return toAgentText(`${said}${aName && !(paused && paused.params) ? ` (${aName})` : ''}`, { kind: 'line' });
 }
 
+/** row B-98ea unit 2c (r8718 line 4): THE OWNER's HAND-BACK, TOLD ONCE — the owning side keeps it on its holder's record and hands it with
+ *  the next answer (`handedBack {at, heldMs, text, now}`: its own clock, so no clock of this side); ONE line through the belt (the owner's
+ *  words are the other side's text), put before whatever the answer says. PURE */
+const HANDED_BACK_WORDS = 'The owner of {name} took this browser over and handed it back {when}, after {held} min — read the page before acting';
+function handedBackLine(hb, aName = '') {
+  if (!hb || typeof hb !== 'object' || Array.isArray(hb)) return '';
+  const at = Number(hb.at), t = Number(hb.now);
+  const ago = Number.isFinite(at) && Number.isFinite(t) && at > 0 && t >= at ? Math.round((t - at) / 60000) : null;
+  const when = ago === null ? 'earlier' : ago < 1 ? 'just now' : `${ago} min ago`;
+  const held = Math.max(1, Math.round((Number(hb.heldMs) || 0) / 60000));
+  let line = HANDED_BACK_WORDS.replace('{name}', () => aName || 'that VibeSpace').replace('{when}', () => when).replace('{held}', () => String(held));
+  if (typeof hb.text === 'string' && hb.text.trim()) line += `; the owner's note: «${hb.text.slice(0, 500)}»`;
+  return toAgentText(line, { kind: 'line' });
+}
+
 class PeerCopiesSync extends SyncStore {
   constructor(wss) { super('peer-link-copies', null, wss, { clientWrites: false }); }
   flush() { /* the store writer owns the file */ }
@@ -246,8 +261,10 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (a && a.code === 'lost') return refused('outcome_unknown', LOST_WORDS);
     if (unreadable) return refused('outcome_unknown', a.cut ? 'its answer passed the bound and was cut: the command may or may not have run there — look before you repeat it' : 'its answer could not be read: the command may or may not have run there — look before you repeat it');
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
-    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
-    return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
+    const hb = isObj(j) ? handedBackLine(j.handedBack, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
+    const lead = hb ? hb + '\n' : '';
+    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
+    return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 
   return {
@@ -266,4 +283,4 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   };
 }
 
-module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };
+module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };

@@ -940,6 +940,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       };
       row.append(end);
       linkedRows.append(row);
+      // row B-98ea unit 2c (r8718 line 4): a hand-back whose holder ended before its next ask — the linked agent was never told
+      for (const u of Array.isArray(l.untold) ? l.untold : []) linkedRows.append(el('div', 'bprof-linked-untold chat-status-dim', t('A hand-back to {who} was never told — its holder ended first ({time})', { who: String(u.name || '?'), time: stampAt(Number(u.endedAt) || 0, { words: true }) })));
       for (const h of Array.isArray(l.holders) ? l.holders : []) for (const p of Array.isArray(h.profiles) ? h.profiles : []) {
         const hr = el('div', 'bprof-linked-holder chat-status-dim', t('in use by {who} of {name} · {label}', { who: String(h.name || '?'), name: String(l.name || ''), label: String(p.label || p.profileId || '') }));
         const close = btn(t('Close its tab'), null, 'bprof-linked-close');   // r7695 (2): the same house button

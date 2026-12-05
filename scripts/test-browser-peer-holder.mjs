@@ -480,17 +480,18 @@ console.log('⑦ unit 2b: the owner watches a linked holder — the keeper\'s as
   const pins = {
     'the holder shape': LW.includes("LK ? new URLSearchParams({ holder: LK.key })"),
     '2c: Take over and Hand back stand, the hand-back says the linked agent is not told': !LW.includes("takeBtn.style.display = 'none'; handBtn.style.display = 'none';") && LW.includes("    if (LK) handBtn.title = t('Hand back — the agent of {name} is not told; it finds out at its next command', { name: LK.name || '?' });"),
-    '2c: no «Hand back and continue…» on a linked holder': LW.includes('    const show = !LK && (ref === EPHEMERAL_REF || kind === \'attachment\')'),
+    '2c: «Hand back with a note…» on a linked holder while the owner drives, its note riding the hand-back': LW.includes("    const show = (LK ? (st.mode === 'takeover' && st.mine) :") && LW.includes("      send({ type: 'handback', ...(String(ln).trim() ? { note: String(ln).slice(0, 500) } : {}) });"),
     'the opener': LW.includes('export function openBrowserLinked(app, { profileId, key,'),
     'the replay': LW.includes("(spec.linked ? app.openBrowserLinked({ profileId: spec.profileId, key: spec.linked, who: spec.who || '', name: spec.name || '', syncId }) :"),
     'r8932 (3): who and name kept in the open spec': LW.includes("openSpec: { action: 'openBrowserLive', profileId, linked: key, who: who || '', name: name || '' }"),
     'r8932 (1): no tab row in the watch': LW.includes('const show = !LK && '),
     'r8932 (1): no Tabs pane in the watch': LW.includes("  if (LK) tabsBtn.style.display = 'none';") && LW.includes('tabsBtn.onclick = () => { if (LK) return;'),
     'r8932 (2): no picture ticket in the watch': LW.includes('    if (LK) { if (xp.view) unmountX();') && LW.includes("t('This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display')"),
+    '2c: the link\'s row says a hand-back never told': TV.includes("t('A hand-back to {who} was never told — its holder ended first ({time})', { who: String(u.name || '?')"),
     '«Watch» on the owner\'s holder row': TV.includes("const watch = btn(t('Watch'), null, 'bprof-linked-watch');") && TV.includes('app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey,'),
   };
   const ZH = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), JA = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
-  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — Take over to drive it', 'Hand back — the agent of {name} is not told; it finds out at its next command', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
+  const WORDS = ['Watch', 'Watching', '{label} · watching {who} of {name}', 'Watching {who} of {name} use this profile — Take over to drive it', 'Hand back — the agent of {name} is not told; it finds out at its next command', 'Hand back — the agent of {name} reads it with its next command', 'A note for that agent (optional). Nothing is sent now; it is told with its next command', 'A hand-back to {who} was never told — its holder ended first ({time})', 'This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display'];
   const has = (src, k) => src.includes(`"${k}":`) || src.includes(`'${k}':`);
   const missing = WORDS.filter((k) => !has(ZH, k) || !has(JA, k));
   ok(Object.values(pins).every(Boolean) && missing.length === 0, `(f) THE PAGE: ${Object.keys(pins).join(', ')}; its ${WORDS.length} words in zh and ja`, { pins, missing });
@@ -518,15 +519,15 @@ console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; it
     clock += 61000; w8.k.noteUserInput(HOLDER, w8.own.id);
     const n2 = uses.length;
     const wakes = w8.k.handbackWakesFor(HOLDER, w8.own.id);
-    const hb = w8.k.handback({ browserKey: HOLDER, profileId: w8.own.id, viewerId: 7, cause: 'explicit' });
+    const hb = w8.k.handback({ browserKey: HOLDER, profileId: w8.own.id, viewerId: 7, cause: 'explicit', note: 'pick the blue one' });
     const n3 = uses.length;
     const tl = w8.k.takeover({ browserKey: LOCAL, profileId: w8.all.id, viewerId: 8, holderAlive: true });
     const localWakes = w8.k.handbackWakesFor(LOCAL, w8.all.id), nLocal = uses.length;
-    const hl = w8.k.handback({ browserKey: LOCAL, profileId: w8.all.id, viewerId: 8, cause: 'explicit' });
+    const hl = w8.k.handback({ browserKey: LOCAL, profileId: w8.all.id, viewerId: 8, cause: 'explicit', note: 'not a linked one' });
     const ev = (kind, bk) => evs.find((e) => e.kind === kind && e.browserKey === bk) || null;
     w8.k.shutdown();
     return { premise: at.ok && loc.ok && tk.ok && hb.ok && tl.ok && hl.ok, armed: door._useArmed(), n0, n1, n2, n3, nLocal, wakes, localWakes, engineUses: engineUses.length, engineKeys: [...new Set(engineUses)],
-      peerTake: !!(ev('takeover', HOLDER) || {}).peer, peerBack: !!(ev('handback', HOLDER) || {}).peer, localPeer: !!(ev('takeover', LOCAL) || {}).peer || !!(ev('handback', LOCAL) || {}).peer, uses };
+      peerTake: !!(ev('takeover', HOLDER) || {}).peer, peerBack: !!(ev('handback', HOLDER) || {}).peer, noteHolder: (ev('handback', HOLDER) || {}).note || null, noteLocal: (ev('handback', LOCAL) || {}).note || null, localPeer: !!(ev('takeover', LOCAL) || {}).peer || !!(ev('handback', LOCAL) || {}).peer, uses };
   };
   const g = await drive(K, 'drive');
   ok(g.premise, 'the premise: a linked holder\'s lease and a conversation\'s own lease beside it; a takeover and a hand-back of each', g);
@@ -535,6 +536,7 @@ console.log('⑧ unit 2c: the owner\'s driving of a linked holder is its use; it
   ok(g.n1 === 1 && g.n2 === 2 && g.uses.every((u) => u.browserKey === HOLDER),
     '(b) an input while the owner drives is the holder\'s use — at most ONE note a minute (two inputs at once: one note; a minute later: the next)', g);
   ok(g.wakes === 0 && g.localWakes === 1, '(c) a hand-back of the linked holder counts NO wake (its agent lives on the other VibeSpace); the conversation\'s own counts its one', g);
+  ok(g.noteHolder === 'pick the blue one' && g.noteLocal === null, '(e) r8718 line 4: the owner\'s note rides the LINKED hand-back\'s event (the door keeps it on the holder\'s record); a conversation\'s own hand-back carries none', g);
   ok(g.armed && g.engineUses === 3 && g.engineKeys.join() === HOLDER, '(d) THE DOOR carries each note to the link engine (armed at its create: the owner may take over before any ask) — the holder\'s key only', g);
   const r1 = await drive(M.load('src/server/browser-keeper.js', anchored(KS, "    if (ev && (ev.kind === 'takeover' || ev.kind === 'handback') && peerLeaseOf(ev.browserKey, ev.profileId)) { ev = { ...ev, peer: true }; noteHolderUse(ev.browserKey, ev.profileId, { force: true }); }\n", '', 'u2c-no-mark'), 'u2c-no-mark'), 'drive-red-mark');
   ok(!r1.peerTake || r1.n0 !== 1, 'RED (the keeper without the peer mark): the takeover is neither marked nor noted — (a) reads it', r1);

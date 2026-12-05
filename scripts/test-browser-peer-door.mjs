@@ -48,7 +48,7 @@ function dialogFact({ prompt = false, passkey = 'none', facts = {} } = {}) {
     open: facts.open || null, text: '', notes: [], stuck: null, blind: false, unattributed: false, loading: null, loop: facts.loop || null, loopShared: false,
     ...(facts.pageBusy ? { pageBusy: facts.pageBusy } : {}), ...(facts.native ? { native: facts.native } : {}) };
 }
-function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+function world({ note = undefined, road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
   const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [], answered: [], fill: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
@@ -73,7 +73,7 @@ function world({ road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = 
     liveFillVerdictFor: (t, o) => { asked.fill.push(o); return fillRefused ? { ok: false, code: 'login_fill_running', error: 'a sign-in is being filled on this tab — reading it waits until the fill ends' } : { ok: true }; },
     recheckPostLiftFor: async () => { if (endAtFill) standing = false; return { ok: true, refilled: false }; },   // r8103: `endAtFill` — End link pressed while the door awaits the fill's re-check
     scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
-  const engine = { holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
+  const engine = { ...(note !== undefined ? { takeNote: () => { const n = note; note = null; return n; } } : {}), holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
   const br = bracket ? {
     dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm && !unread ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },   // r7996: `unread` — the real answer when no watch, no target or a throw
     dialogTargetFor: () => ({ ok: true, profileId: PID, ephemeral: false, sessionId: null, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
@@ -358,6 +358,32 @@ console.log('⑬ the cut on a character\'s edge; ⑭ the dialog watch ended on e
   const t = await doorOf(wt).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }).then(() => 'answered', (e) => String(e && e.message));
   ok(t === 'the runtime threw' && wt.asked.ended === 1 && wt.asked.dialog.length === 1, 'a driver call that throws: the dialog watch armed for it is ENDED (never left armed)', { t, asked: wt.asked });
 }
+console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE — kept on the holder\'s record, told with its next answer, once');
+{
+  const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
+  const N = { at: clock - 120000, heldMs: 300000, text: 'pick the blue one' };
+  const wn = world({ note: { ...N } });
+  const d = doorOf(wn);
+  const a1 = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }), a2 = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(a1.ok && a1.handedBack && a1.handedBack.text === N.text && a1.handedBack.at === N.at && a1.handedBack.heldMs === N.heldMs && a1.handedBack.now === clock && a2.ok && !a2.handedBack,
+    'the holder\'s untold hand-back note rides its NEXT answer with this side\'s own clock (the asking side says how long ago), and only that one', { a1: a1.handedBack, a2: a2.handedBack });
+  const wr = world({ note: { ...N } });
+  const r1 = await doorOf(wr, M.load('src/server/browser-peer-door.js', anchored(DSRC, "    return told.note && ans && typeof ans === 'object' ? { ...ans, handedBack: told.note } : ans;\n", '    return ans;\n', 'the note never handed'), 'u2c-note-unhanded')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  ok(r1.ok && !r1.handedBack, 'RED (the door that takes the note and hands nothing): the hand-back is never told — ⑮b reads it', r1);
+  /** the door's subscription over a stand-in keeper: a linked hand-back (marked peer by the keeper) → what the engine kept */
+  const keptBy = (mod) => {
+    const fns = [], kept = [];
+    mod.create({ keeper: { onHolderUse: () => () => { }, onInput: (fn) => { fns.push(fn); return () => { }; } }, engine: { noteUse: () => true, noteHandback: (bk, n) => { kept.push({ bk, ...n }); return true; } }, now, log: quiet });
+    for (const fn of fns) { fn({ kind: 'handback', peer: true, browserKey: 'bk-5eed0001', profileId: PID, state: { handedBackAt: clock - 1000 }, heldMs: 240000, note: 'the cart is ready' }); fn({ kind: 'handback', browserKey: 'bk-0000000a', profileId: PID, state: { handedBackAt: clock }, heldMs: 1000, note: 'not a linked one' }); fn({ kind: 'takeover', peer: true, browserKey: 'bk-5eed0001', profileId: PID }); }
+    return kept;
+  };
+  const kept = keptBy(PD);
+  ok(kept.length === 1 && kept[0].bk === 'bk-5eed0001' && kept[0].at === clock - 1000 && kept[0].heldMs === 240000 && kept[0].text === 'the cart is ready',
+    'the keeper\'s LINKED hand-back is kept on that holder\'s record with the owner\'s words; a conversation\'s own hand-back and a takeover keep nothing', kept);
+  const keptRed = keptBy(M.load('src/server/browser-peer-door.js', anchored(DSRC, "    if (typeof k.onInput === 'function' && typeof engine.noteHandback === 'function') k.onInput((ev) => {", "    if (false) k.onInput((ev) => {", 'no hand-back subscription'), 'u2c-no-handback-sub'));
+  ok(keptRed.length === 0, 'RED (the door without its hand-back subscription): nothing is kept — ⑮b reads it', keptRed);
+}
+
 console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   // MADE BY THEIR MAKERS (no typed answer): the profile's grant (src/browser-profiles.js useOfRows), the paused answer

@@ -398,6 +398,40 @@ console.log('⑫ row B-98ea unit 2c (r8718 line 3): THE OWNER\'s DRIVING IS USE 
   ok(e2.live(h2.browserKey, { link: p2.link, key: 'conv-u-2' }) === false, 'RED as it must be (no use noted while the owner drove): the holder is past its bound — ⑫ reads the use', { h2 });
 }
 
+console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the holder record — kept on disk, told once, an untold one said on its link');
+{
+  const d = dirOf('note');
+  const { e } = await mk('note', { dir: d });
+  const m = await e.mint({ address: ADDR, name: 'Studio A' });
+  const p = await e.pair({ body: { v: 1, nonce: nonceOf(m.code), proof: sha(secretOf(14)), name: 'Desk B' }, from: '192.0.2.14' });
+  const h = await e.holderFor({ link: p.link, key: 'conv-n-1', name: 'Planner' }), h2 = await e.holderFor({ link: p.link, key: 'conv-n-2', name: 'Researcher' });
+  const long = 'x'.repeat(900) + '\u0007';
+  const kept = e.noteHandback(h.browserKey, { at: clock - 1000, heldMs: 240000, text: 'pick the blue one' }), none = e.noteHandback('bk-ffffffff', { text: 'nobody' });
+  e.noteHandback(h2.browserKey, { at: clock, heldMs: 1000, text: long });
+  const waits = (e.list().find((l) => l.id === p.link) || { holders: [] }).holders.filter((x) => x.noteWaits).length;
+  const e2 = E.create({ dataDir: d, now, log: quiet, writer: writerOf() }); await e2.ready();   // read back from the disk
+  const told = e2.takeNote(h.browserKey), again = e2.takeNote(h.browserKey), bounded = e2.takeNote(h2.browserKey);
+  ok(kept === true && none === false && waits === 2 && told && told.text === 'pick the blue one' && told.at === clock - 1000 && told.heldMs === 240000 && again === null && bounded && bounded.text.length === 500 && !/\u0007/.test(bounded.text),
+    'the hand-back\'s note is kept on its holder\'s record ON DISK (read back by a new engine), told ONCE, its text bounded (500) and cleaned; an unknown holder keeps nothing', { told, again, waits });
+  // a holder that ends with its note untold (dropped at the count, idle and with no lease) leaves ONE line on its link
+  const d3 = dirOf('note-untold');
+  const { e: e3 } = await mk('note-untold', { dir: d3, hasLease: () => false });
+  const m3 = await e3.mint({ address: ADDR, name: 'Studio A' });
+  const p3 = await e3.pair({ body: { v: 1, nonce: nonceOf(m3.code), proof: sha(secretOf(15)), name: 'Desk B' }, from: '192.0.2.15' });
+  const k3 = await e3.holderFor({ link: p3.link, key: 'conv-n-3', name: 'Planner' });
+  e3.noteHandback(k3.browserKey, { at: clock, heldMs: 60000, text: null });
+  clock += E.HOLDER_IDLE_MS + 1000;
+  await e3.holderFor({ link: p3.link, key: 'conv-n-4', name: 'Another' });   // the count drops the idle holder with no lease
+  const row = e3.list().find((l) => l.id === p3.link) || {};
+  ok(!e3.holderOf(k3.browserKey) && Array.isArray(row.untold) && row.untold.length === 1 && row.untold[0].name === 'Planner' && row.untold[0].endedAt === clock,
+    'a holder that ends with its note untold leaves one line on its link (whose, when) — the owner\'s row says the hand-back was never told', row.untold);
+  const ESRC = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');
+  const EN = M.load('src/server/peer-link-engine.js', anchored(ESRC, "    if (h.note && typeof h.note === 'object') out.holders[bk].note = noteOf(h.note);   // row B-98ea unit 2c: the hand-back's note, untold yet\n", '', 'the note not read back'), 'u2c-note-unread');
+  e.noteHandback(h.browserKey, { at: clock, heldMs: 1000, text: 'again' }); await new Promise((r) => setImmediate(r));
+  const e5 = EN.create({ dataDir: d, now, log: quiet, writer: writerOf() }); await e5.ready();
+  ok(e5.takeNote(h.browserKey) === null, 'RED (the reader that drops the note): a restart loses the hand-back\'s note — ⑬ reads it');
+}
+
 console.log('the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
 {
   const TW = [

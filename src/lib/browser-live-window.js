@@ -932,7 +932,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     const f = st.fact || factNow();
     const kept = f && f.own && f.own.kept;
     const resumed = st.resumedHere || !!(ref === EPHEMERAL_REF && kept && kept.restoreBy === 'user' && !kept.handedBack && !st.handedBack);
-    const show = !LK && (ref === EPHEMERAL_REF || kind === 'attachment') && st.connected && !st.stopped && !st.hollow && ((st.mode === 'takeover' && st.mine) || resumed);   // row B-98ea unit 2c: «Hand back and continue…» stashes for a conversation HERE — a linked holder has none
+    const show = (LK ? (st.mode === 'takeover' && st.mine) : (ref === EPHEMERAL_REF || kind === 'attachment') && ((st.mode === 'takeover' && st.mine) || resumed)) && st.connected && !st.stopped && !st.hollow;   // row B-98ea unit 2c: on a linked holder the note rides the hand-back itself (kept on its record, told with the next ask)
     const want = show ? '' : 'none';
     if (contBtn.style.display !== want) contBtn.style.display = want;
   }
@@ -2853,6 +2853,15 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     // (316 px measured; a first, longer title was cut in all three languages); showInputDialog has no help slot, so the label's own text
     // carries the recipe for continuing right away (the strip's Hand over now, or a message). The confirm is the dialog's own
     // word (zh 交还): plain 'Hand back' is the bar's mid-turn button (zh 交还控制), a press that may start a turn — this starts none
+    // row B-98ea unit 2c (r8718 line 4): A LINKED HOLDER's note rides the hand-back itself — kept on the holder's record on this side, told
+    // to the linked agent with its next command (nothing is sent now, no turn starts)
+    if (LK) {
+      const ln = await showInputDialog({ title: t('Hand back — the agent of {name} reads it with its next command', { name: LK.name || '?' }), label: t('A note for that agent (optional). Nothing is sent now; it is told with its next command'), placeholder: '', confirmText: tc('handback-note', 'Hand back'), multiline: true });
+      st.noteOpen = false;
+      if (ln === null || st.closed) { renderMode(); return; }
+      send({ type: 'handback', ...(String(ln).trim() ? { note: String(ln).slice(0, 500) } : {}) });
+      return;
+    }
     const note = await showInputDialog({ title: t('Hand back — the agent reads it when its next turn starts'), label: t('A note for the agent (optional). Nothing is sent now. To have the agent continue right away: hand back, then press “Hand over now” on the strip above the composer (it starts a turn), or send it a message.'), placeholder: t('e.g. I logged in — continue from the cart'), confirmText: tc('handback-note', 'Hand back') });
     st.noteOpen = false;
     if (note === null || st.closed) { renderMode(); return; }
