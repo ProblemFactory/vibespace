@@ -107,7 +107,7 @@
 "scripts/test-job-hub-main.mjs": 1,
 "scripts/test-job-logs-sweep-heavy.mjs": 2,
 "scripts/test-jobs-browser.mjs": 2,
-"scripts/test-jobs-memory-scopes.mjs": 38,
+"scripts/test-jobs-memory-scopes.mjs": 37,
 "scripts/test-jobs-triage.mjs": 2,
 "scripts/test-keeper-sweep-yields.mjs": 6,
 "scripts/test-loop-child-census.mjs": 2,
