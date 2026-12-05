@@ -449,9 +449,12 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
   const until6 = async (f, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (f()) return true; await sleep6(5); } return f(); };
   const passkeys = () => { let file = null; return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PS.cipherOf(crypto, crypto.randomBytes(32)) }; };
   const authOf = (dl, tid = 'T1') => { const w = dl._watches.get(PID); const e = w && w.targets.get(tid); return e && e.pk ? e.pk.auth || null : null; };
+  // the belt's ONE read-back bound, handed to the watch: the belt leg's bound is half of it (a verb that waited for the
+  // other conversation's silent tab would take the whole of it, as its RED does)
+  const BELT_MS = 600;
   const world6 = async (Dm, opts = {}, { tabsOf = null } = {}) => {
     const ch = await standIn(opts).listen(); const lines = [];
-    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys(), ...(tabsOf ? { tabsOf } : {}) });
+    const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys(), beltReadMs: BELT_MS, ...(tabsOf ? { tabsOf } : {}) });
     await dl.arm(PID); await until6(() => (opts.tabs || ['T1']).every((t) => ch.known(authOf(dl, t))));
     return { ch, dl, lines, done: async () => { dl.shutdown(); await ch.close(); } };
   };
@@ -494,7 +497,7 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     } finally { await X.done(); }
   };
   const b = await belt(D);
-  ok(b.lost && b.back && b.said === 1 && b.ms < 400 && b.msKept < 400,
+  ok(b.lost && b.back && b.said === 1 && b.ms < BELT_MS / 2 && b.msKept < BELT_MS / 2,
     `⑥ (b) THE BELT reads the VERB's OWN tab (r9094): a second session took T1's authenticator; this conversation's verb arms it back BEFORE it runs, said once — and never waits for the OTHER conversation's silent tab (T2). Its cost over the stand-in: ${b.ms.toFixed(1)} ms for an arm that paired again, ${b.msKept.toFixed(1)} ms for an arm that read back one live authenticator`, J(b));
   // EVERY END OF A SHORT SOCKET IS TOLD, ONCE, and HARD when it was (r9092 (3)) — the helper itself over the stand-in
   const endOf = async (opts, { timeoutMs = 2000 } = {}) => {
