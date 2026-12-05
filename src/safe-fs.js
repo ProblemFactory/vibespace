@@ -174,6 +174,10 @@ const LANES = {
   // caller as the storage's — the lane asks the hung memory and never adds to it (the parse lane's rule); a page waits behind every read
   fold: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being read — try again in a moment", code: 'fold_busy' } },
   fold2: { poolSize: 1, noteHung: false, busy: { message: "another conversation's transcript is being read — try again in a moment", code: 'fold_busy' } },
+  // E4 stage 1 (主开发 r8154; the ten lines §7): THE CONVERTER's OWN PASS in a lane of its own — one worker, its passes resident between
+  // pages (the transcript pool's `laneFor` names it for the convert op); a page's deadline is its caller's to say (the fold lanes' rule:
+  // it asks the hung memory, never adds to it)
+  convert: { poolSize: 1, noteHung: false, busy: { message: "another conversation's older messages are being read — try again in a moment", code: 'convert_busy' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });

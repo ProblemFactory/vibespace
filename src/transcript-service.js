@@ -58,7 +58,8 @@ function picturePool() {
   return _picturePool;
 }
 const isDeviceHandle = (fp) => typeof fp === 'string' && fp.startsWith(DEVICE_HANDLE);
-const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');   // E4 stage 1: a range's records, the route's wait
+const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
+const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
 /** the passes the convert lane was asked a range of (file, prefix, conversation), newest last, bounded: (1)'s seed is asked only of one
  *  the lane already walked (r8938: never a pass started for a conversation nobody reads) */
@@ -513,7 +514,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
     let x;
     try { x = await Promise.race([ask, late]); }
-    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }   // E1's causes by name: the reader's refusal, else «could not be read»
+    catch (e) {
+      if (e && e.code === 'transcript_reader_restarting') throw e;   // the reader's refusal: its own words (E1)
+      if (e && FILE_FAULTS.has(e.code)) throw readRefusal(e);   // the FILE could not be read: E1's cause by name
+      console.warn(`[transcript] the convert lane did not answer an older page (${(e && (e.code || e.message)) || e}) — E1's slab answers it`);
+      return { notHere: 'lane' };   // the LANE's own fault (a worker gone, its deadline, a busy turn): the older page is E1's slab, said
+    }
     finally { clearTimeout(timer); }
     if (x === RANGE_LATE) return { notHere: 'late' };
     if (x && x.overBudget) return { notHere: 'over-budget' };   // r8943 (A): past the lane's bound — E1's slab, said on the page

@@ -511,6 +511,9 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('the transcript reader is restarting'), { code: 'transcript_reader_restarting' }); };
     let caught2 = null; try { await slab(A.fp, 10, 20); } catch (e) { caught2 = e; }
     ok(!!caught && caught.code === 'transcript-unreadable' && !!caught2 && caught2.code === 'transcript_reader_restarting', `a lane read that fails is E1's cause by name (${caught && caught.code}); the reader's refusal stays the reader's (${caught2 && caught2.code})`);
+    CX.transcriptConvertAsync = async () => { throw new Error('unknown safeFs lane: convert'); };
+    const laneFail = await slab(A.fp, 10, 20);
+    ok(laneFail.cards === 'lane' && Array.isArray(laneFail.messages) && laneFail.messages.length > 0, `the LANE's own fault (a worker gone, a lane missing) is never «could not be read»: the older page is E1's slab, said «${laneFail.cards}» (${laneFail.messages.length} cards)`);
     const n1 = asks.length, off = await svc.gapSlabAt(ref, A.fp, 10, 20, { prefix: PREFIX });
     ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
@@ -662,6 +665,17 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   const wr = MC.censusRows(c).workers[0], SRs = read('src/lib/sidebar-rail.js');
   ok(!!wr.counted && wr.counted.over === 2 && /2 conversations past it/.test(MC.cachesText(c)) && /w\.counted && w\.counted\.over \? tr\(MEMORY_WORDS\.countedOver, \{ n: w\.counted\.over \}\)/.test(SRs) && /\{n\}/.test(MC.WORDS.countedOver),
     `the System window's worker row names how many conversations stand over the budget (${wr.counted && wr.counted.over}); the hour's line says it («${MC.cachesText(c).trim()}»)`);
+}
+
+console.log('§17 THE LANE EXISTS IN THE POOL (src/safe-fs.js LANES; the heavy read at ec3237172 found every range refused «unknown safeFs lane: convert»)');
+{
+  const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
+  const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneOpts: { convert: { hungMs: 0 } } });
+  let lane = null, err = null;
+  try { lane = pool.lane('convert'); } catch (e) { err = e; }
+  const CXs = read('src/adapters/codex.js');
+  ok(!err && !!lane && lane.name === 'transcript-convert' && /laneFor: \(op, p\) => \(op === 'convert' \? 'convert' :/.test(CXs), `the transcript pool opens its lane 'convert' (${lane ? lane.name : err && err.message}), and the convert op is sent there`);
+  try { pool.close(); } catch { }
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
