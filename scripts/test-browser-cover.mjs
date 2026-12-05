@@ -475,13 +475,11 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
         saidRead: X.lines.filter((l) => / the passkey authenticator of tab T1 was gone after a cover read — paired again/.test(l)).length };
     } finally { await X.done(); }
   };
-  const r = await press(D);
+  const [r, big, hardLate] = await Promise.all([press(D), press(D, { bigAttr: 5 * 1024 * 1024 }), press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 })]);   // (each its own stand-in and watch: side by side, the fast tier's time)
   ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 1 && !!r.rec && r.watchSame,
     '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said once by its road — KNOWN when the press returns AND 600 ms later', J(r));
-  const big = await press(D, { bigAttr: 5 * 1024 * 1024 });
   ok(!!big.rec && big.rec.state === 'not_judged' && big.rec.why === 'too_large' && big.watchSame && big.atReturn && big.late,
     '⑥ (r9092\'s must) a press whose covering node carries a 5 MiB attribute: the cover read\'s own socket refuses it by its bound\'s name («not judged: too_large»), the watch\'s socket untouched — and the tab\'s authenticator KNOWN when the press returns', J(big));
-  const hardLate = await press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 });
   ok(!!hardLate.rec && hardLate.rec.state === 'not_judged' && hardLate.atReturn && hardLate.late,
     '⑥ (r9092 (6)) a resolution that ENDS HARD (its AX answer held past the bound) on a browser that lets go 100 ms AFTER the close: the door\'s first read finds the authenticator, its late read finds it gone and pairs it again — KNOWN at the press\'s return AND 600 ms later', J(hardLate));
   // THE BELT (r9094): the verb's OWN tab — two conversations on one profile, the other's tab silent: this verb never waits for it
@@ -519,10 +517,9 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
   const dsrc6 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
   const onWatch = anchored(dsrc6, "    const sess = await LF().openShortCdpSession({ wsUrl: w.url || '', WebSocketImpl: ledger.WS, targetId: e.targetId, maxPayloadBytes: axMaxPayloadBytes, timeoutMs: left, onClosed: cEnd.tell }).catch(() => null);",
     "    const sess = { ok: true, send: (m, p) => call(w, m, p, e.sid, left), attachTarget: async () => null, close: async () => { cEnd.tell({ seen: true, hard: false }); }, isTimedOut: () => false, isTooLarge: () => false };", 'the cover read on the watch\'s session');
-  const redBig = await press(mutantCopies('b8b15-read-on-watch', REPO).load('src/server/browser-dialogs.js', onWatch), { bigAttr: 5 * 1024 * 1024 });
-  ok(!!redBig.rec && redBig.rec.why !== 'too_large', '⑥ RED (r9092\'s must) «the cover read on the watch\'s session»: the 5 MiB attribute rides the watch\'s own socket — no bound refuses it by name', J({ rec: redBig.rec, watchSame: redBig.watchSame }));
   const noLate = anchored(dsrc6, "    if (rb !== 'lost' && hard) {", "    if (false) {", 'the door without its late read');
-  const redLate = await press(mutantCopies('b8b15-no-late', REPO).load('src/server/browser-dialogs.js', noLate), { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 });
+  const [redBig, redLate] = await Promise.all([press(mutantCopies('b8b15-read-on-watch', REPO).load('src/server/browser-dialogs.js', onWatch), { bigAttr: 5 * 1024 * 1024 }), press(mutantCopies('b8b15-no-late', REPO).load('src/server/browser-dialogs.js', noLate), { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 })]);
+  ok(!!redBig.rec && redBig.rec.why !== 'too_large', '⑥ RED (r9092\'s must) «the cover read on the watch\'s session»: the 5 MiB attribute rides the watch\'s own socket — no bound refuses it by name', J({ rec: redBig.rec, watchSame: redBig.watchSame }));
   ok(!(redLate.atReturn && redLate.late), '⑥ RED (r9092 (6)) «no late read»: the same hard end on a browser that lets go 100 ms after the close — the tab\'s authenticator is GONE', J(redLate));
   const wholeProfile = anchored(dsrc6, "    const tid = rememberedTabOf(target), scope = scopeFor(target);\n    const tabs = (tid ? [w.targets.get(tid)] : [...w.targets.values()].filter((x) => inScope(scope, x.targetId))).filter((e) => e && e.sid && e.pk && e.pk.auth);",
     "    const tabs = [...w.targets.values()].filter((e) => e && e.sid && e.pk && e.pk.auth);", 'the belt over the whole profile');
@@ -574,7 +571,6 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
           case 'WebAuthn.getCredentials': return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
           case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
           case 'Page.captureScreenshot': return reply({ result: { data: 'AAAA' } });
-          case 'Page.navigate': return reply({ result: { frameId: TID, loaderId: 'L2' } });
           default: return reply({ result: {} });
         }
       });
@@ -626,7 +622,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     const p0 = X.ch.pairs();
     VP.tellTargetLetGo('FFFFEEEEDDDDCCCCBBBBAAAA99998888', { road: 'a stranger' }); await sleep7(80);
     const w7 = X.dl._watches.get(PID), mode0 = w7.mode;
-    w7.mode = 'person'; await VP.captureTarget(X.ch.url, TID); await sleep7(200); w7.mode = mode0;
+    w7.mode = 'person'; await VP.captureTarget(X.ch.url, TID); await sleep7(120); w7.mode = mode0;
     const personLost = !X.ch.known(authOf(X.dl));
     const e7 = w7.targets.get(TID); w7.targets.delete(TID); VP.tellTargetLetGo(TID, { road: 'a gone tab' }); await sleep7(80); w7.targets.set(TID, e7);
     rows.push({ road: 'nothing paired', pairs: X.ch.pairs() - p0, personLost });
@@ -635,7 +631,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     await until7(() => X.ch.known(authOf(X.dl)), 1500);
     const p1 = X.ch.pairs(); const aTwo = authOf(X.dl);
     await Promise.all([VP.captureTarget(X.ch.url, TID), VP.captureTarget(X.ch.url, TID)]);
-    const backTwo = await until7(() => { const a = authOf(X.dl); return a && a !== aTwo && X.ch.known(a) ? a : null; }, 1500); await sleep7(400);
+    const backTwo = await until7(() => { const a = authOf(X.dl); return a && a !== aTwo && X.ch.known(a) ? a : null; }, 1500); await sleep7(150);
     rows.push({ road: 'two together', pairs: X.ch.pairs() - p1, back: !!backTwo });
   } finally { await X.done(); }
   const names = { 'a page read': 'a picture / a take-over read', 'the live view': 'a live view\'s end', 'a navigation': 'a navigation from the address bar', 'the place hold\'s end': 'the geo hold\'s end' };
@@ -652,7 +648,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
   const VPred = mutantCopies('b8b15-s2-no-tell', REPO).load('src/server/browser-viewport.js', anchored(vsrc7, "  ws.on('close', (code) => { tellTargetLetGo(tid, { hard: hard || code === 1006, road }); });", "  ws.on('close', () => { /* (no tell) */ });", 'stage 2: the opener without its listener'));
   const X2 = await world7(D);
   let red7 = null;
-  try { const a0 = authOf(X2.dl); await VPred.captureTarget(X2.ch.url, TID); await sleep7(800); red7 = { lost: !X2.ch.known(authOf(X2.dl)), same: authOf(X2.dl) === a0 }; } finally { await X2.done(); }
+  try { const a0 = authOf(X2.dl); await VPred.captureTarget(X2.ch.url, TID); await sleep7(350); red7 = { lost: !X2.ch.known(authOf(X2.dl)), same: authOf(X2.dl) === a0 }; } finally { await X2.done(); }
   ok(!!red7 && red7.lost && red7.same, '⑦ RED «the opener tells no one»: a copy without the listener call — after a picture the tab\'s authenticator stays GONE', J(red7));
 }
 
