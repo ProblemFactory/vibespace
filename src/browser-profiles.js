@@ -1809,6 +1809,23 @@ function groupsUnreadableRefusal({ label = '' } = {}) {
     remedy: 'run the same command again once; if it repeats, tell the user',
   };
 }
+/** row B-a64a (主开发 r9152 / r9159 / r9163, the browser profile lease part): A LEASE WHOSE TASK GROUPS CANNOT BE READ HAS A BOUND.
+ *  The keeper counts it from the first judgement of THAT lease landing unreadable in this process (never from before a start); past
+ *  UNREAD_BOUND_MS its holder is refused by its own closed code — at the resolve, at the act routes and on its channel (the
+ *  mediator's pause: every call, reads too, no event forwarded) — the lease, its tab and its grant KEPT, never the words of a revoke.
+ *  The window lease (lane bl-windows) carries its own code and constant: two doors, one idea, no shared file. */
+const UNREAD_BOUND_MS = 60 * 1000;
+/** → true once a lease's Task Groups have stood unread for the bound (`since` = the first unreadable judgement, ms) */
+function pastUnreadBound(since, now) { return Number.isFinite(since) && Number.isFinite(now) && now - since >= UNREAD_BOUND_MS; }
+const UNREAD_BOUND_CODE = 'groups_unread_bound';
+/** the closed refusal past the bound — it tells an agent to stop asking: the lease works again by itself once the list reads */
+function unreadBoundRefusal({ label = '' } = {}) {
+  return {
+    ok: false, code: UNREAD_BOUND_CODE,
+    error: `whether "${label || 'this profile'}" is still yours through a Task Group could not be read for 60 s — its Task Group's folder could not be read; nothing was done; your lease is kept and works again by itself once it reads — do not try again until then`,
+    remedy: 'do not run it again: the lease works again by itself once its Task Group list reads',
+  };
+}
 /** lane grants-unify — «除了»: the user LEFT THIS CONVERSATION OUT of a Task Group's (or All agents') grant of the profile —
  *  refused BY NAME: the exception, and where the user lifts it; never another conversation or a group title. */
 function exceptedRefusal({ label = '' } = {}) {
@@ -3548,8 +3565,8 @@ function auditVerbOf(argv) {
   const a = (Array.isArray(argv) ? argv : []).map((x) => String(x)).filter((x) => !x.startsWith('-'));
   return (a[0] || '').slice(0, 32) || null;
 }
-function auditLine({ at = 0, sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null } = {}) {
-  return JSON.stringify({ at: Number(at) || 0, sessionId: sessionId == null ? null : String(sessionId), browserKey: browserKey == null ? null : String(browserKey), profileId: profileId == null ? null : String(profileId), verb: verb == null ? null : String(verb).slice(0, 32), ok: !!ok, ...(peer ? { peer: String(peer).slice(0, 16), conversation: conversation == null ? null : String(conversation).slice(0, 200) } : {}) });   // row B-98ea lane A: a linked holder's line names its link and the key its VibeSpace states
+function auditLine({ at = 0, sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null } = {}) {   // row B-a64a: + a count (the events a paused channel did not forward)
+  return JSON.stringify({ at: Number(at) || 0, sessionId: sessionId == null ? null : String(sessionId), browserKey: browserKey == null ? null : String(browserKey), profileId: profileId == null ? null : String(profileId), verb: verb == null ? null : String(verb).slice(0, 32), ok: !!ok, ...(peer ? { peer: String(peer).slice(0, 16), conversation: conversation == null ? null : String(conversation).slice(0, 200) } : {}), ...(Number.isSafeInteger(count) && count >= 0 ? { count } : {}) });   // row B-98ea lane A: a linked holder's line names its link and the key its VibeSpace states
 }
 
 // ── §3.8 layer ① bookkeeping: what a session was LAST TOLD ────────────────
@@ -3838,7 +3855,7 @@ module.exports = {
   SCOPES, scopeOf, notOwnerRefusal, migrateScopeAll, joinOrLaunch,
   // "Who can use it" is a LIST (2026-09-27): the ONE reader, the admission's words, the agent's view, the whole-list rule,
   // the write's verdicts, the pick that writes the list, the migration
-  AGENT_VIEW_ROWS, WHO_KINDS, whoRowAs: WR.whoRowAs /* 主开发 r7813: THE ONE MAP, re-exported beside the kinds */, WHO_MAX, whoRow, normalizeWho, whoMayUse, useDigestOf, groupsUnreadableRefusal, agentUseOf, agentProfileView,
+  AGENT_VIEW_ROWS, WHO_KINDS, whoRowAs: WR.whoRowAs /* 主开发 r7813: THE ONE MAP, re-exported beside the kinds */, WHO_MAX, whoRow, normalizeWho, whoMayUse, useDigestOf, groupsUnreadableRefusal, UNREAD_BOUND_MS, UNREAD_BOUND_CODE, pastUnreadBound, unreadBoundRefusal, agentUseOf, agentProfileView,
   remoteSessionRefusal, ownRow, agentLeaseRow, agentDigestView, // identity verify r2 (2026-09-28): a remote session never uses a profile; the agent's digest
   freshBrowserKey, FRESH_KEY_TRIES, // identity verify r4 (2026-09-28): the fresh-key rule — a key the store still names is never minted again
   agentBrowserView, agentAnswerView, echoesOf, BELT_EXCEPTIONS, MASKED_KEY, MASKED_ID, KEY_IN_TEXT_RE, BELT_MAX_DEPTH, // identity verify r3 (2026-09-28): the browser record's view + THE SERVER BELT every agent answer passes
