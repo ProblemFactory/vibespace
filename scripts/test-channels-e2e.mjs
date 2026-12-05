@@ -1139,13 +1139,22 @@ const readView = async (id) => ((await (await fetch(`http://127.0.0.1:${PORT}/ap
     { kind: 'live', state: 'live' }, { kind: 'within', state: 'reconciling' }, { kind: 'within', state: 'paused' },
     { kind: 'within', state: 'unknown' }, ...[5, 45, 300, 900].map((seconds) => ({ kind: 'within', state: 'bound', seconds })),
     { kind: 'within', state: 'no-such-state' },
+    // B-f37d C4a (record 3138, lane hub-loop-stalls; its pin restated by the train cure of 主开发 r8955): an OLDER row's own claim — the
+    // cold row's freshness exactly as the engine makes it (channels-engine.js coldView: {state: 'older'}, no kind). Its pill word
+    // «older mail» is measured by the word census (b) as every state's is. `sentence: false`: its SENTENCE («older mail — checked for
+    // new mail once it is opened») is drawn ONLY in a row's tooltip (channels-panel.js, the row title's title) and the thread window's
+    // meta line (channel-window.js) — never in a pill (chip() draws the short form) — and it is wider than a whole panel line in every
+    // language and face (245 px en, 152 zh, 215 ja against the 148 px line; 276 / 153 / 216 under DejaVu Sans, read at 9f881dfe4): a
+    // pill carrying it could be whole, never inside its line, so the structure census (c) stresses with the longest sentence a pill
+    // line can hold, never this one
+    { state: 'older', sentence: false },
   ];
   const fnAt = capsSrc.indexOf('function freshnessText(');
   const cases = [...capsSrc.slice(fnAt, capsSrc.indexOf('\n}\n', fnAt)).matchAll(/case '([\w-]+)':/g)].map((m) => m[1]);
   ok(cases.length >= 8 && verdictOf(cases.every((c) => CLAIMS.some((x) => x.state === c))), `CENSUS: every state \`freshnessText\` words (${cases.join(', ')}) is in the pill census's claims table — a new state cannot dodge the width census`, JSON.stringify(cases));
   // the pill's words exactly as chip() composes them (channels-panel.js)
   const pillWords = (mod, lang) => [...new Set(CLAIMS.map((c) => mod.freshnessText(c, { t: tFor(lang), short: true }) || tFor(lang)('unknown')))];
-  const longest = (mod, lang) => CLAIMS.map((c) => mod.freshnessText(c, { t: tFor(lang) }) || '').sort((x, y) => y.length - x.length)[0];
+  const longest = (mod, lang) => CLAIMS.filter((c) => c.sentence !== false).map((c) => mod.freshnessText(c, { t: tFor(lang) }) || '').sort((x, y) => y.length - x.length)[0];   // r8955: a sentence no pill draws stays out (the claim's `sentence: false`)
 
   // THE CONTROL'S PRE-FIX PRODUCT, written only into this run's scratch dir (never the checkout):
   // ① channel-caps.js with every `short` pill form removed (r3's words), ② style.css with the r4 cap back
