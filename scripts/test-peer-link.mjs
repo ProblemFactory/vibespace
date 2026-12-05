@@ -114,6 +114,26 @@ console.log('④ CODE_WORDS — this side\'s own words, in zh and ja');
   ok(PL.wordsOf('grant_ended').key === PL.CODE_WORDS.grant_ended && u.key === PL.UNKNOWN_CODE_WORDS && u.params.code === 'zz_new_code' && x.params.code === 'bnotoursb', 'a known code → its words; an unknown one is said AS a code (cleaned), never as the other side\'s sentence', [u, x]);
 }
 
+console.log('④c 主开发 r9071: THE LINES BOTH SIDES READ — one maker for each, its reader beside it, one field list; the verbs stated');
+{
+  const PV = require(path.join(REPO, 'src/browser-peer-verbs.js'));
+  const keys = (o) => Object.keys(o).sort().join();
+  const pair = PL.pairLine({ link: 'pl-1a2b3c4d', name: 'Desk A', limits: { outBytes: 1 } }), status = PL.statusLine({ limits: { outBytes: 1 } });
+  const rp = PL.readPairLine({ ...pair, extra: 'a field nobody wrote' }), rs = PL.readStatusLine({ ...status, extra: 1 });
+  const want = (f) => [...PL.LINE_FIELDS[f]].sort().join();
+  const NEVER_WORDS = ['eval', 'cookies', 'storage', 'screenshot', 'upload', 'download', 'pdf', 'batch', 'set', 'network', 'clipboard', 'state'];
+  ok(keys(pair) === want('pair') && keys(status) === want('status') && keys(rp) === want('pair') && keys(rs) === want('status'),
+    'ONE FIELD LIST each: the pair line\'s maker writes exactly its fields and its reader reads exactly them (a field the other side never wrote is not read); the status line the same', { pair: keys(pair), rp: keys(rp), status: keys(status), rs: keys(rs) });
+  ok(pair.verbs.length > 10 && ['get', 'click', 'open', 'read'].every((v) => pair.verbs.includes(v)) && NEVER_WORDS.every((v) => !pair.verbs.includes(v)) && pair.verbs.join() === status.verbs.join() && pair.verbs.join() === PV.offeredVerbs().join() && rp.verbs.join() === pair.verbs.join(),
+    `THE VERBS STATED on both lines (${pair.verbs.length}: ${pair.verbs.join(' ')}) — every row of the table, never a verb refused by name; the reader keeps them`, pair.verbs);
+  const PS = src('src/routes/peer-link.js'), CS = src('src/server/browser-peer-client.js');
+  ok(PS.includes('res.json(PL.pairLine({ link: r.link, name: r.name, limits: LIMITS }))') && PS.includes("if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }))") && CS.includes('const pl = PL.readPairLine(j);') && !/asks: PL\.ASKS, limits: LIMITS \}/.test(PS),
+    'THE ROUTE ANSWERS BY THE MAKERS and the client reads by the reader — no line written by hand on either side');
+  // RED: a maker that gains a field its reader does not read (planted), and a reader that reads a field no maker writes
+  const plantedPair = { ...pair, signedBy: 'a field added on one side alone' };
+  const plantedReader = (j) => ({ ...PL.readPairLine(j), exitCode: j.exitCode });
+  ok(keys(plantedPair) !== want('pair') && keys(plantedReader(pair)) !== want('pair'), 'RED as it must be: a field added to the maker alone, or read by the reader alone, is named by the census');
+}
 console.log('⑤ the pins — one pattern each; a link admits nothing');
 {
   ok(PL.PROFILE_ID_RE.source === BP.PROFILE_ID_RE.source, 'the profile id is src/browser-profiles.js PROFILE_ID_RE, word for word');

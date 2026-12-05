@@ -210,8 +210,10 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     let j = null; try { j = JSON.parse(r.body); } catch { j = null; }
     // r7306 (3): a 2xx this side cannot read may carry a row the other side made: the outcome is unknown, and the code is spent
     if (!isObj(j)) { drop(); return refused('outcome_unknown', `${r.cut ? 'The other VibeSpace\'s answer passed its bound and was cut' : 'The other VibeSpace\'s answer could not be read'}: whether the link was made is unknown. Nothing was kept here. The code works once — ask its owner for a NEW code to try again.`, { reason: 'unread' }); }
-    if (j.v !== PL.V || !GM.PEER_LINK_RE.test(String(j.link || '')) || rows.has(j.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
-    const row = { id: j.link, name: str(j.name, PL.NAME_MAX) || d.m, address: d.u, asks: listOf(j.asks).filter((a) => PL.ASKS.includes(a)), verbs: listOf(j.verbs), limits: isObj(j.limits) ? j.limits : {}, addedAt: now(), entry, last: null };
+    // 主开发 r9071 (3): the pair line read by its ONE reader (src/peer-link.js readPairLine — beside the route's maker pairLine)
+    const pl = PL.readPairLine(j);
+    if (pl.v !== PL.V || !GM.PEER_LINK_RE.test(pl.link) || rows.has(pl.link)) { drop(); return refused('v_unknown', PL.wordsOf('v_unknown').key); }
+    const row = { id: pl.link, name: str(pl.name, PL.NAME_MAX) || d.m, address: d.u, asks: pl.asks, verbs: pl.verbs, limits: pl.limits, addedAt: now(), entry, last: null };
     rows.set(row.id, row); sync.set(row.id, pub(row));
     const landed = await land();
     return landed ? { ok: true, link: pub(row) } : { ok: false, code: 'not_written', link: pub(row), error: 'kept, but not yet on disk: VibeSpace writes it again by itself' };
@@ -264,7 +266,8 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     const hb = isObj(j) ? handedBackLine(j.handedBack, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
     const lead = hb ? hb + '\n' : '';
     if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
-    return { ok: true, code: typeof j.code === 'number' ? j.code : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
+    // 主开发 r9071: the run line's exit is `exit` (the owning door writes it, src/server/browser-peer-door.js) — `code` was read and never written
+    return { ok: true, code: Number.isInteger(j.exit) ? j.exit : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
   }
 
   return {

@@ -117,7 +117,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     if (engine.held()) return refuse(req, res, 403, { ok: false, v: 1, code: 'code_unknown' });
     const r = await engine.pair({ body: req.body, from: addr });
     if (!r.ok) return refuse(req, res, r.code === 'not_written' ? 503 : r.code === 'v_unknown' ? 400 : 403, { ok: false, v: 1, code: r.code === 'peer_links_unread' || r.code === 'peer_links_held' ? 'code_unknown' : r.code });
-    res.json({ ok: true, v: 1, link: r.link, name: r.name, asks: PL.ASKS, limits: LIMITS });
+    res.json(PL.pairLine({ link: r.link, name: r.name, limits: LIMITS }));   // 主开发 r9071: the line both sides read, by its ONE maker (its verbs stated)
   });
   router.post('/api/peer-link/ask', front, express.json({ limit: ASK_BYTES }), async (req, res) => {
     if (engine.held()) return refuse(req, res, 401, UNKNOWN);
@@ -129,7 +129,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     const lim = door.rate(link.id); if (lim) return res.status(429).json(lim);
     const v = PL.askVerdict({ body: req.body });
     if (!v.ok) return res.status(v.code === 'ask_unknown' ? 404 : 400).json({ ok: false, v: 1, code: v.code, ...(v.why ? { why: v.why } : {}) });
-    if (v.ask === 'status') return res.json({ ok: true, v: 1, asks: PL.ASKS, limits: LIMITS });
+    if (v.ask === 'status') return res.json(PL.statusLine({ limits: LIMITS }));   // 主开发 r9071: by its ONE maker
     if (v.ask === 'browser.profiles') return res.json(door.profiles({ link, conversation: v.conversation }));
     const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv });
     res.status(a.ok ? 200 : 409).json(a);

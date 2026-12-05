@@ -48,7 +48,7 @@ function dialogFact({ prompt = false, passkey = 'none', facts = {} } = {}) {
     open: facts.open || null, text: '', notes: [], stuck: null, blind: false, unattributed: false, loading: null, loop: facts.loop || null, loopShared: false,
     ...(facts.pageBusy ? { pageBusy: facts.pageBusy } : {}), ...(facts.native ? { native: facts.native } : {}) };
 }
-function world({ note = undefined, road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
+function world({ linkId = LINK.id, execFailed = false, note = undefined, road = { ok: true }, leaseGoneAfterRun = false, scrubRefused = false, prompt = false, passkey = 'none', facts = {}, unread = false, fillRefused = false, endAtFill = false, paused = null, scrubTooLarge = false, attachCode = null, slowRun = null, attachGate = null, execThrows = false, scrubGate = null, bracket = true, out = '{"success":true,"data":{"title":"Orders — sess-local-9"}}' } = {}) {
   const asked = { holders: 0, attach: [], exec: [], audit: [], dialog: [], tell: 0, ended: 0, detached: [], answered: [], fill: [] };
   const leases = new Map();
   // the facts a leg awaits (never a sleep): the attach and the driver call ENTERED
@@ -56,7 +56,7 @@ function world({ note = undefined, road = { ok: true }, leaseGoneAfterRun = fals
   const entered = { attach: fact(), exec: fact(), scrub: fact() };
   let standing = true;   // the link and its holder stand (End link pressed ⇒ false)
   // 主开发 r7813 (2): the grant made by the model's own maker (useOfRows), never typed
-  const profile = (id) => (id === PID || id === OTHER ? { id, label: id === PID ? 'Shop' : 'Other', grantUse: B.useOfRows([{ door: 'browser-profile', resource: id, to: id === PID ? [{ kind: 'peer', peer: LINK.id, of: 'everyone' }] : [{ kind: 'everyone' }], except: [] }]) } : null);
+  const profile = (id) => (id === PID || id === OTHER ? { id, label: id === PID ? 'Shop' : 'Other', grantUse: B.useOfRows([{ door: 'browser-profile', resource: id, to: id === PID ? [{ kind: 'peer', peer: linkId, of: 'everyone' }] : [{ kind: 'everyone' }], except: [] }]) } : null);
   const keeper = {
     // 主开发 r7319 M1: ONLY members the real keeper exports (test-browser-peer-holder holds the door's calls to the real export list)
     profile, namedIds: () => [PID, OTHER],
@@ -64,7 +64,7 @@ function world({ note = undefined, road = { ok: true }, leaseGoneAfterRun = fals
     attach: async (o) => { asked.attach.push(o); entered.attach.r(); if (attachGate) await attachGate; if (attachCode) throw Object.assign(new Error(attachCode), { code: attachCode }); leases.set(o.browserKey, [{ profileId: o.profileId, browserKey: o.browserKey, sessionId: null, targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null, peer: o.peer }]); return {}; },   // r7853 (4): the lease in full (decideAttach's)
     detach: (o) => { asked.detached.push(o); leases.delete(o.browserKey); },
     tell: () => { asked.tell++; }, pausedVerdictFor: () => (paused === null ? null : T.browserPausedRefusal({ state: { takenAt: paused, lastUserInputAt: paused }, now: clock })), clock: () => clock,   // r7813 (2): by its maker
-    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: true, code: 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null, error: null }; },
+    execForLease: async (pid, bk, argv, o) => { asked.exec.push({ pid, bk, argv, o }); entered.exec.r(); if (execThrows) throw new Error('the runtime threw'); if (slowRun) await slowRun; if (leaseGoneAfterRun) leases.delete(bk); return { ok: !execFailed, code: execFailed ? 1 : 0, stdout: out + '\n', stderr: 'a stderr line that never crosses', json: null, error: null }; },
     auditPeer: (o) => { asked.audit.push(o); }, noteLeaseUrl: () => { }, awaitInterruptionSettled: async () => { }, interruptionFor: () => null,
     leasesFor: (bk) => leases.get(bk) || [],
   };
@@ -421,4 +421,61 @@ console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7
   const RED2 = standInTwins(REPO, [{ what: 'bracket.dialogAnswerFor, its frame without the passkey block (the r7813 fault)', file: R, at: 'async function dialogAnswerFor(', answer: { watched: true }, required: ['watched', 'passkey'] }]);
   ok(RED2.length === 1 && /LEAVES OUT «passkey»/.test(RED2[0]), `RED as it must be: a stand-in LEAVING OUT a field the real answer always carries is named — ${RED2[0]}`);
 }
+console.log('⑯ 主开发 r9071 (2): THE TWO REAL SIDES MEET — the REAL asking client and the REAL owning route, engine and door over a loopback listener of the suite\'s own');
+await (async () => {
+  // the lines are real on both sides (no stand-in line): the owning side's route (src/routes/peer-link.js) over the real engine and the real
+  // door, the asking side's client (src/server/browser-peer-client.js). Under the door the world's keeper and dialogs stand in (this
+  // suite's own, pinned both ways in ⑮); the client's road is a plain fetch on loopback in the fence's own answer shape (the egress fence
+  // refuses this machine's own address by design — its rule is not what meets here)
+  const express = require('express'); const http = require('node:http'); const os = require('node:os');
+  const E = require('../src/server/peer-link-engine.js'), PC = require('../src/server/browser-peer-client.js'), RT = require('../src/routes/peer-link.js');
+  const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
+  const writerOf = () => { const W = { produce: null, file: null, dirty(file, o) { W.file = file; W.produce = o.produce; }, async durable(file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, W.produce()); if (W.onW) W.onW(); return true; } }; return W; };
+  const loopback = async (url, o = {}) => { try { const r = await fetch(url, { method: o.method || 'GET', headers: o.headers, body: o.body }); return { ok: r.ok, status: r.status, body: await r.text(), cut: false, sent: true }; } catch (e) { return { ok: false, code: 'unreachable', sent: false, error: String(e && e.message) }; } };
+  const meet = async (routeMod, tag) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-meet-' + tag + '-'));
+    const state = { w: null, asks: 0 };
+    try {
+      const e = E.create({ dataDir: path.join(dir, 'a'), now, log: quiet, writer: writerOf(), keyTaken: () => false, hasLease: () => false }); await e.ready();
+      const brk = { dialogAnswerFor: (...a) => state.w.bracket.dialogAnswerFor(...a), dialogTargetFor: (...a) => state.w.bracket.dialogTargetFor(...a), endVerb: (...a) => state.w.bracket.endVerb(...a), foreignOf: (...a) => state.w.bracket.foreignOf(...a) };
+      const door = PD.create({ keeper: () => state.w && state.w.keeper, dialogs: () => state.w && state.w.dialogs, engine: e, bracket: brk, now, log: quiet });
+      const app = express(); app.use((req, _res, next) => { if (req.path === '/api/peer-link/ask') state.asks++; next(); });
+      const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const origin = `http://127.0.0.1:${srv.address().port}`;
+      app.use(routeMod.create({ engine: e, door, keeper: () => state.w && state.w.keeper, grants: () => null, authEnabled: () => true, address: () => origin, serverSetting: () => undefined, now, log: quiet }).router);
+      const entries = new Map();
+      const V = { secretPut: (en, s) => { entries.set(en, String(s)); return { ok: true }; }, secretGet: (en) => (entries.has(en) ? { ok: true, value: Buffer.from(entries.get(en)) } : { ok: false, code: 'no_entry' }), secretDrop: (en) => { entries.delete(en); }, state: () => 'unlocked', secretNames: () => [...entries.keys()].map((name) => ({ name })) };
+      const c = PC.create({ dataDir: path.join(dir, 'b'), wss: { clients: new Set() }, vault: () => V, writer: writerOf(), fenced: loopback, now, allowPrivate: () => true, log: quiet });
+      try {
+        const m = await e.mint({ address: origin, name: 'Desk A' });
+        const pr = await c.pair(m.code, { name: 'Desk B' });
+        const linkId = pr && pr.link ? pr.link.id : null;
+        state.w = world({ linkId });
+        const st = await c.ask(linkId, 'status', { conversation: CONV });
+        const pf = await c.ask(linkId, 'browser.profiles', { conversation: CONV });
+        const run = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        const refusedThere = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: OTHER, argv: ARGV });
+        state.w = world({ linkId, execFailed: true });
+        const failed = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        state.w = world({ linkId, paused: clock - 2 * 60000 });
+        const paused = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        state.w = world({ linkId });
+        const bk = (((e.list().find((l) => l.id === linkId) || {}).holders) || [])[0];
+        if (bk && typeof e.noteHandback === 'function') e.noteHandback(bk.browserKey, { at: clock - 3 * 60000, heldMs: 4 * 60000, text: 'the cart is ready' });
+        const told = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        const after = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        return { pair: !!(pr && pr.ok), verbs: pr && pr.link ? pr.link.verbs.length : 0, status: st.ok, profiles: pf.ok && JSON.stringify(pf.profiles || []).includes(PID), run: run.ok && run.code === 0 && /Orders/.test(String(run.out)), refused: refusedThere.code,
+          exit: failed.ok ? failed.code : `refused ${failed.code}`, paused: { code: paused.code, said: /has been driving this browser for 2 min/.test(String(paused.error)) }, told: /took this browser over and handed it back 3 min ago, after 4 min — read the page before acting; the owner's note: «the cart is ready»/.test(String(told.out)), once: !/handed it back/.test(String(after.out)), asks: state.asks, firstRun: run };
+      } finally { await new Promise((r) => srv.close(() => r())); }
+    } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* */ } }
+  };
+  const g = await meet(RT, 'real');
+  ok(g.pair && g.verbs > 10 && g.status && g.profiles && g.run, `the pair (its line states ${g.verbs} verbs), the status, the profiles and ONE COMMAND THAT RUNS — the real client against the real route, engine and door`, g);
+  ok(g.refused === 'not_granted', `one the owning side refuses reaches the asking side by its code (${g.refused})`, g);
+  ok(g.exit === 1, `a command that failed there reads exit 1 here (the run line's \`exit\` — \`code\` was read and never written) (${g.exit})`, g);
+  ok(g.paused.code === 'browser_paused' && g.paused.said && g.told && g.once, '2c on the train: the paused line says who and for how long; a hand-back\'s note is told once, with the owner\'s words', g);
+  const RELEASE_PAIR = "    res.json({ ok: true, v: 1, link: r.link, name: r.name, asks: PL.ASKS, limits: LIMITS });\n";
+  const r = await meet(M.load('src/routes/peer-link.js', anchored(RSRC, "    res.json(PL.pairLine({ link: r.link, name: r.name, limits: LIMITS }));   // 主开发 r9071: the line both sides read, by its ONE maker (its verbs stated)\n", RELEASE_PAIR, 'the pair line without verbs'), 'pair-no-verbs'), 'red');
+  ok(!r.run && r.firstRun && r.firstRun.code === 'peer_verb_refused' && r.asks <= 2, `RED (the pair line without verbs, as it stood): the first command is refused on the asking side before it is sent (${r.firstRun && r.firstRun.code}; the ask door met ${r.asks} time(s) — the status and the profiles only)`, { code: r.firstRun && r.firstRun.code, asks: r.asks });
+})().catch((e) => ok(false, '⑯ the meeting threw', e && (e.stack || e.message)));
+
 report();

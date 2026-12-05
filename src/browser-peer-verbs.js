@@ -209,8 +209,9 @@ function peerVerdict(argv) {
   return { ok: true, verb, ...(sub ? { sub } : {}) };
 }
 
-/** Every verb the table offers (the asking side states it; the profile's side answers it at the pair). */
-const offeredVerbs = () => Object.keys(ROWS);
+/** Every verb the table offers — the owning side STATES it on its pair line and its status line (src/peer-link.js pairLine / statusLine,
+ *  主开发 r9071); a verb refused by name (NEVER) is never among them, whatever a row says */
+const offeredVerbs = () => Object.keys(ROWS).filter((v) => !Object.prototype.hasOwnProperty.call(NEVER, v));
 
 // ── ROW B-98ea UNIT (3) (主开发 r8087 (3) / r8192 / r8474 / r8518 / r8543; lane lg-vault-file): THE REPLY THAT MAY CROSS ─────────────
 // The owning side runs a linked asker's command and hands its driver's reply HERE before it leaves (src/server/browser-peer-door.js,

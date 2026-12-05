@@ -134,6 +134,36 @@ function askVerdict({ body, offered = ASKS } = {}) {
   return { ok: true, ask: b.ask, conversation, profile: String(b.profile), argv: b.argv.slice() };
 }
 
+/** 主开发 r9071 (3): THE LINES BOTH SIDES READ — ONE PURE MAKER for each line the owning side writes and the asking side reads, its
+ *  reader BESIDE it, both over ONE field list: a field added on one side alone is red (scripts/test-peer-link.mjs ④c). The route
+ *  (src/routes/peer-link.js) answers the pair and the status asks by the makers; the client (src/server/browser-peer-client.js) reads
+ *  them by the readers. Before this, the pair line stated no verbs while the client kept the verbs of the pair line and refused every
+ *  run whose verb was not stated: between two real VibeSpaces no linked command ran (found by a plan check, not a suite). */
+const LINE_FIELDS = Object.freeze({
+  pair: Object.freeze(['ok', 'v', 'link', 'name', 'asks', 'verbs', 'limits']),
+  status: Object.freeze(['ok', 'v', 'asks', 'verbs', 'limits']),
+});
+const VERB_MAX = 32;
+const listOfStrings = (x, max = 64) => (Array.isArray(x) ? x : []).filter((w) => typeof w === 'string' && w.length > 0 && w.length <= VERB_MAX).slice(0, max);
+/** the owning side's answer to a pair (its link made) */
+function pairLine({ link, name, limits = {} } = {}) {
+  return { ok: true, v: V, link: String(link || ''), name: clean(name, NAME_MAX), asks: [...ASKS], verbs: PV.offeredVerbs(), limits: limits && typeof limits === 'object' ? { ...limits } : {} };
+}
+/** the owning side's answer to a status ask */
+function statusLine({ limits = {} } = {}) {
+  return { ok: true, v: V, asks: [...ASKS], verbs: PV.offeredVerbs(), limits: limits && typeof limits === 'object' ? { ...limits } : {} };
+}
+/** the asking side's read of a pair line → exactly LINE_FIELDS.pair, each judged (an unknown ask dropped, a verb a bounded word) */
+function readPairLine(j) {
+  const o = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  return { ok: o.ok === true, v: o.v, link: String(o.link || ''), name: clean(o.name, NAME_MAX), asks: listOfStrings(o.asks).filter((a) => ASKS.includes(a)), verbs: listOfStrings(o.verbs), limits: o.limits && typeof o.limits === 'object' && !Array.isArray(o.limits) ? o.limits : {} };
+}
+/** the asking side's read of a status line → exactly LINE_FIELDS.status */
+function readStatusLine(j) {
+  const o = j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  return { ok: o.ok === true, v: o.v, asks: listOfStrings(o.asks).filter((a) => ASKS.includes(a)), verbs: listOfStrings(o.verbs), limits: o.limits && typeof o.limits === 'object' && !Array.isArray(o.limits) ? o.limits : {} };
+}
+
 /** THE CODES the asking side (B) speaks from — its OWN words, never the other side's text (an English key each, worded by t()). */
 const CODE_WORDS = Object.freeze({
   link_ended: i18nKey('That linked VibeSpace ended the link'),
@@ -191,5 +221,5 @@ function wordsOf(code) {
 
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
-  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, pausedWords,
+  addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, pausedWords, LINE_FIELDS, pairLine, statusLine, readPairLine, readStatusLine,
 };
