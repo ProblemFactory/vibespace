@@ -111,6 +111,7 @@ import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发
 import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
+import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // ⑭ row B-98ea unit 2c: its hub through the one boot (§57c)
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
@@ -2595,23 +2596,21 @@ async function legLinkedHolder() {
   let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
   if (!REAL_AB || !abVer) return skip(`${DRIVER.skip} ⑭ the real agent-browser is not resolvable here (${REAL_AB || 'nothing on PATH'})`);
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
-  const HOME14 = scratchHome('browser-live-holder', fs);
-  fs.mkdirSync(path.join(HOME14, '.agent-browser'), { recursive: true });
+  // THE HUB THROUGH THE ONE BOOT (scripts/hub-boot.mjs — test-architecture §57c): a minted root holds its tree, its HOME (the driver's
+  // own line written: driverHome, §47g) and every process it starts (ended by the root at the end); the env carries the per-run
+  // singleton-Desktop names (§57)
+  const root14 = mintRoot('bl-holder'), wt = path.join(root14, 't');
+  const HOME14 = driverHome(path.join(root14, 'home'));
   if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(HOME14, '.agent-browser', 'browsers'));   // the installed browser, read-only use
-  const wt = path.join(ROOT, 'wt14');
-  const procs14 = []; let ws = null;
+  let hub = null, ws = null;
   try {
     execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', wt, 'HEAD'], { stdio: 'ignore', env: gitEnvFrom(process.env) }); worktrees.add(wt);
     for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) { execFileSync('rm', ['-rf', path.join(wt, f)]); execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]); }
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
     const PORT = await freePort(), origin = `http://127.0.0.1:${PORT}`, PASS = 'holder-leg-sign-in-14';
-    const env = {}; for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('AGENT_BROWSER_') && k !== 'WAYLAND_DISPLAY') env[k] = v;
-    Object.assign(env, { ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin, PORT: String(PORT) });
-    let journal = '';
-    const srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    procs.add(srv); procs14.push(srv);
-    srv.stdout.on('data', (d) => { journal += d; }); srv.stderr.on('data', (d) => { journal += d; });
-    if (!ok(verdictOf(await until(() => journal.includes('Ready.'), 40000, 100)), '⑭ the hub booted — sign-in ON, its address named, the real agent-browser on its PATH', journal.slice(-600))) return;
+    hub = startHub({ root: root14, tree: wt, port: PORT, log: 'holder-hub', env: { ...strippedEnv(), ...VNC_ENV, PATH: `${path.dirname(REAL_AB)}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME14, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASS, VIBESPACE_PUBLIC_URL: origin } });
+    const up = await hub.ready().then(() => true, (e) => { console.log(`    (⑭ the hub's own end: ${String((e && e.message) || e).slice(0, 300)})`); return false; });
+    if (!ok(up, '⑭ the hub booted through the one boot — sign-in ON, its address named, the real agent-browser on its PATH', String(hub.log()).slice(-600))) return;
     // the owner signs in (POST /api/login): the vs_token cookie rides every owner ask and the watch's handshake
     const lr = await fetch(`${origin}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ password: PASS }) });
     const cookie = String(lr.headers.get('set-cookie') || '').split(';')[0];
@@ -2668,9 +2667,7 @@ async function legLinkedHolder() {
     console.log('    (⑭ the watch on a profile drawn on its own display — the X road: this leg\'s profile draws by the page\'s own picture; that watch stays owed, as 主开发 r8978 named it)');
   } finally {
     try { if (ws) ws.close(); } catch { /* closed */ }
-    for (const p of procs14.reverse()) { try { p.kill('SIGKILL'); } catch { /* gone */ } }
-    reapDaemons(new Set(), { cwdUnder: wt });   // the real daemons and browsers this leg's hub started (their cwd is the leg's worktree)
-    try { fs.rmSync(HOME14, { recursive: true, force: true }); } catch { /* */ }
+    if (hub) { try { await hub.stop(); } catch { /* the minted root ends what is left at the end */ } }
   }
 }
 
