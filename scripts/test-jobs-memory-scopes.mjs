@@ -1125,8 +1125,11 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
   if (!realOf('prlimit') || !realOf('setsid')) { skip++; ok.say('  - SKIP the one-clock leg: no prlimit or setsid here'); return; }
   const one = async (grace) => {
     const dir = scratch(), termF = path.join(dir, 'esc.term'), pidF = path.join(dir, 'esc.pid');
-    // the escapee starts BEFORE the main ignores TERM (a signal ignored on entry cannot be trapped); it notes each SIGTERM and forks on
-    const ESC = `setsid sh -c 'echo $$ > ${pidF}; trap "date +%s%N >> ${termF}" TERM; while :; do sleep 30 & wait $!; done' >/dev/null 2>&1 </dev/null &`;
+    // the escapee starts BEFORE the main ignores TERM (a signal ignored on entry cannot be trapped); it notes its first SIGTERM and forks on.
+    // THE NOTE IS ITS SHELL's OWN WRITE (r7920's form, ㊶ above): a builtin redirection, the file's own time the SIGTERM's — a `date` child
+    // (the form before) is a process the drain can reach: the read of 0a48e5f6c (its first try) met it still running at every close, its
+    // note never written (termIn read as minus the leg's own clock at four graces at once)
+    const ESC = `setsid sh -c 'echo $$ > ${pidF}; trap "[ -e ${termF} ] || : > ${termF}" TERM; while :; do sleep 30 & wait $!; done' >/dev/null 2>&1 </dev/null &`;
     const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: grace } }); // ONE grace: the wrapper's and the engine's
     const j = E.jobs.get(E.create({ kind: 'service', name: `deaf-main-${grace}`, cmd: { argv: ['sh', '-c', `${ESC} trap "" TERM; echo ready; exec sleep 60`] }, restart: 'never', memoryMb: 1024, owner }, caller).job.id);
     await fact(() => ready(j) && fs.existsSync(pidF), 'the job\'s «ready» before the leg acts (wait 6 of 10)');
@@ -1148,7 +1151,7 @@ leg('§3 REAL ㊱ A STOP HAS ONE CLOCK — a pod\'s service whose main is deaf t
       await E._sweep();
       if (goneAt && Date.now() - t0 > step + 300) break;
     }
-    const terms = (() => { try { return fs.readFileSync(termF, 'utf8').trim().split('\n').map((l) => Math.round(Number(l) / 1e6)); } catch { return []; } })();
+    const terms = (() => { try { return [Math.round(fs.statSync(termF).mtimeMs)]; } catch { return []; } })();   // the note's own write time: the escapee's first SIGTERM
     const ex = readJson(exitOf(j)) || {}, snap = E.snapshot(j), escAlive = alive(esc);
     try { process.kill(esc, 'SIGKILL'); } catch { } try { process.kill(-st.pid, 'SIGKILL'); } catch { }
     stopEngine(E);
@@ -1454,14 +1457,14 @@ leg('§3 REAL ㊸ A SIGNAL GOES TO A PROVEN IDENTITY — a pod\'s task whose MAI
   if (!realOf('prlimit') || !realOf('setsid')) { skip++; ok.say('  - SKIP the setsid-main leg: no prlimit or setsid here'); return; }
   const dir = scratch(), termF = path.join(dir, 'main.term');
   const E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 2000 } });
-  const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap 'date +%s%N > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
+  const j = E.jobs.get(E.create({ kind: 'task', name: 'setsid-main', cmd: { argv: ['setsid', 'sh', '-c', `trap ': > ${termF}; exit 0' TERM; echo ready; while :; do sleep 0.1; done`] }, memoryMb: 1024, owner }, caller).job.id);
   await fact(() => ready(j), 'the job\'s «ready» before the leg acts (wait 8 of 10)');
   const st = E._readStamp(j), main = Number((() => { try { return fs.readFileSync(`/proc/${st.pid}/task/${st.pid}/children`, 'utf8').trim().split(/\s+/)[0]; } catch { return 0; } })());
   const mainPgrp = (() => { try { const t = fs.readFileSync(`/proc/${main}/stat`, 'utf8'); return Number(t.slice(t.lastIndexOf(')') + 2).split(' ')[2]); } catch { return 0; } })();
   const t0 = Date.now();
   E.stop(j);
   await fact(() => fs.existsSync(exitOf(j)) && !alive(st.pid), 'the job\'s end after its stop (termAt)');
-  const termAt = (() => { try { return Math.round(Number(fs.readFileSync(termF, 'utf8').trim()) / 1e6); } catch { return 0; } })();
+  const termAt = (() => { try { return Math.round(fs.statSync(termF).mtimeMs); } catch { return 0; } })();   // the main's own builtin write, its time the SIGTERM's (r7920's form: never a `date` child the drain can reach)
   const ex = readJson(exitOf(j)) || {}, said = (fs.readFileSync(lastRun(j).log, 'utf8').match(/\[job-wrapper\] stop: [^\n]*/) || [''])[0];
   if (alive(main)) { try { process.kill(main, 'SIGKILL'); } catch { } }
   stopEngine(E);
