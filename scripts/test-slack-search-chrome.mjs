@@ -237,8 +237,12 @@ setMode({ slackScopes: `${SV.FX.scopesHeader},search:read` });
 
 // 主开发 r8958 (the same pin as test-channel-api-chrome's, restated with it): the stub's Slack hosts are its Web API AND its files
 // (files.slack.com: the fetch of attachments by itself, B-5ab4 part B unit 2, on by default) — a miss NAMES each call by host, path and caller
-const offSlack = calls().filter((c) => c.host !== 'slack.com' && c.host !== 'files.slack.com').map((c) => ({ host: c.host, path: c.path, method: c.method, by: Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame' }));
-ok(verdictOf(offSlack.length === 0), `every intercepted vendor call went to the stub's Slack hosts (slack.com, files.slack.com): ${calls().length} call(s)`, offSlack.length ? { misses: offSlack } : undefined);
+// …and a call the stub REFUSED (主开发 r8961: a host it does not answer is never sent) is a miss too, marked
+const offSlackOf = (cs) => cs.filter((c) => c.refused === true || (c.host !== 'slack.com' && c.host !== 'files.slack.com')).map((c) => ({ host: c.host, path: c.path, method: c.method, by: Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame', ...(c.refused === true ? { refused: true } : {}) }));
+const offSlack = offSlackOf(calls());
+ok(verdictOf(offSlack.length === 0), `every vendor call went to the stub's Slack hosts (slack.com, files.slack.com), none refused: ${calls().length} call(s)`, offSlack.length ? { misses: offSlack } : undefined);
+const plantedOff = offSlackOf([{ host: 'updates.example.test', path: '/check', method: 'GET', by: ['plantedCheck src/planted.js:2'], refused: true }]);
+ok(plantedOff.length === 1 && plantedOff[0].refused === true && plantedOff[0].by === 'plantedCheck src/planted.js:2', 'RED CONTROL: a planted refused call is a miss named by its host, path and caller', plantedOff);
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
 if (fail && process.env.SLACK_SEARCH_DEBUG) console.error(srvLog.join('').slice(-3000));

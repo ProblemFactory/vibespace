@@ -1037,6 +1037,12 @@ const p2 = await newPage();
   ok(verdictOf(targets.every((t) => !VENDOR_HOSTS.test(t.url || ''))), `no chrome target ever loaded a vendor page (${targets.map((t) => t.url).join(', ').slice(0, 200)}) — the ${opened.length} consent URLs went to the stubbed window.open`);
   const calls = fs.readFileSync(path.join(stubDir, 'calls.ndjson'), 'utf-8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   ok(calls.length > 0 && gateOf(calls.some((c) => c.path === '/token')) && verdictOf(calls.some((c) => c.host === 'gmail.googleapis.com')), `the vendor stub answered the token exchanges and the mailbox reads (${calls.length} calls)`);
+  // 主开发 r8961: a host the stub does not answer is REFUSED and never sent — this scene reads no such record; each is named by host, path, caller
+  const refusedOf = (cs) => cs.filter((c) => c.refused === true).map((c) => ({ host: c.host, path: c.path, method: c.method, by: Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame' }));
+  const refusedCalls = refusedOf(calls);
+  ok(refusedCalls.length === 0, `no call of this scene was refused by the stub — a host it does not answer is never sent (${calls.length - refusedCalls.length} answered)`, refusedCalls.length ? { refused: refusedCalls } : undefined);
+  const plantedRefused = refusedOf([{ host: 'updates.example.test', path: '/check', method: 'GET', by: ['plantedCheck src/planted.js:2'], refused: true }]);
+  ok(plantedRefused.length === 1 && plantedRefused[0].host === 'updates.example.test' && plantedRefused[0].by === 'plantedCheck src/planted.js:2', 'RED CONTROL: a planted refused record is named by its host, path and caller', plantedRefused);
 }
 
 // ── ⑪ lane pod-oauth-callback (study 2 B2 — a pod's Connect dead-ended on the pod's own 127.0.0.1; the form said feishu

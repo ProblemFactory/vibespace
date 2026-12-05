@@ -177,6 +177,23 @@ if (!files) {
   for (const x of egressFiles) console.log(`     ${x.adapter ? '[adapter] ' : ''}${x.rel}: ${x.hosts.length ? x.hosts.join(', ') : '(no vendor host literal)'}`);
   ok(gateOf(input.some((f) => f.rel === 'src/channels/lark.js')) && gateOf(input.some((f) => f.rel === 'src/channels/gmail.js')) && gateOf(input.some((f) => f.rel === 'src/channels/live/gmail.js' && Array.isArray(f.egress))) && gateOf(input.some((f) => f.rel === 'src/gmail-sync.js')) && gateOf(input.some((f) => f.rel === 'src/mounts.js')) && verdictOf(input.some((f) => f.rel === 'server.js')),
     'SCOPE: the walk really covers the two adapters, the Gmail push lane (judged as an adapter), the two seeded files and server.js (a census that can pass vacuously is not a census)');
+  // ── r8958's follow (主开发 r8961): THE VENDOR STUB ANSWERS EVERY DECLARED HOST — a suite that says ZERO vendor calls preloads
+  // scripts/fixtures/channels-vendor-stub.cjs, which REFUSES (never sends) a host outside its list; so every host a channel adapter
+  // declares as its EGRESS is in that list (the host or a parent of it), read from the stub's own line: a host declared tomorrow is
+  // red here until the stub answers it
+  const stubText = fs.readFileSync(path.join(REPO, 'scripts/fixtures/channels-vendor-stub.cjs'), 'utf-8');
+  const stubLine = /^const HOSTS = Object\.freeze\((\[[^\n]*\])\);$/m.exec(stubText);
+  let stubHosts = [];
+  try { stubHosts = stubLine ? JSON.parse(stubLine[1].replace(/'/g, '"')) : []; } catch { stubHosts = []; }
+  const stubAnswers = (h, list) => list.some((d) => h === d || h.endsWith(`.${d}`));
+  const unansweredOf = (files, list) => files.filter((f) => Array.isArray(f.egress)).flatMap((f) => f.egress.map((h) => String(h).toLowerCase()).filter((h) => !stubAnswers(h, list)).map((h) => `${f.rel} → ${h}`));
+  const declaring = input.filter((f) => /^src\/channels\//.test(f.rel) && Array.isArray(f.egress) && f.egress.length);
+  const unanswered = unansweredOf(declaring, stubHosts);
+  ok(stubHosts.length > 0 && stubHosts.includes('slack.com') && declaring.length >= 4 && unanswered.length === 0,
+    `the vendor stub answers every host the channel adapters declare (${declaring.length} adapters, ${stubHosts.length} stub hosts, ${unanswered.length} unanswered)`, unanswered.join('\n    '));
+  const plantedUnanswered = unansweredOf([{ rel: 'src/channels/planted.js', egress: ['api.planted.test', 'slack.com'] }], stubHosts);
+  ok(plantedUnanswered.length === 1 && plantedUnanswered[0] === 'src/channels/planted.js → api.planted.test',
+    'RED CONTROL: an adapter that declares a host the stub does not answer is red, named by its file and host (src/channels/planted.js → api.planted.test)', plantedUnanswered);
   ok(r.undeclared.length === 0, `every host a channel adapter constructs a request to is in its own EGRESS (${r.undeclared.length} undeclared)`, r.undeclared.map((x) => `${x.rel} → ${x.host}`).join('\n    '));
   ok(r.deadDeclared.length === 0, `every EGRESS entry is a host the adapter really names (${r.deadDeclared.length} dead declarations)`, r.deadDeclared.map((x) => `${x.rel} declares ${x.host} but never names it`).join('\n    '));
   ok(r.offenders.length === 0, `every other outbound request targets an allowlisted (file, host) WITH a reason (${r.offenders.length} undecided)`,

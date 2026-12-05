@@ -374,15 +374,19 @@ p10.close();
 const callsOf = (text) => String(text).split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { unparsable: l.slice(0, 160) }; } });
 const SLACK_HOSTS = new Set(['slack.com', 'files.slack.com']);
 const callerOf = (c) => (Array.isArray(c.by) && c.by.length ? c.by.join(' ← ') : 'no product frame');
-const missesOf = (calls) => calls.filter((c) => !SLACK_HOSTS.has(c.host)).map((c) => ({ host: c.host, path: c.path, method: c.method, by: callerOf(c), unparsable: c.unparsable }));
+// a REFUSED record (主开发 r8961: a host the stub does not answer is never sent, recorded with the mark) is a miss as well, named the same way
+const missesOf = (calls) => calls.filter((c) => c.refused === true || !SLACK_HOSTS.has(c.host)).map((c) => ({ host: c.host, path: c.path, method: c.method, by: callerOf(c), ...(c.refused === true ? { refused: true } : {}), unparsable: c.unparsable }));
 const stubCalls = callsOf(fs.readFileSync(path.join(STUB, 'calls.ndjson'), 'utf-8'));
 const offHost = missesOf(stubCalls), fileCalls = stubCalls.filter((c) => c.host === 'files.slack.com');
-ok(offHost.length === 0, `every intercepted vendor call went to the stub's Slack hosts (slack.com, files.slack.com): ${stubCalls.length} call(s), ${fileCalls.length} to files.slack.com${fileCalls.length ? ` — ${[...new Set(fileCalls.map((c) => `${c.path} by ${callerOf(c)}`))].join('; ')}` : ''}`,
+ok(offHost.length === 0, `every vendor call went to the stub's Slack hosts (slack.com, files.slack.com), none refused (a host the stub does not answer is never sent): ${stubCalls.length} call(s), ${fileCalls.length} to files.slack.com${fileCalls.length ? ` — ${[...new Set(fileCalls.map((c) => `${c.path} by ${callerOf(c)}`))].join('; ')}` : ''}`,
   offHost.length ? { misses: offHost } : undefined);
 // its RED CONTROL: one planted record off the Slack hosts — the same judge names it by host, path and caller
 const planted = missesOf(callsOf(JSON.stringify({ at: 1, method: 'GET', host: 'gmail.googleapis.com', path: '/gmail/v1/users/me/messages', by: ['plantedCaller src/planted.js:1'] })));
 ok(planted.length === 1 && planted[0].host === 'gmail.googleapis.com' && planted[0].path === '/gmail/v1/users/me/messages' && planted[0].by === 'plantedCaller src/planted.js:1',
   'RED CONTROL: a call the stub took off the Slack hosts is a miss NAMED by its host, path and caller (gmail.googleapis.com /gmail/v1/users/me/messages by plantedCaller src/planted.js:1)', planted);
+const plantedRefused = missesOf(callsOf(JSON.stringify({ at: 2, method: 'GET', host: 'updates.example.test', path: '/check', by: ['plantedCheck src/planted.js:2'], refused: true })));
+ok(plantedRefused.length === 1 && plantedRefused[0].refused === true && plantedRefused[0].host === 'updates.example.test' && plantedRefused[0].by === 'plantedCheck src/planted.js:2',
+  'RED CONTROL: a call the stub REFUSED (never sent) is a miss named by its host, path and caller, marked refused', plantedRefused);
 
 // ⑩ THE API LOG IS NEVER BLANK (lane channel-api-log-blank) — the hub's shape, a roster at the picker's cap
 console.log('⑩ the API log is never blank: the hub\'s shape under a full roster, «Loading…», the error line, the empty state, keyed rows');

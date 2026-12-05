@@ -5,7 +5,10 @@
 //   NODE_OPTIONS=--require <this file>   VS_VENDOR_STUB_DIR=<scratch dir>
 // it replaces globalThis.fetch BEFORE server.js runs, so the Gmail adapter
 // (which binds globalThis.fetch at create time) talks to these canned answers
-// for the Google hosts; every other URL passes through untouched. The consent
+// for the Google hosts. A host it does not answer NEVER LEAVES the machine (主开发 r8961): the loopback (and a URL that is
+// no http(s) address) passes through; every other host is REFUSED as with no network (a failed fetch), recorded with
+// `refused: true` and its caller. Its list is every host the tree's channel adapters declare as their EGRESS (a host
+// and its subdomains), held to them by test-channels-egress. The consent
 // itself is the product's own loopback (oauth-loopback.js): the suite lands the
 // browser's redirect on it (or pastes it back), and the token EXCHANGE the
 // loopback then makes is answered here.
@@ -19,7 +22,15 @@
 const fs = require('fs');
 const path = require('path');
 const DIR = process.env.VS_VENDOR_STUB_DIR || null;
-const HOSTS = new Set(['oauth2.googleapis.com', 'accounts.google.com', 'gmail.googleapis.com', 'www.googleapis.com', 'pubsub.googleapis.com', 'open.feishu.cn', 'open.larksuite.com', 'slack.com', 'files.slack.com']);
+// the hosts this stub answers: every channel adapter's declared EGRESS (one line: test-channels-egress reads it)
+const HOSTS = Object.freeze(['oauth2.googleapis.com', 'accounts.google.com', 'gmail.googleapis.com', 'www.googleapis.com', 'mail.google.com', 'docs.googleapis.com', 'sheets.googleapis.com', 'slides.googleapis.com', 'drive.googleapis.com', 'people.googleapis.com', 'tasks.googleapis.com', 'pubsub.googleapis.com', 'open.feishu.cn', 'accounts.feishu.cn', 'open.larksuite.com', 'accounts.larksuite.com', 'feishucdn.com', 'larksuitecdn.com', 'slack.com', 'files.slack.com', 'avatars.slack-edge.com', 'api.slack.com', 'problemfactory.github.io']);
+// a declared host covers its subdomains (Lark's pictures come from s1-imfile.feishucdn.com …)
+const within = (h, list) => list.some((d) => h === d || h.endsWith(`.${d}`));
+// the people's picture hosts get a plain canned answer: a 1×1 PNG
+const PICTURE_HOSTS = Object.freeze(['avatars.slack-edge.com', 'feishucdn.com', 'larksuitecdn.com']);
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+// the loopback: the scratch hub's own addresses (its routes, the suite's own servers) — the one passage to the real network
+const LOOPBACK = (h) => h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '[::1]' || h === '::1' || h === '0.0.0.0';
 // design 012 (Slack S1): slack.com / files.slack.com are answered by the SAME recorded fake the fast suites use
 // (scripts/fixtures/slack-vendor.cjs), its messages moved to an hour ago (the store keeps recent messages only)
 // lane slack-search: mode.json `slackScopes` (the scopes header Slack answers — e.g. with search:read) and `slack429`
@@ -47,9 +58,16 @@ const byOf = (stack) => String(stack || '').split('\n').slice(1).filter((l) => !
 globalThis.fetch = async function stubFetch(url, init = {}) {
   let u;
   try { u = new URL(String(url && url.url ? url.url : url)); } catch { return real(url, init); }
-  if (!HOSTS.has(u.hostname)) return real(url, init);
+  if (!/^https?:$/.test(u.protocol) || LOOPBACK(u.hostname)) return real(url, init);
+  if (!within(u.hostname, HOSTS)) {
+    // NEVER SENT (主开发 r8961): refused as with no network, recorded with the mark and its caller — a suite that says ZERO
+    // vendor calls reads no such record
+    if (DIR) { try { fs.appendFileSync(path.join(DIR, 'calls.ndjson'), JSON.stringify({ at: Date.now(), method: (init && init.method) || 'GET', host: u.hostname, path: u.pathname, by: byOf(new Error().stack), refused: true }) + '\n'); } catch {} }
+    throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(`getaddrinfo ENOTFOUND ${u.hostname} (refused by the vendor stub: a host it does not answer is never sent)`), { code: 'ENOTFOUND', hostname: u.hostname }) });
+  }
   const m = mode();
   if (DIR) { try { fs.appendFileSync(path.join(DIR, 'calls.ndjson'), JSON.stringify({ at: Date.now(), method: (init && init.method) || 'GET', host: u.hostname, path: u.pathname, by: byOf(new Error().stack) }) + '\n'); } catch {} }
+  if (within(u.hostname, PICTURE_HOSTS)) return new Response(PICTURE, { status: 200, headers: { 'Content-Type': 'image/png' } });
   if (u.hostname === 'slack.com' || u.hostname === 'files.slack.com') { slackMode.scopes = m.slackScopes || undefined; slackMode.status429 = m.slack429 || undefined; return slackFake.fetchFn(url, init); }
   if (u.hostname === 'oauth2.googleapis.com' && u.pathname === '/token') {
     const form = new URLSearchParams(String((init && init.body) || ''));
