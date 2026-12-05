@@ -504,7 +504,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let timer = null;
     const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
     let x;
-    try { x = await Promise.race([ask, late]); } finally { clearTimeout(timer); }
+    try { x = await Promise.race([ask, late]); }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }   // E1's causes by name: the reader's refusal, else «could not be read»
+    finally { clearTimeout(timer); }
     notePassAsked(passAsked(fp, prefix, r.sessionId));   // the lane walks this pass (answered or still walking)
     if (x === RANGE_LATE) return { notHere: 'late' };
     const from = Number(x && x.from), to = Number(x && x.to);

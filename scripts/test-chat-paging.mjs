@@ -1069,6 +1069,9 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // sentence (its red: test-history-seam §11). 主开发 r8097 (L1): while a window's «not loaded» line stands over an empty window it
 // ALONE speaks — the wheel at the top draws no retry row and says no «No earlier messages», and nothing is probed for it.
 // (d) 主开发 r8154 (2): THE ONE END — a transcript that ENDS on a rewound row: its cut is drawn by the window's own (async) load.
+// (e) E4 stage 1 (主开发 r8154; history.rangeCards ON by default): an older page's tool call whose result lies on a LATER page (here: inside
+// the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
+// is test-range-identity §13, the slab's copy pending, the range's complete).
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1119,6 +1122,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       overlap: (() => { const a = v._historyNotLoadedEl && v._historyNotLoadedEl.isConnected ? v._historyNotLoadedEl.getBoundingClientRect() : null, b = pill ? pill.getBoundingClientRect() : null; return !!(a && b && a.width && b.width && a.bottom > b.top + 1 && b.bottom > a.top + 1 && a.right > b.left && b.right > a.left); })(),
       said: !!v._noEarlierSaid,
       rewoundCards: list.querySelectorAll('.chat-msg-rewound').length,
+      farTool: (() => { const c = list.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); return c ? { pending: !!c.querySelector('.chat-tool-output-pending'), result: (c.textContent || '').includes('far result e4'), gap: c.classList.contains('chat-gap-msg') } : null; })(),
       rewindNote: [...list.querySelectorAll('.chat-msg')].map((e) => (e.textContent || '').trim()).find((x) => x.includes('\u21b6')) || null,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
       row: pill ? { text: pill.firstChild && pill.firstChild.nodeType === 3 ? pill.firstChild.textContent : pill.textContent, kind: st.dataset.kind, retry: link ? link.textContent : null, at: r && r.width ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null } : null,
@@ -1179,7 +1183,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
   // a PLANT for the seat's scene: the page's own drawer shows a pill while the «not loaded» line stands (no road draws the retry row there now)
   const PLANT_PILL = (sid, on) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v) return 0; if (${on ? 'true' : 'false'}) v._showHistoryStatus('a planted status pill (the seat scene)', { kind: 'info' }); else v._hideHistoryStatus(); return 1; })()`;
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1288,6 +1292,42 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         !!o && o.rewoundCards === 2 && typeof o.rewindNote === 'string' && /2/.test(o.rewindNote) && TAKEN[lang].test(o.rewindNote), sayRow(o));
       await shoot(SIDD, `${no}-rewound-tail-${lang}-1280.png`);
       await closeView(SIDD);
+    }
+    // (e) E4 stage 1: THE RANGE's CARDS — a history window over FA's form (short older turns, then the big tool turns the resident
+    // holds), with ONE tool call at the end of the short part whose result comes twelve big turns later, inside the resident. The wheel
+    // up past the resident's top asks the first older page: the call is drawn with its result (the pass paired it), never «running…»
+    const SIDE = fixtureSid('e4e'), FE = path.join(PROJ, `${SIDE}.jsonl`);
+    {
+      let t = Date.now() - 4 * 86400e3, n = 0;
+      const tse = () => new Date((t += 10e3)).toISOString();
+      const fd = fs.openSync(FE, 'w');
+      try {
+        const put = (o) => fs.writeSync(fd, JSON.stringify(o) + '\n');
+        for (let i = 0; i < 1500; i++) {
+          put({ type: 'user', message: { role: 'user', content: `range question ${i}` }, uuid: `e4e-u-${n++}`, timestamp: tse() });
+          put({ type: 'assistant', message: { id: `e4emsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `range answer ${i}` }], usage: { input_tokens: 10, output_tokens: 5 } }, uuid: `e4e-a-${n++}`, timestamp: tse() });
+        }
+        put({ type: 'user', message: { role: 'user', content: 'range question: the far call' }, uuid: `e4e-u-${n++}`, timestamp: tse() });
+        put({ type: 'assistant', message: { id: `e4emsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_e4far_0001', name: 'Bash', input: { command: 'echo far' } }], usage: {} }, uuid: `e4e-t-${n++}`, timestamp: tse() });
+        const BIG = 'o'.repeat(256 * 1024);
+        for (let i = 0; fs.fstatSync(fd).size < 34 * 1048576; i++) {
+          const tid = `toolu_e4e_${i}`;
+          put({ type: 'assistant', message: { id: `e4emsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: tid, name: 'Bash', input: { command: `echo ${i}` } }], usage: {} }, uuid: `e4e-t-${n++}`, timestamp: tse() });
+          put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: `ok ${i}` }] }, toolUseResult: { stdout: BIG, stderr: '' }, uuid: `e4e-r-${n++}`, timestamp: tse() });
+          if (i === 12) put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_e4far_0001', content: 'far result e4' }] }, uuid: `e4e-r-${n++}`, timestamp: tse() });
+        }
+      } finally { fs.closeSync(fd); }
+    }
+    for (const [lang, no] of [['en', '15'], ['zh', '16']]) {
+      if (!(await stage(lang, 1280, 800, false))) continue;
+      const o = await open(SIDE, `range cards ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (e) ${lang}: the view open and its probe answered`);
+      const f = o ? await wheelUntil(SIDE, (x) => !!x.farTool, 150000, `§4i (e) ${lang}: the far call's card drawn by an older page`) : null;
+      check(`§4i (e) ${lang}: an older page's tool call whose result lies inside the resident is drawn WITH its result (${f && f.farTool ? (f.farTool.pending ? 'running…' : f.farTool.result ? 'its result' : 'no result') : 'not drawn'}; an older card: ${f && f.farTool && f.farTool.gap}) — the range's cards (E4 stage 1; RED: test-range-identity §13, E1's slab pending)`,
+        !!f && !!f.farTool && f.farTool.pending === false && f.farTool.result === true && f.farTool.gap === true, sayRow(f));
+      await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
+      await sleep(300);
+      await shoot(SIDE, `${no}-range-far-result-${lang}-1280.png`);
+      await closeView(SIDE);
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed

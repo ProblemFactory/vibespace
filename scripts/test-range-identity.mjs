@@ -20,7 +20,7 @@ import './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of th
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 
 const require = createRequire(import.meta.url);
@@ -484,6 +484,11 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js rangeCardsAt; src
     CX.transcriptConvertAsync = () => new Promise(() => { });
     const t0 = Date.now(), late = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, waitMs: 40 });
     ok(late.notHere === 'late' && Date.now() - t0 < 5000, `a pass that does not answer within its wait is not waited for (${late.notHere} after ${Date.now() - t0} ms): the route draws E1's slab, the pass goes on`, late);
+    CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }); };
+    let caught = null; try { await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX }); } catch (e) { caught = e; }
+    CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('the transcript reader is restarting'), { code: 'transcript_reader_restarting' }); };
+    let caught2 = null; try { await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX }); } catch (e) { caught2 = e; }
+    ok(!!caught && caught.code === 'transcript-unreadable' && !!caught2 && caught2.code === 'transcript_reader_restarting', `a lane read that fails is E1's cause by name (${caught && caught.code}); the reader's refusal stays the reader's (${caught2 && caught2.code})`);
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
   ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /if \(!slab\) \{\n\s+try \{ slab = await transcripts\.gapSlabAt\(/.test(R) && /\.\.\.\(cards \? \{ cards \} : \{\}\) \}\);/.test(R),
@@ -536,6 +541,22 @@ console.log('§12 THE SEED WHERE NOBODY LOOKS (主开发 r8937 / r8938 (1): src/
   const WSs = read('src/ws-handler.js');
   ok(/session\.clients\.delete\(ws\);\n\s+resizeSessionToMin\(session, sid\);\n\s+reseedAfterLeave\(session, sid\);/.test(WSs) && /const ticket = await LOAD_LINE\.enter\(sid, \{ bulk: true, wanted, loaded: \(\) => false \}\);/.test(WSs) && /await readOffLoop\(sm, \{ label: `reseed \$\{sid\}`, wanted, bulk: true \}\);/.test(WSs),
     'the wiring: a closed socket asks it after its page leaves; the records come through the load line and off the loop, as an attach reads them');
+}
+
+console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; src/lib/history-causes.js slabCardsToReplace, src/lib/chat-view-seek.js)');
+{
+  const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+  // the far result: A's call drawn first by E1's slab (pending: its result lies on a later page), then the range's copy of it (complete)
+  const call = `${PREFIX}:t:toolu_e4a00000fa`, from = A.mark.farCall - 2, to = A.mark.farCall + 1;
+  const slabCard = e1Slab(A.L, from, to).messages.find((m) => m.id === call), En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean));
+  const rangeCard = PASS.rangeAt(P, (k) => En[k] || null, from, to).messages.find((m) => m.id === call);
+  const drawn = new Map([[call, HC.cardSig(slabCard || {})]]);
+  const swap = HC.slabCardsToReplace([rangeCard], drawn), same = HC.slabCardsToReplace([slabCard], drawn), fresh = HC.slabCardsToReplace([rangeCard], new Map());
+  ok(!!slabCard && !!rangeCard && slabCard.status === 'pending' && rangeCard.status === 'complete' && swap.length === 1 && swap[0] === rangeCard && same.length === 0 && fresh.length === 0,
+    `a held older card whose new copy differs is replaced in place (${slabCard && slabCard.status} → ${rangeCard && rangeCard.status}); the same copy again is not (${same.length}); a card the page does not hold is drawn, not replaced (${fresh.length})`, { slab: slabCard && slabCard.status, range: rangeCard && rangeCard.status });
+  const SKs = read('src/lib/chat-view-seek.js');
+  ok(/if \(data && data\.cards === 'range'\) \{/.test(SKs) && /for \(const msg of slabCardsToReplace\(msgs, drawn\)\) \{/.test(SKs) && /old\.replaceWith\(el\);/.test(SKs) && /el\.dataset\.gapId = msg\.id; el\._gapSig = cardSig\(msg\); \}/.test(SKs),
+    'the page: a range\'s answer replaces the older cards it drew whose copy differs (in place, the same element\'s spot), every drawn card keeps the copy it was drawn with; E1\'s slab answers as it stood');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
