@@ -889,8 +889,10 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
   const fd0 = fs.openSync(fp, 'r');
   try {
     const head = headOf(fd0, Math.min(4096, st.size));
+    const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(fp); e = null; }
-    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix: (q && q.prefix) || 'gap', threadId: (q && q.threadId) || null }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(fp, e); }
+    else if (e && kind !== 'status' && (e.pass.prefix !== prefix || e.pass.threadId !== threadId || e.pass.sig !== HP.inputsSig(inputs))) { PASSES.delete(fp); e = null; }   // another conversation's ids or inputs: another pass
+    if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(fp, e); }
   } finally { fs.closeSync(fd0); }
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
   if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e), passes: PASSES.size };

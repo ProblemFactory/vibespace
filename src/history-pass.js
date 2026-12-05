@@ -18,8 +18,22 @@
 // «THE CHECKPOINT FORM»), the card list a tail window plus the ledger — with the identity suite unchanged as the judge.
 const v8 = require('v8');
 const { createMessageManager } = require('./normalizers');
-const { PEER_RECORDED } = require('./message-manager');
+const { PEER_RECORDED, MessageManager } = require('./message-manager');
+const SP = require('./sent-provenance.js');
 const SEAM = require('./history-seam.js');
+
+/** THE CONVERSION's INPUTS (the plan check's finds 17 / 29): the conversation's SENT ROWS (VibeSpace's own record, B-9a2e — they class
+ *  a person's record typed or not, and so its turn) and chat.hideEmptyHooks (an empty hook's card drawn or not). A worker has neither
+ *  (no store, no settings): the hub hands its own with the ask, and `fn` converts with them as the hub's own conversion does. null =
+ *  the module's own (the hub's store and settings in-process) */
+function withInputs(inputs, fn) {
+  if (!inputs) return fn();
+  const prev = MessageManager.getSetting, hide = inputs.hideEmptyHooks !== false;
+  MessageManager.getSetting = (k) => (k === 'chat.hideEmptyHooks' ? hide : prev ? prev(k) : undefined);
+  try { return SP.withRows(Array.isArray(inputs.sent) ? inputs.sent : [], fn); } finally { MessageManager.getSetting = prev; }
+}
+/** the inputs' signature: a pass made under other inputs is another pass */
+const inputsSig = (inputs) => (inputs ? `${SP.sigOf(inputs.sent)}|${inputs.hideEmptyHooks === false ? 'shown' : 'hidden'}` : '');
 
 const CHECKPOINT_EVERY = 8 * 1024 * 1024;   // a checkpoint at the first run start past every 8 MiB (the warm-up's bound: ≤ 8 MiB + one run)
 // fields that are wiring, not data — taken from the fresh manager at a restore (listeners hold functions; the record table holds one)
@@ -34,9 +48,10 @@ const GLOBAL = new Set(['_rkCounts', '_ledger']);
 // into a checkpoint: a key's 64-bit hash and its FIRST mint line in typed arrays (open addressing), the exact key with every mint line
 // only for the few keys minted twice or more. A manager restored at line L counts a key «as of» L (its mints before L) plus its own.
 // A COLLISION (two keys of one 64-bit hash; about 2 in 100 million at 800 000 keys): the later key's cards count one higher than a
-// full load counts them (`…:m:B.1` where a full load mints `…:m:B`) — never another card's id, the key being in the id; the pass, the
-// resident and every range count alike, so they agree at every seam; only beside an exact count (an off-road slab, a live edit naming
-// the full load's id) is that one card drawn twice or left with its earlier state until the next load — never lost.
+// full load counts them (a full load mints `B`, `B.1`; the collided count `B.1`, `B.2` — so its FIRST card carries the full load's
+// SECOND card's id). The pass, the seeded resident and every range count alike, so they agree with each other at every seam. Only
+// beside a card minted by an exact count (the off road's slab, a resident not seeded by the pass, a live edit naming the full load's
+// id) can one of that key's cards meet a neighbour's id: drawn twice, or dropped by the page as already held, until the next load.
 let HASH_MASK = 0xffffffff;   // tests only (_setHashBitsForTest): a narrow hash plants collisions
 const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
 const hashPair = (k) => [fnv(k, 0x811c9dc5) & HASH_MASK, HASH_MASK === 0xffffffff ? (fnv(k, 0x9e3779b1) | 1) >>> 0 : 1];
@@ -230,7 +245,7 @@ function feedOne(mm, rec) {
 
 /** THE PASS. `entries`: the file's records in order, each { line, start, rec } (start: its byte offset). → the pass:
  *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed } */
-function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW } = {}) {
+function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   mm._live = false;
   const mints = new MintTable(), ledger = windowSize > 0 ? new Ledger() : null, st = { ord: 0 };
@@ -241,31 +256,34 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   const checkpoints = [], results = new Map();
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger,
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs),
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
     feed(entries) {
       if (done) throw new Error('the pass has ended');
-      for (const e of entries) {
-        const rec = e.rec;
-        if (!rec || typeof rec !== 'object' || isSub(rec)) continue;
-        const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
-        if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= every)) {
-          checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm) });
-          lastCp = e.start;
-        }
-        for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
-        liveLine = e.line;
-        feedOne(mm, withLine(rec, e.line));
-        if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize);
-        prevKey = key; fed++; lastLine = e.line;
-      }
+      withInputs(inputs, () => feedAll(entries));
       return pass;
     },
     /** the file's real end: the converter's one end (a trailing rewind's row stands, a streaming card closes) */
-    finish() { if (!done) { mm._finishHistory(); done = true; } return pass; },
+    finish() { if (!done) { withInputs(inputs, () => mm._finishHistory()); done = true; } return pass; },
   };
+  function feedAll(entries) {
+    for (const e of entries) {
+      const rec = e.rec;
+      if (!rec || typeof rec !== 'object' || isSub(rec)) continue;
+      const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
+      if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= every)) {
+        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm) });
+        lastCp = e.start;
+      }
+      for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
+      liveLine = e.line;
+      feedOne(mm, withLine(rec, e.line));
+      if (ledger) stampAndTrim(mm, ledger, st, e.line, windowSize);
+      prevKey = key; fed++; lastLine = e.line;
+    }
+  }
   return pass;
 }
 
@@ -273,7 +291,8 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
  *  pairing). `entryAt(line)` → that line's { line, start, rec } or null (a blank or broken line). The checkpoint is the nearest at or
  *  below a; the lines from it to a are fed with their cards not answered. A call minted in the range whose result lies at or past b
  *  is paired by feeding its result line once (its own cards not answered). */
-function rangeAt(pass, entryAt, a, b) {
+function rangeAt(pass, entryAt, a, b) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b)); }
+function rangeIn(pass, entryAt, a, b) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
@@ -308,4 +327,4 @@ function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };

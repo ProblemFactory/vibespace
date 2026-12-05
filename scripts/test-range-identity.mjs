@@ -130,6 +130,20 @@ function convD() {   // D «a rewind reaching back»: more cards than any window
   for (let i = 0; i < 5; i++) turn(i, 'after');
   return c;
 }
+function convE() {   // E «the inputs»: an empty hook's card (drawn only with chat.hideEmptyHooks off) and the auto-resume continue (VibeSpace's own send, by its row)
+  const c = maker();
+  c.person('first ask: list the files', 'p1');
+  c.said('msg_e4e0000001', call('toolu_e4e0000001', 'ls'));
+  const at = Date.parse(c.recs[c.recs.length - 1].timestamp) + 300;
+  c.raw({ type: 'attachment', parentUuid: c.recs[c.recs.length - 1].uuid, isSidechain: false, uuid: U(5001), timestamp: new Date(at).toISOString(), sessionId: SID, attachment: { type: 'hook_success', hookName: 'PostToolUse:Bash', hookEvent: 'PostToolUse', content: '', stdout: '', stderr: '', exitCode: 0 } }, 'hook');
+  c.result('toolu_e4e0000001', 'a.txt');
+  c.said('msg_e4e0000002', text('One file.'));
+  for (let i = 0; i < 4; i++) { c.person(`a side ask ${i}`); c.said(`msg_e4e00001${i}0`, text(`a side answer ${i} ${'~'.repeat(30)}`)); }
+  c.person(CONT, 'cont');
+  c.said('msg_e4e0000003', text('Continuing after the limit.'));
+  c.person('last ask', 'p9'); c.said('msg_e4e0000004', text('Last answer.'), 'end');
+  return c;
+}
 function written(name, c) {
   const fp = path.join(HOME, `${name}.jsonl`);
   fs.writeFileSync(fp, c.recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -350,6 +364,30 @@ console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as
   const kept = (budget) => { const P = CX._passesForTest(budget); P.clear(); toEnd(fp); toEnd(fp2); const ks = [...P.keys()].map((k) => path.basename(k)); CX._passesForTest(null); return ks; };
   const small = kept(1), big = kept(64 * 1024 * 1024);
   ok(small.join() === 'a-lane.jsonl' && big.length === 2, `two passes over a budget of 1 byte: the one asked first goes, the one asked last stays (${small.join(', ')}); CONTROL — under 64 MiB both stay (${big.join(', ')})`, { small, big });
+}
+
+console.log('§9 THE INPUTS (the plan check\'s finds 17 / 29): the sent rows and chat.hideEmptyHooks — the pass converts with the hub\'s own');
+{
+  const SP = require(path.join(REPO, 'src/sent-provenance.js'));
+  const E = written('e-inputs', convE()), contAt = Date.parse(JSON.parse(E.L[E.mark.cont]).timestamp);
+  const IN = { sent: [SP.rowOf(CONT, 'auto-resume', contAt - 2000)], hideEmptyHooks: false };
+  const WI = PASS.withInputs(IN, () => wholeOf(E.L)), W0 = wholeOf(E.L);
+  const hooks = (cards) => cards.filter((m) => /Hook:/.test(((m.content || [])[0] || {}).text || '')).length;
+  const contOf = (Wx) => bornAt(Wx, E.mark.cont)[0] || {};
+  ok(hooks(WI.cards) === 1 && hooks(W0.cards) === 0 && contOf(WI).originKind === 'auto-resume' && contOf(W0).typed === true, `the inputs change the whole: with them the empty hook is drawn (${hooks(WI.cards)} card; without: ${hooks(W0.cards)}) and the continue is VibeSpace's own (${contOf(WI).originKind}; without: typed ${contOf(W0).typed})`);
+  const E9 = entriesOf(E.L), rs = rangesAt(E.L, runStarts(E.L), Math.ceil(fs.statSync(E.fp).size / 4));
+  const judge = (P, Wx) => { const bad = []; for (const [a, b] of rs) { const d = compare(wholeIn(Wx, a, b), PASS.rangeAt(P, (k) => E9[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id))); if (d.length) bad.push({ at: `${a}–${b}`, d: d.slice(0, 2) }); } return bad; };
+  const PI = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512, inputs: IN }).feed(E9.filter(Boolean)).finish();
+  const P0 = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(E9.filter(Boolean)).finish();
+  const good = judge(PI, WI), red = judge(P0, WI);
+  ok(good.length === 0 && rs.length >= 3, `every range of a pass made with the hub's inputs (${rs.length}) equals the whole converted with them`, good.slice(0, 2));
+  ok(red.length > 0, `RED: a pass made without them answers ${red.length} of ${rs.length} ranges unlike that whole (the hook missing, the continue typed)`, red.slice(0, 1));
+  // the lane: the inputs ride the ask; a pass asked under other inputs is another pass
+  const TW = require(path.join(REPO, 'src/transcript-worker.js')), PG = { bytes: 4096, ms: 60000 };
+  const laneRange = (q, a, b) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp: E.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'range', a, b, ...q }, page: PG }).result; if (x && x.__foldMore) continue; break; } return (x && x.messages || []).filter((m) => !HUB_ONLY.test(m.id)); };
+  const [a0, b0] = rs[0];
+  const withIn = compare(wholeIn(WI, a0, b0), laneRange({ sent: IN.sent, hideEmptyHooks: false }, a0, b0)), without = compare(wholeIn(W0, a0, b0), laneRange({}, a0, b0));
+  ok(withIn.length === 0 && without.length === 0 && hooks(wholeIn(WI, a0, b0)) === 1, `the lane's range ${a0}–${b0} with the hub's inputs equals the whole made with them; asked again without them, a new pass equals the whole made without (the hook card: ${hooks(wholeIn(WI, a0, b0))} and ${hooks(wholeIn(W0, a0, b0))})`, { withIn: withIn.slice(0, 2), without: without.slice(0, 2) });
 }
 
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
