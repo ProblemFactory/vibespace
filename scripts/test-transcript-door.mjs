@@ -147,7 +147,7 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
 }
 const files = Object.fromEntries(srcFiles.map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]));
 const c = census(files);
-ok(c.unnamedSync.length === 0 && c.sync.length === 8 && c.doorless.length === 0 && c.sites.length === 9,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site
+ok(c.unnamedSync.length === 0 && c.sync.length === 8 && c.doorless.length === 0 && c.sites.length === 10,   // C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site; E4 stage 1: the seed where nobody looks (ws-handler's reseedDeps.readRecords, readOffLoop first) — the tenth
      // on 2.369.417 the train's code adds one caller of the sync parse (the parse's own inline fold, parseSessionJsonl) and two read sites; every site goes through the door (none doorless)
   `every product read of a transcript reader goes through the door (${c.sites.length} sites: ${c.sites.join(', ')}); the synchronous parse has exactly its named callers (${[...new Set(c.sync)].join(', ')})`, c);
 const planted = { ...files,

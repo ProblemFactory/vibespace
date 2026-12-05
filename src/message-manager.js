@@ -523,9 +523,27 @@ class MessageManager extends MessageWindow {
   // Does any recent user message already carry this text? (fallback dedup for
   // peer records without msg_id — the JSONL user record wraps the body in the
   // harness envelope, so containment, not equality)
+  /** THE 12-CARD LOOK's cards, newest first: this list's own, then — a resident seeded at its stamp — the look back the seed carried
+   *  (the cards just before the stamp), while this list holds fewer than n (E4 stage 1). Unseeded: this list's last n, as always */
+  _recentCards(n) {
+    const out = [];
+    for (let i = this.messages.length - 1; i >= 0 && out.length < n; i--) out.push(this.messages[i]);
+    if (this._lookBack) for (let i = this._lookBack.length - 1; i >= 0 && out.length < n; i--) out.push(this._lookBack[i]);
+    return out;
+  }
+  /** E4 stage 1 (主开发 r8154 line 1; r8937 / r8938): A RESIDENT SEEDED at its stamp, before its first record — the whole's numbers there
+   *  (src/history-pass.js seedAt): its turn count, its keys' counts, the peer ids already drawn, and the look back (the cards before
+   *  the stamp the 12-card look reads: role, text, the peer mark). → this */
+  applySeed(seed) {
+    if (!seed || !Number.isInteger(seed.turnIndex) || !Array.isArray(seed.counts)) return this;
+    this.turnIndex = seed.turnIndex;
+    for (const [k, n] of seed.counts) if (typeof k === 'string' && Number.isInteger(n) && n > 0) this._rkCounts.set(k, n);
+    if (Array.isArray(seed.peers)) for (const id of seed.peers) if (typeof id === 'string') this._peerMsgIds.add(id);
+    if (Array.isArray(seed.look) && seed.look.length) this._lookBack = seed.look.map((c) => { const m = { role: c.role, content: [{ type: 'text', text: String(c.text || '') }] }; if (c.peer !== undefined) m[PEER_RECORDED] = c.peer; return m; });
+    return this;
+  }
   _recentUserTextIncludes(body) {
-    for (let i = this.messages.length - 1, seen = 0; i >= 0 && seen < 12; i--, seen++) {
-      const m = this.messages[i];
+    for (const m of this._recentCards(12)) {
       if (m.role === 'user' && (m.content || []).map((b) => b.text || '').join('').includes(body)) return true;
     }
     return false;
@@ -1905,8 +1923,7 @@ class MessageManager extends MessageWindow {
         return;
       }
       this._enteredTurn(text, emit); // lane touch-chip-cause r3: the bubble the dedup below returns on entered a running turn — the mark rides it first
-      for (let i = this.messages.length - 1, seen = 0; i >= 0 && seen < 12; i--, seen++) {
-        const m = this.messages[i];
+      for (const m of this._recentCards(12)) {
         // (a wrapper's copy of the same mid-turn frame drew it: this attachment is its record — the copy is claimed)
         if (m.role === 'user' && (m[PEER_RECORDED] || (m.content || []).map((b) => b.text || '').join('')) === text) return;
       }

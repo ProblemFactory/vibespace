@@ -347,20 +347,25 @@ function seedIn(pass, entryAt, L, end) {
   const mm = restore(cp, pass);
   for (let k = cp.line; k < L; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
   const turnIndex = mm.turnIndex, base = mm._rkCounts, first = new Map();
+  // what the converter looks back at across the stamp: the 12-card look (a queued command, a peer note without its id) and the peer
+  // ids already drawn (its FIFO of 500) — as they stand at L
+  const look = mm.messages.slice(-12).map((m) => ({ role: m.role, text: m.role === 'user' ? (m.content || []).map((b) => (b && b.text) || '').join('') : '', ...(m.role === 'user' && m[PEER_RECORDED] !== undefined ? { peer: m[PEER_RECORDED] } : {}) }));
+  const peers = [...(mm._peerMsgIds || [])];
   const touch = (k) => { if (!first.has(k)) first.set(k, base.get(k) || 0); };
   mm._rkCounts = { get: (k) => { touch(k); return base.get(k); }, set(k, n) { touch(k); base.set(k, n); return this; }, has: (k) => { touch(k); return base.has(k); } };
   for (let k = L; k < end; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
-  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0) };
+  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers };
 }
-/** a fresh manager seeded (before its first record): its turn count and its keys' counts are the whole's at the seed's line */
-function applySeed(mm, seed) {
-  if (!seed || !Number.isInteger(seed.turnIndex) || !Array.isArray(seed.counts)) return mm;
-  mm.turnIndex = seed.turnIndex;
-  for (const [k, n] of seed.counts) if (typeof k === 'string' && Number.isInteger(n) && n > 0) mm._rkCounts.set(k, n);
-  return mm;
+/** a fresh manager seeded before its first record (the manager's own applySeed: the device bundle carries the manager, never this file) */
+function applySeed(mm, seed) { return mm && typeof mm.applySeed === 'function' ? mm.applySeed(seed) : mm; }
+/** does this harness's converter carry the pass's hooks (src/message-manager.js _cutCards / _cardById, the per-record step)? */
+const PASSABLE = new Map();
+function passable(backend) {
+  if (!PASSABLE.has(backend)) { let yes = false; try { const mm = createMessageManager(backend, 'probe'); yes = typeof mm._cutCards === 'function' && typeof mm._cardById === 'function' && typeof mm._processMessage === 'function' && typeof mm.applySeed === 'function'; } catch { yes = false; } PASSABLE.set(backend, yes); }
+  return PASSABLE.get(backend);
 }
 
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };

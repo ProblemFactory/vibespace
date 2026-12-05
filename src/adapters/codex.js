@@ -865,6 +865,7 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // THE BOUND: every pass's counted bytes (its mint table, its ledger, its checkpoints, its window of full cards) in ONE budget; past
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
+const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 2048;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 // 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
@@ -898,7 +899,8 @@ function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
 function transcriptConvert(fp, backend, q = {}, page = null) {
-  const HP = require('../history-pass.js');
+  const HP = require(HISTORY_PASS);
+  if (!HP.passable(backend || 'claude')) return { noPass: 'harness' };   // this harness's converter has no pass (its hooks): E1's slab, by name
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
@@ -913,7 +915,7 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     if (!e) { e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
   e.at = Date.now(); e.size = Math.max(e.size, st.size);
-  if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e), passes: PASSES.size };
+  if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
   const target = ent.totalLines;   // a range, a seed: the pass walks the file to its end first (the records after b, a far result's line)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();

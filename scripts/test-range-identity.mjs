@@ -361,21 +361,23 @@ console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as
   // THE BOUND: one budget of counted bytes over every pass; past it the least recently asked pass that reached its file's end goes
   const CX = require(path.join(REPO, 'src/adapters/codex.js')), fp2 = path.join(HOME, 'a-lane.jsonl'); fs.writeFileSync(fp2, A.L.join('\n') + '\n');
   const toEnd = (f) => { let x = null; for (let g = 0; g < 400; g++) { x = TW.runOp('convert', { fp: f, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'pass' }, page: PG }).result; if (x && x.__foldMore) continue; break; } return x; };
-  const kept = (budget) => { const P = CX._passesForTest(budget); P.clear(); toEnd(fp); toEnd(fp2); const ks = [...P.keys()].map((k) => path.basename(k.split('\n')[0])); CX._passesForTest(null); return ks; };
-  const small = kept(1), big = kept(64 * 1024 * 1024);
-  ok(small.join() === 'a-lane.jsonl' && big.length === 2, `two passes over a budget of 1 byte: the one asked first goes, the one asked last stays (${small.join(', ')}); CONTROL — under 64 MiB both stay (${big.join(', ')})`, { small, big });
+  const sizeOf = (f) => { const P = CX._passesForTest(null); P.clear(); CX._overForTest().clear(); toEnd(f); const st = TW.runOp('convert', { fp: f, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result; P.clear(); return st.bytes; };
+  const b1 = sizeOf(fp), b2 = sizeOf(fp2), fit = Math.max(b1, b2) + Math.floor(Math.min(b1, b2) / 2);
+  const kept = (budget) => { const P = CX._passesForTest(budget); P.clear(); CX._overForTest().clear(); toEnd(fp); toEnd(fp2); const ks = [...P.keys()].map((k) => path.basename(k.split('\n')[0])); CX._passesForTest(null); return ks; };
+  const small = kept(fit), big = kept(64 * 1024 * 1024);
+  ok(small.join() === 'a-lane.jsonl' && big.length === 2, `two passes over a budget that holds either alone, not both (${fit} bytes; they count ${b1} and ${b2}): the one asked first goes, the one asked last stays (${small.join(', ')}); CONTROL — under 64 MiB both stay (${big.join(', ')})`, { small, big });
   // ONE PASS PAST THE BUDGET (the probe's 1 GiB: 106.8 MiB counted, 82.3 of it checkpoints): its checkpoints are thinned, every range still the whole's
   const stat = () => TW.runOp('convert', { fp: fp2, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result;
-  const P2 = CX._passesForTest(null, 512); P2.clear(); toEnd(fp2); const fat = stat();
-  P2.clear(); const budget = Math.floor(fat.bytes * 0.8); CX._passesForTest(budget, 512); toEnd(fp2); const thin = stat();
+  const P2 = CX._passesForTest(null, 512); P2.clear(); CX._overForTest().clear(); toEnd(fp2); const fat = stat();
+  P2.clear(); const budget = fat.bytes - Math.floor(fat.cpBytes / 3); CX._passesForTest(budget, 512); toEnd(fp2); const thin = stat();   // a third of its checkpoints' bytes over: thinning reaches it
   const bad2 = [];
   for (const [a, b] of rangesAt(A.L, runStarts(A.L), Math.ceil(fs.statSync(A.fp).size / 5))) {
     let x = null; for (let g = 0; g < 200; g++) { x = TW.runOp('convert', { fp: fp2, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'range', a, b }, page: PG }).result; if (x && x.__foldMore) continue; break; }
     const d = compare(wholeIn(A.W, a, b), (x.messages || []).filter((m) => !HUB_ONLY.test(m.id))).filter((y) => !(b === A.L.length && y.kind === 'field' && y.field === 'status'));
     if (d.length) bad2.push({ at: `${a}–${b}`, d: d.slice(0, 2) });
   }
-  CX._passesForTest(null, null); P2.clear();
-  ok(fat.checkpoints >= 4 && thin.checkpoints < fat.checkpoints && (thin.bytes <= budget || thin.checkpoints === 1) && bad2.length === 0,
+  CX._passesForTest(null, null); P2.clear(); CX._overForTest().clear();
+  ok(fat.checkpoints >= 4 && !thin.overBudget && thin.checkpoints < fat.checkpoints && (thin.bytes <= budget || thin.checkpoints === 1) && bad2.length === 0,
     `one pass past its budget (${budget} of its ${fat.bytes} bytes): its checkpoints thinned ${fat.checkpoints} → ${thin.checkpoints} (${thin.bytes} bytes counted), and every range it answers is still the whole's`, { fat, thin, bad: bad2.slice(0, 2) });
 }
 
@@ -406,11 +408,16 @@ console.log('§9 THE INPUTS (the plan check\'s finds 17 / 29): the sent rows and
 console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 / 16 / 27): a resident converted from a run start with the pass\'s seed draws the whole\'s cards');
 {
   const E = written('e-inputs', convE());
-  let stamps = 0; const bad = [], red = [];
+  let stamps = 0; const bad = [], red = [], held = [];
+  // r8040 (measured on real data: none): a text record of a NEW message id right after another id's streaming text — the converter writes
+  // it INTO that card (it reads role and status, never the id); stand-in A plants it (its «recur» then «end»). A stamp there begins a
+  // resident inside that card's run as E1's run rule cannot see it: held by name, never a difference of the seed
+  const unreal = (L, St) => { try { const r = JSON.parse(St.L[L]), q = JSON.parse(St.L[L - 1]); const tx = (x) => x && x.type === 'assistant' && x.message && Array.isArray(x.message.content) && x.message.content[0] && x.message.content[0].type === 'text'; return tx(r) && tx(q) && r.message.id !== q.message.id; } catch { return false; } };
   for (const St of [A, B, C, E]) {
     const En = entriesOf(St.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(En.filter(Boolean)).finish();
     const W = St === E ? wholeOf(E.L) : St.W, n = St.L.length;
     for (const L of runStarts(St.L).filter((k) => k > 0)) {
+      if (unreal(L, St)) { held.push(`${St.name}:${L}`); continue; }
       const seed = PASS.seedAt(P, (k) => En[k] || null, L, n);
       const resident = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); PASS.applySeed(mm, sd); mm.convertHistory(St.L.slice(L).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return mm.messages.filter((m) => !HUB_ONLY.test(m.id)); };
       const d = compare(wholeIn(W, L, n), resident(seed)), d0 = compare(wholeIn(W, L, n), resident(null)); stamps++;
@@ -418,7 +425,7 @@ console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 /
       if (d0.length) red.push(L);
     }
   }
-  ok(bad.length === 0 && stamps >= 20, `a resident from each of ${stamps} run starts, seeded by the pass, draws the whole's cards from that line on (ids, turns, content, status)`, bad.slice(0, 3));
+  ok(bad.length === 0 && stamps >= 20 && held.length <= 2, `a resident from each of ${stamps} run starts, seeded by the pass (its turn count, its keys' counts, the peer ids, the 12-card look back), draws the whole's cards from that line on (ids, turns, content, status); held by name: ${held.join(', ') || 'none'} (a new id's text right after another's, r8040)`, bad.slice(0, 3));
   ok(red.length >= stamps / 2, `RED: unseeded (numbered from 0, as today) ${red.length} of ${stamps} residents differ from the whole`, red.slice(0, 5));
   // the lane answers the same seed by the stamp's BYTE (a line's start); a byte inside a line answers no seed, said
   const TW = require(path.join(REPO, 'src/transcript-worker.js')), PG = { bytes: 4096, ms: 60000 }, En = entriesOf(A.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En.filter(Boolean)).finish();
@@ -471,41 +478,47 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
     `the slab's ${lines.length} lines stand in gapSlabAt as replicated here, and the reader tags each record with its line (codex.js)`, missing);
 }
 
-console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js rangeCardsAt; src/routes/sessions.js behind history.rangeCards)');
+console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `ranges` — one door; src/routes/sessions.js behind history.rangeCards)');
 {
   const SS = require(path.join(REPO, 'src/session-store.js'));
   const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
-  const CX = require(path.join(REPO, 'src/adapters/codex.js')), MMm = require(path.join(REPO, 'src/message-manager.js'));
+  const CX = require(path.join(REPO, 'src/adapters/codex.js')), MMm = require(path.join(REPO, 'src/message-manager.js')), TW = require(path.join(REPO, 'src/transcript-worker.js'));
   const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
   const ref = { backend: 'claude', sessionId: SID, cwd: HOME };
+  const slab = (fp, a, b, o = {}) => svc.gapSlabAt(ref, fp, a, b, { prefix: PREFIX, ranges: true, ...o });
   const real = CX.transcriptConvertAsync, prevGet = MMm.MessageManager.getSetting, asks = [];
   const K = `${PREFIX}:m:msg_e4k0000001`, O = `${PREFIX}:m:msg_e4k0000002`;
   try {
     MMm.MessageManager.getSetting = (k) => (k === 'chat.hideEmptyHooks' ? false : undefined);
     CX.transcriptConvertAsync = async (fp, backend, q) => { asks.push({ backend, q }); return { messages: [{ id: K, role: 'assistant' }, { id: `${K}.1`, role: 'assistant' }, { id: O, role: 'assistant' }], from: q.a + 1, to: q.b }; };
-    const un = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, cutKey: 'm:msg_e4k0000001', seeded: false });
-    const se = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, cutKey: 'm:msg_e4k0000001', seeded: true, down: true });
+    const un = await slab(A.fp, 10, 20, { cutKey: 'm:msg_e4k0000001', seeded: false });
+    const se = await slab(A.fp, 10, 20, { cutKey: 'm:msg_e4k0000001', seeded: true, snapEnd: true });
     const ids = (x) => (x.messages || []).map((m) => m.id.slice(PREFIX.length));
-    ok(J(ids(un)) === J([':m:msg_e4k0000001@L11', ':m:msg_e4k0000001@L11.1', ':m:msg_e4k0000002']) && J(ids(se)) === J([':m:msg_e4k0000001', ':m:msg_e4k0000001.1', ':m:msg_e4k0000002']) && un.fromLine === 11 && un.toLine === 20,
-      `an UNSEEDED resident: the range's cards of the stamp's key take E1's exit (${ids(un).slice(0, 2).join(', ')}), the rest the whole's ids; a SEEDED one: none renamed (${ids(se).slice(0, 2).join(', ')}); the lines the lane covered answered (${un.fromLine}–${un.toLine})`, { un: ids(un), se: ids(se) });
+    ok(un.cards === 'range' && J(ids(un)) === J([':m:msg_e4k0000001@L11', ':m:msg_e4k0000001@L11.1', ':m:msg_e4k0000002']) && J(ids(se)) === J([':m:msg_e4k0000001', ':m:msg_e4k0000001.1', ':m:msg_e4k0000002']) && un.fromLine === 11 && un.toLine === 20,
+      `an UNSEEDED resident: the range's cards of the stamp's key take E1's exit (${ids(un).slice(0, 2).join(', ')}), the rest the whole's ids; a SEEDED one: none renamed (${ids(se).slice(0, 2).join(', ')}); the lines the lane covered answered (${un.fromLine}–${un.toLine}), said «${un.cards}»`, { un: ids(un), se: ids(se) });
     const q0 = asks[0] && asks[0].q, q1 = asks[1] && asks[1].q;
     ok(!!q0 && q0.kind === 'range' && q0.a === 10 && q0.b === 20 && q0.maxBytes === 4 * 1024 * 1024 && q0.prefix === PREFIX && q0.threadId === SID && Array.isArray(q0.sent) && q0.hideEmptyHooks === false && !q0.down && q1.down === true && asks[0].backend === 'claude',
       `the lane is asked with the hub's own inputs: the sent rows (${q0 && Array.isArray(q0.sent) ? q0.sent.length : '?'} rows), chat.hideEmptyHooks as the hub reads it (${q0 && q0.hideEmptyHooks}), 4 MiB a page, the conversation's prefix and thread; a downward read says so`, asks.map((a) => a.q));
-    const n0 = asks.length;
-    const dev = await svc.rangeCardsAt(ref, '\u0000device:box', 10, 20, { prefix: PREFIX }), cdx = await svc.rangeCardsAt({ ...ref, backend: 'codex' }, A.fp, 10, 20, { prefix: PREFIX });
-    ok(dev.notHere === 'device' && cdx.notHere === 'harness' && asks.length === n0, `a paired machine's file and another harness answer at once without a lane ask (${dev.notHere}, ${cdx.notHere}): the route draws E1's slab`, { dev, cdx });
+    const n0 = asks.length; let devErr = null; try { await slab('\u0000device:box', 10, 20); } catch (e) { devErr = e; }
+    ok(!!devErr && devErr.code === 'device-unreachable' && asks.length === n0, `a paired machine's file asks no lane: E1's device road answers (here no machine answers — its refusal by name, ${devErr && devErr.code})`);
+    const lane = TW.runOp('convert', { fp: A.fp, backend: 'codex', q: { prefix: PREFIX, threadId: SID, kind: 'range', a: 0, b: 4 }, page: { bytes: 4096, ms: 60000 } }).result;
+    CX.transcriptConvertAsync = async () => ({ noPass: 'harness' });
+    const cx = await slab(A.fp, 10, 20);
+    ok(!!lane && lane.noPass === 'harness' && cx.cards === 'harness' && Array.isArray(cx.messages), `another harness: the LANE says its converter has no pass (${lane && lane.noPass}) — never an id branch in the service; the door answers E1's slab, said «${cx.cards}»`, lane);
     CX.transcriptConvertAsync = () => new Promise(() => { });
-    const t0 = Date.now(), late = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, waitMs: 40 });
-    ok(late.notHere === 'late' && Date.now() - t0 < 5000, `a pass that does not answer within its wait is not waited for (${late.notHere} after ${Date.now() - t0} ms): the route draws E1's slab, the pass goes on`, late);
+    const late = await slab(A.fp, 10, 20, { rangeWaitMs: 40 });
+    ok(late.cards === 'late' && Array.isArray(late.messages), `a pass that does not answer within its wait is not waited for: E1's slab, said «${late.cards}» (the pass goes on)`, { cards: late.cards });
     CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }); };
-    let caught = null; try { await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX }); } catch (e) { caught = e; }
+    let caught = null; try { await slab(A.fp, 10, 20); } catch (e) { caught = e; }
     CX.transcriptConvertAsync = async () => { throw Object.assign(new Error('the transcript reader is restarting'), { code: 'transcript_reader_restarting' }); };
-    let caught2 = null; try { await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX }); } catch (e) { caught2 = e; }
+    let caught2 = null; try { await slab(A.fp, 10, 20); } catch (e) { caught2 = e; }
     ok(!!caught && caught.code === 'transcript-unreadable' && !!caught2 && caught2.code === 'transcript_reader_restarting', `a lane read that fails is E1's cause by name (${caught && caught.code}); the reader's refusal stays the reader's (${caught2 && caught2.code})`);
+    const n1 = asks.length, off = await svc.gapSlabAt(ref, A.fp, 10, 20, { prefix: PREFIX });
+    ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
-  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /if \(!slab\) \{\n\s+try \{ slab = await transcripts\.gapSlabAt\(/.test(R) && /\.\.\.\(cards \? \{ cards \} : \{\}\) \}\);/.test(R),
-    'the route: the range road only while history.rangeCards is not off; every other answer E1\'s slab by name, and OFF adds no word to it');
+  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\) \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
+    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is not off; its word said, OFF none');
 }
 
 console.log('§12 THE SEED WHERE NOBODY LOOKS (主开发 r8937 / r8938 (1): src/server/history-reseed.js; normalizers.rebuildHistory takes the seed)');
@@ -575,7 +588,7 @@ console.log('§13 THE PAGE\'s REPLACE-IN-PLACE RULE (the ten lines §4 find 11; 
 console.log('§14 THE MEMORY CENSUS ROW (主开发 r8154): the convert lane\'s counted bytes, against the one budget of 64 MiB');
 {
   const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js')), WM = require(path.join(REPO, 'src/worker-memory.js')), MC = require(path.join(REPO, 'src/memory-census.js'));
-  CX._passesForTest().clear();
+  CX._passesForTest().clear(); CX._overForTest().clear();
   const none = CX.convertCounted();
   for (let g = 0; g < 400; g++) { const x = TW.runOp('convert', { fp: A.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'pass' }, page: { bytes: 4096, ms: 60000 } }).result; if (!(x && x.__foldMore)) break; }
   const row = CX.convertCounted(), st = TW.runOp('convert', { fp: A.fp, backend: 'claude', q: { prefix: PREFIX, threadId: SID, kind: 'status' } }).result;
@@ -631,13 +644,13 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   let calls = 0;
   try {
     CX.transcriptConvertAsync = async () => ({ overBudget: true });
-    const ob = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX });
+    const ob = await svc.gapSlabAt(ref, A.fp, 10, 20, { prefix: PREFIX, ranges: true });
     CX.transcriptConvertAsync = (fp, b, q) => { calls++; return calls === 1 ? new Promise((r) => setTimeout(() => r({ messages: [card], from: q.a, to: q.b }), 80)) : Promise.resolve({ messages: [card], from: q.a, to: q.b }); };
-    const l1 = await svc.rangeCardsAt(ref, A.fp, 10, 20, { prefix: PREFIX, waitMs: 30 });
+    const l1 = await svc.gapSlabAt(ref, A.fp, 10, 20, { prefix: PREFIX, ranges: true, rangeWaitMs: 30 });
     await new Promise((r) => setTimeout(r, 100));
-    const l2 = await svc.rangeCardsAt(ref, A.fp, 0, 10, { prefix: PREFIX, waitMs: 30 });
-    ok(ob.notHere === 'over-budget' && l1.notHere === 'late' && Array.isArray(l2.messages) && l2.messages.length === 1 && l2.messages[0].id === card.id,
-      `the route's words: past the budget «${ob.notHere}»; the wait placed in this process — the first page «${l1.notHere}», the page after it the range's (${l2.messages ? l2.messages.length : 0} card)`, { ob, l1, l2 });
+    const l2 = await svc.gapSlabAt(ref, A.fp, 0, 10, { prefix: PREFIX, ranges: true, rangeWaitMs: 30 });
+    ok(ob.cards === 'over-budget' && l1.cards === 'late' && l2.cards === 'range' && l2.messages.length === 1 && l2.messages[0].id === card.id,
+      `the door's words: past the budget «${ob.cards}» (E1's slab); the wait placed in this process — the first page «${l1.cards}», the page after it «${l2.cards}» (${l2.messages ? l2.messages.length : 0} card)`, { ob: ob.cards, l1: l1.cards, l2: l2.cards });
   } finally { CX.transcriptConvertAsync = real; }
   // THE PAGE says it in plain words, once a window for each cause, where those older pages begin
   const wo = HC.rangeNoteWords('over-budget'), wl = HC.rangeNoteWords('late');

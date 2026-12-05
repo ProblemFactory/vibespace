@@ -751,7 +751,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
   // E4 stage 1 (主开发 r8937 / r8938): a SEED taken for THIS stamp (the whole's turn count and key counts there) numbers the resident as
   // the whole does — only where nobody looks (src/server/history-reseed.js); every attach's rebuild is unseeded (it never waits on the pass)
-  if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { require('./history-pass.js').applySeed(mm, seed); session._residentStart = { ...session._residentStart, seeded: true }; }
+  if (seed && session._residentStart && Number(seed.byte) === session._residentStart.byte && String(seed.ino) === String(session._residentStart.ino)) { mm.applySeed(seed); session._residentStart = { ...session._residentStart, seeded: true }; }
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
   if (typeof mm.setHelperAskedAt === 'function') mm.setHelperAskedAt(session._helperAskedAt || null); // verify r3: a rebuilt ask keeps its real arrival (the 60 s inbox clock survives the restart)

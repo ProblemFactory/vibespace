@@ -455,13 +455,21 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *    (history-seam exitId) and `runCut` says it; `cutKey` (the stamp's own exit: the resident began inside a message) does the same
    *    to this slab's cards of that key.
    *  - CAUSES: a paired machine that did not answer, a local read that failed → a named refusal, never an empty slab. */
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, rangeWaitMs = RANGE_WAIT_MS } = {}) {
+    // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
+    // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
+    let cards = null;
+    if (ranges) {
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, waitMs: rangeWaitMs });
+      if (rc && Array.isArray(rc.messages)) return { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
+      cards = (rc && rc.notHere) || 'slab';
+    }
     if (isDeviceHandle(fp)) {
       // r8097: the machine's agent reads the RUN-SNAPPED slab (`snap`: its lines start at a run start, as the hub's), and answers the
       // lines it really covers; an older agent answers the release's lines, as asked
       const viaDev = await tryDevice(norm(ref), 'gapSlab', { fromLine, toLine, snap: 1, ...(snapEnd ? { snapEnd: 1 } : {}), ...(Number.isFinite(totalLines) ? { totalLines } : {}), ...(cutKey ? { cutKey } : {}) });
       if (!viaDev) throw deviceRefusal();
-      return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null };
+      return { messages: viaDev.messages || [], fromLine: Number.isFinite(viaDev.fromLine) ? viaDev.fromLine : fromLine, toLine: Number.isFinite(viaDev.toLine) ? viaDev.toLine : toLine, runCut: viaDev.runCut || null, ...(cards ? { cards } : {}) };
     }
     let records = [];
     try { records = await readJsonlLineRangeAsync(fp, fromLine, toLine); } catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
@@ -483,7 +491,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let messages = mm.tail(mm.total);
     const exits = [runCut, cutKey ? { key: cutKey, line: from } : null].filter(Boolean);
     if (exits.length) messages = messages.map((m) => { let id = m.id; for (const x of exits) id = SEAM.exitId(id, prefix, x.key, x.line); return id === m.id ? m : { ...m, id }; });
-    return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null };
+    return { messages, fromLine: from, toLine: to, runCut: runCut ? 'inside-one-message' : null, ...(cards ? { cards } : {}) };
   }
 
   /** E4 STAGE 1 (主开发 r8146 / r8154; the ten lines §1 / §5 / §7): THE RANGE's CARDS — the lines [fromLine, toLine) of a LOCAL claude
@@ -491,15 +499,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  through src/adapters/codex.js transcriptConvert), with the hub's own inputs (the conversation's sent rows, chat.hideEmptyHooks).
    *  At most RANGE_BYTES of records a range (the lane moves the start up, or a downward read's end down: the answer says its lines).
    *  The pass walks the file to its end before its first range (about 2 s a GiB at the probe's rate); an answer later than `waitMs` is
-   *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. A paired machine's file, another harness:
-   *  { notHere } at once (E1's slab). An UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp
-   *  (`cutKey`) on this side, so no range card's id meets a resident card's. → { messages, fromLine, toLine } | { notHere } */
-  async function rangeCardsAt(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS } = {}) {
+   *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. A paired machine's file: { notHere } at
+   *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
+   *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
+   *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
+  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, waitMs = RANGE_WAIT_MS } = {}) {
     if (isDeviceHandle(fp)) return { notHere: 'device' };
     const r = norm(ref);
-    if ((r.backend || 'claude') !== 'claude') return { notHere: 'harness' };
     const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
-    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, 'claude', q);
+    const ask = require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', q);
     ask.catch(() => { });   // an answer no longer waited for: its failure is the next ask's own
     let timer = null;
     const late = new Promise((res) => { timer = setTimeout(() => res(RANGE_LATE), waitMs); });
@@ -507,9 +515,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try { x = await Promise.race([ask, late]); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }   // E1's causes by name: the reader's refusal, else «could not be read»
     finally { clearTimeout(timer); }
-    notePassAsked(passAsked(fp, prefix, r.sessionId));   // the lane walks this pass (answered or still walking)
     if (x === RANGE_LATE) return { notHere: 'late' };
     if (x && x.overBudget) return { notHere: 'over-budget' };   // r8943 (A): past the lane's bound — E1's slab, said on the page
+    if (x && x.noPass) return { notHere: String(x.noPass) };   // the harness's converter has no pass (the lane's word, never an id branch here)
+    notePassAsked(passAsked(fp, prefix, r.sessionId));   // the lane holds this pass: a range was answered by it
     const from = Number(x && x.from), to = Number(x && x.to);
     let messages = Array.isArray(x && x.messages) ? x.messages : [];
     if (cutKey && !seeded) messages = messages.map((m) => { const id = SEAM.exitId(m.id, prefix, cutKey, from); return id === m.id ? m : { ...m, id }; });
@@ -521,10 +530,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  asked of it); a paired machine's file, another harness, a stamp of a replaced file: null. Never on an attach's road (it never waits) */
   async function residentSeed(ref, fp, stamp, { prefix = 'gap' } = {}) {
     const r = norm(ref);
-    if (!stamp || !Number.isFinite(stamp.byte) || r.host || (r.backend || 'claude') !== 'claude') return null;
+    if (!stamp || !Number.isFinite(stamp.byte) || r.host) return null;
     if (!fp) fp = await localTranscriptPathAsync(r);   // the path the route's gap info resolves (the pass's own key)
     if (!fp || isDeviceHandle(fp) || !PASS_ASKED.has(passAsked(fp, prefix, r.sessionId))) return null;
-    const x = await require('./adapters/codex.js').transcriptConvertAsync(fp, 'claude', { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() });
+    const x = await require('./adapters/codex.js').transcriptConvertAsync(fp, r.backend || 'claude', { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() });
     return x && x.seed ? { ...x.seed, byte: stamp.byte, ino: stamp.ino } : null;   // the stamp it was taken for rides it
   }
 
@@ -711,7 +720,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, rangeCardsAt, residentSeed, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, residentSeed, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
