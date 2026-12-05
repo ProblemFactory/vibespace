@@ -392,8 +392,8 @@ vault.lock('door');
 const lockedAdd = await pstore.add({ preset: 'glm', key: KEY });
 ok(lockedAdd.code === 'vault_locked' && disk() === before2 && pstore.keyOf(pid).code === 'vault_locked' && (await pstore.rekey(pid, KEY + 'x')).code === 'vault_locked', 'a LOCKED vault: add ⇒ vault_locked, nothing written; keyOf and rekey ⇒ vault_locked by name');
 await vault.unlock(PW, {});
-const rk = await pstore.rekey(pid, 'sk-provider-second-key-0042');
-ok(gateOf(rk.ok) && rk.provider.tail === '0042' && pstore.keyOf(pid).value === 'sk-provider-second-key-0042' && !disk().includes('second-key'), 'rekey: the new key sealed over the old, the tail rewritten, still nothing of it in the file');
+const rk = await pstore.rekey(pid, 'sk-provider-second-key-qzvx');
+ok(gateOf(rk.ok) && rk.provider.tail === 'qzvx' && pstore.keyOf(pid).value === 'sk-provider-second-key-qzvx' && !disk().includes('second-key'), 'rekey: the new key sealed over the old, the tail rewritten, still nothing of it in the file');
 const pt = await pstore.patch(pid, { label: 'My DeepSeek', defaultModel: 'deepseek-reasoner' });
 const ptBad = await pstore.patch(pid, { defaultModel: 'gpt-9' });
 ok(gateOf(pt.ok) && pt.provider.label === 'My DeepSeek' && pt.provider.defaultModel === 'deepseek-reasoner' && !ptBad.ok && gateOf(codes(ptBad.errors).includes('default-dangling')) && (await pstore.patch('pv-anthropic-api', { label: 'x' })).code === 'built-in', 'patch: rename + default (validated whole: a default not in the table refused); a built-in ⇒ built-in');
@@ -534,11 +534,15 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   fs.rmSync(gdir, { recursive: true, force: true });
 }
 const VIu = require(path.join(ROOT, 'src/vault-inventory.js'));
+// 主开发 r9057: the row never carries the sealed value — judged by runs of it that NO time, id or count can spell (letters: a clock's
+// digits once held the old four-digit tail, and the leg went red with nothing wrong); its red control below plants a row that shows the tail
+const carriesKey = (row) => ['sk-provider', 'second-key', 'qzvx'].some((run) => JSON.stringify(row).includes(run));
 const vrow = VIu.secretRowOf(vault.secretNames().find((n) => n.name === M.keyEntryOf(pid)), { providerName: (id) => pstore.get(id).label });
-ok(gateOf(vrow) && vrow.field === 'key' && vrow.kind === 'api-key' && vrow.label === 'Model provider key · My DeepSeek' && !JSON.stringify(vrow).includes('0042') && verdictOf(eq(VIu.doorsOf({ store: 'secrets', entry: M.keyEntryOf(pid), field: 'key' }).delete, { method: 'DELETE', path: `/api/providers/${pid}`, confirm: 'provider' })), 'the Vault window\'s row: «Model provider key · <its name>», no character of the key; its Remove = the provider\'s own DELETE (confirm words «provider»)', vrow);
+ok(gateOf(vrow) && vrow.field === 'key' && vrow.kind === 'api-key' && vrow.label === 'Model provider key · My DeepSeek' && !carriesKey(vrow) && verdictOf(eq(VIu.doorsOf({ store: 'secrets', entry: M.keyEntryOf(pid), field: 'key' }).delete, { method: 'DELETE', path: `/api/providers/${pid}`, confirm: 'provider' })), 'the Vault window\'s row: «Model provider key · <its name>», no character of the key; its Remove = the provider\'s own DELETE (confirm words «provider»)', vrow);
+ok(carriesKey({ ...vrow, hint: '••••qzvx' }) && carriesKey({ ...vrow, detail: 'second-key' }), 'RED CONTROL (r9057): a row that shows the key\'s last four («••••qzvx») or a run of its words is caught by the same judge — the leg above would go red');
 const PMk = require(path.join(ROOT, 'src/server/provider-models.js'));
 const keyOfRef = PMk.vaultKeyOf({ getIntegrations: () => null, providers: pstore });
-ok(gateOf(eq(keyOfRef(M.keyRefOf(pid)), { ok: true, value: 'sk-provider-second-key-0042' })) && gateOf(eq(keyOfRef(M.keyRefOf(pid), pid), { ok: true, value: 'sk-provider-second-key-0042' })) && keyOfRef(M.keyRefOf(pid), 'pv-someone-else').code === 'key-unreadable' && keyOfRef(M.keyRefOf('pv-gone')).code === 'key-unreadable' && keyOfRef('integrations:openrouter#apiKey').code === 'key-unreadable', 'the listed-model refresh reads a provider\'s OWN key through the store (an unknown one / an Integrations row with no store ⇒ key-unreadable)');
+ok(gateOf(eq(keyOfRef(M.keyRefOf(pid)), { ok: true, value: 'sk-provider-second-key-qzvx' })) && gateOf(eq(keyOfRef(M.keyRefOf(pid), pid), { ok: true, value: 'sk-provider-second-key-qzvx' })) && keyOfRef(M.keyRefOf(pid), 'pv-someone-else').code === 'key-unreadable' && keyOfRef(M.keyRefOf('pv-gone')).code === 'key-unreadable' && keyOfRef('integrations:openrouter#apiKey').code === 'key-unreadable', 'the listed-model refresh reads a provider\'s OWN key through the store (an unknown one / an Integrations row with no store ⇒ key-unreadable)');
 
 // the doors on a loopback app
 const papp = express();
