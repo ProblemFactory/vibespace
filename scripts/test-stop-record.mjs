@@ -405,7 +405,7 @@ const holdScene = async (form, src) => {
     E5.stop(job);
     out.ended = await until(async () => { await E5._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
     out.gAlive = g ? PI.aliveIdentity(g) === true : null;
-    { const r0 = job.runs[job.runs.length - 1] || {}, ctl = E5._ctlDir(job, r0.startedAt); out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null; out.saidDoubt = (() => { try { return /\[job-wrapper\] stop: its stop left alone 2 processes it could not judge \(listed under one that was ending\) — they may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })(); }
+    { const r0 = job.runs[job.runs.length - 1] || {}, ctl = E5._ctlDir(job, r0.startedAt); out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null; out.saidDoubt = (() => { try { return /\[job-wrapper\] stop: 2 processes not stopped: not proven the job's \(listed under one that was ending\) — they may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })(); }
   } finally { clearInterval(watch); E5.shutdown(); }
   out.ever = (jsonOf(NOTE) || { ever: [] }).ever;
   try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => l.split(' ')).map(([p, w]) => [Number(p), w]); } catch { out.sigs = []; }
@@ -420,7 +420,7 @@ const facts5 = (z) => ({ form: z.form, up: z.up, held: z.held && z.held.listed.m
 ok(B5.up && B5.ended && formed5(B5) && B5r.up && B5r.ended && formed5(B5r), 'PLANT (its witness, both copies): the first walk that LISTED H1 under the hub K1 held; K1 exited and the copy read it GONE before its judgement; a later walk listed H2 with its hub gone (under the job\'s first process S); then H2 left the tree; the stop ended the run', [facts5(B5), facts5(B5r)]);
 ok(formed5(B5) && made5(B5).length === 0, 'THE HOLD SCENE (the probe\'s, a fast leg on the stand-in table): H1, listed under the hub and judged after the hub\'s exit, NEVER entered the record and the stop signalled none of it; H2, kept while its hub stood and listed under S at a later walk, never entered the record either (law (3)); nor either hub', { madeUpInRecordOrSignalled: made5(B5), sigs: B5.sigs.map(([p, w]) => [p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours', w]) });
 ok(formed5(B5) && B5.held.listed.includes(X1) && B5.held.listed.includes(Y1) && !B5.ever.includes(Y1) && sent5(B5, Y1).length === 0, 'r8125 (c) THE COST AS BUILT, pinned: a PLAIN child Y, listed under a plain lister caught in its exit instant (PF_EXITING), is a doubt — never recorded, and the stop (Y out of the tree since, no mark) does not end it', { yInRecord: B5.ever.includes(Y1), ySent: sent5(B5, Y1) });
-ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «its stop left alone 2 processes it could not judge (listed under one that was ending) — they may still be running»`, { reach: B5.reach, said: B5.saidDoubt });
+ok(!!B5.reach && B5.reach.doubt === 2 && B5.saidDoubt, `r8125 (a): WHAT THE STOP LEFT ALONE ON A DOUBT IS SAID — H1 and Y still stand, no reach signalled them: the run's reach doubt ${B5.reach && B5.reach.doubt}, and the job's log «2 processes not stopped: not proven the job's (listed under one that was ending) — they may still be running» (主开发 r8908 (2))`, { reach: B5.reach, said: B5.saidDoubt });
 ok(formed5(B5c) && !(B5c.reach && B5c.reach.doubt) && !B5c.saidDoubt && !B5c.ever.includes(Y1), 'RED (a stop that counts no doubt): the same two are left and NOTHING says it (the law above bites)', { reach: B5c.reach, said: B5c.saidDoubt });
 ok(B5.gRecorded && B5.g > 1 && sent5(B5, B5.g).length === 1 && B5.gAlive === false, 'THE CONTROL (real): G, a plain child of the job never under a kept process (its own session, no environment, out of the tree after half a second), was RECORDED and the stop ENDED it, one signal, as today', { gRecorded: B5.gRecorded, sent: sent5(B5, B5.g), gAlive: B5.gAlive });
 ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.ever.includes(H2) && sent5(B5r, H2).length > 0, 'RED (the release\'s walk, the same scene): H1 ENTERED the record and the stop SIGNALLED it (the probe\'s race); H2 entered it at the later walk and was signalled too, each a made-up number, so the signal reached nothing (the law above bites)', { madeUpInRecordOrSignalled: made5(B5r) });
@@ -431,5 +431,72 @@ ok(formed5(B5r) && B5r.ever.includes(H1) && sent5(B5r, H1).length > 0 && B5r.eve
   const ADOPT = path.join(D, 'standin-adopt-any.cjs');
   fs.writeFileSync(ADOPT, anchored(fs.readFileSync(STANDIN, 'utf8'), '.filter((k) => strangers.has(k))', '', 'a stand-in that adopts any number'));
   ok(require(ADOPT).adoptOf({ [S5]: [NEVER_A_PID - 5] }, new Map()).get(S5).length === 1, 'RED: a copy without the bound adopts a number a real process can hold (the law above bites)');
+}
+
+// ════════ §6 B-25a2 (主开发 r8905 / r8908) — THE STOP JUDGES EACH ROW BY THE LISTING THAT NAMED IT ════════
+// The ten lines' scene, placed: the REAL engine over a copy of the tree's wrapper whose /proc reads go through ITS OWN stand-in table —
+// a made-up hub K3 (`node <checkout>/server.js` by its command line: kept by its SHAPE alone) listed under the job's first process S
+// (the table's `adopt`), its made-up child H3 (a hub's conversation). The record never walks before the stop (its pace placed past the
+// scene): the stop's own listing is the only one that names H3. THE STALL is placed between the stop's listing and its judge — the
+// copy waits on the suite's FILE (never a signal, never load); the suite takes K3 out of the table (the hub exited, H3 re-parented out)
+// and the copy reads K3 gone before it judges. THE LAW: H3 is never signalled, and the stop says «1 process not stopped: not proven
+// the job's». RED: the train's judge (the fresh chain of each row) signals H3. CONTROL: K3 standing through the judge — H3 kept in both
+// forms, nothing said. Every number is made up: a signal reaches nothing (the table's adoption: test-stop-record §5)
+console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by the LISTING that named it — a hub\'s conversation is never the job\'s, though the hub exits between the stop\'s listing and its judge; a row the stop cannot prove is the job\'s is «not stopped: not proven the job\'s»');
+{
+  const [K3, H3] = [21, 22].map(MU);
+  const JUDGE_RE = /^ {2}\/\/ B-25a2 \(主开发 r8908\): each row judged by the listing that named it[^\n]*\n(?: {2}[^\n]*\n)*? {2}stopTree = \[\.\.\.keyed\.values\(\)\]\.filter\(\(r\) => !\(judge && judge\(r\[0\]\)\)\);\n/m;
+  const TRAIN_JUDGE = (src) => anchored(src, JUDGE_RE, '  stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));\n', 'the train\'s stop judge: the fresh chain of each row');
+  const stopHold = async (form, src, { hubStays = false } = {}) => {
+    const dd = path.join(D, `b25s-${form}`), f = (n) => path.join(dd, n), q = (x) => JSON.stringify(x);
+    fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
+    const TBL = f('table.json'), LOG = f('reads.log'), SF = f('s.pid'), HELD = f('held.json'), GO = f('go'), GONE = f('gone.json'), SIG = f('signals.log');
+    let phase = { strangers: [] };
+    const put = (x) => { if (x) phase = x; fs.writeFileSync(TBL, JSON.stringify({ own: [], ...phase })); };
+    put();
+    const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN)});   /* this scene's own table */\n`;
+    let t = anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + head, 'the scene\'s table at the copy\'s head');
+    t = anchored(t, 'const RECORD = { paceMs: 2000,', 'const RECORD = { paceMs: 600000,', 'a record that never walks before the stop (the stop\'s listing the only one)');
+    t = anchored(t, STOP_LINE, 'const stopMs = 300;   /* PLACED: a 300 ms grace (a made-up member never ends) */', 'the stop\'s grace at 300 ms');
+    t = anchored(t, '  const kt = keptTest();   // small 3:', `  try { if ([...keyed.keys()].some((k) => k.startsWith('${H3}:'))) { fs.writeFileSync(${q(HELD)}, JSON.stringify({ keyed: [...keyed.keys()] })); const w = new Int32Array(new SharedArrayBuffer(4)); let t1 = Date.now(); while (!fs.existsSync(${q(GO)}) && Date.now() - t1 < 5000) Atomics.wait(w, 0, 0, 10); t1 = Date.now(); if (fs.readFileSync(${q(GO)}, 'utf8') === 'gone') while (statOf(${K3}) && Date.now() - t1 < 2000) Atomics.wait(w, 0, 0, 10); fs.writeFileSync(${q(GONE)}, JSON.stringify({ k3Gone: !statOf(${K3}) })); } } catch { }   /* PLACED: the stall, once, between the stop's listing and its judge */\n  const kt = keptTest();   // small 3:`, 'the stop held between its listing and its judge — on the suite\'s file, never a signal');
+    t = anchored(t, "const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false; ", `const termOnce = (p, pass = 'stop') => { if (termed.has(termKey(p)) || !same(p)) return false; try { fs.appendFileSync(${q(SIG)}, p[0] + ' ' + pass + '\\n'); } catch { } `, 'every signal the stop sends, noted');
+    fs.writeFileSync(path.join(dd, 'bin', 'job-wrapper.js'), t);
+    const jsonOf = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+    const E6 = new JobManager({ dataDir: dd, broadcast() { }, notifyUser() { return { ok: true }; }, log: () => { }, apiBase: 'http://127.0.0.1:9', memoryRungs: [] });
+    E6.init();
+    const job = E6.jobs.get(E6.create({ kind: 'task', name: `b25s-${form}`, cmd: { argv: ['sh', '-c', `echo $$ > ${SF}; while :; do sleep 0.1; done`] }, owner }, caller).job.id);
+    const out = { form, up: false, held: null, gone: null, ended: false, sigs: [], reach: null, said: false };
+    try {
+      out.up = await until(async () => { await E6._sweep(); const st = E6._readStamp(job); if (st && st.pid) addOwn(st.pid); return !!st && E6._verifyAlive(st) && pidIn(SF) > 1; });
+      const S = pidIn(SF);
+      put({ strangers: [hubRow(K3, S, H3), kidRow(H3, K3)], adopt: { [S]: [K3] } });
+      E6.stop(job);
+      out.held = (await until(() => !!jsonOf(HELD), 5000)) ? jsonOf(HELD) : null;
+      if (!hubStays) put({ strangers: [kidRow(H3, 1)], adopt: {} });   // K3 exited: H3 re-parented out of the tree, between the listing and the judge
+      fs.writeFileSync(GO, hubStays ? 'stays' : 'gone');
+      out.gone = (await until(() => !!jsonOf(GONE), 5000)) ? jsonOf(GONE) : null;
+      out.ended = await until(async () => { await E6._sweep(); const r0 = job.runs[job.runs.length - 1]; return !!(r0 && r0.endedAt); }, 15000);
+      const r0 = job.runs[job.runs.length - 1] || {}, ctl = E6._ctlDir(job, r0.startedAt);
+      out.reach = (jsonOf(path.join(ctl, 'exit.json')) || {}).reach || null;
+      out.said = (() => { try { return /\[job-wrapper\] stop: 1 process not stopped: not proven the job's \(listed under one that was ending\) — it may still be running/.test(fs.readFileSync(path.join(ctl, 'current.log'), 'utf8')); } catch { return false; } })();
+    } finally { E6.shutdown(); }
+    try { out.sigs = fs.readFileSync(SIG, 'utf8').trim().split('\n').filter(Boolean).map((l) => Number(l.split(' ')[0])); } catch { out.sigs = []; }
+    return out;
+  };
+  const [C6, R6, K6, KR6] = await Promise.all([stopHold('cure', WRAP), stopHold('train', TRAIN_JUDGE(WRAP)), stopHold('control', WRAP, { hubStays: true }), stopHold('control-train', TRAIN_JUDGE(WRAP), { hubStays: true })]);
+  const formed6 = (z, gone) => z.up && z.ended && !!z.held && z.held.keyed.some((k) => k.startsWith(`${K3}:`)) && z.held.keyed.some((k) => k.startsWith(`${H3}:`)) && !!z.gone && z.gone.k3Gone === gone;
+  const facts6 = (z) => ({ form: z.form, up: z.up, ended: z.ended, held: !!z.held, gone: z.gone, sigs: z.sigs.map((p) => (p >= NEVER_A_PID ? `made-up+${p - NEVER_A_PID}` : 'ours')) });
+  ok(formed6(C6, true) && formed6(R6, true) && formed6(K6, false) && formed6(KR6, false), 'PLANT (its witness, all four copies): the stop\'s own listing named K3 and H3 (the record never walked); the stop held between its listing and its judge; K3 exited and the copy read it GONE before judging (the two controls: K3 standing)', [C6, R6, K6, KR6].map(facts6));
+  ok(formed6(C6, true) && !C6.sigs.includes(H3) && !C6.sigs.includes(K3) && !!C6.reach && C6.reach.doubt === 1 && C6.said, 'THE LAW (主开发 r8908): H3, listed under the hub K3 and judged after K3\'s exit, is NEVER signalled — kept by the listing that named it (K3\'s own read a doubt) — and the stop says «1 process not stopped: not proven the job\'s (listed under one that was ending) — it may still be running», the run\'s reach doubt 1', { sigs: facts6(C6).sigs, reach: C6.reach, said: C6.said });
+  ok(formed6(R6, true) && R6.sigs.includes(H3), 'RED (the train\'s judge — the fresh chain of each row): H3, re-parented when its hub exited, is SIGNALLED — a person\'s conversation ended by another job\'s stop (the law above bites)', { sigs: facts6(R6).sigs });
+  ok(formed6(K6, false) && formed6(KR6, false) && !K6.sigs.includes(H3) && !KR6.sigs.includes(H3) && !(K6.reach && K6.reach.doubt) && !K6.said, 'CONTROL: K3 standing through the judge — H3 kept in both forms (its hub\'s by its shape), and nothing new is said on the job\'s row (it was never the job\'s)', { cure: facts6(K6).sigs, train: facts6(KR6).sigs, reach: K6.reach });
+  // THE OTHER JUDGES (主开发 r8908 (1)): every wrapper judge that reads after a listing judges by it — the stop's, groupLeft, the scope's rows
+  // and drain, the escapee scan; each body calls the listing judge (a census of the text, its red a copy without one)
+  const bodyOf = (src, head, next) => { const a = src.indexOf(head), b = src.indexOf(next, a + head.length); return a < 0 || b < 0 ? '' : src.slice(a, b); };
+  const JUDGES = [['function onStop(', '\nfunction scopeRows('], ['function scopeRows(', '\nfor (const sig of'], ['async function drainScope(', '\n  if (!rung.policy)'], ['function groupLeft(', '\nconst same = '], ['function escapedOf(', '\nasync function drainGroup(']];
+  const census = (src) => JUDGES.filter(([h, n]) => !/\.listing\(/.test(bodyOf(src, h, n))).map(([h]) => h);
+  ok(census(WRAP).length === 0, `THE OTHER JUDGES (r8908 (1)): the stop's, the scope's rows, its drain, groupLeft and the escapee scan each judge by their own listing (${JUDGES.length} bodies read)`, census(WRAP));
+  const noGroup = anchored(WRAP, "  const judge = kept && kept.listing ? kept.listing(seen) : kept;   // B-25a2: judged by this listing, after it\n", "  const judge = kept;   /* MUTANT: the fresh chain only */\n", 'groupLeft without its listing');
+  ok(census(noGroup).join() === 'function groupLeft(', 'RED (groupLeft without its listing judge): the census names it (the law above bites)', census(noGroup));
 }
 report();

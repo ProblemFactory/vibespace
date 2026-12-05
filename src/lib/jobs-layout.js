@@ -355,8 +355,8 @@ export function runReachWords(run, t) {
   else if (r.unseen > 1) a.push(t('its stop could not look at {n} processes it started — they may still be running', { n: r.unseen }));
   else if (r.walkCut) a.push(t('its stop could not look at every process it started — some may still be running'));
   if (r.lookCut) a.push(t('its stop could not check the whole machine for a process that left it at once'));
-  if (r.doubt === 1) a.push(t('its stop left alone 1 process it could not judge — it may still be running'));   // B-25a2 (r8125 (a))
-  else if (r.doubt > 1) a.push(t('its stop left alone {n} processes it could not judge — they may still be running', { n: r.doubt }));
+  if (r.doubt === 1) a.push(t('1 process not stopped: not proven the job\'s — it may still be running'));   // B-25a2 (r8125 (a); 主开发 r8908 (2))
+  else if (r.doubt > 1) a.push(t('{n} processes not stopped: not proven the job\'s — they may still be running', { n: r.doubt }));
   return a.join(' · ');
 }
 /** the NAMED end the card says beside the state — the park first (it is why the job no longer runs) */

@@ -492,9 +492,9 @@ function treeOf(roots, opts = {}, popts) {
   const exclude = [...keptOut(list, popts), ...(Array.isArray(opts.exclude) ? opts.exclude : [])];
   let cut = false, pruned = 0;
   for (const r of list) {
-    const t = childTreeOf(r, { ...opts, exclude, procRoot: rootOf(popts) });
+    const under = new Map(), t = childTreeOf(r, { ...opts, exclude, procRoot: rootOf(popts), under });   // B-25a2 (r8908): each row's listed parent
     cut = cut || t.cut; pruned += t.pruned;
-    for (const [pid, starttime, pgid, comm] of t.rows) if (pid !== process.pid && !out.some((m) => m.pid === pid)) out.push({ pid, starttime, bootId, comm, pgid });
+    for (const [pid, starttime, pgid, comm] of t.rows) if (pid !== process.pid && !out.some((m) => m.pid === pid)) out.push({ pid, starttime, bootId, comm, pgid, ppid: under.get(pid) || 0 });
   }
   out.cut = cut; out.pruned = pruned; out.keptOut = exclude;
   return out;

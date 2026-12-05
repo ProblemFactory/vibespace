@@ -619,7 +619,7 @@ function reachWords(r) {
   const a = [];
   if (r && (r.unseen || r.walkCut)) a.push(`its stop could not look at ${r.unseen ? `${r.unseen} process${r.unseen === 1 ? '' : 'es'}` : 'every process'} it started — they may still be running`);
   if (r && r.lookCut) a.push('its stop could not check the whole machine for a process that left it at once');
-  if (r && r.doubt) a.push(`its stop left alone ${r.doubt} process${r.doubt === 1 ? '' : 'es'} it could not judge (listed under one that was ending) — ${r.doubt === 1 ? 'it' : 'they'} may still be running`);   // B-25a2 (r8125 (a))
+  if (r && r.doubt) a.push(`${r.doubt} process${r.doubt === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending) — ${r.doubt === 1 ? 'it' : 'they'} may still be running`);   // B-25a2 (r8125 (a); its words 主开发 r8908 (2): never «stopped»)
   return a.join('; ');
 }
 function leftRecordFault(l) {

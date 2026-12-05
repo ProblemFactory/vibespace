@@ -14533,8 +14533,8 @@ export default {
   "left {n} running — stopped at {time}": "{n} 個のプロセスが残存 — {time} に停止しました",
   "left {n} running — had already ended by {time}": "{n} 個のプロセスが残存 — {time} までに自ら終了していました",
   "left {n} running — stopped": "{n} 個のプロセスが残存 — 停止しました",
-  "its stop left alone 1 process it could not judge — it may still be running": "停止時、判定できなかった 1 個のプロセスはそのままにしました——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a))
-  "its stop left alone {n} processes it could not judge — they may still be running": "停止時、判定できなかった {n} 個のプロセスはそのままにしました——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a))
+  "1 process not stopped: not proven the job's — it may still be running": "1 個のプロセスは停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
+  "{n} processes not stopped: not proven the job's — they may still be running": "{n} 個のプロセスは停止していません：このジョブのものと証明できませんでした——まだ実行中かもしれません",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
   "its stop could not look at 1 process it started — it may still be running": "停止時、このジョブが起動した 1 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止時、このジョブが起動した {n} 個のプロセスを確認できませんでした——まだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止時、このジョブが起動したすべてのプロセスを確認できませんでした——一部はまだ実行中かもしれません",   // B-1217 (lane bl-jobs): what a run's stop could not look at

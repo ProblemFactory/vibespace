@@ -14534,8 +14534,8 @@ export default {
   "left {n} running — stopped at {time}": "留下 {n} 个进程 — 已于 {time} 停止",
   "left {n} running — had already ended by {time}": "留下 {n} 个进程 — 到 {time} 时已自行结束",
   "left {n} running — stopped": "留下 {n} 个进程 — 已停止",
-  "its stop left alone 1 process it could not judge — it may still be running": "停止时有 1 个无法判定的进程被放过——它可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a))
-  "its stop left alone {n} processes it could not judge — they may still be running": "停止时有 {n} 个无法判定的进程被放过——它们可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a))
+  "1 process not stopped: not proven the job's — it may still be running": "1 个进程未停止：未能证明它属于此作业——它可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
+  "{n} processes not stopped: not proven the job's — they may still be running": "{n} 个进程未停止：未能证明它们属于此作业——它们可能仍在运行",   // B-25a2 (lane bl-jobs, r8125 (a); 主开发 r8908 (2))
   "its stop could not look at 1 process it started — it may still be running": "停止时有 1 个它启动的进程没能查看——它可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at {n} processes it started — they may still be running": "停止时有 {n} 个它启动的进程没能查看——它们可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at
   "its stop could not look at every process it started — some may still be running": "停止时没能查看它启动的每一个进程——有些可能仍在运行",   // B-1217 (lane bl-jobs): what a run's stop could not look at

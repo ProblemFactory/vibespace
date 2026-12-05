@@ -980,7 +980,8 @@ function onStop(sig, at, by) {
   // the grace under «did not end on SIGTERM»), then the rest SIGTERM. The cgroup rung: THE SCOPE IS THE GROUP — its processes one
   // by one through the same table (round 4's `systemctl kill` of the scope sent the stop AGAIN to all the engine's signal had
   // reached: the main heard it twice, 3 ms apart); a scope whose list cannot be read, the manager's kill (as before)
-  const ko = keptOutHere(), tree = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, exclude: ko });   // B-c134: the tree FIRST — after the first signal a child is re-parented; never into what is not the job's (cure, MUST A)
+  const treeUnder = new Map();   // B-25a2 (r8908): the parent each row of the stop's tree was listed under
+  const ko = keptOutHere(), tree = childTreeOf(process.pid, { since: Number(stamp.starttime) || 0, exclude: ko, under: treeUnder });   // B-c134: the tree FIRST — after the first signal a child is re-parented; never into what is not the job's (cure, MUST A)
   const main = mainLive() ? rowOf(child.pid) : null; // the main first — its own stat names its group (no walk before it hears the stop)
   if (main && by === 'engine' && main[2] === process.pid) termed.set(termKey(main), { at, pass: 'stop', ok: true });   // B-d8f4 (r1045): the engine's group signal LANDED on what was in our group at the stop (we heard it with them)
   mainBy = main ? (termed.has(termKey(main)) ? 'engine' : termMain(main, sig) ? 'wrapper' : '') : child && !mainLive() ? 'ended' : '';
@@ -1000,7 +1001,12 @@ function onStop(sig, at, by) {
   const keyed = new Map([...fromIntent.rows, ...tree.rows].filter((r) => r[2] !== process.pid && !(child && r[0] === child.pid) && !ko.some((x) => x[0] === r[0])).map((r) => [termKey(r), r]));
   for (const r of recordNow()) if (r[2] !== process.pid && !(child && r[0] === child.pid) && !ko.some((x) => x[0] === r[0]) && !keyed.has(termKey(r))) keyed.set(termKey(r), r);   // B-1217: the RECORD — the job's own tree as it ran, the stop's first reach
   const kt = keptTest();   // small 3: a hub BOOTING inside the job (not yet in server.pid) outside our group is held out by its shape, with what it runs
-  stopTree = [...keyed.values()].filter((r) => !(kt && kt(r[0])));
+  // B-25a2 (主开发 r8908): each row judged by the listing that named it — the engine's (its intent's rows carry their parent) and ours
+  const parents = new Map();
+  for (const r of fromIntent.rows) if (Number(r[4]) > 0) parents.set(r[0], [Number(r[4]), r[1]]);
+  for (const r of tree.rows) if (treeUnder.has(r[0])) parents.set(r[0], [treeUnder.get(r[0]), r[1]]);
+  const judge = kt && kt.listing ? kt.listing(parents) : kt;
+  stopTree = [...keyed.values()].filter((r) => !(judge && judge(r[0])));
   let treeHeard = 0;
   for (const r of stopTree) if (termOnce(r)) { treeHeard++; if (!keeps) stopTreeOut.set(termKey(r), r); }   // B-d8f4 (its read's M1): remembered, as stopEsc — one that ends on it before the drain is still the stop's
   const treeCut = tree.cut || fromIntent.cut;
@@ -1030,7 +1036,10 @@ function scopeRows() {
   let t;
   try { t = fs.readFileSync(path.join(scopeDir, 'cgroup.procs'), 'utf8'); } catch (e) { if (e && GONE_LIST.has(e.code)) return []; listUnread = (e && e.code) || true; return null; }   // a gone list: no rows (the scope emptied); unread: null
   const kept = keptTest();   // B-2c5c: the hub's processes are never the stop's rows
-  return t.split('\n').filter((l) => /^\d+$/.test(l) && Number(l) !== process.pid && !isKeeper(l) && !(kept && kept(l))).map(rowOf).filter(Boolean);
+  const ids = t.split('\n').filter((l) => /^\d+$/.test(l) && Number(l) !== process.pid && !isKeeper(l)), seen = new Map();
+  for (const l of ids) { const r = statOf(l); if (r) seen.set(Number(l), [Number(r[1]), Number(r[19])]); }   // B-25a2 (r8908): this listing's parents
+  const judge = kept && kept.listing ? kept.listing(seen) : kept;
+  return ids.filter((l) => !(judge && judge(l))).map(rowOf).filter(Boolean);
 }
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => {
   const s = stopIntent(), engine = !!s && Date.now() - s.at <= INTENT_FRESH_MS; // round 8: the engine's — its clock is the intent's
@@ -1083,6 +1092,33 @@ function keptTest() {
   fn.chain = (pid) => { const p = Number(pid); if (!chained.has(p)) chained.set(p, keptByChain(p, keep, { stop, isRoot: isHub })); return chained.get(p); };
   fn.self = (pid) => above.has(Number(pid));
   fn.root = (pid, start) => hubShape3(Number(pid), Number(start) || 0);
+  // B-25a2 (主开发 r8905 / r8908): A ROW IS JUDGED BY THE LISTING THAT NAMED IT — every judge that reads after a listing (the stop's,
+  // groupLeft, the scope's rows, the escapee scan). `parents`: pid → [its listed parent, its listed start], from that listing's own reads.
+  // Up a row's LISTED chain: a process this run kept before (RECORD.kept), a named root, or — its own read now — a hub of this checkout
+  // keeps it; a doubt (gone, ended, another start, exiting: a root that left between the listing and this judge) keeps it too, counted
+  // and said at the stop's end («not stopped: not proven the job's»). The fresh chain (fn) is a SECOND keep: it may keep MORE out, never less
+  fn.listing = (parents) => {
+    const memo = new Map();
+    const verdict = (p, depth) => {
+      if (memo.has(p)) return memo.get(p);
+      memo.set(p, false);   // a cycle (a recycled number) ends the walk
+      const lp = parents.get(p), start = lp ? Number(lp[1]) || 0 : 0, k = `${p}:${start}`;
+      let v = false;
+      if (lp && RECORD.kept.has(k)) v = RECORD.doubt.has(k) ? 'doubt' : 'root';
+      else if (keep.has(p) && (!keep.get(p) || keep.get(p) === start)) v = 'root';
+      else if (lp && !(depth > 0 && above.has(p))) {   // a launcher of the hub keeps itself only (fn below), never what it started
+        const own = hubShape3(p, start);
+        if (own === true) v = 'root'; else if (own === null) v = 'doubt';
+        else if (depth < 64 && Number(lp[0]) > 1 && Number(lp[0]) !== process.pid) v = verdict(Number(lp[0]), depth + 1);
+      }
+      memo.set(p, v); return v;
+    };
+    return (pid) => {
+      const p = Number(pid), v = verdict(p, 0), lp = parents.get(p);
+      if (v && lp) { const k = `${p}:${Number(lp[1]) || 0}`; if (RECORD.kept.size < RECORD.keptMax) RECORD.kept.add(k); if (v === 'doubt' && RECORD.doubt.size < RECORD.keptMax) RECORD.doubt.add(k); }
+      return !!v || fn(p);
+    };
+  };
   return fn;
 }
 /** B-2c5c r1 (M4): a process that IS a VibeSpace hub of this checkout — `node …/server.js` by its argv (the checkout's own path, or
@@ -1135,7 +1171,7 @@ function sayKept(n, what, unread = false) {
 }
 /** B-c134: the tree the engine read before its signal, from its intent — rows [pid, start, pgid, comm] (each proven again at the act) */
 function intentTree() {
-  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); const rows = Array.isArray(s.tree) ? s.tree.filter((r) => Array.isArray(r) && Number(r[0]) > 1 && Number(r[1]) > 0).slice(0, 256).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), String(r[3] || '').slice(0, 32)]) : []; return { rows, cut: s.treeCut === true }; } catch { return { rows: [], cut: false }; }
+  try { const s = JSON.parse(fs.readFileSync(path.join(ctlDir, 'stop.json'), 'utf8')); const rows = Array.isArray(s.tree) ? s.tree.filter((r) => Array.isArray(r) && Number(r[0]) > 1 && Number(r[1]) > 0).slice(0, 256).map((r) => [Number(r[0]), Number(r[1]), Number(r[2]), String(r[3] || '').slice(0, 32), Number(r[4]) || 0]) : []; return { rows, cut: s.treeCut === true }; } catch { return { rows: [], cut: false }; }
 }
 /** the engine's stop intent for THIS run (its ctl dir), or null */
 function stopIntent() {
@@ -1148,7 +1184,7 @@ function stopIntent() {
 // still runs stopMs after it is killed. Never a run that «ended» while its processes still run, hold its ports, and meet
 // the next start — and never a «scope was killed» that killed nothing (round 5)
 async function drainScope() {
-  const kept = keptTest(), own = () => procsOf(scopeDir).filter((p) => !(kept && kept(p)));   // B-2c5c: what the hub runs inside the scope is not the job's
+  const kept = keptTest(), own = () => { const ps = procsOf(scopeDir), seen = new Map(); for (const p of ps) { const r = statOf(p); if (r) seen.set(Number(p), [Number(r[1]), Number(r[19])]); } const judge = kept && kept.listing ? kept.listing(seen) : kept; return ps.filter((p) => !(judge && judge(p))); };   // B-2c5c: what the hub runs inside the scope is not the job's; B-25a2 (r8908): judged by each listing
   if (!rung.policy) { // the keeper's read ends: it leaves the scope — known by the PID it said, awaited out (round 6)
     if (keeperSaid && !keeper) await Promise.race([keeperSaid, nap(500)]);
     try { child.stdio[3].destroy(); } catch { }
@@ -1184,15 +1220,18 @@ async function drainScope() {
 // finds it: a task's said, not stopped; a service keeps it with the rest. /proc only, no exec.
 const statOf = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
 function groupLeft() {
-  const out = [], kept = keptTest();   // B-2c5c: a hub started by hand inside the job may sit in its process group — never a row
+  const out = [], kept = keptTest(), seen = new Map(), mine = [];   // B-2c5c: a hub started by hand inside the job may sit in its process group — never a row
   out.parents = new Map();   // B-e212: each row's parent, read in the same stat read that listed it (sparedOf)
   let ents = [];
   try { ents = fs.readdirSync('/proc'); } catch { return out; }
   for (const e of ents) {
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     const r = statOf(e);
-    if (r && Number(r[2]) === process.pid && r[0] !== 'Z' && !(kept && kept(e))) out.push([Number(e), Number(r[19])]), out.parents.set(Number(e), Number(r[1]));
+    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19])]);   // B-25a2 (r8908): this listing's own parents, every process it read
+    if (r && Number(r[2]) === process.pid && r[0] !== 'Z') mine.push([Number(e), Number(r[19]), Number(r[1])]);
   }
+  const judge = kept && kept.listing ? kept.listing(seen) : kept;   // B-25a2: judged by this listing, after it
+  for (const [p, st, pp] of mine) if (!(judge && judge(p))) out.push([p, st]), out.parents.set(p, pp);
   return out;
 }
 const same = ([pid, st]) => { const r = statOf(pid); return !!r && r[0] !== 'Z' && Number(r[19]) === st; };
@@ -1291,7 +1330,7 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   if (!MARK) return out;
   const tl = Date.now();   // B-1217 (主开发 r5932 (e)): what a CUT scan cost the stop — the machine's listing, its stat reads, its wall — is said with its cut
   try { ents = fs.readdirSync('/proc').filter((e) => /^\d+$/.test(e)).sort((a, b) => Number(b) - Number(a)); } catch (err) { out.none = (err && err.code) || 'error'; return out; }   // newest pid first: inside the bound on a busy machine; B-d8f4 (10): a listing that failed — said by the stop, with its errno
-  const t0 = Date.now(), again = [], endingSeen = new Set();   // r4302: what read ENDING is looked at once more at the end
+  const t0 = Date.now(), again = [], endingSeen = new Set(), seen = new Map();   // r4302: what read ENDING is looked at once more at the end; B-25a2: this scan's parents
   let reads = 0;   // B-1217 (e): the stat reads of this scan's first pass
   // B-d8f4 (主开发 r2215): the engine's rule by ONE text (envOf, the shipped twin) — a process in uninterruptible sleep never read, an exec's
   // empty window unread, a kernel thread or a start with no environment none; what read unread for a moment is read ONCE more at the
@@ -1307,6 +1346,7 @@ function escapedOf() { // started after us, outside our group, carrying the job'
     if (!/^\d+$/.test(e) || Number(e) === process.pid) continue;
     if (Date.now() - t0 > 250) { out.cut = true; break; }   // B-7ca1 (its read): bounded — what a cut scan did not read is neither stopped nor counted (the engine's own bounded scan backs a force)
     const r = statOf(e); reads++;
+    if (r) seen.set(Number(e), [Number(r[1]), Number(r[19])]);
     if (!r || r[0] === 'Z' || Number(r[2]) === process.pid || Number(r[19]) < stamp.starttime) continue;
     if ((kept && kept(e)) || anc.has(Number(e))) continue;
     look(e, r, false);
@@ -1316,6 +1356,9 @@ function escapedOf() { // started after us, outside our group, carrying the job'
   const kept2 = again.length ? keptTest() : null, anc2 = again.length ? keptAncestors() : null;
   for (const e of again) { if (Date.now() - t0 > 250) { if (endingSeen.has(e)) out.ending = (out.ending || 0) + 1; else out.unread = (out.unread || 0) + 1; continue; } const r = statOf(e); if (!r || r[0] === 'Z' || Number(r[2]) === process.pid || Number(r[19]) < stamp.starttime || (kept2 && kept2(e)) || anc2.has(Number(e))) continue; look(e, r, true); }
   if (out.cut) { out.listed = ents.length; out.reads = reads; out.ms = Date.now() - tl; }   // B-1217 (e): a cut scan's cost, said with it
+  // B-25a2 (主开发 r8908): what it found, judged by THIS scan's listing — one under a kept process (a hub's own helper) whose root left
+  // between the reads is kept, never an escapee (the fresh test above is the second keep)
+  if (kept && kept.listing && out.length) { const lk = kept.listing(seen); for (let i = out.length - 1; i >= 0; i--) if (lk(out[i][0])) { out.parents.delete(out[i][0]); out.splice(i, 1); } }
   return out;
 }
 async function drainGroup() {
@@ -1440,7 +1483,7 @@ async function ended(code, signal) {
   // r8125 (a): WHAT THE RECORD LEFT ALONE ON A DOUBT and no reach of the stop signalled, still standing (the same pid AND start) outside
   // the group — said, never silent: the run's reach `doubt` and one line of the job's log
   RECORD.doubtLeft = stopping && !scoped() ? [...RECORD.doubt].filter((k) => { const [p, st] = k.split(':').map(Number), now = rowOf(p); return !!now && now[1] === st && now[2] !== process.pid && !landed(k); }).length : 0;
-  if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: its stop left alone ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} it could not judge (listed under one that was ending) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
+  if (RECORD.doubtLeft) sayOwn(`[job-wrapper] stop: ${RECORD.doubtLeft} process${RECORD.doubtLeft === 1 ? '' : 'es'} not stopped: not proven the job's (listed under one that was ending) — ${RECORD.doubtLeft === 1 ? 'it' : 'they'} may still be running\n`);
   const named = memory.cause === 'oom-bound' ? ` — stopped: used more than ${memory.mb >= 1024 ? Math.round(memory.mb / 102.4) / 10 + ' GB' : memory.mb + ' MB'} (${memory.how})`
     : memory.cause === 'oom' ? ` — killed: out of memory (${memory.how})` : '';
   const end = (drained.left ? ` — ${leftWords(drained.left)}` : forced ? ` — stopped by force: ${forced}` : '') + (drained.scopeUnread ? ` — its scope's list could not be read${typeof drained.scopeUnread === 'string' ? ` (${drained.scopeUnread})` : ''}: what it started may still run` : '');
