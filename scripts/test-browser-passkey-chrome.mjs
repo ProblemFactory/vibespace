@@ -652,7 +652,8 @@ async function world(tag, { Dmod = D } = {}) {
   const TOKEN = 'vsst_bpasskey_' + tag;
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);
   const events = [];
-  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log() { } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
+  const coverLog = [];   // B-1279 (主开发 r9008): the press guard's own line for each read (row B-8b15: its state and its time), kept for the telling leg
+  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
   dialogs.onChange((e) => { if (e.kind === 'passkey') events.push({ at: Date.now(), state: e.state }); });
   kk.setStuckSource((bk) => dialogs.stuckForKey(bk));
   const R = require('../src/routes/browser.js');
@@ -694,7 +695,7 @@ async function world(tag, { Dmod = D } = {}) {
     try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
     dialogs.shutdown(); kk.shutdown(); await new Promise((r) => srv.close(() => r()));
   };
-  return { tag, kk, prof, KEY, cli, dialogs, events, jsonList, chrome, close };
+  return { tag, kk, prof, KEY, cli, dialogs, events, coverLog, jsonList, chrome, close };
 }
 /** The hidden window's X display: Chrome's environ is overwritten by its own title rewrite, so the display is read off
  *  the Xvfb its daemon started beside it (a sibling or an uncle of the browser process; 0.38.1 runs `Xvfb -displayfd`,
@@ -750,6 +751,22 @@ async function cdpPage(w, re) {
   let id = 0; const wait = new Map();
   ws.onmessage = (m) => { const d = JSON.parse(String(m.data)); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } };
   return { send: (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); }), close: () => ws.close() };
+}
+// B-1279 (主开发 r9011): a session of the leg's OWN on a NEW browser socket, the tab attached flat — the form of the press guard's short
+// session (row B-8b15) and of the vault fill's (both open their own browser socket and attach the tab flat). Every ask bounded. → null | session
+async function flatSession(w, targetId) {
+  const url = String((w.kk.browserOf(w.prof.id) || {}).cdpUrl || '');
+  if (!/^wss?:\/\//.test(url) || !targetId) return null;
+  const ws = new WebSocket(url);
+  const opened = await Promise.race([new Promise((r) => { ws.onopen = () => r(true); ws.onerror = () => r(false); }), sleep(5000).then(() => false)]);
+  if (!opened) { try { ws.close(); } catch { } return null; }
+  let id = 0; const wait = new Map();
+  ws.onmessage = (m) => { let d = null; try { d = JSON.parse(String(m.data)); } catch { return; } if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } };
+  const raw = (method, params = {}, sessionId = null, ms = 5000) => Promise.race([new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params, ...(sessionId ? { sessionId } : {}) })); }), sleep(ms).then(() => ({ late: ms }))]);
+  const a = await raw('Target.attachToTarget', { targetId, flatten: true });
+  const sid = a && a.result && a.result.sessionId;
+  if (!sid) { try { ws.close(); } catch { } return null; }
+  return { send: (m, p = {}, ms) => raw(m, p, sid, ms), detach: () => raw('Target.detachFromTarget', { sessionId: sid }), close: () => { try { ws.close(); } catch { } } };
 }
 const HEAD = 'This page is waiting for a passkey (localhost) and nothing in VibeSpace answers it'; // lane passkey-store-core: §2.4's words (no store wired here ⇒ nothing answers it)
 const starts = (after) => SEEN.filter((x) => x.ev === 'start' && x.at >= after);
@@ -849,6 +866,93 @@ try {
     r = await w.cli(['open', U('/vauth')]);
     const cdp = await cdpPage(w, /\/vauth$/);
     if (!cdp) say(`CONTROL 1: no /vauth page target — open exit ${r.code} ${(r.out + r.err).replace(/\s+/g, ' ').slice(0, 200)}; targets ${JSON.stringify((await w.jsonList()).map((x) => x.type + ' ' + x.url))}`);
+    // B-1279 (主开发 r9004 / r9008 / r9011): THE TELLING LEG. At 241ae1f28 the agent's click of CONTROL 1 below never ended its ceremony
+    // (the page's own report stayed null, no end reached the hub, the product said passkey_open as in leg (a)) while the leg's
+    // authenticator stood on the tab. Since row B-8b15 every press verb first runs a cover read on a SHORT session of its own (a new
+    // browser socket, the tab attached flat, DOM / Page / Runtime reads only, detached and closed, all before the click), and the vault's
+    // fill opens the same kind of session. Neither sends a WebAuthn method, so the one road by which either can touch an authenticator
+    // is what the browser does when ANY session on the tab detaches: a fact of the browser, MEASURED here before anybody builds on it.
+    // In order, each step's reading printed: (0) an authenticator added on the WATCH's own session of the tab (the product's road for
+    // its own; the options and the credential are CONTROL 1's, so a ceremony it serves completes) and read back there; (1) THE BARE
+    // FACT: a second session of the leg's own attaches the tab flat, enables DOM only, detaches and closes, then the authenticator is
+    // read back on the watch's session; (2) the agent's click through the product's press verb (the guard's own short session), the
+    // authenticator read back, the page's own outcome, and once more after the guard's own bound; (3) a click made through the leg's own
+    // page session (open above: no second session), the same readings. A step that finds the authenticator gone re-adds it before the
+    // next, said. It decides nothing: its one check is that each measure formed. The tab is left as found (the authenticator removed,
+    // the domain off) before CONTROL 1 sets up its own. It starts nothing the suite does not start already (one more verb of its own
+    // CLI against the world's own hub) and opens nothing outside the run's world (sockets to the world's own Chrome only)
+    {
+      const T = {};
+      const tgt = cdp ? ((await w.jsonList()).find((x) => x.type === 'page' && /\/vauth$/.test(x.url)) || {}).id || null : null;
+      const W0 = w.dialogs._watches && w.dialogs._watches.get(String(w.prof.id));
+      const tabOf = () => (W0 && W0.targets && tgt ? W0.targets.get(tgt) : null);
+      const watchCall = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the watch's own socket and its own session of the tab
+        const e = tabOf();
+        if (!W0 || !W0.ws || W0.ws.readyState !== 1 || !e || !e.sid) return resolve({ error: { message: 'no watch session on this tab' } });
+        const id = ++W0.id; const tm = setTimeout(() => { if (W0.waiting.delete(id)) resolve({ late: ms }); }, ms);
+        W0.waiting.set(id, (m) => { clearTimeout(tm); resolve(m); });
+        try { W0.ws.send(JSON.stringify({ id, method, params, sessionId: e.sid })); } catch (err) { W0.waiting.delete(id); clearTimeout(tm); resolve({ error: { message: String(err && err.message) } }); }
+      });
+      const { privateKey: pkT } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+      let authId = null;
+      const pair = async () => {
+        const en = await watchCall('WebAuthn.enable', { enableUI: false });
+        const a = await watchCall('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
+        authId = (a && a.result && a.result.authenticatorId) || null;
+        const c = authId ? await watchCall('WebAuthn.addCredential', { authenticatorId: authId, credential: { credentialId: Buffer.from('vs-passkey-telling').toString('base64'), isResidentCredential: true, rpId: 'localhost', privateKey: pkT.export({ format: 'der', type: 'pkcs8' }).toString('base64'), userHandle: Buffer.from('vs-user-t').toString('base64'), signCount: 0 } }) : null;
+        return { enabled: !!(en && en.result), authenticator: !!authId, credential: !!(c && c.result), said: [en, a, c].map((x) => x && x.error && x.error.message).filter(Boolean).join('; ').slice(0, 160) || undefined };
+      };
+      const known = async () => {
+        if (!authId) return { answered: false, said: 'no authenticator was added' };
+        const g = await watchCall('WebAuthn.getCredentials', { authenticatorId: authId });
+        if (g && g.late) return { answered: false, said: `no answer in ${g.late} ms` };
+        return g && g.result ? { answered: true, known: true, signCount: (g.result.credentials || []).map((c) => c.signCount) } : { answered: true, known: false, said: String((g && g.error && g.error.message) || '(an empty answer)').slice(0, 160) };
+      };
+      const knownSaid = (a) => (a.known ? `KNOWN (sign count ${a.signCount.join('/')})` : `UNKNOWN (${a.said})`);
+      const pageText = async () => { const g = await watchCall('Runtime.evaluate', { expression: "document.getElementById('out').textContent", returnByValue: true }); return g && g.result && g.result.result ? String(g.result.result.value) : `(no answer${g && g.late ? ` in ${g.late} ms` : ''})`; };
+      const settled = (t0) => until(() => { const x = last('vauth', 'pk', t0); return x && x.v !== 'started' ? x : null; }, 8000);
+      const freePage = async (t0, step) => { const cx = await w.cli(['passkey', 'cancel']); const oc = await until(() => { const x = last('vauth', 'pk', t0); return x && x.v !== 'started' ? x : null; }, 3000); say(`(c) the telling leg's ceremony of step ${step} did not settle in 8 s: cancelled through the product's verb so the next starts on a free page (exit ${cx.code}, the page then ${oc ? oc.v : null})`); };
+      const readd = async (step) => { const k = await known(); if (!k.known) { T[`readded${step}`] = await pair(); say(`(c) the telling leg: the authenticator was gone before step ${step}; added again on the watch's session (${JSON.stringify(T[`readded${step}`])})`); } };
+      const GUARD_MS = Number((/coverReadMs = (\d+)/.exec(fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8')) || [])[1]) || 600;   // the press guard's own bound (row B-8b15)
+      T.tab = { target: !!tgt, watched: !!(tabOf() && tabOf().sid) };
+      // (0) on the watch's own session
+      T.s0 = { paired: await pair() }; T.s0.auth = await known();
+      say(`(c) the telling leg (0): an authenticator added on the watch's own session of the tab reads ${knownSaid(T.s0.auth)} there`);
+      // (1) THE BARE FACT
+      const S1 = await flatSession(w, tgt);
+      const d1 = S1 ? await S1.send('DOM.enable') : null;
+      const x1 = S1 ? await S1.detach() : null;
+      if (S1) S1.close();
+      await sleep(300);   // the browser's own teardown of that session
+      T.s1 = { attached: !!S1, domEnabled: !!(d1 && d1.result), detached: !!(x1 && x1.result), auth: await known() };
+      console.log(`  · (c) THE BARE FACT (主开发 r9011): a second session of the leg's own attached the tab flat (${T.s1.attached}), enabled DOM only (${T.s1.domEnabled}), detached (${T.s1.detached}) and closed its socket; the authenticator added on the watch's own session then reads ${knownSaid(T.s1.auth)}`);
+      // (2) the agent's click through the product's press verb (the guard's own short session)
+      await readd(2);
+      const t2 = Date.now(), e2 = w.events.length, g2 = w.coverLog.length;
+      const c2 = await w.cli(['click', '#go']);
+      const o2 = await settled(t2);
+      T.s2 = { exit: c2.code, started: starts(t2).length > 0, page: o2 ? o2.v : null, pageText: await pageText(), auth: await known(), states: w.events.slice(e2).map((x) => x.state), guard: w.coverLog.slice(g2).map((x) => x.m) };
+      await sleep(GUARD_MS);
+      T.s2.later = { ms: GUARD_MS, page: (last('vauth', 'pk', t2) || {}).v || null, auth: await known(), states: w.events.slice(e2).map((x) => x.state) };
+      say(`(c) the telling leg (2), the agent's click through the press verb: the page ${T.s2.page}, the authenticator ${knownSaid(T.s2.auth)}; ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; the guard said ${JSON.stringify(T.s2.guard)}`);
+      if (!o2) await freePage(t2, 2);
+      // (3) a click through the leg's own page session (open above: no second session)
+      await readd(3);
+      const t3 = Date.now(), e3 = w.events.length;
+      const c3 = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: "document.getElementById('go').click(), 'clicked'", userGesture: true, returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
+      const o3 = await settled(t3);
+      T.s3 = { clicked: !!(c3 && c3.result && !c3.error), started: starts(t3).length > 0, page: o3 ? o3.v : null, pageText: await pageText(), auth: await known(), states: w.events.slice(e3).map((x) => x.state) };
+      say(`(c) the telling leg (3), a click through the leg's own page session: the page ${T.s3.page}, the authenticator ${knownSaid(T.s3.auth)}`);
+      if (!o3) await freePage(t3, 3);
+      // the tab as found: the authenticator removed, the domain off (CONTROL 1 below enables its own)
+      if (authId) T.left = { removed: !!((await watchCall('WebAuthn.removeVirtualAuthenticator', { authenticatorId: authId })) || {}).result };
+      T.left = { ...(T.left || {}), disabled: !!((await watchCall('WebAuthn.disable')) || {}).result };
+      console.log(`  · (c) THE TELLING LEG (主开发 r9008 / r9011), MEASURED: ${JSON.stringify(T)}`);
+      const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered;
+      const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (2) the agent's click: the page ${T.s2.page}, ${knownSaid(T.s2.auth)}, ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}`;
+      if (formed) ok(true, `(c) THE TELLING LEG (主开发 r9011), measured and judged nothing — ${said}`);
+      else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), a ceremony at (2) and (3) (${T.s2.started}, ${T.s3.started}) or a read-back went unanswered — ${said}`, T);
+    }
     const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
     const a1 = cdp && await cdp.send('WebAuthn.enable', { enableUI: false });
     const a2 = cdp && await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true } });
