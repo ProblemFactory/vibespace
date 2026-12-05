@@ -6,7 +6,7 @@
 // (it caught the deviceMgr live-read gap the empty-data boot smoke could not).
 // NEVER run server.js from the repo dir for smokes: the repo's data/ is
 // PRODUCTION and restoreSessions would attach to live sessions (#127 class).
-import { vncEnv } from './scratch.mjs';
+import { vncEnv, scratch, endRootedProcesses } from './scratch.mjs';
 import { WebSocket } from 'ws';
 import { spawn, execFileSync } from 'child_process';
 import fs from 'fs';
@@ -36,13 +36,20 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) {
   execFileSync('cp', ['-r', path.join(repo, f), path.join(wt, f)]);
 }
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
+const home = scratch('restore-smoke-home'); fs.mkdirSync(home, { recursive: true });   // B-1279 (主开发 r9074): the throwaway hub's own HOME — its device daemon's root lies under it, never the suite's own
+// B-1279 / B-442c (主开发 r9074): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of what it started
+// holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs endRootedProcesses: the
+// run's lineage, the session keeper by its socket under the root, the device daemon by its birth record); a second end finds none
+// standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with no lineage to the run)
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 const cleanup = () => {
+  endsOf([wt, home]);   // first (a crash's road: the judged end below has run on the plain one)
   try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { }
   try { fs.rmSync(wt, { recursive: true, force: true }); } catch { }
 };
 process.on('exit', cleanup);
 
-const boot = () => spawn('node', ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const boot = () => spawn('node', ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
 const waitReady = (p) => new Promise((res, rej) => {
   let out = '';
   p.stdout.on('data', (d) => { out += d; if (out.includes('Ready.')) res(out); });
@@ -206,7 +213,12 @@ const ws2 = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
 await new Promise((r) => ws2.on('open', r));
 ws2.send(JSON.stringify({ type: 'kill', sessionId: sid }));
 await new Promise((r) => setTimeout(r, 1200));
-ws2.close(); srv.kill('SIGKILL');
+ws2.close();
+{ // B-1279 / B-442c (主开发 r9074): the hub's own ended by identity, judged
+  const first = endsOf([wt, home]), again = endsOf([wt, home]);
+  { const good = first.includes(srv.pid) && again.length === 0; ok = ok && good; console[good ? 'log' : 'error'](`  ${good ? '✓' : '✗'} ${`B-1279: what the hub started is ended by identity — the shared end over its roots named ${first.length} (the hub ${srv.pid} among them); a second end found none standing (${again.length})`}`, good ? '' : JSON.stringify({ first, again })); }
+}
+srv.kill('SIGKILL');
 await new Promise((r) => setTimeout(r, 300));
 console.log(ok ? 'ALL PASS (2)' : 'FAIL');
 process.exit(ok ? 0 : 1);

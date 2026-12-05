@@ -3469,7 +3469,7 @@ await section(async () => {
   // that predate the rule, by name; the list only SHRINKS (an entry that complies now, or is gone, is red until removed).
   const ENDS_DEBT = new Set([
     'test-attach-ack.mjs', 'test-attach-rescue.mjs', 'test-ax-budget.mjs', 'test-browser-continuity.mjs', 'test-browser-identity.mjs',
-    'test-browser-multiview.mjs', 'test-browser-propose-chrome.mjs', 'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
+    'test-browser-propose-chrome.mjs', 'test-browser-resume-ui.mjs', 'test-channel-jump.mjs',
     'test-channel-threads-ui.mjs', 'test-channel-window-render.mjs', 'test-channels-aggregate-ui.mjs', 'test-channels-e2e.mjs', 'test-channels-groups-e2e.mjs',
     'test-chat-paging.mjs', 'test-cli-cmd-refresh.mjs', 'test-client-boot.mjs', 'test-collab-live-counter.mjs',
     'test-desktop-app-snap.mjs', 'test-desktop-app-window.mjs', 'test-desktop-resume-paging.mjs',
@@ -3477,14 +3477,14 @@ await section(async () => {
     'test-graduate-dial.mjs', 'test-group-report-card.mjs', 'test-helper-ask-ui.mjs',
     'test-incident.mjs', 'test-integrations-ui.mjs', 'test-jobs-panel.mjs', 'test-mobile-gaps.mjs',
     'test-office-desktop.mjs', 'test-opencode-plugin.mjs', 'test-permission-rules.mjs', 'test-profile-blindness-chip.mjs',
-    'test-readings-attribution.mjs', 'test-reattach-stagger-ui.mjs', 'test-reconnect-storm.mjs', 'test-restore-smoke.mjs', 'test-resume-breaker.mjs',
+    'test-readings-attribution.mjs', 'test-reattach-stagger-ui.mjs', 'test-reconnect-storm.mjs', 'test-resume-breaker.mjs',
     'test-roster-reset-eta.mjs', 'test-run-collapse-fold.mjs', 'test-sidebar-empty-remote.mjs', 'test-sidebar-rail.mjs', 'test-split-close-resurrect.mjs',
     'test-split-ux.mjs', 'test-sys-panel.mjs',
-    'test-title-chips-ui.mjs', 'test-turn-truth-ui.mjs', 'test-window-binding.mjs',
+    'test-title-chips-ui.mjs', 'test-turn-truth-ui.mjs',
     'test-worktree-userchan-ui.mjs',
     // the 2.369.202 integration: server-booting suites the OTHER lanes of this release (and .200) added beside lane
     // runaway-daemon's rule — the same debt, named; each leaves this list when it calls endRootedProcesses
-    'test-apps-ui.mjs', 'test-channel-lark-threads-ui.mjs', 'test-chat-send-landing.mjs', 'test-desktop-keepalive-chrome.mjs',
+    'test-apps-ui.mjs', 'test-channel-lark-threads-ui.mjs', 'test-chat-send-landing.mjs',
     'test-mobile-select.mjs']);
   const endsIn = (t) => { const data = dataRanges(t); return [...t.matchAll(/\bendRootedProcesses\s*\(/g)].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); };
   const harnesses = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /\.mjs$/.test(f) && !/^test-/.test(f) && f !== 'scratch.mjs' && endsIn(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')));

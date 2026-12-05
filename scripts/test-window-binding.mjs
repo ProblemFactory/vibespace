@@ -39,9 +39,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endId } from './lib/ends-by-identity.mjs';   // B-1279 (主开发 r9074): a fake daemon by its pid AND start
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -61,7 +62,13 @@ fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursiv
 const procs = new Set();
 const worktrees = new Set();
 let fakeHome = null;
+// B-1279 / B-442c (主开发 r9074): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of what it started
+// holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs endRootedProcesses: the
+// run's lineage, the session keeper by its socket under the root, the device daemon by its birth record); a second end finds none
+// standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with no lineage to the run)
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
 function cleanup() {
+  endsOf([ROOT, fakeHome]);   // first, while the hub lives (a crash or a signal's road: the judged end below has run on the plain one)
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const wt of worktrees) { try { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', wt], { stdio: 'ignore' }); } catch { } }
   try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
@@ -152,7 +159,7 @@ const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); } // B-7a30 unit 1': a binary's version is a fact of its FILE — a real driver answers it whatever its state (the keeper remembers a silent answer for 10 s, so a fake silent before ports.json existed refused the launch browser_cli_gone)
 const ports = JSON.parse(fs.readFileSync(path.join(st, 'ports.json'), 'utf8'));
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
-if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), c.pid + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
+if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid }; writeState(s); fs.appendFileSync(path.join(st, 'pids'), (() => { try { const t = fs.readFileSync('/proc/' + c.pid + '/stat', 'latin1'); return c.pid + ' ' + t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; } catch { return String(c.pid); } })() + '\\n'); }   /* B-1279 (主开发 r9074): its daemon recorded by pid AND start */ out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'stream' && b === 'status') { const port = ports[ns] || null; if (!port) { out({ success: false, data: null, error: 'fake: no stream for ' + ns }); process.exit(1); } out({ success: true, data: { connected: true, enabled: true, port, screencasting: false } }); process.exit(0); }
 if (a === 'stream' && b === 'enable') { out({ success: false, data: null, error: 'Streaming is already enabled for this session' }); process.exit(1); }
@@ -191,7 +198,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   ok(gateOf(created2) && verdictOf(created2.sessionId), 'a second chat session was created');
   const session2 = created2 ? created2.sessionId : null;
   await sleep(1500);
-  const rememberPids = () => { try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const pid = Number(l); if (pid) procs.add({ kill: () => process.kill(pid, 'SIGKILL') }); } } catch { } };
+  const rememberPids = () => { try { for (const l of fs.readFileSync(path.join(AB_STATE, 'pids'), 'utf8').trim().split('\n')) { const [p, start] = l.trim().split(/\s+/), pid = Number(p); if (pid) procs.add({ kill: () => endId({ pid, starttime: start }, 'SIGKILL') }); } } catch { } };   // B-1279: each by its pid AND start, read again at the signal
 
   // ── headless chrome, page A (the desktop) ──
   const chromeLog = [];
@@ -551,6 +558,10 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   await until(() => [sessionId, session2].filter(Boolean).every((sid) => msgs.some((m) => (m.type === 'killed' || m.type === 'exited') && m.sessionId === sid)), 8000);
   try { wsMain.close(); } catch { }
   await upA.close(); await upB.close();
+  { // B-1279 / B-442c (主开发 r9074): the hub's own ended by identity, judged
+    const first = endsOf([ROOT, fakeHome]), again = endsOf([ROOT, fakeHome]);
+    ok(first.includes(srv.pid) && again.length === 0, `B-1279: what the hub started is ended by identity — the shared end over its roots named ${first.length} (the hub ${srv.pid} among them); a second end found none standing (${again.length})`, { first, again });
+  }
   srv.kill('SIGKILL');
 })().catch((e) => ok(false, 'the chrome leg threw', e && (e.stack || e.message)));
 

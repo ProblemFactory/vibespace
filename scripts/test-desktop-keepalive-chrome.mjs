@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
 import { verdictOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -48,9 +48,15 @@ const VNC_DISPLAY = VNC_ENV.VIBESPACE_VNC_DISPLAY, VNC_PORT = VNC_ENV.VIBESPACE_
 const ourXvnc = () => fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((pid) => {
   try { const a = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'); return /^X(tiger)?vnc$/.test(path.basename(a[0])) && a.includes(VNC_DISPLAY) && a[a.indexOf('-rfbport') + 1] === VNC_PORT; } catch { return false; }
 });
+// B-1279 / B-442c (主开发 r9074): WHAT THE HUB STARTED, ENDED BY IDENTITY — while the hub still lives (the lineage of what it started
+// holds), every process of the run rooted in the hub's roots is ended through the shared end (scratch.mjs endRootedProcesses: the
+// run's lineage, the session keeper by its socket under the root, the device daemon by its birth record); a second end finds none
+// standing. Its red: the first end names the hub itself (a hub killed first leaves what it started with no lineage to the run)
+const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return endRootedProcesses(r); } catch (e) { console.error(`  the shared end of ${r}: ${e && e.message}`); return []; } });
+const HUB_ROOTS = [wt, home, scratch('dkp-chrome')];   // the hub's worktree, its own HOME, the suite's Chrome profile
 const cleanup = () => {
+  endsOf(HUB_ROOTS);   // first, while the hub lives: the hub, its Xvnc and the suite's Chrome by identity (a crash or a signal's road; the judged end below has run on the plain one)
   try { srv.kill('SIGTERM'); } catch { } try { chrome.kill('SIGKILL'); } catch { }
-  for (const pid of ourXvnc()) { try { process.kill(pid, 'SIGKILL'); } catch { } }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
   try { fs.rmSync(wt, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(scratch('dkp-chrome'), { recursive: true, force: true }); } catch { }
 };
@@ -167,5 +173,9 @@ else {
 const consoleNoise = await A.evalJs('true');
 void consoleNoise;
 A.close();
+{ // B-1279 / B-442c (主开发 r9074): the hub's own ended by identity, judged
+  const first = endsOf(HUB_ROOTS), again = endsOf(HUB_ROOTS);
+  check(`B-1279: what the hub started is ended by identity — the shared end over its roots named ${first.length} (the hub ${srv.pid} among them); a second end found none standing (${again.length})`, first.includes(srv.pid) && again.length === 0, { first, again });
+}
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 process.exit(failed ? 1 : 0);
