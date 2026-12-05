@@ -103,7 +103,8 @@ command still shows the user its run card first. A lock ends every grant.
 `vibespace-vault uses` prints what you hold now and what you did: your live grants (entry, purpose, until), your standing
 grants («standing · <scope> · since <when>»), your requests still waiting, and your own uses newest first — entry, purpose,
 when, door, outcome, receipt, and «by grant · standing vg-…» when a standing grant let it through. Never a value; never
-another conversation's.
+another conversation's. When the vault's audit could not be read whole just now, the uses section says so in its own words
+(never «none»): ask again later.
 
 ## Asking ONCE for a standing grant — `request --standing`
 

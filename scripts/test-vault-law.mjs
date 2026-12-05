@@ -45,6 +45,10 @@
 //   ⑬ lane engine-distribution: THE PLUGIN GIT CREDENTIAL IS THE VAULT'S — the `plugin-git` token sealed by the REAL integration
 //      store (its key the vault's, lawfulKey), resolved by the installer at the clone (git reads it from the askpass file only);
 //      the vault LOCKED ⇒ plugin_git_credential «the vault is locked», git never runs, no key file minted around it
+//   ⑭ 主开发 r8661 (3) / r8893: THE AUDIT TAIL NOT READ IS SAID AS NOT READ — a short read planted on the audit's fd: the engine's
+//      uses and counts carry «not read» (RED: the release's catches); the REAL run door's answer over it, sent as JSON, read by the
+//      REAL data/bin/vibespace-vault: the door's words where «none» stood, «none» only for a list read whole and empty (RED: the CLI
+//      as it stood prints «none» over the same answer)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -1145,6 +1149,42 @@ console.log('⑭ 主开发 r8661 (3): the vault audit tail NOT READ is said as n
   const REL14 = MU14.load('src/server/vault-engine.js', anchored(anchored(VSRC, "    } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); }", "    } catch { text = ''; }", 'r8661 (3) the uses\' not-read'), "    } catch (e) { return e && e.code === 'ENOENT' ? {} : unreadAs({}); }", '    } catch { return {}; }', 'r8661 (3) the counts\' not-read'), 'release-silent-nought');
   const rr = run(REL14);
   ok(!rr.short.uses.unread && !rr.short.counts.unread, 'RED CONTROL (the release\'s catches): the same short read is answered as «no uses» and empty counts — no «not read» anywhere', { uses: rr.short.uses, counts: rr.short.counts });
+  // 主开发 r8893 (the round's must): THE AGENT'S LAST HOP — the REAL run door's answer (usesFor) over the same short read, sent as the
+  // route sends it (JSON: the list's own `unread` mark does not travel, the door's `usesUnread` does), read by the REAL
+  // data/bin/vibespace-vault against a stand-in hub that answers it: the door's words where «none» stood; «none» only for a list read
+  // whole and empty. RED: the CLI as it stood (it never read `usesUnread`) prints «none» over the same answer
+  const RD14 = require(path.join(REPO, 'src/server/vault-run-door.js'));
+  fs.rmSync(AUD, { force: true });
+  const e14 = VE14.create({ dataDir: D14, kdf: { N: 1024, r: 8, p: 1 }, log: quiet14, idleTimer: false });
+  const door14 = RD14.create({ dataDir: D14, vault: e14, log: () => {} });
+  const asSent = (x) => JSON.parse(JSON.stringify(x));
+  const readEmpty = asSent(door14.usesFor({ scope: 'c-r8661' }));
+  fs.writeFileSync(AUD, line('c-r8661'));
+  let notRead = null; shortOn(); try { notRead = asSent(door14.usesFor({ scope: 'c-r8661' })); } finally { shortOff(); }
+  try { door14.closeAll(); } catch { } try { e14.close(); } catch { }
+  async function cli14(cliPath, answer) {
+    const srv = await new Promise((res) => { const s = http.createServer((q, a) => { a.setHeader('content-type', 'application/json'); a.end(JSON.stringify(String(q.url).startsWith('/api/agent/vault/uses') ? answer : { ok: false, error: 'not this leg\'s route' })); }); s.listen(0, '127.0.0.1', () => res(s)); });
+    const r = await new Promise((res) => {
+      const p = spawn(process.execPath, [cliPath, 'uses'], { env: { PATH: process.env.PATH, HOME: base14, VIBESPACE_API: `http://127.0.0.1:${srv.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_law14' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = ''; p.stdout.on('data', (c) => { out += c.toString('utf8'); }); p.stderr.on('data', (c) => { out += c.toString('utf8'); });
+      const k = setTimeout(() => p.kill('SIGKILL'), 15000);
+      p.on('close', (code) => { clearTimeout(k); res({ code, out }); });
+    });
+    await new Promise((res) => srv.close(res));
+    const at = r.out.indexOf('uses (newest first):\n');
+    return { code: r.code, uses: at < 0 ? null : r.out.slice(at + 'uses (newest first):\n'.length).split('\n').filter(Boolean), out: r.out.slice(0, 600) };
+  }
+  const CLI14 = path.join(REPO, 'data/bin/vibespace-vault');
+  const saidNotRead = await cli14(CLI14, notRead), saidEmpty = await cli14(CLI14, readEmpty);
+  ok(notRead.ok === true && Array.isArray(notRead.uses) && notRead.uses.length === 0 && /could not be read whole/.test(String(notRead.usesUnread || '')) && !('usesUnread' in readEmpty)
+    && saidNotRead.code === 0 && JSON.stringify(saidNotRead.uses) === JSON.stringify(['  ' + notRead.usesUnread]) && saidEmpty.code === 0 && JSON.stringify(saidEmpty.uses) === JSON.stringify(['  none']),
+    `r8893: the agent's «vibespace-vault uses» over the short read says the door's words («${saidNotRead.uses && saidNotRead.uses[0]}»), never «none»; a list read whole and empty still says «none»`, { notRead: saidNotRead, empty: saidEmpty, door: { uses: notRead.uses, usesUnread: notRead.usesUnread } });
+  const cliSrc = fs.readFileSync(CLI14, 'utf8');
+  const cliOld = anchored(cliSrc, "  if (d.usesUnread) console.log('  ' + d.usesUnread);\n  else if (!d.uses || !d.uses.length) console.log('  none');", "  if (!d.uses || !d.uses.length) console.log('  none');", 'r8893 the CLI as it stood');   // stale-pins: kept — the RED's replacement, the CLI's uses line as it stood before r8893
+  const cliOldPath = path.join(base14, 'vibespace-vault-as-it-stood'); fs.writeFileSync(cliOldPath, cliOld, { mode: 0o700 }); fs.copyFileSync(path.join(REPO, 'src/cli-call.js'), path.join(base14, 'cli-call.js'));   // the copy reads THE ONE CALL beside it
+  const saidOld = await cli14(cliOldPath, notRead);
+  ok(cliOld !== cliSrc && saidOld.code === 0 && JSON.stringify(saidOld.uses) === JSON.stringify(['  none']), 'RED CONTROL (the CLI as it stood): over the same answer of the door it says «none» — the agent told «no uses» on an audit never read', saidOld);
+  fs.rmSync(base14, { recursive: true, force: true });
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
