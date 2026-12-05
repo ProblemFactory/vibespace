@@ -448,6 +448,37 @@ const birthNow = (pid) => { try { const st = fs.readFileSync(`/proc/${pid}/stat`
 
 // ── the waits: each on a named effect, bounded ──
 const BUF = path.join(wt, 'data', 'session-buffers'), META = path.join(wt, 'data', 'session-meta');
+// r8911 (lane bl-ci): A KILLED CONVERSATION's MISS, SAID BY ID. The hub removes a killed conversation's .buf and .json BEFORE its
+// «killed» answer (src/ws-handler.js: removeWrapperFiles, then the answer, in one turn) and no road of the product removes them
+// again after it (the attach pty's exit returns on its stale-PTY guard), so a file left after the answer was WRITTEN after the
+// removal by the conversation's own wrapper — the 433 proof's first-try red, placed as the session's kill road (the product's).
+// The words: the answer's time against the kill frames, each wrapper file left with its age against them, and the process the
+// side file names NOW — by its recorded birth alive or gone — so the next red names its road (a live leftover, or a late write)
+const missWords = ({ id, dir = BUF, k = null, tSent }) => {
+  const at = (ms) => `${ms >= tSent ? '+' : ''}${((ms - tSent) / 1000).toFixed(1)} s`;
+  const files = ['buf', 'json', 'receipts'].map((x) => { try { return `.${x} left, written at ${at(fs.statSync(path.join(dir, `${id}.${x}`)).mtimeMs)}`; } catch { return null; } }).filter(Boolean);
+  const sc = readJson(path.join(dir, id + '.json')), pid = sc && Number(sc.pid) > 1 ? Number(sc.pid) : null, born = sc && typeof sc.pidStart === 'string' ? sc.pidStart : null;
+  const proc = !sc ? 'no side file now, no process named' : !pid ? 'its side file now names no pid' : !born ? `its side file now names pid ${pid} with no birth (${birthNow(pid) ? 'a process of that number lives, not judged its own' : 'no process of that number'})`
+    : `its side file now names pid ${pid} born ${born}, ${birthNow(pid) === born ? 'STILL ALIVE' : 'gone'}`;
+  return `answer ${k ? `${k.ok ? 'ok' : `NOT ok (${k.reason})`} at ${at(k.at)}` : 'none'}; ${files.length ? files.join(', ') : 'no wrapper file left'}; ${proc} (times against the kill frames)`;
+};
+// PLANTED (no hub): a miss whose side file names THIS process by its own birth is said STILL ALIVE with each file's age; the same
+// number with another birth is said gone; nothing left is said so. RED CONTROL: the leg's words before r8911 fail the same judge
+{
+  const P = path.join(OUT, 'planted-miss'), id = 'sess-1-1000000000000', tSent = Date.now() - 2000;
+  fs.mkdirSync(P, { recursive: true });
+  fs.writeFileSync(path.join(P, id + '.buf'), ''); fs.writeFileSync(path.join(P, id + '.json'), S({ pid: process.pid, pidStart: birthNow(process.pid) }));
+  const alive = missWords({ id, dir: P, k: { ok: true, at: tSent + 400 }, tSent });
+  fs.writeFileSync(path.join(P, id + '.json'), S({ pid: process.pid, pidStart: 'l0' }));
+  const gone = missWords({ id, dir: P, k: null, tSent });
+  fs.rmSync(path.join(P, id + '.buf')); fs.rmSync(path.join(P, id + '.json'));
+  const none = missWords({ id, dir: P, k: { ok: true, at: tSent + 400 }, tSent });
+  fs.rmSync(P, { recursive: true, force: true });
+  const says = (a, g, n) => /^answer ok at \+0\.4 s; \.buf left, written at \+\d+\.\d s, \.json left, written at \+\d+\.\d s; its side file now names pid \d+ born l\d+, STILL ALIVE /.test(a)
+    && /^answer none; \.buf left, .*its side file now names pid \d+ born l0, gone /.test(g) && /; no wrapper file left; no side file now, no process named /.test(n);
+  check('PLANTED: a killed conversation\'s miss is said by id — the answer\'s time, each wrapper file left with its age, the process its side file names (alive by its birth, or gone)', !!birthNow(process.pid) && says(alive, gone, none), { alive, gone, none });
+  check('RED CONTROL: the words this leg said before r8911 (its kill answered — nothing of the files or the process) fail the same judge', !says('answered', 'NOT answered', 'answered'));
+}
 /** every live buffer's size read the same twice, 500 ms apart (nothing writes them any more) */
 const settled = async (ids, ms = 20000) => {
   const sizes = () => [...ids].map((id) => { try { return fs.statSync(path.join(BUF, id + '.buf')).size; } catch { return -1; } }).join();
@@ -587,10 +618,11 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   const unW = seenW.filter((w) => !(w.pid && w.born));
   if (unW.length) {
     const c = await socket();
+    const tSent = Date.now();   // r8911: a miss is said against the kill frames
     for (const w of unW) { try { c.ws.send(JSON.stringify({ type: 'kill', sessionId: w.id })); } catch { } liveIds.delete(w.id); leftScene.add(w.id); }
     const outW = await until(() => unW.every((w) => c.killed.has(w.id) && !fs.existsSync(path.join(BUF, w.id + '.buf'))), 30000, 250);
     c.ws.close();
-    check(`${label}: ${unW.length} UNWITNESSED (a side file the witness cannot judge) left the scene by the hub's own kill, each one's wrapper files gone: ${unW.slice(0, 5).map((w) => `${w.id} (${w.pid ? `pid ${w.pid}` : 'no pid'}, ${w.born ? `born ${w.born}` : 'no birth'}; ${(madeAt.get(w.id) || {}).place || 'its making not recorded'}; its kill ${c.killed.has(w.id) ? (c.killed.get(w.id).ok ? 'answered' : `answered NOT ok (${c.killed.get(w.id).reason})`) : 'NOT answered'})`).join(', ')}${unW.length > 5 ? `, +${unW.length - 5}` : ''}`, !!outW);
+    check(`${label}: ${unW.length} UNWITNESSED (a side file the witness cannot judge) left the scene by the hub's own kill, each one's wrapper files gone: ${unW.slice(0, 5).map((w) => `${w.id} (${w.pid ? `pid ${w.pid}` : 'no pid'}, ${w.born ? `born ${w.born}` : 'no birth'}; ${(madeAt.get(w.id) || {}).place || 'its making not recorded'}; its kill ${c.killed.has(w.id) ? (c.killed.get(w.id).ok ? 'answered' : `answered NOT ok (${c.killed.get(w.id).reason})`) : 'NOT answered'}${outW ? '' : `; ${missWords({ id: w.id, k: c.killed.get(w.id) || null, tSent })}`})`).join(', ')}${unW.length > 5 ? `, +${unW.length - 5}` : ''}`, !!outW);
   }
   // r7457 (2): each witnessed conversation's socket name, from its record before the hub goes down (said for one the restore did not register)
   const sockOf = new Map(); try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); if (m && m.webuiSessionId && liveIds.has(m.webuiSessionId)) sockOf.set(m.webuiSessionId, f.slice(0, -5)); } } catch { }
