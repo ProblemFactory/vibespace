@@ -60,8 +60,13 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //   $( … ) a subexpression whose commands are judged), @'…'@ / @"…"@ here-strings DATA; ; | & && || a newline { } ( ) $( ) @( ) cut
 //   commands; a comma separates an array's words; # and <# … #> comments; > >> 2> *> an output's file. Set-Location and its aliases
 //   cd, chdir, sl followed like cd; a parameter's value given as -Name:value read; the uses (ssh, scp, git …) pass by the same
-//   credential and cargo law; EVERY OTHER command whose words name a private key file is held, act 'name' (Get-Content and its
-//   aliases gc, type, cat among them) — no listing, removal or print passes there (their names are not read from its pages).
+//   credential and cargo law. ONE LAW, TWO SHELLS (主开发 r9376): what unit 1 lets through in Bash by its meaning passes in
+//   PowerShell by PowerShell's own names for the same acts, each read from Microsoft's page (7.6, quoted in the kb): MANAGED — the
+//   path test (Test-Path), the listing (Get-ChildItem, dir, gci, ls), the item (Get-Item, gi), the access list read and written
+//   (Get-Acl, Set-Acl), the removal (Remove-Item, del, erase, rd, ri, rm, rmdir) and Windows' permission tool icacls (in Git Bash
+//   too, on a Windows home); PRINTED as words — Write-Host, Write-Output and its aliases echo, write. An assignment $name = <a
+//   value> holds nothing by itself; a command on its right is judged as that command. EVERY OTHER command whose words name a
+//   private key file is held, act 'name' (Get-Content and its aliases gc, type, cat among them).
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const WIN = typeof home === 'string' && /^[A-Za-z]:[\\/]/.test(home);   // unit 2b: a Windows home (a drive letter)
   const tool = String(toolName || '');
@@ -277,6 +282,9 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const USES = /^(ssh|scp|sftp|sshfs|autossh|mosh|rsync|git|ssh-add|ssh-copy-id|ssh-keygen|ansible|ansible-playbook)$/;
   const MANAGES = /^(chmod|chown|chgrp|ls|stat|test|\[|\[\[|rm)$/;   // the file MANAGED: its mode, its owner, a listing, a test, its removal
   const WORDS_ONLY = /^(echo|printf)$/;   // their arguments are text they print, never a file they read
+  // unit 2b's follow (r9376): PowerShell's own names for the same acts (Microsoft's pages, 7.6), matched with no case
+  const PS_MANAGES = /^(test-path|get-childitem|dir|gci|ls|get-item|gi|get-acl|set-acl|remove-item|del|erase|rd|ri|rm|rmdir|icacls)$/;
+  const PS_WORDS = /^(write-host|write-output|echo|write)$/;
   const SHELLS = /^(sh|bash|zsh|dash)$/;
   // the options of the cargo carriers that TAKE A VALUE — that value is the credential's or the transport's (the identity, the config,
   // an option string, the remote shell, the port and their kin), never cargo
@@ -314,7 +322,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     if (!SEP) return Math.max(x.lastIndexOf('=', at), x.lastIndexOf(':', at));
     for (let c = at - 1; c >= 0; c--) {
       if (x[c] === '=') return c;
-      if (x[c] !== ':' || /\$\{?env$/i.test(x.slice(0, c))) continue;   // $env:NAME is a variable, not a cut
+      if (x[c] !== ':' || /\$\{?env$/i.test(x.slice(Math.max(0, c - 5), c))) continue;   // $env:NAME is a variable, not a cut
       if (/[A-Za-z]/.test(x[c - 1] || '') && (c === 1 || /[=:]/.test(x[c - 2])) && /[\\/]/.test(x[c + 1] || '')) continue;   // a drive's colon
       return c;
     }
@@ -391,7 +399,15 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   };
   const judgeLine = (cmd, here0, depth, ps) => {
     let here = here0;
-    for (const ws of (ps ? commandsOfPs(cmd) : commandsOf(cmd))) {
+    for (let ws of (ps ? commandsOfPs(cmd) : commandsOf(cmd))) {
+      // PowerShell: an assignment ($name = …, += …) — a value on its right (a string, a variable, a number) holds nothing by itself;
+      // a command there (its first word a plain name) is judged as that command
+      const glued = ps && ws.length ? /^(\$[\w:{}]+?)([-+*/%]?=)([\s\S]*)$/.exec(ws[0]) : null;   // $key="…" written with no blanks
+      if (glued) ws = [glued[1], glued[2], ...(glued[3] ? [glued[3]] : []), ...ws.slice(1)];
+      if (ps && ws.length >= 2 && ws[0].startsWith('$') && /^[-+*/%]?=$/.test(ws[1])) {
+        if (ws.length < 3 || !/^[A-Za-z][\w.-]*$/.test(ws[2])) continue;
+        ws = ws.slice(2);
+      }
       // an INPUT redirect's file is read by the shell into the command — judged for every command (a use's stdin, a loop's < key, $(< key))
       for (let k = 0; k + 1 < ws.length; k++) if (ws[k] === R_IN) { const n = judgeWord(ws[k + 1], here, false); if (n) return n; }
       const at = commandAt(ws);
@@ -406,7 +422,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         const ci = args.findIndex((x) => /^-[a-z]*c[a-z]*$/.test(x));
         if (ci >= 0 && ci + 1 < args.length) { if (depth < 3) { const n = judgeLine(args[ci + 1], here, depth + 1, false); if (n) return n; } continue; }
       }
-      if (!ps && (WORDS_ONLY.test(name) || MANAGES.test(name))) continue;   // PowerShell: none passes by these names (unit 2b)
+      if (ps ? PS_WORDS.test(name) || PS_MANAGES.test(name) : WORDS_ONLY.test(name) || MANAGES.test(name) || (WIN && name === 'icacls')) continue;
       if (USES.test(name)) { const n = cargoOf(name, args, here); if (n) return n; continue; }
       // any other command: every word that names a private file is held (an unknown form is held, never passed)
       for (let k = 0; k < ws.length; k++) {
