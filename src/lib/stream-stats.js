@@ -31,6 +31,17 @@ export function streamNumbersText(n) {
     + (n.encoder ? ' · ' + (n.encodeMs != null ? t('{encoder} · encode {ms} ms', { encoder: n.encoder, ms: n.encodeMs }) : n.encoder) : ''); // lane stream-p1b-screen: the machine's encoder
 }
 
+/** B-2c87 (主开发 r9541 — no silent drop on the relay road): src/stream-model.js relayDropsOf's counts → the chip title's lines ('' when
+ *  nothing was dropped or counted): the machine's (the picture's packets it could not send on) and the hub's (the viewer's packets to the
+ *  machine, which can hold its key-frame requests). */
+export function relayDropsText(d) {
+  if (!d) return '';
+  return [
+    ...(d.machine ? [t('On the relay the machine dropped {n} picture packets ({full} because the device link was full)', { n: d.machine.total, full: d.machine.full })] : []),
+    ...(d.hub ? [t('On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests ({k} times the device link was full)', { n: d.hub.stalled, k: d.hub.stalls })] : []),
+  ].join('\n');
+}
+
 // THE PIN'S MEMORY: { [hostId]: 'tl' | 'tr' | 'bl' | 'br' } — where this browser pins a machine's details (src/stream-series.js, ≤ 32)
 const PIN_KEY = 'vibespace.streamStatsPin';
 const pinCorner = (hostId) => { try { return cornerMemory(localStorage.getItem(PIN_KEY), hostId, 'tr'); } catch { return 'tr'; } };

@@ -57,6 +57,12 @@
 //       retransmits reach the second socket, none the first (its log says so); an older ICE generation's nomination moves
 //       nothing — RED CONTROLS: the module as werift alone runs it (a copy: the offer's SDP untouched, no pair followed) keeps a=ice-lite inside
 //       the media sections and sends to the FIRST socket for good; a copy without the generation guard moves back to the old pair
+//   B-2c87 (主开发 r9541 — no silent drop on the relay road): §9 relayDropsOf (PURE) — the machine's drops by cause and the hub's
+//       upstream gate, nothing said for a half too old to count; §12 THE UPSTREAM GATE COUNTED — a write the device link refused
+//       drops the browser's next datagrams for STALL_MS, each counted (`stalled`, `stalls`) on the record the page reads — RED
+//       CONTROL: a copy without the counts drops the same three and says nothing; §16 THE DIAL'S NO-DELAY (src/agentd/ws-min.js —
+//       Node's own page: a TCP connection starts with Nagle on): the dial's socket turns it off before it opens, by its own call —
+//       RED CONTROL: a copy without the line opens with nothing turned off
 import fs from 'node:fs';
 import path from 'node:path';
 import dgram from 'node:dgram';
@@ -177,6 +183,12 @@ console.log('§8 statsOf · §9 the relay');
   ok(SM.relayFrame('::1', 1, new Uint8Array(1)) === null && SM.relayFrame('1.2.3.4', 1, new Uint8Array(1501)) === null && SM.relayUnframe(new Uint8Array([255, 255, 0, 0])).bad === true, 'an IPv6 peer, a datagram over 1500 bytes and an out-of-bounds length are refused (the stream is closed, never resynced by guessing)');
   const lines = SM.relayCandidates(['192.168.1.9', 'bad', '127.0.0.1'], 4000);
   const prio = (l) => Number(l.split(' ')[3]);
+  // B-2c87 (主开发 r9541): relayDropsOf — what the relay's two halves COUNTED; a half too old to count says nothing (never a zero)
+  const dr = SM.relayDropsOf({ drops: { full: 5, noForward: 1, oversize: 0, noShim: 2 } }, { stalled: 3, stalls: 1 });
+  ok(same(dr, { machine: { full: 5, noForward: 1, oversize: 0, noShim: 2, total: 8 }, hub: { stalled: 3, stalls: 1 } }), 'relayDropsOf: the machine\'s drops by cause (and their total) beside the hub\'s upstream gate', dr);
+  ok(SM.relayDropsOf(null, null) === null && SM.relayDropsOf({ forwarded: 9 }, { up: 1, down: 2, dropped: 4 }) === null && SM.relayDropsOf({ drops: { full: 0, noForward: 0, oversize: 0, noShim: 0 } }, { stalled: 0, stalls: 0 }) === null, 'relayDropsOf: nothing dropped, or an agent and a hub too old to count (no drops row, no stalled count) ⇒ nothing to say');
+  const dr1 = SM.relayDropsOf({ drops: { full: 'x', noForward: -2, oversize: 1.9, noShim: NaN } }, { stalled: 2 }), dr2 = SM.relayDropsOf({ drops: { full: 4 } }, { up: 3 });
+  ok(same(dr1, { machine: { full: 0, noForward: 0, oversize: 1, noShim: 0, total: 1 }, hub: { stalled: 2, stalls: 0 } }) && same(dr2, { machine: { full: 4, noForward: 0, oversize: 0, noShim: 0, total: 4 }, hub: null }), 'relayDropsOf: a count that is not a positive number reads 0 (a fraction floored); an older hub beside a counting agent: the machine\'s alone', { dr1, dr2 });
   ok(lines.length === 2 && gateOf(lines.every((l) => / typ relay /.test(l))) && prio(lines[0]) < 2113937151 && prio(lines[0]) > prio(lines[1]), 'the relay\'s candidates: one per hub IPv4, typ relay, under any host candidate\'s priority', lines);
 }
 
@@ -323,6 +335,35 @@ console.log('§12 the hub\'s half');
   clock += 1500; await sleep(80);
   ok(gateOf(win3.calls.some((c) => c[0] === 'stop')) && (await wr3.poll(s3.key, 0, -1, 0)).ended === 'not_found', 'a session no page polled for idleMs is stopped (the page closed without a word)');
   wr3.shutdown();
+  // B-2c87 (主开发 r9541): THE UPSTREAM GATE COUNTED — a write the device link refused (its window spent) drops EVERY datagram of the
+  // browser for STALL_MS (its key-frame requests may be among them); each one is counted on the record the page reads. The hub's
+  // clock is held (the `now` seam), so the three that follow the refused write are inside the gate however slow this machine is
+  const DW_SRC = read('src/server/desktop-webrtc.js'), DW_FILE = path.join(REPO, 'src/server/desktop-webrtc.js');
+  const COUNTS = ['if (h) r.stalled++; ', 'r.stalls++; '];
+  ok(COUNTS.every((c) => DW_SRC.split(c).length === 2), 'the hub\'s gate carries its two counts (the copy below takes exactly them out)');
+  const dwCopy = (tag, src) => { const Mod = require('module'), fn = DW_FILE.replace(/\.js$/, `.${tag}.js`), m = new Mod(fn, null); m.filename = fn; m.paths = Mod._nodeModulePaths(path.dirname(DW_FILE)); m._compile(src, fn); return m.exports; };
+  async function gateScene(DWX) {
+    const ag = fakeAgent(), held = 2e6;
+    const wx = DWX.create({ access: ACC.create({ hosts: hostsFor({ ag }), install: false, env: () => ({ VIBESPACE_STREAM_FAKE_SOURCE: FIXTURE }), log: quiet }), log: quiet, ips: () => ['127.0.0.1'], udpLeg: false, now: () => held, pollMaxMs: 120000 });
+    const sx = await wx.start('ag');
+    const port = Number(((sx.offer.sdp.match(/a=candidate:vsrelay0 [^\r\n]*/) || [''])[0]).split(' ')[5]);
+    for (let i = 0; i < 100 && !ag.fwd.length; i++) await sleep(10);
+    const hx = ag.fwd[0];
+    if (hx) hx.write = (b) => { hx.written.push(Buffer.from(b)); return false; }; // the device link's window is spent: the write says false
+    const peer = dgram.createSocket('udp4'); await new Promise((r) => peer.bind(0, '127.0.0.1', r));
+    peer.send(Buffer.from([1]), port, '127.0.0.1');
+    for (let i = 0; i < 100 && hx && !hx.written.length; i++) await sleep(10);
+    for (const b of [2, 3, 4]) peer.send(Buffer.from([b]), port, '127.0.0.1');
+    const rfOf = () => (wx.facts('ag')[0] || {}).relay || {};
+    for (let i = 0; i < 100 && (rfOf().dropped || 0) < 3; i++) await sleep(10);
+    const rf = rfOf();
+    peer.close(); wx.shutdown();
+    return { written: hx ? hx.written.length : null, dropped: rf.dropped, stalled: rf.stalled, stalls: rf.stalls, said: SM.relayDropsOf(null, rf) };
+  }
+  const gs = await gateScene(DW);
+  ok(gs.written === 1 && gs.dropped === 3 && gs.stalled === 3 && gs.stalls === 1 && gateOf(same(gs.said, { machine: null, hub: { stalled: 3, stalls: 1 } })), 'THE UPSTREAM GATE COUNTED: one write the device link refused, then the browser\'s next three datagrams dropped inside STALL_MS — each counted (stalled 3, the gate closed once) and said', gs);
+  const gr = await gateScene(dwCopy('uncounted', COUNTS.reduce((t, c) => t.replace(c, ''), DW_SRC)));
+  ok(gr.written === 1 && gr.dropped === 3 && gr.stalled === 0 && gr.said === null, 'RED CONTROL: a copy without the counts drops the same three and has nothing to say (the release\'s gate)', gr);
 }
 
 console.log('§13 the three touches, by source');
@@ -791,6 +832,29 @@ console.log('§15 THE BROWSER\'S CHOICE (lane werift-lite-multihomed — a brows
   const ogc = await oldGeneration(NOGUARD, 'mhgenc');
   ok(gateOf(og.answered) && og.moved.length === 0, 'after an ICE restart, a nomination under the OLD credentials (answered — werift keeps them) moves nothing: the sending pair stays the new generation\'s', og);
   ok(gateOf(ogc.answered) && ogc.moved.length === 1, 'RED CONTROL: without the generation guard the old nomination moves the agent back to the old pair', ogc);
+}
+console.log('§16 THE DIAL\'S NO-DELAY (src/agentd/ws-min.js)');
+{
+  // B-2c87 (主开发 r9541 (3)): Node's own page — net.html socket.setNoDelay (v22, v24): «When a TCP connection is created, it will have
+  // Nagle's algorithm enabled»; a client request gets no noDelay of its own. Read by the product's OWN CALL: every net.Socket
+  // setNoDelay in this process is recorded (its argument, the socket's remote port), the dial's socket known by the port it dials
+  const http = require('node:http'), crypto = require('node:crypto'), net = require('node:net');
+  const WS = path.join(REPO, 'src/agentd/ws-min.js'), wsSrc = read('src/agentd/ws-min.js');
+  const LINE = '    try { socket.setNoDelay(true); } catch { }\n';
+  ok(wsSrc.split(LINE).length === 2, 'ws-min carries its one no-delay line (the copy below takes exactly it out)');
+  const calls = [], orig = net.Socket.prototype.setNoDelay;
+  net.Socket.prototype.setNoDelay = function (v) { calls.push({ on: v === undefined ? true : !!v, remote: this.remotePort }); return orig.apply(this, arguments); };
+  const srv = http.createServer((q, r) => { r.writeHead(404); r.end(); });
+  srv.on('upgrade', (req, sock) => { sock.on('error', () => { }); const acc = crypto.createHash('sha1').update(String(req.headers['sec-websocket-key']) + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64'); sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n\r\n`); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const PORT = srv.address().port;
+  const dial = (mod) => new Promise((res) => { const n0 = calls.length; const c = mod.connect(`ws://127.0.0.1:${PORT}/dial`); const t = setTimeout(() => { c.destroy(); res(null); }, 3000); c.on('error', () => { }); c.on('open', () => { clearTimeout(t); const mine = calls.slice(n0).filter((x) => x.remote === PORT); c.destroy(); res(mine); }); });
+  const wsCopy = (tag, src) => { const Mod = require('module'), fn = WS.replace(/\.js$/, `.${tag}.js`), m = new Mod(fn, null); m.filename = fn; m.paths = Mod._nodeModulePaths(path.dirname(WS)); m._compile(src, fn); return m.exports; };
+  const real = await dial(require(WS)), nagle = await dial(wsCopy('nagle', wsSrc.replace(LINE, '')));
+  net.Socket.prototype.setNoDelay = orig;
+  srv.close();
+  ok(Array.isArray(real) && real.length >= 1 && real.every((x) => x.on === true), `the dial's own socket turned Nagle OFF before it opened (${Array.isArray(real) ? real.length : 'no'} call${Array.isArray(real) && real.length === 1 ? '' : 's'} on it, every one ON)`, { real });
+  ok(Array.isArray(nagle) && nagle.length === 0, 'RED CONTROL: ws-min without its line — the dial opens and nothing on its socket turned Nagle off (the release\'s dial: Nagle on, as the page says)', { nagle });
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
