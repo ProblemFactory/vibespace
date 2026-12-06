@@ -875,6 +875,7 @@ class MessageManager extends MessageWindow {
   _finishHistory() {
     if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
     this._finalizeStreaming(false);
+    this._fedUuids = null;   // r9410: the fed records' ids live only while a conversion runs
   }
 
   /**
@@ -1023,6 +1024,10 @@ class MessageManager extends MessageWindow {
     // Extract timestamp from raw message for _create
     this._currentTs = raw.timestamp ? new Date(raw.timestamp).getTime() : Date.now();
     this._currentLine = Number.isFinite(raw.__line) ? raw.__line : null; // source file line (gap loads only)
+    // 主开发 r9410: THE RECORDS THIS VIEW WAS FED — a tail resident's conversion (recordsFromStart false, no op said) keeps the ids of the
+    // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
+    // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
+    if (!emit && this.recordsFromStart === false && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
     this._currentUuid = raw.uuid || null; // JSONL record uuid — needed for fork-from-here (--resume-session-at)
     this._currentRk = MessageManager.recordKey(raw);
     this._routeMessage(raw, emit);
@@ -1198,7 +1203,7 @@ class MessageManager extends MessageWindow {
     const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read
     // E4 stage 2a follow (主开发 r9364 (5)): a resident whose records do not reach the start holds no anchor older than it — every card it
     // holds lies inside such a cut, so a heal naming one of them is a heal (else the resident would strike what the CLI kept)
-    if (!c.placed && this.recordsFromStart === false) return this.messages.some((m) => m && m.uuid === leafUuid);
+    if (!c.placed && this.recordsFromStart === false) return (!!this._fedUuids && this._fedUuids.has(leafUuid)) || this.messages.some((m) => m && m.uuid === leafUuid);   // r9410: the uncut tip is often a tool result's record
     return c.ids.some((id) => { const m = this._cardById(id); return !!m && m.uuid === leafUuid; });
   }
   /** E4 «range cards» (主开发 r8154): the cards a cut reads. A pass of the converter (src/history-pass.js) keeps its older cards as ROWS of a
@@ -1228,7 +1233,9 @@ class MessageManager extends MessageWindow {
     // (rebuildHistory's word: recordsFromStart false) does not hold an anchor older than it: every card it holds before the cut's row
     // (up to the request's last id) was taken back, as the whole marks them; the notice says the cut began before this view
     let take = c.ids, before = false;
-    if (!c.placed && this.recordsFromStart === false && ((typeof targetUuid === 'string' && targetUuid) || (typeof leafUuid === 'string' && leafUuid))) {
+    const anchor = typeof targetUuid === 'string' && targetUuid ? targetUuid : typeof leafUuid === 'string' && leafUuid ? leafUuid : null;
+    const unseen = !!anchor && !!this._fedUuids && !this._fedUuids.has(anchor);   // r9410: its record never fed to this view — before it; fed and cardless: stage 1's notice
+    if (!c.placed && this.recordsFromStart === false && unseen) {
       const u = untilId ? list.findIndex((m) => m && m.id === untilId) : -1, end = u >= 0 ? u + 1 : list.length;
       take = []; for (let i = 0; i < end; i++) { const m = list[i]; if (m && !m.rewound && m.noticeKind !== 'rewound') take.push(m.id); }
       before = true;
