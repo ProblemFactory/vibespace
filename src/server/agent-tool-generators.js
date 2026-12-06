@@ -231,7 +231,7 @@ return module.exports; })();
 async function preTool(input, api, token) {
   try {
     if (process.env.VIBESPACE_SKIP_AGENT_HOOKS) return process.exit(0);
-    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, process.env.HOME || '', input.cwd);
+    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, __sshNotice.homeOf(process.env, process.platform), input.cwd);   // unit 2b: USERPROFILE on Windows
     if (!n) return process.exit(0);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
