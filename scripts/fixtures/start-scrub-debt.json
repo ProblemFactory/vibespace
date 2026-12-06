@@ -236,10 +236,6 @@
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {
-   "scripts/test-browser-live-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-browser-passkey-ui.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-browser-profiles-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-browser-propose-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-browser-tier3-chrome.mjs": {"hub": 0, "chrome": 1},
    "scripts/test-claude-steer-chrome.mjs": {"hub": 1, "chrome": 1},
    "scripts/test-claude-wrapper-queue.mjs": {"hub": 1, "chrome": 1},
