@@ -2357,23 +2357,37 @@ function create(engineCtx) {
     const reads = [];
     for (const rec of K) {
       const c = store.cold.candidates(rec.id, cur, LIST_FOR_MAX);
-      if (!c || !c.ords.length) continue;
-      let edge = Infinity;   // a loop, never a spread of a list whose length the data decides (r8646)
-      for (const o of c.ords) if (o.lastAt < edge) edge = o.lastAt;
-      const b = store.cold.candidates(rec.id, { lastAt: edge, key: '￿' }, 1);
-      if (b) for (const o of b.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
+      if (!c || (!c.ords.length && !c.run)) continue;
+      if (c.ords.length) {
+        let edge = Infinity;   // a loop, never a spread of a list whose length the data decides (r8646)
+        for (const o of c.ords) if (o.lastAt < edge) edge = o.lastAt;
+        const b = store.cold.candidates(rec.id, { lastAt: edge, key: '￿' }, 1);
+        if (b) for (const o of b.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
+        if (b && b.run && b.run.at < edge && b.run.at > cut) cut = b.run.at;   // C5 unit B (ii): a long run below is not tried
+      }
       reads.push({ rec, c, r: null });
     }
     let t = null;
-    const work = Promise.all(reads.map(async (x) => { x.r = await coldLinesOf(x.rec, x.c.gen, x.c.ords.map((o) => o.ord)); }));
+    // C5 unit B (ii): a long run's page FIRST (its order the reader's; after the cursor's key when the cursor stands at its time); more
+    // after it: the rows below wait (the key cut); read to its end: the rows below read as ever
+    const work = Promise.all(reads.map(async (x) => {
+      if (x.c.run) {
+        x.runRes = await store.cold.runPage(x.rec.id, x.c.gen, x.c.run.at, cur && Number(cur.lastAt) === x.c.run.at ? cur.key : null, LIST_FOR_MAX).catch(() => null);
+        if (!x.runRes) return;
+        if (x.runRes.more || !x.c.ords.length) { x.r = { rows: x.runRes.rows, unread: x.runRes.unread }; return; }
+      }
+      const r = await coldLinesOf(x.rec, x.c.gen, x.c.ords.map((o) => o.ord));
+      x.r = r && x.runRes ? { rows: [...x.runRes.rows, ...r.rows], unread: r.unread + x.runRes.unread } : r;
+    }));
     await Promise.race([work, new Promise((z) => { t = setTimeout(z, CA.PERSON_MS); if (t.unref) t.unref(); })]);
     clearTimeout(t);
     const done = reads.map((x) => x.r);   // what came in time — a read later than the deadline is not waited for
-    const live = store.index.live(), vis = [], req = [], tried = [];
+    const live = store.index.live(), vis = [], req = [], tried = [], kcuts = [];
     let unread = false;
     reads.forEach((x, k) => {
       const r = done[k];
-      if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; return; }   // not read: nothing at or below its newest line passes
+      if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; if (x.c.run && x.c.run.at > cut) cut = x.c.run.at; return; }   // not read: nothing at or below its newest line passes
+      if (x.runRes && x.runRes.more) kcuts.push({ at: x.c.run.at, key: x.runRes.lastKey });   // C5 unit B (ii): the key cut inside the run
       if (r.unread) unread = true;   // a line that cannot be read now: left out (as the person's list), a mark — never a number
       for (const row of r.rows) {
         if (!CA.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
@@ -2388,14 +2402,15 @@ function create(engineCtx) {
     // THE HOT PAGE after the same cursor, in the same order — taken AFTER the read
     const hot = listFor(ctx, cur ? { all, afterAt: cur, order: 'page' } : { all, order: 'page' });
     if (!hot || !hot.ok) return hot;
-    if (!tried.length && cut === -Infinity && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
+    if (!tried.length && cut === -Infinity && !kcuts.length && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
     // THE MERGE in pageOrder; every row at or below the cut leaves the page (counted when the agent may see or request it)
     const t0 = now(), keyOfX = (x) => (x.row ? String(x.row.key) : String(x.c.en.key));
     const byOrder = (p, q) => CA.pageOrder({ lastAt: p.lastAt, key: keyOfX(p) }, { lastAt: q.lastAt, key: keyOfX(q) });
     const pick = (hots, colds) => {
       const xs = [...hots.map((row) => ({ lastAt: Number(row.lastAt) || 0, row })), ...colds.map((c) => ({ lastAt: Number(c.en.lastAt) || 0, c }))].sort(byOrder);
       const keep = [], left = [];
-      for (const x of xs) (keep.length < LIST_FOR_MAX && x.lastAt > cut ? keep : left).push(x);
+      const kk = (x) => kcuts.every((k) => x.lastAt > k.at || (x.lastAt === k.at && keyOfX(x) <= k.key));   // C5 unit B (ii): the key cuts
+      for (const x of xs) (keep.length < LIST_FOR_MAX && x.lastAt > cut && kk(x) ? keep : left).push(x);
       return { keep, left };
     };
     const pv = pick(hot.conversations.filter((x) => x.level !== 'requestable'), vis);
@@ -2403,7 +2418,7 @@ function create(engineCtx) {
     const build = (x) => x.row || agentRowOf(ctx, x.c.rec, x.c.en, x.c.reach, t0, { older: true });
     const conversations = [...pv.keep, ...pr.keep].sort(byOrder).map(build);
     const more = (Number(hot.more) || 0) + pv.left.length, moreRequestable = (Number(hot.moreRequestable) || 0) + pr.left.length;
-    const moreOlder = cut > -Infinity;
+    const moreOlder = cut > -Infinity || kcuts.length > 0;
     const lastVis = pv.keep.length ? pv.keep[pv.keep.length - 1] : null;
     let next = null, stretchWithheld = false;
     if (lastVis && (more > 0 || moreOlder)) next = lastVis.row ? lastVis.row.key : agentId(lastVis.c.en.key);   // a SHOWN row's key
@@ -2411,7 +2426,7 @@ function create(engineCtx) {
       // C4a's empty page (r8638): the cursor still MOVES — to the last line this read tried above every untried one (its tie run read
       // whole), handed as a PLACE: nothing of a withheld thread
       let low = null;
-      for (const x of tried) if (x.row.lastAt > cut && (!low || CA.pageOrder(x.row, low.row) > 0)) low = x;
+      for (const x of tried) if (x.row.lastAt > cut && kcuts.every((k) => x.row.lastAt > k.at || (x.row.lastAt === k.at && String(x.row.key) <= k.key)) && (!low || CA.pageOrder(x.row, low.row) > 0)) low = x;
       const p = low ? store.cold.placeOf(low.rec.id, String(low.row.key).slice(low.rec.id.length + 1)) : null;
       if (p) { next = agentId(placeToken(low.rec.id, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
     }

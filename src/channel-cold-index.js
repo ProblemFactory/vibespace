@@ -155,23 +155,37 @@ function seek(ix, at) {
   return lo;
 }
 
+/** C5 unit B (ii): the first place of T whose time is BELOW `at` — with seek, the run of one time as [seek, seekBelow) (two binary
+ *  searches, never a walk) */
+function seekBelow(ix, at) { const { A, T } = ix; let lo = 0, hi = ix.n; while (lo < hi) { const mid = (lo + hi) >> 1; if (A[T[mid]] >= at) lo = mid + 1; else hi = mid; } return lo; }
 /** THE PAGE's CANDIDATES after a cursor ({lastAt, key} | null): live ords by T — every ord at the cursor's own time (its key decides,
  *  once the lines are read: memory holds no key), then the next `n` ords older than it, widened to every ord at the time of the
  *  last one (a tie at the page's edge is settled by the key too). The caller reads them in ONE batch and orders them by pageOrder.
  *  C5 unit B (主开发 r9321): the live places come by the LIVE BITMAP — a shadowed or dead run is jumped, never walked (a place found
- *  not live after all is cleared and jumped: the bound never rests on every mark having reached the bitmap) */
-function pageCandidates(ix, before, n) {
+ *  not live after all is cleared and jumped: the bound never rests on every mark having reached the bitmap).
+ *  C5 unit B (ii) (主开发 r9406): a time whose run is longer than `cap` is NEVER listed — the FIRST such run a call meets (the cursor's
+ *  own time, or the first time after the cursor) is NAMED (`out.run = {at}`: its order is the reader's, a page at a time) and the
+ *  candidates go on BELOW it; a later long run ends the call before it. So a call lists at most n + cap ords */
+function pageCandidates(ix, before, n, cap = Infinity) {
   const { A, T } = ix, out = [];
   const next = (i) => { let j = nextLive(ix, i); while (j < ix.n && !live(ix, T[j])) { clearPlace(ix, j); j = nextLive(ix, j + 1); } return j; };
   let i = 0;
   if (before) {
     const at = Number(before.lastAt);
     i = seek(ix, at);   // C4a: the cursor's place by a binary search (the walk from the top visited every newer entry)
+    if (seekBelow(ix, at) - i > cap) {   // C5 unit B (ii): the cursor at a long run's time — named (unless past every key), passed here
+      if (String(before.key) !== '\uffff') { const j = next(i); if (j < ix.n && A[T[j]] === at) out.run = { at }; }
+      i = seekBelow(ix, at);
+    }
     for (i = next(i); i < ix.n && A[T[i]] === at; i = next(i + 1)) out.push(T[i]);
   } else i = next(0);
   let taken = 0, edge = null;
   for (; i < ix.n; i = next(i + 1)) {
     const ord = T[i];
+    if (A[ord] !== edge && seekBelow(ix, A[ord]) - seek(ix, A[ord]) > cap) {   // C5 unit B (ii): a long run is never listed
+      if (out.length || out.run) break;   // after ords (or a run named already): the call ends before it
+      out.run = { at: A[ord] }; i = seekBelow(ix, A[ord]) - 1; continue;   // the first thing met: named, the candidates go on below it
+    }
     if (taken >= n && A[ord] !== edge) break;
     out.push(ord); taken++; edge = A[ord];
   }
@@ -213,4 +227,4 @@ function segmentOf(parsed, printOf) {
 const empty = (alloc) => fromSegments([], alloc);
 
 module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
-  liveBytes, nextLive, posOf, dead };   // + C5 unit B's (the live bitmap)
+  liveBytes, nextLive, posOf, dead, seekBelow };   // + C5 unit B's (the live bitmap; the long run)

@@ -131,7 +131,7 @@ try {
     const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }',
       '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && A.kept && !A.gone)) return null; return { ...A.kept, rows: A.kept.rows + A.tail.length, live: A.kept.live + A.tail.length }; }', 'counts read the tail'),
       '    return { rows };\n  }\n  /** the counts F10 keeps', '    for (const t of A.tail) rows.push({ key: `${acct}/${t.line.id}`, ...F.coldRow(t.line, { linkedAt: A.linkedAt }) });\n    return { rows };\n  }\n  /** the counts F10 keeps', 'pages read the tail');
-    const NOKEY = anchored(WORKER_SRC, "const KEYED = new Set(['manifest', 'rows']);", "const KEYED = new Set(['manifest']);", 'keyed first');
+    const NOKEY = anchored(WORKER_SRC, "const KEYED = new Set(['manifest', 'rows', 'runPage']);", "const KEYED = new Set(['manifest', 'runPage']);", 'keyed first');   // C5 unit B (ii): + a long run's page
     const WRITES_HAOKT = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "    for (const k of ['H', 'A', 'O', 'K', 'T']) m.gen[k][0] = m.gen[k][0] + 1;\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n", 'the reader writing H, A, O, K, T');
     const [g, rd, rf, rcR, rkR, rwR] = await Promise.all([lawD('i-d'), lawD('i-d-red', storeCopy(NO_D, 'no-d')), lawD('i-f-red', CS, workerCopy(WRITES_F, 'writes-f')),
       lawD('i-c-red', storeCopy(TAILC, 'tail-read')), lawD('i-k-red', CS, workerCopy(NOKEY, 'no-keyed')), lawD('i-w-red', CS, workerCopy(WRITES_HAOKT, 'writes-haokt'))]);

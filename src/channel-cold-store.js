@@ -40,11 +40,15 @@ const sum = (b) => crypto.createHash('sha1').update(b).digest('hex');
 const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a keyed read whole, or ONE segment of a walk, from when that work STARTS —
                                      // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
 const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start — not a step: its calls' bounds start when it says it is up
-const KEYED = new Set(['manifest', 'rows', 'forget']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
+const KEYED = new Set(['manifest', 'rows', 'forget', 'runPage']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
 const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
 const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
 const HEADS_MAX = 64, HEADS_MAX_BYTES = 64 * 1024;   // C4a (主开发 r8567 line 8): an account's kept heads — 64 rows or 64 KB, whichever first
 const PARSE_SLICE = 400;             // C4a (主开发 r8567): a list page's lines parsed a turn (2 x PAGE_MAX) — a longer tie run in slices, a turn between
+// C5 unit B (ii) (主开发 r9321 / r9406): THE TIE RUN's CAP — a run of one time longer than RUN_CAP is never listed as candidates; its
+// ORDER (by key) is the READER's, kept there for at most RUN_KEEP runs and RUN_KEEP_BYTES (a run past that is ordered again for each
+// page: a slower page, never a wrong or a cut one); the main thread asks it a page at a time and holds that page only
+const RUN_CAP = 400, RUN_KEEP = 4, RUN_KEEP_BYTES = 32 * 1024 * 1024;
 const OWED_MERGE_MAX = 4;            // r8142 (4): landed segments waiting for their merge (each up to 2 048 rows on the heap, in the tail) — past it a landing waits by name
 // the widest segment the format can build (an upper bound): a manifest naming a larger one has another shape — nothing is allocated for it
 const SEG_BYTES_MAX = F.HEAD_BYTES + 8 + F.MAX_ROWS * (24 + F.MAX_ENTRY + 1 + F.MAX_LINE + 1);
@@ -493,7 +497,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     const A = accts.get(acct);
     if (!A || A.gone || !A.gen || !A.readyDone || !A.kept) return null;
     const gen = A.gen;
-    return { gen, ords: X.pageCandidates(gen, before, n).map((o) => ({ ord: o, lastAt: gen.A[o] })) };
+    const ords = X.pageCandidates(gen, before, n, RUN_CAP);   // C5 unit B (ii): a run longer than RUN_CAP is never listed — `run` names it
+    return { gen, ords: ords.map((o) => ({ ord: o, lastAt: gen.A[o] })), ...(ords.run ? { run: { at: ords.run.at } } : {}) };
   }
   /** C4a (主开发 r8567 line 8): THE KEPT HEADS — the account's newest live cold rows (the first live ords of T, ONE read by ord), at most
    *  HEADS_MAX or HEADS_MAX_BYTES, with the time below which they say nothing (floor). Their own state: a fill that fails leaves the
@@ -582,6 +587,30 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     if (unread) sayOnce(`unread-lines:${acct}`, '[channels] lines of a cold archive could not be read for a list page: each left out and counted');
     if (tears.size) tearAt(A, tears);
     return { rows, unread };
+  }
+  /** C5 unit B (ii): ONE PAGE OF A LONG RUN of one time, in KEY order — the run's order kept on the READER (a keyed read: it starts at
+   *  once), the page's `count` lines after `after` (a key: of this account, its place in the run; of another, before or after the whole
+   *  block) read and handed here, each PROVED by its print and still live → {rows, unread, lastKey (the page's last key: the cut inside
+   *  the run), more}. The main thread holds this page only */
+  const stampOf = (() => { const m = new WeakMap(); let k = 0; return (gen) => { let v = m.get(gen); if (!v) { v = ++k; m.set(gen, v); } return v; }; })();
+  let runKept = { runs: 0, bytes: 0 };   // the reader's kept run orders, as its last answer said (the census row)
+  async function runPage(acct, gen, at, after, count) {
+    const A = accts.get(acct);
+    if (!A || A.gone) throw goneErr();
+    await slot(A);
+    let r;
+    try { r = await call('runPage', { dir: A.folder, acct, gen, stamp: stampOf(gen), at: Number(at), after: after == null ? null : String(after), count: Math.max(1, Math.min(RUN_CAP, Number(count) || 1)), keep: RUN_KEEP, keepBytes: RUN_KEEP_BYTES }); } finally { unslot(A); }
+    if (A.gone || r.forgotten) throw goneErr();
+    if (r.kept) runKept = r.kept;
+    const rows = [];
+    let unread = 0;
+    for (let k = 0; k < r.items.length; k++) {
+      const { ord, text } = r.items[k], l = text == null ? null : lineOf(text);
+      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ord]) { if (!(gen.F[ord] & (X.SHADOWED | X.DEAD))) rows.push({ key: `${acct}/${l.id}`, ord, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); } else unread++;
+      if ((k + 1) % PARSE_SLICE === 0 && k + 1 < r.items.length) { await turn(); if (A.gone) throw goneErr(); }
+    }
+    if (unread) sayOnce(`unread-run:${acct}`, '[channels] lines of a long run of one time could not be read for a list page: each left out and counted');
+    return { rows, unread, lastKey: r.lastKey == null ? null : String(r.lastKey), more: !!r.more };
   }
   async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }
   async function scan(acct, query) {
@@ -722,7 +751,11 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       enforced: { by: ['src/channel-cold-store.js#mergeNext', 'src/channel-cold-store.js#ready'], when: 'before each merge and each build, against the sum: a merge past it is not built (its segment stays landed, absent from pages and counts, and the account\'s landings are refused cold-ceiling until it fits); a build past it is refused archive-over-ceiling and the next need asks again — said once each' } }),
       // C4a (主开发 r8567 line 8): THE KEPT HEADS — every account's newest older threads for the first screen, bounded an account
       (() => { let hb = 0, hn = 0, na = 0; for (const A of accts.values()) if (A.heads && !A.gone) { hb += A.heads.bytes; hn += A.heads.rows.length; na++; } return CB.cacheRow('channel cold heads', { bytes: hb, count: hn, unit: 'kept older threads (the first screen\'s heads)', ceiling: Math.max(1, na) * HEADS_MAX_BYTES, kind: 'heap',
-        basis: `each account at most ${HEADS_MAX} rows or ${HEADS_MAX_BYTES / 1024} KB, whichever first — the newest live older threads, refilled at a change of the live set`, enforced: { by: ['src/channel-cold-store.js#fillHeads'], when: 'at each fill: rows past the count or the bytes are not kept' } }); })()];
+        basis: `each account at most ${HEADS_MAX} rows or ${HEADS_MAX_BYTES / 1024} KB, whichever first — the newest live older threads, refilled at a change of the live set`, enforced: { by: ['src/channel-cold-store.js#fillHeads'], when: 'at each fill: rows past the count or the bytes are not kept' } }); })(),
+      // C5 unit B (ii) (主开发 r9406): THE LONG RUNS' ORDERS — kept on the reader thread (never whole on the main thread), as its last answer said
+      CB.cacheRow('channel cold run orders', { bytes: runKept.bytes, count: runKept.runs, unit: `long runs of one time (over ${RUN_CAP} threads), their order by key`, ceiling: RUN_KEEP_BYTES, kind: 'heap',
+        basis: `on the reader thread: at most ${RUN_KEEP} runs or ${RUN_KEEP_BYTES / 1048576} MiB, the oldest dropped first; a run past it is ordered again for each page (a slower page, never a wrong one); the main thread holds one page of ${RUN_CAP} lines at most`,
+        enforced: { by: ['src/channel-cold-worker.js#runPage'], when: 'at each run ordered: past the count or the bytes the oldest kept run is dropped; a run alone past the bytes is not kept' } })];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });
@@ -732,6 +765,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
+    runPage,   // + C5 unit B's (a long run's page, its order the reader's)
     scanPlan, scanSeg, scanSteps };   // + C4b's (the search)
   return api;
 }

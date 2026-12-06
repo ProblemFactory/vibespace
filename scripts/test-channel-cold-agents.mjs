@@ -252,7 +252,7 @@ try {
     const r = await leg('cut');
     ok(!r.failed && JSON.stringify(r.keys) === JSON.stringify(want) && r.pages[0].conversations.length === 0 && r.pages[0].stretchWithheld === true && r.pages[0].more === 5,
       `page one holds back the 5 hot threads below the lines it did not read (more ${r.pages[0].more}, a place onward); the walk: ${r.keys.length} threads in order`, r.keys);
-    const rr = await leg('cut-red', accessCopy('no-cut', [['(keep.length < LIST_FOR_MAX && x.lastAt > cut ? keep : left)', '(keep.length < LIST_FOR_MAX ? keep : left)', 'a merge with no cut']]));
+    const rr = await leg('cut-red', accessCopy('no-cut', [['(keep.length < LIST_FOR_MAX && x.lastAt > cut && kk(x) ? keep : left)', '(keep.length < LIST_FOR_MAX ? keep : left)', 'a merge with no cut']]));
     ok(rr.keys.length === 5, `RED (a merge with no cut): the walk lists the ${rr.keys.length} hot threads and ends past the ten older ones`, rr.keys);
   }
 
