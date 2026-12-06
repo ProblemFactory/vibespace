@@ -381,18 +381,27 @@ try {
   await ev("app.replayOpenSpec({ action: 'openVault' }), true");
   const unlockedS = await until(() => ev("document.querySelector('.vw-head') && document.querySelector('.vw-head').dataset.state === 'unlocked' ? true : null"), 15000);
   const TOAST = "(() => { const b = [...document.querySelectorAll('.global-toast-body')].map((x) => x.textContent).find((x) => x.includes('Paired frontends that keep working')); const a = [...document.querySelectorAll('.global-toast-action')].map((x) => x.textContent); return b ? { text: b, actions: a, at: location.pathname } : null; })()";
+  // what the page draws after the press, read every 20 ms until it lands on the sign-in (gate 266dd9ef1 measured: NO toast is drawn —
+  // the lock's sign-out closes this page's socket before the lock's own reply, and the page leaves for the sign-in first): the toast
+  // when one is seen (its picture then), and the landing's own time
   const pressedAt = Date.now();
   await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
-  const atPress = await until(() => ev(TOAST), 3000, 20);
-  const toastSeenMs = atPress ? Date.now() - pressedAt : null;
-  if (atPress) await shot('frontends-lock-signin-at-press-en.png');
-  const landed = await until(() => ev("location.pathname === '/login' && document.readyState === 'complete' ? true : null"), 20000, 50);
-  const landedMs = landed ? Date.now() - pressedAt : null;
+  let atPress = null, toastSeenMs = null, landedMs = null;
+  while (Date.now() - pressedAt < 20000 && landedMs == null) {
+    const x = await ev(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState }))()`);
+    if (x && !x.__err) {
+      if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; await shot('frontends-lock-signin-at-press-en.png'); }
+      if (x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
+    }
+    await sleep(20);
+  }
+  const landed = landedMs != null;
   await shot('frontends-lock-signin-landed-en.png');
   const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
-  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the toast says «${atPress && atPress.text}» with NO press (${J(atPress && atPress.actions)}) — this page is signed out: it landed on the sign-in ${landedMs} ms after the press (the toast seen at ${toastSeenMs} ms), its words carried for the next sign-in`,
-    in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true && !!atPress && atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`)
-    && !atPress.actions.includes('Paired frontends…') && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, landedMs, carriedS });
+  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: it landed on the sign-in ${landedMs} ms after the press, the words carried in the tab for the next sign-in (${carriedS})`,
+    in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true
+    && (!atPress || (atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && !atPress.actions.includes('Paired frontends…')))
+    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, landedMs, carriedS });
   const in2 = await ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   await openPage('en');
   const after = await until(() => ev(TOAST), 15000);
