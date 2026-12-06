@@ -1678,6 +1678,8 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
 }
 .chat-minimap-user-mark { background: var(--accent); opacity: 0.4; height: 2px; width: 100%; }
 .chat-minimap-compact { background: var(--red, #e55); opacity: 0.8; height: 3px; width: 250%; left: -150%; }
+/* E5 (r9267 (4)): lines the history fold could not judge — drawn NOT KNOWN (dashed, dim), never absent and never a person's mark */
+.chat-minimap-unknown { height: 4px; width: 100%; opacity: 0.6; background: repeating-linear-gradient(90deg, var(--text-dim) 0 2px, transparent 2px 4px); }
 .chat-minimap-thumb {
   position: absolute; width: 100%; background: var(--text); opacity: 0.2;
   border-radius: 2px; min-height: 4px; pointer-events: none;
@@ -1734,6 +1736,8 @@ pre.chat-pre-wrapped { white-space: pre-wrap; word-break: break-all; }
 }
 .chat-minimap-toc-row:hover { background: var(--bg-hover); border-left-color: var(--accent); }
 .chat-minimap-toc-row.compact { border-left-color: var(--red, #e55); }
+.chat-minimap-toc-row.unknown, .chat-minimap-toc-row.unknown:hover { cursor: default; background: transparent; border-left: 2px dashed var(--text-dim); }
+.chat-minimap-toc-row.unknown .chat-minimap-toc-text { color: var(--text-dim); font-style: italic; }
 .chat-minimap-toc-time { font-size: 9px; color: var(--text-dim); }
 .chat-minimap-toc-text {
   font-size: 11px; color: var(--text); line-height: 1.35; overflow: hidden;

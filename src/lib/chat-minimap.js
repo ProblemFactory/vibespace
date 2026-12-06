@@ -16,6 +16,28 @@ import { movedIndex } from '../queue-chips.js'; // PURE (lane midturn-order r2 F
 // marks it `note`) says its sentence in the device's language, never its raw text.
 const turnText = (turn) => (turn.note ? t(noteSentence(turn.note)) : turn.preview || '');
 
+// THE MAP's «NOT KNOWN» (E5 unit 1, commit 3; lane bl-chat-c, 主开发 r9267 (4): «a turn the fold could not judge is drawn as not known,
+// never as absent»). The turn fold's `unjudged` ({ code: 'line-unjudged', lines }: lines no road could judge — past the line bound, a
+// fold's deadline; src/transcript-folds.js) in RUNS: the lines lying between the same two judged turns (by line) are ONE run. Its place is
+// on TODAY's time axis (ruling (3): the axis is not touched, no turn moves): the middle of the ts of the judged turn before it and the one
+// after it; a run before the first judged turn sits at that turn (the axis's start), one after the last at it (the axis's end), and with
+// no judged turn at the axis's start. PURE → [{ n, ts, before, after }] in line order (`before` / `after`: the judged turns around it)
+const unknownRunsOf = (ext) => {
+  const lines = Array.isArray(ext?.unjudged?.lines) ? [...new Set(ext.unjudged.lines.filter(Number.isFinite))].sort((a, b) => a - b) : [];
+  if (!lines.length) return [];
+  const judged = (Array.isArray(ext.fullTurns) ? ext.fullTurns : []).filter((x) => x && Number.isFinite(x.line));   // the fold's turns, in line order (a live turn carries no line)
+  const runs = [];
+  let k = 0;
+  for (const line of lines) {
+    while (k < judged.length && judged[k].line < line) k++;
+    const last = runs[runs.length - 1];
+    if (last && last.k === k) { last.n++; continue; }
+    runs.push({ k, n: 1, before: judged[k - 1] || null, after: judged[k] || null });
+  }
+  for (const r of runs) r.ts = r.before && r.after ? (r.before.ts + r.after.ts) / 2 : r.after ? r.after.ts : r.before ? r.before.ts : Number(ext.firstTs) || 0;
+  return runs;
+};
+
 // THE PERSON'S CONVERSATION (lane minimap-person-rows; the owner 2026-11-04: «这个消息历史里一大堆系统消息混在里面很难
 // 检索»). The message list shows what the PERSON said: a turn nobody typed carries `other` (src/assistant-note.js
 // personRow — every turn builder stamps it through turnPreviewOf: a VibeSpace note, another session's message, a
@@ -111,7 +133,7 @@ export class ChatMinimap {
    * @param {{fullTurns: Array, firstTs: number, lastTs: number}} ext
    */
   renderFullExtent(ext) {
-    if (!ext?.fullTurns?.length) return;
+    if (!ext?.fullTurns?.length && !unknownRunsOf(ext).length) return;   // E5 commit 3: a fold that judged no turn but left lines unjudged draws them NOT KNOWN — never an absent map
     this._fullExtent = ext;
     this._minimap.classList.remove('hidden');
     this._messageList.classList.add('chat-minimap-active');
@@ -127,8 +149,24 @@ export class ChatMinimap {
       this._minimap.appendChild(marker);
       this._markerByTurn.set(turn, marker);
     }
+    this._drawUnknown(ext);   // E5 commit 3 (主开发 r9267 (4)): the fold's lines no road could judge, a «not known» mark each run
     this._tocBtn.classList.remove('hidden');
     this.updateThumb();
+  }
+
+  /** E5 commit 3 (above, unknownRunsOf): each run of the fold's unjudged lines as ONE «not known» mark on TODAY's axis — never a person's
+   *  mark, no turn moved, no axis changed. Kept in _markerByTurn by its RUN (its own ts, never a turn): a live turn's re-span
+   *  (appendFullTurn, unchanged) moves it with the turns; the hover asks only a turn */
+  _drawUnknown(ext) {
+    const span = Math.max(1, ext.lastTs - ext.firstTs);
+    for (const run of unknownRunsOf(ext)) {
+      const marker = document.createElement('div');
+      marker.className = 'chat-minimap-marker chat-minimap-unknown';
+      marker.style.top = Math.max(0, Math.min(100, ((run.ts - ext.firstTs) / span) * 100)) + '%';
+      marker.title = t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n: run.n });
+      this._minimap.appendChild(marker);
+      this._markerByTurn.set(run, marker);
+    }
   }
 
   /** Report the visible viewport's time span (full-extent thumb positioning) */
@@ -445,7 +483,13 @@ export class ChatMinimap {
     const turns = this._fullExtent
       ? this._fullExtent.fullTurns
       : this._turnMap.filter(t => t.role === 'user');
-    if (!turns.length) return;
+    // E5 commit 3 (主开发 r9267 (4)): the fold's lines no road could judge — ONE row a run, where it lies among the turns, whatever the
+    // filter holds (not read is never «no match»); the lines not known are counted apart from the messages
+    const runs = this._fullExtent ? unknownRunsOf(this._fullExtent) : [];
+    if (!turns.length && !runs.length) return;
+    const idxOf = new Map(turns.map((x, i) => [x, i]));
+    const runAt = runs.map((r) => ({ r, pos: r.after ? idxOf.get(r.after) : r.before ? idxOf.get(r.before) + 1 : 0 })).sort((a, b) => a.pos - b.pos);
+    const unknownLines = runs.reduce((sum, r) => sum + r.n, 0);
     const folded = turns.filter((tt) => tt.other).length;
     let showOther = readShowOther();
     const pop = createPopover(this._tocBtn, 'chat-minimap-toc');
@@ -466,10 +510,25 @@ export class ChatMinimap {
       const q = (f || '').toLowerCase();
       const listed = showOther ? turns : turns.filter((tt) => !tt.other);
       filter.placeholder = t('Filter {n} messages…', { n: listed.length }); // counts what is listed
+      if (unknownLines) filter.placeholder += ' · ' + t('{n} line(s) not known', { n: unknownLines });   // E5 commit 3: apart from the messages
       chip.textContent = showOther ? t('System & other sources ×{n} · Hide', { n: folded }) : t('System & other sources ×{n} · Show', { n: folded });
       chip.setAttribute('aria-pressed', String(showOther));
       chip.classList.toggle('on', showOther);
+      const pending = runAt.slice();
+      const unknownRow = ({ n }) => {   // E5 commit 3: a run's row, its words short — the mark's title in full
+        const row = document.createElement('div');
+        row.className = 'chat-minimap-toc-row unknown';
+        row.title = t('{n} line(s) could not be read here, so it is not known whether they hold a message of yours', { n });
+        const time = document.createElement('span');
+        time.className = 'chat-minimap-toc-time';
+        const text = document.createElement('span');
+        text.className = 'chat-minimap-toc-text';
+        text.textContent = t('Not known: {n} line(s) could not be read here', { n });
+        row.append(time, text);
+        list.appendChild(row);
+      };
       for (const turn of listed) {
+        while (pending.length && pending[0].pos <= idxOf.get(turn)) unknownRow(pending.shift().r);
         const preview = turnText(turn);
         if (q && !preview.toLowerCase().includes(q)) continue;
         const row = document.createElement('div');
@@ -489,6 +548,7 @@ export class ChatMinimap {
         };
         list.appendChild(row);
       }
+      while (pending.length) unknownRow(pending.shift().r);
       if (!list.children.length) {
         const empty = document.createElement('div');
         empty.className = 'chat-minimap-toc-row';

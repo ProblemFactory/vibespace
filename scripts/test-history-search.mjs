@@ -37,6 +37,15 @@
 //      «No results» for a part not read
 //   ⑭ THE LANDING — a drawn card by its id; past the window the jump read by the hit's line, then the card whose id equals the hit's
 //      (chat-view-seek jumpToFileMatch, real) — RED: the release's time-nearest landing
+// COMMIT 3 (主开发 r9267 (4), and its last line: the heavy suite with pictures):
+//   ⑮ THE MAP's «NOT KNOWN» — the real ChatMinimap (esbuild, its leaf imports stubbed) over a DOM stand-in: the fold's unjudged lines in
+//      runs, ONE «not known» mark each run on today's time axis between the judged turns around it (by line), never a person's mark, no
+//      turn moved; its title's words; the outline's row at the same place, the lines not known counted apart; a fold that judged no turn
+//      draws its lines too; the page (chat-view _initGapMinimap, real) hands the answer's `unjudged` to the map — REDS: the release's
+//      renderFullExtent (no mark, no row), the release's page (the field dropped, a turnless answer returned)
+//   ⑯ THE HEAVY SUITE's PLANT (r7403: scripts/test-history-search-chrome.mjs's setup, judged without a browser) — the planted conversation
+//      (scripts/lib/history-search-plant.mjs) past the 34 MiB gate, each word's oldest card in the part not resident, the real op finding
+//      each word's planted cards newest first, more than 4 MiB in the 300 lines before the deep hit (E4's jump read keeps a 4 MiB page)
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,6 +53,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { plantHistorySearch, PLANT_WORDS } from './lib/history-search-plant.mjs';   // ⑯: the heavy suite's plant, ONE maker (r7403)
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -677,7 +687,7 @@ SECT.push(['⑭', Date.now()]);
   M14 = anchored(M14, '    const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
   const g = await landWith(real), r = await landWith(jumpOf(M14));
   ok(typeof cardEl === 'function' && typeof real === 'function' && J(g.v.asked) === J([HL]) && g.got === SLAB[1] && g.v.landed === SLAB[1]
-     && /const start = Math\.max\(0, line - 300\);/.test(SEEK_SRC) && /&startLine=\$\{start\}&count=600&whole=1/.test(SEEK_SRC) && /el\.dataset\.cardId = String\(msg\.id\)/.test(SEEK_SRC),
+     && /let start = Math\.max\(0, line - 300\), r = null;/.test(SEEK_SRC) && /&startLine=\$\{start\}&count=600&whole=1/.test(SEEK_SRC) && /el\.dataset\.cardId = String\(msg\.id\)/.test(SEEK_SRC),
     `a hit past the window: the jump read asked round its line (${g.v.asked.join()}: E4's \`startLine\` 300 above, whole=1), then the card whose id equals the hit's (gap:… against ${SIDKEY.slice(0, 8)}…: the record part) — landed on it, not its time neighbour`);
   ok(r.got === SLAB[0], 'RED (the release\'s landing, by time): the card nearest the hit\'s time — the line before it, not the hit');
   // the page's own landing (the real _jumpToSearchResult): a card already drawn, compared by id across prefixes; past the window, by line
@@ -691,7 +701,173 @@ SECT.push(['⑭', Date.now()]);
   await csB._jumpToSearchResult(0);
   ok(seen.length === 3 && seen[0][0] === 'in' && seen[0][1] === drawn && seen[1][0] === 'line' && seen[1][1] === 77 && seen[2][0] === 'in' && seen[2][1] === slabCard,
     'the page\'s landing: a drawn card whose id equals the hit\'s (the jump read\'s «gap» prefix against the window\'s) is revealed in place; a hit past the window goes by its line, then inside its own card', seen.map(([k, e]) => [k, e && e.dataset ? (e.dataset.msgId || e.dataset.cardId) : e]));
-  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here, not at the suite's exit
+  // THE DEEP HIT (ten lines 6(e)): the jump read keeps its page's FIRST 4 MiB from `startLine` — when the 300 lines above a hit hold
+  // more, the page ends before the hit; the REAL _seekTeleport then asks once more from the hit's own line, and the hit's card is in
+  // the page it draws (the heavy suite's leg ② lands on it in a real browser)
+  const tele = (SRC) => methodOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const DEEP = 304, rect = () => ({ top: 0, height: 100 });
+  const teleWith = async (fn) => {
+    const drawn = [], asks = [];
+    const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null,
+      _gapQueryBase: () => 'q=1', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },
+      _installSeekSentinel: () => ({}), _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
+      _messageList: { querySelectorAll: () => [], appendChild: (e) => drawn.push(e), getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
+      _gapElForLine: (line) => drawn.find((e) => Number(e.dataset.line) === line) || null,
+      _renderGapMsg: (m) => ({ dataset: { cardId: 'gap:' + m.key, line: String(m.line) }, getBoundingClientRect: rect }),
+      _gapFetch: async (url) => {
+        const from = Number(/startLine=(\d+)/.exec(url)[1]); asks.push(from);
+        const to = from < DEEP ? from + 12 : from + 600;   // a page from 300 above ends 12 lines in (its 4 MiB); from the hit's own line it holds it
+        return { ok: true, data: { messages: Array.from({ length: Math.min(to, DEEP + 3) - from }, (_, k) => ({ key: `u:${U(800 + from + k)}`, line: from + k })), fromLine: from, toLine: to } };
+      } };
+    const target = await fn.call(v, DEEP);
+    clearTimeout(v._cvRestoreTimer);
+    return { asks, line: target ? Number(target.dataset.line) : null, drawn: drawn.length };
+  };
+  const TELE1 = anchored(SEEK_SRC, '      if (this._disposed || !r.ok || start >= line || !(Number.isFinite(r.data?.toLine) && r.data.toLine <= line)) break;', '      break;', 'one ask, its first 4 MiB');
+  const tg = await teleWith(tele(SEEK_SRC)), tr = await teleWith(tele(TELE1));
+  ok(J(tg.asks) === J([DEEP - 300, DEEP]) && tg.line === DEEP && J(tr.asks) === J([DEEP - 300]) && tr.line !== DEEP,
+    `a hit whose 300 lines above hold more than the page keeps: the jump read asks from ${tg.asks.join(', then from ')} and draws the hit's card (line ${tg.line}); RED (the release's one ask): asked from ${tr.asks.join()}, the page ends before the hit and the landing goes to line ${tr.line}`);
+}
+
+console.log('§⑮ THE MAP\'s «NOT KNOWN»: the fold\'s unjudged lines drawn on today\'s time axis, never absent (主开发 r9267 (4))');
+SECT.push(['⑮', Date.now()]);
+{
+  const MM_REL = 'src/lib/chat-minimap.js', MM_SRC = read(MM_REL), CV_SRC = read('src/lib/chat-view.js');
+  // the REAL ChatMinimap, bundled with its leaf imports stubbed (as ⑬ bundles ChatSearch): t() fills its params in English
+  const MAP_STUBS = {
+    './i18n.js': STUBS['./i18n.js'],
+    './utils.js': "export const toLayoutPx = (el, x) => x; export const zoomOf = () => 1; export const createPopover = (anchor, cls) => { const p = document.createElement('div'); p.className = cls; document.body.appendChild(p); return p; };",
+    './drag-feed.js': 'export const startPointerDrag = () => { };',
+    './page-time.js': "export const stampAt = (d) => 'at ' + d.getTime();",
+    './chat-run-summary.js': 'export const noteSentence = (n) => String(n);',
+    '../queue-chips.js': 'export const movedIndex = (i) => i;',
+  };
+  const mapPlugin = { name: 'e5-map-stub', setup(b) { b.onResolve({ filter: /^(?:\.\/(?:i18n|utils|drag-feed|page-time|chat-run-summary)|\.\.\/queue-chips)\.js$/ }, (a) => ({ path: a.path, namespace: 'e5-map-stub' })); b.onLoad({ filter: /.*/, namespace: 'e5-map-stub' }, (a) => ({ contents: MAP_STUBS[a.path], loader: 'js' })); } };
+  const bundleMap = async (contents) => {
+    const r = await esbuild.build({ stdin: { contents, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'chat-minimap.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent', plugins: [mapPlugin] });
+    return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
+  };
+  // THE DOM STAND-IN — the repo's fast suites' own form (a `document` whose createElement makes a small element: test-chat-trim-guard,
+  // test-agy-models-door): children in order, classes, style, attributes, text
+  class El {
+    constructor(tag) { this.tagName = String(tag).toUpperCase(); this.children = []; this.parentElement = null; this.style = {}; this.attrs = new Map(); this.cls = []; this.own = ''; this.title = ''; this.placeholder = ''; this.type = ''; this.value = ''; this.onclick = null; }
+    get className() { return this.cls.join(' '); }
+    set className(v) { this.cls = String(v).split(/\s+/).filter(Boolean); }
+    get classList() { const e = this; return { add: (...c) => { for (const x of c) if (!e.cls.includes(x)) e.cls.push(x); }, remove: (...c) => { e.cls = e.cls.filter((x) => !c.includes(x)); }, contains: (c) => e.cls.includes(c),
+      toggle: (c, on) => { const v = on === undefined ? !e.cls.includes(c) : !!on; e.cls = e.cls.filter((x) => x !== c); if (v) e.cls.push(c); return v; } }; }
+    appendChild(c) { c.remove(); c.parentElement = this; this.children.push(c); return c; }
+    append(...cs) { for (const c of cs) this.appendChild(c); }
+    remove() { const p = this.parentElement; if (p) p.children.splice(p.children.indexOf(this), 1); this.parentElement = null; }
+    get innerHTML() { return ''; }
+    set innerHTML(v) { for (const c of [...this.children]) c.remove(); this.own = ''; }
+    get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
+    set textContent(v) { for (const c of [...this.children]) c.remove(); this.own = String(v); }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    addEventListener() { } removeEventListener() { } focus() { } select() { }
+    getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+    all(cls) { const out = []; const walk = (e) => { for (const c of e.children) { if (c.cls.includes(cls)) out.push(c); walk(c); } }; walk(this); return out; }
+  }
+  const T9 = Date.UTC(2026, 11, 6, 9);
+  const TURNS = () => [{ ts: T9, line: 10, preview: 'first' }, { ts: T9 + 100e3, line: 20, preview: 'second' }, { ts: T9 + 400e3, line: 30, preview: 'third' }, { ts: T9 + 1000e3, line: 40, preview: 'fourth' }];
+  const UNJ = { code: 'line-unjudged', lines: [5, 6, 25, 27, 26, 50] };   // a run before the first turn (2 lines), one between the second and the third (3), one after the last (1)
+  const TURNLESS = { code: 'line-unjudged', lines: [3, 4] };
+  const g0 = { document: globalThis.document, ResizeObserver: globalThis.ResizeObserver, requestAnimationFrame: globalThis.requestAnimationFrame };
+  const body = new El('body');
+  globalThis.document = { createElement: (tag) => new El(tag), body };
+  globalThis.ResizeObserver = class { observe() { } disconnect() { } };
+  globalThis.requestAnimationFrame = () => 0;   // the outline's first scroll and focus wait for a frame no stand-in paints
+  const words = (r) => { const x = r.all('chat-minimap-toc-text')[0]; return (r.classList.contains('unknown') ? 'U ' : '') + (x ? x.textContent : r.textContent); };
+  const sceneOf = (M, ext) => {
+    for (const c of [...body.children]) c.remove();
+    const mm = new M.ChatMinimap(new El('div'), new El('div'), () => { }, () => { });
+    mm.renderFullExtent(ext);
+    const top = (e) => Number.parseFloat(e.style.top);
+    const marks = mm._minimap.children.filter((e) => e !== mm._thumb);
+    const users = marks.filter((e) => e.classList.contains('chat-minimap-user-mark')).map(top);
+    const unknown = marks.filter((e) => e.classList.contains('chat-minimap-unknown')).map((e) => ({ top: top(e), title: e.title, person: e.classList.contains('chat-minimap-user-mark') }));
+    mm._showToc();
+    const pop = body.all('chat-minimap-toc')[0] || null, filter = pop ? pop.all('chat-minimap-toc-filter')[0] : null;
+    return { shown: !mm._minimap.classList.contains('hidden'), users, unknown, toc: !!pop, rows: pop ? pop.all('chat-minimap-toc-row').map(words) : [], placeholder: filter ? filter.placeholder : null };
+  };
+  // THE PAGE's road (chat-view _initGapMinimap, the REAL method read out of the tree) over a stand-in view: what reaches the map
+  const methodFrom = (SRC, head, next) => {
+    const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
+    if (a < 0 || b < 0) return null;
+    const src = SRC.slice(a, b).trim().replace(/^async (\w+)\(/, 'async function $1(');
+    try { return new Function(`return (${src});`)(); } catch { return null; }
+  };
+  const HEAD = '  async _initGapMinimap(', NEXT = "  // Report the visible viewport's time span to the minimap thumb.";
+  const probeWith = async (init, data) => {
+    const got = [];
+    const v = { _canPaginate: true, _gapMinimapActive: false, _gapMinimapLoading: false, _disposed: false, _gapProbeFailed: null, sentinel: 0, _gapQueryBase: () => 'backend=claude', _gapSidQ: () => '',
+      _gapFetch: async () => ({ ok: true, data }), _chatMinimap: { renderFullExtent: (ext) => { got.push(ext); } }, _installSeekSentinel() { v.sentinel++; }, _reportVisibleTsRange() { } };
+    if (typeof init === 'function') await init.call(v, {});
+    return { got, active: v._gapMinimapActive, sentinel: v.sentinel };
+  };
+  try {
+    const MAP = await bundleMap(MM_SRC);
+    const ext = () => ({ fullTurns: TURNS(), firstTs: T9, lastTs: T9 + 1000e3, unjudged: UNJ }), bare = () => ({ fullTurns: [], firstTs: 0, lastTs: 0, unjudged: TURNLESS });
+    const g = sceneOf(MAP, ext()), d = sceneOf(MAP, bare());
+    let REL = anchored(MM_SRC, '    if (!ext?.fullTurns?.length && !unknownRunsOf(ext).length) return;', '    if (!ext?.fullTurns?.length) return;', "the release's guard");   // stale-pins: kept (the release's line: a red copy writes it)
+    REL = anchored(REL, '    this._drawUnknown(ext);', '', 'no mark drawn');
+    REL = anchored(REL, '    const runs = this._fullExtent ? unknownRunsOf(this._fullExtent) : [];', '    const runs = [];', 'no outline row');
+    const RELM = await bundleMap(REL);
+    const r = sceneOf(RELM, ext()), rd = sceneOf(RELM, bare());
+    const TITLE = (n) => `${n} line(s) could not be read here, so it is not known whether they hold a message of yours`, ROW = (n) => `U Not known: ${n} line(s) could not be read here`;
+    ok(g.shown && g.unknown.length === 3 && g.unknown.every((u) => !u.person) && g.users.length === 4 && J(g.users) === J(r.users)
+       && g.unknown[0].top === g.users[0] && g.users[1] < g.unknown[1].top && g.unknown[1].top < g.users[2] && g.unknown[2].top === g.users[3] && r.unknown.length === 0,
+      `(a) six unjudged lines in three runs: three «not known» marks (none a person's), at ${g.unknown.map((u) => u.top + '%').join(', ')} — the run before the first turn at its place, the run between the second and the third turns (${g.users[1]}% and ${g.users[2]}%) between them, the run after the last at the axis's end; the four turns where the release draws them; RED (the release's renderFullExtent, \`unjudged\` dropped): ${r.unknown.length} marks`,
+      { g, r });
+    const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+    const KEYS = ['{n} line(s) could not be read here, so it is not known whether they hold a message of yours', 'Not known: {n} line(s) could not be read here', '{n} line(s) not known'];
+    ok(J(g.unknown.map((u) => u.title)) === J([2, 3, 1].map(TITLE)) && KEYS.every((k) => ZH.includes(J(k) + ':') && JA.includes(J(k) + ':') && MM_SRC.includes(`t('${k}'`)),
+      `(b) each mark's title says its lines could not be read and whether they hold a message of the person's is not known («${g.unknown[1] && g.unknown[1].title}»), never «no messages»; each sentence through t() with a zh and a ja row`);
+    ok(J(g.rows) === J([ROW(2), 'first', 'second', ROW(3), 'third', 'fourth', ROW(1)]) && g.placeholder === 'Filter 4 messages… · 6 line(s) not known'
+       && J(r.rows) === J(['first', 'second', 'third', 'fourth']) && r.placeholder === 'Filter 4 messages…',
+      `(c) the outline: a row each run where it lies among the turns (${g.rows.map((x) => (x.startsWith('U ') ? '«not known»' : x)).join(' · ')}), the count «${g.placeholder}» — the lines not known apart from the messages; RED (the release): ${r.rows.length} rows, «${r.placeholder}»`,
+      { g: g.rows, r: r.rows });
+    ok(d.shown && d.unknown.length === 1 && d.unknown[0].top === 0 && J(d.rows) === J([ROW(2)]) && d.placeholder === 'Filter 0 messages… · 2 line(s) not known' && rd.shown === false && rd.unknown.length === 0 && rd.toc === false,
+      `(d) a fold that judged NO turn but left 2 lines unjudged: the strip shows one «not known» mark at its start and the outline its row; RED (the release): the strip stays hidden, no outline — «absent»`,
+      { d, rd });
+    // the page: the answer's `unjudged` handed to the map; a turnless answer with unjudged lines takes the same road; neither: as before
+    const init = methodFrom(CV_SRC, HEAD, NEXT);
+    let CVR = anchored(CV_SRC, '      if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;', '      if (this._disposed || !data?.fullTurns?.length) return;', "the release's guard");   // stale-pins: kept (the release's line: a red copy writes it)
+    CVR = anchored(CVR, ', unjudged: data.unjudged });', ' });', 'the field dropped');
+    const initR = methodFrom(CVR, HEAD, NEXT);
+    const ANS = { fullTurns: TURNS(), firstTs: T9, lastTs: T9 + 1000e3, unjudged: UNJ, tailStartLine: 45, totalLines: 60 };
+    const BARE = { fullTurns: [], firstTs: 0, lastTs: 0, unjudged: TURNLESS, tailStartLine: 5, totalLines: 9 }, NONE = { fullTurns: [], firstTs: 0, lastTs: 0, tailStartLine: 5, totalLines: 9 };
+    const p1 = await probeWith(init, ANS), p2 = await probeWith(init, BARE), p3 = await probeWith(init, NONE), q1 = await probeWith(initR, ANS), q2 = await probeWith(initR, BARE);
+    ok(typeof init === 'function' && typeof initR === 'function' && p1.got.length === 1 && J(p1.got[0].unjudged) === J(UNJ) && p1.got[0].fullTurns === ANS.fullTurns && p1.active === true && p1.sentinel === 1
+       && p2.got.length === 1 && p2.got[0].fullTurns.length === 0 && J(p2.got[0].unjudged) === J(TURNLESS) && p2.active === true && p2.sentinel === 1 && p3.got.length === 0 && p3.active === false && p3.sentinel === 0
+       && q1.got.length === 1 && q1.got[0].unjudged === undefined && q2.got.length === 0 && q2.active === false,
+      `the page (chat-view _initGapMinimap, real): the fold's answer's \`unjudged\` reaches the map; an answer with no judged turn but unjudged lines takes the same road (the map, the seek sentinel); an answer with neither returns as before; RED (the release's page): the field dropped (${q1.got.length && q1.got[0].unjudged === undefined ? 'no unjudged handed' : 'handed'}), the turnless answer returned unmapped (${q2.got.length} calls)`,
+      { p1: p1.got.length, p2: { got: p2.got.length, active: p2.active }, p3: { got: p3.got.length, active: p3.active } });
+  } finally {
+    for (const [k, v] of Object.entries(g0)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
+  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here (⑬–⑮'s bundles), not at the suite's exit
+}
+
+console.log('§⑯ THE HEAVY SUITE\'s PLANT, judged without a browser (r7403: scripts/test-history-search-chrome.mjs\'s setup)');
+SECT.push(['⑯', Date.now()]);
+{
+  const P = plantHistorySearch(path.join(HOME, 'plant', 'long.jsonl'), { sessionId: SID });
+  try {
+    const gap = CX.jsonlGapInfo(P.fp), ent = FOLDS.create().index(P.fp), tail = gap ? gap.tailStartLine : -1;
+    const found = Object.fromEntries(Object.entries(PLANT_WORDS).map(([k, q]) => [k, askWith(TS, P.fp, 'claude', q)]));
+    const want = (k) => P.hits[k].map((h) => h.key).reverse();
+    const L = P.deep.at, before300 = ent.offsets[L] - ent.offsets[Math.max(0, L - 300)];
+    const old = (k, i) => P.hits[k][i].at < tail;
+    ok(P.size === fs.statSync(P.fp).size && P.size > CX.JSONL_TAIL_BYTES + 2 * 1048576 && !!gap && ent.totalLines === P.totalLines
+       && old('en', 0) && old('en', 1) && !old('en', 2) && !old('en', 3) && old('zh', 0) && old('zh', 1) && !old('zh', 2) && old('tool', 0) && P.totalLines - P.hits.en[3].at <= 50,
+      `the planted conversation: ${P.size} bytes (past the gate's 34 MiB), ${P.totalLines} lines, its resident from line ${tail}; each word's oldest card in the part not resident (lines ${P.hits.en[0].at}, ${P.hits.zh[0].at}, ${P.hits.tool[0].at}), the English word's two newest in the resident, within the last 50 lines`);
+    ok(['en', 'zh', 'tool'].every((k) => J(found[k].ids.map(keyOf)) === J(want(k)) && found[k].notSearched.length === 0) && want('en').length === 4 && want('zh').length === 3 && want('tool').length === 1,
+      `the real op finds each word's planted cards newest first, on their cards' text: the English word ${found.en.ids.length}, the Chinese phrase ${found.zh.ids.length}, a quote and a backslash inside a never-answered call's input ${found.tool.ids.length} — the counts the heavy suite's page must say`,
+      { got: Object.fromEntries(Object.entries(found).map(([k, x]) => [k, x.ids.map(keyOf)])), want: { en: want('en'), zh: want('zh'), tool: want('tool') } });
+    ok(L === P.hits.en[0].at && L >= 300 && before300 > 4 * 1048576 && /const RANGE_BYTES = 4 \* 1024 \* 1024/.test(SVC_SRC) && /let start = Math\.max\(0, line - 300\), r = null;/.test(read('src/lib/chat-view-seek.js')),
+      `the deep hit (line ${L}, the English word's oldest): the 300 lines before it hold ${before300} bytes — past the 4 MiB page E4's jump read keeps from its start (src/transcript-service.js RANGE_BYTES): its landing is the hard one`);
+  } finally { fs.rmSync(P.fp, { force: true }); }   // ~38 MiB out of the scratch folder at once
 }
 
 SECT.push(['end', Date.now()]);
