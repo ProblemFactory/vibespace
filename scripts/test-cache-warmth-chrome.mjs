@@ -64,6 +64,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_QUIET } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -127,7 +128,7 @@ fs.writeFileSync(path.join(wt, 'data/settings.json'), J({ 'desktop.cacheWarmth':
 const [PORT, CDP_PORT] = await freePorts(2);
 const home = scratchHome('cache-warmth-home', fs); homes.push(home);
 srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore',
-  env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: `${BIN}:${path.join(wt, 'data/bin')}:${process.env.PATH}`, CLAUDE_CMD: path.join(BIN, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
+  env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), HOME: home, PATH: `${BIN}:${path.join(wt, 'data/bin')}:${process.env.PATH}`, CLAUDE_CMD: path.join(BIN, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' } });
 const origin = `http://127.0.0.1:${PORT}`;
 let up = false;
 for (let i = 0; i < 200 && !up; i++) { try { await fetch(`${origin}/api/home`); up = true; } catch { await sleep(250); } }
@@ -156,7 +157,7 @@ if (SIDS.length < N) process.exit(1);
 // ── CHROME + CDP: the /api/sessions answer passes through the Fetch domain (the rewrite of (b) — off until a leg plans) ──
 chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars',
   '--password-store=basic', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'],
-{ stdio: 'ignore', env: { ...process.env, HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } });
+{ stdio: 'ignore', env: { ...driverEnv({ ...process.env }, { runnerNames: false }), HOME: chromeHome, XDG_RUNTIME_DIR: chromeRun, DISPLAY: '' } });
 let target = null;
 for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!target) await sleep(250); }
 if (!target) { console.log('✗ chrome never exposed a CDP page target'); process.exit(1); }

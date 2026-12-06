@@ -19,6 +19,7 @@ const require = createRequire(import.meta.url);
 import { scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { writeStandIn, neverSeen } from './claude-catalog-stand-in.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const VNC_ENV = await vncEnv();
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
@@ -34,7 +35,7 @@ for (const f of ['src', 'public', 'server.js']) execSync(`rm -rf ${wt}/${f} && c
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 const fakeHome = scratchHome('cunn-hub-home', fs);
 const stub = writeStandIn(scratch('cunn-hub-claude'), { version: '2.1.900', builtAt: '2026-12-01T00:00:00Z', catalog: neverSeen(JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/claude-model-catalog-2.1.321.json'), 'utf8'))) });
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let errText = ''; srv.stderr.on('data', (d) => { errText = (errText + d).slice(-4000); });
 const cleanup = () => {
   try { srv.kill('SIGKILL'); } catch { }
@@ -77,7 +78,7 @@ try {
   try { srv.kill('SIGKILL'); } catch { }
   await sleep(500);
   const PORT2 = await freePort();
-  const srv2 = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT2), HOME: fakeHome, CLAUDE_CMD: path.join(tmpRoot, 'no-such-claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const srv2 = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT2), HOME: fakeHome, CLAUDE_CMD: path.join(tmpRoot, 'no-such-claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   process.on('exit', () => { try { srv2.kill('SIGKILL'); } catch { } });
   const get2 = async (p) => { try { const r = await fetch(`http://127.0.0.1:${PORT2}${p}`); return r.ok ? await r.json() : null; } catch { return null; } };
   const tb = Date.now(); let up2 = false;

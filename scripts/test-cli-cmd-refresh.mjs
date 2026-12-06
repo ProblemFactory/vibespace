@@ -33,6 +33,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, withoutVendorKeys, vncEnv } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -198,7 +199,7 @@ else {
   // PATH: A then B, and NO directory that holds a real claude — the re-resolve
   // must only ever find the fake.
   const basePath = (process.env.PATH || '').split(path.delimiter).filter((d) => d && !hasClaude(d));
-  const env = { ...withoutVendorKeys(), ...VNC_ENV, PATH: [A, B, ...basePath].join(path.delimiter), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', SHELL: LOGIN_SH };
+  const env = driverEnv({ ...withoutVendorKeys(), ...VNC_ENV, PATH: [A, B, ...basePath].join(path.delimiter), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', SHELL: LOGIN_SH });
   delete env.CLAUDE_CMD;
   const PORT = await freePort();
   env.PORT = String(PORT);

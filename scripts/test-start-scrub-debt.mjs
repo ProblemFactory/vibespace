@@ -34,6 +34,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'bl-ci': Object.freeze([
     [257, 147, 244],   // 2026-12-06, lane bl-ci, 主开发 r9477: the lane's first entry (record 3318's table read at the release; test-ci-gate.mjs's row moved in)
     [252, 127, 241],   // 2026-12-06, lane bl-ci, 主开发 r9481: the five plant-text suites' starts built at run time from pieces — their rows gone
+    [212, 82, 218],   // 2026-12-06, lane bl-ci, 主开发 r9477 (4) / r9519: S1 — forty suites' hub and browser starts through the one scrub (driverEnv over the base each start took; the names set after it as they were) — their rows gone
   ]),
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
