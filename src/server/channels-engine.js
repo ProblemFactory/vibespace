@@ -13099,6 +13099,7 @@ function create(deps = {}) {
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
     // B-f37d C4a: the list over older mail — the route's ONE synchronous question after rows(), and its awaited merges
+    coldAgentMeter,   // C5 unit C: the agents' older lines judged and the turns given back between slices (the scale gate's seam)
     rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan, opts) => (plan && plan.conv ? convMerged(plan.conv) : plan && plan.search ? rowsSearch(plan.search, opts) : rowsMerged(plan)),
     searchStats,   // B-f37d C4b: the search over older mail's census
     // verify r3: a READ-ONLY count of the per-account memories on the table above (the census leg + a diagnostic)
