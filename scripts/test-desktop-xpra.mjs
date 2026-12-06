@@ -55,7 +55,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import * as P from '../src/lib/xpra-proto.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -92,7 +93,11 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const PASSWORD = 'hunter2'; // a fake, like every suite's
 const RUNTIME = path.join(home, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700); // a private runtime dir for the apps (test-architecture §76)
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): this suite reaches its hub from far (its controls judge the product port bound to every address): it names every interface
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; its HOST stays every interface (below)
+const RUN_TMP = path.join(home, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });
+const srvEnv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUNTIME }), ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD , HOST: '0.0.0.0' };   // B-5139 (主开发 r8533 (e)): this suite reaches its hub from far (its controls judge the product port bound to every address): it names every interface
 let srv = null;
 const srvLog = [];
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'] }); srv.stdout.on('data', (d) => srvLog.push(String(d))); srv.stderr.on('data', (d) => srvLog.push(String(d))); return srv; };
