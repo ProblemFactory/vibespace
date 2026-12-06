@@ -170,6 +170,8 @@ let tokenHits = 0, tokenFail = false;
 // ⑦ B-fc37: the stub vendor's redirects (status, Location) — on-host to a sensitive path, off-host, same tier, 303, a cycle
 const SENS_PATH = '/open-apis/drive/v1/permissions/doc_1/members';
 const REDIRECTS = { '/r/307-sensitive': [307, SENS_PATH], '/r/308-off': [308, 'https://evil.example/steal'], '/r/307-same': [307, '/open-apis/docx/v2/documents'], '/r/303': [303, '/open-apis/docx/v1/documents/doc_1'], '/r/cycle-a': [307, '/r/cycle-b'], '/r/cycle-b': [307, '/r/cycle-a'] };
+// B-4f7e: made-up bodies an answer of a chosen type carries (a zip-like body that is not UTF-8, an svg, a json, a Latin-1 csv)
+const TYPED = { zip: Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 131 + 7) & 0xff))]), svg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>a made-up picture</title></svg>'), json: Buffer.from('{"made":"up","n":1}'), latin1: Buffer.from('caf\xe9 au lait, a made-up line', 'latin1') };
 const vendor = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
@@ -182,6 +184,7 @@ const vendor = http.createServer((req, res) => {
     if (moved) { res.writeHead(moved[0], { location: moved[1], 'content-type': 'text/plain' }); return res.end('moved'); }
     if (req.url === '/token') { tokenHits++; await new Promise((r) => setTimeout(r, 30)); res.writeHead(tokenFail ? 400 : 200, { 'content-type': 'application/json' }); return res.end(tokenFail ? '{"error":"invalid_grant"}' : '{"access_token":"ya29.NEW","expires_in":3600}'); }
     if (req.url.startsWith('/echo-bin')) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(`auth=${req.headers.authorization}`); }
+    if (req.url.startsWith('/typed?')) { const q = new URL(req.url, 'http://x').searchParams; res.writeHead(200, { 'content-type': q.get('ct') }); return res.end(TYPED[q.get('b')]); }   // B-4f7e
     if (req.url.startsWith('/limited')) { res.writeHead(429, { 'retry-after': '7', 'content-type': 'application/json' }); return res.end('{"code":99991400}'); }
     // B-4e97 cure: a challenge that ECHOES the request's own bearer inside scope= (the bearer never rides an answer)
     if (req.url.startsWith('/scope403echo')) { const bearer = String(req.headers.authorization || '').replace(/^Bearer /, ''); res.writeHead(403, { 'content-type': 'application/json', 'www-authenticate': `Bearer error="insufficient_scope", scope="${bearer} https://scopes.example.test/drive"` }); return res.end('{"error":{"code":403}}'); }
@@ -1407,6 +1410,77 @@ console.log('\nB-4e97: the raw API says which hosts the token reaches, and a sco
   const Pre = MUT.load('src/server/channel-api.js', editAnchor(editAnchor(OSRC4, DOCS_NEW, "hosts: v.hosts, ...(false ? { needsScope: r.needs,", "src/server/channel-api.js"), RUN_NEW, 'ms: now() - t0 };', "src/server/channel-api.js"), 'b4e97-pre');   // stale-pins: kept (the release's line, restored by the red control)
   const P4 = await run4(Pre);
   ok(P4.docs.hosts.length === 8 && P4.sc.status === 403 && P4.sc.scopeSays === undefined && P4.unreach.scopeSays === undefined, 'RED CONTROL: the release\'s orchestrator lists all eight hosts and passes the scope 403 back with no word — the legs above are red on it', JSON.stringify({ hosts: P4.docs.hosts.length, sc: P4.sc.scopeSays }));
+}
+
+// ── ⑩ B-4f7e (主开发 r9509; feedback fb-071e2c0565): THE BYTES A VENDOR SENT ARE NEVER CHANGED ON THEIR WAY TO A FILE ──
+// An answer is TEXT by its media type's own structure (text/*, json or …+json, xml or …+xml, javascript, x-www-form-urlencoded), never
+// by a substring of the whole string; a body judged text whose bytes are not UTF-8 stays bytes. Each leg with today's line as its red.
+console.log('⑩ B-4f7e: an answer is text by its media type\'s own structure; bytes that are not UTF-8 stay bytes');
+{
+  const sha = (b) => require('node:crypto').createHash('sha1').update(b).digest('hex');
+  const OFFICE = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'];
+  const typed = (ct, b) => `/typed?ct=${encodeURIComponent(ct)}&b=${b}`;
+  const ask = async (Mod) => {
+    const api = mkOrch(Mod, fakeEngine(), fs.mkdtempSync(path.join(tmpRoot, 'd-')));
+    await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'read' }]);
+    const get = (ct, b) => api.call(A, { cred: 'lark-1', method: 'GET', path: typed(ct, b) });
+    const same = (r, b) => !!(r && r.binary && sha(Buffer.from(r.bodyBase64, 'base64')) === sha(TYPED[b]));
+    const out = { office: [] };
+    for (const ct of OFFICE) { const r = await get(ct, 'zip'); out.office.push({ ok: !!r.ok, binary: !!r.binary, same: same(r, 'zip') }); }
+    const svg = await get('image/svg+xml', 'svg'), json = await get('application/json; charset=utf-8', 'json'), xmlish = await get('application/x-madeupxmlpack', 'zip'), latin = await get('text/csv', 'latin1');
+    out.svg = { text: typeof svg.text === 'string' && /a made-up picture/.test(svg.text), binary: !!svg.binary };
+    out.json = { json: !!(json.json && json.json.made === 'up'), binary: !!json.binary };
+    out.xmlish = { binary: !!xmlish.binary, same: same(xmlish, 'zip') };
+    out.latin = { binary: !!latin.binary, same: same(latin, 'latin1') };
+    return out;
+  };
+  const g = await ask(ORCH);
+  ok(g.office.every((x) => x.ok && x.binary && x.same), 'the three Office Open XML types (xlsx, docx, pptx): BYTES — the bytes out equal the bytes the vendor sent, by hash', g.office);
+  ok(g.svg.text && !g.svg.binary && g.json.json && !g.json.binary, 'image/svg+xml (a subtype ending +xml) and application/json with a charset: still text, still through the belt', { svg: g.svg, json: g.json });
+  ok(g.xmlish.binary && g.xmlish.same, 'a made-up type whose name merely holds the letters xml (application/x-madeupxmlpack): bytes, unchanged', g.xmlish);
+  ok(g.latin.binary && g.latin.same, 'a text type carrying bytes that are not UTF-8 (text/csv in Latin-1): bytes, unchanged — never decoded with losses', g.latin);
+  const OSRC10 = textOf('src/server/channel-api.js');
+  const NEWJ = "    if (!textAnswer(contentType, buf)) return { bodyBase64: buf.toString('base64'), binary: true };";
+  const OLDJ = "    const ct = String(contentType || '');\n    const text = /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct) || !ct;\n    if (!text) return { bodyBase64: buf.toString('base64'), binary: true };";
+  const r = await ask(MUT.load('src/server/channel-api.js', mutate(OSRC10, NEWJ, OLDJ), 'b4f7e-substring'));
+  ok(r.office.every((x) => !x.binary) && !r.xmlish.binary && !r.latin.binary, `RED (today's line, as shipped in 2.369.436): the Office types, the made-up «xml» type and the Latin-1 csv decoded as text (${r.office.filter((x) => !x.binary).length} of 3 Office files) — the legs above would go red`, r);
+
+  // --wait (r9509 «verify and say»): a call that waited for a person's approval keeps its outcome, not a binary body — the CLI says so by
+  // name and opens no file (today: the write threw on the missing bytes and left an EMPTY file behind)
+  const api = mkOrch(ORCH, fakeEngine(), fs.mkdtempSync(path.join(tmpRoot, 'd-')));
+  await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'write-ask' }]);
+  const hub = http.createServer((req, res) => {
+    const chunks = []; req.on('data', (c) => chunks.push(c));
+    req.on('end', async () => {
+      const u = new URL(req.url, 'http://x');
+      const send = (o) => { res.writeHead(o.ok ? 200 : o.code === 'api_pending' ? 202 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(o.ok ? o : { ...o, error: o.error || 'refused' })); };
+      if (req.headers.authorization !== 'Bearer vsst_test') { res.writeHead(401); return res.end('{"error":"no"}'); }
+      if (u.pathname === '/api/agent/channels/api' && req.method === 'POST') { const b = JSON.parse(Buffer.concat(chunks).toString() || '{}'); return send(await api.call(A, { ...b, body: b.bodyBase64 ? Buffer.from(b.bodyBase64, 'base64') : (b.body ?? null) })); }
+      const m = /^\/api\/agent\/channels\/api\/proposals\/([^/]+)$/.exec(u.pathname);
+      if (m) return send(api.proposalFor(A, decodeURIComponent(m[1])));
+      res.writeHead(404); res.end('{"error":"not found"}');
+    });
+  });
+  await new Promise((z) => hub.listen(0, '127.0.0.1', z));
+  const env = { ...process.env, VIBESPACE_API: `http://127.0.0.1:${hub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_test' };
+  const runCli = (cli, args) => new Promise((z) => { const p = spawn(process.execPath, [cli, ...args], { env, cwd: tmpRoot }); let out = '', err = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; }); p.on('close', (code) => z({ code, out, err })); });
+  const waited = async (cli, tag) => {
+    const filed = await api.call(A, { cred: 'lark-1', method: 'POST', path: typed(OFFICE[0], 'zip'), body: '{}' });
+    const pid = filed && filed.proposal && filed.proposal.id;
+    if (!pid) return { pid: null };
+    await api.approve(pid, { digest: filed.proposal.digest });
+    const dest = path.join(tmpRoot, `waited-${tag}.xlsx`);
+    const c = await runCli(cli, ['api', 'wait', pid, '--out', dest, '--timeout', '10']);
+    return { pid, code: c.code, err: c.err.slice(0, 300), file: fs.existsSync(dest), size: fs.existsSync(dest) ? fs.statSync(dest).size : null };
+  };
+  const CLI10 = path.join(REPO, 'data/bin/vibespace-channels');
+  const w = await waited(CLI10, 'tree');
+  ok(!!w.pid && w.code === 1 && /api_binary_not_kept/.test(w.err) && /keeps no binary body — nothing was saved/.test(w.err) && !w.file, 'a WAITED call whose answer is binary: the CLI says by name that a waited call keeps no binary body — nothing saved, NO file left', w);
+  const CSRC = textOf('data/bin/vibespace-channels');
+  const GUARD = "    if (r.binary && typeof r.bodyBase64 !== 'string') {";
+  const wr = await waited(MUT.write('data/bin/vibespace-channels', mutate(CSRC, GUARD, '    if (false) {'), 'b4f7e-cli-no-guard'), 'red');
+  ok(!!wr.pid && wr.code !== 0 && wr.file && wr.size === 0, `RED (today's CLI): the write throws on the missing bytes — exit ${wr.code}, an EMPTY file left (${wr.size} bytes); the leg above would go red`, wr);
+  hub.close();
 }
 
 for (const c of copiesCensus(MUT.files, MUT.dir, REPO, { minCopies: 20, label: '' })) ok(verdictOf(c.pass), c.name, c.detail);

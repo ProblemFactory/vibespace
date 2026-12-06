@@ -1112,6 +1112,9 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       }
       return;
     }
+    // B-4f7e (主开发 r9509): a call that WAITED for a person's approval keeps its outcome, not a binary body — said by name, and no file
+    // is opened (an empty one was left behind, the write throwing on the missing bytes)
+    if (r.binary && typeof r.bodyBase64 !== 'string') { console.error(`the answer is binary (${r.bytes} bytes), and a call that waited for a person's approval keeps no binary body — nothing was saved; ask the call again to keep its bytes [api_binary_not_kept]`); process.exit(1); }
     if (r.binary && !out) { console.error(`the answer is binary (${r.bytes} bytes) — give --out <file> to keep it`); process.exit(1); }
     if (out) {
       const fs = require('fs'), path = require('path');
