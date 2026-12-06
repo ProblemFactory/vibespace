@@ -279,7 +279,7 @@ try {
   //     takes the line road from it — RED: today's leg, which never asks, can only speak
   const PLAIN = /^error: Couldn't load earlier messages(Retry)?$/;
   const H3 = await sentBack('h3', 'v._gapBounds = null', `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: { tailStartLine: 20, totalLines: 40 } } : null)`);
-  check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}) — never «could not be found» for a start not known yet`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && !H3.row, H3);
+  check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}) — never «could not be found» for a start not known yet; no error row (${H3.row ? '«' + H3.row + '»: the read reached the file\'s first line, said as the end' : 'none'})`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && !(H3.row && /^error:/.test(H3.row)), H3);
   const H3r = await sentBack('h3r', 'v._gapBounds = null; v._atLearnStart = async () => ({ ok: true })');
   check(`H3r — RED CONTROL (today's leg planted: the start never asked): nothing asked (${H3r.info} info ask, lines ${JSON.stringify(H3r.lines)}), only words («${H3r.row}»)`, H3r.back >= 1 && H3r.info === 0 && H3r.lines.length === 0 && typeof H3r.row === 'string', H3r);
   // (c) the hub's PRESENT start (said with its answer: line 12, PLANTED) under a start the page learned before the file was rewritten (20)
