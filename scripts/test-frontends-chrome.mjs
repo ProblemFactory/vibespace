@@ -90,17 +90,28 @@ if (!target) { ok(false, 'boot: a chrome page target'); report(); }
 const WebSocket = require('ws');
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => ws.on('open', r));
-let seq = 0; const pend = new Map(), events = [];
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent') && events.length < 5000) events.push(m); });
+let seq = 0; const pend = new Map(), events = [], docs = [];   // docs (r9505): every Document request the page made, uncapped — a landing is judged by its own request
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent')) { if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m); if (events.length < 5000) events.push(m); } });
 // every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
 // the bound's own words; a closed socket answers every ask still out at once
+const lostReads = { n: 0 };   // r9505's red: the next N evaluates go unanswered on purpose (answered only at their own bound, as the hosted run's was)
 const cdp = (method, params = {}, ms = 30000) => new Promise((res) => {
+  if (method === 'Runtime.evaluate' && lostReads.n > 0) { lostReads.n--; setTimeout(() => res({ error: { message: `${method}: no answer in ${ms} ms (a read lost on purpose: the red's stand-in)` } }), ms); return; }
   const id = ++seq; const t = setTimeout(() => { if (pend.delete(id)) res({ error: { message: `${method}: no answer in ${ms} ms` } }); }, ms);
   pend.set(id, (m) => { clearTimeout(t); res(m); });
   try { ws.send(JSON.stringify({ id, method, params })); } catch (e) { pend.delete(id); clearTimeout(t); res({ error: { message: `${method}: ${e && e.message}` } }); }
 });
 ws.on('close', () => { for (const [id, f] of [...pend]) { pend.delete(id); f({ error: { message: 'the CDP socket closed' } }); } });
-const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+const evb = async (expr, ms = 30000) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, ms); if (r.result && r.result.exceptionDetails) return { __err: J(r.result.exceptionDetails).slice(0, 500) }; return r.result && r.result.result ? r.result.result.value : null; };
+const ev = (expr) => evb(expr);
+// r9505 (主开发, the release's hosted red of ⑭b): A READ ACROSS A PAGE THAT LEAVES IS BOUNDED SHORT AND ASKED AGAIN. An evaluate sent as the
+// page navigates can go unanswered (its context torn down under it); with cdp()'s 30 s one outlasted the 20 s landing window (85157 ms red
+// against 53758 green: one whole bound). Every poll that waits across a navigation reads through evq — 2 s, then asked again by its loop,
+// whose own window is only the outer guard
+const EVQ_MS = 2000;
+const evq = (expr) => evb(expr, EVQ_MS);
+/** the first Document request for `path` the page made since `mark` → its time after `t0` by the browser's own clock (ms), or null */
+const docAt = (mark, p, t0) => { const m = docs.slice(mark).find((x) => { try { return new URL(x.params.request.url).pathname === p; } catch { return false; } }); return m ? Math.round(m.params.wallTime * 1000) - t0 : null; };
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
 const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
 const hubList = async () => (await fetch(hub.url('/api/frontends'), { headers: { 'sec-fetch-site': 'same-origin' } })).text();
@@ -111,7 +122,7 @@ async function openPage(lang) {
   langScript = r.result && r.result.identifier;
   if (!onboarded) { await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); onboarded = true; }   // every chrome suite pre-sets vs-onboarded before its navigate
   await cdp('Page.navigate', { url: hub.url('/') });
-  return until(() => ev("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);
+  return until(() => evq("!!(window.app && app.wm && typeof app._openFrontends === 'function') && !document.getElementById('loading-screen')"), 60000, 300);   // r9505: across the navigation, each read bounded short
 }
 
 try {
@@ -233,7 +244,7 @@ try {
   await openPage('en');
   const w1 = await mintWord();
   await visit(standinAt(CROSS, { hub: HUB, word: w1, name: 'Notes on my phone' }));
-  const s1 = await until(() => ev(STANDIN), 20000);
+  const s1 = await until(() => evq(STANDIN), 20000);
   const a1 = s1 && s1.answers[0];
   check(`⑦ THE STAND-IN FRONTEND at ${CROSS} (another SITE): its own WebCrypto Ed25519 key (not extractable, kept in IndexedDB), its own key words «${s1 && s1.keyWords}» — the hub answers «pending» with the same words`,
     !!s1 && s1.ed25519 === true && s1.extractable === false && s1.idbStored === true && !!a1 && a1.status === 200 && a1.state === 'pending' && a1.keyWords === s1.keyWords && s1.keyWords === FK.keyWordsOf(s1.pub, crypto), s1);
@@ -255,7 +266,7 @@ try {
   check('⑧ ONE For-you pointer for it (frontend-pair: a door to the card page; it decides nothing)', open.filter((i) => i.action && i.action.type === 'frontend-pair' && dq && i.action.requestId === dq.id).length === 1, open.map((i) => i.action && i.action.type));
   const CARD = "(() => { const b = [...document.querySelectorAll('button')].map((x) => x.textContent); return b.length >= 2 ? { h1: document.querySelector('h1')?.textContent || '', kw: document.querySelector('.keywords')?.textContent || '', buttons: b, ticks: document.querySelectorAll('input[type=checkbox]').length, limit: document.querySelector('input.limit')?.value || '', text: document.body.innerText } : null; })()";
   await visit(`${HUB}/card.html#frontend/${dq && dq.id}`);
-  const card = await until(() => ev(CARD), 15000);
+  const card = await until(() => evq(CARD), 15000);   // r9505: across visit()'s navigation
   check(`⑨ THE CARD PAGE (en): «${card && card.h1}», the key words LARGE «${card && card.kw}» = the stand-in's own screen, what it reads (one sentence, no tick — r8798), its limit (60 proposed), «Pin this key» / «Refuse»`,
     !!card && !!s1 && card.h1 === '“Notes on my phone” asks to be paired' && card.kw === s1.keyWords && card.ticks === 0 && card.text.includes('Once pinned, it reads your For-you list as this page draws it: a question whole, and the title of every other open item, which can name a conversation or an account. Nothing else.') && card.limit === '60' && card.buttons.includes('Pin this key') && card.buttons.includes('Refuse') && card.text.includes(`It states the origin ${CROSS}`), card);
   await shot('frontends-card-en.png');
@@ -269,7 +280,7 @@ try {
 
   // ⑩ the stand-in again: its key from IndexedDB, its state; the card page opened from it (COOP)
   await visit(standinAt(CROSS, { hub: HUB, name: 'Notes on my phone' }));
-  const s2 = await until(() => ev(STANDIN), 20000);
+  const s2 = await until(() => evq(STANDIN), 20000);
   const a2 = s2 && s2.answers[0];
   check(`⑩ the stand-in again, its key read back from IndexedDB: its own signed status read answers «pinned» with the hub's id ${row && row.id}`, !!s2 && s2.fromIdb === true && !!s1 && s2.keyWords === s1.keyWords && !!a2 && a2.state === 'pinned' && !!row && a2.id === row.id, s2);
   await shot('frontends-standin-pinned.png');
@@ -319,7 +330,7 @@ try {
   await openPage('zh');
   const w2 = await mintWord();
   await visit(standinAt(SAME, { hub: HUB, word: w2, name: 'Desk app' }));
-  const s3 = await until(() => ev(STANDIN), 20000);
+  const s3 = await until(() => evq(STANDIN), 20000);
   const a3 = s3 && s3.answers[0];
   const ck2 = await cookieProbe();
   check(`⑦ the same from ${SAME} (the same SITE, another origin): its own key, «pending» with its own key words`, !!s3 && s3.ed25519 === true && !!a3 && a3.state === 'pending' && a3.keyWords === s3.keyWords && !!s1 && s3.keyWords !== s1.keyWords, s3);
@@ -331,7 +342,7 @@ try {
   check(`⑧ zh: the dialog lists «${dz && dz.name}», «${dz && dz.origin}» and the link «${dz && dz.link}»`, !!dz && dz.name === '自称“Desk app”' && dz.link === '核对密钥并决定' && dz.origin.endsWith(SAME) && dz.pins === 0, dz);
   await shot('frontends-request-zh.png');
   await visit(`${HUB}/card.html#frontend/${dz && dz.id}`);
-  const cz = await until(() => ev(CARD), 15000);
+  const cz = await until(() => evq(CARD), 15000);   // r9505: across visit()'s navigation
   check(`⑨ zh: the card page «${cz && cz.h1}», its key words = the stand-in's own`, !!cz && !!s3 && cz.h1 === '“Desk app” 请求配对' && cz.kw === s3.keyWords && cz.buttons.includes('固定这个密钥') && cz.buttons.includes('拒绝'), cz);
   await shot('frontends-card-zh.png');
   await sleep(800);
@@ -340,7 +351,7 @@ try {
   check('⑨ zh: «拒绝» (Refuse) pressed — «已拒绝 — 没有固定任何密钥。», and no row for that key on the hub', !!refusedTxt && !(JSON.parse(await hubList()).frontends || []).some((r) => s3 && r.keyWords === s3.keyWords), refusedTxt && refusedTxt.slice(0, 200));
   await shot('frontends-card-refused-zh.png');
   await visit(standinAt(SAME, { hub: HUB, name: 'Desk app' }));
-  const s4 = await until(() => ev(STANDIN), 20000);
+  const s4 = await until(() => evq(STANDIN), 20000);
   check('⑩ the refused stand-in reads its state: «gone» (refused and ended are one word)', !!s4 && s4.fromIdb === true && s4.answers[0] && s4.answers[0].state === 'gone', s4 && s4.answers);
 
   // ⑪ a frontend that is no web page: this suite's own node code
@@ -457,7 +468,7 @@ try {
   check('⑭b the same tree started again WITH a sign-in password', await hub2.ready() === true, hub2.log().slice(-600));
   const signIn = async () => {
     await cdp('Page.navigate', { url: hub2.url('/login') });
-    await until(() => ev("document.readyState === 'complete' && location.pathname === '/login' ? true : null"), 20000);
+    await until(() => evq("document.readyState === 'complete' && location.pathname === '/login' ? true : null"), 20000);   // r9505: across the navigation to the sign-in
     return ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   };
   const in1 = await signIn();
@@ -471,24 +482,27 @@ try {
   // what the page draws after the press, read every 20 ms until it lands on the sign-in (gate 266dd9ef1 measured: NO toast is drawn —
   // the lock's sign-out closes this page's socket before the lock's own reply, and the page leaves for the sign-in first): the toast
   // when one is seen (its picture then), and the landing's own time
-  const pressedAt = Date.now();
+  // r9505 (the release's hosted red, placed: the leg's own read): THE LANDING IS ITS EFFECT — the sign-in document's own request seen on
+  // this suite's socket, then a read of the page — each read bounded short (evq) and asked again when lost; the 20 s is the outer guard
+  const pressedAt = Date.now(), docMark = docs.length;
   await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
-  let atPress = null, toastSeenMs = null, landedMs = null;
+  let atPress = null, toastSeenMs = null, landedMs = null, docMs = null;
   while (Date.now() - pressedAt < 20000 && landedMs == null) {
-    const x = await ev(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState }))()`);
+    if (docMs == null) docMs = docAt(docMark, '/login', pressedAt);
+    const x = await evq(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState }))()`);
     if (x && !x.__err) {
       if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; await shot('frontends-lock-signin-at-press-en.png'); }
-      if (x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
+      if (docMs != null && x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
     }
     await sleep(20);
   }
   const landed = landedMs != null;
   await shot('frontends-lock-signin-landed-en.png');
   const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
-  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: it landed on the sign-in ${landedMs} ms after the press, the words carried in the tab for the next sign-in (${carriedS})`,
+  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: its sign-in document asked ${docMs} ms after the press (the browser's own clock), the page there ${landedMs} ms after it, the words carried in the tab for the next sign-in (${carriedS})`,
     in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true
     && (!atPress || (atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && !atPress.actions.includes('Paired frontends…')))
-    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, landedMs, carriedS });
+    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, docMs, landedMs, carriedS });
   const in2 = await ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   await openPage('en');
   const after = await until(() => ev(TOAST), 15000);
@@ -501,6 +515,32 @@ try {
   check(`⑭b …SIGNED IN AGAIN (the vault still locked${unlockUp ? ', its unlock dialog up' : ''}): the carried toast «${after && after.text}» WITH its ONE press, and the press opens the Paired frontends list (on top: ${listS && listS.onTop}); said once (the carry gone: ${leftS === null})`,
     in2 === 200 && !!after && after.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && after.actions.filter((x) => x === 'Paired frontends…').length === 1 && !!listS && listS.onTop === true && leftS === null,
     { in2, after, unlockUp, listS, leftS });
+  // ⑭b RED of r9505's cure: the same road — a page that leaves for the sign-in — with the FIRST read after the act LOST on purpose (cdp()'s
+  // stand-in answers it only at its own bound, as the hosted run's evaluate went unanswered). Scaled to a 5 s window: THE RELEASE's FORM
+  // (each read bounded 7.5 s — longer than its window, as 30 s was against 20 s — and the landing a read alone) reads NO landing; THE
+  // CURE's FORM (each read bounded 0.5 s and asked again; the landing the document's own request, then a read) sees it
+  const outS = await ev("fetch('/api/logout', { method: 'POST' }).then((r) => r.status)");
+  const leaveFor = async (form) => {
+    await cdp('Page.navigate', { url: 'about:blank' });
+    await until(() => evq("location.href === 'about:blank' && document.readyState === 'complete' ? true : null"), 5000, 50);
+    const t0 = Date.now(), mark = docs.length;
+    await cdp('Page.navigate', { url: hub2.url('/login') });   // the act that makes the page leave: the browser's own answer, never the leaving page's
+    lostReads.n = 1;
+    let landed = null, doc = null;
+    while (Date.now() - t0 < 5000 && landed == null) {
+      if (form === 'cure' && doc == null) doc = docAt(mark, '/login', t0);
+      const x = await evb("(() => ({ at: location.pathname, ready: document.readyState }))()", form === 'cure' ? 500 : 7500);
+      if (x && !x.__err && x.at === '/login' && x.ready === 'complete' && (form !== 'cure' || doc != null)) landed = Date.now() - t0;
+      await sleep(20);
+    }
+    const lostLeft = lostReads.n; lostReads.n = 0;
+    return { form, landed, doc, lostSpent: lostLeft === 0, ms: Date.now() - t0 };
+  };
+  const lfCure = await leaveFor('cure'), lfRel = await leaveFor('release');
+  check(`⑭b (r9505) the cure's landing wait over a page that leaves for the sign-in, its first read LOST: the document asked ${lfCure.doc} ms after the act, the page read there ${lfCure.landed} ms after it — the lost read asked again`,
+    outS === 200 && lfCure.lostSpent === true && lfCure.doc != null && lfCure.landed != null, { outS, lfCure });
+  check(`⑭b RED «the release's landing wait» (reads bounded longer than the window, the landing a read alone): its first read lost, it reads NO landing (${lfRel.landed}) in its window — the hosted run's red, reproduced`,
+    lfRel.lostSpent === true && lfRel.landed == null, { lfRel });
   await hub2.stop({ signal: 'SIGTERM' });
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
