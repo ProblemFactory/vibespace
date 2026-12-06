@@ -1235,9 +1235,11 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
   { const g = await pinAt(engX, 'H9'), r = await pinAt(engRel, 'H9');
     ck(`POOL CURE (r9268 (ii)) H9: a pin onto B is judged from R — never a hot re-point that answers «placed» while the provider serves (${J(g)})`, !(g.placed && g.reason === 'pin' && !g.pending), g);
     ck(`POOL CURE RED (the release) H9: the pin re-points the link hot onto B and answers «placed» (${J(r)})`, r.placed && r.reason === 'pin' && r.link === 'B', r); }
+  // H6 WAS NEVER A PARTING OF THE PIN (a second correction of record 3277's reading, found by this leg's first gate): the release's own-link
+  // test is hasOwnPoolLink, which counts an UNPLACED conversation as its own, and its link answers nobody — the release said «not known»
+  // there too. Pinned as such: the cure and the release say the same
   { const g = await pinAt(engX, 'H6'), r = await pinAt(engRel, 'H6');
-    ck(`POOL CURE (r9268) H6, an unplaced conversation: the pin's «current» is not known — never the default A (${J(g)})`, !g.fromA, g);
-    ck(`POOL CURE RED (the release) H6: the pin says it comes from the default A (${J(r)})`, r.fromA, r); }
+    ck(`POOL CURE (r9268) H6, an unplaced conversation: the pin's «current» is not known, as the release already said — never the default A (cure ${J(g)} · release ${J(r)})`, !g.fromA && g.notKnown && !r.fromA && r.notKnown, { g, r }); }
 }
 
 // ── THE ROUTES STAGE (B-87fd (3), 主开发 r6701 (c), r9161 (2), r9244): THE READING — tests only; no cure here. Its 17 rows are read from

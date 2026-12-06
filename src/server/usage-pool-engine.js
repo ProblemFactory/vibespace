@@ -9982,7 +9982,7 @@ function authFailureNobody(session, sid, poolId, a, linkId, info, now) {
   try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
   _authNobodySaid.delete(sid);
   say(`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`);
-  try { const mw = sessionMoveWords({ pool: a.name, title: convName(session, sid), target: nameOf(to), from: null, hot: a.hot }); serverNotice(`pool-sess-${sid}-${now}`, mw.text, { i18n: mw.i18n }); } catch { }   // the move in the page's language, as the pass says one
+  try { const mw = sessionMoveWords({ pool: a.name, title: convName(session, sid), target: nameOf(to), from: null, hot: a.hot }); serverNotice(`pool-authfail-moved-${sid}-${now}`, mw.text, { i18n: mw.i18n }); } catch { }   // the move in the page's language, in the pass's own words (its own key)
   if (!a.hot) sendColdRestart(poolId, [{ serverId: sid, backend: session.backend || 'claude', backendSessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || null, name: session.name || null, host: session.host || null, to }], now);
 }
 
