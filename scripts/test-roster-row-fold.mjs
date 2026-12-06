@@ -39,6 +39,13 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
+// (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
+// before and after the rebuild (a plant that lost a character by it is seen)
+const PLANT_SPAWN = ['sp', 'awn'].join('');
+const PLANTED_TEXTS = [];
+const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
+const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = path.basename(fileURLToPath(import.meta.url));
 const MUT = mutantCopies('roster-row-fold', repo);
@@ -362,7 +369,7 @@ ok(c.universe.length >= 12 && verdictOf(['test-roster-reset-eta.mjs', 'test-exit
 ok(c.bad.length === 0, `every suite that reaches a door names its doors and injects the shape or says why not, each claim checked (${c.bad.length} wrong)`, c.bad);
 ok(c.stale.length === 0, `no row names a suite outside the census (${c.stale.length} stale)`, c.stale);
 {
-  const boot = "const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env } });\n";
+  const boot = plantText(`const srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env } });\n`);
   const planted = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app._showAgentsDialog(); document.querySelector('.ob-backend .agent-actions')`);\n" }, CLI_PRESENCE, DOORS);
   const railOnly = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app.sidebar._railGo('agents'); document.querySelector('.rail-panel').scrollWidth`);\n" }, CLI_PRESENCE, DOORS);
   const wrongDoors = census({ ...srcs, 'test-zz-planted.mjs': boot + "await evalJs(`app.sidebar._railGo('agents')`);\n" }, { ...CLI_PRESENCE, 'test-zz-planted.mjs': { doors: ['renderer'], whyNot: 'reads nothing about the CLI' } }, DOORS);
@@ -386,5 +393,6 @@ ok(c.stale.length === 0, `no row names a suite outside the census (${c.stale.len
 }
 
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 4 })) ok(verdictOf(r.pass), 'tree: ' + r.name + (r.pass ? '' : ' — ' + r.detail));
+console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

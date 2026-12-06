@@ -20,6 +20,13 @@ import * as M from './affected-model.mjs';
 import { SUITES, affectedSuites, suiteInputs, listAffected, reachContext } from './ci.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
+// (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
+// before and after the rebuild (a plant that lost a character by it is seen)
+const PLANT_SPAWN = ['sp', 'awn'].join('');
+const PLANTED_TEXTS = [];
+const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
+const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the §47 passport word, built from parts: a stub suite that drives a page says it, and THE TIER RULE reads this file too
 const PASSPORT = ['ONBOARDED', 'SOURCE'].join('_');
@@ -132,7 +139,7 @@ console.log('\n§2 the rules (stub suites)');
 {
   const T = new Map(Object.entries({
     'scripts/test-zh.mjs': "await page.evaluate(() => localStorage.setItem('vibespace.lang', 'zh'));",
-    'scripts/test-en.mjs': "spawn(process.execPath, ['server.js']);",
+    'scripts/test-en.mjs': plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);`),
     'scripts/test-reader.mjs': "import zh from '../src/lib/i18n-zh.js';",
     'scripts/test-channels-i18n.mjs': 'drive();',
     'scripts/test-names-key.mjs': "assert(text.includes('Quarterly report'));",
@@ -221,10 +228,10 @@ console.log('\n§3 the wiring (ci.mjs affectedSuites, real git)');
   w('public/index.html', '<div id="shell"></div>\n');
   // the page suites carry the §47 passport (ONBOARDED_SOURCE): lane affected-static-reach's rule lets a client file or a
   // shared table reach only a suite that drives a browser, and these four stand for page suites
-  w('scripts/test-zh.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nlocalStorage.setItem('vibespace.lang', 'zh');\n`);
-  w('scripts/test-en.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\n`);
-  w('scripts/test-widget.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\ndocument.querySelector('.w-chip');\n`);
-  w('scripts/test-window.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nclick('.settings-window');\n`);
+  w('scripts/test-zh.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nlocalStorage.setItem('vibespace.lang', 'zh');\n`));
+  w('scripts/test-en.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\n`));
+  w('scripts/test-widget.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\ndocument.querySelector('.w-chip');\n`));
+  w('scripts/test-window.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nclick('.settings-window');\n`));
   w('scripts/test-import.mjs', "import w from '../src/lib/widget.js';\nconsole.log(w);\n");
   const S = ['test-zh', 'test-en', 'test-widget', 'test-window', 'test-import'].map((name) => ({ name }));
   const c0 = commitAll('base');
@@ -247,7 +254,7 @@ console.log('\n§3 the wiring (ci.mjs affectedSuites, real git)');
   ok(sel(run(`${c1}..${c2}`)) === 'test-en,test-import,test-widget,test-window,test-zh' && verdictOf(/the OLD rule \(5 suites\) — not a dictionary entry/.test(run(`${c1}..${c2}`).summary)),
     'CONTROL: a code line in the dictionary ⇒ the old rule (all 5), and the summary says why');
   // lane affected-static-reach: the old rule's fallback then meets the reach rule — a shared table is read only on a page
-  w('scripts/test-srv.mjs', "spawn(process.execPath, ['server.js']);\nawait fetch('/api/sessions');\n");
+  w('scripts/test-srv.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\nawait fetch('/api/sessions');\n`));
   const SS = [...S, { name: 'test-srv' }];
   ok(sel(affectedSuites({ range: `${c1}..${c2}`, suites: SS, root: repo, env: { LANG: 'C.UTF-8' } })) === 'test-en,test-import,test-widget,test-window,test-zh'
     && verdictOf(sel(affectedSuites({ range: `${c1}..${c2}`, suites: SS, root: repo, env: { LANG: 'C.UTF-8' }, reach: false })).includes('test-srv')),
@@ -262,7 +269,7 @@ console.log('\n§3 the wiring (ci.mjs affectedSuites, real git)');
     `a .w-chip edit selects the suite naming it; the importer of the module that draws it never loads style.css — named, NOT added (${sel(a3)}; outside ${r3.outside.join()})`);
   // a BUILD OUTPUT draws every class but is no source (B: a built tree selected 127 suites for the .266 edit, not 98)
   w('public/bundle.js', "a.className = 'w-chip'; b.className = 'w-box';\n");
-  w('scripts/test-bundle.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nload('/bundle.js');\n`);
+  w('scripts/test-bundle.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nload('/bundle.js');\n`));
   const SB = [...S, { name: 'test-bundle' }];
   const bsel = () => sel(affectedSuites({ range: `${c2}..${c3}`, suites: SB, root: repo, env: { LANG: 'C.UTF-8' } }));
   ok(bsel() === 'test-widget', 'an UNTRACKED build output (public/bundle.js drawing .w-chip) is no drawer: the suite naming it is not selected');
@@ -328,5 +335,6 @@ console.log('\n§4 the census (the real table)');
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }
+console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

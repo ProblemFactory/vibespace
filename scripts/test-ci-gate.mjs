@@ -49,6 +49,14 @@ import { anchored, relayBroadcastJs } from './scratch.mjs';
 import { callArgs } from './lib/check.mjs'; // B-1388: a helper's Nth argument (the swap census's argument scanner)
 import { GIT_REDIRECTORS, gitEnvFrom } from './git-env.mjs';
 import { REPO, GIT_ENV, ok, tmpDirs, mktmp, git, makeRepo, commit, STUB_SLICE, stubGateRepo, writeMarker, report } from './ci-gate-kit.mjs'; // the shared kit (lane fast-tier-ratchet: the gate is seven ≤ 10 s parts)
+// B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
+// (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
+// before and after the rebuild (a plant that lost a character by it is seen)
+const PLANT_SPAWN = ['sp', 'awn'].join('');
+const PLANT_LAUNCH = ['launch', 'Chrome'].join(''), PLANT_START = ['start', 'Chrome'].join('');
+const PLANTED_TEXTS = [];
+const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
+const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 // B-54a9 (主开发 r2462): THE SECTION PROFILE — PRINTED, never judged. Each «\n§…» header this file prints opens a section; the
 // end prints every section's own milliseconds (the process's start to the first header = the imports), the largest first, so
 // the suite's cost is read by section, not guessed.
@@ -454,14 +462,14 @@ console.log('\n§2 tier hygiene');
   const T = { vnc: ['vnc', 'Env'].join(''), onb: ['ONBOARDED', 'SOURCE'].join('_'), hl: '--' + 'headless=new', dbg: '--' + 'remote-debugging-port', wt: ['work', 'tree'].join(''),
     dt: ['dt', 'ach'].join(''), cv: ['command', '-v'].join(' '), cx: ['co', 'dex'].join(''), xs: ['startX', 'Server'].join('') };
   const hitsOf = (code) => fastRuleFindings({ why: 'PURE · 1 ms' }, code).hits.join();
-  ok(hitsOf(`const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, ...(await ${T.vnc}()) } });`) === 'server', 'NEG: a server.js spawn (its §57 passport) is a server');
+  ok(hitsOf(plantText(`const srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { env: { ...process.env, ...(await ${T.vnc}()) } });`)) === 'server', 'NEG: a server.js spawn (its §57 passport) is a server');
   ok(hitsOf(`execFileSync('git', ['-C', repo, '${T.wt}', 'add', '--detach', wt, 'HEAD']);`) === 'checkout', 'NEG: a git worktree add is a checkout');
-  ok(hitsOf(`await page.evaluateOnNewDocument(${T.onb});`) === 'chrome' && hitsOf(`const c = spawn(CHROME, ['${T.hl}', '${T.dbg}=' + p]);`) === 'chrome',
+  ok(hitsOf(`await page.evaluateOnNewDocument(${T.onb});`) === 'chrome' && hitsOf(plantText(`const c = ${PLANT_SPAWN}(CHROME, ['${T.hl}', '${T.dbg}=' + p]);`)) === 'chrome',
     'NEG: a page suite (its §47 onboarded passport) and a hand-launched chrome are chrome');
   ok(hitsOf(`spawn('${T.dt}', ['-c', sock]);`) === 'binary' && hitsOf(`const w = execFileSync('sh', ['-c', '${T.cv} ${T.cx}']);`) === 'binary'
     && hitsOf(`await dm.openSession({ cmd: '${T.dt}', args: [] });`) === 'binary' && hitsOf(`await D.${T.xs}({ bin: 'Xvfb' });`) === 'binary',
     'NEG: a real program by name, a `command -v` probe for one, a cmd: field naming one and an X server started through desktop-display are binaries');
-  ok(hitsOf(`// spawn(process.execPath, ['server.js'], { env: ${T.vnc}() }) — in a comment\n`) === ''
+  ok(hitsOf(plantText(`// ${PLANT_SPAWN}(process.execPath, ['server.js'], { env: ${T.vnc}() }) — in a comment\n`)) === ''
     && hitsOf(`const h = spawn(process.execPath, ['-e', FAKE_CHROME, '--', '${T.hl}']);`) === ''
     && hitsOf("execFileSync('git', ['ls-files', 'src', 'server.js']);") === '' && hitsOf('spawn(process.execPath, [wrapper, buf, meta, fakeCli]);') === '',
     'NON-HITS: a comment, a node FAKE handed --headless, a git ls-files naming server.js, our own wrapper under a stub CLI');
@@ -476,7 +484,7 @@ console.log('\n§2 tier hygiene');
     && /a paid debt: drop the over field/.test(why('in-process · 9.9 s', { over: DEBT })) && /names nothing/.test(why('in-process · 12 s', { over: 'slow' }))
     && /on the EXCEPTION row/.test(why('EXCEPTION (x) · 30 s', { over: DEBT })),
     'NEG: an over carries a ≥ 10 s row; an over under the bound (a paid debt), an over that names nothing and an over on the EXCEPTION are red');
-  { const vSrc = `const srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, ...(await ${['vnc', 'Env'].join('')}()) } });`;
+  { const vSrc = plantText(`const srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { env: { ...process.env, ...(await ${['vnc', 'Env'].join('')}()) } });`);
     const r = fastRuleFindings({ why: 'in-process · 14 s', over: DEBT }, vSrc);
     ok(r.problems.some((p) => /heavy by THE TIER RULE, over or not/.test(p)), 'NEG: an over on a row that boots a server is red (a server / browser / binary row is heavy, over or not)', r.problems); }
   const slowRows = fast.filter((s) => { const f = fastRuleFindings(s, ''); return f.kind !== 'EXCEPTION' && f.measuredMs >= FAST_MAX_MS; }).map((s) => s.name).sort();
@@ -1966,9 +1974,9 @@ console.log('\n§2o a picture is of the page in front: every script that opens a
     'scripts/test-app-display-secrets-chrome.mjs': ['front', 'it captures the tab it has just created (Target.createTarget, then that session\'s capture): the newest, in front', 'const { targetId } = (await b.send(\'Target.createTarget\', { url: `file://${tmp}/menu.html` })).result;'],
     'scripts/test-browser-human-ui.mjs': ['front', OWN_WINDOW, 'newWindow: true'],
     'scripts/test-browser-live-fit.mjs': ['front', 'census(Dk) runs before the phone page opens; census(Ph) captures the phone page, the newest', "const c4 = await census(Ph, canvasSel(s2.sessionId), 'phone');"],
-    'scripts/test-browser-live.mjs': ['front', 'its capture is of its own client Chrome (launchChrome: one page); the createTargets are the agent browser\'s (raw), another Chrome', 'const ch5 = await launchChrome('],
+    'scripts/test-browser-live.mjs': ['front', 'its capture is of its own client Chrome (launchChrome: one page); the createTargets are the agent browser\'s (raw), another Chrome', plantText(`const ch5 = await ${PLANT_LAUNCH}(`)],
     'scripts/test-browser-mediation.mjs': ['front', 'no browser: its captures and createTargets are protocol rows the pure judge reads', 'createTarget: the measured Chrome ordering (targetCreated BEFORE the reply)'],
-    'scripts/test-browser-passkey-ui.mjs': ['front', 'its pictures are of its own Chrome (startChrome ui), of the tab it created there; the other createTarget is in the agent\'s Chrome', "const UWS = await startChrome(path.join(ROOT, 'ui')"],
+    'scripts/test-browser-passkey-ui.mjs': ['front', 'its pictures are of its own Chrome (startChrome ui), of the tab it created there; the other createTarget is in the agent\'s Chrome', plantText(`const UWS = await ${PLANT_START}(path.join(ROOT, 'ui')`)],
     'scripts/test-browser-site-reset.mjs': ['front', 'no real browser: a stand-in CDP endpoint of its own answers its capture', "case 'Page.captureScreenshot': if (b.shotHang) return undefined;"],
     'scripts/test-browser-tab-watch.mjs': ['front', 'no browser: ⑦\'s stand-in page socket of its own answers its capture (r7593: each capture makes one screencast frame there)', "if (m.method === 'Page.captureScreenshot') {"],
     'scripts/test-browser-x-picture.mjs': ['front', 'the viewer opens in a window of its own (newWindow: true); the agent\'s page is in the agent\'s own Chrome', "const createdId = (await bcall('Target.createTarget', { url: 'about:blank', newWindow: true })).result.targetId;"],
@@ -2456,6 +2464,7 @@ console.log('\n§2q one suite-built client bundle: a suite builds src/client.js 
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }
 
+console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);
 printProfile();
 console.log(`\nTHE GATE's SCOPE (r7810), said again before the closing words: ${scopeWords(GATE_SCOPE)}`);
 report();
