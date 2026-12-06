@@ -79,7 +79,7 @@ const CHART_WORDS = {
 
 /** `machine` = the machine's name (the copy toast's words), `hostId` = the pin's memory key, `summary` = the caller's chip (the
  *  chart glyph while a stream is drawn), `frame` = where a pinned panel lives (the window's picture box, position: relative).
- *  → { firewall, draw(stream) → { playing, page, agent, via, words }, open(anchor), close(), toggle(anchor), pin(), unpin(),
+ *  → { firewall, draw(stream) → { playing, page, agent, via, words }, dropsText(stream) (B-2c87), open(anchor), close(), toggle(anchor), pin(), unpin(),
  *  ended(), dispose(), pinned } — the caller places the firewall notice in its strip; draw() reads the stream view
  *  (src/lib/stream-view.js) each tick and feeds the series (a read already seen adds nothing). */
 export function createStreamStats({ machine = '', hostId = '', summary = null, frame = null } = {}) {
@@ -201,5 +201,7 @@ export function createStreamStats({ machine = '', hostId = '', summary = null, f
   function unpin() { panelCtl?.abort(); panelCtl = null; panel?.remove(); panel = null; panelView = null; }
   /** The stream ended (the VNC picture took over, 停止串流): the details close, the series starts over. */
   function ended() { close(); unpin(); series.clear(); facts = { page: null, agent: null, via: null, source: null }; lastAgent = null; if (summary) delete summary.dataset.chart; }
-  return { firewall, draw, open, close, toggle: (anchor) => (pop && pop.isConnected ? close() : open(anchor)), pin, unpin, ended, dispose: ended, get pinned() { return panel; } };
+  // B-2c87: the relay's drops, worded for the caller's title — `stream` = the view (its drops(): src/stream-model.js relayDropsOf)
+  const dropsText = (stream) => relayDropsText(stream && typeof stream.drops === 'function' ? stream.drops() : null);
+  return { firewall, draw, dropsText, open, close, toggle: (anchor) => (pop && pop.isConnected ? close() : open(anchor)), pin, unpin, ended, dispose: ended, get pinned() { return panel; } };
 }
