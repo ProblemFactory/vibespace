@@ -451,6 +451,14 @@ function validExpiry(x, now = Date.now()) {
   return Number.isFinite(n) && n > now ? n : null;
 }
 
+/** THE ONE ORDER of the open items (the snapshot's): urgent first, then a DECISION (option chips: answerable in one click — design-user-
+ *  inbox-reply D3f, every client agrees because the store sorts), then the newest. Exported for a reader that lists the open items
+ *  itself (src/server/frontend-reads.js, row B-3dc8 P2 U3 — 主开发 r9240 (5): one order, never a hand copy). */
+function openOrder(a, b) {
+  const rank = (u) => URGENCIES.indexOf(u || 'normal');
+  const hasOpts = (i) => (Array.isArray(i.options) && i.options.length ? 1 : 0);
+  return (rank(b.urgency) - rank(a.urgency)) || (hasOpts(b) - hasOpts(a)) || (b.createdAt - a.createdAt);
+}
 class UserTodoManager {
   /** @param expirySweepMs how often expireDue() runs (0 = never on a timer —
    *  a migration or a suite that builds a private manager must not leave one)
@@ -929,10 +937,7 @@ class UserTodoManager {
   // first (an item with option chips is answerable in one click — design-user-
   // inbox-reply D3f, every client agrees because the store sorts), then newest.
   snapshot() {
-    const rank = (u) => URGENCIES.indexOf(u || 'normal');
-    const hasOpts = (i) => (Array.isArray(i.options) && i.options.length ? 1 : 0);
-    const open = this._state.items.filter((i) => i.status === 'open')
-      .sort((a, b) => (rank(b.urgency) - rank(a.urgency)) || (hasOpts(b) - hasOpts(a)) || (b.createdAt - a.createdAt));
+    const open = this._state.items.filter((i) => i.status === 'open').sort(openOrder);
     // The resolved tail: the newest 15 (the popup's "Recently resolved" shows 6)
     // PLUS everything resolved in the last hour, ≤ 250 (chunk 4): an OPEN popup
     // keeps a row resolved while it was open in its slot only while the row is
@@ -1554,4 +1559,4 @@ function replyOnDisk(userTodos, res, yes, notYet) {
   return Promise.resolve(p).then(reply, () => reply(false));
 }
 const NOT_ON_DISK = 'the change is made, but it is not on disk yet: the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it';
-module.exports = { I18N_KEY_MAX, NOT_ON_DISK, replyOnDisk, PERSIST_BOUND_MS, fillWords, UserTodoManager, URGENCIES, EXPIRY_SWEEP_MS, RESOLVED_TAIL, RESOLVED_RECENT_MS, RESOLVED_SNAPSHOT_MAX, TEXT_MAX, DETAIL_MAX, DETAIL_PREVIEW, ARTIFACTS_MAX, previewOf, validExpiry, normalizeAction, normalizeArtifacts };
+module.exports = { openOrder /* B-3dc8 P2 U3 (r9240 (5)): the one order of the open items */, I18N_KEY_MAX, NOT_ON_DISK, replyOnDisk, PERSIST_BOUND_MS, fillWords, UserTodoManager, URGENCIES, EXPIRY_SWEEP_MS, RESOLVED_TAIL, RESOLVED_RECENT_MS, RESOLVED_SNAPSHOT_MAX, TEXT_MAX, DETAIL_MAX, DETAIL_PREVIEW, ARTIFACTS_MAX, previewOf, validExpiry, normalizeAction, normalizeArtifacts };

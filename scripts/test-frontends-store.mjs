@@ -317,13 +317,13 @@ function frontendKey() {
   return { pub, sign, privateKey };
 }
 /** a door on a real HTTP server over a scratch store → { store, door, ask, close } */
-async function doorServer(name, { held = false, mod = FD, hops = 0, rows = null, todos = null } = {}) {
+async function doorServer(name, { held = false, mod = FD, hops = 0, rows = null, todos = null, now = null /* r9240: the door's clock, a leg's own */ } = {}) {
   const D = dirOf(name); if (held) fs.mkdirSync(path.join(D, 'frontends.json')); else if (rows) plant(D, rows);
   const T = fakeTodos();
   const store = FS.create({ dataDir: D, wss: fakeWss(), writer: fakeWriter(), log: quiet, getUserTodos: () => T });
   const express = require(path.join(REPO, 'node_modules/express'));
   const app = express();
-  const door = mod.register(app, { store, serverSetting: (k) => (k === 'webhook.trustProxyHops' ? hops : undefined), getUserTodos: () => todos, publicUrl: () => 'https://hub.example.net', version: '9.9.9' });
+  const door = mod.register(app, { ...(now ? { now } : {}), store, serverSetting: (k) => (k === 'webhook.trustProxyHops' ? hops : undefined), getUserTodos: () => todos, publicUrl: () => 'https://hub.example.net', version: '9.9.9' });
   const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
   const ask = (pth, { method = 'POST', headers = {}, body = null, chunked = false } = {}) => new Promise((resolve) => {
     const h = { ...headers }; if (body != null && !chunked && h['content-length'] === undefined) h['content-length'] = String(Buffer.byteLength(body));
@@ -761,7 +761,7 @@ console.log('— ㉔ U3 follow (主开发 r9143): the lock\'s own items, the ope
   };
   const cure = await run(FD, 'd24a');
   const M = mutantCopies('frontend-door-boot', REPO);
-  const line = "    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }\n";
+  const line = "    if (h.time < bootSec) return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' });   // not charged (r9240 (2))\n";
   const noFloor = M.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), line, '', 'the boot floor cut', { count: 2 }), 'boot');
   const red = await run(noFloor, 'd24ar');
   ok(J(cure.verb) === J([401, 'clock', 'before_start']) && J(cure.pair) === J([401, 'clock', 'before_start']) && red.verb[0] === 200,
@@ -787,6 +787,50 @@ console.log('— ㉔ U3 follow (主开发 r9143): the lock\'s own items, the ope
     '㉔ (i) the frontends store held: every verb answers 503 try_again (Retry-After) and is NOT charged — 31 from one address never meet the stranger gate (the hub\'s own state, never the caller\'s)', held.map((r) => r.status).filter((x, i, a) => a.indexOf(x) === i));
   ok(fyHeld.status === 503 && fyHeld.j.code === 'try_again' && !('items' in fyHeld.j) && fyRead.status === 503 && fyRead.j.code === 'try_again',
     '㉔ (i) For you held: foryou.list and foryou.read answer 503 try_again by name — never an empty list', { list: fyHeld.j, read: fyRead.j });
+}
+
+console.log('— ㉕ U3\'s small follow (主开发 r9240): what is the hub\'s own state is never charged; nested words keep only their own params');
+{
+  // the stranger gate's charges, counted at the door's own gate (the door hands its ipGate out)
+  const counting = (S) => { let n = 0; const real = S.door.ipGate.charge.bind(S.door.ipGate); S.door.ipGate.charge = (...a) => { n++; return real(...a); }; return () => n; };
+  // (2) THE BOOT FLOOR IS NOT CHARGED: 31 requests stamped before the door's start — each refused «clock» (before_start), none charged
+  const boot = async (mod, name) => {
+    const S = await doorServer(name, { mod, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 60, scopes: [] })] });
+    const charges = counting(S); const old = Math.floor(Date.now() / 1000) - 5, codes = [];
+    for (let i = 0; i < 31; i++) { const r = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}, { time: old })); codes.push(r.j && (r.j.why || r.j.code)); }
+    await S.close();
+    return { charges: charges(), allBoot: codes.every((c) => c === 'before_start') };
+  };
+  const b0 = await boot(FD, 'd25a');
+  const MB = mutantCopies('frontend-door-boot-charged', REPO);
+  const chargedBoot = MB.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), "    if (h.time < bootSec) return refuse(res, 'clock', 'boot',", "    if (h.time < bootSec) return ipGate.charge(addr, t), refuse(res, 'clock', 'boot',", 'the boot floor charged', { count: 2 }), 'bootcharged');
+  const b1 = await boot(chargedBoot, 'd25ar');
+  ok(b0.allBoot && b0.charges === 0, '㉕ (2) the boot floor is NOT charged (r9240 (2)): 31 requests stamped before the door\'s start are each refused «clock» (before_start) and none meets the stranger gate — after a backward step of the hub\'s clock a good frontend is never shut out', b0);
+  ok(b1.charges >= 30, '㉕ (2) RED «the floor charged»: the same 31 shut the address out', b1);
+  // (3) A BUSY THE PERSON's OWN LOWERING CAUSED IS NOT CHARGED: limit 3, three reads stamped 50 s ahead (kept until +110 s); the person
+  // lowers the limit to 1; 61 s on, a read within the new limit meets the memory still holding the three — «busy», not charged
+  const lowering = async (mod, name) => {
+    let clock = Date.now(); const T0 = Math.floor(clock / 1000);
+    const S = await doorServer(name, { mod, now: () => clock, rows: [pinned('fe-0a0a0a0a0a0a', VF.pub, { origin: null, limitPerMinute: 3, scopes: [] })] });
+    const charges = counting(S);
+    const first = [];
+    for (let i = 0; i < 3; i++) first.push((await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}, { time: T0 + 50 }))).status);
+    await S.store.setLimit('fe-0a0a0a0a0a0a', 1, { pressed: press() });
+    clock += 61000;
+    const r = await verbAsk(S, 'hello', signVerb(VF, 'fe-0a0a0a0a0a0a', 'hello', {}, { time: T0 + 61 + 50 }));
+    await S.close();
+    return { first, busy: r.status === 503 && r.j && r.j.code === 'busy', charges: charges() };
+  };
+  const l0 = await lowering(FD, 'd25b');
+  const ML = mutantCopies('frontend-door-lowering-charged', REPO);
+  const chargedLow = ML.load('src/routes/frontend-door.js', anchored(read('src/routes/frontend-door.js'), "if (nc === 'full') { if (!byLowering(memE, t)) ipGate.charge(addr, t);", "if (nc === 'full') { ipGate.charge(addr, t);", 'a lowering\'s busy charged'), 'lowcharged');
+  const l1 = await lowering(chargedLow, 'd25br');
+  ok(J(l0.first) === J([200, 200, 200]) && l0.busy && l0.charges === 0, '㉕ (3) a «busy» the person\'s own LOWERING of the limit caused (nonces admitted under the higher limit still live) is NOT charged (r9240 (3)): the hub\'s state, never the frontend\'s fault', l0);
+  ok(l1.busy && l1.charges >= 1, '㉕ (3) RED «the lowering\'s busy charged»: the frontend\'s own address meets the stranger gate for it', l1);
+  // (6) a param that is itself words keeps only the params ITS words name
+  const FR25 = require(path.join(REPO, 'src/server/frontend-reads.js'));
+  const np = FR25.namedParams('Waiting on {what} for {who}', { what: { key: 'the job {name}', params: { name: 'Nightly', secret: 'x' } }, who: 'Ops', stray: 1 });
+  ok(J(np) === J({ what: { key: 'the job {name}', params: { name: 'Nightly' } }, who: 'Ops' }), '㉕ (6) a word key\'s params: only those its words name, and a param that is itself words keeps only the params ITS words name (r9240 (6))', np);
 }
 
 console.log('— ⑯ 主开发 r8901: the switch, the aged row at the list, the row kept aside, the dialog\'s sinks');

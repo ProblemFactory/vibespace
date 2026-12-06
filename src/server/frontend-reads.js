@@ -14,30 +14,30 @@
 // THE LOCK STATE IS NOT READ FROM FOR YOU EITHER (主开发 r9143 (1)): an item whose EXISTENCE follows the lock — the vault's own
 // unlock item (src/server/vault-hooks.js: filed at a lock, at a start over a locked vault and at a refusal; resolved by the
 // unlock) and a use-failed notice whose cause is the lock (createVaultAttention, code vault_locked) — is not in a frontend's list,
-// is not_found by its id and never moves the mark: its being there IS the state, whatever its fields say. A vault request a
-// lock withdraws (a paste, a run, a job's ask) stays: it is filed by an agent's ask and leaves at an answer as at a lock.
+// is not_found by its id and never moves the mark: its being there IS the state, whatever its fields say. THE RESIDUAL, kept on
+// purpose (主开发 r9143 / r9240 (1)): a vault REQUEST waiting for the person's approval (a job's secret, a paste, a run) stays in the
+// list — it is what a frontend is for. A lock withdraws it and the unlock files a new one, so while one waits a frontend CAN tell
+// that a lock came and went; an approval given never brings its card back.
 // THE OPEN ITEMS ONLY (r9143 (b) (c)): the list reads For you's open items (never the snapshot with its resolved tail), in For
 // you's own order; a read of an item that is not open is not_found. A title's word key carries only the params its words name (f).
 const crypto = require('crypto');
 const { askPageView } = require('../ask-shown.js');
 const { cardUrlOf } = require('../card-address.js');
 const FV = require('../frontend-verbs.js');
-const { URGENCIES } = require('../user-todos.js');   // For you's own order (its snapshot's sort), read — never a second list
+const { openOrder } = require('../user-todos.js');   // For you's ONE order (its snapshot's own comparator, r9240 (5)) — never a hand copy
 
 /** r9143 (1): an item whose existence follows the vault's lock (spelled as its producers file them, src/server/vault-hooks.js) */
 const VAULT_UNLOCK = 'vault-unlock', USE_FAILED = 'vault-use-failed', LOCKED_CODE = 'vault_locked';
 const followsTheLock = (it) => !!it && !!it.action && ((it.sessionKey === 'vault' && it.action.type === VAULT_UNLOCK) || (it.action.type === USE_FAILED && it.action.code === LOCKED_CODE));
 /** what a frontend may see of For you: OPEN, and not the lock's own */
 const readable = (it) => !!it && it.status === 'open' && !followsTheLock(it);
-/** For you's own order (src/user-todos.js snapshot): urgent first, then a decision (option chips), then the newest */
-const rank = (u) => URGENCIES.indexOf(u || 'normal');
-const hasOpts = (i) => (Array.isArray(i.options) && i.options.length ? 1 : 0);
-const forYouOrder = (a, b) => (rank(b.urgency) - rank(a.urgency)) || (hasOpts(b) - hasOpts(a)) || ((b.createdAt || 0) - (a.createdAt || 0));
-/** r9143 (f): a word key's params — only those its words name ({name}) */
+const forYouOrder = openOrder;
+/** r9143 (f): a word key's params — only those its words name ({name}); a param that is itself words ({key, params}) keeps only
+ *  the params ITS words name (r9240 (6)) */
 const namedParams = (key, params) => {
   const out = {};
   if (!params || typeof params !== 'object') return out;
-  for (const m of String(key).matchAll(/\{(\w+)\}/g)) if (Object.prototype.hasOwnProperty.call(params, m[1])) out[m[1]] = params[m[1]];
+  for (const m of String(key).matchAll(/\{(\w+)\}/g)) if (Object.prototype.hasOwnProperty.call(params, m[1])) { const v = params[m[1]]; out[m[1]] = v && typeof v === 'object' && typeof v.key === 'string' ? { key: v.key, params: namedParams(v.key, v.params) } : v; }
   return out;
 };
 

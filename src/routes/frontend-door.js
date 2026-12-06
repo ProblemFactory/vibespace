@@ -40,8 +40,10 @@ const BODY_KEYS = Object.freeze({ pair: ['op', 'word', 'pub', 'name'], status: [
 
 function register(app, { store, serverSetting = () => undefined, now = Date.now, getUserTodos = () => null, publicUrl = () => null, version = null, lockedByPerson = () => false } = {}) {
   const ipGate = WA.createIpGate();
-  // THE BOOT FLOOR (主开发 r9143 (a)): the nonce memories live in memory only, so a stamp older than this door's own start is
-  // refused beside the clock verdict (and charged) — a request signed before a restart is never answered after it
+  // THE BOOT FLOOR (主开发 r9143 (a)): the nonce memories live in memory only, so a stamp OLDER than this door's own start is refused
+  // beside the clock verdict. (A stamp up to a minute AHEAD of the clock can still pass after a restart: the verbs only read.) NOT
+  // CHARGED (r9240 (2)): after a backward step of the hub's own clock every good request would meet it — the hub's state, never the
+  // caller's, as the store held is
   const bootSec = Math.floor(now() / 1000);
   const nonces = FK.createNonceMemory({ max: FK.nonceMaxFor(RATE_PER_MIN) * FK.WORD_MAX_PENDING });
   const stamps = new Map();   // key → its admitted times this minute
@@ -102,7 +104,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (!store.doorOpen()) { ipGate.charge(addr, t); return refuse(res, 'pairing_closed', 'shut'); }
     const tv = FK.timeVerdict(h.time, t);                                                                     // ⑤
     if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
-    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }
+    if (h.time < bootSec) return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' });   // not charged (r9240 (2))
     if (req.headers['content-encoding'] !== undefined) return refuse(res, 'encoding', 'encoding');           // ⑥
     const cl = req.headers['content-length'];                                                                // ⑦
     if (cl !== undefined && !(/^[0-9]{1,7}$/.test(cl) && Number(cl) <= BODY_MAX)) return refuse(res, 'too_large', 'length');
@@ -147,12 +149,16 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
   // charged the frontend's own address until the stranger gate shut it out of both doors)
   const memories = new Map();
   store.onRevoke.push((id) => { memories.delete(id); });
-  const memoryOf = (row) => {
+  // r9240 (3): the person LOWERING the limit leaves nonces admitted under the higher one live for up to two windows, so the memory
+  // can answer «busy» to a frontend within its new limit — the hub's own state, never charged while that lasts (`loweredAt`)
+  const memoryOf = (row, t = now()) => {
     let e = memories.get(row.id);
-    if (!e) { const x = { lim: row.limitPerMinute }; x.m = FK.createNonceMemory({ max: () => FK.nonceMaxFor(x.lim || 1) }); memories.set(row.id, (e = x)); }
+    if (!e) { const x = { lim: row.limitPerMinute, loweredAt: 0 }; x.m = FK.createNonceMemory({ max: () => FK.nonceMaxFor(x.lim || 1) }); memories.set(row.id, (e = x)); }
+    if (Number(row.limitPerMinute) < Number(e.lim)) e.loweredAt = t;
     e.lim = row.limitPerMinute;
-    return e.m;
+    return e;
   };
+  const byLowering = (e, t) => !!e.loweredAt && t - e.loweredAt < 2 * FK.WINDOW_SEC * 1000;
   // SWITCH (A) of r8764 / r8980 (1), OFF: true ⇒ every verb refused `vault_locked_by_you` while the PERSON's own Lock stands. Its fact
   // (`lockedByPerson`) is the vault's lock hook (vault-engine onLock with why 'door', onUnlock) — not handed in while the switch is off
   const HOLD_ON_PERSONS_LOCK = false;
@@ -187,7 +193,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (row.state !== 'pinned') { ipGate.charge(addr, t); return refuse(res, 'frontend_revoked', 'revoked'); }
     const tv = FK.timeVerdict(h.time, t);
     if (!tv.ok) { ipGate.charge(addr, t); return refuse(res, 'clock', 'time', { hubTime: tv.hubTime }); }
-    if (h.time < bootSec) { ipGate.charge(addr, t); return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' }); }
+    if (h.time < bootSec) return refuse(res, 'clock', 'boot', { hubTime: Math.floor(t / 1000), why: 'before_start' });   // not charged (r9240 (2))
     // r9143 (g): every refusal up to the rate is CHARGED (a pinned frontend never sends these), the store held excepted (above)
     if (req.headers['content-encoding'] !== undefined) { ipGate.charge(addr, t); return refuse(res, 'encoding', 'encoding'); }
     const cl = req.headers['content-length'];
@@ -198,13 +204,13 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     const text = FK.signedText({ label: 'verb', id: row.id, verb: line.verb, time: h.time, nonce: h.nonce, bodyHash });
     if (!text || !FK.verify({ pub: row.pub, text, sig: h.sig }, crypto)) { ipGate.charge(addr, t); return refuse(res, 'bad_signature', 'signature'); }
     // r9143 (e): the nonce LOOKED UP before the limit — a replay never spends the frontend's own minute (and is not charged)
-    const mem = memoryOf(row);
+    const memE = memoryOf(row, t), mem = memE.m;
     if (mem.seen(h.nonce, Math.floor(t / 1000))) return refuse(res, 'replayed', 'nonce');
     const rv = store.admit(row.id, t);                                                                       // its OWN limit
     if (!rv.ok) { ipGate.charge(addr, t); return refuse(res, rv.why === 'limit_unset' ? 'limit_unset' : 'frontend_limit', 'rate', rv.freesAt ? { freesAt: rv.freesAt } : {}); }
     const nc = mem.commit(h.nonce, h.time, Math.floor(t / 1000));
     if (nc === 'seen') return refuse(res, 'replayed', 'nonce');
-    if (nc === 'full') { ipGate.charge(addr, t); return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' }); }
+    if (nc === 'full') { if (!byLowering(memE, t)) ipGate.charge(addr, t); return refuse(res, 'busy', 'nonce', {}, { 'Retry-After': '60' }); }   // r9240 (3): a busy the person's own lowering caused is not charged
     if (HOLD_ON_PERSONS_LOCK && lockedByPerson()) return refuse(res, 'vault_locked_by_you', 'lock');
     const vr = FV.rowOf(line.verb);
     if (!vr) return refuse(res, 'unknown_verb', 'verb');

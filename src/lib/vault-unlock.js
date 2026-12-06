@@ -207,7 +207,7 @@ export async function refreshVaultFacts() { const f = await fetchJson('/api/vaul
 //  page lands on the sign-in, so the count is read BEFORE the lock is posted, and there the toast offers no press (the list cannot
 //  open on the sign-in page). Its words are CARRIED in this tab (sessionStorage, ten minutes) to the first load after the person
 //  signs in again, where the toast says them once more WITH the press (`initVault`).
-const LOCK_CARRY = 'vibespace.lockedFrontends', LOCK_CARRY_MS = 600000;
+const LOCK_CARRY = 'vibespace.lockedFrontends', LOCK_CARRY_MS = 600000, LOCK_STAY_MS = 5000;   // r9240 (4): a page still here this long after the press was not signed out
 const carryLocked = (n) => { try { sessionStorage.setItem(LOCK_CARRY, JSON.stringify({ n, at: Date.now() })); } catch { /* no storage: the toast alone */ } };
 const dropCarried = () => { try { sessionStorage.removeItem(LOCK_CARRY); } catch { } };
 function takeCarried() {
@@ -229,6 +229,9 @@ export async function lockNow({ openFrontends = null, signInOn = false } = {}) {
     applyVaultFacts(r);
     if (!n) showToast(t('Vault locked'));
     else sayKeepWorking(n, signInOn ? null : openFrontends);   // a page about to be signed out offers no press it cannot keep
+    // r9240 (4): SAID ONCE stays true — a page that was NOT signed out after all (still here after LOCK_STAY_MS: the measured landing
+    // is ~60 ms) has said the words itself, so its carry is dropped; a page that leaves never runs this
+    if (n && signInOn) setTimeout(dropCarried, LOCK_STAY_MS);
   } else { dropCarried(); showToast(vaultWords(r), { type: 'error' }); }
   return r;
 }
