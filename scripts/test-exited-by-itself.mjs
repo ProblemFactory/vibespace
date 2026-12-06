@@ -121,6 +121,7 @@ const wakeOf = (h) => {
 const wakeMetaOf = (rec) => { const F = RL.keptFacts(rec, null); return F.kept ? { stopReason: F.stopReason, stoppedAt: F.stoppedAt, endedBy: F.endedBy, accountId: F.accountId, host: F.hostId, byItself: F.byItself, afterError: F.afterError, deadFacts: F.deadFacts } : null; };
 
 const SECT = [];   // each section's start: the end prints every section's time in one NOTE line (the kit keeps a green suite's NOTE lines) — what decides a leg's move to a heavy twin
+const ROADS = process.env.EXITED_BY_ITSELF_ROADS === '1';   // its heavy twin test-exited-by-itself-roads sets it: ⑪ ⑭ ⑮ (real teardowns and a boot, ~7.7 s) run there, never in the fast row
 SECT.push(['①', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('① THE BOOT NEVER WRITES OVER WHAT THE HUB SAW (主开发 r9147 (2) — first)');
 const NOGUARD = MUT.load(BR_REL, anchored(BR_SRC, '        : rk && rk.record ? rk.record   // the record the hub saw stands (line 5)\n', '', 'the boot writes over what the hub saw'), 'noguard');
@@ -473,6 +474,7 @@ console.log('⑩ THE WRAPPER\'s OWN SIGNAL (主开发 r9208 (1)): what the hub r
     'acp-wrapper checked for the same road: it has NO handler of its own signal (the default action ends it at once) — no finalizeExit runs after it, so it never writes a pair for an end it caused', null);
 }
 
+if (ROADS) {   // the heavy twin's section (see ROADS above)
 SECT.push(['⑪', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑪ THE COPY THAT DID NOT LAND (主开发 r9208 (3)): every open page told live on that branch too; what a LATER HUB START does with the live record it kept');
 {
@@ -504,6 +506,7 @@ console.log('⑪ THE COPY THAT DID NOT LAND (主开发 r9208 (3)): every open pa
   ok(ctl.rec === 'dead-socket-at-boot' && ctl.how === 'restart' && ctl.wake === 'delivered' && ctl.reopens === 1 && !ctl.recordLeft,
     'CONTROL (the same record WITH a dead socket beside it — the boot\'s own road): a restart\'s record, and the REAL wake start REOPENS it — the leg sees a start where there is one; the teardown runs only once the socket is gone', ctl);
 }
+}   // ROADS
 
 // ── a CLIENT module (src/lib) bundled for this process (test-layout-stopped-window's loader): EVERY import of it stubbed — a name a no-op,
 //    `t` interpolating, stopped-why's names THIS suite's own REAL module (en); `paths` a stub's whole text; `banner` the globals it reads at load.
@@ -596,6 +599,7 @@ console.log('⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (主开发 r9208 (6)): layout
     `RED (a layout copy without its filter line): the end by itself is offered among «interrupted (the server or a machine restarted)» — «${r.asked[0] && r.asked[0].confirm}»`, r);
 }
 
+if (ROADS) {   // the heavy twin's section (see ROADS above)
 SECT.push(['⑭', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardown (主开发 r9208 (6)): no `ended`, no record');
 {
@@ -617,7 +621,9 @@ console.log('⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardow
   ok(r.every((x) => x.ended) && r.filter((x) => x.rec === 'exited-by-itself').length === 2,
     `RED (a session-stdout copy without the three exclusions): every frame carries \`ended\` — a remote conversation would read a false «how is not known» — and the dial and the pipe conversations keep a record (${r.map((x) => x.rec).join(', ')})`, r);
 }
+}   // ROADS
 
+if (ROADS) {   // the heavy twin's section (see ROADS above)
 SECT.push(['⑮', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑮ A PERSON\'s TERMINATE RACING THE CHILD\'s OWN EXIT, at the teardown\'s level (主开发 r9208 (6))');
 {
@@ -645,6 +651,7 @@ console.log('⑮ A PERSON\'s TERMINATE RACING THE CHILD\'s OWN EXIT, at the tear
   const r = await race(NOASK, 'fifteen-red', [RACE[0]], 2000);
   ok(r[0].ended && r[0].rec === 'exited-by-itself', 'RED (a session-stdout copy whose facts read no mark): the person\'s Terminate racing the child\'s exit is kept as «Ended by itself» — its row and the wake road would say it ended by itself', r[0]);
 }
+}   // ROADS
 
 SECT.push(['end', Date.now()]);
 console.log(`  NOTE ⏱ sections (ms): ${SECT.slice(0, -1).map(([k, at], i) => `${k} ${SECT[i + 1][1] - at}`).join(' · ')}`);
