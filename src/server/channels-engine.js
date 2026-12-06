@@ -4292,12 +4292,15 @@ function create(deps = {}) {
       const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
       const recs = S.ids.map((id) => byId.get(id)).filter(Boolean);
       const { matches } = queryMatcher(S.s, byId);
-      const label = S.agent ? [] : recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));   // C4d: an agent's scan takes no label road (each thread judged by its reach)
+      const label = recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));
+      if (S.agent) { for (const rec of label) scan.push(rec); label.length = 0; }   // C4d: an agent's scan takes no label road (each thread judged by its reach)
       const before = S.args.before || null;
       const lab = await labelRows(label, before, S.n, bound);
       const aboveOf = (cut) => { let c = 0; for (const at of S.hotTimes) if (at > cut) c++; for (const x of lab.rows) if (x.row.lastAt > cut) c++; return c; };
-      const judge = (row, acctId) => { const rec = byId.get(acctId); if (!rec) return false; const en = coldEntryOf(rec, row); if (!matches(rec, en)) return false; if (!S.agent) return true; if (S.seen(rec, en)) return true; S.hiddenMatch = true; return false; };   // C4d (r9231 (1)): a match the agent may not see sets the hidden yes — never counted
-      const r = await store.cold.scanSteps(scan.map((rec) => rec.id), S.s, { before, n: S.n, judge, aboveOf, superseded: () => S.superseded, boundMs: Math.max(0, bound - (now() - t0)) });
+      const judge = (row, acctId) => { const rec = byId.get(acctId); return !!rec && matches(rec, coldEntryOf(rec, row)); };
+      // C4d (r9231 (1)): an agent's match it may not see sets the hidden yes, never a row and never a count
+      const agentJudge = (row, acctId) => { if (!judge(row, acctId)) return false; const rec = byId.get(acctId); if (S.seen(rec, coldEntryOf(rec, row))) return true; S.hiddenMatch = true; return false; };
+      const r = await store.cold.scanSteps(scan.map((rec) => rec.id), S.s, { before, n: S.n, judge: S.agent ? agentJudge : judge, aboveOf, superseded: () => S.superseded, boundMs: Math.max(0, bound - (now() - t0)) });
       return { ...r, label: lab };
     })().then((r) => endScan(S, r), (e) => endScan(S, { rows: [], scanned: 0, unread: 0, torn: 0, of: 0, state: 'over', cut: -Infinity, failed: (e && e.code) || 'archive-unreadable', label: { rows: [], cut: -Infinity, unread: 0 } }))
       .finally(() => { scansRunning--; if (S.agent) agentScansRunning--; nextScan(); });

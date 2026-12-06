@@ -835,7 +835,8 @@ function create(engineCtx) {
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts });   // lane search-no-group-log: a KEY, never the caller's query
-    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...(older ? { older: olderWords(older) } : {}) };
+    if (older) return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), older: olderWords(older) };   // C4d: the release's reply + the older search's words
+    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead) };
   }
   /** B-f37d C4d (主开发 r9216 line 6, r9231 (1) (2) (3)): THE AGENTS' SEARCH OVER OLDER MAIL — by title (an older thread carries no
    *  stored message), over the archived accounts this agent may know (knowsOlder: never decided from the hot rows alone; an account it
@@ -2161,7 +2162,8 @@ function create(engineCtx) {
     // B-f37d C4d: `order: 'page'` (listColdFor's own ask) — a tie broken by KEY, the person's list's order (FO.pageOrder), so a page merged
     // with older rows has ONE total order its cursor is exact in; every other ask keeps the release's (the index's own order)
     const tie = order === 'page' ? keyBefore : null;
-    let sel = ctx && ctx.kind === 'agent' ? newestSelector(LIST_FOR_MAX, tie || placeBefore) : null;
+    let sel = ctx && ctx.kind === 'agent' ? newestSelector(LIST_FOR_MAX, placeBefore) : null;
+    if (sel && tie) sel = newestSelector(LIST_FOR_MAX, tie);
     if (after) sel = null;   // row B-5ab4 unit one: a page after a boundary takes the release's walk below (its order is the one the boundary continues)
     if (!(sel && listByAccount(ctx, byId, all, reachOf, sel))) {   // B-360d item 4: by account — else (the map void, or a page after a boundary) the release's walk
       sel = newestSelector(LIST_FOR_MAX, tie);   // a fresh one: nothing was offered to the other (listByAccount offers only once the map is kept)
@@ -2169,8 +2171,8 @@ function create(engineCtx) {
         if (after) {   // the boundary: never a row listed before it — a newer one, or a tie the walk met before the boundary's own row
           const at = en.lastAt || 0;
           if (after.key !== null && en.key === after.key) { after.met = true; continue; }
-          if (after.tieKey !== undefined) { if (at > after.L || (at === after.L && !(String(en.key) > after.tieKey))) continue; }   // C4d: after an older row's place
-          else if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;
+          if (after.tieKey !== undefined && (at > after.L || (at === after.L && !(String(en.key) > after.tieKey)))) continue;   // C4d: after a place in pageOrder (a tie by key)
+          if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;
         }
         const rec = byId.get(en.adapterId);
         if (!rec || rec.enabled === false) continue;
