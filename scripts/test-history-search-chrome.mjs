@@ -73,9 +73,10 @@ const P = plantHistorySearch(path.join(fakeHome, '.claude', 'projects', CWD.repl
 const W = P.words;
 console.log(`  the plant: ${P.totalLines} records, ${(P.size / 1048576).toFixed(1)} MiB, made up (the deep hit at line ${P.deep.at})`);
 
-// ── the throwaway server in a worktree (the tree's src/ + public/, its own bundle) ──
+// ── the throwaway server in a worktree (the tree's src/ + public/, its own bundle; the copy list ends with server.js: test-fixture-isolation reads a
+//    hub-boot suite's server there, as its own control spells it) ──
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
-for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
+for (const f of ['src', 'public', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });   // the worktree's own client, as the product builds it
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' } });

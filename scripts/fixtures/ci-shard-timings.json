@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the LPT split of `ci.mjs --heavy --shard i/n` reads ONLY this file (shardPlan); refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…`",
  "sources": [
+  "f43f47bc1-20261206194206h-box (test-history-search-chrome only: the FIRST test machine's heavy read, lane bl-chat-c, E5 unit 1, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "joblog.log",
   "146638830880.log",
   "146638830429.log",
@@ -267,6 +268,7 @@
   "test-history-pager-orders": 15496,
   "test-history-release-chrome": 71394,
   "test-history-seam-heavy": 8870,
+  "test-history-search-chrome": 9145,
   "test-hook-loop-hold": 15391,
   "test-host-key-pin-real": 1025,
   "test-host-stale-dialer-ui": 58893,
