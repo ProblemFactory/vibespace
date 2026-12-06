@@ -7344,6 +7344,7 @@ function create(deps = {}) {
         const kd = await keptOneOf(adapterId, convId, carrier);
         if (!agentStillSees()) return ACL.notFound();   // the reach again after that await
         if (kd && kd.unread) return { ok: false, code: 'store-error', error: KEPT_UNREAD_ASK };   // r9135 (1): kept, not read just now — said as that
+        if (kd && kd.unreadable) return { ok: false, code: 'store-error', error: KEPT_UNREADABLE_ASK };   // r9205 (a): a lasting file error
         part = kd && kd.value && Array.isArray(kd.value.rows) ? kd.value.rows.find((a) => a && String(a.id) === String(attId)) || null : null;
       }
       if (!part || part.role === 'body') return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
@@ -7435,11 +7436,11 @@ function create(deps = {}) {
       const carrier0 = stored0 || shownCarrier(adapterId, convId, attId, msg);
       const storedRow = !!(carrier0 && Array.isArray(carrier0.attachments) && carrier0.attachments.some((a) => a && String(a.id) === String(attId)));
       const e0 = adapterFor(rec);
-      let unread = !!(kf && kf.unread);
+      let unread = !!(kf && kf.unread), lasting = !!(kf && kf.unread && kf.lasting);
       if (kf && !kf.unread && e0 && e0.adapter && typeof e0.adapter.inlinePicture === 'function') {
         let html = null;
         if (kf.data) html = kf.data.toString('utf8');
-        else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { unread = true; log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); } }
+        else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { unread = true; lasting = KEPT_LASTING_RE.test(String(err && err.code)); log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); } }
         const pic = html == null ? null : e0.adapter.inlinePicture(html, Number(String(attId).slice(7)));
         if (pic) {
           const put = await store.attachmentPut(adapterId, convId, attId, { msg: scope, data: pic.data, name: peerName(pic.name, 256) || null, mime: pic.mime || null }, { budgetBytes: attachmentBudgetBytes() });
@@ -7450,7 +7451,7 @@ function create(deps = {}) {
         if (html != null) unread = true;   // a stored row the kept body does not decode: the road the base took asks the vendor
       }
       if (!storedRow) {
-        if (unread) return { ok: false, code: 'store-error', error: KEPT_UNREAD_ASK };
+        if (unread) return { ok: false, code: 'store-error', error: lasting ? KEPT_UNREADABLE_ASK : KEPT_UNREAD_ASK };
         return { ok: false, code: 'not-found', error: 'no message in this conversation carries that attachment' };
       }
     }
@@ -7829,23 +7830,39 @@ function create(deps = {}) {
     unread: '(this mail\'s formatted part could not be read just now; another read may give its link addresses and pictures)',
     over: '(this mail\'s link addresses and pictures are given by a read of 50 messages or fewer)',
     elsewhere: '(this mail was stored before its link addresses and pictures were kept in its text: a read of its conversation gives them where its formatted part is still kept on this hub)',
+    unparsed: '(this mail\'s formatted part was read, but it could not be turned into text; the text above is as it was stored)',
+    unreadable: '(this mail\'s formatted part is kept on this hub, but its file cannot be read; the text above is as it was stored)',
   });
+  const keptLineOf = (one) => (one && one.unread ? KEPT_LINES.unread : one && one.unparsed ? KEPT_LINES.unparsed : one && one.unreadable ? KEPT_LINES.unreadable : KEPT_LINES.notKept);
   const KEPT_UNREAD_ASK = 'the kept formatted part of that mail could not be read just now; another ask may give its picture';
+  const KEPT_UNREADABLE_ASK = 'the kept formatted part of that mail is kept on this hub, but its file cannot be read';
+  const KEPT_LASTING_RE = /^(EACCES|EPERM|EISDIR|ENOTDIR|ELOOP|ENAMETOOLONG)$/;   // r9205 (a): a file error another read does not cure
+  /** r9205 (a): a failure another read does not cure (a derive that throws, a lasting file error) — remembered in the memo under that
+   *  body's mark, said by name ONCE, its own plain line at every read; never parsed or looked up as new again until the mark moves */
+  function keptFailed(adapterId, convId, msg, sig, kind, why) {
+    const was = store.keptTextGet(adapterId, convId, msg, sig);
+    if (!(was && was.failed === kind)) {
+      log.warn(`[channels] ${adapterId}/${convId}: mail ${msg}: its kept formatted part ${kind === 'unparsed' ? 'could not be turned into text' : 'cannot be read'} (${String(why).slice(0, 200)}) — said once; its stored text stands`);
+      store.keptTextSet(adapterId, convId, msg, sig, { failed: kind, text: '', rows: [] });
+    }
+    return { [kind]: true };
+  }
   /** a record's kept formatted body — THE LOCAL ROAD, never the attachment road's fetch: a file kept for good (the person's open may
    *  land it there), the cache (where the ingest keeps it), the body the adapter still holds (written into the cache; if that write
-   *  fails, said, and the bytes in hand serve). {file, sig} | {data, sig} | {unread: true} (a body there that could not be read) | null */
+   *  fails, said, and the bytes in hand serve; if the account went meanwhile, nothing). {file, sig} | {data, sig} | {unread: true,
+   *  lasting, sig, why} (a body there that could not be looked up) | null */
   async function keptBodyFile(adapterId, convId, r) {
     const b = r && r.vendorId && Array.isArray(r.attachments) ? r.attachments.find((a) => a && a.role === 'body' && a.id) : null;
     const rec = b ? adapterRecords().adapters.find((x) => x.id === adapterId) : null;
     if (!b || !rec) return null;
     const msg = String(r.vendorId), att = String(b.id);
-    let unread = false;
+    let failed = null;
     if (store.files) {
       try {
         const spec = { account: adapterId, kind: rec.kind, convTitle: conversationName(adapterId, convId), conv: convId, msg, msgAt: r.at, att, name: peerName(b.name, 256) || null, mime: b.mime || null, stated: Number.isFinite(Number(b.bytes)) && b.bytes != null ? Number(b.bytes) : null, author: r.author && r.author.name };
         const kept = await store.files.get(spec);
         if (kept && kept.file) return { file: kept.file, sig: `${kept.file}#${(kept.record && kept.record.kept && kept.record.kept.bytes) || ''}` };
-      } catch (err) { if (!(err && err.code === 'ENOENT')) { unread = true; log.warn(`[channels] ${adapterId}/${convId}: a kept file could not be looked up (${(err && err.code) || (err && err.message) || err})`); } }
+      } catch (err) { if (!(err && err.code === 'ENOENT')) { failed = err || new Error('unknown'); if (!KEPT_LASTING_RE.test(String(err && err.code))) log.warn(`[channels] ${adapterId}/${convId}: a kept file could not be looked up (${(err && err.code) || (err && err.message) || err})`); } }
     }
     const hit = await store.attachmentGetAsync(adapterId, convId, att, msg);
     if (hit && hit.file) return { file: hit.file, sig: `${hit.file}#${(hit.meta && hit.meta.bytes) || ''}` };
@@ -7854,12 +7871,16 @@ function create(deps = {}) {
       try {
         const put = await store.attachmentPut(adapterId, convId, att, { msg, data: held.data, mime: held.mime || b.mime || null }, { budgetBytes: attachmentBudgetBytes() });
         if (put && put.file) return { file: put.file, sig: `${put.file}#${held.data.length}` };
+        if (!put) return null;   // r9205 (b): the account went meanwhile (its purge refused the keep): nothing for it, no memo entry
       } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a held formatted body could not be kept (${(err && err.code) || (err && err.message) || err}) — read from the bytes in hand`); }
       return { data: Buffer.isBuffer(held.data) ? held.data : Buffer.from(held.data), sig: `held#${msg}#${held.data.length}` };
     }
-    return unread ? { unread: true } : null;
+    if (!failed) return null;
+    const fcode = String(failed.code || failed.name || 'Error');
+    return { unread: true, lasting: KEPT_LASTING_RE.test(fcode), sig: `files#${fcode}`, why: `${fcode}: ${failed.message || failed}` };
   }
-  /** one record: {value: {text, rows}} derived (the memo first), {notKept: true}, {unread: true} (kept, not read just now), or null
+  /** one record: {value: {text, rows}} derived (the memo first), {notKept: true}, {unread: true} (kept, not read just now),
+   *  {unparsed: true} / {unreadable: true} (r9205: read but not turned into text / a lasting file error — said once), or null
    *  (not the old kind) */
   async function keptOneOf(adapterId, convId, r) {
     const rec = adapterRecords().adapters.find((x) => x.id === adapterId);
@@ -7867,17 +7888,20 @@ function create(deps = {}) {
     if (!r || !ad || typeof ad.keptTextNeeded !== 'function' || typeof ad.textFromBody !== 'function' || !ad.keptTextNeeded(r)) return null;
     const kf = await keptBodyFile(adapterId, convId, r);
     if (!kf) return { notKept: true };
-    if (kf.unread) return { unread: true };
     const msg = String(r.vendorId);
+    if (kf.unread) return kf.lasting ? keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', kf.why) : { unread: true };
     let value = store.keptTextGet(adapterId, convId, msg, kf.sig);
     if (!value) {
       let html = null;
       if (kf.data) html = kf.data.toString('utf8');
-      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }
-      try { value = ad.textFromBody(html, r); } catch { value = null; }
-      if (!value) return { unread: true };
+      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { if (KEPT_LASTING_RE.test(String(err && err.code))) return keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', `${err.code}: ${err.message}`); log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }
+      let v = null;
+      try { v = ad.textFromBody(html, r); } catch (err) { v = { failed: `${(err && err.name) || 'Error'}: ${(err && err.message) || err}` }; }
+      if (!v || v.failed || typeof v.text !== 'string') return keptFailed(adapterId, convId, msg, kf.sig, 'unparsed', (v && v.failed) || 'no text in its answer');
+      value = v;
       store.keptTextSet(adapterId, convId, msg, kf.sig, value);
     }
+    if (value.failed) return { [value.failed]: true };   // remembered: its line again, never parsed or said again
     return { value };
   }
   /** a page's old mails as an agent's read gives them (copies — the stored records untouched): the derived text and rows, or the
@@ -7901,7 +7925,7 @@ function create(deps = {}) {
         n++;
         const one = await keptOneOf(adapterId, convId, r);
         x = one && one.value ? { ...r, text: one.value.text, attachments: [...(Array.isArray(r.attachments) ? r.attachments : []), ...(Array.isArray(one.value.rows) ? one.value.rows : [])] }
-          : { ...r, text: `${r.text || ''}\n\n${one && one.unread ? KEPT_LINES.unread : KEPT_LINES.notKept}` };
+          : { ...r, text: `${r.text || ''}\n\n${keptLineOf(one)}` };
         await new Promise((res) => setImmediate(res));   // one turn of the loop between mails: at most one mail's parse holds it
       }
       keptHandled.add(x);

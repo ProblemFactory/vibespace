@@ -49,6 +49,12 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //      the oldest first, no stop
 //   ⑳ (5) the memo dropped with a conversation's trimmed records and with an account's purge (a bare store) — REDs: each drop
 //      line removed; the head read's bound is the store's KEPT_BODY_HEAD_BYTES (the engine passes none)
+// 主开发 r9205's SMALL FOLLOW (the short round's two shoulds), each with its RED:
+//   ㉑ (a) a derive that THROWS and a LASTING file error (EACCES): each its own plain line at every read, said by name ONCE (the
+//      failure remembered under the body's mark, never parsed again); a passing error (EIO) keeps «could not be read just now» —
+//      REDs: the failure not remembered (said twice); the failure said as «just now»
+//   ㉒ (b) the held body's keep answered nothing (the account went meanwhile): nothing derived, no memo entry — RED: the bytes in
+//      hand used anyway (a memo entry for the dead account)
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -314,7 +320,7 @@ try {
   const NEWEST = "    for (let i = list.length - 1; i >= 0; i--) {   // newest first: the page is in stored order, oldest first\n";
   const SINCE = "      if (!r || !r.vendorId || (sinceAt !== null && !(Number(r.at) > sinceAt)) || !ad.keptTextNeeded(r)) continue;\n";
   const ABORT = "      if (signal && signal.aborted) break;   // the read ended: nothing more is read for it\n";
-  const UNREAD_READ = "      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }\n";
+  const UNREAD_READ = "      else { try { html = (await store.readHeadAsync(kf.file)).toString('utf8'); } catch (err) { if (KEPT_LASTING_RE.test(String(err && err.code))) return keptFailed(adapterId, convId, msg, kf.sig, 'unreadable', `${err.code}: ${err.message}`); log.warn(`[channels] ${adapterId}/${convId}: a kept formatted body could not be read (${(err && err.code) || (err && err.message) || err})`); return { unread: true }; } }\n";
   const PUT_CATCH = "      } catch (err) { log.warn(`[channels] ${adapterId}/${convId}: a held formatted body could not be kept (${(err && err.code) || (err && err.message) || err}) — read from the bytes in hand`); }\n";
   ok(verdictOf([SHOWN, NEWEST, SINCE, ABORT, UNREAD_READ, PUT_CATCH].every((x) => ESRCK.split(x).length === 2)), '⑯–⑲ control setup: the shown carrier\'s test, the newest-first walk, the since filter, the signal\'s stop, the head read\'s «unread» and the held body\'s caught keep are present ONCE each in the engine (its families inlined)');
   const ENG_storedOnly = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, SHOWN, '      const carrier0 = stored0;\n', 'src/server/channels-engine.js'), 'stored-carrier-only');
@@ -501,6 +507,56 @@ try {
   ok(m20.n0 === 2 && m20.removed === 1 && m20.n1 === 1 && m20.aGone && m20.bStays && m20.purge === 'ok' && m20.n2 === 0 && m20.bGone && m20h.n1 === 2 && m20p.n2 === 1,
     `⑳ (5) the kept-body texts' memo goes with the records: a trim of one conversation drops its mail's entry (${m20.n0} → ${m20.n1}, the other kept), the account's purge the rest (${m20.n2}); a later read finds none and parses again — REDs: the write hook's drop removed (${m20h.n1} after the trim), the purge's (${m20p.n2} after it)`,
     J({ m20, m20h, m20p }));
+  // ── 主开发 r9205: THE SMALL FOLLOW ──
+  const UNPARSED_LINE = "(this mail's formatted part was read, but it could not be turned into text; the text above is as it was stored)";
+  const UNREADABLE_LINE = "(this mail's formatted part is kept on this hub, but its file cannot be read; the text above is as it was stored)";
+  const FAIL_MEMO = "      store.keptTextSet(adapterId, convId, msg, sig, { failed: kind, text: '', rows: [] });\n", FAIL_RET = "    return { [kind]: true };\n", GONE = "        if (!put) return null;   // r9205 (b): the account went meanwhile (its purge refused the keep): nothing for it, no memo entry\n", TFB = "function textFromBody(html, rec) {\n  const stored = String((rec && rec.text) || '');\n";
+  ok(verdictOf([FAIL_MEMO, FAIL_RET, GONE].every((x) => ESRCK.split(x).length === 2) && OLD_SRC.split(TFB).length === 2), '㉑ ㉒ control setup: the failure\'s memo line, its answer and the purged keep\'s line are present ONCE each in the engine; textFromBody\'s head once in gmail.js');
+  const ENG_failForgot = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, FAIL_MEMO, '', 'src/server/channels-engine.js'), 'failure-not-remembered');
+  const ENG_failJustNow = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, FAIL_RET, '    return { unread: true };\n', 'src/server/channels-engine.js'), 'failure-said-just-now');
+  const ENG_goneUsed = MK.load('src/server/channels-engine.js', editAnchor(ESRCK, GONE, '', 'src/server/channels-engine.js'), 'purged-keep-used');
+  const gThrows = MK.load('src/channels/gmail.js', editAnchor(OLD_SRC, TFB, TFB.replace('{\n', "{\n  if (rec) throw new TypeError('a walk that breaks (this leg)');\n"), 'src/channels/gmail.js'), 'release-ingest-derive-throws');
+  // ㉑ (a): two reads of a body whose derive throws; then the body gone and the kept-file look refused EACCES (two reads, an ask);
+  // then refused EIO (a read)
+  const failLeg = async (engMod, tag) => {
+    const warns = [];
+    const rig = await qrRig(gThrows, tag, engMod, { log: { log() {}, info() {}, warn: (x) => warns.push(String(x)), error() {} } });
+    const c0 = rig.calls.length;
+    const t1 = (await agentText(rig)).text, t2 = (await agentText(rig)).text;
+    const said1 = warns.filter((w) => w.includes('could not be turned into text'));
+    await bodyGone(rig);
+    const fget = rig.e2.store.files.get;
+    rig.e2.store.files.get = () => Promise.reject(Object.assign(new Error('permission denied (this leg)'), { code: 'EACCES' }));
+    const t3 = (await agentText(rig)).text, t4 = (await agentText(rig)).text;
+    const p = await rig.e2.attachment('gmail', CQ, 'inline:1', { msg: MQ, by: 'agent', principal: AG });
+    const said3 = warns.filter((w) => w.includes('cannot be read'));
+    rig.e2.store.files.get = () => Promise.reject(Object.assign(new Error('a passing fault (this leg)'), { code: 'EIO' }));
+    const t5 = (await agentText(rig)).text;
+    rig.e2.store.files.get = fget;
+    return { t1, t2, t3, t4, t5, p, said1, said3, calls: vCalls(rig, c0) };
+  };
+  const f21 = await failLeg(ENG, 'old-fails'), f21m = await failLeg(ENG_failForgot, 'old-fails-forgot'), f21j = await failLeg(ENG_failJustNow, 'old-fails-justnow');
+  ok(f21.t1.startsWith(OLD_TEXT) && f21.t1.endsWith(UNPARSED_LINE) && f21.t2.endsWith(UNPARSED_LINE) && f21.said1.length === 1 && f21.said1[0].includes('TypeError: a walk that breaks')
+    && f21.t3.endsWith(UNREADABLE_LINE) && f21.t4.endsWith(UNREADABLE_LINE) && f21.said3.length === 1 && f21.said3[0].includes('EACCES')
+    && !!f21.p && f21.p.ok === false && f21.p.code === 'store-error' && /cannot be read/.test(String(f21.p.error)) && !/just now/.test(String(f21.p.error))
+    && f21.t5.endsWith("(this mail's formatted part could not be read just now; another read may give its link addresses and pictures)") && f21.calls.length === 0
+    && f21m.said1.length >= 2 && f21m.said3.length >= 2 && f21j.t1.endsWith("(this mail's formatted part could not be read just now; another read may give its link addresses and pictures)") && f21j.t3.includes('could not be read just now'),
+    `㉑ (a) a derive that throws: its own line at each read (never «another read may give»), said ONCE by name («${(f21.said1[0] || '').slice(0, 110)}»); a lasting file error (EACCES): its own line, said once, the picture refused ${f21.p && f21.p.code} «${f21.p && f21.p.error}»; a passing one (EIO): «just now»; ZERO vendor calls (${J(f21.calls)}) — REDs: not remembered (said ${f21m.said1.length} and ${f21m.said3.length} times); said as «just now»`,
+    J({ t1: f21.t1.slice(-120), t3: f21.t3.slice(-120), t5: f21.t5.slice(-120), said1: f21.said1, said3: f21.said3 }));
+  // ㉒ (b): the held body's keep answered nothing (the account went meanwhile)
+  const goneLeg = async (engMod, tag) => {
+    const rig = await qrRig(gOldHeld, tag, engMod);
+    await bodyGone(rig);
+    const put0 = rig.e2.store.attachmentPut;
+    rig.e2.store.attachmentPut = async () => null;
+    const m0 = rig.e2.store.keptTextCensus().count;
+    const a = await agentText(rig);
+    rig.e2.store.attachmentPut = put0;
+    return { a, memo: rig.e2.store.keptTextCensus().count - m0 };
+  };
+  const g22 = await goneLeg(ENG, 'old-held-gone'), g22r = await goneLeg(ENG_goneUsed, 'old-held-gone-red');
+  ok(g22.a.text.startsWith(OLD_TEXT) && g22.a.text.endsWith(NOT_KEPT_LINE) && !g22.a.text.includes('[image') && g22.memo === 0 && g22r.memo === 1 && g22r.a.text.includes(MARK_QR),
+    `㉒ (b) the held body's keep answered nothing (the account went meanwhile): nothing derived («not kept»), no memo entry (${g22.memo}) — RED (the bytes in hand used anyway): derived, ${g22r.memo} memo entry for the dead account`);
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
