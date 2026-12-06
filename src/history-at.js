@@ -21,8 +21,9 @@ const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
 
 /** THE ONE READING of the setting history.rangeCards for this road — the SAME as the route's own E4 `rangeOn` (src/routes/sessions.js;
- *  test-history-at holds the two equal): unset = the schema's default. → boolean */
-const rangeCardsOn = (value) => value !== false;
+ *  test-history-at holds the two equal): unset = the schema's default, OFF in the release .436 (主开发 r9345) — a person turns it on.
+ *  → boolean */
+const rangeCardsOn = (value) => value === true;
 
 /** Why the road is CLOSED for a conversation, or null when it is open. `word`: the page said HISTORY_AT; `rangeCards`: the setting's
  *  value (read by rangeCardsOn); `cardUuid`: the harness's normalizer stamps its record's uuid on a card; `host`: a paired

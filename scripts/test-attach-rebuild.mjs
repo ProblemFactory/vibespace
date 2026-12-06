@@ -1222,7 +1222,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
       }
       // ── E7 STEP ONE (主开发 r9141 (4) (5)): THE ATTACH ANSWER SAYS THE ROAD — `historyAt` true only while the page said «history-at», the
-      // setting history.rangeCards is on (unset: the tree's default — on on this base, off from the release .436), the harness's cards carry their record's uuid and the conversation is
+      // setting history.rangeCards is on (unset: the tree's default, off in the release .436), the harness's cards carry their record's uuid and the conversation is
       // this machine's; the real attach, one fact taken away at a time ──
       {
         const AT_CAPS = [...SHOW_CAPS, 'history-at'];
