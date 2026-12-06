@@ -53,6 +53,11 @@ function connect(url, { headers = {}, timeoutMs = 15000 } = {}) {
     const expect = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     if (res.headers['sec-websocket-accept'] !== expect) { socket.destroy(); if (!dead) { dead = true; emit('error', Object.assign(new Error('bad accept key'), { code: 'BAD_ACCEPT' })); emit('close'); } return; }
     sock = socket;
+    // B-2c87 (主开发 r9541): NO NAGLE ON THE DIAL — Node's own page (net.html, socket.setNoDelay, v22 and v24): «When a TCP connection is
+    // created, it will have Nagle's algorithm enabled»; a client request gets no noDelay of its own (http.createServer's `noDelay: true`,
+    // v18.0.0, is the SERVER's). Every mux frame this link carries is its own small message (a relayed datagram, its credit, a key):
+    // with Nagle a small one waits behind the previous one's ACK. One line, no wire change.
+    try { socket.setNoDelay(true); } catch { }
     socket.on('data', (d) => { acc = acc.length ? Buffer.concat([acc, d]) : d; parse(); });
     socket.on('close', () => { if (!dead) { dead = true; emit('close'); } });
     socket.on('error', () => { if (!dead) { dead = true; emit('error', new Error('socket error')); emit('close'); } });

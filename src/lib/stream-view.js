@@ -40,7 +40,7 @@
 //     strip's 「声音」 — `unmute()` in the press itself (the browser's autoplay wants that gesture), then `setSound(true)` (the
 //     machine starts capturing); `soundReady` = the track is there; `onSoundReady(bool)` after each answer
 import { fetchJson } from './utils.js';
-import { STREAM_LIMITS, streamStep, fallbackVerdict, stallStep, statsOf, relayPathOf, streamRoadOf, legFallStep, firewallRuleCommand } from '../stream-model.js';
+import { STREAM_LIMITS, streamStep, fallbackVerdict, stallStep, statsOf, relayPathOf, relayDropsOf, streamRoadOf, legFallStep, firewallRuleCommand } from '../stream-model.js';
 import { viewerPlatform, keyMapFor, keyMessage, pointerMessage, wheelMessage } from './stream-input.js';
 import { hdrStallStep } from '../hdr-viewer.js';
 
@@ -345,6 +345,7 @@ export function createStreamView(host, opts = {}) {
     // lane stream-udp-leg-fallback R4: THE ROAD for the window's chip — direct | udp | link, the leg's reason when it fell back,
     // whether any road delivered the machine's datagrams (the hub's own record: the long poll's `relay`)
     road: () => streamRoadOf(page, hubRelay),
+    drops: () => relayDropsOf(agent && agent.relay, hubRelay), // B-2c87: what the relay's two halves dropped, by their own counts
     firewall: () => (agent && agent.directInbound && agent.directInbound.verdict === 'blocked' ? { command: firewallRuleCommand(agent.directInbound.program) } : null),
     dispose(reason = 'closed') { disposed = true; closeWhy = String(reason || 'closed'); step('close'); teardown(closeWhy); },
   };
