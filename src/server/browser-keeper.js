@@ -9160,12 +9160,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const h = humans.get(pid);
       if (h && h.key === bk) {
         if (h.ownTab) out.add(String(h.ownTab)); for (const a of (Array.isArray(h.adopted) ? h.adopted : [])) if (a) out.add(String(a));
-        // r9294 (1)(b), 主开发's named exception: + the tabs the person opened in THEIR OWN window (the birth stamp's person roots) that no
-        // lease roots — read through tabHoldersOf, THE whose-tab answer and its order: a stamp never outranks a holder's provable claim
-        // (r683). Before, a tab the keeper stamped the person's was in no holder's set here, and the dialog watch paired the agent's
-        // empty authenticator on it
-        const leased = new Set(); for (const x of tabHoldersOf(pid)) if (x && x.key !== h.key) for (const t of (Array.isArray(x.roots) ? x.roots : [])) if (t) leased.add(String(t).toUpperCase());
-        for (const t of personRootsOf(pid)) if (t && !leased.has(String(t).toUpperCase())) out.add(String(t));
+        // r9294 (1)(b), 主开发's named exception: + the tabs the person opened in THEIR OWN window (the birth stamp's person roots) that NO
+        // other holder claims — a stamp never outranks a holder's provable claim (r683). r9333: by ANY provable claim, not its roots alone:
+        // each conversation's own holderTabs (its pinned tab, its witnessed own tabs, its roots, its mediated grant). Before 3292, a tab
+        // the keeper stamped the person's was in no holder's set here, and the dialog watch paired the agent's empty authenticator on it;
+        // at 3292 a stamped tab a conversation then held as its own (noteOwnTab) stood in the person's set, and their Cancel ended its ask
+        const claimed = new Set(); for (const x of tabHoldersOf(pid)) if (x && x.key && x.key !== h.key) for (const t of holderTabs(pid, x.key)) if (t) claimed.add(String(t).toUpperCase());
+        for (const t of personRootsOf(pid)) if (t && !claimed.has(String(t).toUpperCase())) out.add(String(t));
       }
       return [...out];
     }

@@ -341,9 +341,11 @@ const id8 = (x) => String(x).slice(0, 8);
   // dialog watch's tab source: on it the watch pairs nothing, reads nothing back) holds the tab born while they drove their own window;
   // THE REVERSE: never a tab a lease roots (B's XT, stamped the person's at its birth — the stamp never outranks B's claim), nor A's
   // popup, nor the tab B's verb was witnessed making
+  const YT = F2(0xC1); W.edit(W.NS, (st) => { st.tabs.push({ tabId: 'tc1', targetId: YT, url: 'about:blank', title: 'Page blank', label: null, opener: null }); });
+  await W.k.noteTabBorn(W.p.id, YT, {}); W.k.noteOwnTab(W.p.id, KB, YT);   // r9333: born while the person drove, then B's OWN tab (its witness, no root)
   const hisSet = W.k.holderTabs(W.p.id, W.HUK).map((x) => String(x).toUpperCase());
-  ok(hisSet.includes(OT) && !hisSet.includes(XT) && !hisSet.includes(String(popT).toUpperCase()) && !hisSet.includes(WT) && !hisSet.includes(PT),
-    'r9294 (1)(b) the person\'s own set (holderTabs by their key) names the tab they opened in their own window — never a tab a lease roots, A\'s popup or a tab an agent\'s verb made', { hisSet: hisSet.map(id8), OT: id8(OT), XT: id8(XT) });
+  ok(hisSet.includes(OT) && !hisSet.includes(XT) && !hisSet.includes(YT) && !hisSet.includes(String(popT).toUpperCase()) && !hisSet.includes(WT) && !hisSet.includes(PT),
+    'r9294 (1)(b) the person\'s own set (holderTabs by their key) names the tab they opened in their own window — never a tab a lease roots, a stamped tab a conversation then holds as its OWN (r9333: any provable claim outranks a stamp), A\'s popup or a tab an agent\'s verb made', { hisSet: hisSet.map(id8), OT: id8(OT), XT: id8(XT) });
   W.k.humanRelease({ key: W.HUK, viewerId: 5 });
   // the stamp lives as long as its tab; ≤ 64 are kept
   W.edit(W.NS, (s) => { s.tabs = s.tabs.filter((x) => x.targetId !== OT); });
@@ -551,23 +553,29 @@ async function keeperCreateLeg(X, KTid, tbId) {
 // own new tab out of their set; one that names EVERY person root, a lease's rooted one too, puts B's tab in the person's set
 {
   const KS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const rootsLine = "        for (const t of personRootsOf(pid)) if (t && !leased.has(String(t).toUpperCase())) out.add(String(t));\n";
+  const rootsLine = "        for (const t of personRootsOf(pid)) if (t && !claimed.has(String(t).toUpperCase())) out.add(String(t));\n";
+  const claimLine = "        const claimed = new Set(); for (const x of tabHoldersOf(pid)) if (x && x.key && x.key !== h.key) for (const t of holderTabs(pid, x.key)) if (t) claimed.add(String(t).toUpperCase());\n";
   const setOf = async (src, tag) => {
     const kf = path.join(ROOT, `keeper-${tag}.js`); fs.writeFileSync(kf, absReq(src, path.join(REPO, 'src/server')));
     const R = await world(require(kf), tag);
-    const OT2 = F2(0xBD), XT2 = F2(0xBE);
-    R.edit(R.NS, (st) => { for (const [i, id] of [['bd', OT2], ['be', XT2]]) st.tabs.push({ tabId: 't' + i, targetId: id, url: 'about:blank', title: 'Page blank', label: null, opener: null }); });
+    const OT2 = F2(0xBD), XT2 = F2(0xBE), YT2 = F2(0xBF);
+    R.edit(R.NS, (st) => { for (const [i, id] of [['bd', OT2], ['be', XT2], ['bf', YT2]]) st.tabs.push({ tabId: 't' + i, targetId: id, url: 'about:blank', title: 'Page blank', label: null, opener: null }); });
     R.k.reshapeStore((reg) => { const l = reg.leases.find((x) => x.profileId === R.p.id && x.browserKey === KB); if (l) l.tabRoots = [...(Array.isArray(l.tabRoots) ? l.tabRoots : []), XT2]; return true; });
     R.k.humanTake({ key: R.HUK, viewerId: 5 });
-    await R.k.noteTabBorn(R.p.id, OT2, {}); await R.k.noteTabBorn(R.p.id, XT2, {});
+    await R.k.noteTabBorn(R.p.id, OT2, {}); await R.k.noteTabBorn(R.p.id, XT2, {}); await R.k.noteTabBorn(R.p.id, YT2, {});
+    R.k.noteOwnTab(R.p.id, KB, YT2);   // r9333: born the person's by the stamp, then held by B as its OWN tab (its witness, not a root)
     const set = R.k.holderTabs(R.p.id, R.HUK).map((x) => String(x).toUpperCase());
     R.k.humanRelease({ key: R.HUK, viewerId: 5 }); R.k.shutdown();
-    return { own: set.includes(OT2), leased: set.includes(XT2) };
+    return { own: set.includes(OT2), leased: set.includes(XT2), owned: set.includes(YT2) };
   };
   const noRoots = await setOf(anchored(KS, rootsLine, '', 'r9294: the person branch without its stamped roots'), 'r9294-no-roots');
   ok(!noRoots.own, 'RED CONTROL (r9294 (1)(b)): the person branch WITHOUT its stamped roots leaves the tab they opened out of their set — the leg above can go red', noRoots);
   const everyRoot = await setOf(anchored(KS, rootsLine, '        for (const t of personRootsOf(pid)) if (t) out.add(String(t));\n', 'r9294: every person root'), 'r9294-every-root');
   ok(everyRoot.own && everyRoot.leased, 'RED CONTROL (r9294, the reverse): a person branch naming EVERY stamped root puts B\'s rooted tab in the person\'s set — the leg above can go red', everyRoot);
+  // r9333: A TAB ANOTHER HOLDER CLAIMS BY ANY PROVABLE CLAIM IS NEVER THE PERSON's BY A STAMP — the copy that takes away only the other
+  // holders' ROOTS (3292's line) leaves a stamped tab B holds as its OWN (noteOwnTab) in the person's set: row 2658's ⑪ c
+  const rootsOnly = await setOf(anchored(KS, claimLine, '        const claimed = new Set(); for (const x of tabHoldersOf(pid)) if (x && x.key !== h.key) for (const t of (Array.isArray(x.roots) ? x.roots : [])) if (t) claimed.add(String(t).toUpperCase());\n', 'r9333: the other holders\' roots only'), 'r9333-roots-only');
+  ok(rootsOnly.own && !rootsOnly.leased && rootsOnly.owned, 'RED CONTROL (r9333): a person branch that takes away only the other holders\' ROOTS (record 3292) puts B\'s OWN tab (stamped the person\'s at its birth, then held by B) in the person\'s set — the leg above can go red', rootsOnly);
 }
 // RED CONTROL OF THE MUST: the unit's first order (the person's stamped roots FIRST, before every lease) — B's rooted tab reads «yours»
 {
