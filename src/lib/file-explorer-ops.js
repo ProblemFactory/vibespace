@@ -65,6 +65,12 @@ export function fsErrorText(d) {
   // r7340: THIS machine's copy or move with Replace stopped (or was cancelled): ONE sentence — what landed of how many, where, the file, why
   // r7823 (2) / (4): nothing landed before the stop; a Cancel says WHERE it stopped (never a second «cancelled»); the deadlines worded
   if (d && d.code === 'merge_stopped' && p.total == null) return t('nothing landed in {dest}: {file}: {why}', { dest: String(p.dest || ''), file: String(p.file || ''), why: (MERGE_WHY[p.why] || MERGE_WHY['it could not be copied'])() });
+  // row B-420a: a Cancel INSIDE one large file (written in pieces) — how much of it had landed; its unfinished copy removed by its own record
+  if (d && d.code === 'cancel_in_file') return t('the Cancel stopped {name} at {bytes} of {size}: its unfinished copy was removed', { name: String(p.name || ''), bytes: formatSize(Number(p.bytes) || 0), size: formatSize(Number(p.size) || 0) }) + (p.move ? ' — ' + t('the source stands as it was') : '');
+  if (d && d.code === 'merge_stopped' && p.why === 'cancelled' && Number.isInteger(p.bytes) && Number.isInteger(p.size)) return t('landed {landed} of {total} in {dest} — stopped inside {file} at {bytes} of {size}: its unfinished copy was removed', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), bytes: formatSize(p.bytes), size: formatSize(p.size) });
+  if (d && d.code === 'cancel_staged') return t('cancelled after {landed} of {total} files: the unfinished copy of {name} was removed, nothing stands at its name (a file is copied whole between two looks at the Cancel)', { landed: String(p.landed), total: String(p.total), name: String(p.name || '') });
+  if (d && d.code === 'copy_unfinished') return t('the copy of {name} on that machine did not finish: nothing stands at its name', { name: String(p.name || '') });
+  if (d && d.code === 'made_meanwhile') return t('a name was made at {name} while it was copied: the copy was not put there', { name: String(p.name || '') });
   if (d && d.code === 'merge_stopped' && p.why === 'cancelled') return t('landed {landed} of {total} in {dest} — stopped at {file}', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || '') });
   if (d && d.code === 'merge_deadline') return p.verb === 'copy' ? t('the copy into {dest} did not end within {min} minutes and was stopped: what it had copied stands there; the one file it was writing may be left beside its own name, half-written, under a temporary name', { dest: String(p.dest || ''), min: String(p.min || '') }) : t('the move into {dest} did not end within {min} minutes and was stopped: what it had moved stands there, the rest stays where it was', { dest: String(p.dest || ''), min: String(p.min || '') });
   if (d && d.code === 'merge_stopped') return t('landed {landed} of {total} in {dest}: {file}: {why}', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), why: (MERGE_WHY[p.why] || MERGE_WHY['it could not be copied'])() });
@@ -144,8 +150,9 @@ export function fsErrorText(d) {
  *  door found the op already ENDED when the press reached it (its answer `ended`): the copy had finished. «uncarried»: the press reached the
  *  hub while the op RAN and its road could not stop it (the status's `cancelUncarried`: one file written in one piece, a road that holds no
  *  mark) — never «had already finished» there. «unknown»: the door never answered — the plain fact. null: no press, or no whole landing. PURE */
-export function cancelEndOf({ ok, pressed, uncarried = false, reply = null } = {}) {
+export function cancelEndOf({ ok, pressed, uncarried = false, road = null, reply = null } = {}) {
   if (!ok || !pressed) return null;
+  if (uncarried && road === 'device') return 'uncarried-device';   // row B-420a (c): a device's own copy, said by name
   if (uncarried) return 'uncarried';
   return reply && reply.ended ? 'ended' : 'unknown';
 }
@@ -157,6 +164,7 @@ export function replyWithin(p, ms = CANCEL_REPLY_MS) { let tm = null; return Pro
 export function cancelEndWords(how, name) {
   if (how === 'ended') return t('{name} had already finished when Cancel was pressed', { name });
   if (how === 'uncarried') return t('the Cancel came while {name} was being written in one piece and could not stop it — it has landed', { name });
+  if (how === 'uncarried-device') return t("{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
   if (how === 'unknown') return t('{name} landed whole — the Cancel did not stop it', { name });
   return '';
 }
@@ -596,7 +604,7 @@ export function installExplorerOps(FileExplorer) {
         const out = { ok, error: (st?.error && fsErrorText(st)) || null, cancelled, counted: st?.code === 'merge_stopped', notes: (st && Array.isArray(st.notes) && st.notes) || null };
         // 主开发 r7975: a whole landing after a press — WHICH of the two happened, by the hub's own facts (its door's answer awaited)
         if (!(ok && upload.cancelPressed)) resolve({ ...out, cancelEnd: null });
-        else replyWithin(upload.cancelReply).then((reply) => resolve({ ...out, cancelEnd: cancelEndOf({ ok, pressed: true, uncarried: !!(st && st.cancelUncarried), reply }) }));   // r7989 (i): bounded
+        else replyWithin(upload.cancelReply).then((reply) => resolve({ ...out, cancelEnd: cancelEndOf({ ok, pressed: true, uncarried: !!(st && st.cancelUncarried), road: (st && st.cancelRoad) || null, reply }) }));   // r7989 (i): bounded
       };
       const poll = setInterval(async () => {
         let st = null;

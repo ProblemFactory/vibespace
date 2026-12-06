@@ -1564,7 +1564,7 @@ const partTag = () => `${process.pid}-${Date.now().toString(36)}-${Math.random()
 router.get('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
   if (!op) return res.status(404).json({ error: 'unknown op' });
-  res.json({ done: op.done, total: op.total, status: op.status, error: op.error, dest: op.dest, code: op.code, params: op.params, ...(op.notes ? { notes: op.notes } : {}), ...(op.cancelUncarried ? { cancelUncarried: true } : {}) });   // B-e0df: what a merge said · r7975: a Cancel that reached the hub while the op ran and did not stop it
+  res.json({ done: op.done, total: op.total, status: op.status, error: op.error, dest: op.dest, code: op.code, params: op.params, ...(op.notes ? { notes: op.notes } : {}), ...(op.cancelUncarried ? { cancelUncarried: true } : {}), ...(op.cancelRoad ? { cancelRoad: op.cancelRoad } : {}) });   // B-e0df: what a merge said · r7975: a Cancel that reached the hub while the op ran and did not stop it
 });
 router.delete('/api/file/transfer-status', (req, res) => {
   const op = transferOps.get(String(req.query.id || ''));
@@ -1741,7 +1741,7 @@ const NOTHING_LANDED_RE = new RegExp(MERGE_STOP_RE.source.replace('^landed (\\d+
 // 主开发 r7975 (3): THE STOP's PARTS, as the worker carried them (src/safe-fs-worker.js plainStop / nothingLanded → src/safe-fs.js) — a person's
 // own names are never parsed back out of the line; the parse below answers only a stop that carries no parts
 const stopParts = (q) => (q && Number.isInteger(q.landed) && typeof q.dest === 'string' && typeof q.file === 'string' && typeof q.why === 'string' ? q : null);
-const mergeStopped = (e) => { const q = stopParts(e && e.params); if (q) return { code: 'merge_stopped', params: { landed: q.landed, total: Number.isInteger(q.total) ? q.total : null, dest: q.dest, file: q.file, why: q.why }, ...(q.why === 'cancelled' ? { cancelled: true } : {}) }; const n = NOTHING_LANDED_RE.exec(String((e && e.message) || '')); if (n) return { code: 'merge_stopped', params: { landed: 0, total: null, dest: n[1], file: n[2], why: n[3] } }; const m = MERGE_STOP_RE.exec(String((e && e.message) || '')); return m ? { code: 'merge_stopped', params: { landed: Number(m[1]), total: Number(m[2]), dest: m[3], file: m[4], why: m[5] }, ...(m[5] === 'cancelled' ? { cancelled: true } : {}) } : {}; };
+const mergeStopped = (e) => { const q = stopParts(e && e.params); if (q) return { code: 'merge_stopped', params: { landed: q.landed, total: Number.isInteger(q.total) ? q.total : null, dest: q.dest, file: q.file, why: q.why, ...(Number.isInteger(q.bytes) && Number.isInteger(q.size) ? { bytes: q.bytes, size: q.size } : {}) }, ...(q.why === 'cancelled' ? { cancelled: true } : {}) }; const n = NOTHING_LANDED_RE.exec(String((e && e.message) || '')); if (n) return { code: 'merge_stopped', params: { landed: 0, total: null, dest: n[1], file: n[2], why: n[3] } }; const m = MERGE_STOP_RE.exec(String((e && e.message) || '')); return m ? { code: 'merge_stopped', params: { landed: Number(m[1]), total: Number(m[2]), dest: m[3], file: m[4], why: m[5] }, ...(m[5] === 'cancelled' ? { cancelled: true } : {}) } : {}; };
 /** r7516 (1): this machine's copy or move with Replace reads the Cancel's MARK between files — a file in the hub's OWN temp folder
  *  (src/server/hub-tmp.js, <purpose> «cancel»: never the shared temp folder, never the person's): → { mark, done() } — the op's cancel
  *  writes it; nothing that landed before the press is removed or moved back. The op HOLDS its Cancel from the first line: a press while
@@ -1758,6 +1758,9 @@ const localCancelMark = async (op) => {
   if (op.cancelAsked) await press();   // pressed while the folder was judged: the worker stops before its first file
   return { mark, done: () => { op.cancel = null; fs.promises.rm(mark, { force: true }).catch(() => { }); } };   // r7823's should: a press after the road ended writes no mark
 };
+// row B-420a (主开发 r9362): A CANCEL INSIDE ONE LARGE FILE (the worker's pieces) — its stage taken back by the paste's own record, the
+// file's bytes landed of its size said; a move keeps its source whole
+const inFileStop = (e, name, move) => { const q = e && e.params; return q && q.inFile && Number.isInteger(q.bytes) && Number.isInteger(q.size) ? { error: `the Cancel stopped ${name} at ${q.bytes} of ${q.size} bytes: its unfinished copy was removed${move ? ', the source stands as it was' : ''}`, cancelled: true, code: 'cancel_in_file', params: { name, bytes: q.bytes, size: q.size, move: !!move } } : null; };
 const kindStands = (e) => { const q = e && e.params; if (q && typeof q.name === 'string' && ['folder', 'file', 'link'].includes(q.kind)) return { code: 'kind_stands', params: { name: q.name, kind: q.kind } }; const m = KIND_RE.exec(String((e && e.message) || '')); return m ? { code: 'kind_stands', params: { name: m[1], kind: m[2].startsWith('a folder') ? 'folder' : m[2].startsWith('a file') ? 'file' : 'link' } } : {}; };
 const winRoad = async (R) => !!(await R.fs._win(R.host));   // fresh read 3 (M4): a Windows agent's own fs ops — its copy keeps every same-name file (cpSync, force: false); a dialled machine's copy is `cp -rn` (it nests)
 const rootedPath = (p) => typeof p === 'string' && (p.startsWith('/') || p === '~' || p.startsWith('~/'));
@@ -1771,6 +1774,97 @@ const sameHostDoor = (from, to, move) => {
   return t.startsWith(f + '/') ? { status: 400, body: { error: `cannot ${move ? 'move' : 'copy'} a folder into itself` } } : null;
 };
 const tailOf = (t) => { const w = String(t || '').split('\n').map((l) => l.trim()).filter(Boolean).join(' · '); return w.length > 200 ? '…' + w.slice(-199) : w; };
+/** row B-420a (主开发 r9362 (b), r9363): A COPY TO A NEW NAME ON ONE ssh MACHINE, STAGED AND CARRIED — the release ran ONE `cp -rn` straight
+ *  at the final name under a 120 s bound: a copy that took longer was ended in the middle and left a truncated file (a part of a tree)
+ *  under the name the person asked for, looking whole; a Cancel was not held (the page said «Cancelled» while cp ran on). Now ONE far sh:
+ *  the copy goes to its STAGE `<to>.vs-partial-<rnd>` (the paste's own name, made exclusively: `set -C` for a file, mkdir for a folder),
+ *  a FILE over `at` bytes in `size`-byte dd pieces, a FOLDER file by file (find -exec, any name), the stop MARK (`<parent>/.vs-stop-<rnd>`,
+ *  the paste's own) read between pieces and between files; synced; the name taken only at its END and never over a name (a file by
+ *  ln(1), refused where a name stands; a folder only where none stands; looked at once more just before, and a folder made at the name in the
+ *  last instant never keeps the stage inside it). Its trap removes its OWN stage and mark at any end the shell sees
+ *  (exit, HUP, INT, TERM, PIPE). THE HUB OR ITS LINK GONE: an ssh command with no terminal gets no hang-up, so the script writes one dot
+ *  after each piece and each file and once more before the name is taken — a link that is gone raises PIPE at the next one, and the
+ *  trap removes the stage: a copy the hub no longer hears never takes the name. The one end no trap sees (that machine losing power) leaves the stage
+ *  under its partial name: nothing removes it by its looks (a later paste says it, VS-COPY-LEFT). Exit 3: a name stands (or was made
+ *  meanwhile); exit 4: the Cancel's stop («VS-COPY-STOP <landed> <total> <bytes> <size>»); 0: «VS-COPY-DONE». `holdS` is a suite's hold
+ *  after each piece or file (the routes never hand it). */
+function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, holdS = 0, shqp = sqpm }) {
+  const F = shqp(from), T = shqp(to), P = shqp(path.posix.dirname(to)), R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0';
+  const AT = Math.max(1, Math.floor(Number(at) || 0)), PC = Math.max(1, Math.floor(Number(size) || 0)), H = Math.max(0, Math.min(5, Number(holdS) || 0));
+  // the folder's file pass (find -exec … {} +, any name): the mark read before each file, every later batch ended by it; a landed file a dot
+  const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -P -- "$p" "$S/\${p#./}" || exit 1; printf . >> "$S.n"; printf .; [ "$H" = 0 ] || sleep "$H"; done`;
+  const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -- "$S/\${p#./}" || exit 1; done`;
+  return [
+    `F=${F}; T=${T}; P=${P}; R=${R}; S=$T.vs-partial-$R; M=$P/.vs-stop-$R; own=`,
+    'said() { printf "%s\\n" "$*" >&2; }; say() { printf "%s\\n" "$*"; }',
+    'gone() { [ -z "$own" ] || { chmod -R u+rwx -- "$S" 2>/dev/null || :; rm -rf -- "$S" "$S.n" 2>/dev/null; }; rm -f -- "$M" 2>/dev/null; }',
+    `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
+    'for x in "$T".vs-partial-*; do { [ -e "$x" ] || [ -L "$x" ]; } || continue; say "VS-COPY-LEFT ${x##*/}"; done',
+    'if [ -e "$T" ] || [ -L "$T" ]; then said "exists"; exit 3; fi',
+    'if [ -d "$F" ] && [ ! -L "$F" ]; then',
+    '  mkdir -- "$S" || exit 1; own=1; : > "$S.n"',
+    '  cd -- "$F" || exit 1',
+    `  t=$(find . ! -type d -exec sh -c 'for p; do printf .; done' sh {} + | wc -c | tr -d ' ')`,
+    `  find . -type d -exec sh -c '${DIRS}' sh "$S" {} + || exit 1`,
+    `  find . ! -type d -exec sh -c '${FILES}' sh "$S" "$M" ${H} {} +`,
+    '  n=$(wc -c < "$S.n" | tr -d \' \')',
+    '  if [ -e "$M" ]; then say "VS-COPY-STOP ${n:-0} ${t:-0} 0 0"; exit 4; fi',
+    '  [ "${n:-0}" = "${t:-0}" ] || { said "the copy of $F stopped after ${n:-0} of ${t:-0} files"; exit 1; }',
+    '  cd / || exit 1; sync_tree "$S" || exit 1; printf .',
+    '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
+    '  mv -- "$S" "$T" || exit 1; b=${S##*/}',
+    '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -rf -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant took the stage INSIDE it: taken back out
+    '  rm -f -- "$S.n"; own=; sync_tree "$P" || :; say VS-COPY-DONE; exit 0',
+    'fi',
+    '( set -C; : > "$S" ) || exit 1; own=1',
+    `z=$(wc -c < "$F" | tr -d ' ') || exit 1`,
+    `if [ "$z" -le ${AT} ]; then cp -- "$F" "$S" || exit 1; else`,
+    `  i=0; n=$(( (z + ${PC} - 1) / ${PC} ))`,
+    `  while [ "$i" -lt "$n" ]; do [ ! -e "$M" ] || { say "VS-COPY-STOP 0 1 $((i * ${PC})) $z"; exit 4; }; dd if="$F" of="$S" bs=${PC} skip=$i seek=$i count=1 conv=notrunc 2>/dev/null || exit 1; i=$((i + 1)); printf .; [ ${H} = 0 ] || sleep ${H}; done`,
+    `  [ "$(wc -c < "$S" | tr -d ' ')" = "$z" ] || { said "the copy of $F was not whole"; exit 1; }`,
+    'fi',
+    `chmod "$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F")" -- "$S" 2>/dev/null || :`,
+    'sync_file "$S" || exit 1',
+    'printf .',   // the hub's link asked once more before the name is taken: a link gone raises PIPE here, the trap removes the stage
+    'if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // the LAST look before the name: a folder made at it meanwhile would take the stage INSIDE it (ln and mv put a file into a folder)
+    'b=${S##*/}; if ln -- "$S" "$T" 2>/dev/null; then',
+    '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // made in the last instant: the link inside it taken back
+    '  rm -f -- "$S"; own=; else',
+    '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
+    '  mv -- "$S" "$T" || exit 1',
+    '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi; own=',
+    'fi',
+    'say VS-COPY-DONE',
+  ].join('\n');
+}
+/** the hub's side of stagedCopyScript: its child (no bound: the held Cancel is the stop), the Cancel written as the stop mark over the
+ *  link and the child ended by its handle CANCEL_END_MS later (its trap removes the stage at the hang-up), the answer from its lines */
+async function sameHostStagedCopy(R, { from, to, op, rnd }) {
+  const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd })}`;
+  const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);
+  child.on('error', () => { });
+  if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the copy could not be started on that machine' } };
+  let out = '', err = '';
+  child.stdout.on('data', (d) => { out = (out + d).slice(-8192); });
+  child.stderr.on('data', (d) => { err = (err + d).slice(-8192); });
+  const mark = `${path.posix.dirname(to)}/.vs-stop-${rnd}`;
+  let ended = false;
+  const endChild = () => { if (child.pid > 0 && Number.isInteger(child.pid) && child.exitCode === null && child.signalCode === null) { ended = true; try { child.kill('SIGTERM'); } catch { } } };
+  if (op) { op.holdsCancel = true; op.cancel = () => { R.fs._run(R.host, `: > ${sqpm(mark)}`).catch(endChild); const t = setTimeout(endChild, CANCEL_END_MS); if (t.unref) t.unref(); child.once('close', () => clearTimeout(t)); }; if (op.cancelAsked) op.cancel(); }
+  const code = await new Promise((resolve) => child.on('close', (c) => resolve(c)));
+  const left = [...out.matchAll(/^VS-COPY-LEFT (.+)$/gm)].map((m) => ({ code: 'stage_left', name: m[1], dest: to }));
+  const withNotes = (body) => (left.length ? { ...body, notes: left } : body);
+  const name = path.posix.basename(to);
+  if (code === 0 && /VS-COPY-DONE/.test(out)) return { status: 200, body: withNotes({ success: true, dest: to }) };
+  const st = /VS-COPY-STOP (\d+) (\d+) (\d+) (\d+)/.exec(out);
+  if (op && op.cancelAsked && code === 4 && st) {
+    if (Number(st[4]) > 0) return { status: 400, body: withNotes({ error: `the Cancel stopped ${name} at ${st[3]} of ${st[4]} bytes: its unfinished copy was removed`, cancelled: true, code: 'cancel_in_file', params: { name, bytes: Number(st[3]), size: Number(st[4]), move: false } }) };
+    return { status: 400, body: withNotes({ error: `cancelled after ${st[1]} of ${st[2]} files: the unfinished copy of ${name} was removed, nothing stands at its name`, cancelled: true, code: 'cancel_staged', params: { name, landed: Number(st[1]), total: Number(st[2]) } }) };
+  }
+  if (op && op.cancelAsked && ended) return { status: 400, body: withNotes({ error: `cancelled: the hub ended its link to the copy of ${name} on that machine — its unfinished copy is removed there as it ends, nothing stands at its name`, cancelled: true }) };
+  if (code === 3) return { status: /made at .* meanwhile/.test(err) ? 400 : 409, body: /made at .* meanwhile/.test(err) ? { error: lastWords(err), code: 'made_meanwhile', params: { name } } : { error: 'exists', dest: to } };
+  return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): nothing stands at its name`, code: 'copy_unfinished', params: { name } }) };
+}
 async function sameHostMerge(R, { from, to, move, op }) {
   let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: 'source not found: ' + e.message } }; }   // verify-r2: the code rides along
   if (!dir) {
@@ -2241,6 +2335,8 @@ async function doCopy(req, res) {
       // device link) keeps the release's copy — no question (it adds the new files and keeps every one standing) — and a Replace sent there
       // onto a standing name is REFUSED BY NAME, teaching what can be done; an ssh machine ASKS first (409, as its move does) and merges
       if (await deviceRoad(R)) {
+        // row B-420a (c): the Cancel cannot reach inside the agent's op — HELD (never «Cancelled» while it runs), ended uncarried with its words
+        if (op) { op.holdsCancel = true; op.cancelRoad = 'device'; op.cancel = () => { }; }
         if (req.body.overwrite && await R.fs.standsAt(R.host, to)) { const keeps = await winRoad(R); return res.status(400).json({ error: `«${name}» already stands there — that machine does not merge a copy into it yet: rename or remove the one standing there first${keeps ? ', or copy without Replace, which adds the new files and keeps those standing' : ''}`, code: 'replace_not_here', params: { name, keeps } }); }   // fresh read 3 (M4): the copy-without-Replace advice only where that copy keeps what stands
         return res.json(await R.fs.copy(R.host, from, to));
       }
@@ -2251,7 +2347,12 @@ async function doCopy(req, res) {
         const m = await sameHostMerge(R, { from, to, move: false, op });
         return res.status(m.status).json(m.body);
       }
-      return res.json(await R.fs.copy(R.host, from, to));
+      // row B-420a (主开发 r9362 (b), r9363): THE COPY TO A NEW NAME there — staged under the paste's own partial name, carried between pieces
+      // (a file) and between files (a folder), the name taken only at its end; no 120 s bound (the held Cancel stops it); the bar counts the stage
+      const rnd = require('crypto').randomBytes(6).toString('hex');
+      if (op) { stop?.(); stop = attachDuPoll(op, async () => Math.max(await remoteDuBytes(R.fs, R.host, req.body.dest), await remoteDuBytes(R.fs, R.host, `${to}${PARTIAL_SUFFIX}-${rnd}`))); }
+      const sc = await sameHostStagedCopy(R, { from, to, op, rnd });
+      return res.status(sc.status).json(sc.body);
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
     finally { stop?.(); }
   }
@@ -2277,7 +2378,7 @@ async function doCopy(req, res) {
     // file it was writing may stand half-written under a temporary name beside its own: SAID (never its name)
     if (e && e.deadline && overwrite) { const min = Math.round(LAND_MS / 60000); return res.status(400).json({ error: `the copy into ${d} did not end within ${min} minutes and was stopped: what it had copied stands there; the one file it was writing may be left beside its own name, half-written, under a temporary name`, code: 'merge_deadline', params: { verb: 'copy', dest: d, min } }); }
     // r7823 (1): a copy to a new name stopped by its Cancel took its stage back — nothing landed, said as a Cancel
-    if (!overwrite && e && (e.code === 'ECANCELED' || e.cancelled === true || String(e.message) === 'cancelled')) return res.status(400).json({ error: 'cancelled before anything was copied', cancelled: true });
+    if (!overwrite && e && (e.code === 'ECANCELED' || e.cancelled === true || String(e.message) === 'cancelled')) return res.status(400).json(inFileStop(e, path.basename(d), false) || { error: 'cancelled before anything was copied', cancelled: true });
     res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) });
   } finally { stop?.(); }   // a name made during the copy (the worker's link landing refused it): the page's question, never raw words
 }
@@ -2345,6 +2446,7 @@ async function doMove(req, res) {
     // worker is called — a Cancel pressed meanwhile moves nothing
     if (op && op.cancelAsked) return res.status(400).json({ error: 'cancelled before anything was moved', cancelled: true });
     const cm = await localCancelMark(overwrite ? op : null);
+    if (!overwrite && op) Object.assign(cm, await localCancelMark(op));   // row B-420a: a move to a new name holds its Cancel too — across disks it is a staged copy, carried
     let moved; try { moved = await sfs(req).call('move', { src: s, dest: d, overwrite: !!overwrite, tag, ...(cm.mark ? { cancel: cm.mark } : {}), shown: d }, overwrite ? { timeoutMs: LAND_MS } : {}); } finally { cm.done(); }
     // 主开发 r6651 (7), handed from lane bl-vault: A SET-ASIDE THAT COULD NOT BE REMOVED AFTER THE MOVE IS TOLD TO THE PERSON, not only to the
     // journal — the reply names the folder left and where (a note the page words: src/lib/file-explorer-ops.js fsNoteText)
@@ -2353,6 +2455,8 @@ async function doMove(req, res) {
     res.json({ success: true, dest: d, ...(notes.length ? { notes } : {}) });
   } catch (e) {
     if (!overwrite && e && e.code === 'EEXIST') return res.status(409).json({ error: 'exists', dest: d });
+    // row B-420a: a move to a new name stopped by its Cancel (across disks: its staged copy taken back) — the source stands as it was
+    if (!overwrite && e && (e.code === 'ECANCELED' || e.cancelled === true)) return res.status(400).json(inFileStop(e, path.basename(d), true) || { error: 'cancelled before anything was moved', cancelled: true });
     // 主开发 r7147 (3): a merge that outran its deadline was stopped with its worker — said as the stop it is, never «storage not responding»
     if (overwrite && e && e.deadline) return res.status(400).json({ error: `the move into ${d} did not end within ${Math.round(LAND_MS / 60000)} minutes and was stopped: what it had moved stands there, the rest stays where it was`, code: 'merge_deadline', params: { verb: 'move', dest: d, min: Math.round(LAND_MS / 60000) } });   // r7823 (2): coded, worded by the page, ONE path
     res.status(e.status || 400).json({ error: e.message, ...kindStands(e), ...mergeStopped(e) });
