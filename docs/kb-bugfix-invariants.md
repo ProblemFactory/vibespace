@@ -1073,6 +1073,7 @@
 
 - **Its legs' two rows.** scripts/test-exited-by-itself.mjs (fast, ~4.9 s) and its heavy twin scripts/test-exited-by-itself-roads.mjs (the same file with EXITED_BY_ITSELF_ROADS=1: ⑪ the copy that did not land and a later hub start, ⑭ a host / dial / pipe conversation through the real teardown, ⑮ a Terminate racing the child's own exit — ~7.7 s of real teardowns and a boot, over the fast row's 10 s).
 - (2026-12-06) A TERMINAL CONVERSATION THE POOL COULD NOT MOVE KEPT BILLING PAID OVERAGE, AND NOBODY WAS TOLD (B-ca30, 主开发 r9377 / r9382 / r9431 / r9539). 不变量 = a terminal conversation that keeps paying is told For you once an episode, in words true for its kind, its end judged on every pass with the person's own word kept, and only a person's press moves it — on the pressing page, counted under the ceiling (default B).
+- (2026-12-06) A TERMINAL CONVERSATION THE POOL COULD NOT MOVE KEPT BILLING PAID OVERAGE, NOBODY TOLD (B-ca30, 主开发 r9431 / r9539). 不变量 = told For you once an episode, in words true for its kind; ended on every pass, the person's word kept; only a person's press moves it, counted.
 
 ## A TERMINATED CONVERSATION's WRAPPER RAN ON AND WROTE ITS FILES AFTER THE ANSWER (B-318f, 主开发 r8919 / r8920, lane bl-chat-c)
 

@@ -17,6 +17,22 @@
 //      hears that notice (head + only the parts that hold a conversation); §9 its red copy (the press sent unmarked: two toasts)
 //   §7 RED COPY of manage-agents.js (ONE anchored edit: the press falls through to the order move) — judged only on its plant's witness
 //      (the copy's line ran at the press): no plan asked, no confirm shown; without the witness it is a named SKIP, never a red
+//   B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press. Its OWN world: a pool «Team T» of
+//   two — D (its reading says paid overage IN USE) and Q (within its quota) — the REAL engine over the REAL AccountManager with the hub's
+//   restart road standing, the REAL For-you store (src/user-todos.js) over a scratch folder, ONE terminal conversation on D that no page
+//   shows, whose wait files the notice; the press's two routes AS WRITTEN (their text, compiled), the engine behind a counter; the page:
+//   the REAL row renderer (src/lib/user-todos-row.js), the REAL For-you model and its one press door, the REAL confirm, one bundle:
+//   §P1 the For-you row of the notice: its words, its ONE declared button «Move now…» hit-tested where it is drawn
+//   §P2 the press opens the confirm on the hub's plan: the target named; it ends the conversation and resumes it there; nothing is sent
+//       into it, so the move bills no turn; whatever runs in its terminal is stopped; «It stops billing paid overage on Member D» (Q bills
+//       none) — en, then zh (the zh dictionary's own rows); Cancel writes nothing (no press reached the engine, nothing restarted)
+//   §P3 AT THE CAP (Q's hour of restarts filled through the ceiling's own note): «Move now» refused by name — the toast names the bound
+//       and when it frees; the item stays open, nothing restarted
+//   §P4 a PHONE (382×580, touch): the confirm inside the screen, its two buttons on top where they are drawn
+//   §P5 RED COPY of src/pool-terminal-move.js (ONE anchored edit: «It stops billing» said whatever the target bills), on a target that
+//       bills paid overage too (the real confirm, the control, says Q bills too) — judged only on its plant's witness (the copy's line
+//       ran at the confirm); without the witness it is named and not judged, never a red
+//   PNGs: ca30-notice-row, ca30-confirm-en, ca30-confirm-zh, ca30-cap-refusal, ca30-confirm-phone.
 // The Chrome's own version is printed first and in the closing lines. PNGs only into $PIN_ALL_PNG_DIR (none kept without it).
 import { freePort, ONBOARDED_SOURCE, CHROME_QUIET, CHROME_STORE, anchored, stillPresser } from './scratch.mjs';
 import fs from 'node:fs';
@@ -39,7 +55,7 @@ const J = (x) => JSON.stringify(x);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('⊘ SKIP: no chrome binary on this machine (looked in /usr/bin/google-chrome{,-stable}, /usr/bin/chromium{,-browser})'); process.exit(0); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-pinall-'));
-const PNG = process.env.PIN_ALL_PNG_DIR || null;   // the pictures are kept only where they are asked for
+const PNG = process.env.PIN_ALL_PNG_DIR || process.env.VS_UI_SHOTS_DIR || null;   // the pictures are kept only where they are asked for (B-ca30 unit 2: the kit's --shots folder too)
 const express = require(path.join(REPO, 'node_modules/express'));
 const WS = require(path.join(REPO, 'node_modules/ws'));
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
@@ -98,6 +114,61 @@ app.get('/api/test-sessions', (req, res) => res.json([...sessions.values()].map(
   poolPin: s._poolPin && s._poolPin.memberId ? { memberId: s._poolPin.memberId, name: (am.get(s._poolPin.memberId) || {}).name || s._poolPin.memberId, at: s._poolPin.at || null } : null }))));
 vm.runInThisContext('(function (app, engine, broadcastActiveSessions, require) {\n' + RSRC.slice(R0, R1) + '\n})', { filename: ROUTES_FILE })(app, counted, () => { }, createRequire(ROUTES_FILE));
 
+// ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE TERMINAL WORLD — its own pool «Team T» of two, D (its reading says paid
+// overage IN USE) and Q (within its quota, nothing billed past it), its own data folder; the REAL engine over the REAL AccountManager with
+// the hub's restart road standing (a terminal conversation never takes it — with no road at all its wait files nothing), the REAL For-you
+// store (src/user-todos.js) over a scratch folder handed as getUserTodos; ONE terminal conversation on D by its own link, no page showing
+// it, its wait asked once (sendColdRestart, as test-pool-never-bill-engine's waitOnce): the notice files, carrying its press ──
+const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+const PTM = require(path.join(REPO, 'src/pool-terminal-move.js'));   // the confirm's words (PURE): what the page must say for the hub's plan
+const rootT = path.join(dir, 'ca30'), dataT = path.join(rootT, 'data'), cacheT = path.join(dataT, 'usage-cache'), todosDirT = path.join(rootT, 'todos');
+const amT = new AccountManager({ dataDir: dataT });
+const D = amT.createSubscription({ name: 'Member D' }).id, Q = amT.createSubscription({ name: 'Member Q' }).id;
+for (const x of [D, Q]) fs.writeFileSync(path.join(amT.subDir(x), '.credentials.json'), CREDS(x), { mode: 0o600 });
+const PT = amT.createPool({ name: 'Team T', members: [D, Q] }).id;
+amT.setPoolTarget(PT, D); amT.updatePool(PT, { auto: true, hot: true }); amT.updatePool(PT, { hot: false });   // a COLD pool (test-pool-never-bill-engine cold()): a move is a restart
+fs.mkdirSync(cacheT, { recursive: true }); fs.mkdirSync(todosDirT, { recursive: true });
+const readingT = (paying) => J({ fetchedAt: Date.now() - 60000, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: nowS + 7200 }, sevenDay: { utilization: 0.4, resetsAt: nowS + 4 * 86400 }, scopedWeekly: [],
+  ...(paying ? { overage: { inUse: true, asOf: Date.now() - 60000, status: 'allowed' } } : {}) });   // paying = the producer's stated paid overage IN USE (test-pool-never-bill-engine PAYING / LIVE)
+fs.writeFileSync(path.join(cacheT, D + '.json'), readingT(true));
+fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(false));
+const sessionsT = new Map(), noticesT = [], wroteT = [];
+const todosT = new UserTodoManager({ dataDir: todosDirT, expirySweepMs: 0 });
+const roadT = { submitted: [], ended: [], reopened: [] };   // the hub's restart road, standing: what it is asked is counted (a terminal conversation asks nothing of it)
+roadT.line = { submit: (e) => { roadT.submitted.push((e && e.target) || '?'); return { ok: false, code: 'not-in-this-world' }; } };
+roadT.end = async (t) => { roadT.ended.push((t && t.sessionId) || '?'); return { ok: false }; };
+roadT.reopen = async (item) => { roadT.reopened.push((item && item.sessionKey) || '?'); return { ok: false }; };
+const appT = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
+const engT = engMod.create({
+  app: appT, rootDir: rootT, USAGE_CACHE_DIR: cacheT, activeSessions: sessionsT,
+  wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice: (k, t) => noticesT.push({ key: k, text: String(t) }), serverSetting: () => undefined, getAccounts: () => amT,
+  getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
+  getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
+  getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { }, statusFor: () => null, enabledFor: () => false, fireNow() { } }),
+  getQuotaProbe: () => null, getSessionMetaStore: () => null,
+  getRestartRoad: () => roadT, restartExitWaitMs: 300, restartSettleMs: 0, getUserTodos: () => todosT,
+});
+if (appT.locals.usageEstimator) appT.locals.usageEstimator.predictVerdict = () => ({ state: 'off', n: 0 });   // the raw readings: no estimate in the way (test-pool-never-bill-engine world())
+const SIDT = 't1', KEYT = 'claude:cid-t1';   // the item's key: the conversation's own (its backend : its id)
+const sessT = { _webuiId: SIDT, name: 'Nightly build', backend: 'claude', mode: 'terminal', host: null, _accountId: PT, claudeSessionId: 'cid-t1', cwd: rootT, clients: new Map(),   // a TERMINAL window no page has open (no viewer)
+  pty: { write: (d) => wroteT.push(String(d)), kill: () => wroteT.push('KILL') }, _isStreaming: false, _turnState: 'idle' };
+sessionsT.set(SIDT, sessT);
+amT.ensureSessionPoolLink(PT, SIDT, D, { why: 'spawn' });   // its OWN link, on D (an automatic pool: the words of kind «pass»)
+const waitT = engT.sendColdRestart(PT, [{ serverId: SIDT, backend: 'claude', backendSessionId: 'cid-t1', cwd: rootT, name: 'Nightly build', host: null, to: Q }]);
+const itemT = () => todosT.openItems().find((i) => i.sessionKey === KEYT && i.action && i.action.type === 'pool-terminal-move') || null;
+{ const it0 = itemT();
+  ok(waitT.waits.length === 1 && waitT.waits[0].why === 'terminal' && !!it0 && it0.action.poolId === PT && it0.action.member === D && it0.action.kind === 'pass' && roadT.submitted.length === 0 && roadT.ended.length === 0 && wroteT.length === 0,
+    '§P the terminal world: its wait (no page shows it; the hub\'s road restarts no terminal) files ONE For-you notice carrying its press (pool-terminal-move: its pool, D, kind pass) — the real engine into the real store', { waits: waitT.waits, item: it0 && { text: it0.text, action: it0.action }, submitted: roadT.submitted, wrote: wroteT }); }
+// the press's two routes AS WRITTEN (their text, compiled: the GET route's head through the POST route's end), the engine behind a counter;
+// a page's own fetch passes their personVerdict as it passes the pin-all routes' (§6: same origin, no bearer)
+const TP0 = "app.get('/api/accounts/pool-terminal/plan', (req, res) => {", TP1 = "app.post('/api/accounts/pool-terminal/move', (req, res) => {";
+const T0 = RSRC.indexOf(TP0), T1 = RSRC.indexOf(TP1) < 0 ? -1 : RSRC.indexOf('\n});\n', RSRC.indexOf(TP1)) + 4;
+ok(T0 > 0 && once(TP0) && once(TP1) && RSRC.indexOf(TP1) > T0 && T1 > RSRC.indexOf(TP1), '§P the terminal press\'s two routes\' text is found once in account-usage-routes.js', { T0, T1 });
+const thits = { plan: 0, press: 0, last: null };
+const countedT = { terminalMovePlan: (...a) => { thits.plan++; return engT.terminalMovePlan(...a); }, pressTerminalMove: (...a) => { thits.press++; const r = engT.pressTerminalMove(...a); thits.last = r; return r; } };
+vm.runInThisContext('(function (app, engine, require) {\n' + RSRC.slice(T0, T1) + '\n})', { filename: ROUTES_FILE })(app, countedT, createRequire(ROUTES_FILE));
+app.get('/api/user-todos', (req, res) => res.json({ todos: { ...todosT.snapshot(), now: Date.now() } }));   // the For-you list as server.js answers it (the snapshot + the hub's clock)
+
 // ── the page: the REAL manage-agents bundle (and its red copy) ──
 const MA_FILE = path.join(REPO, 'src/lib/manage-agents.js');
 const MA_SRC = fs.readFileSync(MA_FILE, 'utf8');
@@ -136,6 +207,46 @@ const page = (bundle) => '<!doctype html><html data-theme="dark"><head><meta cha
 fs.writeFileSync(path.join(dir, 'www/index.html'), page('door.js'));
 fs.writeFileSync(path.join(dir, 'www/red.html'), page('door-red.js'));
 fs.writeFileSync(path.join(dir, 'www/red-mark.html'), page('door-red-mark.js'));
+// ── B-ca30 unit 2: the terminal notice's page — the REAL row renderer (src/lib/user-todos-row.js), the REAL For-you model (its row context
+// and its ONE press door: src/lib/user-todos-actions.js runAction → the declared button's door → src/lib/pool-terminal-move-dialog.js),
+// one bundle; its red copy of src/pool-terminal-move.js (ONE anchored edit: «It stops billing» said whatever the target bills) in its own ──
+const PTM_FILE = path.join(REPO, 'src/pool-terminal-move.js');
+const RED_PTM_SRC = anchored(fs.readFileSync(PTM_FILE, 'utf8'), "  lines.push(p && p.toBillsOverage\n    ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }\n    : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });\n",
+  "  globalThis.__plantStopsBilling = (globalThis.__plantStopsBilling || 0) + 1;   // RED COPY: «stops billing» said whatever the target bills\n  lines.push({ key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });\n", 'stops billing whatever the target bills');
+const redPtm = { name: 'red-pool-terminal-move', setup(b) { b.onLoad({ filter: /src[\\/]pool-terminal-move\.js$/ }, () => ({ contents: RED_PTM_SRC, loader: 'js', resolveDir: path.join(REPO, 'src') })); } };
+const entryT = `import { renderRow } from './user-todos-row.js';
+import { inboxModel } from './user-todos-actions.js';
+import { stampAt } from './page-time.js';
+class App {}
+const app = new App();
+app.ws = { onGlobal() { return () => { }; }, onStateChange() { } };
+app.sidebar = { _allSessions: [] };
+window.__cold = []; window.__presses = [];
+app._poolColdRestart = (sess, poolId) => { window.__cold.push({ sid: sess && sess.serverId, poolId }); };   // the page road's restart of a moved conversation: counted, never run here
+const model = inboxModel(app);   // THE For-you model: the row context every surface passes, and its ONE press door (runAction)
+const pop = document.createElement('div'); pop.id = 'user-todos-popup'; pop.className = 'usage-popup ut-popup'; Object.assign(pop.style, { top: '16px', left: '16px', right: 'auto', bottom: 'auto' });
+const flat = document.createElement('div'); flat.id = 'ut-flat'; flat.style.padding = '8px';
+document.body.append(pop, flat);
+// the notice drawn from the hub's list (GET /api/user-todos) by THE row renderer — in the tray, or flat on a phone page — and its press as
+// the panel makes it (src/lib/user-todos-panel.js: a .ut-action-exit pressed → model.runAction(the item, its answer))
+window.drawNotice = async (where) => {
+  const d = await (await fetch('/api/user-todos')).json();
+  const it = ((d && d.todos && d.todos.open) || []).find((i) => i && i.action && i.action.type === 'pool-terminal-move');
+  pop.replaceChildren(); flat.replaceChildren(); pop.style.display = where === 'flat' ? 'none' : '';
+  if (!it) return null;
+  const row = renderRow({ item: it }, model.rowCtx);
+  (where === 'flat' ? flat : pop).append(row);
+  row.addEventListener('click', (e) => { const b = e.target.closest('.ut-action-exit'); if (!b) return; b.disabled = true; Promise.resolve(model.runAction(it, b.dataset.answer)).then((v) => { window.__presses.push(v); }).finally(() => { b.disabled = false; }); });
+  return it.id;
+};
+window.whenOf = (ms) => stampAt(new Date(Number(ms)), { full: true });   // the confirm's own clock words (pool-terminal-move-dialog fmtTime)
+window.ready = true;`;
+for (const [out, plugins] of [['ca30.js', [stub]], ['ca30-red.js', [stub, redPtm]]]) {
+  await esbuild.build({ stdin: { contents: entryT, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'ca30-entry.js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2022', outfile: path.join(dir, 'www', out), logLevel: 'silent', loader: { '.css': 'text' }, plugins });
+}
+ok(fs.readFileSync(path.join(dir, 'www/ca30-red.js'), 'utf8').includes('__plantStopsBilling') && !fs.readFileSync(path.join(dir, 'www/ca30.js'), 'utf8').includes('__plantStopsBilling'), '§P the red copy of pool-terminal-move.js is in its own bundle only');
+fs.writeFileSync(path.join(dir, 'www/ca30.html'), page('ca30.js'));
+fs.writeFileSync(path.join(dir, 'www/ca30-red.html'), page('ca30-red.js'));
 app.use(express.static(path.join(dir, 'www')));
 
 let chrome = null, srv = null, sock = null, sock2 = null, version = '(not read)', skipped = 0;
@@ -358,6 +469,124 @@ try {
   else ok(red9.toasts.length === 2 && red9.toasts.some((x) => x.startsWith('Pool "Team":')), 'RED (witness: the copy\'s unmarked press ran): the pressing page shows the notice beside its own reply — two toasts for one press', red9);
 
   console.log(`    (§9 took ${Date.now() - t9} ms)`);
+  // ── B-ca30 unit 2 (lane bl-accounts, 主开发 r9539 / r9542): THE PICTURES of the terminal notice's press ──
+  console.log('§P1 B-ca30 unit 2 — the For-you row of the terminal notice (the REAL row renderer); its «Move now…» where it is drawn');
+  const tP = Date.now();
+  const ROW_MOVE = (where) => `document.querySelector('${where} .ut-item .ut-row-buttons .ut-action-exit[data-answer="move"]')`;
+  const DLG_T = `document.querySelector('#pool-terminal-move-dialog .dialog')`;
+  const confirmT = () => ev(`(() => { const d = ${DLG_T}; if (!d) return null; return { title: ((d.querySelector('.dialog-header h3') || {}).textContent) || '', lines: [...d.querySelectorAll('.pool-terminal-move-line')].map((e) => e.textContent),
+    refusal: [...d.querySelectorAll('.pool-terminal-move-refusal')].map((e) => e.textContent), go: ((d.querySelector('.pool-terminal-move-confirm') || {}).textContent) || '', cancel: ((d.querySelector('.btn-cancel') || {}).textContent) || '', shown: d.getClientRects().length > 0 }; })()`);
+  const openT = async (lang, file = 'ca30', where = '#user-todos-popup') => { await cdp('Page.navigate', { url: ORIGIN + '/' + file + '.html?lang=' + lang }); const up = await waitFor('window.ready === true'); const id = up ? await ev(`drawNotice(${J(where === '#ut-flat' ? 'flat' : 'popup')})`) : null; return typeof id === 'string' ? id : null; };
+  const pressMove = async (where, what) => { await clickEl(ROW_MOVE(where), what); return waitFor(`!!document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`); };
+  const cancelT = async (what) => { await clickEl(`document.querySelector('#pool-terminal-move-dialog .btn-cancel')`, what); return waitFor(`!document.getElementById('pool-terminal-move-dialog')`); };
+  const quietT = () => ({ submitted: roadT.submitted.length, ended: roadT.ended.length, wrote: wroteT.length, stamp: Number(sessT._heldRestartAskedAt) || 0 });   // what a restart would have touched
+  await cdp('Page.bringToFront');   // this page in front (§8 opened a second tab after it)
+  const drawn = await openT('en');
+  const it1 = itemT() || {};
+  const row1 = await ev(`(() => { const r = document.querySelector('#user-todos-popup .ut-item'); if (!r) return null; const bs = [...r.querySelectorAll('.ut-row-buttons .ut-action-exit')];
+    const b = bs[0] || null; let top = false;
+    if (b) { b.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); const q = b.getBoundingClientRect(); const h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); top = q.width > 0 && q.height > 0 && !!h && (h === b || b.contains(h)); }
+    return { id: r.dataset.id, text: ((r.querySelector('.ut-text') || {}).textContent) || '', detail: ((r.querySelector('.ut-detail') || {}).textContent) || '', buttons: bs.map((x) => [x.dataset.answer, (x.textContent || '').trim(), x.title]), top }; })()`);
+  await shot('ca30-notice-row.png');
+  ok(!!drawn && drawn === it1.id && !!row1 && row1.id === it1.id && row1.text === it1.text && /^Pool "Team T": conversation ".+" stays on Member D, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(row1.text)
+    && row1.detail.startsWith('Open it to move it: once its terminal window is open in a page') && row1.detail.includes('Until then it bills paid overage on Member D.')
+    && J(row1.buttons) === J([['move', 'Move now…', 'Move this conversation now: you see where it goes first']]) && row1.top === true,
+    '§P1 the notice\'s row, drawn by the REAL renderer from the hub\'s list: its words (Member D bills paid overage; a terminal no page has open), its detail (open it to move it), and ONE declared button «Move now…» on top where it is drawn (a person can press it)', { row1, item: { id: it1.id, text: it1.text } });
+
+  console.log('§P2 the press opens the REAL confirm on the hub\'s plan — en, then zh; Cancel writes nothing');
+  const planT = engT.terminalMovePlan(KEYT);   // read-only: what the confirm must say (asked of the engine itself, not counted)
+  const wantEn = planT && planT.ok ? PTM.moveLines(planT).map((l) => fill(l.key, l.params)) : [];
+  const hEn = { ...thits }, qEn = quietT();
+  const sawEn = await pressMove('#user-todos-popup', 'Move now… on the notice');
+  const cEn = await confirmT();
+  await shot('ca30-confirm-en.png');
+  ok(sawEn && !!cEn && cEn.shown === true && planT.ok === true && planT.to === Q && planT.toBillsOverage === false && thits.plan === hEn.plan + 1
+    && cEn.title === 'Move this conversation now' && J(cEn.lines) === J(wantEn) && cEn.go === 'Move now' && cEn.cancel === 'Cancel' && cEn.refusal.length === 0
+    && cEn.lines.some((x) => x.includes(' onto Member Q now? It ends the conversation and resumes it there') && x.endsWith('nothing is sent into it, so the move bills no turn.'))
+    && cEn.lines.some((x) => x.includes('whatever runs in its terminal is stopped')) && cEn.lines.includes('It stops billing paid overage on Member D.'),
+    '§P2 «Move now…» opens the REAL confirm on the hub\'s plan (ONE read reached the engine): the target named (Member Q); it ends the conversation and resumes it there; nothing is sent into it, so the move bills no turn; whatever runs in its terminal is stopped; and — the target billing none — «It stops billing paid overage on Member D.»', { cEn, plan: planT, hits: thits });
+  const goneEn = await cancelT('Cancel (the confirm)');
+  await sleep(300);
+  const pressedEn = await ev('window.__presses'), coldEn = await ev('window.__cold.length');
+  ok(goneEn && J(pressedEn) === J([false]) && thits.press === hEn.press && coldEn === 0 && !!itemT() && sessionsT.has(SIDT) && J(quietT()) === J(qEn),
+    '§P2 Cancel: the confirm closes and its door answers «not moved»; no press reached the hub, nothing restarted (the page ran no restart, the hub\'s road was asked nothing, nothing written to the terminal, no restart stamped), the notice stays open', { pressedEn, coldEn, hits: thits, quiet: quietT() });
+  const zhKeysT = [...(planT && planT.ok ? PTM.moveLines(planT).map((l) => l.key) : ['(no plan)']), 'Move this conversation now', 'Move now', 'Move now…'];
+  const zhOkT = zhKeysT.every((k) => typeof ZH[k] === 'string' && ZH[k] !== k);
+  const wantZh = planT && planT.ok ? PTM.moveLines(planT).map((l) => fill(ZH[l.key] || l.key, l.params)) : [];
+  await openT('zh');
+  const btnZh = await ev(`((${ROW_MOVE('#user-todos-popup')}) || {}).textContent || ''`);
+  const sawZh = await pressMove('#user-todos-popup', 'Move now… (zh)');
+  const cZhT = await confirmT();
+  await shot('ca30-confirm-zh.png');
+  ok(zhOkT && btnZh.trim() === ZH['Move now…'] && sawZh && !!cZhT && cZhT.title === ZH['Move this conversation now'] && J(cZhT.lines) === J(wantZh) && cZhT.go === ZH['Move now']
+    && cZhT.lines.some((x) => x.includes('Member Q')) && cZhT.lines.includes(fill(ZH['It stops billing paid overage on {member}.'] || '?', { member: 'Member D' })),
+    '§P2 zh: the row\'s button, the confirm\'s title, its lines and its «Move now» are the zh dictionary\'s own rows (the target and the member by name)', { btnZh, cZhT });
+  await cancelT('Cancel (zh)');
+
+  console.log('§P3 AT THE CAP — Member Q\'s hour of restarts filled: «Move now» refused by name; the item stays, nothing restarted');
+  const hourOf = (key) => { const v = engT.spendGuard.authorize({ reason: 'pool-restart', session: null, identity: { key, name: key }, hold: false }); return v && v.counts ? v.counts.hour : -1; };
+  for (let i = 0; i < 400 && hourOf(Q) < 30; i++) engT.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: Q, name: 'Member Q' }, hold: null });   // test-pool-never-bill-engine fillCap: through the ceiling's own note
+  const hCap = { ...thits }, qCap = quietT();
+  await openT('en');
+  const sawCap = await pressMove('#user-todos-popup', 'Move now… (at the cap)');
+  await clickEl(`document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`, 'Move now (the confirm, at the cap)');
+  for (const t0 = Date.now(); thits.press === hCap.press && Date.now() - t0 < 10000;) await sleep(60);
+  const capAns = thits.press > hCap.press ? thits.last : null;
+  const whenCap = capAns && Number(capAns.retryAfter) > 0 ? await ev(`whenOf(${Number(capAns.retryAfter)})`) : null;
+  const wantCap = fill('Not moved: {target} has reached its limit of {bound} turns nobody typed this hour (a restart counts as one). It frees at {when}; the item stays.',
+    { target: 'Member Q', bound: String((capAns && capAns.limits && capAns.limits.perIdentityHour) || '?'), when: whenCap || '?' });
+  const toastCap = await waitToast('Not moved: Member Q has reached its limit of ');
+  const goneCap = await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
+  await shot('ca30-cap-refusal.png');
+  ok(sawCap && hourOf(Q) >= 30 && !!capAns && capAns.ok === false && capAns.code === 'hour-cap' && Number(capAns.limits && capAns.limits.perIdentityHour) > 0 && Number(capAns.retryAfter) > Date.now()
+    && typeof whenCap === 'string' && whenCap.length > 0 && toastCap === wantCap && goneCap,
+    '§P3 at the cap «Move now» is refused BY NAME: the toast names the bound (its turns nobody typed this hour) and when it frees, in the page\'s own clock words; the confirm closes', { capAns, toastCap, wantCap });
+  await sleep(300);
+  const coldCap = await ev('window.__cold.length');
+  ok(thits.press === hCap.press + 1 && !!itemT() && coldCap === 0 && sessionsT.has(SIDT) && J(quietT()) === J(qCap),
+    '§P3 …ONE press reached the hub; the notice stays open and nothing restarted (the page ran no restart, the hub\'s road was asked nothing, nothing written to the terminal, no restart stamped on the conversation)', { hits: thits.press, coldCap, quiet: quietT() });
+
+  console.log('§P4 a PHONE (382×580, touch) — the confirm on a phone page');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 382, height: 580, deviceScaleFactor: 2.75, mobile: true });
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }, { name: 'pointer', value: 'coarse' }] });
+  const tapEl = async (expr, what) => {   // a finger through THE still door (scripts/scratch.mjs stillPresser, touch)
+    await ev(`(() => { const el = (${expr}); if (el) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); return !!el; })()`);
+    if (!(await press('JS:' + expr, { touch: true }))) throw new Error('not tapped: ' + what + ' ' + J(press.last && { verdict: press.last.verdict, landed: press.last.landed, under: press.last.look && press.last.look.under }));
+  };
+  const hPh = { ...thits };
+  const drawnPh = await openT('en', 'ca30', '#ut-flat');
+  await tapEl(ROW_MOVE('#ut-flat'), 'Move now… (phone)');
+  const sawPh = await waitFor(`!!document.querySelector('#pool-terminal-move-dialog .pool-terminal-move-confirm')`);
+  const cPh = await ev(`(() => { const d = ${DLG_T}; if (!d) return null; const r = d.getBoundingClientRect();
+    const onTop = (e) => { if (!e) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); const q = e.getBoundingClientRect(); const h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.width > 0 && q.left >= 0 && q.right <= innerWidth + 0.5 && !!h && (h === e || e.contains(h)); };
+    return { vw: innerWidth, vh: innerHeight, left: r.left, right: r.right, lines: [...d.querySelectorAll('.pool-terminal-move-line')].map((e) => e.textContent), go: onTop(d.querySelector('.pool-terminal-move-confirm')), cancel: onTop(d.querySelector('.btn-cancel')) }; })()`);
+  await shot('ca30-confirm-phone.png');
+  ok(!!drawnPh && sawPh && !!cPh && cPh.vw === 382 && cPh.left >= 0 && cPh.right <= cPh.vw + 0.5 && J(cPh.lines) === J(wantEn) && cPh.go === true && cPh.cancel === true && thits.plan === hPh.plan + 1,
+    '§P4 a PHONE (382×580, touch): the notice\'s «Move now…» tapped opens the confirm inside the screen\'s width, its lines whole, «Move now» and «Cancel» each on top where it is drawn', cPh);
+  await tapEl(`document.querySelector('#pool-terminal-move-dialog .btn-cancel')`, 'Cancel (phone)');
+  await waitFor(`!document.getElementById('pool-terminal-move-dialog')`);
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
+
+  console.log('§P5 RED COPY of pool-terminal-move.js — «It stops billing» said whatever the target bills; on a target that bills paid overage too');
+  fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(true));   // Q bills paid overage too now (its raw reading: overage IN USE)
+  const planBoth = engT.terminalMovePlan(KEYT);
+  await openT('en');
+  await pressMove('#user-todos-popup', 'Move now… (Q bills too)');
+  const cBoth = await confirmT();
+  await cancelT('Cancel (Q bills too)');
+  ok(!!planBoth && planBoth.ok === true && planBoth.toBillsOverage === true && !!cBoth && !cBoth.lines.some((x) => /stops billing/.test(x)) && cBoth.lines.includes('Member Q bills paid overage too: its turns go on billing paid overage there.'),
+    '§P5 the control: on a target that bills paid overage too the REAL confirm never says «stops billing» — it says Member Q bills paid overage too', { planBoth, cBoth });
+  await openT('en', 'ca30-red');
+  await pressMove('#user-todos-popup', 'Move now… (red copy)');
+  const redT = await ev(`({ plant: globalThis.__plantStopsBilling || 0, lines: [...document.querySelectorAll('#pool-terminal-move-dialog .pool-terminal-move-line')].map((e) => e.textContent) })`);
+  await cancelT('Cancel (red copy)');
+  fs.writeFileSync(path.join(cacheT, Q + '.json'), readingT(false));   // Q as it was
+  if (redT.plant !== 1) { skipped++; console.log('  ⊘ SKIP §P5 — the copy\'s line never ran at the confirm (witness ' + J(redT) + '): no red judged'); }
+  else ok(redT.lines.includes('It stops billing paid overage on Member D.') && !redT.lines.some((x) => /bills paid overage too/.test(x)), 'RED (witness: the copy\'s line ran at the confirm): on a target that bills paid overage too the copy says «It stops billing paid overage on Member D.» — the legs above read the plan\'s own words, never a fixed sentence', redT);
+  console.log(`    (§P1–§P5 took ${Date.now() - tP} ms)`);
   ok(errors.length === 0, 'no page exceptions', errors);
 } catch (e) { ok(false, 'the run: ' + String((e && e.stack) || e).slice(0, 600)); }
 finally {
@@ -367,6 +596,8 @@ finally {
   try { chrome && chrome.kill('SIGKILL'); } catch { }
   try { srv && srv.close(); } catch { }
   try { am.close(); } catch { }
+  try { todosT.stop(); } catch { }
+  try { amT.close(); } catch { }
   await sleep(200);
   console.log(PNG ? 'PNGs: ' + PNG : 'PNGs: not kept (set PIN_ALL_PNG_DIR to keep them)');
   fs.rmSync(dir, { recursive: true, force: true });
