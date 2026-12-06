@@ -737,6 +737,32 @@ app.post('/api/accounts/pool-cross/asks/:askId', (req, res) => {
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
 });
+// B-ca30 unit 2 (主开发 r9427 fork (a), r9429): THE PRESS on the terminal notice — a person press only (personVerdict: every bearer, an
+// agent, a job, an automation key, and another site refused). GET = its plan (nothing written: what the confirm says); POST = the press,
+// judged again ({key, expectTo}: the item conversation and the target the confirm SHOWED); its answer carries the ONE restart the
+// pressing page runs itself. The spend row is the engine one (TERMINAL_PRESS_ROW)
+app.get('/api/accounts/pool-terminal/plan', (req, res) => {
+  try {
+    const who = require('../routes/vault.js').personVerdict(req);
+    if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person press only' });
+    if (typeof engine.terminalMovePlan !== 'function') return res.status(503).json({ ok: false, error: 'pool engine unavailable', code: 'no_engine' });
+    const key = typeof req.query?.key === 'string' && /^[\w.:-]{1,200}$/.test(req.query.key) ? req.query.key : null;
+    if (!key) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the conversation by its item key' });
+    res.json(engine.terminalMovePlan(key));   // a refusal is a plan too (its code): the confirm says it
+  } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
+});
+app.post('/api/accounts/pool-terminal/move', (req, res) => {
+  try {
+    const who = require('../routes/vault.js').personVerdict(req);
+    if (!who.ok) return res.status(who.status || 403).json({ ok: false, code: who.code || 'human_only', error: who.error || 'a person press only' });
+    if (typeof engine.pressTerminalMove !== 'function') return res.status(503).json({ ok: false, error: 'pool engine unavailable', code: 'no_engine' });
+    const b = req.body || {};
+    if (typeof b.key !== 'string' || !/^[\w.:-]{1,200}$/.test(b.key) || typeof b.expectTo !== 'string' || !b.expectTo) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the conversation (key) and the target the confirm showed (expectTo)' });
+    const r = engine.pressTerminalMove(b.key, { expectTo: b.expectTo });
+    if (!r || !r.ok) return res.status((r && r.status) || 409).json({ ...(r || {}), ok: false, code: (r && r.code) || 'failed' });
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
+});
 app.post('/api/accounts/:poolId/pin', (req, res) => {
   try {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });

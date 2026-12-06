@@ -46,7 +46,7 @@ const PRODUCERS = {
   'src/server/sign-in-notice.js': { origin: 'agent', scope: 'conversation', types: ['sign-in-ask'], why: 'B-1bdf unit 1 (lane bl-windows): the sign-in notice\'s card, filed under the asking conversation\'s own key (its chat draws the card)' },
   'src/server/vault-hooks.js': { origin: 'vault', scope: 'group', types: ['vault-unlock', 'vault-use-failed', 'vault-rotate'] },
   'src/server/dial-health-watch.js': { origin: 'machines', scope: 'group', types: [] },
-  'src/server/usage-pool-engine.js': { origin: 'pool', scope: 'mixed', types: ['reset-credit', 'pool-cross-provider'] },
+  'src/server/usage-pool-engine.js': { origin: 'pool', scope: 'mixed', types: ['reset-credit', 'pool-cross-provider', 'pool-terminal-move'] },
   'src/server/jobs-wiring.js': { origin: 'jobs', scope: 'mixed', types: [], why: 'a job\'s ask is answered in its own form (jobId) — no card; a job with no owner conversation files under the Background Work group, and (B-2566\'s remainder) the «results wait for a machine» item is the machine\'s, in that group — no conversation draws it, nothing to press' },
   'src/server/channels-engine.js': { origin: 'channels', scope: 'group', types: ['channel-reauth', 'channel-store-damaged'] },   // B-f276 1b: + a damaged channels file's door
   'src/server/channels-access.js': { origin: 'channels', scope: 'about', types: ['channel-access-request', 'channel-watch-request', 'channel-held-digest'] },   // r8831: the access request files its own row (open-channel: its pointers filed before, drawn again at the boot reconcile)   // r6: a held digest's decision (no `about` — the owner's tray)

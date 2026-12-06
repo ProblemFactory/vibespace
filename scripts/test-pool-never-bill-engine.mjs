@@ -830,7 +830,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-pay'; conv(w, sid, { mode: 'terminal' });
       waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 ① a TERMINAL conversation on a member billing paid overage, waiting for a page: ONE For-you notice under its OWN key (its row's «Go to this session» opens the window), saying the member bills and what «open it» does (${JSON.stringify(one.map((i) => [i.text, i.detail]))})`,
-        one.length === 1 && one[0].origin === 'pool' && one[0].kind === 'notice' && !one[0].action && /stays on acct-d, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(one[0].text)
+        one.length === 1 && one[0].origin === 'pool' && one[0].kind === 'action' && one[0].action && one[0].action.type === 'pool-terminal-move' && one[0].action.poolId === w.P && /stays on acct-d, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(one[0].text)
         && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it at its next pass, normally within half a minute; if the move must wait, its window says why\./.test(one[0].detail || '') && !/acct-q/.test(one[0].detail || ''), one);
       waitOnce(w, sid);
       ck('B-ca30 ② the next wait files NO second item — the open item is the mark', itemsOf(sid).length === 1, itemsOf(sid).length);
@@ -881,7 +881,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const follower = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle', mode: 'terminal' }; w.sessions.set(sid, s); return s; };
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-follow'; follower(w, sid); waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 r9431 ② a FOLLOWER of the default (no own link): its notice says it stays until the person moves it, and how — never «the pool moves it» (${JSON.stringify(one.map((i) => i.detail))})`,
-        one.length === 1 && /^It stays on acct-d until you move it: no pass of its pool moves it while it runs \(it follows the pool's default, or its pool does not place by itself\)\. To move it, open it \(Go to this session, on this item\), end it and resume it/.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
+        one.length === 1 && /^It stays on acct-d until you move it: no pass of its pool moves it while it runs\. Press Move now… on this item \(you see where it goes first\), or open it \(Go to this session, on this item\), end it and resume it: its account chip's choice applies then\./.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-manual'; conv(w, sid, { mode: 'terminal' }); w.am._state.accounts.find((x) => x.id === w.P).auto = false; waitOnce(w, sid); const one = itemsOf(sid);   // a legacy record: updatePool ignores auto:false (the whole-pool manual switch is retired)
       ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail));
       w.am._state.accounts.find((x) => x.id === w.P).auto = true; quietSync(() => w.eng.closeTerminalPayingItems());   // the pool places it by itself again: those words no longer hold
@@ -907,6 +907,70 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       const engLate = M.load(ENG_REL, anchored(src0, "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n", "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
       const r = await passLeg(engLate);
       ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves both notices OPEN (${JSON.stringify(r)})`, r.pools.length === 0 && r.ended === 1 && r.wordsChanged === 1, r); }
+    // B-ca30 unit 2 (主开发 r9427 fork (a), r9429, r9382 (3)) — THE PRESS «Move now…» on the terminal notice. The plan (read-only) names the
+    // target the pool chose; the press judges it AGAIN and hands ONE restart to the PRESSING page alone (the page road: ONE TERMINAL_PRESS_ROW
+    // authorized and noted, the in-flight stamp, the carry); nothing ends at the hub; the item STAYS until the pass sees it moved.
+    const pressWorld = (E = engMod, scene = { D: PAYING, Q: LIVE }) => { const w = termWorld(scene, E), sid = 'sess-term-press-' + (++tdN); conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); return { w, sid, key: 'claude:c-' + sid }; };
+    const spendAsks = (w) => { const a = []; const g = w.eng.spendGuard, oa = g.authorize, on = g.note; g.authorize = (q) => { const v = oa.call(g, q); if (q && q.session) a.push({ reason: q.reason, ok: !!(v && v.ok) }); return v; }; g.note = (q) => { if (q && q.session) a.push({ note: q.reason }); return on.call(g, q); }; return a; };
+    const fillCap = (w, to) => { for (let i = 0; i < 400 && countOfKey(w, to) < 30; i++) w.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: to, name: 'x' }, hold: null }); };
+    const PTM = require(path.join(REPO, 'src/pool-terminal-move.js'));
+    { const { w, sid, key } = pressWorld(); const a = spendAsks(w);
+      const plan = w.eng.terminalMovePlan(key);
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      const again = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      const words = PTM.moveLines(plan).map((l) => l.key).join(' | ');
+      ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
+        plan.ok === true && plan.to === w.id.Q && plan.toBillsOverage === false && plan.counted === true && plan.turnSeen === false
+        && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 4
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].pressed === true
+        && a.filter((x) => x.reason === 'pool-restart' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart').length === 1
+        && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
+    // a target that bills paid overage too: never «stops billing»
+    { const { w, key } = pressWorld(engMod, { D: PAYING, Q: PAYING }); const plan = w.eng.terminalMovePlan(key);
+      const lines = plan.ok ? PTM.moveLines(plan).map((l) => l.key) : [];
+      ck(`B-ca30 unit 2 ① a target that bills paid overage too: the confirm never says «stops billing» — it says the turns go on billing paid overage there (${plan.code || lines.join(' | ')})`,
+        plan.ok === true && plan.toBillsOverage === true && !lines.some((k) => /stops billing/.test(k)) && lines.some((k) => /^\{target\} bills paid overage too/.test(k)), plan); }
+    // REFUSED BY NAME, nothing ended, nothing counted, the item stays
+    { const { w, sid, key } = pressWorld(); const a = spendAsks(w); const plan = w.eng.terminalMovePlan(key);
+      const changed = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: 'acct-other' }));
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE)));
+      const stopped = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING)));
+      const still = itemsOf(sid).length;
+      w.sessions.delete(sid); const ended = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      ck(`B-ca30 unit 2 ② refused BY NAME, nothing ended and nothing counted: another target than the one shown (${changed.code}), its member stopped billing (${stopped.code}), the conversation ended (${ended.code}); the item stays (${still}); each has its sentence`,
+        changed.code === 'target-changed' && stopped.code === 'not-paying' && ended.code === 'ended' && still === 1 && a.length === 0
+        && [changed, stopped, ended].every((x) => !/^Not moved: the hub refused it/.test(PTM.refusalLine(x.code, x).key)), { changed, stopped, ended, a }); }
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-press-none'; conv(w, sid, { mode: 'terminal' }); quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
+      const p = w.eng.terminalMovePlan('claude:c-' + sid);
+      ck(`B-ca30 unit 2 ② no other account for it (the wait wanted no target and its link is the member it stays on): the plan opens to its sentence, no move offered (${p.code}: ${PTM.refusalLine(p.code, p).key})`,
+        p.ok === false && p.code === 'no-target' && /^The pool has no other account for it now/.test(PTM.refusalLine(p.code, p).key), p); }
+    // AT THE CAP: refused BY NAME with its bound and when it frees; nothing ended; the item stays (r9429)
+    { const { w, sid, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q);
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      const line = r ? PTM.refusalLine(r.code, r, { fmtTime: (ms) => 'T' + ms }) : null;
+      ck(`B-ca30 unit 2 ③ AT THE CAP the press is refused BY NAME, with its bound and when it frees (${line && line.key} ${JSON.stringify(line && line.params)}); nothing ended; the item stays`,
+        r && r.ok === false && r.code === 'hour-cap' && r.limits && Number(r.limits.perIdentityHour) === 30 && Number(r.retryAfter) > Date.now() && line.params.bound === '30' && line.params.when === 'T' + r.retryAfter && /It frees at \{when\}; the item stays\.$/.test(line.key)
+        && w.sessions.has(sid) && itemsOf(sid).length === 1, r); }
+    // THE ROW IS CHOSEN IN ONE PLACE (r9429): the owner's A is that ONE line naming an attended row — the flipped copy (a stand-in attended
+    // row, owner-group-wake) is NOT refused at the cap, and its confirm no longer says the restart is counted
+    { const engA = M.load(ENG_REL, anchored(engText, "const TERMINAL_PRESS_ROW = 'pool-restart';\n", "const TERMINAL_PRESS_ROW = 'owner-group-wake';   /* the owner option A, a stand-in attended row */\n", 'the press row, flipped to A'), 'terminal-press-row-a');
+      const { w, key } = pressWorld(engA); const plan = w.eng.terminalMovePlan(key); fillCap(w, w.id.Q);
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      ck(`B-ca30 unit 2 ③ the row is chosen in ONE place: its A copy (that one line naming an attended row) is not refused at the cap (${r && (r.code || 'moved')}) and its confirm drops the count (counted ${plan.counted})`,
+        plan.ok === true && plan.counted === false && r && r.ok === true, { plan, r }); }
+    // THE POOL NEVER PRESSES IT: only the route calls the press
+    { const calls = engText.split('\n').filter((l) => /pressTerminalMove\(/.test(l) && !/^\s*(\/\*\*|\*)/.test(l) && !/^function pressTerminalMove\(/.test(l));
+      ck(`B-ca30 unit 2 ④ nothing presses it by itself: the engine calls pressTerminalMove nowhere — only its definition and its hand to the routes (${calls.length} calls)`, calls.length === 0 && /terminalMovePlan, pressTerminalMove,/.test(engText), calls); }
+    // REDS: the release (the item with no press); a press that skips the re-judge (it moves a conversation that stopped billing)
+    { const engBare = M.load(ENG_REL, anchored(engText, " itemKey, action: { type: 'pool-terminal-move', poolId },", " itemKey,", 'the release: a notice with no press'), 'terminal-press-bare');
+      const w = termWorld({ D: PAYING, Q: LIVE }, engBare), sid = 'sess-term-bare'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const one = itemsOf(sid);
+      ck(`B-ca30 unit 2 RED (the release): the notice carries NO press — nothing on the item moves it (${JSON.stringify(one.map((i) => i.action || null))})`, one.length === 1 && !one[0].action, one); }
+    { const engSkip = M.load(ENG_REL, anchored(engText, "  if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };\n", "  /* RED: the re-judge skipped */\n", 'a press that skips the re-judge'), 'terminal-press-skip');
+      const { w, key } = pressWorld(engSkip); const plan = w.eng.terminalMovePlan(key);
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE)));
+      const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      ck(`B-ca30 unit 2 RED (a press that skips the re-judge): a conversation whose member STOPPED billing is moved anyway (${r && (r.code || 'moved')})`, r && r.ok === true, r); }
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
@@ -1189,7 +1253,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const r3 = quietSync(() => w3.eng.applyCrossMove(w3.P, 'sess-rs-cross3', s3, w3.id.D, { ...d, to: w3.id.Q }));
     ck('㉔ RED (today\'s shape): the page-only check leaves it waiting for a page though the hub\'s road could restart it', r3.moved === false && r3.why === 'no-client' && holder.road.ended.length === 0, r3); }
   // RED: the door without its count (the page's road, the guard taken out there)
-  { const uncounted = M.load(ENG_REL, anchored(engText, "      try { av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }\n", "      av = { ok: true, hold: null }; const spendGuard = { note() { }, release() { } };   // the count taken out\n", 'the restart\'s count'), 'restart-uncounted');
+  { const uncounted = M.load(ENG_REL, anchored(engText, "      try { av = spendGuard.authorize({ reason: t.pressed ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }\n", "      av = { ok: true, hold: null }; const spendGuard = { note() { }, release() { } };   // the count taken out\n", 'the restart\'s count'), 'restart-uncounted');
     const p = page(), w = cold(uncounted), sid = 'sess-rs-red'; conv(w, sid, { page: p }); const c0 = countOf(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
     ck(`㉔ RED: a door without the count restarts uncounted (${c0} → ${countOf(w, sid)}, the page asked ${p.sent.length})`, p.sent.length === 1 && countOf(w, sid) === c0); }

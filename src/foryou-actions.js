@@ -185,6 +185,13 @@ const ROWS = Object.freeze([
     ]) },
   // ── the account pool ──
   { type: 'pool-cross-provider', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },
+  // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): a TERMINAL conversation that keeps billing paid overage — its notice carries ONE press,
+  // «Move now…», a person press only: the confirm says first (the hub plan), the hub judges it again, the PRESSING page restarts it in its
+  // own terminal window. A terminal window has no chat card: the For-you row and window draw it. The person ✕ stays final for the episode
+  { type: 'pool-terminal-move', identity: null, producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'src/lib/user-todos-row.js — the For-you row and window draw its press (a terminal window has no chat card)', kind: 'check', scope: 'conversation',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'move', label: i18nKey('Move now…'), title: i18nKey('Move this conversation now: you see where it goes first'), door: 'terminal-move' }),
+    ]) },
   { type: 'reset-credit', identity: null, producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'reply', card: 'row', handled: true, chat: false, owner: 'the limit wall card\'s «Use a reset credit» (design-reset-credits) — src/lib/chat-renderers.js', on: 'the limit card in this conversation', scope: 'conversation' },
   // ── apps ──
   // lane login-request-card (majordomo piece 3b — the owner's addition, 2026-11-16): an agent that may NOT end a conversation PROPOSES
