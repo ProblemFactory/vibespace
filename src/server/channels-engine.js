@@ -6724,6 +6724,10 @@ function create(deps = {}) {
     walkTimers.delete(adapterId); walkQueues.delete(adapterId); walkSaidAt.delete(adapterId); walkKick.delete(adapterId); walkForeignSaid.delete(adapterId); walkLogs.delete(adapterId);   // U2: the logs' size too
     const pre = `${adapterId}/`;
     for (const k of [...walkHeadOut.keys()]) if (k.startsWith(pre)) walkHeadOut.delete(k);
+    // B-5ab4 unit 3 (the short round's should, r9523): the all-mail walk's memories go too — its next look, what it held, the ids it
+    // remembered as landed with their manifest owed (an account added back under the same id starts from nothing)
+    const hc = coldWalkTimers.get(adapterId); if (hc) clearTimeout(hc);
+    coldWalkTimers.delete(adapterId); coldWalkMem.delete(adapterId); coldPendingIds.delete(adapterId);
   }
   /** At the start: the walks a PERSON turned on continue (only a record a person wrote — `by: 'owner'`; anything else is left as it
    *  is). The record keeps every wait (its end) and every ladder: a restart inside the vendor's wait looks again only at its end. */
@@ -6765,7 +6769,7 @@ function create(deps = {}) {
    *  null while the archive is not read (the walk HOLDS then: an archive not read is never taken for an empty one, so nothing that may
    *  stand there is named again; the doors' «listed» answers false there). */
   const coldLive = (acct, id) => { const c = store.cold; if (!c || !c.holds(acct)) return null; const pr = c.probe(acct, String(id)); return pr ? pr.live === true : null; };
-  const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1, ended: false, listedBy: undefined, pending: { rows: 0, bytes: 0, landings: 0 }, tries: new Map() }; coldWalkMem.set(id, m); } return m; };
+  const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1, ended: false, listedBy: undefined, covered: undefined, pending: { rows: 0, bytes: 0, landings: 0 }, tries: new Map() }; coldWalkMem.set(id, m); } return m; };
   /** r9356 (4): THE COLD STORE STARTS ONLY FOR A PERSON's ACT — a mail record a person switched on, or one whose archive exists. */
   function coldStartOwed() {
     const cold = store && store.cold;
@@ -6812,6 +6816,7 @@ function create(deps = {}) {
     let x = ColdWalk.counted(w, d);
     if (r && m.seenSeg >= 0) coldCheckTo(r, m.seenSeg + 1);
     if (r && m.pending.rows > 0) { coldCheckTo(r, 1, m.pending.bytes); x = ColdWalk.landed(x, { rows: m.pending.rows, cursor: x.cursor, landings: m.pending.landings }); m.pending = { rows: 0, bytes: 0, landings: 0 }; }
+    if (m.covered !== undefined) x = ColdWalk.coveredAt(x, m.covered);   // r9523: what it listed under rides every save (words only)
     return x;
   };
   async function coldWalkStart(rec, { by = null } = {}) {
@@ -6948,6 +6953,7 @@ function create(deps = {}) {
         // what is kept stays (a narrowing removes nothing), what is held from the earlier pages lands
         const restarted = !!(pg && pg.restarted);
         m.listedBy = pg && typeof pg.query === 'string' ? pg.query : null;
+        m.covered = ColdWalk.coveredOf(pg && pg.as);   // r9523: the setting this page was listed under — the card's words after an end
         m.page = { at: restarted ? null : (tok || null), ids: Array.isArray(pg && pg.ids) ? pg.ids : [], i: 0, next: pg && pg.next ? pg.next : null };
         m.delta.listed = (m.delta.listed || 0) + m.page.ids.length;
       } else {

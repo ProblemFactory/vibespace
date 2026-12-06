@@ -1153,10 +1153,14 @@ function archiveKeptText(a, { t = defaultT } = {}) {
  *  adapter's option labels: the dictionaries hold them); the walk lists by that same setting, as it stands at each page. */
 function coversText(o, { t = defaultT } = {}) {
   const v = o && typeof o === 'object' ? o : {};
-  const scope = typeof v.scope === 'string' ? v.scope : 'inbox';
+  // the adapter's own scopeOf (src/channels/gmail.js; the short round's should, r9523): a custom query on an unset or default scope IS
+  // the query scope — so raw record options are told what the walk lists by, as the applied options are
+  const q = String(v.query || '').trim();
+  const raw = typeof v.scope === 'string' ? v.scope : '';
+  const scope = !raw || raw === 'inbox' ? (q && q !== 'label:INBOX' ? 'query' : 'inbox') : raw;
   if (scope === 'all') return t('All mail (not spam or trash)');
   if (scope === 'labels') return `${t('These labels')}: ${String(v.labels || '').trim() || 'INBOX'}`;
-  if (scope === 'query') return `${t('A search query')}: ${String(v.query || '').trim() || 'label:INBOX'}`;
+  if (scope === 'query') return `${t('A search query')}: ${q || 'label:INBOX'}`;
   return t('Inbox');
 }
 function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
@@ -1166,13 +1170,27 @@ function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
   // r9469 (e): said where the press is — a walk the owner started goes on, also after a restart or an update, until the owner stops it
   const order = { text: t("The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted."), warn: false };
   // r9469 (the must): what it fetches — the account's own setting, how to fetch more, what a change does
-  const covers = { text: t("It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.", { what: coversText(x.options, { t }) }), warn: false };
+  const what = coversText(x.options, { t });
+  const covers = { text: t("It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.", { what }), warn: false };
+  // r9523 (the short round's must): AFTER AN END THERE IS NO NEXT PAGE — a widened setting is fetched only by a new press. A done walk
+  // says what it fetched (the setting it listed under, kept on the record) and that a new fetch takes more once the setting is widened;
+  // an end that still offers the press names what that press would fetch NOW (the setting may have changed since)
+  const coversNow = { text: t("A new fetch takes what this account's Mailbox setting covers now: {what}; to fetch more, widen that setting first — what is kept is skipped.", { what }), warn: false };
+  const then = w.covered ? coversText(w.covered, { t }) : null;
+  const fetched = then !== null && then === what
+    ? [{ text: t("It fetched what this account's Mailbox setting covers: {what}. To fetch more, widen that setting, then fetch again — a new fetch skips what is kept.", { what }), warn: false }]
+    : [...(then !== null ? [{ text: t("It fetched what this account's Mailbox setting covered then: {what}.", { what: then }), warn: false }] : []), coversNow];
   // r9356 (1): the RATE from numbers the hub holds (the background's share of the account's minute, a thread's units) — no total, and
   // the share in the vendor's own units (the walk card words no percentage, r6571)
   const rate = () => t('about {n} threads a day, at the {units} vendor units a minute this account gives the background', { n: (Number(w.perDay) || 0).toLocaleString('en-US'), units: (Number(w.share && w.share.unitsPerMin) || 0).toLocaleString('en-US') });
   // r9469 (b): words that promise only what happens — a new fetch lists them again only once this one has ended (a press after a Stop
   // goes on from where it stopped)
-  const unreadLine = (over = false) => (unread > 0 ? [{ text: over ? t('{n} threads could not be read — a new fetch lists them again', { n: unread.toLocaleString('en-US') }) : t('{n} threads could not be read so far', { n: unread.toLocaleString('en-US') }), warn: true }] : []);
+  // r9523's should: an end with NO press promises no new fetch — the plain count
+  const unreadLine = (mode = 'so-far') => {
+    if (!(unread > 0)) return [];
+    const n = unread.toLocaleString('en-US');
+    return [{ text: mode === 'again' ? t('{n} threads could not be read — a new fetch lists them again', { n }) : mode === 'plain' ? t('{n} threads could not be read', { n }) : t('{n} threads could not be read so far', { n }), warn: true }];
+  };
   if (w.foreign) return { lines: [{ text: t("This account's earlier-mail record is of a kind this version does not read — it is kept as it is, and nothing is fetched."), warn: true }], verb: null };
   if (w.ownerKnown === false && !w.on) return { lines: [{ text: t("This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again."), warn: true }], verb: null };
   if (x.walkBounded && !w.on) return { lines: [{ text: t('Keeping is bounded on this hub, so earlier mail is not fetched — the next trim would delete it.'), warn: false }], verb: null };
@@ -1184,10 +1202,12 @@ function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
   if (w.phase === 'ended') {
     // nothing a new press could change — and the identity's end only while the identity is still unknown (r9469 (b): known again ⇒ the press is back)
     const stays = ['held', 'adoptable', 'manifest-full', 'archive-full', 'account-id'].includes(w.why) || (w.why === 'owner-unknown' && w.ownerKnown !== true);
-    return { lines: [{ text: `${t('Fetching earlier mail ended: {words}', { words: coldEndText(w.why, { t, max: segsMax }) })} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: true }, ...unreadLine(true)], verb: stays ? null : 'start' };
+    return { lines: [{ text: `${t('Fetching earlier mail ended: {words}', { words: coldEndText(w.why, { t, max: segsMax }) })} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: true }, ...unreadLine(stays ? 'plain' : 'again'), ...(stays ? [] : [coversNow])], verb: stays ? null : 'start' };
   }
-  if (w.phase === 'done') return { lines: [{ text: `${t('All earlier mail is listed')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: false }, ...unreadLine(true), covers, order], verb: 'start' };
-  if (w.phase === 'stopped') return { lines: [{ text: `${t('Fetching earlier mail stopped')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${t('a new press goes on from where it stopped')}`, warn: false }, ...unreadLine(), covers], verb: 'start' };
+  if (w.phase === 'done') return { lines: [{ text: `${t('All earlier mail is listed')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: false }, ...unreadLine('again'), ...fetched, order], verb: 'start' };
+  // a press after a Stop goes on from where it stopped — under the setting as it stands then (a changed one lists from its own first
+  // page): «from the next page» stays true; and it goes on until stopped, also after a restart (the short round's should)
+  if (w.phase === 'stopped') return { lines: [{ text: `${t('Fetching earlier mail stopped')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${t('a new press goes on from where it stopped')}`, warn: false }, ...unreadLine(), covers, order], verb: 'start' };
   // never pressed: WHAT the press does and what it costs (the rate; the hub holds no count of the mailbox's threads), WHICH mail (the
   // account's own setting, r9469), and that it goes on until stopped (r9469 (e))
   return { lines: [{ text: `${t("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first")} — ${rate()}`, warn: false }, covers, order], verb: 'start' };

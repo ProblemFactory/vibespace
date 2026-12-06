@@ -22,6 +22,10 @@
 //   ⑧ the manifest's byte bound: named, and the walk ENDS there by name, nothing dropped
 //   ⑨ an account's removal keeps its archive — the files stay, the sentence says so with its size (r9356 (5))
 //   ⑩ the card's words (C4c): the rate from held numbers and no total, «ordered by when each thread began», each state by name
+//   ⑪–⑰ the follow (主开发 r9469): the account's own Mailbox setting, a batch never twice, the ends by name, the last page, a person
+//     first inside a step, a Stop lands what is held, the vendor's refusals
+//   ⑱ the second follow (主开发 r9523): after an END there is no next page — the done card names what it fetched (the setting it listed
+//     under, kept on the record) and how a new fetch takes more; an end that offers its press names what that press fetches NOW
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -103,7 +107,7 @@ function mailMod(world) {
           if (tok && world.refuse.has(tok)) { world.refuse.delete(tok); throw new CH.ChannelError('vendor-error', 'Invalid pageToken', { retryable: false, detail: { status: 400, cursorRefused: true } }); }
           const list = want ? world.threads.filter((t) => t.labels.some((l) => want.includes(l))) : world.threads;
           const at = tok ? Number(String(tok).slice(4)) : 0, size = Math.min(world.page, Number(limit) || 100);
-          return { ids: list.slice(at, at + size).map((t) => t.id), next: at + size < list.length ? `tok-${at + size}` : null, query: q, restarted };
+          return { ids: list.slice(at, at + size).map((t) => t.id), next: at + size < list.length ? `tok-${at + size}` : null, query: q, restarted, as: { scope, labels: String(o.labels || ''), query: String(o.query || '') } };
         },
         async nameThread(id) {
           meter(20); world.named.push(id);
@@ -229,7 +233,7 @@ console.log('⓪ Gmail\'s two reads: the threads THE ACCOUNT\'s OWN MAILBOX SETT
     // the account's own Mailbox setting (r9469): «These labels: Work», then «All mail»; a token given for another query is never handed on
     const W2 = gm(mod, { scope: 'labels', labels: 'Work' }), work = await W2.a.allMailPage({}), moved = await W2.a.allMailPage({ cursor: 'p2', listedBy: 'label:INBOX' });
     const W3 = gm(mod, { scope: 'all' }), all = await W3.a.allMailPage({});
-    const scopes = { inbox: calls[0] && calls[0].q, work: W2.calls[0] && W2.calls[0].q, all: W3.calls[0] && W3.calls[0].q, workQuery: work.query, movedToken: W2.calls[1] && W2.calls[1].token, movedRestarted: moved.restarted };
+    const scopes = { inbox: calls[0] && calls[0].q, work: W2.calls[0] && W2.calls[0].q, all: W3.calls[0] && W3.calls[0].q, workQuery: work.query, movedToken: W2.calls[1] && W2.calls[1].token, movedRestarted: moved.restarted, workAs: work.as, allAs: all.as };
     let stale = null; try { await a.allMailPage({ cursor: 'stale' }); } catch (e) { stale = { code: e.code, refused: !!(e.detail && e.detail.cursorRefused) }; }
     const n0 = calls.length;
     const first = await a.nameThread(tid(1)), again = await a.nameThread(tid(1));
@@ -239,8 +243,10 @@ console.log('⓪ Gmail\'s two reads: the threads THE ACCOUNT\'s OWN MAILBOX SETT
   };
   const g = await run(gmail);
   ok(g.caps.walk === 'all-mail' && g.caps.walkWhy === undefined, 'the mail adapter declares its walk by its capability row (`walk: all-mail`) — U2\'s «not here yet» is gone', { walk: g.caps.walk, walkWhy: g.caps.walkWhy });
-  ok(g.list && g.list.p === '/threads' && g.list.q === 'label:INBOX' && g.list.max === '100' && JSON.stringify(g.page) === JSON.stringify({ ids: [tid(1), tid(2)], next: 'p2', query: 'label:INBOX', restarted: false }),
-    'a page: THE ACCOUNT\'s OWN MAILBOX SETTING\'s query — an account at its default lists its inbox (r9469: the walk fetches what the setting covers, no more), at most 100, ids only, the vendor\'s next page token and the query it was given for', { list: g.list, page: g.page });
+  ok(g.list && g.list.p === '/threads' && g.list.q === 'label:INBOX' && g.list.max === '100' && JSON.stringify(g.page) === JSON.stringify({ ids: [tid(1), tid(2)], next: 'p2', query: 'label:INBOX', restarted: false, as: { scope: 'inbox', labels: '', query: '' } }),
+    'a page: THE ACCOUNT\'s OWN MAILBOX SETTING\'s query — an account at its default lists its inbox (r9469: the walk fetches what the setting covers, no more), at most 100, ids only, the vendor\'s next page token, the query it was given for and the setting it was listed under (r9523)', { list: g.list, page: g.page });
+  ok(JSON.stringify(g.scopes.workAs) === JSON.stringify({ scope: 'labels', labels: 'Work', query: '' }) && g.scopes.allAs && g.scopes.allAs.scope === 'all',
+    'a page names the setting it was listed under, in its own three fields (主开发 r9523: an ended walk names what it fetched)', g.scopes);
   ok(g.scopes.work === 'label:Work' && g.scopes.workQuery === 'label:Work' && g.scopes.all === 'in:anywhere -in:spam -in:trash' && g.scopes.movedToken === null && g.scopes.movedRestarted === true,
     '«These labels: Work» lists that label; «All mail» the whole mailbox but spam and trash; a page token given for ANOTHER query (the setting changed) is never handed on — its own first page, said `restarted`', g.scopes);
   ok(!!(g.stale && g.stale.code === 'vendor-error' && g.stale.refused), 'a kept page token the vendor no longer honours is typed in its own word (cursorRefused) — the walk lists from the top again', g.stale);
@@ -768,6 +774,75 @@ const refuseScene = async (plant, mod = ENG) => {
   W.eng.stop();
   const rr = await refuseScene((w) => w.failNext.push({ code: 'rate-limited', words: 'slow down', retryAfterSec: 120 }), engineCopy([["      if (code === 'rate-limited') return coldWalkHoldAndSay(rec, 'backoff',", "      if (false) return coldWalkHoldAndSay(rec, 'backoff',", 'a rate limit read as a failure']], 'no-ratelimit'));
   ok(rr.why === 'failed' && rr.wait < 120e3, `RED (a copy that reads a rate limit as a failure): «${rr.why}», its next look ${rr.wait} ms away — sooner than the vendor asked; the leg above would go red`, rr);
+}
+// ── ⑱ AFTER AN END (主开发 r9523, the short round's must) ───────────────────────────────────────────────────────────────────────
+console.log('⑱ after an end there is no next page: the done card names what it fetched and how a new fetch takes more; an end with its press names what that press fetches now');
+{
+  const CCSRC = fs.readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf8');
+  const ORDER = "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted.";
+  const fetchedSame = (what) => `It fetched what this account's Mailbox setting covers: ${what}. To fetch more, widen that setting, then fetch again — a new fetch skips what is kept.`;
+  const fetchedThen = (what) => `It fetched what this account's Mailbox setting covered then: ${what}.`;
+  const coversNow = (what) => `A new fetch takes what this account's Mailbox setting covers now: ${what}; to fetch more, widen that setting first — what is kept is skipped.`;
+  const ALL = 'All mail (not spam or trash)', WORK = 'These labels: Work';
+  const texts = (c) => c.lines.map((l) => l.text);
+  // every ended state a card can show, over ONE copy of the card's words (the product, or a red copy)
+  const endCards = (cc) => {
+    const W = (walk, options) => cc.walkLines({ walkKind: 'all-mail', walkBounded: false, options, walk: { kind: 'all-mail', share: { pct: 25, unitsPerMin: 750, of: 3000 }, perDay: 53731, ownerKnown: true, on: false, counts: { landed: 9, unnamed: 2 }, ...walk } });
+    const work = { scope: 'labels', labels: 'Work', query: '' };
+    return {
+      same: W({ phase: 'done', covered: work }, { scope: 'labels', labels: 'Work' }), widened: W({ phase: 'done', covered: work }, { scope: 'all' }),
+      noThen: W({ phase: 'done', covered: null }, { scope: 'all' }),
+      failed: W({ phase: 'ended', why: 'failed' }, { scope: 'all' }), limit: W({ phase: 'ended', why: 'vendor-limit' }, { scope: 'labels', labels: 'Work' }),
+      known: W({ phase: 'ended', why: 'owner-unknown' }, { scope: 'all' }), gone: W({ phase: 'ended', why: 'not-supported' }, { scope: 'all' }),
+      held: W({ phase: 'ended', why: 'held' }, { scope: 'all' }), full: W({ phase: 'ended', why: 'manifest-full' }, { scope: 'all' }), idEnd: W({ phase: 'ended', why: 'account-id' }, { scope: 'all' }),
+      stopped: W({ phase: 'stopped' }, { scope: 'all' }), on: W({ on: true, phase: 'running' }, { scope: 'all' }),
+    };
+  };
+  const judgeEnd = (k) => ({
+    done: k.same.verb === 'start' && texts(k.same).length === 4 && texts(k.same)[2] === fetchedSame(WORK) && texts(k.same)[3] === ORDER,
+    widened: texts(k.widened)[2] === fetchedThen(WORK) && texts(k.widened)[3] === coversNow(ALL),
+    noThen: texts(k.noThen)[2] === coversNow(ALL) && !texts(k.noThen).some((x) => /^It fetched/.test(x)),
+    pressNow: [['failed', ALL], ['limit', WORK], ['known', ALL], ['gone', ALL]].every(([n, what]) => k[n].verb === 'start' && texts(k[n]).length === 3 && texts(k[n])[2] === coversNow(what)),
+    noNextPage: ['same', 'widened', 'noThen', 'failed', 'limit', 'known', 'gone', 'held', 'full', 'idEnd'].every((n) => !texts(k[n]).some((x) => /next page/.test(x))),
+    noPress: ['held', 'full', 'idEnd'].every((n) => k[n].verb === null && texts(k[n]).length === 2 && texts(k[n])[1] === '2 threads could not be read'),
+    stopped: texts(k.stopped).length === 4 && texts(k.stopped)[3] === ORDER && /next page/.test(texts(k.stopped)[2]),
+    on: /next page/.test(texts(k.on)[2]) && texts(k.on)[3] === ORDER,
+  });
+  const k = endCards(CC), j = judgeEnd(k);
+  ok(j.done, `DONE under the setting it listed under: «${fetchedSame(WORK)}» — what it fetched, named, and that a new fetch takes more once that setting is widened (no next page after the end); its press offered`, texts(k.same));
+  ok(j.widened && j.noThen, 'DONE, the setting WIDENED since: what it fetched THEN, named, and what a new fetch takes NOW; a done walk with no setting on its record names only what a new fetch takes now (never a guess of what it fetched)', { widened: texts(k.widened), noThen: texts(k.noThen) });
+  ok(j.pressNow, 'an END THAT OFFERS ITS PRESS (it could not go on, the vendor\'s limit, the identity known again, the walk no longer offered) names what that press fetches NOW — the account\'s setting as it stands', ['failed', 'limit', 'known', 'gone'].map((n) => texts(k[n])));
+  ok(j.noNextPage && j.noPress, 'no line after an end says «from the next page»; an end with NO press (another mailbox\'s archive, the manifest full, an id the archive cannot carry) promises no new fetch: «2 threads could not be read», plainly (the short round\'s should)', ['held', 'full', 'idEnd'].map((n) => texts(k[n])));
+  ok(j.stopped && j.on, 'a walk that is on, or stopped (a press goes on from where it stopped): «from the next page» stays true, and the stopped card says it goes on until stopped, also after a restart (the short round\'s should)', { stopped: texts(k.stopped), on: texts(k.on) });
+  ok(CC.coversText({ scope: 'inbox', query: 'from:userw' }) === 'A search query: from:userw' && CC.coversText({ query: 'from:userw' }) === 'A search query: from:userw' && CC.coversText({ scope: 'inbox', query: 'label:INBOX' }) === 'Inbox',
+    'raw record options are told what the walk lists by: a custom query on the default scope IS the query scope (the adapter\'s own scopeOf; the short round\'s should)');
+  // THE REDS — a copy of the card's words with ONE named edit each
+  const cardCopy = (a, b, what, tag) => judgeEnd(endCards(MUTE.load('src/channel-caps.js', anchored(CCSRC, a, b, what), `cw-caps-${tag}`)));
+  const r1 = cardCopy("...unreadLine('again'), ...fetched, order], verb: 'start' };", "...unreadLine('again'), covers, order], verb: 'start' };", 'the done card as lined (the walk\'s covers line)', 'done-lined');
+  ok(!r1.done && !r1.noNextPage, `RED (the done card as lined at dd370f771: «a change applies from the next page» after the end): done ${r1.done}, no next page ${r1.noNextPage} — the leg above would go red`, r1);
+  const r2 = cardCopy('const then = w.covered ? coversText(w.covered, { t }) : null;', 'const then = what;', 'what it fetched read off the setting as it stands NOW', 'then-now');
+  ok(!r2.widened, `RED (a copy that names the setting as it stands NOW as what it fetched): widened ${r2.widened} — it would say it fetched All mail while it listed «These labels: Work»; the leg above would go red`, r2);
+  const r3 = cardCopy('...(stays ? [] : [coversNow])], verb:', '], verb:', 'an end with its press naming nothing', 'no-now');
+  ok(!r3.pressNow, `RED (a copy whose end offers its press without naming what it fetches): pressNow ${r3.pressNow} — the leg above would go red`, r3);
+  const r4 = cardCopy("...unreadLine(stays ? 'plain' : 'again')", "...unreadLine('again')", 'an end with no press promising a new fetch', 'no-press-again');
+  ok(!r4.noPress, `RED (a copy whose end with NO press says «a new fetch lists them again»): noPress ${r4.noPress} — the leg above would go red`, r4);
+  // THE REAL ENGINE: a walk done under «These labels: Work» keeps that setting on its record; the card says it; widened after the
+  // end, the card says what it fetched then and what a new fetch takes now
+  const doneScene = async (mod = ENG) => {
+    const W = await mkWorld({ world: mailWorld({ n: 60 }), mod, rows: [mailRow(ACCT, { options: { scope: 'labels', labels: 'Work' } })] });   // one page: a done walk is all this leg needs
+    await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+    const out = { phase: W.walk().phase, covered: W.walk().covered || null, card: texts(CC.walkLines(W.row())) };
+    await W.eng.store.adapters.update(() => { W.rec().options = { scope: 'all' }; });
+    out.widened = texts(CC.walkLines(W.row()));
+    W.eng.stop();
+    return out;
+  };
+  const d = await doneScene();
+  ok(d.phase === 'done' && JSON.stringify(d.covered) === JSON.stringify({ scope: 'labels', labels: 'Work', query: '' }) && d.card.includes(fetchedSame(WORK)) && !d.card.some((x) => /next page/.test(x)),
+    'THE REAL ENGINE: a walk done under «These labels: Work» keeps that setting on its record (words only — never the cursor\'s query); its card says what it fetched, named, and how a new fetch takes more', d);
+  ok(d.widened.includes(fetchedThen(WORK)) && d.widened.includes(coversNow(ALL)), 'the setting widened to All mail after the end: the card says what it fetched THEN and what a new fetch takes NOW', d.widened);
+  const rd = await doneScene(engineCopy([['    if (m.covered !== undefined) x = ColdWalk.coveredAt(x, m.covered);', '    if (false) x = ColdWalk.coveredAt(x, m.covered);', 'the setting a page was listed under never kept']], 'no-covered'));
+  ok(!rd.card.includes(fetchedSame(WORK)) && !rd.widened.includes(fetchedThen(WORK)), `RED (a copy that never keeps the setting a page was listed under): the done card ${rd.card.includes(fetchedSame(WORK)) ? 'names' : 'cannot name'} what it fetched — the leg above would go red`, rd);
 }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 finally {
