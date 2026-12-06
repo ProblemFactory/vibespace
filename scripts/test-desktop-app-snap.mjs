@@ -50,7 +50,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { idOf } from './lib/ends-by-identity.mjs';   // the kill law in a suite: a pid AND its start, read again at the signal
 import { endOwnSessions, unmountKnown, TERM_BOUND_MS } from './lib/snap-teardown.mjs';   // row B-ee63: the private sessions' teardown
@@ -129,7 +130,11 @@ const bootServer = async (wt, name) => {
   // included, refused "Connection refused" until the next login). Same rule as test-window-target's lane-E child.
   const rt = path.join(home, 'run'); fs.mkdirSync(rt, { recursive: true }); fs.chmodSync(rt, 0o700);
   const log = [];
-  const benv = { ...process.env, ...(await vncEnv()), PORT: String(port), HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
+  // B-1279 (主开发 r9478, record 3246's form): the hub THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub:
+  // the tree and its home the run's roots, its own TMPDIR and runtime folder; the session names, the vendor keys and the runner's own
+  // names dropped; its loopback named)
+  const btmp = path.join(home, 'tmp'); fs.mkdirSync(btmp, { recursive: true, mode: 0o700 });
+  const benv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: btmp, xdg: rt }), ...(await vncEnv()), PORT: String(port), HOST: '127.0.0.1', HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
   delete benv.AT_SPI_BUS_ADDRESS;
   const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: benv, stdio: ['ignore', 'pipe', 'pipe'] });
   s.lead = idOf(s.pid);   // row B-ee63 F1: the session's ANCHOR — its leader's pid AND start, read at the spawn
@@ -144,7 +149,10 @@ execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
 const S = await bootServer(wt, 'deskapp-snap-home');
 check('the worktree server boots (under its own dbus-run-session)', verdictOf(S.up));
 const [CDP_PORT] = await freePorts(1);
-chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { stdio: 'ignore', detached: true });
+// B-1279 (主开发 r9478): the Chrome THROUGH THE ONE SCRUB, its HOME under the run's own folder
+const CHROME_TMP = path.join(CHROME_DIR, 'tmp'); fs.mkdirSync(CHROME_TMP, { recursive: true, mode: 0o700 });
+const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [CHROME_DIR], tmp: CHROME_TMP, home: path.join(CHROME_DIR, 'home') });
+chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore', detached: true });
 const WebSocket = require('ws');
 const target = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((t) => t.type === 'page'), 20000, 250);
 async function page(t) {
