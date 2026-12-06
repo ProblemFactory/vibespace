@@ -20,6 +20,8 @@
  * ref = { backend, sessionId, cwd?, host? }
  */
 const fs = require('fs');
+const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the rescue's lines through the one carry
+let rescueLineBound = LINE_BOUND;   // tests only (_setRescueLineBoundForTest)
 const {
   findSessionJsonlPath, isSubagentMessage, warmSessionJsonlAsync,
 } = require('./session-store');
@@ -560,7 +562,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  Byte-preserved backup first; only rewritten lines are re-validated
    *  (untouched lines pass through byte-identical); atomic swap. Streamed —
    *  never blocks the loop on a multi-hundred-MB file. LOCAL only; refuses
-   *  while any process still writes the file (the two-writer law). */
+   *  while any process still writes the file (the two-writer law).
+   *  ROW B-54e3 (主开发 r9237 (c)): the bytes go through the line bound's carry, never readline (which built every line as
+   *  one string on the loop and parsed exactly the giant ones): a line of maxLineBytes or less is written back byte for byte,
+   *  never decoded; a longer one up to the line bound is parsed and stubbed as before; a line past the bound is never held
+   *  whole or parsed — it is REMOVED WHOLE, and the reply says it (notRead: records, bytes). */
   async function rescue(ref, { maxLineBytes = 1024 * 1024 } = {}) {
     const r = norm(ref);
     if (r.hostId || r.host) throw new Error('rescue is local-only for now — copy the transcript here or run it on that machine');
@@ -574,20 +580,18 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const backup = fp + '.pre-rescue-' + Date.now();
     fs.copyFileSync(fp, backup);
     const tmp = fp + '.rescue-tmp';
-    const readline = require('readline');
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
-    const rl = readline.createInterface({ input, crlfDelay: Infinity });
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
-    // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
-    // A write the disk refuses (full, failing), or one still in flight when the rescue ends its stream, emitted an 'error' no one heard:
-    // in the hub that is server.js's uncaughtException exit — every person's sessions down. Held, it ends the rescue as said below
-    let outFault = null; out.on('error', (e) => { outFault = outFault || e; });
-    const put = async (s) => { if (outFault) throw outFault; if (out.write(s)) return; await new Promise((res, rej) => { const go = () => { out.off('error', no); res(); }, no = (e) => { out.off('drain', go); rej(e); }; out.once('drain', go); out.once('error', no); }); };   // a drain that never comes (the stream errored) is never waited on
     let lines = 0, replaced = 0, skipped = 0;
-    try {
-    for await (const line of rl) {
+    const notRead = { records: 0, bytes: 0 };
+    const carry = lineCarry({ bound: rescueLineBound });
+    const put = async (b) => { if (!out.write(b)) await new Promise((res) => out.once('drain', res)); };
+    const NL = Buffer.from('\n');
+    const one = async (f) => {
       lines++;
-      if (line.length <= maxLineBytes) { await put(line + '\n'); continue; }
+      if (f.over) { notRead.records++; notRead.bytes += f.bytes; return; }   // past the line bound: removed whole, never read
+      if (f.line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }
+      const line = f.line.toString('utf8');
       let stubbed = null;
       try {
         const d = JSON.parse(line);
@@ -599,18 +603,11 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       } catch { /* unparseable monster — drop below */ }
       if (stubbed) { replaced++; await put(stubbed + '\n'); }
       else { skipped++; } // oversized AND unparseable/shape-unknown: dropping is safer than keeping poison
-    }
+    };
+    let at = 0;
+    for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
+    for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
-    if (outFault) throw outFault;
-    } catch (e) {
-      // r9801: a read or a write that fails mid-way ends the rescue SAID — the temp removed, the transcript untouched, its backup kept;
-      // never an uncaught error (the late completion of a write in flight lands on the listener above)
-      try { out.destroy(); } catch { }
-      try { input.destroy(); } catch { }
-      await fs.promises.unlink(tmp).catch(() => { });
-      const f = outFault || e;
-      throw Object.assign(new Error(`rescue: ${outFault ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(f && f.message) || f}) — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`), { code: (f && f.code) || 'EIO' });
-    }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
     // with, and the file still has that size. Else nothing is replaced — the temp goes, the backup stays, said by name
@@ -619,7 +616,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       await fs.promises.unlink(tmp).catch(() => { });
       throw new Error(`rescue: read ${input.bytesRead} of ${sizeBefore} bytes${sizeNow !== sizeBefore ? ` (the file is ${sizeNow < 0 ? 'gone' : sizeNow + ' bytes'} now)` : ''} — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`);
     }
-    if (!replaced && !skipped) { try { fs.unlinkSync(tmp); fs.unlinkSync(backup); } catch { } return { replaced: 0, skipped: 0, lines, sizeBefore, sizeAfter: sizeBefore, backup: null }; }
+    if (!replaced && !skipped && !notRead.records) { try { fs.unlinkSync(tmp); fs.unlinkSync(backup); } catch { } return { replaced: 0, skipped: 0, notRead, lines, sizeBefore, sizeAfter: sizeBefore, backup: null }; }
     // B-ddf3 (THE LAW of B-9275: a file's new bytes are on disk before its name points at them): the backup and the rewritten
     // transcript are synced before the swap, on the thread pool (never the loop), so a power loss cannot leave the person's
     // transcript, or its only copy, empty. A failed sync is a failed rescue, said by name: nothing is swapped.
@@ -634,7 +631,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     fs.renameSync(tmp, fp);
     try { fs.chmodSync(fp, 0o600); } catch { }
-    return { replaced, skipped, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup };
+    return { replaced, skipped, notRead, lines, sizeBefore, sizeAfter: fs.statSync(fp).size, backup };
   }
 
   /** lane chat-attachments-persist (the cut): A PICTURE FROM THE RECORD IT CAME IN — `params` = {agent, key, n} (a place,
@@ -728,4 +725,4 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   return api;
 }
 
-module.exports = { createTranscriptService, gatedRead };
+module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; } };

@@ -374,6 +374,28 @@ try {
     const rep5 = backfillUsageOrigin({ dataDir: path.join(root5, 'data'), projectsDir: path.join(home4, '.claude', 'projects'), id: 'none' });
     ok(rep5.shards === 0 && rep5.transcripts === 0 && rep5.rowsIn === 0,
       'no ledger ⇒ no transcript walk at all (the expensive half is never paid for nothing)', JSON.stringify(rep5));
+
+    // row B-54e3 (主开发 r9237): THE LINE BOUND — a transcript record past it is never handed on (never held whole or parsed): its
+    // rid is not found, so its row is honestly «unknown», and the report says how many were not read. The suite's small bound
+    // (64 KiB) through the module's seam; the record 200 KiB
+    {
+      const BF = require('../src/usage-origin-backfill.js');
+      const root6 = path.join(tmp, 'inst6'), home6 = path.join(tmp, 'home6'), hist6 = path.join(root6, 'data', 'usage-history');
+      fs.mkdirSync(hist6, { recursive: true });
+      const big = JSON.stringify({ type: 'assistant', requestId: 'req_big', timestamp: '2026-08-09T08:00:00.000Z', cwd: REPO, message: { id: 'msg_big', model: 'claude-fable-5', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: 'q'.repeat(200 * 1024) }] } }) + '\n';
+      w(path.join(home6, '.claude', 'projects', '-home-u-work', SID + '.jsonl'), rec('req_m6', REPO) + big);
+      const shard6 = path.join(hist6, 'events-2026-08.ndjson');
+      const run6 = (bound) => {
+        fs.writeFileSync(shard6, [ev({ rid: 'req_m6', ts: 1000, cwd: REPO }), ev({ rid: 'req_big', ts: 2000, cwd: REPO })].join('\n') + '\n');
+        BF._setBackfillLineBoundForTest(bound);
+        try { return BF.backfillUsageOrigin({ dataDir: path.join(root6, 'data'), projectsDir: path.join(home6, '.claude', 'projects'), id: 'line-bound' }); } finally { BF._setBackfillLineBoundForTest(null); }
+      };
+      const origins = () => Object.fromEntries(fs.readFileSync(shard6, 'utf-8').split('\n').filter(Boolean).map((l) => { const r = JSON.parse(l); return [r.rid, r.origin]; }));
+      const rep6 = run6(64 * 1024), o6 = origins();
+      const rep6r = run6(null), o6r = origins();
+      ok(o6.req_m6 === 'main' && o6.req_big === 'unknown' && !!rep6.notRead && rep6.notRead.records === 1 && rep6.notRead.bytes === Buffer.byteLength(big) - 1 && o6r.req_big === 'main' && !rep6r.notRead,
+        `B-54e3: a ${Math.round(Buffer.byteLength(big) / 1024)} KiB transcript record past a 64 KiB line bound is never handed on — its row honestly «unknown», the report says it (${JSON.stringify(rep6.notRead)}) — RED (the bound off): it is read (${o6r.req_big})`, JSON.stringify({ o6, o6r }));
+    }
   }
 
   // ── the weekly-lanes unfold (inc-mubu23bd-5vxi, 2026-09-21) ─────────────

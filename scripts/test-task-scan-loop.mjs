@@ -52,6 +52,7 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
     return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
   }
   const SS = require(path.join(REPO, 'src/session-store.js'));
+  const J9 = (x) => JSON.stringify(x);
   const cwd = '/tmp/task-scan-loop-proj', sid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee1';
   // the child's home is the throwaway one its parent made (TASK_SCAN_LOOP_CHILD names it): every transcript is written THERE —
   // never under the real ~/.claude (test-fixture-isolation reads this file's writes)
@@ -1325,6 +1326,61 @@ if (!process.env.TASK_SCAN_LOOP_CHILD) {
     ok(R5[3].answer !== rel[3].answer, '⑧ RED CONTROL a kept answer handed out without a copy: the caller that changed its answer changed the next attach\'s', { red: R5[3].answer.slice(0, 200), release: rel[3].answer.slice(0, 200) });
     const R4 = await scenario(M8.load('src/session-store.js', anchored(SRC8, SUPERSEDE, SUPERSEDE.replace('byTaskId.get(syn.id) || []', '[]'), 'a supersede that finds nothing'), 'no-supersede'));
     ok(R4[0].answer !== rel[0].answer && JSON.parse(R4[0].answer).tasks.tw1.status === 'running', '⑧ RED CONTROL a supersede that finds nothing: the resumed workflow\'s first launch still runs — not the release\'s answer', JSON.parse(R4[0].answer).tasks.tw1);
+  }
+  console.log('⑨ (B-54e3) the task scan under the line bound: a record past it is never parsed, said once, and rides the answer');
+  {
+    const SRC9 = fs.readFileSync(path.join(REPO, 'src/session-store.js'), 'utf-8'), M9 = mutantCopies('task-scan-line-bound', REPO);
+    const PUSH9 = "        const facts = carry.push(buf.subarray(0, n), pos);\n", SAID9 = "      if (!c.notReadSaid) { c.notReadSaid = true; console.warn(";
+    ok(SRC9.split(PUSH9).length === 2 && SRC9.split(SAID9).length === 2, '⑨ control setup: the scan\'s push to the carry and the warm\'s once-said line are present ONCE each in src/session-store.js');
+    const TailEvery = M9.load('src/session-store.js', editAnchor(SRC9, PUSH9, PUSH9.replace('\n', ' if (pos + n >= st.size) { const t = carry.tail(); if (t && t.over) { notRead.records++; notRead.bytes += t.bytes; } }\n'), 'src/session-store.js'), 'tail-counted-every-scan');
+    const SaidEvery = M9.load('src/session-store.js', editAnchor(SRC9, SAID9, '      if (true) { console.warn(', 'src/session-store.js'), 'said-every-warm');
+    const BOUND = 64 * 1024;
+    const big = (u, n) => create(u, T1, 'tc-' + u, 'Big ' + 'x'.repeat(n));   // a TASK line (its needle in it, valid JSON) past the bound
+    const sid9 = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee09', fp9 = path.join(projDir, sid9 + '.jsonl');
+    const L9 = [create('k1', T1, 'tc-9', 'Keep it'), createRes('k2', T1, 'tc-9', 1, 'Keep it'), big('b1', 200 * 1024), update('k3', T2, 'completed', '1')];
+    fs.writeFileSync(fp9, L9.join('\n') + '\n');
+    for (const m of [SS, TailEvery, SaidEvery]) m._setTaskLineBoundForTest(BOUND);
+    try {
+      const r9 = SS.taskLinesSince(fp9, 0);
+      SS._setTaskLineBoundForTest(null); const r9r = SS.taskLinesSince(fp9, 0); SS._setTaskLineBoundForTest(BOUND);
+      const ids = (r) => r.items.map((x) => x.uuid).join(' ');
+      ok(ids(r9) === 'k1 k2 k3' && r9.notRead.records === 1 && r9.notRead.bytes === Buffer.byteLength(L9[2]) && r9.next === fs.statSync(fp9).size && ids(r9r) === 'k1 k2 b1 k3' && r9r.notRead.records === 0,
+        `⑨ a ${Math.round(Buffer.byteLength(L9[2]) / 1024)} KiB task line past a ${BOUND / 1024} KiB bound between whole ones: the other three answered (${ids(r9)}), it is never parsed, counted once (${J9(r9.notRead)}), next past it — RED (the bound off): it is parsed (${ids(r9r)})`);
+      // an unfinished line past the bound, across three scans: counted ONCE, when its end is read; next held at its start meanwhile
+      const fpU = path.join(projDir, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee10.jsonl'), whole = big('b2', 150 * 1024), head = create('p1', T1, 'tc-p') + '\n';
+      const three = (m) => {
+        fs.writeFileSync(fpU, head + whole.slice(0, 100 * 1024));
+        const s1 = m.taskLinesSince(fpU, 0);
+        fs.appendFileSync(fpU, whole.slice(100 * 1024, 130 * 1024));
+        const s2 = m.taskLinesSince(fpU, s1.next);
+        fs.appendFileSync(fpU, whole.slice(130 * 1024) + '\n' + update('p3', T2, 'completed', '1') + '\n');
+        const s3 = m.taskLinesSince(fpU, s2.next);
+        return { s1, s2, s3, counted: s1.notRead.records + s2.notRead.records + s3.notRead.records };
+      };
+      const u = three(SS), ur = three(TailEvery);
+      ok(u.s1.next === Buffer.byteLength(head) && u.s2.next === u.s1.next && u.counted === 1 && u.s3.notRead.records === 1 && u.s3.items.map((x) => x.uuid).join(' ') === 'p3' && u.s3.next === fs.statSync(fpU).size && ur.counted === 3,
+        `⑨ a line past the bound still being written: next stays at its start (${u.s1.next}, ${u.s2.next}), read again in chunks, counted ONCE when its end comes (${u.counted}) — RED (a copy counting the unfinished line at every scan): ${ur.counted}`);
+      // the warm keeps it (the kept state, taskState) and the hub's log says it ONCE a conversation — the worker's op answered by this
+      // thread's reader (the suite's bound is this thread's)
+      const CX = require(path.join(REPO, 'src/adapters/codex.js')), realCall = CX.transcriptWorkerCall;
+      const warmed = async (m, tag) => {
+        const sid = `aaaaaaaa-bbbb-cccc-dddd-${tag}`, f = path.join(projDir, sid + '.jsonl');
+        fs.writeFileSync(f, L9.join('\n') + '\n');
+        const said = [], warn0 = console.warn;
+        CX.transcriptWorkerCall = (op, payload, fb) => (op === 'taskLines' ? Promise.resolve(m.taskLinesSince(payload.fp, payload.offset || 0)) : realCall(op, payload, fb));
+        console.warn = (...a) => { said.push(a.join(' ')); };
+        try {
+          await m.warmTaskEvents(sid, f, null);
+          fs.appendFileSync(f, big('b9', 120 * 1024) + '\n' + update('k9', T3, 'in_progress', '1') + '\n');
+          await m.warmTaskEvents(sid, f, fs.statSync(f));
+        } finally { console.warn = warn0; CX.transcriptWorkerCall = realCall; }
+        const st9 = new m.SessionMessages({ backend: 'claude', backendSessionId: sid, claudeSessionId: sid, cwd }, null, { buffersDir: path.join(os.homedir(), 'buf'), permissionModes: [] }).taskState() || {};
+        return { said: said.filter((l) => /past the line bound/.test(l)), st9 };
+      };
+      const w = await warmed(SS, '0000000000a9'), wr = await warmed(SaidEvery, '0000000000b9');
+      ok(w.said.length === 1 && w.said[0].includes('[tasks] aaaaaaaa-bbbb-cccc-dddd-0000000000a9: 1 record(s)') && w.st9.notRead && w.st9.notRead.records === 2 && (w.st9.todos || []).length === 1 && wr.said.length === 2,
+        `⑨ two warms, each passing over one record: the kept state counts 2 and the task-state answer carries it (${J9(w.st9.notRead)}); the hub's log says it ONCE a conversation («${(w.said[0] || '').slice(0, 120)}») — RED (said at every warm): ${wr.said.length}`);
+    } finally { for (const m of [SS, TailEvery, SaidEvery]) m._setTaskLineBoundForTest(null); }
   }
   console.log(fail ? `FAILED (${fail})` : `task-scan-loop test passed (${pass})`);
   process.exit(fail ? 1 : 0);
