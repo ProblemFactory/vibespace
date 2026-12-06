@@ -1045,7 +1045,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
 {
   const POOL_ROWS = [];
   for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) if (m[4] === 'pool') POOL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], n: Number(m[5]) });
-  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 80, POOL_ROWS.length);
+  ck(`the pool stage's rows are read from test-billing-slot-parity's ROWS (${POOL_ROWS.length})`, POOL_ROWS.length === 78, POOL_ROWS.length);   // the cure (r9268): 80 − the five reads it replaced + its three asks of the one answer
   const accText = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const CHOOSER_P = {   // the row picks a target (a member to move to, a default to set, a way back): it reads no conversation's payer
     fallbackBackVerdict: 'the way back from a fallback: its verdict on the member to return to', fallbackBackTarget: 'the way back\'s target', fallbackDefaultTarget: 'the fallback\'s target for the default',
@@ -1063,23 +1063,25 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     'poolCurrentFor|sweepNonMemberLinks': 'a link to a member no longer in the pool, swept',
     'linkMemberOf|requestHeldRestart': 'where a held restart LANDS: the new process reads the link (the held member is the one it leaves)',
     'linkMemberOf|restartLine': 'the restart\'s line: «to» the link the new process reads (its «from» is the held member)',
+    'poolCurrentFor|notePoolAuthFailure': 'the link a sign-in failure\'s eviction re-points (its own road); the member that failed is the one answer (servedMemberOf, its own row) — the pool stage\'s cure (r9268)',
   };
   const DERIVED_P = {   // resolver|fn → the site asks sessionBillingMember first (the hold, then the link); the link only where that says nobody
     'poolCurrentFor|crossVerdictNow': 'curFor = accounts.unplacedOf(poolId, sid)?.member || sessionBillingMember(s2, poolId).id || accounts.poolCurrentFor(poolId, sid);',
     'poolCurrentFor|gatherPlan': 'onNow = sessionBillingMember(s, poolId).id || accounts.poolCurrentFor(poolId, sid);',
     'poolCurrentFor|pinAllRoadOf': 'onNow = sessionBillingMember(s, poolId).id || accounts.poolCurrentFor(poolId, sid);',
+    // r9265 (1), r9268: THE AUTO PASS DECIDES FROM THE DERIVED MEMBER FIRST (the hold, then the link) — record 3277 read its link read
+    // (the unplaced road's check and the move's words) as its decision and listed an H9 parting that is not one: corrected here
+    'poolCurrentFor|maybePoolAutoSwitchForPool': 'const curFor = cm.id || linkCur;',
   };
   for (const [k, pin] of Object.entries(DERIVED_P)) ck(`POOL DERIVED ${k}: the site asks sessionBillingMember first (its own text)`, engText.includes(pin), pin);
+  ck('POOL DERIVED poolCurrentFor|maybePoolAutoSwitchForPool: its cm IS sessionBillingMember (its own text, r9268 (1))', engText.includes('const cm = pr ? pr.cm : sessionBillingMember(s2, poolId);'));
   const { capsOf } = require(path.join(REPO, 'src/backend-caps.js'));
   const ownLink = (w, s) => { try { fs.lstatSync(w.am.sessionPoolLinkPath(w.P, s._webuiId)); return true; } catch { return false; } };
-  const CUSTOM_P = {   // resolver|fn → the answer its site decides on
-    'poolCurrentFor|maybePoolAutoSwitchForPool': (w, s, a) => (capsOf(w.backend).hotSwitch === 'impossible' ? ABSTAIN : a.poolCurrentFor),   // its decision loop skips a harness that holds its member for life
-    'poolCurrentFor|setConversationPin': (w, s, a, dflt) => (ownLink(w, s) ? a.poolCurrentFor : (a.heldPoolMemberFor !== ABSTAIN && a.heldPoolMemberFor) || dflt),   // the pin's «current»: its own link, else the held member or the default
-    'poolCurrentFor|poolAlternativeFor': (w, s, a, dflt) => a.poolCurrentFor || dflt,   // its «current»: the link, else the pool's default
-  };
+  const CUSTOM_P = {};   // the cure (r9268): no site decides on an answer of its own — the auto pass is derived, the other two ask the one answer
   ck('POOL CUSTOM maybePoolAutoSwitchForPool: its per-conversation decision skips a harness that holds its member for life (its own text)', engText.includes("if (capsOf(s2.backend || 'claude').hotSwitch === 'impossible') continue; // it holds its member for life"));
-  ck('POOL CUSTOM poolAlternativeFor: its «current» is the link, else the pool\'s default (its own text)', engText.includes('try { currentId = accounts.poolCurrentFor(poolId, sid); } catch { }\n    currentId = currentId || accounts.poolCurrent(poolId);'));
-  ck('POOL CUSTOM setConversationPin: its «current» is its own link, else the held member or the default (its own text)', engText.includes('current = own ? accounts.poolCurrentFor(poolId, sid) : (heldPoolMemberFor(s, poolId) || accounts.poolCurrent(poolId));'));
+  ck('POOL CURE poolAlternativeFor: its member at the wall is the one answer, nobody ⇒ unknown (its own text, r9268)', engText.includes('    const currentId = servedMemberOf(session);\n    if (!currentId) return null;\n'));
+  ck('POOL CURE setConversationPin: its «current» is the one answer (its own text, r9268)', engText.includes('  const current = servedMemberOf(s && s._webuiId === sid ? s : { ...s, _webuiId: sid });'));
+  ck('POOL CURE notePoolAuthFailure: the member that failed is the one answer, nobody ⇒ its own road (its own text, r9268)', engText.includes('    const memberId = servedMemberOf(session && session._webuiId === sid ? session : { ...session, _webuiId: sid });') && engText.includes('    if (!memberId) { authFailureNobody(session, sid, poolId, a, linkId, info, now); return; }'));
   const PA = {};
   for (const sc of COST_SCENES) {
     const { w, s, ans } = RD[sc.key]; const a = { ...ans };
@@ -1087,6 +1089,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
       try { a.poolCurrentFor = w.am.poolCurrentFor(w.P, s._webuiId) ?? null; } catch (e) { a.poolCurrentFor = 'THREW ' + (e && e.message); }
       try { a.poolMemberOfSession = (w.am.poolMemberOfSession(w.P, s, s._webuiId) || {}).id ?? null; } catch (e) { a.poolMemberOfSession = 'THREW ' + (e && e.message); }
       try { a.fireIdentityFor = (w.eng.fireIdentityFor(RS(s)) || {}).key ?? null; } catch (e) { a.fireIdentityFor = 'THREW ' + (e && e.message); }
+      try { a.servedMemberOf = w.eng.servedMemberOf(RS(s)) ?? null; } catch (e) { a.servedMemberOf = 'THREW ' + (e && e.message); }   // the cure's three asks (r9268)
     });
     PA[sc.key] = a;
   }
@@ -1111,18 +1114,9 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
   const poolParts = new Set();
   for (const { r, per } of POOL_OUT) for (const sc of COST_SCENES) { const x = per[sc.key]; if (x.v === 'PARTS' || x.v === 'THREW') { poolParts.add(`${r.resolver}|${r.fn}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${x.got} where the one answer is ${x.one}`); } }
   // THE KNOWN PARTINGS (this reading; the cure's order is the coordinator's): row|fn|scene → what a person or the pool then meets
-  const OWED_POOL = {
-    'poolCurrentFor|notePoolAuthFailure|H7': 'a held Codex process (it holds A; the default moved to B): a sign-in failure of its turn is booked on the LINK\'s member B — B is marked failing and the pool skips it, while A, whose sign-in failed, stays usable',
-    'poolCurrentFor|notePoolAuthFailure|H8': 'the same, a held process its start named by the record',
-    'poolCurrentFor|notePoolAuthFailure|H9': 'a provider spawn (its link A, the provider R serving): a failure of the turn is booked on the link\'s A, never on what served it',
-    'poolCurrentFor|poolAlternativeFor|H6': 'an UNPLACED conversation (no member) at a wall is judged from the pool\'s default A as its current member',
-    'poolCurrentFor|poolAlternativeFor|H7': 'at a wall, «can the pool move it now» takes the link\'s B as the member that cannot serve; A, the member that walled, is read from its cache and can be counted as the alternative — a reset credit\'s verdict reads «an alternative exists» where none does',
-    'poolCurrentFor|poolAlternativeFor|H8': 'the same, a held process its start named by the record',
-    'poolCurrentFor|poolAlternativeFor|H9': 'judged from the link\'s A where the provider R serves: R\'s wall is never the one judged',
-    'poolCurrentFor|maybePoolAutoSwitchForPool|H9': 'a provider-served conversation (its own link A) is decided FROM the link\'s A: the pass keeps or moves its link on A\'s numbers while the provider\'s key keeps serving it (a held Codex process is skipped by the pass: it holds its member for life)',
-    'poolCurrentFor|setConversationPin|H6': 'a pin set or cleared on an UNPLACED conversation (no member) says its current member is the pool\'s default A',
-    'poolCurrentFor|setConversationPin|H9': 'a pin set or cleared on a provider-served conversation says its current member is the link\'s A (the journal\'s «from A», the answer\'s `current`) where R serves',
-  };
+  // THE KNOWN PARTINGS: none left (主开发 r9268) — the sign-in failure, the alternative at a wall and the pin's «current» ask the one
+  // answer; the auto pass was never one (record 3277's reading corrected). A parting found now is a new one, red by name
+  const OWED_POOL = {};
   const owedP = new Set(Object.keys(OWED_POOL));
   for (const p of [...poolParts].sort()) ck(`POOL parting ${p}: listed as known (${OWED_POOL[p] || 'NOT LISTED: a new parting'})`, owedP.has(p));
   for (const p of [...owedP].sort()) ck(`POOL known ${p}: still parts`, poolParts.has(p));
@@ -1131,7 +1125,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
   const atZero = POOL_OUT.filter(({ k, per }) => k !== 'LINK' && k !== 'CHOOSER' && Object.values(per).every((x) => x.v === 'agrees' || x.v === 'abstains')).length;
   const printedN = POOL_OUT.filter(({ k }) => k === 'LINK' || k === 'CHOOSER').length;
   console.log(`  POOL STAGE: ${POOL_ROWS.length} rows — ${JSON.stringify(byKind)}; ${atZero} at zero in all nine scenes, ${partingRows.size} part (${[...partingRows].join(', ')}), ${printedN} printed`);
-  ck(`POOL: every row is at zero, parts (listed), or printed (the link's own or a chooser): ${atZero} + ${partingRows.size} + ${printedN} = ${POOL_ROWS.length}; 4 rows part, in 10 row-scenes`, atZero + partingRows.size + printedN === POOL_ROWS.length && partingRows.size === 4 && poolParts.size === 10, { atZero, parting: [...partingRows], printedN });
+  ck(`POOL: every row is at zero or printed (the link's own or a chooser): ${atZero} + ${printedN} = ${POOL_ROWS.length}; no row parts (the cure, r9268)`, atZero + partingRows.size + printedN === POOL_ROWS.length && partingRows.size === 0 && poolParts.size === 0, { atZero, parting: [...partingRows], printedN });
   // r6642 (4), THE POOL STAGE's QUESTION: can a conversation go back to following its pool's default without a row of its own? The one road
   // that drops a conversation's own link writes none — its END (ws-handler's finish → dropSessionPoolLink): nothing of it runs after,
   // and its next start writes its link's row (resolveForSpawn → ensureSessionPoolLink, why spawn). So no process bills the default under
@@ -1150,6 +1144,100 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     const got = { before: w.name(before.id), afterDrop: w.name(afterDrop.id), followsNow: w.name(followsNow), afterStart: w.name(afterStart.id), startWhy: afterStart.why || null };
     ck(`POOL QUESTION r6642 (4): at its end the link goes and no row is written (the record keeps ${got.afterDrop}, the link follows ${got.followsNow}); its next start writes ${got.afterStart} (${got.startWhy}) — nothing runs between the two (${JSON.stringify(got)})`,
       got.before === 'B' && got.afterDrop === 'B' && got.followsNow === 'A' && got.afterStart === 'A', got); }
+}
+
+// ── THE POOL STAGE's CURE (B-87fd (3), 主开发 r9265 / r9268): the sign-in failure's eviction, the alternative at a wall (the reset credit's
+// verdict) and the pin's «current» ask the cost writer's one answer — each leg in the differential's own scenes, each judged against
+// the RELEASE's three reads (one copy: the link's member, the link else the default, the own link else the held member or the default) ──
+console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and the pin read the one answer');
+{
+  const J = (x) => JSON.stringify(x);
+  const RELEASED = [
+    ['    const memberId = servedMemberOf(session && session._webuiId === sid ? session : { ...session, _webuiId: sid });   // asked for the conversation the failure is (its sid), as the link is\n', '    const memberId = linkId;   /* RED: the release — the link\'s member */\n'],
+    ['    const currentId = servedMemberOf(session);\n    if (!currentId) return null;\n', '    let currentId = null; try { currentId = accounts.poolCurrentFor(poolId, sid); } catch { }\n    currentId = currentId || accounts.poolCurrent(poolId);\n    if (!currentId) return false;   /* RED: the release */\n'],
+    ['  const current = servedMemberOf(s && s._webuiId === sid ? s : { ...s, _webuiId: sid });   // asked for the conversation pinned (its sid), as its own link is\n', '  const current = own ? accounts.poolCurrentFor(poolId, sid) : (heldPoolMemberFor(s, poolId) || accounts.poolCurrent(poolId));   /* RED: the release */\n'],
+  ];
+  let relSrc = withExports(engText); for (const [a0, b0] of RELEASED) relSrc = anchored(relSrc, a0, b0, 'pool-cure-as-released');
+  const engRel = M.load(ENG_REL, relSrc, 'pool-cure-as-released');
+  const sceneOf = (key) => async (E) => { const sc = COST_SCENES.find((x) => x.key === key); const r = await sc.make(() => sc.W(AccountManager)(E)); await quiet(async () => { for (const n of ['heldPoolMemberFor', 'poolMemberOfSessionFor']) { try { await (RUN_R[n] || RUN[n])(r.w, r.s); } catch { } } }); return r; };   // the held memo first, as the hub's own first answer
+  const lagOwn = async (E) => {   // a hot Claude conversation whose own move's row did not land: the one answer names nobody
+    const w = world()(E); const sid = 'sess-diff-poolcure-lag';
+    w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+    const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-poolcure'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
+    try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }
+    await tick(); const s = conv(w, sid); w.sessions.set(sid, s); return { w, s };
+  };
+  const lagFollower = async (E) => {   // a follower of the default (no own link) whose pool's default move A → B did not land
+    const w = world()(E); const sid = 'sess-diff-poolcure-follow';
+    const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-poolcure-f'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
+    try { w.am.setPoolTarget(w.P, w.id.B, { why: 'auto' }); } finally { st.file = file0; }
+    await tick(); const s = conv(w, sid); w.sessions.set(sid, s); return { w, s };
+  };
+  const codexUnread = async (E) => {   // a Codex process whose record cannot be read (the default moved A → B): the one answer names nobody
+    const w = world({ backend: 'codex' })(E); const sid = 'sess-diff-poolcure-cx'; await tick(); w.am.setPoolTarget(w.P, w.id.B); await tick();
+    const s = conv(w, sid); w.sessions.set(sid, s);
+    w.am.slotTransitions.latestAt = () => { throw new Error('a stand-in for an unread slot ledger'); };
+    return { w, s };
+  };
+  // (1) THE SIGN-IN FAILURE — the member marked (the engine's own event), the default and the link before → after, the journal's nobody
+  const evict = async (E, mk) => {
+    const { w, s } = await mk(E); const sid = s._webuiId;
+    const marked = [], said = [];
+    const dflt0 = w.am.poolCurrent(w.P), link0 = w.am.poolCurrentFor(w.P, sid);
+    const ev0 = global.__vsEvent, o = console.log, wn = console.warn;
+    global.__vsEvent = (k, d) => { if (k === 'pool-member-auth-failed') marked.push(String((d && d.detail) || '').split(':')[0]); };
+    console.log = (...x) => said.push(x.join(' ')); console.warn = () => { };
+    try { w.eng.notePoolAuthFailure(s, sid, { status: 403, message: 'API Error: 403 permission_error' }); await tick(); } finally { console.log = o; console.warn = wn; global.__vsEvent = ev0; }
+    return { marked: marked.map((x) => w.name(x)), dflt: `${w.name(dflt0)}→${w.name(w.am.poolCurrent(w.P))}`, link: `${w.name(link0)}→${w.name(w.am.poolCurrentFor(w.P, sid))}`, nobody: said.some((l) => l.includes('cannot be named')), follows: said.some((l) => l.includes('it follows the pool\'s default')) };
+  };
+  for (const key of ['H7', 'H8']) {
+    const g = await evict(engX, sceneOf(key)), r = await evict(engRel, sceneOf(key));
+    ck(`POOL CURE (r9268) ${key}, a held Codex process on A, the default on B: a sign-in failure marks A, never B, and the default stays on B (${J(g)})`, J(g.marked) === J(['A']) && g.dflt === 'B→B', g);
+    ck(`POOL CURE RED (the release) ${key}: the failure is booked on the link's B — a good member marked failing (${J(r)})`, J(r.marked) === J(['B']), r);
+  }
+  { const g = await evict(engX, sceneOf('H9')), r = await evict(engRel, sceneOf('H9'));
+    ck(`POOL CURE (r9268) H9, a provider's spawn: the failure is booked on the provider's member R, never on the subscription A (${J(g)})`, J(g.marked) === J(['R (the provider)']), g);
+    ck(`POOL CURE RED (the release) H9: the failure is booked on the link's A (${J(r)})`, J(r.marked) === J(['A']), r); }
+  { const g = await evict(engX, lagOwn), r = await evict(engRel, lagOwn);
+    ck(`POOL CURE (r9268 (3), ruling (b)) NOBODY, its own link: no member marked, the default not moved, its OWN link moved (a row lands), said in the journal (${J(g)})`, g.marked.length === 0 && g.nobody && g.dflt === 'A→A' && g.link === 'B→A', g);
+    ck(`POOL CURE RED (the release) NOBODY: the link's member B is marked (${J(r)})`, J(r.marked) === J(['B']), r); }
+  { const g = await evict(engX, lagFollower), r = await evict(engRel, lagFollower);
+    ck(`POOL CURE (r9268 (3)) NOBODY, a follower of the default: nothing marked, nothing moved — said (its row lands at the default's next move or its next start) (${J(g)})`, g.marked.length === 0 && g.follows && g.dflt === 'B→B' && g.link === 'B→B', g);
+    ck(`POOL CURE RED (the release) NOBODY, a follower: the default's member B is marked and the default moved off it (${J(r)})`, J(r.marked) === J(['B']) && r.dflt === 'B→A', r); }
+  ck('POOL CURE (r9268 (i)) the nobody road starts no turn: it calls no continue (the pass\'s paced continue is the pass\'s own) and restarts only through the one door, where the pool is not hot',
+    (() => { const i0 = engText.indexOf('function authFailureNobody('), i1 = engText.indexOf('\n}\n', i0); const body = i0 > 0 ? engText.slice(i0, i1) : ''; return !!body && !body.includes('paceContinue') && !body.includes('offerNext') && body.includes('  if (!a.hot) sendColdRestart(poolId, [') && !body.includes('setPoolTarget'); })());
+  ck('POOL CURE (r9268 (i)) the one door\'s restart is ONE \'pool-restart\', not a turn, under the guard\'s ceiling (spend-authorizer\'s own row)', fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8').includes("  'pool-restart': { turn: false, what: \"a pool's restart of a live conversation onto another member\" },") && engText.includes("av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity });"));
+  // (2) THE ALTERNATIVE AT A WALL, judged ON THE RESET CREDIT's VERDICT (r9268 (iii)): A walled, B healthy (their readings in the world)
+  const RC = require(path.join(REPO, 'src/reset-credit.js'));
+  ck('POOL CURE (r9268 (iii)) the wall\'s rung hands poolAlternativeFor\'s own answer to the verdict (its own text)', engText.includes('    const poolAlternative = poolAlternativeFor(session, now);') && engText.includes('inTurn: warmth.inTurn, warm: warmth.warm, poolAlternative, ladderPosition:'));
+  const readings = (w) => { const now = Date.now(), ns = Math.floor(now / 1000); for (const [id, u] of [[w.id.A, 1], [w.id.B, 0.1]]) fs.writeFileSync(path.join(w.dataDir, 'usage-cache', String(id).replace(/[^\w.-]/g, '_') + '.json'), JSON.stringify({ fetchedAt: now, source: 'rate-limit-event', fiveHour: { utilization: u, resetsAt: ns + 3600 }, sevenDay: { utilization: u, resetsAt: ns + 5 * 86400 } })); };
+  const verdictAt = async (E, mk) => {
+    const { w, s } = await mk(E); readings(w);
+    let alt = 'unasked'; await quiet(async () => { alt = w.eng.poolAlternativeFor(s); });
+    const ns = Math.floor(Date.now() / 1000);
+    const v = RC.resetCreditVerdict({ vendor: 'openai', wallHit: true, creditsLeft: 2, resetsAtSec: ns + 3600, nowSec: ns, periodSec: 5 * 3600, remainingPct: 0, inTurn: false, warm: false, poolAlternative: alt, ladderPosition: 'wall' });
+    return { alt, use: v.use, reason: v.reason };
+  };
+  for (const [key, mk] of [['H7', sceneOf('H7')], ['H8', sceneOf('H8')], ['nobody (a Codex record unread)', codexUnread]]) {
+    const g = await verdictAt(engX, mk), r = await verdictAt(engRel, mk);
+    ck(`POOL CURE (r9268 (iii)) ${key}: NO stored credit is spent by itself — the verdict switches first (${J(g)})`, g.use === false && g.alt !== false, g);
+    ck(`POOL CURE RED (the release) ${key}: the link's reading finds no alternative and the verdict SPENDS a stored credit by itself (${J(r)})`, r.use === true && r.alt === false, r);
+  }
+  // (3) THE PIN's «current» — a provider-served conversation (H9) pinned onto B is a cross move, never a hot re-point answering «placed»
+  const pinAt = async (E, key) => {
+    const { w, s } = await sceneOf(key)(E); const sid = s._webuiId; w.sessions.set(sid, s);
+    const said = []; let r = null; const o = console.log, wn = console.warn; console.log = (...x) => said.push(x.join(' ')); console.warn = () => { };
+    try { r = w.eng.setConversationPin(sid, w.id.B, { by: 'user', quiet: true }); await tick(); } finally { console.log = o; console.warn = wn; }
+    const placed = !!(r && r.placed);
+    return { placed, reason: (r && r.reason) || null, pending: !!(r && r.pending), current: w.name(r ? (r.current ?? null) : 'no answer'), link: w.name(w.am.poolCurrentFor(w.P, sid)), notKnown: said.some((l) => l.includes('not known')),
+      fromA: said.some((l) => l.includes(`from ${w.id.A}`)) || (!placed && !!r && r.current === w.id.A) };   // its journal's «from», else the answer's «current» where nothing was placed
+  };
+  { const g = await pinAt(engX, 'H9'), r = await pinAt(engRel, 'H9');
+    ck(`POOL CURE (r9268 (ii)) H9: a pin onto B is judged from R — never a hot re-point that answers «placed» while the provider serves (${J(g)})`, !(g.placed && g.reason === 'pin' && !g.pending), g);
+    ck(`POOL CURE RED (the release) H9: the pin re-points the link hot onto B and answers «placed» (${J(r)})`, r.placed && r.reason === 'pin' && r.link === 'B', r); }
+  { const g = await pinAt(engX, 'H6'), r = await pinAt(engRel, 'H6');
+    ck(`POOL CURE (r9268) H6, an unplaced conversation: the pin's «current» is not known — never the default A (${J(g)})`, !g.fromA, g);
+    ck(`POOL CURE RED (the release) H6: the pin says it comes from the default A (${J(r)})`, r.fromA, r); }
 }
 
 // ── THE ROUTES STAGE (B-87fd (3), 主开发 r6701 (c), r9161 (2), r9244): THE READING — tests only; no cure here. Its 17 rows are read from
@@ -1236,6 +1324,6 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   ck(`ROUTES RED: a chip or a menu read from the link parts from the one answer where a hold decides (${redParts.join(', ') || 'nowhere'})`, ['H7', 'H8', 'H9'].every((x) => redParts.includes(x)), redParts);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 19, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 20, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
