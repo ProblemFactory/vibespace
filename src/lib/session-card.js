@@ -136,8 +136,11 @@ export function registerSessionCardMenu() {
       if (!okGo) return;
       const r = await fj('/api/session-rescue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.sessionId, cwd: s.cwd, backend: s.backend || 'claude' }) });
       if (r?.error) { toast(r.error, { type: 'error' }); return; }
-      if (!r.replaced && !r.skipped) toast(tr('Nothing oversized found — this transcript looks healthy'));
-      else toast(tr('Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript', { n: r.replaced + r.skipped, mb: Math.round((r.sizeBefore - r.sizeAfter) / 1048576) }), { duration: 9000 });
+      // row B-54e3 (主开发 r9237 (c)): a record past the line bound is removed whole, never read — the toast says it
+      const nr = r.notRead && Number(r.notRead.records) > 0 ? r.notRead : null, freed = Math.round((r.sizeBefore - r.sizeAfter) / 1048576);
+      if (!r.replaced && !r.skipped && !nr) toast(tr('Nothing oversized found — this transcript looks healthy'));
+      else toast([r.replaced + r.skipped ? tr('Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript', { n: r.replaced + r.skipped, mb: freed }) : tr('Rescued: {mb}MB freed — backup kept next to the transcript', { mb: freed }),
+        ...(nr ? [tr('{n} record(s) too large to read ({mb} MB) were removed whole, never read.', { n: Number(nr.records), mb: Math.round(Number(nr.bytes) / 1048576) })] : [])].join(' '), { duration: 9000 });
     },
   });
   registerCommand({ id: 'session.properties', title: () => tr('Properties…'), run: (c) => c.app.openSessionProps(c.s) });

@@ -42,7 +42,7 @@ const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"t
 
 // 主开发 r9142 / r9225: THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse (the walk, the slab, the turn map's
 // long-line judge in src/adapters/codex.js, and the id column's verify here): its length off the line index, its bytes never read
-const LINE_BOUND = 64 * MiB;
+const LINE_BOUND = require('./line-bound.js').LINE_BOUND;   // row B-54e3 (主开发 r9237 (a) / r9255): the one number lives in the leaf, every road reads it there
 const _seam = { chunk: CHUNK, long: LONG_LINE, line: LINE_BOUND };
 /** tests only: the read's chunk and the long line's bound, handed small (no 64 MiB in the fast tier); null restores */
 function _setForTest({ chunk, long, line } = {}) {

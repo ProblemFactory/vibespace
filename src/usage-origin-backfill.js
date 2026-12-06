@@ -51,6 +51,8 @@ const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
 // the walk answers it from now on, or the rows it names and the rows the walk
 // names disagree about the same conversation. Not a copy — the export.
 const { makeProjectCwdReader } = require('./usage-walker.js');
+const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry
+let backfillLineBound = LINE_BOUND;   // tests only (_setBackfillLineBoundForTest)
 
 const USAGE_PAT = Buffer.from('"usage"');
 const CWD_PAT = Buffer.from('"cwd"');
@@ -71,24 +73,25 @@ function _writeAtomic(fp, text) {
 
 /** Feed every COMPLETE line of a file to onLine as a Buffer view (no copy, no
  *  utf-8 decode until the caller asks for one) — a transcript can be hundreds
- *  of MB and must never be materialized whole. */
-function _eachLine(fp, onLine) {
+ *  of MB and must never be materialized whole. Row B-54e3 (主开发 r9237): through the line bound's carry — a line longer than
+ *  the bound is never held whole or handed on: onOver(its bytes), once its end is read (the file's end ends the last line: this
+ *  one-shot reads the files as they are). */
+function _eachLine(fp, onLine, onOver = null) {
   let fd;
   try { fd = fs.openSync(fp, 'r'); } catch (e) { MR.absentOr(e, fp); return 0; }
   let read = 0;
+  const hand = (facts) => { for (const f of facts) { if (f.over) { if (onOver) onOver(f.bytes); } else onLine(f.line); } };
   try {
-    let rest = Buffer.alloc(0);
+    const carry = lineCarry({ bound: backfillLineBound });
     for (;;) {
       const buf = Buffer.alloc(CHUNK);
       const n = fs.readSync(fd, buf, 0, CHUNK, null);
       if (n <= 0) break;
+      const facts = carry.push(buf.subarray(0, n), read);
       read += n;
-      const data = rest.length ? Buffer.concat([rest, buf.subarray(0, n)]) : buf.subarray(0, n);
-      let lineStart = 0, idx;
-      while ((idx = data.indexOf(10, lineStart)) !== -1) { onLine(data.subarray(lineStart, idx)); lineStart = idx + 1; }
-      rest = Buffer.from(data.subarray(lineStart)); // copy: `data` is about to be reused
+      hand(facts);
     }
-    if (rest.length) onLine(rest);
+    hand(carry.end());
   } catch (e) { MR.absentOr(e, fp); } finally { try { fs.closeSync(fd); } catch { } }   // MG1: a read failing mid-file inside a migration = not run
   return read;
 }
@@ -100,6 +103,7 @@ function _eachLine(fp, onLine) {
 function buildRidOrigins({ projectsDir, onProgress = null }) {
   const files = [];               // {origin, wf, agent, sid, own, parent}
   const map = new Map();          // rid → index into files
+  const notRead = { records: 0, bytes: 0 };   // row B-54e3: records past the line bound (their rids are not found: origin unknown)
   const projectCwdFor = makeProjectCwdReader();
   let bytes = 0;
   let projDirs = [];
@@ -158,12 +162,12 @@ function buildRidOrigins({ projectsDir, onProgress = null }) {
         // FIRST WRITER WINS, and main files were sorted first: a sidechain rid
         // present in both never loses its conversation.
         if (prev === undefined || (files[prev].origin !== 'main' && desc.origin === 'main')) map.set(rid, idx);
-      });
+      }, (b) => { notRead.records++; notRead.bytes += b; });
       if (desc.origin !== 'main') desc.parent = projectCwdFor(pdAbs, pd, f.sid, mains);
       onProgress?.(files.length, bytes);
     }
   }
-  return { map, files, bytes };
+  return { map, files, bytes, notRead };
 }
 
 /**
@@ -190,8 +194,9 @@ function backfillUsageOrigin({ dataDir, id, projectsDir = path.join(os.homedir()
   report.shards = shardNames.length;
   if (!shardNames.length) { report.ms = Date.now() - t0; return report; }
 
-  const { map, files, bytes } = buildRidOrigins({ projectsDir });
+  const { map, files, bytes, notRead } = buildRidOrigins({ projectsDir });
   report.transcripts = files.length; report.transcriptBytes = bytes; report.rids = map.size;
+  if (notRead.records) report.notRead = notRead;   // row B-54e3: said on the migration's own line (printed whole)
 
   for (const name of shardNames) {
     const fp = path.join(historyDir, name);
@@ -254,4 +259,4 @@ function backfillUsageOrigin({ dataDir, id, projectsDir = path.join(os.homedir()
   return report;
 }
 
-module.exports = { backfillUsageOrigin, buildRidOrigins };
+module.exports = { backfillUsageOrigin, buildRidOrigins, _setBackfillLineBoundForTest: (n) => { backfillLineBound = n == null ? LINE_BOUND : n; } };

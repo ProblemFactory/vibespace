@@ -1159,6 +1159,22 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
   fs.rmSync(uRoot, { recursive: true, force: true });
 }
 
+// row B-54e3 (主开发 r9237 (b)): THE MIRROR's COPY OF THE LINE BOUND — the shipped scanner requires nothing of the tree, so it carries the
+// number as a literal; it is pinned EQUAL to the leaf's (src/line-bound.js), and the pin is RED for a copy with another number
+{
+  const LEAF = require(path.join(REPO, 'src/line-bound.js')).LINE_BOUND;
+  const SCAN_SRC = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-usage-scan'), 'utf8');
+  // the literal's value, read as written (a product of integers — never evaluated as code)
+  const mirrorBound = (text) => {
+    const m = /\nconst LINE_BOUND = ([0-9 *]+);/.exec(text);
+    if (!m || text.split('\nconst LINE_BOUND = ').length !== 2) return null;
+    return m[1].split('*').map((x) => Number(x.trim())).reduce((a, b) => a * b, 1);
+  };
+  const red = SCAN_SRC.replace(/\nconst LINE_BOUND = ([0-9 *]+);/, '\nconst LINE_BOUND = 32 * 1024 * 1024;');
+  ok(mirrorBound(SCAN_SRC) === LEAF && /src\/line-bound\.js/.test(SCAN_SRC.split('\nconst LINE_BOUND = ')[0].slice(-600)) && red !== SCAN_SRC && mirrorBound(red) !== LEAF,
+    `B-54e3: the shipped scanner's LINE_BOUND (${mirrorBound(SCAN_SRC)}) equals the leaf's (${LEAF}), its comment naming the leaf — RED (a copy with another number): ${mirrorBound(red)} is refused`);
+}
+
 fs.rmSync(home, { recursive: true, force: true });
 fs.rmSync(dataDir, { recursive: true, force: true });
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);

@@ -262,8 +262,8 @@ console.log('④ L3 one event\'s strings: an over-long id dropped AND counted, n
   ok(asked && asked.maxBytes === 64 * 1024 * 1024 && asked.maxMs === 60000 && down && !('sid' in down['/p/a.jsonl']) && down['/p/a.jsonl'].offset === 5 && JSON.stringify(down['/c/r.jsonl']) === JSON.stringify(hub['/c/r.jsonl']) && hub['/p/a.jsonl'].sid === 's-1' && u.more === true && u.oversize === 2,
     'the hub hands the walk its harvest\'s bound and the map WITHOUT sid (the hub\'s own copy untouched), and reads __more__ / __oversize__ back', { asked: asked && { maxBytes: asked.maxBytes, maxMs: asked.maxMs }, down, more: u.more, oversize: u.oversize });
   const HS = read('src/hosts.js');
-  ok(HS.includes('r = await dm.usageScan({ hubCursor: hub ? hub.cursors : null, bound: usageScanBound(this.usageHarvestLimits || USAGE_HARVEST_LIMITS) });') && HS.includes("got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0 };")
-    && HS.includes("const dropped = oversize || AC.oversizeOf(text);") && HS.includes("const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid((h && h.name) || id, dropped, 'usage walk')); return x; };")
+  ok(HS.includes('r = await dm.usageScan({ hubCursor: hub ? hub.cursors : null, bound: usageScanBound(this.usageHarvestLimits || USAGE_HARVEST_LIMITS) });') && HS.includes("got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };")
+    && HS.includes("const dropped = oversize || AC.oversizeOf(text);") && HS.includes("const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid((h && h.name) || id, dropped, 'usage walk')); if (passed && !(x && x.ack === false)) console.warn(AC.notReadSaid((h && h.name) || id, passed, 'usage walk')); return x; };")
     && HS.includes("return r && typeof r.then === 'function' ? r.then(out).then(said) : said(out(r));") && HS.includes("if (r !== false) { dm.ackUsageEvents(m.seq); said(); }") && HS.includes("{ dm.ackUsageEvents(seq); said(); }"),
     'the hub says the count once on each road, and only at its ACK (r557 (6)): the device walk (its manifest), the ssh scanner and the shipped-script fallback (their last line, through the one ingest, once it is durable), the push (its last chunk, at the batch\'s ack — a batch left unacked and sent again is unsaid till then)');
   // the hub's OWN machine walks in process (src/usage-history.js): its dropped count is said once there too
@@ -409,6 +409,89 @@ console.log('⑦ B-0248 unit 4: the hub\'s kept cursor is the store writer\'s �
   ok(C6.late < STALL_MS && C6.stalled === 0 && C6.offset === 300 && C6.mem === 300, `⑦ THE PLACED STALL (${STALL_MS} ms in every main-thread write under _host-cursors/): three moved cursors, the loop's worst lateness ${C6.late} ms < one stall, NO main-thread write stalled, the newest cursor on disk (memory answers it at once)`, C6);
   const C6x = await cursorScene({ releaseWrite: true });
   ok(C6x.late >= STALL_MS && C6x.stalled > 0, `⑦ RED control (the cursor written at the call, the release's temp + rename on the loop): the loop is held a stall's length or more (${C6x.late} ms; ${C6x.stalled} main-thread writes stalled) (red)`, C6x);
+}
+
+console.log('⑧ B-54e3: a usage record past the line bound is passed over, never decoded — counted and said on every road');
+{
+  const BOUND = 64 * 1024, zlib = require('node:zlib'), zst = W.ZSTD_OK && typeof zlib.zstdCompressSync === 'function';
+  const padClaude = (rid) => JSON.stringify({ type: 'assistant', requestId: rid, timestamp: TS, message: { id: 'msg_' + rid, model: 'claude-fable-5', usage: { input_tokens: 9, output_tokens: 9 }, content: [{ type: 'text', text: 'z'.repeat(200 * 1024) }] } }) + '\n';
+  const tc = (tot, inp, pad) => JSON.stringify({ timestamp: TS, type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { input_tokens: inp, cached_input_tokens: 0, output_tokens: 1 }, total_token_usage: { total_tokens: tot } }, ...(pad ? { pad: 'y'.repeat(pad) } : {}) } }) + '\n';
+  const h = homeOf('linebound'), p = projOf(h, '-home-u-lb');
+  const bigC = padClaude('req_lbbig'), bigX = tc(777, 7, 200 * 1024), bigZ = tc(888, 8, 200 * 1024);
+  put(path.join(p, SID1 + '.jsonl'), rec('req_lb1') + bigC + rec('req_lb2'));
+  put(path.join(cxDirOf(h), '2026', '11', '21', `rollout-2026-11-21T10-00-00-${TID}.jsonl`), tc(10, 9) + bigX + tc(30, 19));
+  if (zst) put(path.join(cxDirOf(h), '2026', '11', '22', `rollout-2026-11-22T10-00-00-${TID2}.jsonl.zst`), zlib.zstdCompressSync(Buffer.from(tc(5, 4) + bigZ + tc(15, 9))));
+  const wantBytes = [bigC, bigX, ...(zst ? [bigZ] : [])].reduce((n, x) => n + Buffer.byteLength(x) - 1, 0), wantN = zst ? 3 : 2;
+  const rids = (x) => x.events.map((l) => JSON.parse(l).rid).sort().join(' ');
+  W._setWalkLineBoundForTest(BOUND);
+  let r = null; try { r = walk(W, h); } finally { W._setWalkLineBoundForTest(null); }
+  const rOff = walk(W, h);
+  const sizes = Object.entries(r.cursors).every(([f, c]) => f.endsWith('.zst') || c.offset === fs.statSync(f).size);
+  ok(!/req_lbbig|:777|:888/.test(rids(r)) && /req_lb1/.test(rids(r)) && /req_lb2/.test(rids(r)) && /:10\b/.test(rids(r)) && /:30\b/.test(rids(r)) && r.notRead && r.notRead.records === wantN && r.notRead.bytes === wantBytes && sizes
+    && /req_lbbig/.test(rids(rOff)) && /:777/.test(rids(rOff)) && !rOff.notRead,
+    `⑧ the walk under a ${BOUND / 1024} KiB bound: a claude record, a plain rollout's line${zst ? ' and a compressed rollout\'s (judged from its two ends, before any decode)' : ''} past it are passed over and counted (${JSON.stringify(r.notRead)}), the records around them go, every cursor at its file's end — RED (the bound off): they are read (${rOff.events.length} events)`, { rids: rids(r), notRead: r.notRead });
+  // the shipped scanner (its mirror's copy of the bound, a suite's own through --line-bound-for-test): the same events and cursors,
+  // its count on its own last line
+  const cf = path.join(h, 'scan-cursor.json'); fs.writeFileSync(cf, '{}');
+  const outS = execFileSync(process.execPath, [SCANNER, '--line-bound-for-test', String(BOUND)], { encoding: 'utf8', env: { ...process.env, HOME: h, CODEX_HOME: path.join(h, '.codex'), VIBESPACE_USAGE_CURSOR: cf }, timeout: 30000 });
+  const sl = outS.split('\n').filter(Boolean), lastS = sl[sl.length - 1];
+  ok(sl.slice(0, -1).join('\n') === r.events.join('\n') && JSON.stringify(AC.notReadOf(outS)) === JSON.stringify(r.notRead) && lastS === JSON.stringify({ __notRead__: r.notRead }) && fs.readFileSync(cf, 'utf8') === JSON.stringify(r.cursors),
+    `⑧ the shipped scanner: the same ${sl.length - 1} events and cursor bytes; its count line «${lastS}» (no rid: an older hub's ingest skips it)`);
+  // a line past the bound STILL BEING WRITTEN: the cursor stays at its start, it is read again in chunks, said ONCE when its end comes
+  const SRCW = read('src/usage-walker.js'), M8 = mutantCopies('usage-walk-line-bound', REPO);
+  const TAILC = "      // incomplete trailing line stays unconsumed (offset not advanced past it) — one past the bound too: read again, said once ended\n";
+  ok(SRCW.split(TAILC).length === 2, '⑧ control setup: the walk\'s unfinished-line note is present ONCE in src/usage-walker.js');
+  const TailEvery = M8.load('src/usage-walker.js', anchored(SRCW, TAILC, '      { const t = carry.tail(); if (t && t.over) passedOver(t.bytes); }\n', 'tail-counted-every-walk'), 'tail-counted-every-walk');
+  const three = (Lib, tag) => {
+    const hu = homeOf('linebound-' + tag), fu = path.join(projOf(hu, '-home-u-lbu'), SID2 + '.jsonl'), big = padClaude('req_ubig');
+    put(fu, rec('req_u1') + big.slice(0, 100 * 1024));
+    Lib._setWalkLineBoundForTest(BOUND);
+    try {
+      const w1 = walk(Lib, hu);
+      fs.appendFileSync(fu, big.slice(100 * 1024, 130 * 1024));
+      const w2 = walk(Lib, hu, { cursors: w1.cursors });
+      fs.appendFileSync(fu, big.slice(130 * 1024) + rec('req_u2'));
+      const w3 = walk(Lib, hu, { cursors: w2.cursors });
+      const n = (w) => (w.notRead ? w.notRead.records : 0);
+      return { w1, w2, w3, fu, counted: n(w1) + n(w2) + n(w3) };
+    } finally { Lib._setWalkLineBoundForTest(null); }
+  };
+  const u = three(W, 'ok'), ur = three(TailEvery, 'red');
+  const off = (w) => w.cursors[u.fu] && w.cursors[u.fu].offset;
+  ok(off(u.w1) === Buffer.byteLength(rec('req_u1')) && off(u.w2) === off(u.w1) && u.counted === 1 && u.w3.notRead && u.w3.notRead.records === 1 && u.w3.events.map((l) => JSON.parse(l).rid).join(' ') === 'req_u2' && off(u.w3) === fs.statSync(u.fu).size && ur.counted === 3,
+    `⑧ a line past the bound still being written: the cursor stays at its start (${off(u.w1)}, ${off(u.w2)}), it is read again, counted ONCE when its end comes (${u.counted}) — RED (a copy counting the unfinished line at every walk): ${ur.counted}`);
+  // THE DEVICE LINK, both ways (r9237 (3)): the agent's child names it beside __oversize__; the push carries it on its LAST chunk; the
+  // hub's client reads it; an older agent sends none (nothing said, never a nought); an older hub reads the count line's __oversize__
+  // alone (its reader is this one, unchanged) and skips a line with no rid
+  const AGS = read('src/agentd/agentd.js');
+  const stN = { seq: 0, pendingCursors: new Map() }, outN = []; let comN = 0;
+  const rN = AC.usagePushWalked(stN, JSON.stringify({ __cursors__: { f: { offset: 9 } }, __notRead__: { records: 2, bytes: 500 } }) + '\n', (o) => { outN.push(o); return true; }, () => { comN++; });
+  const stO = { seq: 0, pendingCursors: new Map() }, outO = []; let comO = 0;
+  AC.usagePushWalked(stO, JSON.stringify({ __cursors__: { f: { offset: 9 } } }) + '\n', (o) => { outO.push(o); return true; }, () => { comO++; });
+  ok(AGS.includes("...(r.notRead ? { __notRead__: r.notRead } : {})") && outN.length === 1 && outN[0].batch.length === 0 && JSON.stringify(outN[0].notRead) === '{"records":2,"bytes":500}' && outN[0].seq === rN.seq && comN === 0 && outO.length === 0 && comO === 1,
+    '⑧ the agent\'s walk child names __notRead__ in its manifest; a walk whose only news is a record passed over still sends it, on its LAST chunk, its cursor held for the ack; an older agent\'s manifest (none) sends nothing and commits — nothing said');
+  const { DeviceManager } = require('../src/agentd/client.js');
+  const scanOf = async (extra) => {
+    const D = new DeviceManager({ dataDir: path.join(tmp, 'dm-lb-' + Object.keys(extra).length), bundlePath: path.join(tmp, 'none.js'), version: '1.0.0', transport: { kind: 'stream', hostToken: () => 'x', getStream: () => null } });
+    D.connect = async () => ({ info: { capabilities: ['usage-scan'] } });
+    D._streamOp = async (req, { onData }) => { onData(Buffer.from(JSON.stringify({ __cursors__: { '/p/a.jsonl': { offset: 9 } }, ...extra }) + '\n')); return { code: 0 }; };
+    return D.usageScan({});
+  };
+  const withN = await scanOf({ __notRead__: { records: 1, bytes: 70000 } }), without = await scanOf({});
+  const HS = read('src/hosts.js');
+  ok(JSON.stringify(withN.notRead) === '{"records":1,"bytes":70000}' && !('notRead' in without) && HS.includes("if (m.seq != null && AC.notReadNorm(m.notRead)) console.warn(AC.notReadSaid((dm._machineName && dm._machineName()) || id, AC.notReadNorm(m.notRead), 'usage push'));") && HS.includes("const passed = AC.notReadNorm(notRead) || AC.notReadOf(text);")
+    && AC.oversizeOf('{"__oversize__":2,"__notRead__":{"records":1,"bytes":3}}\n') === 2 && AC.oversizeOf('{"__notRead__":{"records":1,"bytes":3}}\n') === 0 && AC.notReadOf('{"__oversize__":2}\n') === null && AC.notReadNorm(undefined) === null,
+    '⑧ the hub\'s client reads __notRead__ from an agent that sends it, and makes none of an older one\'s silence (never a nought); the hub says it on the push road and the harvest road (the same ingest, at its ACK); the count line\'s __oversize__ reads as before beside it, and alone it is no oversize');
+  ok(AC.notReadSaid('box-1', { records: 2, bytes: 3 * 1048576 }, 'usage walk') === "[usage] box-1: 2 records of its agents' logs past the line bound (3 MiB in all) not read by its usage walk (B-54e3); their tokens are not counted",
+    `⑧ the hub's words: «${AC.notReadSaid('box-1', { records: 2, bytes: 3 * 1048576 }, 'usage walk')}»`);
+  // the hub's OWN machine walks in process (src/usage-history.js): said once there too
+  const { UsageHistory } = require('../src/usage-history.js');
+  const said = [], warn0 = console.warn; console.warn = (...a) => { said.push(a.join(' ')); };
+  W._setWalkLineBoundForTest(BOUND);
+  try { const uh = new UsageHistory({ dataDir: path.join(tmp, 'ledger-lb'), homeDir: h }); uh.codexSessionsDir = cxDirOf(h); await uh.scan({ force: true }); } finally { console.warn = warn0; W._setWalkLineBoundForTest(null); }
+  const own = said.filter((l) => /past the line bound/.test(l));
+  ok(own.length === 1 && own[0].startsWith(`[usage] this machine: ${wantN} records of its agents' logs past the line bound`), `⑧ the hub's own in-process walk says it once («${own[0] || 'nothing said'}»)`);
+  for (const x of copiesCensus(M8.files, M8.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
 report();

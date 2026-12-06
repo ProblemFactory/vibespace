@@ -4123,6 +4123,8 @@ export default {
   "Rescue": "抢救",
   "Nothing oversized found — this transcript looks healthy": "未发现超大记录——这份对话记录看起来是健康的",
   "Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript": "抢救完成：{n} 条超大记录已置换，释放 {mb}MB——完整备份保留在记录文件旁",
+  "Rescued: {mb}MB freed — backup kept next to the transcript": "抢救完成：释放 {mb}MB——完整备份保留在记录文件旁",
+  "{n} record(s) too large to read ({mb} MB) were removed whole, never read.": "{n} 条过大而无法读取的记录（{mb} MB）已整条移除，未曾读取。",
   'Publish page…': '发布页面…',
   'Published page': '已发布页面',
   'Publish page': '发布页面',

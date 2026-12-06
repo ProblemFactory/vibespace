@@ -158,6 +158,7 @@ const OWNERS = Object.freeze([
       name('home-verdict|home-links'),   // B-ba47 pick B + shape H: whose home a process runs on and the env a re-homed one hands on (PURE), and the re-home's file-system half (the resolver, the linker) — the suites' scratch import and the hub's boot first act (src/server/throwaway-root.js, its owner the boot's)
       name('claude-level-signal'),   // B-24e2: the background signal's declaration + the build's identity, out of the catalog (PURE; the catalog, the device's scan)
       name('left-behind|left-behind-door|left-behind-line'),   // B-69a7: what a stopped turn's command tool left running — the read (SHARED; the hub and the device agent) and the hub's door
+      name('line-bound'),   // row B-54e3: the one line bound and its carry (PURE) — the transcript's readers first (the folds, the task scan, the rescue); the usage walk takes it too
       name('managed-claude-settings'),   // lane lg-providers (主开发 23:45Z): does the machine's managed Claude settings set a key helper, credential or address (the create, the provider Test)
       name('usage-walker|design-fs|window-live-wiring|exit-call|exit-facts|unexpected-exit|account-material|login-shell|remote-cli|login-state|conversation-ops|conversation-facts|sessions|sessions-(?:assemble|sweep|sweep-worker)|session-(?:brain|stdout|store|schema|meta-verdict)|desktop-(?:access|backends|display|fit|pin|serve|stream|viewers|webrtc)')] },
 ].map((o) => Object.freeze({ ...o, rules: Object.freeze(o.rules) })));

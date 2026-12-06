@@ -1966,16 +1966,16 @@ class DeviceManager {
     if (r.truncated) throw new Error('usage-scan stream truncated');
     if (r.code !== 0) throw new Error('usage-scan exit ' + r.code);
     const lines = Buffer.concat(chunks).toString('utf-8').split('\n').filter((l) => l.trim());
-    let cursors = null, cf = null, from = null, more = false, oversize = 0;
+    let cursors = null, cf = null, from = null, more = false, oversize = 0, notRead = null;
     if (lines.length) {
       try {
         const last = JSON.parse(lines[lines.length - 1]);
-        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; lines.pop(); }
+        if (last && last.__cursors__) { cursors = last.__cursors__; cf = last.__cursorFile__ || null; from = last.__cursorsFrom__ || null; more = last.__more__ === true; oversize = Number(last.__oversize__) > 0 ? Math.floor(Number(last.__oversize__)) : 0; notRead = AC.notReadNorm(last.__notRead__); lines.pop(); }
       } catch { }
     }
     if (!cursors) throw new Error('usage-scan output missing cursor manifest');
     if (useHub && from !== 'hub') throw new Error('usage-scan: the daemon did not walk from the hub cursor it was handed');
-    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize };
+    return { ndjson: lines.length ? lines.join('\n') + '\n' : '', cursors, cursorFile: cf, since: useHub ? 'hub' : hubCursor ? 'unsupported' : 'device', more, oversize, ...(notRead ? { notRead } : {}) };
   }
 
   /** loopback TCP forward on the device: returns {write, close, onData, onClose}. A server that speaks first (an RFB

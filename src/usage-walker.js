@@ -47,6 +47,8 @@
  */
 const fs = require('fs');
 const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry (data/bin/vibespace-usage-scan mirrors both)
+let walkLineBound = LINE_BOUND;   // tests only (_setWalkLineBoundForTest)
 const zlib = require('zlib');
 const os = require('os');
 const path = require('path');
@@ -277,7 +279,8 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
   // r557 (2)): the bound fires only once an event went
   let T0 = clock === 'read' ? null : now();
   const bounded = Number(maxOutBytes) > 0 && Number(maxOutBytes) < Infinity || Number(maxMs) > 0 && Number(maxMs) < Infinity;
-  const run = { out: 0, events: 0, readAny: false, full: false, oversize: 0, pruned: 0 };
+  const run = { out: 0, events: 0, readAny: false, full: false, oversize: 0, pruned: 0, notRead: { records: 0, bytes: 0 } };
+  const passedOver = (bytes) => { run.notRead.records++; run.notRead.bytes += bytes; };   // row B-54e3: a line past the bound, counted once
   const late = () => { if (T0 === null) T0 = now(); return now() - T0 >= Number(maxMs); };
   const spent = () => run.full || (run.full = bounded && run.readAny && (!needEvent || run.events > 0) && (run.out >= Number(maxOutBytes) || late()));
   const put = onEvent ? ((ev) => { run.events++; if (bounded) run.out += Buffer.byteLength(JSON.stringify(ev), 'utf8') + 1; onEvent(ev); })
@@ -326,20 +329,26 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     try { fd = fs.openSync(fp, 'r'); } catch { return; }
     try {
       let pos = cur.offset;
-      let rest = Buffer.alloc(0);
+      // row B-54e3 (主开发 r9237): the lines come through the line bound's carry — one past the bound is never held whole or decoded:
+      // the cursor moves past its bytes once its end is read, and it is counted then (run.notRead), once
+      const carry = lineCarry({ bound: walkLineBound });
       const CHUNK = 8 * 1024 * 1024;
       while (pos < size) {
         const want = Math.min(CHUNK, size - pos);
         const buf = Buffer.alloc(want);
         const n = readExactSync(fd, buf, 0, want, pos);   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
+        const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
-        const data = rest.length ? Buffer.concat([rest, buf.subarray(0, n)]) : buf.subarray(0, n);
-        let idx;
-        let lineStart = 0;
-        while ((idx = data.indexOf(10, lineStart)) !== -1) {
-          const line = data.subarray(lineStart, idx).toString('utf8');
-          lineStart = idx + 1;
+        for (const f of facts) {
+          if (f.over) {   // past the bound: never decoded — the cursor past it, counted once (and a budget point, as a line is)
+            cur.offset += f.bytes + 1; passedOver(f.bytes);
+            if ((meter.spent += f.bytes + 1) >= meter.budget) { meter.spent %= meter.budget; yield; }
+            run.readAny = true;
+            if (spent()) return;
+            continue;
+          }
+          const line = f.line.toString('utf8');
           const nb = Buffer.byteLength(line, 'utf8') + 1;
           cur.offset += nb; // BYTES, never string length (CJK)
           onLine(line);
@@ -348,9 +357,8 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
           run.readAny = true;
           if (spent()) return; // B-5278 (L1) the run's bound: stop after this WHOLE line (its cursor is that line's)
         }
-        rest = data.subarray(lineStart);
       }
-      // incomplete trailing line stays unconsumed (offset not advanced past it)
+      // incomplete trailing line stays unconsumed (offset not advanced past it) — one past the bound too: read again, said once ended
     } finally { try { fs.closeSync(fd); } catch { } }
   }
 
@@ -455,7 +463,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
       if (!zst) { yield* scanFileWith(fp, cur, st.size, onLine); return; }
       let plain; try { plain = zstdPlain(fs.readFileSync(fp)); } catch { return; }
       if (plain.length < cur.offset) { cur.offset = 0; cur.lastRid = null; }
-      const wholeRead = yield* scanBufferSteps(plain, cur, onLine, meter, () => { run.readAny = true; return spent(); });
+      const wholeRead = yield* scanBufferSteps(plain, cur, onLine, meter, () => { run.readAny = true; return spent(); }, passedOver);
       cur.zsize = st.size;
       if (wholeRead || cur.offset >= plain.length) delete cur.zpart; else cur.zpart = 1; // `zpart`: a run stopped part-way (its bound) — the next one reads on from its offset (r557: a stop on the last line is the end)
     };
@@ -554,7 +562,7 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
     cursors[fp] = cur;
   }
 
-  return { events: out, cursors, cursorFile, filesTouched, more: run.full, oversize: run.oversize, pruned: run.pruned };
+  return { events: out, cursors, cursorFile, filesTouched, more: run.full, oversize: run.oversize, pruned: run.pruned, ...(run.notRead.records ? { notRead: { ...run.notRead } } : {}) };
 }
 
 // zstd rollouts (codex ≥0.153 may write rollout-*.jsonl.zst; S3). Node ≥22.15
@@ -579,9 +587,19 @@ function zstdPlain(buf) {
   return parts.length === 1 ? parts[0] : Buffer.concat(parts);
 }
 // A decompressed rollout's lines — the same budget points as a file's.
-function* scanBufferSteps(data, cur, onLine, meter, stopAfterLine = null) {   // → false when the run's bound stopped it before the end
+function* scanBufferSteps(data, cur, onLine, meter, stopAfterLine = null, onOver = null) {   // → false when the run's bound stopped it before the end
   let lineStart = cur.offset, idx;
   while ((idx = data.indexOf(10, lineStart)) !== -1) {
+    // row B-54e3: a line past the bound, judged from its two ends BEFORE any decode — never decoded, counted (onOver), passed
+    if (idx - lineStart > walkLineBound) {
+      const nb = idx - lineStart + 1;
+      if (onOver) onOver(idx - lineStart);
+      lineStart = idx + 1;
+      cur.offset += nb;
+      if (stopAfterLine && stopAfterLine()) return false;
+      if ((meter.spent += nb) >= meter.budget) { meter.spent %= meter.budget; yield; }
+      continue;
+    }
     const line = data.subarray(lineStart, idx).toString('utf8');
     lineStart = idx + 1;
     const nb = Buffer.byteLength(line, 'utf8') + 1;
@@ -598,4 +616,5 @@ function scanBufferWith(data, cur, onLine) {
   while (!steps.next().done) { }
 }
 
-module.exports = { runUsageWalk, defaultCursorFile, zstdPlain, scanBufferWith, ZSTD_OK, makeProjectCwdReader, encodeCwd, ID_MAX, NAME_MAX, PATH_MAX, boundedEvent };
+module.exports = { runUsageWalk, defaultCursorFile, zstdPlain, scanBufferWith, ZSTD_OK, makeProjectCwdReader, encodeCwd, ID_MAX, NAME_MAX, PATH_MAX, boundedEvent,
+  _setWalkLineBoundForTest: (n) => { walkLineBound = n == null ? LINE_BOUND : n; } };   // row B-54e3: the suite's small bound

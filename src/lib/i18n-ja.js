@@ -4123,6 +4123,8 @@ export default {
   "Rescue": "救出",
   "Nothing oversized found — this transcript looks healthy": "巨大レコードは見つかりません — このログは健全です",
   "Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript": "救出完了：{n} 件の巨大レコードを置換、{mb}MB 解放 — バックアップはログの隣に保持",
+  "Rescued: {mb}MB freed — backup kept next to the transcript": "救出完了：{mb}MB 解放 — バックアップはログの隣に保持",
+  "{n} record(s) too large to read ({mb} MB) were removed whole, never read.": "読み取れないほど大きなレコード {n} 件（{mb} MB）を、読まずにまるごと削除しました。",
   'Publish page…': 'ページを公開…',
   'Published page': '公開済みページ',
   'Publish page': 'ページを公開',

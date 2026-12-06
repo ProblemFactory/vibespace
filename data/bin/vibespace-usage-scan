@@ -52,6 +52,35 @@ const out = [];
 // the file it stopped in keeps the cursor of that line, the files after it keep theirs, so the cursor written is exactly
 // what was printed and a backlog of any size lands over several runs. (With the cursor kept on a failed write and no
 // bound, a backlog over the hub's limits failed every harvest the same way and nothing after it ever landed.)
+// row B-54e3 (主开发 r9237 (b)): THE LINE BOUND — a MIRROR's copy of src/line-bound.js LINE_BOUND (this script ships alone and
+// requires nothing of the tree); test-usage-walk-parity pins it equal to the leaf's. A line longer than it is never held whole or
+// decoded: passed over once its end is read, and counted (`__notRead__` on the count line). `--line-bound-for-test N`: a suite's
+// small bound
+const LINE_BOUND = 64 * 1024 * 1024;
+const lineBound = (() => { const i = process.argv.indexOf('--line-bound-for-test'); const n = i > 0 ? Number(process.argv[i + 1]) : 0; return n > 0 ? Math.floor(n) : LINE_BOUND; })();
+const notRead = { records: 0, bytes: 0 };
+// THE CARRY — a MIRROR of src/line-bound.js lineCarry (the same facts, in the same order; test-usage-walk-bounds drives both)
+function lineCarry(max) {
+  let parts = [], held = 0, start = null, over = false, overBytes = 0;
+  const done = () => { parts = []; held = 0; start = null; over = false; overBytes = 0; };
+  return function push(buf, base) {
+    const out = [];
+    let i = 0;
+    while (i < buf.length) {
+      if (start === null) start = base + i;
+      const nl = buf.indexOf(10, i);
+      const stop = nl === -1 ? buf.length : nl;
+      const piece = buf.subarray(i, stop);
+      if (!over && held + piece.length > max) { over = true; overBytes = held; parts = []; held = 0; }
+      if (over) overBytes += piece.length;
+      if (nl === -1) { if (!over) { parts.push(Buffer.from(piece)); held += piece.length; } break; }
+      out.push(over ? { over: true, start, bytes: overBytes } : { line: held ? Buffer.concat([...parts, piece], held + piece.length) : piece, start, end: base + nl });
+      done();
+      i = nl + 1;
+    }
+    return out;
+  };
+}
 const MAX_OUT = Number(process.env.VIBESPACE_USAGE_SCAN_MAX_BYTES) > 0 ? Number(process.env.VIBESPACE_USAGE_SCAN_MAX_BYTES) : 32 * 1024 * 1024;
 const MAX_MS = Number(process.env.VIBESPACE_USAGE_SCAN_MAX_MS) > 0 ? Number(process.env.VIBESPACE_USAGE_SCAN_MAX_MS) : 60 * 1000;
 const T0 = Date.now();
@@ -113,27 +142,26 @@ function scanFileWith(fp, cur, size, onLine) {
   try { fd = fs.openSync(fp, 'r'); } catch { return; }
   try {
     let pos = cur.offset;
-    let rest = Buffer.alloc(0);
+    const push = lineCarry(lineBound);   // row B-54e3: a line past the bound is passed over, never decoded
     const CHUNK = 8 * 1024 * 1024;
     while (pos < size) {
       const want = Math.min(CHUNK, size - pos);
       const buf = Buffer.alloc(want);
       const n = fs.readSync(fd, buf, 0, want, pos);
       if (n <= 0) break;
+      const facts = push(buf.subarray(0, n), pos);
       pos += n;
-      let data = rest.length ? Buffer.concat([rest, buf.subarray(0, n)]) : buf.subarray(0, n);
-      let idx;
-      let lineStart = 0;
-      while ((idx = data.indexOf(10, lineStart)) !== -1) {
-        const line = data.subarray(lineStart, idx).toString('utf8');
-        lineStart = idx + 1;
-        cur.offset += Buffer.byteLength(line, 'utf8') + 1;
-        onLine(line);
+      for (const f of facts) {
+        if (f.over) { cur.offset += f.bytes + 1; notRead.records++; notRead.bytes += f.bytes; }
+        else {
+          const line = f.line.toString('utf8');
+          cur.offset += Buffer.byteLength(line, 'utf8') + 1;
+          onLine(line);
+        }
         readAny = true;
         if (spent()) break; // the run's bound: stop after this whole line
       }
       if (full) break;
-      rest = data.subarray(lineStart);
     }
     // incomplete trailing line stays unconsumed (offset not advanced past it)
   } finally { try { fs.closeSync(fd); } catch { } }
@@ -319,6 +347,13 @@ function zstdPlain(buf) {
 function scanBufferWith(data, cur, onLine) {   // → false when the run's bound stopped it before the buffer's end
   let lineStart = cur.offset, idx;
   while ((idx = data.indexOf(10, lineStart)) !== -1) {
+    if (idx - lineStart > lineBound) {   // row B-54e3: judged from its two ends before any decode — passed over, counted
+      notRead.records++; notRead.bytes += idx - lineStart;
+      cur.offset += idx - lineStart + 1; lineStart = idx + 1;
+      readAny = true;
+      if (spent()) return false;
+      continue;
+    }
     const line = data.subarray(lineStart, idx).toString('utf8');
     lineStart = idx + 1;
     cur.offset += Buffer.byteLength(line, 'utf8') + 1;
@@ -461,7 +496,9 @@ for (const rel of rollouts) {
 // FIRST, with its error (EPIPE), and only then emits 'error' — the release
 // wrote the cursor there, past every event the hub never received.
 process.stdout.on('error', () => process.exit(1));
-if (oversize) out.push(JSON.stringify({ __oversize__: oversize }));   // B-5278: the dropped events' count, its own line (no rid: an older hub's ingest skips it)
+// B-5278: the dropped events' count, its own line (no rid: an older hub's ingest skips it); row B-54e3: its records past the line bound
+// on the same last line (a key only when it has one: an older hub reads __oversize__ alone)
+if (oversize || notRead.records) out.push(JSON.stringify({ ...(oversize ? { __oversize__: oversize } : {}), ...(notRead.records ? { __notRead__: notRead } : {}) }));
 process.stdout.write(out.join('\n') + (out.length ? '\n' : ''), (err) => {
   if (err) { process.exitCode = 1; return; }
   try {

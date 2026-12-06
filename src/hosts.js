@@ -2347,7 +2347,7 @@ class HostManager {
         try {
           const text = (m.batch || []).join('\n');
           // B-5278 (r557 (6)): the batch's left-out count is said at its ACK — once; a batch left unacked is sent again, unsaid till then
-          const said = () => { if (m.seq != null && Number(m.oversize) > 0) console.warn(AC.droppedSaid((dm._machineName && dm._machineName()) || id, Math.floor(Number(m.oversize)), 'usage push')); };
+          const said = () => { if (m.seq != null && Number(m.oversize) > 0) console.warn(AC.droppedSaid((dm._machineName && dm._machineName()) || id, Math.floor(Number(m.oversize)), 'usage push')); if (m.seq != null && AC.notReadNorm(m.notRead)) console.warn(AC.notReadSaid((dm._machineName && dm._machineName()) || id, AC.notReadNorm(m.notRead), 'usage push')); };   // row B-54e3: an older agent sends none — nothing said
           let r = this.onUsageEvents?.(id, text);
           // lane ledger-dedup-law r8: a held month's rows land on the hold's async road — the seq is acked once EVERY chunk of
           // its push has (the daemon walks again from its committed cursor: an ack is never ahead of what landed)
@@ -3805,11 +3805,12 @@ class HostManager {
   _harvestLanded(id) { if (this._usageHarvestFail) this._usageHarvestFail.delete(id); }
   async harvestUsage(id, { force = false, scannerPath, minIntervalMs, ledger = null } = {}) {
     const h = this.get(id);
-    const ingest = (text, { cursors = null, since = null, oversize = 0 } = {}) => {
+    const ingest = (text, { cursors = null, since = null, oversize = 0, notRead = null } = {}) => {
       // B-5278: a walk's dropped usage events (an id over its bound) are said once, whichever road walked — money not counted —
       // and (r557 (6)) only when that walk's rows were made durable (an unacked walk is walked again, unsaid till then)
       const dropped = oversize || AC.oversizeOf(text);
-      const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid((h && h.name) || id, dropped, 'usage walk')); return x; };
+      const passed = AC.notReadNorm(notRead) || AC.notReadOf(text);   // row B-54e3: records past the line bound (absent: nothing said)
+      const said = (x) => { if (dropped && !(x && x.ack === false)) console.warn(AC.droppedSaid((h && h.name) || id, dropped, 'usage walk')); if (passed && !(x && x.ack === false)) console.warn(AC.notReadSaid((h && h.name) || id, passed, 'usage walk')); return x; };
       if (!ledger) return said(text);
       // B-5278: a walk with no events still hands its cursors over (one stopped on its bound with none, one whose records were
       // all dropped) — the hub's copy moves, never re-read from the same place at every harvest
@@ -3855,7 +3856,7 @@ class HostManager {
             if (!this._sinceSaid) this._sinceSaid = new Set();
             if (!this._sinceSaid.has(id)) { this._sinceSaid.add(id); console.warn(`[usage] ${(h && h.name) || id}: since-unsupported — its device agent cannot walk from the hub's cursor (an older daemon): each harvest re-reads the window since the device's own cursor and the ledger keeps none of it twice (0 bytes), until the device agent is updated`); }
           }
-          got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0 };
+          got = { text: r.ndjson, cursors: r.cursors || null, since: r.since || 'device', oversize: r.oversize || 0, notRead: r.notRead || null };
         }
         if (!got) { // an older daemon (no usage-scan op) / the op failed: ship the scanner (it keeps its own cursor on the device)
           const home = (await dm.runCmd('sh', ['-c', 'echo "$HOME"'], { by: 'system:usage-harvest' })).stdout.trim();
