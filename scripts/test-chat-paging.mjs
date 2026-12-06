@@ -1069,7 +1069,7 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // sentence (its red: test-history-seam §11). 主开发 r8097 (L1): while a window's «not loaded» line stands over an empty window it
 // ALONE speaks — the wheel at the top draws no retry row and says no «No earlier messages», and nothing is probed for it.
 // (d) 主开发 r8154 (2): THE ONE END — a transcript that ENDS on a rewound row: its cut is drawn by the window's own (async) load.
-// (e) E4 stage 1 (主开发 r8154; history.rangeCards ON by default): an older page's tool call whose result lies on a LATER page (here: inside
+// (e) E4 stage 1 (主开发 r8154; history.rangeCards said ON in this scene — off by default in the release .436, 主开发 r9345): an older page's tool call whose result lies on a LATER page (here: inside
 // the resident) is drawn WITH its result — the range's cards, as the whole conversion draws them (E1's slab drew it «running…»: its red
 // is test-range-identity §13, the slab's copy pending, the range's complete).
 // (f) 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — a conversation
@@ -1329,6 +1329,10 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         }
       } finally { fs.closeSync(fd); }
     }
+    // the setting said ON in the scene (off by default in the release .436, 主开发 r9345): (e)–(g) are the range's scenes; (g)'s finally puts the default back
+    const SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
+    const rangeSaid = await evaljs(SETTING(true));
+    check('§4i (e)–(g) the range cards said ON in their own scenes (history.rangeCards — off by default in the release .436, 主开发 r9345)', rangeSaid === true, String(rangeSaid));
     for (const [lang, no] of [['en', '15'], ['zh', '16']]) {
       if (!(await stage(lang, 1280, 800, false))) continue;
       const o = await open(SIDE, `range cards ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (e) ${lang}: the view open and its probe answered`);
@@ -1365,7 +1369,6 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     }
     // (g) the slab first, the range after: one card replaced in place
     const SIDG = fixtureSid('e4c'), FG = path.join(PROJ, `${SIDG}.jsonl`); fs.copyFileSync(FE, FG);
-    const SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
     // the plant: the 1st older page passes as asked; the 2nd's answer gets the far call's copy the hub answers NOW for the 1st page's lines
     const PLANT_G = `(() => { if (!window.__vsFetch0) window.__vsFetch0 = window.fetch; const g = window.__e4g = { first: null, asked: 0, carried: null }; window.fetch = async (u, o) => {
       if (!(typeof u === 'string' && u.includes('/api/session-history-gap') && /[?&]endLine=/.test(u))) return window.__vsFetch0(u, o);
@@ -1412,7 +1415,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         check(`§4i (g) ${lang}: the slab first — with history.rangeCards OFF (set: ${off}) the older page is E1's slab and draws the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
           !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first, sayRow(f));
         await shoot(SIDG, `${nos[0]}-slab-first-${lang}-1280.png`);
-        const on = await evaljs(SETTING(null));
+        const on = await evaljs(SETTING(true));   // ON again by name (off by default in the release .436)
         const g = noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
         await sleep(400);
         const r = g ? await evaljs(G_READ(SIDG)) : null;

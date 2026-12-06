@@ -522,7 +522,7 @@ const SETTINGS_SCHEMA = {
     category: t('Chat'), liveApply: true,
   },
   'history.rangeCards': {
-    type: 'boolean', default: true,
+    type: 'boolean', default: false,   // OFF in the release .436 (主开发 r9345): the candidate's hosted run read two regressions with it on — on again with their cures
     label: t('Draw older messages as the whole conversation does'),
     description: t('A long conversation\'s older messages are drawn from one walk of the whole conversation, so each keeps its turn, its tool results and its place. Off draws each older page by itself, as before: a tool result on a later page shows as pending.'),
     category: t('Chat'), tier: 'advanced',

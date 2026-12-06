@@ -194,10 +194,10 @@ function setup(ctx) {
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let slab;
     const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
-    // E4 stage 1 (主开发 r8154): behind history.rangeCards (ON by default) the lines are THE RANGE's CARDS, as the whole conversion draws
+    // E4 stage 1 (主开发 r8154): behind history.rangeCards (OFF by default in the release .436, 主开发 r9345 — a person turns it on) the lines are THE RANGE's CARDS, as the whole conversion draws
     // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
     // answer says which (`cards`: 'range', or the slab's reason); OFF it is E1's answer byte for byte
-    const rangeOn = typeof serverSetting === 'function' && serverSetting('history.rangeCards') !== false;
+    const rangeOn = typeof serverSetting === 'function' && serverSetting('history.rangeCards') === true;   // unset = the schema's default, off
     try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded), ceilLine: gap.tailStartLine } : {}) }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
     res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : {}) });

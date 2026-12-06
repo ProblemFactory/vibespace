@@ -518,8 +518,8 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
-  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) !== false;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
-    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is not off; its word said, OFF none');
+  ok(/const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) === true;/.test(R) && /\.\.\.\(rangeOn \? \{ ranges: true, seeded: !!\(seam\.stamp && seam\.stamp\.seeded\), ceilLine: gap\.tailStartLine \} : \{\}\)/.test(R) && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : \{\}\) \}\);/.test(R),
+    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off; its word said, OFF none');
 }
 
 console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and no road passes one in this stage (主开发 r9089: no act of its own ever seeds a resident)');
