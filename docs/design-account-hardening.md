@@ -1,6 +1,6 @@
 # Account hardening: one identity, one write path, one spend ceiling
 
-**Status** (restated 2026-11-28, row B-87fd): **the twelve owner decisions of §6 are all settled** — by the owner's later rulings or by
+**Status** (restated 2026-12-06, row B-87fd): **the twelve owner decisions of §6 are all settled** — by the owner's later rulings or by
 what shipped; what is built, what is not and what is not built by ruling follow. SETTLED: D1, mid-turn switching (the owner, 2026-09-22; restated 2026-11-28): in a turn
 nothing moves a conversation with a WARM cache off a member that can still serve — it moves at its first stop; a cold one loses
 nothing by a move and moves at once, running or paused; a hard wall, a dead login and a member taken out move at once
@@ -16,10 +16,14 @@ retired; the receiver is kept as a per-request record (src/otel-truth.js). D12: 
 BUILT BEYOND THE SPEND HALF: the ONE usage write path (src/usage-cache-write.js, with its writer census in test-quota-model);
 usage readings grouped by one account identity, so a decision about one seat never uses another seat's reading (2.369.419:
 identityGroupsOf over src/account-identity.js sameAccount); a member billing paid overage ranks last in its pool (2.369.423).
-STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is this conversation billing» over the
-transition record (its resolver census, test-billing-slot-parity, has six stages and none retired yet); the server-side restart
-for a pool whose CLI cannot re-read its credentials (§4.4b's executor: today ONE connected page restarts it, and none when no
-page is open); the repair re-runnable on a timer. NOT BUILT, BY RULING: a disputed state, the telemetry reconciler, a second
+BUILT SINCE: the server-side restart for a pool whose CLI cannot re-read its credentials (§4.4b's executor, 2.369.427): with no page
+open the hub restarts the conversation itself, one counted pool restart under the spend ceiling, a person's end honoured. Two
+stages of the resolver census (test-billing-slot-parity, six stages) ask the cost writer's ONE answer: the readings stage
+(2.369.436), and the pool stage's sign-in failure, wall alternative and pin (record 3303 and its follow 3304); the routes stage
+was read and no route parts from it. STILL UNBUILT: the lease and `identityOf` as a record — ONE answer to «which account is
+this conversation billing» over the transition record (the census's spend, cost and pile stages are not retired); the restart of
+a conversation in a TERMINAL window (it waits for a page that has it open; row B-87fd: a For-you item when it stays on a member
+billing paid overage, then that item's press); the repair re-runnable on a timer. NOT BUILT, BY RULING: a disputed state, the telemetry reconciler, a second
 global switch for long-lived credentials. See docs/kb-bugfix-invariants.md, "THE CEILING ON EVERY TURN NOBODY TYPED", for what
 was measured and what the shipped ceiling does NOT do.
 **Motivation**: five money-relevant incidents shipped fixes on top of each other in three days

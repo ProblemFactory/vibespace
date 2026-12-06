@@ -2898,9 +2898,6 @@ class AccountManager {
     let label = null; try { label = (this._credsOf(be) || {}).loginLabel || null; } catch { }
     return { id: 'pv-' + be + '-subscription', kind: 'subscription', label: (label || be) + ' subscription', firstParty: true, harness: be };
   }
-  /** B-87fd (3), 主开发 r9360: does this conversation carry its OWN link in the pool? A pin re-points a conversation now only through
-   *  its own link (setConversationPin's hot road); a follower of the default is placed at its next restart — the chip says which */
-  sessionHasOwnLink(poolId, sessKey) { try { return !!sessKey && RR.entryExists(this.sessionPoolLinkPath(poolId, sessKey)); } catch { return false; } }
   /** B-87fd (3), 主开发 r9268 (ii): the brief of a member's provider (a subscription's own first party included) — the pool chip's
    *  `poolTargetProvider`, which the pin submenu compares with each member's own to say a cross move's restart before the press */
   providerBriefOf(id) { try { return id ? this._providerBrief(this.memberProviderOf(id)) : null; } catch { return null; } }
