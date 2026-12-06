@@ -15,8 +15,8 @@ const { turnPreviewOf, COMPACT_PREVIEW, personRow } = require('./assistant-note.
 const { placeOf } = require('./queue-chips.js'); // PURE (lane midturn-order): where a queue chip's bubble is drawn
 const { queueDroppedOf, putbackNotice } = require('./queue-putback.js'); // PURE (lane stop-refills-composer): Stop's put-back record + its toast facts
 const { recordWeight } = require('./history-weight.js'); // PURE (主开发 r7044): the characters a record feeds — the loaded history's weight
+const { cardSearchText } = require('./card-search-text.js'); // PURE (E5 unit 1): a card's searchable text — this search's and the disk search's ONE extractor
 
-const asArray = (v) => (Array.isArray(v) ? v : []);
 // lane cli-self-measure (ruling R8 — the founding requirement, 2026-03-22 item 7: an ordinary Claude Code update needs no
 // update of VibeSpace): a record kind a build ADDED is counted ONCE per process per build through the local telemetry road —
 // `cli-record-kind` for a build this release has no record table for (an ordinary update: the quiet chip, nothing else), or
@@ -161,15 +161,11 @@ class MessageWindow {
     return matches;
   }
 
-  /** A card's searchable text (a normalizer whose blocks read differently overrides). */
-  _extractText(msg) {
-    return asArray(msg.content).map((b) => {
-      if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || '';
-      if (b.type === 'tool_call') return `${b.toolName || ''} ${JSON.stringify(b.input || {})}`;
-      if (b.type === 'tool_result') return `${b.toolName || ''} ${b.output || ''}`;
-      return '';
-    }).join(' ');
-  }
+  /** A card's searchable text — src/card-search-text.js in this normalizer's form (`SEARCH_FORM`: a normalizer whose blocks read
+   *  differently names its own form there). E5 unit 1: the disk search (src/transcript-search.js) judges a card through the same
+   *  function, so memory and disk find the same words. */
+  _extractText(msg) { return cardSearchText(msg, this.constructor.SEARCH_FORM); }
+  static SEARCH_FORM = 'window';
 
   /** The card fields after taskInfo, in the normalizer's wire order (each
    *  reads `fields[key] || null`); CARD_UUID stamps the record uuid after

@@ -955,14 +955,9 @@ class MessageManager extends MessageWindow {
     }
   }
 
-  _extractText(msg) {
-    return msg.content.map(b => {
-      if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || b.thinking || '';
-      if (b.type === 'tool_result') return `${b.toolName}: ${b.output || ''}`;
-      if (b.type === 'tool_call') return `${b.toolName}: ${JSON.stringify(b.input).substring(0, 200)}`;
-      return '';
-    }).join(' ');
-  }
+  // a card's searchable text: the window's `_extractText` in the claude form (src/card-search-text.js 'named' — moved there verbatim,
+  // E5 unit 1: the disk search judges a card by the same words)
+  static SEARCH_FORM = 'named';
 
   // Card tail after taskInfo (MessageWindow._create): per-record metadata
   // (model/usage/requestId) for the message-info popup, then noticeKind = the

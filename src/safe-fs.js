@@ -178,6 +178,10 @@ const LANES = {
   // pages (the transcript pool's `laneFor` names it for the convert op); a page's deadline is its caller's to say (the fold lanes' rule:
   // it asks the hung memory, never adds to it)
   convert: { poolSize: 1, noteHung: false, busy: { message: "another conversation's older messages are being read — try again in a moment", code: 'convert_busy' }, deadline: { message: 'the history read did not answer in {s} s' } },   // r9142 (6): its deadline in true words
+  // E5 unit 1 (lane bl-chat-c; 主开发 r9267 (7)): THE SEARCH's OWN LANE — one worker, never the walk's `convert` lane nor a fold lane (the
+  // transcript pool's `laneFor` names it for the search op): the walk never waits on a search and a search never waits on the walk; its
+  // deadline said in its own words, the convert lane's rule (it asks the hung memory, never adds to it: a step's end is a slow search)
+  search: { poolSize: 1, noteHung: false, busy: { message: 'another conversation is being searched — try again in a moment', code: 'search_busy' }, deadline: { message: 'the search did not answer in {s} s' } },
 };
 const OP_LANE = { xlsxSheets: 'parse', boundedParsedPage: 'history', codexHistoryMergedPage: 'history' };   // the ops that always run in a lane (a caller may name one: call(op, p, { lane }))
 const gone = () => Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });

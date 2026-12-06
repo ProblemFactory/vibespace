@@ -835,11 +835,11 @@ function _transcriptPoolGet() {
         poolSize: 2,
         pathKeys: ['fp'],   // row B-422c: every op names its transcript `fp` — a blocked mount refused by name, a deadline remembered (B-23e5)
         climb: false,       // …that file alone: a transcript op's deadline may end a long parse, so two never name their folder (a project's every conversation)
-        laneFor: (op, p) => (op === 'convert' ? 'convert' : FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),   // E4: the pass in a lane of its own   // E3 (law 2): a fold op in its FILE's lane — one worker a file
+        laneFor: (op, p) => (op === 'convert' ? 'convert' : op === 'search' ? 'search' : FOLDS.FOLD_OPS.has(op) ? FOLDS.laneOf(p && p.fp) : null),   // E4: the pass in a lane of its own   // E3 (law 2): a fold op in its FILE's lane — one worker a file
         laneOpts: { fold: FOLD_LANE, fold2: FOLD_LANE, history: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, warm2: { resourceLimits: { maxOldGenerationSizeMb: HISTORY_HEAP_MB }, hungMs: 0 }, convert: CONVERT_LANE },   // row B-422c: the history lane's pages parse a snapshot in memory — its deadline is a parse's, never a dead file: it ASKS the memory, never adds to it (B-23e5's parse-lane rule) · B-80cb cure: the claude warm's two lanes, the same bound and the same parse-lane rule each (they parse the same pages)
         // B-3b03: no inlineRun — the pool never runs an op on the main thread (a refusal reaches its callers; their own sync
         // fallback after ANY pool failure is theirs — SILENT but for parseCodexSessionJsonl's codex-parse-on-loop: row B-422c)
-        timeouts: { default: 60000, convert: 60000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
+        timeouts: { default: 60000, convert: 60000, search: 30000, gapInfo: 120000, lineRange: 60000, userTurns: 120000, folds: 60000, foldLine: 60000, taskLines: 120000, boundedParsed: 60000, boundedParsedPage: 60000, codexHistoryMergedPage: 120000, jsonlTail: 60000, codexThreadMetas: 30000, codexOpenThreads: 15000, locate: 20000 },
       });
       if (_poolFails) console.log(`[transcript-worker] the pool is up (try ${_poolFails + 1})`);
     } catch (e) {
@@ -996,6 +996,96 @@ async function transcriptConvertAsync(fp, backend, q = {}, opts) {
   const pool = _transcriptPoolGet();
   if (!pool) throw readerRefusedAs('the transcript reader is not available', 'unavailable', 'no-pool');
   return foldedCall(pool, 'convert', { fp, backend, q }, opts);
+}
+// ── E5 UNIT 1 (lane bl-chat-c; 主开发 r9257 / r9267): THE SEARCH OP, INERT — no route and no page asks it yet (the route's page ask is the
+// unit's second commit); searchJsonlFull / searchJsonlFullStream (below) are E5's to retire and stand as they are until the unit lands
+// (ruling (2)). The op runs in the transcript pool's lane 'search' (src/safe-fs.js LANES: one worker of its own — never the walk's
+// 'convert' lane, never a fold lane: the walk never waits on a search and is never waited on, r9267 (7)); its walk is
+// src/transcript-search.js, required by a computed path (the hub's lane only, never an input of the device bundle: ruling (1) — a
+// conversation on a paired machine keeps today's search).
+const SEARCH_WALK = path.join(__dirname, '..', 'transcript-search.js');
+/** the search op (in the lane's worker): ONE STEP of an ask over the file's whole lines, the folds' line index first («more» while it is
+ *  built) — q: the ask's state (query, cursor, bytes, found, seen, file, prefix, threadId, sent, hideEmptyHooks, step, maxBytes, maxHits,
+ *  chunk). A file that is not the ask's first step's (another dev / inode, shorter) answers { gone } */
+function transcriptSearch(fp, backend, q = {}) {
+  const TS = require(SEARCH_WALK);
+  fp = plainJsonlPath(fp);
+  const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
+  const fd = fs.openSync(fp, 'r');
+  try {
+    const st = fs.fstatSync(fd), was = q && q.file;
+    if (was && (String(was.dev) !== String(st.dev) || String(was.ino) !== String(st.ino) || st.size < (Number(was.size) || 0))) return { gone: true };
+    // (主开发 r9089 (1)) WHOLE LINES ONLY: a last line with no line end (its writer still writing it) is searched when it is whole
+    let whole = ent.totalLines;
+    if (ent.size > 0) { const b1 = Buffer.alloc(1); if (readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a) whole = ent.totalLines - 1; }
+    return TS.searchStep({ backend: backend || 'claude', q: q || {}, ent, whole, lineBound, notRead: notReadRecord, name: path.basename(fp), file: was || { dev: st.dev, ino: st.ino, size: st.size }, read: (buf, off, n, pos) => readExactSync(fd, buf, off, n, pos) });
+  } finally { fs.closeSync(fd); }
+}
+// ONE ASK A CONVERSATION (r9267 (7)): a conversation's file (its lane key: two spellings of one path are one) → its ask in flight
+const SEARCH_ASKS = new Map();
+/** why a step's failure leaves the rest not searched — a code word the page says (never «no match») */
+const searchWhyOf = (e) => (e && e.deadline === true ? 'deadline' : e && /_busy$/.test(String(e.code || '')) ? 'busy' : e && (e.code === 'no-worker' || e.noWorker === true) ? 'no-worker' : e && e.code === FOLDS.SHORT ? 'changed' : 'failed');
+/** THE HUB's SEARCH ASK (E5 unit 1, inert): the op's steps in the lane 'search', newest first from `opts.before` (else the file's end),
+ *  until the ask's bounds (src/transcript-search.js: SEARCH_BYTES read, SEARCH_HITS hits, SEARCH_MS of time, SEARCH_HELD held) or the
+ *  file's start → { hits: [{ id, line, ts, role, preview }], covered: [from, to) | null, notSearched: [{ from, to, why, bytes? }], more,
+ *  before (the next ask's: the lowest line walked), bytes, held, ms } — NEVER the query. A NEWER ask of the same conversation SUPERSEDES
+ *  this one: this one answers { superseded: true } at once and sends no further step (a step still queued leaves the lane's queue by
+ *  its signal) — dropped, never queued. What could not be searched (a line past the bound, a lane's refusal or deadline, a file that
+ *  changed) is named in `notSearched` with its span — never «no match». opts: before, prefix, threadId, sent, hideEmptyHooks, signal (the
+ *  request gone: { stopped }), and — a caller may ask LESS, never more — ms, maxBytes, maxHits, chunk; step (one call's bytes / ms) */
+async function transcriptSearchAsync(fp, backend, query, opts = {}) {
+  const key = FOLDS.laneKeyOf(fp), older = SEARCH_ASKS.get(key);
+  if (older) older.supersede();
+  const ac = new AbortController();
+  let drop = null;
+  const dropped = new Promise((res) => { drop = res; });
+  const me = { supersede: () => { ac.abort(); drop({ superseded: true }); } };
+  SEARCH_ASKS.set(key, me);
+  const outer = opts && opts.signal, onOuter = () => ac.abort();
+  if (outer) { if (outer.aborted) ac.abort(); else outer.addEventListener('abort', onOuter, { once: true }); }
+  try { return await Promise.race([dropped, searchAsk(fp, backend, query, opts || {}, ac.signal)]); }
+  finally { if (SEARCH_ASKS.get(key) === me) SEARCH_ASKS.delete(key); if (outer) outer.removeEventListener('abort', onOuter); }
+}
+async function searchAsk(fp, backend, query, opts, signal) {
+  const TS = require(SEARCH_WALK);
+  const t0 = Date.now(), ms = Math.min(TS.SEARCH_MS, Number(opts.ms) > 0 ? Number(opts.ms) : TS.SEARCH_MS);
+  const before = opts.before == null ? null : Math.max(0, Math.floor(Number(opts.before)) || 0);
+  const out = { hits: [], covered: null, notSearched: [], more: true, before, bytes: 0, held: 0, ms: 0 };
+  const done = () => { out.ms = Date.now() - t0; return out; };
+  if (!String(query == null ? '' : query)) { out.more = false; out.before = null; return done(); }
+  const pool = _transcriptPoolGet();
+  // ruling (1): THE HUB's OWN CONVERSATIONS — a pool that runs in place (a device agent's bundle) has no search op: said, never «no match»
+  if (!pool || pool.inPlace) { out.notSearched.push({ from: 0, to: before, why: pool ? 'not-here' : 'no-reader' }); out.more = false; out.before = null; return done(); }
+  const q = { query: String(query), prefix: opts.prefix || 'gap', threadId: opts.threadId || null,
+    ...(Array.isArray(opts.sent) ? { sent: opts.sent } : {}), ...(opts.hideEmptyHooks === false ? { hideEmptyHooks: false } : {}),
+    ...(Number(opts.maxBytes) > 0 ? { maxBytes: Number(opts.maxBytes) } : {}), ...(Number(opts.maxHits) > 0 ? { maxHits: Number(opts.maxHits) } : {}),
+    ...(Number(opts.chunk) > 0 ? { chunk: Number(opts.chunk) } : {}), ...(opts.step ? { step: { bytes: Number(opts.step.bytes) || 0, ms: Number(opts.step.ms) || 0 } } : {}) };
+  let cursor = before, file = null, top = null, fault = null;
+  for (let n = 0; ; n++) {
+    if (signal.aborted) return { stopped: true };
+    const left = ms - (Date.now() - t0);
+    if (left <= 0) break;   // THE ASK's TIME: it answers what it covered; `more` names the rest, still to be asked
+    let r;
+    try {
+      r = await pool.call('search', { fp, backend: backend || 'claude', q: { ...q, cursor, bytes: out.bytes, found: out.hits.length, seen: out.hits.map((h) => h.id), file }, page: _pageForTest || FOLDS.PAGE },
+        { signal, page: n > 0, waitMs: Math.max(1, Math.ceil(left)) });   // a step that waits past the ask's time is refused by the lane's own words
+    } catch (e) { if (signal.aborted) return { stopped: true }; fault = e; break; }
+    if (r && r.__foldMore) continue;   // the folds' line index is being built (its pages, src/transcript-folds.js)
+    if (!r || r.gone) { fault = Object.assign(new Error('the transcript changed while it was searched'), { code: FOLDS.SHORT }); break; }
+    if (top == null) top = r.top;
+    file = r.file || file; cursor = r.cursor; out.bytes = r.bytes; out.held = Math.max(out.held, Number(r.held) || 0);
+    for (const h of r.hits || []) out.hits.push(h);
+    for (const x of r.notSearched || []) {   // a span the steps named, joined to the last when they meet (one why)
+      const last = out.notSearched[out.notSearched.length - 1];
+      if (last && last.why === x.why && last.from === x.to) { last.from = x.from; if (x.bytes) last.bytes = (last.bytes || 0) + x.bytes; } else out.notSearched.push({ ...x });
+    }
+    if (r.done) break;
+  }
+  out.hits.sort((x, y) => y.line - x.line);   // newest first by the card's own line (a stable sort: one line's cards keep their order)
+  if (fault) { out.notSearched.push({ from: 0, to: cursor, why: searchWhyOf(fault) }); out.more = false; out.before = null; }
+  else { out.more = top == null || cursor > 0; out.before = out.more ? cursor : null; }
+  out.covered = top == null ? null : [cursor, top];
+  return done();
 }
 async function foldedCall(pool, op, payload, opts) {
   const page = _pageForTest || (pool.inPlace ? FOLDS.DEVICE_PAGE : FOLDS.PAGE), call = ++_foldCalls;
@@ -2390,7 +2480,8 @@ class CodexAdapter extends BackendAdapter {
 module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   pagedReadStats, codexParsesOnLoop, _setHistoryHeapMbForTest, _setWholePagesForTest, WHOLE_MAX_BYTES, WHOLE_MAX_RECORDS, codexHistoryMergedPagedAsync, mergedReadStats, // B-f3f9
   _setTranscriptPoolForTest, // row B-422c's legs
-  transcriptConvert, transcriptConvertAsync, convertCounted, _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
+  transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
+  _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, probeTranscriptAsync, transcriptWorkerCall,

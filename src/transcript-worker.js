@@ -127,6 +127,7 @@ function runOp(op, payload = {}) {
   // «more» is an answer the driver asks again, never an error (src/transcript-folds.js paged)
   if (payload && payload.page && !payload.__paged && require('./transcript-folds.js').FOLD_OPS.has(op)) return _codex().pagedOp(payload, (p) => runOp(op, p));   // r7410 (7): the fold ops only — never another op whose payload happens to carry a `page`
   if (payload && payload.page && !payload.__paged && op === 'convert') return _codex().pagedOp(payload, (p) => runOp(op, p));   // E4 stage 1: the convert op pages the same way
+  if (payload && payload.page && !payload.__paged && op === 'search') return _codex().pagedOp(payload, (p) => runOp(op, p));   // E5 unit 1: the search op's line index is built in the same pages
   switch (op) {
     case 'boundedParsedPage': {
       // a big tail's records handed back in PAGES (lane resume-all-paced, L2 — measured: ONE structured clone of 68 000 records was
@@ -368,6 +369,11 @@ function runOp(op, payload = {}) {
     }
     case 'convert': { // E4 stage 1 (主开发 r8154): the converter's own pass, resident in the lane 'convert' — a page of it, a range, its status
       return { result: _codex().transcriptConvert(payload.fp, payload.backend, payload.q || {}, payload.page || null) };
+    }
+    case 'search': { // E5 unit 1 (lane bl-chat-c, 主开发 r9257 / r9267): ONE STEP of a search ask in the lane 'search' — the line index walked
+      // newest first, each candidate judged on its cards' text (codex.js transcriptSearch → src/transcript-search.js); holds nothing
+      // between steps (the ask's state rides each step). INERT: no route asks it yet
+      return { result: _codex().transcriptSearch(payload.fp, payload.backend, payload.q || {}) };
     }
     case 'foldLine': { // E3 (r7106 (C)): ONE long line judged on the release's own road (the general pool's parse; in place on a device)
       return { result: _codex().foldLineJudged(payload) };
