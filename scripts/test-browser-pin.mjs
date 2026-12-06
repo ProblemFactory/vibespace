@@ -101,6 +101,10 @@ const pinTab = process.argv.includes('--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
+// 主开发 r9227: FAKE_OPEN_SAYS refuses the launch — «json»: the driver's own JSON reply on STDOUT, nothing on stderr (the real CLI's
+// --json shape); «stderr»: its sentence on stderr, stdout empty. Exit 1 either way
+if (a === 'open' && process.env.FAKE_OPEN_SAYS === 'json') { out({ success: false, error: 'fake agent-browser: Chrome refused to start here (the r9227 sentence)' }); process.exit(1); }
+if (a === 'open' && process.env.FAKE_OPEN_SAYS === 'stderr') { process.stderr.write('fake agent-browser: the r9227 stderr sentence\\n'); process.exit(1); }
 if (a === 'open') { let s = read(); if (!(s && alive(s.pid))) { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, profile: process.env.AGENT_BROWSER_PROFILE || null, idle: process.env.AGENT_BROWSER_IDLE_TIMEOUT_MS || null }; writeState(s); fs.appendFileSync(path.join(st, 'launches.log'), JSON.stringify({ ns, ...s, session: process.env.AGENT_BROWSER_SESSION || null }) + '\\n'); } out({ success: true, data: { url: b } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!(s && alive(s.pid))) { out({ success: false, error: 'fake: no browser (the real CLI would LAUNCH here)' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${DEAD_CDP}/devtools/browser/fake-' + ns } }); process.exit(0); }
 if (a === 'close' && b === '--all') { const s = read(); let closed = 0; if (s && alive(s.pid)) { try { process.kill(s.pid, 'SIGKILL'); closed = 1; } catch { } } try { fs.unlinkSync(f); } catch { } fs.appendFileSync(path.join(st, 'closes.log'), JSON.stringify({ ns, session: process.env.AGENT_BROWSER_SESSION || null, closed, pinTab, all: true }) + '\\n'); out({ success: true, data: { closed, failed: [], sessions: [] } }); process.exit(0); }
@@ -840,6 +844,43 @@ console.log('— ⑤ the routes (in-process express) and the shipped vibespace-b
   const lnX = await launchLeg(NoLandK, 'red');
   ok(lnX.code !== 'launch_not_on_disk' && (verdictOf(lnX.ready) || !!lnX.pid), 'CONTROL (a copy whose start leaves the record owed): the browser LAUNCHES while the disk does not hold this machine\'s name on it (red)', lnX);
   SWb.storeWriter().flushSync();
+}
+
+// ═══ 主开发 r9227: A FAILED START SAYS THE DRIVER's OWN WORDS ON THE OWNER's ROW. The runtime runs every driver call in its JSON mode,
+// so the driver answers on STDOUT; the keeper read stderr, else the runtime's own message («Command failed: …», never empty on a
+// failure), so the driver's sentence never reached the row. On the stand-in: its JSON refusal on stdout (exit 1, nothing on stderr)
+// ⇒ the row says ITS sentence; its stderr alone (stdout empty) ⇒ as before. Every REPLY (the thrown error: an agent's answer, a
+// linked asker's code, the owner's toast) keeps today's words. RED: the release's order on the row ═══
+console.log('— ⑥ r9227: a failed start says the driver\'s own words on the owner\'s row');
+{
+  const SW6 = require('../src/store-writer.js');
+  const SAYS = 'fake agent-browser: Chrome refused to start here (the r9227 sentence)', ERRS = 'fake agent-browser: the r9227 stderr sentence';
+  const failLeg = async (Kmod, tag, says) => {
+    const D6 = path.join(ROOT, 'data-r9227-' + tag); fs.mkdirSync(D6, { recursive: true });
+    const k6 = Kmod.create({ dataDir: D6, homeDir: HOME, env: () => ({ ...keeperEnv(), FAKE_OPEN_SAYS: says }), broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: () => true,
+      getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false });
+    await k6._facts.probeVersion();
+    const p6 = k6.createProfile({ label: 'R9227 ' + tag }, { owner: { kind: 'instance', id: null } });
+    let thrown = null; try { await k6.start(p6.id); } catch (e) { thrown = { code: (e && e.code) || null, message: String((e && e.message) || e) }; }
+    const rec = k6._reg().browsers[p6.id] || null;
+    const out6 = { thrown, state: rec ? rec.state : null, row: rec ? rec.lastError : null };
+    try { k6.shutdown(); } catch { }
+    SW6.storeWriter().flushSync();
+    return out6;
+  };
+  const j6 = await failLeg(K, 'json', 'json');
+  ok(j6.state === 'failed' && j6.row === `the browser did not start: ${SAYS}` && !!j6.thrown && j6.thrown.code === 'launch_failed' && !j6.thrown.message.includes(SAYS) && /Command failed/.test(j6.thrown.message),
+    '⑥ r9227: the driver refuses with its JSON reply on stdout (exit 1, nothing on stderr) — the OWNER\'s row says the driver\'s own sentence; the thrown reply (an agent\'s answer, a linked asker\'s code) keeps today\'s words, never the sentence', j6);
+  const e6 = await failLeg(K, 'stderr', 'stderr');
+  ok(e6.state === 'failed' && e6.row === `the browser did not start: ${ERRS}` && !!e6.thrown && e6.thrown.code === 'launch_failed',
+    '⑥ r9227: …and one whose stderr speaks with stdout empty: the row says the stderr sentence, as before', e6);
+  const kSrc6 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  ok((kSrc6.match(/const said = B\.driverFailText\(r\);/g) || []).length === 2, '⑥ r9227: both failure sites (the named start and the ephemeral start) read the ONE helper (browser-profiles.js driverFailText)');
+  const relSrc = anchored(kSrc6, "\n        const said = B.driverFailText(r);", "\n        const said = { text, all: r.stderr || r.error || r.stdout || '' };   /* RED: the release's order */", 'the named start reads the driver\'s own words first');
+  const RelK = mutantCopies('browser-pin-r9227', REPO).load('src/server/browser-keeper.js', relSrc, 'release-order');
+  const r6 = await failLeg(RelK, 'red', 'json');
+  ok(r6.state === 'failed' && !String(r6.row || '').includes(SAYS) && /Command failed/.test(String(r6.row || '')),
+    'RED (the release\'s order: stderr, else the runtime\'s message): the row says only «Command failed …» — the driver\'s sentence never read; the first ⑥ leg is red on it', r6);
 }
 
 reapAll();
