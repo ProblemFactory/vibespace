@@ -39,7 +39,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
   // read (readUnread below) instead of judging «not a member» on it and dropping a delivery
   const build = () => heads().map(([id, s, cid]) => {
     let groups = [], unread = false, inherited = [];
-    try { const gs = tasks().groupsForSession({ sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }) || []; groups = gs.map((g) => g.id); unread = !!gs.unread; } catch { }
+    try { const gs = tasks().groupsForSession({ sessionKey: statusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }) || []; groups = gs.map((g) => g.id); unread = !!gs.unread; } catch { unread = true; }   // B-a64a's follow (主开发 r9318 (3)): a groups read that THROWS is unread, never «in no group» (the API prune ends shapes on a known none)
     // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
     // (msg-acl's «the same group» and group-visibility read only it — rule ④)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
