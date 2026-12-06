@@ -125,14 +125,15 @@ function usagePushWalked(st, stdout, send, commit, { maxLines, maxText, now = Da
   let manifest = null; try { manifest = JSON.parse(last || ''); } catch { }
   if (!manifest || !manifest.__cursors__) return { chunks: 0 };
   const more = manifest.__more__ === true, oversize = Number(manifest.__oversize__) > 0 ? Math.floor(Number(manifest.__oversize__)) : 0;
-  if (!lines.length && !oversize) { commit(manifest.__cursors__); return { committed: true, more, chunks: 0 }; }   // no new events: nothing to lose
+  const notRead = notReadNorm(manifest.__notRead__);   // row B-54e3: rides the last chunk beside oversize
+  if (!lines.length && !oversize && !notRead) { commit(manifest.__cursors__); return { committed: true, more, chunks: 0 }; }   // no new events: nothing to lose
   const seq = ++st.seq;
   st.pendingCursors.set(seq, manifest.__cursors__);
   if (more) { st.moreSeq = seq; st.moreAt = now(); }   // the rest is walked after THIS batch's ack
   const chunks = lines.length ? pushChunksOf(lines, maxLines, maxText) : [[]];   // only dropped ones: their count still goes
   for (let c = 0; c < chunks.length; c++) {
     const isLast = c === chunks.length - 1;
-    let sent = true; try { sent = send({ op: 'usage-events', batch: chunks[c], ...(isLast ? { seq, ...(oversize ? { oversize } : {}) } : {}) }) !== false; } catch { sent = false; }
+    let sent = true; try { sent = send({ op: 'usage-events', batch: chunks[c], ...(isLast ? { seq, ...(oversize ? { oversize } : {}), ...(notRead ? { notRead } : {}) } : {}) }) !== false; } catch { sent = false; }
     if (!sent) { st.pendingCursors.delete(seq); if (st.moreSeq === seq) { delete st.moreSeq; delete st.moreAt; } return { seq, refusedAt: c, chunks: chunks.length, more }; }
   }
   return { seq, sent: true, chunks: chunks.length, more };
@@ -204,9 +205,28 @@ function usagePushLoop(st, { walk, send, commit, log = () => { }, now = Date.now
   st.acked = (seq) => usagePushAcked(st, seq, commit, () => timers.setTimeout(() => { if (!st.dead) st.walkNow(); }, 0));
   return st;
 }
+// row B-54e3 (主开发 r9237 (f)): a walk's records past the line bound — {records, bytes} when any, else null (absent: an older
+// agent or scanner — nothing is said, never a nought)
+function notReadNorm(x) {
+  const n = x && Number(x.records);
+  return n > 0 ? { records: Math.floor(n), bytes: Math.max(0, Math.floor(Number(x.bytes) || 0)) } : null;
+}
+// the shipped scanner's count line (`{"__oversize__":N,"__notRead__":{records,bytes}}`, its output's last line, a key only when
+// it has one) → its not-read records, else null
+function notReadOf(text) {
+  const t = String(text || '').trimEnd(), i = t.lastIndexOf('\n'), last = t.slice(i + 1);
+  if (last.indexOf('"__notRead__"') < 0) return null;
+  let o = null; try { o = JSON.parse(last); } catch { return null; }
+  return notReadNorm(o && o.__notRead__);
+}
+// the hub's journal line for a walk's records past the line bound (droppedSaid's form: each road says it once)
+function notReadSaid(machine, nr, road) {
+  const n = nr.records, mb = Math.round((nr.bytes || 0) / 1048576);
+  return `[usage] ${machine || 'a machine'}: ${n} record${n === 1 ? '' : 's'} of its agents' logs past the line bound (${mb} MiB in all) not read by its ${road || 'walk'} (B-54e3); ${n === 1 ? 'its' : 'their'} tokens are not counted`;
+}
 // the hub's journal line for a walk's dropped events (each road says it once: a dropped usage event is money not counted)
 function droppedSaid(machine, n, road) {
   return `[usage] ${machine || 'a machine'}: ${n} usage record${n === 1 ? '' : 's'} left out of its ${road || 'walk'} — an id longer than 256 bytes is no vendor id (B-5278); ${n === 1 ? 'its' : 'their'} tokens are not counted`;
 }
 
-module.exports = { MiB, FRAME_MAX, LINE_MAX, SMALL, CAPS, BOUNDED_CAPS, PRODUCER_BOUNDS, PASSIVE_FILES_MAX, PASSIVE_FILE_MAX, passivePick, capOf, sizeOf, refusalOf, PUSH_LINES, PUSH_TEXT, PUSH_WALK_BYTES, PUSH_WALK_MS, PUSH_ACK_WAIT_MS, PUSH_WALK_TIMEOUT_MS, pushChunksOf, usagePushWalked, usagePushWaitMs, usagePushAcked, usagePushLoop, droppedSaid, cursorsWithoutSid, oversizeOf };
+module.exports = { MiB, FRAME_MAX, LINE_MAX, SMALL, CAPS, BOUNDED_CAPS, PRODUCER_BOUNDS, PASSIVE_FILES_MAX, PASSIVE_FILE_MAX, passivePick, capOf, sizeOf, refusalOf, PUSH_LINES, PUSH_TEXT, PUSH_WALK_BYTES, PUSH_WALK_MS, PUSH_ACK_WAIT_MS, PUSH_WALK_TIMEOUT_MS, pushChunksOf, usagePushWalked, usagePushWaitMs, usagePushAcked, usagePushLoop, droppedSaid, notReadNorm, notReadOf, notReadSaid, cursorsWithoutSid, oversizeOf };

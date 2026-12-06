@@ -6,6 +6,7 @@
 const path = require('path');
 const fs = require('fs');
 const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
+const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry (the task scan)
 const os = require('os');
 const { execFile } = require('child_process');
 const { extractTailIds, nameFromUserRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES } = require('./discovery-facts');
@@ -1176,6 +1177,11 @@ const _taskWarming = new Map();
 const _taskStateMemo = new WeakMap();   // the reader's merged records array → { keptRef (a WeakRef of the task-event entry), seq, n, wStart, answer }
 const _taskScanCounts = { scans: 0, kept: 0, records: 0 };   // what taskState walked / answered from the kept answer (test-task-scan-loop ⑧ counts them)
 const TASK_ROW_BYTES = 160;   // a kept answer's entry ≈ a small object of a few short strings (an estimate, stated)
+/** row B-54e3: a task-state answer carries the kept scan's not-read records (past the line bound) — only when there are any */
+function withNotRead(st, kept) {
+  const nr = kept && kept.notRead;
+  return nr && Number(nr.records) > 0 ? { ...st, notRead: { records: Number(nr.records), bytes: Number(nr.bytes) || 0 } } : st;
+}
 function copyTaskState(st) {
   const tasks = {};
   for (const [k, v] of Object.entries(st.tasks)) tasks[k] = v && typeof v === 'object' ? { ...v } : v;
@@ -1193,33 +1199,37 @@ function taskStateCensus() {
   return { answers, rows, bytes: rows * TASK_ROW_BYTES };
 }
 const TASK_NEEDLES = ['"TaskCreate"', '"TaskUpdate"', '"TodoWrite"', 'Task #'];
+const TASK_NEEDLE_BYTES = TASK_NEEDLES.map((x) => Buffer.from(x, 'utf-8'));   // row B-54e3: judged on a line's bytes, before any decode
+let taskLineBound = LINE_BOUND;   // tests only (_setTaskLineBoundForTest)
 /** THE WORKER'S READ (B-299b A2): the complete lines of `fp` from byte `offset` that may carry a task-tool event (the full
- *  scan's own pre-filter), each parsed to its facts → {size, ino, next, reset, items: [{uuid, ts, type, blocks}]} | null (no
- *  file). `next` = the byte after the last complete line (a line still being written is read next time); `reset` = the file
- *  is shorter than `offset` (rewritten: read from 0). byte-safe: never toString across a slab edge. */
+ *  scan's own pre-filter), each parsed to its facts → {size, ino, next, reset, items: [{uuid, ts, type, blocks}], notRead:
+ *  {records, bytes}} | null (no file). `next` = the byte after the last complete line (a line still being written is read
+ *  next time); `reset` = the file is shorter than `offset` (rewritten: read from 0). byte-safe: never toString across a slab
+ *  edge. Row B-54e3 (主开发 r9237): the lines come through the line bound's carry — a line longer than the bound is never held
+ *  whole, decoded or parsed: it is counted in `notRead` once its end is read, and `next` moves past it (never read again); one
+ *  whose end is not written yet keeps `next` at its start, and is read again in chunks and said once its end comes. */
 function taskLinesSince(fp, offset = 0) {
   let st;
   try { st = fs.statSync(fp); } catch { return null; }
-  const reset = offset > st.size, from = reset ? 0 : Math.max(0, Number(offset) || 0), items = [];
+  const reset = offset > st.size, from = reset ? 0 : Math.max(0, Number(offset) || 0), items = [], notRead = { records: 0, bytes: 0 };
   let next = from;
   if (from < st.size) {
     let fd;
     try { fd = fs.openSync(fp, 'r'); } catch { return null; }
     try {
       const CH = 16 * 1024 * 1024, buf = Buffer.allocUnsafe(CH);
-      let pos = from, carry = Buffer.alloc(0);
+      const carry = lineCarry({ bound: taskLineBound });
+      let pos = from;
       while (pos < st.size) {
         const n = readExactSync(fd, buf, 0, Math.min(CH, st.size - pos), pos);   // r7700: the counted reader — the walk moves by the count
         if (n <= 0) break;
+        const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
-        const data = carry.length ? Buffer.concat([carry, buf.subarray(0, n)]) : buf.subarray(0, n);
-        const cut = data.lastIndexOf(0x0a);
-        if (cut === -1) { carry = Buffer.from(data); continue; }
-        next = pos - (data.length - cut - 1);
-        carry = Buffer.from(data.subarray(cut + 1));
-        for (const line of data.toString('utf-8', 0, cut).split('\n')) {
-          if (!TASK_NEEDLES.some((x) => line.includes(x))) continue;
-          let rec; try { rec = JSON.parse(line); } catch { continue; }
+        for (const f of facts) {
+          next = (f.over ? f.start + f.bytes : f.end) + 1;
+          if (f.over) { notRead.records++; notRead.bytes += f.bytes; continue; }   // row B-54e3: past the bound — counted, never parsed
+          if (!TASK_NEEDLE_BYTES.some((x) => f.line.indexOf(x) !== -1)) continue;
+          let rec; try { rec = JSON.parse(f.line.toString('utf-8')); } catch { continue; }
           const content = rec && rec.message && rec.message.content, blocks = [];
           if (Array.isArray(content)) for (const b of content) {
             if (!b || typeof b !== 'object') continue;
@@ -1238,7 +1248,7 @@ function taskLinesSince(fp, offset = 0) {
       }
     } finally { try { fs.closeSync(fd); } catch { } }
   }
-  return { size: st.size, ino: st.ino, next, reset, items };
+  return { size: st.size, ino: st.ino, next, reset, items, notRead };
 }
 /** The worker's facts applied to a conversation's kept state — the full scan's own rules (a uuid seen ⇒ a compaction replay
  *  copy, skipped; a TaskCreate's id from ITS result). */
@@ -1275,8 +1285,15 @@ function warmTaskEvents(id, fp, st) {
     let r = await ask(same ? c0.offset : 0);
     if (r && same && !r.reset && r.ino !== c0.ino) { same = false; r = await ask(0); } // replaced between the stat and the read: from 0
     if (!r || !Array.isArray(r.items)) return false;
-    const c = same && !r.reset ? c0 : { fp, ino: r.ino, offset: 0, size: 0, seq: 0, pending: new Map(), events: [], uuids: new Set() }; // a reset was read from 0
+    const c = same && !r.reset ? c0 : { fp, ino: r.ino, offset: 0, size: 0, seq: 0, pending: new Map(), events: [], uuids: new Set(), notRead: { records: 0, bytes: 0 }, notReadSaid: !!(c0 && c0.notReadSaid) }; // a reset was read from 0
     applyTaskItems(c, r.items);
+    // row B-54e3: records past the line bound ride the kept state (taskState, the todos route) and the log says it ONCE a conversation
+    const nr = r.notRead && Number(r.notRead.records) > 0 ? r.notRead : null;
+    if (nr) {
+      if (!c.notRead) c.notRead = { records: 0, bytes: 0 };
+      c.notRead.records += Number(nr.records); c.notRead.bytes += Number(nr.bytes) || 0;
+      if (!c.notReadSaid) { c.notReadSaid = true; console.warn(`[tasks] ${id}: ${c.notRead.records} record(s) of its log past the line bound (${LINE_BOUND / 1048576} MiB) were not read — a task they held is not shown`); }
+    }
     c.offset = r.next; c.size = r.size; c.ino = r.ino;
     taskCachePut(id, c);
     return true;
@@ -1868,13 +1885,20 @@ class SessionMessages {
       // MERGE, never fallback (the two-shape-payload law): the wrapper's map
       // is live truth for ITS OWN tasks only — one live entry used to hide
       // the entire history-synthesized set (2.368.31, seen as a 41→1 flap).
-      this._taskState = { tasks: { ...scanned.tasks, ...base.tasks }, todos: scanned.todos };
+      this._taskState = withNotRead({ tasks: { ...scanned.tasks, ...base.tasks }, todos: scanned.todos }, this._keptTaskEntry());   // row B-54e3: the scan's records past the line bound
       return this._taskState;
     }
-    this._taskState = this._scanTaskState();
+    this._taskState = withNotRead(this._scanTaskState(), this._keptTaskEntry());   // row B-54e3: the scan's records past the line bound
     return this._taskState;
   }
 
+  /** row B-54e3: the conversation's kept task scan (the warm's), as _scanTaskState looks it up — its not-read records ride the answer */
+  _keptTaskEntry() {
+    try {
+      const hid = getHistorySessionId(this._session);
+      return (hid ? (_taskEventCache.get(hid) || (this._session?.claudeSessionId && _taskEventCache.get(this._session.claudeSessionId))) : null) || null;
+    } catch { return null; }
+  }
   _scanTaskState() {
     this._ensureParsed();
     // B-360d part 2: the answer kept for these very inputs (the merged records, the kept task events as they stand, the
@@ -2295,7 +2319,7 @@ function dedupWebuiSockets(entries) {
 
 module.exports = { residentStartOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, stuckSaid,
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
-  taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
+  taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,
   extractSessionMeta,
   SESSIONS_DIR,
   dedupWebuiSockets,
