@@ -236,7 +236,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
         origin: 'agent', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: t + CARD_TTL_MS,
         text: key.replace('{who}', () => who).replace('{machine}', () => machine || '').replace('{store}', () => store).replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
         detail: seen.replace('{tool}', () => rec.tool),   // r7117 (3): the title already names the file (and, unit 2a, the machine)
-        i18n: { text: { key, params: { who, file, ...(machine ? { machine } : {}), ...(store ? { store } : {}) } }, detail: [{ key: seen, params: { tool: rec.tool } }] },
+        i18n: { text: { key, params: { who, ...(machine ? { machine } : {}), file, ...(store ? { store } : {}) } }, detail: [{ key: seen, params: { tool: rec.tool } }] },
         action: { type: ACTION_TYPE, askId, kind, noticeId },
       });
       rec.todoId = it && it.id;
