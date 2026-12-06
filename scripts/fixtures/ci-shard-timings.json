@@ -18,7 +18,8 @@
   "127aa0a97-20261130235739h-box (test-channel-groups-held only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
-  "5661d5ba3-20261205132212-box (test-browser-tabs-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-browser-tabs at 5661d5ba3, before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9150 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
+  "5661d5ba3-20261205132212-box (test-browser-tabs-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-browser-tabs at 5661d5ba3, before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9150 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
+  "5dbeee46f-20261206005650-box (test-exited-by-itself-roads only: the whole suite with the three sections its twin runs, a run of one on the SECOND test machine (lane bl-chat-c, B-882d's wider gap, 主开发 r9208) — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -227,6 +228,7 @@
   "test-exit-run": 29128,
   "test-exit-runs-dialog-fit-ui": 89581,
   "test-exit-slow-chrome": 733931,
+  "test-exited-by-itself-roads": 12626,
   "test-fallback-policy": 71,
   "test-feed-miss-ui": 20337,
   "test-feedback-ui": 15515,
