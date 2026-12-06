@@ -32,6 +32,11 @@ import { engineSource, FAMILIES as ENGINE_FAMILIES } from './channels-engine-src
 import { BEFORE_REF as BEFORE82, beforeBlocks, beforeText, census as censusMoved, judge as judgeMoved, region as regionMoved, regionAt as regionAt82, rowOf as rowOfMoved } from './claude-md-retire.mjs';   // lane claude-md-retire: §82's census, shared with the retire verb   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
+// 主开发 r9478 (a), B-1279 (test-start-scrub-debt): every PLANTED start below is built at run time from these pieces, so this
+// file's own text holds no start (lane bl-ci's own suite's form); each planted text's value is the same at run time
+const PL_SPAWN = 'sp' + 'awn';
+const PL_SPAWN_SYNC = 'sp' + 'awnSync';
+const PL_FORK = 'fo' + 'rk';
 // TWO THREADS (B-2c31, lane bl-ci 2026-11-18). This suite took 57 s of every build at two cores, all of it on ONE of them. Its
 // SECTIONS — each top-level `await section(async () => { … })` below — are independent: each is a block of its own names that
 // reads the tree and prints, and none writes what another reads (a census of what every block writes outside itself found
@@ -2205,9 +2210,9 @@ await section(async () => {
     ok(gateOf(/'--disable-background-networking'/.test(quiet)) && gateOf(/'--disable-component-update'/.test(quiet)) && gateOf(/'--disable-sync'/.test(quiet)) && !/--disable-features/.test(quiet),
       `§47c scripts/scratch.mjs CHROME_QUIET turns the background roads off, and names no --disable-features (a suite's own list would lose to it) — ${quiet}`);
     const Lq = (src) => CS.launchesOf(src, { acorn }).launches[0] || {};
-    const loudP = Lq("const c = spawn(CHROME, [...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
-    const spreadP = Lq("const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
-    const literalP = Lq("const c = spawn(CHROME, ['--disable-background-networking', '--password-store=basic', '--headless=new', '--remote-debugging-port=0']);\n");
+    const loudP = Lq("const c = " + PL_SPAWN + "(CHROME, [...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
+    const spreadP = Lq("const c = " + PL_SPAWN + "(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
+    const literalP = Lq("const c = " + PL_SPAWN + "(CHROME, ['--disable-background-networking', '--password-store=basic', '--headless=new', '--remote-debugging-port=0']);\n");
     ok(loudP.quiet === false && spreadP.quiet === true && literalP.quiet === true, '§47c CONTROL: a planted launch without CHROME_QUIET reads LOUD; with its spread, or the background-networking switch as a literal, it reads quiet', JSON.stringify({ loud: loudP.quiet, spread: spreadP.quiet, literal: literalP.quiet }));
     // r528 MUST 1: a WRAPPED launch (the program is a shell, a limit wrapper, nice, env…; Chrome is an argv element) is quiet only with the
     // switches AFTER Chrome's own element — before it they are the wrapper's options (/bin/sh refuses them and Chrome never starts)
@@ -2262,13 +2267,13 @@ await section(async () => {
     const opensAt = (src, v) => src.includes('http://${' + v);
     const xpraUsers = fs.readdirSync('scripts').filter((n) => /^test-.*\.mjs$/.test(n)).map((n) => 'scripts/' + n).filter((n) => { const t = fs.readFileSync(n, 'utf8'); return t.includes("from './xpra-window-boot.mjs'") && opensAt(t, 'HOSTNAME'); });
     const sameValue = (f, v, src, users = []) => src.includes(`chromeNames({ own: [${v}] })`) && (opensAt(src, v) || users.length > 0);
-    const planted = "chrome = spawn(CHROME, [...CHROME_QUIET, ...(IP ? [chromeNames({ own: [IP] })] : [])]);\nawait page(`http://${OTHER}:${PORT}`);\n";
+    const planted = "chrome = " + PL_SPAWN + "(CHROME, [...CHROME_QUIET, ...(IP ? [chromeNames({ own: [IP] })] : [])]);\nawait page(`http://${OTHER}:${PORT}`);\n";
     ok(gateOf(OWN4.every(([f, v]) => sameValue(f, v, fs.readFileSync(f, 'utf8'), f.endsWith('xpra-window-boot.mjs') ? xpraUsers : []))) && xpraUsers.length >= 2 && !sameValue('planted', 'IP', planted),
       `§47d r4009 THE VALUE THE BUILDER GETS IS THE VALUE THE PAGE IS OPENED AT (by text): each of the three hands own: [X] and opens http://\${X}; the xpra boot's HOSTNAME is opened by ${xpraUsers.length} suites that import it; RED: a planted launch that opens another value reads false`, JSON.stringify({ xpraUsers }));
     const Ln = (src) => CS.launchesOf(src, { acorn }).launches[0] || {};
-    const litOnly = Ln("const c = spawn(CHROME, ['--disable-background-networking', '--password-store=basic', '--headless=new', '--remote-debugging-port=0']);\n");
-    const own = Ln("const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--host-resolver-rules=MAP * 127.0.0.1', '--headless=new', '--remote-debugging-port=0']);\n");
-    const viaB = Ln("const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'hub.test': '127.0.0.1' } }), '--headless=new', '--remote-debugging-port=0']);\n");
+    const litOnly = Ln("const c = " + PL_SPAWN + "(CHROME, ['--disable-background-networking', '--password-store=basic', '--headless=new', '--remote-debugging-port=0']);\n");
+    const own = Ln("const c = " + PL_SPAWN + "(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--host-resolver-rules=MAP * 127.0.0.1', '--headless=new', '--remote-debugging-port=0']);\n");
+    const viaB = Ln("const c = " + PL_SPAWN + "(CHROME, [...CHROME_QUIET, ...CHROME_STORE, chromeNames({ map: { 'hub.test': '127.0.0.1' } }), '--headless=new', '--remote-debugging-port=0']);\n");
     const txt = CS.census(process.cwd(), { acorn, extra: { 'scripts/test-planted-names.mjs': "const RULE = '--host-resolver-rules=MAP * 127.0.0.1';\nexport const X = RULE;\n" } });
     const gone = CS.census(process.cwd(), { acorn, names: { ...CS.NAMES_ROWS, 'scripts/test-planted-nonames.mjs': 'a row whose file no longer names the switch' }, extra: { 'scripts/test-planted-nonames.mjs': 'export const X = 1;\n' } });
     ok(litOnly.quiet === true && litOnly.spread === false && own.spread === true && own.named === true && viaB.spread === true && viaB.named === false
@@ -2387,9 +2392,9 @@ await section(async () => {
       JSON.stringify({ open: h47g.open.slice(0, 12), moved: h47g.moved, unpinned: h47g.unpinned, stale: h47g.stale, unparsed: h47g.unparsed, rel: rel47g.open.filter((o) => o.file === 'scripts/test-browser-live.mjs').slice(0, 3), plOpen47g }));
   }
   const L = (src) => CS.launchesOf(src, { acorn });
-  const planted = L("import { scratch } from './scratch.mjs';\nconst c = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0']);\n");
-  const carried = L("import { CHROME_STORE } from './scratch.mjs';\nconst c = spawn(CHROME, [...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
-  const viaVar = L("const argv = ['--headless=new', '--remote-debugging-port=0'];\nspawn(bin, argv);\n"), unread = L('spawn(chromeBin, argvOf());\n');
+  const planted = L("import { scratch } from './scratch.mjs';\nconst c = " + PL_SPAWN + "(CHROME, ['--headless=new', '--remote-debugging-port=0']);\n");
+  const carried = L("import { CHROME_STORE } from './scratch.mjs';\nconst c = " + PL_SPAWN + "(CHROME, [...CHROME_STORE, '--headless=new', '--remote-debugging-port=0']);\n");
+  const viaVar = L("const argv = ['--headless=new', '--remote-debugging-port=0'];\nspawn(bin, argv);\n"), unread = L(PL_SPAWN + '(chromeBin, argvOf());\n');
   // 主开发's check of d3d571afe (03:13Z): a launch is judged by WHAT is launched, whatever the callee is called
   const alias = L("import { spawn as sp } from 'node:child_process';\nconst c = sp(CHROME, ['--headless=new', '--remote-debugging-port=0']);\n");
   const prom = L("import { execFile } from 'node:child_process';\nimport { promisify } from 'node:util';\nconst run = promisify(execFile);\nawait run(CHROME, ['--headless', '--dump-dom', 'file:///x']);\n");
@@ -2511,18 +2516,18 @@ await section(async () => {
     } finally { fs.rmSync(procRoot, { recursive: true, force: true }); }
     const PIPE = '--remote-debugging-pipe';
     const PLANTS = {
-      'scripts/test-zz-door-spawn.mjs': `import { spawn } from 'node:child_process';\nconst CHROME = '/usr/bin/google-chrome';\nconst c = spawn(CHROME, ['${P}=9', 'about:blank'], { stdio: 'ignore' });\n`,
+      'scripts/test-zz-door-spawn.mjs': `import { spawn } from 'node:child_process';\nconst CHROME = '/usr/bin/google-chrome';\nconst c = ${PL_SPAWN}(CHROME, ['${P}=9', 'about:blank'], { stdio: 'ignore' });\n`,
       'scripts/test-zz-door-through.mjs': `import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';\nconst CHROME = 'x';\nconst c = launchChrome(CHROME, ['${P}=9']);\nawait waitPageTarget(9, { child: c });\n`,
       'scripts/test-zz-door-alias.mjs': `import { launchChrome as lc } from './cdp-page-target.mjs';\nimport { spawn as sp } from 'node:child_process';\nconst BROWSER = 'b';\nlc(chromeBin, ['${P}=9']);\nsp(BROWSER, ['${P}=8']);\n`,
       'scripts/test-zz-door-kinds.mjs': `const { execFile: ef } = require('node:child_process');\nconst run = promisify(execFile);\nconst A = ['${P}=7'];\nef('/usr/bin/chromium', A);\nrun(CHROME, ['${P}=6']);\nspawn(CHROME, makeArgs());\nconst launchChrome = (b, a) => spawn(b, a);\nlaunchChrome(CHROME, ['${P}=5']);\nawait fetch('http://127.0.0.1:7/json/version');\n`,
-      'scripts/test-zz-door-joined.mjs': `import { spawn } from 'node:child_process';\nconst c = spawn(CHROME, ['--headless=new', '${P}=' + CDP_PORT, '--no-first-run'], { stdio: 'ignore' });\nawait waitPageTarget(CDP_PORT, { child });\n`,
+      'scripts/test-zz-door-joined.mjs': `import { spawn } from 'node:child_process';\nconst c = ${PL_SPAWN}(CHROME, ['--headless=new', '${P}=' + CDP_PORT, '--no-first-run'], { stdio: 'ignore' });\nawait waitPageTarget(CDP_PORT, { child });\n`,
       'scripts/test-zz-door-named.mjs': `import { spawn } from 'node:child_process';\nconst SW = '${P}=' + port;\nconst EXTRA = [\`${P}=\${port2}\`, '--x'];\nspawn(CHROME, ['--headless=new', SW]);\nspawn(CHROME, ['--headless=new', ...EXTRA]);\n`,
       'scripts/test-zz-door-unseen.mjs': `import { spawn } from 'node:child_process';\n// its port switch (${P}) is built by a call the census cannot read\nspawn(CHROME, ['--headless=new', portArg(9)]);\n`,
       'scripts/test-zz-door-pipe.mjs': `import { spawn } from 'node:child_process';\nspawn(CHROME, ['${PIPE}', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });\n`,
     };
     const { anchored } = await import('./scratch.mjs');
     const real = 'scripts/test-sidebar-scroll.mjs', doorText47h = fs.readFileSync(real, 'utf8');
-    const patched = anchored(anchored(doorText47h, "import { waitPageTarget } from './cdp-page-target.mjs';", "import { waitPageTarget, launchChrome } from './cdp-page-target.mjs';", '§47h the real suite imports the waiter'), 'const chrome = spawn(CHROME, [', 'const chrome = launchChrome(CHROME, [', '§47h the real suite spawns its own Chrome');
+    const patched = anchored(anchored(doorText47h, "import { waitPageTarget } from './cdp-page-target.mjs';", "import { waitPageTarget, launchChrome } from './cdp-page-target.mjs';", '§47h the real suite imports the waiter'), 'const chrome = ' + PL_SPAWN + '(CHROME, [', 'const chrome = launchChrome(CHROME, [', '§47h the real suite spawns its own Chrome');
     const E = D.doorCensus(process.cwd(), { store: c, acorn, extra: { ...PLANTS, 'scripts/test-zz-door-patched.mjs': patched } });
     const r = (f) => E.per[f] || null, k = r('scripts/test-zz-door-kinds.mjs'), al = r('scripts/test-zz-door-alias.mjs'), pa = r('scripts/test-zz-door-patched.mjs'), jo = r('scripts/test-zz-door-joined.mjs'), na = r('scripts/test-zz-door-named.mjs');
     ok(r('scripts/test-zz-door-spawn.mjs')?.outside === 1 && r('scripts/test-zz-door-spawn.mjs').wait === 'other' && r('scripts/test-zz-door-through.mjs')?.door === 1 && r('scripts/test-zz-door-through.mjs').outside === 0 && gateOf(E.through.includes('scripts/test-zz-door-through.mjs'))
@@ -2543,7 +2548,7 @@ await section(async () => {
       && E2.per['scripts/test-zz-door-handdoor.mjs']?.door === 1 && E2.per['scripts/test-zz-door-handdoor.mjs'].hand === true && gateOf(E2.through.includes('scripts/test-zz-door-handdoor.mjs')) && !E2.outside.includes('scripts/test-zz-door-handdoor.mjs') && !E2.judged.added.some((x) => x.file === 'scripts/test-zz-door-handdoor.mjs')
       && verdictOf(E2.stale.some((x) => x.startsWith('scripts/test-zz-door-handnodoor.mjs (it imports nothing from the door)'))),
       '§47h CONTROLS — THE NAMED ROWS: a launch the reading cannot follow, counted BY HAND (HAND_ROWS), is OUTSIDE with its count and judged by the list (unlisted ⇒ ADDED); a file that names the switch and starts no port Chrome (TEXT_ROWS) is neither; a row whose pin no longer holds, or whose file is gone, is STALE; a row counted by hand THROUGH the door (r6023 (5): the door\'s launcher, the switch its caller\'s) is the door\'s, never added — and STALE when its file imports nothing from the door', { hand: E2.per['scripts/test-zz-door-hand.mjs'], handDoor: E2.per['scripts/test-zz-door-handdoor.mjs'], text: E2.text, stale: E2.stale });
-    const w = (s2) => D.readingOf(`spawn(CHROME, ['${P}=9']);\n${s2}\n`, { acorn }).wait;
+    const w = (s2) => D.readingOf(`${PL_SPAWN}(CHROME, ['${P}=9']);\n${s2}\n`, { acorn }).wait;
     ok(gateOf(D.doorNamesOf("const { launchChrome: go } = await import('./cdp-page-target.mjs');").has('go')) && gateOf(D.doorNamesOf("import * as door from './cdp-page-target.mjs';").has('startChrome')) && D.doorNamesOf("import { launchChrome } from './elsewhere.mjs';").size === 0
       && w('await waitPageTarget(9, { polls: 4, child: chrome });') === 'child' && w('await waitPageTarget(9, { child });') === 'child' && w('await waitPageTarget(9, { polls: 4 });') === 'door' && w("await fetch('http://127.0.0.1:9/json/new?about:blank', { method: 'PUT' });") === 'browser' && w("if (t.type === 'page') x = t;") === 'page' && w('// nothing') === 'other',
       '§47h CONTROLS: the door\'s names (an awaited import\'s rename, a namespace import; a launcher of the same name from another module is not the door); each wait class read (child — `child: x` or the shorthand `{ child }` — door, browser, page, other)');
@@ -2578,7 +2583,7 @@ await section(async () => {
     const D = await import('./browser-door-census.mjs'), M = await import('./browser-door-move.mjs');
     const P = D.PORT_SWITCH, U = (port) => `http://127.0.0.1:\${${port}}/json`;
     const head = "import { spawn } from 'node:child_process';\n";
-    const launch = (v = 'chrome', port = 'CDP_PORT') => `const ${v} = spawn(CHROME, ['--x', \`${P}=\${${port}}\`, 'about:blank'], { stdio: 'ignore' });\n`;
+    const launch = (v = 'chrome', port = 'CDP_PORT') => `const ${v} = ${PL_SPAWN}(CHROME, ['--x', \`${P}=\${${port}}\`, 'about:blank'], { stdio: 'ignore' });\n`;
     const pl = (src) => { const p = M.planFile(src, { acorn }); return p.moved ? { ...p, text: M.applyEdits(src, p.edits) } : p; };
     const F1 = head + "import { waitPageTarget } from './cdp-page-target.mjs';\n" + launch() + 'let target = null;\ntarget = await waitPageTarget(CDP_PORT, { polls: 40, everyMs: 250, child: chrome });\n';
     const r1 = pl(F1);
@@ -2593,19 +2598,19 @@ await section(async () => {
     const r4 = pl(head + launch() + `const target = await until(async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`);
     const r5 = pl(head + launch() + `for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } }\nconst tgt = await (await fetch(\`http://127.0.0.1:\${CDP_PORT}/json/new?about:blank\`, { method: 'PUT' })).json();\n`);
     const r6 = pl(head + "import { waitPageTarget } from './cdp-page-target.mjs';\n" + launch() + 'const t = await waitPageTarget(CDP_PORT, { polls: 40 });\nconst u = await waitPageTarget(CDP_PORT);\n');
-    const r8 = pl(head + `async function launchChrome() { const chrome = spawn(CHROME, ['--x', \`${P}=\${CDP_PORT}\`]); for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } } return chrome; }\nawait launchChrome();\n`);
-    const r7 = pl(head + `const chrome = spawn(CHROME, ['--headless=new', '${P}=' + CDP_PORT], { stdio: 'ignore' });\n` + loop1);
+    const r8 = pl(head + `async function launchChrome() { const chrome = ${PL_SPAWN}(CHROME, ['--x', \`${P}=\${CDP_PORT}\`]); for (let i = 0; i < 120; i++) { try { await (await fetch(\`${U('CDP_PORT')}\`)).json(); break; } catch { await sleep(250); } } return chrome; }\nawait launchChrome();\n`);
+    const r7 = pl(head + `const chrome = ${PL_SPAWN}(CHROME, ['--headless=new', '${P}=' + CDP_PORT], { stdio: 'ignore' });\n` + loop1);
     ok(!!r4.moved && gateOf(/const target = await waitPageTarget\(CDP_PORT, \{ polls: 80, everyMs: 250, child: chrome \}\);/.test(r4.text)) && !!r5.moved && gateOf(/^await waitBrowserTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);$/m.test(r5.text)) && gateOf(/json\/new/.test(r5.text))
       && !!r6.moved && gateOf(/waitPageTarget\(CDP_PORT, \{ polls: 40, child: chrome \}\)/.test(r6.text)) && gateOf(/waitPageTarget\(CDP_PORT, \{ child: chrome \}\)/.test(r6.text))
       && !!r7.moved && gateOf(/const chrome = launchChrome\(CHROME, \['--headless=new', /.test(r7.text)) && gateOf(/target = await waitPageTarget\(CDP_PORT, \{ polls: 120, everyMs: 250, child: chrome \}\);/.test(r7.text))
       && !!r8.moved && gateOf(/const chrome = doorLaunchChrome\(CHROME, \[/.test(r8.text)) && gateOf(/import \{ launchChrome as doorLaunchChrome, waitBrowserTarget \} from '\.\/cdp-page-target\.mjs';/.test(r8.text)) && gateOf(/async function launchChrome\(\)/.test(r8.text)) && M.planFile(r8.text, { acorn }).moved === false && verdictOf(/no spawn launch/.test(M.planFile(r8.text, { acorn }).why || '')),
       '§47i THE MOVE: until(fn, 20000, 250) → waitPageTarget with 80 polls; the own endpoint loop → waitBrowserTarget (its /json/new tab untouched); the door\'s waiter without the child → `child: <its launch>` (in its options, or new ones); a switch joined with + pairs its launch and its wait by the same port expression; a suite that holds its own launchChrome gets the door\'s under an alias (doorLaunchChrome)', [r4.text || r4.why, r5.text || r5.why, r6.text || r6.why, r7.text || r7.why, r8.text || r8.why]);
     const left = {
-      spawnSync: head + `const r = spawnSync(CHROME, ['${P}=9', '--dump-dom', 'x']);\n`,
+      spawnSync: head + `const r = ${PL_SPAWN_SYNC}(CHROME, ['${P}=9', '--dump-dom', 'x']);\n`,
       wrapped: head + `const c = spawn('/bin/sh', ['-c', 'exec "$0" "$@"', CHROME, \`${P}=\${CDP_PORT}\`]);\n`,
-      unnamed: head + `procs.push(spawn(CHROME, [\`${P}=\${CDP_PORT}\`]));\n`,
-      notAsync: head + `function go(p) { const chrome = spawn(CHROME, ['--x', \`${P}=\${p}\`]); return chrome; }\n`,
-      portZero: head + `const chrome = spawn(CHROME, ['--x', '${P}=0']);\n`,
+      unnamed: head + `procs.push(${PL_SPAWN}(CHROME, [\`${P}=\${CDP_PORT}\`]));\n`,
+      notAsync: head + `function go(p) { const chrome = ${PL_SPAWN}(CHROME, ['--x', \`${P}=\${p}\`]); return chrome; }\n`,
+      portZero: head + `const chrome = ${PL_SPAWN}(CHROME, ['--x', '${P}=0']);\n`,
       fenced: head + launch() + `// a leg about its DevTools port before it is up: ECONNREFUSED is the reading\nconst tabs = async () => (await (await fetch(\`${U('CDP_PORT')}\`)).json());\n`,
       otherPort: head + launch() + `const t = await until(async () => (await (await fetch(\`${U('OTHER')}\`)).json()).find((t) => t.type === 'page'), 20000, 250);\n`,
     };
@@ -3306,7 +3311,7 @@ await section(async () => {
   const blind = "spawn(process.execPath, [path.join(REPO, 'data/bin/codex-chat-wrapper.js'), buf, meta]);\ntry { w.kill('SIGTERM'); } catch {}\nfs.rmSync(dir, { recursive: true, force: true });";
   const idiom = "import { stopWrapper } from './scratch.mjs';\n" + blind;
   const waiter = "spawn(process.execPath, [path.join(REPO, 'data/bin/pty-wrapper.js'), buf, meta]);\nawait new Promise((r) => w.once('exit', r));\nfs.rmSync(dir, { recursive: true, force: true });";
-  const noWrapper = "spawn('node', ['server.js']);\ntry { w.kill('SIGTERM'); } catch {}\nfs.rmSync(dir, { recursive: true, force: true });";
+  const noWrapper = PL_SPAWN + "('node', ['server.js']);\ntry { w.kill('SIGTERM'); } catch {}\nfs.rmSync(dir, { recursive: true, force: true });";
   const sigkill = "spawn(process.execPath, [path.join(REPO, 'data/bin/chat-wrapper.js'), buf, meta]);\nw.kill('SIGKILL');\nfs.rmSync(dir, { recursive: true, force: true });";
   const bareKill = "spawn(process.execPath, [path.join(REPO, 'data/bin/chat-wrapper.js'), buf, meta]);\ntry { w.stdin.end(); w.kill(); } catch {}\nfs.rmSync(dir, { recursive: true, force: true });";
   ok(judge(blind) !== null && judge(bareKill) !== null && judge(idiom) === null && judge(waiter) === null && judge(noWrapper) === null && judge(sigkill) === null,
@@ -3420,14 +3425,14 @@ await section(async () => {
     ok(struck.length === 0, `§57c the debt only shrinks: a file whose hub boots all carry process.env or name HOST is struck from LOOPBACK_DEBT${struck.length ? ' — STRIKE: ' + struck.join(', ') : ''}`);
     const one = (src) => hostSites(src)[0] || {};
     const P = {
-      scratch: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: process.env.PATH, HOME: h, ...vncEnv() } });\n"),
-      rest: one("const { SECRET, ...base } = process.env;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n"),
-      loop: one("const env = {};\nfor (const [k, v] of Object.entries(process.env)) if (k !== 'X') env[k] = v;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...env, PORT: '1' } });\n"),
-      builder: one("const envFor = (h) => { const home = h; return { ...process.env, HOME: home }; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('x') });\n"),
-      named: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n"),
-      empty: one("const c = spawn(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '', ...vncEnv() } });\n"),
-      nobus: one("const { DBUS_SESSION_BUS_ADDRESS: _b, ...envNoBus } = process.env;\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: { ...envNoBus, PORT: '1' } });\n"),
-      retname: one("const envFor = (x) => { const e = { ...process.env, PORT: x }; return e; };\nconst c = spawn(process.execPath, ['server.js'], { cwd: t, env: envFor('1') });\n"),
+      scratch: one("const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { PATH: process.env.PATH, HOME: h, ...vncEnv() } });\n"),
+      rest: one("const { SECRET, ...base } = process.env;\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...base, PORT: '1' } });\n"),
+      loop: one("const env = {};\nfor (const [k, v] of Object.entries(process.env)) if (k !== 'X') env[k] = v;\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...env, PORT: '1' } });\n"),
+      builder: one("const envFor = (h) => { const home = h; return { ...process.env, HOME: home }; };\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: envFor('x') });\n"),
+      named: one("const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '127.0.0.1', ...vncEnv() } });\n"),
+      empty: one("const c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { PATH: p, HOST: '', ...vncEnv() } });\n"),
+      nobus: one("const { DBUS_SESSION_BUS_ADDRESS: _b, ...envNoBus } = process.env;\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: { ...envNoBus, PORT: '1' } });\n"),
+      retname: one("const envFor = (x) => { const e = { ...process.env, PORT: x }; return e; };\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: t, env: envFor('1') });\n"),
     };
     ok(P.scratch.inherits === false && !P.scratch.host && P.rest.inherits === true && P.loop.inherits === true && P.builder.inherits === true && P.named.inherits === false && P.named.host === true && P.empty.host === false && P.nobus.inherits === true && P.retname.inherits === true,
       '§57c PLANTED: an env built from scratch (a field read of process.env is no inheritance) is OPEN; a rest of process.env, a copy loop over it and a local builder that returns it (or a name of its own that holds it) carry it whole, and so does a rest of process.env whose name the «no HOME» shapes know (envNoBus); an env that names HOST is not open, and an EMPTY HOST is no host (the server reads it as every interface)', P);
@@ -3498,7 +3503,7 @@ await section(async () => {
   ok(fresh.length === 0, `§57b every server-booting suite ends what its server started (scratch.mjs endRootedProcesses)${fresh.length ? ' — NEW without it: ' + fresh.join(' ') : ''} (${noEnd.length} named debt)`);
   ok(stale.length === 0, `§57b the debt list only shrinks${stale.length ? ' — complies now or gone, REMOVE from ENDS_DEBT: ' + stale.join(' ') : ''}`);
   // NEGATIVE CONTROLS: a spawn with vncEnv and no end is named; an end spelled only in a comment or a string still is; a harness import is not
-  const fake = (body) => `import { vncEnv } from './scratch.mjs';\nconst c = spawn(process.execPath, ['server.js'], { env: { ...(await vncEnv()) } });\n${body}\n`;
+  const fake = (body) => `import { vncEnv } from './scratch.mjs';\nconst c = ${PL_SPAWN}(process.execPath, ['server.js'], { env: { ...(await vncEnv()) } });\n${body}\n`;
   ok(!endsVia(fake('')) && !endsVia(fake('// endRootedProcesses(ROOT)')) && !endsVia(fake("const s = 'endRootedProcesses(ROOT)';")) && gateOf(endsVia(fake('endRootedProcesses(ROOT);'))) && verdictOf(endsVia(fake("import { h } from './pairing-ui-harness.mjs';"))),
     '§57b NEGATIVE CONTROLS: no end / an end in a comment / in a string are named; a real call or a harness import passes');
   // §57b end
@@ -3506,22 +3511,22 @@ await section(async () => {
   // the preload and path.join argv forms — caught; the idiom through each route (inline, a variable, a spread of a
   // variable, a function-built env, the two literal names) — passes; a git ls-files ending in 'server.js' is no spawn.
   const plant = {
-    named: "const srvEnv = { ...process.env, PORT: String(PORT), HOME: home };\nconst bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };",
-    inline: "const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });",
-    none: "const srv = spawn(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: 'ignore' });",
-    joined: "const srv=spawn('node',[path.join(wt,'server.js')],{cwd:wt,env:{...env,PORT:String(PORT)},stdio:'ignore'});",
-    wrapped: "const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: { ...process.env, PORT: String(port), HOME: home } });",
+    named: "const srvEnv = { ...process.env, PORT: String(PORT), HOME: home };\nconst bootServer = () => { srv = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };",
+    inline: "const srv = " + PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });",
+    none: "const srv = " + PL_SPAWN + "(process.execPath, ['-r', preload, 'server.js'], { cwd: wt, stdio: 'ignore' });",
+    joined: "const srv=" + PL_SPAWN + "('node',[path.join(wt,'server.js')],{cwd:wt,env:{...env,PORT:String(PORT)},stdio:'ignore'});",
+    wrapped: "const s = " + PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: { ...process.env, PORT: String(port), HOME: home } });",
   };
   const pass = {
-    inline: "const VNC_ENV = await vncEnv();\nconst srv = spawn('node', ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT) } });",
-    named: "const VNC_ENV = await vncEnv();\nconst srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT) };\nsrv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv });",
-    spread: "const VNC_ENV = await vncEnv();\nconst srvEnv = { ...process.env, ...VNC_ENV };\nconst sc = spawn(process.execPath, ['server.js'], { cwd: wtc, env: { ...srvEnv, PORT: String(P2) } });",
-    fn: "const VNC_ENV = await vncEnv();\nconst srvEnv = (extra = {}) => ({ ...process.env, ...VNC_ENV, ...extra });\nsrv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv(extraEnv) });",
-    shorthand: "const env = { ...process.env, ...(await vncEnv()) };\nconst c = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: 'ignore' });",
-    literal: "const srv = spawn('node', ['server.js'], { env: { ...process.env, VIBESPACE_VNC_DISPLAY: ':1234', VIBESPACE_VNC_PORT: String(P) } });",
-    wrapped: "const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: { ...process.env, ...(await vncEnv()), PORT: String(port) } });",
+    inline: "const VNC_ENV = await vncEnv();\nconst srv = " + PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT) } });",
+    named: "const VNC_ENV = await vncEnv();\nconst srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT) };\nsrv = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt, env: srvEnv });",
+    spread: "const VNC_ENV = await vncEnv();\nconst srvEnv = { ...process.env, ...VNC_ENV };\nconst sc = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wtc, env: { ...srvEnv, PORT: String(P2) } });",
+    fn: "const VNC_ENV = await vncEnv();\nconst srvEnv = (extra = {}) => ({ ...process.env, ...VNC_ENV, ...extra });\nsrv = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt, env: srvEnv(extraEnv) });",
+    shorthand: "const env = { ...process.env, ...(await vncEnv()) };\nconst c = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt, env, stdio: 'ignore' });",
+    literal: "const srv = " + PL_SPAWN + "('node', ['server.js'], { env: { ...process.env, VIBESPACE_VNC_DISPLAY: ':1234', VIBESPACE_VNC_PORT: String(P) } });",
+    wrapped: "const s = " + PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: { ...process.env, ...(await vncEnv()), PORT: String(port) } });",
     git: "execFileSync('git', ['-C', REPO, 'ls-files', '-z', '--', 'src', 'server.js'], {});",
-    quoted: "const ctl = \"const srv = spawn('node', ['server.js'], { env: { PORT } });\"; // spawn(process.execPath, ['server.js'])",
+    quoted: "const ctl = \"const srv = " + PL_SPAWN + "('node', ['server.js'], { env: { PORT } });\"; // " + PL_SPAWN + "(process.execPath, ['server.js'])",
   };
   const caught = Object.entries(plant).filter(([, v]) => judge(v).findings.length === 1).map(([k]) => k);
   const passed = Object.entries(pass).filter(([, v]) => judge(v).findings.length === 0).map(([k]) => k);
@@ -3607,17 +3612,17 @@ await section(async () => {
   console.log(`    §57c hub boots outside the helper: ${nBoots} sites in ${Object.keys(bootsIn).length} files (${Object.keys(bootsIn).filter((f) => !/^test-/.test(f)).join(', ')} among them)`);
   ok(nBoots <= BOOTS_OUTSIDE_HELPER, `§57c no NEW hub boot outside scripts/hub-boot.mjs (${nBoots} sites, the ratchet ${BOOTS_OUTSIDE_HELPER})${nBoots > BOOTS_OUTSIDE_HELPER ? ' — boot the hub through hub-boot.mjs startHub' : ''}`);
   ok(nBoots >= BOOTS_OUTSIDE_HELPER, `§57c the ratchet only falls and is lowered with the fall (${nBoots} sites, the ratchet ${BOOTS_OUTSIDE_HELPER})${nBoots < BOOTS_OUTSIDE_HELPER ? ` — lower BOOTS_OUTSIDE_HELPER to ${nBoots} in the same commit` : ''}`);
-  const reverted = fs.readFileSync(path.join(REPO, 'scripts', 'test-chat-e2e.mjs'), 'utf8') + "\nconst srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...VNC_ENV, PORT: String(PORT) }, stdio: 'ignore' });\n";
+  const reverted = fs.readFileSync(path.join(REPO, 'scripts', 'test-chat-e2e.mjs'), 'utf8') + "\nconst srv = " + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt, env: { ...VNC_ENV, PORT: String(PORT) }, stdio: 'ignore' });\n";
   ok(!bootsIn['test-chat-e2e.mjs'] && bootsOf(reverted) === 1 && nBoots + bootsOf(reverted) > BOOTS_OUTSIDE_HELPER,
     '§57c RED CONTROL: test-chat-e2e (re-pointed by piece 1) with its own spawn line restored counts one more — over the ratchet');
   // the rule's reach: every §57 form, the patched-copy form, and nothing spelled in a comment or a string
   const forms = { constant: "const SRV = path.join(wt, 'server.js');\nconst c = spawn(process.execPath, [SRV], { cwd: wt });", nodeConst: "const NODE = process.execPath;\nspawn(NODE, ['server.js'], {});",
-    dbus: "const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: benv });", prlimit: "spawn(prlimitBin, [`--nofile=${L}:${L}`, 'node', 'server.js'], { cwd: wt });",
-    spawnSync: "spawnSync(process.execPath, ['server.js'], { timeout: 5000 });", execFile: "execFile('node', [`${wt}/server.js`], () => {});", execFileSync: "execFileSync(process.execPath, ['./server.js'], {});",
-    execCmd: "execSync(`node ${wt}/server.js &`, { cwd: wt });", cpMember: "import * as cp from 'node:child_process';\nconst s = cp.spawn(process.execPath, ['server.js'], { cwd: wt });", cpRequire: "const childProcess = require('child_process');\nchildProcess.spawn('node', ['server.js']);", forkModule: "const c = fork(path.join(wt, 'server.js'), [], { cwd: wt });",
-    direct: "spawn(process.execPath, ['server.js'], {})", preload: "spawn('node', ['-r', pre, 'server.js'])", joined: "fork(process.execPath, [path.join(wt, 'server.js')])", launcher: "spawn(DBUS, ['--', process.execPath, 'server.js'], {})", patched: "spawn(process.execPath, [MC.write('server.js', src, 'x')], {})" };
-  const notBoots = { comment: "// spawn(process.execPath, ['server.js'])", string: "const ctl = \"spawn('node', ['server.js'])\";", fixture: "const FIX = `const srv = spawnSync(process.execPath, [SRV]);\nconst SRV = path.join(wt, 'server.js');`;",
-    otherProgram: "const SRV = path.join(wt, 'server.js');\nexecFileSync('git', ['log', SRV]);", otherNode: "const HUB = path.join(sdir, 'hub.cjs');\nspawn(process.execPath, [HUB, jobsJs]);", method: "child.spawn(process.execPath, ['server.js']);", otherApi: "import pty from 'node-pty';\npty.spawn(process.execPath, ['server.js']);", copy: "for (const f of ['src', 'server.js']) cp(f);", git: "execFileSync('git', ['ls-files', 'server.js'])" };
+    dbus: "const s = " + PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], { cwd: wt, detached: true, env: benv });", prlimit: PL_SPAWN + "(prlimitBin, [`--nofile=${L}:${L}`, 'node', 'server.js'], { cwd: wt });",
+    spawnSync: PL_SPAWN_SYNC + "(process.execPath, ['server.js'], { timeout: 5000 });", execFile: "execFile('node', [`${wt}/server.js`], () => {});", execFileSync: "execFileSync(process.execPath, ['./server.js'], {});",
+    execCmd: "execSync(`node ${wt}/server.js &`, { cwd: wt });", cpMember: "import * as cp from 'node:child_process';\nconst s = cp." + PL_SPAWN + "(process.execPath, ['server.js'], { cwd: wt });", cpRequire: "const childProcess = require('child_process');\nchildProcess." + PL_SPAWN + "('node', ['server.js']);", forkModule: "const c = " + PL_FORK + "(path.join(wt, 'server.js'), [], { cwd: wt });",
+    direct: PL_SPAWN + "(process.execPath, ['server.js'], {})", preload: PL_SPAWN + "('node', ['-r', pre, 'server.js'])", joined: PL_FORK + "(process.execPath, [path.join(wt, 'server.js')])", launcher: PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], {})", patched: PL_SPAWN + "(process.execPath, [MC.write('server.js', src, 'x')], {})" };
+  const notBoots = { comment: "// " + PL_SPAWN + "(process.execPath, ['server.js'])", string: "const ctl = \"" + PL_SPAWN + "('node', ['server.js'])\";", fixture: "const FIX = `const srv = spawnSync(process.execPath, [SRV]);\nconst SRV = path.join(wt, 'server.js');`;",
+    otherProgram: "const SRV = path.join(wt, 'server.js');\nexecFileSync('git', ['log', SRV]);", otherNode: "const HUB = path.join(sdir, 'hub.cjs');\nspawn(process.execPath, [HUB, jobsJs]);", method: "child." + PL_SPAWN + "(process.execPath, ['server.js']);", otherApi: "import pty from 'node-pty';\npty." + PL_SPAWN + "(process.execPath, ['server.js']);", copy: "for (const f of ['src', 'server.js']) cp(f);", git: "execFileSync('git', ['ls-files', 'server.js'])" };
   ok(gateOf(Object.values(forms).every((v) => bootsOf(v) === 1)) && gateOf(Object.values(notBoots).every((v) => bootsOf(v) === 0)) && judge(forms.patched).spawns === 0,
     `§57c the rule reads every boot form (${Object.keys(forms).join(', ')} — a constant naming the server file, a launcher, the sync forms, a command string, the patched copy) and no comment, fixture string, copy list, git argument, other node script or another API's spawn`);
   // §57d RULE NINE (主开发 2026-11-17 10:04Z): a suite on the boot helper calls NO rooted end of its own — the helper IS the rooted
@@ -9104,12 +9109,12 @@ await section(async () => {
   ok(verdictOf(r.modules.every((m) => r.files.find((f) => f.file === m).rehome === 'direct')), `§113 each boot module imports ./scratch.mjs itself, so every suite booting through it is re-homed (${r.modules.join(', ')})`);
   // NEGATIVE CONTROLS: the red shapes are named; the four good ones pass; a spawn spelled in a string is data; an import in a comment is none
   const cls = (t) => classifyBoots(t).map((x) => x.cls).join(',');
-  const B = "spawn(process.execPath, ['server.js'], ";
+  const B = PL_SPAWN + "(process.execPath, ['server.js'], ";
   const reds = {
     'an env with no HOME and no process env (the hub falls back to the passwd home)': `${B}{ cwd: wt, env: { PORT: String(PORT) } });`,
     'a HOME literal outside every temp root': `${B}{ env: { ...process.env, HOME: '/home/someone' } });`,
     'the passwd home': `${B}{ env: { ...process.env, HOME: os.userInfo().homedir } });`,
-    'a launcher-wrapped boot with no HOME': "spawn(DBUS, ['--', process.execPath, 'server.js'], { env: { PORT } });",
+    'a launcher-wrapped boot with no HOME': PL_SPAWN + "(DBUS, ['--', process.execPath, 'server.js'], { env: { PORT } });",
     'a named env built without the process env': `const srvEnv = { PATH: '/usr/bin', PORT: '1' };\n${B}{ env: srvEnv });`,
     'a HOME literal in one branch of a conditional spread': `${B}{ env: { ...process.env, ...(c ? { HOME: '/home/someone' } : {}) } });`,
   };
