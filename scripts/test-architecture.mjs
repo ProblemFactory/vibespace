@@ -3393,13 +3393,11 @@ await section(async () => {
     }
     return { spawns, findings };
   };
-  // NO EXEMPTIONS: this file and test-fixture-isolation spell the shape only inside string literals (their controls),
-  // which the census reads as data — asserted, so a real spawn added to either is judged like any other.
-  for (const f of ['test-architecture.mjs', 'test-fixture-isolation.mjs']) {
-    const src = fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8');
-    const spelled = [...src.matchAll(SPAWN)].length;
-    ok(spelled > 0 && judge(src).spawns === 0, `§57 ${f} spells a server.js spawn ${spelled}× — only inside string literals (its controls), so it is out of scope by the rule, not by a list`);
-  }
+  // OUT OF SCOPE BY THE RULE, NEVER BY A LIST (主开发 r9503, lane bl-ci): no real file is named here any more — neither test-architecture.mjs
+  // nor test-fixture-isolation.mjs spells the shape once B-1279's plant slices are in; a real start in either is judged by the census below
+  { const call = `${['sp', 'awn'].join('')}(process.execPath, ['server.js'], { env: { ...process.env } })`;
+    const inside = { string: `const t = ${JSON.stringify(call)};\n`, template: `const t = \`${call}\`;\n`, comment: `// ${call}\nconst a = 1;\n` }, outside = `const srv = ${call};\n`;
+    ok(Object.values(inside).every((x) => [...x.matchAll(SPAWN)].length === 1 && judge(x).spawns === 0) && judge(outside).spawns === 1, `§57 the literal rule's own planted control (built at run time): a server.js start spelled inside a string, a template or a comment judges to no start (${Object.entries(inside).map(([k, x]) => `${k} ${judge(x).spawns}`).join(', ')}); outside them, to one (${judge(outside).spawns})`); }
   const suites = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => /^test-.*\.mjs$/.test(f)).sort();
   const scope = [], bad = [];
   for (const f of suites) { const r = judge(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (!r.spawns) continue; scope.push(f); for (const x of r.findings) bad.push(`${f} ${x}`); }
