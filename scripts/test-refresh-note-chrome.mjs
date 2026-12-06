@@ -288,18 +288,43 @@ try {
   const pPhoneMenu = await shot(Ph.S, 'phone-menu.png');
   await tap(Ph.S, Ph.ev, MENU_ITEM);
   const pdlg = await until(() => Ph.ev(dialogFacts), 5000, 100);
-  check(`phone: the confirm — 「${pdlg?.count}」, no stopped window open here so nothing named as skipped`, !!pdlg && pdlg.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）' && pdlg.skip === '' && pdlg.note === NOTE_ZH, pdlg);
+  // r9348 (主开发): THE WINDOWS ARE ONE WORKSPACE — every client restores and syncs the same membership, and a stopped conversation's
+  // window comes back on each as a read-only view with Resume; the phone truly holds the desk's stopped window. The skip is judged
+  // against what the PHONE's own window manager holds, the rows the product reads (src/lib/refresh-live.js refreshRows: a history
+  // view, or an attached window gone read-only) — never «none» by assumption
+  const stoppedHere = `[...app.wm.windows.values()].filter((w) => { const s = w && w._openSpec; const cid = s && (s.backendSessionId || s.claudeSessionId); if (!cid) return false; if (s.action === 'viewSession') return true; const v = app.sessions && app.sessions.get(w.id); return s.action === 'attachSession' && !!(v && v._readOnly); }).length`;
+  const pStopped = Number(await Ph.ev(stoppedHere)) || 0;
+  const skipWords = (m) => (m ? `打开着的 ${m} 个已停止 / 只读的会话会跳过` : '');
+  check(`phone: the confirm — 「${pdlg?.count}」, the skip named as the phone's OWN window manager holds it (${pStopped} open stopped / read-only: 「${pdlg?.skip}」)`, !!pdlg && pdlg.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）' && pdlg.skip === skipWords(pStopped) && pdlg.note === NOTE_ZH, { pdlg, pStopped });
   check('phone: 取消 / 确定 ≥ 44 px tall and inside the viewport', !!pdlg && pdlg.btns.length === 2 && verdictOf(pdlg.btns.every((b) => b.h >= 44 && b.l >= 0 && b.r <= pdlg.vw)), pdlg?.btns);
   const NOTE2 = NOTE_ZH + '（第二次：release-notes skill 改了模板）';
   await Ph.ev(`(() => { const t = document.querySelector('#refresh-live-dialog textarea'); t.value = ${JSON.stringify(NOTE2)}; t.dispatchEvent(new Event('input')); return true; })()`);
   const pPhoneDialog = await shot(Ph.S, 'phone-dialog.png');
   await tap(Ph.S, Ph.ev, '#refresh-live-dialog .btn-create');
   const ptoast = await until(() => Ph.ev(`window.__toastTexts().find((x) => /已排给/.test(x)) || null`), 10000, 150);
-  check(`phone: the toast 「${ptoast}」`, ptoast === '已排给 2 个活着的会话——下一轮生效', ptoast);
+  check(`phone: the toast 「${ptoast}」 (the phone's ${pStopped} skipped)`, ptoast === (pStopped ? `已排给 2 个，跳过 ${pStopped} 个已停止的` : '已排给 2 个活着的会话——下一轮生效'), { ptoast, pStopped });
   const notes2 = refreshNotes();
-  check('a second press REPLACES the waiting note — still ONE per live conversation, the edited words', notes2[SIDS[0]].length === 1 && notes2[SIDS[1]].length === 1 && notes2[SIDS[0]][0] === NOTE2 && notes2[SIDS[2]].length === 0 && verdictOf(srvLog.join('').includes('(2 replaced, 0 skipped, 0 failed)')), notes2);
+  check('a second press REPLACES the waiting note — still ONE per live conversation, the edited words', notes2[SIDS[0]].length === 1 && notes2[SIDS[1]].length === 1 && notes2[SIDS[0]][0] === NOTE2 && notes2[SIDS[2]].length === 0 && verdictOf(srvLog.join('').includes(`(2 replaced, ${pStopped} skipped, 0 failed)`)), { notes2, pStopped });
   const deskAfter = await until(() => D.ev(`(() => { const f = ${stripOf(SIDS[0])}; return f.rows.some((r) => r.includes('第二次')) ? f : null; })()`), 10000, 150);
   check('desk (the first client): its strip still counts ONE, now the edited note', !!deskAfter && deskAfter.head === '有 1 条通知在等这个 agent 的下一轮' && deskAfter.rows.length === 1, deskAfter || await D.ev(stripOf(SIDS[0])));
+  // THE OLD CASE KEPT ALIVE where it can still be formed (r9348): the phone closes the stopped window it holds (the shared workspace's
+  // own close) — then a phone with NO stopped window open says NOTHING skipped. Its RED: the same «nothing skipped» read on the
+  // confirm above, while that window was open, names the skip
+  if (pStopped > 0) {
+    await Ph.ev(`(() => { for (const [id, w] of [...app.wm.windows]) { const s = w && w._openSpec; const v = app.sessions && app.sessions.get(id); if (s && (s.action === 'viewSession' || (s.action === 'attachSession' && v && v._readOnly))) app.wm.closeWindow(id); } return true; })()`);
+    const none = await until(async () => ((Number(await Ph.ev(stoppedHere)) || 0) === 0 ? true : null), 5000, 100);
+    await Ph.ev('(app.sidebar.toggle(true), true)');
+    let lastX2 = null;
+    await until(async () => { const x = await Ph.ev("Math.round(document.getElementById('session-list-menu').getBoundingClientRect().left)"); const still = x === lastX2; lastX2 = x; return still; }, 5000, 120);
+    await tap(Ph.S, Ph.ev, '#session-list-menu');
+    await until(() => Ph.ev(`(() => { const m = [...document.querySelectorAll('.context-menu')].pop(); return m ? true : null; })()`), 5000, 100);
+    await tap(Ph.S, Ph.ev, MENU_ITEM);
+    const pdlg0 = await until(() => Ph.ev(dialogFacts), 5000, 100);
+    check('phone: with NO stopped window open on it (closed there), the confirm names NOTHING skipped — the old case, formed', gateOf(none) && !!pdlg0 && pdlg0.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）' && pdlg0.skip === '', { none, pdlg0 });
+    check('phone: RED CONTROL — the same «nothing skipped» read on the confirm while the stopped window was open names the skip', !!pdlg && pdlg.skip !== '', pdlg && pdlg.skip);
+    if (pdlg0) await tap(Ph.S, Ph.ev, '#refresh-live-dialog .btn-cancel');
+    await until(() => Ph.ev("document.getElementById('refresh-live-dialog') ? null : true"), 5000, 100);
+  } else console.log('  · phone: no stopped window open on the phone at its confirm — the old case read as is (nothing skipped); its close-and-read leg not formed');
   if (PNG_DIR) console.log('  PNGs:', [pMenu, pDialog, pToast, pStrip, pPhoneStrip, pPhoneMenu, pPhoneDialog].filter(Boolean).join(' '));
 } catch (e) {
   failed++; console.error('  ✗ the suite threw: ' + (e && e.stack || e));
