@@ -20,8 +20,7 @@
 //      decided THIS ceremony, the count written before the answer, the use law's line; the refusals by name; cancel ⇒ the page
 //      sees NotAllowedError; the page's own abort; P1's dismiss; an orphan surface; the vault locked; a kernel without the
 //      feature unchanged; no store
-//   ⑩ B-8b15 stage 1 (主开发 r9031 (b)): the person's sign-in judges by the read-back — the person's once-authenticator taken by a
-//      second session's detach (box row 2575) is paired again at the next sign-in, what was loaded loaded back (RED: the copy that judges by the id)
+//   ⑩–⑩d B-8b15 stages 1 and 2 (the read-back family): MOVED to test-browser-passkey-cleanup (主开发 r9524, the 10 s bound)
 //   ⑨r11 its acceptance r10: a grant SPENT is marked used on every road (⑧'s kernel road: a later answer never tells its card);
 //       a refusal right before the release unloads what went in (UV off at its end); a grant whose 10 minutes run out while its
 //       registration waits is refused by that reason (expired-waiting) — never answered-again, never released
@@ -1999,121 +1998,9 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
       '⑨r6 MAJOR (a sign-in iframe\'s document goes, the top page\'s AUTOFILL starts in the same batch): his autofill is handed to Chrome only after the once-authenticator\'s remove and disable are answered — never into an environment being dropped under it', { ...c, tr: tr2.filter((s) => /WebAuthn|:pass/.test(s)).slice(0, 8) });
     X.D.shutdown();
   }
-  // ⑩ B-8b15 stage 1 (主开发 r9026 / r9031 (b)): THE AGENT's SIGN-IN JUDGES BY THE READ-BACK, never by an id that may be dead. The agent's
-  // authenticator (a sign-in in flight, its key loaded) is taken by a second session's detach — Chromium drops the tab's whole
-  // environment (box row 2575, its words); the NEXT sign-in on the tab finds the dead id: the gate reads it back, pairs again (no UI),
-  // loads back what the first had loaded, then the key for the second — said once with the tab. RED: a copy without the gate's
-  // read-back loads into the dead id and pairs nothing. r9271 / r9274: on the AGENT's tab — on a tab a person holds the sign-in reads
-  // nothing back and pairs nothing (stage 1 paired the person's once-authenticator again here; the law's legs: test-browser-passkey-cleanup)
-  {
-    const gateLeg = async (modPath) => {
-      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
-      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
-      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
-      X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
-      const on1 = authOf5(X), c = X.world.chrome;
-      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear(); // a second session attached the tab and detached (the box's step)
-      X.start(2, 'vercel.com'); await until2(() => released(X) > 1, 1500);
-      const on2 = authOf5(X);
-      const out = { on1, on2, alive: !!on2 && c.auths.has(on2), env: c.env, creds: on2 ? [...(c.creds.get(on2) || [])].map((x) => String(x).replace(/=+$/, '')) : [], loaded2: rec6(X, 2).loaded || null, released: released(X), said: X.world.said.filter((l) => /the passkey authenticator of tab T1 was gone at a sign-in — paired again, 1 key\(s\) of a sign-in in flight loaded back/.test(l)).length, ui: X.calls('WebAuthn.enable', (m) => m.params && m.params.enableUI === true).length };
-      X.D.shutdown();
-      return out;
-    };
-    const g = await gateLeg(null);
-    ok(!!g.on1 && !!g.on2 && g.on2 !== g.on1 && g.alive && g.env && JSON.stringify(g.creds) === '["Kvault005"]' && JSON.stringify(g.loaded2) === '["Kvault005"]' && g.released >= 2 && g.said === 1 && g.ui === 0,
-      '⑩ B-8b15 stage 1 (r9031 (b)): the agent\'s authenticator taken by a second session\'s detach — the NEXT sign-in on the tab reads it back, pairs again (no UI), loads back the key the first had loaded and the second\'s own, said once with the tab', g);
-    const dsrc10 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const noRead = mutantCopies('browser-passkey-b8b15', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10, "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'stage 1: the gate without its read-back'), 'b8b15-gate-no-read-back');
-    const red = await gateLeg(noRead);
-    ok(red.on2 === red.on1 && !red.alive && red.said === 0,
-      '⑩ RED «the gate judges by the id»: a copy without the read-back keeps the dead id — the second sign-in loads into nothing and nothing is paired', red);
-  }
-  // ⑩b B-8b15 stage 1 (主开发 r9092 (2)): THE PAIRING LOOKS AGAIN BEFORE IT WRITES. An agent's tab lost its authenticator; the belt
-  // (the verb's arm) pairs it again — and a TAKE-OVER lands between the pairing's two asks (WebAuthn.enable answered, the
-  // addVirtualAuthenticator still out): toPerson took the authenticator away and the watch is the person's now. The new authenticator
-  // is taken away again and nothing is written: a person's watch never holds an empty one with no prompt. RED: the copy without the look.
-  {
-    const takeOver = async (modPath) => {
-      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
-      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
-      await X.D.arm(PID); await until2(() => !!authOf5(X), 2000);
-      const on1 = authOf5(X), c = X.world.chrome;
-      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach (the box's step)
-      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
-      const armed = X.D.arm(PID, { target: { profileId: PID, browserKey: CK } });
-      await until2(() => X.world.held.length > 0, 2000);
-      const w = X.w(), e = w.targets.get('T1'); w.mode = 'person'; e.pk.auth = null;   // the take-over between the two asks (what toPerson does)
-      X.world.hold = null; for (const a of X.world.held.splice(0)) a();
-      await armed; await sleep2(20);
-      const added = X.calls('WebAuthn.addVirtualAuthenticator').length, removed = X.calls('WebAuthn.removeVirtualAuthenticator').map((m) => m.params.authenticatorId);
-      const out = { on1, auth: e.pk.auth, held: c.auths.size, removedLast: removed[removed.length - 1] || null, added };
-      X.D.shutdown();
-      return out;
-    };
-    const tk = await takeOver(null);
-    ok(!!tk.on1 && tk.auth === null && tk.held === 0 && !!tk.removedLast && tk.removedLast !== tk.on1,
-      '⑩b (r9092 (2)) a take-over between the pairing\'s two asks: the new authenticator is taken away again and nothing is written — the person\'s watch holds none', tk);
-    const dsrc10b = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const noLook = mutantCopies('browser-passkey-b8b15-look', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10b, "    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (personTab(w, e) && !once0))) {", '    if (false) {', 'stage 1: the pairing that never looks again'), 'b8b15-no-look');
-    const red = await takeOver(noLook);
-    ok(!!red.auth && red.held === 1, '⑩b RED «the pairing never looks again»: the take-over\'s person watch is left holding an empty authenticator', red);
-  }
-  // ⑩c B-8b15 stage 2 (the stage-1 cure round's point, 主开发 r9176): THE NULL-ID ROAD LOOKS AGAIN TOO. An agent's tab lost its
-  // authenticator; the belt pairs it again, and while the pairing's addVirtualAuthenticator is out the tab's SESSION IS REPLACED (the old
-  // detached, the new attach paired its own: C) — then the add answers with no id. What the new attach paired is kept: nothing is
-  // written over it. RED: the copy whose null-id road never looks.
-  {
-    const nullRoad = async (modPath) => {
-      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
-      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
-      await X.D.arm(PID); await until2(() => !!authOf5(X), 2000);
-      const c = X.world.chrome;
-      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach (the box's step)
-      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
-      X.world.fail = new Map([['WebAuthn.addVirtualAuthenticator', 'a stand-in refusal of the add']]);
-      const armed = X.D.arm(PID, { target: { profileId: PID, browserKey: CK } });
-      await until2(() => X.world.held.length > 0, 2000);
-      const w = X.w(), e = w.targets.get('T1'); e.sid = 'S-T1-again'; e.pk.auth = 'auth-C';   // the session replaced; its new attach paired C
-      X.world.hold = null; for (const a of X.world.held.splice(0)) a();
-      await armed; await sleep2(20);
-      const out = { auth: e.pk.auth };
-      X.world.fail = null; X.D.shutdown();
-      return out;
-    };
-    const nr = await nullRoad(null);
-    ok(nr.auth === 'auth-C', '⑩c (the round, r9176) the null-id road looks again: a session replaced while the pairing\'s add was out keeps the authenticator its new attach paired — nothing is written over it', nr);
-    const dsrc10c = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const noLookNull = mutantCopies('browser-passkey-b8b15-null-look', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10c, "    if (!id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead)) return false;\n", '', 'stage 2: the null-id road that never looks'), 'null-look');
-    const rn = await nullRoad(noLookNull);
-    ok(rn.auth === null, '⑩c RED «the null-id road never looks»: the replaced session\'s authenticator is forgotten (null written over it), and the next gate would pair a second one beside it', rn);
-  }
-  // ⑩d B-8b15 stage 2 (the round's point, r9176): A LOAD BACK THE STORE REFUSES IS SAID THE GATE's WAY. The agent's sign-in in flight has
-  // its key loaded; the authenticator is taken; the next sign-in's read-back pairs again and loads back — and the key file now cannot open
-  // the store: the revive calls the gate's own refusal (pkKeyRefused: its words on THAT sign-in's record, the line, the For-you notice),
-  // never a log line alone. RED: the stage 1 form (a log line, nothing on the record). The pick form (r9271 / r9274, as ⑩): on the AGENT's
-  // tab — stage 2 built it on the person's watch, where the law now reads nothing back (the run of one at be8a29f0d: keyWords null)
-  {
-    const refusedBack = async (modPath) => {
-      const S5 = VAULT5();
-      const X = world2({ holders: 'agent', store: S5, print: false, ...(modPath ? { modPath } : {}) });
-      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
-      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
-      X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
-      const c = X.world.chrome;
-      c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach
-      S5.cipher.open = () => ({ ok: false, code: 'key-unreadable', file: 'browser-passkeys.key', words: 'browser-passkeys.key cannot be read' });   // the key-file law's own refusal shape (browser-passkey-store.js keyRefusal)   // the key file can no longer open the store
-      X.start(2, 'vercel.com'); await until2(() => released(X) > 1, 1500);
-      const out = { keyWords1: rec6(X, 1).keyWords || null, said: X.world.said.filter((l) => /the passkey store is locked/.test(l)).length };
-      X.D.shutdown();
-      return out;
-    };
-    const rb = await refusedBack(null);
-    ok(rb.keyWords1 === 'browser-passkeys.key cannot be read' && rb.said >= 1, '⑩d (the round, r9176) a load back the store refuses is said the gate\'s way: the sign-in in flight carries the refusal\'s own words on its record, and the line «the passkey store is locked» is said', rb);
-    const dsrc10d = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const logOnly = mutantCopies('browser-passkey-b8b15-log-only', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10d, '        if (refused) { pkKeyRefused(w, rec, refused); continue; }\n', "        if (refused) { say('pk-open:x', 'a stored passkey was not loaded back'); continue; }\n", 'stage 1: the refusal in the log alone'), 'log-only');
-    const rl = await refusedBack(logOnly);
-    ok(rl.keyWords1 === null, '⑩d RED «the refusal in the log alone»: the sign-in in flight carries nothing of it', rl);
-  }
+  // ⑩, ⑩b, ⑩c and ⑩d (B-8b15 stages 1 and 2: the agent's sign-in judged by the read-back, the pairing's look-again, the null-id
+  // road's look, a refused load back said the gate's way) MOVED VERBATIM to test-browser-passkey-cleanup, beside ⑪ and ⑫ (主开发 r9524:
+  // this suite's row stood at 9.9 s against the fast tier's 10 s bound — split, never cut)
   // (b) the gate race: his request ends while its authenticator is being paired, and the page retries — at once / while the remove is in flight
   {
     const X = world2({ holders: 'human', store: VAULT5(), print: false });
