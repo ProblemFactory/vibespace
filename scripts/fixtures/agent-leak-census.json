@@ -201,7 +201,6 @@
     "GET /api/agent/window/targets",
     "POST /api/agent/feedback",
     "POST /api/agent/session-status",
-    "POST /api/agent/sign-in-notice",
     "POST /api/agent/user-todo #0",
     "POST /api/agent/vault/lock",
     "POST /api/agent/vault/secret-request",
