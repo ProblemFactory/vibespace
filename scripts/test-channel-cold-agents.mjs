@@ -27,7 +27,7 @@
 //      is told busy instead. RED: one shared line — the person waits behind the agents
 //   ⑧ search --full over an archived account says «older mail was searched by title only» (r9231 (6)). RED: a copy without it
 //   ⑨ THE WORDS AND THE MAKER: the CLI's busy line carries the code and «ask again», the place and the stretch words; the route
-//      answers a place packed again 409; ONE row maker (agentRowOf) for hot and older rows (r9231 (7))
+//      answers a place packed again 410; ONE row maker (agentRowOf) for hot and older rows (r9231 (7))
 //   ⑩ THE MEASURE (printed, never judged — a shared machine): an agent page over ten segments and the agents' title scan, each
 //      call's wall time and the loop's longest turn
 // Run: node scripts/test-channel-cold-agents.mjs
@@ -339,7 +339,7 @@ try {
     const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf8'), RT = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
     ok(CLI.includes("[${o.code || 'older-search-busy'}] — ask again in a moment)") && CLI.includes('nothing of this stretch of older mail is yours to see — the list goes on: ${nx}') && CLI.includes('older mail is searched by title only'),
       'the CLI says the busy code with «ask again», the withheld stretch with its next page, --full\'s title-only road');
-    ok(/code === 'older-place-moved' \? 409/.test(RT), 'the route answers a place packed again 409 (named, never a bare failure)');
+    ok(/code === 'cold-gone' \|\| code === 'older-place-moved' \? 410/.test(RT), 'the route answers a place packed again 410 (named, gone as a removal is — never a retry-able code, never a bare failure)');
     const body = (name) => { const i = ACC_SRC.indexOf(`function ${name}(`); return i < 0 ? '' : ACC_SRC.slice(i, ACC_SRC.indexOf('\n  }\n', i)); };
     const makers = (ACC_SRC.match(/level: 'requestable', directory: true/g) || []).length;
     ok(makers === 1 && /out\.push\(agentRowOf\(ctx, rec, en, reach, t\)\)/.test(body('listFor')) && /agentRowOf\(ctx, x\.c\.rec, x\.c\.en, x\.c\.reach, t0, \{ older: true \}\)/.test(body('listColdFor')),
