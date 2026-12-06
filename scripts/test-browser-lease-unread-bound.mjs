@@ -18,6 +18,11 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //   ⑥ the wiring: the keeper's three grants hand the bound in their pause fact; the resolve's status is 409.
 //   ⑦b THE SEAMS (r9250): every acting route past the bound four ways (named, no name, an empty handle, a name that resolves to nothing); ⑧ a viewer of the PERSON, a keys
 //      read that throws marks never ends; ⑨ THE CENSUS of every agent browser route (printed), a planted route with no row its red.
+//   ⑦c THE ORDINARY STATE (主开发 r9308): every caller kind (a live conversation, its job, a job of a STOPPED conversation, a helper's child
+//      handle) × every acting row it may use, on a profile a Task Group row admits and one a conversation row admits — each act passes, each
+//      lease stands; its reds the facts dropped at the tab seam (refused) and, with «not live» dropped too, the job DETACHED. ⑧b the tick
+//      says a bound nobody read, once, as a lease event the bridge sends a person already watching. ⑦b + one red a seam, the strict withdraw,
+//      the audit's own why and its one judgement a request.
 //   ⑦ THE ACT ROUTES (r9159 (a), the second commit): the REAL routes over the real keeper — each of the seven that reads or drives
 //      through a held lease is refused at once by the resolve's own facts (groups_unreadable, groups_unread_bound past the bound); the
 //      acts that only let go (close its own tab, withdraw its own takeover request, cancel its own passkey ask) never are. RED: a
@@ -421,38 +426,162 @@ try {
       ['direct screenshot', 'named-only', ['POST', '/api/agent/browser/direct', { profile: P, action: 'screenshot' }], ['POST', '/api/agent/browser/direct', { action: 'screenshot' }], ['POST', '/api/agent/browser/direct', { profile: '', action: 'screenshot' }]],
       ['site-reset', 'named-only', ['POST', '/api/agent/browser/site-reset', { profile: P, host: 'shop.example.test' }], ['POST', '/api/agent/browser/site-reset', { host: 'shop.example.test' }], ['POST', '/api/agent/browser/site-reset', { profile: '', host: 'shop.example.test' }]],
       ['permission', 'named-only', ['POST', '/api/agent/browser/permission', { profile: P, origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }], ['POST', '/api/agent/browser/permission', { origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }], ['POST', '/api/agent/browser/permission', { profile: '', origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }]],
+      ['fill-vault form', 'named-only', ['POST', '/api/agent/browser/fill-vault', { target: '#u', spec: 'site/user', profile: P }], ['POST', '/api/agent/browser/fill-vault', { target: '#u', spec: 'site/user' }], ['POST', '/api/agent/browser/fill-vault', { target: '#u', spec: 'site/user', profile: '' }]],   // r9308: a RUN row (was a text pin only)
     ];
-    const matrix = async (Kmod, tag) => {
+    const matrix = async (Kmod, tag, { Rmod = R, SBmod = SB, only = null, extras = false } = {}) => {
       let tasksU = true;
       unread(KEY);   // BOTH readers say unread, as in the product (r9197 (4): ONE fact) — a seam with no route facts (the size, the tab act) reads the keeper's own
       const TOK = 'vsst_' + 'a64c'.repeat(6);
       const tfs = () => { const a = []; if (tasksU) Object.defineProperty(a, 'unread', { value: true }); return a; };
       const w = keeperOf(Kmod, tag);
       const sessions = new Map([['sess-a64c', { agentToken: TOK, _browserKey: KEY, _browserVariant: null, sockName: 'cw-a64c', name: 'Lease holder', webuiName: 'Lease holder' }]]);
-      const bridge = SB.create({ keeper: w.k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });
+      const bridge = SBmod.create({ keeper: w.k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });
       const DSTUB = new Proxy({}, { get: (_o, key) => (key === 'then' ? undefined : () => ({})) });
       const app = express(); app.use(express.json());
-      R.setup({ keeper: w.k, activeSessions: sessions, tasksForSession: tfs, notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
-      app.use(R.router);
+      Rmod.setup({ keeper: w.k, activeSessions: sessions, tasksForSession: tfs, notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
+      app.use(Rmod.router);
       const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
       const API = `http://127.0.0.1:${srv.address().port}`;
-      const ask = async ([method, p0, body]) => { const r = await fetch(API + p0, { method, headers: { Authorization: 'Bearer ' + TOK, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code ? String(j.code) : null }; };
-      const t0 = clock; await ask(['POST', '/api/agent/browser/restart', { profile: P }]);   // the lease's clock starts at its first judged act
+      const ask = async ([method, p0, body]) => { const r = await fetch(API + p0, { method, headers: { Authorization: 'Bearer ' + TOK, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code ? String(j.code) : null, why: j && j.why ? String(j.why) : null }; };
+      const t0 = clock; await resolveOf(w.k, P, KEY);   // the lease's clock starts at the resolve (the reference seam), whichever seam a red takes out
       clock = t0 + 61 * 1000;
       const out = [];
-      for (const [label, kind, named, none, empty] of ROWS) out.push({ label, kind, named: await ask(named), none: await ask(none), empty: await ask(empty), unres: await ask(JSON.parse(JSON.stringify(named).split(P).join(PX))) });   // the fourth way: a name that resolves to nothing (r9250 (3))
+      for (const [label, kind, named, none, empty] of ROWS.filter((x) => !only || only.includes(x[0]))) out.push({ label, kind, named: await ask(named), none: await ask(none), empty: await ask(empty), unres: await ask(JSON.parse(JSON.stringify(named).split(P).join(PX))) });   // the fourth way: a name that resolves to nothing (r9250 (3))
+      if (extras) {
+        // r9308 SMALL: a withdraw is the strict value true — a hand-built body with 1 is judged, never a request filed unjudged
+        const wd = await ask(['POST', '/api/agent/browser/takeover-request', { withdraw: 1, text: 'please look', handle: P }]);
+        // r9308 SMALL: the audit's scrub refused by the judge says the JUDGE's code; and on that road the judge is asked ONCE a request
+        const real = w.k.judgeHeldAct; let n = 0; w.k.judgeHeldAct = (q) => { n++; return real(q); };
+        const au = await ask(['POST', '/api/agent/browser/audit', { verb: 'answer', profile: P, cover: { state: 'covered' }, snapshotRefs: ['e1'], output: { out: 'x', err: '' } }]);
+        w.k.judgeHeldAct = real;
+        out.ex = { wd, au, judged: n };
+      }
       await new Promise((r) => { try { bridge.shutdown?.(); } catch { /* */ } srv.close(() => r()); }); clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
       return out;
     };
     const C = B.UNREAD_BOUND_CODE;
-    const m = await matrix(K, 'seams');
+    const m = await matrix(K, 'seams', { extras: true });
     for (const r of m) console.log(`  · ⑦b ${r.label} (${r.kind}): named ${r.named.status} ${r.named.code} · no name ${r.none.status} ${r.none.code} · empty ${r.empty.status} ${r.empty.code} · a name that resolves to nothing ${r.unres.status} ${r.unres.code}`);
     const nothing = (x) => x.code === 'groups_unreadable' || x.code === C || x.status === 200;   // it acted, or it was judged on a lease it did not name
     const wrong = m.filter((r) => r.named.code !== C || (r.kind === 'default' ? (r.none.code !== C || r.empty.code !== C) : [r.none, r.empty].some(nothing)) || nothing(r.unres));
     ok(wrong.length === 0, `past the bound EVERY acting route answers the closed code for its profile named; a seam with a default answers it for NO name and an empty handle too (the default it picks is judged); a seam with no default acts on nothing (not found, as at d44404a0a); a name that resolves to nothing acts on nothing and is judged on nothing — ${m.length} routes, four ways`, wrong);
     const red = await matrix(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk) return null;\n    let only = null;\n", "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk || bk) return null;\n    let only = null;\n", 'the seam without its judge'), 'r7b-nojudge'), 'seams-red');
     ok(red.filter((r) => r.named.code === C).length === 0, 'RED (the one judge taken out of the seams): no acting route answers the closed code — ⑦b reads it', red.map((r) => `${r.label} ${r.named.code}`));
+    ok(!!m.ex && m.ex.wd.code === C, 'r9308: a takeover request\'s withdraw is the strict value true — a hand-built body with 1 is judged (the closed code), never a request filed unjudged', m.ex && m.ex.wd);
+    ok(!!m.ex && m.ex.au.code === 'scrub_unchecked' && m.ex.au.why === C, 'r9308: an audit\'s scrub the judge refused says the JUDGE\'s own code as its why (never «no browser of this conversation by that name»)', m.ex && m.ex.au);
+    ok(!!m.ex && m.ex.judged === 1, `r9308: on the audit road the judge is asked ONCE a request, its reply reused (${m.ex && m.ex.judged} for a cover, a snapshot and a scrub)`, m.ex);
+    const exRed = await matrix(K, 'seams-red-ex', { Rmod: MC.load('src/routes/browser.js', anchored(RSRC, '  if (memo && memo.has(pid)) return memo.get(pid);\n', '', 'the judge asked at every call'), 'r9308-no-memo'), only: [], extras: true });
+    ok(!!exRed.ex && exRed.ex.judged > 1, `RED (the judge asked at every call): the audit road asks it ${exRed.ex && exRed.ex.judged} times — ⑦b reads it`, exRed.ex);
+    const wdRed = await matrix(K, 'seams-red-wd', { Rmod: MC.load('src/routes/browser.js', anchored(RSRC, '{ letGo: req.body?.withdraw === true && req.body?.status !== true }', '{ letGo: !!req.body?.withdraw }', 'a truthy withdraw lets go'), 'r9308-withdraw-truthy'), only: [], extras: true });   // stale-pins: kept (the red's own replacement: d44404a0a's line, put back on purpose)
+    ok(!!wdRed.ex && wdRed.ex.wd.code !== C, 'RED (a truthy withdraw lets go, as d44404a0a had it): a body with 1 skips the judge — ⑦b reads it', wdRed.ex && wdRed.ex.wd);
+    // r9308: ONE RED A SEAM — each seam's own call taken out, its rows lose the closed code (beside the red that takes the judge out whole)
+    const SSRC = src('src/server/browser-stream.js');
+    const SEAMRED = [
+      ['dialogTargetFor', { Rmod: MC.load('src/routes/browser.js', anchored(RSRC, '  if (!letGo) { const jv = judgedLease(k, f, p.id); if (jv) return jv; }', '  if (false) { }', 'dialogTargetFor without its judge'), 'r9308-seam-dialog') }, ['dialog wait', 'dialog answer', 'passkey', 'direct screenshot', 'site-reset', 'permission', 'fill-vault form']],
+      ['actTargetFor', { Rmod: MC.load('src/routes/browser.js', anchored(RSRC, '  return judgedLease(k, f, t.profileId) || t;', '  return t;', 'actTargetFor without its judge'), 'r9308-seam-act') }, ['takeover request']],
+      ['the restart\'s pick', { Rmod: MC.load('src/routes/browser.js', anchored(RSRC, '    { const jv = judgedLease(k, f, id); if (jv) return failVerdict(res, jv); }', '    { }', 'the restart without its judge'), 'r9308-seam-restart') }, ['restart']],
+      ['the keeper\'s tab act', { Kmod: MC.load('src/server/browser-keeper.js', anchored(KSRC, 'const jv = judgeHeldAct({ profileId: p.id, browserKey: bk, facts });', 'const jv = null;', 'the tab act without its judge'), 'r9308-seam-tab') }, ['tab list']],
+      ['the bridge\'s fixed size', { SBmod: MC.load('src/server/browser-stream.js', anchored(SSRC, 'const jv = keeper.judgeHeldAct({ profileId: target.profileId, browserKey: f.browserKey, sessionId: sid, facts });', 'const jv = null;', 'the fixed size without its judge'), 'r9308-seam-size') }, ['size']],
+    ];
+    const seamReds = [];
+    for (const [seam, mods, rows] of SEAMRED) { const rr = await matrix(mods.Kmod || K, 'seamred-' + seam.replace(/[^a-z]+/gi, '-'), { Rmod: mods.Rmod || R, SBmod: mods.SBmod || SB, only: rows }); seamReds.push({ seam, rows: rr.map((r) => `${r.label} ${r.named.code}`), still: rr.filter((r) => r.named.code === C).length, n: rr.length }); }
+    ok(seamReds.every((x) => x.n > 0 && x.still === 0), `RED, ONE A SEAM (r9308): each seam's own call taken out, its rows answer the closed code no more — ${seamReds.map((x) => `${x.seam} (${x.rows.join(', ')})`).join('; ')}`, seamReds);
     try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* */ }
+  }
+
+  console.log('⑦c r9308: THE ORDINARY STATE — the folder read, no bound: every caller kind × every acting row it may use; each act passes, each lease stands');
+  {
+    const express = require('express');
+    const R7 = require('../src/routes/browser.js');
+    const KEYC = 'bk-0000a6c1', KEYS2 = 'bk-0000a6c2', TOKC = 'vsst_' + 'a6c1'.repeat(6);
+    const JL = 'jbt_' + 'a6c1'.repeat(6), JS = 'jbt_' + 'a6c2'.repeat(6);
+    const PT = 'bp-0000a6c1', PC = 'bp-0000a6c2';
+    const JUDGE = new Set(['not_owner', 'groups_unreadable', B.UNREAD_BOUND_CODE, 'not_granted', 'not_attached']);
+    /** a world in the ordinary state: one LIVE conversation (KEYC, in G), its job, a job whose conversation is STOPPED (KEYS2, in G by the
+     *  store), each holding a lease on a profile its Task Group row admits (PT) and one a conversation row admits (PC); the conversation's
+     *  helper (a child handle). The keeper's own reader answers as the wiring does: the live key its groups, any other key none, NOT live */
+    const world7c = async (Rmod, Kmod, tag) => {
+      const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
+      const JOBS = new Map([[JL, { id: 'jb-0000a6c1', name: 'live job', state: 'up', owner: { conversation: { id: 'conv-a6c1' } } }], [JS, { id: 'jb-0000a6c2', name: 'stopped job', state: 'up', owner: { conversation: { id: 'conv-a6c2' } } }]]);
+      const ids = new Set([...JOBS.values()].map((j) => j.id));
+      const own7 = (bk) => (bk === KEYC ? { ids: [G], unreadable: false, live: true } : { ids: [], unreadable: false, live: false });
+      const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: '/nonexistent', HOME }), log: quiet, now, tickMs: 3600e3, install: false, taskIdsForKey: own7, jobRunning: (id) => ids.has(String(id)) });
+      const mk = (label, id, to) => { k.createProfile({ label }, { id }); const p = k.profile(id); p.grantUse = rowAsRead(`${tag}-${id}`, id, to); return p; };
+      mk('Team seven c', PT, [{ kind: 'group', id: G }]);
+      mk('Conversation seven c', PC, [{ kind: 'conversation', key: KEYC }, { kind: 'conversation', key: KEYS2 }]);
+      const jm = { ready: true, jobs: new Map([...JOBS.values()].map((j) => [j.id, j])), jobByToken: (t) => JOBS.get(t) || null, labelOf: (j) => j.name };
+      const sessions = new Map([['sess-a6c1', { agentToken: TOKC, _browserKey: KEYC, _browserVariant: null, claudeSessionId: 'conv-a6c1', sockName: 'cw-a6c1', name: 'Live one', webuiName: 'Live one' }]]);
+      const hL = k.jobHandleFor({ ownerKey: KEYC, jobId: 'jb-0000a6c1' }), hS = k.jobHandleFor({ ownerKey: KEYS2, jobId: 'jb-0000a6c2' });
+      const lease = (profileId, browserKey) => k._reg().leases.push({ profileId, browserKey, sessionId: null, targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null });
+      for (const bk of [KEYC, hL, hS]) { lease(PT, bk); lease(PC, bk); }
+      let child = null; try { child = k.newChild({ browserKey: KEYC, sessionId: 'sess-a6c1' }).handle; } catch { child = null; }
+      const bridge = SB.create({ keeper: k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });
+      const DSTUB = new Proxy({}, { get: (_o, key) => (key === 'then' ? undefined : () => ({})) });
+      const app = express(); app.use(express.json());
+      Rmod.setup({ keeper: k, activeSessions: sessions, getJobs: () => jm, bindingsLookup: (cid) => (cid === 'conv-a6c1' ? KEYC : cid === 'conv-a6c2' ? KEYS2 : ''), tasksForSession: () => [G], tasksForConversation: (cid) => (cid === 'conv-a6c1' || cid === 'conv-a6c2' ? [G] : []), notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
+      app.use(Rmod.router);
+      const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+      const API = `http://127.0.0.1:${srv.address().port}`;
+      const ask = async (tok, [method, p0, body]) => { const r = await fetch(API + p0, { method, headers: { Authorization: 'Bearer ' + tok, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code ? String(j.code) : null }; };
+      const close = () => new Promise((r) => { try { bridge.shutdown?.(); } catch { /* */ } srv.close(() => r()); }).then(() => { try { k.shutdown(); } catch { /* */ } });
+      return { k, ask, hL, hS, child, close };
+    };
+    const ROWS7 = (P, conversation) => [
+      ['size', ['POST', '/api/agent/browser/size', { size: '1280x800', profile: P }]],
+      ['tab list', ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: P }]],
+      ['dialog wait', ['GET', `/api/agent/browser/dialog?profile=${P}&wait=0`, null]],
+      ['dialog answer', ['POST', '/api/agent/browser/dialog', { profile: P, action: 'status' }]],
+      ['passkey', ['POST', '/api/agent/browser/passkey', { profile: P, action: 'status' }]],
+      ['direct screenshot', ['POST', '/api/agent/browser/direct', { profile: P, action: 'screenshot' }]],
+      ['permission', ['POST', '/api/agent/browser/permission', { profile: P, origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }]],
+      ['fill-vault form', ['POST', '/api/agent/browser/fill-vault', { target: '#u', spec: 'site/user', profile: P }]],
+      // the routes a job may not use (browser-job-principal JOB_ROUTES_ALLOWED) run for the conversation only; its takeover request last, then let go
+      ...(conversation ? [['site-reset', ['POST', '/api/agent/browser/site-reset', { profile: P, host: 'shop.example.test' }]], ['restart', ['POST', '/api/agent/browser/restart', { profile: P }]], ['takeover request', ['POST', '/api/agent/browser/takeover-request', { text: 'please look', handle: P }]], ['its withdraw', ['POST', '/api/agent/browser/takeover-request', { withdraw: true, handle: P }]]] : []),
+    ];
+    const w = await world7c(R7, K, 'seven-c');
+    const KINDS = [['a live conversation', TOKC, true, KEYC], ['a job of a live conversation', JL, false, w.hL], ['a job of a STOPPED conversation', JS, false, w.hS]];
+    const res7 = [];
+    for (const [kind, tok, conv] of KINDS) for (const [pk, P] of [['a Task Group row', PT], ['a conversation row', PC]]) {
+      const line = [];
+      for (const [label, q] of ROWS7(P, conv)) { const r = await w.ask(tok, q); res7.push({ kind, pk, label, ...r }); line.push(`${label} ${r.status} ${r.code || '-'}`); }
+      console.log(`  · ⑦c ${kind}, the profile shared by ${pk}: ${line.join(' · ')}`);
+    }
+    // the conversation's HELPER: its own browser by its child handle — its acts reach no lease, and the conversation's leases stand after them
+    const helper = [];
+    if (w.child) for (const [label, q] of [['tab list', ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: w.child }]], ['size', ['POST', '/api/agent/browser/size', { size: '1280x800', profile: w.child }]]]) { const r = await w.ask(TOKC, q); helper.push({ label, ...r }); res7.push({ kind: 'a child handle of a conversation', pk: 'its own browser', label, ...r }); }
+    console.log(`  · ⑦c a child handle of a conversation (${w.child ? 'minted' : 'NOT minted'}): ${helper.map((r) => `${r.label} ${r.status} ${r.code || '-'}`).join(' · ') || 'nothing asked'}`);
+    const stands = [];
+    for (const [kind, , , bk] of KINDS) for (const P of [PT, PC]) stands.push({ kind, P, stands: leaseOn(w.k, P, bk) });
+    await w.close();
+    const bad = res7.filter((r) => JUDGE.has(r.code)), gone = stands.filter((s) => !s.stands);
+    ok(!!w.child && bad.length === 0 && gone.length === 0, `⑦c the ORDINARY state (the folder read, no bound): ${res7.length} acts of four caller kinds on two kinds of sharing — none refused by the judge, and every lease STANDS after them (6 of 6)`, { bad, gone, child: w.child });
+    // ITS RED: the facts dropped at one seam (the tab act handed none, as b9b88c73e had it): the stopped conversation's job is refused its own
+    // act (the keeper's own reader says not live, not read) — and with the keeper dropping «not live» as well (b9b88c73e), DETACHED by it
+    const stoppedTab = async (Rmod, Kmod, tag) => { const ww = await world7c(Rmod, Kmod, tag); const r = await ww.ask(JS, ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: PT }]); const st = leaseOn(ww.k, PT, ww.hS); await ww.close(); return { ...r, stands: st }; };
+    const Rnf = MC.load('src/routes/browser.js', anchored(RSRC, ", facts: seamFacts(f) }); }   // 主开发 r9308 LAW A: the seam is handed the route's facts", ' }); }', 'the tab seam handed no facts'), 'r9308-tab-nofacts');
+    const red1 = await stoppedTab(Rnf, K, 'seven-c-red1');
+    ok(JUDGE.has(red1.code) && red1.stands, 'RED (the tab seam handed no facts): the stopped conversation\'s job is REFUSED its own tab act (the keeper\'s own reader: not live, not read) — ⑦c reads it; even then its lease stands (LAW C)', red1);
+    const Kold = MC.load('src/server/browser-keeper.js', anchored(KSRC, '    const notLive = !!(own && own.live === false);\n', '    const notLive = false;\n', 'not live dropped'), 'r9308-notlive-dropped');
+    const red2 = await stoppedTab(Rnf, Kold, 'seven-c-red2');
+    ok(red2.code === 'not_owner' && !red2.stands, 'RED (… and the keeper dropping «not live», as b9b88c73e did): the stopped conversation\'s job is DETACHED by using its own browser — ⑦c reads it', red2);
+    try { R7.setup({ keeper: null, activeSessions: new Map() }); } catch { /* */ }
+  }
+  console.log('⑧b r9308: a bound that passes while nobody reads is said by the tick — a person ALREADY watching is told then');
+  {
+    const tickSays = async (Kmod, tag) => {
+      const w8 = keeperOf(Kmod, tag); unread(KEY);
+      const t0 = clock; await resolveOf(w8.k, w8.grp.id, KEY);   // its clock starts at the resolve
+      const evs = []; const off = w8.k.onLease((ev) => { if (ev && ev.kind === 'unread-bound') evs.push(ev); });
+      clock = t0 + 61 * 1000; w8.k._rereadUnread(); const first = evs.length; w8.k._rereadUnread(); const second = evs.length;
+      try { off(); } catch { /* */ } clock = t0 + 3600 * 1000; try { w8.k.shutdown(); } catch { /* */ }
+      return { first, second, ev: evs[0] || null, said: auditOf(w8.D).filter((l) => l.verb === 'lease-unread-bound').length };
+    };
+    const r = await tickSays(K, 'tick-says');
+    ok(r.first === 1 && r.second === 1 && !!r.ev && r.ev.profileId === 'bp-0000a641' && r.ev.browserKey === KEY && r.said === 1, 'r9308: past the bound with nobody reading, the tick says it ONCE — the audit line and one «unread-bound» lease event (its lease, its key), not again at the next tick', r);
+    const red = await tickSays(MC.load('src/server/browser-keeper.js', anchored(KSRC, '    for (const [k, r] of [...unreadAt]) if (!r.said && B.pastUnreadBound(r.since, t)) {', '    for (const [k, r] of []) if (!r.said && B.pastUnreadBound(r.since, t)) {', 'the tick says no bound'), 'r9308-tick-silent'), 'tick-silent');
+    ok(red.first === 0, 'RED (the tick that says no bound): a person already watching hears nothing until someone reads — ⑧b reads it', red);
+    const SS8 = src('src/server/browser-stream.js');
+    ok(SS8.includes("if (ev && ev.kind === 'unread-bound' && ev.profileId) {") && SS8.includes("for (const v of r.viewers.values()) if (!credentialView(v)) send(v.ws, { type: 'page-note', paused: 'groups_unread_bound' });"), 'r9308: the bridge sends that event to the PERSON\'s viewers of the lease\'s relay as the bar\'s one-line note (page-note, paused) — the note a joining viewer gets', null);
   }
 
   console.log('⑧ r9250 (4), (5): a viewer of the PERSON is the person\'s; in the tick a throw is «not read», never «no»');

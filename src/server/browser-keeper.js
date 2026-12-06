@@ -2489,7 +2489,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function unreadBoundOf(p, browserKey, sessionId = null) {
     const r = p ? unreadAt.get(unreadKeyOf(p.id, String(browserKey))) : null;
     if (!r || !B.pastUnreadBound(r.since, now())) return null;
-    if (!r.said) { r.said = true; audit({ sessionId, browserKey, profileId: p.id, verb: 'lease-unread-bound', ok: false }); }
+    if (!r.said) { r.said = true; audit({ sessionId, browserKey, profileId: p.id, verb: 'lease-unread-bound', ok: false }); try { emitLease({ kind: 'unread-bound', profileId: p.id, browserKey: String(browserKey) }); } catch { /* the listeners' own */ } }   // 主开发 r9308: a person ALREADY watching hears it (the bridge's page-note)
     return B.unreadBoundRefusal({ label: p.label });
   }
   /** row B-a64a (r9197 (7)): the unread part of a grant's pause, CHEAP (one map read, no profile find, no spread) — 0 none, 1 paused past
@@ -2517,6 +2517,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function rereadUnread() {
     for (const k of [...unreadAt.keys()]) { const i = k.indexOf('|'); if (!B.findLease(reg.leases, k.slice(0, i), k.slice(i + 1))) unreadAt.delete(k); }
     const t = now();
+    // 主开发 r9308: a bound that passed while nobody read it is said by the tick — so a person already watching is told then, not at a join
+    for (const [k, r] of [...unreadAt]) if (!r.said && B.pastUnreadBound(r.since, t)) { const i = k.indexOf('|'); try { unreadBoundOf(profile(k.slice(0, i)), k.slice(i + 1)); } catch { /* said at the next */ } }
     if (t - unreadReadAt < UNREAD_REREAD_MS) return 0;
     unreadReadAt = t;
     // r9197 (4): THE CLOCK STARTS WITH NO ASK — EVERY lease a Task Group admits is judged (as the window lease's tick does): a holder that
@@ -2539,7 +2541,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  null (its unread clock cleared); its Task Groups unread ⇒ groups_unreadable at once (its clock starts), groups_unread_bound past
    *  the bound; not admitted ⇒ the one re-judge detaches it (its tab closes) and the refusal says so. A conversation's own temporary
    *  browser is no grant, and a linked holder never asks here: neither is judged. → null | the refusal {ok:false, code, error, remedy?} */
-  function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = undefined, groupsUnreadable = false, conversationKeys = null } = {}) {   // r9250: NO taskIds = the keeper's own reader (never «a member of nothing»)
+  // 主开发 r9308: the words of a judgement that could not be READ at a verb (LAW B / C) — refused, nothing ends, no clock starts
+  const NOT_READ_WORDS = {
+    live: 'whether this browser is still yours could not be read just now (no running conversation carries its key, so its Task Groups are not known here); nothing was done and your lease is kept — run the same command again once',
+    keys: 'whether this browser is still yours could not be read just now (this conversation\'s own names could not be read); nothing was done and your lease is kept — run the same command again once',
+  };
+  function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = undefined, groupsUnreadable = false, conversationKeys = null, facts: handed = null } = {}) {
+    if (handed && Array.isArray(handed.taskIds)) { taskIds = handed.taskIds; groupsUnreadable = !!handed.groupsUnreadable; conversationKeys = Array.isArray(handed.conversationKeys) ? handed.conversationKeys : null; }   // 主开发 r9308 LAW A: the route's facts, handed whole   // r9250: NO taskIds = the keeper's own reader (never «a member of nothing»)
     ensureLoaded();
     const bk = String(browserKey || '');
     if (!bk) return null;
@@ -2551,15 +2559,22 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       only = p0 ? p0.id : null;
     }
     if (!only) return null;   // r9197 (6): it judges only what it can NAME — never every lease of the caller (a readable lease is never refused for another's unread groups)
-    const own = Array.isArray(taskIds) ? null : groupsOfKey(bk);   // r9250: a seam with no route facts (the tab act, the fixed size) reads the keeper's own — the same fact
-    const facts = own ? { ids: own.ids, unreadable: !!own.unreadable || !!own.keysUnread } : { ids: taskIds.map(String), unreadable: !!groupsUnreadable };
-    const keys = Array.isArray(conversationKeys) && conversationKeys.length ? conversationKeys : own ? own.keys : keysOfKey(bk);
+    // 主开发 r9308 — LAW A: a seam that serves a request is HANDED the facts its route admitted the caller with (none is built here). LAW B:
+    // with none handed (no request: a direct keeper call) the keeper's own reader speaks, and «not live» and a keys read that threw are
+    // NOT READ. LAW C: nothing ends a lease at a verb unless a new ask with the same facts would be refused for good.
+    const own = Array.isArray(taskIds) ? null : groupsOfKey(bk);
+    const kr = Array.isArray(conversationKeys) && conversationKeys.length ? { keys: conversationKeys, unread: false } : own ? { keys: own.keys, unread: !!own.keysUnread } : keysReadOf(bk);
+    const notLive = !!(own && own.live === false);
+    const facts = own ? { ids: own.ids, unreadable: !!own.unreadable, keys: kr.keys } : { ids: taskIds.map(String), unreadable: !!groupsUnreadable, keys: kr.keys };
+    const keys = kr.keys;
     for (const l of B.leasesOf(reg.leases, bk).filter((x) => !only || x.profileId === only)) {
       const p = profile(l.profileId);
       if (!p || isEph(p) || l.peer) continue;
-      const may = mayAttachL(p, { browserKey: bk, conversationKeys: keys, taskIds: facts.ids, groupsUnreadable: facts.unreadable });
+      const may = mayAttachL(p, { browserKey: bk, conversationKeys: keys, taskIds: facts.ids, groupsUnreadable: facts.unreadable || notLive });
       if (may.ok) { clearUnread(p.id, l.browserKey); continue; }
+      if (may.code === 'groups_unreadable' && notLive && !facts.unreadable) return { ok: false, code: 'groups_unreadable', error: NOT_READ_WORDS.live };   // r9308 LAW B: «not live» is not read — no clock, nothing ends
       if (may.code === 'groups_unreadable') { markUnread(p, l.browserKey, sessionId); return unreadBoundOf(p, l.browserKey, sessionId) || may; }
+      if (may.code === 'not_owner' && kr.unread) return { ok: false, code: 'groups_unreadable', error: NOT_READ_WORDS.keys };   // r9308 LAW B / C: a keys read that threw is not read — nothing ends
       let closed = false;
       if (may.code === 'not_owner') { const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(bk), facts }); closed = rj.detached.length > 0; if (closed) tell(B.parentKeyOf(bk)); }
       return { ...may, error: closed ? `${may.error} (Your tab in its browser was closed.)` : may.error };
@@ -5086,7 +5101,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    * browser, a helper's, a mediated lease (the proxy scopes its targets) and the shared machine browser need no fence here
    * ⇒ `{passthrough}` (the CLI runs the binary as before). → {ok, act, view:{tabs, others}, …} | a refusal object.
    */
-  async function agentTabAct({ browserKey, handle = '', argv = [] } = {}) {
+  async function agentTabAct({ browserKey, handle = '', argv = [], facts = null } = {}) {   // 主开发 r9308 LAW A: + the route's facts, handed to the judge
     ensureLoaded();
     const bk = String(browserKey || '');
     const w = TBS.parseTabArgv(argv);
@@ -5097,7 +5112,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (v.kind !== 'attachment') return { ok: true, passthrough: true, why: v.kind === 'child' ? 'a helper\'s own browser holds only its tabs' : 'this conversation\'s own browser holds only its tabs' };
     const p = profile(v.attachment.profileId);
     if (!p || isEph(p)) throw namedError('not-found', 'that browser is not one of this conversation\'s');
-    if (w.act !== 'close') { const jv = judgeHeldAct({ profileId: p.id, browserKey: bk }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }   // row B-a64a (r9250): THE SEAM — the lease it resolved, judged (a close only lets go)
+    if (w.act !== 'close') { const jv = judgeHeldAct({ profileId: p.id, browserKey: bk, facts }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }   // row B-a64a (r9250): THE SEAM — the lease it resolved, judged (a close only lets go)
     if (isMediated(p)) return { ok: true, passthrough: true, why: 'this browser keeps each conversation\'s tabs apart (its proxy lists and reaches only yours)' };
     const rec = reg.browsers[p.id];
     // B-19a9 (round wpdtugrv1 MUST 1): the pass-through follows the ROAD's verdict, never the machine — a paired machine's shared profile
