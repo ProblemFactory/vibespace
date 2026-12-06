@@ -39,6 +39,10 @@ const D = require(path.join(REPO, 'src/desktop-display.js'));
 const DSRC = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
 const KSRC = fs.readFileSync(path.join(REPO, 'src/server/desktop-app-keeper.js'), 'utf8');
 const MUT = mutantCopies('mr-held', REPO);
+// B-7e49 (主开发 r9310 / r9355, lane bl-ci): the RED CONTROLS whose RUNS cost seconds (⑭a's alone 10.1 s: the multiplied waits it
+// shows; ⑬'s, ⑨a's, ⑨b's, ⑭b-d's) run in the heavy twin scripts/test-msg-retry-held-reds.mjs (MSG_RETRY_HELD_REDS=1, this whole
+// file), moved verbatim (guarded, never re-indented); every law keeps its GREEN leg here
+const REDS = process.env.MSG_RETRY_HELD_REDS === '1';
 const T0 = 1_790_000_000_000;
 const A = 'aaaaaaaa-0000-4000-8000-000000000001', B = 'aaaaaaaa-0000-4000-8000-000000000002';
 const stand = (code) => Object.assign(new Error(`${code}: stand-in`), { code });
@@ -371,11 +375,14 @@ console.log('⑨ B-0248 unit 3: desktop-apps-hosts.json written off the loop; a 
   };
   const A9 = await stallRun(K0);
   ok(A9.late < STALL_MS && A9.stalled === 0 && A9.landed === true && A9.last, `⑨a THE PLACED STALL (${STALL_MS} ms in every main-thread write under the keeper's folder): four saves of the paired machines' file, the loop's worst lateness ${A9.late} ms < one stall, NO main-thread write stalled, the last on disk`, A9);
+  if (!REDS) console.log('    ⑨a RED control (the release\'s write on the loop): run by the heavy twin test-msg-retry-held-reds (B-7e49)');
+  if (REDS) {
   const REL9 = MUT.load('src/server/desktop-app-keeper.js', anchored(KSRC, "    remoteDirty = false;\n    try {\n      remoteWriter.dirty(remoteFile, {",
     "    remoteDirty = false;\n    { const tmp = remoteFile + '.tmp'; fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(remote, null, 2)); fs.renameSync(tmp, remoteFile); }\n    try {\n      if (false) remoteWriter.dirty(remoteFile, {",
     'the release\'s write on the loop'), 'mr-keeper-sync-write');
   const A9x = await stallRun(REL9, 1);   // one save held by the release's write on the loop is the red
   ok(A9x.late >= STALL_MS && A9x.stalled > 0, `⑨a RED control (the release's write: temp + rename on the loop): the loop is held a stall's length or more (${A9x.late} ms; ${A9x.stalled} main-thread writes stalled) (red)`, A9x);
+  }
 
   // (b) A FAILED WRITE IS SAID (once), the file stays owed and is written again at the next save
   const failRun = async (KM, { full = true } = {}) => {
@@ -402,8 +409,11 @@ console.log('⑨ B-0248 unit 3: desktop-apps-hosts.json written off the loop; a 
   };
   const F9 = await failRun(K0);
   ok(F9.r1 === false && F9.r2 === false && F9.failSaid === 1 && F9.r3 === true && F9.again && F9.all, '⑨b A FAILED WRITE IS SAID once (two refused writes, one line), kept in memory, and written again: the next save lands all three machines\' lists and says so', F9);
+  if (!REDS) console.log('    ⑨b RED control (the failure not said): run by the heavy twin test-msg-retry-held-reds (B-7e49)');
+  if (REDS) {
   const F9x = await failRun(MUT.load('src/server/desktop-app-keeper.js', anchored(KSRC, "          if (!remoteWriteFailed) { remoteWriteFailed = true; log.warn?.(", "          if (false) { remoteWriteFailed = true; log.warn?.(", 'a failed write unsaid'), 'mr-keeper-fail-unsaid'), { full: false });
   ok(F9x.failSaid === 0, '⑨b RED control (the failure not said): no line names the refused write (red)', F9x);
+  }
 
   // (c) THE STOP WRITES WHAT IS OWED: a save the writer's debounce still holds is on disk when the keeper's shutdown returns
   const stopRun = async (KM) => {
@@ -500,9 +510,12 @@ console.log('⑬ 主开发 r9100 (a), THE MONEY POINT: a post whose stamp did no
   const m = await run13(DELIVER0);
   if (!(m.refused >= 1)) console.log(`  SKIP ⑬: the placed refusal was never applied (${JSON.stringify(m)})`);
   else ok(m.posts === 0 && m.said && m.kept === 1 && m.nextIn > 0 && m.nextIn <= 5000, '⑬ a post whose stamp did not land is NOT posted (a hard kill inside it would post it again at the next start: a second billed turn) — the frame kept, put back for a short step, said', m);
+  if (!REDS) console.log('    ⑬ RED CONTROL (the stamp door that ignores what its write came back with): run by the heavy twin test-msg-retry-held-reds (B-7e49)');
+  if (REDS) {
   const mx = await run13(cut(DSRC, "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp', STAMP_FLUSH) && !retryHeld)) {", "    if (stampSpellOpen() || (!writeRetryNow('msg-retry.json: the post\\'s claim stamp', STAMP_FLUSH) && false)) {", 'the stamp door that ignores what its write came back with', 'mr-stamp-ignored'));
   if (!(mx.refused >= 1)) console.log(`  SKIP ⑬ RED: the placed refusal was never applied (${JSON.stringify(mx)})`);
   else ok(mx.posts === 1, '⑬ RED CONTROL (the stamp door that ignores what its write came back with — the release\'s hole): the post goes with its stamp only owed', mx);
+  }
 }
 
 
@@ -546,12 +559,15 @@ console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: t
     ok(g.after === 12, `⑭b the landing starts every put-back frame without waiting for its step: ${g.after} of 12 posted within one millisecond of the suite's clock`, g);
     ok(g.opened === 1 && g.ends.length === 1 && /: (\d+) posts were put back in this spell/.test(g.ends[0]) && Number(/: (\d+) posts were/.exec(g.ends[0])[1]) >= 12, `⑭d said ONCE a spell: its opening line (${g.opened}) and its end with the count («${(g.ends[0] || '').slice(0, 120)}»)`, g);
   }
+  if (!REDS) console.log('    ⑭a, ⑭b, ⑭d RED CONTROLS (no spell, the landing starts nothing, a line a try): run by the heavy twin test-msg-retry-held-reds (B-7e49)');
+  if (REDS) {
   const ga = await run12(cut(DSRC, "  const stampSpellOpen = () => !!stampSpell && (!!parkFailing || !!SW().pending(retryFile));", "  const stampSpellOpen = () => false;", 'no spell: a flush a try', 'mr-stamp-flush-each'));
   if (ga.refused >= 1) ok(ga.flushes >= 12, `⑭a RED CONTROL (no spell: the bounded wait paid again at every try): ${ga.flushes} synchronous flushes of the park`, ga);
   const gb = await run12(cut(DSRC, "    for (const e of back) e.nextAt = clock.now();\n", "", 'the landing starts nothing', 'mr-stamp-landing-idle'));
   if (gb.refused >= 1) ok(gb.after === 0, `⑭b RED CONTROL (the landing starts nothing: each frame waits its step): ${gb.after} posted within the millisecond`, gb);
   const gd = await run12(cut(DSRC, "    if (!stampSpell) {\n      stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", "    if (true) {\n      if (!stampSpell) stampSpell = { at: clock.now(), n: 0, entries: new Set() };\n", 'a line a try', 'mr-stamp-line-each'));
   if (gd.refused >= 1) ok(gd.opened >= 12, `⑭d RED CONTROL (a line a try): ${gd.opened} lines in one spell`, gd);
+  }
   // (c) THE STEP GROWS inside a spell: 5 s doubled to 60 s
   const runSteps = async (DL) => {
     const { S, wr, w } = rig14(DL), X = cidN(99);
@@ -567,8 +583,11 @@ console.log('⑭ 主开发 r9153, A STALL MUST NOT MULTIPLY THE LOOP\'s WAITS: t
   const c = await runSteps(DELIVER0);
   if (!(c.refused >= 1)) console.log(`  SKIP ⑭c: the placed refusal was never applied (${JSON.stringify(c)})`);
   else ok(c.steps.join() === '5000,10000,20000,40000,60000', `⑭c the step grows inside a spell, 5 s doubled to 60 s: ${c.steps.join(', ')} ms`, c);
+  if (!REDS) console.log('    ⑭c RED CONTROL (a fixed step): run by the heavy twin test-msg-retry-held-reds (B-7e49)');
+  if (REDS) {
   const cx = await runSteps(cut(DSRC, "    const step = Math.min(STAMP_STEP_MAX_MS, STAMP_STEP_MS * 2 ** (tries - 1));", "    const step = STAMP_STEP_MS;", 'a fixed step', 'mr-stamp-fixed-step'));
   if (cx.refused >= 1) ok(cx.steps.every((x) => x === 5000), `⑭c RED CONTROL (a fixed step): ${cx.steps.join(', ')} ms`, cx);
+  }
 }
 
 

@@ -23,7 +23,8 @@
   "9be78996e-20261206011808-both (test-stop-record-reds only: the FIRST test machine's ALONE read of the same whole file with every red, the box zone — test-stop-record at the probe 9be78996e, before its costly reds were guarded into this twin — lane bl-jobs, 主开发 r9007 (2) / r9236 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "e673a48b4-20261206010322-box (test-hub-boot-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-hub-boot at e673a48b4 (the train tip a2819bef0 plus a probe file), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9218 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "e673a48b4-20261206010322-box (test-global-search-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-global-search at e673a48b4 (the train tip a2819bef0 plus a probe file), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9218 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
-  "15c4eced2-20261206043009h-box (test-history-at-chrome only: the FIRST test machine's heavy read, ALL PASS (12), lane bl-chat-a, E7 step one «history-at», 主开发 r9141 in r4415 (a)'s form — not a runner time; the next refresh replaces it)"
+  "15c4eced2-20261206043009h-box (test-history-at-chrome only: the FIRST test machine's heavy read, ALL PASS (12), lane bl-chat-a, E7 step one «history-at», 主开发 r9141 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
+  "f94f7b99d-20261206042958-box (test-msg-retry-held-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-msg-retry-held at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -309,6 +310,7 @@
   "test-mount-starting": 22396,
   "test-mount-store-writes-refused": 8234,
   "test-mounts-dialog-extract": 26286,
+  "test-msg-retry-held-reds": 25997,
   "test-mux": 461,
   "test-new-session-dialog": 113504,
   "test-notify-retry-stalls": 3677,
