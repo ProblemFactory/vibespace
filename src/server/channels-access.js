@@ -20,7 +20,6 @@ const ACL = require('../channel-acl.js');
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
-const FO = require('../channel-focus.js');   // B-f37d C4d: THE ORDER of every page (pageOrder: newest first, a tie by key) — the agents' list over older mail keeps the person's
 const { draftsOf } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
 
 /** THE FAMILY'S FACTORY — `engineCtx` is the engine's ONE context object (channels-engine.js, the composition root): every
@@ -831,7 +830,16 @@ function create(engineCtx) {
     // B-f37d C4d (主开发 r9216 line 6, r9231): OLDER MAIL — the agents' title search over the archive, after the stored messages; none
     // known to this agent (or no archive at all): no key, the release's answer byte for byte
     const older = results.length < n ? await olderSearchFor(ctx, query, { adapterId, n: n - results.length, view, reachOf, ownBy: () => ownByAcct || (ownByAcct = ownKeysByAccount()) }) : null;
-    if (older) { for (const x of older.results) results.push(x); if (older.hiddenMatch) hidden.match = true; }
+    if (older) {
+      if (older.hiddenMatch) hidden.match = true;
+      // REACH ANEW AFTER THE AWAIT (§65 A2): each older thread the scan found, judged by the asker's reach as it stands now — one withheld
+      // meanwhile is the hidden yes and nothing more (r9231 (1))
+      for (const { rec, en } of older.found) {
+        if (results.length >= n) break;
+        if (!ACL.canSee(reachFor(ctx, rec, en).level)) { hidden.match = true; continue; }
+        results.push({ key: agentId(en.key), adapterId: rec.id, adapter: rec.label || rec.id, convId: agentId(en.id), title: agentTitle(en, en.id), at: en.lastAt || null, author: null, text: '', vendorId: null, older: true, match: 'title' });
+      }
+    }
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts });   // lane search-no-group-log: a KEY, never the caller's query
@@ -842,7 +850,8 @@ function create(engineCtx) {
    *  stored message), over the archived accounts this agent may know (knowsOlder: never decided from the hot rows alone; an account it
    *  can know nothing of is never read and never named), through C4b's scan with the agents' own share of the line. Each match is judged
    *  by the agent's reach over the one entry maker's entry, and AGAIN after the await (reach anew); a match it may not see sets the
-   *  hidden yes and nothing more — never counted (r9231 (1)). → null (no archive known: the release's answer) | {results, hiddenMatch,
+   *  hidden yes and nothing more — never counted (r9231 (1)); the threads found are judged by the CALLER after this await (searchFor:
+   *  reach anew). → null (no archive known: the release's answer) | {found: [{rec, en}], hiddenMatch,
    *  state: done | searching | busy | over | unread, code?, parts?, open?, notSearched: [labels of accounts it knows, not read yet]} */
   async function olderSearchFor(ctx, query, { adapterId, n, view, reachOf, ownBy }) {
     if (!view) return null;   // an agent's ask only
@@ -859,7 +868,7 @@ function create(engineCtx) {
       if (st.state === 'ready' && vk !== 'held' && vk !== 'adoptable') ids.push(rec.id); else notSearched.push(rec.label || rec.id);
     }
     if (!ids.length && !notSearched.length) return null;
-    const out = { results: [], hiddenMatch: false, state: 'done', notSearched };
+    const out = { found: [], hiddenMatch: false, state: 'done', notSearched };
     if (!ids.length) { out.state = 'unread'; return out; }
     const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
     const a = CA.searchColdAgent({ who: ctx.id, q: query, ids, n, seen: (rec, en) => ACL.canSee(reachOf(rec, en).level) });
@@ -872,14 +881,7 @@ function create(engineCtx) {
     const r = S.result;
     if (r.never) return { ...out, state: r.state, ...(r.state === 'busy' ? { code: 'older-search-busy' } : {}), open: true };
     out.hiddenMatch = !!S.hiddenMatch;
-    for (const { acct, row } of r.rows) {
-      const rec = byId.get(acct);
-      if (!rec || rec.enabled === false) continue;
-      const en = CA.coldEntryOf(rec, row);
-      if (!ACL.canSee(reachFor(ctx, rec, en).level)) { out.hiddenMatch = true; continue; }   // reach anew after the await: withheld now — the hidden yes only
-      out.results.push({ key: agentId(en.key), adapterId: rec.id, adapter: rec.label || rec.id, convId: agentId(en.id), title: agentTitle(en, en.id), at: en.lastAt || null, author: null, text: '', vendorId: null, older: true, match: 'title' });
-      if (out.results.length >= n) break;
-    }
+    for (const { acct, row } of r.rows) { const rec = byId.get(acct); if (rec && rec.enabled !== false) out.found.push({ rec, en: CA.coldEntryOf(rec, row) }); }   // judged by the caller's reach after this await
     const parts = Number(r.unread) || 0;
     out.state = r.failed ? 'unread' : r.state === 'over' ? 'over' : parts > 0 || notSearched.length ? 'unread' : r.state;
     if (parts || r.failed) out.parts = parts || 1;
@@ -2351,7 +2353,7 @@ function create(engineCtx) {
       if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; return; }   // not read: nothing at or below its newest line passes
       if (r.unread) unread = true;   // a line that cannot be read now: left out (as the person's list), a mark — never a number
       for (const row of r.rows) {
-        if (!FO.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
+        if (!CA.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
         tried.push({ rec: x.rec, row });
         if (hasOwnKey(live, row.key)) continue;   // its hot row stands (the hot page below is taken after this read)
         const en = CA.coldEntryOf(x.rec, row), reach = reachOf(x.rec, en);
@@ -2366,7 +2368,7 @@ function create(engineCtx) {
     if (!tried.length && cut === -Infinity && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
     // THE MERGE in pageOrder; every row at or below the cut leaves the page (counted when the agent may see or request it)
     const t0 = now(), keyOfX = (x) => (x.row ? String(x.row.key) : String(x.c.en.key));
-    const byOrder = (p, q) => FO.pageOrder({ lastAt: p.lastAt, key: keyOfX(p) }, { lastAt: q.lastAt, key: keyOfX(q) });
+    const byOrder = (p, q) => CA.pageOrder({ lastAt: p.lastAt, key: keyOfX(p) }, { lastAt: q.lastAt, key: keyOfX(q) });
     const pick = (hots, colds) => {
       const xs = [...hots.map((row) => ({ lastAt: Number(row.lastAt) || 0, row })), ...colds.map((c) => ({ lastAt: Number(c.en.lastAt) || 0, c }))].sort(byOrder);
       const keep = [], left = [];
@@ -2386,7 +2388,7 @@ function create(engineCtx) {
       // C4a's empty page (r8638): the cursor still MOVES — to the last line this read tried above every untried one (its tie run read
       // whole), handed as a PLACE: nothing of a withheld thread
       let low = null;
-      for (const x of tried) if (x.row.lastAt > cut && (!low || FO.pageOrder(x.row, low.row) > 0)) low = x;
+      for (const x of tried) if (x.row.lastAt > cut && (!low || CA.pageOrder(x.row, low.row) > 0)) low = x;
       const p = low ? store.cold.placeOf(low.rec.id, String(low.row.key).slice(low.rec.id.length + 1)) : null;
       if (p) { next = agentId(placeToken(low.rec.id, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
     }
