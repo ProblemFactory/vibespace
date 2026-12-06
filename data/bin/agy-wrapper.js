@@ -360,7 +360,7 @@ function startChild() {
       if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
       else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
     }
-    finalizeExit(authFailed ? 1 : (code ?? 0), { code, signal });
+    finalizeExit(authFailed ? 1 : (code ?? 0), shuttingDown ? null : { code, signal });   // 主开发 r9208 (1): an end AFTER this wrapper's own signal (the handler below closed agy's input) is no end by itself — no pair (finalizeExit records the signal)
   };
   child.on('exit', (code, signal) => {
     if (mine !== child) return; // an old child after a restart
@@ -1237,6 +1237,7 @@ function handleQueueOp(msg) {
   record('queue_op_result', { op, id, ok: true, msg_id: dropped.opts?.msgId || '' }); publishQueue();
 }
 
+let ownSignal = null;   // B-882d's wider gap (主开发 r9208 (1)): THIS wrapper's own signal {sig, at} — its holder killed (SIGHUP), a stop (SIGTERM / SIGINT)
 function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
   const dying = promptQueue.splice(0, promptQueue.length);
@@ -1250,13 +1251,16 @@ function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own ex
   // own exit code and the signal that ended it (null = it exited by itself); none when no child ended (a spawn that failed, a refused start,
   // this wrapper's own signal)
   if (childEnd) { meta.childExitCode = Number.isInteger(childEnd.code) ? childEnd.code : null; meta.childExitSignal = childEnd.signal || null; }
+  // r9208 (1): …and the wrapper's OWN signal, as chat-wrapper records it (`wrapperSignal`): src/exit-facts.js reads it as the wrapper's fate — the row
+  // says the signal, never «exit code 0» for an agy that only ended on the input this wrapper closed
+  if (ownSignal) { meta.wrapperSignal = ownSignal.sig; meta.wrapperSignalAt = ownSignal.at; }
   if (writeTimer) clearTimeout(writeTimer);
   if (metaTimer) clearTimeout(metaTimer);
   persistBuffer(); persistMeta();
   log(`session ended code=${code}`);
   process.exit(code ?? 0);
 }
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { shuttingDown = true; try { child?.stdin.end(); } catch { } setTimeout(() => { try { child?.kill('SIGTERM'); } catch { } finalizeExit(0); }, 500).unref(); });
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { shuttingDown = true; if (!ownSignal) ownSignal = { sig, at: Date.now() }; try { child?.stdin.end(); } catch { } setTimeout(() => { try { child?.kill('SIGTERM'); } catch { } finalizeExit(0); }, 500).unref(); });
 
 function boot() {
   // a RESUMED conversation started with no stated mode runs in its OWN mode (THE CONVERSATION'S MODE above) — never

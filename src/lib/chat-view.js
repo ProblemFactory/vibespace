@@ -59,7 +59,7 @@ import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
-import { stoppedWhyFor, stoppedWhyText, exitedLineOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
+import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
@@ -8276,7 +8276,7 @@ class ChatView {
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, rows, when);
     const sig = `${why}\n${waits}`;
     if (note.dataset.sig === sig) return;
-    note.textContent = why ? `${why} ${t('Session is read-only.')}` : t('Session is read-only.');
+    note.textContent = readOnlyNote(why);   // 主开发 r9208 (7): no space after «。» (zh / ja); en keeps its space
     if (why) note.dataset.stopWhy = '1'; else delete note.dataset.stopWhy;
     if (waits) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = waits; note.appendChild(wl); }
     note.dataset.sig = sig;
@@ -8313,7 +8313,7 @@ class ChatView {
     note.className = 'chat-resume-note';
     const spec = this.winInfo?._openSpec || {};
     const why = stoppedWhyFor(spec.backend, spec.backendSessionId, this.app?.sidebar?._allSessions);
-    note.textContent = why ? `${why} ${t('Session is read-only.')}` : t('Session is read-only.');
+    note.textContent = readOnlyNote(why);   // 主开发 r9208 (7): no space after «。» (zh / ja); en keeps its space
     if (why) note.dataset.stopWhy = '1';
     // the manager design's piece 7: what waits for it (and why a delivery did not resume it) — the same line as its row
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, this.app?.sidebar?._allSessions, when);

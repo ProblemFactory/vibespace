@@ -613,7 +613,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const liveWaits = !!byItself;   // the live record's delete waits for this keep (above)
       const settled = (kept) => {
         if (!liveWaits) return;
-        if (kept && kept.unwritten) { console.warn(`[exit] ${id}: its live record is left as it is — the record of how it ended did not land`); return; }
+        if (kept && kept.unwritten) { console.warn(`[exit] ${id}: its live record is left as it is — the record of how it ended did not land`); broadcastActiveSessions(); return; }   // 主开发 r9208 (3): its row («how is not known») reaches every open page live on this branch too
         deleteSessionMeta(session.sockName);
         if (kept && kept.stopReason === 'exited-by-itself') broadcastActiveSessions();
       };

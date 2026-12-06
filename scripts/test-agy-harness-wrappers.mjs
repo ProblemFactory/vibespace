@@ -1408,7 +1408,7 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
     held.code === 3 && !!held.meta && /NOT_FOUND/.test(held.meta.error) && held.after.length === 1 && !heldR.meta && heldR.after.length === 0, { held, heldR });
 }
 
-console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): agy ends BY ITSELF — exit 3, a SIGKILL — the pair the hub reads in its last record');
+console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): agy ends BY ITSELF — exit 3, a SIGKILL — the pair the hub reads in its last record; r9208 (1): the wrapper\'s OWN signal is no end by itself');
 {
   // the stand-in's `notfound` turn, then agy's OWN end: exit 3, or the signal it is killed by (SIGKILL — the memory killer's). The wrapper's last
   // record carries `childExitCode` / `childExitSignal` (data/bin/chat-wrapper.js's form) — the hub's teardown reads them (src/exit-facts.js) and
@@ -1432,6 +1432,34 @@ console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): 
   ok('agy EXITS 3 by itself: the wrapper\'s last record carries the pair — childExitCode 3, childExitSignal null (the wrapper ends 3, as before)', three.code === 3 && three.has && three.childExitCode === 3 && three.childExitSignal === null, three);
   ok('agy KILLED by SIGKILL: the pair says so — childExitCode null, childExitSignal «SIGKILL» (named, never a guess)', kill.has && kill.childExitCode === null && kill.childExitSignal === 'SIGKILL', kill);
   ok('RED (the release\'s wrapper, a copy whose finalizeExit writes no pair): neither end leaves a pair — the hub could say only «how is not known»', !red3.has && !redK.has && red3.code === 3, { red3, redK });
+  // 主开发 r9208 (1): THE WRAPPER ITSELF SIGNALLED (its holder killed — the dtach master gone: SIGHUP). Its handler closes agy's input and waits;
+  // the stand-in then exits 0 on its stdin's end — an end THIS wrapper caused, never one by itself. The last record carries the wrapper's own
+  // signal (`wrapperSignal` / `wrapperSignalAt`, chat-wrapper's form — src/exit-facts.js reads it as the wrapper's fate) and NO pair. The real
+  // wrapper, and a copy whose wait is stretched to 6 s so agy's own end on the closed input certainly comes FIRST (the road the reader named;
+  // its wrapper ends well before the stretched wait). RED: the unit's wrapper (the pair whatever, no signal recorded), stretched the same
+  const hupOf = async (wrapper) => {
+    const w = startWrapper({ wrapper });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      const t0 = Date.now();
+      try { w.child.kill('SIGHUP'); } catch { }
+      await w.until(() => w.exited, 8000, 'the wrapper ends after its own signal');
+      await w.until(() => w.closed, 4000, 'its records whole').catch(() => null);
+      let meta = null; try { meta = JSON.parse(fs.readFileSync(path.join(w.dir, 's.json'), 'utf8')); } catch { meta = null; }
+      return { ms: w.exited.at - t0, meta, has: !!meta && Object.prototype.hasOwnProperty.call(meta, 'childExitCode'), childExitCode: meta ? meta.childExitCode : undefined, wrapperSignal: meta ? meta.wrapperSignal : undefined, at: meta ? meta.wrapperSignalAt : undefined };
+    } finally { await w.stop(); }
+  };
+  const LONG = (text) => editAnchor(text, 'finalizeExit(0); }, 500).unref();', 'finalizeExit(0); }, 6000).unref();', 'data/bin/agy-wrapper.js');
+  const HUP_LONG = path.join(MUTBIN, 'agy-wrapper-b882d-wide-hup-long.js'), HUP_RED = path.join(MUTBIN, 'agy-wrapper-b882d-wide-hup-red.js');
+  fs.writeFileSync(HUP_LONG, LONG(srcW));
+  fs.writeFileSync(HUP_RED, LONG(editAnchor(editAnchor(srcW, 'shuttingDown ? null : { code, signal }', '{ code, signal }', 'data/bin/agy-wrapper.js'), '  if (ownSignal) { meta.wrapperSignal = ownSignal.sig; meta.wrapperSignalAt = ownSignal.at; }\n', '', 'data/bin/agy-wrapper.js')));
+  const [hup, hupL, hupR] = await Promise.all([hupOf(WRAPPER), hupOf(HUP_LONG), hupOf(HUP_RED)]);
+  const EFX = require(path.join(REPO, 'src/exit-facts.js'));
+  const readAs = (m) => (m ? EFX.endedByItselfOf({ facts: EFX.exitFacts({ meta: m }), at: 1 }) : null) || {};
+  ok('the wrapper ITSELF signalled (SIGHUP — its holder killed), agy then ending 0 on the input the wrapper closed: its last record carries the wrapper\'s own signal and NO pair (the real wrapper, and the stretched copy where agy\'s end certainly came first) — the hub reads «killed by SIGHUP», never «exit code 0»',
+    [hup, hupL].every((x) => !!x.meta && !x.has && x.wrapperSignal === 'SIGHUP' && Number.isFinite(x.at) && readAs(x.meta).signal === 'SIGHUP') && hupL.ms < 5000, { hup, hupL });
+  ok('RED (the unit\'s wrapper, a copy that writes the pair after its own signal and records none): childExitCode 0 — the row would read «Its program exited … with exit code 0», the form of no fault, for a conversation whose holder was killed',
+    hupR.has && hupR.childExitCode === 0 && !hupR.wrapperSignal && readAs(hupR.meta).code === 0, hupR);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');

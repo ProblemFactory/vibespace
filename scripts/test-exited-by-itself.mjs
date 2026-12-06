@@ -23,6 +23,23 @@
 //     older bundle's reading) draws «Session ended.» as before; kb-api documents it — RED: a copy without the field ⇒ a bare «Session ended.»
 //  ⑧ EVERY PAGE (r9147 (7)): the list's own broadcast goes AFTER the record landed (other pages' next list reads it) — RED: none after it
 //  ⑨ NEVER ON THE LOOP (r9147 (9)): ONE teardown's turn measured — the release copy's and the cure's, printed
+// THE FOLLOW (主开发 r9208, the full round's TAKE — each with its red):
+//  ⑤ + a wrapper STILL RUNNING at the bound: a sentence of its own that states no end as fact (r9208 (5)) — RED: a copy without it; the
+//     bar's note joins «。» and «会话为只读。» with no space (zh, ja), en keeps its space (r9208 (7)) — RED: a copy that always puts it
+//  ⑦ the terminal's and the Resume-all offer's text pins gone: both are DRIVEN now (⑫, ⑬)
+//  ⑩ THE WRAPPER's OWN SIGNAL (r9208 (1)): the hub's reading of agy-wrapper's last record after its holder was killed — «killed by SIGHUP»,
+//     never «exit code 0» (RED: the unit's record, the pair after its own signal); acp-wrapper has no such road (no handler of its signal).
+//     The wrapper's own half is heavy: test-agy-harness-wrappers ㉑
+//  ⑪ THE COPY THAT DID NOT LAND (r9208 (3)): every open page told live on that branch too (RED: no broadcast there); a LATER HUB START with
+//     the live record it kept (no socket, no stopped copy): nothing comes back running, no row, the REAL wake start refuses, nothing
+//     reopened, the record left as it is — CONTROL: the same record WITH its dead socket ⇒ a restart's record, the REAL start reopens it
+//  ⑫ THE TERMINAL (r9208 (4) / (6)): its 'exited' handler DRIVEN (the real terminal.js, bundled, its imports stubbed) — exit 0's sentence on
+//     the screen and the overlay, the CLI's line ONCE — REDS: the unit's copy (the line twice), an overlay that does not read the sentence
+//  ⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (r9208 (6)): layout.js _offerResumeAll DRIVEN over stand-in rows — an end by itself not offered, the
+//     restart's rows still offered — RED: its filter line cut
+//  ⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardown (r9208 (6)): no `ended`, no record — RED: the three exclusions cut
+//  ⑮ A PERSON's TERMINATE RACING THE CHILD's OWN EXIT at the teardown's level (r9208 (6)): the kill path's mark (askedBy) ⇒ no record, no
+//     `ended`; an end under way, a delete that landed first ⇒ nothing at all — RED: a copy whose facts read no mark
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import path from 'node:path';
 import fs from 'node:fs';
@@ -227,7 +244,9 @@ const engineOf = (SSm, root, active, { frames = [], onList = () => { } } = {}) =
 const SS = require(path.join(REPO, SS_REL));
 const RELEASE_SS = MUT.load(SS_REL, anchored(SS_SRC, '    const byItself = cleanupOnExit && session.sockName', '    const byItself = false && cleanupOnExit && session.sockName', 'the release\'s teardown: no record of how'), 'release-teardown');
 /** ONE teardown of a local conversation over real folders: its wrapper's last record `wmeta` (an object, a torn string, or undefined: none) */
-const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000 } = {}) => {
+// r9208 (6): `extra` — the session's own facts (a host, a dial, a pipe); `before` — what stood at the child's exit (a kill path's mark, its
+// delete, an end under way); `frameMs` / `liveMs` — the waits of a scene where none comes
+const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000, frameMs = 2000, liveMs = null, extra = null, before = null } = {}) => {
   const d = path.join(DIR, tag);
   const h = hubFs(BR, d);   // THIS hub's instance — the teardown reaches it through the module's door (the last create())
   const run = plantRun(d, { socket: false });
@@ -238,16 +257,17 @@ const teardownOf = async (SSm, tag, wmeta, { failCopy = false, waitMs = 3000 } =
   const active = new Map(), eng = engineOf(SSm, d, active, { frames, onList: () => { let landed = false; try { landed = fs.statSync(run.stopped).isFile(); } catch { } lists.push(landed); } });
   let exitCb = null;
   const duck = { pid: 1, onData() { }, onExit(cb) { exitCb = cb; }, write() { }, resize() { }, kill() { } };
-  const session = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/proj', host: null, name: 'self-end', sockName: run.sock, clients: new Map(), buffer: '', socketPath: null };
+  const session = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/proj', host: null, name: 'self-end', sockName: run.sock, clients: new Map(), buffer: '', socketPath: null, ...(extra || {}) };
   active.set(id, session);
   let ms = null, liveAtTurnEnd = null;
   const out = await lg(async () => {
     eng.setupSessionPty(session, id, duck, { cleanupOnExit: true });
+    if (before) before({ session, active, id });
     const t0 = performance.now(); exitCb({ exitCode: 0 }); ms = performance.now() - t0;   // the teardown's own turn (a finalized record is read at once)
     liveAtTurnEnd = fs.existsSync(run.live);
-    await factWait(() => frames.some((f) => f && f.type === 'exited'), 2000);
+    await factWait(() => frames.some((f) => f && f.type === 'exited'), frameMs);
     const rec = await factWait(async () => { const r = await h.br.keptRecordOf(KEY); return r && r.meta && r.meta.stopReason === 'exited-by-itself' ? r : null; }, waitMs);
-    await factWait(() => !fs.existsSync(run.live), failCopy ? 600 : 2000);
+    await factWait(() => !fs.existsSync(run.live), liveMs != null ? liveMs : failCopy ? 600 : 2000);
     await new Promise((r) => setTimeout(r, 50));
     return rec;
   });
@@ -306,29 +326,30 @@ console.log('④ THE COPY THAT DOES NOT LAND (主开发 r9147 (6))');
   ok(!r.liveThere, 'RED (a copy that deletes the live record whatever the landing): the copy did not land and the live record is gone too — nothing of this run is left on disk', { live: r.liveThere });
 }
 
-console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4))');
+console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4); r9208 (5) a wrapper still running, r9208 (7) the bar\'s join after «。»)');
 {
   const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
   const K = { code: 'Ended by itself at {time}: exit code {code}.', signal: 'Ended by itself at {time}: it was killed by {signal}.', zero: 'Its program exited at {time} with exit code 0.',
     none: 'Ended by itself at {time}; how is not known (its wrapper left no record).', torn: 'Ended by itself at {time}; how is not known (its wrapper\'s record could not be read).',
-    unsaved: 'Ended by itself at {time}; how is not known (its record could not be saved).', agentRow: 'it ended by itself — resume it yourself' };
+    unsaved: 'Ended by itself at {time}; how is not known (its record could not be saved).', agentRow: 'it ended by itself — resume it yourself',
+    running: 'Stopped at {time} while its wrapper was still running; whether its program ended is not known.' };   // r9208 (5)
   const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p[k] != null ? String(p[k]) : m));
   // the page's OWN module in each language: a copy of the dictionary door (i18n.js) bound to that language, and of stopped-why bound to it
   const I18N_REL = 'src/lib/i18n.js', SW_REL = 'src/lib/stopped-why.js', I18N_SRC = src(I18N_REL), SW_SRC = src(SW_REL);
-  const pageIn = async (lang) => {
-    const door = MUT.write(I18N_REL, anchored(I18N_SRC, 'const _dict = DICTS[resolveLang()] || null;', `const _dict = DICTS.${lang} || null;`, `the ${lang} page`), `i18n-${lang}`, { esm: true });
-    const sw = MUT.write(SW_REL, anchored(SW_SRC, "import { t } from './i18n.js';", `import { t } from ${JSON.stringify(pathToFileURL(door).href)};`, `stopped-why in ${lang}`), `stopped-why-${lang}`, { esm: true });
+  const pageIn = async (lang, edit = (x) => x, tag = '') => {   // edit / tag: a red copy of stopped-why in that language
+    const door = MUT.write(I18N_REL, anchored(I18N_SRC, 'const _dict = DICTS[resolveLang()] || null;', `const _dict = DICTS.${lang} || null;`, `the ${lang} page`), `i18n-${lang}${tag}`, { esm: true });
+    const sw = MUT.write(SW_REL, edit(anchored(SW_SRC, "import { t } from './i18n.js';", `import { t } from ${JSON.stringify(pathToFileURL(door).href)};`, `stopped-why in ${lang}`)), `stopped-why-${lang}${tag}`, { esm: true });
     return import(pathToFileURL(sw).href);
   };
   const pages = { en: SW, zh: await pageIn('zh'), ja: await pageIn('ja') };
   const dicts = { en: null, zh: ZH, ja: JA };
   const time = PT.stampAt(T0);
   const cases = [['code', { at: T0, code: 1 }, { code: '1' }], ['signal', { at: T0, signal: 'SIGKILL' }, { signal: 'SIGKILL' }], ['zero', { at: T0, code: 0 }, {}],
-    ['none', { at: T0, notKnown: 'unfinalized' }, {}], ['torn', { at: T0, notKnown: 'torn' }, {}], ['unsaved', { at: T0, notKnown: 'unwritten' }, {}]];
+    ['none', { at: T0, notKnown: 'unfinalized' }, {}], ['torn', { at: T0, notKnown: 'torn' }, {}], ['unsaved', { at: T0, notKnown: 'unwritten' }, {}], ['running', { at: T0, notKnown: 'running' }, {}]];
   for (const lang of ['en', 'zh', 'ja']) {
     const got = cases.map(([k, b, p]) => [k, pages[lang].byItselfSentence(b), fill(dicts[lang] ? dicts[lang][K[k]] : K[k], { time, ...p })]);
     const bad = got.filter(([, g, w]) => g !== w || !g.includes(time));
-    ok(bad.length === 0 && (lang === 'en' || got.every(([, g]) => !/Ended by itself|exit code|how is not known/.test(g))), `${lang}: the six sentences by text — ${got.map(([, g]) => `«${g}»`).join(' · ')}`, bad);
+    ok(bad.length === 0 && (lang === 'en' || got.every(([, g]) => !/Ended by itself|exit code|how is not known/.test(g))), `${lang}: the seven sentences by text — ${got.map(([, g]) => `«${g}»`).join(' · ')}`, bad);
   }
   const en = Object.fromEntries(cases.map(([k, b]) => [k, SW.byItselfSentence(b)]));
   ok(/killed by SIGKILL\.$/.test(en.signal) && !/memory|OOM|out of|because|crash/i.test(en.signal) && !/Ended by itself|error|fail|crash|killed|not known/i.test(en.zero) && /exit code 0\.$/.test(en.zero),
@@ -341,6 +362,21 @@ console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4))');
   const WG = await import(pathToFileURL(path.join(REPO, 'src/lib/wake-grant-rows.js')).href);
   ok(WG.waitingWords({ n: 1, code: 'ended_by_itself' }, null) === '1 notice is waiting: it goes when you resume it' && WG.refusalWords('ended_by_itself') === K.agentRow,
     'the waiting row beside it says only what waits (the row\'s own sentence says how) — one notice is one', WG.waitingWords({ n: 1, code: 'ended_by_itself' }, null));
+  // r9208 (5): its wrapper STILL RUNNING when the teardown's bounded wait ran out — no end is proven: a form of its own, never «Ended by itself»
+  ok(en.running === fill(K.running, { time }) && !/Ended by itself|exited|killed|exit code|left no record/.test(en.running) && en.running !== en.none,
+    `a wrapper still running at the bound has a sentence of its own that states no end as fact: «${en.running}»`, en.running);
+  const NORUN = await import(pathToFileURL(MUT.write(SW_REL, anchored(SW_SRC, "        : x.notKnown === 'running' ? t(", '        : false ? t(', 'no form of its own for a wrapper still running'), 'stopped-why-norunning', { esm: true })).href);
+  const noRun = NORUN.byItselfSentence({ at: T0, notKnown: 'running' });
+  ok(noRun === en.none, `RED (a stopped-why copy without that form): «${noRun}» — an end stated as fact, and «no record» for a wrapper that was still writing one`, noRun);
+  // r9208 (7): the read-only window's note — the stop's sentence, then «Session is read-only.»: NO space after the full stop «。» (zh; ja ends
+  // its sentences with the same stop), en keeps its space
+  const RO = { en: 'Session is read-only.', zh: ZH['Session is read-only.'], ja: JA['Session is read-only.'] };
+  const notes = Object.fromEntries(['en', 'zh', 'ja'].map((l) => { const why = pages[l].byItselfSentence({ at: T0, code: 1 }); return [l, { why, note: pages[l].readOnlyNote(why), bare: pages[l].readOnlyNote('') }]; }));
+  ok(notes.en.note === `${notes.en.why} ${RO.en}` && notes.zh.note === `${notes.zh.why}${RO.zh}` && notes.ja.note === `${notes.ja.why}${RO.ja}` && /。$/.test(notes.zh.why) && !/。 /.test(notes.zh.note)
+    && ['en', 'zh', 'ja'].every((l) => notes[l].bare === RO[l]), `the bar's note: zh «${notes.zh.note}» — no space after «。»; ja the same; en keeps its space («${notes.en.note}»)`, notes);
+  const SPACED = await pageIn('zh', (x) => anchored(x, '  return /。$/.test(why) ? `${why}${ro}` : `${why} ${ro}`;', '  return `${why} ${ro}`;', 'a space whatever the stop'), '-spaced');
+  const spaced = SPACED.readOnlyNote(notes.zh.why);
+  ok(/。 /.test(spaced), `RED (a stopped-why copy that always puts the space): zh «${spaced}» — a gap after the full stop`, spaced);
 }
 
 console.log('⑥ TOWARD AN AGENT ONLY THE FACTS (主开发 r9147 (5)) — never a line its CLI printed');
@@ -379,14 +415,10 @@ console.log('⑦ THE FRAME (主开发 r9147 (8)): the \'exited\' frame\'s `ended
   const r = await teardownOf(NOFIELD, 'seven-red', { pid: process.pid, childExitCode: 1, childExitSignal: null });
   ok(!!r.frame && !r.frame.ended && SW.exitedLineOf(r.frame) === 'Session ended.' && !!r.rec,
     'RED (a session-stdout copy whose frame lacks the field): the record is kept, but the LIVE window says the bare «Session ended.»', r.frame);
-  const CV = src('src/lib/chat-view.js'), TM = src('src/lib/terminal.js'), API = src('docs/kb-api.md');
-  ok(CV.includes('this._renderers.appendSystem(exitedLineOf(msg));') && TM.includes("const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence(msg.ended) : '';") && /`exited` also carries `ended`/.test(API),
-    'the window\'s doors read it (chat-view through exitedLineOf, the terminal through the same sentence); docs/kb-api.md documents the field', null);
-  // the page's Resume-all offer is for what a RESTART interrupted («the server or a machine restarted»): an end BY ITSELF is never in it —
-  // its own filter line, after the ended / may-run one and before the offer's count rule (the drawn offer: test-agy-status-bar-chrome ⑧'s reload)
-  const LAY = src('src/lib/layout.js');
-  const iA = LAY.indexOf("    stopped = stopped.filter((d) => reasonOf(d) !== 'ended' && reasonOf(d) !== 'may-run');"), iB = LAY.indexOf("    stopped = stopped.filter((d) => reasonOf(d) !== 'exited-by-itself');"), iC = LAY.indexOf('    if (stopped.length < 2) return;');
-  ok(iA > 0 && iB > iA && iC > iB, 'the Resume-all offer («interrupted: the server or a machine restarted») leaves out an end BY ITSELF — its row says how it ended, a person resumes it there', { iA, iB, iC });
+  const CV = src('src/lib/chat-view.js'), API = src('docs/kb-api.md');
+  ok(CV.includes('this._renderers.appendSystem(exitedLineOf(msg));') && /`exited` also carries `ended`/.test(API),
+    'the chat window\'s door reads it through exitedLineOf (the terminal\'s handler is DRIVEN in ⑫); docs/kb-api.md documents the field', null);
+  // the page's Resume-all offer leaving out an end BY ITSELF: DRIVEN in ⑬ (主开发 r9208 (6) — by behaviour, no longer by the lines' order)
 }
 
 console.log('⑧ EVERY PAGE (主开发 r9147 (7)): the list\'s own broadcast goes AFTER the record landed');
@@ -410,6 +442,192 @@ console.log('⑨ NEVER ON THE LOOP (主开发 r9147 (9)): one teardown\'s turn, 
   console.log(`  NOTE ⏱ one teardown's turn (session-stdout's onExit, a finalized record, real files): the release copy ${fmt(runs.release)} ms (median ${med(runs.release).toFixed(2)}), the cure ${fmt(runs.cure)} ms (median ${med(runs.cure).toFixed(2)}) — the cure's keep is the store writer's, awaited off this turn`);
   ok([...runs.release, ...runs.cure].every((x) => Number.isFinite(x) && x >= 0) && td['exit 1'].liveAtTurnEnd === true,
     'both measured and printed; the keep and the live record\'s delete ran AFTER the teardown\'s turn (the live record still on disk at its end) — nothing synchronous added to it but the record\'s object', runs);
+}
+
+// ═══ THE FOLLOW (主开发 r9208 — the full round's TAKE, its required follow) ═══
+console.log('⑩ THE WRAPPER\'s OWN SIGNAL (主开发 r9208 (1)): what the hub reads from agy-wrapper\'s last record after its holder was killed');
+{
+  // agy-wrapper SIGHUP'd (its dtach master killed — the memory killer's ground) closes agy's input; agy then ends 0 on it. Its last record now
+  // carries the wrapper's OWN signal (`wrapperSignal`, chat-wrapper's form) and NO pair — the heavy half runs the REAL wrapper over the
+  // stand-in agy (test-agy-harness-wrappers ㉑, with its red); here the hub's own reading of each record: the REAL exit-facts, the row's words
+  const read = (meta) => { const facts = EF.exitFacts({ meta, socketPath: null, now: T0 }); const b = EF.endedByItselfOf({ facts, at: T0 }); return { fate: facts.wrapperFate, waits: EF.awaitsWrapper(meta), b, said: SW.byItselfSentence(b) }; };
+  const now = read({ pid: 7, streaming: false, activePromptId: null, wrapperSignal: 'SIGHUP', wrapperSignalAt: T0 - 400 });
+  const unit = read({ pid: 7, streaming: false, activePromptId: null, childExitCode: 0, childExitSignal: null });
+  ok(now.fate === 'signal:SIGHUP' && now.waits === true && !!now.b && now.b.signal === 'SIGHUP' && now.said === `Ended by itself at ${PT.stampAt(T0)}: it was killed by SIGHUP.`,
+    `the record of a wrapper ITSELF signalled (its own signal, no pair): the wrapper's fate «signal:SIGHUP» (the teardown's bounded wait still lets it flush) — the row: «${now.said}»`, now);
+  ok(!!unit.b && unit.b.code === 0 && unit.said === `Its program exited at ${PT.stampAt(T0)} with exit code 0.`,
+    `RED (the record the unit's wrapper wrote after its own signal — the pair from agy's end on the input the wrapper had closed): «${unit.said}», the form of no fault, for a conversation whose holder was killed`, unit);
+  const ACP = src('data/bin/acp-wrapper.js');
+  ok(!/process\.(?:on|once)\(\s*['"]SIG/.test(ACP) && !/for \(const sig of/.test(ACP),
+    'acp-wrapper checked for the same road: it has NO handler of its own signal (the default action ends it at once) — no finalizeExit runs after it, so it never writes a pair for an end it caused', null);
+}
+
+console.log('⑪ THE COPY THAT DID NOT LAND (主开发 r9208 (3)): every open page told live on that branch too; what a LATER HUB START does with the live record it kept');
+{
+  const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
+  const NOBC = MUT.load(SS_REL, anchored(SS_SRC, 'did not land`); broadcastActiveSessions(); return; }', 'did not land`); return; }', 'no broadcast when the copy did not land'), 'nobc-unwritten');   // stale-pins: kept (the cure's own text before this follow, a red copy's replacement)
+  const f = await teardownOf(SS, 'eleven', W1, { failCopy: true }), fr = await teardownOf(NOBC, 'eleven-red', W1, { failCopy: true });
+  ok(!!f.rec && !!f.rec.byItself && f.rec.byItself.notKnown === 'unwritten' && f.liveThere && f.lists.length === 2,
+    `a copy that did NOT land: the list's own broadcast at the teardown and once more AFTER the keeper answered (its row «how is not known», in memory) — every open page reads it live (${f.lists.length} broadcasts)`, f.lists);
+  ok(!!fr.rec && fr.lists.length === 1, 'RED (a copy with no broadcast on that branch): ONE broadcast, before the keeper answered — the other pages learn the row only at their next poll', fr.lists);
+  // A LATER HUB START (a fresh module over the same folders) with the live record the teardown kept: no socket, no stopped copy (the folder that
+  // held the write off is gone; the in-memory row died with that hub). The boot walks SOCKETS (probeSockets, restoreSessions); its kept copies
+  // are `<sock>.json.stopped` files (loadKept); a daemon pipe's re-open takes only an `agentdPipe` record — nothing of the boot reads it
+  const laterBoot = async (t, { socket = false } = {}) => {
+    fs.rmSync(t.run.stopped, { recursive: true, force: true });
+    if (socket) fs.writeFileSync(t.run.socketFile, '');
+    const h2 = hubFs(freshBR(), t.d);
+    await withPath(BIN_D, () => quietly(async () => { await h2.br.probeSockets(); await h2.br.restoreSessions(); await h2.br.stoppedSettled(); }));
+    const rec = await quietly(() => h2.br.keptRecordOf(KEY));
+    const row = (await quietly(() => h2.br.stoppedSessions())).find((x) => x.backendSessionId === CID) || null;
+    const w = wakeOf(h2), got = await w.wake();
+    return { live: h2.activeSessions.size, rec: rec ? rec.meta.stopReason : null, row: row ? row.stopReason : null, how: D.endedHow(wakeMetaOf(rec)).kind,
+      wake: got && got.outcome, code: got && got.code, reopens: w.R.reopens, probes: w.R.probes, recordLeft: fs.existsSync(t.run.live) };
+  };
+  const later = await laterBoot(f);
+  ok(later.live === 0 && later.rec === null && later.row === null && later.how === 'unknown' && later.wake === 'refused' && later.reopens === 0 && later.probes === 0 && later.recordLeft,
+    `a LATER HUB START: nothing comes back running (no live session), no kept row (the list shows it as its harness does: «Stopped»), the REAL wake start refuses (${later.code}) — nothing reopened, nothing billed; the live record stays on disk as it is (no road of the boot reads it)`, later);
+  const c = await teardownOf(SS, 'eleven-control', W1, { failCopy: true });
+  const ctl = await laterBoot(c, { socket: true });
+  ok(ctl.rec === 'dead-socket-at-boot' && ctl.how === 'restart' && ctl.wake === 'delivered' && ctl.reopens === 1 && !ctl.recordLeft,
+    'CONTROL (the same record WITH a dead socket beside it — the boot\'s own road): a restart\'s record, and the REAL wake start REOPENS it — the leg sees a start where there is one; the teardown runs only once the socket is gone', ctl);
+}
+
+// ── a CLIENT module (src/lib) bundled for this process (test-layout-stopped-window's loader): EVERY import of it stubbed — a name a no-op,
+//    `t` interpolating, stopped-why's names THIS suite's own REAL module (en); `paths` a stub's whole text; `banner` the globals it reads at load.
+//    `text` = the module's source (a red copy's too) ──
+const esbuild = (await import(pathToFileURL(path.join(REPO, 'node_modules/esbuild/lib/main.js')).href)).default;
+globalThis.__xbiSW = SW;
+const T_STUB = "export const t = (s, v) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (v && k in v ? String(v[k]) : m));";
+const clientOf = async (rel, text, tag, { paths = {}, banner = '' } = {}) => {
+  const names = {};
+  for (const m of text.matchAll(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';/gm)) { (names[m[2]] = names[m[2]] || new Set()); for (const n of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean)) names[m[2]].add(n); }
+  const stubOf = (p) => paths[p] || [...(names[p] || [])].map((n) => (p === './stopped-why.js' ? `export const ${n} = (...a) => globalThis.__xbiSW.${n}(...a);` : n === 't' ? T_STUB : `export const ${n} = function () { return null; };`)).join('\n') || 'export {};';
+  const r = await esbuild.build({ stdin: { contents: text, resolveDir: path.join(REPO, path.dirname(rel)), sourcefile: path.basename(rel), loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent',
+    ...(banner ? { banner: { js: banner } } : {}),
+    plugins: [{ name: 'stubs', setup(b) { b.onResolve({ filter: /.*/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubOf(a.path), loader: 'js' })); } }] });
+  const f = path.join(DIR, `client-${tag}.mjs`);
+  fs.writeFileSync(f, r.outputFiles[0].text);
+  return import(pathToFileURL(f).href);
+};
+
+console.log('⑫ THE TERMINAL (主开发 r9208 (4) / (6)): its \'exited\' handler DRIVEN — the sentence on the screen and the overlay, the CLI\'s line ONCE');
+{
+  const TM_REL = 'src/lib/terminal.js', TM_SRC = src(TM_REL);
+  // elements enough for the overlay (the terminal's own canvas probe at load answers nothing)
+  const el = (tag) => {
+    const e = { tagName: String(tag).toUpperCase(), className: '', children: [], parent: null, onclick: null, _t: '', getContext: () => null,
+      appendChild(c) { c.parent = e; e.children.push(c); return c; }, remove() { if (e.parent) e.parent.children = e.parent.children.filter((x) => x !== e); e.parent = null; } };
+    Object.defineProperty(e, 'textContent', { get: () => e._t + e.children.map((c) => c.textContent).join(''), set: (v) => { e._t = String(v); e.children = []; } });
+    return e;
+  };
+  globalThis.__xbiDocument = { createElement: el };
+  const termOf = async (text, tag) => (await clientOf(TM_REL, text, tag, { banner: 'const document = globalThis.__xbiDocument;' })).TerminalSession;
+  const drive = (TS, msg) => {
+    const writes = [], win = { content: el('div'), exited: false, changed: 0 };
+    win._notifyChanged = () => { win.changed++; };
+    const me = { terminal: { write: (x) => { writes.push(String(x)); } }, winInfo: win, _exitOverlayEl: null, _showExitedOverlay: TS.prototype._showExitedOverlay };
+    TS.prototype._onExited.call(me, msg);
+    const ov = win.content.children.find((x) => x.className === 'term-exit-overlay') || null;
+    const box = ov ? ov.children.find((x) => x.className === 'term-exit-box') : null;
+    const said = box ? box.children.find((x) => x.className === 'term-exit-msg') : null;
+    return { screen: writes.join(''), overlay: said ? said.textContent : null, exited: win.exited, changed: win.changed };
+  };
+  const ZERO = { type: 'exited', sessionId: 't-1', ended: { by: 'itself', at: T0, code: 0 } };
+  const WITH_LINE = { type: 'exited', sessionId: 't-1', reason: 'auth_error', detail: LINE, ended: { by: 'itself', at: T0, code: 1, why: 'auth_error', detail: LINE } };
+  const OLDER = { type: 'exited', sessionId: 't-1' };
+  const times = (x, y) => x.split(y).length - 1;
+  const zero = SW.byItselfSentence({ at: T0, code: 0 }), one = SW.byItselfSentence({ at: T0, code: 1 });
+  const TS = await termOf(TM_SRC, 'terminal');
+  const z = drive(TS, ZERO), l = drive(TS, WITH_LINE), o = drive(TS, OLDER);
+  ok(z.screen.includes(`\x1b[33m${zero}\x1b[0m`) && times(z.screen, zero) === 1 && z.screen.includes('[Process exited]') && z.overlay === zero && z.exited === true && z.changed === 1,
+    `exit 0 (very often a person's own «exit»): the screen says «${zero}» once, then «[Process exited]»; the OVERLAY says the same sentence, never the bare «the process exited»; the window is marked exited`, z);
+  ok(times(l.screen, LINE) === 1 && l.screen.includes(`\x1b[31m${LINE}\x1b[0m`) && l.screen.includes(`\x1b[33m${one}\x1b[0m`) && l.overlay === one,
+    `the CLI's matched line is written ONCE — in red, as before — and the sentence after it is the row's without « — <the line>» («${one}»), on the overlay too`, l);
+  ok(!o.screen.includes('\x1b[33m') && o.screen.includes('[Process exited]') && o.overlay === 'Session ended — the process exited.' && o.exited === true,
+    'a frame without `ended` (an older hub; an end someone asked for) draws what it drew before: no sentence, the overlay\'s «Session ended — the process exited.»', o);
+  const TWICE = await termOf(anchored(TM_SRC, 'byItselfSentence({ ...msg.ended, detail: null })', 'byItselfSentence(msg.ended)', 'the unit\'s terminal: the record\'s line in the sentence too'), 'terminal-twice');   // stale-pins: kept (the unit's own text before this follow, a red copy's replacement)
+  const r1 = drive(TWICE, WITH_LINE);
+  ok(times(r1.screen, LINE) === 2, `RED (the unit's terminal, a copy): the CLI's line written TWICE — in red, then again after the sentence (${times(r1.screen, LINE)} times)`, r1.screen);
+  const BARE = await termOf(anchored(TM_SRC, "msg.textContent = this._exitedWords || t('Session ended — the process exited.');", "msg.textContent = t('Session ended — the process exited.');", 'an overlay that does not read the sentence'), 'terminal-bare');
+  const r2 = drive(BARE, ZERO);
+  ok(r2.overlay === 'Session ended — the process exited.' && r2.screen.includes(zero), `RED (a copy whose overlay does not read the sentence): exit 0's overlay says the bare «${r2.overlay}»`, r2);
+}
+
+console.log('⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (主开发 r9208 (6)): layout.js _offerResumeAll DRIVEN over stand-in rows');
+{
+  const LAY_REL = 'src/lib/layout.js', LAY_SRC = src(LAY_REL);
+  const VAULT = "export const vaultFacts = () => ({ state: 'unlocked' }); export const refreshVaultFacts = async () => ({ state: 'unlocked' }); export const unlockThen = (f) => f();";
+  const lmOf = async (text, tag) => (await clientOf(LAY_REL, text, tag, { paths: { './vault-unlock.js': VAULT } })).LayoutManager;
+  const cidOf = (n) => `a1b2c3d4-0000-4000-8000-00000000${n}`;
+  // three windows the boot restored stopped: one whose process ended BY ITSELF, two a restart stopped (the sidebar's rows say which)
+  const rows = [
+    { backend: 'antigravity', backendSessionId: cidOf('b001'), sessionId: cidOf('b001'), status: 'stopped', stopReason: 'exited-by-itself', stoppedAt: T0, byItself: { by: 'itself', at: T0, code: 1 } },
+    { backend: 'claude', backendSessionId: cidOf('d002'), sessionId: cidOf('d002'), status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: T0 },
+    { backend: 'claude', backendSessionId: cidOf('d003'), sessionId: cidOf('d003'), status: 'stopped', stopReason: 'dead-socket-at-boot', stoppedAt: T0 },
+  ];
+  const offer = async (LM) => {
+    const asked = [], kept = [];
+    const me = { app: { sidebar: { _allSessions: rows } }, askResumeAll: async (q) => { asked.push({ confirm: q.confirmText, message: q.message }); return false; }, _keepOffer: (list) => { kept.push(list ? list.map((d) => d.opts.backendSessionId) : null); } };
+    const stopped = rows.map((x) => ({ key: `${x.backend}:${x.backendSessionId}:`, sessionId: 'sess-' + x.backendSessionId.slice(-4), opts: { backend: x.backend, backendSessionId: x.backendSessionId } }));
+    await LM.prototype._offerResumeAll.call(me, stopped);
+    return { asked, kept };
+  };
+  const g = await offer(await lmOf(LAY_SRC, 'layout'));
+  ok(g.asked.length === 1 && g.asked[0].confirm === 'Resume all 2' && /^2 sessions were interrupted/.test(g.asked[0].message) && g.asked[0].message.includes('2 of them stopped because their process ended while the server was down.')
+    && JSON.stringify(g.kept) === JSON.stringify([[cidOf('d002'), cidOf('d003')]]),
+    `the boot's offer over three stopped windows — one that ended BY ITSELF, two a restart stopped: it offers the restart's two («${g.asked[0] && g.asked[0].confirm}») and keeps exactly those for its door — the end by itself is not in it (its row says how it ended; a person resumes it there)`, g);
+  const r = await offer(await lmOf(anchored(LAY_SRC, "    stopped = stopped.filter((d) => reasonOf(d) !== 'exited-by-itself');", '    void 0;', 'the filter line cut'), 'layout-nofilter'));
+  ok(r.asked.length === 1 && r.asked[0].confirm === 'Resume all 3' && JSON.stringify(r.kept[0]) === JSON.stringify(rows.map((x) => x.backendSessionId)),
+    `RED (a layout copy without its filter line): the end by itself is offered among «interrupted (the server or a machine restarted)» — «${r.asked[0] && r.asked[0].confirm}»`, r);
+}
+
+console.log('⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardown (主开发 r9208 (6)): no `ended`, no record');
+{
+  const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
+  const KINDS = [['a paired machine\'s (host)', { host: 'host-a', hostName: 'host-a' }], ['a dial device\'s', { _dialDeviceId: 'dev-1' }], ['a daemon pipe\'s', { agentdPipe: true, agentdSession: true }]];
+  const each = async (SSm, tag, waitMs) => {   // waitMs: how long a record is waited for (none should come: short; the red's: as long as a landing may take)
+    const out = [];
+    for (const [name, extra] of KINDS) {
+      const t = await teardownOf(SSm, `${tag}-${out.length}`, W1, { extra, waitMs, liveMs: 300 });
+      out.push({ name, frame: !!t.frame, ended: !!(t.frame && t.frame.ended), rec: t.rec ? t.rec.stopReason : null, onDisk: !!t.onDisk, liveThere: t.liveThere });
+    }
+    return out;
+  };
+  const g = await each(SS, 'fourteen', 300);
+  ok(g.every((x) => x.frame && !x.ended && !x.rec && !x.onDisk && !x.liveThere),
+    `${g.map((x) => x.name).join(', ')} conversation, each through the REAL teardown: its frame carries no \`ended\` and no record is kept (their own roads — a remote end is no fact of this machine's); its live record goes at once, as before`, g);
+  const NOEXCL = MUT.load(SS_REL, anchored(SS_SRC, '    const byItself = cleanupOnExit && session.sockName && !session.host && !session._dialDeviceId && !session.agentdPipe && !mayRunMark', '    const byItself = cleanupOnExit && session.sockName && !mayRunMark', 'the three exclusions cut'), 'noexcl');
+  const r = await each(NOEXCL, 'fourteen-red', 2000);
+  ok(r.every((x) => x.ended) && r.filter((x) => x.rec === 'exited-by-itself').length === 2,
+    `RED (a session-stdout copy without the three exclusions): every frame carries \`ended\` — a remote conversation would read a false «how is not known» — and the dial and the pipe conversations keep a record (${r.map((x) => x.rec).join(', ')})`, r);
+}
+
+console.log('⑮ A PERSON\'s TERMINATE RACING THE CHILD\'s OWN EXIT, at the teardown\'s level (主开发 r9208 (6))');
+{
+  const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
+  // the kill path (src/ws-handler.js) marks the end under way (`_ending` / `_endState`), names its actor (`_exitAsked`), and deletes the session
+  // once its waits end; the child's OWN exit may land at any point of it
+  const RACE = [
+    ['the kill path\'s mark set (askedBy «terminate»), its delete not landed yet', ({ session }) => { session._exitAsked = { by: 'terminate', at: Date.now() }; }],
+    ['an end under way (the row «Ending…»)', ({ session }) => { session._ending = new Promise(() => { }); session._endState = 'ending'; }],
+    ['the kill path\'s delete landed first', ({ active, id }) => { active.delete(id); }],
+  ];
+  const race = async (SSm, tag, scenes, waitMs) => {
+    const out = [];
+    for (const [name, before] of scenes) {
+      const t = await teardownOf(SSm, `${tag}-${out.length}`, W1, { before, waitMs, frameMs: 200, liveMs: 200 });
+      out.push({ name, frame: !!t.frame, ended: !!(t.frame && t.frame.ended), rec: t.rec ? t.rec.stopReason : null, onDisk: !!t.onDisk });
+    }
+    return out;
+  };
+  const g = await race(SS, 'fifteen', RACE, 300);
+  ok(g[0].frame && !g[0].ended && !g[0].rec && !g[0].onDisk,
+    `${g[0].name}: the teardown runs, its frame carries no \`ended\` and NO record «by itself» is kept — a person's Terminate is never written as an end by itself`, g[0]);
+  ok(g.slice(1).every((x) => !x.frame && !x.rec && !x.onDisk), `${g[1].name}; ${g[2].name}: the teardown stands aside — no frame of its own, nothing kept (the end's own road answers)`, g.slice(1));
+  const NOASK = MUT.load(SS_REL, anchored(SS_SRC, 'wrapperRunning: settle.running, asked: session._exitAsked, now: Date.now() });', 'wrapperRunning: settle.running, asked: null, now: Date.now() });', 'the kill path\'s mark not read'), 'noask');
+  const r = await race(NOASK, 'fifteen-red', [RACE[0]], 2000);
+  ok(r[0].ended && r[0].rec === 'exited-by-itself', 'RED (a session-stdout copy whose facts read no mark): the person\'s Terminate racing the child\'s exit is kept as «Ended by itself» — its row and the wake road would say it ended by itself', r[0]);
 }
 
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);

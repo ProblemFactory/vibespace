@@ -18,7 +18,8 @@ export function noteStoppedRows(rows) {
  *  resume bar and, from the 'exited' frame's `ended`, the live window (exitedLineOf): its exit code; the signal BY ITS NAME only (never
  *  explained, never guessed); or «how is not known» when its wrapper left no pair (an old wrapper still running from before the update
  *  included), its record did not parse, or its record could not be saved. Exit code 0 has a form of its own — the fact, no fault's tone (very
- *  often a person's own «exit»). The CLI's own line, when the classifier matched one, follows after « — », as the live window drew it. `b` =
+ *  often a person's own «exit»). A wrapper STILL RUNNING when the teardown's bounded wait ran out (`notKnown: 'running'`) has a form of its own
+ *  that states no end as fact (主开发 r9208 (5)). The CLI's own line, when the classifier matched one, follows after « — », as the live window drew it. `b` =
  *  the record's `byItself` {at, code | signal | notKnown, detail?}; its time in the viewer's zone. */
 export function byItselfSentence(b, fallbackAt = null) {
   const x = b && typeof b === 'object' ? b : {};
@@ -29,11 +30,20 @@ export function byItselfSentence(b, fallbackAt = null) {
   const head = signal ? t('Ended by itself at {time}: it was killed by {signal}.', { time, signal })
     : code === 0 ? t('Its program exited at {time} with exit code 0.', { time })
       : code !== null ? t('Ended by itself at {time}: exit code {code}.', { time, code: String(code) })
+        : x.notKnown === 'running' ? t('Stopped at {time} while its wrapper was still running; whether its program ended is not known.', { time })   // r9208 (5): no end stated as fact
         : x.notKnown === 'torn' ? t('Ended by itself at {time}; how is not known (its wrapper\'s record could not be read).', { time })
           : x.notKnown === 'unwritten' ? t('Ended by itself at {time}; how is not known (its record could not be saved).', { time })
             : t('Ended by itself at {time}; how is not known (its wrapper left no record).', { time });
   const detail = typeof x.detail === 'string' ? x.detail.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 300) : '';
   return detail ? `${head} — ${detail}` : head;
+}
+/** THE READ-ONLY WINDOW's NOTE (chat-view's resume bar): the stop's sentence, then «Session is read-only.» — a space between them, but none
+ *  after a sentence that ends in the ideographic full stop «。» (主开发 r9208 (7): zh's «…。会话为只读。»; ja's sentences end in the same
+ *  stop); an en sentence keeps its space. No sentence: the read-only words alone. */
+export function readOnlyNote(why) {
+  const ro = t('Session is read-only.');
+  if (!why) return ro;
+  return /。$/.test(why) ? `${why}${ro}` : `${why} ${ro}`;
 }
 /** THE LIVE WINDOW's line for an 'exited' frame (chat-view): a frame carrying `ended` (a local process that ended BY ITSELF — the hub's ONE
  *  record) says the row's sentence; one without it (an end someone asked for, a remote session, an OLDER hub) draws what it drew before:

@@ -360,22 +360,7 @@ class TerminalSession {
           this.terminal.write(msg.data, () => this.terminal.scrollToBottom());
         }
       } else if (msg.type === 'exited') {
-        if (msg.detail) this.terminal.write('\r\n\x1b[31m' + String(msg.detail).replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
-        // r6587 (4): the re-attach ladder's end — the terminal is told the same words as the chat window, in the person's language
-        if (msg.reason === 'process_gone') this.terminal.write('\r\n\x1b[33m' + t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') + '\x1b[0m');
-        // B-882d's wider gap: the frame's `ended` (a local process that ended BY ITSELF) — HOW and WHEN, the row's sentence, said in the screen and
-        // on the overlay in place of the bare «the process exited»; a frame without it (an older hub) draws what it drew before
-        const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence(msg.ended) : '';
-        if (endedWords) this.terminal.write('\r\n\x1b[33m' + endedWords.replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
-        this.terminal.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
-        this._exitedWords = endedWords;
-        winInfo.exited = true; if (winInfo._notifyChanged) winInfo._notifyChanged();
-        // A TUI that exits from its ALTERNATE screen clears it on the way
-        // out — the window is then PURE BLACK with one dim line (real
-        // report: claude hit a usage-limit error, exited, and the user saw
-        // a dead black window with no way forward). Prominent overlay with
-        // the way out, parity with chat's resume bar.
-        this._showExitedOverlay();
+        this._onExited(msg);   // B-882d's wider gap (主开发 r9208 (6)): its own method (below) — a suite drives the screen's lines and the overlay
       } else if (msg.type === 'error' && !winInfo.exited) {
         // A reconnect re-attach answered "unknown session": the session died
         // WITH the server (pod recreation / hard restart killed dtach) — the
@@ -1056,6 +1041,29 @@ class TerminalSession {
     if (on) why.add('turn'); else if (seen) why.clear(); else why.delete('turn');
     el.classList.toggle('window-waiting', on || why.size > 0);
     if (this.winInfo._notifyChanged) this.winInfo._notifyChanged(); // update taskbar
+  }
+
+  /** THE 'exited' FRAME (B-882d's wider gap, 主开发 r9208 (6)): the constructor's handler, moved here as it was so a suite drives it — the
+   *  classifier's CLI line in red, the re-attach ladder's end, how a process that ended by itself ended (the screen's line and the overlay),
+   *  «[Process exited]», the window marked exited, the overlay. */
+  _onExited(msg) {
+    if (msg.detail) this.terminal.write('\r\n\x1b[31m' + String(msg.detail).replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
+    // r6587 (4): the re-attach ladder's end — the terminal is told the same words as the chat window, in the person's language
+    if (msg.reason === 'process_gone') this.terminal.write('\r\n\x1b[33m' + t('Session ended — its process ended outside VibeSpace; it answered none of five reconnects.') + '\x1b[0m');
+    // B-882d's wider gap: the frame's `ended` (a local process that ended BY ITSELF) — HOW and WHEN, the row's sentence, said in the screen and
+    // on the overlay in place of the bare «the process exited»; a frame without it (an older hub) draws what it drew before. Its copy here
+    // leaves the record's `detail` out: the classifier's CLI line is the red line above, written ONCE (主开发 r9208 (4))
+    const endedWords = msg.ended && typeof msg.ended === 'object' ? byItselfSentence({ ...msg.ended, detail: null }) : '';
+    if (endedWords) this.terminal.write('\r\n\x1b[33m' + endedWords.replace(/[\x00-\x1f\x7f]+/g, ' ') + '\x1b[0m');
+    this.terminal.write('\r\n\x1b[90m[Process exited]\x1b[0m\r\n');
+    this._exitedWords = endedWords;
+    this.winInfo.exited = true; if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();
+    // A TUI that exits from its ALTERNATE screen clears it on the way
+    // out — the window is then PURE BLACK with one dim line (real
+    // report: claude hit a usage-limit error, exited, and the user saw
+    // a dead black window with no way forward). Prominent overlay with
+    // the way out, parity with chat's resume bar.
+    this._showExitedOverlay();
   }
 
   /** Prominent end-of-session overlay (2.206.0): a TUI exiting from its
