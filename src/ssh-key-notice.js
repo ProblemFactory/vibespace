@@ -58,6 +58,10 @@
 //   gh auth token / auth status --show-token) are held, act 'print', ONLY when their output IS the call's output: captured by the words
 //   (a substitution, an assignment, a pipe, a redirect to a file) they pass (r9458 (1): the law is where the output goes). A search's
 //   PATTERN is text, never a file (grep / rg / Select-String): its FILE operands stay judged.
+// r9522 (e): THE TRIGGERS — the only words the matcher can hold on (its quick tests are built from them); the descriptor's gate lists
+// exactly these (src/harnesses/claude.js prefilter — a leg holds the two equal)
+const PATH_TRIGGERS = Object.freeze(['.ssh', '.aws', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'application_default_credentials', 'CLOUDSDK_CONFIG', '.azure', 'msal_token_cache', 'AZURE_CONFIG_DIR', '.kube', 'KUBECONFIG', '.docker', 'DOCKER_CONFIG', 'auth.json', 'REGISTRY_AUTH_FILE']);
+const PRINT_TRIGGERS = Object.freeze(['print-access-token', 'get-access-token', 'export-credentials', 'aws_secret_access_key', 'aws_access_key_id', 'aws_session_token', '--raw', 'auth token', '--show-token']);
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const WIN = typeof home === 'string' && /^[A-Za-z]:[\\/]/.test(home);   // unit 2b: a Windows home (a drive letter)
   const tool = String(toolName || '');
@@ -71,6 +75,9 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const PUBLIC = (name) => /\.pub$/.test(name) || /^known_hosts/.test(name) || name === 'config' || /^authorized_keys/.test(name);
   const CAP = (s) => (s.length > 140 ? s.slice(0, 139) + '…' : s);
   // U3a: each store's own variable → its default place under the home (AWS CLI, Google Cloud CLI, Azure CLI, kubectl, Docker, podman)
+  // r9522 (3): a store's own variable SET (NAME=… before a command, export NAME=…, PowerShell $env:NAME = …) is its tool USING its
+  // file — never a read; GOOGLE_APPLICATION_CREDENTIALS is Google Cloud's («provide the location of a credential JSON file»)
+  const STORE_VARS = new Set(['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'CLOUDSDK_CONFIG', 'AZURE_CONFIG_DIR', 'KUBECONFIG', 'DOCKER_CONFIG', 'REGISTRY_AUTH_FILE', 'GOOGLE_APPLICATION_CREDENTIALS']);
   const VARS = { AWS_SHARED_CREDENTIALS_FILE: '.aws/credentials', AWS_CONFIG_FILE: '.aws/config', AWS_LOGIN_CACHE_DIRECTORY: '.aws/login/cache', CLOUDSDK_CONFIG: '.config/gcloud', AZURE_CONFIG_DIR: '.azure', KUBECONFIG: '.kube/config', DOCKER_CONFIG: '.docker', REGISTRY_AUTH_FILE: '.config/containers/auth.json', XDG_CONFIG_HOME: '.config' };
   // ── U3a (主开发 r9454 / r9458): THE STORES — a row a store, each rule read from its tool's own page (kb «THE STORES»).
   //    dirs: folders under the home, their part judged by `priv`; names: a file's own name, judged wherever it lies (a variable moves
@@ -81,15 +88,15 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     { kind: 'aws', dirs: ['.aws'], priv: (rel) => rel === 'credentials' || /^(sso|cli|login)\/cache\/./.test(rel) },
     // Google Cloud CLI: the one credential file its pages name (application default credentials, «a plaintext JSON file»)
     { kind: 'gcloud', names: ['application_default_credentials.json'] },
-    // Azure CLI: the MSAL token cache (plaintext on Linux and macOS) and the legacy token file
-    { kind: 'azure', dirs: ['.azure'], priv: (rel) => /^(msal_token_cache\.(json|bin)|accesstokens?\.json)$/.test(rel), names: ['msal_token_cache.json', 'msal_token_cache.bin'] },
+    // Azure CLI: the MSAL token cache (plaintext on Linux and macOS) and the legacy token file (accessTokens.json: no case)
+    { kind: 'azure', dirs: ['.azure'], priv: (rel) => /^(msal_token_cache\.(json|bin)|accesstokens?\.json)$/i.test(rel), names: ['msal_token_cache.json', 'msal_token_cache.bin'] },
     // Kubernetes: the kubeconfig is config AND credential in one file — its whole read is held; kubectl's own view is not
     { kind: 'kube', dirs: ['.kube'], priv: (rel) => rel === 'config' },
     // registries: Docker's config.json («auths» unless a credential store keeps them); the containers auth.json (podman)
     { kind: 'registry', dirs: ['.docker', '.config/containers'], priv: (rel, name, dir) => (dir === '.docker' ? rel === 'config.json' : rel === 'auth.json'), tail: ['containers/auth.json'] },
   ];
   // a store's quick test: one of its folders, file names or variables in the word (no case: a cheap gate before the exact one)
-  const MARK = /\.ssh|\.aws|\.azure|\.kube|\.docker|containers|application_default_credentials|msal_token_cache|AWS_SHARED_CREDENTIALS_FILE|AWS_CONFIG_FILE|AWS_LOGIN_CACHE_DIRECTORY|CLOUDSDK_CONFIG|AZURE_CONFIG_DIR|KUBECONFIG|DOCKER_CONFIG|REGISTRY_AUTH_FILE|XDG_CONFIG_HOME|XDG_RUNTIME_DIR/i;
+  const MARK = new RegExp(PATH_TRIGGERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');   // r9522 (e): built from the triggers
   const MARKP = /\.ssh[\\/]|\.aws[\\/]|\.azure[\\/]|\.kube[\\/]|\.docker[\\/]|containers[\\/]|application_default_credentials|msal_token_cache/i;   // where a path starts inside a word
   const storeAt = (n) => {   // an absolute path (compared with no case on Windows) → { s, d, rel } | null
     const ln = lc(n);
@@ -182,7 +189,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   if (tool !== 'Bash' && !PS) return null;   // Write (its own bytes), Glob (names), every other tool
   const cmd0 = typeof toolInput.command === 'string' ? toolInput.command : '';
   // U3a: the line's quick test — a store's names, or one of its tool's printing verbs
-  const PRINTV = /print-access-token|get-access-token|export-credentials|aws_secret_access_key|aws_access_key_id|aws_session_token|--raw|\.user\.|auth\s+token|--show-token/i;
+  const PRINTV = new RegExp(PRINT_TRIGGERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|'), 'i');   // r9522 (e)
   if (!MARK.test(cmd0) && !PRINTV.test(cmd0)) return null;
 
   // ── a line → its simple commands, each a list of words as the shell reads them ──
@@ -194,9 +201,21 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     let words = [], w = null, dq = false;
     const stack = [];        // the open $( … ) / ( … ) / ` … ` — '"' or '"`' when opened inside double quotes
     let piped = false, redirected = false;   // U3a: this command's output goes on to the next command, or into a file
+    const groups = [], braces = [];   // r9522: where a subshell's / a brace group's commands begin (cmds' index)
+    // a group's output piped on or sent to a file after its close — every command in it is captured
+    const groupEnds = (at, i) => { const m = /^[ \t]*(?:\|(?!\|)|&?>(?!&)|1>(?!&))/.exec(cmd.slice(i + 1, i + 12)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
     const heredocs = [];     // the delimiters of the heredocs opened on this line, in order
     const endWord = () => { if (w !== null) words.push(w); w = null; };
-    const endCmd = () => { endWord(); if (words.length) { words.captured = piped || redirected || stack.some(CAPTURES); cmds.push(words); } words = []; piped = false; redirected = false; };
+    const endCmd = () => {
+      endWord();
+      if (words.length) {
+        words.captured = piped || redirected || stack.some(CAPTURES);
+        if (words[0] === '{') braces.push(cmds.length);
+        cmds.push(words);
+        if (words[0] === '}' && braces.length) { const at = braces.pop(); if (words.captured) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; }
+      }
+      words = []; piped = false; redirected = false;
+    };
     const n = cmd.length;
     for (let i = 0; i < n; i++) {
       const c = cmd[i], d = cmd[i + 1];
@@ -212,8 +231,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (c === '\\') { if (d === '\n') { i++; continue; } if (d !== undefined) { w = (w || '') + d; i++; } continue; }
       if (c === '$' && d === '(') { endCmd(); stack.push('$('); i++; continue; }
       if (c === '`') { endCmd(); const top = stack[stack.length - 1]; if (top === '`' || top === '"`') { stack.pop(); if (top === '"`') { dq = true; w = ''; } } else stack.push('`'); continue; }
-      if (c === '(') { endCmd(); stack.push('('); continue; }
-      if (c === ')') { endCmd(); const top = stack.pop(); if (top === '"') { dq = true; w = ''; } continue; }
+      if (c === '(') { endCmd(); stack.push('('); groups.push(cmds.length); continue; }
+      if (c === ')') { endCmd(); const top = stack.pop(); if (top === '"') { dq = true; w = ''; } else if (top === '(') groupEnds(groups.pop(), i); continue; }
       if (c === '\n') {
         endCmd();
         // a heredoc's body is DATA (a config written with its IdentityFile line, a script's text): skipped to its delimiter
@@ -231,6 +250,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         continue;
       }
       if (c === '|' && d !== '|' && cmd[i - 1] !== '|') { piped = true; endCmd(); continue; }   // U3a: a pipe — this output goes to the next command
+      if (c === '&' && d === '>') { endWord(); let j = i + 1; while (cmd[j + 1] === '>') j++; words.push(R_OUT); redirected = true; i = j; continue; }   // r9522: &> / &>> — both streams into a file
       if (c === ';' || c === '&' || c === '|') { endCmd(); continue; }
       if (c === '<' && d === '<' && cmd[i + 2] !== '<') {
         // a heredoc: its delimiter word (quotes taken off), its body skipped at the line's end
@@ -270,6 +290,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     let words = [], w = null, dq = false;
     const stack = [];        // the open $( … ) / @( … ) / ( … ) — '"' when opened inside an expandable string
     let piped = false, redirected = false;   // U3a: this command's output goes on to the next command, or into a file
+    const groups = [];   // r9522: where a group's commands begin (cmds' index)
+    const groupEnds = (at, i) => { const m = /^[ \t]*(?:\|(?!\|)|[*1]?>(?!&))/.exec(cmd.slice(i + 1, i + 12)); if (m && at !== undefined) for (let k = at; k < cmds.length; k++) cmds[k].captured = true; };
     const SQ = "'\u2018\u2019\u201a\u201b", DQ = '"\u201c\u201d\u201e';
     const endWord = () => { if (w !== null) words.push(w); w = null; };
     const endCmd = () => { endWord(); if (words.length) { words.captured = piped || redirected || stack.some(CAPTURES); cmds.push(words); } words = []; piped = false; redirected = false; };
@@ -298,9 +320,12 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       if (DQ.includes(c)) { dq = true; if (w === null) w = ''; continue; }
       if (c === '`') { if (d === '\n') { i++; continue; } if (d === '\r' && cmd[i + 2] === '\n') { i += 2; continue; } if (d) { w = (w || '') + d; i++; } continue; }
       if (c === '$' && d === '{') { const j = cmd.indexOf('}', i + 2), e = j < 0 ? n - 1 : j; w = (w || '') + cmd.slice(i, e + 1); i = e; continue; }   // ${name}
-      if ((c === '$' || c === '@') && d === '(') { endCmd(); stack.push('$('); i++; continue; }
-      if (c === '(') { endCmd(); stack.push('('); continue; }
-      if (c === ')') { endCmd(); if (stack.pop() === '"') { dq = true; w = ''; } continue; }
+      if (((c === '$' || c === '@') && d === '(') || c === '(') {   // r9522 (1): a value (something before it) is captured; at a statement's start it prints
+        const valued = words.length > 0 || w !== null;
+        endCmd(); stack.push(valued ? '$(' : '('); groups.push(cmds.length); if (c !== '(') i++; continue;
+      }
+      if (c === ')') { endCmd(); const top = stack.pop(); if (top === '"') { dq = true; w = ''; } else groupEnds(groups.pop(), i); continue; }
+      if (c === '&' && d !== '&' && w === null && words.length >= 2 && /^[-+*/%]?=$/.test(words[words.length - 1])) { words.callOp = true; continue; }   // r9522 (1): $x = & cmd
       if (c === '<' && d === '#') { const j = cmd.indexOf('#>', i + 2); i = j < 0 ? n : j + 1; continue; }   // a block comment
       if (c === '#' && w === null) { const j = cmd.indexOf('\n', i); if (j < 0) break; i = j - 1; continue; }   // a comment to the line's end
       if (c === '|' && d !== '|' && cmd[i - 1] !== '|') { piped = true; endCmd(); continue; }   // U3a: a pipe — this output goes to the next command
@@ -387,14 +412,14 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     return sp >= 0 ? p.slice(0, sp) : p;
   };
   /** one word → the notice (act name), or null. `folderIsAll`: the folder itself counts as every file in it (a copy of the folder) */
-  const judgeWord = (x, base, folderIsAll) => {
+  const judgeWord = (x, base, folderIsAll, toolWords = false) => {   // toolWords: a store tool's own bare words are its subcommands
     if (typeof x !== 'string' || !x || x.length > WORD_MAX) return null;
     const p = pathOfWord(x);
     // «.» and «./» in the keys folder (or inside it) are that folder, for a cargo carrier (r7074 (2): cd ~/.ssh && scp -r . box:)
     const inStore = typeof base === 'string' && MARK.test(base) ? storeAt(base) : null;   // the line's folder is inside a store
     const dot = folderIsAll && (SEP ? /^\.[\\/]?$/ : /^\.\/?$/).test(p) && !!inStore;
     // reached only through a cd: into ~/.ssh a key-shaped name only (unit 1); into another store any name (its rows name the files)
-    if (!dot && !MARK.test(p) && !KEYNAME.test(lc(baseName(p))) && !(inStore && inStore.s.kind !== 'ssh')) return null;
+    if (!dot && !MARK.test(p) && !KEYNAME.test(lc(baseName(p))) && !(inStore && inStore.s.kind !== 'ssh' && !toolWords)) return null;
     const hit = storeOf(p, base);
     if (hit && hit.rel === '' && folderIsAll) return judge({ ...hit, rel: '*' }, 'name');
     return judge(hit, 'name');
@@ -451,7 +476,6 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   };
   // ── U3a: each store tool's own PRINTING commands (its pages): what they print is a store's private part ──
   const SECRET_FIELD = /(?:^|\.)(aws_access_key_id|aws_secret_access_key|aws_session_token)$/;
-  const outputOf = (args) => { for (let k = 0; k < args.length; k++) { const m = /^(?:-o|--output)(?:=(.*))?$/.exec(args[k]); if (m) return m[1] !== undefined ? m[1] : args[k + 1] || ''; } return ''; };
   const printerOf = (name, args) => {
     const pos = args.filter((x) => !isRedir(x) && !x.startsWith('-'));
     const pair = (a, b) => { const i = pos.indexOf(a); return i >= 0 && pos[i + 1] === b ? i : -1; };
@@ -467,8 +491,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     }
     if (name === 'az' && pair('account', 'get-access-token') >= 0) return { kind: 'azure', file: 'az account get-access-token' };
     if (name === 'kubectl' && pair('config', 'view') >= 0) {
-      if (args.some((x) => /^--raw(?:=true)?$/.test(x))) return { kind: 'kube', file: 'kubectl config view --raw' };
-      if (/\.user\.(password|token|client-key-data|client-certificate-data)\b/i.test(outputOf(args))) return { kind: 'kube', file: 'kubectl config view -o (a user credential field)' };
+      if (args.some((x) => /^--raw(?:=true)?$/.test(x))) return { kind: 'kube', file: 'kubectl config view --raw' };   // the page: «--raw: Display raw byte data and sensitive data»
     }
     if (name === 'gh') {
       if (pair('auth', 'token') >= 0) return { kind: 'gh', file: 'gh auth token' };
@@ -478,6 +501,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   };
   // a store tool's own option that names its credential file — its USE, never a read (kubectl --kubeconfig, docker --config, podman --authfile)
   const CRED_OPT = { kubectl: '--kubeconfig', docker: '--config', podman: '--authfile' };
+  const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
   // U3a, unit 2a's search card: a search tool's PATTERN is text, never a file (GNU grep 3.12 «grep [option]... [patterns] [file]...»;
   // ripgrep «rg [OPTIONS] PATTERN [PATH...]»; Select-String 7.6 -Pattern position 0) — its FILE operands stay judged; -f FILE is read
   const GREP_VAL = /^-[ABCDdm]$|^--(after-context|before-context|context|max-count|include|exclude|exclude-dir|exclude-from|devices|directories|label|binary-files|color|colour|group-separator)$/;
@@ -525,7 +549,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         // r9452: a command there may carry a module's prefix (Microsoft.PowerShell.Management\Get-Content); a dot (dot-sourcing)
         // is stepped over to the command it runs
         const at2 = ws[2] === '.' ? 3 : 2;
-        if (ws.length <= at2 || !/^(?:[A-Za-z][\w.-]*\\)?[A-Za-z][\w.-]*$/.test(ws[at2])) continue;
+        if (ws.length <= at2 || (!ws.callOp && !/^(?:[A-Za-z][\w.-]*\\)?[A-Za-z][\w.-]*$/.test(ws[at2]))) continue;
         ws = Object.assign(ws.slice(at2), { captured: true });   // U3a: its output is the variable's value — captured
       }
       // an INPUT redirect's file is read by the shell into the command — judged for every command (a use's stdin, a loop's < key, $(< key))
@@ -558,10 +582,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         if (credOpt && k > at && (prev === credOpt || x.startsWith(credOpt + '='))) continue;
         if (k < at && prev !== R_OUT && !ASSIGN.test(x)) continue;   // before the command: only a NAME=value's value and a redirect's file
         if (k === at && !(SEP ? /[\\/]/.test(x) : x.includes('/'))) continue;   // the command's own name (a path to a key run as a program still counts)
+        if (ASSIGN.test(x) && prev !== R_OUT && STORE_VARS.has(x.slice(0, x.indexOf('=')))) continue;   // r9522 (3): the tool using its file
         const word = ASSIGN.test(x) && prev !== R_OUT ? x.slice(x.indexOf('=') + 1) : x;
         if (!word || /^\d+$/.test(word)) continue;
         if (word.startsWith('-') && !(MARKP.test(word) && (word.includes('=') || word.includes(':')))) continue;   // an option, unless it hands a path (-Path:… in PowerShell)
-        const n = judgeWord(word, here, false);
+        const n = judgeWord(word, here, false, STORE_TOOLS.test(name));
         if (n) return n;
       }
     }
@@ -578,4 +603,4 @@ function homeOf(env, platform) {
   return String((platform === 'win32' ? e.USERPROFILE : e.HOME) || '');
 }
 
-module.exports = { sshKeyNoticeOf, homeOf };
+module.exports = { sshKeyNoticeOf, homeOf, PATH_TRIGGERS, PRINT_TRIGGERS };

@@ -231,7 +231,8 @@ return module.exports; })();
 async function preTool(input, api, token) {
   try {
     if (process.env.VIBESPACE_SKIP_AGENT_HOOKS) return process.exit(0);
-    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, __sshNotice.homeOf(process.env, process.platform), input.cwd);   // unit 2b: USERPROFILE on Windows
+    let n = null;   // r9522: a matcher that throws passes the step and says so — one line on stderr, kept out of the model's context
+    try { n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, __sshNotice.homeOf(process.env, process.platform), input.cwd); } catch (e) { try { console.error('vibespace-hook: the sign-in notice could not judge this call — the step passes (' + String((e && e.message) || e).slice(0, 200) + ')'); } catch { } return process.exit(0); }
     if (!n) return process.exit(0);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
