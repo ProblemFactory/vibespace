@@ -73,20 +73,3 @@ export function rangeNoteWords(cards) {
   if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a tool call whose result is on a later page may show as still running.');
   return null;
 }
-
-/** E4 stage 2a (主开发 r9280 (6)): A LIVE CUT WHOSE ANCHOR IS OLDER THAN THE HUB's VIEW (its op names the anchor, no ids) — the older cards the
- *  page holds that it takes back, by the cut's own rule (src/rewind-cut.js cutOf) over their lines: from the unmarked anchor (back over
- *  its unmarked batch) on, every unmarked card but a rewind's own notice. `cards`: [{ line, uuid, batchOf, notice, marked }] (a card with
- *  no line is never judged). PURE. → the indexes to mark ([]: the anchor not held here, or held already marked — a twin) */
-export function olderCutMarks(cards, targetUuid) {
-  const list = Array.isArray(cards) ? cards : [];
-  if (typeof targetUuid !== 'string' || !targetUuid) return [];
-  const lined = (c) => !!c && Number.isFinite(c.line);
-  const anchors = list.filter((c) => lined(c) && c.uuid === targetUuid && !c.marked);
-  if (!anchors.length) return [];
-  let from = Math.min(...anchors.map((c) => c.line));
-  for (const c of list) if (lined(c) && c.batchOf === targetUuid && !c.marked) from = Math.min(from, c.line);
-  const out = [];
-  list.forEach((c, i) => { if (lined(c) && c.line >= from && !c.marked && !c.notice) out.push(i); });
-  return out;
-}

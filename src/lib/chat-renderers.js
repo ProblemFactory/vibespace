@@ -2269,7 +2269,10 @@ class ChatRenderers {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-msg-rewind-notice';
       const line = d.placed === false
-        ? t('↶ The conversation was rewound here — what it took back is not in this view.')
+        ? (d.before === true && n > 0   // the anchor lay before this view (主开发 r9364 (5)): what it holds after it was taken back and is struck
+          ? (n === 1 ? t('↶ Rewound to a message before this view — it and the 1 message above were taken back. Files were not rewound.')
+            : t('↶ Rewound to a message before this view — it and the {n} messages above were taken back. Files were not rewound.', { n }))
+          : t('↶ The conversation was rewound here — what it took back is not in this view.'))
         : n === 1 ? t('↶ Rewound to before your message — 1 message taken back. Files were not rewound.')
           : t('↶ Rewound to before your message — {n} messages taken back. Files were not rewound.', { n });
       el.innerHTML = `<span class="chat-system-text">${escHtml(line)}</span>`;

@@ -1196,6 +1196,9 @@ class MessageManager extends MessageWindow {
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
     const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read
+    // E4 stage 2a follow (主开发 r9364 (5)): a resident whose records do not reach the start holds no anchor older than it — every card it
+    // holds lies inside such a cut, so a heal naming one of them is a heal (else the resident would strike what the CLI kept)
+    if (!c.placed && this.recordsFromStart === false) return this.messages.some((m) => m && m.uuid === leafUuid);
     return c.ids.some((id) => { const m = this._cardById(id); return !!m && m.uuid === leafUuid; });
   }
   /** E4 «range cards» (主开发 r8154): the cards a cut reads. A pass of the converter (src/history-pass.js) keeps its older cards as ROWS of a
@@ -1221,8 +1224,17 @@ class MessageManager extends MessageWindow {
       if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
       return { taken: 0, already: true };
     }
-    const prompts = c.ids.filter((id) => isPersonPrompt(this._cardById(id))).length;
-    const ids = applyRewound(list, c.ids, 'rollback');
+    // E4 stage 2a follow (主开发 r9364 (5)): THE ANCHOR BEFORE THIS RESIDENT — a resident whose records do not reach the transcript's start
+    // (rebuildHistory's word: recordsFromStart false) does not hold an anchor older than it: every card it holds before the cut's row
+    // (up to the request's last id) was taken back, as the whole marks them; the notice says the cut began before this view
+    let take = c.ids, before = false;
+    if (!c.placed && this.recordsFromStart === false && ((typeof targetUuid === 'string' && targetUuid) || (typeof leafUuid === 'string' && leafUuid))) {
+      const u = untilId ? list.findIndex((m) => m && m.id === untilId) : -1, end = u >= 0 ? u + 1 : list.length;
+      take = []; for (let i = 0; i < end; i++) { const m = list[i]; if (m && !m.rewound && m.noticeKind !== 'rewound') take.push(m.id); }
+      before = true;
+    }
+    const prompts = take.filter((id) => isPersonPrompt(this._cardById(id))).length;
+    const ids = applyRewound(list, take, 'rollback');
     if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, ids);   // E4 stage 2a: a pass records the marks it set
     if (this._ledger) this._ledger.commit(list);
     if (c.placed && !ids.length) return { taken: 0 };
@@ -1230,15 +1242,15 @@ class MessageManager extends MessageWindow {
     // English fallback + the numbers (the 2.227.4 noticeKind contract)
     const text = c.placed
       ? `Rewound to before your message — ${n} message${n === 1 ? '' : 's'} taken back (files unchanged)`
+      : before && n ? `Rewound to a message before this view — it and the ${n} message${n === 1 ? '' : 's'} above were taken back (files unchanged)`
       : 'The conversation was rewound here — what it took back is not in this view';
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'rewound',
-      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed } }],
+      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed, ...(before ? { before: true } : {}) } }],
     });
     if (emit) {
       this._emit({ op: 'create', message: msg });
       if (n) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
-      else if (!c.placed && typeof targetUuid === 'string' && targetUuid) this._emit(rewoundOp({ harness: 'claude', ids: [], kind: 'rollback', ts: this._currentTs, targetUuid }));   // E4 stage 2a (r9280 (6)): the anchor is older than this view — the page marks the older cards it holds
     }
     return { taken: n };
   }

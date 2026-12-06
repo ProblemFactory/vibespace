@@ -4751,6 +4751,8 @@ export default {
   "Rewind to here — take this message and everything after it back (files stay as they are)": "回到这里 —— 收回这条消息和它之后的所有内容（文件保持现状）",
   "Rewind to here": "回到这里",
   "↶ The conversation was rewound here — what it took back is not in this view.": "↶ 对话在这里回退过 —— 收回的部分不在这个视图里。",
+  "↶ Rewound to a message before this view — it and the 1 message above were taken back. Files were not rewound.": "↶ 已回到这个视图之前的一条消息 —— 它和上面的 1 条消息都已收回。文件没有回退。",
+  "↶ Rewound to a message before this view — it and the {n} messages above were taken back. Files were not rewound.": "↶ 已回到这个视图之前的一条消息 —— 它和上面的 {n} 条消息都已收回。文件没有回退。",
   "↶ Rewound to before your message — 1 message taken back. Files were not rewound.": "↶ 已回到你这条消息之前 —— 收回 1 条消息。文件没有回退。",
   "↶ Rewound to before your message — {n} messages taken back. Files were not rewound.": "↶ 已回到你这条消息之前 —— 收回 {n} 条消息。文件没有回退。",
   "This message cannot be rewound to.": "回不到这条消息之前。",

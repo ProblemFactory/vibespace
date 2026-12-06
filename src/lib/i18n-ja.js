@@ -4750,6 +4750,8 @@ export default {
   "Rewind to here — take this message and everything after it back (files stay as they are)": "ここまで戻す — このメッセージとそれ以降をすべて取り消します（ファイルはそのまま）",
   "Rewind to here": "ここまで戻す",
   "↶ The conversation was rewound here — what it took back is not in this view.": "↶ ここで会話が戻されました — 取り消された部分はこの表示にはありません。",
+  "↶ Rewound to a message before this view — it and the 1 message above were taken back. Files were not rewound.": "↶ この表示より前のメッセージまで戻しました — そのメッセージと上の 1 件を取り消しました。ファイルは戻していません。",
+  "↶ Rewound to a message before this view — it and the {n} messages above were taken back. Files were not rewound.": "↶ この表示より前のメッセージまで戻しました — そのメッセージと上の {n} 件を取り消しました。ファイルは戻していません。",
   "↶ Rewound to before your message — 1 message taken back. Files were not rewound.": "↶ あなたのメッセージの前まで戻しました — 1 件を取り消しました。ファイルは戻していません。",
   "↶ Rewound to before your message — {n} messages taken back. Files were not rewound.": "↶ あなたのメッセージの前まで戻しました — {n} 件を取り消しました。ファイルは戻していません。",
   "This message cannot be rewound to.": "このメッセージの前には戻せません。",
