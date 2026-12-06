@@ -4183,9 +4183,35 @@ export function hostDesignDiff(plan, names) {
   return { onlyThere: only, onlyHere: extra, split: [...new Set(splitOf.values())].sort().map((name) => ({ name, parts: familyOf(name) })) };
 }
 const HOST_ARG = ['desktop', 'binary', 'hosted', 'self'];
+// THE PUSH ROAD's HANDED ROWS (主开发 r9464 / r9477, lane bl-ci): the road's earlier-tip rule asks --list-affected with --host set to the
+// class --self-hosted printed for the row; a HANDED class is asked AS WHAT IT IS — handed:<door>[+<door>…], every door a DOORS row on the
+// box road — and answers the rows of EXACTLY that class (a row of two doors never stands for a row of one, nor the reverse). Still
+// refused, each by its words: by-word:… (a fence or kernel row stands only on the coordinator's word, never by an earlier reading),
+// never:… (partial by law at every cut), a door outside the table, a door whose road is not the box, an empty or malformed class.
+const isHandedClass = (want) => typeof want === 'string' && /^(?:handed|by-word|never):/.test(want);
+/** PURE: why a handed class cannot be asked, or null when it can (handed:<door>[+<door>…], every door a box-road row of DOORS). */
+export function handedHostProblem(want) {
+  const m = /^(handed|by-word|never):([a-z][a-z-]*(?:\+[a-z][a-z-]*)*)$/.exec(String(want || ''));
+  if (!m) return `a handed class is handed:<door>[+<door>…] (got '${want}')`;
+  if (m[1] === 'by-word') return `${want} stands only on the coordinator's word, never by an earlier reading — no road asks it`;
+  if (m[1] === 'never') return `${want} is partial by law at every cut — no reading stands for it`;
+  for (const d of m[2].split('+')) {
+    const row = DOORS.find((x) => x.door === d);
+    if (!row) return `'${d}' is no door of the table (${DOORS.map((x) => x.door).join(' / ')}) — got '${want}'`;
+    if (row.road !== 'box') return `the ${d} door's road is '${row.road}', not the box — its rows print ${row.road}:… (got '${want}')`;
+  }
+  return null;
+}
+/** the --host words, or null: a runner (HOST_ARG) or an askable handed class */
+export const hostArgProblem = (want) => (isHandedClass(want) ? handedHostProblem(want) : HOST_ARG.includes(want) ? null : `--host wants ${HOST_ARG.join(' | ')} or a handed class handed:<door>[+<door>…] (got '${want === null || want === undefined ? '' : want}')`);
 /** The suites of `suites` one runner runs: 'desktop' | 'binary' | 'hosted' | 'self' (= desktop + binary). */
 export function hostFilter(suites, want, { sourceOf = () => '' } = {}) {
-  if (!HOST_ARG.includes(want)) throw new Error(`--host wants ${HOST_ARG.join(' | ')} (got '${want}')`);
+  if (isHandedClass(want)) {   // r9477: the push road's handed row, asked as what it is — EXACT class only
+    const p = handedHostProblem(want);
+    if (p) throw new Error(`--host: ${p}`);
+    return suites.filter((s) => handedClassOf(s) === want);
+  }
+  if (!HOST_ARG.includes(want)) throw new Error(`--host wants ${HOST_ARG.join(' | ')} or a handed class handed:<door>[+<door>…] (got '${want}')`);
   const keep = new Set(hostPlan(suites, { sourceOf })[want].map((s) => s.name));
   return suites.filter((s) => keep.has(s.name));
 }
@@ -7311,9 +7337,10 @@ function main(argv) {
   const shard = shardArg === null ? null : parseShard(shardArg);
   if (shardArg !== null && !shard) { console.error(`✗ --shard wants <i>/<n> with 1 ≤ i ≤ n (got '${shardArg}')`); return exitFlushed(2); }
   if (arg('reap')) return exitFlushed(reapByHand({ dryRun: !!arg('dry-run') }));
-  // --host=<desktop|binary|hosted|self>: the suites ONE runner runs (HOSTS); a bad name is a loud exit 2
+  // --host=<desktop|binary|hosted|self>: the suites ONE runner runs (HOSTS); or a handed class handed:<door>[+<door>…] asked as what it
+  // is (主开发 r9477: the push road's earlier-tip rule); a bad name or an unaskable class is a loud exit 2 with its words
   const host = str('host');
-  if (arg('host') !== undefined && !HOST_ARG.includes(host)) { console.error(`✗ --host wants ${HOST_ARG.join(' | ')} (got '${host === null ? '' : host}')`); return exitFlushed(2); }
+  if (arg('host') !== undefined) { const bad = hostArgProblem(host); if (bad) { console.error(`✗ ${bad.startsWith('--host') ? bad : '--host: ' + bad}`); return exitFlushed(2); } }
   const overlapArg = str('serial-overlap');
   const serialOverlap = overlapArg === null ? null : Number(overlapArg);
   if (overlapArg !== null && !(Number.isInteger(serialOverlap) && serialOverlap >= 0)) { console.error(`✗ --serial-overlap wants an integer ≥ 0 (got '${overlapArg}')`); return exitFlushed(2); }

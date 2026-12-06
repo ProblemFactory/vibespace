@@ -179,6 +179,30 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the 7 hosted shard
       && C.handedClassOf({ handed: ['cli-fence', 'vendor-turn'] }) === 'never:cli-fence+vendor-turn' && C.handedClassOf({}) === null,
       'the class a row prints: «handed:<door>» on the box road, «by-word:<doors>» when any door is by word, «never:<doors>» when any door is never run, none without a field');
   }
+  // THE PUSH ROAD's HANDED ROWS (主开发 r9464 / r9477, lane bl-ci): the road's earlier-tip rule asks --list-affected with --host set to
+  // the class --self-hosted printed; a handed class is asked AS WHAT IT IS (exact match), the rest still refused by name
+  {
+    const H = (n, handed) => ({ name: `test-h-${n}`, tier: 'heavy', ...(handed ? { handed, handedWhy: 'what it reaches, through what' } : {}) });
+    const rows = [H('drv', 'driver'), H('drv2', 'driver'), H('two', ['driver', 'docker']), H('dock', 'docker'), H('ssh', 'ssh-machine'), H('fence', 'cli-fence'), H('kern', 'kernel'), H('plain', null)];
+    const listedBy = (F, want) => F(rows, want).map((s) => s.name.slice(7)).join(',');
+    const L = { driver: listedBy(C.hostFilter, 'handed:driver'), two: listedBy(C.hostFilter, 'handed:driver+docker'), docker: listedBy(C.hostFilter, 'handed:docker'), ssh: listedBy(C.hostFilter, 'handed:ssh-machine') };
+    console.log(`    the push road's handed classes, each asked as what it is, listed: handed:driver → ${L.driver}; handed:driver+docker → ${L.two}; handed:docker → ${L.docker}; handed:ssh-machine → ${L.ssh}`);
+    ok(L.driver === 'drv,drv2' && L.two === 'two' && L.docker === 'dock' && L.ssh === 'ssh',
+      'a handed class asked AS WHAT IT IS lists exactly its rows — a row of two doors never stands for a row of one (handed:driver leaves «two» out), nor the reverse (handed:driver+docker leaves «drv» out)', L);
+    const refusedBy = (want) => { try { C.hostFilter(rows, want); return null; } catch (e) { return String(e.message); } };
+    const R = { byWord: refusedBy('by-word:cli-fence'), never: refusedBy('never:vendor-turn'), noDoor: refusedBy('handed:nosuch'), notBox: refusedBy('handed:kernel'), empty: refusedBy('handed:'), malformed: refusedBy('handed:driver+'), noRunner: refusedBy('laptop') };
+    ok(/coordinator's word/.test(R.byWord || '') && /partial by law/.test(R.never || '') && /no door of the table/.test(R.noDoor || '') && /not the box/.test(R.notBox || '') && /handed:<door>/.test(R.empty || '') && /handed:<door>/.test(R.malformed || '') && /--host wants/.test(R.noRunner || ''),
+      'still REFUSED, each by its words: by-word:… (the coordinator\'s word only), never:… (partial by law), a door outside the table, a door whose road is not the box, an empty class, a malformed one, a name that is no runner', R);
+    const cliR = (args) => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'ci.mjs'), ...args], { cwd: REPO, encoding: 'utf-8', env: { ...process.env, ...GIT_ENV } });
+    const askOk = cliR(['--list-affected', '--range=HEAD..HEAD', '--host=handed:driver']), askBy = cliR(['--list-affected', '--range=HEAD..HEAD', '--host=by-word:cli-fence']);
+    ok(askOk.status === 0 && askBy.status === 2 && /coordinator's word/.test(askBy.stderr || ''),
+      `the road's own question at the CLI: --list-affected --host=handed:driver answers (exit ${askOk.status}); --host=by-word:cli-fence exits ${askBy.status} with its words`, { ok: (askOk.stderr || '').slice(-300), by: (askBy.stderr || '').slice(-300) });
+    // RED: a copy of ci.mjs without the new branch — today's refusal of every handed class (the eighteen rows of .436's cut worded by hand)
+    const CISRC = fs.readFileSync(path.join(REPO, 'scripts', 'ci.mjs'), 'utf-8'), BRANCH = '  if (isHandedClass(want)) {   // r9477';
+    const OLD = CISRC.split(BRANCH).length === 2 ? await import(pathToFileURL(mutantCopies('ci-handed-host', REPO).write('scripts/ci.mjs', CISRC.replace(BRANCH, '  if (false) {   // r9477'), 'no-handed-branch', { esm: true })).href) : null;
+    let oldWords = null; try { OLD && OLD.hostFilter(rows, 'handed:driver'); } catch (e) { oldWords = String(e.message); }
+    ok(!!OLD && /--host wants/.test(oldWords || ''), `RED (a copy of ci.mjs without the handed branch): handed:driver is refused as no runner («${(oldWords || '').slice(0, 90)}») — the leg above goes red on it`);
+  }
   // the hosted half: 7 shards (since 2026-11-12, int397 — six could not hold the 45-min limit), LPT over the checked-in runner times
   const tm = C.shardTimings(REPO);
   const hosted = plan.hosted;
