@@ -41,26 +41,22 @@ const BROWSER_SERVE_OPS = Object.freeze(['version', 'status', 'start', 'stop', '
  *  daemon its own process.env, which never carried the hub's secrets). */
 function install({ env = process.env, homeDir = os.homedir(), log = null, cmd = 'agent-browser', execFileImpl = undefined, displayProbe = null, platform = process.platform, fsx = null, socketDirBase = null } = {}) {
   const facts = F.createBrowserFacts({ env, cmd, ...(execFileImpl ? { execFileImpl } : {}) });
-  const socket = machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log });   // 主开发 r9426 (row B-ae3c)
-  const runtime = F.createBrowserRuntime({ env, cmd, log, ...(execFileImpl ? { execFileImpl } : {}), socketDir: socket.use || null });
+  // 主开发 r9426 (row B-ae3c) / r9530 (1): the root decided at install; a REFUSAL is decided again at the next start (`decideSocket`),
+  // a folder stays decided — every op reads the one held now
+  const decideSocket = () => machineSocketRoot({ env, homeDir, platform, base: socketDirBase, log });
+  const bs = { socket: decideSocket(), decideSocket };
+  const runtime = F.createBrowserRuntime({ env, cmd, log, ...(execFileImpl ? { execFileImpl } : {}), socketDir: () => (bs.socket && bs.socket.use) || null });
   // lane headless-fallback: the display probe runs HERE, where the browser runs (injectable for the gate)
   // lane remote-profile-start: the machine's platform + env + file reads (injectable: the gate's fake win32 / darwin machines)
-  return { facts, runtime, homeDir: String(homeDir), cmd, displayProbe: typeof displayProbe === 'function' ? displayProbe : () => F.probeDisplay({ env }), platform: String(platform), env, fsx: fsx || FSX, socket };
+  return Object.assign(bs, { facts, runtime, homeDir: String(homeDir), cmd, displayProbe: typeof displayProbe === 'function' ? displayProbe : () => F.probeDisplay({ env }), platform: String(platform), env, fsx: fsx || FSX });
 }
-/** 主开发 r9426 (row B-ae3c): THIS MACHINE's SOCKET ROOT, DECIDED ONCE per process — the hub's keeper decides its own the same
- *  way (one decision, src/browser-profiles.js socketDirDecision by the keeper's longest names; one folder check,
- *  src/socket-dir.js). Set ONLY when this machine's own root ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put
+/** 主开发 r9426 (row B-ae3c): THIS MACHINE's SOCKET ROOT, decided at install — a refusal decided again at the next start (r9530 (1)).
+ *  The hub's keeper decides its own by the SAME function (src/socket-dir.js decideSocketRoot: socketDirDecision by the keeper's
+ *  longest names, and the one folder check). Set ONLY when this machine's own root ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put
  *  a profile's socket past the driver's 103 bytes: otherwise every op hands the driver exactly the release's environment.
- *  → socketDirDecision's answer + `use` (the folder, verified) | `refused` (why it cannot be used: a start refuses by name). */
+ *  → socketDirDecision's answer + `use` (the folder, verified) | `refused` (why it cannot be used: a start refuses by name, then decides again). */
 function machineSocketRoot({ env = process.env, homeDir = os.homedir(), platform = process.platform, base = null, log = null } = {}) {
-  if (String(platform) === 'win32') return { needed: false };
-  const uid = typeof process.getuid === 'function' ? process.getuid() : null;
-  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: (env && env.HOME) || homeDir, xdgRuntimeDir: env && typeof env.XDG_RUNTIME_DIR === 'string' && env.XDG_RUNTIME_DIR ? env.XDG_RUNTIME_DIR : null, socketDir: null, uid, base: base || B.SOCKET_DIR_BASE });
-  if (!d.needed) return d;
-  if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
-  const r = require('./socket-dir.js').ownedSocketDir(d.dir, { recursive: true, uid });
-  if (!r.ok) { try { if (log) (log.warn || log.log || log).call(log, `[browser-serve] ${B.socketRootRefusal(d, r.why)}`); } catch { } return { ...d, refused: r.why }; }
-  return { ...d, use: d.dir };
+  return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env, homeDir, platform, base, warn: (t) => { try { if (log) (log.warn || log.log || log).call(log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } });
 }
 
 /**
@@ -248,6 +244,7 @@ async function runBrowserServeOp(bs, action, params = {}) {
   if (op === 'start') {
     // lane remote-profile-start: no CLI here ⇒ refused BY NAME with the one step, before anything is created on this machine
     { const cli = cliFact(bs); if (!cli.found) { const step = stepFor('browser_cli_missing', bs.platform || process.platform); return { ok: false, code: 'browser_cli_missing', error: 'no browser can start on this machine: the browser tool VibeSpace runs is not installed here — the user installs it once on this machine (the Agent browser panel names the one command)', step }; } }
+    if (bs.socket && bs.socket.needed && !bs.socket.use && typeof bs.decideSocket === 'function') bs.socket = bs.decideSocket();   // 主开发 r9530 (1): a refusal is decided again at each start
     if (bs.socket && bs.socket.needed && !bs.socket.use) return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(bs.socket, bs.socket.refused) };   // B-ae3c: no root fits — by name, before anything is created here
     try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { return { ok: false, code: 'dir_unwritable', error: `cannot create the profile directory ${dir}: ${e.message}` }; }
     const headed = p.headed === true || p.headed === 'yes' ? true : (p.headed === false || p.headed === 'no' ? false : null);

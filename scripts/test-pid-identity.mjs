@@ -898,7 +898,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const KEnv = await import(pathToFileURL(pEnv).href);
     ok(JSON.stringify(KEnv.ownEnvOf(eid, { ...eo, what: 'the planted measure', prefix: 'AGENT_BROWSER_' })).includes('not-for-the-leg'), 'RED (planted copy, the prefix rule taken out): the whole environment leaves the reader — the rule is what keeps it to the named parts');
     // r8537 / r8647 / r8655: THE CENSUS of B-1279's thirteen box suites, read off each suite's own text — three numbers
-    const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs'];
+    const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs',
+      'scripts/test-browser-long-home.mjs'];   // row B-ae3c (主开发 r9521 (a)): the box row of a keeper on a long home — its keepers census the run's own table
     // THE RULED single-identity reads, by the name each call gives (主开发 r8647: live 4b and mediation's leg 4; r8655: live 9 the third)
     const SINGLE = Object.freeze({
       'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],
@@ -923,7 +924,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       return out;
     };
     const texts = Object.fromEntries(BOX.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')])), CS = census(texts);
-    // r8939: THE SIXTEEN BOX ROWS — the thirteen and the three driver-handed walker rows; the scrub, the home and the loopback read them all
+    // r8939: THE BOX ROWS — the box suites above and the three driver-handed walker rows; the scrub, the home and the loopback read them all
     const ROWS = [...BOX, 'scripts/test-browser-environment-measure.mjs', 'scripts/test-browser-passkey-chrome.mjs', 'scripts/test-browser-profiles.mjs'];
     const rowTexts = Object.fromEntries(ROWS.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     console.log(`  · THE CENSUS (B-1279) of the ${BOX.length} box suites: signals chosen by a walk ${CS.walks.length ? CS.walks.join(', ') : 0} (no walk of the process table at all); environment reads outside the one reader ${CS.env.length ? CS.env.join(', ') : 0}; single-identity reads by name ${CS.named}; read-only counts through the one reader ${CS.reader}`);
