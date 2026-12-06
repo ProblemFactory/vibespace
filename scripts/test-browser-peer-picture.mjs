@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+// THE VIEWPORT PICTURE's PURE HALF (row B-98ea unit 2d, C1, lane lg-vault-file, 主开发 r9077 / r9191; the measures F1–F3) —
+// src/browser-peer-picture.js. Fast, in-process:
+//   ① THE FIELD TABLE's census: every input type of the HTML standard is a row (cover, or shown with its reason); a type the table
+//      does not name answers FIELD_UNKNOWN and REFUSES the picture (never shown). RED: a copy of the table missing «password».
+//   ② THE RATIO (F1): dpr × the visual viewport's scale against the image's height over the viewport's, ±0.5 % — the base and the
+//      pinch the measure read pass; a picture 1 % off, or a number not read, is NOT TAKEN (ratio).
+//   ③ THE SIZE before any decode (2048² px, 12 MiB of PNG) and as it leaves (4 MiB after the cover) — picture_too_large past each.
+//   ④ ONE READ: a field to cover gives its box; an open list or picker (F2: `:open`), a focused field the page marks invalid (F2/F2b:
+//      its bubble paints inside the picture and no read sees it), a document in design mode, an unnamed field — each NOT TAKEN by name.
+//      RED: a copy that lets a focused invalid field through.
+//   ⑤ THE BRACKET: the two reads around the capture agree (viewport, scale, ratio, focus, every box within 1 px, the frames) within
+//      their bounds (5 s whole, 800 ms a read) — else moved / slow.
+//   ⑥ the ONE read's source reads what the verdicts judge; ⑦ the three codes have the asking side's own words, in zh and ja.
+// Run: node scripts/test-browser-peer-picture.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+const require = createRequire(import.meta.url);
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { ok, report } = checker();
+const DIR = scratchDir('peer-picture');
+const MC = mutantCopies('browser-peer-picture', REPO);
+const P = require(path.join(REPO, 'src/browser-peer-picture.js'));
+const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const PSRC = src('src/browser-peer-picture.js');
+
+console.log('① the field table: every input type of the HTML standard is a row; an unnamed type refuses');
+{
+  // the HTML standard's input type states, typed here on their own (never read off the module)
+  const HTML_TYPES = ['hidden', 'text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week', 'time', 'datetime-local', 'number', 'range', 'color', 'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button'];
+  const census = (M) => ({ missing: HTML_TYPES.filter((t) => !Object.prototype.hasOwnProperty.call(M.PICTURE_FIELDS.input, t)), extra: Object.keys(M.PICTURE_FIELDS.input).filter((t) => !HTML_TYPES.includes(t)), listed: [...M.INPUT_TYPES].sort().join() === [...HTML_TYPES].sort().join() });
+  const c = census(P);
+  console.log(`  · ① ${HTML_TYPES.map((t) => `${t} ${P.PICTURE_FIELDS.input[t] ? P.PICTURE_FIELDS.input[t].as : 'NONE'}`).join(' · ')}`);
+  ok(c.missing.length === 0 && c.extra.length === 0 && c.listed, `every input type (${HTML_TYPES.length}) has its row — none missing, none extra, INPUT_TYPES the same list`, c);
+  ok(['text', 'password', 'email', 'search', 'tel', 'url', 'number', 'date', 'file'].every((t) => P.fieldRow('input', t).as === 'cover') && ['textarea', 'select', 'editable', 'designMode'].every((k) => P.fieldRow(k).as === 'cover'), 'every kind that holds a person\'s typed text or choice is COVERED (the text inputs, password, the date family, number, file, textarea, select, an editable region, design mode)');
+  ok(P.fieldRow('input', 'x-unknown') === P.FIELD_UNKNOWN && P.fieldRow('marquee') === P.FIELD_UNKNOWN && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [{ kind: 'input', type: 'x-unknown', box: { x: 0, y: 0, w: 5, h: 5 } }] }).why === 'unknown_field', 'a kind the table does not name answers FIELD_UNKNOWN and REFUSES the picture (unknown_field) — never shown');
+  const red = census(MC.load('src/browser-peer-picture.js', anchored(PSRC, "password: { as: 'cover', why: 'a secret' },", '', 'the table without password'), 'no-password'));
+  ok(red.missing.includes('password'), 'RED (a copy of the table missing «password»): the census names it — ① reads it', red);
+}
+
+console.log('② the ratio (F1): dpr × scale against the image\'s height over the viewport\'s, ±0.5 %');
+{
+  const base = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 693, imageH: 693 });
+  const pinch = P.ratioVerdict({ scale: 2, dpr: 1, viewportH: 346.5, imageH: 693 });   // F1 (d): visual viewport 525×346.5 at scale 2, the PNG 1050×693
+  const off = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 693, imageH: 700 });
+  const none = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 0, imageH: 693 });
+  ok(base.ok && pinch.ok && Math.abs(pinch.ratio - 2) < 1e-9, 'the measured base (1050×693 at scale 1) and the measured pinch (scale 2, the image twice the viewport) both pass', { base, pinch });
+  ok(!off.ok && off.why === 'ratio' && !none.ok && none.why === 'ratio', 'a picture 1 % off its scale, or a number not read, is NOT TAKEN (ratio)', { off, none });
+}
+
+console.log('③ the size before any decode, and as it leaves');
+{
+  const MiB = 1048576;
+  ok(P.sizeVerdict({ width: 2048, height: 2048, bytes: MiB }).ok && P.sizeVerdict({ width: 2560, height: 1600, bytes: MiB }).ok, '2048² px and the largest measured capture (2560 × 1600) pass the header\'s read');
+  ok(P.sizeVerdict({ width: 2049, height: 2048, bytes: MiB }).code === 'picture_too_large' && P.sizeVerdict({ width: 100, height: 100, bytes: 12 * MiB + 1 }).code === 'picture_too_large', 'past 2048² px, or past 12 MiB of PNG, picture_too_large BEFORE any decode');
+  ok(P.sizeVerdict({ width: 100, height: 100, bytes: 4 * MiB, covered: true }).ok && P.sizeVerdict({ width: 100, height: 100, bytes: 4 * MiB + 1, covered: true }).code === 'picture_too_large', 'after the cover, 4 MiB at most as it leaves');
+}
+
+console.log('④ one read: the boxes to cover; an open list, a focused invalid field, design mode — NOT TAKEN by name');
+{
+  const vp = { viewport: { w: 1050, h: 693, scale: 1 }, dpr: 1 };
+  const fine = P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'password', box: { x: 10, y: 20, w: 200, h: 30 } }, { kind: 'input', type: 'checkbox', box: { x: 10, y: 60, w: 16, h: 16 } }, { kind: 'input', type: 'email', invalid: true, box: { x: 10, y: 90, w: 200, h: 30 } }] });
+  ok(fine.ok && fine.cover.length === 2 && fine.cover[0].w === 200, 'a password and an email (invalid but not focused) are COVERED by their boxes; a checkbox is shown', fine);
+  const open = P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true, box: { x: 0, y: 0, w: 100, h: 20 } }] });
+  const bubble = P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true, box: { x: 0, y: 0, w: 100, h: 20 } }] });
+  const design = P.readVerdict({ ...vp, designMode: true, fields: [] });
+  const unread = P.readVerdict(null);
+  ok(open.why === 'open_field' && bubble.why === 'invalid_focus' && design.why === 'design_mode' && unread.why === 'read_failed', 'an open list (it may paint outside its box), a FOCUSED field the page marks invalid (its bubble paints inside the picture and no read sees it — F2/F2b), design mode, a read not formed: each NOT TAKEN by its name', { open, bubble, design, unread });
+  const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (f.focused === true && f.invalid === true) return { ok: false, why: 'invalid_focus' };\n", '', 'no bubble refusal'), 'no-bubble');
+  const redV = RED.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true, box: { x: 0, y: 0, w: 100, h: 20 } }] });
+  ok(redV.ok === true, 'RED (a copy that lets a focused invalid field through): the picture would carry the bubble — ④ reads it', redV);
+}
+
+console.log('⑤ the bracket: the two reads agree, within their bounds');
+{
+  const r = (o = {}) => ({ viewport: { w: 1050, h: 693, scale: 1 }, dpr: 1, focus: null, fields: [{ kind: 'input', type: 'text', box: { x: 10, y: 20, w: 200, h: 30 } }], frames: [], ...o });
+  const t = { wholeMs: 900, readsMs: [40, 45] };
+  ok(P.bracketVerdict(r(), r(), t).ok && P.bracketVerdict(r(), r({ fields: [{ kind: 'input', type: 'text', box: { x: 11, y: 20, w: 200, h: 30 } }] }), t).ok, 'the same reads pass; a box one CSS px off passes');
+  const moved = [P.bracketVerdict(r(), r({ viewport: { w: 730, h: 493, scale: 1 } }), t), P.bracketVerdict(r(), r({ viewport: { w: 1050, h: 693, scale: 2 } }), t), P.bracketVerdict(r(), r({ fields: [{ kind: 'input', type: 'text', box: { x: 12, y: 20, w: 200, h: 30 } }] }), t), P.bracketVerdict(r(), r({ focus: 'f0' }), t), P.bracketVerdict(r(), r({ frames: [{ x: 0, y: 0, w: 10, h: 10, src: 'http://x.test' }] }), t)];
+  ok(moved.every((v) => !v.ok && v.why === 'moved'), 'a resize, a pinch, a box two px off, the focus moved, a frame that came between the reads: each NOT TAKEN (moved) — F1 read the second read seeing a resize and a pinch', moved);
+  const slow = [P.bracketVerdict(r(), r(), { wholeMs: 5001, readsMs: [40, 40] }), P.bracketVerdict(r(), r(), { wholeMs: 900, readsMs: [801, 40] })];
+  ok(slow.every((v) => !v.ok && v.why === 'slow'), 'past 5 s whole or 800 ms a read: NOT TAKEN (slow)', slow);
+}
+
+console.log('⑤b every reason a verdict refuses by has its words (UNREADABLE_WHYS)');
+{
+  const seen = new Set();
+  const vp = { viewport: { w: 1, h: 1, scale: 1 }, dpr: 1 };
+  for (const v of [P.ratioVerdict({}), P.readVerdict(null), P.readVerdict({ ...vp, designMode: true }), P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'zz' }] }), P.bracketVerdict({}, { viewport: { w: 2 } }, { wholeMs: 1, readsMs: [] }), P.bracketVerdict({}, {}, { wholeMs: 9999, readsMs: [] }), P.sizeVerdict({})]) if (v && v.why) seen.add(v.why);
+  const missing = [...seen].filter((w) => !Object.prototype.hasOwnProperty.call(P.UNREADABLE_WHYS, w));
+  ok(seen.size >= 8 && missing.length === 0, `every reason the verdicts refuse by (${[...seen].join(', ')}) has its words in UNREADABLE_WHYS — the owning side logs and counts them, never page text`, { missing });
+}
+
+console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\'s own words, zh and ja');
+{
+  const s = P.pictureReadSource();
+  ok(/^\(\(\) => \{/.test(s.trim()) && ["':open'", "':invalid'", 'visualViewport', 'devicePixelRatio', 'designMode', 'getBoundingClientRect', 'iframe, frame'].every((w) => s.includes(w)), 'the ONE read (an expression for an isolated world) reads the viewport, the device ratio, design mode, each field\'s box, `:open`, `:invalid`, the focus and the frames');
+  const PL = src('src/peer-link.js'), ZH = src('src/lib/i18n-zh.js'), JA = src('src/lib/i18n-ja.js');
+  const keyOf = (code) => { const m = PL.match(new RegExp(`\\n  ${code}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`)); return m ? m[1].replace(/\\'/g, "'") : null; };
+  const rows = P.PICTURE_CODES.map((c) => ({ c, key: keyOf(c) }));
+  const inDict = (D, k) => D.includes(JSON.stringify(k) + ':') || D.includes(`'${k.replace(/'/g, "\\'")}':`);
+  ok(rows.every((x) => x.key) && rows.every((x) => inDict(ZH, x.key) && inDict(JA, x.key)), `picture_busy, picture_too_large and picture_unreadable each have the asking side's own words in CODE_WORDS, with zh and ja — ${rows.map((x) => `${x.c} «${x.key}»`).join('; ')}`, rows);
+  ok(!/\bref\b|@e\d/.test(rows.find((x) => x.c === 'picture_too_large').key || 'ref'), 'picture_too_large names no ref form (2e is not stated yet)');
+}
+
+fs.rmSync(DIR, { recursive: true, force: true });
+report();
