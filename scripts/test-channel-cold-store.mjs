@@ -540,7 +540,7 @@ try {
         `the merge road: two accounts' ${g.row.bytes} bytes (29 a thread + C5 unit B's live bitmap) and a third's 116 would pass 580 — not merged (its count ${g.k3.rows}), its next landing «${g.next}», the row ${g.row.bytes} of ${g.row.ceiling}`);
       ok(g.b.join() === 'answered,answered,archive-over-ceiling' && g.l3 === 'cold-ceiling' && g.frow.bytes === 522 + X.liveBytes(10) + X.liveBytes(8),
         `the build road: a fresh start builds the first two and refuses the third by name (${g.b.join(', ')}), its landing «${g.l3}», the row ${g.frow.bytes}`);
-      const OLD = anchored(anchored(STORE_SRC, '    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD)) {', '    if (X.bytesOf(A.gen) + (A.gen.n + s.rows) * X.BYTES_PER_THREAD > arraysMaxBytes) {', 'the per-account rule'),
+      const OLD = anchored(anchored(STORE_SRC, '    if (!fits(X.bytesFor(A.gen.n + s.rows))) {', '    if (X.bytesOf(A.gen) + X.bytesFor(A.gen.n + s.rows) > arraysMaxBytes) {', 'the per-account rule'),
         '      if (!fits(need)) {\n', '      if (false) {\n', 'no build road check');
       const r = await run('k-red', storeCopy(OLD, 'per-account'));
       ok(r.k3.rows === 4 && r.row.bytes > r.row.ceiling && r.b[2] === 'answered' && r.frow.bytes > r.frow.ceiling,
@@ -618,7 +618,7 @@ try {
     const n0 = said0();
     await s.land(ACCT, range(10, 20)); await s.settled(ACCT);
     ok(s.counts(ACCT).rows === 10 && !!(await look(s, 'c15')) && said.slice(n0).some((l) => /ceiling/.test(l)), 'past the ceiling: the next generation is not built — the counts stay 10, the landed rows answer by key, said once');
-    const NOCAP = anchored(STORE_SRC, '    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD))', '    if (false)', 'the ceiling');
+    const NOCAP = anchored(STORE_SRC, '    if (!fits(X.bytesFor(A.gen.n + s.rows)))', '    if (false)', 'the ceiling');   // C5's follow: the bitmap's bytes asked too
     const sr = storeAt('m-red', { arraysMaxBytes: 29 * 15 }, storeCopy(NOCAP, 'no-cap')).start(); await sr.ready(ACCT, KNOWN); await sr.land(ACCT, range(0, 10)); await sr.settled(ACCT); await sr.land(ACCT, range(10, 20)); await sr.settled(ACCT);
     ok(sr.counts(ACCT).rows === 20, `RED (the ceiling cut, in a copy): the arrays grow past it (${sr.counts(ACCT).rows} threads, ${sr.cacheCensus()[0].bytes} bytes over ${sr.cacheCensus()[0].ceiling})`);
     // scan: the names blocks, every match live; the newest: from the ROWS, a lying head never believed
