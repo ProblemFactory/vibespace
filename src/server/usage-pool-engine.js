@@ -9855,11 +9855,22 @@ function notePoolAuthFailure(session, sid, info = {}) {
     if (!linkId) return;   // no link: nothing for the eviction to move (an unplaced conversation is its own road's)
     const now = Date.now();
     const memberId = servedMemberOf(session && session._webuiId === sid ? session : { ...session, _webuiId: sid });   // asked for the conversation the failure is (its sid), as the link is
-    if (!memberId) { authFailureNobody(session, sid, poolId, a, linkId, info, now); return; }
+    // 主开发 r9268 (3), ruling (b): NOBODY — the one answer names no member (the record lags a failed write, the ledger is held or unread,
+    // the hold names a removed member — each said by the record's own line). NO member is marked (never the link's member by default) and
+    // the default never moves (defaultMoved compares with the member that failed: none); the conversation's OWN link is moved by THIS road
+    // and its rules (the same-provider rule from the link's member, the pool's billing setting, a restart through the one door only where
+    // the pool is not hot — one 'pool-restart', never a turn: no continue is called here), so a row lands and the next failure has a
+    // member to book it on. A FOLLOWER of the default (no own link) is moved by nothing: said, and its row lands at the default's next
+    // move or its next start
+    const nobody = !memberId;
+    const fromId = memberId || linkId;   // the member a move leaves: the one that failed — at nobody the link's, never marked
+    const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
+    const sayNobody = (line) => { if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`})`); };
+    if (nobody && !hasOwnLink) { if (now - (_authNoteAt.get('nobody:' + sid) || 0) < 60000) return; _authNoteAt.set('nobody:' + sid, now); sayNobody('it follows the pool\'s default, so nothing is moved: its row lands at the default\'s next move or its next start'); return; }
     // throttle PER (member, session) — the member-keyed version left every
     // OTHER conversation pinned to the banned account for 60s each (review
     // finding: 3 sessions on A, A banned, only the first escaped)
-    const tkey = memberId + ':' + sid;
+    const tkey = (memberId || 'nobody') + ':' + sid;
     if (now - (_authNoteAt.get(tkey) || 0) < 60000) return;
     _authNoteAt.set(tkey, now);
     // A LAPSE is persisted on the member's record and said ONCE per episode (noteMemberServeFailure) — never
@@ -9886,7 +9897,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
       ? ((typeof li.msLeft === 'number' && li.msLeft <= 0 && li.refreshExpiresAt) ? said(PNK.authLoginEnded, { phrase: said(loginWallPhrase(li)), when: { when: Number(li.refreshExpiresAt), form: 'iso' } }) : said(PNK.authLogin, { phrase: said(loginWallPhrase(li)) }))
       : { quote: info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}` };
     const stateNode = loginDead ? whyNode : said(PNK.authFailing, { why: whyNode });
-    if (!lapsed && !memberAuthFailed(memberId)) {
+    if (!nobody && !lapsed && !memberAuthFailed(memberId)) {
       _memberAuthFail.set(memberId, { at: now, reason: why, tok: credsTokenSig(memberId) });
       try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${memberId}: ${why}` }); } catch { }
     }
@@ -9894,14 +9905,15 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // same rule as healthyPoolMembers: an evicted session may not be moved onto
     // credentials that cannot authorize a request (2026-09-07)
     // (q-053 P0b) …and never onto another provider: an eviction re-points a link — a cross-provider move is the owner's card
-    const alive = healthyPoolMembers(poolId).filter((m) => m.id !== memberId && sameProvider(poolProviderOf(a)(memberId), poolProviderOf(a)(m.id)));
+    const alive = healthyPoolMembers(poolId).filter((m) => m.id !== fromId && sameProvider(poolProviderOf(a)(fromId), poolProviderOf(a)(m.id)));
     if (!alive.length) {
+      if (nobody) { sayNobody(`no other member of its provider can take it: it stays on ${nameOf(linkId)}`); return; }
       if (lapsed) { console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} lapsed and no other member can take over`); return; } // the episode's For-you item already said it
       sayPoolNotice(`pool-authfail-stuck-${memberId}-${Math.floor(now / 3600000)}`, said(PNK.authStuck, { pool: a.name, name: memberName, state: stateNode }), { level: 'warn' });
       return;
     }
     const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
-    const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(memberId) });
+    const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(fromId) });
     const ranked = rankAs('allow');
     const relTo = (ranked[0] && ranked[0].id) || alive[0].id;
     // THE OWNER's SETTING (B-87fd (1), r5472), BY ITS LAW (r5491 (A)): «never» acts here ONLY where the release would move the conversation
@@ -9912,12 +9924,12 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const freeRanked = waits ? rankAs('never') : null;
     const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
     if (!to) {
+      if (nobody) { sayNobody(`${nameOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${nameOf(linkId)}`); return; }
       const billsName = accounts.get(relTo)?.name || relTo;
       if (now - (_authNoticeAt.get(memberId) || 0) > 60000) { _authNoticeAt.set(memberId, now); sayPoolNotice(`pool-authfail-waits-${memberId}-${Math.floor(now / 3600000)}`, poolWaitsSaid(a, said(PNK.waitsAuthHead, { name: memberName, state: stateNode, bills: billsName }), said(PNK.waitsAuthTail)), { level: 'warn' }); }
       console.log(`[pool] auth-failure ${poolId}/${sid}: ${memberId} — ${relTo}, the member it would move onto, bills, and this pool waits by its own setting`);
       return;
     }
-    const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
     if (hasOwnLink) accounts.ensureSessionPoolLink(poolId, sid, to, { why: 'auth-failure' });
     const defaultMoved = accounts.poolCurrent(poolId) === memberId;
     if (defaultMoved) accounts.setPoolTarget(poolId, to, { why: 'auth-failure' });
@@ -9927,11 +9939,14 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const toName = nameOf(landsOn);
     _poolSwitchAt.set(poolId + ':' + sid, now); // keep the quota pass's dwell belt consistent with this move
     try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
-    if (!lapsed && now - (_authNoticeAt.get(memberId) || 0) > 60000) {
+    if (nobody) {
+      _authNobodySaid.delete(sid); sayNobody(`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`);
+      try { const mw = sessionMoveWords({ pool: a.name, title: convName(session, sid), target: toName, from: null, hot: a.hot }); serverNotice(`pool-authfail-moved-${sid}-${now}`, mw.text, { i18n: mw.i18n }); } catch { }   // the move in the page's language, in the pass's own words (its own key)
+    } else if (!lapsed && now - (_authNoticeAt.get(memberId) || 0) > 60000) {
       _authNoticeAt.set(memberId, now);
       sayPoolNotice(`pool-authfail-${memberId}-${now}`, said(PNK.authSwitched, { pool: a.name, name: memberName, state: stateNode, to: toName }), { level: 'warn' });   // r5810: a notice never says a restart the door has not made — the door's own line says what it did
     }
-    console.log(`[pool] auth-failure evict ${poolId}/${sid}: ${memberId} → ${landsOn}${landsOn !== to ? ` (its link's member; the default stays)` : ''} (${why})`);
+    console.log(`[pool] auth-failure evict ${poolId}/${sid}: ${memberId || 'nobody named'} → ${landsOn}${landsOn !== to ? ` (its link's member; the default stays)` : ''} (${why})`);
     if (!a.hot) {
       // a DEFAULT-link move affects every session billing through the default
       // (no own link), not just the reporter — collect them all (review)
@@ -9950,41 +9965,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
   } catch (e) { console.warn('[pool] auth-failure evict failed:', e.message); }
 }
 
-// B-87fd (3), 主开发 r9268 (3) — ruling (b): A SIGN-IN FAILURE WITH NO MEMBER TO BOOK IT ON. The cost writer's one answer names nobody
-// (the record lags a failed write, the ledger is held or unread, the hold names a removed member — each said by the record's own line).
-// NO member is marked (never the link's member by default) and the pool's default is never moved. The conversation's OWN link is moved by
-// the eviction's own road and rules as they stand (the same-provider rule from the member its link names, the pool's billing setting,
-// the move said in the page's language, a restart only where the pool is not hot — through the one restart door, sendColdRestart: one
-// 'pool-restart' under the spend guard's ceiling, a person's end honoured), so a row lands and the next failure has a member to book it
-// on. A FOLLOWER of the default (no own link) is moved by nothing here: said, and its row lands at the default's next move or its next
-// start. No turn starts here: the eviction calls no continue (the pass's paced continue is the pass's own); a restart sends nothing.
-const _authNobodySaid = new Map();   // server id → the link said under (one line an episode: a new link is a new episode)
-function authFailureNobody(session, sid, poolId, a, linkId, info, now) {
-  const tkey = 'nobody:' + sid;
-  if (now - (_authNoteAt.get(tkey) || 0) < 60000) return;
-  _authNoteAt.set(tkey, now);
-  const why = info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`;
-  const say = (line) => { if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${why})`); };
-  const own = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
-  if (!own) { say('it follows the pool\'s default, so nothing is moved: its row lands at the default\'s next move or its next start'); return; }
-  const alive = healthyPoolMembers(poolId).filter((m) => m.id !== linkId && sameProvider(poolProviderOf(a)(linkId), poolProviderOf(a)(m.id)));
-  if (!alive.length) { say(`no other member of its provider can take it: it stays on ${nameOf(linkId)}`); return; }
-  const sets = walkTierSets(alive), rc = poolReadCache(poolId), rl = poolReadLogin(), nowS = nowSecOf(now);
-  const rankAs = (billing) => rankPoolMembers({ members: alive, readCache: rc, nowSec: nowS, readLogin: rl, ...sets, billing, priority: poolPriorityOf(a), providerOf: poolProviderOf(a), fromProvider: poolProviderOf(a)(linkId) });
-  const ranked = rankAs('allow');
-  const relTo = (ranked[0] && ranked[0].id) || alive[0].id;
-  const waits = poolBillingOf(a) === 'never' && memberBills(relTo, { readCache: rc, nowSec: nowS, readLogin: rl, ...sets });
-  const freeRanked = waits ? rankAs('never') : null;
-  const to = waits ? ((freeRanked[0] && freeRanked[0].id) || null) : relTo;
-  if (!to) { say(`${nameOf(relTo)}, the member it would move onto, bills, and this pool waits by its own setting: it stays on ${nameOf(linkId)}`); return; }
-  accounts.ensureSessionPoolLink(poolId, sid, to, { why: 'auth-failure' });
-  _poolSwitchAt.set(poolId + ':' + sid, now);
-  try { recordUsageAttribution({ claudeSessionId: session.claudeSessionId || session.backendSessionId, accountId: poolId }); } catch { }
-  _authNobodySaid.delete(sid);
-  say(`its own link moved ${nameOf(linkId)} → ${nameOf(to)}`);
-  try { const mw = sessionMoveWords({ pool: a.name, title: convName(session, sid), target: nameOf(to), from: null, hot: a.hot }); serverNotice(`pool-authfail-moved-${sid}-${now}`, mw.text, { i18n: mw.i18n }); } catch { }   // the move in the page's language, in the pass's own words (its own key)
-  if (!a.hot) sendColdRestart(poolId, [{ serverId: sid, backend: session.backend || 'claude', backendSessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || null, name: session.name || null, host: session.host || null, to }], now);
-}
+const _authNobodySaid = new Map();   // B-87fd (3) r9268 (3): server id → the link a sign-in failure with no member to book it on was said under (one line an episode)
 
 // Does this conversation carry its OWN pool link (plan C)? The pool DEFAULT
 // moves exactly the ones that do not — the warm-cache hold and the default
