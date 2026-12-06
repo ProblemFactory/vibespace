@@ -7,6 +7,7 @@ import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any o
 //     empty lines, the file offsets of each; tail() of an unfinished line (inside and past the bound) and end() of one
 //   ② what it holds: the most bytes of an unfinished line held at once is PRINTED (≤ the bound), and no line handed on passes
 //     the bound — RED (a copy without the bound's switch): it holds the whole over line and hands it on
+//   ④ (r9291 (5)) the edges: a line end at a chunk edge, CR LF and a multi-byte character across one — the same lines whatever the chunk
 //   ③ ONE NUMBER: src/transcript-folds.js reads its LINE_BOUND from the leaf (r9255: its one line; the codex adapter reads the
 //     folds' — its own line untouched), and each of the four
 //     roads (the task scan, the rescue, the usage walk, the origin backfill) takes the leaf's number and carry — none spells
@@ -77,6 +78,13 @@ try {
   const reads = roads.map((f) => { const t = fs.readFileSync(path.join(REPO, f), 'utf-8'); return { f, leaf: /require\('\.\/line-bound\.js'\)/.test(t) && /lineCarry\(\{ bound: /.test(t), own: /64 \* 1024 \* 1024/.test(t.split('\n').filter((l) => /LINE_BOUND|[Bb]ound\b/.test(l)).join('\n')) }; });
   ok(LB.LINE_BOUND === 64 * 1024 * 1024 && TF.split("const LINE_BOUND = require('./line-bound.js').LINE_BOUND;").length === 2 && CX.split('const LINE_BOUND = FOLDS.LINE_BOUND;').length === 2 && !/const LINE_BOUND = \d/.test(CX + TF) && reads.every((x) => x.leaf && !x.own),
     `③ ONE number (${LB.LINE_BOUND} bytes): transcript-folds.js reads its LINE_BOUND from the leaf and the codex adapter the folds'; the four roads take the leaf's number and carry, none spells its own (${reads.map((x) => path.basename(x.f)).join(', ')})`, J(reads));
+  // ④ (主开发 r9291 (5)) THE EDGES the round named: a line end exactly at a chunk edge, CR LF split across an edge, a multi-byte character
+  // split across an edge — the same lines byte for byte whatever the chunk (1 byte, 7 bytes, the whole), each CR kept, é whole
+  const mixed = Buffer.from('café\r\nsix66\n\r\n' + 'é'.repeat(30) + '\r\n12345\nlast é\r\n', 'utf8');
+  const one = J(feed(LB, mixed, mixed.length).facts), by1 = J(feed(LB, mixed, 1).facts), by7 = J(feed(LB, mixed, 7).facts);
+  const lines4 = feed(LB, mixed, 1).facts.map((f) => f.line);
+  ok(one === by1 && one === by7 && J(lines4) === J(['café\r', 'six66', '\r', 'é'.repeat(30) + '\r', '12345', 'last é\r']) && mixed.indexOf(10, 0) === 6,
+    `④ the same ${lines4.length} lines fed by 1 byte, by 7 bytes and whole: a line end at a 7-byte chunk's last byte (byte ${mixed.indexOf(10, 0)}), CR LF across edges (each CR kept), «é» split across edges whole`, J({ one: JSON.parse(one).length, by1: JSON.parse(by1).length, by7: JSON.parse(by7).length }));
   for (const x of copiesCensus(Mc.files, Mc.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
 } catch (e) {
   ok(false, `the walk threw: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' | ') : e}`);

@@ -592,6 +592,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       if (f.over) { notRead.records++; notRead.bytes += f.bytes; return; }   // past the line bound: removed whole, never read
       if (f.line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }
       const line = f.line.toString('utf8');
+      // r9291 (1): THE THRESHOLD KEEPS THE RELEASE's MEANING — readline counted CHARACTERS. A line over maxLineBytes of bytes but at most
+      // three times that may still be within it in characters (a record heavy in Chinese or Japanese): judged by its characters, and
+      // written back byte for byte when it is within. Past three times it is over in any letters (a character is at most 3 bytes a unit)
+      if (f.line.length <= 3 * maxLineBytes && line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }
       let stubbed = null;
       try {
         const d = JSON.parse(line);
@@ -605,8 +609,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       else { skipped++; } // oversized AND unparseable/shape-unknown: dropping is safer than keeping poison
     };
     let at = 0;
-    for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
-    for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
+    try {
+      for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
+      for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
+    } catch (e) {
+      // r9291 (4): a read (or a write) that throws mid-stream leaves no temp behind — the transcript untouched, its backup kept, said
+      try { out.destroy(); } catch { }
+      await fs.promises.unlink(tmp).catch(() => { });
+      throw e;
+    }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began

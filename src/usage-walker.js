@@ -340,6 +340,9 @@ function* walkSteps({ home = os.homedir(), cursorFile = defaultCursorFile(),
         if (n <= 0) break;
         const facts = carry.push(buf.subarray(0, n), pos);
         pos += n;
+        // r9291 (2): A BUDGET POINT A CHUNK WHILE PASSING OVER — inside a line past the bound the loop is given back at each chunk's
+        // bytes (the cursor stays at that line's start: a valid one), never only at its end
+        { const t = carry.tail(); if (t && t.over && (meter.spent += n) >= meter.budget) { meter.spent %= meter.budget; yield; } }
         for (const f of facts) {
           if (f.over) {   // past the bound: never decoded — the cursor past it, counted once (and a budget point, as a line is)
             cur.offset += f.bytes + 1; passedOver(f.bytes);

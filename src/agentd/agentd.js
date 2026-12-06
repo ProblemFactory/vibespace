@@ -224,6 +224,7 @@ if (process.argv.includes('--usage-scan-child')) {
     if (process.argv.includes('--clock-read')) opts.clock = 'read';
     if (!argN('--max-out') && !argN('--max-ms')) opts.needEvent = true;
     opts.prune = true;   // B-5278 (L2): the map this walk hands on (the hub's kept cursor, the push cursor) = the files on disk
+    if (argN('--line-bound-for-test')) require('./../usage-walker.js')._setWalkLineBoundForTest(argN('--line-bound-for-test'));   // r9291 (5): a suite's small bound (the hub never hands it)
     const r = runUsageWalk(opts);
     process.stdout.on('error', () => process.exit(1));
     const lines = r.events.concat(JSON.stringify({ __cursors__: r.cursors, __cursorFile__: r.cursorFile, ...(fromHub ? { __cursorsFrom__: 'hub' } : {}), ...(r.more ? { __more__: true } : {}), ...(r.oversize ? { __oversize__: r.oversize } : {}), ...(r.notRead ? { __notRead__: r.notRead } : {}) }));   // row B-54e3: its records past the line bound
