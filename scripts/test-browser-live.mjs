@@ -2631,7 +2631,9 @@ async function legLinkedHolder() {
   // the shared narrowed end) holds its HOME (the driver's own line written: driverHome, §47g); the env the one scrub (the runner's
   // names, the vendor keys and a daemon root never handed), the loopback named, sign-in ON; the per-run singleton-Desktop names (§57)
   const root14 = scratch('bl-holder'), wt = path.join(ROOT, 'wt14'); EXTRA_ROOTS.push(root14);
-  const HOME14 = path.join(root14, 'home'); driverHome(HOME14);   // §113: a HOME the census follows to its scratch root; §47g: the driver's line written
+  // 主开发 r9224 (b): the driver's line carries --no-sandbox, as leg 5's does — the product's own note (browser-profiles' generated
+  // config): on this desktop the args are load-bearing, and without that switch the driver's own builds do not start
+  const HOME14 = path.join(root14, 'home'); driverHome(HOME14, { args: ['--no-sandbox'] });   // §113: a HOME the census follows to its scratch root; §47g: the driver's line written
   if (fs.existsSync(realBrowsers)) fs.symlinkSync(realBrowsers, path.join(HOME14, '.agent-browser', 'browsers'));   // the installed browser, read-only use
   let hub = null, ws = null, journal14 = '';
   let stop14 = null, PID14 = null, handed14 = '';   // 主开发 r9121: the leg's own stop, its profile, what it handed its hub (read at its end)
@@ -2703,6 +2705,21 @@ async function legLinkedHolder() {
       catch (e) { console.error(`    ⑭ the launch's own reason: the owner's profiles row could not be read (${(e && e.message) || e})`); }
       { const bd = path.join(HOME14, '.agent-browser', 'browsers'); let ls = null, to = null; try { to = fs.readlinkSync(bd); } catch { to = null; } try { ls = fs.readdirSync(bd); } catch (e) { ls = `none (${(e && e.code) || e})`; }
         console.error(`    ⑭ its hub's driver home, the installed browsers: ${JSON.stringify({ at: bd, linkTo: to, builds: ls })}`); }
+      // 主开发 r9224 (2): WHAT THE DRIVER ITSELF LEFT BEHIND (the keeper keeps only Node's «Command failed» of a failed launch): the
+      // files under the hub's driver home, the run's runtime folder and the keeper's own browser-env folder — names and sizes, the
+      // installed builds and the browser profiles skipped, and the last 3000 characters of each log or state file; and the NAMES and
+      // byte LENGTHS of what the hub's driver start is handed (values only for paths under the run's roots), the socket path against 103
+      { const under = (p) => [ROOT, root14].some((r) => p === r || String(p).startsWith(r + path.sep)), left = [];
+        const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+          for (const e of es) { const p = path.join(d, e.name); if (e.isSymbolicLink()) { left.push({ at: p, link: true }); continue; }
+            if (e.isDirectory()) { if (depth > 0 && e.name !== 'browsers' && !/^vs-b[pk]-/.test(e.name) && !/^agent-browser-chrome-/.test(e.name)) walk(p, depth - 1); else left.push({ at: p, dir: true, skipped: true }); continue; }
+            let size = null; try { size = fs.statSync(p).size; } catch { size = null; } left.push({ at: p, size }); } };
+        for (const d of [path.join(HOME14, '.agent-browser'), path.join(RUN_XDG, 'agent-browser'), path.join(wt, 'data', 'browser-env')]) walk(d, 4);
+        console.error(`    ⑭ the driver's own files: ${JSON.stringify(left)}`);
+        for (const x of left.filter((y) => !y.dir && !y.link && /\.(log|err|out|txt|json)$/.test(y.at) && !/config\.json$|\.vs-browsers\.json$/.test(y.at))) { let txt = ''; try { txt = fs.readFileSync(x.at, 'utf8'); } catch { txt = ''; } console.error(`    ⑭ ${x.at}, its last 3000 characters:\n${txt.slice(-3000)}`); }
+        const handed = { HOME: HOME14, XDG_RUNTIME_DIR: RUN_XDG, TMPDIR: RUN_TMP };
+        let sk = null; try { sk = require('../src/browser-profiles.js').socketDirDecision({ browserKey: BK || 'bk-00000000', home: HOME14, xdgRuntimeDir: RUN_XDG, socketDir: null, uid: typeof process.getuid === 'function' ? process.getuid() : null }); } catch { sk = null; }
+        console.error(`    ⑭ the hub's driver start was handed: ${JSON.stringify(Object.fromEntries(Object.entries(handed).map(([k, v]) => [k, { bytes: Buffer.byteLength(String(v)), ...(under(v) ? { value: v } : {}) }])))}; the socket path ${sk ? `${sk.bytes} bytes against ${sk.max}, the fallback ${sk.needed ? 'NEEDED' : 'not needed'}${under(sk.root) ? `, its root ${sk.root}` : ''}` : 'not read'}`); }
       return;
     }
     // 主开发 r9130: THE DOORS' FORM of test-browser-profiles' leg ⑲, for a hub (a separate process: its own makes are not seen here):
