@@ -971,7 +971,7 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
   const MMs = read('src/message-manager.js');
   // stage 2a's tip (67747b417) as it was: no strike before the resident, the heal read through the cut's ids only
   const TIP = copyOfSrc('src/message-manager.js', anchored(anchored(MMs,
-    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && unseen\) \{\n(?:[^\n]*\n){4}/m, '', "§24 the tip's cut (5)"),
+    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && unseen\) \{\n(?:[^\n]*\n){5}/m, '', "§24 the tip's cut (5)"),
     /^ {4}if \(!c\.placed && this\.recordsFromStart === false\) return [^\n]*\n/m, '', "§24 the tip's heal read (5)"));
   const t0 = D.mark.deep10, cut = D.mark.cut, recs = (from, to) => D.L.slice(from, to).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r));
   // the hub's resident: D from ask 10 (its records do not reach the start: rebuildHistory's word), the cut's row back to ask 3, then the rest
@@ -1012,8 +1012,20 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
   const h2 = resident(MessageManager, HEAL2), h20 = resident(FOLLOW.MessageManager, HEAL2);
   ok(struck(h2) === 0 && !h2.messages.some((m) => m.noticeKind === 'rewound') && struck(h20) > 20,
     `a heal whose leaf is a tool result's record this view was fed is a heal: nothing struck, no notice — RED (the follow's tip): ${struck(h20)} struck`);
+  // r9424 (1): NOT PROVEN WHOLE is not a tail — a paired machine's WHOLE load (its records from line 0, recordsFromStart false) with a cut
+  // naming a tool result's record: it was fed, so nothing is struck — RED (the follow's tip): the conversation struck from its first card
+  const wholeRow = (Ctor) => { const mm = new Ctor(PREFIX, { threadId: SID }); mm.recordsFromStart = false; mm.convertHistory([...recs(0, cut), CUT_IN, ...recs(cut + 1, D.L.length)]); return mm; };
+  const p1 = wholeRow(MessageManager), p0 = wholeRow(FOLLOW.MessageManager);
+  ok(struck(p1) === 0 && struck(p0) > 60, `a paired machine's whole load (not proven whole) with a cut naming a tool result's record it was fed strikes nothing — RED (the follow's tip): ${struck(p0)} cards struck from its first`);
+  // r9424 (3): A TWIN of a far cut (the same row read twice, one turn between): ONE notice, the turn between joins the cut — RED: a second notice
+  const TWIN_RED = copyOfSrc('src/message-manager.js', anchored(MMs, /^ {6}if \(this\._farCuts && this\._farCuts\.has\(anchor\)\) return this\._farTwin\([^\n]*\n/m, '', "§24 the far twin (r9424)"));
+  const twinOf = (Ctor) => { const mm = new Ctor(PREFIX, { threadId: SID }); mm.recordsFromStart = false; mm.convertHistory([...recs(t0, cut + 3), JSON.parse(D.L[cut]), ...recs(cut + 3, D.L.length)]); return mm; };
+  const tw = twinOf(MessageManager), tw0 = twinOf(TWIN_RED.MessageManager), notices = (mm) => mm.messages.filter((m) => m.noticeKind === 'rewound').length;
+  const between = tw.messages.filter((m) => { const i = tw.messages.indexOf(m), k = tw.messages.findIndex((x) => x.noticeKind === 'rewound'); return i > k && m.noticeKind !== 'rewound' && m.role === 'user' && /after ask 0/.test(J(m.content)); });
+  ok(notices(tw) === 1 && between.length === 1 && between[0].rewound === 'rollback' && notices(tw0) === 2,
+    `a twin row of a far cut draws ONE notice and the turn between joins the cut (${between.length} card(s), ${between[0] && between[0].rewound}) — RED (the twin branch out): ${notices(tw0)} notices`);
   const fedLeft = resident(MessageManager);
-  ok(fedLeft._fedUuids === null && rd.taken === now.held.length, `a cut truly before the view still strikes, its count the count struck (${rd.taken}); the fed records' ids are dropped at the conversion's end (${J(fedLeft._fedUuids)})`);
+  ok(fedLeft._fedUuids === null && fedLeft._farCuts === null && rd.taken === now.held.length, `a cut truly before the view still strikes, its count the count struck (${rd.taken}); the fed records' ids and the far cuts are dropped at the conversion's end (${J(fedLeft._fedUuids)}, ${J(fedLeft._farCuts)})`);
   // (1) THE FAR CUT's OP LEFT (no live road): the manager has no op without ids, the page no branch for one, no attribute for it
   const RO = read('src/rewind-ops.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js'), HCs = read('src/lib/history-causes.js');
   ok(!/targetUuid \}\)\);/.test(MMs) && !/targetUuid/.test(RO) && !/targetUuid/.test(CV) && !/_markOlderFrom|olderCutMarks|dataset\.uuid|rewindNotice/.test(SK) && !/olderCutMarks/.test(HCs),

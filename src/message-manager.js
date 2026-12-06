@@ -875,7 +875,7 @@ class MessageManager extends MessageWindow {
   _finishHistory() {
     if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
     this._finalizeStreaming(false);
-    this._fedUuids = null;   // r9410: the fed records' ids live only while a conversion runs
+    this._fedUuids = null; this._farCuts = null;   // r9410 / r9424: the fed records' ids and the far cuts made live only while a conversion runs
   }
 
   /**
@@ -1229,15 +1229,17 @@ class MessageManager extends MessageWindow {
       if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
       return { taken: 0, already: true };
     }
-    // E4 stage 2a follow (主开发 r9364 (5)): THE ANCHOR BEFORE THIS RESIDENT — a resident whose records do not reach the transcript's start
-    // (rebuildHistory's word: recordsFromStart false) does not hold an anchor older than it: every card it holds before the cut's row
-    // (up to the request's last id) was taken back, as the whole marks them; the notice says the cut began before this view
+    // E4 stage 2a follow (主开发 r9364 (5), r9410, r9424): THE ANCHOR BEFORE THIS VIEW — a view NOT PROVEN WHOLE (rebuildHistory's word:
+    // recordsFromStart false — a tail load, any paired machine's conversation, a whole load released and built again) whose cut names a
+    // record it was never fed: every card it holds before the cut's row (up to the request's last id) was taken back, as the whole
+    // marks them; the notice says the cut began before this view. A record it WAS fed that makes no card: stage 1's notice, nothing struck
     let take = c.ids, before = false;
     const anchor = typeof targetUuid === 'string' && targetUuid ? targetUuid : typeof leafUuid === 'string' && leafUuid ? leafUuid : null;
     const unseen = !!anchor && !!this._fedUuids && !this._fedUuids.has(anchor);   // r9410: its record never fed to this view — before it; fed and cardless: stage 1's notice
     if (!c.placed && this.recordsFromStart === false && unseen) {
-      const u = untilId ? list.findIndex((m) => m && m.id === untilId) : -1, end = u >= 0 ? u + 1 : list.length;
-      take = []; for (let i = 0; i < end; i++) { const m = list[i]; if (m && !m.rewound && m.noticeKind !== 'rewound') take.push(m.id); }
+      take = cutOf(list, { leafUuid: null, untilId }).ids;   // r9424 (3): the cut's own take from the view's first card (one maker)
+      if (this._farCuts && this._farCuts.has(anchor)) return this._farTwin(list, take, emit);   // r9424 (3): a twin row of a far cut made
+      (this._farCuts || (this._farCuts = new Set())).add(anchor);
       before = true;
     }
     const prompts = take.filter((id) => isPersonPrompt(this._cardById(id))).length;
@@ -1253,13 +1255,21 @@ class MessageManager extends MessageWindow {
       : 'The conversation was rewound here — what it took back is not in this view';
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'rewound',
-      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed, ...(before ? { before: true } : {}) } }],
+      content: [{ type: 'system_info', text, rewindData: { harness: 'claude', taken: n, prompts, placed: c.placed, ...(before && n ? { before: true } : {}) } }],
     });
     if (emit) {
       this._emit({ op: 'create', message: msg });
       if (n) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
     }
     return { taken: n };
+  }
+
+  /** r9424 (3): the TWIN of a far cut already made in this conversion (the restart merge reads both records of one rewind): its
+   *  leftovers (cards drawn between the two records) join the cut it has — no second notice, as cutOf's own twin */
+  _farTwin(list, take, emit) {
+    const left = applyRewound(list, take, 'rollback');
+    if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
+    return { taken: 0, already: true };
   }
 
   _processSystem(raw, emit) {
