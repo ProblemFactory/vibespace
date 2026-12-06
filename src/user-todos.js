@@ -1014,6 +1014,10 @@ class UserTodoManager {
    *  ledger — in ANY state: open, done, dismissed or CLEARED (hiddenFor leaves a cleared one out; add() reopens a resolved one).
    *  A producer that says a thing ONCE asks this before filing: the person's ✕ or Clear stays final. READ-ONLY (a held store
    *  answers from its empty list — the caller asks isHeldUnread() first). An item pruned past the ledger's cap is forgotten. */
+  /** B-ca30 unit 1 (主开发 r9431): every item whose itemKey begins with `prefix`, in ANY state (open, done, dismissed, cleared), as
+   *  copies — a producer whose «once an episode» is its own item reads the person's ✕ / ✓ / Clear here (forSession: open only;
+   *  hiddenFor: dismissed only). READ-ONLY (a held store answers from its empty list — the caller asks isHeldUnread() first). */
+  itemsWithKeyPrefix(prefix) { if (typeof prefix !== 'string' || !prefix) return []; return this._state.items.filter((i) => typeof i.itemKey === 'string' && i.itemKey.startsWith(prefix)).map((i) => ({ ...i })); }
   filedEver(sessionKey, itemKey) {
     if (typeof itemKey !== 'string' || !itemKey) return false;
     return this._state.items.some((i) => i.sessionKey === sessionKey && i.itemKey === itemKey);
