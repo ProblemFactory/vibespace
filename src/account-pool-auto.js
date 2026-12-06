@@ -193,7 +193,8 @@ function recordCacheFact(usage, prev = null) {
 }
 // warm while now − the conversation's last model request < its TTL, and the conversation is still on the member that
 // served that request (`lost`: the cache lives where the request was served — usage-pool-engine cacheFactsOf compares
-// the member noteModelRequest stamped with the member its link names now).
+// the member noteModelRequest stamped with the member the one answer names now: servedMemberOf, the process's hold first, then
+// the slot record — B-87fd (3) r9206; never the link alone).
 // THE TURN LAW, BOUNDED BY THE CACHE (主开发, round 3 — round 2's «in a turn ⇒ warm» held a turn PAUSED on the owner
 // warm all afternoon): a conversation is warm while a request is IN FLIGHT or while its last request is within the
 // TTL. `inFlight` (turn-state requestInFlight: running — never 'requires_action') + `turnStartedAt` (the instant the
