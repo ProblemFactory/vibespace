@@ -850,7 +850,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s, landsOn); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
-    const engCredits = M.load(ENG_REL, anchored(engText, "return overageState(readRawUsageCache(id)).inUse === 'yes';", "return overageState(readRawUsageCache(id)).mode === 'allowed';", 'a bill read off the credits set'), 'terminal-paying-credits');
+    const engCredits = M.load(ENG_REL, anchored(engText, "const p = overageInUseIds([{ id }]);", "const p = creditsMemberIds([{ id }]);", 'a bill read off the credits set'), 'terminal-paying-credits');
     { const w = termWorld({ D: CREDITS_LIVE, Q: LIVE }, engCredits), sid = 'sess-term-red2'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (a bill read off the credits set): a member with credits ALLOWED and not in use is told as paying', itemsOf(sid).length === 1, itemsOf(sid).length); }
   }
