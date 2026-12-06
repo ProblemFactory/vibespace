@@ -153,7 +153,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     const WORK1 = await mkProfile('work'); const PERS = await mkProfile('Personal');
     const U = { W1: await withUpstream(WORK1), PE: await withUpstream(PERS) };
 
-    chromeProc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'], env: driverEnv({ ...process.env }, { runnerNames: false }) });
+    chromeProc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore'], env: driverEnv(process.env, { runnerNames: false }) });
     procs.add(chromeProc);
     let target = null; for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
     if (!ok(!!target, 'chrome exposed a CDP page target')) return;
