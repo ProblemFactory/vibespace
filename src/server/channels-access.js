@@ -20,6 +20,7 @@ const ACL = require('../channel-acl.js');
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
+const FO = require('../channel-focus.js');   // B-f37d C4d: THE ORDER of every page (pageOrder: newest first, a tie by key) — the agents' list over older mail keeps the person's
 const { draftsOf } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
 
 /** THE FAMILY'S FACTORY — `engineCtx` is the engine's ONE context object (channels-engine.js, the composition root): every
@@ -827,10 +828,67 @@ function create(engineCtx) {
       }
       if (results.length >= n) { truncated = true; break; }
     }
+    // B-f37d C4d (主开发 r9216 line 6, r9231): OLDER MAIL — the agents' title search over the archive, after the stored messages; none
+    // known to this agent (or no archive at all): no key, the release's answer byte for byte
+    const older = results.length < n ? await olderSearchFor(ctx, query, { adapterId, n: n - results.length, view, reachOf, ownBy: () => ownByAcct || (ownByAcct = ownKeysByAccount()) }) : null;
+    if (older) { for (const x of older.results) results.push(x); if (older.hiddenMatch) hidden.match = true; }
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts });   // lane search-no-group-log: a KEY, never the caller's query
-    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead) };
+    return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...(older ? { older: olderWords(older) } : {}) };
+  }
+  /** B-f37d C4d (主开发 r9216 line 6, r9231 (1) (2) (3)): THE AGENTS' SEARCH OVER OLDER MAIL — by title (an older thread carries no
+   *  stored message), over the archived accounts this agent may know (knowsOlder: never decided from the hot rows alone; an account it
+   *  can know nothing of is never read and never named), through C4b's scan with the agents' own share of the line. Each match is judged
+   *  by the agent's reach over the one entry maker's entry, and AGAIN after the await (reach anew); a match it may not see sets the
+   *  hidden yes and nothing more — never counted (r9231 (1)). → null (no archive known: the release's answer) | {results, hiddenMatch,
+   *  state: done | searching | busy | over | unread, code?, parts?, open?, notSearched: [labels of accounts it knows, not read yet]} */
+  async function olderSearchFor(ctx, query, { adapterId, n, view, reachOf, ownBy }) {
+    if (!view) return null;   // an agent's ask only
+    let cd = null, CA = null;
+    try { cd = engineCtx.coldDoors || null; CA = engineCtx.coldAgent || null; } catch { cd = null; }
+    if (!cd || !CA) return null;
+    const ruleMay = ruleMayOf(ctx), ids = [], notSearched = [];
+    for (const rec of adapterRecords().adapters) {
+      if (rec.enabled === false || (adapterId && rec.id !== adapterId) || !cd.has(rec)) continue;
+      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay)) continue;   // r9231 (2): no read, no word
+      const st = cd.coldState(rec);
+      if (st.state === 'unread') cd.coldReady(rec);   // nobody asked yet: the search kicks the read (never awaited) — said as not searched
+      const vk = st.verdict ? st.verdict.kind : null;
+      if (st.state === 'ready' && vk !== 'held' && vk !== 'adoptable') ids.push(rec.id); else notSearched.push(rec.label || rec.id);
+    }
+    if (!ids.length && !notSearched.length) return null;
+    const out = { results: [], hiddenMatch: false, state: 'done', notSearched };
+    if (!ids.length) { out.state = 'unread'; return out; }
+    const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
+    const a = CA.searchColdAgent({ who: ctx.id, q: query, ids, n, seen: (rec, en) => ACL.canSee(reachOf(rec, en).level) });
+    if (a.busy) return { ...out, state: 'busy', code: 'older-search-busy' };   // r9231 (3): the agents' share of the line is full — ask again
+    const S = a.search;
+    let t = null;
+    await Promise.race([S.done, new Promise((z) => { t = setTimeout(z, 2 * CA.PERSON_MS + 10000); if (t.unref) t.unref(); })]);
+    clearTimeout(t);
+    if (!S.ended) return { ...out, state: 'searching', open: true };   // past its bound: said; the agent asks again
+    const r = S.result;
+    if (r.never) return { ...out, state: r.state, ...(r.state === 'busy' ? { code: 'older-search-busy' } : {}), open: true };
+    out.hiddenMatch = !!S.hiddenMatch;
+    for (const { acct, row } of r.rows) {
+      const rec = byId.get(acct);
+      if (!rec || rec.enabled === false) continue;
+      const en = CA.coldEntryOf(rec, row);
+      if (!ACL.canSee(reachFor(ctx, rec, en).level)) { out.hiddenMatch = true; continue; }   // reach anew after the await: withheld now — the hidden yes only
+      out.results.push({ key: agentId(en.key), adapterId: rec.id, adapter: rec.label || rec.id, convId: agentId(en.id), title: agentTitle(en, en.id), at: en.lastAt || null, author: null, text: '', vendorId: null, older: true, match: 'title' });
+      if (out.results.length >= n) break;
+    }
+    const parts = Number(r.unread) || 0;
+    out.state = r.failed ? 'unread' : r.state === 'over' ? 'over' : parts > 0 || notSearched.length ? 'unread' : r.state;
+    if (parts || r.failed) out.parts = parts || 1;
+    if (out.state !== 'done' || r.cut > -Infinity) out.open = true;
+    return out;
+  }
+  /** C4d: the older search's answer as the CLI words it (a state, a closed code, the labels of the accounts not searched; never a count
+   *  of hidden hits) */
+  function olderWords(o) {
+    return { state: o.state, searched: 'title', ...(o.code ? { code: o.code } : {}), ...(o.parts ? { parts: o.parts } : {}), ...(o.open ? { open: true } : {}), ...(o.notSearched && o.notSearched.length ? { notSearched: o.notSearched.slice(0, 8) } : {}) };
   }
   /** B-360d item 4: one account's kept keys (a snapshot, in rowsOf's order) as its rows, each read from the index as the walk reaches
    *  it — a key gone since is skipped, as rowsOf skips it */
@@ -920,7 +978,11 @@ function create(engineCtx) {
     }
     const adds = searchRowOf(registry.capsOf(rec.kind)).adds;
     const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hid, adds, saved });   // lane search-no-group-log: a KEY, never the caller's query
-    return { ok: true, results, truncated: results.length >= limit, full: true, adapterId: rec.id, adds, hiddenMatch: hid, saidKind, memoScope: scope, ...(r.memo ? { remembered: { ageSec: Math.floor(r.memo.ageMs / 1000), lifeSec: Math.floor(r.memo.lifeMs / 1000) } } : {}) };   // F2: the CLI words its line by the row; `memoScope` = the card row's key (the route keeps it off the answer)
+    // B-f37d C4d (主开发 r9231 (6)): --full asks the account's OWN search and shows the threads it holds; an OLDER thread (in the archive) is
+    // never shown by it — said by name when the account has older mail (searched by title only, by the plain search), never silence
+    let olderTitleOnly = false;
+    try { const cd = engineCtx.coldDoors || null; olderTitleOnly = !!(cd && cd.has(rec)); } catch { olderTitleOnly = false; }
+    return { ok: true, results, truncated: results.length >= limit, full: true, adapterId: rec.id, adds, hiddenMatch: hid, saidKind, memoScope: scope, ...(r.memo ? { remembered: { ageSec: Math.floor(r.memo.ageMs / 1000), lifeSec: Math.floor(r.memo.lifeMs / 1000) } } : {}), ...(olderTitleOnly ? { older: { searched: 'title-only' } } : {}) };   // F2: the CLI words its line by the row; `memoScope` = the card row's key (the route keeps it off the answer)
   }
   /** THE AGENT'S `read <conv> --around <msg>` (design 010): reach first (the uniform not-found), the message's instant
    *  from the log (a stored one) or from this agent's own `--full` answer, the agents' share, ONE `around` read (two
@@ -2073,7 +2135,7 @@ function create(engineCtx) {
    *  and with `all` the newest LIST_FOR_MAX of the directory titles it may request; the rest is COUNTED (`more`,
    *  `moreRequestable`) — a count of rows this caller could have been listed anyway, so a hidden conversation is never
    *  in it. Reach is asked of every row (the count needs it); only the listed rows are built. */
-  function listFor(ctx, { all = false, before = null, beforeAt = null } = {}) {
+  function listFor(ctx, { all = false, before = null, beforeAt = null, afterAt = null, order = null } = {}) {
     const t = now();
     const recs = adapterRecords().adapters;
     const byId = new Map(recs.map((r) => [r.id, r]));
@@ -2088,20 +2150,27 @@ function create(engineCtx) {
       const br = reachOf(brec, ben);
       if (br.level === 'hidden' && !(all && directoryLists(brec, ben))) return ACL.notFound();
       after = { L: ben.lastAt || 0, key: bk, met: false, strict: false };
+    } else if (afterAt && Number.isFinite(Number(afterAt.lastAt))) {
+      // B-f37d C4d: after an OLDER row's place (listColdFor resolved it): rows older than its time, a tie only after its key
+      after = { L: Number(afterAt.lastAt), key: null, met: true, strict: false, tieKey: String(afterAt.key || '') };
     } else if (beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '') {
       const ms = Number(beforeAt);
       if (!(Number.isFinite(ms) && ms > 0)) return { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' };
       after = { L: ms, key: null, met: true, strict: true };
     }
-    let sel = ctx && ctx.kind === 'agent' ? newestSelector(LIST_FOR_MAX, placeBefore) : null;
+    // B-f37d C4d: `order: 'page'` (listColdFor's own ask) — a tie broken by KEY, the person's list's order (FO.pageOrder), so a page merged
+    // with older rows has ONE total order its cursor is exact in; every other ask keeps the release's (the index's own order)
+    const tie = order === 'page' ? keyBefore : null;
+    let sel = ctx && ctx.kind === 'agent' ? newestSelector(LIST_FOR_MAX, tie || placeBefore) : null;
     if (after) sel = null;   // row B-5ab4 unit one: a page after a boundary takes the release's walk below (its order is the one the boundary continues)
     if (!(sel && listByAccount(ctx, byId, all, reachOf, sel))) {   // B-360d item 4: by account — else (the map void, or a page after a boundary) the release's walk
-      sel = newestSelector(LIST_FOR_MAX);   // a fresh one: nothing was offered to the other (listByAccount offers only once the map is kept)
+      sel = newestSelector(LIST_FOR_MAX, tie);   // a fresh one: nothing was offered to the other (listByAccount offers only once the map is kept)
       for (const en of Object.values(store.index.live())) {   // B-f32b: read-only — the rows are read, never kept or changed
         if (after) {   // the boundary: never a row listed before it — a newer one, or a tie the walk met before the boundary's own row
           const at = en.lastAt || 0;
           if (after.key !== null && en.key === after.key) { after.met = true; continue; }
-          if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;
+          if (after.tieKey !== undefined) { if (at > after.L || (at === after.L && !(String(en.key) > after.tieKey))) continue; }   // C4d: after an older row's place
+          else if (at > after.L || (at === after.L && (after.strict || !after.met))) continue;
         }
         const rec = byId.get(en.adapterId);
         if (!rec || rec.enabled === false) continue;
@@ -2119,34 +2188,12 @@ function create(engineCtx) {
         // never a participant's name
         if (listedDir >= LIST_FOR_MAX) { moreRequestable++; continue; }
         listedDir++;
-        const members = String(en.participants || '').split(',').map((x) => x.trim()).filter(Boolean).length;
-        out.push({ key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, id: agentId(en.id), title: agentTitle(en, en.id), kind: en.kind, level: 'requestable', directory: true, lastAt: en.lastAt || null, members: members || null });
+        out.push(agentRowOf(ctx, rec, en, reach, t));
         continue;
       }
       if (listed >= LIST_FOR_MAX) { more++; continue; }
       listed++;
-      const c = registry.capsOf(rec.kind);
-      const who = sendIdentityFor(rec, en, t);
-      // R4: THE TWO FACTS SEPARATELY — the caller's access in effect here
-      // (the finest grain naming it or its group; its authority clamped) and
-      // whether a watcher of its wakes it
-      const effL = effectiveFor(en);
-      const acc = effL ? effL.access.filter((x) => F.rowNames(x.row, ctx)) : [];
-      const wat = effL ? effL.watchers.filter((x) => F.rowNames(x.watcher, ctx)) : [];
-      const capsL = acc.length ? authorityCapsFor(rec, en, t) : null;
-      const authority = acc.length ? (acc.some((x) => F.effectiveAuthority(x.row, capsL).authority === 'send') ? 'send' : 'draft') : null;
-      out.push({
-        key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, id: agentId(en.id), title: agentTitle(en, en.id), kind: en.kind,   // verify r1 F2: the title through the belt; r3 F6: the key + id
-        level: reach.level, unread: en.unread || 0, lastAt: en.lastAt || null, polledAt: laneOf(en).lastPollAt || null,
-        canSend: !!who.as, sendWhy: who.why, sendAs: who.as, identityMarking: c.identityMarking,
-        // lane account-policy-door: the effective mode AND where it comes from (account / conversation / vendor default)
-        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source }; })(),
-        access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
-        watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
-        // the pre-R4 names (a CLI older than this server reads them)
-        assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
-        awaiting: proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval' && p.draftedBy && p.draftedBy.id === ctx.id).length,
-      });
+      out.push(agentRowOf(ctx, rec, en, reach, t));
     }
     more += sel.dropped.visible; moreRequestable += sel.dropped.hidden;
     const seen = new Set(out.map((c) => c.adapterId));
@@ -2158,6 +2205,221 @@ function create(engineCtx) {
     if (blind.length || dead.length) return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...namesNoteOf(blind), ...signinNoteOf(dead), ...archiveNoteOf(ctx) };
     return { ok: true, conversations: out, more, moreRequestable, max: LIST_FOR_MAX, ...nextOf, ...archiveNoteOf(ctx) };
   }
+  /** B-f37d C4d (主开发 r9231 (7)): ONE MAKER for a row of an agent's list — a hot row and an older one alike (the same fields, the
+   *  title through the same belt; an older row adds `older: true`, its entry made by the engine's coldEntryOf). `reach.level` hidden =
+   *  a directory row the agent may REQUEST (its title, kind, last activity and member count — never a message, never a name). */
+  function agentRowOf(ctx, rec, en, reach, t, { older = false } = {}) {
+    const mark = older ? { older: true } : {};
+    if (reach.level === 'hidden') {
+      // lane channel-agent-watch W2: `list --all` — the account's directory names a conversation the agent may not
+      // read: its TITLE (through the belt), kind, last activity and member COUNT, marked requestable; never a message,
+      // never a participant's name
+      const members = String(en.participants || '').split(',').map((x) => x.trim()).filter(Boolean).length;
+      return { key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, id: agentId(en.id), title: agentTitle(en, en.id), kind: en.kind, level: 'requestable', directory: true, lastAt: en.lastAt || null, members: members || null, ...mark };
+    }
+    {
+      const c = registry.capsOf(rec.kind);
+      const who = sendIdentityFor(rec, en, t);
+      // R4: THE TWO FACTS SEPARATELY — the caller's access in effect here
+      // (the finest grain naming it or its group; its authority clamped) and
+      // whether a watcher of its wakes it
+      const effL = effectiveFor(en);
+      const acc = effL ? effL.access.filter((x) => F.rowNames(x.row, ctx)) : [];
+      const wat = effL ? effL.watchers.filter((x) => F.rowNames(x.watcher, ctx)) : [];
+      const capsL = acc.length ? authorityCapsFor(rec, en, t) : null;
+      const authority = acc.length ? (acc.some((x) => F.effectiveAuthority(x.row, capsL).authority === 'send') ? 'send' : 'draft') : null;
+      return {
+        key: agentId(en.key), adapterId: en.adapterId, adapter: rec.label || rec.id, id: agentId(en.id), title: agentTitle(en, en.id), kind: en.kind,   // verify r1 F2: the title through the belt; r3 F6: the key + id
+        level: reach.level, unread: en.unread || 0, lastAt: en.lastAt || null, polledAt: laneOf(en).lastPollAt || null,
+        canSend: !!who.as, sendWhy: who.why, sendAs: who.as, identityMarking: c.identityMarking,
+        // lane account-policy-door: the effective mode AND where it comes from (account / conversation / vendor default)
+        ...(() => { const pf = policyFor(rec, en); return { policy: pf.mode, policySource: pf.source }; })(),
+        access: acc.length ? { authority, via: acc[0].source, as: acc[0].row.principal.kind } : null,
+        watched: wat.length ? { notify: wat[0].watcher.notify, mode: wat[0].watcher.mode, via: wat[0].source, as: wat[0].watcher.principal.kind, delivery: F.deliveryModeOf(wat[0].watcher), setBy: F.watchOriginOf(wat[0].watcher) } : null,
+        // the pre-R4 names (a CLI older than this server reads them)
+        assigned: acc.length > 0, assignedVia: acc.length ? acc[0].source : null, authority,
+        awaiting: proposalsFor(en.key).filter((p) => p.state === 'awaiting-approval' && p.draftedBy && p.draftedBy.id === ctx.id).length,
+        ...mark,
+      };
+    }
+  }
+  /** B-f37d C4d (主开发 r9216 line 5, r9231 (2) (4) (5) (7)): THE AGENTS' LIST OVER OLDER MAIL — the person's list's order and cut.
+   *  The archived accounts this agent may know (knowsOlder — an account it can know nothing of is never read and never named), each
+   *  read for ONE page of cold lines after the cursor (the store's candidates from memory, the lines on the reader thread's keyed road,
+   *  bounded as the person's read: PERSON_MS), each line judged by the agent's reach over the one entry maker's entry — read anew at
+   *  every page, never carried in a cursor; THEN the hot page after the same cursor (taken after the read: a thread promoted meanwhile
+   *  stands once, as its hot row), merged in FO.pageOrder (newest first, a tie by key) with the one row maker, agentRowOf (older: true).
+   *  THE CUT (C4a's r8638): a page never passes a thread it did not try — every row at or below the newest live candidate this request
+   *  did not read (the first beyond an account's page; every line of a read that failed or came late) leaves the page.
+   *  NUMBERS (r9231 (4)): `more` / `moreRequestable` count only rows this agent was shown or may request; older threads not read are a
+   *  plain mark (moreOlder), never the archive's count. THE NEXT PAGE (r9231 (5)): a shown row's key (hot or older); a page whose older
+   *  lines were ALL withheld moves to a PLACE (older~account~segment~line: never an id, a title or a time of a withheld thread) and says
+   *  so (stretchWithheld) — never the end. No archive known: listFor's answer, byte for byte. */
+  const PLACE_RE = /^older~(.{1,200})~(\d{1,9})~(\d{1,9})$/;
+  const placeToken = (acct, p) => `older~${acct}~${p.seg}~${p.line}`;
+  const PLACE_MOVED = { ok: false, code: 'older-place-moved', error: 'the older mail was packed again since that page — list again from the start' };
+  /** C4d: ONE page of an account's older lines by ord, bounded by the caller's deadline → {rows, unread} | null (failed or late) */
+  const coldLinesOf = (rec, gen, ords) => store.cold.linesAt(rec.id, gen, ords).catch(() => null);
+  /** C4d: THE CURSOR of an agent's page over older mail → {cur: {lastAt, key} | null} | {refusal}. A hot key: the release's own test (a
+   *  row it may not see or request is no boundary: the uniform not-found); a SHOWN older row's key: its place from memory, its line read
+   *  once to judge its reach ANEW (one it may not see now: the uniform not-found); a place: of an account it may know, its line read for
+   *  its time and key (a segment packed again since: named); a time: strictly before it */
+  async function coldCursorOf(ctx, K, all, before, beforeAt, reachOf, CA) {
+    if (before !== null && before !== undefined && String(before) !== '') {
+      const bk = String(before).slice(0, 600), live = store.index.live(), m = PLACE_RE.exec(bk);
+      if (m) {
+        const rec = K.find((r) => r.id === m[1]);
+        if (!rec) return { refusal: ACL.notFound() };   // an account it may not know (now): nothing of it is said
+        const at = store.cold.atPlace(rec.id, m[2], m[3]);
+        if (!at) return { refusal: PLACE_MOVED };
+        const rd = await coldLinesOf(rec, at.gen, [at.ord]);
+        if (!rd || !rd.rows.length) return { refusal: PLACE_MOVED };
+        return { cur: { lastAt: Number(rd.rows[0].lastAt) || 0, key: String(rd.rows[0].key) } };
+      }
+      if (hasOwnKey(live, bk)) {
+        const ben = live[bk], brec = adapterRecords().adapters.find((r) => r.id === ben.adapterId);
+        if (!brec || brec.enabled === false) return { refusal: ACL.notFound() };
+        if (reachOf(brec, ben).level === 'hidden' && !(all && directoryLists(brec, ben))) return { refusal: ACL.notFound() };
+        return { cur: { lastAt: Number(ben.lastAt) || 0, key: bk } };
+      }
+      const rec = K.find((r) => bk.startsWith(r.id + '/'));
+      const p = rec ? store.cold.placeOf(rec.id, bk.slice(rec.id.length + 1)) : null;
+      const at = p ? store.cold.atPlace(rec.id, p.seg, p.line) : null;
+      if (!at) return { refusal: ACL.notFound() };
+      const rd = await coldLinesOf(rec, at.gen, [at.ord]);
+      const row = rd && rd.rows.length ? rd.rows[0] : null;
+      if (!row || String(row.key) !== bk) return { refusal: ACL.notFound() };
+      const en = CA.coldEntryOf(rec, row);
+      if (!ACL.canSee(reachOf(rec, en).level) && !(all && directoryLists(rec, en))) return { refusal: ACL.notFound() };
+      return { cur: { lastAt: Number(row.lastAt) || 0, key: bk } };
+    }
+    if (beforeAt !== null && beforeAt !== undefined && String(beforeAt) !== '') {
+      const ms = Number(beforeAt);
+      if (!(Number.isFinite(ms) && ms > 0)) return { refusal: { ok: false, code: 'bad-request', error: '--before-at takes a time in ms' } };
+      return { cur: { lastAt: ms, key: '￿' } };   // strictly before the time: every key at it is passed
+    }
+    return { cur: null };
+  }
+  async function listColdFor(ctx, args = {}) {
+    const { all = false, before = null, beforeAt = null } = args;
+    const isPlace = before !== null && before !== undefined && PLACE_RE.test(String(before));
+    const release = () => (isPlace ? ACL.notFound() : listFor(ctx, args));
+    if (!ctx || ctx.kind !== 'agent') return release();
+    let cd = null, CA = null;
+    try { cd = engineCtx.coldDoors || null; CA = engineCtx.coldAgent || null; } catch { cd = null; }
+    if (!cd || !CA) return release();
+    const view = accountViewOf(ctx), reachOf = reachWalkOf(ctx), ruleMay = ruleMayOf(ctx);
+    let ownByAcct = null;
+    const ownBy = () => ownByAcct || (ownByAcct = ownKeysByAccount());
+    const K = [];
+    for (const rec of adapterRecords().adapters) {
+      if (rec.enabled === false || !cd.has(rec)) continue;
+      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all })) continue;   // r9231 (2): never read, never named
+      const st = cd.coldState(rec);
+      if (st.state === 'unread') cd.coldReady(rec);
+      const vk = st.verdict ? st.verdict.kind : null;
+      if (st.state === 'ready' && vk !== 'held' && vk !== 'adoptable') K.push(rec);
+    }
+    if (!K.length) return release();
+    const cc = await coldCursorOf(ctx, K, all, before, beforeAt, reachOf, CA);
+    if (cc.refusal) return cc.refusal;
+    const cur = cc.cur;
+    // THE READ: each account's page of candidates after the cursor (memory), C4a's cut from the first candidate beyond it (the list is
+    // tie-complete at its edge), the lines read at once on the reader thread under ONE deadline
+    let cut = -Infinity;
+    const reads = [];
+    for (const rec of K) {
+      const c = store.cold.candidates(rec.id, cur, LIST_FOR_MAX);
+      if (!c || !c.ords.length) continue;
+      let edge = Infinity;   // a loop, never a spread of a list whose length the data decides (r8646)
+      for (const o of c.ords) if (o.lastAt < edge) edge = o.lastAt;
+      const b = store.cold.candidates(rec.id, { lastAt: edge, key: '￿' }, 1);
+      if (b) for (const o of b.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
+      reads.push({ rec, c, r: null });
+    }
+    let t = null;
+    const work = Promise.all(reads.map(async (x) => { x.r = await coldLinesOf(x.rec, x.c.gen, x.c.ords.map((o) => o.ord)); }));
+    await Promise.race([work, new Promise((z) => { t = setTimeout(z, CA.PERSON_MS); if (t.unref) t.unref(); })]);
+    clearTimeout(t);
+    const done = reads.map((x) => x.r);   // what came in time — a read later than the deadline is not waited for
+    const live = store.index.live(), vis = [], req = [], tried = [];
+    let unread = false;
+    reads.forEach((x, k) => {
+      const r = done[k];
+      if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; return; }   // not read: nothing at or below its newest line passes
+      if (r.unread) unread = true;   // a line that cannot be read now: left out (as the person's list), a mark — never a number
+      for (const row of r.rows) {
+        if (!FO.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
+        tried.push({ rec: x.rec, row });
+        if (hasOwnKey(live, row.key)) continue;   // its hot row stands (the hot page below is taken after this read)
+        const en = CA.coldEntryOf(x.rec, row), reach = reachOf(x.rec, en);
+        if (ACL.canSee(reach.level)) vis.push({ rec: x.rec, en, reach });
+        else if (reach.level !== 'hidden' || (all && directoryLists(x.rec, en))) req.push({ rec: x.rec, en, reach });   // the release's two requestable rows
+        // r9231 (1): a withheld line leaves no trace
+      }
+    });
+    // THE HOT PAGE after the same cursor, in the same order — taken AFTER the read
+    const hot = listFor(ctx, cur ? { all, afterAt: cur, order: 'page' } : { all, order: 'page' });
+    if (!hot || !hot.ok) return hot;
+    if (!tried.length && cut === -Infinity && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
+    // THE MERGE in pageOrder; every row at or below the cut leaves the page (counted when the agent may see or request it)
+    const t0 = now(), keyOfX = (x) => (x.row ? String(x.row.key) : String(x.c.en.key));
+    const byOrder = (p, q) => FO.pageOrder({ lastAt: p.lastAt, key: keyOfX(p) }, { lastAt: q.lastAt, key: keyOfX(q) });
+    const pick = (hots, colds) => {
+      const xs = [...hots.map((row) => ({ lastAt: Number(row.lastAt) || 0, row })), ...colds.map((c) => ({ lastAt: Number(c.en.lastAt) || 0, c }))].sort(byOrder);
+      const keep = [], left = [];
+      for (const x of xs) (keep.length < LIST_FOR_MAX && x.lastAt > cut ? keep : left).push(x);
+      return { keep, left };
+    };
+    const pv = pick(hot.conversations.filter((x) => x.level !== 'requestable'), vis);
+    const pr = pick(hot.conversations.filter((x) => x.level === 'requestable'), req);
+    const build = (x) => x.row || agentRowOf(ctx, x.c.rec, x.c.en, x.c.reach, t0, { older: true });
+    const conversations = [...pv.keep, ...pr.keep].sort(byOrder).map(build);
+    const more = (Number(hot.more) || 0) + pv.left.length, moreRequestable = (Number(hot.moreRequestable) || 0) + pr.left.length;
+    const moreOlder = cut > -Infinity;
+    const lastVis = pv.keep.length ? pv.keep[pv.keep.length - 1] : null;
+    let next = null, stretchWithheld = false;
+    if (lastVis && (more > 0 || moreOlder)) next = lastVis.row ? lastVis.row.key : agentId(lastVis.c.en.key);   // a SHOWN row's key
+    else if (!lastVis && moreOlder) {
+      // C4a's empty page (r8638): the cursor still MOVES — to the last line this read tried above every untried one (its tie run read
+      // whole), handed as a PLACE: nothing of a withheld thread
+      let low = null;
+      for (const x of tried) if (x.row.lastAt > cut && (!low || FO.pageOrder(x.row, low.row) > 0)) low = x;
+      const p = low ? store.cold.placeOf(low.rec.id, String(low.row.key).slice(low.rec.id.length + 1)) : null;
+      if (p) { next = agentId(placeToken(low.rec.id, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
+    }
+    const { next: _n, archive: _a, ...rest } = hot;
+    return { ...rest, conversations, more, moreRequestable, ...(moreOlder ? { moreOlder: true } : {}), ...(next ? { next } : {}), ...(stretchWithheld ? { stretchWithheld: true } : {}), archive: { listed: true, ...(moreOlder ? { more: true } : {}), ...(unread ? { unread: true } : {}) } };
+  }
+  /** B-f37d C4a: may a RULE of this principal fit a thread of this account (its pattern rows with grants that apply) — a mark, never a
+   *  number (C4d lifts it out of archiveNoteOf: the older search and list ask it too) */
+  function ruleMayOf(ctx, ruleIds = CG.ruleIdsWithRows()) {
+    return (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && CG.ruleGrants(pa.id, '').some((g) => ACL.principalApplies(ctx, g))) return true; return false; };
+  }
+  /** B-f37d C4d (主开发 r9231 (2)): MAY THIS AGENT KNOW ANYTHING OF AN ACCOUNT's OLDER MAIL — the hot rule's own test first (its view of
+   *  the account, the directory, an own row of a HOT thread it may see or request: searchKnowsNothing), then an own row of an OLDER
+   *  thread (its copy live in the archive, from memory) it may see or request, then a rule that may fit an older thread. Never decided
+   *  from the hot rows alone. An account it can know nothing of gets NO cold read and no word of ours names it. `all: false` (a plain
+   *  list): the LIST's own hot rule first (listByAccount's — the account's directory counts only with --all) */
+  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true } = {}) {
+    if (all ? !searchKnowsNothing(ctx, rec, view, reachOf, ownBy) : listKnows(rec, view, reachOf, ownBy)) return true;
+    for (const key of CG.ownConversationKeys()) {
+      if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
+      const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
+      if (!pr || !pr.live) continue;
+      const lv = reachFor(ctx, rec, { key, adapterId: rec.id, id }).level;
+      if (ACL.canSee(lv) || ACL.canRequest(lv)) return true;
+    }
+    return ruleMay(rec);
+  }
+  /** C4d: a plain list's hot rule (listByAccount's, no directory): the account's answer lets it see or request, a rule's row can apply
+   *  (the view null), or a row of its own opens a hot thread to it */
+  function listKnows(rec, view, reachOf, ownBy) {
+    const v = view(rec);
+    if (v === null || v.level !== 'hidden') return true;
+    for (const en of ownBy().get(rec.id) || []) if (en.adapterId === rec.id && reachOf(rec, en).level !== 'hidden') return true;
+    return false;
+  }
   /** B-f37d C4a (主开发 r8567 / r8585 line 9): THE AGENTS' LIST STAYS HOT (its rows, more and next are the release's: no boundary is ever a
    *  cold key) and SAYS THE ARCHIVE APART — a number (the live older threads) only over accounts whose ACCOUNT grain lets this principal
    *  see; an archived account it reaches by a rule only (or one not read yet): a plain mark, no number; no reach, or no archive: no key
@@ -2168,7 +2430,7 @@ function create(engineCtx) {
     try { cd = engineCtx.coldDoors || null; } catch { cd = null; }
     if (!cd) return {};
     const gen = CG.generation(), ruleIds = CG.ruleIdsWithRows();
-    const ruleMay = (rec) => { if (!ruleIds.size) return false; for (const pa of rawPatternsOf(rec.id)) if (pa && pa.pattern && ruleIds.has(String(pa.id)) && CG.ruleGrants(pa.id, '').some((g) => ACL.principalApplies(ctx, g))) return true; return false; };
+    const ruleMay = ruleMayOf(ctx, ruleIds);
     let rows = 0, counted = false, marked = false, own = null;
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || !cd.has(rec)) continue;
@@ -2196,6 +2458,7 @@ function create(engineCtx) {
   /** B-360d item 4: THE LIST's TIE ORDER for the walk by account — a tie of `lastAt` broken by the rows' PLACES in the index's
    *  own order (the store keeps each kept key's place: channel-store keysKept), as the release's walk over every row broke it */
   const placeBefore = (a, b) => a.place < b.place;
+  const keyBefore = (a, b) => String(a.en.key) < String(b.en.key);   // B-f37d C4d: FO.pageOrder's tie (listFor's `order: 'page'`)
   /** B-360d item 4: the list's candidates BY ACCOUNT → true when offered, false (nothing offered) while the per-account map is void */
   function listByAccount(ctx, byId, all, reachOf, sel) {
     const kept = new Map();
@@ -3874,7 +4137,7 @@ function create(engineCtx) {
     statsView, wakeLatencyFor, accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets,
     wakeEffOf, storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf,
     convFor, stillSees, effectiveForAccount, accountScopeGrants, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest,
-    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
+    directoryLists, setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers,
     removePattern, setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   };

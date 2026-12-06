@@ -462,11 +462,21 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const archiveLine = () => {
       const a = r.archive;
       if (!a || typeof a !== 'object') return;
+      // B-f37d C4d (主开发 r9231 (4) (5)): older conversations LISTED here (marked «older mail»); beyond this page a mark, never a count
+      if (a.listed) {
+        const nx = r.next ? `vibespace-channels list${all ? ' --all' : ''} --before ${shellWord(r.next)}` : '';
+        if (r.stretchWithheld) console.log(`… nothing of this stretch of older mail is yours to see — the list goes on: ${nx}`);
+        else if (r.moreOlder && !nx) console.log('… more older conversations stand beyond this page (not counted) — they could not be read now; ask the same list again');
+        else if (r.moreOlder && Number(r.more) > 0) console.log('… more older conversations stand beyond this page (not counted)');   // the next page is said with «more» below
+        else if (r.moreOlder) console.log(`… more older conversations stand beyond this page (not counted) — the next page: ${nx}`);
+        if (a.unread) console.log('… some older conversations could not be read now — they are not on this page');
+        return;
+      }
       const road = 'find one with vibespace-channels search "words" --full (the account\'s own search), then read it by its key';
       if (Number(a.rows) > 0) console.log(`… ${a.rows} older conversation${Number(a.rows) === 1 ? '' : 's'} of accounts you see whole ${Number(a.rows) === 1 ? 'is' : 'are'} not listed here — ${road}`);
       else if (a.counted === false) console.log(`… older conversations may stand in accounts you reach by a rule or that are still being read; they are not listed here — ${road}`);
     };
-    if (!rows.length && !dir.length) { archiveLine(); console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
+    if (!rows.length && !dir.length) { archiveLine(); if (r.stretchWithheld || (r.archive && r.archive.listed && r.moreOlder)) return; console.log(all ? 'no channel conversations are visible or requestable for you right now (the user can grant access, or let agents see an account\'s list; for mail, tell the user which mail you need — its subject or its sender — and ask for access to it).' : 'no channel conversations are visible to you right now (ask the user to grant you access; `list --all` shows what you may request).'); connectLine(); return; }
     const via = (v) => (v && v !== 'conversation' ? ` via the ${v === 'account' ? 'whole account' : 'rule'}` : '');
     for (const c of rows) {
       const chips = [c.level === 'requestable' ? 'requestable (not readable yet)' : 'visible', c.canSend ? `reply → ${c.policy === 'direct' ? 'sends directly' : 'user approves'}` : `no reply (${c.sendWhy || 'not offered'})`];
@@ -478,6 +488,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       else if (acc) chips.push('no notification (read when you choose)');
       if (c.unread) chips.push(`${c.unread} unread`);
       if (c.awaiting) chips.push(`${c.awaiting} of your proposals awaiting approval`);
+      if (c.older) chips.push('older mail (read by its key)');   // B-f37d C4d: a conversation of the archive, listed as any other
       console.log(`${c.key}  — ${c.title}  [${c.adapter}]`);
       console.log(`    ${chips.join(' · ')}`);
     }
@@ -490,7 +501,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     if (dir.length) {
       const age = (ms) => { if (!ms) return 'no activity yet'; const m = Math.max(0, Math.round((Date.now() - Number(ms)) / 60000)); return m < 90 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
       console.log(`${rows.length ? '\n' : ''}requestable — you cannot read these yet (titles only):`);
-      for (const c of dir) console.log(`${c.key}  — ${c.title}  [${c.adapter}] · ${c.kind === 'dm' ? 'single chat' : c.kind || 'conversation'}${c.members ? ` · ${c.members} members` : ''} · last activity ${age(c.lastAt)} · requestable`);
+      for (const c of dir) console.log(`${c.key}  — ${c.title}  [${c.adapter}] · ${c.kind === 'dm' ? 'single chat' : c.kind || 'conversation'}${c.members ? ` · ${c.members} members` : ''} · last activity ${age(c.lastAt)} · requestable${c.older ? ' · older mail' : ''}`);
       if (moreReq) console.log(`… ${moreReq} more you may request — only the newest ${max} are listed`);
       console.log('ask for one: vibespace-channels request <conv> "why"');
     }
@@ -920,10 +931,23 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const r = await call('GET', '/api/agent/channels/search?' + qs);
     const rows = r.results || [];
     // lane gmail-draft-not-a-message: a hit on the account's unsent draft is marked where an author would stand (never a sent message)
-    for (const m of rows) console.log(`${m.key} — ${m.title}  [${when(m.at)}] ${m.kind === 'draft' ? '[draft · not sent]' : (m.author && (m.author.name || m.author.id)) || '?'}: ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}`);
+    for (const m of rows.filter((x) => x.older)) console.log(`${m.key} — ${m.title}  [${when(m.at)}] older mail · its title matches (read it by its key)`);   // B-f37d C4d: an older thread found by its title
+    for (const m of rows.filter((x) => !x.older)) console.log(`${m.key} — ${m.title}  [${when(m.at)}] ${m.kind === 'draft' ? '[draft · not sent]' : (m.author && (m.author.name || m.author.id)) || '?'}: ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}`);
     if (r.truncated) console.log('(more matches exist — narrow the words or pass --account)');
     if (r.namesNote) console.log(r.namesNote);   // lane channel-names-readable
     if (r.signinNote) console.log(r.signinNote);   // lane channel-reauth-visible
+    // B-f37d C4d (主开发 r9231 (3)): OLDER MAIL is searched by title — its state said; a busy line or a search past its bound: ask again
+    const o = r.older;
+    if (o && typeof o === 'object') {
+      if (o.state === 'busy') console.log(`(older mail was not searched: many searches are running [${o.code || 'older-search-busy'}] — ask again in a moment)`);
+      else if (o.state === 'searching') console.log('(older mail is still being searched — ask again for its titles)');
+      else {
+        if (Array.isArray(o.notSearched) && o.notSearched.length) console.log(`(the older mail of ${o.notSearched.join(', ')} is still being read — not searched yet; ask again)`);
+        if (o.parts) console.log('(part of the older mail could not be searched now — what it holds is not said as no match)');
+        if (o.state === 'over') console.log('(older mail further back was not searched in this ask — narrow the words, or ask again)');
+        if (o.state === 'done' && !(Array.isArray(o.notSearched) && o.notSearched.length)) console.log('(older mail was searched by title)');
+      }
+    }
     said(r, rows.length ? null : `nothing you can see matches "${q}".`);
     console.log(`(searched what is stored: ${Number(r.covered) || 0} conversation(s) you can see${r.match === 'every-word' ? ' · every word must appear, each anywhere in a message, its sender or its conversation\'s title' : ''}${r.fullOffered && !full ? '; --full asks the account\'s own search' : ''})`);
     if (!full) return;
@@ -931,6 +955,7 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     qs.set('saved', String(rows.length));   // the words name the saved hits printed above («added nothing beyond the N saved hits above»)
     const f = await call('GET', '/api/agent/channels/search?' + qs);
     if (f.note) { console.log(f.note); return; }
+    if (f.older && f.older.searched === 'title-only') console.log('(the account\'s own search shows the conversations held here; older mail is searched by title only — the plain search above)');   // B-f37d C4d (主开发 r9231 (6))
     const added = f.results || [];
     for (const m of added) console.log(`${m.key} — ${m.title}  [${when(m.at)}] (not saved here): ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}  (id ${m.vendorId})`);
     if (added.length) console.log(`context: vibespace-channels read <conv> --around <id>  (two requests; not saved)`);
