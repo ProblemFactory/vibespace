@@ -37,10 +37,26 @@ const gi = spawnSync('python3', ['-c', "import gi; gi.require_version('Atspi','2
 if (gi.status !== 0) { skip(`python3 gi Atspi/Gtk not importable: ${(gi.stderr || '').trim().split('\n').pop()}`); done(); }
 
 // ONE private bus for the whole suite: re-run ourselves under dbus-run-session with a PRIVATE runtime dir (test-architecture §76)
+// r9417 (主开发, the belt): the re-run's MARK is THIS process's own number and start — the run that set it — so the re-run can prove
+// its bus its own before it asks that bus anything (busProof, §3); a mark from outside proves nothing
+function statOfProc(p) { try { const t = fs.readFileSync(`/proc/${p}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' '); } catch { return null; } }
+function nameOfProc(p) { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8').trim(); } catch { return ''; } }
+function runMark() { const me = idOf(process.pid); return `${process.pid}:${me && me.starttime != null ? me.starttime : 'unread'}`; }
+/** r9417: the session bus is THIS run's own only when this process's parent is a dbus-run-session (its name read from its own entry)
+ *  AND that parent's parent is the very process the mark names (its number and its start, read now). → { ok, why } */
+function busProof({ mark, pid, statOf, nameOf, idOf: idAt }) {
+  const m = /^(\d+):(\d+)$/.exec(String(mark || ''));
+  if (!m) return { ok: false, why: `the re-run mark ${JSON.stringify(String(mark || '').slice(0, 40))} is not one this suite sets (its pid:start)` };
+  const st = statOf(pid), pp = st ? Number(st[1]) : 0;
+  if (!(pp > 1) || !/^dbus-run-sessio/.test(nameOf(pp))) return { ok: false, why: `this process's parent (pid ${pp || '?'}, «${nameOf(pp) || 'unread'}») is not a dbus-run-session` };
+  const pst = statOf(pp), gp = pst ? Number(pst[1]) : 0, gid = gp > 1 ? idAt(gp) : null;
+  if (!gid || Number(gid.pid) !== Number(m[1]) || String(gid.starttime) !== m[2]) return { ok: false, why: `the dbus-run-session's parent (pid ${gp || '?'}${gid ? `, start ${gid.starttime}` : ''}) is not the run that set the mark (${m[1]}:${m[2]})` };
+  return { ok: true, why: `its parent is the dbus-run-session ${pp} that this run's ${gp} (start ${m[2]}) started` };
+}
 const S = process.env.VS_WDLG_DIR || scratch('wdlg');
 if (!process.env.VS_WDLG_BUS) {
   fs.mkdirSync(path.join(S, 'run'), { recursive: true }); fs.chmodSync(path.join(S, 'run'), 0o700); fs.mkdirSync(path.join(S, 'home'), { recursive: true });
-  const r = spawnSync(bin('dbus-run-session'), ['--', process.execPath, new URL(import.meta.url).pathname], { stdio: 'inherit', env: { ...process.env, HOME: path.join(S, 'home'), XDG_RUNTIME_DIR: path.join(S, 'run'), VS_WDLG_BUS: '1', VS_WDLG_DIR: S, GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' } }); // no gvfsd (a file chooser activates it): its FUSE mount outlived the bus (measured)
+  const r = spawnSync(bin('dbus-run-session'), ['--', process.execPath, new URL(import.meta.url).pathname], { stdio: 'inherit', env: { ...process.env, HOME: path.join(S, 'home'), XDG_RUNTIME_DIR: path.join(S, 'run'), VS_WDLG_BUS: runMark(), VS_WDLG_DIR: S, GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' } }); // no gvfsd (a file chooser activates it): its FUSE mount outlived the bus (measured)
   // the bus's activated helpers and the xpra client write into run/ while they wind down: remove, wait, remove again
   for (let i = 0; i < 3; i++) { try { fs.rmSync(S, { recursive: true, force: true }); } catch { } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700); }
   process.exit(r.status == null ? 1 : r.status);
@@ -193,22 +209,50 @@ const denv = { ...D.x11Env(process.env, { display: decoy, authFile: dauth }), XD
 const GDBUS = bin('gdbus');
 const PORTAL_NAME = 'org.freedesktop.portal.Desktop', GTK_NAME = 'org.freedesktop.impl.portal.desktop.gtk';
 const busAsk = (method, args) => run(GDBUS, ['call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', `org.freedesktop.DBus.${method}`, ...args], process.env);
-const ownerOf = async (name) => { if (!GDBUS) return null; const m = /\(uint32 (\d+),\)/.exec((await busAsk('GetConnectionUnixProcessID', [name])).out); return m ? Number(m[1]) : null; };
-const owned = async (name) => !!GDBUS && /\(true,\)/.test((await busAsk('NameHasOwner', [name])).out);
-{
+const ownerVia = async (ask, name) => { const m = /\(uint32 (\d+),\)/.exec(String(((await ask('GetConnectionUnixProcessID', [name])) || {}).out || '')); return m ? Number(m[1]) : null; };
+const ownedVia = async (ask, name) => /\(true,\)/.test(String(((await ask('NameHasOwner', [name])) || {}).out || ''));
+// r9417 (主开发, THE BELT): THE BUS IS PROVEN THE SUITE'S OWN BEFORE IT IS ASKED — a mark that arrived from outside (a runner's
+// environment, a person's shell) names somebody's real desktop bus: nothing is asked of it, nothing is ended there, said by name,
+// and the controls say NOT FORMED
+const busProven = busProof({ mark: process.env.VS_WDLG_BUS, pid: process.pid, statOf: statOfProc, nameOf: nameOfProc, idOf });
+console.log(`  · ③ the controls' bus: ${busProven.ok ? `proven this run's own — ${busProven.why}` : `NOT proven this run's own — ${busProven.why}: nothing is asked of it and nothing is ended there`}`);
+async function endEarlierPortal({ proof, ask, gdbus = GDBUS }) {
+  if (!proof.ok) return `the bus is NOT proven this run's own (${proof.why}) — nothing asked, nothing ended`;
+  if (!gdbus) return 'gdbus is not on this machine — the bus cannot be asked, nothing was ended';
   const said = [];
   for (const name of [PORTAL_NAME, GTK_NAME]) {
-    const p = await ownerOf(name);
+    const p = await ownerVia(ask, name);
     if (!p) { said.push(`${name}: no owner on this bus`); continue; }
     const id = idOf(p);
     if (id) { endId(id, 'SIGTERM'); said.push(`${name}: pid ${p} (start ${id.starttime}) ended by its identity`); } else said.push(`${name}: pid ${p} gone before its start was read`);
   }
   const t0 = Date.now();
-  while (Date.now() - t0 < 5000 && ((await owned(PORTAL_NAME)) || (await owned(GTK_NAME)))) await sleep(100);
-  const still = [(await owned(PORTAL_NAME)) && PORTAL_NAME, (await owned(GTK_NAME)) && GTK_NAME].filter(Boolean);
-  console.log(`  · ③ the controls' bus before the decoy's display: ${GDBUS ? said.join(' · ') : 'gdbus is not on this machine — the bus cannot be asked, nothing was ended'}${still.length ? ` — STILL OWNED after 5 s: ${still.join(', ')}` : ''}`);
+  while (Date.now() - t0 < 5000 && ((await ownedVia(ask, PORTAL_NAME)) || (await ownedVia(ask, GTK_NAME)))) await sleep(100);
+  const still = [(await ownedVia(ask, PORTAL_NAME)) && PORTAL_NAME, (await ownedVia(ask, GTK_NAME)) && GTK_NAME].filter(Boolean);
+  return `${said.join(' · ')}${still.length ? ` — STILL OWNED after 5 s: ${still.join(', ')}` : ''}`;
 }
-await run(bin('dbus-update-activation-environment'), Object.entries({ DISPLAY: decoy, XAUTHORITY: dauth, XDG_CONFIG_HOME: denv.XDG_CONFIG_HOME, XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0', GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' }).map(([k, v]) => `${k}=${v}`), process.env);
+async function formPortal({ proof, ask, gdbus = GDBUS }) {
+  if (!proof.ok) return { ok: false, why: `the bus is not proven this run's own (${proof.why}) — nothing was asked of it` };
+  if (!gdbus) return { ok: false, why: 'gdbus is not on this machine — the bus cannot be asked whether its portal stands' };
+  const st = await ask('StartServiceByName', [PORTAL_NAME, '0']);
+  for (let i = 0; i < 40; i++) { if (await ownedVia(ask, GTK_NAME)) return { ok: true, portal: await ownerVia(ask, PORTAL_NAME), gtk: await ownerVia(ask, GTK_NAME) }; await sleep(250); }
+  return { ok: false, why: `this bus's portal (pid ${await ownerVia(ask, PORTAL_NAME)}; its start answered ${JSON.stringify(String((st && (st.out || st.errOut)) || '').trim().slice(0, 80))}) never had its gtk backend own ${GTK_NAME} within 10 s of the decoy's display — the bus's own lines on stderr say how the backend ended` };
+}
+// THE BELT's LEG (r9417): the mark set, the parent another program — nothing asked (a counting asker), nothing ended, NOT FORMED;
+// and a dbus-run-session whose parent is not the run the mark names — refused too; the chain as this run builds it — proven
+{
+  let asked = 0; const ask = async () => { asked++; return { out: '' }; };
+  const statOfP = (chain) => (q) => (q in chain ? ['S', String(chain[q])] : null);
+  const refused = busProof({ mark: '4242:999', pid: 9001, statOf: statOfP({ 9001: 9000 }), nameOf: (q) => (q === 9000 ? 'bash' : ''), idOf: () => null });
+  const said = await endEarlierPortal({ proof: refused, ask, gdbus: '/planted/gdbus' }), f = await formPortal({ proof: refused, ask, gdbus: '/planted/gdbus' });
+  ok(!refused.ok && asked === 0 && /NOT proven/.test(said) && !f.ok && /not proven/.test(f.why), `③ THE BELT (r9417): the mark set, the parent another program («bash») — the bus is not proven this run's own: nothing asked (${asked} asks), nothing ended, the controls NOT FORMED (${refused.why})`, { refused, said, f });
+  const chain = statOfP({ 9001: 9000, 9000: 4242 }), dbusName = (q) => (q === 9000 ? 'dbus-run-sessio' : '');
+  const other = busProof({ mark: '4242:999', pid: 9001, statOf: chain, nameOf: dbusName, idOf: (q) => (q === 4242 ? { pid: 4242, starttime: '1000' } : null) });
+  const mine = busProof({ mark: '4242:999', pid: 9001, statOf: chain, nameOf: dbusName, idOf: (q) => (q === 4242 ? { pid: 4242, starttime: '999' } : null) });
+  ok(!other.ok && mine.ok, `③ THE BELT: a dbus-run-session whose parent is not the run the mark names (another start) is refused (${other.why}); the chain this run builds is proven (${mine.why})`);
+}
+console.log(`  · ③ the controls' bus before the decoy's display: ${await endEarlierPortal({ proof: busProven, ask: busAsk })}`);
+if (busProven.ok) await run(bin('dbus-update-activation-environment'), Object.entries({ DISPLAY: decoy, XAUTHORITY: dauth, XDG_CONFIG_HOME: denv.XDG_CONFIG_HOME, XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0', GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' }).map(([k, v]) => `${k}=${v}`), process.env);
 await attachViewer(); // the pane: xpra's client maps what the app's display shows (② left it detached)
 const tree = async (disp, auth) => { const r = await run(bin('xwininfo'), ['-root', '-tree'], { ...process.env, DISPLAY: disp, XAUTHORITY: auth }); return r.out; };
 const onDisp = async (disp, auth) => /"Open": \("xdg-desktop-portal-gtk"/.test(await tree(disp, auth));
@@ -278,12 +322,7 @@ const pressOpen = async (f) => { const asked = lineOf(f.c, /NATIVE open/, 5000);
 // r9407 (2): the controls' portal STARTED with the decoy's display — its gtk backend's name owned on this bus within 10 s, read
 // BEFORE any press; a backend that never comes up is NOT FORMED in the skipped-leg form with its evidence (PARTIAL on that machine:
 // the FIX legs below are judged as before), never a red line, never a silent pass
-const formed = await (async () => {
-  if (!GDBUS) return { ok: false, why: 'gdbus is not on this machine — the bus cannot be asked whether its portal stands' };
-  const st = await busAsk('StartServiceByName', [PORTAL_NAME, '0']);
-  for (let i = 0; i < 40; i++) { if (await owned(GTK_NAME)) return { ok: true, portal: await ownerOf(PORTAL_NAME), gtk: await ownerOf(GTK_NAME) }; await sleep(250); }
-  return { ok: false, why: `this bus's portal (pid ${await ownerOf(PORTAL_NAME)}; its start answered ${JSON.stringify(((st.out || st.errOut || '').trim()).slice(0, 80))}) never had its gtk backend own ${GTK_NAME} within 10 s of the decoy's display — the bus's own lines on stderr say how the backend ended` };
-})();
+const formed = await formPortal({ proof: busProven, ask: busAsk });
 console.log(`  · ③ the controls' portal: ${formed.ok ? `pid ${formed.portal}, its gtk backend pid ${formed.gtk} — formed before any press` : `NOT FORMED — ${formed.why}`}`);
 // the control: the app on the session bus (today's shape)
 if (!formed.ok) skip(`③ CONTROL (today) NOT FORMED — ${formed.why} (PARTIAL on this machine: the FIX legs are judged)`);
