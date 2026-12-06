@@ -68,6 +68,7 @@ export function fsErrorText(d) {
   // row B-420a: a Cancel INSIDE one large file (written in pieces) — how much of it had landed; its unfinished copy removed by its own record
   if (d && d.code === 'cancel_in_file') return t('the Cancel stopped {name} at {bytes} of {size}: its unfinished copy was removed', { name: String(p.name || ''), bytes: formatSize(Number(p.bytes) || 0), size: formatSize(Number(p.size) || 0) }) + (p.move ? ' — ' + t('the source stands as it was') : '') + (p.replace ? ' — ' + t('the file standing at its name stays as it was') : '');
   if (d && d.code === 'merge_stopped' && p.why === 'cancelled' && Number.isInteger(p.bytes) && Number.isInteger(p.size)) return t('landed {landed} of {total} in {dest} — stopped inside {file} at {bytes} of {size}: its unfinished copy was removed', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), bytes: formatSize(p.bytes), size: formatSize(p.size) });
+  if (d && d.code === 'link_lost') return t("the link to that machine was lost: the copy of {name} there may still finish or be removed by itself", { name: String(p.name || '') });   // 主开发 r9453 (b): unknown, never «nothing stands»
   if (d && d.code === 'cancel_staged') return t('cancelled after {landed} of {total} files: the unfinished copy of {name} was removed, nothing stands at its name (a file is copied whole between two looks at the Cancel)', { landed: String(p.landed), total: String(p.total), name: String(p.name || '') });
   if (d && d.code === 'copy_unfinished') return p.replace ? t('the copy of {name} on that machine did not finish: the file standing at its name stays as it was', { name: String(p.name || '') }) : t('the copy of {name} on that machine did not finish: nothing stands at its name', { name: String(p.name || '') });
   if (d && d.code === 'made_meanwhile') return t('a name was made at {name} while it was copied: the copy was not put there', { name: String(p.name || '') });
@@ -154,6 +155,7 @@ export function cancelEndOf({ ok, pressed, uncarried = false, road = null, reply
   if (!ok || !pressed) return null;
   if (uncarried && road === 'device') return 'uncarried-device';   // row B-420a (c): a device's own copy, said by name
   if (uncarried && road === 'device-move') return 'uncarried-device-move';   // and its own move
+  if (uncarried && road === 'pieces') return 'uncarried-pieces';   // 主开发 r9453 (b): a file written in pieces landed after its last look — never «in one piece»
   if (uncarried) return 'uncarried';
   return reply && reply.ended ? 'ended' : 'unknown';
 }
@@ -166,6 +168,7 @@ export function cancelEndWords(how, name) {
   if (how === 'ended') return t('{name} had already finished when Cancel was pressed', { name });
   if (how === 'uncarried') return t('the Cancel came while {name} was being written in one piece and could not stop it — it has landed', { name });
   if (how === 'uncarried-device') return t("{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
+  if (how === 'uncarried-pieces') return t("the Cancel came after {name}'s last piece had been read — it has landed whole", { name });
   if (how === 'uncarried-device-move') return t("{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
   if (how === 'unknown') return t('{name} landed whole — the Cancel did not stop it', { name });
   return '';

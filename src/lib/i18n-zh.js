@@ -4137,6 +4137,8 @@ export default {
   "the copy of {name} on that machine did not finish: the file standing at its name stays as it was": "{name} 在那台机器上的复制没有完成：该名字下原有的文件保持原样",
   "{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} 由那台机器自己的代理复制，这里的取消无法停止它——它已执行到底",
   "{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} 由那台机器自己的代理移动，这里的取消无法停止它——它已执行到底",
+  "the Cancel came after {name}'s last piece had been read — it has landed whole": "取消到达时 {name} 的最后一块已经读完——它已完整落地",
+  "the link to that machine was lost: the copy of {name} there may still finish or be removed by itself": "与那台机器的连接断了：{name} 在那边的复制可能仍会完成，也可能自行删除",
   "Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript": "抢救完成：{n} 条超大记录已置换，释放 {mb}MB——完整备份保留在记录文件旁",
   "Rescued: {mb}MB freed — backup kept next to the transcript": "抢救完成：释放 {mb}MB——完整备份保留在记录文件旁",
   "{n} record(s) too large to read ({mb} MB) were removed whole, never read.": "{n} 条过大而无法读取的记录（{mb} MB）已整条移除，未曾读取。",

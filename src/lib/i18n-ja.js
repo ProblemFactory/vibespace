@@ -4137,6 +4137,8 @@ export default {
   "the copy of {name} on that machine did not finish: the file standing at its name stays as it was": "そのマシンでの {name} のコピーは完了しませんでした。その名前にあったファイルはそのままです",
   "{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} はそのマシン自身のエージェントがコピーしており、ここからのキャンセルでは止められません — 最後まで実行されました",
   "{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end": "{name} はそのマシン自身のエージェントが移動しており、ここからのキャンセルでは止められません — 最後まで実行されました",
+  "the Cancel came after {name}'s last piece had been read — it has landed whole": "キャンセルが届いたのは {name} の最後のブロックを読み終えた後でした — 完全に配置されました",
+  "the link to that machine was lost: the copy of {name} there may still finish or be removed by itself": "そのマシンとの接続が切れました。{name} のコピーはそちらでまだ完了するか、自ら削除される可能性があります",
   "Rescued: {n} oversized record(s) stubbed, {mb}MB freed — backup kept next to the transcript": "救出完了：{n} 件の巨大レコードを置換、{mb}MB 解放 — バックアップはログの隣に保持",
   "Rescued: {mb}MB freed — backup kept next to the transcript": "救出完了：{mb}MB 解放 — バックアップはログの隣に保持",
   "{n} record(s) too large to read ({mb} MB) were removed whole, never read.": "読み取れないほど大きなレコード {n} 件（{mb} MB）を、読まずにまるごと削除しました。",
