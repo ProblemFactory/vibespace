@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, anchored } from './scratch.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -843,6 +843,7 @@ console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): t
   const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
   const held = async (L) => { const sab = new SharedArrayBuffer(4); let err = null; try { await L.call('__hold', { sab, ms: 3000 }); } catch (e) { err = e; } Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); return err; };
   let lane = null, main = null, queued = null;
+  const keep = setInterval(() => { }, 1000);   // the queue's wait timer is unref'd (as in the hub, whose server keeps the loop): this leg keeps it
   try {
     lane = await held(pool.lane('convert'));
     // r9223 (a): A CALL THAT WAITED in the lane's queue past its wait while no worker ran a call (the deadline above ended the worker;
@@ -852,12 +853,11 @@ console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): t
   } finally { try { pool.close(); } catch { } }
   // RED: the release's words for that queue — a copy of src/safe-fs.js with them back, the same scene
   const SFs = read('src/safe-fs.js'), QW = 'new Error(`waited ${+((opts.waitMs || timeoutMs) / 1000).toFixed(2)} s for a worker that never took it — not started; try again in a moment`)';
-  if (SFs.split(QW).length !== 2) throw new Error('§21 the queue words red copy: its anchor is not there once');
   const Module = require('module'), sfFile = path.join(REPO, 'src/safe-fs.js'), mOld = new Module(sfFile, null); mOld.filename = sfFile; mOld.paths = Module._nodeModulePaths(path.dirname(sfFile));
-  mOld._compile(SFs.replace(QW, "new Error('Storage not responding (operation timed out).')"), sfFile);
+  mOld._compile(anchored(SFs, QW, "new Error('Storage not responding (operation timed out).')", 'the release\'s words for a call that waited in a lane\'s queue'), sfFile);
   const poolOld = new mOld.exports.SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
   let queuedOld = null;
-  try { await held(poolOld.lane('convert')); try { await poolOld.lane('convert').call('__hold', { sab: new SharedArrayBuffer(4), ms: 10 }, { waitMs: 60 }); } catch (e) { queuedOld = e; } } finally { try { poolOld.close(); } catch { } }
+  try { await held(poolOld.lane('convert')); try { await poolOld.lane('convert').call('__hold', { sab: new SharedArrayBuffer(4), ms: 10 }, { waitMs: 60 }); } catch (e) { queuedOld = e; } } finally { try { poolOld.close(); } catch { } clearInterval(keep); }
   ok(!!queued && queued.message === 'waited 0.06 s for a worker that never took it — not started; try again in a moment' && !/storage/i.test(queued.message) && queued.status === 503 && queued.safeFsTimeout === true
      && !!queuedOld && /Storage not responding/.test(queuedOld.message),
     `a call that waited in the lane's queue past its wait, no worker running a call: «${queued && queued.message}» (503, its flags kept) — RED (the release's words): «${queuedOld && queuedOld.message}»`);
