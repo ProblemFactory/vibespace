@@ -4702,7 +4702,7 @@ const TERMINAL_PAYING_KEY = 'pool-terminal-paying';
 const terminalPayingWords = () => [   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
   i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it'),
   i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it at its next pass, normally within half a minute; if the move must wait, its window says why. Until then its turns are billed as paid overage on {member}. This item closes by itself when the conversation moves, when it ends, or when {member} stops billing overage.'),
-  i18nKey('It stays on {member} until you move it: it follows its pool\'s default (or its pool does not place it by itself), so no pass of the pool moves it while it runs. To move it, open it (Go to this session, on this item) and end it and resume it — it starts again where the pool places it; a choice on its account chip applies at that restart. Until then its turns are billed as paid overage on {member}. This item closes by itself when the conversation moves, when it ends, or when {member} stops billing overage.'),
+  i18nKey('It stays on {member} until you move it: no pass of its pool moves it while it runs (it follows the pool\'s default, or its pool does not place by itself). To move it, open it (Go to this session, on this item), end it and resume it; its account chip\'s choice applies then. Until then its turns bill paid overage on {member}. This item closes when it moves, ends, or {member} stops billing overage.'),
 ];   // [the item's line, its detail for kind 'pass', its detail for kind 'person']
 const terminalItemKeyOf = (s, sid) => { const bsid = s && (s.backendSessionId || s.claudeSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };   // the key holdTodo files under (one key a conversation)
 const memberPaysOverage = (id) => { try { const p = overageInUseIds([{ id }]); return !!(p && p.has(id)); } catch { return false; } };   // the ranking's own reader (the walk's paying set): no read of its own
@@ -9457,9 +9457,9 @@ async function poolPass() {   // B-ca30 unit 1 (r9431 must 3): named — the 30-
   // longer lists stops serving on this tick whatever the placement mode
   const rosters = new Map(); // ONE roster per pool for this tick: the sweep and the evaluation share it (acceptance r3)
   try { sweepNonMemberLinks({ rosters }); } catch { }
-  try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass — its filing roads need no automatic pool
   try {
     const pools = (accounts.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto);
+    try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool
     if (!pools.length) return;
     // freshen the odometer first (incremental, 15s-throttled) — and read it
     // only once the walk has SETTLED: the scan yields every MiB (perf ⑥), and
