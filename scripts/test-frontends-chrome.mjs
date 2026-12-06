@@ -416,14 +416,23 @@ try {
     const dl2 = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ver2.webSocketDebuggerUrl }) }, log: { warn: (x) => said2.push(String(x)), error() { }, log() { } }, passkeys: { read: () => file2, write: (o) => { file2 = JSON.parse(JSON.stringify(o)); }, cipher: PSm.cipherOf(cryptoN, cryptoN.randomBytes(32)) } });
     const PID2 = 'bp-0000b8b2', tid2 = String(target.id);
     const auth2 = () => { const w = dl2._watches.get(PID2); const e = w && w.targets.get(tid2); return e && e.pk ? e.pk.auth || null : null; };
+    // the authenticator read back on the watch's OWN session, by this suite (the product object keeps no suite-only read: the round's
+    // point, r9176) — 'ok' when the browser knows it, 'lost' when it says the environment or the authenticator is gone
+    const readBack2 = (ms = 2000) => new Promise((resolve) => {
+      const w = dl2._watches.get(PID2), e = w && w.targets.get(tid2), aid = e && e.pk ? e.pk.auth : null;
+      if (!w || !w.ws || w.ws.readyState !== 1 || !e || !e.sid || !aid) return resolve('none');
+      const id = ++w.id; const tm = setTimeout(() => { if (w.waiting.delete(id)) resolve('silent'); }, ms);
+      w.waiting.set(id, (m) => { clearTimeout(tm); resolve(m && m.result ? 'ok' : /not been enabled|not found|Could not find/i.test(String((m && m.error && m.error.message) || '')) ? 'lost' : 'refused'); });
+      try { w.ws.send(JSON.stringify({ id, method: 'WebAuthn.getCredentials', params: { authenticatorId: aid }, sessionId: e.sid })); } catch { w.waiting.delete(id); clearTimeout(tm); resolve('refused'); }
+    });
     const roads2 = [];
     try {
       await dl2.arm(PID2);
-      const a0 = await until(async () => (auth2() && (await dl2._readBack(PID2, tid2)) === 'ok' ? auth2() : null), 10000, 50);
+      const a0 = await until(async () => (auth2() && (await readBack2()) === 'ok' ? auth2() : null), 10000, 50);
       const road = async (name, act) => {
         const before = auth2(); const t0 = Date.now(); await act();
-        const back = await until(async () => { const a = auth2(); return a && a !== before && (await dl2._readBack(PID2, tid2)) === 'ok' ? a : null; }, 3000, 20);
-        roads2.push({ name, paired: !!back, ms: back ? Date.now() - t0 : null, readBack: await dl2._readBack(PID2, tid2) });
+        const back = await until(async () => { const a = auth2(); return a && a !== before && (await readBack2()) === 'ok' ? a : null; }, 3000, 20);
+        roads2.push({ name, paired: !!back, ms: back ? Date.now() - t0 : null, readBack: await readBack2() });
       };
       if (a0) {
         await road('a picture', () => VPm.captureTarget(ver2.webSocketDebuggerUrl, tid2));

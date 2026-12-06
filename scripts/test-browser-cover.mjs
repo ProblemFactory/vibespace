@@ -399,9 +399,9 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
   const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
   // THE STAND-IN: a tab's WebAuthn environment goes when ANY session of it goes — an explicit detach drops it at once (the browser answers
   // after); a socket that ends drops it `lateDropMs` later (the browser lets go after we saw it close: r9092 (6)'s deterministic red)
-  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0 } = {}) => {
+  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0, noDrop = false /* stage 2: a browser that keeps the authenticator */ } = {}) => {
     const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, sockets = 0;
-    const drop = (tid, why) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
+    const drop = (tid, why) => { if (noDrop || !env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
     const wss = new WS.WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
     const srv = http.createServer((q, r) => { r.statusCode = 404; r.end(); });
     srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws)));
@@ -525,6 +525,33 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     "    const tabs = [...w.targets.values()].filter((e) => e && e.sid && e.pk && e.pk.auth);", 'the belt over the whole profile');
   const redBelt = await belt(mutantCopies('b8b15-belt-profile', REPO).load('src/server/browser-dialogs.js', wholeProfile));
   ok(redBelt.ms >= 500, `⑥ RED (r9094) «the arm with the profile alone»: the belt reads every tab of the profile — this verb waits ${redBelt.ms.toFixed(0)} ms for the other conversation's silent tab`, J(redBelt));
+  // B-8b15 stage 2 (the stage-1 cure round's points, 主开发 r9176): the two reds the standing road took with it, replaced
+  const noCoverDoor = anchored(dsrc6, "    await tabLetGo(pid, e.targetId, 'a cover read', { hard: !!(await cEnd.wait()).hard });\n", '    await cEnd.wait();\n', 'no door after the cover read');
+  const noBelt = anchored(dsrc6, "    if (by === 'agent' && !rearm && w.state === 'open') await pkBelt(w, target);", '    if (false) await pkBelt(w, target);', 'no belt in the arm');
+  const [redNoDoor, redNoBelt] = await Promise.all([press(mutantCopies('b8b15-no-cover-door', REPO).load('src/server/browser-dialogs.js', noCoverDoor)), belt(mutantCopies('b8b15-no-belt', REPO).load('src/server/browser-dialogs.js', noBelt))]);
+  ok(!redNoDoor.atReturn, '⑥ RED (the round, r9176) «no door after the cover read»: the cover read\'s own short socket drops the authenticator and nothing brings it back — GONE when the press returns', J({ atReturn: redNoDoor.atReturn, saidRead: redNoDoor.saidRead }));
+  ok(!redNoBelt.back, '⑥ RED (the round, r9176) «no belt in the arm»: the authenticator a second session took is NOT back before the verb', J(redNoBelt));
+  // (r9092 (1), its leg — the round's point): THE DOOR READS FIRST, OUTSIDE THE DRAIN. A sign-in's drain is in flight on the tab (held
+  // here); a press whose sockets took nothing (a browser that keeps the authenticator) returns WITHOUT waiting for it. RED: a copy whose
+  // door waits for the drain before its read. The red's wait is the cure's own time, three times over (a control measured in the run)
+  const outside = async (Dm, waitMs) => {
+    const X = await world6(Dm, { noDrop: true });
+    try {
+      const e = X.dl._watches.get(PID).targets.get('T1'); let free = null;
+      e.pk.draining = new Promise((r) => { free = r; });   // a sign-in's set-up in flight on this tab
+      X.dl.noteActiveTab(tgt, 'T1');
+      await X.dl.noteSnapshot(tgt, { parsedRefs: [{ ref: 'e1', role: 'button', name: 'Go', nth: 0 }] });
+      const t0 = performance.now(); let doneAt = null;
+      const p = X.dl.coverAt(tgt, { argv: ['click', '@e1'], boundMs: 2000 }).then(() => { doneAt = performance.now(); });
+      const returned = !!(await until6(() => doneAt !== null, waitMs));
+      free(); e.pk.draining = null; await p;
+      return { returned, ms: returned ? doneAt - t0 : null };
+    } finally { await X.done(); }
+  };
+  const inDrain = anchored(dsrc6, '    let rb = await pkReadBack(w, e);\n', '    let rb = await pkDrained(w, e).then(() => pkReadBack(w, e));\n', 'the door that waits for the drain first');
+  const od = await outside(D, 3000);
+  const odRed = await outside(mutantCopies('b8b15-door-in-drain', REPO).load('src/server/browser-dialogs.js', inDrain), Math.max(od.ms || 0, 50) * 3);
+  ok(od.returned && !odRed.returned, `⑥ (r9092 (1), the round's leg) THE DOOR READS FIRST, OUTSIDE THE DRAIN: a press whose sockets took nothing returns while a sign-in's drain is in flight on the tab (in ${od.ms === null ? '?' : od.ms.toFixed(1)} ms); RED «the door waits for the drain first»: it is still waiting`, J({ od, odRed }));
   // the vault fill's own call ends at the same door (its text; its behaviour: test-browser-login's fill by a ref)
   const fillCall = (dsrc6.match(/const rr = await LF\(\)\.resolveSnapshotRef\(\{\n[\s\S]*?\n {8}\}\);\n[^\n]*/g) || []).filter((x) => /frameTree: iso\.frameTree/.test(x));
   ok(fillCall.length === 1 && /\n {10}onClosed: rEnd\.tell,\n {8}\}\);\n {8}await tabLetGo\(w\.profileId, e\.targetId, 'a ref\\'s resolution', \{ hard: !!\(await rEnd\.wait\(\)\)\.hard \}\);/.test(fillCall[0]),

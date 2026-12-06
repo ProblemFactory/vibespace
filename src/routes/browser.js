@@ -2287,7 +2287,7 @@ async function liveFillRefusal(res, k, f, profileId, req, verb) {
   if (!D || !profileId || typeof D.liveFillVerdictFor !== 'function') return false;
   const t = dialogTargetFor(k, f, profileId);
   if (!t.ok) return false;
-  try { await D.arm(t.profileId); } catch { return false; }
+  try { await D.arm(t.profileId, { target: t }); } catch { return false; }   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
   const rawBatch = Array.isArray(req.body?.batchVerbs) ? req.body.batchVerbs : null;
   const batchVerbs = rawBatch ? (rawBatch.length > 256 ? ['__overflow__'] : rawBatch.map((x) => String(x || ''))) : null;
   const rawArgv = Array.isArray(req.body?.argv) ? req.body.argv : null;
@@ -2434,7 +2434,7 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
   const t0 = dialogTargetFor(k, f, req.body?.profile);
   if (!t0.ok) return failVerdict(res, t0);
   try {
-    const armed = await D.arm(t0.profileId);
+    const armed = await D.arm(t0.profileId, { target: t0 });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
     const t = dialogTargetFor(k, f, req.body?.profile); // the reach, asked again after the await
     if (!t.ok) return failVerdict(res, t);
@@ -2554,7 +2554,7 @@ router.post('/api/agent/browser/fill-vault', async (req, res) => {
         return res.status(STATUS[code] || 409).json({ error: beltLogin(pre || { code, error: 'invalid vault fill request' }), code, ...(pre && pre.grant ? { grant: pre.grant } : {}) });
       }
     }
-    const armed = await D.arm(t0.profileId);
+    const armed = await D.arm(t0.profileId, { target: t0 });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
     const t = dialogTargetFor(k, f, body.profile); // the reach, asked again after the await
     if (!t.ok) return failVerdict(res, t);
@@ -2610,7 +2610,7 @@ router.post('/api/agent/browser/permission', async (req, res) => {
   const t0 = dialogTargetFor(k, f, req.body?.profile);
   if (!t0.ok) return failVerdict(res, t0);
   try {
-    const armed = await D.arm(t0.profileId);
+    const armed = await D.arm(t0.profileId, { target: t0 });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
     const t = dialogTargetFor(k, f, req.body?.profile); // the reach, asked again after the await
     if (!t.ok) return failVerdict(res, t);
@@ -2667,7 +2667,7 @@ router.post('/api/agent/browser/dialog', async (req, res) => {
   const action = String(req.body?.action || 'status');
   if (!['status', 'accept', 'dismiss', 'answer', 'surfaces'].includes(action)) return res.status(400).json({ error: 'dialog takes status | accept [text] | dismiss — and on a browser kernel with surfaces: answer <id> <answerId> | surfaces', code: 'bad-request' }); // lane browser-surfaces
   try {
-    const armed = await D.arm(t.profileId);
+    const armed = await D.arm(t.profileId, { target: t });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
     // verify r1 A5 (reproduced: a confirm held across a VibeSpace restart): the new watch cannot see into that tab (its
     // Page.enable never answers under the open dialog) and said "No page dialog is open" to a `dialog accept` the lease's
@@ -2719,7 +2719,7 @@ router.post('/api/agent/browser/direct', async (req, res) => {
   const t = dialogTargetFor(k, f, req.body?.profile);
   if (!t.ok) return failVerdict(res, t);
   try {
-    const armed = await D.arm(t.profileId);
+    const armed = await D.arm(t.profileId, { target: t });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched', remedy: 'vibespace-browser tab close' });
     let st = null; try { st = k.inputStateFor(t.ephemeral ? t.browserKey : f.browserKey, t.ephemeral ? null : t.profileId); } catch { st = null; }
     if (st && st.input === 'user') return res.status(409).json({ error: require('../browser-interrupt.js').interruptedText(action === 'close' ? 'tab close' : action), code: 'browser_interrupted', takenAt: st.takenAt || 0 });
@@ -2788,7 +2788,7 @@ router.post('/api/agent/browser/site-reset', async (req, res) => {
   const t = D && req.body?.profile ? dialogTargetFor(k, f, req.body.profile) : { ok: false };
   if (!f.remote && D && req.body?.profile && !t.ok) return failVerdict(res, t);
   try {
-    if (t.ok) { const armed = await D.arm(t.profileId); if (!armed.ok) t.ok = false; }
+    if (t.ok) { const armed = await D.arm(t.profileId, { target: t }); if (!armed.ok) t.ok = false; }   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     let own = true, p = null;
     if (t.ok && !t.ephemeral) {
       try { p = k.profile(t.profileId); } catch { p = null; }

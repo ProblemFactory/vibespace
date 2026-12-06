@@ -2626,6 +2626,10 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (personTab(w, e) && !once0) await call(w, 'WebAuthn.disable', {}, sid0);
       return false;
     }
+    // (the round's point, r9176): the NULL-ID road looks again too — a tab whose session was replaced meanwhile (the old detached, the
+    // new attach paired its own) keeps what its new attach paired: writing null over it would forget a live authenticator, and the
+    // next gate would pair a second one beside it
+    if (!id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead)) return false;
     e.pk.auth = id;
     if (!id) { if (e.pk.once) { e.pk.once = false; e.pk.onceFor = null; } return false; }
     let back = 0, store = null;
@@ -2637,7 +2641,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       for (const cid of own.ids || []) {
         const row = PS.profileOf(store, w.profileId).rows.find((r) => r.credentialId === cid); if (!row) continue;
         const key = PS.open(pks.cipher, row), refused = PS.keyRefusal(key);
-        if (refused || !key) { say('pk-open:' + cid.slice(0, 8), `${w.profileId}: a stored passkey (${cid.slice(0, 8)}) was not loaded back — ${refused ? 'the key file cannot open the store' : 'it could not be unsealed'}`); continue; }   // r9092 (4): as the gate's own load says it
+        // (the round's point, r9176): a key the store cannot give is said THE GATE's WAY — a key file that cannot open the store is the
+        // gate's own refusal notice (pkKeyRefused: its words on the record, the For-you notice); one that cannot be unsealed is said
+        // once by its OWN mark (never the gate's unseal line's, which a sign-in may already have spent)
+        if (refused) { pkKeyRefused(w, rec, refused); continue; }
+        if (!key) { say('pk-revive-open:' + w.profileId + ':' + cid.slice(0, 8), `${w.profileId}: a stored passkey (${cid.slice(0, 8)}) was not loaded back — it could not be unsealed`); continue; }
         const r = await call(w, 'WebAuthn.addCredential', { authenticatorId: id, credential: pkCredential(row, key, own.loadAs && own.loadAs.has(cid) ? own.loadAs.get(cid) : row.signCount) }, e.sid);
         if (r && r.result && !r.error) back++;
         else if (r && r.error && !/already registered/i.test(String(r.error.message || ''))) say('pk-add:' + w.profileId, `${w.profileId}: a stored passkey was not loaded back — ${r.error.message}`);
@@ -2676,8 +2684,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // with the tab, BEFORE the road returns to its caller. A close let go by its answered detach is final: the browser dropped the
   // environment before it answered. A connection that ended HARD (a time-out, a reply too large, a socket ended under it) may be let
   // go by the browser AFTER we saw it close: when the first read finds the authenticator still there, the door waits lateReadMs and
-  // reads once more (that road is a failed read anyway). Stage 1's callers: the ref resolve's short socket (the cover read's, the vault
-  // fill's). Stage 2 adds callers only (the keeper's page sockets, the geo hold). → true when it paired again
+  // reads once more (that road is a failed read anyway). Stage 1's callers: the cover read's own short socket (coverAt, both its
+  // ends) and the ref resolve's (the cover read's, the vault fill's — the frame road's too). Stage 2's: the keeper's page sockets and
+  // the geo hold's close, through the viewport's one listener (letGoTarget). → true when it paired again
   /** a short socket's end as its helper tells it (onClosed: once, on EVERY end) → { tell, wait }; the wait is bounded: an end not told
    *  within the helper's own close wait (and a little) is taken as HARD */
   function shortEnd() {
@@ -6494,7 +6503,6 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   return { arm, disarm, factFor, openOn, stuckForKey, pageStuckMap, waitForOpen, waitSettled /* int347: the alert race */, answer, noteOutcome, resetOutcomes, verbStarted, verbEnded, verbRunning, scopeFor, onChange, setTabsOf, stats, bindTab, orphansOf, // verify r4 #1: the `tab new` ack binds
     ownsTab, pickTab, stopTab, closeTab, captureTab, noteCut, busyFor, // lane site-reset: a looping tab never disables the browser
     tabLetGo, // B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's own target closed (stage 2 adds callers)
-    _readBack: (profileId, targetId) => { const w = watches.get(String(profileId || '')); const e = w && w.targets.get(String(targetId || '')); return w && e ? pkReadBack(w, e) : Promise.resolve('none'); }, // B-8b15: a suite's read of a tab's authenticator, on the watch's own session
     coverAt, noteFrameVerb, noteFrameVerbEnd, // row B-8b15 (主开发 r8038): the press's target read before the driver runs; the driver's frame scope
     pageAnswers, // lane browser-shared-profile-freeze: the verb's own tab asked first, bounded (a silent page answered page_busy by name)
     ownTabs, clearSite, // lane site-reset step 2: one site's stored login, cleared
