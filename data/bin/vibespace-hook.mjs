@@ -64,7 +64,8 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //   PowerShell by PowerShell's own names for the same acts, each read from Microsoft's page (7.6, quoted in the kb): MANAGED — the
 //   path test (Test-Path), the listing (Get-ChildItem, dir, gci, ls), the item (Get-Item, gi), the access list read and written
 //   (Get-Acl, Set-Acl), the removal (Remove-Item, del, erase, rd, ri, rm, rmdir) and Windows' permission tool icacls (in Git Bash
-//   too, on a Windows home); PRINTED as words — Write-Host, Write-Output and its aliases echo, write. An assignment $name = <a
+//   too, on a Windows home), the properties (Get-ItemProperty, gp); PRINTED as words — Write-Host, Write-Output and its aliases echo,
+//   write; WRITTEN as the agent's own words — Set-Content, Add-Content (ac), Out-File (as Bash's echo … > passes). An assignment $name = <a
 //   value> holds nothing by itself; a command on its right is judged as that command. EVERY OTHER command whose words name a
 //   private key file is held, act 'name' (Get-Content and its aliases gc, type, cat among them).
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
@@ -283,8 +284,10 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const MANAGES = /^(chmod|chown|chgrp|ls|stat|test|\[|\[\[|rm)$/;   // the file MANAGED: its mode, its owner, a listing, a test, its removal
   const WORDS_ONLY = /^(echo|printf)$/;   // their arguments are text they print, never a file they read
   // unit 2b's follow (r9376): PowerShell's own names for the same acts (Microsoft's pages, 7.6), matched with no case
-  const PS_MANAGES = /^(test-path|get-childitem|dir|gci|ls|get-item|gi|get-acl|set-acl|remove-item|del|erase|rd|ri|rm|rmdir|icacls)$/;
+  const PS_MANAGES = /^(test-path|get-childitem|dir|gci|ls|get-item|gi|get-itemproperty|gp|get-acl|set-acl|remove-item|del|erase|rd|ri|rm|rmdir|icacls)$/;
   const PS_WORDS = /^(write-host|write-output|echo|write)$/;
+  // r9452 / r9454 (5): the writers of the agent's OWN words into a file pass, as Bash's echo … > passes (Microsoft's pages, 7.6)
+  const PS_WRITES = /^(set-content|add-content|ac|out-file)$/;
   const SHELLS = /^(sh|bash|zsh|dash)$/;
   // the options of the cargo carriers that TAKE A VALUE — that value is the credential's or the transport's (the identity, the config,
   // an option string, the remote shell, the port and their kin), never cargo
@@ -405,8 +408,11 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       const glued = ps && ws.length ? /^(\$[\w:{}]+?)([-+*/%]?=)([\s\S]*)$/.exec(ws[0]) : null;   // $key="…" written with no blanks
       if (glued) ws = [glued[1], glued[2], ...(glued[3] ? [glued[3]] : []), ...ws.slice(1)];
       if (ps && ws.length >= 2 && ws[0].startsWith('$') && /^[-+*/%]?=$/.test(ws[1])) {
-        if (ws.length < 3 || !/^[A-Za-z][\w.-]*$/.test(ws[2])) continue;
-        ws = ws.slice(2);
+        // r9452: a command there may carry a module's prefix (Microsoft.PowerShell.Management\Get-Content); a dot (dot-sourcing)
+        // is stepped over to the command it runs
+        const at2 = ws[2] === '.' ? 3 : 2;
+        if (ws.length <= at2 || !/^(?:[A-Za-z][\w.-]*\\)?[A-Za-z][\w.-]*$/.test(ws[at2])) continue;
+        ws = ws.slice(at2);
       }
       // an INPUT redirect's file is read by the shell into the command — judged for every command (a use's stdin, a loop's < key, $(< key))
       for (let k = 0; k + 1 < ws.length; k++) if (ws[k] === R_IN) { const n = judgeWord(ws[k + 1], here, false); if (n) return n; }
@@ -422,7 +428,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
         const ci = args.findIndex((x) => /^-[a-z]*c[a-z]*$/.test(x));
         if (ci >= 0 && ci + 1 < args.length) { if (depth < 3) { const n = judgeLine(args[ci + 1], here, depth + 1, false); if (n) return n; } continue; }
       }
-      if (ps ? PS_WORDS.test(name) || PS_MANAGES.test(name) : WORDS_ONLY.test(name) || MANAGES.test(name) || (WIN && name === 'icacls')) continue;
+      if (ps ? PS_WORDS.test(name) || PS_MANAGES.test(name) || PS_WRITES.test(name) : WORDS_ONLY.test(name) || MANAGES.test(name) || (WIN && name === 'icacls')) continue;
       if (USES.test(name)) { const n = cargoOf(name, args, here); if (n) return n; continue; }
       // any other command: every word that names a private file is held (an unknown form is held, never passed)
       for (let k = 0; k < ws.length; k++) {
