@@ -571,7 +571,7 @@ const A = who('conv-a', 'w1', 'agent A'), B = who('conv-b', 'w2', 'agent B'), CA
   // TAKE BACK (MUST 2): the removal ends the pass at the next call; the other conversation's Always stays
   const rv = e.revoke('ssh', A.conversationKeys, { by: 'owner' });
   ok(rv.ok && rv.removed === 1 && e.verdict(A, CALL).decision === 'deny' && e.verdict(B, CALL).decision === 'pass' && JSON.stringify(G.whoMayUse(EN.DOOR, 'ssh').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-b' }]), 'TAKE BACK: the conversation leaves the row through the store\'s one writer — its NEXT key read is asked again; the other conversation\'s Always stays', rv);
-  ok(e.revoke('aws', A.conversationKeys).code === 'kind_unknown' && e.revoke('ssh', []).code === 'conversation_unknown' && e.revoke('ssh', ['conv-zzz']).removed === 0, 'a take back of an unknown kind or no conversation is refused by name; one that names no row removes nothing');
+  ok(e.revoke('nope', A.conversationKeys).code === 'kind_unknown' && e.revoke('ssh', []).code === 'conversation_unknown' && e.revoke('ssh', ['conv-zzz']).removed === 0, 'a take back of an unknown kind or no conversation is refused by name; one that names no row removes nothing');
   const C = who('conv-c', 'w3', 'agent C');
   e.verdict(C, CALL); const askC = [...T.items.values()].filter((x) => x.status === 'open' && x.key === C.sessionKey)[0].action.askId;
   const n0 = T.items.size;
@@ -661,6 +661,50 @@ console.log('§5b a paired machine\'s conversation (unit 2a): the same law; the 
   ok(e2.verdict(R, CALL).decision === 'pass' && T2.items.size === 0, 'RED (unit 1\'s remote pass put back): the paired step passes unheld, no card — the legs above fail on it');
 }
 
+console.log('§5d THE OTHER STORES at the hub (U3a, r9458): one card, the same words, the store named; each store\'s recipe in the agent\'s words; ONE store, ONE «Always» — the ssh one keeps its meaning');
+{
+  const EN = require(path.join(REPO, ENGINE_REL));
+  let t = 1000;
+  const T = todos(), G = GS.create({ memory: true });
+  const e = EN.create({ userTodos: T, grants: () => G, now: () => t, log: () => { } });
+  const AWS = { tool: 'Bash', kind: 'aws', file: '~/.aws/credentials', act: 'name' };
+  const KUBE = { tool: 'Read', kind: 'kube', file: '~/.kube/config', act: 'read' };
+  const PRINT = { tool: 'Bash', kind: 'gcloud', file: 'gcloud auth print-access-token', act: 'print' };
+  const va = e.verdict(A, AWS), vk = e.verdict(B, KUBE), vp = e.verdict(who('conv-p', 'w7', 'agent P'), PRINT);
+  const card = (k) => [...T.items.values()].find((x) => x.status === 'open' && x.action.kind === k) || {};
+  const ca = card('aws'), ck = card('kube'), cp = card('gcloud');
+  ok(va.decision === 'deny' && /it names ~\/\.aws\/credentials, an AWS credential/.test(va.reason) && /vibespace-vault request/.test(va.reason) && va.reason.includes("AWS_SHARED_CREDENTIALS_FILE='$VAULT_FILE{CRED}' aws") && ca.text === 'agent A ran a command that names a credential of AWS — ~/.aws/credentials' && ca.i18n.text.key === EN.STORE_CARD.name && ca.i18n.text.params.store === 'AWS' && ca.i18n.detail[0].key === EN.SEEN_STORE,
+    'an AWS credential named: DENIED, ONE card «… names a credential of AWS — ~/.aws/credentials» (the store named, a name never translated); the words teach the vault through the store\'s own variable', { va, ca });
+  ok(vk.decision === 'deny' && /run kubectl config view \(without --raw\)/.test(vk.reason) && !/vibespace-vault/.test(vk.reason) && ck.i18n.text.key === EN.STORE_CARD.read && ck.i18n.detail[0].key === EN.SEEN_KUBE,
+    'the cluster config read: the words and the card teach the RECIPE (kubectl config view, without --raw), not the refusal (r9458 (4))', { vk, ck });
+  ok(vp.decision === 'deny' && /it prints a Google Cloud credential into the conversation \(gcloud auth print-access-token\)/.test(vp.reason) && vp.reason.includes('X=$(gcloud auth print-access-token)') && cp.text === 'agent P ran a command that prints a credential of Google Cloud — gcloud auth print-access-token' && cp.i18n.detail[0].key === EN.SEEN_PRINT,
+    'a printing command whose output lands: its card says «prints», and the words teach capturing it in the same line', { vp, cp });
+  // the file word must fit its kind (the hook\'s own table words): otherwise the step passes, nothing filed
+  const n0 = T.items.size;
+  ok(e.verdict(A, { ...PRINT, file: 'cat ~/.bashrc' }).decision === 'pass' && e.verdict(A, { ...AWS, file: 'credentials' }).decision === 'pass' && e.verdict(A, { ...CALL, file: '~/.aws/credentials' }).decision === 'pass' && T.items.size === n0,
+    'a file word that does not fit its kind (a print not of its store\'s program, a bare word, an ssh word outside ~/.ssh) passes and files nothing');
+  // ONE store, ONE «Always»; the ssh «Always» a person already gave keeps its meaning exactly
+  const D = who('conv-d', 'w8', 'agent D');
+  e.verdict(D, CALL); const askSsh = [...T.items.values()].find((x) => x.status === 'open' && x.key === D.sessionKey && x.action.kind === 'ssh').action.askId;
+  ok(e.answer(askSsh, 'always').ok && e.verdict(D, CALL).decision === 'pass' && e.verdict(D, AWS).decision === 'deny' && e.verdict(D, KUBE).decision === 'deny',
+    'the ssh «Always» keeps its meaning exactly: ssh passes; it never covers AWS or Kubernetes');
+  const askAws = card('aws') && [...T.items.values()].find((x) => x.status === 'open' && x.key === D.sessionKey && x.action.kind === 'aws').action.askId;
+  ok(e.answer(askAws, 'always').ok && e.verdict(D, AWS).decision === 'pass' && e.verdict(D, KUBE).decision === 'deny' && JSON.stringify(G.whoMayUse(EN.DOOR, 'aws').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-d' }]) && e.revoke('aws', D.conversationKeys).ok && e.verdict(D, AWS).decision === 'deny' && e.verdict(D, CALL).decision === 'pass',
+    'an «Always» for AWS is its own row (the same door, the resource aws): it never covers Kubernetes; taken back, AWS is asked again and ssh still passes');
+  // the store words' vault verbs and flags are the vault CLI's own; the recipe words name no vault verb
+  const VAULT = read('data/bin/vibespace-vault'), u0 = VAULT.indexOf('\nconst USAGE = ['), u1 = VAULT.indexOf("\n].join('\\n');", u0), USAGE = VAULT.slice(u0, u1);
+  const missing = (w) => [...[...w.matchAll(/vibespace-vault (\w+)/g)].map((m) => m[1]).filter((v) => !USAGE.includes(`vibespace-vault ${v} `)), ...[...w.matchAll(/(--[a-z][a-z-]*)/g)].map((m) => m[1]).filter((f) => !USAGE.includes(f))];
+  ok(['read', 'name'].every((act) => missing(EN.denyWords({ kind: 'aws', file: '~/.aws/credentials', noticeId: 'n', act })).length === 0) && !/vibespace-vault/.test(EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print' })) && !/vibespace-vault/.test(EN.denyWords({ kind: 'aws', file: '~/.aws/credentials', noticeId: 'n', act: 'read', machine: 'build-box' })),
+    'the store words\' vault verbs and flags are in data/bin/vibespace-vault\'s USAGE; a print\'s and a paired machine\'s words name no vault verb');
+  // REDS
+  const ESRC = read(ENGINE_REL);
+  const ONEDOOR = M.load(ENGINE_REL, anchored(ESRC, "  if (kind === 'ssh') return file.startsWith('~/.ssh/');", "  return file.startsWith('~/.ssh/'); /* the plant: the release's ssh-only file word */", 'ssh-only-file'), 'ssh-only-file');
+  const e2 = ONEDOOR.create({ userTodos: todos(), grants: () => GS.create({ memory: true }), now: () => 1, log: () => { } });
+  ok(e2.verdict(A, AWS).decision === 'pass' && e2.verdict(B, KUBE).decision === 'pass', 'RED (the release\'s ssh-only file word): every other store\'s call passes at the hub, no card');
+  const NORECIPE = M.load(ENGINE_REL, anchored(ESRC, "  if (K.recipe) return `${head} Do not read the whole file: to read the cluster settings without the credential, run ${K.recipe} (without --raw).${wait}`;\n", "  /* the plant: no recipe */\n", 'no-recipe'), 'no-recipe');
+  ok(!/kubectl config view/.test(NORECIPE.denyWords({ kind: 'kube', file: '~/.kube/config', noticeId: 'n', act: 'read' })), 'RED (no recipe): the cluster config\'s words only refuse');
+}
+
 console.log('§5c the card\'s STORED words (r9243 (3)): a dash, not a colon, after the kind\'s name — the For-you store\'s belt masks nothing of the file word');
 {
   const EN = require(path.join(REPO, ENGINE_REL));
@@ -683,6 +727,12 @@ console.log('§5c the card\'s STORED words (r9243 (3)): a dash, not a colon, aft
   const was = stored(COLON, 'colon');
   ok(was.some((x) => x.startsWith('agent A tried to read an SSH key:')) && !was.some((x) => x.startsWith('agent A tried to read an SSH key:') && x.includes(FILE5)),
     'RED (the colon form, the release\'s words): the store\'s belt masks the file word in the stored text — the leg above fails on it', was);
+  // U3a: another store's card, filed the same way, keeps its file word whole in the stored English text
+  const dirS = scratchDir('sin-stored-store'); roots.push(dirS);
+  const storeS = new UserTodoManager({ dataDir: dirS, onChange: () => { } });
+  let textsS = [];
+  try { const eS = EN.create({ userTodos: storeS, grants: () => GS.create({ memory: true }), now: () => 1 }); eS.verdict(A, { tool: 'Bash', kind: 'aws', file: '~/.aws/credentials', act: 'name' }); eS.verdict(B, { tool: 'Bash', kind: 'kube', file: '~/.kube/config', act: 'name' }); textsS = (storeS.openItems() || []).map((i) => String(i.text || '')); } finally { try { storeS.stop(); } catch { } }
+  ok(textsS.includes('agent A ran a command that names a credential of AWS — ~/.aws/credentials') && textsS.includes('agent B ran a command that names a credential of Kubernetes — ~/.kube/config'), 'U3a: another store\'s card filed into the REAL For-you store keeps its file word whole in the stored text', textsS);
 }
 
 console.log('§6 the doors: the hook\'s door passes what it cannot judge and refuses a stranger by name; the owner\'s doors (the answer, the take back) are the person\'s; the «Always» is drawn in What it may use');

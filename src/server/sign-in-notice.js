@@ -26,16 +26,38 @@ const crypto = require('crypto');
 
 const ACTION_TYPE = 'sign-in-ask';
 const DOOR = 'sign-in-place';
-const KINDS = Object.freeze({ ssh: Object.freeze({ what: 'an SSH key' }) });
+// B-1bdf U3a (主开发 r9454 / r9458): THE OTHER STORES — `store` names it on the card (a name, never translated); `tool` the printing
+// commands' own program; `use` how a command uses a file of it from the vault without it being read (the store's own variable, from
+// its tool's page); `recipe` what to run instead of a whole read (the cluster config: kubectl's own non-raw view). ONE door, a
+// resource a store: an «Always» for one never covers another; the ssh kind keeps its words and its grants exactly
+const KINDS = Object.freeze({
+  ssh: Object.freeze({ what: 'an SSH key' }),
+  aws: Object.freeze({ store: 'AWS', what: 'an AWS credential', tool: 'aws', use: "AWS_SHARED_CREDENTIALS_FILE='$VAULT_FILE{CRED}' aws …" }),
+  gcloud: Object.freeze({ store: 'Google Cloud', what: 'a Google Cloud credential', tool: 'gcloud', use: "GOOGLE_APPLICATION_CREDENTIALS='$VAULT_FILE{CRED}' <the program>" }),
+  azure: Object.freeze({ store: 'Azure', what: 'an Azure sign-in cache', tool: 'az', use: null }),
+  kube: Object.freeze({ store: 'Kubernetes', what: 'a Kubernetes credential', tool: 'kubectl', use: "KUBECONFIG='$VAULT_FILE{CRED}' kubectl …", recipe: 'kubectl config view' }),
+  registry: Object.freeze({ store: 'Docker or Podman', what: 'a container registry credential', tool: null, use: "REGISTRY_AUTH_FILE='$VAULT_FILE{CRED}' podman …" }),
+  gh: Object.freeze({ store: 'GitHub CLI', what: 'a GitHub CLI token', tool: 'gh', use: null }),
+});
+/** U3a: the hook's file word fits its kind — an ssh key under ~/.ssh/; a store's path (~/…, /…, a variable as written, a drive), or,
+ *  for a printing command, that store's own program's words (from the matcher's table) */
+function fileFits(kind, file, act) {
+  if (typeof file !== 'string' || !file) return false;
+  if (kind === 'ssh') return file.startsWith('~/.ssh/');
+  const K = KINDS[kind];
+  if (act === 'print') return !!K.tool && file.startsWith(K.tool + ' ');
+  return /^(~\/|\/|\$|[a-zA-Z]:\/)/.test(file);
+}
 const SAID_NO_MS = 60 * 60 * 1000;
 const CARD_TTL_MS = 24 * 60 * 60 * 1000;   // the card stays answerable a day; an Allow once ends with it; the next try asks again after
-const ACTS = Object.freeze(['read', 'name']);
+const ACTS = Object.freeze(['read', 'name', 'print']);   // U3a: 'print' — a store tool's command whose output is its private part
 
 /** THE AGENT's WORDS — the hook's deny reason (English: agent-facing text). Every verb and flag is the vault CLI's own (a leg holds
  *  them against data/bin/vibespace-vault's usage text). act 'read' = the tool reads the file; act 'name' = a command NAMES it and
  *  VibeSpace cannot tell whether it reads it. `machine` (unit 2a): a PAIRED machine's name — its words name it and teach no vault verb
  *  (the vault's road is not there yet: device_road_later). */
-function denyWords({ file, noticeId, saidNo = false, act = 'name', machine = null }) {
+function denyWords({ file, noticeId, saidNo = false, act = 'name', machine = null, kind = 'ssh' }) {
+  if (kind !== 'ssh' && KINDS[kind]) return storeWords({ file, noticeId, saidNo, act, machine, K: KINDS[kind] });
   const on = machine ? ` on ${machine}` : '';
   const what = act === 'read' ? `it reads ${file}, a key in your user's ~/.ssh${on}` : `it names ${file}, a key in your user's ~/.ssh${on} (VibeSpace cannot tell whether the command reads it)`;
   const head = saidNo
@@ -46,16 +68,40 @@ function denyWords({ file, noticeId, saidNo = false, act = 'name', machine = nul
     : `${head} Do not read the key. VibeSpace's vault, which uses a key for a command without it being read, does not reach ${machine} yet: wait for your user's reply — once it is allowed, the same step runs when you try it again.`;
   return `${head} Do not read the key. To USE an SSH key without seeing it: ask for it once into the vault — vibespace-vault request "<what>" --purpose "<why>" --kind file — then run with it: vibespace-vault run --file KEY=vault://… -- ssh -i '$VAULT_FILE{KEY}' … (ssh, scp, git, rsync, ssh-add and ssh-keygen using a key are never held). The key never enters this conversation.`;
 }
+/** U3a: THE AGENT's WORDS for another store — each teaches the RECIPE, never the refusal alone (the owner's rule): a printing command's
+ *  output captured in the same line; the cluster config read through kubectl's own non-raw view; a file used from the vault through the
+ *  store's own variable (its tool's page); on a paired machine the vault does not reach — wait */
+function storeWords({ file, noticeId, saidNo, act, machine, K }) {
+  const on = machine ? ` on ${machine}` : '';
+  const what = act === 'print' ? `it prints ${K.what}${on} into the conversation (${file})` : act === 'read' ? `it reads ${file}, ${K.what}${on}` : `it names ${file}, ${K.what}${on} (VibeSpace cannot tell whether the command reads it)`;
+  const head = saidNo ? `VibeSpace held this step: ${what} (notice ${noticeId}), and your user said no.` : `VibeSpace held this step: ${what} (notice ${noticeId}). Your user has been asked.`;
+  const wait = saidNo ? '' : ' Or wait for your user\'s reply — once it is allowed, the same step runs when you try it again.';
+  if (K.recipe) return `${head} Do not read the whole file: to read the cluster settings without the credential, run ${K.recipe} (without --raw).${wait}`;
+  if (act === 'print') return `${head} Do not print it: to hand it to a command, capture it in the same line — X=$(${file}) — so it never lands in the conversation.${wait}`;
+  if (machine || !K.use) return `${head} Do not read it.${machine ? ` VibeSpace's vault does not reach ${machine} yet.` : ''}${wait}`;
+  return `${head} Do not read it. To USE it without seeing it: ask for it once into the vault — vibespace-vault request "<what>" --purpose "<why>" --kind file — then run with it: vibespace-vault run --file CRED=vault://… -- ${K.use}${wait}`;
+}
 /** the card's sentence for an act (an i18n key + its English); `paired` (unit 2a): the sentence that names the machine. A DASH, never a
  *  colon, after the kind's name (unit 2a's follow, 主开发 r9243 (3)): the For-you store belts an agent-origin item's stored English text
  *  in message mode (src/user-todos.js → src/agent-output-belt.js), and «key: <file>» read as a credential word's value — the stored
  *  text lost the file word while the page drew it whole from the params; the belt is not touched */
+// U3a: another store's card — the same words with the store named ({store}: a name, never translated)
+const STORE_CARD = Object.freeze({
+  read: '{who} tried to read a credential of {store} — {file}', name: '{who} ran a command that names a credential of {store} — {file}', print: '{who} ran a command that prints a credential of {store} — {file}',
+  readPaired: '{who} on {machine} tried to read a credential of {store} — {file}', namePaired: '{who} on {machine} ran a command that names a credential of {store} — {file}', printPaired: '{who} on {machine} ran a command that prints a credential of {store} — {file}',
+});
+const cardTextOf = (act, paired, kind) => (kind && kind !== 'ssh' ? STORE_CARD[(act === 'read' || act === 'print' ? act : 'name') + (paired ? 'Paired' : '')] : cardText(act === 'print' ? 'name' : act, paired));
 const cardText = (act, paired = false) => (paired
   ? (act === 'read' ? '{who} on {machine} tried to read an SSH key — {file}' : '{who} on {machine} ran a command that names an SSH key — {file}')
   : (act === 'read' ? '{who} tried to read an SSH key — {file}' : '{who} ran a command that names an SSH key — {file}'));
 /** the card's «Seen» sentence (an i18n key + its English): on a paired machine the vault's road is not there — the agent waits */
 const SEEN = 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).';
 const SEEN_PAIRED = 'Seen: {tool}. The step did not run. The vault does not reach that machine yet — the agent was told to wait for your answer.';
+// U3a: the «Seen» sentences of the other stores — each names the recipe the agent was taught
+const SEEN_STORE = 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a credential stored there is used for a command without being read).';
+const SEEN_KUBE = 'Seen: {tool}. The step did not run. The agent was told to read the cluster settings with kubectl config view (without --raw), which leaves the credential out.';
+const SEEN_PRINT = 'Seen: {tool}. The step did not run. The agent was told to capture what the command prints in the same line, so it never lands in the conversation.';
+const seenOf = (kind, act, paired) => (kind === 'ssh' ? (paired ? SEEN_PAIRED : SEEN) : KINDS[kind].recipe ? SEEN_KUBE : act === 'print' ? SEEN_PRINT : paired ? SEEN_PAIRED : SEEN_STORE);
 const PAIRED_ANY = 'a paired machine';   // a paired conversation whose machine has no name this hub can say (never its address)
 /** a hosts row → the machine's NAME the card and the words may say, or null (unit 2a's follow, r9243 (6)): never its address — an ssh
  *  row with no name given takes its host as its name (src/hosts.js add: `name || host`), a dial row its device id; such a name is no
@@ -167,17 +213,17 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     // unit 2a: a paired machine's conversation is judged by the same law; its card and words name the machine (its name, never its address)
     const machine = caller.remote ? (typeof caller.machine === 'string' && caller.machine ? caller.machine.slice(0, 60) : PAIRED_ANY) : null;
     if (!KINDS[kind]) { log(`[sign-in] an unknown kind was asked (${String(kind).slice(0, 20).replace(/[^\w-]/g, '?')}) — the step passes`); return { decision: 'pass' }; }
-    if (typeof file !== 'string' || !file.startsWith('~/.ssh/')) return { decision: 'pass' };
-    const how = ACTS.includes(act) ? act : 'name';
+    const how = ACTS.includes(act) ? (kind === 'ssh' && act === 'print' ? 'name' : act) : 'name';
+    if (!fileFits(kind, file, how)) return { decision: 'pass' };
     const ck = caller.conversationKey, pair = pairOf(ck, kind), t = now();
     if (alwaysFor(caller, kind)) return { decision: 'pass' };
     if (once.has(pair)) { const until = once.get(pair); once.delete(pair); if (until > t) { log(`[sign-in] ${caller.name || ck}: an allow-once pass spent (${kind})`); return { decision: 'pass' }; } }
     const no = saidNo.get(pair);
-    if (no && no.until > t) return { decision: 'deny', reason: denyWords({ file, noticeId: no.noticeId, saidNo: true, act: how, machine }), noticeId: no.noticeId };
+    if (no && no.until > t) return { decision: 'deny', reason: denyWords({ file, noticeId: no.noticeId, saidNo: true, act: how, machine, kind }), noticeId: no.noticeId };
     if (no) saidNo.delete(pair);
     let rec = open.get(pair);
     if (rec && userTodos && typeof userTodos.get === 'function') { const it = userTodos.get(rec.todoId); if (!it || it.status !== 'open') { open.delete(pair); byAsk.delete(rec.askId); rec = null; } }
-    if (rec) { rec.count++; rec.file = file; rec.tool = String(tool || '').slice(0, 40); rec.act = how; return { decision: 'deny', reason: denyWords({ file, noticeId: rec.noticeId, act: how, machine }), noticeId: rec.noticeId }; }
+    if (rec) { rec.count++; rec.file = file; rec.tool = String(tool || '').slice(0, 40); rec.act = how; return { decision: 'deny', reason: denyWords({ file, noticeId: rec.noticeId, act: how, machine, kind }), noticeId: rec.noticeId }; }
     const sk = caller.sessionKey || ck;
     settleLost((it) => it.sessionKey === sk && it.action.kind === kind);   // a lost card of this conversation × kind: settled, never a second beside it
     const askId = crypto.randomBytes(16).toString('hex'), noticeId = `ssh-${askId.slice(0, 8)}`;
@@ -185,19 +231,19 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
     rec = { askId, noticeId, todoId: null, count: 1, file, tool: String(tool || '').slice(0, 40), act: how, sessionKey: sk, conversationKey: ck, who, kind, at: t, machine };
     if (!userTodos || typeof userTodos.add !== 'function') return { decision: 'pass' };
     try {
-      const key = cardText(how, !!machine), seen = machine ? SEEN_PAIRED : SEEN;
+      const key = cardTextOf(how, !!machine, kind), seen = seenOf(kind, how, !!machine), store = (KINDS[kind] && KINDS[kind].store) || '';
       const it = userTodos.add(sk, {
         origin: 'agent', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: t + CARD_TTL_MS,
-        text: key.replace('{who}', () => who).replace('{machine}', () => machine || '').replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
+        text: key.replace('{who}', () => who).replace('{machine}', () => machine || '').replace('{store}', () => store).replace('{file}', () => file),   // a function replacer: a name holding «$&» stays its own words
         detail: seen.replace('{tool}', () => rec.tool),   // r7117 (3): the title already names the file (and, unit 2a, the machine)
-        i18n: { text: { key, params: machine ? { who, machine, file } : { who, file } }, detail: [{ key: seen, params: { tool: rec.tool } }] },
+        i18n: { text: { key, params: { who, file, ...(machine ? { machine } : {}), ...(store ? { store } : {}) } }, detail: [{ key: seen, params: { tool: rec.tool } }] },
         action: { type: ACTION_TYPE, askId, kind, noticeId },
       });
       rec.todoId = it && it.id;
     } catch (e) { log(`[sign-in] ${who}: the card could not be filed in For you (${e.message}) — the step passes`); return { decision: 'pass' }; }
     open.set(pair, rec); byAsk.set(askId, rec);
     log(`[sign-in] ${who}${machine ? ' on ' + machine : ''}: a ${kind} key was named by ${rec.tool} — held, the owner asked (${noticeId})`);
-    return { decision: 'deny', reason: denyWords({ file, noticeId, act: how, machine }), noticeId };
+    return { decision: 'deny', reason: denyWords({ file, noticeId, act: how, machine, kind }), noticeId };
   }
 
   /** The owner's answer (the person's door only) → { ok, outcome } | { ok: false, code } */
@@ -257,4 +303,4 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   return { verdict, answer, revoke, ACTION_TYPE, DOOR, _open: () => [...open.values()].map((r) => ({ ...r })) };
 }
 
-module.exports = { create, denyWords, cardText, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
+module.exports = { create, denyWords, cardText, cardTextOf, fileFits, STORE_CARD, SEEN_STORE, SEEN_KUBE, SEEN_PRINT, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
