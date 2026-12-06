@@ -4,9 +4,10 @@
 // test-channel-reauth-line harness) in headless chrome over a stub HTTP server, TWELVE accounts, one a scene: never started,
 // fetching, a wait, a HOLD (the one writer's own phase, 主开发 r7394 (1): «paused», never «fetching»), stopped (with the logs'
 // size), done, done with conversations ended early, the writer's own end («counters-full»), the hub keeping history bounded, a record of another shape held in place (主开发 r7509),
-// nothing earlier at a vendor (agents); and B-5ab4 unit 3's C4c (lane lg-providers, 主开发 r9356): FOUR MAIL ACCOUNTS of the all-mail walk —
+// nothing earlier at a vendor (agents); and B-5ab4 unit 3's C4c (lane lg-providers, 主开发 r9356): SIX MAIL ACCOUNTS of the all-mail walk —
 // never pressed (its first words: the rate from held numbers, «ordered by when each thread began»), fetching, ended at the manifest's bound,
-// and a mailbox identity not known (no switch). ① each card (opened by its head: a healthy account folds by default) — its walk lines and its switch, in en
+// a mailbox identity not known (no switch), and (主开发 r9523) DONE — what it fetched, named, and how a new fetch takes more — and ENDED
+// with its press — what that press fetches now. ① each card (opened by its head: a healthy account folds by default) — its walk lines and its switch, in en
 // and zh, desk (1100 px) and phone (390 px): the words, the one switch where a walk can run, none where it cannot, no
 // percentage, nothing wider than the screen, a 36 px target on the phone; ② the switch presses the walk's own route (start on
 // the never-started card, stop on the fetching one) and nothing else; ③ CONTROL (the bundle rebuilt without the walk's
@@ -82,6 +83,10 @@ const SCENES = [
   acct('gmail:on', 'gmail', 'Gmail on', { walkKind: 'all-mail', walk: mailView({ on: true, phase: 'running', counts: mailCounts(4096, 3), startedAt: NOW - 2 * H, archived: true, archiveBytes: 1.2 * MB }) }),
   acct('gmail:full', 'gmail', 'Gmail full', { walkKind: 'all-mail', walk: mailView({ phase: 'ended', why: 'manifest-full', counts: mailCounts(2048), endedAt: NOW - H, archived: true }) }),
   acct('gmail:unknown', 'gmail', 'Gmail unknown', { walkKind: 'all-mail', walk: mailView({ ownerKnown: false }) }),
+  // 主开发 r9523 (the short round's must): AFTER AN END there is no next page — the done card names what it fetched (the setting it listed
+  // under) and how a new fetch takes more; an end that offers its press names what that press fetches NOW (the setting widened since)
+  acct('gmail:done', 'gmail', 'Gmail done', { walkKind: 'all-mail', walk: mailView({ phase: 'done', counts: mailCounts(2147, 2), endedAt: NOW - H, archived: true, covered: { scope: 'inbox', labels: '', query: '' } }) }),
+  acct('gmail:failed', 'gmail', 'Gmail failed', { walkKind: 'all-mail', options: { scope: 'all' }, walk: mailView({ phase: 'ended', why: 'failed', counts: mailCounts(300), endedAt: NOW - H, archived: true, covered: { scope: 'inbox', labels: '', query: '' } }) }),
 ];
 let adapters = SCENES;
 const rowsOf = (id, n) => Array.from({ length: n }, (_, i) => ({ key: `${id}/c${i}`, adapterId: id, id: 'c' + i, title: `Room ${i + 1}`, kind: 'group', lastAt: NOW - (i + 1) * 0.7 * H, lastText: `note ${i + 1}`, unread: 0, freshness: { state: 'live', seconds: 30 } }));
@@ -183,6 +188,10 @@ const W = {
     mailOn: /^Fetching earlier mail — 4,096 threads kept · about 53,731 threads a day, at the 750 vendor units a minute this account gives the background$/,
     mailUnread: /^3 threads could not be read so far$/,
     mailFull: /^Fetching earlier mail ended: the archive holds at most 16,384 landings and is full — nothing was dropped — 2,048 threads kept$/,
+    mailDone: /^All earlier mail is listed — 2,147 threads kept$/, mailDoneUnread: /^2 threads could not be read — a new fetch lists them again$/,   // r9523
+    mailFetched: /^It fetched what this account's Mailbox setting covers: Inbox\. To fetch more, widen that setting, then fetch again — a new fetch skips what is kept\.$/,
+    mailFailed: /^Fetching earlier mail ended: it could not go on — 300 threads kept$/,
+    mailNow: /^A new fetch takes what this account's Mailbox setting covers now: All mail \(not spam or trash\); to fetch more, widen that setting first — what is kept is skipped\.$/,
     mailUnknown: /^This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again\.$/,
     foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/,
     signin: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the sign-in expired — sign in again on this account$/,
@@ -204,6 +213,10 @@ const W = {
     mailOn: /^正在抓取更早的邮件 — 已保存 4,096 个会话 · 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
     mailUnread: /^目前有 3 个会话没能读取$/,
     mailFull: /^抓取更早的邮件已结束：归档最多存 16,384 批，现已存满——没有丢弃任何内容 — 已保存 2,048 个会话$/,
+    mailDone: /^更早的邮件已全部列出 — 已保存 2,147 个会话$/, mailDoneUnread: /^2 个会话没能读取——再次抓取时会重新列出它们$/,   // r9523
+    mailFetched: /^它抓取了这个账号「邮箱范围」设置所涵盖的邮件：收件箱。要抓取更多，请先放宽该设置，再抓取一次——新的抓取会跳过已保存的内容。$/,
+    mailFailed: /^抓取更早的邮件已结束：无法继续 — 已保存 300 个会话$/,
+    mailNow: /^新的抓取会取这个账号「邮箱范围」设置现在所涵盖的邮件：全部邮件（不含垃圾邮件和已删除）；要抓取更多，请先放宽该设置——已保存的内容会被跳过。$/,
     mailUnknown: /^不知道这个账号对应哪个邮箱，因此无法保存它更早的邮件——请重新登录它。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
     signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
     vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定$/,
@@ -218,6 +231,7 @@ const judge = (S, lang, label) => {
     ['slack:stopped', w.stopped[0], 'start'], ['slack:done', w.done, 'start'], ['slack:early', w.early, 'start'], ['slack:full', w.full, 'start'],
     ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null],
     ['gmail:a', w.mailNever, 'start', w.mailStart], ['gmail:on', w.mailOn, 'stop'], ['gmail:full', w.mailFull, null], ['gmail:unknown', w.mailUnknown, null],   // B-5ab4 unit 3, C4c
+    ['gmail:done', w.mailDone, 'start', w.mailStart], ['gmail:failed', w.mailFailed, 'start', w.mailStart],   // r9523: after an end, the press with its words
     ['slack:signin', w.signin, 'stop'], ['slack:vault', w.vault, 'stop'], ['slack:off', w.off, 'stop'],   // r7863 (1): on, not connected — its hold's words and its Stop
     ['slack:boundedon', w.boundedon, 'stop'],   // r7958 (2): on, the hub since bounded — its Stop
   ];
@@ -226,6 +240,9 @@ const judge = (S, lang, label) => {
   ok(w.stopped[1].test(one('slack:stopped').lines[1] || '') && one('slack:bounded').lines.length === 1 && one('agents:a').lines.length === 1 && one('gmail:unknown').lines.length === 1, `${label} ① a stopped walk says the logs' size under it; bounded, agents and the mail account whose identity is not known say ONE line`, JSON.stringify([one('slack:stopped'), one('slack:bounded').lines, one('agents:a').lines, one('gmail:a').lines]));
   const ga = one('gmail:a').lines, go = one('gmail:on').lines;
   ok(ga.length === 3 && w.mailCovers.test(ga[1]) && w.mailOrder.test(ga[2]) && go.length === 4 && w.mailUnread.test(go[1]) && w.mailCovers.test(go[2]) && w.mailOrder.test(go[3]), `${label} ① the mail account says WHICH MAIL (its own Mailbox setting, how to fetch more — r9469), «ordered by when each thread began» and that it goes on until stopped, also after a restart, under its first words and while it fetches; the threads that could not be read so far`, JSON.stringify({ ga, go }));
+  const gd = one('gmail:done').lines, gf = one('gmail:failed').lines;
+  ok(gd.length === 4 && w.mailDoneUnread.test(gd[1]) && w.mailFetched.test(gd[2]) && w.mailOrder.test(gd[3]) && gf.length === 2 && w.mailNow.test(gf[1]) && ![...gd, ...gf].some((x) => /next page|下一页/.test(x)),
+    `${label} ① AFTER AN END (主开发 r9523): the done card names what it fetched (the setting it listed under) and that a new fetch takes more once that setting is widened; the end that offers its press names what that press fetches NOW — no «next page» after an end`, JSON.stringify({ gd, gf }));
   ok(!/^正在抓取|^Fetching earlier messages —/.test(line0('slack:held')), `${label} ① the HOLD never reads «fetching» (主开发 r7394 (1)): «${line0('slack:held')}»`, line0('slack:held'));
   const all = Object.values(C).flatMap((c) => c.lines);
   ok(all.length >= 13 && !all.some((x) => /%/.test(x)), `${label} ① no line words a percentage (r6571)`, JSON.stringify(all));
@@ -254,7 +271,7 @@ for (const lang of ['en', 'zh']) {
   const P = await ph.ev(CARDS);
   judge(P, lang, `phone ${lang}`);
   const verbs = Object.values(P.cards).filter((c) => c.verb);
-  ok(verbs.length === 14 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
+  ok(verbs.length === 16 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
   await ph.shot(`phone-${lang}.png`);
   ph.close();
 }

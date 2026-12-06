@@ -1730,7 +1730,9 @@ function create(record = {}, deps = {}) {
       if (cursor && !restarted) p.set('pageToken', String(cursor));
       // a kept page token the vendor no longer honours is typed in its own word, as the listing's (the walk lists from the top again)
       const d = await api(`/threads?${p}`, { what: 'gmail threads (all mail)' }).catch((e) => { if (cursor && e && e.code === 'vendor-error' && e.detail && e.detail.status === 400 && /page ?token/i.test(String(e.message))) e.detail.cursorRefused = true; throw e; });
-      return { ids: (d.threads || []).filter((t) => t && t.id).map((t) => String(t.id)), next: d.nextPageToken ? String(d.nextPageToken) : null, query: q, restarted };
+      // r9523: the setting this page was listed under, in its own three fields (the card names what an ended walk fetched)
+      const o = record.options || {};
+      return { ids: (d.threads || []).filter((t) => t && t.id).map((t) => String(t.id)), next: d.nextPageToken ? String(d.nextPageToken) : null, query: q, restarted, as: { scope: scopeOf(o), labels: String(o.labels || ''), query: String(o.query || '') } };
     },
     async nameThread(convId) {
       const n = await nameFor(convId, { keep: false });

@@ -18201,4 +18201,8 @@ export default {
   "this account's id is too long for the archive — nothing of it can be kept": "这个账号的 ID 太长，归档存不下——它的内容都无法保存",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.": "它抓取这个账号「邮箱范围」设置所涵盖的邮件：{what}。要抓取更多，请在这个账号的设置里放宽该设置；改动从下一页起生效，已保存的内容不会被移除。",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
   "{n} threads could not be read so far": "目前有 {n} 个会话没能读取",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
+  "It fetched what this account's Mailbox setting covers: {what}. To fetch more, widen that setting, then fetch again — a new fetch skips what is kept.": "它抓取了这个账号「邮箱范围」设置所涵盖的邮件：{what}。要抓取更多，请先放宽该设置，再抓取一次——新的抓取会跳过已保存的内容。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
+  "It fetched what this account's Mailbox setting covered then: {what}.": "它抓取了这个账号「邮箱范围」设置当时所涵盖的邮件：{what}。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
+  "A new fetch takes what this account's Mailbox setting covers now: {what}; to fetch more, widen that setting first — what is kept is skipped.": "新的抓取会取这个账号「邮箱范围」设置现在所涵盖的邮件：{what}；要抓取更多，请先放宽该设置——已保存的内容会被跳过。",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
+  "{n} threads could not be read": "{n} 个会话没能读取",   // B-5ab4 unit 3's second follow (lane lg-providers, 主开发 r9523): the ended walk's card words
 };

@@ -14,7 +14,8 @@
  *   on, by ('owner'), at (the press), phase (running | hold | stopped | done | ended), why (a hold's or an end's word), until,
  *   cursor (the listing's page token where the walk goes on: the page the last landing did not finish, or the next one),
  *   counts { listed, skipped, named, unnamed, landed, landings }, facts (a disk hold's numbers), relistFor (the store's owed answer
- *   this walk listed again for), listedBy (the account's own query the cursor belongs to — r9469), startedAt, endedAt
+ *   this walk listed again for), listedBy (the account's own query the cursor belongs to — r9469), covered (the account's Mailbox
+ *   setting as it stood at the walk's latest page — the card's words of what it fetched, r9523; never the cursor's), startedAt, endedAt
  * A record of another shape is HELD in place (`foreign`): nothing is written over it, the doors refuse by name.
  */
 
@@ -58,6 +59,7 @@ function readColdWalk(w) {
     cursor: typeof w.cursor === 'string' && w.cursor ? w.cursor : null, counts, facts: factsOf(w.facts),
     relistFor: typeof w.relistFor === 'string' && w.relistFor.length <= 4096 ? w.relistFor : null,
     listedBy: typeof w.listedBy === 'string' && w.listedBy.length <= 4096 ? w.listedBy : null,
+    covered: coveredOf(w.covered),
     startedAt: num(w.startedAt), endedAt: w.endedAt == null ? null : num(w.endedAt),
   };
 }
@@ -67,6 +69,13 @@ function factsOf(f) {
   if (f.unread === true) return { unread: true };
   return Number.isFinite(Number(f.free)) && Number.isFinite(Number(f.floor)) ? { free: Number(f.free), floor: Number(f.floor) } : null;
 }
+/** The account's Mailbox setting as the walk listed under it (r9523: an ENDED walk names what it fetched): its three plain fields,
+ *  bounded — the scope's word, the labels, the query — or null. Words only; never a token, never what the cursor belongs to. */
+function coveredOf(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const str = (x, max) => (typeof x === 'string' && x.length <= max ? x : '');
+  return { scope: str(c.scope, 32), labels: str(c.labels, 4096), query: str(c.query, 4096) };
+}
 /** The PERSON's press: a walk that is on stays as it is; a stopped walk goes ON from its cursor (its counts kept; a walk stopped on
  *  its first page has none: that page again); after an end or a done, a NEW walk from the first page (a second walk names only what
  *  is neither hot nor cold: it adds nothing that stands). */
@@ -74,7 +83,7 @@ function begin(s, now) {   // the person's press — named `begin`: the models d
   if (s && s.foreign) return { state: s, said: 'foreign' };
   if (s && s.on && LIVE.includes(s.phase)) return { state: s, said: 'already' };
   const goesOn = !!(s && s.phase === 'stopped');
-  const state = { v: V, on: true, by: 'owner', at: now, phase: 'running', why: null, until: null, cursor: goesOn ? s.cursor : null, counts: goesOn ? { ...s.counts } : zero(), facts: null, relistFor: goesOn ? s.relistFor : null, listedBy: goesOn ? s.listedBy : null, startedAt: goesOn ? s.startedAt : now, endedAt: null };
+  const state = { v: V, on: true, by: 'owner', at: now, phase: 'running', why: null, until: null, cursor: goesOn ? s.cursor : null, counts: goesOn ? { ...s.counts } : zero(), facts: null, relistFor: goesOn ? s.relistFor : null, listedBy: goesOn ? s.listedBy : null, covered: goesOn ? s.covered : null, startedAt: goesOn ? s.startedAt : now, endedAt: null };
   return { state, said: goesOn ? 'goes-on' : 'started' };
 }
 /** The PERSON's stop: nothing more is read; what landed stays; the cursor and the counts are kept (a later press goes on from it). */
@@ -90,6 +99,8 @@ const run = (s) => (s.phase === 'hold' ? { ...s, phase: 'running', why: null, un
 const end = (s, why, now) => ({ ...s, on: false, phase: 'ended', why: END_WHYS.includes(why) ? why : 'failed', until: null, facts: null, endedAt: now });
 /** THE LISTING OWED AGAIN (a torn segment, a lost tail — the store's answer `owed`): once for that answer, from the first page. */
 const relist = (s, owed) => ({ ...s, cursor: null, relistFor: String(owed) });
+/** The setting a page was listed under (r9523), kept for the card — written with any save, unlike the cursor's own query. */
+const coveredAt = (s, c) => ({ ...s, covered: coveredOf(c) });
 /** The listing's end reached with nothing held: done. */
 const done = (s, now) => ({ ...s, on: false, phase: 'done', why: null, until: null, facts: null, cursor: null, endedAt: now });
 /** A page judged: its ids listed, those already hot or cold skipped (no naming read), named, or not named (both reads failed). */
@@ -140,7 +151,7 @@ function segmentBytes(threads) {
 function viewOf(s) {
   if (!s) return null;
   if (s.foreign) return { foreign: true, why: s.why || FOREIGN_WHY };
-  return { on: s.on, phase: s.phase, why: s.why, until: s.until, facts: s.facts || null, counts: { ...s.counts }, startedAt: s.startedAt, endedAt: s.endedAt };
+  return { on: s.on, phase: s.phase, why: s.why, until: s.until, facts: s.facts || null, counts: { ...s.counts }, covered: s.covered || null, startedAt: s.startedAt, endedAt: s.endedAt };
 }
 
-module.exports = { V, PHASES, LIVE, PACING, BATCH_MAX, PAGE_MAX, NAME_STEP, MANIFEST_BYTES_MAX, ENTRY_BYTES, SEGS_MAX, END_WHYS, HOLD_WHYS, FOREIGN_WHY, readColdWalk, begin, stop, hold, run, end, done, relist, counted, landed, fits, landFirst, manifestRoom, threadsPerDay, segmentBytes, viewOf };
+module.exports = { V, PHASES, LIVE, PACING, BATCH_MAX, PAGE_MAX, NAME_STEP, MANIFEST_BYTES_MAX, ENTRY_BYTES, SEGS_MAX, END_WHYS, HOLD_WHYS, FOREIGN_WHY, readColdWalk, begin, stop, hold, run, end, done, relist, counted, landed, coveredOf, coveredAt, fits, landFirst, manifestRoom, threadsPerDay, segmentBytes, viewOf };
