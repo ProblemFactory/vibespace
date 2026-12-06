@@ -124,6 +124,12 @@ async function stopJudged(k, profileId, dataDir, what, linesOf) {
   try {
     let st = null; try { st = (k.browserOf(profileId) || {}).state || null; } catch { st = null; }
     out.wasLive = st === 'ready' || st === 'starting';
+    // 主开发 r9460 (1): the keeper's store reaches its file through the store writer, off the main thread (browser-keeper.js save →
+    // writerOf().dirty: «a burst of changes is one write»), so a launch seconds ago may not be on disk yet: row 2712's two mid-scene
+    // holds read a file without the new daemon (0 held). The hold reads the record once the registry AS IT IS NOW has landed
+    // (the keeper's own whenLanded — the bound said when it ran out)
+    let landed = null; try { landed = await k.whenLanded({ timeoutMs: 5000 }); } catch (e) { landed = { landed: false, error: String(e && e.message) }; }
+    if (!landed || !landed.landed) console.log(`    (${what}: the keeper's registry did not land within 5 s before the hold${landed && landed.error ? ' (' + String(landed.error).slice(0, 120) + ')' : ''} — the hold reads the file as it stands)`);
     const nl = held.left.length;
     try { holdBrowserRecords(held, ROOT, [dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     out.left = held.left.slice(nl).map((x) => `${x.pid ? x.pid + ': ' : ''}${String(x.why).slice(0, 160)}`);
