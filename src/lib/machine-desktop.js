@@ -26,7 +26,7 @@ import { createModalShell, fetchJson, showToast, copyText, showContextMenu } fro
 import { registerWindowType, svgIcon16 } from './window-types.js';
 import { createVncView, streamUrl } from './vnc-view.js';
 import { createStreamView } from './stream-view.js'; // lane stream-p1a-transport: the WebRTC rung's <video>, in this same shell
-import { createStreamStats, relayDropsText } from './stream-stats.js'; // lane stream-window-fixes: THE stats row — shared with one window's stream
+import { createStreamStats } from './stream-stats.js'; // lane stream-window-fixes: THE stats row — shared with one window's stream
 import { createStreamPill } from './stream-pill.js'; // lane stream-stats-popup: TRUE full screen — the strip floats over the picture as a pill
 import { pageIsSecure } from './picture-shell.js';
 import { keyboardLockGate, NAGLE_REFERENCE, SLOW_KBPS, STILL_MS } from '../desktop-quality.js'; // lane desktop-v2-latency
@@ -624,7 +624,7 @@ export function openMachineDesktop(app, m, { display, mode: askedMode, streamDis
   const drawStream = () => {
     if (!stream && many.size) { drawMany(); return; }
     const { playing, page: p, agent: a, words } = stats.draw(stream); // the firewall notice + the details' series (src/lib/stream-stats.js)
-    const drops = relayDropsText(stream && typeof stream.drops === 'function' ? stream.drops() : null); // B-2c87 (主开发 r9541): what the relay's two halves dropped, by their own counts — said in the chip's title
+    const drops = stats.dropsText(stream); // B-2c87 (主开发 r9541): what the relay's two halves dropped, by their own counts — said in the chip's title
     const rd = roadOf(stream), road = roadWord(rd), why = whyOf(rd); // lane stream-udp-leg-fallback R4
     const lockedNow = stream && stream.paused; // lane mac-locked-capture: THE LOCK — 「锁屏中」, never 「连接中…」; it wins over the road (a capture that waits carries no picture on any road)
     chip.textContent = (lockedNow ? t('Stream · locked') : playing ? (road ? t('Stream · {road} · {ms} ms · {fps} fps', { road, ms: ms(p && p.rttMs), fps: ms(p && p.fps) }) : t('Stream · {ms} ms · {fps} fps', { ms: ms(p && p.rttMs), fps: ms(p && p.fps) })) : road ? t('Stream · {road} · connecting…', { road }) : t('Stream · connecting…')) + (a && a.screen && a.screen.hdr ? ' · HDR' : ''); // lane stream-hdr-passthrough
