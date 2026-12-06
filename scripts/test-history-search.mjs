@@ -14,8 +14,9 @@
 //      with its span, the lines around it searched — REDS: a copy that reads it; a copy that skips it unsaid
 //   ⑤ SUPERSEDE — two asks of one conversation: the older answers { superseded } at once and sends no further step, the newer its page
 //      — RED: a copy of the hub's ask that queues the newer behind the older
-//   ⑥ THE LANES — the real transcript pool: a search while the walk's convert lane is held answers within its bound, and a walk while
-//      the search lane is held answers at once — RED: a pool that sends the search op to the convert lane
+//   ⑥ THE LANES — the real transcript pool: a search while the walk's convert lane is held answers WHILE that hold stands, and a walk
+//      while the search lane is held answers while that one stands — judged BY ORDER (r9484: never a clock bound on a loaded box) — RED: a
+//      pool that sends the search op to the convert lane
 //   ⑦ THE BOUNDS and THE JOURNAL — the numbers in the code and as the asks met them (bytes read, hits, what is held); no query in any
 //      line the op wrote (the journal captured, the op's own line seen in it) — RED: a copy whose line names the query
 // COMMIT 2 (主开发 r9267: the route's page ask, the page's one search, the landing):
@@ -45,7 +46,24 @@
 //      renderFullExtent (no mark, no row), the release's page (the field dropped, a turnless answer returned)
 //   ⑯ THE HEAVY SUITE's PLANT (r7403: scripts/test-history-search-chrome.mjs's setup, judged without a browser) — the planted conversation
 //      (scripts/lib/history-search-plant.mjs) past the 34 MiB gate, each word's oldest card in the part not resident, the real op finding
-//      each word's planted cards newest first, more than 4 MiB in the 300 lines before the deep hit (E4's jump read keeps a 4 MiB page)
+//      each word's planted cards newest first, more than 4 MiB in the 300 lines before the deep hit (E4's jump read keeps a 4 MiB page);
+//      r9484: the MANY word's 60 cards — more than one ask answers (the heavy suite pictures its second page held)
+// THE FOLLOW (主开发 r9484: the two musts, (a)–(e), the legs the third reader found missing):
+//   ⑰ NOT READ IS NEVER EMPTY ON THE FIRST ASK — a stand-in pool answering the line index's «more» until the ask's time is out: the hub
+//      names the whole file not searched ('deadline'), `more` true, `before` null; the real page asks the first page again (AGAIN_MAX in a
+//      row at most), says the span meanwhile, never «No results» — REDS: today's line (the hub), the page's rule at :265
+//   ⑱ A HIT THAT DOES NOT LAND — a paired machine's file with no gap takes the card list (hits with their index); a hit whose jump draws
+//      no card is said in one sentence (its cause when known) and nothing is revealed; a landing where no card's id equals the hit's is
+//      said too — REDS: the file road for every device conversation, today's _revealNearest fallback, the silent id compare (d)
+//   ⑲ ENTER TRIES AGAIN — in the failed state, and stopped past AGAIN_MAX, the box's Enter asks the first page again — RED: today's Enter
+//   ⑳ ONE ASK AN ASKER AND A FILE — two askers of one file both answer; the same asker's newer ask supersedes; the route hands the
+//      checked token down (another shape ignored); the page sends one token a bar — RED: the file-only key
+//   ㉑ THE SEAM — a live card whose record is not a whole line on disk yet is found once, from memory, with its index — RED: today's
+//      joinResident
+//   ㉒ THE POSITION PILL — a jump's landing hides the window's «a–b / n»; the open search bar counts in what floats over the list —
+//      REDS: no update at the landing, the release's height
+//   ㉓ THE LEGS FOUND MISSING — 1 the page cap, 2 closing stops the paging, 3 the asker hanging up ends the walk, 4 a file replaced
+//      mid-ask says changed, 5 the retired asks' 400, 6 a hub conversation with no file takes the card list — each with its RED
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,7 +71,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { plantHistorySearch, PLANT_WORDS } from './lib/history-search-plant.mjs';   // ⑯: the heavy suite's plant, ONE maker (r7403)
+import { plantHistorySearch, PLANT_WORDS, PLANT_MANY } from './lib/history-search-plant.mjs';   // ⑯: the heavy suite's plant, ONE maker (r7403)
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -153,12 +171,12 @@ const ask = (CXm, fp, backend, query, opts = {}) => journaled(() => CXm.transcri
 const idsOf = (r) => (r && Array.isArray(r.hits) ? r.hits.map((h) => h.id) : []);
 /** ONE ASK of a copy of the walk (its steps driven here as the hub's ask drives them) — the red copies' road */
 const STAND_IN = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });   // the walk's own (codex.js notReadRecord: pinned in ④)
-function askWith(TSm, fp, backend, query, { lineBound = CX.LINE_BOUND, ...more } = {}) {
+function askWith(TSm, fp, backend, query, { lineBound = CX.LINE_BOUND, from = null, ...more } = {}) {   // `from`: an older ask's cursor (the next page)
   const ent = FOLDS.create().index(fp), fd = fs.openSync(fp, 'r');
   try {
     const b1 = Buffer.alloc(1), whole = ent.size > 0 && readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a ? ent.totalLines - 1 : ent.totalLines;
     const hits = [], notSearched = [];
-    let cursor = null, bytes = 0, steps = 0;
+    let cursor = from, bytes = 0, steps = 0;
     for (let n = 0; n < 1000; n++) {
       steps = n + 1;
       const r = TSm.searchStep({ backend, q: { query, prefix: PREFIX, threadId: backend === 'codex' ? XID : SID, cursor, bytes, found: hits.length, seen: hits.map((h) => h.id), ...more },
@@ -349,13 +367,16 @@ const LANE = {};
 {
   const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
   const hold = async (L) => {
-    const sab = new SharedArrayBuffer(4), p = L.call('__hold', { sab, ms: 8000 }).catch(() => null);
+    let ended = false;   // the hold's op returned (let go, or its own bound): read BY ORDER against an answer (r9484 leg 7)
+    const sab = new SharedArrayBuffer(4), p = L.call('__hold', { sab, ms: 8000 }).catch(() => null).then((x) => { ended = true; return x; });
     for (let i = 0; i < 400 && !L.stats().inflight; i++) await sleep(5);
-    return () => { Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); return p; };
+    const free = () => { Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); return p; };
+    free.ended = () => ended;
+    return free;
   };
   const timed = async (fn) => { const t = performance.now(); const r = await fn(); return { r, ms: Math.round(performance.now() - t) }; };
   const walk = () => CX.transcriptConvertAsync(CF.fp, 'claude', { prefix: PREFIX, threadId: SID, kind: 'status' });
-  const search = (ms) => ask(CX, CF.fp, 'claude', 'lantern', { ms });
+  const search = (ms) => ask(CX, CF.fp, 'claude', 'lantern', ms ? { ms } : {});   // no ms: the ask's own time (SEARCH_MS)
   const ASK_MS = 500, LATE_MS = 500;
   CX._setTranscriptPoolForTest(null);   // the reader builds its own pool (its laneFor, its lanes)
   const P = CX.transcriptPool();
@@ -363,7 +384,9 @@ const LANE = {};
   try {
     await walk(); await search(5000);   // each lane's worker started, its modules loaded
     let free = await hold(P.lane('convert'));
-    LANE.gSearch = await timed(() => search(ASK_MS));
+    // BY ORDER (主开发 r9484, the legs found missing 7 — never a clock bound on a loaded box): the search, at the ask's own time, answers
+    // WHILE the walk's hold still stands — the hold is let go only after it, so an answer after the hold ended means it waited on the walk
+    LANE.gSearch = await timed(() => search()); LANE.gSearch.whileHeld = !free.ended();
     await free();
     free = await hold(P.lane('search'));
     // BY ORDER, never by a clock bound (test-ci-gate-scripts' wall-clock ratchet): the walk answers WHILE the search lane is still held —
@@ -385,9 +408,9 @@ const LANE = {};
     LANE.rWalk = await timed(walk); LANE.rWalk.whileHeld = !freedR;
     clearTimeout(late); await free();
   } finally { try { RP.close(); } catch { } CX._setTranscriptPoolForTest(standIn()); }
-  ok(laneFor('search', { fp: CF.fp }) === 'search' && laneFor('convert', { fp: CF.fp }) === 'convert' && LANE.gSearch.r.hits.length === wantC.length && LANE.gWalk.whileHeld === true,
-    `the reader's pool sends the search op to its own lane: a search while the walk's convert lane is held answers its ${LANE.gSearch.r.hits.length} hits in ${LANE.gSearch.ms} ms (its bound ${ASK_MS} ms), a walk while the search lane is held answers in ${LANE.gWalk.ms} ms`,
-    { gSearch: { ms: LANE.gSearch.ms, hits: LANE.gSearch.r.hits.length, notSearched: LANE.gSearch.r.notSearched }, gWalk: LANE.gWalk.ms });
+  ok(laneFor('search', { fp: CF.fp }) === 'search' && laneFor('convert', { fp: CF.fp }) === 'convert' && LANE.gSearch.r.hits.length === wantC.length && LANE.gSearch.whileHeld === true && LANE.gWalk.whileHeld === true,
+    `the reader's pool sends the search op to its own lane: a search while the walk's convert lane is held answers its ${LANE.gSearch.r.hits.length} hits WHILE the hold still stands (by order; ${LANE.gSearch.ms} ms, said only), a walk while the search lane is held answers while that hold stands (${LANE.gWalk.ms} ms)`,
+    { gSearch: { ms: LANE.gSearch.ms, whileHeld: LANE.gSearch.whileHeld, hits: LANE.gSearch.r.hits.length, notSearched: LANE.gSearch.r.notSearched }, gWalk: LANE.gWalk.ms });
   ok(LANE.rSearch.r.hits.length === 0 && LANE.rSearch.r.notSearched.some((s) => s.why === 'busy') && LANE.rWalk.whileHeld === false,
     `RED (the op on the convert lane): the search waits behind the held walk and finds nothing (${J(LANE.rSearch.r.notSearched)}, ${LANE.rSearch.ms} ms); the walk waits behind the «search» until it ends (${LANE.rWalk.ms} ms)`,
     { rSearch: LANE.rSearch.r, rWalk: LANE.rWalk.ms });
@@ -846,7 +869,6 @@ SECT.push(['⑮', Date.now()]);
   } finally {
     for (const [k, v] of Object.entries(g0)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
   }
-  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here (⑬–⑮'s bundles), not at the suite's exit
 }
 
 console.log('§⑯ THE HEAVY SUITE\'s PLANT, judged without a browser (r7403: scripts/test-history-search-chrome.mjs\'s setup)');
@@ -865,9 +887,360 @@ SECT.push(['⑯', Date.now()]);
     ok(['en', 'zh', 'tool'].every((k) => J(found[k].ids.map(keyOf)) === J(want(k)) && found[k].notSearched.length === 0) && want('en').length === 4 && want('zh').length === 3 && want('tool').length === 1,
       `the real op finds each word's planted cards newest first, on their cards' text: the English word ${found.en.ids.length}, the Chinese phrase ${found.zh.ids.length}, a quote and a backslash inside a call's result ${found.tool.ids.length} — the counts the heavy suite's page must say`,
       { got: Object.fromEntries(Object.entries(found).map(([k, x]) => [k, x.ids.map(keyOf)])), want: { en: want('en'), zh: want('zh'), tool: want('tool') } });
+    // r9484: the MANY word — more cards than one ask answers (the heavy suite's «… — searching older…» picture holds the SECOND page)
+    const many1 = found.many, many2 = askWith(TS, P.fp, 'claude', PLANT_WORDS.many, { from: many1.cursor });   // the first ask: ⑯'s own (every planted word)
+    ok(P.hits.many.length === PLANT_MANY && PLANT_MANY > TS.SEARCH_HITS && P.hits.many.every((h) => h.at < tail) && many1.ids.length === TS.SEARCH_HITS && J(many1.ids.concat(many2.ids).map(keyOf)) === J(want('many')) && many1.notSearched.length === 0 && many2.notSearched.length === 0,
+      `the MANY word «${PLANT_WORDS.many}»: ${P.hits.many.length} cards, all in the part not resident — the first ask answers ${many1.ids.length} (the ask's ${TS.SEARCH_HITS}), the next from its cursor the other ${many2.ids.length}, newest first: the page asks a second page`,
+      { first: many1.ids.length, second: many2.ids.length, want: P.hits.many.length });
     ok(L === P.hits.en[0].at && L >= 300 && before300 > 4 * 1048576 && /const RANGE_BYTES = 4 \* 1024 \* 1024/.test(SVC_SRC) && /let start = Math\.max\(0, line - 300\), r = null;/.test(read('src/lib/chat-view-seek.js')),
       `the deep hit (line ${L}, the English word's oldest): the 300 lines before it hold ${before300} bytes — past the 4 MiB page E4's jump read keeps from its start (src/transcript-service.js RANGE_BYTES): its landing is the hard one`);
   } finally { fs.rmSync(P.fp, { force: true }); }   // ~38 MiB out of the scratch folder at once
+}
+
+// ══ THE FOLLOW (主开发 r9484): the two musts, (a)–(e), and the legs the third reader found missing ══
+/** a method read out of a source (a mixin's `name(` or `async name(` head up to the next head), its free names handed in */
+const fnOf = (SRC, head, next, free = {}) => {
+  const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
+  if (a < 0 || b < 0) return null;
+  const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
+  const names = Object.keys(free);
+  try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
+};
+const svcWith = (TSm, hosts = null) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts });
+/** a stand-in pool whose FIRST search step is held until `release()` (the gap info and every later step pass) */
+const heldPool = () => {
+  let release = null, searches = 0;
+  const gate = new Promise((r) => { release = r; });
+  const pool = standIn(async (n) => { const c = pool.calls[n - 1]; if (c && c.op === 'search' && ++searches === 1) await gate; });
+  return { pool, release: () => release(), searches: () => searches };
+};
+/** a bounded wait on a condition, counted in turns (never a clock judged) */
+const until = async (cond, turns = 200) => { for (let i = 0; i < turns && !cond(); i++) await sleep(2); return !!cond(); };
+/** the route asked without awaiting its answer: the response stand-in keeps its listeners (`fire` = the asker hangs up) */
+const GETbg = (handle, query) => {
+  const res = fakeRes(), ons = {};
+  res.on = (ev, fn) => { (ons[ev] = ons[ev] || []).push(fn); return res; };
+  res.fire = (ev) => { for (const f of ons[ev] || []) f(); };
+  return { res, done: Promise.resolve(handle({ query, socket: {}, on() { } }, res)) };
+};
+const q8 = (o = {}) => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, sid: SIDKEY, ...o });
+const P2 = { hits: [hitP(2, 20), hitP(1, 10)], covered: [0, 30], notSearched: [], more: false, before: null };
+/** the page's search over a stand-in fetch answering `answers` in turn (the last again and again) */
+const pageScene = async (CSm, answers, own = {}) => {
+  const cs = pageOf(CSm, own), urls = [], said = [];
+  await withFetch(async (u) => { urls.push(urlOf(u)); said.push(cs._searchStatus.textContent); return answer(answers[Math.min(urls.length, answers.length) - 1]); }, () => cs._executeSearch('lantern'));
+  return { cs, urls, said, final: cs._searchStatus.textContent, befores: urls.map((x) => x.searchParams.get('before')) };
+};
+const SPAN_WORDS = 'Not searched: lines 1–… (could not be read just now)';
+const noBare = (x) => !x.said.concat(x.final).some((w) => w === 'No results');
+let AGAIN_ANSWER = null;   // ⑰'s hub answer (the first ask that walked nothing), read again by ⑲
+
+console.log('§⑰ NOT READ IS NEVER EMPTY ON THE FIRST ASK (主开发 r9484 MUST 1): the lane still builds its line index when the ask\'s time runs out');
+SECT.push(['⑰', Date.now()]);
+{
+  // a stand-in pool whose every answer is the folds' «more» (`__foldMore`: the search lane's OWN line index still being built), each given
+  // when the wait the driver hands the lane is over — the ask's time runs out with no step walked. The ask's time handed is the walk's own
+  // step bound (src/transcript-search.js STEP.ms): the product's number, never a clock judged here
+  const building = () => { const P = { calls: 0, call: async (op, payload, opts) => { P.calls++; await sleep(Math.max(1, Number(opts && opts.waitMs) || 1)); return { __foldMore: { at: P.calls } }; } }; return P; };
+  const firstAsk = async (CXm) => { const P = building(); CXm._setTranscriptPoolForTest(P); try { return { r: await ask(CXm, CF.fp, 'claude', 'lantern', { ms: TS.STEP.ms }), calls: P.calls }; } finally { CXm._setTranscriptPoolForTest(standIn()); } };
+  const g = await firstAsk(CX);
+  const r = await firstAsk(MUT.load(CX_REL, anchored(CX_SRC, '  else if (top == null && cursor == null && !signal.aborted) {', '  else if (false) {', "today's line: more with no before, nothing said"), 'more-unsaid'));
+  AGAIN_ANSWER = g.r;
+  ok(J(g.r.notSearched) === J([{ from: 0, to: null, why: 'deadline' }]) && g.r.more === true && g.r.before === null && g.r.covered === null && g.r.hits.length === 0,
+    `a first ask whose every answer was the line index's «more» until its time ran out (${g.calls} answer(s)): nothing walked, and SAID — ${J(g.r.notSearched)}, \`more\` ${g.r.more}, \`before\` ${g.r.before}: the page asks the first page again`, g.r);
+  ok(r.r.notSearched.length === 0 && r.r.more === true && r.r.before === null && r.r.covered === null,
+    `RED (today's line): \`more\` true, \`before\` ${r.r.before} and NOTHING said — a page reading it as the end says «No results» for a file nobody read`, r.r);
+  const a1 = await pageScene(CS, [g.r, g.r, P2]);   // asked again twice, then the walk answers
+  const a2 = await pageScene(CS, [g.r]);            // never walked: past AGAIN_MAX the page stops, the span stays said, Enter offered
+  const a3 = await pageScene(CS, [r.r, P2]);        // the release's hub answer (no span): the page names the whole file not searched meanwhile
+  const RULE = await bundleSearch(anchored(CS_SRC, '        const again = !!(data && data.more) && !Number.isFinite(data && data.before);', '        const again = false;', 'the page rule at :265: `more` with no number is the end'));
+  const a3r = await pageScene(RULE, [r.r, P2]);
+  const going0 = `0 found for «lantern» — searching older… · ${SPAN_WORDS}`;
+  ok(a1.urls.length === 3 && a1.befores.every((b) => b === null) && a1.said[1] === going0 && a1.said[2] === going0 && a1.final === '1/2' && noBare(a1),
+    `the page asks the FIRST page again while the hub has walked nothing (${a1.urls.length} asks, every one with no \`before\`), saying meanwhile «${a1.said[1]}»; the walk's answer then: «${a1.final}» — never «No results»`, { said: a1.said, final: a1.final });
+  ok(CS.AGAIN_MAX === 6 && a2.urls.length === 1 + CS.AGAIN_MAX && a2.befores.every((b) => b === null) && a2.cs._pages.stalled === true && a2.final === `No results in what was searched · ${SPAN_WORDS} · Press Enter to search again` && noBare(a2),
+    `a hub that never walks: the first ask and AGAIN_MAX (${CS.AGAIN_MAX}) more in a row, then it stops — «${a2.final}»`, { asks: a2.urls.length, final: a2.final });
+  ok(a3.urls.length === 2 && a3.said[1] === going0 && a3.final === '1/2' && noBare(a3) && a3r.urls.length === 1 && a3r.final === 'No results',
+    `a hub answer with \`more\` and no number and no span (the release's line): the page still asks again and says the whole file not searched meanwhile («${a3.said[1]}»); RED (the page rule at :265, \`more\` with no number read as the end): ${a3r.urls.length} ask, «${a3r.final}»`, { a3: a3.said, a3r: a3r.final });
+}
+
+console.log('§⑱ A HIT THAT DOES NOT LAND (主开发 r9484 MUST 2, (d)): the card list for a paired machine\'s file with no gap; a hit not shown is SAID, never a neighbour');
+SECT.push(['⑱', Date.now()]);
+{
+  const devCalls = [];
+  const hostsOf = (caps, answers) => ({ deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m) => { devCalls.push(m); return answers[m]; } }) });
+  const UK = U(78);
+  const ANS = { searchIndexed: { matches: [{ index: 4, id: 'gap:u:' + UK, type: 'user', preview: 'lantern' }, { index: 9, id: 'gap:m:msg_e5d0000301', type: 'assistant', preview: 'lantern' }], total: 10 },
+    searchFull: { matches: [{ line: 3, ts: 1, role: 'user', preview: 'lantern', key: 'u:' + UK }, { line: 9, ts: 2, role: 'assistant', preview: 'lantern', key: 'm:msg_e5d0000301' }], truncated: false } };
+  const dref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-c', memo: {} });
+  const devSvc = (TSm) => TSm.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap'], ANS) });
+  devCalls.length = 0;
+  const g = await devSvc(require(path.join(REPO, SVC_REL))).searchPage(dref(), '\u0000device:paired-c', QK, { gap: null });
+  const gCalls = devCalls.splice(0);
+  const FILEROAD = MUT.load(SVC_REL, anchored(SVC_SRC, '    if (fp && isDeviceHandle(fp) && gap) {', '    if (fp && isDeviceHandle(fp)) {', 'the file road for every device conversation'), 'file-road');   // stale-pins: kept (the release's line: a red copy writes it)
+  const r = await devSvc(FILEROAD).searchPage(dref(), '\u0000device:paired-c', QK, { gap: null });
+  const rCalls = devCalls.splice(0);
+  ok(g.oldWay === true && g.oldRoad === 'list' && J(g.hits.map((h) => h.index)) === J([9, 4]) && g.more === false && J(gCalls) === J(['searchIndexed']),
+    `a paired machine that serves the family, its file with NO gap: the card list (the release's road), its hits with their index (${g.hits.map((h) => h.index).join(', ')}) — landed in the window; the agent asked ${gCalls.join(', ')}`);
+  ok(r.oldRoad === 'file' && r.hits.length === 2 && r.hits.every((h) => !Number.isFinite(h.index)) && rCalls.includes('searchFull'),
+    `RED (the file road for every device conversation): ${r.hits.length} hits with a line and NO index — their jump read asks a gap the file does not have`);
+  // the page's landing (the REAL _jumpToSearchResult) of a hit with no index
+  const HITX = { id: `${SIDKEY}:m:msg_e5h0000009`, line: 88, ts: T0 + 88, role: 'assistant', preview: 'lantern' };
+  const other = { dataset: { cardId: 'gap:m:msg_e5h000000a', line: '88' }, isConnected: true };
+  const landScene = async (CSm, { jump = null, miss = null, hit = HITX, drawnAfter = [] } = {}) => {
+    const seen = []; let drawnNow = [], jumped = 0;
+    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
+      _revealInEl: (e) => seen.push(['in', e]), _revealNearest: (e) => seen.push(['near', e]), _jumpToFileMatch: async () => { jumped++; drawnNow = drawnAfter; return jump; }, _jumpMissOf: () => miss });
+    await cs._jumpToSearchResult(0);
+    return { seen: seen.map(([k, e]) => [k, e && e.dataset ? e.dataset.cardId : e]), status: cs._searchStatus.textContent, jumped };
+  };
+  const e1 = await landScene(CS, { miss: 'empty' }), e2 = await landScene(CS, { miss: 'read' }), e3 = await landScene(CS, {}), e4 = await landScene(CS, { hit: { id: HITX.id, ts: HITX.ts, role: 'assistant', preview: 'lantern' } });
+  const NEAR = await bundleSearch(anchored(CS_SRC, "      if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's\n", '', "today's fallback: the nearest highlight revealed"));
+  const e1r = await landScene(NEAR, { miss: 'empty' });
+  const W1 = 'This result could not be shown';
+  ok(J(e1.seen) === '[]' && e1.status === `1/1 · ${W1}: this window cannot open that part of the conversation` && e2.status === `1/1 · ${W1}: the conversation history could not be read` && e3.status === `1/1 · ${W1}` && J(e2.seen) === '[]' && J(e3.seen) === '[]'
+     && e4.jumped === 0 && J(e4.seen) === '[]' && e4.status === `1/1 · ${W1}: its place in the conversation is not known`,
+    `a hit with no index whose jump drew no card: NOTHING revealed, one sentence in the bar, its cause when the view knows it — «${e1.status}» · «${e2.status}» · «${e3.status}»; a hit naming no line: «${e4.status}»`, { e1, e2, e3, e4 });
+  ok(J(e1r.seen) === J([['near', null]]) && e1r.status === '1/1', `RED (today's fallback): the nearest highlight revealed as the hit (_revealNearest(null)), nothing said («${e1r.status}»)`, e1r);
+  // (d): the jump landed, but no drawn card's id equals the hit's
+  const d1 = await landScene(CS, { jump: other, drawnAfter: [other] });
+  const SILENT = await bundleSearch(anchored(CS_SRC, "      if (hit.id && results === this._serverSearchResults) this._sayLandMiss('other-card');", '      void 0;', 'the id compare failing in silence'));
+  const d1r = await landScene(SILENT, { jump: other, drawnAfter: [other] });
+  ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && d1r.status === '1/1',
+    `(d) the jump landed where no drawn card's id equals the hit's: the nearest match shown AND said — «${d1.status}»; RED (the release of this unit): the same card shown, «${d1r.status}» — nothing said`, { d1, d1r });
+}
+
+console.log('§⑲ ENTER TRIES AGAIN (主开发 r9484 (a)): «press Enter to try again» is true — in the failed state, and stopped past AGAIN_MAX, Enter searches again');
+SECT.push(['⑲', Date.now()]);
+{
+  // the REAL constructor over a DOM stand-in (the box's keydown listener is the one the person presses)
+  class FakeEl {
+    constructor() { this.cls = new Set(); this.on = {}; this.kids = []; this.textContent = ''; this.value = ''; this.placeholder = ''; this.type = ''; this.title = ''; this.onclick = null; }
+    get className() { return [...this.cls].join(' '); }
+    set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    get classList() { const c = this.cls; return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x) }; }
+    append(...k) { this.kids.push(...k); }
+    addEventListener(type, fn) { this.on[type] = fn; }
+    focus() { } select() { } querySelectorAll() { return []; }
+  }
+  const ENTER = { key: 'Enter', shiftKey: false, isComposing: false, keyCode: 13, preventDefault() { } };
+  const barOf = (CSm) => {
+    const d0 = globalThis.document; globalThis.document = { createElement: () => new FakeEl() };
+    try {
+      const cs = new CSm.ChatSearch(new FakeEl(), { getSessionIds: () => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, host: null }), getSessionId: () => SIDKEY, jumpToIndex: async () => { }, getWindowBounds: () => ({ windowStart: 0, windowEnd: 0 }), jumpToFileMatch: async () => null });
+      cs._jumpToSearchResult = async (i) => { cs.landed = (cs.landed || []).concat(i); };   // the landing itself: ⑭ / ⑱
+      cs.open(); cs._input.value = 'lantern';
+      return cs;
+    } finally { if (d0 === undefined) delete globalThis.document; else globalThis.document = d0; }
+  };
+  const enterScene = async (CSm) => {
+    const cs = barOf(CSm), urls = [];
+    let failedWords = '';
+    await withFetch(async (u) => { urls.push(urlOf(u)); return urls.length === 1 ? answer({ error: 'search-failed', code: 'search-failed' }, 502) : answer(P2); }, async () => {
+      await cs._executeSearch('lantern');
+      failedWords = cs._searchStatus.textContent;
+      cs._input.on.keydown(ENTER);   // the person presses Enter in the box
+      await until(() => urls.length >= 2 && !!cs._pages && !cs._pages.going && !cs._searching, 50);
+    });
+    return { asks: urls.length, befores: urls.map((x) => x.searchParams.get('before')), failedWords, final: cs._searchStatus.textContent };
+  };
+  const g = await enterScene(CS);
+  const r = await enterScene(await bundleSearch(anchored(CS_SRC, 'if (enterSubmits(e)) { e.preventDefault(); this._enterPressed(e.shiftKey ? -1 : 1); }', 'if (enterSubmits(e)) { e.preventDefault(); this._searchNav(e.shiftKey ? -1 : 1); }', "today's Enter: the next hit")));   // stale-pins: kept (the release's line: a red copy writes it)
+  // stopped past AGAIN_MAX (⑰'s hub answer, every time): Enter asks the first page again
+  const st = await pageScene(CS, [AGAIN_ANSWER]);
+  const sUrls = [];
+  st.cs._input.value = 'lantern';
+  await withFetch(async (u) => { sUrls.push(urlOf(u)); return answer(P2); }, async () => { st.cs._enterPressed(1); await until(() => sUrls.length >= 1 && !!st.cs._pages && !st.cs._pages.going && !st.cs._searching, 50); });
+  ok(g.failedWords === 'The search could not finish — press Enter to try again' && g.asks === 2 && J(g.befores) === J([null, null]) && g.final === '1/2'
+     && st.cs._pages && sUrls.length === 1 && sUrls[0].searchParams.get('before') === null && st.cs._searchStatus.textContent === '1/2',
+    `the bar says «${g.failedWords}» and Enter (the box's own keydown) asks the first page again (${g.asks} asks): «${g.final}»; a search stopped past AGAIN_MAX the same («${st.final}» → Enter → «${st.cs._searchStatus.textContent}»)`, { g, stopped: sUrls.length });
+  ok(r.asks === 1 && r.final === r.failedWords, `RED (today's Enter — the next hit, none here): ${r.asks} ask, the bar still «${r.final}» — its words untrue`, r);
+}
+
+console.log('§⑳ ONE ASK AN ASKER AND A FILE (主开发 r9484 (b)): two windows or devices searching one conversation each keep their search');
+SECT.push(['⑳', Date.now()]);
+{
+  const twoAsks = async (CXm, askerA, askerB) => {
+    const H = heldPool(); CXm._setTranscriptPoolForTest(H.pool);
+    try {
+      let a = null;
+      const pA = ask(CXm, P6F.fp, 'claude', 'question', askerA ? { asker: askerA } : {}).then((x) => { a = x; return x; });
+      await until(() => H.searches() >= 1);
+      const rB = await ask(CXm, P6F.fp, 'claude', 'beacon', askerB ? { asker: askerB } : {});
+      const early = a;   // A's answer before its held step was let go: only a superseded ask answers then (by order)
+      H.release();
+      return { early, rA: await pA, rB };
+    } finally { CXm._setTranscriptPoolForTest(standIn()); }
+  };
+  const A1 = 'a1b2c3d4e5f60001', A2 = 'a1b2c3d4e5f60002';
+  const two = await twoAsks(CX, A1, A2), same = await twoAsks(CX, A1, A1);
+  const FILEKEY = MUT.load(CX_REL, anchored(CX_SRC, "  const key = FOLDS.laneKeyOf(fp) + '|' + (opts && typeof opts.asker === 'string' ? opts.asker : ''), older = SEARCH_ASKS.get(key);", '  const key = FOLDS.laneKeyOf(fp), older = SEARCH_ASKS.get(key);', 'the file-only key'), 'file-key');   // stale-pins: kept (the release's line: a red copy writes it)
+  const twoR = await twoAsks(FILEKEY, A1, A2);
+  ok(two.early === null && !two.rA.superseded && two.rA.hits.length > 0 && two.rB.hits.length === 50 && !!same.early && same.early.superseded === true,
+    `two askers of one file: both answer their pages (${two.rA.hits.length} and ${two.rB.hits.length} hits), neither ends the other; the SAME asker's newer ask still supersedes its older (${J(same.early)})`);
+  ok(!!twoR.early && twoR.early.superseded === true, `RED (the file-only key): the second asker's ask ends the first's (${J(twoR.early)}) — «could not finish» on the person's other device`);
+  // the route hands the checked token down; any other shape is ignored (one key with the asker-less ask)
+  const routeTwo = async (qa, qb) => {
+    const H = heldPool(); CX._setTranscriptPoolForTest(H.pool);
+    try {
+      const A = GETbg(H8, q8({ search: QK, page: '1', ...qa }));
+      await until(() => H.searches() >= 1);
+      const B = GETbg(H8, q8({ search: QK, page: '1', ...qb }));
+      await B.done;
+      const early = A.res.writableEnded ? A.res.body : null;
+      H.release(); await A.done;
+      return { early, a: A.res.body, b: B.res.body };
+    } finally { CX._setTranscriptPoolForTest(standIn()); }
+  };
+  const rt = await routeTwo({ asker: A1 }, { asker: A2 }), rbad = await routeTwo({ asker: 'NOT-A-TOKEN!' }, {});
+  ok(rt.early === null && !!rt.a && rt.a.hits.length > 0 && !!rt.b && rt.b.hits.length > 0 && !!rbad.early && rbad.early.superseded === true,
+    `the route: two pages' tokens on one conversation both answer (${rt.a && rt.a.hits && rt.a.hits.length} and ${rt.b && rt.b.hits && rt.b.hits.length} hits); a token of another shape is ignored — it shares the asker-less key (${J(rbad.early)})`, { rt, rbad: rbad.early });
+  // the page: ONE token a bar, made once, sent on every ask; another bar's is another
+  const t1 = pageOf(CS), t2 = pageOf(CS), toks = [];
+  await withFetch(async (u) => { toks.push(urlOf(u).searchParams.get('asker')); return answer(P2); }, async () => { await t1._executeSearch('lantern'); await t1._executeSearch('beacon'); await t2._executeSearch('lantern'); });
+  ok(toks.length === 3 && toks.every((x) => /^[0-9a-f]{16}$/.test(String(x))) && toks[0] === toks[1] && toks[2] !== toks[0],
+    `the page sends \`asker\` — one token a bar (${toks[0] === toks[1] ? 'the same on its two searches' : 'NOT the same'}), another bar's another; hex, no secret, no person's data`, toks);
+}
+
+console.log('§㉑ THE SEAM (主开发 r9484 (c)): a card the hub holds whose record is not a whole line on disk yet is found once, from memory');
+SECT.push(['㉑', Date.now()]);
+{
+  const CSID3 = 'e5e50000-0000-4000-8000-0000000a0005', SIDKEY3 = 'e5e50000-0000-4000-8000-0000000b0005';
+  const SM = maker();
+  SM.person('where is the seam?');
+  SM.said('msg_e5e5000001', text('the seam is on disk'));
+  SM.person('and now?');
+  const kLast = SM.said('msg_e5e5000002', text('the seam is still being written'));   // the streaming reply: its record not a whole line yet
+  const fp3 = path.join(HOME, PROJ_REL, CSID3 + '.jsonl');
+  fs.writeFileSync(fp3, SM.recs.slice(0, kLast).map((x) => JSON.stringify(x)).join('\n') + '\n' + JSON.stringify(SM.recs[kLast]));   // no line end after it: its writer still writing
+  const SMM = liveOf(SM.recs, SIDKEY3);   // the hub's live list: every card, the streaming reply too
+  ACTIVE.set(SIDKEY3, { backend: 'claude', claudeSessionId: CSID3, backendSessionId: CSID3, host: null, cwd: CWD, _normalizer: SMM, _historyLoaded: true });
+  try {
+    const ref3 = () => ({ backend: 'claude', sessionId: CSID3, cwd: CWD, memo: {} });
+    const g = await svcWith(require(path.join(REPO, SVC_REL))).searchPage(ref3(), fp3, 'seam', { prefix: SIDKEY3 });
+    const NOSEAM = MUT.load(SVC_REL, anchored(SVC_SRC, '    const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;', '    const seam = null;', "today's joinResident: hub-only cards only"), 'no-seam');
+    const r = await svcWith(NOSEAM).searchPage(ref3(), fp3, 'seam', { prefix: SIDKEY3 });
+    const at = (k) => SMM.messages.findIndex((m) => keyOf(m.id) === k);
+    const want = ['m:msg_e5e5000002', 'm:msg_e5e5000001', 'u:' + SM.recs[0].uuid];
+    const gk = g.hits.map((h) => keyOf(h.id)), last = g.hits.find((h) => keyOf(h.id) === want[0]);
+    ok(J(gk) === J(want) && new Set(gk).size === gk.length && !!last && last.index === at(want[0]) && last.index === SMM.messages.length - 1 && J(g.covered) === J([0, kLast]) && g.more === false && /still being written/.test(last.preview),
+      `a live list whose last card's record is not a whole line on disk (the walk covered [${g.covered}]): its words found ONCE, from the hub's memory, with its index (${last && last.index}) — before the disk's hits, each card once (${gk.join(', ')})`, g.hits.map((h) => [keyOf(h.id), h.line, h.index]));
+    ok(J(r.hits.map((h) => keyOf(h.id))) === J(want.slice(1)), `RED (today's joinResident — hub-only cards only): ${r.hits.length} hits, the streaming reply found by neither road`, r.hits.map((h) => keyOf(h.id)));
+  } finally { ACTIVE.delete(SIDKEY3); fs.rmSync(fp3, { force: true }); }
+}
+
+console.log('§㉒ THE POSITION PILL (主开发 r9484 (e)): a jump\'s landing hides the window\'s «a–b / n»; the open search bar counts in what floats over the list');
+SECT.push(['㉒', Date.now()]);
+{
+  const SEEK_SRC = read('src/lib/chat-view-seek.js'), CVS = read('src/lib/chat-view.js'), CSSX = read('public/chat.css');
+  const upd = fnOf(CVS, '  _updatePosIndicator() {', '  // Convert to read-only mode');
+  const tele = (SRC) => fnOf(SRC, '    async _seekTeleport(line) {', '    async jumpToFileMatch(match) {', { t: (x) => x });
+  const rect = () => ({ top: 0, height: 100 });
+  const pillAfter = async (fn) => {
+    const cls = new Set();
+    const pill = { textContent: '95–144 / 144', classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } };
+    const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null, _teleported: false,
+      _posIndicator: pill, _total: 144, _windowStart: 94, _windowEnd: 144, _pinned: false, _updatePosIndicator: upd,
+      _gapQueryBase: () => 'q=1', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },
+      _installSeekSentinel: () => ({}), _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
+      _messageList: { querySelectorAll: () => [], appendChild() { }, getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
+      _gapElForLine: () => null, _renderGapMsg: (m) => ({ dataset: { cardId: 'gap:' + m.key, line: String(m.line) }, getBoundingClientRect: rect }),
+      _gapFetch: async () => ({ ok: true, data: { messages: [{ key: 'u:' + U(950), line: 40 }], fromLine: 40, toLine: 41 } }) };
+    const target = typeof fn === 'function' ? await fn.call(v, 40) : null;
+    clearTimeout(v._cvRestoreTimer);
+    return { hidden: cls.has('hidden'), teleported: v._teleported, target: !!target };
+  };
+  const g = await pillAfter(tele(SEEK_SRC));
+  const r = await pillAfter(tele(anchored(SEEK_SRC, '    this._updatePosIndicator?.();', '    void 0;', 'no pill update at the landing')));
+  ok(typeof upd === 'function' && g.teleported === true && g.target === true && g.hidden === true,
+    'a jump\'s landing (the REAL _seekTeleport, the REAL _updatePosIndicator): the window\'s «95–144 / 144» pill is hidden at once — a jump read\'s page has no window range (the release\'s rule for a teleported view), and the landing\'s own scrolls are programmatic (the scroll handler never reaches the pill)', g);
+  ok(r.teleported === true && r.hidden === false, 'RED (the landing as it was): the view teleported and the pill still reads «95–144 / 144», the window it left — the picture\'s stale chip', r);
+  // the open bar's height in what floats over the list's top edge (--chat-kept-h: the pill, the history status, the run bar, the left-behind line)
+  const kh = (SRC) => fnOf(SRC, '  _keptHeight() {', '  _redrawKeptLines() {');
+  const khWith = (fn, open) => {
+    const props = {}, bar = { isConnected: true, offsetHeight: 37, classList: { contains: (c) => c === 'hidden' && !open } };
+    const v = { _container: { style: { setProperty: (k, x) => { props[k] = x; } } }, _keptStrip: null, _headNoteEl: null, _search: { element: bar } };
+    if (typeof fn === 'function') fn.call(v);
+    return props['--chat-kept-h'];
+  };
+  const KHR = kh(anchored(CVS, "    st.setProperty('--chat-kept-h', `${kept + head + sb}px`);", "    st.setProperty('--chat-kept-h', `${kept + head}px`);", "the release's: the open bar not counted"));   // stale-pins: kept (the release's line: a red copy writes it)
+  ok(khWith(kh(CVS), true) === '37px' && khWith(kh(CVS), false) === '0px' && /this\._searchBarObserver = new MutationObserver\(\(\) => \{ this\._updateRuns\(\); this\._keptHeight\?\.\(\); \}\);/.test(CVS)
+     && /\.chat-pos-indicator \{\n  position: absolute; top: calc\(8px \+ var\(--chat-kept-h, 0px\)\)/.test(CSSX),
+    'the chat\'s search bar, while OPEN, counts in what floats over the list (its 37 px; closed, nothing) — measured at each open and close (the bar\'s class watcher), so the pill sits below the box, never over the typed words');
+  ok(khWith(KHR, true) === '0px', 'RED (the release): the open bar not counted — the pill sits on the search box');
+}
+
+console.log('§㉓ THE LEGS THE THIRD READER FOUND MISSING (主开发 r9484): the page cap, closing stops the paging, the asker hanging up, a file replaced mid-ask, the retired asks, a conversation with no file');
+SECT.push(['㉓', Date.now()]);
+{
+  // 1. THE PAGE CAP: PAGE_HITS_MAX results a search, then the older part said not searched ('page-cap'). No seam hands the cap small: the
+  //    stand-in answers pages of 1000 hits
+  const CAPN = 1000, PAGESK = 7;
+  const capPage = (k) => ({ hits: Array.from({ length: CAPN }, (_, j) => ({ id: `${SIDKEY}:m:msg_e5a${(k * CAPN + j).toString(16).padStart(8, '0')}`, line: 100000 - (k * CAPN + j), ts: 0, role: 'assistant', preview: 'lantern' })),
+    covered: [100000 - (k + 1) * CAPN, 100000 - k * CAPN], notSearched: [], more: k < PAGESK - 1, before: k < PAGESK - 1 ? 100000 - (k + 1) * CAPN : null });
+  const capScene = async (CSm) => { const cs = pageOf(CSm); let n = 0; await withFetch(async () => answer(capPage(n++)), () => cs._executeSearch('lantern')); return { asks: n, kept: cs._serverSearchResults.length, status: cs._searchStatus.textContent }; };
+  const NOCAP = await bundleSearch(anchored(CS_SRC, "        else if (this._serverSearchResults.length >= PAGE_HITS_MAX) { S.notSearched.push({ from: 0, to: data.before, why: 'page-cap' }); S.going = false; }\n", '', 'no page cap'));
+  const c1 = await capScene(CS), c1r = await capScene(NOCAP);
+  const CAPW = `Not searched: lines 1–${100000 - 5 * CAPN} (past the ${CS.PAGE_HITS_MAX} results this window keeps)`;
+  ok(CS.PAGE_HITS_MAX === 5 * CAPN && c1.asks === 5 && c1.kept === CS.PAGE_HITS_MAX && c1.status === `1/${CS.PAGE_HITS_MAX} · ${CAPW}`,
+    `1. the page cap: ${c1.asks} pages, ${c1.kept} results kept, then no older page — «${c1.status}»`, c1);
+  ok(c1r.asks === PAGESK && c1r.kept === PAGESK * CAPN && !/past the/.test(c1r.status), `1. RED (the cap's line removed): ${c1r.asks} pages, ${c1r.kept} results, nothing said («${c1r.status}»)`, c1r);
+  // 2. CLOSING THE SEARCH STOPS THE PAGING: a bar the person closes while the first page is asked
+  const closeScene = async (CSm) => {
+    let closed = false, n = 0;
+    const cs = pageOf(CSm, { _bar: { classList: { contains: (c) => c === 'hidden' && closed, remove() { }, add() { } } } });
+    await withFetch(async () => { const a = answer(PAGES_A[Math.min(n, PAGES_A.length - 1)]); n++; closed = true; return a; }, () => cs._executeSearch('lantern'));
+    return { asks: n, kept: cs._serverSearchResults.length };
+  };
+  const NOCLOSE = await bundleSearch(anchored(CS_SRC, "        if (this._bar?.classList?.contains('hidden')) return;   // the person closed the search: no older page is asked\n", '', 'paging on behind a closed bar'));
+  const k2 = await closeScene(CS), k2r = await closeScene(NOCLOSE);
+  ok(k2.asks === 1 && k2.kept === 0, `2. the bar closed while its first page was asked: ${k2.asks} ask, nothing kept, no older page asked`, k2);
+  ok(k2r.asks === PAGES_A.length && k2r.kept === 5, `2. RED (the line removed): ${k2r.asks} asks behind a closed bar`, k2r);
+  // 3. THE ASKER HANGING UP ENDS THE WALK: the route's `res.on('close')` aborts the ask; the answer is `stopped` (nothing written)
+  const hangUp = async (handle) => {
+    const H = heldPool(); CX._setTranscriptPoolForTest(H.pool);
+    try {
+      const A = GETbg(handle, q8({ search: QK, page: '1' }));
+      await until(() => H.searches() >= 1);
+      A.res.fire('close');   // the asker hangs up while the walk's first step is out
+      H.release(); await A.done;
+      return { body: A.res.body, ended: A.res.writableEnded, searches: H.searches() };
+    } finally { CX._setTranscriptPoolForTest(standIn()); }
+  };
+  const NOABORT = routeOf(MUT.load(RS_REL, anchored(RS_SRC, "      res.on('close', () => { if (!res.writableEnded) ac.abort(); });\n", '', 'no abort'), 'no-abort'));
+  const h3 = await hangUp(H8), h3r = await hangUp(NOABORT);
+  ok(h3.body === undefined && h3.ended === true && h3.searches === 1, `3. the asker hung up while the first step was out: the walk ended (${h3.searches} step), the answer \`stopped\` — nothing written`, h3);
+  ok(!!h3r.body && Array.isArray(h3r.body.hits) && h3r.body.hits.length > 0, `3. RED (no abort): the walk went on and answered ${h3r.body && h3r.body.hits ? h3r.body.hits.length : 0} hits to nobody`, h3r.body);
+  // 4. A FILE REPLACED MID-ASK SAYS CHANGED: before the ask's second step the file is replaced (the same bytes, another file)
+  const GF = path.join(HOME, 'gone.jsonl');
+  { const G = maker(), FILLG = 'g'.repeat(512 * 1024); for (let i = 0; i < 12; i++) G.person(`gone filler ${i} ${FILLG}`); fs.writeFileSync(GF, G.recs.map((x) => JSON.stringify(x)).join('\n') + '\n'); }
+  const replaced = async (CXm) => {
+    const pool = standIn(async (n) => { if (n === 2) { const tmp = GF + '.next'; fs.copyFileSync(GF, tmp); fs.renameSync(tmp, GF); } });
+    CXm._setTranscriptPoolForTest(pool);
+    try { return { r: await ask(CXm, GF, 'claude', 'zzqx-absent', { step: { bytes: 1048576, ms: 600000 } }), calls: pool.calls.length }; } finally { CXm._setTranscriptPoolForTest(standIn()); }
+  };
+  const IGN = MUT.load(CX_REL, anchored(CX_SRC, "    if (!r || r.gone) { fault = Object.assign(new Error('the transcript changed while it was searched'), { code: FOLDS.SHORT }); break; }", '    if (!r || r.gone) break;', 'the change ignored'), 'gone-ignored');
+  let f4, f4r;
+  try { f4 = await replaced(CX); f4r = await replaced(IGN); } finally { fs.rmSync(GF, { force: true }); fs.rmSync(GF + '.next', { force: true }); }
+  ok(f4.calls >= 2 && f4.r.notSearched.some((x) => x.why === 'changed' && x.from === 0) && f4.r.more === false && f4.r.before === null,
+    `4. the file replaced between the ask's steps (${f4.calls} steps asked): the rest said not searched — ${J(f4.r.notSearched)}, \`more\` false`, f4.r);
+  ok(f4r.calls >= 2 && !f4r.r.notSearched.some((x) => x.why === 'changed'), `4. RED (a copy that ignores the step's { gone }): nothing said (${J(f4r.r.notSearched)}), \`more\` ${f4r.r.more}`, f4r.r);
+  // 5. THE RETIRED ASKS ANSWER 400: `search=` without `page=1`, and `&stream=1`
+  const r5 = [await GET(H8, q8({ search: QK })), await GET(H8, q8({ search: QK, stream: '1' }))];
+  const OPEN5 = routeOf(MUT.load(RS_REL, anchored(RS_SRC, "    if (req.query.search && !pageAsk) return res.status(400).json({ error: 'search-page-required', code: 'search-page-required' });\n", '', 'the retired asks answered'), 'retired-open'));
+  const r5r = await GET(OPEN5, q8({ search: QK, stream: '1' }));
+  ok(r5.every((x) => x.code === 400 && !!x.body && x.body.code === 'search-page-required'), `5. the retired asks (\`search=\` alone, \`&stream=1\`) answer ${r5.map((x) => x.code).join(', ')} search-page-required, nothing read`);
+  ok(r5r.code === 200 && J(r5r.body) === J({ gap: null }), `5. RED (the line removed): ${r5r.code} ${J(r5r.body)} — a retired ask answered as if nothing were there`);
+  // 6. A HUB CONVERSATION WITH NO FILE (a harness that keeps none here: an ACP or Antigravity session — its live list stands in): the card list
+  const kref6 = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
+  const n6 = await svcWith(require(path.join(REPO, SVC_REL))).searchPage(kref6(), null, QK, { prefix: SIDKEY });
+  const TOOP = MUT.load(SVC_REL, anchored(SVC_SRC, '    if (r.host || !fp) return oldWayPage(ref, fp, query, gap);', '    if (r.host) return oldWayPage(ref, fp, query, gap);', 'the search op asked for a conversation with no file'), 'no-file-op');
+  let n6r; try { n6r = await svcWith(TOOP).searchPage(kref6(), null, QK, { prefix: SIDKEY }); } catch (e) { n6r = { threw: String((e && e.message) || e) }; }
+  const want6 = KMM.search(QK).map((m) => m.index).reverse();
+  ok(n6.oldWay === true && n6.oldRoad === 'list' && n6.more === false && want6.length >= 3 && J(n6.hits.map((h) => h.index)) === J(want6),
+    `6. a conversation of the hub's with no file here: its card list, the old way (${n6.hits.length} hits, each with its index)`, n6.hits.map((h) => h.index));
+  ok(!n6r.oldWay, `6. RED (the search op asked for it): ${n6r.threw ? 'it threw — ' + n6r.threw.slice(0, 80) : 'no card list (' + J(n6r).slice(0, 120) + ')'}`);
+  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here (⑬–⑮'s and the follow's bundles), not at the suite's exit
 }
 
 SECT.push(['end', Date.now()]);

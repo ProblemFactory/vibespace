@@ -1045,11 +1045,12 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const raf7 = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = () => 0; // (the REAL centring loops: their first step only)
     const gcs7 = globalThis.getComputedStyle; globalThis.getComputedStyle = () => ({ paddingBottom: '0', direction: 'ltr' }); // (r9: a card's open runs to its end)
     try {
-      /** the person's search over a view — the REAL ChatSearch steps, wired as chat-view.js wires them; `file` = a huge session's
-       *  full-file road (the hit in the loaded slab), else the in-page road (the hit at c120, in the window 100..150) */
+      /** the person's search over a view — the REAL ChatSearch steps, wired as chat-view.js wires them; `file` = the LINE road (E5, 主开发
+       *  r9484: the product reads only the hit — a hit with NO index takes jumpToFileMatch by its line; no mode field exists): the hit
+       *  `{ line, ts }` in the loaded slab; else the in-page road (a hit WITH its index: c120, in the window 100..150) */
       const searchOf = (v, { file, rendered }) => {
         const els = Array.from({ length: 50 }, (_, k) => ({ id: `c${100 + k}`, isConnected: true, contains: (n) => n === v.range?.startContainer, scrollIntoView() { v.log.push('scrollIntoView'); }, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0, width: 0 }) }));
-        const own = Object.assign(v._search || {}, { _fullFileMode: !!file, _serverSearchResults: [file ? { line: 4000, ts: NOW - 5 } : { index: 120 }], _highlightRanges: [], hasHighlight: false, _lastRevealAt: 0,
+        const own = Object.assign(v._search || {}, { _serverSearchResults: [file ? { line: 4000, ts: NOW - 5 } : { index: 120 }], _highlightRanges: [], hasHighlight: false, _lastRevealAt: 0,   // the line road: a hit with no index (above)
           _jumpToFileMatch: (m) => v.jumpToFileMatch(m), _jumpToIndex: (i) => v.jumpToIndex(i), _getWindowBounds: () => ({ windowStart: v._windowStart, windowEnd: v._windowEnd }),
           _onNav: R7.onNav.call(v), _onReveal() { }, _expandEl() { }, _setCurrentHighlight() { }, applyHighlightLayer() { this._highlightRanges = rendered && v.range ? [v.range] : []; },
           _revealInEl: R7._revealInEl, _revealNearest: R7._revealNearest, _jumpToSearchResult: R7._jumpToSearchResult });
@@ -1150,7 +1151,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const row2 = (door, site, [go, o], [go2, o2]) => put(door, site, 'both', [one(go, o, true), one(go2, o2, true)]);
         const el = () => ({ isConnected: true, classList: { add() { }, remove() { } }, offsetWidth: 1, style: {}, closest: () => null, getClientRects: () => [{}], scrollIntoView() { } });
         const search = (v, file) => { v._search = { _messageList: { querySelectorAll: () => Array.from({ length: 50 }, () => ({ contains: () => false, scrollIntoView() { }, querySelectorAll: () => [] })), getBoundingClientRect: () => ({ top: 0, height: 600 }) },
-          _fullFileMode: file, _serverSearchResults: [file ? { line: 4000, ts: NOW - 5 } : { index: v._searchAt ?? 120 }], _highlightRanges: [], _lastRevealAt: 0,
+          _serverSearchResults: [file ? { line: 4000, ts: NOW - 5 } : { index: v._searchAt ?? 120 }], _highlightRanges: [], _lastRevealAt: 0,   // `file`: a hit with no index takes the line road (E5 r9484: the product reads the hit, no mode field)
           _jumpToFileMatch: (m) => v.jumpToFileMatch(m), _jumpToIndex: (i) => v.jumpToIndex(i), _getWindowBounds: () => ({ windowStart: v._windowStart, windowEnd: v._windowEnd }),
           _onNav: R.onNav ? R.onNav.call(v) : null, _onReveal() { }, _expandEl() { }, _setCurrentHighlight() { }, applyHighlightLayer() { this._highlightRanges = []; },
           _revealInEl: R._revealInEl, _revealNearest: R._revealNearest, _jumpToSearchResult: R._jumpToSearchResult }; return v._search._jumpToSearchResult(0); };

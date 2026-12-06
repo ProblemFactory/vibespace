@@ -103,7 +103,7 @@ function setup(ctx) {
   //   ?...&info=1               -> { gap:{ tailStartLine, totalLines } } or { gap:null }
   //   ?...&endLine=N&count=C    -> { messages, fromLine, toLine } (records [max(0,N-C), N))
   //   ?...&startLine=N&count=C  -> { messages, fromLine, toLine } (records [N, N+C))
-  //   ?...&search=q&page=1[&before=L] -> E5: a page of hits newest first (every file of the hub's own; a paired machine's the old way)
+  //   ?...&search=q&page=1[&before=L][&asker=<hex>] -> E5: a page of hits newest first (every file of the hub's own; a paired machine's the old way)
   //   ?...&fullturnmap=1        -> every user turn in TIME coordinates for the minimap
 
   router.get('/api/session-history-gap', async (req, res) => {
@@ -158,8 +158,11 @@ function setup(ctx) {
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableEnded) ac.abort(); });
       const b = Number(req.query.before);
+      // r9484 (b): `asker` = the asking page's own token (one a search bar, no secret, no person's data): one ask an asker and a file —
+      // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
+      const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
       return res.json(page);   // E5: never the query (ruling (5))

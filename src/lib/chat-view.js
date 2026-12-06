@@ -607,7 +607,7 @@ class ChatView {
     // re-collapse after.
     queueMicrotask(() => {
       if (this._disposed || !this._search?._bar) return;
-      this._searchBarObserver = new MutationObserver(() => this._updateRuns());
+      this._searchBarObserver = new MutationObserver(() => { this._updateRuns(); this._keptHeight?.(); });   // r9484 (e): the open bar's height too (below)
       this._searchBarObserver.observe(this._search._bar, { attributes: true, attributeFilter: ['class'] });
     });
 
@@ -2472,7 +2472,9 @@ class ChatView {
     // position pill, the history pill, the run bar, the left-behind line) moves below both, so nothing is ever drawn over the sentence
     const kept = this._keptStrip && this._keptStrip.isConnected ? Number(this._keptStrip.offsetHeight) || 0 : 0;
     const head = this._headNoteEl && this._headNoteEl.isConnected ? Number(this._headNoteEl.offsetHeight) || 0 : 0;
-    st.setProperty('--chat-kept-h', `${kept + head}px`);
+    // 主开发 r9484 (e): the chat's search bar, while OPEN, stands above the list too — the position pill sat on its box over the typed words
+    const bar = this._search && this._search.element, sb = bar && bar.isConnected && !bar.classList.contains('hidden') ? Number(bar.offsetHeight) || 0 : 0;
+    st.setProperty('--chat-kept-h', `${kept + head + sb}px`);
   }
   _redrawKeptLines() {
     if (this._keptLines || this._keptTorn) this._drawKeptStrip();
@@ -3046,6 +3048,7 @@ class ChatView {
       // E5 (lane bl-chat-c, 主开发 r9267): ONE search for every conversation (the route's page ask); a hit past the window the hub
       // holds lands by line — the jump read round its line, then the card whose id equals the hit's (chat-view-seek jumpToFileMatch)
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
+      jumpMissOf: () => this._jumpMiss || null,   // 主开发 r9484 MUST 2: why that jump drew no card (chat-view-seek _seekTeleport), said in the bar
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
       // the revealed card stays in the accessibility tree even when a settle

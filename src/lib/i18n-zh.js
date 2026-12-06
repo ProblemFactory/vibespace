@@ -17960,4 +17960,10 @@ export default {
   "{n} line(s) could not be read here, so it is not known whether they hold a message of yours": "此处有 {n} 行无法读取，因此不知道其中是否有你的消息",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
   "Not known: {n} line(s) could not be read here": "未知：此处有 {n} 行无法读取",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
   "{n} line(s) not known": "{n} 行未知",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
+  "Press Enter to search again": "按回车重新搜索",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown": "无法显示此结果",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: its place in the conversation is not known": "无法显示此结果：不知道它在对话中的位置",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: the conversation history could not be read": "无法显示此结果：对话历史无法读取",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: this window cannot open that part of the conversation": "无法显示此结果：此窗口无法打开对话的那一部分",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "The message of this result was not found where the jump landed, so the nearest match is shown": "跳转到的位置没有找到此结果所在的消息，因此显示的是最近的匹配",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
 };

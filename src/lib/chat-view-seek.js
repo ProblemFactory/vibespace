@@ -848,6 +848,7 @@ export function installChatSeek(ChatView) {
   },
 
     async _seekTeleport(line) {
+    this._jumpMiss = null;   // 主开发 r9484 MUST 2: why THIS jump drew no card, when it is known — the search's bar says it (chat-search.js landMissWords)
     const base = this._gapQueryBase();
     if (!base) return null;
     // Small slab (~600 lines) centered on the target: fewer messages render far
@@ -867,6 +868,7 @@ export function installChatSeek(ChatView) {
     endLoad();
     if (this._disposed) return null;
     if (!r.ok) {
+      this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
       // A minimap click / search jump that silently did nothing (the whole
       // teleport is the one jump primitive, so this is the entire "go there"
@@ -881,11 +883,12 @@ export function installChatSeek(ChatView) {
     }
     const data = r.data;
     const msgs = data?.messages || [];
-    if (!msgs.length) { this._trace?.('teleport:fail', { line, why: 'empty' }); return null; }
+    if (!msgs.length) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' }); return null; }   // r9484: a file with no gap answers {gap: null} — nothing drawn
     // Replace the entire rendered view with this slab; keep + reset the sentinel.
     this._stopGapSettle?.('teleport');   // (2) ends: the whole view is replaced
     this._clearWheelCarry?.('teleport');   // the reader chose a destination — no carried notch rides into it
     this._teleported = true;
+    this._updatePosIndicator?.();   // 主开发 r9484 (e): the window's «a–b / n» pill reads no file position — hidden NOW (the jump's own scrolls are programmatic: the scroll handler never reached it, the pill read the window it left)
     this._gapCursorDown = Number.isFinite(data.toLine) ? data.toLine : null; // next NEWER slab starts here
     this._gapDownIdleUntil = 0;
     if (Number.isFinite(data.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;

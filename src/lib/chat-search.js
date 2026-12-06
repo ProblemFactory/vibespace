@@ -15,6 +15,28 @@ import { searchFailedWords } from './history-causes.js';   // E1 (主开发 r708
 // newer search supersedes the older (this page's token; the op's own supersede at the hub). A preview is never drawn here: the bar
 // shows counts and words only, through textContent.
 export const PAGE_HITS_MAX = 5000;   // the results one search keeps on the page: past them the older part is said not searched
+// MUST 1 (主开发 r9484): a page answering `more` with no number to go on from (the hub's search lane still building its line index when
+// the ask's time ran out) is ASKED AGAIN from the first page — at most this many asks in a row; past them the part not searched stays
+// said and Enter searches again
+export const AGAIN_MAX = 6;
+/** r9484 (b): ONE TOKEN A SEARCH BAR (made once, sent as `&asker=`): the hub keeps one ask an asker and a file, so two windows or devices
+ *  of one person searching one conversation never end each other's search. Random hex — no secret, no person's data */
+let askersMade = 0;   // (a page with no crypto: the clock and a count — two bars never share one)
+export function askerToken() {
+  const b = new Uint8Array(8);
+  try { globalThis.crypto.getRandomValues(b); } catch { return (Date.now().toString(16) + (++askersMade).toString(16).padStart(5, '0')).padStart(16, '0').slice(-16); }
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
+/** A HIT THAT COULD NOT BE SHOWN ON ITS OWN CARD, in one sentence (主开发 r9484 MUST 2 and (d)) — the cause when it is known: `place` (the
+ *  hit names no line to go to), `read` (the jump read failed), `empty` (the jump read drew nothing: this window cannot open that part),
+ *  `other-card` (the jump landed, but no drawn card's id equals the hit's: the nearest match is shown); else no cause named */
+export function landMissWords(why) {
+  if (why === 'other-card') return t('The message of this result was not found where the jump landed, so the nearest match is shown');
+  if (why === 'place') return t('This result could not be shown: its place in the conversation is not known');
+  if (why === 'read') return t('This result could not be shown: the conversation history could not be read');
+  if (why === 'empty') return t('This result could not be shown: this window cannot open that part of the conversation');
+  return t('This result could not be shown');
+}
 /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's prefix is the hub session's, a jump read's
  *  «gap»): one record's card compares equal whichever page drew it */
 export function cardKeyOf(id) { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); }
@@ -55,12 +77,13 @@ export function oldWayWords(road) {
 }
 /** THE STATUS LINE of one search (PURE): the count says what it covered, and a part not read is said beside it — never «No results»
  *  alone for a part not read. `q` = the page's OWN copy of the words (never the hub's: the answer carries none) */
-export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null } = {}) {
+export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null, stalled = false, miss = null } = {}) {
   const old = oldRoad ? oldWayWords(oldRoad) : '', ns = notSearchedWords(notSearched);
-  if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns].filter(Boolean).join(' · ');
-  if (!n && failed) return [searchFailedWords(failed), old, ns].filter(Boolean).join(' · ');
-  if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns].filter(Boolean).join(' · ');
-  return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : ''].filter(Boolean).join(' · ');
+  const end = [stalled ? t('Press Enter to search again') : '', miss ? landMissWords(miss) : ''];   // r9484: past AGAIN_MAX (Enter searches again); a hit not shown on its own card
+  if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns, ...end].filter(Boolean).join(' · ');
+  if (!n && failed) return [searchFailedWords(failed), old, ns, ...end].filter(Boolean).join(' · ');
+  if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns, ...end].filter(Boolean).join(' · ');
+  return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : '', ...end].filter(Boolean).join(' · ');
 }
 
 /**
@@ -76,14 +99,16 @@ class ChatSearch {
    * @param {(idx: number) => Promise<void>} callbacks.jumpToIndex
    * @param {() => {windowStart: number, windowEnd: number}} callbacks.getWindowBounds
    * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
+   * @param {() => string|null} callbacks.jumpMissOf - r9484 MUST 2: why the last jump drew no card ('read' | 'empty'), when the view knows
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, onNav, onReveal }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, jumpMissOf, onNav, onReveal }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
     this._jumpToIndex = jumpToIndex;
     this._getWindowBounds = getWindowBounds;
     this._jumpToFileMatch = jumpToFileMatch || null;
+    this._jumpMissOf = jumpMissOf || null;
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
     this._onNav = onNav || null;
@@ -131,7 +156,7 @@ class ChatSearch {
 
     this._input.addEventListener('input', () => this._doSearch(this._input.value));
     this._input.addEventListener('keydown', (e) => {
-      if (enterSubmits(e)) { e.preventDefault(); this._searchNav(e.shiftKey ? -1 : 1); }
+      if (enterSubmits(e)) { e.preventDefault(); this._enterPressed(e.shiftKey ? -1 : 1); }
       if (e.key === 'Escape') { closeBtn.click(); }
     });
   }
@@ -226,7 +251,9 @@ class ChatSearch {
     if (sid) base.set('sid', String(sid));
     base.set('search', q);
     base.set('page', '1');
+    base.set('asker', this._asker || (this._asker = askerToken()));   // r9484 (b): this bar's own token, made once
     const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });
+    Object.assign(S, { pending: [], again: 0, stalled: false });   // r9484 MUST 1: the spans of a page asked again (said meanwhile), its asks in a row, stopped past AGAIN_MAX
     const seen = new Set();
     let before = null, landed = false;
     const land = (i) => { landed = true; this._searchResultIdx = i; this._jumpToSearchResult(i); };
@@ -260,15 +287,22 @@ class ChatSearch {
           if (k) seen.add(k);
           this._serverSearchResults.push(h);
         }
-        for (const x of Array.isArray(data && data.notSearched) ? data.notSearched : []) S.notSearched.push(x);
+        // MUST 1 (主开发 r9484): `more` with no number to go on from = ASK THE FIRST PAGE AGAIN (the hub's search lane keeps the line index it
+        // built). Its spans are said MEANWHILE, never kept once a page walks; at most AGAIN_MAX asks in a row, then they stay said and Enter
+        // searches again — «No results» only when the last page answered `more` false and nothing was left not searched
+        const again = !!(data && data.more) && !Number.isFinite(data && data.before);
+        const spans = Array.isArray(data && data.notSearched) ? data.notSearched : [];
+        if (again) S.pending = spans.length ? spans.slice() : [{ from: 0, to: null, why: 'deadline' }];   // a hub that named no span: the whole file, not searched yet
+        else { S.pending = []; S.again = 0; for (const x of spans) S.notSearched.push(x); }
         if (data && data.oldWay) S.oldRoad = data.oldRoad === 'file' ? 'file' : 'list';
         const more = !!(data && data.more) && Number.isFinite(data.before);
-        if (!more) S.going = false;
+        if (again) { if (S.again < AGAIN_MAX) S.again++; else { for (const x of S.pending) S.notSearched.push(x); S.pending = []; S.stalled = true; S.going = false; } }
+        else if (!more) S.going = false;
         else if (this._serverSearchResults.length >= PAGE_HITS_MAX) { S.notSearched.push({ from: 0, to: data.before, why: 'page-cap' }); S.going = false; }
         if (!landed) { const i = want ? this._serverSearchResults.findIndex(want) : this._serverSearchResults.length ? 0 : -1; if (i >= 0) land(i); }
         this._updateSearchStatus();
         if (!S.going) break;
-        before = data.before;   // the next page: the lines below the last one walked
+        before = again ? null : data.before;   // the next page: the lines below the last one walked (asked again: the first page)
       }
     } finally {
       if (!stale()) { this._searching = false; S.going = false; }
@@ -284,7 +318,8 @@ class ChatSearch {
     const idx = this._searchResultIdx >= 0 ? this._searchResultIdx + 1 : 0;
     const S = this._pages || {};
     // E5: «N found for «words» — searching older…» while older pages are asked; then what it covered, what it could not read, the old way
-    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: S.notSearched, oldRoad: S.oldRoad, failed: S.failed });
+    const ns = Array.isArray(S.pending) && S.pending.length ? (S.notSearched || []).concat(S.pending) : S.notSearched;   // r9484 MUST 1: a page asked again says its spans meanwhile
+    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: ns, oldRoad: S.oldRoad, failed: S.failed, stalled: !!S.stalled && !S.going, miss: this._landMiss || null });
   }
 
   /** Expand collapsed content inside an element so highlights can paint */
@@ -501,6 +536,7 @@ class ChatSearch {
     // full-file road stamped nothing at all — an older ↓, send or needs card landing whose page answered after it pulled the
     // reader off the hit. The reveal still writes its own _lastRevealAt (chat-view-seek's c-v restore reads its arm by it)
     this._onNav?.('search');
+    this._landMiss = null;   // r9484: an earlier hit's «could not be shown» goes with the next landing
 
     // E5 (主开发 r9267 (9)): THE LANDING. A hit names its card's id: the card already DRAWN whose id equals it (its record part — never
     // a time neighbour) is revealed at once. Else a hit the hub's own list holds (`index`: the window's own index space) pages that index
@@ -514,8 +550,11 @@ class ChatSearch {
     // window index — delegate the seek/scroll to ChatView, then reveal inside
     // the hit's own card, else the nearest highlight (a hit with no id).
     if (!Number.isFinite(hit.index)) {
-      if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) return;
+      // MUST 2 (主开发 r9484): A HIT THAT CANNOT BE SHOWN IS SAID — one sentence in the bar, its cause when known (landMissWords) — and
+      // NOTHING is revealed in its place: never a neighbour shown as the hit (a hit with no line to go to; a jump that drew no card)
+      if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) { this._sayLandMiss('place'); return; }
       const el = await this._jumpToFileMatch(hit);
+      if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's
       // Expand the anchor and its neighbours so a match in an adjacent
       // (collapsed) tool card can still be highlighted + scrolled to.
       this._expandEl(el);
@@ -527,6 +566,7 @@ class ChatSearch {
       }
       const own = hit.id ? cardElOf(this._messageList, hit.id) : null;   // the jump read drew the hit's own card: its words inside it
       if (own) { this._expandEl(own); this._revealInEl(own); return; }
+      if (hit.id && results === this._serverSearchResults) this._sayLandMiss('other-card');   // r9484 (d): the jump landed, no drawn card's id equals the hit's — the nearest match shown, and SAID
       this._revealNearest(el);
       return;
     }
@@ -614,10 +654,26 @@ class ChatSearch {
     }
   }
 
+  /** ENTER IN THE BOX (主开发 r9484 (a)): the failure's words say «press Enter to try again», and they are true — while the search is in
+   *  its failed state, or stopped past AGAIN_MAX with a part not searched yet, Enter SEARCHES AGAIN (the box's words, a new ask); else it
+   *  steps to the next hit (Shift: the previous one) */
+  _enterPressed(dir) {
+    const S = this._pages;
+    if (S && !S.going && !this._searching && (S.failed || S.stalled)) { this._executeSearch(String(this._input.value || '')); return; }
+    this._searchNav(dir);
+  }
+
+  /** a hit that could not be shown on its own card (r9484 MUST 2 / (d)): its sentence in the bar beside the count, until the next landing */
+  _sayLandMiss(why) {
+    this._landMiss = why || 'none';
+    this._updateSearchStatus();
+  }
+
   _searchNav(dir) {
     const results = this._serverSearchResults;
     if (!results || !results.length) return;
     this._searchResultIdx = (this._searchResultIdx + dir + results.length) % results.length;
+    this._landMiss = null;
     this._updateSearchStatus();
     this._jumpToSearchResult(this._searchResultIdx);
   }
@@ -636,6 +692,7 @@ class ChatSearch {
     this._searchQuery = '';
     this._searchWords = '';
     this._pages = null;
+    this._landMiss = null;
     if (this._searchStatus) this._searchStatus.textContent = '';
   }
 

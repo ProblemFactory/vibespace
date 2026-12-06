@@ -247,7 +247,7 @@ console.log('§7 a paired machine that did not answer is a cause');
   const dsvc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: { deviceBounded: async () => { throw new Error(`connect ECONNREFUSED ${ADDR} (${HOST})`); } } });
   const ref = { ...REF, host: HOST }, handle = '\u0000device:' + HOST;
   const tryIt = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
-  const got = [await tryIt(() => dsvc.gapSlabAt(ref, handle, 0, 10)), await tryIt(() => dsvc.searchFull(ref, handle, 'x')), await tryIt(() => dsvc.searchPage(ref, handle, 'x')), await tryIt(() => dsvc.fullTurnmap(ref, handle))];   // E5: the page ask's old way in the streamed search's place
+  const got = [await tryIt(() => dsvc.gapSlabAt(ref, handle, 0, 10)), await tryIt(() => dsvc.searchFull(ref, handle, 'x')), await tryIt(() => dsvc.searchPage(ref, handle, 'x', { gap: { totalLines: 10 } })), await tryIt(() => dsvc.fullTurnmap(ref, handle))];   // E5: the page ask's old way in the streamed search's place (a file WITH a gap: the agent's scan; r9484 MUST 2: with none, the release's card list)
   const rel = await dsvc.gapSlab(ref, handle, 0, 10);
   console.warn = quiet;
   ok(got.every((e) => e && e.code === 'device-unreachable'), `a slab, a search, the page ask (E5: its old way) and the turn map each answer the code word \`device-unreachable\` — never an empty answer (${got.map((e) => e && e.code).join(', ')})`);

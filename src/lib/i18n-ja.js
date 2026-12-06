@@ -17959,4 +17959,10 @@ export default {
   "{n} line(s) could not be read here, so it is not known whether they hold a message of yours": "ここで {n} 行を読み込めなかったため、あなたのメッセージが含まれているかどうかは不明です",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
   "Not known: {n} line(s) could not be read here": "不明：ここで {n} 行を読み込めませんでした",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
   "{n} line(s) not known": "{n} 行は不明",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
+  "Press Enter to search again": "Enter キーでもう一度検索します",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown": "この結果を表示できませんでした",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: its place in the conversation is not known": "この結果を表示できませんでした：会話の中の位置が分かりません",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: the conversation history could not be read": "この結果を表示できませんでした：会話の履歴を読み込めませんでした",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "This result could not be shown: this window cannot open that part of the conversation": "この結果を表示できませんでした：このウィンドウでは会話のその部分を開けません",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
+  "The message of this result was not found where the jump landed, so the nearest match is shown": "ジャンプ先でこの結果のメッセージが見つからなかったため、最も近い一致を表示しています",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
 };
