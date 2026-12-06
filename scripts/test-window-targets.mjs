@@ -606,8 +606,30 @@ else {
           const Wn = MUTW.load('src/window-targets.js', noRel, 'norelease');
           const ctl = await cancelType(Wn);
           ok(verdictOf(/^entry 'q{4,}'$/.test(ctl.text || '')), `control: the cancel WITHOUT the release pass leaves "q" held and the server autorepeats it into the window (${JSON.stringify((ctl.text || '').slice(0, 40))}…)`);
-          await WT.releaseHeld({ bins: { xdotool: probe.injection.bin }, xenv, keysyms: WT.keysymsOfText('qwerty') }); // un-stick the control's key
-          await WT.actOnNode({ entry, verb: 'set_text', text: '', env: base });
+          // THE CONTROL GIVES THE DISPLAY BACK before the next leg reads (主开发 r9336 / r9337, lane bl-windows): its copy leaves "q" HELD
+          // on purpose, and the repeats the server sent while it was held sit in the fixture's own queue. Row 2660 (load 7.2) read on at
+          // once: every read after it answered with no echo label, the frame blank, then no tree at all at §4 — the same tree's next
+          // read (2663) was green. So the un-stick's answer is READ (once more if it did not land), and the entry is emptied and read
+          // back EMPTY twice in a row, 300 ms apart (the repeat stopped, the queue drained), within a bound — never a fixed sleep
+          const giveBack = async () => {
+            const t0 = Date.now(), un = { bins: { xdotool: probe.injection.bin }, xenv, keysyms: WT.keysymsOfText('qwerty') };
+            let released = await WT.releaseHeld(un);
+            if (!released.ok) released = await WT.releaseHeld(un);
+            let quiet = 0, last = null, reads = 0;
+            while (quiet < 2 && Date.now() - t0 < 10000) {
+              await WT.actOnNode({ entry, verb: 'set_text', text: '', env: base });
+              await sleep(300);
+              const a = await WT.snapshotTarget({ pids: [pid], env: base }); reads++;
+              last = a.ok ? (labelText(a, 'entry ') ?? `(no echo label: ${nodesOf(a).length} node(s)${a.truncated ? ', truncated' : ''})`) : `(no tree: ${a.code || a.why || 'not ok'})`;
+              quiet = last === "entry ''" ? quiet + 1 : 0;
+            }
+            return { released, back: quiet >= 2, last, reads, ms: Date.now() - t0 };
+          };
+          const gb = await giveBack();
+          ok(gb.back, gb.back
+            ? `the control GIVES THE DISPLAY BACK before the next leg reads: its held key released (${gb.released.ok ? gb.released.via : 'NOT released: ' + gb.released.why}), the entry read back empty twice in a row (${gb.reads} read(s), ${gb.ms} ms)`
+            : `NOT FORMED: the control's held key — the display was not given back within 10 s (release ${JSON.stringify(gb.released).slice(0, 160)}; the entry last read ${JSON.stringify(gb.last)}, ${gb.reads} read(s)) — the F3 legs on this display are not judged`, gb);
+          if (gb.back) {   // the F3 legs below run only on a display given back (guarded, never re-indented)
           // LANE E VERIFY R3 (F3) ON THIS REAL DISPLAY, with LANG / LANGUAGE / LC_* stripped — a fleet pod's env (the
           // Dockerfile sets no locale): a mixed text typed as keys lands WHOLE (the injection runs under LC_ALL=C.UTF-8);
           // CONTROL = a copy without the locale rule ⇒ xdotool fails on the first multi-byte character (the verifier's
@@ -638,6 +660,7 @@ else {
           const after3 = await WT.snapshotTarget({ pids: [pid], env: base });
           ok(u8r.r.code === 'no_utf8_locale' && gateOf(u8r.r.why.includes('"中"')) && gateOf(after3.ok) && labelText(after3, 'entry ') === "entry ''", `r3 F3: when no UTF-8 locale loads the type is refused BY NAME and NOTHING lands — not even "ab" (${u8r.r.code}; the entry reads ${JSON.stringify(after3.ok && labelText(after3, 'entry '))})`);
           await WT.actOnNode({ entry, verb: 'set_text', text: '', env: base });
+          }   // gb.back — the F3 legs' guard
         }
         // pixels: the fallback
         const shot = path.join(dir, 'frame.png');
@@ -761,9 +784,13 @@ console.log('§4 the engine over a fake keeper + the routes');
   ok(w.openSpec.action === 'openDesktopApp' && w.openSpec.id === 'da-one' && verdictOf(/Desktop-app window/.test(w.note)), 'watch names the Desktop-app window (the whole private display) honestly');
   ok(engine.dropSession('s2') === 1 && engine.leases().length === 1, 'the kill path drops a session\'s leases');
 
+  // r9336 / r9337 (lane bl-windows): §3's fixture with NO TREE now (row 2660: «no accessibility tree — pixel mode», nodes 0, an
+  // unhandled rejection that ended the suite) — said NOT FORMED by name, the tree legs below not judged, the suite goes on
+  let snap = null, snapWhy = null;
+  if (real) { try { snap = await engine.snapshot('da-one', f1); } catch (e) { snapWhy = `${e && e.code}: ${String(e && e.message || e).slice(0, 160)}${e && e.nodes !== undefined ? ` (nodes ${e.nodes})` : ''}`; } }
+  if (real && !snap) ok(false, `NOT FORMED: §3's fixture (pid ${real.pid}) answers no accessibility tree to the engine's snapshot — ${snapWhy} — the engine's tree legs are not judged`);
   if (!real) skip(`no real display/tree — the engine's tree legs (snapshot / click / type / injection / audit content) need §3's fixture, and here: ${realMissing}`);
-  else {
-    const snap = await engine.snapshot('da-one', f1);
+  else if (snap) {
     ok(snap.nodes.length > 0 && gateOf(snap.census) && verdictOf(snap.nodes.every((n) => n.path === undefined)), 'engine.snapshot returns agent views (no paths) with the census');
     const btn = snap.nodes.find((n) => (n.role === 'button' || n.role === 'push button') && n.name === 'Count');
     const fake = snap.nodes.find((n) => n.role === 'label' && n.name === 'Fake button (no Action)');
