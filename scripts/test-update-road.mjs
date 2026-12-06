@@ -38,6 +38,7 @@ import crypto from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratchDir } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const NR = require(path.join(REPO, 'src/node-runtime.js'));
@@ -95,7 +96,7 @@ const HOME = path.join(ROOT, 'home'), STUBS = path.join(ROOT, 'stubs');
 for (const d of [HOME, STUBS]) fs.mkdirSync(d, { recursive: true });
 fs.writeFileSync(path.join(STUBS, 'npm'), '#!/bin/sh\necho "npm (stub) $*"\nexit 0\n', { mode: 0o755 });
 fs.writeFileSync(path.join(STUBS, 'systemctl'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });   // no user unit here ⇒ "restart your server"
-const ENV = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', PATH: `${STUBS}:${path.dirname(REAL)}:/usr/local/bin:/usr/bin:/bin`, HOME, LANG: 'C.UTF-8', GIT_AUTHOR_NAME: 'u', GIT_AUTHOR_EMAIL: 'u@example.invalid', GIT_COMMITTER_NAME: 'u', GIT_COMMITTER_EMAIL: 'u@example.invalid', VIBESPACE_NODE_MIRROR: MIRROR, ...(PRETEND ? { VIBESPACE_RUNTIME_BASE: RUN } : {}) };
+const ENV = driverEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'maintenance.auto', GIT_CONFIG_VALUE_0: 'false', PATH: `${STUBS}:${path.dirname(REAL)}:/usr/local/bin:/usr/bin:/bin`, HOME, LANG: 'C.UTF-8', GIT_AUTHOR_NAME: 'u', GIT_AUTHOR_EMAIL: 'u@example.invalid', GIT_COMMITTER_NAME: 'u', GIT_COMMITTER_EMAIL: 'u@example.invalid', VIBESPACE_NODE_MIRROR: MIRROR, ...(PRETEND ? { VIBESPACE_RUNTIME_BASE: RUN } : {}) });
 const SEED = path.join(ROOT, 'seed'), ORIGIN = path.join(ROOT, 'origin.git'), CHECKOUT = path.join(ROOT, 'checkout');
 fs.mkdirSync(SEED, { recursive: true });
 // (src/server-root.js: runtime-boot's runtimeCheckArmed asks its tmpRootUnder — B-9dd0; B-ba47 shape H: the boot's first act loads the

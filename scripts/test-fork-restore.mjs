@@ -38,6 +38,7 @@ import { createRequire } from 'node:module';
 
 import { vncEnv } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -114,8 +115,8 @@ async function scenario(tag, wt) {
   fs.writeFileSync(path.join(BIN, 'lock-dir-' + path.basename(ROOT) + '-home-' + tag), path.join(HOME, '.claude', 'sessions'));
   const cwdOf = (n) => { const d = path.join(ROOT, `work-${tag}-${n}`); fs.mkdirSync(d, { recursive: true }); return d; };
   const PORT = await freePort();
-  const env = { ...withoutVendorKeys(process.env), ...VNC_ENV, HOME, PATH: `${BIN}:${process.env.PATH}`, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
-    VIBESPACE_AGENTD_ROOT: path.join(ROOT, 'agentd-' + tag), VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules') };
+  const env = driverEnv({ ...withoutVendorKeys(process.env), ...VNC_ENV, HOME, PATH: `${BIN}:${process.env.PATH}`, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
+    VIBESPACE_AGENTD_ROOT: path.join(ROOT, 'agentd-' + tag), VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules') });
   delete env.CLAUDE_CODE_CHILD_SESSION; delete env.CLAUDECODE;
   const boot = async () => {
     const c = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });

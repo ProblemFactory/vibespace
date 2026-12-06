@@ -41,6 +41,7 @@ import { vncEnv, anchored } from './scratch.mjs';
 import { WebSocket } from 'ws';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -484,11 +485,11 @@ e2e: {
   };
 
   const PORT = await freePort();
-  const bootEnv = {
+  const bootEnv = driverEnv({
     ...process.env, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
     VIBESPACE_AGENTD_ROOT: wtRoot, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'),
     VS_FAULT_OPEN: 'deadchan', // the incident's exact shape: the open is ANSWERED, the channel never relays
-  };
+  });
   const boot = () => { const c = spawn('node', ['server.js'], { cwd: wt, env: bootEnv, stdio: ['ignore', 'pipe', 'pipe'] }); servers.add(c); return c; };
   const waitReady = (p) => new Promise((res, rej) => {
     let out = '';
@@ -1048,7 +1049,7 @@ console.log('— §7 a paired machine that cannot be reached never stops the hub
     fs.writeFileSync(path.join(wt, 'data/hosts.json'), JSON.stringify({ hosts: [{ id: 'h-dead', name: 'my-mac', host: 'mac.example.test', user: 'me', port: 22, transport: 'ssh', createdAt: Date.now() }] }));
     const PORT = await freePort();
     const root7 = path.join(ROOT, 'daemons', 'dead-' + tag); daemonRoots.add(root7);
-    const env = { ...process.env, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: root7, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), PATH: `${sc.bin}:${process.env.PATH}` };
+    const env = driverEnv({ ...process.env, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_AGENTD_ROOT: root7, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), PATH: `${sc.bin}:${process.env.PATH}` });
     const srv = spawn('node', ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] }); servers.add(srv);
     let out = '', errOut = ''; srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; errOut += d; });   // r5058 (a): the error stream ALSO alone
     let ends = 0; srv.stdout.on('end', () => { ends++; }); srv.stderr.on('end', () => { ends++; });   // r4928: its output DRAINED = both streams ended

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort, vncEnv, scratch, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VNC_ENV = await vncEnv();
 const PORT = await freePort();
@@ -57,7 +58,7 @@ for (const name of ['git', 'npm']) {
 // the canonical package.json the notice reads (VIBESPACE_CHANGELOG_FIXTURE_DIR, test-only): the newer version
 const CANON = path.join(BASE, 'canonical'); fs.mkdirSync(CANON);
 fs.writeFileSync(path.join(CANON, 'package.json'), JSON.stringify({ name: 'vibespace', version: newer }));
-const env = { PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: GENV.HOME, LANG: 'C.UTF-8', ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+const env = driverEnv({ PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: GENV.HOME, LANG: 'C.UTF-8', ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' });
 // the update switch ON: no NO_AUTO_UPDATE (the owner's unit sets none)
 srv = spawn(process.execPath, ['server.js'], { cwd: WORK, env, stdio: ['ignore', 'pipe', 'pipe'] });
 let bootLog = ''; srv.stdout.on('data', (d) => { bootLog += d; }); srv.stderr.on('data', (d) => { bootLog += d; });
@@ -109,7 +110,7 @@ const watchBoot = async (srvPort, clockLog) => { // until the longest armed time
   return { watchedMs: Date.now() - t0, timers: a.length, longest: top, covered: top.ms / 50 + 2000 <= 30000 };
 };
 const PORT2 = await freePort();
-const env2 = { PATH: `${BIN2}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME2, TMPDIR: TMP2, LANG: 'C.UTF-8', ...(await vncEnv()), PORT: String(PORT2), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, VIBESPACE_NODE_MIRROR: 'http://127.0.0.1:9', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
+const env2 = { ...driverEnv({ PATH: `${BIN2}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: HOME2, TMPDIR: TMP2, LANG: 'C.UTF-8', ...(await vncEnv()), PORT: String(PORT2), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, VIBESPACE_NODE_MIRROR: 'http://127.0.0.1:9', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }), TMPDIR: TMP2 };
 const CLOCK2 = path.join(BASE, 'clock2.log');
 const srv2 = spawn(process.execPath, ['-r', CLOCK, 'server.js'], { cwd: WORK2, env: { ...env2, HSH_CLOCK_LOG: CLOCK2 }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log2 = ''; srv2.stdout.on('data', (d) => { log2 += d; }); srv2.stderr.on('data', (d) => { log2 += d; });
