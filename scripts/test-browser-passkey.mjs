@@ -2100,7 +2100,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
       X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
       const c = X.world.chrome;
       c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach
-      S5.cipher.open = () => ({ ok: false, code: 'key_unreadable', file: 'browser-passkeys.key', words: 'browser-passkeys.key cannot be read' });   // the key file can no longer open the store
+      S5.cipher.open = () => ({ ok: false, code: 'key-unreadable', file: 'browser-passkeys.key', words: 'browser-passkeys.key cannot be read' });   // the key-file law's own refusal shape (browser-passkey-store.js keyRefusal)   // the key file can no longer open the store
       X.start(2, 'vercel.com'); await until2(() => released(X) > 1, 1500);
       const out = { keyWords1: rec6(X, 1).keyWords || null, said: X.world.said.filter((l) => /the passkey store is locked/.test(l)).length };
       X.D.shutdown();
