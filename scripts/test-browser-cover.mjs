@@ -399,7 +399,7 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
   const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
   // THE STAND-IN: a tab's WebAuthn environment goes when ANY session of it goes — an explicit detach drops it at once (the browser answers
   // after); a socket that ends drops it `lateDropMs` later (the browser lets go after we saw it close: r9092 (6)'s deterministic red)
-  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0, noDrop = false /* stage 2: a browser that keeps the authenticator */ } = {}) => {
+  const standIn = ({ holdAx = 0, bigAttr = 0, lateDropMs = 0, silent = [], tabs = ['T1'], detachRefuse = false, attachLateMs = 0, noDrop = false /* stage 2: a browser that keeps the authenticator */, axName = 'Go' } = {}) => {
     const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, sockets = 0;
     const drop = (tid, why) => { if (noDrop || !env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid, why }); };
     const wss = new WS.WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
@@ -475,7 +475,25 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
         saidRead: X.lines.filter((l) => / the passkey authenticator of tab T1 was gone after a cover read — paired again/.test(l)).length };
     } finally { await X.done(); }
   };
-  const [r, big, hardLate] = await Promise.all([press(D), press(D, { bigAttr: 5 * 1024 * 1024 }), press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 })]);   // (each its own stand-in and watch: side by side, the fast tier's time)
+  // row B-f72e (主开发 r10331 (4)): THE SPEC CHECK IS THE FILL ROAD's — a click on an UNNAMED ref (an icon button with no name) keeps the
+  // cover verdict the release gave it; RED: a lookup that checks the spec on every road (as 5113a95be did) leaves it unresolved, not judged.
+  // On the train both presses ride beside the three of stage 2 (each its own stand-in and watch), so the leg costs the fast tier no time.
+  const LFP = path.join(REPO, 'src/server/browser-login-fill.js'), LFT = fs.readFileSync(LFP, 'utf8'), DP = path.join(REPO, 'src/server/browser-dialogs.js'), DT = fs.readFileSync(DP, 'utf8');
+  const compileF = (abs, src) => { const Mm = require('module'); const m = new Mm(abs, null); m.filename = abs; m.paths = Mm._nodeModulePaths(path.dirname(abs)); m._compile(src, abs); return m.exports; };
+  const SPEC_DEFAULT = '  confirmSpec = false,', LF_REQ = "require('./browser-login-fill.js')";
+  const formedF = LFT.split(SPEC_DEFAULT).length === 2 && DT.split(LF_REQ).length >= 2;
+  let r, big, hardLate, un, unR = null;
+  try {
+    let DR = null;
+    if (formedF) {
+      globalThis.__f72eEveryRoadLF = compileF(LFP, LFT.replace(SPEC_DEFAULT, '  confirmSpec = true,'));
+      DR = compileF(DP, DT.split(LF_REQ).join('globalThis.__f72eEveryRoadLF'));
+    }
+    [r, big, hardLate, un, unR] = await Promise.all([press(D), press(D, { bigAttr: 5 * 1024 * 1024 }), press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 }),
+      press(D, { axName: '' }, { refName: '' }), DR ? press(DR, { axName: '' }, { refName: '' }) : null]);   // (each its own stand-in and watch: side by side, the fast tier's time)
+  } finally { delete globalThis.__f72eEveryRoadLF; }
+  ok(!!un.rec && un.rec.why !== 'unresolved' && un.rec.state === r.rec.state, '⑥ (row B-f72e) a click on an UNNAMED ref still gets its cover verdict — the fill road\'s spec check does not reach the cover read', J({ un: un.rec, named: r.rec }));
+  ok(formedF && !!unR && !!unR.rec && unR.rec.why === 'unresolved', 'RED (a lookup that checks the spec on every road, as 5113a95be did): the click on the unnamed ref is not judged (unresolved) — the leg above is red on it', J(unR && unR.rec));
   ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 0 && !!r.rec && r.watchSame,
     '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said ONCE by the tab (r9270: the first road\'s words, the second says nothing more) — KNOWN when the press returns AND 600 ms later', J(r));
   ok(!!big.rec && big.rec.state === 'not_judged' && big.rec.why === 'too_large' && big.watchSame && big.atReturn && big.late,
@@ -725,7 +743,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
   };
   const two = await twoAt(D, 3);
   ok(two.formed && two.back && two.pairs === 1, '⑦ (r9091; r9270 small) two page sockets of one tab closed in ONE turn, each door\'s read LOST: the door pairs ONCE (each pairs inside the drain after a re-read)', J(two));
-  const twoRed = await twoAt(mutantCopies('b8b15-s2-pairs-twice', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", '  const pkRevive = (w, e, why) => pkDrain(w, e, async () => pkReviveNow(w, e, why));', 'no re-read inside the drain')), 2);
+  const twoRed = await twoAt(mutantCopies('b8b15-s2-pairs-twice', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", '  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : pkReviveNow(w, e, why)));', 'no re-read inside the drain')), 2);
   ok(twoRed.formed && twoRed.pairs === 2, '⑦ RED «pairs ONCE» (the round\'s SHOULD): a pkRevive without its re-read inside the drain pairs twice for the two sockets', J(twoRed));
   // THE GEO HOLD TELLS EVERY TAB ITS SOCKET ATTACHED (r9270 (3)): a tab whose place the browser REFUSED (no site list: released, not
   // closed) is attached flat all the same — the hold's end tells it, the door pairs again. RED: a copy that tells only the tabs it
