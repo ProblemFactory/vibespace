@@ -500,7 +500,7 @@ try {
     /** a world in the ordinary state: one LIVE conversation (KEYC, in G), its job, a job whose conversation is STOPPED (KEYS2, in G by the
      *  store), each holding a lease on a profile its Task Group row admits (PT) and one a conversation row admits (PC); the conversation's
      *  helper (a child handle). The keeper's own reader answers as the wiring does: the live key its groups, any other key none, NOT live */
-    const world7c = async (Rmod, Kmod, tag) => {
+    const world7c = async (Rmod, Kmod, tag, { outOfGroup = false } = {}) => {   // outOfGroup (r9430 F3): the STOPPED conversation taken out of G
       const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
       const JOBS = new Map([[JL, { id: 'jb-0000a6c1', name: 'live job', state: 'up', owner: { conversation: { id: 'conv-a6c1' } } }], [JS, { id: 'jb-0000a6c2', name: 'stopped job', state: 'up', owner: { conversation: { id: 'conv-a6c2' } } }]]);
       const ids = new Set([...JOBS.values()].map((j) => j.id));
@@ -518,7 +518,7 @@ try {
       const bridge = SB.create({ keeper: k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });
       const DSTUB = new Proxy({}, { get: (_o, key) => (key === 'then' ? undefined : () => ({})) });
       const app = express(); app.use(express.json());
-      Rmod.setup({ keeper: k, activeSessions: sessions, getJobs: () => jm, bindingsLookup: (cid) => (cid === 'conv-a6c1' ? KEYC : cid === 'conv-a6c2' ? KEYS2 : ''), tasksForSession: () => [G], tasksForConversation: (cid) => (cid === 'conv-a6c1' || cid === 'conv-a6c2' ? [G] : []), notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
+      Rmod.setup({ keeper: k, activeSessions: sessions, getJobs: () => jm, bindingsLookup: (cid) => (cid === 'conv-a6c1' ? KEYC : cid === 'conv-a6c2' ? KEYS2 : ''), tasksForSession: () => [G], tasksForConversation: (cid) => (cid === 'conv-a6c1' || (cid === 'conv-a6c2' && !outOfGroup) ? [G] : []), notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
       app.use(Rmod.router);
       const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
       const API = `http://127.0.0.1:${srv.address().port}`;
@@ -546,7 +546,9 @@ try {
       for (const [label, q] of ROWS7(P, conv)) { const r = await w.ask(tok, q); res7.push({ kind, pk, label, ...r }); line.push(`${label} ${r.status} ${r.code || '-'}`); }
       console.log(`  · ⑦c ${kind}, the profile shared by ${pk}: ${line.join(' · ')}`);
     }
-    // the conversation's HELPER: its own browser by its child handle — its acts reach no lease, and the conversation's leases stand after them
+    // the conversation's HELPER: its own browser by its child handle — its acts reach no lease, and the conversation's leases stand after them.
+    // r9430 (F2): no row of a helper ON A SHARED PROFILE can exist — a child handle is a browser of its own (never a lease on a profile); a helper
+    // command that names a profile is its conversation's own (the conversation's token and key: the first kind above)
     const helper = [];
     if (w.child) for (const [label, q] of [['tab list', ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: w.child }]], ['size', ['POST', '/api/agent/browser/size', { size: '1280x800', profile: w.child }]]]) { const r = await w.ask(TOKC, q); helper.push({ label, ...r }); res7.push({ kind: 'a child handle of a conversation', pk: 'its own browser', label, ...r }); }
     console.log(`  · ⑦c a child handle of a conversation (${w.child ? 'minted' : 'NOT minted'}): ${helper.map((r) => `${r.label} ${r.status} ${r.code || '-'}`).join(' · ') || 'nothing asked'}`);
@@ -560,6 +562,15 @@ try {
     const stoppedTab = async (Rmod, Kmod, tag) => { const ww = await world7c(Rmod, Kmod, tag); const r = await ww.ask(JS, ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: PT }]); const st = leaseOn(ww.k, PT, ww.hS); await ww.close(); return { ...r, stands: st }; };
     const Rnf = MC.load('src/routes/browser.js', anchored(RSRC, ", facts: seamFacts(f) }); }   // 主开发 r9308 LAW A: the seam is handed the route's facts", ' }); }', 'the tab seam handed no facts'), 'r9308-tab-nofacts');
     const red1 = await stoppedTab(Rnf, K, 'seven-c-red1');
+    const szStop = res7.filter((r) => r.kind === 'a job of a STOPPED conversation' && r.label === 'size');
+    ok(szStop.length === 2 && szStop.every((r) => r.status === 410 && r.code === 'session-gone'), 'r9430 (F2): a job of a STOPPED conversation sizing the picture is refused BY NAME (410 session-gone: its conversation is not running; the picture is that conversation\'s live view) — never a not-found that names no door', szStop);
+    // r9430 (F3): LAW C's MUST-END on the new seams — a job of a STOPPED conversation its group no longer holds (the route's facts read, whole)
+    // runs a tab act: refused not_owner and its lease DETACHED at once (a new ask with the same facts would be refused for good)
+    const outTab = async (Kmod, tag) => { const ww = await world7c(R7, Kmod, tag, { outOfGroup: true }); const r = await ww.ask(JS, ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: PT }]); const st = leaseOn(ww.k, PT, ww.hS); await ww.close(); return { ...r, stands: st }; };
+    const out1 = await outTab(K, 'seven-c-out');
+    ok(out1.code === 'not_owner' && !out1.stands, 'r9430 (F3): a job of a STOPPED conversation its group no longer holds runs a tab act — refused not_owner and its lease DETACHED at once (LAW C: the route\'s facts whole)', out1);
+    const outRed = await outTab(MC.load('src/server/browser-keeper.js', anchored(KSRC, "      if (may.code === 'not_owner') { const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(bk), facts }); closed = rj.detached.length > 0; if (closed) tell(B.parentKeyOf(bk)); }\n", '', 'no end at the verb'), 'r9430-no-end'), 'seven-c-out-red');
+    ok(outRed.stands, 'RED (the judge that never ends a lease at the verb): the job its group no longer holds keeps its lease — ⑦c reads it', outRed);
     ok(JUDGE.has(red1.code) && red1.stands, 'RED (the tab seam handed no facts): the stopped conversation\'s job is REFUSED its own tab act (the keeper\'s own reader: not live, not read) — ⑦c reads it; even then its lease stands (LAW C)', red1);
     const Kold = MC.load('src/server/browser-keeper.js', anchored(KSRC, '    const notLive = !!(own && own.live === false);\n', '    const notLive = false;\n', 'not live dropped'), 'r9308-notlive-dropped');
     const red2 = await stoppedTab(Rnf, Kold, 'seven-c-red2');
