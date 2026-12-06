@@ -185,19 +185,29 @@ fs.writeFileSync(path.join(S, 'decoy-config', 'xdg-desktop-portal', 'portals.con
 const denv = { ...D.x11Env(process.env, { display: decoy, authFile: dauth }), XDG_CONFIG_HOME: path.join(S, 'decoy-config'), XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0' };
 // the suite's bus may already have ACTIVATED a portal (display-less) for an earlier leg: end it, then every activation on this bus
 // starts with the decoy's display (the owner's shape: the session's portals on the main desktop)
-// B-1279 (主开发 r8061): that portal by LINEAGE, never a listing that opens every process's environment — this run's parent is the
-// dbus-run-session the suite started itself under (VS_WDLG_BUS above), and its private bus's activated services are in that parent's
-// tree (read from its own /proc entries), outside this process's own; each matched by its own name and ended by its identity
+// r9401 / r9407 (lane bl-windows): THAT PORTAL IS ONLY THE PROCESS THIS BUS ITSELF NAMES for the portal's own names — the T4 kit run
+// (6be054ef9, machine 1, twice) found the controls' chooser on neither display: this bus's portal answered with no gtk backend (its
+// «Failed to create … proxy», the backend «exited with status 1» ten times) and nothing said what the end before them had ended. The
+// bus is asked (GetConnectionUnixProcessID), the number ended by its identity (its start read again at the signal — endId); nothing is
+// found by a program's name, a folder or a parent; what was ended, or that nothing answered, is SAID; its names read as released
+const GDBUS = bin('gdbus');
+const PORTAL_NAME = 'org.freedesktop.portal.Desktop', GTK_NAME = 'org.freedesktop.impl.portal.desktop.gtk';
+const busAsk = (method, args) => run(GDBUS, ['call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path', '/org/freedesktop/DBus', '--method', `org.freedesktop.DBus.${method}`, ...args], process.env);
+const ownerOf = async (name) => { if (!GDBUS) return null; const m = /\(uint32 (\d+),\)/.exec((await busAsk('GetConnectionUnixProcessID', [name])).out); return m ? Number(m[1]) : null; };
+const owned = async (name) => !!GDBUS && /\(true,\)/.test((await busAsk('NameHasOwner', [name])).out);
 {
-  const statOf = (p) => { try { const t = fs.readFileSync(`/proc/${p}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' '); } catch { return null; } };
-  const nameOf = (p) => { try { return fs.readFileSync(`/proc/${p}/comm`, 'utf8').trim(); } catch { return ''; } };
-  const treeOf = (pid) => { const out = [], seen = new Set(), q = [Number(pid)]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); let ts = []; try { ts = fs.readdirSync(`/proc/${x}/task`); } catch { } for (const t of ts) { let kids = []; try { kids = fs.readFileSync(`/proc/${x}/task/${t}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { } for (const c of kids) if (!seen.has(c)) { out.push(c); q.push(c); } } } return out; };
-  const st = statOf(process.pid), pp = st ? Number(st[1]) : 0;
-  const own = new Set([process.pid, ...treeOf(process.pid)]);
-  const portals = pp > 1 && /^dbus-run-sessio/.test(nameOf(pp)) ? treeOf(pp).filter((p) => !own.has(p) && /^xdg-desktop-por/.test(nameOf(p))) : [];
-  for (const p of portals) { const id = idOf(p); if (id) endId(id, 'SIGTERM'); }
+  const said = [];
+  for (const name of [PORTAL_NAME, GTK_NAME]) {
+    const p = await ownerOf(name);
+    if (!p) { said.push(`${name}: no owner on this bus`); continue; }
+    const id = idOf(p);
+    if (id) { endId(id, 'SIGTERM'); said.push(`${name}: pid ${p} (start ${id.starttime}) ended by its identity`); } else said.push(`${name}: pid ${p} gone before its start was read`);
+  }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 5000 && ((await owned(PORTAL_NAME)) || (await owned(GTK_NAME)))) await sleep(100);
+  const still = [(await owned(PORTAL_NAME)) && PORTAL_NAME, (await owned(GTK_NAME)) && GTK_NAME].filter(Boolean);
+  console.log(`  · ③ the controls' bus before the decoy's display: ${GDBUS ? said.join(' · ') : 'gdbus is not on this machine — the bus cannot be asked, nothing was ended'}${still.length ? ` — STILL OWNED after 5 s: ${still.join(', ')}` : ''}`);
 }
-await sleep(800);
 await run(bin('dbus-update-activation-environment'), Object.entries({ DISPLAY: decoy, XAUTHORITY: dauth, XDG_CONFIG_HOME: denv.XDG_CONFIG_HOME, XDG_CURRENT_DESKTOP: 'GNOME', GTK_USE_PORTAL: '0', GIO_USE_VFS: 'local', GVFS_DISABLE_FUSE: '1' }).map(([k, v]) => `${k}=${v}`), process.env);
 await attachViewer(); // the pane: xpra's client maps what the app's display shows (② left it detached)
 const tree = async (disp, auth) => { const r = await run(bin('xwininfo'), ['-root', '-tree'], { ...process.env, DISPLAY: disp, XAUTHORITY: auth }); return r.out; };
@@ -265,7 +275,19 @@ async function fixture(env) {
   return { c, pid: r ? Number(r[1]) : 0 };
 }
 const pressOpen = async (f) => { const asked = lineOf(f.c, /NATIVE open/, 5000); f.c.stdin.write('open\n'); await asked; for (let i = 0; i < 24; i++) { await sleep(250); if ((await onDisp(x.display, authFile)) || (await onDisp(decoy, dauth))) break; } await sleep(600); };
+// r9407 (2): the controls' portal STARTED with the decoy's display — its gtk backend's name owned on this bus within 10 s, read
+// BEFORE any press; a backend that never comes up is NOT FORMED in the skipped-leg form with its evidence (PARTIAL on that machine:
+// the FIX legs below are judged as before), never a red line, never a silent pass
+const formed = await (async () => {
+  if (!GDBUS) return { ok: false, why: 'gdbus is not on this machine — the bus cannot be asked whether its portal stands' };
+  const st = await busAsk('StartServiceByName', [PORTAL_NAME, '0']);
+  for (let i = 0; i < 40; i++) { if (await owned(GTK_NAME)) return { ok: true, portal: await ownerOf(PORTAL_NAME), gtk: await ownerOf(GTK_NAME) }; await sleep(250); }
+  return { ok: false, why: `this bus's portal (pid ${await ownerOf(PORTAL_NAME)}; its start answered ${JSON.stringify(((st.out || st.errOut || '').trim()).slice(0, 80))}) never had its gtk backend own ${GTK_NAME} within 10 s of the decoy's display — the bus's own lines on stderr say how the backend ended` };
+})();
+console.log(`  · ③ the controls' portal: ${formed.ok ? `pid ${formed.portal}, its gtk backend pid ${formed.gtk} — formed before any press` : `NOT FORMED — ${formed.why}`}`);
 // the control: the app on the session bus (today's shape)
+if (!formed.ok) skip(`③ CONTROL (today) NOT FORMED — ${formed.why} (PARTIAL on this machine: the FIX legs are judged)`);
+else {
 const f0 = await fixture(xenv);
 await pressOpen(f0);
 const c0App = await onDisp(x.display, authFile), c0Decoy = await onDisp(decoy, dauth);
@@ -273,14 +295,16 @@ ok(gateOf(f0.pid) && gateOf(c0Decoy) && !c0App, `③ CONTROL (today): the sessio
 try { process.kill(-f0.c.pid, 'SIGTERM'); } catch { }
 await run(bin('xdotool'), ['key', 'Escape'], { ...process.env, DISPLAY: decoy, XAUTHORITY: dauth });
 await sleep(800);
+}   // formed.ok — today's control (guarded, not re-indented)
 if (CHROME) { // a warm-up launch takes Chrome's ONE-TIME first-run windows in this HOME (terms, then a bare "Google Chrome" first-run window) — the control and the fix then start alike
   const wu = await chromeLeg(xenv, 'warmup');
   await endChrome(wu);
   await run(bin('xdotool'), ['key', 'Escape'], { ...process.env, DISPLAY: decoy, XAUTHORITY: dauth });
   await sleep(600);
 }
-const ch0 = CHROME ? await chromeLeg(xenv, 'control') : null;
-if (!ch0) skip('③ no google-chrome on this machine (the browser legs)');
+const ch0 = CHROME && formed.ok ? await chromeLeg(xenv, 'control') : null;
+if (CHROME && !formed.ok) skip(`③ CONTROL (the owner's Chrome) NOT FORMED — ${formed.why} (PARTIAL on this machine: the FIX legs are judged)`);
+else if (!ch0) skip('③ no google-chrome on this machine (the browser legs)');
 else {
   ok(gateOf(ch0.pressed.ok) && gateOf(ch0.onDecoy) && !ch0.onApp, `③ CONTROL (the owner's Chrome): the file input pressed (${ch0.pressed.by}) ⇒ the session's portal maps "${ch0.onDecoy}" on the DECOY main desktop, nothing on the app display`, ch0.pressed);
   await endChrome(ch0);

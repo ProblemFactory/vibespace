@@ -258,7 +258,7 @@ export const ENVIRON_LEFT = Object.freeze([
   'test-browser-live-ui.mjs',   // B-1279 (6): the fake CLI's own pid record; the shared end over its roots
   'test-browser-takeover-queue-ui.mjs',   // B-1279 (6): the same
   'measure-dialog-hold.mjs',   // B-1279 (14): the lease's daemon named by the driver's own session info
-  'test-window-dialog.mjs',   // B-1279 (14): its private bus's portal by lineage (the bus's session tree)
+  'test-window-dialog.mjs',   // B-1279 (14): its private bus's portal — since r9407 by the bus's own answer (GetConnectionUnixProcessID)
   'test-exit-forensics.mjs',   // B-1279 (14): the keeper's processes by the keeper's own records
   'test-desktop-app-window.mjs',   // B-1279 (15): the server's own record of its Xvnc; the servers' trees on our display
   'test-desktop-remote.mjs',   // B-1279 (15): the device's own session record and those processes' trees
