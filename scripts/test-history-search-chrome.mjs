@@ -187,7 +187,7 @@ try {
   await shot('history-search-found-en.png');
 
   const up = await evalJs('window.__hs.nav(0)');   // ▲ (Previous): the bar's first nav button
-  const pressed = !!up && up.w > 0 && (await RC("JS:window.__hs.view()._search._bar.querySelectorAll('.chat-search-nav')[0]")) === true;
+  const pressed = !!up && up.w > 0 && (await RC("(window.__hs.view()._search._bar.querySelectorAll('.chat-search-nav')[0])")) === true;   // realClicker's EXPRESSION form: a string that starts with «(»
   const landedOk = await waitFor(`(() => { const x = window.__hs.landed(${J(P.deep.key)}); return x.card && x.inView && x.marked; })()`, LAND_MS);
   const land = await evalJs(`window.__hs.landed(${J(P.deep.key)})`), drawn = await evalJs('window.__hs.drawn()'), s2 = await evalJs('window.__hs.state()');
   await shot('history-search-landing-en.png');
