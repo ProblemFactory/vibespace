@@ -68,7 +68,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { idOf, endId } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
+import { idOf, endId, endIdsGraced } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // P8-2 (2026-09-21): xpra is wired and wins the default ladder when installed; this suite drives the noVNC picture, so the
 // worktree server is PINNED to vnc-display through settings `desktop.backendPrefs` (a reorder — nothing falls, the chip reads
@@ -131,6 +131,13 @@ const [cid, name] = process.argv.slice(2);
 const dir = path.join(process.env.HOME, '.claude', 'sessions');
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: cid, name }));
+// r9438 (lane bl-windows): ITS OWN identity and its dtach master's (its parent), each with its start (/proc stat field 22), for the
+// suite's end — which signals those two identities only, never a pattern over command lines
+const statOf = (p) => { try { const t = fs.readFileSync('/proc/' + p + '/stat', 'latin1'); return t.slice(t.lastIndexOf(')') + 2).split(' '); } catch (e) { return null; } };
+const me = statOf(process.pid), master = me ? Number(me[1]) : 0, ms = master > 1 ? statOf(master) : null;
+const rec = process.argv[1] + '.record.json';
+fs.writeFileSync(rec + '.tmp', JSON.stringify({ stub: { pid: process.pid, starttime: me ? me[19] : null }, master: { pid: master, starttime: ms ? ms[19] : null } }));
+fs.renameSync(rec + '.tmp', rec);
 setInterval(() => {}, 1 << 30);
 `);
   const SOCK_DIR = path.join(wt, 'data/sockets'), META_DIR = path.join(wt, 'data/session-meta');
@@ -141,6 +148,13 @@ setInterval(() => {}, 1 << 30);
   }));
   execFileSync('dtach', ['-n', path.join(SOCK_DIR, LANE_E.sockName), '-E', '-z', process.execPath, LANE_E_STUB, LANE_E.cid, LANE_E.name], { env: { ...process.env, HOME: home } });
 }
+// r9438 (主开发, the kill law's oldest case: a pattern is never an identity): §E's stub agent and its dtach master END BY THEIR OWN
+// RECORD — the stub wrote its pid and start and its parent's (the dtach master) next to its script at its start; the end signals those
+// two identities only, each start read again at the signal, SIGTERM first and SIGKILL only on the same start (endIdsGraced: an exit
+// hook cannot await) — never `pkill -f <its path>`, which signals every command line that carries the path
+const STUB_RECORD = LANE_E_STUB + '.record.json';
+const stubIds = () => { let r = null; try { r = JSON.parse(fs.readFileSync(STUB_RECORD, 'utf8')); } catch { return []; } return ['stub', 'master'].map((k) => r && r[k]).filter((x) => x && Number(x.pid) > 1 && x.starttime != null && x.starttime !== '').map((x) => ({ pid: Number(x.pid), starttime: String(x.starttime) })); };
+const endStub = () => { const ids = stubIds().filter((id) => sameStart(id.pid, id.starttime)); return ids.length ? endIdsGraced(ids, { graceMs: 2000 }) : []; };
 // §S's fixtures (lane app-launch-singleton): two apps WITNESSED in the scratch HOME — fake binaries in the scratch tree
 const FIX_BIN = path.join(wt, 'fixture-bin');
 fs.mkdirSync(FIX_BIN, { recursive: true });
@@ -181,7 +195,7 @@ const cleanup = () => {
   try { srv?.kill('SIGKILL'); } catch {}
   try { ctlSrv?.kill('SIGKILL'); } catch {}
   for (const p of recordedPids()) { try { process.kill(p, 'SIGKILL'); } catch {} } // a failed leg leaves no X server behind
-  if (HAVE_DTACH) { try { execFileSync('pkill', ['-KILL', '-f', LANE_E_STUB], { stdio: 'ignore' }); } catch {} } // §E's stub agent + its dtach master: THIS suite's, by evidence (their argv names this scratch tree)
+  if (HAVE_DTACH) { try { endStub(); } catch {} } // r9438: §E's stub agent + its dtach master by THEIR OWN record (each start read again at the signal), never a pattern
   for (const id of [...ourXvnc().map((p) => idOf(p)).filter(Boolean), ...kin]) endId(id, 'SIGTERM'); // …nor the singleton it caused (a SIGKILLed server runs no shutdown; SIGTERM lets Xvnc remove its own lock + socket after we are gone — the reaper is the net)
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
   try { fs.rmSync(scratch('deskapp-chrome'), { recursive: true, force: true }); } catch {}
@@ -872,6 +886,23 @@ try {
     check(`CONTROL: without the hook a SIGTERMed server LEAVES its Xvnc running (started ${started.join(',') || 'none'}, alive after exit: ${survivors.join(',') || 'none'}) — the leak the hook closes`, !!st?.running && started.length === 1 && survivors.length === 1 && survivors[0] === started[0], { ctlUp, st, started, survivors, log: ctlLog.join('').slice(-1500) });
     for (const id of [...survivors.map((p) => idOf(p)).filter(Boolean), ...standing(ctlSession)]) endId(id, 'SIGTERM');   // by identity (B-1279)
     check('…and the suite ends it by evidence (the server\'s own record of its Xvnc on our display + port, the control server\'s own tree), leaving nothing behind', !!(await until(() => (ourXvnc().length === 0 && standing(ctlSession).length === 0 ? true : null), 8000, 100)), { xvnc: ourXvnc(), onDisplay: standing(ctlSession).map((id) => id.pid) });
+  }
+  // r9438 (lane bl-windows): §E's END BY ITS OWN RECORD, judged — a DECOY of this run (a child the suite holds) carries the stub's path in
+  // its own argv; the end signals the two recorded identities only, the decoy stands. RED by today's rule (never run: a pattern kill is
+  // the law's oldest case): «pkill -KILL -f <the stub's path>» selects every command line that carries the path — the decoy's does
+  if (HAVE_DTACH) {
+    const decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)', LANE_E_STUB], { stdio: 'ignore' });
+    await sleep(300);
+    const ids = stubIds();
+    let decoyArgv = ''; try { decoyArgv = fs.readFileSync(`/proc/${decoy.pid}/cmdline`, 'utf8').split('\0').join(' '); } catch { }
+    const stood = ids.filter((id) => sameStart(id.pid, id.starttime)).length;
+    endStub();
+    await sleep(200);
+    const decoyAlive = decoy.exitCode === null && decoy.signalCode === null;
+    const gone = ids.length === 2 && ids.every((id) => !sameStart(id.pid, id.starttime));
+    check(`§E's end (r9438): the stub agent and its dtach master — the two identities their OWN record names (${ids.map((i) => `${i.pid}:${i.starttime}`).join(', ') || 'none recorded'}; ${stood} standing before) — ended, SIGTERM first; a DECOY whose command line carries the same path (pid ${decoy.pid}) is NOT signalled`, gone && decoyAlive, { ids, stood, decoyAlive });
+    check(`RED (today's line, judged by its rule over our own two processes, never run): «pkill -KILL -f <the stub's path>» selects every command line that carries the path — the decoy's does (${JSON.stringify(decoyArgv.slice(0, 140))}), so today's line would hard-signal it`, decoyArgv.includes(LANE_E_STUB));
+    decoy.kill('SIGKILL');
   }
 } catch (e) {
   failed++; console.error('  ✗ threw:', e.stack || e.message);
