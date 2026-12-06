@@ -4180,6 +4180,7 @@ function create(deps = {}) {
   // full line gives up its newest waiting agent ask (that agent is told busy) before it ever tells a person busy
   const AGENT_SCANS_MAX = 2;
   const AGENT_WAIT_MAX = 8;
+  const AGENT_WAIT_ONE = 2;   // C4d's follow (r9321 F5): one conversation holds at most two of the agents' waiting places (an agent looping over words starves none)
   let agentScansRunning = 0;
   const SCAN_KEEP_MS = 30000;     // an ended scan's answer kept for its awaited ask and a retry, then dropped
   const SCANS_KEPT_MAX = 64;      // scans kept at most (the oldest ended ones dropped first)
@@ -4244,6 +4245,7 @@ function create(deps = {}) {
       const agentsWaiting = scanQueue.filter((x) => x.agent).length;
       const runs = scansRunning < SCANS_MAX && agentScansRunning < AGENT_SCANS_MAX;
       if (!runs && (agentsWaiting >= AGENT_WAIT_MAX || scanQueue.length >= SCAN_WAIT_MAX)) return { busy: true };
+      if (!runs && scanQueue.filter((x) => x.agent && x.who === `agent:${who}`).length >= AGENT_WAIT_ONE) return { busy: true };   // r9321 F5
       S = { key, who: `agent:${who}`, agent: true, seen, hiddenMatch: false, s, n, args: { before: null, older: '' }, ids: [...ids], readyKey: '', accounts: [], hotTimes: [], started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
       S.done = new Promise((z) => { S.finish = z; });
       searches.set(key, S);
