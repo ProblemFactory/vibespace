@@ -202,8 +202,8 @@ console.log('③ never whole in memory: a 16 MB body goes to disk as it comes �
     return { r, lead, sent: c.sent };
   };
   const t = await leadOf(await world({ autoMB: 64 }));
-  // (r9037: a null body is now refused as empty, so the red drops that refusal too — the body is then read whole by the old road)
-  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(anchored(ORCH_SRC, "    const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;", '    const rd = null;', 'stream-whole'), "    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty', status: res.status, error: 'the vendor answered with no body — nothing was kept' }; }\n", '', 'stream-whole-nobody'), 'stream-whole');
+  // (r9198 (4): the whole-in-memory road is GONE from the door — the red is a body() that reads every chunk before it hands one on)
+  const RedWhole = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "        yield take(first.value);\n        for (;;) {\n          const r = await next();\n          if (r.done) return;\n          if (r.value && r.value.length) yield take(r.value);\n        }\n", "        const all = [take(first.value)];\n        for (;;) { const r = await next(); if (r.done) break; if (r.value && r.value.length) all.push(take(r.value)); }\n        yield Buffer.concat(all);\n", 'stream-whole'), 'stream-whole');
   const x = await leadOf(await world({ autoMB: 64, Orch: RedWhole }));
   ok(t.r.ok === true && t.r.kept.bytes === 16 * MB && t.lead <= MB && x.lead >= 8 * MB,
     `a 16 MB body kept: at most ${t.lead} bytes were ever pulled ahead of the disk (one megabyte its bound); RED CONTROL: a door that reads the whole body first held ${x.lead} bytes before writing one`, { tree: t.lead, red: x.lead, kept: t.r.kept, redOk: x.r.ok });
@@ -622,17 +622,119 @@ console.log('⑩ the full round of the pick (主开发 r9037): the removal says 
   };
   const nb = await noBody(ORCH);
   ok(nb.r.code === 'api_stream_empty' && nb.kept === 0, `an answer with no body at all (a 204) keeps no file: «${nb.r.code}»`, nb.r);
-  const RedNoBody = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty',", "    if (false) { cancel(); return { ok: false, code: 'api_stream_empty',", 'null-body-kept'), 'null-body-kept');
+  // (r9198 (4): with the whole-in-memory road gone, a door without this refusal no longer keeps a 0-byte file — it breaks on the null read)
+  const RedNoBody = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, "    if (!rd) { cancel(); return { ok: false, code: 'api_stream_empty',", "    if (false) { cancel(); return { ok: false, code: 'api_stream_empty',", 'null-body-unnamed'), 'null-body-unnamed');
   const nr = await noBody(RedNoBody);
-  ok(nr.r.ok === true && nr.kept === 1, `RED CONTROL: a door that reads a null body as an empty stream keeps a 0-byte file (${nr.kept}) — the leg above would go red`);
+  ok(nr.r.code !== 'api_stream_empty' && nr.kept === 0, `RED CONTROL: a door without the refusal answers «${nr.r.code}» (the null read's own crash), never the empty body by name — the leg above would go red`, nr.r);
 
   // MUST 1, the CLI's half: the streamed call's own budget is longer than the hub's whole bound (the hub's answer always comes first)
   const CLI_SRC = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf8');
   const cliBudget = (src) => { const m = /const STREAM_CALL_MS = (\d+) \* 60e3;/.exec(src); return { ms: m ? Number(m[1]) * 60e3 : null, passed: src.includes("args.includes('--stream') ? { ms: STREAM_CALL_MS } : {}") }; };
   const cb = cliBudget(CLI_SRC);
-  ok(cb.passed && cb.ms > F.STREAM_TOTAL_MS, `MUST 1 (the CLI's half): the streamed call waits ${cb.ms / 60e3} min, longer than the hub's whole bound (${F.STREAM_TOTAL_MS / 60e3} min), and the --stream POST carries it`, cb);
+  // r9198 (5): the two differ by AT LEAST the landing's margin (src/channel-api.js STREAM_LAND_MARGIN_MS — the head, every hop and the link are
+  // inside the hub's bound, counted from the ask; ⑪ proves that count)
+  const margined = (b) => b.passed && b.ms - F.STREAM_TOTAL_MS >= F.STREAM_LAND_MARGIN_MS;
+  ok(margined(cb) && F.STREAM_LAND_MARGIN_MS === 5 * 60e3, `MUST 1 (the CLI's half): the streamed call waits ${cb.ms / 60e3} min, the hub's whole bound ${F.STREAM_TOTAL_MS / 60e3} min from the ask — the ${F.STREAM_LAND_MARGIN_MS / 60e3} min between are the landing's alone; the --stream POST carries it`, cb);
   const cbRed = cliBudget(CLI_SRC.replace(/const STREAM_CALL_MS = \d+ \* 60e3;/, 'const STREAM_CALL_MS = 1 * 60e3;'));
-  ok(!(cbRed.passed && cbRed.ms > F.STREAM_TOTAL_MS), `RED CONTROL: a CLI whose streamed call waits ${cbRed.ms / 60e3} min (the class budget) is judged too short — the leg above would go red`);
+  ok(!margined(cbRed), `RED CONTROL: a CLI whose streamed call waits ${cbRed.ms / 60e3} min (the class budget) is judged too short — the leg above would go red`);
+  const cbThin = cliBudget(CLI_SRC.replace(/const STREAM_CALL_MS = \d+ \* 60e3;/, 'const STREAM_CALL_MS = 51 * 60e3;'));
+  ok(!margined(cbThin), `RED CONTROL: a CLI whose streamed call waits ${cbThin.ms / 60e3} min leaves the landing ${(cbThin.ms - F.STREAM_TOTAL_MS) / 60e3} min of its ${F.STREAM_LAND_MARGIN_MS / 60e3} — judged too thin`);
+}
+
+console.log('⑪ the short round (主开发 r9198): «could not check» reaches the page through the REAL route; every warning of a removal names the agents\' files that stayed; a long read never lets itself go; the whole bound counts from the ask');
+{
+  // MUST 1: the orphans ROUTE hands the unchecked count on — asked through the real router (src/routes/channels.js), never an interception
+  const express = require('express'), http = require('http'), Module = require('module');
+  const ROUTES = path.join(REPO, 'src/routes/channels.js'), RSRC = fs.readFileSync(ROUTES, 'utf8');
+  const routerFrom = (source, tag) => { const m = new Module(`${ROUTES}#${tag}`, null); m.filename = ROUTES; m.paths = Module._nodeModulePaths(path.dirname(ROUTES)); m._compile(source, ROUTES); return m.exports; };
+  const orphansThrough = async (source, tag) => {
+    // a kept file whose conversation the one judge cannot check: not listed by the hub, its link names a transcript, the trees not read whole
+    const w = await world({ autoMB: 64, conversations: { knownIds: async () => new Set(), linkOf: async () => ({ backend: 'claude', tx: TX(9) }), located: async () => { throw Object.assign(new Error('the transcript trees could not be read whole'), { code: 'EIO' }); } } });
+    w.W.next = () => answer(bodyOf({ total: 4096 }, { sent: 0 }));
+    const k = await ask(w.api, AG);
+    const mod = routerFrom(source, tag);
+    mod.setup({ getEngine: () => ({ rawApi: w.api }) });
+    const app = express(); app.use(express.json()); app.use(mod.router);
+    const srv = http.createServer(app); await new Promise((z) => srv.listen(0, '127.0.0.1', z));
+    try {
+      const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/channels/api/files/orphans`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+      return { k, status: r.status, j: await r.json().catch(() => null), door: await w.api.apiOrphans() };
+    } finally { if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections(); await new Promise((z) => srv.close(z)); }
+  };
+  const ro = await orphansThrough(RSRC, 'orphans-route');
+  ok(ro.k.ok === true && ro.status === 200 && ro.j && ro.j.unchecked === 1 && ro.j.files === 0 && ro.door.unchecked === 1,
+    `MUST 1: the REAL orphans route hands on what the one judge could not check (unchecked ${ro.j && ro.j.unchecked}, listed ${ro.j && ro.j.files}) — the Settings row's «Could not check whether …» can show`, ro.j);
+  const RedRoute = anchored(RSRC, '...(o.unchecked ? { unchecked: o.unchecked } : {}), ', '', 'route-drops-unchecked');
+  const rr = await orphansThrough(RedRoute, 'orphans-route-red');
+  ok(rr.status === 200 && rr.j && rr.j.unchecked === undefined && rr.door.unchecked === 1, `RED CONTROL: the route before this cure answers no unchecked count while the door holds ${rr.door.unchecked} — the page could never say it; the leg above would go red`, rr.j);
+
+  // MUST 2: the dialog's REAL removeAccount (its own text, its free names stood in): EVERY warning branch names the agents' files that stayed
+  const DLG_SRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-account-dialogs.js'), 'utf8');
+  const fnOf = (src, head) => { const i = src.indexOf(head); const j = i >= 0 ? src.indexOf('\n}\n', i) : -1; return j > i ? src.slice(i + 'export '.length, j + 2) : null; };
+  const fillEn = (s0, p) => String(s0).replace(/\{(\w+)\}/g, (m, k) => (p && k in p ? String(p[k]) : m));
+  const toastsOf = async (src, r) => {
+    const fn = fnOf(src, 'export async function removeAccount(app, a) {');
+    if (!fn) return null;
+    const shown = [];
+    const removeAccount = new Function('accountName', 'providerOf', 'showConfirmDialog', 'tr', 'accountRemoveWords', 'fetchJson', 'enc', 'showRemoveRefusedDialog', 'showToast', 'routeErrorText', 'purgeLeftText', 'withApiLeft', `${fn}\nreturn removeAccount;`)(
+      () => 'Lark · ops', () => 'Lark', async () => true, fillEn, () => '', async () => r, encodeURIComponent, () => {}, (text, o) => shown.push({ text: String(text), type: (o && o.type) || null }), () => 'refused', () => 'its fetched files', CAPS.withApiLeft);
+    const done = await removeAccount({}, { id: A });
+    return { done, shown };
+  };
+  const SAID = 'The files agents fetched through it could not be removed from disk now either';
+  const SHAPES = { purgeLeft: { removed: true, purgeLeft: ['files'], apiLeft: true }, stampsHeld: { removed: true, stampsHeld: 'index', apiLeft: true }, journalOwed: { removed: true, journalOwed: true, apiLeft: true } };
+  const saysAll = async (src) => { const out = {}; for (const [k, r] of Object.entries(SHAPES)) { const t = await toastsOf(src, r); out[k] = t && t.done === true && t.shown.length === 1 && t.shown[0].type === 'warn' && t.shown[0].text.includes(SAID) ? t.shown[0].text : null; } return out; };
+  const said = await saysAll(DLG_SRC);
+  const plain = await toastsOf(DLG_SRC, { removed: true, apiLeft: true }), none = await toastsOf(DLG_SRC, { removed: true, purgeLeft: ['files'] });
+  ok(Object.values(said).every(Boolean) && /Try again\. The files agents fetched/.test(said.purgeLeft || '') && plain && /the files agents fetched through it could not be removed from disk now$/.test(plain.shown[0].text) && none && !none.shown[0].text.includes(SAID),
+    `MUST 2: a removal that left the agents' files says so in EVERY warning — a local copy left («…${(said.purgeLeft || '').slice(-96)}»), the fetch times held, a journal owed; the plain one as before; none when they went`, said);
+  for (const [k, from, to] of [['purgeLeft', 'showToast(also((r.markUnwritten ? ', 'showToast(((r.markUnwritten ? '], ['stampsHeld', "{ showToast(also(r.stampsHeld === 'index' ? ", "{ showToast((r.stampsHeld === 'index' ? "], ['journalOwed', "{ showToast(also(tr('Removed \"{name}\" — some of its saved data", "{ showToast((tr('Removed \"{name}\" — some of its saved data"]]) {
+    const red = await saysAll(anchored(DLG_SRC, from, to, `toast-${k}-silent`));
+    ok(red[k] === null && Object.entries(red).every(([x, v]) => x === k || v), `RED CONTROL: the dialog with its ${k} branch as before this cure never names the agents' files that stayed there — the leg above would go red`);
+  }
+  // …and in zh the two sentences meet through the dictionary's sentence join («。»), no space
+  const ZH_SRC = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8');
+  const zhOf = (k) => { const head = `\n  ${JSON.stringify(k)}: `; const at = ZH_SRC.indexOf(head); if (at < 0) return k; const lit = /^"(?:[^"\\]|\\.)*"/.exec(ZH_SRC.slice(at + head.length)); return lit ? JSON.parse(lit[0].replace(/\\'/g, "'")) : k; };
+  const tZh = (s0, p) => fillEn(zhOf(s0), p);
+  const zh = CAPS.withApiLeft(tZh('Removed "{name}" — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write', { name: 'Lark · ops' }), { apiLeft: true }, { t: tZh });
+  ok(zh.includes(`。${zhOf(SAID)}`) && zhOf(SAID) !== SAID && !/。 /.test(zh), `zh: «…${zh.slice(-40)}» — the sentence join, no space after «。»`, zh);
+
+  // (3) A LONG READ NEVER LETS ITSELF GO: its entry carries the time its body began, so on a full index it is the oldest when it lands
+  const selfEvict = async (Orch) => {
+    // the long read's rest is HELD until both quick reads landed (its own idle bound raised for this world only), so it always lands last
+    const w = await world({ autoMB: 64, Orch, orchOpts: { keptIndexMax: 2, streamIdleMs: 20000 } });
+    let n = 0, pulls = 0, release = null;
+    const held = new Promise((z) => { release = z; });
+    const longBody = () => { let sent = 0; return new ReadableStream({ async pull(ctl) { if (sent >= 64 * 1024) { ctl.close(); return; } pulls++; if (pulls > 2) await held; await new Promise((z) => setTimeout(z, 10)); sent += 8192; ctl.enqueue(new Uint8Array(8192).fill(9)); } }); };
+    w.W.next = () => (++n === 1 ? answer(longBody()) : answer(bodyOf({ total: 4096 }, { sent: 0 })));
+    const pa = ask(w.api, AG);
+    await waitFor(() => pulls >= 2, 'the long read under way (its time taken)');
+    await new Promise((z) => setTimeout(z, 20));   // its time CLEARLY older than the quick reads' (a same-millisecond tie sorts by arrival, and the first gate's UTC red control read one)
+    const rb = await ask(w.api, AG); await new Promise((z) => setTimeout(z, 5));
+    const rc = await ask(w.api, AG);
+    release();
+    const ra = await pa;
+    const own = ra.ok ? await w.api.keptFileOf(AG, A, ra.kept.id) : null, b = rb.ok ? await w.api.keptFileOf(AG, A, rb.kept.id) : null;
+    return { ok3: ra.ok && rb.ok && rc.ok, own, b, files: filesUnder(w.apiDir()).length };
+  };
+  const se = await selfEvict(ORCH);
+  ok(se.ok3 && se.own && se.own.ok === true && se.b && se.b.ok !== true && se.files === 2, `(3): a long read landing on a full index (two) keeps its OWN file (read again: ${se.own && se.own.ok ? 'ok' : se.own && se.own.code}); the oldest OTHER entry goes («${se.b && (se.b.code || 'ok')}»), ${se.files} files`, { own: se.own && (se.own.code || 'ok'), b: se.b && (se.b.code || 'ok'), files: se.files });
+  const RedSelf = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, 'ids.filter((x) => x !== stream.id).sort(', 'ids.sort(', 'evict-self'), 'evict-self');
+  const sr2 = await selfEvict(RedSelf);
+  ok(sr2.ok3 && sr2.own && sr2.own.ok !== true, `RED CONTROL: an index that sorts its own landing with the rest lets the long read go while its answer said «kept» (read again: «${sr2.own && (sr2.own.code || 'ok')}», ${sr2.files} files) — the leg above would go red`, { own: sr2.own && (sr2.own.code || 'ok'), b: sr2.b && (sr2.b.code || 'ok'), files: sr2.files });
+
+  // (5) THE WHOLE BOUND COUNTS FROM THE ASK: a slow head (400 ms) and a short body (200 ms) under a 500 ms bound end by name
+  const slowHead = async (Orch) => {
+    const w = await world({ autoMB: 64, Orch, orchOpts: { streamTotalMs: 500, streamHeadMs: 3000 } });
+    w.W.next = async () => { await new Promise((z) => setTimeout(z, 400)); let i = 0; return answer(new ReadableStream({ async pull(ctl) { if (i >= 5) { ctl.close(); return; } await new Promise((z) => setTimeout(z, 40)); i++; ctl.enqueue(new Uint8Array(1024).fill(4)); } })); };
+    const r = await ask(w.api, AG);
+    return { r, kept: filesUnder(w.apiDir()).length };
+  };
+  const sh = await slowHead(ORCH);
+  ok(sh.r.code === 'api_stream_slow' && sh.kept === 0, `(5): the whole bound counts from the ASK — a 400 ms head and a 200 ms body under its 500 ms end by name («${sh.r.code}»), nothing kept: the head and every hop sit inside the hub's bound, the CLI's margin is the landing's`, sh.r);
+  const RedFromBody = MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, '    const tAsk = t0;', '    const tAsk = now();', 'bound-from-body'), 'bound-from-body');
+  const shr = await slowHead(RedFromBody);
+  ok(shr.r.ok === true && shr.kept === 1, `RED CONTROL: a bound counted from the body keeps the file (${shr.r.code || 'kept'}) — the head's time would fall in the CLI's margin; the leg above would go red`);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }

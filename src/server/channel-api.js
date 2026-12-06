@@ -333,12 +333,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const rd = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
     const stopP = stream.signal ? new Promise((z) => { if (stream.signal.aborted) z(STOP); else stream.signal.addEventListener('abort', () => z(STOP), { once: true }); }) : null;
     const stopNow = () => { stopped = true; return Object.assign(new Error('the asking call ended before the file came'), { code: 'api_stream_stopped' }); };
-    // the full round's MUST 1 (主开发 r9037): the read's WHOLE time is bounded — no wait outlives what is left of it
-    const tBody = now();
+    // the full round's MUST 1 (主开发 r9037): the read's WHOLE time is bounded — no wait outlives what is left of it. r9198 (5): counted
+    // from the ASK's start (run's t0: the token, the head — one 30 s deadline over every redirect hop — and the link all fall INSIDE it),
+    // so the CLI's margin over it (F.STREAM_LAND_MARGIN_MS) is left for the landing alone
+    const tAsk = t0;
     const slowNow = () => { slow = true; return Object.assign(new Error(`the read ran past its whole bound (${Math.round(TOTAL_MS / 1000)} s)`), { code: 'api_stream_slow' }); };
     const next = async () => {
       if (stream.signal && stream.signal.aborted) throw stopNow();   // a queued chunk never outruns the stop: the signal is read itself, each turn
-      const left = TOTAL_MS - (now() - tBody);
+      const left = TOTAL_MS - (now() - tAsk);
       if (left <= 0) throw slowNow();
       let it = null;
       // which bound armed the timer is decided HERE: a timer armed by what is left of the whole bound IS its end (the clock read after it
@@ -347,7 +349,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const idle = new Promise((z) => { it = setTimeout(() => z(IDLE), byWhole ? left : IDLE_MS); });   // a live call's deadline holds its process (never unref'd)
       let r;
       try { r = await Promise.race([rd.read(), idle, ...(stopP ? [stopP] : [])]); } catch (e) { if (stream.signal && stream.signal.aborted) r = STOP; else throw e; } finally { clearTimeout(it); }
-      if (r === IDLE && (byWhole || now() - tBody >= TOTAL_MS)) throw slowNow();
+      if (r === IDLE && (byWhole || now() - tAsk >= TOTAL_MS)) throw slowNow();
       if (r === IDLE) throw Object.assign(new Error(`the vendor sent nothing for ${Math.round(IDLE_MS / 1000)} s`), { code: 'api_stream_idle' });
       if (r === STOP || (stream.signal && stream.signal.aborted)) throw stopNow();
       return r;
@@ -373,7 +375,6 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       return Buffer.from(v);
     };
     async function* body() {
-      if (!rd) { const ab = Buffer.from(await res.arrayBuffer()); if (ab.length) yield take(ab); return; }
       try {
         yield take(first.value);
         for (;;) {
@@ -404,8 +405,10 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const ids = Object.keys(state.kept);
     // the full round's fold (b): an entry the index LETS GO takes its file with it (past the bound the oldest go; no file stays where no
     // read and no sweep reaches it)
+    // r9198 (3): a LONG read's entry carries the time its body began (its month folder's), so on a full index it can be the oldest — its
+    // own landing never lets IT go (its answer says «kept»): the oldest OTHER entries go
     const evicted = [];
-    if (ids.length > KEPT_INDEX_MAX) for (const id of ids.sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) { evicted.push([id, state.kept[id]]); delete state.kept[id]; }
+    if (ids.length > KEPT_INDEX_MAX) for (const id of ids.filter((x) => x !== stream.id).sort((a, b) => (state.kept[a].at || 0) - (state.kept[b].at || 0)).slice(0, ids.length - KEPT_INDEX_MAX)) { evicted.push([id, state.kept[id]]); delete state.kept[id]; }
     save();
     for (const [id, e] of evicted) await eng().apiFileDrop({ cred: e.cred, conv: e.conv, id, at: e.at }).catch(() => null);
     return { ok: true, status: res.status, headers: beltValue(hdrs), kept: { id: stream.id, name, mime, bytes: k.bytes }, bytes: k.bytes, truncated: false, ms: now() - t0 };
