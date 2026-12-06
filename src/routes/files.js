@@ -1807,6 +1807,15 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
     'for x in "$T".vs-partial-*; do { [ -e "$x" ] || [ -L "$x" ]; } || continue; say "VS-COPY-LEFT ${x##*/}"; done',
     replace ? `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : 'if [ -e "$T" ] || [ -L "$T" ]; then said "exists"; exit 3; fi',
+    ...(replace ? [] : [   // a LINK at the top is copied AS THE LINK (the release's cp -rn kept it so): never followed, a link to a folder never walked
+    'if [ -L "$F" ]; then',
+    '  ln -s -- "$(readlink -- "$F")" "$S" || exit 1; own=1; printf .',   // made exclusively under the paste's own partial name
+    '  if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
+    '  mv -- "$S" "$T" || exit 1; b=${S##*/}',
+    '  if [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',
+    '  own=; say VS-COPY-DONE; exit 0',
+    'fi',
+    ]),
     'if [ -d "$F" ] && [ ! -L "$F" ]; then',
     '  mkdir -- "$S" || exit 1; own=1; : > "$S.n"',
     '  cd -- "$F" || exit 1',

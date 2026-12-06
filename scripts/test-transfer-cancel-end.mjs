@@ -538,6 +538,55 @@ try {
     const ur = await unrooted(LIVE, '1'), urr = await unrooted(NOROOT, '2');
     ok(ur.r.code === 0 && ur.whole && ur.stages.length === 0 && urr.r.code !== 0 && !urr.whole && urr.stages.length >= 1,
       `(e2) a path not rooted: rooted from the start folder before any cd, the folder copied whole, no stage — RED (no rooting, in a copy): exit ${urr.r.code}, its stage left behind (${urr.stages.length} name(s))`, JSON.stringify({ ur: [ur.r.code, ur.r.err.slice(-160)], urr: [urr.r.code, urr.r.err.slice(-160)] }));
+    // (e3) a LINK at the top is copied AS THE LINK (the release's cp -rn kept it so), never followed: a link to a file, a link to a folder — RED (no
+    // link branch, in a copy): the link to a file comes out a regular file with its target's bytes, the link to a folder fails
+    const isLink = (q) => { try { return fs.lstatSync(q).isSymbolicLink(); } catch { return false; } };
+    const linkCopy = async (R, tag) => {
+      const d = scene(); fs.writeFileSync(path.join(d, 'target.txt'), 'the target\n'); fs.mkdirSync(path.join(d, 'tdir')); fs.writeFileSync(path.join(d, 'tdir', 'in.txt'), 'in\n');
+      fs.symlinkSync('target.txt', path.join(d, 'lf')); fs.symlinkSync('tdir', path.join(d, 'ld')); fs.symlinkSync('nowhere', path.join(d, 'lx'));
+      const rf = await runFar(R.__scs({ from: path.join(d, 'lf'), to: path.join(d, 'lf-copy'), rnd: `ac${tag}`, shqp: Q }));
+      const rd = await runFar(R.__scs({ from: path.join(d, 'ld'), to: path.join(d, 'ld-copy'), rnd: `ad${tag}`, shqp: Q }));
+      const rx = await runFar(R.__scs({ from: path.join(d, 'lx'), to: path.join(d, 'lx-copy'), rnd: `af${tag}`, shqp: Q }));
+      return { rf, rd, rx, lx: isLink(path.join(d, 'lx-copy')) && fs.readlinkSync(path.join(d, 'lx-copy')) === 'nowhere', lf: isLink(path.join(d, 'lf-copy')) && fs.readlinkSync(path.join(d, 'lf-copy')) === 'target.txt', ld: isLink(path.join(d, 'ld-copy')) && fs.readlinkSync(path.join(d, 'ld-copy')) === 'tdir', lfFile: !isLink(path.join(d, 'lf-copy')) && fs.existsSync(path.join(d, 'lf-copy')), stages: [...stageOf(d, 'lf-copy'), ...stageOf(d, 'ld-copy'), ...stageOf(d, 'lx-copy')] };
+    };
+    const NOLINK = routes(anchored(FILES, "    'if [ -L \"$F\" ]; then',\n", "    'if false; then',\n", 'the link branch'), 'nolink');
+    const lk = await linkCopy(LIVE, '1'), lkr = await linkCopy(NOLINK, '2');
+    ok(lk.rf.code === 0 && lk.rd.code === 0 && lk.rx.code === 0 && lk.lf && lk.ld && lk.lx && lk.stages.length === 0 && lkr.lfFile && lkr.rd.code !== 0 && !lkr.lx,
+      `(e3) a link at the top copied as the link — to a file, to a folder (never walked), DANGLING — RED (no link branch, in a copy): a regular file for the link to a file, exit ${lkr.rd.code} for the link to a folder, exit ${lkr.rx.code} for the dangling one`, JSON.stringify({ rf: [lk.rf.code, lk.rf.err.slice(-120)], rd: [lk.rd.code, lk.rd.err.slice(-120)] }));
+    // (a3) THIS MACHINE (主开发 r9447 (1)): a top-level LINK to a file over the piece threshold, a Cancel's mark handed — the walk reads the LINK
+    // (lstat): copied AS THE LINK by one fs.cpSync, as the release's walk did (its target written absolute: cpSync's verbatimSymlinks is false, the
+    // release's the same), never followed, never in pieces — RED (the walk follows the link, in a copy): a regular file with the target's bytes
+    const linkHere = async (workerPath, tag) => {
+      const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
+      const d = scene(), target = path.join(d, 'big.bin'), src = path.join(d, 'big-link'), dest = path.join(d, 'big-link-copy');
+      big(target); fs.symlinkSync('big.bin', src);
+      const e = await Pl.call('copy', { src, dest, overwrite: false, tag: `t${tag}`, cancel: path.join(d, `mark-${tag}`), shown: dest, piece: PIECE }).then(() => null, (x) => x);
+      let st = null; try { st = fs.lstatSync(dest); } catch { }
+      return { e, link: !!st && st.isSymbolicLink() && path.resolve(d, fs.readlinkSync(dest)) === target, file: !!st && st.isFile(), stages: stageOf(d, 'big-link-copy') };
+    };
+    const FOLLOWED = MC.write(SFW_REL, anchored(SFW, "        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them\n", "        copyOneCarried(s, d, o, fs.statSync(s));\n", 'the walk reads the link itself'), 'w-followed');
+    const lh = await linkHere(null, 'lh'), lhr = await linkHere(FOLLOWED, 'lhr');
+    ok(lh.e === null && lh.link && lh.stages.length === 0 && lhr.e === null && lhr.file,
+      `(a3) this machine: a top-level link to a 4 MiB file (pieces from 1 MiB, a mark handed) copied as the link, never in pieces — RED (the walk follows it, in a copy): a regular file`, JSON.stringify({ e: lh.e && lh.e.message }));
+    // (f2) A REPLACE WHOSE NAME IS A LINK, on one ssh machine (主开发 r9447 (2)): the release's road kept, byte for byte — the release's own command
+    // (sameHostMerge's file branch at the base: cp -p into a partial, a link naming a FOLDER removed first, mv -f) and the far script's Replace form
+    // run here against the same scenes: a link to a FILE at the name is replaced by the rename (the name a regular file with the new bytes, the
+    // link's target untouched); a link to a FOLDER at the name is removed first (the folder untouched) — RED (the link rule cut, in a copy): differs
+    const relReplace = (from, to, part) => `if [ -d ${Q(to)} ] && [ ! -L ${Q(to)} ]; then echo 'a folder stands at ${to}: a file is not copied over it' >&2; exit 3; fi\n{ cp -p -- ${Q(from)} ${Q(part)} && sync_file ${Q(part)} && { [ ! -L ${Q(to)} ] || [ ! -d ${Q(to)} ] || rm -f -- ${Q(to)}; } && mv -f -- ${Q(part)} ${Q(to)}; } || { rm -f -- ${Q(part)}; exit 1; }`;
+    const nameIsLink = async (run) => {
+      const d = scene(); fs.writeFileSync(path.join(d, 'new.txt'), 'the new bytes\n'); fs.writeFileSync(path.join(d, 'target.txt'), 'the target\n');
+      fs.mkdirSync(path.join(d, 'tdir')); fs.writeFileSync(path.join(d, 'tdir', 'in.txt'), 'in\n');
+      fs.symlinkSync('target.txt', path.join(d, 'nf')); fs.symlinkSync('tdir', path.join(d, 'nd'));
+      const out = [];
+      for (const n of ['nf', 'nd']) { const r = await run(path.join(d, 'new.txt'), path.join(d, n), d); const st = fs.lstatSync(path.join(d, n)); out.push([n, r.code, st.isSymbolicLink() ? 'link' : st.isFile() ? fs.readFileSync(path.join(d, n), 'utf8') : 'other']); }
+      out.push(['target', fs.readFileSync(path.join(d, 'target.txt'), 'utf8'), fs.readdirSync(path.join(d, 'tdir')).join(','), fs.readdirSync(d).filter((x) => /\.vs-partial/.test(x)).length]);
+      return JSON.stringify(out);
+    };
+    const RW = (R) => (from, to) => runFar(R.__scs({ from, to, rnd: 'bcd', replace: `a folder stands at ${to}: a file is not copied over it`, shqp: Q }));
+    const NOLINKRULE = routes(anchored(FILES, "    '{ [ ! -L \"$T\" ] || [ ! -d \"$T\" ] || rm -f -- \"$T\"; }; b=${S##*/}; mv -f", "    'b=${S##*/}; mv -f", 'the Replace\'s link rule'), 'nolinkrule');
+    const mineR = await nameIsLink(RW(LIVE)), relR = await nameIsLink((from, to) => runFar(relReplace(from, to, `${to}.vs-partial-0123abcd`))), redR = await nameIsLink(RW(NOLINKRULE));
+    ok(mineR === relR && JSON.parse(mineR)[0][2] === 'the new bytes\n' && JSON.parse(mineR)[1][2] === 'the new bytes\n' && JSON.parse(mineR)[2][1] === 'the target\n' && JSON.parse(mineR)[2][2] === 'in.txt' && redR !== relR,
+      `(f2) a Replace whose name is a link: the far script's Replace form and the release's own command meet it the same (${mineR}) — RED (the link rule cut, in a copy): ${redR}`);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
