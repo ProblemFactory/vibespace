@@ -139,6 +139,7 @@ const OWNERS = Object.freeze([
       name('notice-ring'),   // C1 (stage C, r7047): VibeSpace's own notices kept on the conversation (PURE; normalizers.js — a device-bundle input)
       name('shown-clock'),   // C2 (stage C, r7676): which page sockets show a conversation and when the last showing ENDED; the off-screen part handed to lg-rewind's historyCensus (PURE; ws-handler, ws-create, the sysinfo route)
       name('history-release'),   // C3 (stage C, r8894): the act and the pass that let go of loaded histories over their budget (src/server/history-release.js — the ws-handler wires it, the census tick starts it)
+      name('history-at'),   // E7 step one (主开发 r9141 / r9254): «history-at» — an older page by its window's first card's id, then by line; the road's three facts, the anchor, the id's place (PURE; the route, the transcript service, the ws-handler's attach answer, the page's seek loader)
       name('load-line'),   // r6974 THE LOAD LINE: at most two histories in the making hub-wide (src/load-line.js PURE + src/server/load-line.js, the attach's queue)
       name('billing-pick'),   // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE; the create)
       name('settings-merge|settings-merge-device'),   // B-e7c0 (paired machine): the create's ONE bounded ask of a paired machine's agent to merge the person's settings file there

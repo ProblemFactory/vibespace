@@ -1139,7 +1139,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}) }); }   // E1: the stamp rides the op
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false } = {}) { return poolRead('gapInfo', { fp, ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}) }); }   // E1: the stamp rides the op
 async function readJsonlLineRangeAsync(fp, startLine, endLine) { return poolRead('lineRange', { fp, startLine, endLine }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -1642,15 +1642,17 @@ function _snapUnstamped(fp, stat, offsets, totalLines, line) {
   return at;
 }
 
-function jsonlGapInfo(fp, ceil = null) {
+function jsonlGapInfo(fp, ceil = null, { always = false } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
   // E1 (主开发 r7068 / r7081): THE STAMP — the resident start the load stamped (the file's identity + the byte of its first kept
   // line) is the ceiling of every older read, so a conversation that grew while open is never offered a line the hub holds. A file
   // that is not the stamp's (an adopted fork, a replaced file) gets the release's ceiling at the CURRENT size, and says so.
   const stamped = !!(ceil && Number.isFinite(ceil.byte) && ceil.byte >= 0 && ceil.ino === stat.ino && ceil.byte <= stat.size);
-  if (stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0)) return null;
+  const whole = stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
+  if (whole && !always) return null;
   const { offsets, totalLines } = getJsonlLineIndex(fp);
+  if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true };   // E7: the resident is the whole file — its first line is line 0
   const tailStartByte = stat.size - JSONL_TAIL_BYTES;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;

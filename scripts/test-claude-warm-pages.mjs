@@ -302,6 +302,7 @@ try {
       searchFull: { sources: FAM, line: false, drive: (c) => c.svc.searchFull(c.ref(), c.fp(), Q) },
       searchFullStream: { sources: FAM, line: false, drive: (c) => c.svc.searchFullStream(c.ref(), c.fp(), Q, () => { }, {}) },
       fullTurnmap: { sources: FAM, line: false, drive: (c) => c.svc.fullTurnmap(c.ref(), c.fp()) },
+      olderAt: { sources: ['local'], line: false, drive: (c) => c.svc.olderAt(c.ref(), c.fp(), { tailStartLine: 0, totalLines: 4 }, { before: 'not-an-id' }) },   // E7 step one («history-at», this machine's files only): an id it cannot place is answered at once, by name
     };
     const ROWS = [...Object.entries(DOORS).flatMap(([door, d]) => d.sources.map((source) => ({ door, backend: 'claude', source, d }))),
       ...['local', 'device'].map((source) => ({ door: 'page', backend: 'codex', source, d: DOORS.page }))];   // codex's raw read, its own line
@@ -393,7 +394,7 @@ try {
       && (slF.match(/&webuiId=\$\{encodeURIComponent\(msg\.sessionId \|\| ''\)\}&(?:withStatus|person)=1/g) || []).length === 2,
       `a fork sharing its parent's thread id: a read naming the parent's own window leaves the fork's mark (${fk.kept}); RED a read naming none spends it (${fk.spent}); the route takes the window's id and the page sends it on its history read and its person's act (pinned by text)`, fk);
     // THE ENTRIES: every export by name — a door, or not one (its reason in NOT_DOORS); the ones that are not consume nothing
-    const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', gapSlabAt: 'door', searchFull: 'door', searchFullStream: 'door', fullTurnmap: 'door',
+    const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', gapSlabAt: 'door', olderAt: 'door', searchFull: 'door', searchFullStream: 'door', fullTurnmap: 'door',
       filePath: 'not', refreshRemote: 'not', rescue: 'not', picture: 'not', pictureHere: 'not', folds: 'not', foldsHere: 'not', personAsk: 'not', bulkOf: 'not' };   // E3 (主开发 r7106): a range's seed — the range's own door consumes the mark
     const entriesCensus = (keys) => ({ unlisted: keys.filter((k) => !Object.prototype.hasOwnProperty.call(ENTRIES, k)), dead: Object.keys(ENTRIES).filter((k) => !keys.includes(k)) });
     const keys = Object.keys(TS10.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: null }));
