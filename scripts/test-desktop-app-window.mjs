@@ -65,7 +65,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import zhDict from '../src/lib/i18n-zh.js';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf, endId, endIdsGraced } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
@@ -181,11 +182,16 @@ const APPS_DIR = path.join(home, '.local/share/applications');
 // written by §S itself (then "Check again"): the earlier legs measure the catalog as the box has it
 const writeFixtureEntries = () => { fs.mkdirSync(APPS_DIR, { recursive: true }); for (const [stem, name, exec] of [['vs-single-fixture', 'Single Fixture', SINGLE_BIN], ['vs-blink-fixture', 'Blink Fixture', BLINK_BIN]]) fs.writeFileSync(path.join(APPS_DIR, `${stem}.desktop`), `[Desktop Entry]\nType=Application\nName=${name}\nExec=${exec}\nCategories=Utility;\n`); };
 const AGENT_TOKEN = 'vsst_' + 'e2edeskappwindowlanee0000000001'; // LANE_E's session token (restored at boot when dtach is here)
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
+// B-1279 (主开发 r9475 / r9478, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv
+// over the vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the
+// runner's own names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(home, 'tmp'), RUN_XDG = path.join(home, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
+const srvEnv = { ...oneScrub(), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
 let srv = null;
 const bootServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' }); return srv; };
 bootServer();
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskapp-chrome')}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskapp-chrome')}`, 'about:blank'], { env: oneScrub(path.join(home, 'chrome-home')), stdio: 'ignore' });
 const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
 // the singleton's X server THIS run caused — B-1279 (主开发 r8061): by the server's OWN record (src/vnc.js: data/vnc.json — the display,
 // the port, the pid and its start) when that pid is still the recorded process AND its own argv is an Xvnc naming our per-run display

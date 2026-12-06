@@ -38,6 +38,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
   'bl-tests-a': Object.freeze([
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
     [33, 27, 32],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: the plant slice (test-architecture, test-pid-identity: the planted starts built at run time from pieces)
+    [28, 20, 27],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice desktop-app (a) (notify, rung-chrome, window, fixed, snap)
   ]),
 });
 const WAYS_OUT = 'two ways out: a START goes through the one scrub (driverEnv), a PLANT is built at run time from pieces so the file\'s text holds no start';

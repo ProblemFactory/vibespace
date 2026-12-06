@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const VNC_ENV = await vncEnv();
@@ -47,11 +48,16 @@ fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify({ 'desktop.backendPrefs': 'vnc-display, xpra, desktop-singleton', 'desktop.appPortal': 'all', 'desktop.appNotifications': 'on' }));
 try { execSync('npm run build:bundles', { cwd: wt, stdio: 'pipe' }); } catch (e) { console.error(`  ✗ npm run build:bundles failed in the scratch tree:\n${String((e.stdout || '') + (e.stderr || '')).split('\n').filter((l) => /✗|FAILED|Error:/.test(l)).slice(0, 12).join('\n')}`); try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {} process.exit(1); }
 
-const srvEnv = { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, XDG_RUNTIME_DIR: RT, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
+// B-1279 (主开发 r9475 / r9478, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv
+// over the vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the
+// runner's own names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(home, 'tmp'); fs.mkdirSync(RUN_TMP, { recursive: true, mode: 0o700 });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RT, ...(own ? { home: own } : {}) });
+const srvEnv = { ...oneScrub(), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: home, XDG_RUNTIME_DIR: RT, VIBESPACE_SKIP_AGENT_HOOKS: '1' };
 delete srvEnv.DBUS_SESSION_BUS_ADDRESS; // never the owner's session bus (the app's own bus is the plan's)
 delete srvEnv.AT_SPI_BUS_ADDRESS;
 const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: 'ignore' });
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1200,800', `--user-data-dir=${scratch('deskapp-notify-chrome')}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1200,800', `--user-data-dir=${scratch('deskapp-notify-chrome')}`, 'about:blank'], { env: oneScrub(path.join(home, 'chrome-home')), stdio: 'ignore' });
 const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch {}
