@@ -49,8 +49,28 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //     ~/.ssh — the unit's purpose: an unknown form is held, never passed.
 //   - never held: the public files (*.pub, known_hosts*, config, authorized_keys*), the folder itself with no file named, any
 //     other folder, a project's own .ssh (not under the home); a word over 4096 characters is not read (its cost bounded).
+// B-1bdf unit 2b (lane card-door-in-chat, 主开发 r9286): A WINDOWS HOME — a drive letter (the hook hands USERPROFILE there: homeOf).
+//   Every path is read with either separator, its drive's letter and no case: C:\Users\<user>\.ssh\id, C:/Users/<user>/.ssh/id,
+//   Git Bash's /c/Users/<user>/.ssh/id, ~ / $HOME / ${HOME} / $USERPROFILE / $env:USERPROFILE (and their braced forms), the Win32
+//   namespace's \\?\ and a FileSystem:: provider prefix; a public file and a key's usual name with no case; a command's name with no
+//   case and no «.exe». The file tools' file_path arrives with backslashes (the vendor's hooks reference). The Bash tool runs in Git
+//   Bash there: its line is read as Bash reads it (a non-quoted backslash is an escape — the path it spells is not the key's).
+//   THE PowerShell TOOL (its command in tool_input.command, the vendor's tools reference): the line read by PowerShell's own
+//   quoting rules (Microsoft's about_Quoting_Rules, 7.6): '…' verbatim ('' a quote), "…" with the backtick its escape ("" a quote,
+//   $( … ) a subexpression whose commands are judged), @'…'@ / @"…"@ here-strings DATA; ; | & && || a newline { } ( ) $( ) @( ) cut
+//   commands; a comma separates an array's words; # and <# … #> comments; > >> 2> *> an output's file. Set-Location and its aliases
+//   cd, chdir, sl followed like cd; a parameter's value given as -Name:value read; the uses (ssh, scp, git …) pass by the same
+//   credential and cargo law; EVERY OTHER command whose words name a private key file is held, act 'name' (Get-Content and its
+//   aliases gc, type, cat among them) — no listing, removal or print passes there (their names are not read from its pages).
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
-  const H = typeof home === 'string' && home.startsWith('/') ? home.replace(/\/+$/, '') : null;
+  const WIN = typeof home === 'string' && /^[A-Za-z]:[\\/]/.test(home);   // unit 2b: a Windows home (a drive letter)
+  const tool = String(toolName || '');
+  const PS = tool === 'PowerShell';   // unit 2b: PowerShell's own line; a path there takes either separator on every platform
+  const lc = (x) => (WIN ? String(x).toLowerCase() : String(x));   // a Windows path compares with no case
+  const SEP = WIN || PS ? /\.ssh[\\/]/i : null;   // «.ssh» then a separator
+  const hasSshSep = (x) => (SEP ? SEP.test(x) : x.includes('.ssh/'));
+  const H = WIN ? (() => { const d = home.replace(/\\/g, '/').replace(/\/+$/, ''); return d[0].toLowerCase() + d.slice(1); })()
+    : typeof home === 'string' && home.startsWith('/') ? home.replace(/\/+$/, '') : null;
   if (!H || !toolInput || typeof toolInput !== 'object') return null;
   const WORD_MAX = 4096;
   const PUBLIC = (name) => /\.pub$/.test(name) || /^known_hosts/.test(name) || name === 'config' || /^authorized_keys/.test(name);
@@ -60,6 +80,20 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const absOf = (word, base) => {
     if (typeof word !== 'string' || !word || word.length > WORD_MAX) return '';
     let w = word.trim().replace(/^['"]+|['"]+$/g, '');
+    if (WIN || PS) w = w.replace(/^(?:Microsoft\.PowerShell\.Core\\)?FileSystem::/i, '').replace(/\\/g, '/');
+    if (WIN) {
+      w = w.replace(/^\/\/\?\//, '');   // the Win32 file namespace's \\?\ (LiteralPath)
+      const hm = /^(~|\$HOME|\$\{HOME\}|\$USERPROFILE|\$\{USERPROFILE\}|\$env:USERPROFILE|\$\{env:USERPROFILE\})(?=\/|$)/i.exec(w);
+      const dm = hm ? null : /^([A-Za-z]):(?=\/|$)/.exec(w) || /^\/([A-Za-z])(?=\/|$)/.exec(w);   // C:/… or Git Bash's /c/…
+      if (hm) w = H + w.slice(hm[0].length);
+      else if (dm) w = dm[1].toLowerCase() + ':' + w.slice(dm[0].length);
+      else if (w.startsWith('/')) return '';   // a root with no drive (\ of the current drive, a folder of Git Bash's own root): not the home's
+      else { if (typeof base !== 'string' || !/^[a-z]:/.test(base)) return ''; w = base.replace(/\/+$/, '') + '/' + w; }
+      const [drive, ...rest] = w.split('/');
+      const kept = [];
+      for (const p of rest) { if (!p || p === '.') continue; if (p === '..') kept.pop(); else kept.push(p); }
+      return drive + '/' + kept.join('/');
+    }
     if (w.startsWith('~/')) w = H + w.slice(1);
     else if (w === '~') w = H;
     else if (w.startsWith('$HOME/') || w === '$HOME') w = H + w.slice(5);
@@ -72,22 +106,23 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   /** a path word → its part under <home>/.ssh/ ('' = the folder itself), or null when it is not there */
   const underSsh = (word, base) => {
     if (typeof word !== 'string' || !word || word.length > WORD_MAX) return null;
-    if (!word.includes('.ssh') && !(typeof base === 'string' && base.includes('.ssh'))) return null;   // the folder's name first: the cheap test
+    if (!lc(word).includes('.ssh') && !(typeof base === 'string' && lc(base).includes('.ssh'))) return null;   // the folder's name first: the cheap test
     const norm = absOf(word, base);
     if (!norm) return null;
-    if (norm === ROOT) return '';
-    return norm.startsWith(ROOT + '/') ? norm.slice(ROOT.length + 1) : null;
+    if (lc(norm) === lc(ROOT)) return '';
+    return lc(norm).startsWith(lc(ROOT) + '/') ? norm.slice(ROOT.length + 1) : null;
   };
   // a part under ~/.ssh → the notice, or null when it names only a public file or no file
   const judge = (rel, act) => {
     if (rel === null || rel === undefined || rel === '') return null;
     const name = rel.split('/').pop();
-    if (!name || PUBLIC(name)) return null;
+    if (!name || PUBLIC(lc(name))) return null;
     return { kind: 'ssh', file: CAP('~/.ssh/' + rel), act };
   };
-  const tool = String(toolName || '');
+  // the call's folder: on Windows read like any path (C:\… or /c/…); elsewhere an absolute one as it is
+  const BASE = WIN ? absOf(typeof cwd === 'string' ? cwd : '', null) || null : typeof cwd === 'string' && cwd.startsWith('/') ? cwd : null;
   if (/^(Read|NotebookRead|Edit|MultiEdit|NotebookEdit)$/.test(tool)) {
-    for (const k of ['file_path', 'notebook_path', 'path']) { const n = judge(underSsh(toolInput[k], cwd), 'read'); if (n) return n; }
+    for (const k of ['file_path', 'notebook_path', 'path']) { const n = judge(underSsh(toolInput[k], BASE), 'read'); if (n) return n; }
     return null;
   }
   if (tool === 'Grep') {
@@ -95,16 +130,16 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     const glob = typeof toolInput.glob === 'string' ? toolInput.glob : null;
     const base = typeof toolInput.path === 'string' && toolInput.path ? toolInput.path : null;
     if (base !== null) {
-      const rel = underSsh(base, cwd);
+      const rel = underSsh(base, BASE);
       if (rel === null) return null;
       if (rel !== '') return judge(rel, 'read');
       return judge(glob || '*', 'read');   // the folder itself: judged by what its glob names (none ⇒ every file: «*»)
     }
-    return glob ? judge(underSsh(glob, cwd), 'read') : null;
+    return glob ? judge(underSsh(glob, BASE), 'read') : null;
   }
-  if (tool !== 'Bash') return null;   // Write (its own bytes), Glob (names), every other tool
+  if (tool !== 'Bash' && !PS) return null;   // Write (its own bytes), Glob (names), every other tool
   const cmd0 = typeof toolInput.command === 'string' ? toolInput.command : '';
-  if (!cmd0.includes('.ssh')) return null;
+  if (!lc(cmd0).includes('.ssh')) return null;
 
   // ── a line → its simple commands, each a list of words as the shell reads them ──
   const R_IN = '\u0000<', R_OUT = '\u0000>', R_STR = '\u0000<<<';   // a redirect's mark: the word after it is its file (in / out) or its text
@@ -179,6 +214,62 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     return cmds;
   };
 
+  // ── unit 2b: a PowerShell line → its commands, each a list of words as PowerShell reads them (Microsoft's about_Quoting_Rules,
+  //    7.6; it reads the smart quotes as quotes too) ──
+  const commandsOfPs = (cmd) => {
+    const cmds = [];
+    let words = [], w = null, dq = false;
+    const stack = [];        // the open $( … ) / @( … ) / ( … ) — '"' when opened inside an expandable string
+    const SQ = "'\u2018\u2019\u201a\u201b", DQ = '"\u201c\u201d\u201e';
+    const endWord = () => { if (w !== null) words.push(w); w = null; };
+    const endCmd = () => { endWord(); if (words.length) cmds.push(words); words = []; };
+    const n = cmd.length;
+    for (let i = 0; i < n; i++) {
+      const c = cmd[i], d = cmd[i + 1] || '';
+      if (dq) {
+        if (DQ.includes(c)) { if (d && DQ.includes(d)) { w += d; i++; } else dq = false; continue; }   // "" is a quote
+        if (c === '`') { if (d) { w += d; i++; } continue; }   // the escape character
+        if (c === '$' && d === '(') { endCmd(); stack.push('"'); dq = false; i++; continue; }
+        w += c; continue;
+      }
+      if (c === '@' && w === null && d && (SQ.includes(d) || DQ.includes(d)) && /^\r?\n/.test(cmd.slice(i + 2, i + 4))) {
+        // a here-string is DATA: skipped to its closing mark (a newline, its quote, @)
+        const q = SQ.includes(d) ? SQ : DQ;
+        let at = cmd.indexOf('\n', i + 2), end = n;
+        while (at >= 0) { if (at + 1 < n && q.includes(cmd[at + 1]) && cmd[at + 2] === '@') { end = at + 2; break; } at = cmd.indexOf('\n', at + 1); }
+        i = end; continue;
+      }
+      if (SQ.includes(c)) {   // verbatim; '' is a quote
+        if (w === null) w = '';
+        let j = i + 1;
+        for (; j < n; j++) { if (SQ.includes(cmd[j])) { if (j + 1 < n && SQ.includes(cmd[j + 1])) { w += cmd[j + 1]; j++; continue; } break; } w += cmd[j]; }
+        i = j; continue;
+      }
+      if (DQ.includes(c)) { dq = true; if (w === null) w = ''; continue; }
+      if (c === '`') { if (d === '\n') { i++; continue; } if (d === '\r' && cmd[i + 2] === '\n') { i += 2; continue; } if (d) { w = (w || '') + d; i++; } continue; }
+      if (c === '$' && d === '{') { const j = cmd.indexOf('}', i + 2), e = j < 0 ? n - 1 : j; w = (w || '') + cmd.slice(i, e + 1); i = e; continue; }   // ${name}
+      if ((c === '$' || c === '@') && d === '(') { endCmd(); stack.push('('); i++; continue; }
+      if (c === '(') { endCmd(); stack.push('('); continue; }
+      if (c === ')') { endCmd(); if (stack.pop() === '"') { dq = true; w = ''; } continue; }
+      if (c === '<' && d === '#') { const j = cmd.indexOf('#>', i + 2); i = j < 0 ? n : j + 1; continue; }   // a block comment
+      if (c === '#' && w === null) { const j = cmd.indexOf('\n', i); if (j < 0) break; i = j - 1; continue; }   // a comment to the line's end
+      if (c === '{' || c === '}' || c === '\n' || c === ';' || c === '|' || c === '&') { endCmd(); continue; }   // a block, a statement, a pipe, && / ||, the call operator
+      if (c === '>' || c === '<') {
+        if (w !== null && /^(\d|\*)$/.test(w)) w = null;   // 2> *> — the stream's number is no word
+        endWord();
+        let j = i;
+        while (cmd[j + 1] === '>' || cmd[j + 1] === '&') j++;
+        words.push(c === '<' ? R_IN : R_OUT);
+        i = j;
+        continue;
+      }
+      if (c === ',' || c === ' ' || c === '\t' || c === '\r') { endWord(); continue; }   // a comma separates an array's words
+      w = (w || '') + c;
+    }
+    endCmd();
+    return cmds;
+  };
+
   // ── each simple command by itself ──
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
   const KEYWORDS = new Set(['!', '{', '}', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'for', 'in', 'case', 'esac', 'select']);
@@ -197,7 +288,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     'ansible-playbook': { short: '', long: /^--(private-key|key-file)$/ },
   };
   const KEYNAME = /^(id_[\w.-]+|[\w.-]+_(rsa|dsa|ecdsa|ed25519|key)|[\w.-]+\.(pem|key))$/;   // a key's usual names (a word reached only through a cd)
-  const baseName = (x) => String(x || '').replace(/^.*\//, '');
+  const baseName = (x) => { const b = String(x || '').replace(WIN || PS ? /^.*[\\/]/ : /^.*\//, ''); return WIN ? b.toLowerCase().replace(/\.exe$/, '') : b; };
   /** the index of the command's own word: past assignments, redirects, the shell's own words and the plain wrappers */
   const commandAt = (ws) => {
     let i = 0;
@@ -219,10 +310,20 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     }
   };
   /** a word → the path part it names (`--file=~/.ssh/k`, `src=~/.ssh/k dest=/tmp` → the part after the last = or : before it, to its blank) */
+  const cutOf = (x, at) => {
+    if (!SEP) return Math.max(x.lastIndexOf('=', at), x.lastIndexOf(':', at));
+    for (let c = at - 1; c >= 0; c--) {
+      if (x[c] === '=') return c;
+      if (x[c] !== ':' || /\$\{?env$/i.test(x.slice(0, c))) continue;   // $env:NAME is a variable, not a cut
+      if (/[A-Za-z]/.test(x[c - 1] || '') && (c === 1 || /[=:]/.test(x[c - 2])) && /[\\/]/.test(x[c + 1] || '')) continue;   // a drive's colon
+      return c;
+    }
+    return -1;
+  };
   const pathOfWord = (x) => {
-    const at = x.indexOf('.ssh/');
+    const at = SEP ? x.search(SEP) : x.indexOf('.ssh/');
     if (at < 0) return x;
-    const cut = Math.max(x.lastIndexOf('=', at), x.lastIndexOf(':', at));
+    const cut = cutOf(x, at);
     if (cut < 0) return x;
     const p = x.slice(cut + 1), sp = p.search(/\s/);
     return sp >= 0 ? p.slice(0, sp) : p;
@@ -232,8 +333,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     if (typeof x !== 'string' || !x || x.length > WORD_MAX) return null;
     const p = pathOfWord(x);
     // «.» and «./» in the keys folder (or inside it) are that folder, for a cargo carrier (r7074 (2): cd ~/.ssh && scp -r . box:)
-    const dot = folderIsAll && /^\.\/?$/.test(p) && typeof base === 'string' && base.includes('.ssh');
-    if (!dot && !p.includes('.ssh') && !KEYNAME.test(baseName(p))) return null;   // reached only through a cd into ~/.ssh: a key-shaped name only
+    const dot = folderIsAll && (SEP ? /^\.[\\/]?$/ : /^\.\/?$/).test(p) && typeof base === 'string' && lc(base).includes('.ssh');
+    if (!dot && !lc(p).includes('.ssh') && !KEYNAME.test(lc(baseName(p)))) return null;   // reached only through a cd into ~/.ssh: a key-shaped name only
     const rel = underSsh(p, base);
     if (rel === '' && folderIsAll) return judge('*', 'name');
     return judge(rel, 'name');
@@ -282,53 +383,64 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     // folder passes); a lone operand is judged. An ansible play has no destination of its own.
     const cargo = !ansible && ops.length >= 2 ? ops.slice(0, -1) : ops;
     for (const x of cargo) {
-      if (!ansible && /^[^/]*:/.test(x)) continue;   // host:path — a file of the remote machine, not this one's
+      if (!ansible && /^[^/]*:/.test(x) && !(SEP && (/^[A-Za-z]:[\\/]/.test(x) || /^\$\{?env:/i.test(x)))) continue;   // host:path — a file of the remote machine, not this one's
       const n = judgeWord(x, here, true);
       if (n) return n;
     }
     return null;
   };
-  const judgeLine = (cmd, here0, depth) => {
+  const judgeLine = (cmd, here0, depth, ps) => {
     let here = here0;
-    for (const ws of commandsOf(cmd)) {
+    for (const ws of (ps ? commandsOfPs(cmd) : commandsOf(cmd))) {
       // an INPUT redirect's file is read by the shell into the command — judged for every command (a use's stdin, a loop's < key, $(< key))
       for (let k = 0; k + 1 < ws.length; k++) if (ws[k] === R_IN) { const n = judgeWord(ws[k + 1], here, false); if (n) return n; }
       const at = commandAt(ws);
       if (at >= ws.length) continue;   // assignments or a redirect alone: nothing else is read
-      const name = baseName(ws[at]), args = ws.slice(at + 1);
-      if (name === 'cd') { const to = args.find((x) => !isRedir(x) && !x.startsWith('-')); const abs = to ? absOf(to, here) : ''; if (abs) here = abs; else if (!to) here = H; continue; }
+      const name = ps ? baseName(ws[at]).toLowerCase() : baseName(ws[at]), args = ws.slice(at + 1);
+      if (name === 'cd' || (ps && /^(chdir|sl|set-location)$/.test(name))) {   // PowerShell: Set-Location and its aliases (its page, 7.6)
+        const named = ps ? args.map((x) => /^-(?:path|literalpath|pspath|lp):(.+)$/i.exec(x)).find(Boolean) : null;
+        const to = named ? named[1] : args.find((x) => !isRedir(x) && !x.startsWith('-')); const abs = to ? absOf(to, here) : ''; if (abs) here = abs; else if (!to) here = H; continue;
+      }
       if (SHELLS.test(name)) {
         // `bash -c '…'`: its command string is a line of its own, judged by the same law
         const ci = args.findIndex((x) => /^-[a-z]*c[a-z]*$/.test(x));
-        if (ci >= 0 && ci + 1 < args.length) { if (depth < 3) { const n = judgeLine(args[ci + 1], here, depth + 1); if (n) return n; } continue; }
+        if (ci >= 0 && ci + 1 < args.length) { if (depth < 3) { const n = judgeLine(args[ci + 1], here, depth + 1, false); if (n) return n; } continue; }
       }
-      if (WORDS_ONLY.test(name) || MANAGES.test(name)) continue;
+      if (!ps && (WORDS_ONLY.test(name) || MANAGES.test(name))) continue;   // PowerShell: none passes by these names (unit 2b)
       if (USES.test(name)) { const n = cargoOf(name, args, here); if (n) return n; continue; }
       // any other command: every word that names a private file is held (an unknown form is held, never passed)
       for (let k = 0; k < ws.length; k++) {
         const x = ws[k], prev = k > 0 ? ws[k - 1] : null;
         if (isRedir(x) || prev === R_IN || prev === R_STR) continue;   // an input's file is judged above; a here-string's text is data
         if (k < at && prev !== R_OUT && !ASSIGN.test(x)) continue;   // before the command: only a NAME=value's value and a redirect's file
-        if (k === at && !x.includes('/')) continue;   // the command's own name (a path to a key run as a program still counts)
+        if (k === at && !(SEP ? /[\\/]/.test(x) : x.includes('/'))) continue;   // the command's own name (a path to a key run as a program still counts)
         const word = ASSIGN.test(x) && prev !== R_OUT ? x.slice(x.indexOf('=') + 1) : x;
         if (!word || /^\d+$/.test(word)) continue;
-        if (word.startsWith('-') && !(word.includes('.ssh/') && (word.includes('=') || word.includes(':')))) continue;   // an option, unless it hands a path
+        if (word.startsWith('-') && !(hasSshSep(word) && (word.includes('=') || word.includes(':')))) continue;   // an option, unless it hands a path (-Path:… in PowerShell)
         const n = judgeWord(word, here, false);
         if (n) return n;
       }
     }
     return null;
   };
-  return judgeLine(cmd0, typeof cwd === 'string' && cwd.startsWith('/') ? cwd : null, 0);
+  return judgeLine(cmd0, BASE, 0, PS);
 }
 
-module.exports = { sshKeyNoticeOf };
+/** unit 2b: THE HOME the hook judges by — USERPROFILE on Windows (PowerShell's own $HOME there, about_Automatic_Variables 7.6: «On
+ *  Windows, this variable uses the value of the "$Env:USERPROFILE" Windows environment variable»), HOME on every other machine.
+ *  Git Bash's HOME is not read there: the file tools hand C:\… paths. */
+function homeOf(env, platform) {
+  const e = env && typeof env === 'object' ? env : {};
+  return String((platform === 'win32' ? e.USERPROFILE : e.HOME) || '');
+}
+
+module.exports = { sshKeyNoticeOf, homeOf };
 
 return module.exports; })();
 async function preTool(input, api, token) {
   try {
     if (process.env.VIBESPACE_SKIP_AGENT_HOOKS) return process.exit(0);
-    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, process.env.HOME || '', input.cwd);
+    const n = __sshNotice.sshKeyNoticeOf(input.tool_name, input.tool_input, __sshNotice.homeOf(process.env, process.platform), input.cwd);   // unit 2b: USERPROFILE on Windows
     if (!n) return process.exit(0);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);

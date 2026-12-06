@@ -473,7 +473,7 @@ module.exports = {
     // B-1bdf unit 1 (lane bl-windows, 主开发 r6856): THE SIGN-IN NOTICE's hook — on THIS hub's own machine ONLY (the plan the hub
     // applies to itself carries it; the plan shipped to a paired machine never does: unit 2). Its command starts node only when the
     // call's input names `prefilter` and always exits 0 (src/harness-config.js registerMatchedHookEntries).
-    localHooks: [{ event: 'PreToolUse', matcher: 'Read|Edit|Write|MultiEdit|NotebookRead|NotebookEdit|Glob|Grep|Bash', prefilter: '.ssh' }],
+    localHooks: [{ event: 'PreToolUse', matcher: 'Read|Edit|Write|MultiEdit|NotebookRead|NotebookEdit|Glob|Grep|Bash|PowerShell', prefilter: '.ssh' }],
     sessionStartHonoured: true,
   },
 };
