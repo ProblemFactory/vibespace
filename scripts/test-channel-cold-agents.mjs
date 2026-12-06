@@ -222,7 +222,8 @@ try {
     const rh = await leg('rule-older-red-hot', accessCopy('from-hot', [FROM_HOT]));
     ok(rh.walk.keys.length === 0 && !rh.s.results.length, `RED (a copy deciding from the hot rows): ${rh.walk.keys.length} of the 10 listed, ${rh.s.results.length} found`);
     const rs = await leg('rule-older-red-reach', accessCopy('no-reach', [['        if (ACL.canSee(reach.level)) vis.push({ rec: x.rec, en, reach });\n', '        if (true) vis.push({ rec: x.rec, en, reach });\n', 'a reach check skipped']]));
-    ok(rs.walk.keys.some((k) => /arch_/.test(k)), `RED (a reach check skipped): ${rs.walk.keys.filter((k) => /arch_/.test(k)).length} withheld threads listed`);
+    const leaked = rs.walk.pages.flatMap((p) => p.conversations).filter((c) => /arch_/.test(c.key));   // listed in any row (a hidden reach builds a directory row)
+    ok(leaked.length > 0, `RED (a reach check skipped): ${leaked.length} withheld threads listed`);
     const re = await leg('rule-older-red-end', accessCopy('stretch-ends', [['    else if (!lastVis && moreOlder) {\n', '    else if (false) {\n', 'a withheld stretch that ends the list']]));
     ok(re.walk.keys.length === 0 && re.walk.pages.length === 1, `RED (a withheld stretch that ends the list): the walk ends on page one, ${re.walk.keys.length} of the 10 listed`);
     const rk = await leg('rule-older-red-count', accessCopy('kept-count', [['    const more = (Number(hot.more) || 0) + pv.left.length,', '    const more = (Number(hot.more) || 0) + pv.left.length + K.reduce((s, x) => s + ((store.cold.counts(x.id) || {}).live || 0), 0),', 'more from the archive\'s kept count']]));
@@ -267,7 +268,7 @@ try {
         `singles on: list --all names the ${req.filter((c) => c.older).length} older threads (and the hot one) as requestable, titles through the belt; the plain list still ${r.on.plain.conversations.length}`);
       const rr = await leg('mail-red', accessCopy('every-match', [
         ['seen: (rec, en) => ACL.canSee(reachOf(rec, en).level) });', 'seen: () => true });', 'the judge lets every match through'],
-        ['      if (!ACL.canSee(reachFor(ctx, rec, en).level)) { out.hiddenMatch = true; continue; }', '      if (false) { out.hiddenMatch = true; continue; }', 'the reach after the await skipped'],
+        ['        if (!ACL.canSee(reachFor(ctx, rec, en).level)) { hidden.match = true; continue; }\n        results.push({ key: agentId(en.key)', '        if (false) { hidden.match = true; continue; }\n        results.push({ key: agentId(en.key)', 'the reach after the await skipped'],
       ]));
       ok(rr.off.s.results.length === 21, `RED (a copy whose judge lets every match through, both its checks): ${rr.off.s.results.length} titles returned, the withheld subjects among them`);
     } finally { FAKE.fakePoll.caps.directoryClass = was; }

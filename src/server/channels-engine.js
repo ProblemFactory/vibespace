@@ -12088,7 +12088,7 @@ function create(deps = {}) {
     get stopped() { return stopped; },
     get timer() { return timer; },
     get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
-    get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
+    get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS, pageOrder: FO.pageOrder, afterCursor: FO.afterCursor }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
   };
   const {
     mayUseFor,   // unit what-it-may-use (channels-access)
