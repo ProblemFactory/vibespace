@@ -194,11 +194,24 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   // in memory (no timer; a hub start carries none); the store's read ends every spell (offShapeLift below)
   const groupsHeldNow = () => require('./groups-hold.js').held();
   const unreadSince = new Map();   // conversation id → the first call of its unread spell that read no tier (at most 5000; the oldest leave)
-  const noTier = (ctx) => {
+  // `ran` (r9318 (1)): the tier asked AGAIN after the vendor answered — the same code, the words of a call that DID reach the vendor
+  const noTier = (ctx, { ran = false } = {}) => {
     if (!groupsHeldNow()) { if (unreadSince.size) unreadSince.clear(); return NOT_GRANTED(); }
     const k = String((ctx && ctx.id) || '');
     if (!unreadSince.has(k)) { if (unreadSince.size >= 5000) unreadSince.delete(unreadSince.keys().next().value); unreadSince.set(k, now()); }
-    return now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();
+    const r = now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();
+    return ran ? { ...r, error: F.GROUPS_UNREAD_WITHHELD, withheld: true } : r;
+  };
+  // B-a64a's follow (主开发 r9318 (2)): A SHAPE NEVER OUTLIVES A NOT-MEMBER READ, a stopped conversation included. The store read's prune
+  // judges a conversation that is not running by the groups RECORDED on its shape, so a removal while it was stopped is not seen there;
+  // its OWN call is: a KNOWN tier below Read + write (the store read, nothing unknown) on a credential a Task Group row decides ends ITS
+  // shapes on that credential, saved and pushed as the prune does. Left (the kb says it): a conversation re-added before it ever calls again
+  const endOwnShapes = (ctx, cred, tr) => {
+    if (groupsHeldNow() || hold.held() || !tr || tr.unknown === true || (ctx && ctx.groupsUnreadable === true)) return;
+    if (['write-ask', 'write-auto', 'write-all'].includes(tr.tier) || !groupDecides(cred)) return;
+    const pk = pkOf(ctx), n = state.shapes.length;
+    state.shapes = state.shapes.filter((s) => !(s.cred === cred && s.principal === pk));
+    if (state.shapes.length !== n) { save(); notifyOwner([]); }
   };
 
   /** A mount's bearer: the stored access token while fresh, else ONE refresh with the mount's own client at the row's
@@ -291,7 +304,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       for (;;) {
         c.charge();
         res = await vendorFetch(F.urlOf(cur), { method: cur.method, headers: { ...cur.headers, authorization: `Bearer ${token}` }, body: cur.body || undefined }, F.vendorRowOf(c), ac ? ac.signal : null);
-        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };   // …or while the vendor answered: the answer is withheld (the audit keeps that it ran)
+        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };   // …or while the vendor answered: the answer is withheld (the audit keeps that it ran)
         const location = res.headers.get('location');
         if (!F.REDIRECT_STATUSES.includes(res.status) || !location) break;
         if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});   // the 3xx's own body is never read
@@ -306,7 +319,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     let b;
     try { b = await readBounded(res); }
     catch (e) { if (stream && stream.signal && stream.signal.aborted) return { ...{ ok: false, code: 'api_stream_stopped', error: 'the asking call ended before the file came — nothing was kept' }, status: res.status }; return { ok: false, code: 'api_vendor_unreachable', status: res.status, error: `the vendor's answer stopped coming (${String((e && e.name === 'TimeoutError' ? e.message : e && e.message) || e).slice(0, 200)})` }; }   // r8348 (b): an answer that stops is ended by its deadline and said
-    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };
+    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };
     // the bearer itself never rides an answer — a vendor echo of the request is cut out of ANY body, binary too (verify r1 M5)
     const hdrs = F.responseHeaders(res.headers);
     for (const k of Object.keys(hdrs)) hdrs[k] = hdrs[k].split(token).join(REDACTED);
@@ -402,7 +415,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     try { k = await eng().apiKeep({ cred, conv: ctx.id, id: stream.id, at, name, mime, stated, stream: body(), bound: stream.bound }); }
     catch (e) { k = { ok: false, code: 'api_stream_broken', error: String((e && e.message) || e).slice(0, 200) }; }
     if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
-    if (revoked || tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };
+    if (revoked || tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };
     if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
     if (slow) return { ...F.streamTooSlow(TOTAL_MS, { received: got }), status: res.status };
     // the full round's fold (e): a stop that lands AFTER the last chunk — the caller is gone: what landed goes again, nothing is kept for it
@@ -573,7 +586,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const tr = tierNow(ctx, cred);
     const c = tr.tier !== 'none' && allCreds().some((x) => x.id === cred) ? credentialOf(cred) : null;
     const v = F.vendorRowOf(c);
-    if (!v) return noTier(ctx);
+    if (!v) return tr.tier === 'none' ? noTier(ctx) : NOT_GRANTED();   // r9318 (4): a tier that passed with no vendor row is no unread store
     // B-4e97: the hosts the HELD token reaches; the rest named with the scopes they need (the consent is the owner's)
     const r = F.reachOf(v, c && typeof c.scopes === 'function' ? c.scopes() : null);
     return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX } };
@@ -659,6 +672,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // log (the owner sees who asked); an id that names no credential writes nothing (no file for a made-up id), and
     // the agent's answer is the same either way (no existence oracle). The branch only logs (test-vendor-whitelist §14).
     const tr = tierNow(ctx, cred);
+    endOwnShapes(ctx, cred, tr);   // r9318 (2): a stopped conversation's shape ends at its own known not-member read
     const c = tr.tier !== 'none' ? credentialOf(cred) : null;
     if (!c) { const no = noTier(ctx); if (tr.tier === 'none' && allCreds().some((x) => x.id === cred)) line(asked(), { verdict: 'refused', code: no.code }); return no; }
     const v = F.validateRequest(c, input);
@@ -725,7 +739,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
     if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
-    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx, { ran: sentOf(r) });
     return { ...r, touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
   /** One of the caller's OWN proposals (its outcome, for `wait`); another's = the uniform not-found. */

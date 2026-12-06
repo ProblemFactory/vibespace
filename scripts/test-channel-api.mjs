@@ -758,11 +758,11 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
     const opened = [];
     const world = async ({ Orch = ORCH, Eng = ENG, tag = 'w', d = null, e = null, skew = 0 } = {}) => {
       const dir = d || fs.mkdtempSync(path.join(tmpRoot, `a64a-${tag}-`));
-      const W = { roster: [{ cid: 'conv-A', name: 'Agent A', groups: ['T-G'], inherited: [] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }, { cid: 'conv-C', name: 'Agent C', groups: ['T-G'], inherited: [] }], lineage: () => [], skew, pushed: 0, vendor: 0 };
+      const W = { roster: [{ cid: 'conv-A', name: 'Agent A', groups: ['T-G'], inherited: [] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }, { cid: 'conv-C', name: 'Agent C', groups: ['T-G'], inherited: [] }], lineage: () => [], skew, base: Date.now(), pushed: 0, vendor: 0, onFetch: null };
       // the live roster as the hub draws it: while the Task Groups store is HELD its state is empty (src/task-groups.js: nothing read), so a row lists no group
       const eng = e || Eng.create({ dataDir: dir, log: quiet, fetch: async () => { throw new Error('no network'); }, liveSessions: () => { const r = typeof W.roster === 'function' ? W.roster() : W.roster; return heldNow ? r.map((x) => ({ ...x, groups: [], inherited: [] })) : r; }, lineageOf: (ids) => W.lineage(ids) });
       if (!e) await eng.store.adapters.update((a) => { a.adapters.push({ id: 'acme-1', kind: 'acme', label: 'Acme (test)', enabled: true, options: {} }, { id: 'acme-2', kind: 'acme', label: 'Acme two', enabled: true, options: {} }); });
-      const api = Orch.create({ dataDir: dir, engine: eng, fetchFn: (u, i) => { W.vendor++; return fetchFn(u, i); }, broadcast: (m) => { if (m && m.type === 'channel-api-updated') W.pushed++; }, writer: LW(), now: () => Date.now() + W.skew });
+      const api = Orch.create({ dataDir: dir, engine: eng, fetchFn: async (u, i) => { W.vendor++; const res = await fetchFn(u, i); if (typeof W.onFetch === 'function') W.onFetch(); return res; }, broadcast: (m) => { if (m && m.type === 'channel-api-updated') W.pushed++; }, writer: LW(), now: () => W.base + W.skew });   // r9318 (4): the door's clock is a counter the scene sets
       opened.push({ api, eng: e ? null : eng });
       if (!e) {
         await api.setTiers('acme-1', [{ principal: { kind: 'group', id: 'T-G', name: 'G' }, tier: 'write-ask' }, { principal: { kind: 'agent', id: 'conv-B' }, tier: 'write-ask' }]);
@@ -867,10 +867,52 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
         const heldMark = w.eng.apiTierFor({ ...rec, groupsUnreadable: true }, 'acme-1');
         out.flag = { known: `${known.tier}${known.unknown ? '?' : ''}`, beingRead: `${beingRead.tier}${beingRead.unknown ? '?' : ''}`, threw: `${threw.tier}${threw.unknown ? '?' : ''}`, heldMark: `${heldMark.tier}${heldMark.unknown ? '?' : ''}` };
       }
+      // r9318 (1): A CALL THAT REACHED THE VENDOR is never told «nothing ran» — the store goes held WHILE the vendor answers. Two roads: an
+      // agent's call through its kept shape (the re-ask after the run) and the person's Approve of a card (the run's re-ask after the fetch)
+      const ranScene = async (Orch, tag) => {
+        heldNow = false;
+        const w = await world({ Orch, tag });
+        const o = { made: await always(w, 'conv-A', 'acme-1') };
+        const card = await write(w, 'conv-A', 'acme-1', '/v1/other');
+        let s0 = w.W.vendor;
+        w.W.onFetch = () => { heldNow = true; };
+        const r = await write(w, 'conv-A');
+        w.W.onFetch = null; heldNow = false;
+        o.call = { code: r.code, withheld: r.withheld === true, words: String(r.error || ''), sent: w.W.vendor - s0 };
+        s0 = w.W.vendor;
+        w.W.onFetch = () => { heldNow = true; };
+        const a = card.proposal ? await w.api.approve(card.proposal.id, { digest: card.proposal.digest }) : { code: card.code };
+        w.W.onFetch = null; heldNow = false;
+        const res = a && a.proposal && a.proposal.result ? a.proposal.result : {};
+        o.approve = { code: res.code || a.code || null, words: String(res.error || ''), sent: w.W.vendor - s0 };
+        return o;
+      };
+      out.ran = await ranScene(ORCH, 'ran');
+      // r9318 (2): A STOPPED conversation taken out of its group (no roster row: the prune judges the groups RECORDED on its shape) —
+      // resumed, ONE call of its own reads a known not-member and ends its shape there; a re-add then ASKS
+      const stoppedScene = async (Orch, tag) => {
+        heldNow = false;
+        const w = await world({ Orch, tag });
+        const o = { made: await always(w, 'conv-A', 'acme-1') };
+        w.W.roster = w.W.roster.filter((x) => x.cid !== 'conv-A');
+        GH.noteChange(); o.afterRemoval = shapes(w, 'conv-A');
+        w.W.roster = [...w.W.roster, { cid: 'conv-A', name: 'Agent A', groups: [], inherited: [] }];
+        o.call = (await w.api.call(ctxOf(w, 'conv-A'), { cred: 'acme-1', method: 'GET', path: '/v1/items' })).code;
+        o.afterCall = shapes(w, 'conv-A');
+        w.W.roster = w.W.roster.map((x) => (x.cid === 'conv-A' ? { ...x, groups: ['T-G'] } : x));
+        GH.noteChange();
+        o.reAdd = (await write(w, 'conv-A')).code || 'ran';
+        return o;
+      };
+      out.stopped = await stoppedScene(ORCH, 'stopped');
+      // r9318 (3): the roster's groups read that THROWS is UNREAD, never «in no group»
+      const RP = require(path.join(REPO, 'src/server/roster-pass.js'));
+      const rosterOf = (M) => M.sessionRoster({ sessions: () => [['w1', { name: 'one', cwd: '/w' }]], tasks: () => ({ groupsForSession: () => { throw new Error('the store'); }, grantGroupsOf: () => ({ inherited: [] }), rev: () => 1 }), addressableId: () => 'conv-A', statusKey: () => 'k' }).build();
+      out.rosterThrew = JSON.stringify(rosterOf(RP).map((x) => ({ groups: x.groups, unread: x.groupsUnread === true })));
       // THE REDS, each a copy of the product with ONE named edit
       const RedWord = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    if (!c) { const no = noTier(ctx);', '    if (!c) { const no = NOT_GRANTED();'), 'a64a-revoke-word');
       out.redWord = (await heldScene(RedWord, 'red-word')).o.codes[0];
-      const RedBound = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    return now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();', '    return F.groupsUnreadNow();'), 'a64a-no-bound');
+      const RedBound = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    const r = now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();', '    const r = F.groupsUnreadNow();'), 'a64a-no-bound');
       out.redBound = (await heldScene(RedBound, 'red-bound')).o.codes.slice(2).join();
       const RedOracle = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    if (!c) { const no = noTier(ctx);', '    if (!c) { const no = allCreds().some((x) => x.id === cred) ? noTier(ctx) : NOT_GRANTED();'), 'a64a-oracle');
       out.redOracle = (await heldScene(RedOracle, 'red-oracle')).o.uniform;
@@ -883,6 +925,18 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       const NEWJ = "const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }";
       const EngNoFlag = MUT.load('src/server/channels-engine.js', mutate(ESRC2, NEWJ, "return ACL.effectiveApi(j, String(cred || ''), apiGrants()); }"), 'a64a-engine-no-flag');
       out.redFlag = await unknownScene(ORCH, EngNoFlag, 'red-flag');
+      const RedRanCall = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx, { ran: sentOf(r) });", "    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);"), 'a64a-call-says-nothing-ran');
+      out.redRanCall = (await ranScene(RedRanCall, 'red-ran-call')).call.words;
+      const RedRanFetch = MUT.load('src/server/channel-api.js', mutate(OSRC0, "        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran: true }), withheld: true, status: res.status };", "        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };"), 'a64a-fetch-says-nothing-ran');
+      out.redRanFetch = (await ranScene(RedRanFetch, 'red-ran-fetch')).approve.words;
+      const RedStopped = MUT.load('src/server/channel-api.js', mutate(OSRC0, "    endOwnShapes(ctx, cred, tr);   // r9318 (2): a stopped conversation's shape ends at its own known not-member read\n", ''), 'a64a-stopped-outlives');
+      out.redStopped = await stoppedScene(RedStopped, 'red-stopped');
+      const RedRoster = MUT.load('src/server/roster-pass.js', mutate(textOf('src/server/roster-pass.js'), 'unread = !!gs.unread; } catch { unread = true; }', 'unread = !!gs.unread; } catch { }'), 'a64a-roster-throw-none');
+      out.redRoster = JSON.stringify(rosterOf(RedRoster).map((x) => ({ groups: x.groups, unread: x.groupsUnread === true })));
+      const RedNoGroupTouched = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      if (!groupDecides(s.cred)) return true;', '      if (!groupDecides(s.cred)) return false;'), 'a64a-prune-touches-no-group');
+      out.redNoGroup = await pruneScene(RedNoGroupTouched, 'red-nogroup');
+      const RedCards = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    state.shapes = kept;\n', "    state.shapes = kept;\n    for (const p of Object.values(state.proposals)) if (p && p.status === 'pending') p.status = 'rejected';\n"), 'a64a-prune-takes-cards');
+      out.redCards = await pruneScene(RedCards, 'red-cards');
     } catch (e) { out.err = String((e && e.stack) || e).slice(0, 400); }
     heldNow = false; GH.setHeld(null);
     for (const o of opened) { try { o.api.close(); } catch { } try { if (o.eng) o.eng.stop(); } catch { } }
@@ -906,6 +960,17 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
     ok(!!out.redPrune && !!out.redPrune.after && out.redPrune.after.a === 1 && out.redPrune.reAdd === 'ran', 'RED CONTROL: today\'s store read (only the shapes kept on an unknown end) leaves the removed principal\'s shape, and a re-add runs with no ask — leg (b) would go red', out.redPrune);
     ok(!!out.redUnknown && (out.redUnknown.threw === 0 || out.redUnknown.beingRead === 0), 'RED CONTROL: a prune that ends on an unknown tier takes the shape on a read that threw — leg (i) would go red', out.redUnknown);
     ok(!!out.redFlag && (out.redFlag.threw === 0 || out.redFlag.beingRead === 0), 'RED CONTROL: the engine before this unit (no unknown on its answer) lets the prune end a shape on an unknown — the flag leg would go red', out.redFlag);
+    // the follow (主开发 r9318)
+    const WW = F.GROUPS_UNREAD_WITHHELD, RN = out.ran || {};
+    ok(RN.made === 'ran' && !!RN.call && RN.call.code === 'groups_unreadable' && RN.call.withheld === true && RN.call.words === WW && !/nothing ran/.test(RN.call.words) && RN.call.sent === 1 && !!RN.approve && RN.approve.code === 'groups_unreadable' && RN.approve.words === WW && RN.approve.sent === 1,
+      'B-a64a follow (1): a call that REACHED the vendor while the store went held is told so — the same code, «the call reached the vendor, but its answer is withheld … do not repeat it blindly», never «nothing ran» — on the agent\'s call and on the person\'s Approve', RN);
+    ok(/nothing ran/.test(out.redRanCall || '') && /nothing ran/.test(out.redRanFetch || ''), 'RED CONTROL: a door whose re-ask after the run, and one whose re-ask after the fetch, answer the plain unread words — «nothing ran» for a call that ran; the leg above would go red', { call: out.redRanCall, fetch: out.redRanFetch });
+    const SP = out.stopped || {};
+    ok(SP.made === 'ran' && SP.afterRemoval === 1 && SP.call === 'api_not_granted' && SP.afterCall === 0 && SP.reAdd === 'api_pending', 'B-a64a follow (2): a STOPPED conversation taken out of its group — the store read cannot see it (its shape stands on the recorded groups); resumed, its own call reads a known not-member and ENDS its shape; re-added, its next write ASKS', SP);
+    ok(!!out.redStopped && out.redStopped.afterCall === 1 && out.redStopped.reAdd === 'ran', 'RED CONTROL: a door whose call ends nothing keeps the shape through the removal, and a re-add runs the write with no ask — the leg above would go red', out.redStopped);
+    ok(out.rosterThrew === '[{"groups":[],"unread":true}]' && out.redRoster === '[{"groups":[],"unread":false}]', `B-a64a follow (3): the roster's groups read that throws is UNREAD (${out.rosterThrew}); RED CONTROL: the catch as before answers «in no group» (${out.redRoster}) — the prune would end on it`);
+    ok(!!out.redNoGroup && !!out.redNoGroup.after && out.redNoGroup.after.c === 0, 'RED CONTROL (ii): a prune that judges a credential no Task Group row touches ends the All-agents shape — leg (ii) would go red', out.redNoGroup && out.redNoGroup.after);
+    ok(!!out.redCards && out.redCards.card !== 'pending', 'RED CONTROL (iii): a prune that also takes the person\'s waiting cards leaves the card not pending — leg (iii) would go red', out.redCards && out.redCards.card);
   }
   // the CLI against a loopback agent surface over this ORCH
   const srv = http.createServer((req, res) => {

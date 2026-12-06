@@ -455,8 +455,12 @@ function groupsUnreadNow() {
   return refuse('groups_unreadable', 'Task Groups cannot be read right now, so access that comes through a Task Group could not be judged — nothing ran; it is judged again by itself once they read: try again in a minute');
 }
 function groupsUnreadBound() {
-  return refuse('api_groups_unread_bound', `whether this conversation still holds access to that credential could not be read for ${Math.round(GROUPS_UNREAD_BOUND_MS / 1000)} s — the Task Groups' folder could not be read; nothing ran. Stop trying it now: it works again by itself once they read, and your always-allowed calls are kept`);
+  return refuse('api_groups_unread_bound', `whether this conversation still holds access to that credential could not be read for ${Math.round(GROUPS_UNREAD_BOUND_MS / 1000)} s — the Task Groups' folder could not be read; nothing ran. Stop trying it now: it is judged again by itself once they read, and your always-allowed calls are kept`);
 }
+/** B-a64a's follow (主开发 r9318 (1)): A CALL THAT ALREADY REACHED THE VENDOR is never told «nothing ran» — where the tier is asked again
+ *  AFTER the vendor answered (after the fetch, after the bounded read, on the streamed road, after the run) and Task Groups are held, the
+ *  reply keeps its code (groups_unreadable, or the bound's) and says this instead: a repeat could do it twice */
+const GROUPS_UNREAD_WITHHELD = 'the call reached the vendor, but its answer is withheld: Task Groups cannot be read right now, so whether this conversation still holds access to that credential could not be judged — do not repeat it blindly: once they read, check first whether it took effect';
 /** A body that did not finish within the read's whole bound (`ms`): its words (nothing kept). */
 function streamTooSlow(ms, { received = null } = {}) {
   return refuse('api_stream_slow', `the file did not finish coming within ${Math.round(Number(ms) / 60e3)} minutes — nothing was kept; the vendor answered too slowly for one read`, Number(received) > 0 ? { received: Number(received) } : {});
@@ -481,5 +485,5 @@ module.exports = {
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
-  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, GROUPS_UNREAD_BOUND_MS, groupsUnreadNow, groupsUnreadBound, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
+  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, GROUPS_UNREAD_BOUND_MS, groupsUnreadNow, groupsUnreadBound, GROUPS_UNREAD_WITHHELD, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
 };
