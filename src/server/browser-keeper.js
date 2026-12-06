@@ -2491,6 +2491,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function unreadStateOf(profileId, browserKey) {
     const r = unreadAt.get(unreadKeyOf(profileId, String(browserKey)));
     if (!r || !B.pastUnreadBound(r.since, now())) return 0;
+    if (!r.said) { try { unreadBoundOf(profile(profileId), String(browserKey)); } catch { /* said at the next */ } }   // the bound said ONCE a spell, whoever reads it first (an event's drop too)
     return (watchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;
   }
   /** a readable judgement (or the lease's end): the mark goes; a lift after the bound is said with the events its channel did not forward */
