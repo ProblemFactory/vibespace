@@ -179,21 +179,33 @@ function ledgerView(ledger, L, liveLine, marks = null) {
     hasId: (id) => ledger._ids.countBefore(id, L) > 0,
   };
 }
-/** the ids the carried fields name (their cards stay FULL in the window, whatever their age) */
+/** E4 seed unit (主开发 r9555): THE CONVERTER's CARRIED MAPS, ONE TABLE — every map by which a later record reaches an earlier card, each with
+ *  its word: «seed» (a resident converted from a stamp below such a card gets the map's keys in its seed, so a later record merges into
+ *  the card above — not held there — and draws no second card at the seam) or «window» (window only, by design: its reason said). The
+ *  pass keeps the cards these maps name FULL whatever their age (namedIds reads exactly this table); a map in neither word is red
+ *  (test-range-identity §10b) */
+const vals = (m) => [...(m || new Map()).values()];
+const CARRIED = [
+  { name: 'pendingToolCalls', ids: (mm) => vals(mm.pendingToolCalls).map((v) => v && v.msgId), word: 'window', why: 'a result whose call lies above the stamp is the older page\'s: the range pairs it (stage 1\'s far feed); the resident drops a result with no call of its own' },
+  { name: 'taskMsgByToolUse', ids: (mm) => vals(mm.taskMsgByToolUse), word: 'window', why: 'a task card above the stamp closes on its older page through the range\'s live copy (stage 2a); the resident has no card to close and draws none' },
+  { name: 'taskMsgByTaskId', ids: (mm) => vals(mm.taskMsgByTaskId), word: 'window', why: 'the same card by its task id: a close or a progress for a card above the stamp reaches no card here and draws none' },
+  { name: 'userMessageIds', ids: (mm) => vals(mm.userMessageIds), word: 'window', why: 'a person\'s message drawn above the stamp: its queue chips and frame stamps edit that card only; an edit draws no card' },
+  { name: '_shapeDrift', ids: (mm) => vals(mm._shapeDrift).map((v) => v && v.msgId), word: 'seed', why: 'a record shape that grew, carded once a conversation: a later record of that shape merges into the card above, never a second drift card', take: (mm) => [...(mm._shapeDrift || new Map())].map(([k, e]) => [k, { msgId: e && e.msgId, fields: [...((e && e.fields) || [])], enums: [...((e && e.enums) || [])] }]) },
+  { name: '_codeChangeCards', ids: (mm) => vals(mm._codeChangeCards), word: 'seed', why: 'a code change or a pull request, carded once by its url: a later record of it merges into the card above, never a second card at the seam', take: (mm) => [...(mm._codeChangeCards || new Map())] },
+  { name: '_autoAllowLines', ids: (mm) => vals(mm._autoAllowLines), word: 'window', why: 'the hub\'s auto-allow line edits its ask\'s card; the ask and its line come in one stretch of records, and an edit draws no card' },
+  { name: '_webuiCopies', ids: (mm) => vals(mm._webuiCopies).map((v) => v && v.id), word: 'window', why: 'the CLI claims a hub-sent copy by the records right after it; the 12-card look back (in the seed) catches a copy drawn just above the stamp' },
+  { name: '_askIds', ids: (mm) => [...(mm._askIds || [])], word: 'window', why: 'a permission ask answered after the stamp settles its card above; a settle draws no card' },
+  { name: '_lateWaiting', ids: (mm) => [...(mm._lateWaiting || [])], word: 'window', why: 'a late allow\'s wait ends on its card above; the end draws no card' },
+  { name: '_initMsgId', ids: (mm) => [mm._initMsgId], word: 'window', why: 'the init card is the session\'s first frame (a stream record); its command list edits that card, never a second one' },
+  { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'seed', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it; a stamp may fall between the two records, so the last hook card\'s name, time and payload head ride the seed and the second record draws no card', take: (mm) => { const h = mm._lastHookCard; return h && typeof h.name === 'string' && Number.isFinite(h.ts) ? { name: h.name, ts: h.ts, msgId: typeof h.msgId === 'string' ? h.msgId : null, outHead: typeof h.outHead === 'string' ? h.outHead : null } : null; } },
+  { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'seed', why: 'a safety stop is ONE card for its two records, the notice and the nudge; a stamp may fall between them, so the open stop and the half its card holds ride the seed and the other half merges into the card above (its older page draws it whole)', take: (mm) => { const s = mm._openSafetyStop, m = s && mm.messageIndex && mm.messageIndex.get(s.id), b = m && m.content && m.content[0]; return s && b && Number.isFinite(s.turn) ? { id: s.id, turn: s.turn, notice: !!b.notice, nudge: !!b.nudge } : null; } },
+  { name: '_rewindAsked', ids: (mm) => [mm._rewindAsked && mm._rewindAsked.lastId], word: 'window', why: 'a rewind request is the hub\'s own live record, never in a transcript conversion' },
+  { name: '_afloat', ids: (mm) => (mm._afloat || []).map((m) => m && m.id), word: 'window', why: 'an afloat message lands in the same stretch of records; a resident beginning below it holds none' },
+];
+/** the ids the carried fields name (their cards stay FULL in the window, whatever their age) — exactly the table's */
 function namedIds(mm) {
-  const out = new Set(), add = (x) => { if (typeof x === 'string') out.add(x); };
-  for (const v of (mm.pendingToolCalls || new Map()).values()) add(v && v.msgId);
-  for (const v of (mm.taskMsgByToolUse || new Map()).values()) add(v);
-  for (const v of (mm.taskMsgByTaskId || new Map()).values()) add(v);
-  for (const v of (mm.userMessageIds || new Map()).values()) add(v);
-  for (const v of (mm._shapeDrift || new Map()).values()) add(v && v.msgId);
-  for (const v of (mm._codeChangeCards || new Map()).values()) add(v);
-  for (const v of (mm._autoAllowLines || new Map()).values()) add(v);
-  for (const v of (mm._webuiCopies || new Map()).values()) add(v && v.id);
-  for (const id of (mm._askIds || [])) add(id);
-  for (const id of (mm._lateWaiting || [])) add(id);
-  add(mm._initMsgId); add(mm._lastHookCard && mm._lastHookCard.msgId); add(mm._openSafetyStop && mm._openSafetyStop.id); add(mm._rewindAsked && mm._rewindAsked.lastId);
-  for (const m of (mm._afloat || [])) add(m && m.id);
+  const out = new Set();
+  for (const c of CARRIED) for (const id of c.ids(mm)) if (typeof id === 'string') out.add(id);
   return out;
 }
 /** the live pass: every new card stamped (mint order, mint line — non-enumerable: never on a card that leaves the hub); then, past
@@ -400,10 +412,12 @@ function seedIn(pass, entryAt, L, end) {
   const peers = [...(mm._peerMsgIds || [])];
   const lp = typeof mm._lastPlaced === 'function' ? mm._lastPlaced() : null;
   const streamAbove = !!(lp && lp.role === 'assistant' && lp.status === 'streaming' && lp.content && lp.content[0] && lp.content[0].type === 'text');   // the converter writes the next text record into it
+  // E4 seed unit (r9555): the merge-by-key maps as they stand at L (the table's «seed» rows)
+  const merge = {}; for (const c of CARRIED) if (c.word === 'seed') merge[c.name] = c.take(mm);
   const touch = (k) => { if (!first.has(k)) first.set(k, base.get(k) || 0); };
   mm._rkCounts = { get: (k) => { touch(k); return base.get(k); }, set(k, n) { touch(k); base.set(k, n); return this; }, has: (k) => { touch(k); return base.has(k); } };
   for (let k = L; k < end; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
-  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers, ...(streamAbove ? { streamAbove: true } : {}) };
+  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers, merge, ...(streamAbove ? { streamAbove: true } : {}) };
 }
 /** a fresh manager seeded before its first record (the manager's own applySeed: the device bundle carries the manager, never this file) */
 function applySeed(mm, seed) { return mm && typeof mm.applySeed === 'function' ? mm.applySeed(seed) : mm; }
@@ -417,4 +431,4 @@ function passable(backend) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };

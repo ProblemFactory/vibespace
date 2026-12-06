@@ -542,6 +542,14 @@ class MessageManager extends MessageWindow {
     if (Array.isArray(seed.peers)) for (const id of seed.peers) if (typeof id === 'string') this._peerMsgIds.add(id);
     if (seed.streamAbove === true) this._streamAbove = true;   // the last card placed before the stamp is a streaming text card
     if (Array.isArray(seed.look) && seed.look.length) this._lookBack = seed.look.map((c) => { const m = { role: c.role, content: [{ type: 'text', text: String(c.text || '') }] }; if (c.peer !== undefined) m[PEER_RECORDED] = c.peer; return m; });
+    // E4 seed unit (主开发 r9555): the merge-by-key maps the seed carries (src/history-pass.js CARRIED, the «seed» rows): a later record of a
+    // card drawn above the stamp merges into that card — not held here — and draws no second card at the seam
+    const mg = seed.merge && typeof seed.merge === 'object' ? seed.merge : {};
+    if (Array.isArray(mg._codeChangeCards)) this._codeChangeCards = new Map(mg._codeChangeCards.filter((e) => Array.isArray(e) && typeof e[0] === 'string'));
+    const hk = mg._lastHookCard, ss = mg._openSafetyStop;
+    if (hk && typeof hk === 'object' && typeof hk.name === 'string' && Number.isFinite(hk.ts)) this._lastHookCard = { name: hk.name, ts: hk.ts, msgId: typeof hk.msgId === 'string' ? hk.msgId : null, ...(typeof hk.outHead === 'string' ? { outHead: hk.outHead } : {}) };
+    if (ss && typeof ss === 'object' && typeof ss.id === 'string' && Number.isFinite(ss.turn)) this._openSafetyStop = { id: ss.id, turn: ss.turn, held: { notice: !!ss.notice, nudge: !!ss.nudge } };
+    if (Array.isArray(mg._shapeDrift)) this._shapeDrift = new Map(mg._shapeDrift.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && e[1]).map(([k, e]) => [k, { msgId: e.msgId, fields: new Set(e.fields || []), enums: new Set(e.enums || []) }]));
     return this;
   }
   _recentUserTextIncludes(body) {
@@ -1806,6 +1814,10 @@ class MessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'edit', id: open.id, fields: { content: open.content } });
       return;
     }
+    // E4 seed unit (主开发 r9555): a stop SEEDED from a stamp between its two records — its card lies above the stamp, not held here:
+    // the other half merges into that card (its older page draws the whole's card), never a second card at the seam
+    const sd = this._openSafetyStop;
+    if (!open && sd && sd.held && sd.turn === this.turnIndex && (half.notice ? !sd.held.notice : !sd.held.nudge)) { this._openSafetyStop = null; return; }
     const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'safety-stop', content: [{ type: 'safety_stop', notice: null, model: null, noticeRow: null, nudge: null, nudgeRow: null, ...half }] });
     this._openSafetyStop = { id: msg.id, turn: this.turnIndex };
     if (emit) this._emit({ op: 'create', message: msg });
