@@ -2,6 +2,110 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.436 — 2026-12-06
+
+### Added
+
+- Another VibeSpace can now use an agent browser profile you allow in «Who can use it»: «Link another VibeSpace…» gives it a one-time code (with sign-in on).
+- The Agent browser panel lists your «Linked VibeSpaces»: when each was added and last used, its last commands, «Close its tab» and End link.
+- A linked VibeSpace's agents read a page as its interactive tree: never what is typed in its fields, never its HTML, and they cannot paste into it.
+- «Watch» on a linked VibeSpace's row shows the tab its agent uses on your profile; it ends when that use ends, and you change nothing there unless you take over.
+- In that window «Take over» lets you drive the tab and «Hand back» returns it: its agent's next command is told who drives and for how long; nothing wakes it.
+- An agent you hand a Mac's desktop to can now take a screenshot: one frame of the picture your window shows.
+- Connections can now sign a command-line tool in or renew its sign-in (off by default): a For you card opens it with the approval link and its code.
+- The Vault has a new kind, User name, shown and never masked in agents' output; «It is a user name» on a stored secret's row turns it into one.
+- When an agent asks you for a user name, the request's own page gives a plain box, «Type the user name here», that shows what you type.
+- In Channels, «Fetch all earlier messages» on an account's card, or in a conversation's ⋯ menu, fetches its history in the background and says why it waits.
+- Channels now fetches a message's attachments by itself up to a size you set (200 MB by default, Off to No limit); larger ones wait until you open them.
+- In Files, a row's menu and the window's own menu (on a phone too) offer «Paste N items into «folder»», into the folder the window shows.
+- Uploads show one line for the whole batch, in the chat box and in Files: files done, percent, size, speed and time left.
+- An upload of 8 MB or more goes up in pieces: after a lost connection, a phone put away or a restart, it pauses and goes on from where it stopped.
+- A new conversation that takes a reset mark's try says «Started on {name}: you marked it reset, not yet confirmed — its first turn tells.»
+- When no account can take it, your Continue on a conversation stopped at a limit tries the account you marked reset, at once, as its one try.
+- On a VibeSpace pod, an overdue update now restarts the pod by itself after 2 quiet hours, announced 10 minutes ahead; any activity or «Not now» puts it off.
+- The System window's memory list adds «chat histories in memory», with its budget and what cannot be let go now, and «chat histories off screen», in characters.
+- Chat histories off screen ten minutes or more are let go once those in memory pass their budget, and load again when shown; Settings › Chat can turn it off.
+- With «Paired frontends…» on in Settings (off by default), an app or page of your own can ask to pair; once you pin its key, it reads your For you list.
+
+### Changed
+
+- Channels now keeps every message by default; «Keep channel messages» in Settings → Channels can still remove older ones by age or count.
+- After a restart or reload, chat windows not on screen come back at once with recent messages; their saved history loads when first shown.
+- Pasting a folder onto one of the same name merges it, on this machine, over SSH and between machines; «Overwrite?» says same-name files are replaced.
+- A storage mount parked because its listing kept hanging now tries again by itself at growing intervals up to an hour; its row says when.
+- A shell, job or desktop app whose folder is on a disconnected storage is now refused with «Show in Remote», or waits until the storage is back.
+- Stopping a job in a container lets what its processes start in answer finish within the grace; its card counts those left, those ended and those not judged.
+- A conversation on a paired machine whose agent may still run there now stays stopped and says how to check and end it, instead of showing as crashed.
+- An Antigravity account's usage is now read after each of its turns on this machine, at most once in five minutes and 288 times a day.
+- Under its totals the Usage window now says when a machine's newest usage for a month waits while its ledger file is read, or could not be read; nothing is lost.
+- Updating Claude Code in Manage agents first warns when a pool would be left without a usable account during its check; «Update anyway» goes ahead.
+- The Vault's locked notice in For you now has «Unlock…» and can no longer be marked done or dismissed: it closes when you unlock.
+- An agent browser's press on an element another one covers is now refused with the reason, and nothing is pressed.
+- When a Mac's screen helper needs allowing again after an update, VibeSpace gives the steps that work, and «Open Settings and Finder» opens both.
+- When an update of your VibeSpace pod is refused, its strip's button now reads «Ask again» instead of «Restart now».
+- An agent reading an HTML mail gets each link's address and a mark for each picture, and can fetch a picture inside it; older mail too where its body was kept.
+
+### Fixed
+
+- A VibeSpace notice now stands where it happened in a conversation and is no longer lost when the history reloads; an unanswered reset credit offer is kept.
+- A conversation whose saved history cannot be read, or whose machine does not answer, now says so with «Try now» instead of looking empty; Codex too.
+- Loading earlier messages of a conversation that grew while open no longer repeats those already shown; one on a paired machine may still repeat some once.
+- A conversation whose history ends on a rewind now shows the taken-back messages struck through, with the rewind's notice, wherever it is opened.
+- Scrolling up a long conversation, the wheel notch that lands just as older messages load now moves the view like every other notch.
+- After a restart, a conversation whose files read slowly no longer holds VibeSpace up: it shows «its files are still being read» and opens once read.
+- When the pool cannot place a conversation's restart anywhere, it now waits and says so, instead of ending the live conversation and reopening it empty.
+- Mark as reset's try may also continue a conversation pinned to that account, or one pinned to an account that is used up.
+- A reset mark's try sent before VibeSpace restarts still counts after it; if VibeSpace cannot save that the try was used, it does not send it and says so.
+- A usage-limit refusal VibeSpace cannot tie to an account shows the vendor's words and gets one try at the time it names; a second in a row waits for Continue.
+- A reset mark's try is no longer counted failed when VibeSpace cannot tell which sign-in a refusal came from: its row says so and offers «Try again».
+- Loading a saved layout now brings back its windows, Settings and Usage too, keeps an open chat in place, and says in one note what it could not bring back.
+- A conversation ended right after it was made no longer leaves a process or files behind; if some may still run, you are told their ids and its row stays.
+- A conversation that ended by itself now says how and when (its exit code or signal), never a bare «Stopped»; after a restart no waiting message starts it.
+- The account pool's notices and the auto-resume card in a conversation now come in your language; before, the notices were always English and the card Chinese.
+- A new conversation given a reset mark that never sends a turn leaves it untried; after a second one, the row says new conversations no longer try it.
+- When a usage refresh reads nothing, the usage meter and Manage agents say why in your language; states that are not failures no longer show as errors.
+- When Anthropic refuses a turn at a weekly limit without naming which, only that model's limit is marked, as a guess; other models still use the account.
+- In Settings, a draft the LLM plugin refuses because today's spending could not be read now says so in plain words: nothing was spent, try again.
+- An Antigravity conversation stopped by the vendor's error now says so; a waiting message starts it once at most, then only your Resume does.
+- A conversation whose saved state a power cut left unreadable now waits for your Resume; before, a message waiting for it could restart it by itself.
+- On a paired machine, a refused Terminate now says the process's start differs from the recorded one, names its pid, and says to end it there if it runs.
+- On a paired machine, a Codex or Claude conversation whose connection broke now reconnects, and your next message gets through instead of being lost.
+- On a paired machine, a conversation over a week old is no longer cut loose or started again as new: a reconnect finds it, and an ended one shows its end.
+- On a paired machine, stopping a conversation recorded before the machine restarted now ends it, instead of saying «not stopped» at every stop.
+- Pairing a machine now ends only the agent process it checked; when it cannot tell which one runs, it ends none, keeps the pairing and says why.
+- Remove dial-out now ends only processes VibeSpace started on that machine, and says when a folder was kept or the removal is unconfirmed or never got there.
+- A file on another machine that cannot be read whole now says so instead of opening short or padded with zeros; its download fails rather than ends short.
+- A remembered Mac desktop sign-in now works on current Macs, says why when it cannot be used, and is not sent again by itself after the Mac refused it.
+- Browsers and desktop apps that VibeSpace starts on a machine with no locale (or plain C) now use UTF-8, so downloaded files keep their own names.
+- An agent browser's live view and Take over now follow the tab the agent works in, also when it opens a new window.
+- When two pages watch the same hidden tab of an agent browser, the second now shows that tab's own picture, not the window the agent has in front.
+- In an agent browser's live view, typing a new address while the last one is still opening no longer sends the rest of it into the page.
+- A Vault fill that meets moved focus in an agent browser now says so instead of «browser rejected typing» (where the browser answers the focus check).
+- In What it may use, the «SSH keys» card now shows only for a Claude Code conversation on this machine, or one an «Always» already names.
+- The Vault's «failed uses in a day» card is now in your language, a line each for who, what and how; many good fills of one entry no longer raise it.
+- When the Vault fills a one-time code into boxes split by digit, the agent is no longer told the fill was refused after the page took it.
+- In Chinese, the Vault's request cards now say «agent» on every line, as the rest of the Vault does.
+- When the Vault cannot read an entry's use count just now, its row says so and reads it again next time, instead of «used 0 times».
+- A Channels group window that could not read its messages now says to press Retry, instead of telling you to open it again.
+- In a narrow Channels panel, a folded account's «need attention» count always shows its number, and the list's buttons wrap instead of scrolling sideways.
+- A connected storage whose provider slows or refuses its requests now says «storage waiting on its provider» and stays connected, in the warning colour.
+- A connected storage whose listing waits behind its own request limit is no longer disconnected; its row says requests are paced and how many wait.
+- A finished copy or upload no longer wipes a path you are typing in a Files window's path bar.
+- Cancelling a running paste now says how much had landed, never a failure; a cancelled Cut keeps the items it did not move on the clipboard.
+- An upload cut by a lost connection now says the file may not have arrived and to upload it again, instead of «Failed to fetch».
+- In a running helper's View Log, the note that earlier records are not shown now stays at the top, and no record is drawn twice.
+- A helper's very large log no longer risks ending VibeSpace: View Log shows its newest part and says how much of it is shown.
+- A job's stop no longer says it «could not look at» processes it did reach, and counts what it stopped and what still stands apart.
+- A job that closed its input no longer ends without an exit record when an answer is written to it.
+- Stopping a service job no longer leaves a child running after its parent ends, or misses one when listing its processes runs late.
+- Stopping a job no longer ends a conversation of a VibeSpace it started from this installation; processes it cannot list are said, and stopped a minute later.
+- A passkey sign-in in an agent browser no longer hangs after an agent filled a login from the vault on that tab.
+- When you browse an agent's browser yourself, a passkey sign-in on your own tab now reaches Chrome's own prompt instead of being refused at once.
+
+### Security
+
+- A machine's borrowed network is now ended when its folder cannot be read for a minute; its row says the folder could not be read.
+
 ## 2.369.435 — 2026-12-04
 
 ### Fixed

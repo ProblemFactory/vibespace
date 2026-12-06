@@ -4,6 +4,26 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.436 — 2026-12-06
+
+### The train: 2.369.435's release onward, cut once at its candidate (主开发 r9350, r9367, r9368, r9369)
+- THE TRAIN, on 2.369.435's release commit 7068bbda2: the records of the lanes, each picked commit by commit (rerere off) in
+  the coordinator's order, each pick's files compared with its lane's own commits; 1190 commits to the candidate 6be054ef9.
+- THE CANDIDATE'S OWN CURES, taken after its first reading: 3282 (the peer door's route says «not known» when the answer's
+  socket broke mid-write, Node 22), 3291 + 3292 + 3295 + 3297 (on a tab a person holds nothing of the product pairs an
+  authenticator, and a tab another holder claims is never the person's by a stamp), 3293 + 3294 (a listing waiting in its own
+  request rate limit is paced, not a strike, measured on the pinned rclone v1.69.3), 3296 (test-window-targets gives the
+  display back before the next leg reads), 3298 (test-refresh-note-chrome's phone leg) and 3299 (history.rangeCards OFF by
+  default in this release: the two chat suites the hosted run read red with it on).
+- THE FAST TIER'S CAP: 3066 s, restated from the gate suite's printed sum at the picked tip (1112 fast rows, 3065.873 s).
+- THE DEVICE BUNDLE: 56 of its 689 inputs moved since 2.369.435's signed bundle, each read by the coordinator before the sign;
+  5569404 bytes, +2.426 % on 2.369.435's 5437513, held to 3 % for this block (主开发 r9041). Signed for 2.369.436; section
+  107's base is restated to the signed size and its margin goes back to 0.02.
+- PROVED: the company scan clean commit by commit (1190) and over the whole range, the hook scans clean with their controls
+  red; the hosted run on ci/train435-1206b (run 47672829546) green in its twelve jobs, read against 2.369.435's own proof
+  (run 47481603802) and the train's earlier runs; test-chat-first-hold, which skipped itself on the runner, read alone on the
+  kit's first machine at the candidate.
+
 ## 2.369.435 — 2026-12-04
 
 ### The hotfix: one unit on 2.369.434, cut once (主开发 r8877, r8878)
