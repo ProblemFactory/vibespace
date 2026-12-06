@@ -144,6 +144,36 @@ function convE() {   // E «the inputs»: an empty hook's card (drawn only with 
   c.person('last ask', 'p9'); c.said('msg_e4e0000004', text('Last answer.'), 'end');
   return c;
 }
+// ── STAGE 2a's stand-ins (主开发 r9280; the stage-2 ten lines' point 9) ──
+function convCut(kind) {   // each cut kind just past a range's end: 24 turns (every third with a call), the kind's record(s), three turns
+  const c = maker(), tag = { cut: '1', leafnull: '2', twin: '3', tomb: '4', heal: '5' }[kind], h2 = (i) => i.toString(16).padStart(2, '0');
+  for (let i = 0; i < 24; i++) {
+    c.person(`${kind} ask ${i}`, `p${i}`);
+    c.said(`msg_e4f${tag}0000${h2(i)}0`, text(`${kind} answer ${i} ${'.'.repeat(30)}`), `r${i}`);
+    if (i % 3 === 0) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`)); c.result(tid, `${i}`); }
+  }
+  const u = (name) => c.recs[c.mark[name]].uuid;
+  const row = (o, name) => c.raw({ type: 'last-prompt', lastPrompt: `${kind} ask 5`, explicit: true, sessionId: SID, ...o }, name);
+  if (kind === 'cut') row({ leafUuid: u('r4'), rewound: true, cutUuid: u('p5') }, 'cut');   // the rewind's row: back to ask 5
+  else if (kind === 'leafnull') row({ leafUuid: null, rewound: true }, 'cut');                // nothing kept: every card goes
+  else if (kind === 'twin') row({ leafUuid: u('p23'), rewound: true }, 'cut');                 // the leaf road with no turn after it: its card goes, no notice
+  else if (kind === 'tomb') c.raw({ type: 'tombstone', message: { type: 'assistant', uuid: u('r20'), message: { id: `msg_e4f${tag}0000${h2(20)}0` } }, uuid: U(7001), timestamp: iso(7001), sessionId: SID }, 'cut');
+  else { row({ leafUuid: u('r4'), rewound: true, cutUuid: u('p5') }, 'cut'); row({ leafUuid: u('r9') }, 'heal'); }   // the CLI healed: no cut
+  for (let i = 0; i < 3; i++) { c.person(`${kind} after ${i}`); c.said(`msg_e4f${tag}0001${h2(i)}0`, text(`${kind} after answer ${i}`)); }
+  return c;
+}
+function convF() {   // F «a task closed thirty ranges later»: a background command launched, thirty turns, its notification (a queue-operation record), three turns
+  const c = maker();
+  c.person('start the long build in the background', 'p0');
+  c.said('msg_e4f6000000a0', text('Starting it.'));
+  c.said('msg_e4f6000000a0', { type: 'tool_use', id: 'toolu_e4f60000000b1', name: 'Bash', input: { command: 'make all', description: 'build all', run_in_background: true } }, 'launch');
+  c.result('toolu_e4f60000000b1', 'Command running in background with ID: bf4e0000a1', 'ack');
+  c.said('msg_e4f6000000a1', text('It runs; I will tell you when it ends.'));
+  for (let i = 0; i < 30; i++) { c.person(`meanwhile ask ${i}`, `m${i}`); c.said(`msg_e4f60001${i.toString(16).padStart(2, '0')}0`, text(`meanwhile answer ${i} ${'~'.repeat(40)}`)); }
+  c.raw({ type: 'queue-operation', operation: 'enqueue', timestamp: iso(8001), sessionId: SID, content: '<task-notification>\n<task-id>bf4e0000a1</task-id>\n<tool-use-id>toolu_e4f60000000b1</tool-use-id>\n<status>completed</status>\n<summary>Background command "build all" completed (exit code 0)</summary>\n</task-notification>' }, 'close');
+  for (let i = 0; i < 3; i++) { c.person(`after ask ${i}`); c.said(`msg_e4f60002${i}0`, text(`after answer ${i}`)); }
+  return c;
+}
 function written(name, c) {
   const fp = path.join(HOME, `${name}.jsonl`);
   fs.writeFileSync(fp, c.recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -316,18 +346,18 @@ console.log('§7 D «a rewind reaching back»: a cut whose target lies past any 
   ok(PD.ledger && PD.ledger.n > 64, `the pass with a window of 16 cards keeps ${PD.ledger && PD.ledger.n} of D's cards as ledger rows (${PD.ledger && PD.ledger.bytes()} bytes counted), ${PD.mm.messages.length} full`);
   const passDiffs = compare(lastW.filter((m) => !HUB_ONLY.test(m.id)), lastP.filter((m) => !HUB_ONLY.test(m.id)));
   ok(passDiffs.length === 0, `the pass's own last ${k} cards (its window: the notice, its counts read over the ledger's rows, the marks) equal the whole's`, passDiffs.slice(0, 6));
-  // every range at three bounds; a range that ENDS before the cut's row may differ ONLY in what a later record writes into its cards —
-  // the cut's marks (rewound) and the second use of the tool id (its card's result): STAGE 2's forward log, named here
+  // every range at three bounds; a range that ENDS before the cut's row carries the cut's marks (stage 2a, §22) and may differ ONLY in
+  // the second use of the tool id (its card's result) where that card left as a ledger row: STAGE 2b's edit log, named here
   const cutLine = D.mark.cut, starts = runStarts(D.L), size = fs.statSync(D.fp).size;
   for (const R of READERS.filter((r) => r.equal)) {
     let n = 0, all = [], held = 0;
     for (const div of [9, 5, 3]) for (const [a, b] of rangesAt(D.L, starts, Math.ceil(size / div))) {
       const got = R.read(D.L, a, b), w = wholeIn(D.W, got.from, got.to); n++;
       let d = compare(w, got.messages);
-      if (b <= cutLine) { const before = d.length; d = d.filter((x) => !(x.kind === 'field' && x.field === 'rewound') && x.id !== DUP); held += before - d.length; }
+      if (b <= cutLine) { const before = d.length; d = d.filter((x) => x.id !== DUP); held += before - d.length; }
       all.push(...d.map((x) => ({ ...x, at: `${a}–${b}` })));
     }
-    ok(all.length === 0 && n >= 9, `${R.name} on D: every range at three bounds equals the whole (${n} ranges; ${held} differences held for stage 2's forward log: the cut's marks before its row, the repeated call's second result)`, all.slice(0, 6));
+    ok(all.length === 0 && n >= 9, `${R.name} on D: every range at three bounds equals the whole (${n} ranges, the cut's marks before its row included; ${held} differences held for stage 2b's edit log: the repeated call's second result where its card left as a row)`, all.slice(0, 6));
   }
 }
 
@@ -345,11 +375,11 @@ console.log('§8 THE LANE\'s OP (src/adapters/codex.js transcriptConvert, run as
     let x = null; for (let g = 0; g < 200; g++) { x = ask({ kind: 'range', a, b }); if (x && x.__foldMore) continue; break; }
     const mine = PASS.rangeAt(PD, (k) => E[k] || null, a, b), d1 = compare(mine.messages, x.messages || []);
     let d2 = compare(wholeIn(D.W, a, b), (x.messages || []).filter((m) => !HUB_ONLY.test(m.id)));
-    if (b <= cutLine) d2 = d2.filter((y) => !(y.kind === 'field' && y.field === 'rewound') && y.id !== DUP);
+    if (b <= cutLine) d2 = d2.filter((y) => y.id !== DUP);   // stage 2b's, as in §7 (the cut's marks: the whole's, stage 2a)
     if (b === D.L.length) d2 = d2.filter((y) => !(y.kind === 'field' && y.field === 'status'));   // the file's end is the resident's (the lane's pass never ends a live file)
     if (d1.length || d2.length) bad.push({ at: `${a}–${b}`, lane: d1.slice(0, 2), whole: d2.slice(0, 2) });
   }
-  ok(bad.length === 0 && rs.length >= 4, `every range the lane answers (${rs.length} at one bound) equals the in-process pass's, and the whole's (stage 2's forward edits held as in §7)`, bad.slice(0, 3));
+  ok(bad.length === 0 && rs.length >= 4, `every range the lane answers (${rs.length} at one bound) equals the in-process pass's, and the whole's (the repeated call's card held as in §7)`, bad.slice(0, 3));
   // a grown file RESUMES (the same pass, further); a replaced one STARTS AGAIN
   const before = ask({ kind: 'status' });
   fs.appendFileSync(fp, JSON.stringify({ type: 'user', uuid: U(9001), parentUuid: null, isSidechain: false, timestamp: iso(9001), sessionId: SID, message: { role: 'user', content: 'one more ask' } }) + '\n');
@@ -598,7 +628,7 @@ console.log('§15 THE PASS THINS ITS CHECKPOINTS (src/history-pass.js thin): eve
     const bad = [];
     for (const [a, b] of rangesAt(St.L, runStarts(St.L), Math.ceil(fs.statSync(St.fp).size / 5))) {
       let d = compare(wholeIn(St.W, a, b), PASS.rangeAt(P, (k) => En[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id)));
-      if (St === D && b <= D.mark.cut) d = d.filter((y) => !(y.kind === 'field' && y.field === 'rewound') && y.id !== `${PREFIX}:t:toolu_e4d000000dup`);   // stage 2's, as in §7
+      if (St === D && b <= D.mark.cut) d = d.filter((y) => y.id !== `${PREFIX}:t:toolu_e4d000000dup`);   // stage 2b's, as in §7
       if (d.length) bad.push({ at: `${a}–${b}`, d: d.slice(0, 2) });
     }
     ok(n0 >= 6 && n1 === Math.ceil(n0 / 2) && n2 === Math.ceil(n1 / 2) && f1 > 0 && f2 > 0 && P.every === 1024 && P.checkpoints[0].line === 0 && bad.length === 0,
@@ -871,6 +901,95 @@ console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): t
     `the write verdict of a call no worker took: «${FW.outcomeOf(queued)}» (${ansQ && ansQ.body.code}: «${ansQ && ansQ.body.error}») — a call that ran past its deadline stays «unknown»; RED (the verdict without the condition): «${mFW.exports.outcomeOf(queued)}»`);
   ok(!!lane && lane.status === 503 && lane.message === 'the history read did not answer in 0.08 s' && !!main && main.message === 'Storage not responding (operation timed out).',
     `the convert lane's call past its deadline: «${lane && lane.message}»; the pool's own: «${main && main.message}»`);
+}
+
+// ── STAGE 2a (主开发 r9280 (3), (4), (6)): each RED with stage 1's copy — a copy of the module without stage 2a's lines ──
+const NodeModule = require('module');
+const copyOfSrc = (rel, src) => { const file = path.join(REPO, rel); const m = new NodeModule(file, null); m.filename = file; m.paths = NodeModule._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
+const S1 = copyOfSrc('src/history-pass.js', anchored(anchored(read('src/history-pass.js'),
+  'if (pass.marks && pass.marks.size) for (const m of minted) {', 'if (false) for (const m of minted) {', "§22 stage 1's copy (3)"),
+  'const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live ? structuredCloneRec(live) : m; });', 'const messages = minted;', "§23 stage 1's copy (4)"));
+const passWith = (HP, L, win) => { const E = entriesOf(L); return { E, P: HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512, ...(win ? { window: win } : {}) }).feed(E.filter(Boolean)).finish() }; };
+const cardsOf = (HP, { E, P }, a, b) => HP.rangeAt(P, (k) => E[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id));
+const turnRanges = (S, prefix, n, end) => { const out = []; for (let i = 0; i < n; i++) { const a = S.mark[`${prefix}${i}`], b = i + 1 < n ? S.mark[`${prefix}${i + 1}`] : end; if (Number.isInteger(a) && Number.isInteger(b) && a < b && b <= end) out.push([a, b]); } return out; };
+
+console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)): every range before a cut\'s record carries the whole\'s marks, each cut kind, both windows — RED: stage 1\'s copy');
+{
+  const CUTS = ['cut', 'leafnull', 'twin', 'tomb', 'heal'].map((k) => { const S = written(`g-${k}`, convCut(k)); S.kind = k; S.W = wholeOf(S.L); return S; });
+  const judge = (S, win, HP) => {
+    const pw = passWith(HP, S.L, win), size = fs.statSync(S.fp).size;
+    const rs = [...turnRanges(S, 'p', 24, S.mark.cut), ...[9, 5, 3].flatMap((div) => rangesAt(S.L, runStarts(S.L), Math.ceil(size / div)).filter(([, b]) => b <= S.mark.cut))];
+    let marks = 0; const diffs = [];
+    for (const [a, b] of rs) { const got = cardsOf(HP, pw, a, b); marks += got.filter((m) => m.rewound).length; diffs.push(...compare(wholeIn(S.W, a, b), got).map((x) => ({ ...x, at: `${a}–${b}` }))); }
+    return { n: rs.length, marks, diffs, recorded: pw.P.marks ? pw.P.marks.size : 0, rows: pw.P.ledger ? pw.P.ledger.n : 0 };
+  };
+  for (const S of CUTS) {
+    const wm = S.W.cards.filter((m) => m.rewound && Number.isInteger(S.W.born.get(m.id)) && S.W.born.get(m.id) < S.mark.cut);
+    for (const win of [0, 16]) {
+      const now = judge(S, win, PASS), old = judge(S, win, S1), oldMarks = old.diffs.filter((x) => x.kind === 'field' && x.field === 'rewound').length;
+      const at = `${S.kind}, ${win ? `a window of ${win} cards (${now.rows} of them the ledger's rows)` : 'the window as shipped'}`;
+      if (S.kind === 'heal') ok(wm.length === 0 && now.recorded === 0 && now.n >= 10 && now.diffs.length === 0 && old.diffs.length === 0,
+        `${at}: a healed cut marks nothing in the whole (${wm.length}) and the pass records no mark (${now.recorded}) — its ${now.n} ranges equal the whole's (no red: nothing to carry)`, now.diffs.slice(0, 4));
+      else ok(wm.length > 0 && now.n >= 10 && now.marks > 0 && now.diffs.length === 0 && oldMarks > 0,
+        `${at}: the whole marks ${wm.length} card(s) before the cut's record (${[...new Set(wm.map((m) => m.rewound))].join(', ')}); its ${now.n} ranges ending before it carry them (${now.marks} marked cards drawn), every card the whole's — RED (stage 1's copy): ${oldMarks} card(s) drawn unmarked`, now.diffs.slice(0, 4));
+    }
+  }
+}
+
+console.log('§23 STAGE 2a — THE CARDS THE CONVERTER CARRIES (主开发 r9280 (4)): a background task launched in one range and closed thirty ranges later; the repeated call\'s card — RED: stage 1\'s copy');
+{
+  const F = written('f-task-closed-late', convF()); F.W = wholeOf(F.L);
+  const TASK = `${PREFIX}:t:toolu_e4f60000000b1`, wt = F.W.cards.find((m) => m.id === TASK);
+  ok(!!wt && !!wt.taskInfo && wt.taskInfo.status === 'completed' && /build all/.test(wt.taskInfo.summary || '') && F.mark.close - F.mark.launch > 60,
+    `F formed (the whole): the task's card closes by its notification ${F.mark.close - F.mark.launch} lines below its launch (${wt && J(taskView(wt.taskInfo))})`, wt && view(wt));
+  const rs = [[F.mark.p0, F.mark.m0], ...turnRanges(F, 'm', 30, F.mark.close)];
+  for (const win of [0, 16]) {
+    const pw = passWith(PASS, F.L, win), pwo = passWith(S1, F.L, win), diffs = [];
+    for (const [a, b] of rs) diffs.push(...compare(wholeIn(F.W, a, b), cardsOf(PASS, pw, a, b)).map((x) => ({ ...x, at: `${a}–${b}` })));
+    const card = cardsOf(PASS, pw, F.mark.p0, F.mark.m0).find((m) => m.id === TASK), oldCard = cardsOf(S1, pwo, F.mark.p0, F.mark.m0).find((m) => m.id === TASK);
+    ok(rs.length >= 31 && diffs.length === 0 && !!card && !!card.taskInfo && card.taskInfo.status === 'completed' && !!oldCard && !!oldCard.taskInfo && oldCard.taskInfo.status === 'running',
+      `${win ? `a window of ${win} cards` : 'the window as shipped'}: the launch's range (lines ${F.mark.p0}–${F.mark.m0}) draws the task's card as the whole's (${card && card.taskInfo && card.taskInfo.status}), and each of the ${rs.length - 1} ranges after it the whole's — RED (stage 1's copy): «${oldCard && oldCard.taskInfo && oldCard.taskInfo.status}»`, diffs.slice(0, 4));
+  }
+  // D's repeated call (one tool id used twice, 24 turns apart): with the window as shipped no card of D leaves as a row, so the pass's
+  // live copy is its final card — the first use's range draws the second result (a window of 16: the card leaves as a row, §7's hold)
+  const DUP = `${PREFIX}:t:toolu_e4d000000dup`, pd = passWith(PASS, D.L, 0), pdo = passWith(S1, D.L, 0), a = D.mark.deep0, b = D.mark.deep1;
+  const dNow = compare(wholeIn(D.W, a, b), cardsOf(PASS, pd, a, b)), dOld = compare(wholeIn(D.W, a, b), cardsOf(S1, pdo, a, b));
+  ok(!!pd.P.ledger && pd.P.ledger.n === 0 && dNow.length === 0 && dOld.some((x) => x.id === DUP),
+    `the repeated call's card in the first use's range (lines ${a}–${b}) is the whole's — RED (stage 1's copy): ${J(kindsOf(dOld.filter((x) => x.id === DUP)))}`, dNow.slice(0, 4));
+}
+
+console.log('§24 STAGE 2a — THE LIVE REWIND\'s ANCHOR (主开发 r9280 (6)): a cut reaching back past the resident names its anchor, the page\'s rule marks the older cards it holds as the whole does — RED: stage 1\'s manager');
+{
+  const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
+  const OLD = copyOfSrc('src/message-manager.js', anchored(read('src/message-manager.js'), /^ {6}else if \(!c\.placed && typeof targetUuid === 'string' && targetUuid\) this\._emit\(rewoundOp\([^\n]*\n/m, '', "§24 stage 1's manager (6)"));
+  const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
+  const target = JSON.parse(D.L[D.mark.deep3]).uuid, t0 = D.mark.deep10, cut = D.mark.cut;
+  // the resident: D from ask 10 (its anchor, ask 3, older), the cut's row and the record after it fed LIVE
+  const live = (Ctor) => {
+    const mm = new Ctor(PREFIX, { threadId: SID }), ops = [];
+    mm.convertHistory(D.L.slice(t0, cut).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r)));
+    mm.onOp((op) => ops.push(op));
+    for (const l of D.L.slice(cut, cut + 2)) mm.processLive(JSON.parse(l));
+    return ops.filter((o) => o.op === 'meta' && o.subtype === 'rewound');
+  };
+  const now = live(MessageManager), old = live(OLD.MessageManager);
+  // the page: the older cards it drew before the cut (the whole of the lines before it), each with its line — none marked yet
+  // (the repeated call's card aside: its one card is minted at the first use and written again at the second — §7's stage 2b hold)
+  const before = wholeOf(D.L.slice(0, cut)), held = before.cards.filter((m) => !HUB_ONLY.test(m.id) && before.born.get(m.id) < t0 && m.id !== `${PREFIX}:t:toolu_e4d000000dup`);
+  const cards = held.map((m) => ({ line: before.born.get(m.id), uuid: m.uuid, batchOf: m.batchOf, notice: m.noticeKind === 'rewound', marked: !!m.rewound }));
+  const want = new Set(D.W.cards.filter((m) => m.rewound === 'rollback').map((m) => m.id)), exp = held.filter((m) => want.has(m.id)).map((m) => m.id);
+  const page = (ops) => { const ids = new Set(); for (const o of ops) { const d = o.data || {}; if (!(d.ids || []).length && d.targetUuid) for (const i of HC.olderCutMarks(cards, d.targetUuid)) ids.add(held[i].id); } return [...ids]; };
+  const got = page(now), gotOld = page(old);
+  ok(now.length === 1 && now[0].data.targetUuid === target && J(now[0].data.ids) === '[]' && now[0].data.kind === 'rollback' && exp.length > 0 && J(got.slice().sort()) === J(exp.slice().sort()) && gotOld.length === 0 && old.length === 0,
+    `the live op names the anchor (${now[0] && now[0].data.targetUuid === target ? 'ask 3' : J(now[0] && now[0].data)}), no ids; the page's rule marks the ${got.length} older card(s) of the ${held.length} it holds that the whole marks (${exp.length}) — RED (stage 1's manager): ${old.length} op(s), ${gotOld.length} marked`, { got: got.length, exp: exp.length, extra: got.filter((id) => !exp.includes(id)).slice(0, 3), missed: exp.filter((id) => !got.includes(id)).slice(0, 3) });
+  const twinCards = cards.map((c, i) => ({ ...c, marked: exp.includes(held[i].id) })), none = HC.olderCutMarks(cards, 'e4e40000-0000-4000-8000-0000000fffff');
+  ok(HC.olderCutMarks(twinCards, target).length === 0 && none.length === 0,
+    'the rule marks nothing when the anchor is held already marked (a twin) or not held at all');
+  const SK = read('src/lib/chat-view-seek.js'), CV = read('src/lib/chat-view.js');
+  ok(/if \(typeof msg\.uuid === 'string' && msg\.uuid\) el\.dataset\.uuid = msg\.uuid;/.test(SK) && /if \(msg\.noticeKind === 'rewound'\) el\.dataset\.rewindNotice = '1';/.test(SK)
+    && /const idx = olderCutMarks\(els\.map\(/.test(SK) && /for \(const i of idx\) this\._markRewoundEl\(els\[i\], kind\);/.test(SK)
+    && /if \(!ids\.length && typeof data\?\.targetUuid === 'string' && data\.targetUuid\) \{ this\._markOlderFrom\(data\.targetUuid, kind\); return; \}/.test(CV),
+    'the page: an older card carries its uuid, batch and notice beside its line; the live op with an anchor and no ids marks them by the rule (src/lib/chat-view-seek.js _markOlderFrom)');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
