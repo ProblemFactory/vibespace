@@ -1082,6 +1082,10 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
 // PAGE DREW — the slab's seam page renames its cut run's ids, E1's exit rename, and no road delivers that card again, so the plant names
 // it, as an answer fed past its end carries a card the page holds). It is replaced IN PLACE — one card, its place, its open part, a short mark — and the
 // page above is drawn above the slab's first card (the place to insert taken after the replace).
+// (h) E4 stage 2a (主开发 r9280 (4)): A FAR TASK's CLOSE ON AN OLDER PAGE — a background helper launched at the end of the short part
+// (its card «⟳ running» after its launch ack) whose <task-notification> comes twelve big turns later, inside the resident: the first
+// older page draws it CLOSED, its summary its first line, no «running» chip — the pass's live copy, its state at the file's end
+// (RED: test-range-identity §23, stage 1's copy «running»).
 console.log('§4i E1: a cause at the top, never a false end — a failed older page says its cause with Retry; a history not loaded says so in its line alone (en + zh, 1280 and 390)');
 {
   const shots = process.env.VS_UI_SHOTS_DIR || '';
@@ -1133,6 +1137,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       said: !!v._noEarlierSaid,
       rewoundCards: list.querySelectorAll('.chat-msg-rewound').length,
       rangeNotes: [...list.querySelectorAll('.chat-range-note')].map((e) => (e.textContent || '').trim()),
+      farTask: (() => { const c = list.querySelector('.chat-msg[data-tool-id="toolu_e4task_0001"]'); if (!c) return null; const chip = c.querySelector('.chat-task-status-chip'); return { chip: chip ? (chip.textContent || '').trim() : null, summary: (c.textContent || '').includes('the far helper finished its review'), gap: c.classList.contains('chat-gap-msg') }; })(),
       farTool: (() => { const c = list.querySelector('.chat-msg[data-tool-id="toolu_e4far_0001"]'); return c ? { pending: !!c.querySelector('.chat-tool-output-pending'), result: (c.textContent || '').includes('far result e4'), gap: c.classList.contains('chat-gap-msg') } : null; })(),
       rewindNote: [...list.querySelectorAll('.chat-msg')].map((e) => (e.textContent || '').trim()).find((x) => x.includes('\u21b6')) || null,
       ws: v._windowStart, total: v._total, armed: !!v._gapMinimapActive, probing: !!v._gapMinimapLoading, probeFailed: v._gapProbeFailed ? (v._gapProbeFailed.code || 'no code') : null,
@@ -1194,7 +1199,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
   const POS_UNMARKED = (sid) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v || !v._posIndicator) return null; const c = v._container, had = c.classList.contains('chat-history-row-on'); c.classList.remove('chat-history-row-on'); const p = v._posIndicator, drawn = !p.classList.contains('hidden') && getComputedStyle(p).visibility !== 'hidden'; if (had) c.classList.add('chat-history-row-on'); return drawn; })()`;
   // a PLANT for the seat's scene: the page's own drawer shows a pill while the «not loaded» line stands (no road draws the retry row there now)
   const PLANT_PILL = (sid, on) => `(() => { const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)}); const v = hit ? hit[1] : null; if (!v) return 0; if (${on ? 'true' : 'false'}) v._showHistoryStatus('a planted status pill (the seat scene)', { kind: 'info' }); else v._hideHistoryStatus(); return 1; })()`;
-  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, rangeNotes: s.rangeNotes, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
+  const sayRow = (s) => JSON.stringify(s && { row: s.row, nl: s.nl, empty: s.empty, said: s.said, rewoundCards: s.rewoundCards, rewindNote: s.rewindNote, farTool: s.farTool, farTask: s.farTask, rangeNotes: s.rangeNotes, overlap: s.overlap, pos: s.pos, cards: s.cards, gapCards: s.gapCards, ws: s.ws, total: s.total, armed: s.armed, probeFailed: s.probeFailed, notches: s.notches, timedOut: s.timedOut });
   try {
     // (a) A FAILED OLDER PAGE — en + zh at 1280: the probe answered (a gap, its sentinel), THEN the plant; the wheel up past the
     // resident's top asks the older page: it fails and SAYS its cause, with Retry; the plant lifted, Retry lands the older page
@@ -1427,6 +1432,41 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         await shoot(SIDG, `${nos[1]}-range-after-${lang}-1280.png`);
         await closeView(SIDG);
       } finally { await evaljs(UNPLANT); await evaljs(SETTING(null)); }
+    }
+    // (h) E4 stage 2a: THE FAR TASK's CLOSE — FE's form, the far call a background helper whose notification lies inside the resident
+    const SIDH = fixtureSid('e4a'), FH = path.join(PROJ, `${SIDH}.jsonl`), TASK_DONE = 'the far helper finished its review';
+    {
+      let t = Date.now() - 3 * 86400e3, n = 0;
+      const tsh = () => new Date((t += 10e3)).toISOString();
+      const fd = fs.openSync(FH, 'w');
+      try {
+        const put = (o) => fs.writeSync(fd, JSON.stringify(o) + '\n');
+        for (let i = 0; i < 1500; i++) {
+          put({ type: 'user', message: { role: 'user', content: `task question ${i}` }, uuid: `e4h-u-${n++}`, timestamp: tsh() });
+          put({ type: 'assistant', message: { id: `e4hmsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: `task answer ${i}` }], usage: { input_tokens: 10, output_tokens: 5 } }, uuid: `e4h-a-${n++}`, timestamp: tsh() });
+        }
+        put({ type: 'user', message: { role: 'user', content: 'task question: the far helper' }, uuid: `e4h-u-${n++}`, timestamp: tsh() });
+        put({ type: 'assistant', message: { id: `e4hmsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_e4task_0001', name: 'Agent', input: { description: 'review the draft', prompt: 'Review the draft and report back.', run_in_background: true } }], usage: {} }, uuid: `e4h-t-${n++}`, timestamp: tsh() });
+        put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_e4task_0001', content: 'Async agent launched successfully.\nagentId: a4e4fa0001 (internal ID - do not mention to user.)' }] }, uuid: `e4h-r-${n++}`, timestamp: tsh() });
+        const BIG = 'o'.repeat(256 * 1024);
+        for (let i = 0; fs.fstatSync(fd).size < 34 * 1048576; i++) {
+          const tid = `toolu_e4h_${i}`;
+          put({ type: 'assistant', message: { id: `e4hmsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: tid, name: 'Bash', input: { command: `echo ${i}` } }], usage: {} }, uuid: `e4h-t-${n++}`, timestamp: tsh() });
+          put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: `ok ${i}` }] }, toolUseResult: { stdout: BIG, stderr: '' }, uuid: `e4h-r-${n++}`, timestamp: tsh() });
+          if (i === 12) put({ type: 'queue-operation', operation: 'enqueue', timestamp: tsh(), sessionId: SIDH, content: `<task-notification>\n<task-id>a4e4fa0001</task-id>\n<tool-use-id>toolu_e4task_0001</tool-use-id>\n<status>completed</status>\n<summary>${TASK_DONE}</summary>\n</task-notification>` });
+        }
+      } finally { fs.closeSync(fd); }
+    }
+    for (const [lang, no] of [['en', '25'], ['zh', '26']]) {
+      if (!(await stage(lang, 1280, 800, false))) continue;
+      const o = await open(SIDH, `far task ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (h) ${lang}: the view open and its probe answered`);
+      const f = o ? await wheelUntil(SIDH, (x) => !!x.farTask, 150000, `§4i (h) ${lang}: the far helper's card drawn by an older page`) : null;
+      check(`§4i (h) ${lang}: an older page's background helper whose close lies inside the resident is drawn CLOSED (${f && f.farTask ? (f.farTask.chip ? `the chip «${f.farTask.chip}»` : 'no running chip') : 'not drawn'}; its summary its first line: ${f && f.farTask && f.farTask.summary}; an older card: ${f && f.farTask && f.farTask.gap}) — the pass's live copy (E4 stage 2a, 主开发 r9280 (4); RED: test-range-identity §23, stage 1's copy «running»)`,
+        !!f && !!f.farTask && f.farTask.chip === null && f.farTask.summary === true && f.farTask.gap === true, sayRow(f));
+      await evaljs(`(() => { const c = document.querySelector('.chat-msg[data-tool-id="toolu_e4task_0001"]'); if (c) c.scrollIntoView({ block: 'center' }); return 1; })()`);
+      await sleep(300);
+      await shoot(SIDH, `${no}-range-far-task-${lang}-1280.png`);
+      await closeView(SIDH);
     }
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed
