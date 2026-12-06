@@ -894,7 +894,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const passLeg = async (E) => {
       const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-pass', sid2 = 'sess-term-pass2'; conv(w, sid, { mode: 'terminal' }); conv(w, sid2, { mode: 'terminal' });
       waitOnce(w, sid); waitOnce(w, sid2); const b = [itemsOf(sid).length, itemsOf(sid2).length];
-      { const xs = w.am._state.accounts; xs.splice(xs.findIndex((x) => x.id === w.P), 1); } w.sessions.delete(sid);   // NO pool left: the pool record GONE, one conversation ended
+      { const xs = w.am._state.accounts; for (const x of xs.filter((a) => a.type === 'pooled')) xs.splice(xs.indexOf(x), 1); } w.sessions.delete(sid);   // NO pool left: EVERY pool record gone (the worlds share one scratch data folder: earlier worlds' pools are in it), one conversation ended
       const pools = (w.am.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto).map((a) => a.id);   // what the pass will read
       const closers = [], ss = td.m.setStatus.bind(td.m); td.m.setStatus = (id, st, by) => { if (by === 'pool') closers.push(((new Error().stack || '').split('\n').find((l) => /usage-pool-engine/.test(l)) || '?').replace(/^.*[\\/]/, '').slice(0, 90)); return ss(id, st, by); };
       await quiet(async () => { await w.eng._poolPass(); });
@@ -902,11 +902,11 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     };
     { const g = await passLeg(engMod);
       ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool (no pool at all): the ended conversation's notice closes, and the notice of a conversation whose pool is GONE closes (${JSON.stringify(g)})`,
-        g.before[0] === 1 && g.before[1] === 1 && g.ended === 0 && g.wordsChanged === 0 && g.why === 'pool', g); }
+        g.before[0] === 1 && g.before[1] === 1 && g.pools.length === 0 && g.ended === 0 && g.wordsChanged === 0 && g.why === 'pool', g); }
     { const src0 = engText.split("    try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool\n").join('');
       const engLate = M.load(ENG_REL, anchored(src0, "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n", "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
       const r = await passLeg(engLate);
-      ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves both notices OPEN (${JSON.stringify(r)})`, r.ended === 1 && r.wordsChanged === 1, r); }
+      ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves both notices OPEN (${JSON.stringify(r)})`, r.pools.length === 0 && r.ended === 1 && r.wordsChanged === 1, r); }
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
