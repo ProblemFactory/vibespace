@@ -871,9 +871,11 @@ function create(engineCtx) {
     try { cd = engineCtx.coldDoors || null; CA = engineCtx.coldAgent || null; } catch { cd = null; }
     if (!cd || !CA) return null;
     const ruleMay = ruleMayOf(ctx), ids = [], notSearched = [];
+    let grouped = null;
+    const ownOf = (acct) => (grouped || (grouped = ownKeysGrouped())).get(acct) || [];   // C5 unit C: grouped once an ask
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || (adapterId && rec.id !== adapterId) || !cd.has(rec)) continue;
-      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay)) continue;   // r9231 (2): no read, no word
+      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { ownOf })) continue;   // r9231 (2): no read, no word
       const st = cd.coldState(rec);
       if (st.state === 'unread') cd.coldReady(rec);   // nobody asked yet: the search kicks the read (never awaited) — said as not searched
       const vk = st.verdict ? st.verdict.kind : null;
@@ -2272,6 +2274,7 @@ function create(engineCtx) {
    *  lines were ALL withheld moves to a PLACE (older~account~segment~line: never an id, a title or a time of a withheld thread) and says
    *  so (stretchWithheld) — never the end. No archive known: listFor's answer, byte for byte. */
   const PLACE_RE = /^older~(.{1,200})~(\d{1,9})~(\d{1,9})$/;
+  const JUDGE_SLICE = 400;   // C5 unit C (主开发 r9321): the agents' list judges at most this many older lines a turn (the store's PARSE_SLICE)
   const placeToken = (acct, p) => `older~${acct}~${p.seg}~${p.line}`;
   const PLACE_MOVED = { ok: false, code: 'older-place-moved', error: 'the older mail at that place can no longer be read: list again from the start' };   // r9321 F3
   // r9321 F2: a line read that FAILED behind a cursor is said as not read — the archive's own could-not-be-read (the retry class), by name
@@ -2343,10 +2346,12 @@ function create(engineCtx) {
     const view = accountViewOf(ctx), reachOf = reachWalkOf(ctx), ruleMay = ruleMayOf(ctx);
     let ownByAcct = null;
     const ownBy = () => ownByAcct || (ownByAcct = ownKeysByAccount());
+    let grouped = null;
+    const ownOf = (acct) => (grouped || (grouped = ownKeysGrouped())).get(acct) || [];   // C5 unit C: grouped once an ask
     const K = [];
     for (const rec of adapterRecords().adapters) {
       if (rec.enabled === false || !cd.has(rec)) continue;
-      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all })) continue;   // r9231 (2): never read, never named
+      if (!knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all, ownOf })) continue;   // r9231 (2): never read, never named
       const st = cd.coldState(rec);
       if (st.state === 'unread') cd.coldReady(rec);
       const vk = st.verdict ? st.verdict.kind : null;
@@ -2391,14 +2396,16 @@ function create(engineCtx) {
     clearTimeout(t);
     const done = reads.map((x) => x.r);   // what came in time — a read later than the deadline is not waited for
     const live = store.index.live(), vis = [], req = [], tried = [], kcuts = [];
-    let unread = false;
-    reads.forEach((x, k) => {
-      const r = done[k];
-      if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; if (x.c.run && x.c.run.at > cut) cut = x.c.run.at; return; }   // not read: nothing at or below its newest line passes
+    let unread = false, judged = 0;
+    for (let k = 0; k < reads.length; k++) {   // C5 unit C (主开发 r9321): the lines judged in slices — JUDGE_SLICE a turn, a turn between
+      const x = reads[k], r = done[k];
+      if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; if (x.c.run && x.c.run.at > cut) cut = x.c.run.at; continue; }   // not read: nothing at or below its newest line passes
       if (x.runRes && x.runRes.more) kcuts.push({ at: x.c.run.at, key: x.runRes.lastKey, rec: x.rec });   // C5 unit B (ii): the key cut inside the run
       else if (x.c.stop && x.c.stop.at > cut) cut = x.c.stop.at;   // C5's follow (主开发 r9483 musts 1 and 2): the first time the candidates did not list
       if (r.unread) unread = true;   // a line that cannot be read now: left out (as the person's list), a mark — never a number
       for (const row of r.rows) {
+        if (++judged % JUDGE_SLICE === 0) { if (CA.meter) CA.meter.judgeTurns++; await new Promise((z) => setImmediate(z)); }   // C5 unit C: a turn between slices
+        if (CA.meter) CA.meter.judged++;
         if (!CA.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
         tried.push({ rec: x.rec, row });
         if (hasOwnKey(live, row.key)) continue;   // its hot row stands (the hot page below is taken after this read)
@@ -2407,10 +2414,11 @@ function create(engineCtx) {
         else if (reach.level !== 'hidden' || (all && directoryLists(x.rec, en))) req.push({ rec: x.rec, en, reach });   // the release's two requestable rows
         // r9231 (1): a withheld line leaves no trace
       }
-    });
+    }
     // THE HOT PAGE after the same cursor, in the same order — taken AFTER the read
     const hot = listFor(ctx, cur ? { all, afterAt: cur, order: 'page' } : { all, order: 'page' });
     if (!hot || !hot.ok) return hot;
+    { const liveNow = store.index.live(); for (const L of [vis, req]) { let w = 0; for (const c of L) if (!hasOwnKey(liveNow, c.en.key)) L[w++] = c; L.length = w; } }   // C5 unit C: a thread made hot while a slice gave the turn back — its hot row (the page just taken) stands, its older line leaves
     if (!tried.length && cut === -Infinity && !kcuts.length && !unread) return { ...hot, archive: { listed: true } };   // nothing older after this cursor
     // THE MERGE in pageOrder; every row at or below the cut leaves the page (counted when the agent may see or request it)
     const t0 = now(), keyOfX = (x) => (x.row ? String(x.row.key) : String(x.c.en.key));
@@ -2457,9 +2465,15 @@ function create(engineCtx) {
    *  thread (its copy live in the archive, from memory) it may see or request, then a rule that may fit an older thread. Never decided
    *  from the hot rows alone. An account it can know nothing of gets NO cold read and no word of ours names it. `all: false` (a plain
    *  list): the LIST's own hot rule first (listByAccount's — the account's directory counts only with --all) */
-  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true } = {}) {
+  /** C5 unit C (主开发 r9321): the asker's own conversation keys BY ACCOUNT, built once an ask (each account then reads its own only) */
+  function ownKeysGrouped() {
+    const by = new Map();
+    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; const i = key.indexOf('/'); if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
+    return by;
+  }
+  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {
     if (all ? !searchKnowsNothing(ctx, rec, view, reachOf, ownBy) : listKnows(rec, view, reachOf, ownBy)) return true;
-    for (const key of CG.ownConversationKeys()) {
+    for (const key of (ownOf ? ownOf(rec.id) : CG.ownConversationKeys())) {   // C5 unit C: this account's own keys only, grouped once an ask
       if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
       const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
       if (!pr || !pr.live) continue;
@@ -2498,9 +2512,9 @@ function create(engineCtx) {
         if (k) {
           // B-f37d C4b (C4a's round, should 1): a thread a conversation-grain row of its own WITHHOLDS from this principal, whose copy is
           // live in the archive (the store's memory: no read), is not in the number — it counts only what the agent may see
-          if (!own) own = CG.ownConversationKeys();
+          if (!own) own = ownKeysGrouped();   // C5 unit C: the own keys grouped by account once an ask
           let withheld = 0;
-          for (const key of own) {
+          for (const key of own.get(rec.id) || []) {
             if (typeof key !== 'string' || !key.startsWith(rec.id + '/')) continue;
             const id = key.slice(rec.id.length + 1), pr = store.cold.probe(rec.id, id);
             if (pr && pr.live && !ACL.canSee(reachFor(ctx, rec, { key, adapterId: rec.id, id }).level)) withheld++;
