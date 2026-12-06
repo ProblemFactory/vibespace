@@ -587,8 +587,9 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
   const base = sanitizeProbeEnv(env);
   // 主开发 r9426 (row B-ae3c): THE SOCKET ROOT ITS OWNER DECIDED ONCE (the keeper's named sessions and leases, a paired machine's
   // browser-serve) — set under every call's own extras (a call's pairs name their own root and win), and ONLY when the owner's
-  // root would pass the driver's 103-byte bound: a runtime handed none hands the driver exactly the release's environment
-  const sockRoot = typeof socketDir === 'string' && socketDir.startsWith('/') ? { AGENT_BROWSER_SOCKET_DIR: socketDir } : null;
+  // root would pass the driver's 103-byte bound: a runtime handed none hands the driver exactly the release's environment. A folder,
+  // or its owner's reader (主开发 r9530 (1): the keeper's and a paired machine's root is read at each call — a refusal is decided again)
+  const sockRootOf = () => { let d = null; try { d = typeof socketDir === 'function' ? socketDir() : socketDir; } catch { d = null; } return typeof d === 'string' && d.startsWith('/') ? { AGENT_BROWSER_SOCKET_DIR: d } : null; };
   const binOf = execFileImpl === execFile ? binaryResolver(cmd, env, { pinned }) : () => cmd;
   // B-fbbe (lane nl-mounts, 主开发 r7903 / r7934): THE BROWSER's CHARACTER TYPE — any call may START the daemon and its browser:
   // when the env a call hands names no character type, or C / POSIX (src/browser-verbs.js ctypeVerdict, the ONE verdict), the call
@@ -608,7 +609,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
     return ctypeKnown ? runWith(args, extra, opts, ctypeKnown) : ctypeAsk().then((n) => runWith(args, extra, opts, n));
   };
   const runWith = (args, extra, { timeout = 15000, cli = null, attach = null } = {}, ctype = null) => new Promise((resolve) => {
-    let e = { ...base, ...(sockRoot || {}), ...extra, AGENT_BROWSER_JSON: '1' };
+    let e = { ...base, ...(sockRootOf() || {}), ...extra, AGENT_BROWSER_JSON: '1' };
     if (ctype) e = VERBS.withUtf8Ctype(e, ctype.locale, platform, { verified: ctype.verified });   // B-fbbe: the character type alone (a UTF-8 name), nothing else of the person's locale
     // lane one-browser-b1: a call on the ATTACH road (the keeper spawned Chrome; src/browser-attach.js) — `--cdp <its ws
     // url>` first, no launch key in the env, the config's own socket root: it can reach that Chrome and never start one

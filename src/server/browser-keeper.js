@@ -435,16 +435,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // gives ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put our longest names past the driver's 103 bytes —
   // otherwise nothing is set and every call hands the driver exactly the release's environment. The short folder is the one
   // shared check's (src/socket-dir.js); a folder that cannot be used is said once, and a named start refuses by name
-  const keeperSocket = (() => {
-    if (process.platform === 'win32') return { needed: false };
-    const uid0 = typeof process.getuid === 'function' ? process.getuid() : null;
-    const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: rtEnv.HOME || homeDir, xdgRuntimeDir: typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null, socketDir: null, uid: uid0, base: socketDirBase || B.SOCKET_DIR_BASE });
-    if (!d.needed) return d;
-    if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
-    const r = require('../socket-dir.js').ownedSocketDir(d.dir, { recursive: true, uid: uid0 });
-    if (!r.ok) { try { log.warn?.(`[browser] ${B.socketRootRefusal(d, r.why)}`); } catch { } return { ...d, refused: r.why }; }
-    return { ...d, use: d.dir };
-  })();
+  // 主开发 r9530 (1): a decision that found a FOLDER stays decided; one that was a REFUSAL is made again at the next named start (the
+  // person may have put the folder right, and a restart of the hub locks the vault) — the one decision, src/socket-dir.js
+  const decideKeeperSocket = () => require('../socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env: rtEnv, homeDir, platform: process.platform, base: socketDirBase || B.SOCKET_DIR_BASE, warn: (t) => log.warn?.(`[browser] ${t}`) });
+  let keeperSocket = decideKeeperSocket();
   // lane browser-admin 2b: the browser CLI VibeSpace drives — the PINNED install first when `browser.cli` asks for it (the
   // keeper's in-memory answer, `cliPinPath`; never an fs read per call), else PATH; `bfPath` = the PATH binary alone (the
   // panel's "on PATH" fact)
@@ -458,7 +452,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // keeper requires nothing of that module), so its ephemeral profiles and Xvfb auth files stay off the RAM-backed /tmp
   let daemonTmpMade = null; // made ONCE (data/ may be a network mount — never an mkdir per CLI call)
   const daemonTmp = () => { if (daemonTmpMade) return daemonTmpMade; const d = F.makeBrowserTmpDir({ dataDir, log }); if (d) daemonTmpMade = d; return d; }; // lane browser-tmpdir-socket-length: only while Chrome's socket fits, else a short /var/tmp root
-  const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp, socketDir: keeperSocket.use || null }));
+  const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp, socketDir: () => keeperSocket.use || null }));
   /**
    * takeover r3 (finding 2): THE CONFIG IS NAMED, NEVER SEARCHED. Without
    * AGENT_BROWSER_CONFIG the binary searches `~/.agent-browser/config.json`
@@ -5894,6 +5888,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // timeout, headed) RESTARTS the daemon and RELAUNCHES Chrome — the keeper's own `get cdp-url` without the idle 0
       // killed the pid it had just recorded and started a second Chrome. Every call of the keeper's own session
       // carries this view (`rec.launchEnv`, no secret in it; the vendor's key names ride alongside, never recorded).
+      if (keeperSocket.needed && !keeperSocket.use) keeperSocket = decideKeeperSocket();   // 主开发 r9530 (1): a refusal is decided again at each named start (a folder stays decided)
+      if (keeperSocket.needed && !keeperSocket.use) throw failed('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));   // B-ae3c (r9530 (2)): no root fits — said by name BEFORE the road, the display probe or any spawn
       let headed0 = headedSetting();
       // lane one-browser-b1 (design q-026 §2.1 B1): THE ROAD — xpra here ⇒ the keeper spawns Chrome on a display session of
       // its own and agent-browser ATTACHES (attachStart); anything else is today's driver launch below — the why on the record
@@ -5921,7 +5917,6 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // VERIFY r2 M1: BEFORE EVERY LAUNCH ON THE DIRECTORY — a dead daemon's browser is ended first (in flight: waited),
       // then the lock's holder judged: the keeper's own orphan ended, anything else refused `profile_locked` by name
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
-      if (keeperSocket.needed && !keeperSocket.use) throw failed('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));   // B-ae3c: no root fits — said by name, nothing launched
       const lk = await clearProfileLock(p, ns, prevRec);
       if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts

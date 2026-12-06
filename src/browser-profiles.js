@@ -487,7 +487,7 @@ const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), s
  *  out (主开发 r9426: line 6's words). `d` = socketDirDecision's answer, `why` = why the short folder could not be used. */
 function socketRootRefusal(d, why) {
   const dd = d || {};
-  return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.`;
+  return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. ${dd.fits === false ? 'Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.' : `Putting that folder right fixes it (nothing at ${dd.dir || 'that path'}, or a real folder of this user's own): the next start tries again, with no restart of VibeSpace. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it too.`}`;   // 主开发 r9530 (1): the way out without a restart
 }
 /** A shell-safe base for the short directory: our own literal, or a scratch
  *  base a suite hands in. Anything a shell could read as syntax falls back to
