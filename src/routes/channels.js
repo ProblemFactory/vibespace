@@ -223,8 +223,9 @@ router.get('/api/channels/api', (req, res) => {
 });
 // B-3774 (b), lane lg-providers (主开发 r8076): the files AGENTS fetched for conversations that no longer exist — listed with the orphans
 // (the Settings row), removed only by the PERSON's own sweep, which acts on exactly the count and size it showed
+// r9198 must 1: the entries the one judge could not check (`unchecked`: kept, counted) ride the answer — the row says «could not check»
 router.get('/api/channels/api/files/orphans', async (req, res) => {
-  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const o = await rawApi().apiOrphans(); res.json({ conversations: o.conversations, files: o.files, bytes: o.bytes, ...(o.why ? { why: o.why } : {}) }); } catch (e) { fail(res, e); }
+  try { if (refuseAgentBearer(req, res, API_IS_OWNERS)) return; const o = await rawApi().apiOrphans(); res.json({ conversations: o.conversations, files: o.files, bytes: o.bytes, ...(o.unchecked ? { unchecked: o.unchecked } : {}), ...(o.why ? { why: o.why } : {}) }); } catch (e) { fail(res, e); }
 });
 router.post('/api/channels/api/files/orphans/remove', async (req, res) => {
   try {

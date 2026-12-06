@@ -17656,6 +17656,7 @@ export default {
   "The file agents fetched through its API ({size}) is deleted from this server with it.": "エージェントがこの API 経由で取得した 1 件のファイル（{size}）も一緒にこのサーバーから削除されます。",
   "The {n} files agents fetched through its API ({size}) are deleted from this server with it.": "エージェントがこの API 経由で取得した {n} 件のファイル（{size}）も一緒にこのサーバーから削除されます。",
   "Removed \"{name}\" — the files agents fetched through it could not be removed from disk now": "「{name}」を削除しました — エージェントが取得したファイルは今はディスクから削除できませんでした",
+  "The files agents fetched through it could not be removed from disk now either": "エージェントがこのアカウント経由で取得したファイルも、今はディスクから削除できませんでした",
   "It is also the most an agent may keep with one streamed read through an account's API; Off turns that read off.": "エージェントがアカウントの API で 1 回のストリーム読み取りで保存できる上限でもあります。オフにするとこの読み取りはできません。",
   "Larger than {size} — fetched when you open it": "{size} を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "自動取得の上限を超えています——開いたときに取得します",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)

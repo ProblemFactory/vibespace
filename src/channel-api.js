@@ -424,6 +424,12 @@ const STREAM_IDLE_MS = 30e3;
 // so by name (nothing kept), so the CLI's own budget for the streamed call (data/bin/vibespace-channels STREAM_CALL_MS, larger by a
 // margin: test-channel-api-stream pins the two) always meets the hub's answer, never its own expiry
 const STREAM_TOTAL_MS = 50 * 60e3;
+// r9198 (5): THE MARGIN the CLI's budget keeps over the hub's whole bound (the suite pins STREAM_CALL_MS − STREAM_TOTAL_MS ≥ it). The whole
+// bound counts from the ASK's start, so the token, the head (ONE 30 s deadline over every redirect hop) and the conversation's link are
+// inside it; what falls in the margin is THE LANDING alone, after the last byte: the file's one sync (bounded by the disk alone — no
+// constant can pin it; said, not measured), its rename and its record (one small write each), the index's save and at most ONE entry let go
+// (the index grows by one a landing; its own entry never goes)
+const STREAM_LAND_MARGIN_MS = 5 * 60e3;
 const STREAM_NAME_MAX = 120;
 const MB_BYTES = 1048576;
 const sizeWords = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.max(1, Math.round(b / MB_BYTES))} MB`);
@@ -463,5 +469,5 @@ module.exports = {
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
-  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
+  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
 };

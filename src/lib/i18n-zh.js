@@ -17657,6 +17657,7 @@ export default {
   "The file agents fetched through its API ({size}) is deleted from this server with it.": "代理通过它的 API 抓取的 1 个文件（{size}）会随它一起从本服务器删除。",
   "The {n} files agents fetched through its API ({size}) are deleted from this server with it.": "代理通过它的 API 抓取的 {n} 个文件（{size}）会随它一起从本服务器删除。",
   "Removed \"{name}\" — the files agents fetched through it could not be removed from disk now": "已移除「{name}」——代理通过它抓取的文件现在无法从磁盘上删除",
+  "The files agents fetched through it could not be removed from disk now either": "代理通过它抓取的文件也暂时无法从磁盘上删除",
   "It is also the most an agent may keep with one streamed read through an account's API; Off turns that read off.": "这也是代理通过账号 API 的一次流式读取最多可保存的大小；关闭则不能流式读取。",
   "Larger than {size} — fetched when you open it": "大于 {size}——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)
   "Larger than the size fetched by itself — fetched when you open it": "超过自动下载的大小——打开时再下载",   // B-5ab4 unit 2: the card's kept line; a tile's «larger than the size» (r6592's pictures)

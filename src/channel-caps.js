@@ -1825,6 +1825,12 @@ function accountRemoveWords(a, { t = defaultT, provider = '' } = {}) {
   // the two sentences meet THROUGH THE DICTIONARY (主开发 r8780; the row browser-fit's join reads): en a space, zh and ja none after «。»
   return ag ? t('{first} {then}', { first: base, then: ag }) : base;
 }
+/** B-3774 (b) (主开发 r9198 must 2): a removal's warning that ALSO names the agents' files that stayed — each branch of the dialog's
+ *  answer (a local copy left, the fetch times held, a journal owed) says it after its own words. Those words end with no stop, so the
+ *  two meet through the dictionary's SENTENCE join («{first}. {second}»: en a stop and a space, zh and ja «。»); PURE */
+function withApiLeft(text, r, { t = defaultT } = {}) {
+  return r && r.apiLeft ? t('{first}. {second}', { first: text, second: t('The files agents fetched through it could not be removed from disk now either') }) : text;
+}
 /** B-5ab4 part B unit 2 (lane bl-vault; r6592 A3's picture): a TILE's word for a file found LARGER THAN THE SIZE fetched by itself —
  *  «Larger than 200 MB — fetched when you open it», the size the find was made under (`keptState.over.size`, bytes). '' for no such
  *  find, once the file is kept (a person's open fetched it), or when the platform no longer serves it (unit 1's own word). */
@@ -1881,7 +1887,7 @@ function narrowRowVerdict(flow, scopes = []) {
 module.exports = {
   consentChainText, narrowRowVerdict,   // lane lark-consent-chain
   autoFetchText,   // B-5ab4 part B unit 2 (lane bl-vault): the account card's line on the fetch by itself
-  autoKeptText, agentsKeptText, agentsGoText, accountRemoveWords, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
+  autoKeptText, agentsKeptText, agentsGoText, accountRemoveWords, withApiLeft, overSizeText,   // B-5ab4 part B unit 2 (lane bl-vault): the card's kept line; a tile's «larger than the size»
   autoUnreadText,   // the form's follow (主开发 r8539 (1)): the card's «history not read» line
   consentEndOf,   // lane lark-signin-dialog
   sendWhyText, threadWhyText, reactWhyText, reactReadText, refusedScopeText,
