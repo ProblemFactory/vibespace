@@ -1133,7 +1133,7 @@ const PRINTS = {
     // B-f37d C4d (lane hub-loop-stalls, 主开发 r9231): the list over older mail — the next page's command, an older row's flag, the older
     // search's closed code and the labels of the accounts not searched yet
     'nx': 'judged:agentId — the next page\'s command: our words around r.next (a shown row\'s key or an older-mail place — listColdFor)',
-    'c.older': `${V}:a flag (an older thread, listed as any other)`, 'o.code': `${V}:the older search's closed code (older-search-busy)`,
+    'c.older': `${V}:a flag (an older thread, listed as any other)`, 'x.older': `${V}:a flag (an older search hit — the CLI's hit lists split by it before their prints)`, 'o.code': `${V}:the older search's closed code (older-search-busy)`,
     'o.notSearched': `${V}:the account labels the user gave (their older mail still being read)`,
     'r.archive': `${V}:the list's archive note ({rows, listed, counted, more, unread}: a count and flags)`, 'a.rows': `${V}:a count (the live older threads of the accounts the caller sees whole)`, 'road': `${V}:the CLI's own sentence naming the roads to older mail (no field in it)`,
     'r.appended': `${V}:a count`, 'r.pending': `${V}:a flag`, 'r.polledAt': `${V}:an instant`, 'r.retryAfterSec': `${V}:a wait`, 'f.remembered.ageSec': `${V}:a count of seconds — the remembered --full answer's age (lane vendor-search-memo)`, 'f.remembered.lifeSec': `${V}:a count of seconds — the remembered --full answer's life (B-5b32: SR.SEARCH_MEMO_LIFE_MS, counted from the account's answer)`, 'r.level': `${V}:the reach level`, 'r.via': `${V}:the reach via enum (lane everyone-principal: everyone ⇒ "already allowed")`,
