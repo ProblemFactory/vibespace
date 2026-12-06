@@ -433,7 +433,7 @@ const ASK_MANIFEST = 'design.json'; // src/design-model.js MANIFEST_FILE — a d
 // again», never «a folder without design.json» or «check the path». The agent's words: English, untranslated.
 // line 834's round (主开发 r3771): SafeFs's one-try refusal (`path-trying`: the first press on that path has not answered) is the reader's too
 const readerDown = (e) => !!e && (e.code === 'no-worker' || e.code === 'no-idle-worker' || e.code === 'path-trying' || e.noWorker === true || e.safeFsTimeout === true || e.code === 'timeout');
-const NOT_CHECKED = (e) => (e && (e.safeFsTimeout === true || e.code === 'timeout' || e.code === 'path-trying') && e.noWorker !== true ? 'its storage did not answer in time' : 'its reader is restarting');
+const NOT_CHECKED = (e) => (e && e.notTaken === true ? 'no worker of its reader took it in time' : e && (e.safeFsTimeout === true || e.code === 'timeout' || e.code === 'path-trying') && e.noWorker !== true ? 'its storage did not answer in time' : 'its reader is restarting');   // r9280 (1): a call no worker took is never «storage»
 const errWhy = (e) => { const s = String((e && (e.code || '')) + ' ' + ((e && e.message) || '')); if (readerDown(e)) return 'try-again'; return /EACCES|EPERM|permission denied/i.test(s) ? 'unreadable' : /ENOENT|ENOTDIR|no such file|not found/i.test(s) ? 'missing' : 'unopenable'; };
 /** THE SUBMIT JUDGE: every --artifact must OPEN for the owner — a file exists and is readable on the ASKING conversation's
  *  host (a remote host through RemoteFs `info`, never a local stat of a remote path; locally the SafeFs door: `stat`, then a

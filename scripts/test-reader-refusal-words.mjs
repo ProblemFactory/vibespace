@@ -40,6 +40,8 @@ const EIO = () => Object.assign(new Error('EIO: i/o error'), { code: 'EIO' });
 // line 834's round (主开发 r3771): SafeFs's one-try refusal, and its deadline met while NO worker was ever taken (src/safe-fs.js)
 const TRYING = () => Object.assign(new Error('this folder or file is still being tried — the first press on it has not answered yet: /x'), { status: 503, code: 'path-trying' });
 const NO_WORKER_DEADLINE = () => Object.assign(TIMED_OUT(), { noWorker: true });
+// 主开发 r9280 (1): a call that waited in a lane's queue for a worker that never took it (src/safe-fs.js _wait): its flags as they were, plus notTaken
+const NOT_TAKEN = () => Object.assign(new Error('waited 0.06 s for a worker that never took it — not started; try again in a moment'), { status: 503, safeFsTimeout: true, notTaken: true, noWorker: false });
 
 console.log('① THE TASK GROUP\'s CONTEXT TABLE: a reader refusal is «not read now», the last read listing kept and said with its age');
 {
@@ -148,6 +150,9 @@ console.log('② THE ASK JUDGE: a refused manifest probe is «not checked now �
   } });
   const a = await judge(NOW, NO_WORKER), b = await judge(NOW, TIMED_OUT), c = await judge(NOW, ENOENT), d = await judge(NOW, ENOENT, NO_WORKER);
   const e1 = await judge(NOW, TRYING), e2 = await judge(NOW, ENOENT, TRYING), e3 = await judge(NOW, NO_WORKER_DEADLINE);
+  const g1 = await judge(NOW, NOT_TAKEN), g1r = await judge(RELEASE, NOT_TAKEN);
+  ok(g1.bad[0] && g1.bad[0].why === 'try-again' && /not checked now \(no worker of its reader took it in time\) — run vibespace-ask again in a moment/.test(g1.bad[0].error) && !/storage/i.test(g1.bad[0].error),
+    `② a call no worker took (r9280 (1)): «not checked now (no worker of its reader took it in time)», never «storage» (${JSON.stringify(g1.bad[0])}; the release: ${JSON.stringify(g1r.bad[0])})`);
   ok(a.bad[0] && a.bad[0].why === 'try-again' && /not checked now \(its reader is restarting\) — run vibespace-ask again in a moment/.test(a.bad[0].error) && !/without design\.json/.test(a.bad[0].error), `② a restarting reader on the manifest: try again, in English (${JSON.stringify(a.bad[0])})`);
   ok(b.bad[0] && b.bad[0].why === 'try-again' && /its storage did not answer in time/.test(b.bad[0].error), `② a timed-out manifest probe: try again (${JSON.stringify(b.bad[0])})`);
   ok(c.bad[0] && c.bad[0].why === 'folder' && /a folder without design\.json/.test(c.bad[0].error), `② a manifest TRULY missing keeps today's words (${JSON.stringify(c.bad[0])})`);
@@ -175,11 +180,13 @@ console.log('③ THE LEGACY GET /api/dir-complete: a refusal is named, its bound
   else rel = rel.slice(0, i) + '    if (!res.headersSent) res.json({ suggestions: [] });' + rel.slice(j);   // stale-pins: kept (the release's line is this red copy's REPLACEMENT, never an anchor)
   const RELEASE = M.load('src/routes/files.js', rel, 'b422c-files-dc-release');
   let mode = 'no';
-  const sf = { call: async (op) => { if (op !== 'readdirNames') return {}; if (mode === 'no') throw NO_WORKER(); if (mode === 'enoent') throw ENOENT(); return new Promise(() => {}); } };
+  const sf = { call: async (op) => { if (op !== 'readdirNames') return {}; if (mode === 'no') throw NO_WORKER(); if (mode === 'enoent') throw ENOENT(); if (mode === 'taken') throw NOT_TAKEN(); return new Promise(() => {}); } };
   const a = await serve(NOW, sf), r = await serve(RELEASE, sf);
   const get = async (b) => (await fetch(b + '/api/dir-complete?path=' + encodeURIComponent('/b422c-nowhere/x'))).json();
   mode = 'no'; const x1 = await get(a.base); mode = 'enoent'; const x2 = await get(a.base); mode = 'hang'; const x3 = await get(a.base);
   mode = 'no'; const y1 = await get(r.base); mode = 'hang'; const y3 = await get(r.base);
+  mode = 'taken'; const x4 = await get(a.base);
+  ok(Array.isArray(x4.suggestions) && /not read now: no worker took it in time/.test(x4.error || '') && !/storage/i.test(x4.error || ''), `③ a call no worker took (r9280 (1)): its own words, never «storage» (${JSON.stringify(x4)})`);
   ok(Array.isArray(x1.suggestions) && !x1.suggestions.length && /not read now: its reader is restarting/.test(x1.error || '') && x1.code === 'no-worker', `③ a refusal answers its error and code (${JSON.stringify(x1)})`);
   ok(JSON.stringify(x2) === '{"suggestions":[]}', `③ a parent that does not exist stays a plain empty answer (${JSON.stringify(x2)})`);
   ok(x3.partial === true && /did not answer in time/.test(x3.error || '') && Array.isArray(x3.suggestions), `③ the 500 ms bound answers partial with its words (${JSON.stringify(x3)})`);
