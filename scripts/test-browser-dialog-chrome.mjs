@@ -43,6 +43,7 @@ const express = require('express');
 const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
 const D = require('../src/server/browser-dialogs.js');
 const SLm = require('../src/server/signal-ledger.js');   // B-346d ⑧: the hub's own signals, read by pid
+const launchSeen = new Map();   // B-346d ⑧ (主开发 r9402): a world's tag → its keeper's last launch answer, the driver's own words (exit, the JSON on stdout, stderr) and the lengths of its paths
 const ST = require('../src/browser-stuck.js');
 
 let pass = 0, fail = 0, skipped = 0;
@@ -142,6 +143,10 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   // own road for the held-adoption leg); `mk` makes a keeper over this same world (a hub start: the old one shut down, a new one booted)
   const rtW = Ff.createBrowserRuntime({ env: kenv }), seenOpts = new Map(), rtInfo0 = rtW.info.bind(rtW);
   rtW.info = async (n, o) => { if (n) seenOpts.set(n, o || {}); return rtInfo0(n, o); };
+  // r9402: the keeper's launch answer as the DRIVER gave it — the CLI's own message («Command failed …») hides the JSON on stdout
+  const rtLaunch0 = rtW.launch.bind(rtW);
+  rtW.launch = async (n, o) => { const r = await rtLaunch0(n, o); let sock = null; try { sock = Buffer.byteLength(path.join(KXD, 'agent-browser', 'namespaces', String(n || ''), 'run', String(n || '') + '.sock')); } catch { sock = null; }
+    launchSeen.set(tag, { ok: !!r.ok, code: r.code == null ? null : r.code, stdout: String(r.stdout || '').trim().slice(-700), stderr: String(r.stderr || '').trim().slice(-400), lengths: { root: Buffer.byteLength(ROOT), home: Buffer.byteLength(KH), runtime: Buffer.byteLength(KXD), dir: o && o.dir ? Buffer.byteLength(String(o.dir)) : null, socket: sock } }); return r; };
   const mk = (KM) => KM.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: rtW, facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...(second ? { driveHoldMs: 1500 } : {}) }); // verify r2 #3: one driver at a time (owner ruling A) — the claim lapses after 1.5 s quiet here, 90 s in the product
   const kk = mk(Kmod);
   const Bp = require('../src/browser-profiles.js');
@@ -359,7 +364,7 @@ try {
   // stand, the record is live and says it did not answer in time, the hub's signal ledger holds nothing for that pid. RED: the
   // candidate's adoption (a keeper copy without the law) ENDS them. A scene that does not form is NOT FORMED by name, never judged
   async function heldAdopt(KM, tag) {
-    let h; try { h = await world(tag); } catch (e) { return { notFormed: `the keeper could not launch a browser here: ${e && e.message}` }; }
+    let h; try { h = await world(tag); } catch (e) { return { notFormed: `the keeper could not launch a browser here: ${e && e.message}`, launchFailed: true, driver: launchSeen.get(tag) || null }; }
     const rec0 = h.kk._reg().browsers[h.prof.id] || {}, id0 = { pid: rec0.pid, starttime: rec0.starttime };
     const ch0 = rec0.browser && Number(rec0.browser.pid) > 1 ? { pid: rec0.browser.pid, starttime: rec0.browser.starttime } : null;
     const same = (x) => { if (!x || !(Number(x.pid) > 1)) return false; const n = idOf(Number(x.pid)); return !!n && String(n.starttime) === String(x.starttime); };
@@ -391,11 +396,15 @@ try {
     // r9392: the RED world first — the candidate's adoption ends its own daemon and Chrome; the green world launches after it, clean
     const ks8 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     const K8 = MUT.load('src/server/browser-keeper.js', editAnchor(ks8, '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active || !answered ? await askPages(rec) : null, recorded: true });', '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active ? await askPages(rec) : null });', 'src/server/browser-keeper.js'), 'held-ended');
-    const r8 = await heldAdopt(K8, 'held-red');
-    if (r8.notFormed) ok(false, `⑧ RED CONTROL NOT FORMED: ${r8.notFormed} — not judged`, r8);
+    let r8 = await heldAdopt(K8, 'held-red');
+    // r9402 (rows 2700 / 2703): the red world's launch did not start where the green one's did; the driver's own answer is printed, and
+    // the world is tried ONCE more under a tag as long as the green one's ('hred', the one difference the code names: every path of the
+    // world 4 bytes longer) — the first answer tells the cause, the second judges the red
+    if (r8.notFormed && r8.launchFailed) { console.log(`  · ⑧ the red world «held-red» did not start — the driver's own answer: ${JSON.stringify(r8.driver)}`); const again = await heldAdopt(K8, 'hred'); console.log(`  · ⑧ …tried once more as «hred»: ${again.notFormed ? 'did not start either — ' + JSON.stringify(again.driver) : 'it started'}`); r8 = { ...again, firstTry: r8.driver }; }
+    if (r8.notFormed) ok(false, `⑧ RED CONTROL NOT FORMED: ${r8.notFormed} — not judged (the driver's own answer: ${JSON.stringify(r8.driver || null)})`, r8);
     else ok(!r8.daemonStands && r8.state !== 'ready', `⑧ RED CONTROL (the candidate's adoption): the hub start ENDS the held daemon (${r8.state}: ${String(r8.lastError).slice(0, 140)})`, r8);
     const g8 = await heldAdopt(Kk, 'held');
-    if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged`, g8);
+    if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged (the driver's own answer: ${JSON.stringify(g8.driver || null)})`, g8);
     else ok(g8.daemonStands && g8.chromeStands !== false && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
   }
   // VERIFY r2 #3 (the real stack): a SHARED named profile, TWO conversations each on ITS tab, a confirm held on BOTH tabs at
