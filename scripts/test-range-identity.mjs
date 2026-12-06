@@ -464,6 +464,55 @@ console.log('§10 THE RESIDENT SEEDED at its stamp (the ten lines §1, finds 7 /
   ok(!!got && J(got.seed) === J(want) && want.turnIndex > 0 && !!inside && inside.notALine === true, `the lane's seed at byte ${at} (line ${L0}) equals the pass's: turn ${want.turnIndex}, ${want.counts.length} keys counted; a byte inside a line: no seed (notALine)`, { got, want, inside });
 }
 
+console.log('§10b THE SEED CARRIES THE MERGE MAPS (主开发 r9555): a later record of a card drawn above the stamp merges into it — the resident from a seeded stamp equals the whole; every carried map has its word');
+{
+  // the stand-in M: thirty turns; the CLI's own pr-link record every five (one card by its url, the later ones merged into it), a
+  // record shape that grew every seven (a notice carrying a field its kind does not declare: one drift card a conversation), a hook's
+  // two records two seconds apart every six (the second folds into the first's card) and a safety stop's two records every six (the
+  // notice, then the nudge: ONE card) — each pair a run start between its records, so a stamp falls between them
+  const SSR = require(path.join(REPO, 'src/safety-stop.js')).SAFETY_STOP_ROWS, SS_NOTICE = SSR.find((r) => r.id === 'notice').text, SS_NUDGE = SSR.find((r) => r.id === 'err').text;
+  const c = maker(), h4 = (i) => i.toString(16).padStart(4, '0');
+  for (let i = 0; i < 30; i++) {
+    c.person(`merge ask ${i}`, `p${i}`); c.said(`msg_e4c7${h4(i)}`, text(`merge answer ${i}`));
+    if (i % 5 === 2) c.raw({ type: 'pr-link', sessionId: SID, prNumber: 7, prUrl: 'https://example.invalid/pr/7', prRepository: 'example/merge', timestamp: iso(6000 + i) });
+    if (i % 7 === 3) c.raw({ type: 'system', subtype: 'informational', level: 'info', content: `a notice ${i}`, uuid: U(6100 + i), timestamp: iso(6100 + i) });
+    if (i % 6 === 1) for (const k of [0, 1]) c.raw({ type: 'attachment', attachment: { type: 'hook_success', hookName: 'PostToolUse:Bash', hookEvent: 'PostToolUse', content: `merge hook ${i} said ${k ? 'it again, longer' : 'it'}` }, uuid: U(6400 + 2 * i + k), timestamp: iso(8000 + 10 * i + 2 * k), sessionId: SID });
+    if (i % 6 === 4) {
+      c.raw({ type: 'system', subtype: 'informational', level: 'info', content: `Opus 5.5${SS_NOTICE}`, uuid: U(6500 + i), timestamp: iso(6500 + i) });
+      c.raw({ type: 'user', isMeta: true, message: { role: 'user', content: SS_NUDGE }, uuid: U(6600 + i), timestamp: iso(6600 + i), sessionId: SID });
+    }
+  }
+  const M = written('m-merge-maps', c); M.W = wholeOf(M.L);
+  const prCards = M.W.cards.filter((m) => m.noticeKind === 'code-change-published'), drift = M.W.cards.filter((m) => m.noticeKind === 'unknown-fields');
+  const isHook = (m) => !!(m && m.content && m.content[0] && m.content[0].hookData && m.content[0].hookData.name === 'PostToolUse:Bash'), hooks = M.W.cards.filter(isHook);
+  const stops = M.W.cards.filter((m) => m.noticeKind === 'safety-stop'), whole2 = stops.filter((m) => m.content[0].notice && m.content[0].nudge).length;
+  ok(prCards.length === 1 && drift.length >= 1 && hooks.length === 5 && stops.length === 5 && whole2 === 5,
+    `M formed (the whole): six pr-link records, ONE code-change card; the grown shapes, ONE drift card each; five hook pairs, ONE card each; five safety stops, ONE card each holding both halves (${prCards.length}, ${drift.length}, ${hooks.length}, ${stops.length}, ${whole2})`);
+  const En = entriesOf(M.L), P = PASS.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 }).feed(En.filter(Boolean)).finish(), n = M.L.length;
+  const resident = (sd) => { const mm = createMessageManager('claude', PREFIX, { threadId: SID }); mm.recordsFromStart = false; PASS.applySeed(mm, sd); mm.convertHistory(M.L.slice(sd.line).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r))); return mm.messages.filter((m) => !HUB_ONLY.test(m.id)); };
+  let stamps = 0; const bad = [], red = [], redBy = {};
+  const kindOf = (m) => (m && m.noticeKind) || (isHook(m) ? 'hook' : (m && m.role) || '?');
+  for (const L of runStarts(M.L).filter((k) => k > 0)) {
+    const seed = PASS.seedAt(P, (k) => En[k] || null, L, n); stamps++;
+    const d = compare(wholeIn(M.W, L, n), resident(seed));
+    const { merge, ...today } = seed, d0 = compare(wholeIn(M.W, L, n), resident(today));   // RED: today's seed (no merge maps)
+    if (d.length) bad.push({ L, d: d.slice(0, 2) });
+    if (d0.some((x) => x.kind === 'extra')) red.push(L);
+    if (d0.length) { const r0 = new Map(resident(today).map((m) => [m.id, m])); for (const x of d0) if (x.kind === 'extra') { const k = kindOf(r0.get(x.id)); redBy[k] = (redBy[k] || 0) + 1; } }
+  }
+  ok(bad.length === 0 && stamps >= 40 && red.length >= stamps / 2 && ['code-change-published', 'unknown-fields', 'hook', 'safety-stop'].every((k) => redBy[k] > 0),
+    `a resident from each of ${stamps} seeded stamps of M equals the whole from that line on — RED (today's seed, no merge maps): ${red.length} stamps draw a second card at the seam, by kind ${J(redBy)}`, bad.slice(0, 2));
+  // THE LAW: every map the converter carries is in the table, each with its word and its reason; namedIds reads the table and nothing else
+  const HPs = read('src/history-pass.js'), named = HPs.slice(HPs.indexOf('function namedIds(mm) {'), HPs.indexOf('\n}\n', HPs.indexOf('function namedIds(mm) {')));
+  const words = PASS.CARRIED.map((x) => x.word), seedRows = PASS.CARRIED.filter((x) => x.word === 'seed').map((x) => x.name);
+  const seed0 = PASS.seedAt(P, (k) => En[k] || null, runStarts(M.L).filter((k) => k > 0).pop(), n);
+  ok(PASS.CARRIED.length >= 15 && words.every((w) => w === 'seed' || w === 'window') && PASS.CARRIED.every((x) => typeof x.why === 'string' && x.why.length >= 40) && J(Object.keys(seed0.merge).sort()) === J(seedRows.slice().sort()) && !/mm\./.test(named),
+    `THE LAW: the ${PASS.CARRIED.length} maps the converter carries each have a word («in the seed»: ${seedRows.join(', ')}; the rest «window only, by design», each with its reason); the seed carries exactly the «seed» rows; namedIds reads the table and nothing else`);
+  // the seed's added bytes: what the answer grows by (the maps already live in the pass's checkpoint blobs, counted there)
+  const grown = J(seed0).length - J((({ merge, ...t }) => t)(seed0)).length;
+  ok(grown > 0 && grown < 4096, `the seed's added bytes: ${grown} B on M's last stamp (the merge maps' keys); the pass holds nothing new — the maps live in its checkpoint blobs, already counted`);
+}
+
 console.log('§6 a COLLISION in the compact counts (src/history-pass.js MintTable; a 4-bit hash — 16 buckets for ~35 keys a stand-in, so collisions are certain by count): what it costs');
 {
   // the stated cost (主开发 r8358, corrected): the later key's cards count one higher than a full load — the same cards, the same words,
