@@ -296,6 +296,7 @@ console.log('§2c agents never receive HTML: the agent route census + every agen
   const called = [...new Set(handlers.flatMap((m) => [...m[1].matchAll(/\beng\.([A-Za-z]+)\(/g)].map((x) => x[1])))].sort();
   const JUDGED = {
     listFor: 'conversation rows (titles, counts, reach) — no record; driven below',
+    listColdFor: 'B-f37d C4d: listFor\'s rows and the older threads the agent may see or request, by the one row maker (agentRowOf) — no record; driven in test-channel-cold-agents',
     readFor: 'records through withoutBlocks (no tree, no role:body attachment); driven below',
     readForAsync: 'row B-5ab4 unit one: readFor\'s ONE answer (readReply: withView, withoutBlocks) over a page of the stored log read off the loop; driven in §U',
     searchFor: 'hits = {key, title, text ≤ 400, ids}; driven below',

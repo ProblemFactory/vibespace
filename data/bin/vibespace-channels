@@ -931,8 +931,9 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
     const r = await call('GET', '/api/agent/channels/search?' + qs);
     const rows = r.results || [];
     // lane gmail-draft-not-a-message: a hit on the account's unsent draft is marked where an author would stand (never a sent message)
-    for (const m of rows.filter((x) => x.older)) console.log(`${m.key} — ${m.title}  [${when(m.at)}] older mail · its title matches (read it by its key)`);   // B-f37d C4d: an older thread found by its title
-    for (const m of rows.filter((x) => !x.older)) console.log(`${m.key} — ${m.title}  [${when(m.at)}] ${m.kind === 'draft' ? '[draft · not sent]' : (m.author && (m.author.name || m.author.id)) || '?'}: ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}`);
+    const olderHits = rows.filter((x) => x.older), storedHits = rows.filter((x) => !x.older);   // B-f37d C4d: older threads found by title, then the stored hits
+    for (const m of olderHits) console.log(`${m.key} — ${m.title}  [${when(m.at)}] older mail · its title matches (read it by its key)`);   // B-f37d C4d: an older thread found by its title
+    for (const m of storedHits) console.log(`${m.key} — ${m.title}  [${when(m.at)}] ${m.kind === 'draft' ? '[draft · not sent]' : (m.author && (m.author.name || m.author.id)) || '?'}: ${String(m.text || '').replace(/\n/g, ' ').slice(0, 200)}`);
     if (r.truncated) console.log('(more matches exist — narrow the words or pass --account)');
     if (r.namesNote) console.log(r.namesNote);   // lane channel-names-readable
     if (r.signinNote) console.log(r.signinNote);   // lane channel-reauth-visible

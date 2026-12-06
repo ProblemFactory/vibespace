@@ -12757,7 +12757,7 @@ function create(deps = {}) {
     rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
     rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the awaited ask of a search'],
     searchStats: ['allow', 'sync', 'B-f37d C4b: counters of the search over older mail (memory only, no index read)'],
-    listColdFor: ['refused', 'async', 'B-f37d C4d: the agents\' list over older mail — listFor\'s page (an index read; while paused refused by name), then a page of older lines on the reader thread'],
+    listColdFor: ['refused', 'async', 'B-f37d C4d: the list of an agent over older mail — the page of listFor (an index read; while paused refused by name), then a page of older lines on the reader thread'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
     liveMemSizes: ['refused', 'sync', 'refused while paused (no allow row): counts the live entrys memories channels-engine.js:9630'],
