@@ -606,7 +606,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let unread = 0;
     for (let k = 0; k < r.items.length; k++) {
       const { ord, text } = r.items[k], l = text == null ? null : lineOf(text);
-      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ord]) { if (!(gen.F[ord] & (X.SHADOWED | X.DEAD))) rows.push({ key: `${acct}/${l.id}`, ord, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); } else unread++;
+      if (l && typeof l.id === 'string' && F.printOf(acct, l.id) === gen.H[ord]) { if (!(gen.F[ord] & (X.DEAD | X.SHADOWED))) rows.push({ key: `${acct}/${l.id}`, ord, ...F.coldRow(l, { linkedAt: A.linkedAt }) }); } else unread++;
       if ((k + 1) % PARSE_SLICE === 0 && k + 1 < r.items.length) { await turn(); if (A.gone) throw goneErr(); }
     }
     if (unread) sayOnce(`unread-run:${acct}`, '[channels] lines of a long run of one time could not be read for a list page: each left out and counted');
