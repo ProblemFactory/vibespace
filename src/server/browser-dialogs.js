@@ -2620,17 +2620,18 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   /** r9270 (4): A TAB IS NEVER LEFT WITHOUT FOR GOOD. Where a pairing answered nothing and the tab's record was written with no
    *  authenticator, the door and the belt skip the tab (nothing there to lose) and the sign-in's read-back has nothing to read. What
    *  pairs it again: the next attach of the tab (armHook), a hand-back to the agent (toAgent) and, here, THE AGENT'S NEXT SIGN-IN,
-   *  inside the gate's drain, before it loads. The same look-again as pkReviveNow: a watch gone to the person's own mode, a tab
-   *  attached again or one that holds an authenticator by now gets the new one taken away and nothing written. → true | false */
+   *  inside the gate's drain, before it loads. The same look-again as pkReviveNow: a tab a person holds (personTab — the pick form,
+   *  主开发 r9388: never the watch's mode alone), a tab attached again or one that holds an authenticator by now gets the new one taken
+   *  away and nothing written. It loads nothing back for a sign-in still pending in the holds (NAMED in the kb). → true | false */
   async function pkPairFresh(w, e, why) {
-    if (!pks || w.state !== 'open' || w.mode === 'person' || !e.sid || !e.pk.armed || e.pk.auth) return false;
+    if (!pks || w.state !== 'open' || personTab(w, e) || !e.sid || !e.pk.armed || e.pk.auth) return false;   // the pick form (r9388): a tab a person holds
     e.pk.pairs = (e.pk.pairs || 0) + 1;
     const sid0 = e.sid;
     const id = await pairAuthenticator(w, e, sid0);
     if (!id) return false;
-    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || w.mode === 'person') {
+    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || personTab(w, e)) {   // it LOOKS AGAIN by the tab's holder: named the person's while the pairing was out
       await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, sid0);
-      if (w.mode === 'person') await call(w, 'WebAuthn.disable', {}, sid0);
+      if (personTab(w, e)) await call(w, 'WebAuthn.disable', {}, sid0);   // as the hand-over to the person: Chrome's own window answers it
       return false;
     }
     e.pk.auth = id;

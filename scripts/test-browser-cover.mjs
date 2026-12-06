@@ -738,14 +738,14 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     try {
       const armed = await G5.arm(PID, { url: X5.ch.url, plan: GHx.planOf({ kind: 'place', latitude: 48.85, longitude: 2.35, accuracy: 25, sites: [] }) }).catch((e) => ({ ok: false, error: String(e) }));
       const unplaced = (G5.factOf(PID) || {}).unplaced || 0;
-      const a0 = authOf(X5.dl); G5.disarm(PID, 'the leg');
+      const a0 = authOf(X5.dl); const tBack = Date.now(); G5.disarm(PID, 'the leg');
       const back = await until7(() => { const a = authOf(X5.dl); return a && a !== a0 && X5.ch.known(a) ? a : null; }, 300);   // the door pairs within ~50 ms here; a red waits its bound
-      return { armed: !!(armed && armed.ok), unplaced, lost: !X5.ch.known(a0), back: !!back };
+      return { armed: !!(armed && armed.ok), unplaced, lost: !X5.ch.known(a0), back: !!back, ms: back ? Date.now() - tBack : null };   // r9388 (4): the control's own time inside its 300 ms bound, printed
     } finally { G5.dispose(); await X5.done(); }
   };
   const REFUSED = ['Emulation.setGeolocationOverride'];
   const g1 = await geoAt(GH, { refuse: REFUSED });
-  ok(g1.unplaced >= 1 && g1.lost && g1.back, '⑦ (r9270 (3)) the geo hold\'s socket held a tab whose place the browser REFUSED: at the hold\'s end that tab is told too — the door paired the authenticator again', J(g1));
+  ok(g1.unplaced >= 1 && g1.lost && g1.back, `⑦ (r9270 (3)) the geo hold's socket held a tab whose place the browser REFUSED: at the hold's end that tab is told too — the door paired the authenticator again (in ${g1.ms} ms of its 300 ms bound — r9388 (4))`, J(g1));
   const g1red = await geoAt(GHm.load('src/server/browser-geo-hold.js', anchored(gsrc7, "      ws.on('close', () => { for (const tid of new Set(attachedByThis.values())) {", "      ws.on('close', () => { for (const tid of new Set([...attachedByThis.keys()].filter((s) => h.tabs.has(s)).map((s) => attachedByThis.get(s)))) {", 'the placed tabs only')), { refuse: REFUSED });
   ok(g1red.unplaced >= 1 && g1red.lost && !g1red.back, '⑦ RED «the hold tells only the tabs it placed» (stage 2 as lined): the refused tab\'s authenticator stays GONE', J(g1red));
   const g2red = await geoAt(GHm.load('src/server/browser-geo-hold.js', anchored(gsrc7, "      ws.on('close', () => { for (const tid of new Set(attachedByThis.values())) {", "      ws.on('close', () => { for (const tid of new Set([])) {", 'the hold tells no one')));
