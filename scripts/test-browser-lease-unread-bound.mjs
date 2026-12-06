@@ -224,7 +224,8 @@ try {
   console.log('③b r9197 (4), (8): THE CLOCK STARTS WITH NO ASK — the tick\'s own re-read, its 30 s throttle, a lineage read that throws; the clock goes with the lease');
   {
     const sceneT = async (Kmod, tag, { lineage = null } = {}) => {
-      const w = keeperOf(Kmod, tag, { lineage }); if (lineage) member(KEY, [G]); else unread(KEY);
+      // a lineage read matters only where the admission rests on an ANCESTOR: the conversation is in a child of the admitted group
+      const w = keeperOf(Kmod, tag, { lineage }); if (lineage) member(KEY, ['T-261205-child']); else unread(KEY);
       const t0 = clock; let threw = null;
       try { await Promise.race([w.k.tick(), new Promise((r) => setTimeout(r, 3000))]); } catch (e) { threw = String(e && e.message); }
       clock = t0 + 10 * 1000; const again = w.k._rereadUnread();
@@ -250,9 +251,9 @@ try {
       clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
       return { det, bound: bound ? bound.code : null };
     };
-    const e = await sceneE(K, 'end');
+    const e = await sceneE(K, 'lease-end');
     ok(e.det === 'detached' && e.bound === null, 'the clock goes WITH ITS LEASE: a lease ended and taken again later starts with no clock', e);
-    const er = await sceneE(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    if (ev && (ev.kind === 'detach' || ev.kind === 'lease-dropped') && ev.browserKey && ev.profileId) { try { clearUnread(String(ev.profileId), String(ev.browserKey), { readable: false }); } catch { /* the table not built yet */ } }\n", '', 'the clock kept past its lease'), 'r3b-end'), 'end-red');
+    const er = await sceneE(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    if (ev && (ev.kind === 'detach' || ev.kind === 'lease-dropped') && ev.browserKey && ev.profileId) { try { clearUnread(String(ev.profileId), String(ev.browserKey), { readable: false }); } catch { /* the table not built yet */ } }\n", '', 'the clock kept past its lease'), 'r3b-end'), 'lease-end-red');
     ok(er.bound !== null, 'RED (the lease\'s end without the clear): the next lease inherits the old clock — ③b reads it', er);
   }
 
