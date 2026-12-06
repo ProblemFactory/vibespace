@@ -11,6 +11,9 @@
 //   ⑤ an alert from a click is accepted and said once;
 //   ⑥ USERW'S SHAPE: the lease's daemon dies while the dialog holds the page — the daemon that comes next can neither
 //      see nor answer it (measured: 16 s "tab is not responding"), the watch can: `dialog accept` completes the navigation;
+//   ⑧ B-346d (主开发 r9290 / r9317, lane lg-store-writes) NOT ANSWERED IS NOT DEAD, the measured scene: the keeper's OWN session holds a
+//      navigation behind the page's leave-page dialog, then a HUB START inside that hold — the same daemon and its Chrome stand, the
+//      record is live and says it did not answer in time, nothing signalled; RED the candidate's adoption (it ENDED them, probe row 2637);
 //   CONTROL: a keeper copy whose launch holds nothing (the pre-lane config) — the same `open` answers ok in ms and the
 //   typed draft is GONE (0.38.1's own silent auto-accept, what the lane turns off).
 // SKIPs with evidence when the binary or a browser cannot launch. Zero vendor calls; the scratch root, its daemons and
@@ -39,6 +42,7 @@ const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
 const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
 const D = require('../src/server/browser-dialogs.js');
+const SLm = require('../src/server/signal-ledger.js');   // B-346d ⑧: the hub's own signals, read by pid
 const ST = require('../src/browser-stuck.js');
 
 let pass = 0, fail = 0, skipped = 0;
@@ -134,7 +138,12 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : tag === 'eph' ? 'bk-0000e7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
-  const kk = Kmod.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...(second ? { driveHoldMs: 1500 } : {}) }); // verify r2 #3: one driver at a time (owner ruling A) — the claim lapses after 1.5 s quiet here, 90 s in the product
+  // B-346d ⑧ (r9317): the keeper's runtime, the options its own configured road passes for a namespace seen at its asks (the keeper's
+  // own road for the held-adoption leg); `mk` makes a keeper over this same world (a hub start: the old one shut down, a new one booted)
+  const rtW = Ff.createBrowserRuntime({ env: kenv }), seenOpts = new Map(), rtInfo0 = rtW.info.bind(rtW);
+  rtW.info = async (n, o) => { if (n) seenOpts.set(n, o || {}); return rtInfo0(n, o); };
+  const mk = (KM) => KM.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: rtW, facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...(second ? { driveHoldMs: 1500 } : {}) }); // verify r2 #3: one driver at a time (owner ruling A) — the claim lapses after 1.5 s quiet here, 90 s in the product
+  const kk = mk(Kmod);
   const Bp = require('../src/browser-profiles.js');
   const prof = ephemeral ? null : kk.createProfile({ label: 'Mail ' + tag }, { owner: { kind: 'instance', id: null } });
   const TOKEN = 'vsst_bstuck_' + tag;
@@ -257,7 +266,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
     dialogs.shutdown(); kk.shutdown();   // B-1279: the world held while it lives, before its keeper shuts down
  await boundedStop(new Promise((r) => srv.close(() => r())), `the world's own server's close`, { ms: 10000 }); };
   const cliB = (args, o = {}) => cli(args, { ...o, token: TOKEN_B });
-  return { kk, prof, cli, cliB, opens, jsonList, leaseDaemonId, leaseSeen: () => leaseSeen, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
+  return { kk, mk, rt: rtW, seenOpts, kenv, srvClose: (cb) => srv.close(cb), prof, cli, cliB, opens, jsonList, leaseDaemonId, leaseSeen: () => leaseSeen, close, dir: W, get dialogs() { return dialogs; }, restartWatch: () => { dialogs.shutdown(); armWatch(); }, KEY, ephemeral, launchCfg: () => { try { return JSON.parse(fs.readFileSync(kk.machineConfigFile('machine', prof.id), 'utf8')); } catch { return null; } } };
 }
 const HEAD = 'A page dialog is open and the page will not move until it is answered — ';
 async function typeDraft(w, text) {
@@ -342,6 +351,46 @@ try {
     const t7 = await w.cli(['get', 'title']);
     ok(r.code === 0 && t7.code === 0 && gateOf(/COMPOSE-DRAFT/.test(t7.out)) && t7.ms < 10000, `⑦ \`dialog dismiss\` is answered by the daemon that saw it; the page answers again (${t7.ms} ms) — no Restart, nothing typed lost`, { r, t7 });
     await w.close();
+  }
+  // ⑧ B-346d (主开发 r9290 / r9317, lane lg-store-writes) — NOT ANSWERED IS NOT DEAD, the scene probe row 2637 measured: the keeper's OWN
+  // session holds a navigation behind the page's leave-page dialog (driven through the keeper's own configured road: its launch config,
+  // its pinned CLI, the launch's pairs), then a HUB START inside that hold (the old keeper shut down, a new one over the same data
+  // booted): its adoption's session-info ask runs out at the runner's 15 s. Judged: the SAME daemon (pid and start) and its Chrome
+  // stand, the record is live and says it did not answer in time, the hub's signal ledger holds nothing for that pid. RED: the
+  // candidate's adoption (a keeper copy without the law) ENDS them. A scene that does not form is NOT FORMED by name, never judged
+  async function heldAdopt(KM, tag) {
+    let h; try { h = await world(tag); } catch (e) { return { notFormed: `the keeper could not launch a browser here: ${e && e.message}` }; }
+    const rec0 = h.kk._reg().browsers[h.prof.id] || {}, id0 = { pid: rec0.pid, starttime: rec0.starttime };
+    const ch0 = rec0.browser && Number(rec0.browser.pid) > 1 ? { pid: rec0.browser.pid, starttime: rec0.browser.starttime } : null;
+    const same = (x) => { if (!x || !(Number(x.pid) > 1)) return false; const n = idOf(Number(x.pid)); return !!n && String(n.starttime) === String(x.starttime); };
+    const o = h.seenOpts.get(rec0.ns) || null;
+    const done = async (out) => { holdNow(); try { await boundedStop(new Promise((res) => h.srvClose(() => res())), `the ${tag} world's own server's close`, { ms: 10000 }); } catch { } return out; };
+    if (!o || !same(id0)) { try { h.dialogs.shutdown(); h.kk.shutdown(); } catch { } return done({ notFormed: !o ? 'the keeper\'s own options for its namespace were never seen' : 'the keeper\'s recorded daemon is not alive', id0 }); }
+    const ex = (argv, timeout = 15000) => h.rt.exec(rec0.ns, argv, { ...o, extraEnv: { ...(rec0.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' }), ...((o && o.extraEnv) || {}) }, timeout });
+    for (const argv of [['open', U('/form')], ['click', '#f'], ['type', '#f', 'held draft']]) {
+      await ex(argv);
+      if (!same(id0)) { try { h.dialogs.shutdown(); h.kk.shutdown(); } catch { } return done({ notFormed: `the keeper's daemon changed (its pid or start) across «${argv[0]}»`, id0 }); }
+    }
+    const t0 = Date.now(), r = await ex(['open', U('/other-h')], 3000), heldMs = Date.now() - t0;
+    if (r.ok || heldMs < 2900 || !same(id0)) { try { h.dialogs.shutdown(); h.kk.shutdown(); } catch { } return done({ notFormed: 'the navigation was not held (its command answered before the 3 s cut)', heldMs, ok: r.ok }); }
+    h.dialogs.shutdown(); h.kk.shutdown();   // the hub's process ends: its keeper shut down, its browsers left running
+    const k2 = h.mk(KM); keepers.push({ kk: k2, kenv: h.kenv });
+    const tb = Date.now(); await k2.boot(); const bootMs = Date.now() - tb;
+    const v = k2.browserOf(h.prof.id) || {};
+    const out = { heldMs, bootMs, daemonStands: same(id0), chromeStands: ch0 ? same(ch0) : null, state: v.state, note: v.note || '', lastError: v.lastError || '', signals: SLm.signalsTo(Number(id0.pid)).length };
+    k2.shutdown();   // the run's own end ends what it holds, by identity
+    return done(out);
+  }
+  console.log('— ⑧ B-346d: a hub start INSIDE the keeper\'s own hold (a page\'s leave-page dialog) — not answered is not dead');
+  {
+    const g8 = await heldAdopt(Kk, 'held');
+    if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged`, g8);
+    else ok(g8.daemonStands && g8.chromeStands !== false && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
+    const ks8 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const K8 = MUT.load('src/server/browser-keeper.js', editAnchor(ks8, '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active || !answered ? await askPages(rec) : null, recorded: true });', '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active ? await askPages(rec) : null });', 'src/server/browser-keeper.js'), 'held-ended');
+    const r8 = await heldAdopt(K8, 'held-red');
+    if (r8.notFormed) ok(false, `⑧ RED CONTROL NOT FORMED: ${r8.notFormed} — not judged`, r8);
+    else ok(!r8.daemonStands && r8.state !== 'ready', `⑧ RED CONTROL (the candidate's adoption): the hub start ENDS the held daemon (${r8.state}: ${String(r8.lastError).slice(0, 140)})`, r8);
   }
   // VERIFY r2 #3 (the real stack): a SHARED named profile, TWO conversations each on ITS tab, a confirm held on BOTH tabs at
   // once, no live view (the watch cannot tell whose tab is whose: `unattributed`) — each conversation's verbs name and
