@@ -992,19 +992,30 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287s${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
     E.jobs.set(j.id, j);
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+    const pressAt = Date.now();
     const t = E._termRun(j, run), early = sent.length, onDisk = fs.existsSync(sf), d = W.dur.find((x) => x.file === sf);
+    E._armKillStep(j, run, null);   // as the Stop's road arms it after its _termRun
+    const stepsEarly = (j._killSteps || new Set()).size, owedEarly = !!run._stepOwed;
     const r = { ok: true }; let replied = false; E.stopIntentAnswer(j, r, () => { replied = true; });
     const beforeReply = replied;
+    if (how === 'land') await sleep(60);   // the landing waits: a loaded writer
     const bytes = how === 'land' ? W.land(sf) : (W.bound(sf), null);
+    const stepsAfter = (j._killSteps || new Set()).size; for (const x of j._killSteps || []) clearTimeout(x);
     const said = how === 'bound' ? await until(() => { try { return /its stop's intent did not reach the disk in 2 s — the wrapper stops by its own walk/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, 5000, 5) : null;
     stopEngine(E);
-    return { t, early, onDisk, bound: d && d.timeoutMs, sent, bytes, beforeReply, replied, intent: r.intent || null, said };
+    return { t, early, onDisk, bound: d && d.timeoutMs, sent, bytes, beforeReply, replied, intent: r.intent || null, said, atGap: bytes ? JSON.parse(bytes).at - pressAt : null, stepsEarly, owedEarly, stepsAfter };
   };
   const sl = await stopScene(JobManager, 'l', 'land'), sb = await stopScene(JobManager, 'b', 'bound');
   ok(sl.t === true && sl.early === 0 && !sl.onDisk && sl.bound === 2000 && sl.sent.join() === 'group:SIGTERM' && typeof sl.bytes === 'string' && JSON.parse(sl.bytes).sig === 'SIGTERM' && !sl.beforeReply && sl.replied && !sl.intent,
     '(d) THE INTENT BEFORE ITS SIGNAL: stop.json handed (jobs-stop.write, a 2 s bound) — no SIGTERM while it is held, the SIGTERM at its landing; the Stop\'s reply waits for it and says nothing more', sl);
   ok(sb.early === 0 && sb.sent.join() === 'group:SIGTERM' && sb.replied && !!sb.intent && sb.intent.onDisk === false && sb.said === true,
     '(d) AT ITS BOUND THE SIGNAL GOES ALL THE SAME: a stop is never held on a disk — the run\'s log says «its stop\'s intent did not reach the disk in 2 s — the wrapper stops by its own walk», and so does the Stop\'s reply', sb);
+  ok(sl.atGap >= 50 && sl.stepsEarly === 0 && sl.owedEarly && sl.stepsAfter === 1 && sb.stepsAfter === 1,
+    '(d) THE STOP\'s CLOCK RUNS FROM ITS SIGNAL: the intent\'s own instant is its WRITE\'s (the wrapper counts the grace from it — a landing that waited never comes off the job\'s grace); the engine\'s kill step is armed at the signal, landed or at the bound (a second after the wrapper\'s grace, never inside it)', { atGap: sl.atGap, stepsEarly: sl.stepsEarly, owedEarly: sl.owedEarly, after: [sl.stepsAfter, sb.stepsAfter] });
+  const sxa = await stopScene(copy("produce: () => JSON.stringify({ ...intent, at: now() })", "produce: () => JSON.stringify(intent)", 'the intent stamped at the press'), 'xa', 'land');
+  ok(sxa.atGap !== null && sxa.atGap < 50, 'RED (the intent stamped at the press): its instant is the press\'s — the landing\'s wait comes off the job\'s grace (the heavy twin\'s graceful job killed by force at its grace)', { atGap: sxa.atGap });
+  const sxk = await stopScene(copy("    if (run && run._termPending) { run._stepOwed = { scope }; return null; }", '', 'the kill step armed at the press'), 'xk', 'land');
+  ok(sxk.stepsEarly === 1, 'RED (the kill step armed at the press): it counts from before the signal — a landing past a second puts the engine\'s step inside the wrapper\'s grace', { stepsEarly: sxk.stepsEarly });
   const sx = await stopScene(copy("      this._stopIntent(job, run, ctl, intent, send);\n      return true;", "      this._stopIntent(job, run, ctl, intent, null);\n      return send();", 'the signal before its intent'), 'x', 'land');
   ok(sx.early === 1, 'RED (the SIGTERM sent at once, its intent still held): the wrapper hears a stop whose intent is not on disk (the law above bites)', sx);
   // (3) THE THREE READERS — a record that cannot be read (or is torn) is never taken for empty; an older wrapper's plain stopping.json
@@ -1523,8 +1534,8 @@ try {
       'src/jobs.js: every kill step goes through _escalate (the scope on the cgroup rung, whether or not its wrapper lives); a dead wrapper\'s scope is reaped — round 6: a reap that did not finish enqueues itself');
     // ROUND 6: a kill timer belongs to its run — armed for it, fired only while it runs, disarmed by the next spawn; every start
     // of a service goes through _startAfter
-    ok(!jobs.includes('setTimeout(() => this._escalate(') && jobs.split('this._armKillStep(job, run, ').length === 5 && gateOf(/if \(run && run\._termPending\) \{ this\._armKillStep\(job, run, scope\); return; \}/.test(jobs)) && gateOf(/for \(const t of job\._killSteps \|\| \[\]\) clearTimeout\(t\);/.test(jobs)) && gateOf(/if \(this\._runLive\(job, run\)\) this\._escalate\(job, scope, this\._graceWords\(\), run\);/.test(jobs)) && gateOf(/this\._startAfter\(job, 'manual', /.test(jobs)) && !/prev\.left\.kept && !prev\.left\.cleared\) \{/.test(jobs),
-      'src/jobs.js: a kill step is armed for its run (stop, timeout, until-marker — no bare timer left; 主开发 r9287 (d): a step whose run\'s SIGTERM still waits on its intent\'s landing arms itself again), fires only while that run runs, and the next spawn disarms it; every start of a service goes through _startAfter');
+    ok(!jobs.includes('setTimeout(() => this._escalate(') && jobs.split('this._armKillStep(job, run, ').length === 5 && gateOf(/if \(run && run\._termPending\) \{ run\._stepOwed = \{ scope \}; return null; \}/.test(jobs)) && gateOf(/if \(owed && this\._runLive\(job, run\)\) this\._armKillStep\(job, run, owed\.scope\);/.test(jobs)) && gateOf(/for \(const t of job\._killSteps \|\| \[\]\) clearTimeout\(t\);/.test(jobs)) && gateOf(/if \(this\._runLive\(job, run\)\) this\._escalate\(job, scope, this\._graceWords\(\), run\);/.test(jobs)) && gateOf(/this\._startAfter\(job, 'manual', /.test(jobs)) && !/prev\.left\.kept && !prev\.left\.cleared\) \{/.test(jobs),
+      'src/jobs.js: a kill step is armed for its run (stop, timeout, until-marker — no bare timer left; 主开发 r9287 (d): a step whose run\'s SIGTERM still waits on its intent\'s landing is armed at the signal), fires only while that run runs, and the next spawn disarms it; every start of a service goes through _startAfter');
     // ROUND 5: one judge per run end (no re-entered pass, an idempotent judge); every service start awaits its predecessor;
     // a service's spec says it is one (it keeps what it leaves)
     ok(gateOf(/if \(run\.endedAt\) return; \/\/ ONE JUDGE PER RUN END/.test(jobs)) && gateOf(/if \(this\._sweepRun\) \{/.test(jobs)) && gateOf(/this\._startAfter\(job, 'boot', replays\)/.test(jobs)) && gateOf(/this\._startAfter\(job, 'restart-policy'/.test(jobs)) && gateOf(/kind: job\.kind === 'service' \? 'service' : 'task'/.test(jobs)) && !/this\._spawn\(job, 'boot'\)/.test(jobs) && !/this\._spawn\(job, 'restart-policy'\)/.test(jobs),

@@ -1619,7 +1619,7 @@ console.log('②i verify r8: an unrenderable notice at the head of the queue is 
 console.log('②j verify r8: a seeded walk over both routes — every stash entry / job notification / notice that leaves its store is WHOLE in the answer of the call that took it and in no other; a dead call touches nothing; a trimmed answer consumed nothing; a stamp only on a whole intro; control: r6\'s consume-first notices');
 {
   /** The walk: returns the count of exactly-once violations (0 on the real module). */
-  const walk = (routesMod, seed0, steps) => {
+  const walk = async (routesMod, seed0, steps) => {
     let seed = seed0; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
     const pick = (a) => a[Math.floor(rnd() * a.length)];
     let fails = 0, calls = 0, trimmed = 0; const why = [];
@@ -1650,6 +1650,8 @@ console.log('②j verify r8: a seeded walk over both routes — every stash entr
             if (dead) { if (ctx !== '' || before !== after) fail('a dead call touched something', { backend, mode, route, hook }); continue; }
             if (B(ctx) > AR.INLINE_CAP) fail('over the cap', { route, bytes: B(ctx) });
             const isTrim = /context trimmed to stay inline/.test(ctx); let rodeNow = 0;
+            const histF = /(?:Full untruncated history|full history): (\S+)/.exec(ctx);
+            if (histF) await R.jm._writer().durable(histF[1]);   // 主开发 r9287 (B-574d unit 1 (f)): the drain QUEUES its block — the history lands by the store writer; an agent reads it in its turn, after the answer: the walk reads it at its landing
             for (const t of [...live]) {
               let inAns = ctx.includes(t);
               if (!inAns && t.startsWith('NOTIF')) { const m = /(?:Full untruncated history|full history): (\S+)/.exec(ctx); if (m) { try { inAns = fs.readFileSync(m[1], 'utf8').includes(t); } catch { } } }   // the >2-entry digest ELIDES its middle and names the file it spilled it to (job-notifications-read/<cid>.md) — delivered there
@@ -1669,9 +1671,9 @@ console.log('②j verify r8: a seeded walk over both routes — every stash entr
     }
     return { fails, calls, trimmed, why };
   };
-  const real = walk(AR, 8, 500);
+  const real = await walk(AR, 8, 500);
   ok(real.fails === 0 && real.calls > 600 && real.trimmed > 20, `the walk on the real routes: ${real.calls} calls (${real.trimmed} with the head alone over the cap), 0 exactly-once violations`, real);
-  const real2 = walk(AR, 88, 500);
+  const real2 = await walk(AR, 88, 500);
   ok(real2.fails === 0 && real2.calls > 600, `…a second seed: ${real2.calls} calls, 0 violations`, real2);
   // CONTROL: r6's consume-first notices (every queued notice consumed whether it fits or not) — the walk goes red
   const MUT8b = mutantCopies('stash-strip-r8-walk', REPO);
@@ -1679,7 +1681,7 @@ console.log('②j verify r8: a seeded walk over both routes — every stash entr
   const aw = "      if (taken) {\n        const byKey = new Map();\n";
   if (!arw.includes(aw)) throw new Error('mutation anchor missing: notice fit (walk)');
   const EarlyW = MUT8b.load('src/agent-routes.js', editAnchor(arw, aw, "      taken = queue.length;\n      if (taken) {\n        const byKey = new Map();\n", "src/agent-routes.js"), 'consume-first-walk');
-  const ctl = walk(EarlyW, 8, 500);
+  const ctl = await walk(EarlyW, 8, 500);
   ok(ctl.fails > 0 && verdictOf(ctl.why.some((w) => /CONSUMED BUT NOT IN THE ANSWER|a notice cut/.test(w))), `CONTROL the notices consumed before their fit: the same walk finds ${ctl.fails} violation(s) (②j can go red)`, ctl.why);
   for (const c of copiesCensus(MUT8b.files, MUT8b.dir, REPO, { minCopies: 1, label: '②j ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }

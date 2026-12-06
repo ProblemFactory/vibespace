@@ -2913,7 +2913,8 @@ class JobManager {
    *  CURRENT run's stamp and killed a service started again inside the grace (cause error: a crash to its restart policy) */
   _armKillStep(job, run, scope) {
     const timers = job._killSteps || (job._killSteps = new Set());
-    const t = setTimeout(() => { timers.delete(t); if (run && run._termPending) { this._armKillStep(job, run, scope); return; } if (this._runLive(job, run)) this._escalate(job, scope, this._graceWords(), run); }, this._killStepMs(scope));   // r9287 (d): its SIGTERM not sent yet (the intent's landing) — the step counts from the signal
+    if (run && run._termPending) { run._stepOwed = { scope }; return null; }   // 主开发 r9287 (d): its SIGTERM rides its intent's landing — the step is armed AT the signal
+    const t = setTimeout(() => { timers.delete(t); if (this._runLive(job, run)) this._escalate(job, scope, this._graceWords(), run); }, this._killStepMs(scope));
     t.unref?.(); timers.add(t);
     return t;
   }
@@ -3006,9 +3007,11 @@ class JobManager {
    *  run's log says so — a stop is never held on a disk. The stop's clock (_termAt) is stamped at the signal; the kill step and the
    *  ladder wait while it is pending (run._termPending). → the run's record of it: {landed, words, waiters} */
   _stopIntent(job, run, ctl, intent, send) {
-    const file = path.join(ctl, 'stop.json'), bytes = JSON.stringify(intent), W = this._writer();
+    const file = path.join(ctl, 'stop.json'), W = this._writer();
     const rec = run._stopIntent = { landed: null, words: '', waiters: [] };
-    try { W.dirty(file, { name: 'jobs-stop.write', produce: () => bytes, rank: 0, urgent: true, answers: true }); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's intent could not be handed — ${(e && e.message) || e}`); }
+    // ITS `at` IS ITS WRITE's: the wrapper counts the stop's grace from the intent's own instant (its round 8) and the signal follows the
+    // landing — stamped at the press, the landing's wait came off the job's grace (a job that ends on SIGTERM was killed at it)
+    try { W.dirty(file, { name: 'jobs-stop.write', produce: () => JSON.stringify({ ...intent, at: now() }), rank: 0, urgent: true, answers: true }); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's intent could not be handed — ${(e && e.message) || e}`); }
     if (!send) return rec;
     run._termPending = true;
     const done = (ok) => {
@@ -3018,6 +3021,8 @@ class JobManager {
       if (!ok) { rec.words = `its stop's intent did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s — the wrapper stops by its own walk`; this._runLogLine(this._runLogFile(job), `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); }
       try { send(); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
+      const owed = run._stepOwed; delete run._stepOwed;   // its kill step from the signal too: a second after the wrapper's grace, never inside it
+      if (owed && this._runLive(job, run)) this._armKillStep(job, run, owed.scope);
       for (const w of rec.waiters.splice(0)) { try { w(); } catch { } }
     };
     try { W.durable(file, { timeoutMs: this.d.stopIntentMs ?? STOP_INTENT_MS, answer: done }); } catch { done(false); }
