@@ -25,6 +25,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9381): the end holds what the run's keepers start
 // 2.369.200 integration (lane hooks-create H5 × this suite): with no desktop and Xvfb on the keeper's PATH an UNSET window
 // preference launches the hidden-window rung once H5's switch is on (OFF in 2.369.200 and 2.369.202 — red on that rung at the 2.369.202 integration; a headed Chrome); this suite's subject is the dialog / loop watch on the
 // rung it was measured on, so it pins headless — the hidden-window rung's own legs are test-browser-display-chrome's (and
@@ -51,11 +52,17 @@ function editAnchor(text, from, to, file, mode = 'one') {
 const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')));
 const ROOT = scratch('sreset-chrome');
-fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+// B-1279 (主开发 r9381, box row 2698: green, and 74 processes STOOD after it — 52 Chrome, 8 crash handlers, 8 cat, 6 driver daemons): the
+// run's keepers start the driver's daemons and their Chromes, which leave their parent; the rooted sweep below leaves alone what has no
+// lineage to the run. So THE END HOLDS WHAT THE RUN STARTS (test-browser-passkey-chrome's shape): THE ONE SCRUB of the environment, each
+// keeper's daemon table held, each world's record read while its browser lives, the keeper's own stop of each of its browsers before
+// its close, the driver asked where a daemon's own socket stands under the run, what is held ended by identity, the verdict printed and judged
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') });
+fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true, mode: 0o700 });
 let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
+const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { } try { endRootedProcesses(ROOT); } catch { } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { } };
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM']) process.on(sg, () => { cleanup(); process.exit(130); });
 
@@ -63,6 +70,18 @@ const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_EN
 let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { }
 if (!ver) { console.error(`SKIPPED: ${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); cleanup(); process.exit(2); }
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
+// THE END SAYS WHAT STOOD (B-1279): each world's keeper record (every world's data folder under the run), the driver's own word for a
+// daemon whose socket stands under the run (a daemon the r6408 leg restarted BY WILL included), all of it ended by pid + start time
+let endDone = null;
+function holdWorlds() { for (const d of fs.readdirSync(ROOT, { withFileTypes: true })) { const data = path.join(ROOT, d.name, 'data'); if (d.isDirectory() && fs.existsSync(data)) holdBrowserRecords(held, ROOT, [data]); } }
+function theEnd(before = () => { }) {
+  if (endDone) return endDone;
+  try { before(); } catch (e) { console.error(`  the end's last read: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+}
 
 // ── the fixture (loopback): the always-pending sign-in loop, gated on a stale cookie ──
 const PEND_MS = 300;
@@ -113,7 +132,7 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
   if (second) { sessions.set('sess-' + tag + '-b', { agentToken: TOKEN_B, _browserKey: KEY_B, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag + ' B', cwd: W }); live.add(KEY_B); }
   const events = [];
   const R = require('../src/routes/browser.js');
-  const mkKeeper = () => Kk.create({ dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) });
+  const mkKeeper = () => Kk.create({ daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, conversationFacts: () => ({ turn: 'idle' }) });
   // verify r4 #2: the PRODUCTION wiring's holdersOf (src/server/mounts-plugins-wiring.js — the lease rows + the user's own row); r3's
   // `() => []` stub made every tab an orphan (no holder named any), so the orphan rule read every loop as nobody's
   const holdersOfK = (k) => (profileId) => { try { const out = (k.list().leases || []).filter((l) => l && l.profileId === profileId && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral })); const h = typeof k.humanOf === 'function' ? k.humanOf(profileId) : null; if (h && h.browserKey) out.push({ browserKey: h.browserKey, sessionId: null, ephemeral: false, human: true, input: h.input === 'user' ? 'user' : 'agent' }); return out; } catch { return []; } };
@@ -144,7 +163,14 @@ async function world(tag, { Dmod = D, ephemeral = true, second = false, noIdlePa
     siteResets: { propose: ({ f, t, host, url }) => pr.fileSiteReset({ profileId: t.profileId, host, url, browserKey: f.browserKey, sessionId: f.sessionId }) } });
   wire(kk, dialogs, propose);
   const world = { kk, dialogs, propose };
-  const close = async () => { world.dialogs.shutdown(); world.kk.shutdown(); await new Promise((r) => srv.close(() => r())); };
+  // B-1279 (主开发 r9381): the keeper's record read while its browser lives, the keeper's own stop of each of its browsers (bounded, said)
+  // before its close, the record read again — kk.shutdown() alone ends timers only (the browsers survive it)
+  const close = async () => {
+    try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    try { const L = world.kk.list(); const ids = new Set([...(L.profiles || []).map((p) => p && p.id), ...(L.leases || []).map((l) => l && l.profileId)].filter(Boolean)); for (const id of ids) await boundedStop(world.kk.stop(id), `the keeper's stop of ${id}`); } catch (e) { console.error(`  the keeper's stop: ${e && e.message}`); }
+    try { holdBrowserRecords(held, ROOT, [path.join(W, 'data')]); } catch { /* read once more */ }
+    world.dialogs.shutdown(); world.kk.shutdown(); await new Promise((r) => srv.close(() => r()));
+  };
   /** verify r3 #2: "VibeSpace restarts" — the keeper, the watch and the routes are rebuilt from the registry on disk; the
    *  browser (its daemons, its Chrome) keeps running, the looping page keeps looping. */
   const restart = async () => {
@@ -464,6 +490,11 @@ try {
       await c.close();
     }
   }
+  // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: 0, judged
+  const E = theEnd(holdWorlds);
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 } finally { pages.close(); cleanup(); }
 if (fail) { console.log(`\nFAILED (${pass} passed, ${fail} failed, ${skipped} skipped)`); process.exit(1); }
 if (skipped) { console.error(`\nSKIPPED (${skipped} skipped, ${pass} passed — a skip is never green)`); process.exit(2); }
