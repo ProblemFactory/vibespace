@@ -555,7 +555,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let anchorLine = null;
     if (before != null) {
       if (!HAT.anchorable(before)) return { anchor: 'unplaced', cause: 'none' };
-      const placed = HAT.placeOf(await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null));   // r9141 (7): never a guessed line — the route's own file, its fold worker
+      // 主开发 r9361 (the law): the lookup's own failure — the file gone, a permission changed, a short read after a rewrite — ends in a
+      // NAMED refusal (transcript-unreadable, the gap road's), never a raw throw; the pool's own refusal stays the reader's
+      let ans;
+      try { ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null); }
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
+      const placed = HAT.placeOf(ans);   // r9141 (7): never a guessed line — the route's own file, its fold worker
       if (placed.unplaced) return { anchor: 'unplaced', cause: placed.unplaced };
       anchorLine = placed.line;
     }
