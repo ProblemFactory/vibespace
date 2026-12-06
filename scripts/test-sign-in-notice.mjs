@@ -59,6 +59,7 @@ import { pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { judgeInChild } from './work-meter.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
@@ -319,7 +320,17 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     ['Bash', { command: 'gcloud auth application-default print-access-token' }, 'gcloud', 'gcloud auth application-default print-access-token', 'print'],
     ['Bash', { command: 'az account get-access-token' }, 'azure', 'az account get-access-token', 'print'],
     ['Bash', { command: 'kubectl config view --raw' }, 'kube', 'kubectl config view --raw', 'print'],
-    ['Bash', { command: "kubectl config view -o jsonpath='{.users[0].user.token}'" }, 'kube', 'kubectl config view -o (a user credential field)', 'print'],
+    ['Bash', { command: 'kubectl config view --raw=true' }, 'kube', 'kubectl config view --raw', 'print'],
+    ['Bash', { command: 'aws configure get aws_session_token' }, 'aws', 'aws configure get aws_session_token', 'print'],
+    ['Bash', { command: 'gh auth token >&2' }, 'gh', 'gh auth token', 'print'],   // its output to the error stream: it lands
+    ['PowerShell', { command: '(gcloud auth print-access-token)' }, 'gcloud', 'gcloud auth print-access-token', 'print', 'C:\\Users\\userW'],   // a statement-level group prints
+    ['PowerShell', { command: '& gcloud auth print-access-token' }, 'gcloud', 'gcloud auth print-access-token', 'print', 'C:\\Users\\userW'],
+    // r9522: the table's rows that had no leg of their own
+    ['Bash', { command: 'cat ~/.aws/cli/cache/x1.json' }, 'aws', '~/.aws/cli/cache/x1.json', 'name'], ['Bash', { command: 'cat ~/.aws/login/cache/y1.json' }, 'aws', '~/.aws/login/cache/y1.json', 'name'],
+    ['Bash', { command: 'cat $AWS_LOGIN_CACHE_DIRECTORY/z1.json' }, 'aws', '~/.aws/login/cache/z1.json', 'name'],
+    ['Bash', { command: 'cat ~/.azure/accessTokens.json' }, 'azure', '~/.azure/accessTokens.json', 'name'], ['Bash', { command: 'cat ~/.azure/msal_token_cache.bin' }, 'azure', '~/.azure/msal_token_cache.bin', 'name'],
+    ['Bash', { command: 'cat ~/.config/containers/auth.json' }, 'registry', '~/.config/containers/auth.json', 'name'], ['Bash', { command: 'cat $DOCKER_CONFIG/config.json' }, 'registry', '~/.docker/config.json', 'name'],
+    ['Bash', { command: 'cat $REGISTRY_AUTH_FILE' }, 'registry', '~/.config/containers/auth.json', 'name'], ['Bash', { command: 'cat $XDG_CONFIG_HOME/containers/auth.json' }, 'registry', '~/.config/containers/auth.json', 'name'],
     ['Bash', { command: 'gh auth token' }, 'gh', 'gh auth token', 'print'],
     ['Bash', { command: 'gh auth status --show-token' }, 'gh', 'gh auth status --show-token', 'print'],
     ['PowerShell', { command: 'gcloud auth print-access-token' }, 'gcloud', 'gcloud auth print-access-token', 'print', HW],
@@ -349,6 +360,19 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     ['Bash', { command: 'kubectl config view --raw > backup.yaml' }],
     ['PowerShell', { command: '$t = gcloud auth print-access-token' }, HW],
     ['PowerShell', { command: 'gcloud auth print-access-token | Set-Clipboard' }, HW],
+    // r9522 (1): every capture PowerShell has — a value set by a group, through the call operator, inside a hash; a redirect of the output
+    ['PowerShell', { command: '$t = (gcloud auth print-access-token)' }, HW], ['PowerShell', { command: '$t = & gcloud auth print-access-token' }, HW],
+    ['PowerShell', { command: '$h = @{ Authorization = "Bearer " + (gcloud auth print-access-token) }' }, HW], ['PowerShell', { command: 'gcloud auth print-access-token > t.txt' }, HW],
+    ['PowerShell', { command: 'gcloud auth print-access-token *> t.txt' }, HW], ['PowerShell', { command: '(gh auth token) | Set-Clipboard' }, HW],
+    // r9522 (2): the non-raw view is redacted — its jsonpath of a user's field passes
+    ['Bash', { command: "kubectl config view -o jsonpath='{.users[0].user.token}'" }], ['Bash', { command: "kubectl config view -o jsonpath='{.users[0].user.password}'" }],
+    // r9522 (3): a store's own variable set to its file is the tool USING it, in both shells
+    ['Bash', { command: 'export KUBECONFIG=~/.kube/config' }], ['Bash', { command: 'KUBECONFIG=~/.kube/config kubectl get pods' }], ['Bash', { command: 'export AWS_SHARED_CREDENTIALS_FILE=~/.aws/credentials' }],
+    ['Bash', { command: 'GOOGLE_APPLICATION_CREDENTIALS=~/.config/gcloud/application_default_credentials.json python app.py' }], ['Bash', { command: 'cat $AWS_CONFIG_FILE' }],
+    ['PowerShell', { command: '$env:KUBECONFIG = "$HOME\\.kube\\config"' }, HW],
+    // r9522: both streams into a file; a group's output redirected or piped; the tool's own view from inside its folder
+    ['Bash', { command: 'gh auth token &> tok.txt' }], ['Bash', { command: 'kubectl config view --raw &>> kc.yaml' }], ['Bash', { command: '(kubectl config view --raw) > kc.yaml' }],
+    ['Bash', { command: '{ gh auth token; } > tok.txt' }], ['Bash', { command: '{ gh auth token; } | pbcopy' }], ['Bash', { command: 'cd ~/.kube && kubectl config view' }],
     // unit 2a's search card: a search's PATTERN is text
     ['Bash', { command: "rg '~/.ssh/id_rsa' src/" }], ['Bash', { command: 'grep -rn "~/.aws/credentials" docs/' }], ['Bash', { command: 'grep -e ~/.kube/config -r .' }],
     ['PowerShell', { command: "Select-String -Pattern '~\\.ssh\\id_rsa' -Path src\\*" }, HW], ['PowerShell', { command: "sls '~\\.aws\\credentials' docs\\*.md" }, HW],
@@ -357,6 +381,13 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
   const sMiss = SMISSES.map(([t, i, home]) => ({ t, i, got: MS.sshKeyNoticeOf(t, i, home || H, null) }));
   ok(sHit.every((x) => x.got && x.got.kind === x.kind && x.got.file === x.file && x.got.act === x.act), `${SHITS.length} calls are held, each with its store, its path word (or its printing command) and its act: the clouds, the cluster config, the registries, their variables, a cd, cargo, a Windows home, and the printing commands whose output lands`, sHit.filter((x) => !(x.got && x.got.kind === x.kind && x.got.file === x.file && x.got.act === x.act)));
   ok(sMiss.every((x) => x.got === null), `${SMISSES.length} calls PASS (a false card is the harm): each store\'s ordinary work, its tool using it, the captured printers (a substitution, an assignment, a pipe, a redirect to a file), a search\'s pattern`, sMiss.filter((x) => x.got !== null));
+  // r9522: the two halves joined — every hit fits the hub's own file check, and opens the listed gate (the descriptor's words, «?» a blank)
+  const ENS = require(path.join(REPO, ENGINE_REL)), CLS = require(path.join(REPO, 'src/harnesses/claude.js'));
+  const gateWords = String(CLS.inject.localHooks[0].prefilter).split('|');
+  const opensGate = (t, i) => { const j = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: t, tool_input: i }); return gateWords.some((g) => (g.includes(' ') ? new RegExp(g.split(' ').map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.')).test(j) : j.includes(g))); };
+  ok(sHit.every((x) => x.got && ENS.fileFits(x.kind, x.got.file, x.act)), 'every hit of the table fits the hub\'s own file check (the hook\'s words reach a card, never a silent pass)', sHit.filter((x) => !(x.got && ENS.fileFits(x.kind, x.got.file, x.act))));
+  ok(SHITS.every(([t, i]) => opensGate(t, i)), 'every hit of the table opens the descriptor\'s gate (node starts for it)', SHITS.filter(([t, i]) => !opensGate(t, i)));
+  ok(JSON.stringify([...gateWords].sort()) === JSON.stringify([...MS.PATH_TRIGGERS, ...MS.PRINT_TRIGGERS].sort()), 'the gate\'s list IS the matcher\'s triggers — derived, never kept by hand', { gate: gateWords, triggers: [...MS.PATH_TRIGGERS, ...MS.PRINT_TRIGGERS] });
   // the search's FILE operand stays judged; a patterns file (-f) is read
   ok(!!MS.sshKeyNoticeOf('Bash', { command: 'grep BEGIN ~/.ssh/id_rsa' }, H) && !!MS.sshKeyNoticeOf('Bash', { command: 'grep -f ~/.ssh/id_rsa notes.txt' }, H) && !!MS.sshKeyNoticeOf('Bash', { command: 'rg token ~/.aws/credentials' }, H), 'a search\'s FILE operand stays judged (grep BEGIN ~/.ssh/id_rsa, rg token ~/.aws/credentials), and a patterns file given with -f is read: held');
   // unit 1's ssh reading stays as it was
@@ -364,6 +395,14 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
   // the cost stays bounded (r9454 (g)): a word over 4096 characters is not read; a 1.6 MB line of store words is judged and holds nothing
   const longS = MS.sshKeyNoticeOf('Bash', { command: 'cat ~/.aws/config ' + '/.kube'.repeat(200000) + ' ' + 'x/'.repeat(200000) }, H), cappedS = MS.sshKeyNoticeOf('Bash', { command: 'cat ~/.aws/' + 'k'.repeat(5000) }, H);
   ok(longS === null && cappedS === null, 'the cost stays bounded: a word over 4096 characters is not read; a 1.6 MB line of store words is judged and holds nothing');
+  // r9522: the cost bounded as a shape, COUNTED (scripts/work-meter.mjs in a child, with the regex backtrack charge): its blocks,
+  // built-ins and backtracks over a line of n store words against 2n — never the clock (test-ci-gate-scripts §2e)
+  const COST_MK = "(n) => 'cat ' + Array.from({ length: n }, (_, k) => '~/.aws/config.d' + k + ' ~/.kube/cache' + k).join(' ')";
+  const COST_RUN = "(M, x) => M.sshKeyNoticeOf('Bash', { command: x }, '/home/u')";
+  const g = judgeInChild({ module: path.join(REPO, MATCH_REL), run: COST_RUN, mk: COST_MK, n: 100, kind: 'linear', backtracks: true });
+  const QUAD = M.write(MATCH_REL, anchored(read(MATCH_REL), 'module.exports = { sshKeyNoticeOf, homeOf, PATH_TRIGGERS, PRINT_TRIGGERS };', "module.exports = { sshKeyNoticeOf: (t, i, h) => { const c = String((i && i.command) || ''); for (let k = 0; k < c.length; k += 4) c.slice(0, k); return sshKeyNoticeOf(t, i, h); }, homeOf, PATH_TRIGGERS, PRINT_TRIGGERS }; /* the plant: a walk of the line per fourth character */", 'cost-quad'), 'cost-quad');
+  const gq = judgeInChild({ module: QUAD, run: COST_RUN, mk: COST_MK, n: 100, kind: 'linear', backtracks: true });
+  ok(g.ok === true && !g.err && gq.ok === false && !gq.err, `the matcher's work grows linearly with its line, counted: twice the words cost ${g.r && g.r.toFixed(2)} times its work (bound ${g.bound}); RED: a copy walking the line once per fourth character reads ${gq.r && gq.r.toFixed(2)}`, { g, gq });
   // REDS
   const SSRC = read(MATCH_REL);
   const NOAWS = M.load(MATCH_REL, anchored(SSRC, "    { kind: 'aws', dirs: ['.aws'], priv: (rel) => rel === 'credentials' || /^(sso|cli|login)\\/cache\\/./.test(rel) },\n", "    /* the plant: no AWS row */\n", 'no-aws-row'), 'no-aws-row');
@@ -373,7 +412,23 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
   const NOPAT = M.load(MATCH_REL, anchored(SSRC, '        if (pattern.has(k)) continue;\n', '        /* the plant: a search\'s pattern judged as a file */\n', 'no-pattern'), 'no-pattern');
   ok(NOPAT.sshKeyNoticeOf('Bash', { command: "rg '~/.ssh/id_rsa' src/" }, H) !== null, 'RED (a search\'s pattern judged as a file — unit 2a\'s false card): rg \'~/.ssh/id_rsa\' src/ cards');
   const NOCRED = M.load(MATCH_REL, anchored(SSRC, '        if (credOpt && k > at && (prev === credOpt || x.startsWith(credOpt + \'=\'))) continue;\n', '        /* the plant: no credential option */\n', 'no-cred-opt'), 'no-cred-opt');
+  const NOVAL = M.load(MATCH_REL, anchored(SSRC, "        const valued = words.length > 0 || w !== null;\n", "        const valued = false; /* the plant: a group never a value */\n", 'ps-group-value'), 'ps-group-value');
+  ok(NOVAL.sshKeyNoticeOf('PowerShell', { command: '$t = (gcloud auth print-access-token)' }, HW) !== null, 'RED (r9522 (1): a PowerShell group is never read as a value): $t = (… print-access-token) cards');
+  const NOVARS = M.load(MATCH_REL, anchored(SSRC, "        if (ASSIGN.test(x) && prev !== R_OUT && STORE_VARS.has(x.slice(0, x.indexOf('=')))) continue;", "        /* the plant: a store variable judged as a read */", 'store-var'), 'store-var');
+  ok(NOVARS.sshKeyNoticeOf('Bash', { command: 'export KUBECONFIG=~/.kube/config' }, H) !== null, 'RED (r9522 (3): the store\'s own variable judged as a read): the setup line every cluster guide prints cards');
+  const NOTOOLW = M.load(MATCH_REL, anchored(SSRC, "!(inStore && inStore.s.kind !== 'ssh' && !toolWords)", "!(inStore && inStore.s.kind !== 'ssh')", 'tool-words'), 'tool-words');
+  ok(NOTOOLW.sshKeyNoticeOf('Bash', { command: 'cd ~/.kube && kubectl config view' }, H) !== null, 'RED (r9522: a store tool\'s bare word placed in the folder): kubectl\'s own non-raw view from inside ~/.kube cards');
+  const NOAMP = M.load(MATCH_REL, anchored(SSRC, "      if (c === '&' && d === '>') { endWord();", "      if (false) { endWord();", 'amp-redirect'), 'amp-redirect');
+  ok(NOAMP.sshKeyNoticeOf('Bash', { command: 'gh auth token &> tok.txt' }, H) !== null, 'RED (r9522: &> read as a separator): a captured printer into a file cards');
   ok(NOCRED.sshKeyNoticeOf('Bash', { command: 'kubectl --kubeconfig ~/.kube/config get pods' }, H) !== null, 'RED (no credential option): kubectl naming its own kubeconfig to USE it cards');
+}
+
+console.log('§1d THE FALSE-HOLD BODY (r9522): ordinary command lines — the docs\' shell blocks, the suites\' Bash fixtures, the round\'s must lines — the notice holds NONE');
+{
+  const MB = require(path.join(REPO, MATCH_REL));
+  const body = read('scripts/fixtures/sign-in-ordinary-lines.txt').split('\n').filter((l) => l && !l.startsWith('#'));
+  const held = body.map((l) => (l.startsWith('PS: ') ? ['PowerShell', l.slice(4), 'C:\\Users\\userW'] : ['Bash', l, H])).map(([t, c, h]) => ({ t, c, n: MB.sshKeyNoticeOf(t, { command: c }, h, h === H ? '/home/u/proj' : null) })).filter((x) => x.n);
+  ok(body.length >= 300 && held.length === 0, `${body.length} ordinary lines (the body the next change of the table is judged by): none is held`, held.slice(0, 5));
 }
 
 // ── a loopback hub that records the hook's posts ──
@@ -413,6 +468,23 @@ console.log('§2 the hook: outside its house it sends nothing; every failure pas
     'the hub\'s deny is printed in the vendor\'s shape (hookSpecificOutput.permissionDecision deny + its reason), exit 0', { deny, printed });
   ok(post.url === '/api/agent/sign-in-notice' && post.auth === 'Bearer vsst_x' && body && JSON.stringify(Object.keys(body).sort()) === JSON.stringify(['act', 'file', 'kind', 'tool']) && body.file === '~/.ssh/id_rsa' && body.act === 'name' && !post.body.includes(SECRET) && !post.body.includes('cat '),
     'the hook sends {tool, kind, file, act} ONLY — never the command\'s text: a secret planted in the command is in no post (a Bash command NAMES: act name)', { post });
+  // r9522: the act «print» is CARRIED from the hook (a printing command's post) — RED: the hook's coercion changed back
+  const hp = await hub({ body: { decision: 'pass' } });
+  const pr = await runHook(PRE('Bash', { command: 'gh auth token' }), { VIBESPACE_API: hp.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' });
+  let pb = null; try { pb = JSON.parse((hp.posts[0] || {}).body); } catch { }
+  const HOOKSRC = read('data/bin/vibespace-hook.mjs');
+  const OLDACT = M.write('data/bin/vibespace-hook.mjs', anchored(HOOKSRC, "act: n.act === 'read' || n.act === 'print' ? n.act : 'name' }", "act: n.act === 'read' ? 'read' : 'name' }", 'hook-act'), 'hook-act');
+  const hp2 = await hub({ body: { decision: 'pass' } });
+  await new Promise((resolve) => { const c = spawn(process.execPath, [OLDACT], { env: { PATH: process.env.PATH, HOME: H, VIBESPACE_API: hp2.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }, stdio: ['pipe', 'ignore', 'ignore'] }); c.on('close', resolve); c.stdin.end(JSON.stringify(PRE('Bash', { command: 'gh auth token' }))); });
+  let pb2 = null; try { pb2 = JSON.parse((hp2.posts[0] || {}).body); } catch { }
+  ok(pr.code === 0 && pb && pb.act === 'print' && pb.kind === 'gh' && pb.file === 'gh auth token' && pb2 && pb2.act === 'name', 'the hook carries the act «print» of a printing command to the hub (RED: its coercion changed back posts «name», which no card fits)', { pb, pb2 });
+  await hp.close(); await hp2.close();
+  // r9522: a matcher that THROWS passes the step and says so — one line on stderr, nothing posted
+  const THROWS = M.write('data/bin/vibespace-hook.mjs', anchored(HOOKSRC, 'try { n = __sshNotice.sshKeyNoticeOf(', "try { n = (() => { throw new Error('planted'); })() || __sshNotice.sshKeyNoticeOf(", 'hook-throws'), 'hook-throws');
+  const ht = await hub({ body: DENY });
+  const tr = await new Promise((resolve) => { let err = ''; const c = spawn(process.execPath, [THROWS], { env: { PATH: process.env.PATH, HOME: H, VIBESPACE_API: ht.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }, stdio: ['pipe', 'pipe', 'pipe'] }); c.stderr.on('data', (d) => { err += d; }); c.on('close', (code) => resolve({ code, err })); c.stdin.end(JSON.stringify(call)); });
+  ok(tr.code === 0 && /vibespace-hook: the sign-in notice could not judge this call — the step passes \(planted\)/.test(tr.err) && ht.posts.length === 0, 'a throwing matcher: exit 0, ONE line on stderr says so, nothing posted', tr);
+  await ht.close();
   await h.close();
   const down = await runHook(call, { VIBESPACE_API: 'http://127.0.0.1:9', VIBESPACE_SESSION_TOKEN: 'vsst_x' });
   const bad = await hub('{not json'); const badR = await runHook(call, { VIBESPACE_API: bad.api, VIBESPACE_SESSION_TOKEN: 'vsst_x' }); await bad.close();
@@ -678,7 +750,7 @@ console.log('§5b a paired machine\'s conversation (unit 2a): the same law; the 
   const X = { ...who('conv-x', 'w11', 'agent X'), remote: true, machine: null };
   const vx = e.verdict(X, CALL);
   ok(vx.decision === 'deny' && /on a paired machine \(notice/.test(vx.reason) && [...T.items.values()].some((i) => i.text === 'agent X on a paired machine tried to read an SSH key — ~/.ssh/id_rsa'), 'a paired machine with no name this hub can say: «a paired machine» — never its address', vx.reason);
-  ok(lines.some((l) => /agent R on build-box: a ssh key was named by Read — held/.test(l)), 'the journal names the machine too (the path word and the tool, never the command)', lines);
+  ok(lines.some((l) => /agent R on build-box: an ssh key was named by Read — held/.test(l)), 'the journal names the machine too (the path word and the tool, never the command)', lines);
   // RED: unit 1's remote pass put back — the paired step runs unheld and nothing is filed
   const SRC = read(ENGINE_REL);
   const PASS = M.load(ENGINE_REL, anchored(SRC, "    if (!caller || !caller.conversationKey) return { decision: 'pass' };", "    if (!caller || !caller.conversationKey || caller.remote) return { decision: 'pass' }; /* the plant: unit 1's remote pass */", 'remote-pass'), 'remote-pass');
@@ -723,6 +795,12 @@ console.log('§5d THE OTHER STORES at the hub (U3a, r9458): one card, the same w
     'the store words\' vault verbs and flags are in data/bin/vibespace-vault\'s USAGE; a print\'s and a paired machine\'s words name no vault verb');
   const GMOD = require(path.join(REPO, 'src/grant-model.js'));
   ok(Object.keys(EN.KINDS).every((k) => GMOD.RESOURCE_SHAPES['sign-in-place'].test(k)) && !GMOD.RESOURCE_SHAPES['sign-in-place'].test('nope'), 'every kind the engine knows is a resource the grant model lets the sign-in door write (an «Always» for each store can be saved); no other');
+  // r9522 (1): the recipe is said in the shell that ran; Azure and GitHub CLI teach capturing their own token; a kind is an OWN property
+  const wPS = EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print', tool: 'PowerShell' }), wB = EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print', tool: 'Bash' });
+  const wAz = EN.denyWords({ kind: 'azure', file: '~/.azure/msal_token_cache.json', noticeId: 'n', act: 'name', tool: 'Bash' });
+  ok(wPS.includes('$x = (gcloud auth print-access-token)') && !wPS.includes('X=$(') && wB.includes('X=$(gcloud auth print-access-token)') && wAz.includes('X=$(az account get-access-token)'), 'the capture recipe is said in the shell that ran ($x = (…) in PowerShell, X=$(…) in Bash); Azure\'s and GitHub CLI\'s words teach capturing their own token', { wPS, wB, wAz });
+  const n1 = T.items.size;
+  ok(EN.kindOf('constructor') === null && EN.kindOf('__proto__') === null && e.verdict(A, { tool: 'Bash', kind: 'constructor', file: '~/.x', act: 'name' }).decision === 'pass' && T.items.size === n1 && /aws-/.test(va.reason), 'a kind is an OWN property (constructor, __proto__ are none: the step passes, nothing filed); the notice names its kind (aws-…)');
   // REDS
   const ESRC = read(ENGINE_REL);
   const ONEDOOR = M.load(ENGINE_REL, anchored(ESRC, "  if (kind === 'ssh') return file.startsWith('~/.ssh/');", "  return file.startsWith('~/.ssh/'); /* the plant: the release's ssh-only file word */", 'ssh-only-file'), 'ssh-only-file');
@@ -786,6 +864,18 @@ console.log('§6 the doors: the hook\'s door passes what it cannot judge and ref
   ok(mine.body && mine.body.decision === 'deny' && odd.status === 200 && odd.body && odd.body.decision === 'pass', 'the hook\'s door: its own conversation is held; a path word outside ~/.ssh PASSES', { mine: mine.body && mine.body.decision, odd: odd.body });
   ok(stranger.status === 401 && stranger.body && stranger.body.code === 'unauthorized' && /unknown session token/.test(stranger.body.error) && bare.status === 401 && bare.body && bare.body.code === 'unauthorized' && /missing session token/.test(bare.body.error) && JSON.stringify(Object.keys(stranger.body).sort()) === '["code","error"]', 'the hook\'s door: an unknown token and no token are refused 401 unauthorized by name, only its own words (the hook passes on it: §2\'s 401 leg)', { stranger, bare });
   // (a) a word holding a control character: the call passes, nothing is filed, the log says so without the word
+  // r9522: the door carries the act «print» to the engine (a printing command's card) — RED: the door's coercion changed back
+  const np = T.items.size;
+  const pd = await post('/api/agent/sign-in-notice', { tool: 'Bash', kind: 'gh', file: 'gh auth token', act: 'print' }, AUTH);
+  const pcard = [...T.items.values()].find((x) => x.action && x.action.kind === 'gh');
+  const RSRC0 = read(ROUTES_REL);
+  const OLDDOOR = M.load(ROUTES_REL, anchored(RSRC0, "act: act === 'read' || act === 'print' ? act : 'name' });", "act: act === 'read' ? 'read' : 'name' }); /* the plant */", 'door-act'), 'door-act');
+  const TP = todos(), eP = EN.create({ userTodos: TP, grants: () => GS.create({ memory: true }) }), appP = express(); appP.use(express.json());
+  OLDDOOR.register(appP, { engine: eP, activeSessions: sessions, machineOf, log: () => { } });
+  const srvP = await new Promise((r) => { const x = appP.listen(0, '127.0.0.1', () => r(x)); });
+  const rP = await fetch(`http://127.0.0.1:${srvP.address().port}/api/agent/sign-in-notice`, { method: 'POST', headers: { 'content-type': 'application/json', ...AUTH }, body: JSON.stringify({ tool: 'Bash', kind: 'gh', file: 'gh auth token', act: 'print' }) }).then((x) => x.json());
+  await new Promise((r) => srvP.close(r));
+  ok(pd.body && pd.body.decision === 'deny' && T.items.size === np + 1 && pcard && pcard.i18n.text.key === EN.STORE_CARD.print && rP.decision === 'pass' && TP.items.size === 0, 'the door carries «print»: a printing command\'s card is filed (RED: the door\'s coercion changed back — the step passes, no card)', { pd: pd.body, rP });
   const n0 = T.items.size, nl = routeLines.length;
   const ctl = await post('/api/agent/sign-in-notice', { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_x\u001b[2J\nfake line', act: 'read' }, AUTH);
   ok(ctl.status === 200 && ctl.body && ctl.body.decision === 'pass' && T.items.size === n0 && routeLines.slice(nl).some((l) => /control character/.test(l)) && !routeLines.slice(nl).some((l) => l.includes('\u001b') || l.includes('fake line')), '(a) a file word holding a control character: the step PASSES, no card is filed, the log says so without the word', { ctl, lines: routeLines.slice(nl) });
@@ -803,7 +893,7 @@ console.log('§6 the doors: the hook\'s door passes what it cannot judge and ref
   // MUST 2: «Always» through the doors — the one spelling, DRAWN in What it may use, TAKEN BACK there, ended at the next call
   const spent = await post('/api/agent/sign-in-notice', CALL, AUTH);   // the Allow once, spent
   const again = await post('/api/agent/sign-in-notice', CALL, AUTH);   // asked again: a new card
-  const ask2 = [...T.items.values()].filter((x) => x.status === 'open')[0].action.askId;
+  const ask2 = [...T.items.values()].filter((x) => x.status === 'open' && x.action && x.action.kind === 'ssh')[0].action.askId;   // the ssh card (§6's print leg leaves its gh card open)
   const always = await post(`/api/sign-in-notices/asks/${ask2}`, { answer: 'always' }, PAGE);
   const passes = await post('/api/agent/sign-in-notice', CALL, AUTH);
   ok(spent.body.decision === 'pass' && again.body.decision === 'deny' && always.status === 200 && passes.body.decision === 'pass' && JSON.stringify(G.whoMayUse(EN.DOOR, 'ssh').to) === JSON.stringify([{ kind: 'conversation', key: 'conv-a' }]), 'ALWAYS through the doors: the row names the conversation in the grant model\'s one spelling (conv-a — the bare id, never «claude:conv-a»); its next call passes', G.whoMayUse(EN.DOOR, 'ssh'));
