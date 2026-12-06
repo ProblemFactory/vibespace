@@ -1205,8 +1205,44 @@ console.log('THE POOL STAGE\'s CURE (r9268): the eviction, the alternative and t
     ck(`POOL CURE (r9268 (3)) NOBODY, a follower of the default: nothing marked, nothing moved — said (its row lands at the default's next move or its next start) (${J(g)})`, g.marked.length === 0 && g.follows && g.dflt === 'B→B' && g.link === 'B→B', g);
     ck(`POOL CURE RED (the release) NOBODY, a follower: the default's member B is marked and the default moved off it (${J(r)})`, J(r.marked) === J(['B']) && r.dflt === 'B→A', r); }
   ck('POOL CURE (r9268 (i)) the nobody road IS the eviction\'s own and starts no turn: the eviction calls no continue (the pass\'s paced continue is the pass\'s own), its restart goes through the one door only where the pool is not hot, and the default moves only off the member that failed (none at nobody)',
-    (() => { const i0 = engText.indexOf('function notePoolAuthFailure('), i1 = engText.indexOf('\n}\n', i0); const body = i0 > 0 ? engText.slice(i0, i1) : ''; return !!body && !engText.includes('function authFailureNobody(') && !body.includes('paceContinue') && !body.includes('offerNext') && body.includes('    if (!a.hot) {\n') && body.includes('      sendColdRestart(poolId, affected, now);\n') && body.includes('    const defaultMoved = accounts.poolCurrent(poolId) === memberId;\n'); })());
+    (() => { const i0 = engText.indexOf('function notePoolAuthFailure('), i1 = engText.indexOf('\n}\n', i0); const body = i0 > 0 ? engText.slice(i0, i1) : ''; return !!body && !engText.includes('function authFailureNobody(') && !body.includes('paceContinue') && !body.includes('offerNext') && body.includes('    if (!a.hot) {\n') && body.includes('      sendColdRestart(poolId, affected, now);\n') && body.includes('    const defaultMoved = !nobody && accounts.poolCurrent(poolId) === memberId;\n'); })());
+  ck('POOL CURE (r9360) the nobody road\'s said-once line and throttle are dropped when the conversation ends (its own text)', engText.includes("for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k);") && engText.includes("if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);"));
   ck('POOL CURE (r9268 (i)) the one door\'s restart is ONE \'pool-restart\', not a turn, under the guard\'s ceiling (spend-authorizer\'s own row)', fs.readFileSync(path.join(REPO, 'src/spend-authorizer.js'), 'utf8').includes("  'pool-restart': { turn: false, what: \"a pool's restart of a live conversation onto another member\" },") && engText.includes("av = spendGuard.authorize({ reason: 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity });"));
+  // 主开发 r9360, NOBODY IS NEVER ANYBODY — the round's MUST, planted by the product's own road: a COLD Claude pool whose default member C
+  // (the only member of its provider) is REMOVED (accounts.remove: the default UNPLACED, never moved to another provider); a conversation
+  // with its own link whose record cannot name its member, and a FOLLOWER of the default with a conversation id. A sign-in failure there:
+  // the default stays unplaced, no follower is restarted, the conversation's own link moves (ruling (b)). RED: the tip 24bd00de7's line
+  { const PROVX = { id: 'pv-diff-other', kind: 'openai-chat', label: 'Other', models: [{ id: 'other-1' }], modelsSource: 'manual' };
+    const unplacedWorld = async (E) => {
+      const w = world({ hot: false })(E); const sid = 'sess-diff-unplaced', fsid = 'sess-diff-unplaced-follower';
+      const C = w.am.createSubscription({ name: 'acct-c' }).id; fs.writeFileSync(path.join(w.am.subDir(C), '.credentials.json'), CREDS(C), { mode: 0o600 });
+      w.am.setProviderLookup((acct) => (acct && acct.id === C ? PROVX : null));
+      w.am.updatePool(w.P, { members: [w.id.A, w.id.B, C] }); w.am.setPoolTarget(w.P, C); await tick();
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+      const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-unplaced'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
+      try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // its own move's row does not land
+      await tick(); await quiet(async () => { w.am.remove(C); }); await tick();   // the default's member removed: the default UNPLACED
+      const s = conv(w, sid, { claudeSessionId: 'cs-unplaced' }); w.sessions.set(sid, s);
+      w.sessions.set(fsid, conv(w, fsid, { claudeSessionId: 'cs-unplaced-follower' }));
+      return { w, s, fsid };
+    };
+    const runU = async (E) => {
+      const { w, s, fsid } = await unplacedWorld(E); const sid = s._webuiId;
+      const said = [], marked = []; const dflt0 = w.am.poolCurrent(w.P), link0 = w.am.poolCurrentFor(w.P, sid);
+      const ev0 = global.__vsEvent, o = console.log, wn = console.warn;
+      global.__vsEvent = (k, d) => { if (k === 'pool-member-auth-failed') marked.push(String((d && d.detail) || '').split(':')[0]); };
+      console.log = (...x) => said.push(x.join(' ')); console.warn = (...x) => said.push(x.join(' '));
+      try { w.eng.notePoolAuthFailure(s, sid, { status: 403, message: 'API Error: 403 permission_error' }); await tick(); } finally { console.log = o; console.warn = wn; global.__vsEvent = ev0; }
+      return { dflt: `${w.name(dflt0)}→${w.name(w.am.poolCurrent(w.P))}`, link: `${w.name(link0)}→${w.name(w.am.poolCurrentFor(w.P, sid))}`, marked: marked.map((x) => w.name(x)),
+        nobody: said.some((l) => l.includes('cannot be named')), followerRestart: said.some((l) => l.includes(`/${fsid}`) && l.includes('restart')) };
+    };
+    let tipSrc = withExports(engText);
+    tipSrc = anchored(tipSrc, '    const defaultMoved = !nobody && accounts.poolCurrent(poolId) === memberId;\n', '    const defaultMoved = accounts.poolCurrent(poolId) === memberId;   /* RED: the tip 24bd00de7 — null === null */\n', 'nobody-is-the-default');
+    const engTip = M.load(ENG_REL, tipSrc, 'nobody-is-the-default');
+    const g = await runU(engX), r = await runU(engTip);
+    ck(`POOL CURE (r9360) NOBODY IS NEVER ANYBODY: an UNPLACED default and a failure no member is named for — the default stays unplaced, no follower is restarted, nothing marked, the conversation's own link moves (${J(g)})`,
+      g.dflt === 'nobody→nobody' && !g.followerRestart && g.marked.length === 0 && g.nobody && g.link === 'B→A', g);
+    ck(`POOL CURE RED (the tip 24bd00de7, null === null): the unplaced default is placed onto A and the follower is restarted (${J(r)})`, r.dflt === 'nobody→A' && r.followerRestart, r); }
   // (2) THE ALTERNATIVE AT A WALL, judged ON THE RESET CREDIT's VERDICT (r9268 (iii)): A walled, B healthy (their readings in the world)
   const RC = require(path.join(REPO, 'src/reset-credit.js'));
   ck('POOL CURE (r9268 (iii)) the wall\'s rung hands poolAlternativeFor\'s own answer to the verdict (its own text)', engText.includes('    const poolAlternative = poolAlternativeFor(session, now);') && engText.includes('inTurn: warmth.inTurn, warm: warmth.warm, poolAlternative, ladderPosition:'));
@@ -1326,6 +1362,6 @@ console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scen
   ck(`ROUTES RED: a chip or a menu read from the link parts from the one answer where a hold decides (${redParts.join(', ') || 'nowhere'})`, ['H7', 'H8', 'H9'].every((x) => redParts.includes(x)), redParts);
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 20, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 21, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
