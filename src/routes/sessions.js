@@ -119,7 +119,13 @@ function setup(ctx) {
       const view = sid && !active ? require('../session-store').viewStampOf(sid) : null;
       return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
     const seam = seamOf();
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1' });   // r8097 (1): a person's press asks the machine
+    // E7 STEP ONE (主开发 r9141 / r9254, src/history-at.js): `at=1` — a page that said «history-at» asks its older pages by id, then by
+    // line, for EVERY file. The road is open only while its three facts hold (the setting, a harness whose cards carry their record's
+    // uuid, a local transcript) — else refused BY NAME, and the page asks that page by index (ONE rollback: history.rangeCards)
+    const at = req.query.at === '1';
+    if (at) { const why = require('../history-at.js').closedWhy({ word: true, rangeCards: typeof serverSetting === 'function' ? serverSetting('history.rangeCards') : undefined, cardUuid: (() => { try { return require('../harnesses').get(ref.backend)?.Normalizer?.CARD_UUID === true; } catch { return false; } })(), host: ref.host || null });
+      if (why) return res.json({ refused: 'history-at-off', why }); }
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: at });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -174,6 +180,14 @@ function setup(ctx) {
       return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word
     }
 
+    // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
+    // range not ready inside the resident are said by name (the page asks that page by index)
+    if (at && (typeof req.query.before === 'string' || Number.isFinite(parseInt(req.query.endLine)))) {
+      let older;
+      try { older = await transcripts.olderAt(ref, fp, gap, { before: typeof req.query.before === 'string' ? req.query.before : null, endLine: parseInt(req.query.endLine), count: parseInt(req.query.count) || 2000, prefix: seam.prefix, seeded: !!(seam.stamp && seam.stamp.seeded), cutKey: gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null) }); }
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
+      return res.json({ ...older, at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}) });
+    }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);
     const endLine = parseInt(req.query.endLine);
     const startLine = parseInt(req.query.startLine);

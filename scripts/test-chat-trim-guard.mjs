@@ -221,7 +221,7 @@ ok('the gap path has ONE gate predicate, _autoPagingBlocked (never re-invented p
 ok('…and it names every law the scroll handler obeys (suspend / resume-settle / pin / settle / no-input)',
   verdictOf(["'suspended'", "'resume-settle'", "'pinned'", "'settling'", "'no-input'"].every((r) => cv.includes(r))));
 ok('_loadEarlierGap applies the gate BEFORE its tail-mode _extendTop branch (the guard sits on the path that is alive in the failure state)',
-  verdictOf(/if \(auto\) \{[\s\S]{0,220}_autoPagingBlocked\(\)[\s\S]{0,220}\}[\s\S]{0,400}this\._windowStart > 0\) \{ await this\._extendTop\(\); return; \}/.test(sk)));
+  verdictOf(/if \(auto\) \{[\s\S]{0,220}_autoPagingBlocked\(\)[\s\S]{0,220}\}[\s\S]{0,800}this\._windowStart > 0 && !atOn\) \{ await this\._extendTop\(\); return; \}/.test(sk)));
 ok('…and traces WHY it refused (gapSkip + reason, so the tracer shows the refusal)', verdictOf(/_trace\?\.\('gapSkip', \{ why, via \}\)/.test(sk)));
 ok('the sentinel IntersectionObserver goes through _loadEarlierGap as an AUTOMATIC caller (never a bare _extendTop)',
   verdictOf(/isIntersecting\) continue;[\s\S]{0,900}this\._loadEarlierGap\(entry\.target, null, \{ via: 'io' \}\)/.test(cv)));
@@ -1181,7 +1181,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
   ok('a chosen destination clears a carried notch: _noteUserNav (jumps, minimap, search reveal, run bar), _resetGapAfterJump (both jumps), _seekTeleport',
     gateOf(/_noteUserNav\(via\) \{[\s\S]{0,400}this\._clearWheelCarry\?\.\(via\);/.test(cv)) && gateOf(/_resetGapAfterJump\(\) \{[\s\S]{0,300}this\._clearWheelCarry\?\.\('gapReset'\);/.test(sk)) && verdictOf(/this\._clearWheelCarry\?\.\('teleport'\);[^\n]*\n\s*this\._teleported = true;/.test(sk)));
   ok('_extendTop prepends before the first NON-GAP card, and the top trim drops the gap slab when the window leaves message 0 — inside the same anchored removal',
-    gateOf(cv.includes("querySelector(':scope > .chat-msg:not(.chat-gap-msg)');\n        this._loadingHistory = true;")) && gateOf(/const leavesZero = !this\._teleported && this\._windowStart === 0;/.test(cv)) && verdictOf(/if \(leavesZero\) this\._dropGapSlab\('trimTop', zone\); \}\);/.test(cv)));
+    gateOf(cv.includes("querySelector(':scope > .chat-msg:not(.chat-gap-msg)');\n        this._loadingHistory = true;")) && gateOf(/const leavesZero = !this\._teleported && \(this\._windowStart === 0 \|\| this\._historyAtOn\(\)\);/.test(cv)) && verdictOf(/if \(leavesZero\) this\._dropGapSlab\('trimTop', zone\); \}\);/.test(cv)));
   ok('a TAIL-MODE gap slab runs with STABLE HEIGHTS from its anchored insert (content-visibility on made its cards flip size on alternate frames and the wheel was absorbed; the reserve alone did not stop it) — teleport keeps its own regime',
     gateOf(/if \(!this\._teleported\) this\._setStableHeights\(true, \{ why: 'gapSlab' \}\);/.test(sk)) && gateOf(/_setStableHeights\(stable, \{ recenter = true, why = '' \} = \{\}\) \{/.test(sk)) && verdictOf(/if \(!recenter\) \{ this\._trace\?\.\('stableHeights'/.test(sk)));
   ok('a gap slab is rendered once at insert like a window slab (both gap loaders reserve measured heights), and a slab landing on a bumped sentinel epoch is discarded',

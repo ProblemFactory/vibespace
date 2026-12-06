@@ -65,6 +65,7 @@ const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOT
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
 const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').MessageManager; return !MM.getSetting || MM.getSetting('chat.hideEmptyHooks') !== false; } catch { return true; } };
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
+const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141): «history-at» — an older page by id, then by line
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
 const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
@@ -409,7 +410,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  truthiness and passes it back), so the whole family switches atomically
    *  or not at all. Streaming search over the device degrades to ONE batch
    *  (no streaming op yet): matches still arrive as NDJSON, just together. */
-  async function gapInfo(ref, { ceil = null, press = false } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
+  async function gapInfo(ref, { ceil = null, press = false, always = false } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
     if (viaDev && viaDev.hasFile) return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host, hostFetchError: null };
@@ -421,7 +422,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
     if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
     let gap = null, refused = null, unreadable = null;
-    try { gap = await jsonlGapInfoAsync(fp, ceil); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    try { gap = await jsonlGapInfoAsync(fp, ceil, { always }); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
   }
 
@@ -544,6 +545,29 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     }
     return searchJsonlFullStream(fp, norm(ref).backend, q, onMatch, opts);
   }
+  /** E7 STEP ONE (主开发 r9141 / r9254): AN OLDER PAGE BY ID, THEN BY LINE («history-at»; the route asks it while the road is open) —
+   *  `before` the window's anchor uuid (the first ask: its line found by E4's id column in the transcript pool's fold worker, OFF the
+   *  loop, and INCLUDED) or `endLine` (a later ask: the line the last page began at). The lines are E4's RANGE CARDS (ids equal to a
+   *  full load's), reaching into the resident when they must — the page drops what it holds by id. Never E1's slab INSIDE the resident
+   *  (its ids are not the resident's: a card would be drawn twice): refused by name, and that ask goes by index.
+   *  → { messages, fromLine, toLine, cards, anchorLine? } | { anchor: 'unplaced', cause } | { refused: 'range-not-ready', why } */
+  async function olderAt(ref, fp, gap, { before = null, endLine = null, count = 2000, prefix = 'gap', seeded = false, cutKey = null, rangeWaitMs = RANGE_WAIT_MS } = {}) {
+    let anchorLine = null;
+    if (before != null) {
+      if (!HAT.anchorable(before)) return { anchor: 'unplaced', cause: 'none' };
+      const placed = HAT.placeOf(await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null));   // r9141 (7): never a guessed line — the route's own file, its fold worker
+      if (placed.unplaced) return { anchor: 'unplaced', cause: placed.unplaced };
+      anchorLine = placed.line;
+    }
+    const total = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : Infinity, ceilLine = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;
+    const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);
+    const at = anchorLine != null ? { anchorLine } : {};
+    if (fromLine >= toLine) return { messages: [], fromLine: 0, toLine: 0, cards: 'range', ...at };
+    const slab = await gapSlabAt(ref, fp, fromLine, toLine, { prefix, snapEnd: false, totalLines: total, cutKey: toLine === ceilLine ? cutKey : null, ranges: true, seeded, rangeWaitMs, ceilLine });
+    if (slab.cards !== 'range' && toLine > ceilLine) return { refused: 'range-not-ready', why: slab.cards || 'slab', ...at };
+    return { messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, cards: slab.cards || 'range', ...at };
+  }
+
   async function fullTurnmap(ref, fp) {
     if (isDeviceHandle(fp)) {
       const viaDev = await tryDevice(norm(ref), 'fullTurnmap', {});
@@ -731,7 +755,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, olderAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
