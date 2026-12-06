@@ -4,7 +4,9 @@
 //
 // THE LAYOUT (the C0 memo's F3; measure m4: 29 B a cold thread): ord = a dense number in segment order.
 //   H Float64 the print · A Float64 lastAt · O Uint32 the row line's offset in its FILE (its length: the next ord's offset in the
-//   same segment, or that segment's end) · K Uint32 ords by print · T Uint32 ords by lastAt descending · F Uint8 (bit 0 SHADOWED:
+//   same segment, or that segment's end) · K Uint32 ords by print · T Uint32 ords by lastAt descending · L (C5 unit B: the LIVE places
+//   of T as a hierarchical bitmap, 32 a word, each word's summary bit one level up — the next live place in a few words, a shadowed or
+//   dead run never walked; about 0.13 B a thread) · F Uint8 (bit 0 SHADOWED:
 //   the key is hot; bit 1 DEAD: a higher segment holds the key) — and the segment table (its number, first ord, rows, its rows end).
 // THE RULES (F5): a key in the hot index wins over every cold copy (SHADOWED, set from the hot keys); among cold copies the HIGHEST
 // segment number wins, the lower is DEAD; a dead or shadowed ord is in no count. Equal prints inside ONE segment are two keys under
@@ -20,7 +22,9 @@ const SHADOWED = 1, DEAD = 2;
 const plainAlloc = (C, n) => new C(n);
 const sharedAlloc = (C, n) => new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMENT));
 /** The bytes a generation's arrays hold (H A O K T F: 29 a thread — the memo's m4). */
-const bytesOf = (ix) => (ix ? ix.H.byteLength + ix.A.byteLength + ix.O.byteLength + ix.K.byteLength + ix.T.byteLength + ix.F.byteLength : 0);
+const bytesOf = (ix) => (ix ? ix.H.byteLength + ix.A.byteLength + ix.O.byteLength + ix.K.byteLength + ix.T.byteLength + ix.F.byteLength + (ix.L ? ix.L.reduce((s, w) => s + w.byteLength, 0) : 0) : 0);
+/** C5 unit B: the live bitmap's own bytes for n threads (its words at every level) — what bytesOf adds to the 29 B a thread */
+function liveBytes(n) { let b = 0, len = Math.ceil(n / 32); if (n > 0) for (;;) { b += len * 4; if (len <= 1) break; len = Math.ceil(len / 32); } return b; }
 const BYTES_PER_THREAD = 29;
 
 /** Build from parsed segments ({head, threads} of src/channel-cold-format.js parse, each with its file offsets) — or from the
@@ -54,7 +58,23 @@ function derive(ix, alloc = plainAlloc) {
     if (j - i > 1) { let top = -1; for (let k = i; k < j; k++) top = Math.max(top, segOf(K[k]).seg); for (let k = i; k < j; k++) if (segOf(K[k]).seg !== top) F[K[k]] |= DEAD; }
     i = j;
   }
-  return Object.freeze({ ...ix, K, T });
+  return Object.freeze({ ...ix, K, T, L: liveBits(ix.F, T, n, alloc), meter: { hops: 0 } });
+}
+/** C5 unit B (主开发 r9321): THE LIVE BITMAP of T's places — level 0: bit p set while T[p]'s ord is live; level k+1: bit w set while
+ *  level k's word w holds any bit; up to a level of one word. Built whole here (the reader's, with the generation), from the bits this
+ *  generation was handed; after the post the MAIN thread alone clears bits (a shadow, a dead mark), as it alone writes F */
+function liveBits(F, T, n, alloc = plainAlloc) {
+  const L = [];
+  if (n <= 0) return L;
+  let len = Math.ceil(n / 32), w0 = alloc(Uint32Array, len);
+  for (let p = 0; p < n; p++) if (!(F[T[p]] & (DEAD | SHADOWED))) w0[p >>> 5] |= (1 << (p & 31));
+  L.push(w0);
+  while (len > 1) {
+    const below = L[L.length - 1], up = alloc(Uint32Array, Math.ceil(len / 32));
+    for (let w = 0; w < len; w++) if (below[w]) up[w >>> 5] |= (1 << (w & 31));
+    L.push(up); len = up.length;
+  }
+  return L;
 }
 
 const segOfFn = (table) => (ord) => { let lo = 0, hi = table.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (table[mid].first <= ord) lo = mid; else hi = mid - 1; } return table[lo]; };
@@ -76,6 +96,41 @@ function lookup(ix, print) {
 }
 
 const live = (ix, ord) => !(ix.F[ord] & (DEAD | SHADOWED));
+const ctz = (v) => 31 - Math.clz32(v & -v);
+/** C5 unit B: the first LIVE place of T at or after i (n: none) — a climb through the bitmap's levels to the first word holding a
+ *  live bit, and a descent: each word read counted on the generation's meter (the scale gate's seam: words read a page) */
+function nextLive(ix, i) {
+  const L = ix.L, n = ix.n, m = ix.meter;
+  if (!L) { while (i < n && !live(ix, ix.T[i])) { i++; if (m) m.hops++; } return i; }   // a generation of before unit B: the walk
+  if (i >= n || !L.length) return n;
+  let p = i, k = 0;
+  for (; k < L.length; k++) {
+    const w = p >>> 5;
+    if (w >= L[k].length) return n;
+    if (m) m.hops++;
+    const word = L[k][w] & (~0 << (p & 31));
+    if (word) { p = (w << 5) + ctz(word); break; }
+    p = w + 1;
+  }
+  if (k === L.length) return n;
+  for (k -= 1; k >= 0; k--) { if (m) m.hops++; p = (p << 5) + ctz(L[k][p]); }
+  return p < n ? p : n;
+}
+/** C5 unit B: an ord's own place in T — a BINARY search on T's order (lastAt descending, a tie by ord ascending) → its place | -1 */
+function posOf(ix, ord) {
+  const { A, T } = ix, a = A[ord];
+  let lo = 0, hi = ix.n;
+  while (lo < hi) { const mid = (lo + hi) >> 1, o = T[mid], b = A[o]; if (b > a || (b === a && o < ord)) lo = mid + 1; else hi = mid; }
+  return lo < ix.n && T[lo] === ord ? lo : -1;
+}
+/** C5 unit B: a place that stopped being live — its bit cleared, and each summary bit above whose word became empty */
+function clearPlace(ix, p) {
+  const L = ix.L;
+  if (!L || p < 0) return;
+  for (let k = 0; k < L.length; k++) { const w = p >>> 5; L[k][w] &= ~(1 << (p & 31)); if (L[k][w]) return; p = w; }
+}
+/** C5 unit B: a DEAD mark set by the main thread (a segment a page found torn) — its place leaves the bitmap too */
+function dead(ix, ord) { if (ix.F[ord] & DEAD) return; const was = live(ix, ord); ix.F[ord] |= DEAD; if (was) clearPlace(ix, posOf(ix, ord)); }
 /** The counts F10 keeps: rows, dead, shadowed, and the live (in the list's sums). */
 function counts(ix) {
   let dead = 0, shadowed = 0, liveN = 0;
@@ -87,7 +142,7 @@ function counts(ix) {
  *  shadowed now (the live count moves by that much in the turn of its cause). */
 function shadow(ix, print) {
   let moved = 0;
-  for (const ord of lookup(ix, print)) if (!(ix.F[ord] & SHADOWED)) { ix.F[ord] |= SHADOWED; moved++; }
+  for (const ord of lookup(ix, print)) if (!(ix.F[ord] & SHADOWED)) { const was = live(ix, ord); ix.F[ord] |= SHADOWED; moved++; if (was) clearPlace(ix, posOf(ix, ord)); }   // C5 unit B: its place leaves the bitmap
   return moved;
 }
 
@@ -102,19 +157,21 @@ function seek(ix, at) {
 
 /** THE PAGE's CANDIDATES after a cursor ({lastAt, key} | null): live ords by T — every ord at the cursor's own time (its key decides,
  *  once the lines are read: memory holds no key), then the next `n` ords older than it, widened to every ord at the time of the
- *  last one (a tie at the page's edge is settled by the key too). The caller reads them in ONE batch and orders them by pageOrder. */
+ *  last one (a tie at the page's edge is settled by the key too). The caller reads them in ONE batch and orders them by pageOrder.
+ *  C5 unit B (主开发 r9321): the live places come by the LIVE BITMAP — a shadowed or dead run is jumped, never walked (a place found
+ *  not live after all is cleared and jumped: the bound never rests on every mark having reached the bitmap) */
 function pageCandidates(ix, before, n) {
   const { A, T } = ix, out = [];
+  const next = (i) => { let j = nextLive(ix, i); while (j < ix.n && !live(ix, T[j])) { clearPlace(ix, j); j = nextLive(ix, j + 1); } return j; };
   let i = 0;
   if (before) {
     const at = Number(before.lastAt);
     i = seek(ix, at);   // C4a: the cursor's place by a binary search (the walk from the top visited every newer entry)
-    for (; i < ix.n && A[T[i]] === at; i++) if (live(ix, T[i])) out.push(T[i]);
-  }
+    for (i = next(i); i < ix.n && A[T[i]] === at; i = next(i + 1)) out.push(T[i]);
+  } else i = next(0);
   let taken = 0, edge = null;
-  for (; i < ix.n; i++) {
+  for (; i < ix.n; i = next(i + 1)) {
     const ord = T[i];
-    if (!live(ix, ord)) continue;
     if (taken >= n && A[ord] !== edge) break;
     out.push(ord); taken++; edge = A[ord];
   }
@@ -155,4 +212,5 @@ function segmentOf(parsed, printOf) {
 
 const empty = (alloc) => fromSegments([], alloc);
 
-module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail };
+module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
+  liveBytes, nextLive, posOf, dead };   // + C5 unit B's (the live bitmap)
