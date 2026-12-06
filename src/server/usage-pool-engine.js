@@ -102,7 +102,8 @@ const { feedPeerCard, resolveOffersOf } = require('../normalizers'); // the rebu
 // THE ONE READER of `cache.overage` (design §1.4: it was written by
 // rate-limit-capture and read by nobody). PURE; the spend authorizer and
 // the two panels ask the same function.
-const { overageState, pinPaysOf, SPEND_REASONS } = require('../spend-authorizer.js');
+const { overageState, pinPaysOf } = require('../spend-authorizer.js');
+const { SPEND_REASONS } = require('../spend-authorizer.js');   // B-ca30 unit 2: whether the press row is counted (the confirm says the count only then)
 const { captureRateLimitEvent, keepOwnIdentity, resolveModelCapLane, lanesSnapshot, lanesOf } = require('../rate-limit-capture.js'); // was a FREE IDENTIFIER since extraction #5 — passive rate_limit_event capture silently dead for 3 days (5th lost binding; the try/catch swallowed the ReferenceError into a log line). The PARSE now reaches the engine through the claude harness's quota.signalFromStream (S4) — one classifier per harness.
 // ── THE harness registry (S4, docs/design-harness-plugins.md §2.4): each
 // harness declares its QuotaSignalSource = normalize / signalFromStream /
@@ -4701,8 +4702,8 @@ function restartWait(poolId, t, s, kind, why) {
 const TERMINAL_PAYING_KEY = 'pool-terminal-paying';
 const terminalPayingWords = () => [   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
   i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it'),
-  i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it at its next pass, normally within half a minute; if the move must wait, its window says why. Or press Move now… on this item: you see where it goes first. Until then its turns bill paid overage on {member}. This item closes when it moves, ends, or {member} stops billing overage.'),
-  i18nKey('It stays on {member} until you move it: no pass of its pool moves it while it runs. Press Move now… on this item (you see where it goes first), or open it (Go to this session, on this item), end it and resume it: its account chip\'s choice applies then. Until then its turns bill paid overage on {member}. This item closes when it moves, ends, or {member} stops billing overage.'),
+  i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it at its next pass, within half a minute; if it must wait, its window says why. Or press Move now… here to see where first. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
+  i18nKey('It stays on {member} until you move it: no pass of its pool moves it while it runs. Press Move now… here to see where first, or open it (Go to this session, on this item), end it and resume it: its account chip\'s choice applies then. Until then it bills paid overage on {member}. It closes when it moves, ends, leaves its pool, {member} stops billing overage, or these words stop holding.'),
 ];   // [the item's line, its detail for kind 'pass', its detail for kind 'person']
 const terminalItemKeyOf = (s, sid) => { const bsid = s && (s.backendSessionId || s.claudeSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };   // the key holdTodo files under (one key a conversation)
 const memberPaysOverage = (id) => { try { const p = overageInUseIds([{ id }]); return !!(p && p.has(id)); } catch { return false; } };   // the ranking's own reader (the walk's paying set): no read of its own
@@ -4713,7 +4714,7 @@ const _terminalPayingWarned = new Set();   // `${key}|${itemKey}` a failed filin
 // The owner option A (attended) = this line names an attended row (declared in spend-authorizer SPEND_REASONS) and its leg flips
 const TERMINAL_PRESS_ROW = 'pool-restart';
 const _terminalWanted = new Map();   // server id -> { poolId, to, cross, at }: the move the pass wanted at its last terminal wait (the press judges it again)
-const terminalEpisodeOpen = (it) => !!it && !(it.status !== 'open' && it.resolvedBy === 'pool');   // shown, or ended by the PERSON (final for the episode); the pool's close ends it
+const terminalEpisodeOpen = (it) => !!it && !(it.status !== 'open' && (it.resolvedBy === 'pool' || it.endedBy === 'pool'));   // B-ca30 unit 2 (r9539 (2)): or the pool marked the end of an item the person resolved   // shown, or ended by the PERSON (final for the episode); the pool's close ends it
 function terminalPayingItem(poolId, t, s) {
   try {
     const member = servedMemberOf(s && s._webuiId === t.serverId ? s : { ...s, _webuiId: t.serverId });
@@ -4728,7 +4729,7 @@ function terminalPayingItem(poolId, t, s) {
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
     const [lineKey, passKey, personKey] = terminalPayingWords(), detailKey = kind === 'pass' ? passKey : personKey;
     try {
-      return todos.add(key, { origin: 'pool', kind: 'action', urgency: 'normal', sessionName: params.title, itemKey, action: { type: 'pool-terminal-move', poolId },   // B-ca30 unit 2: its press (Move now)
+      return todos.add(key, { origin: 'pool', kind: 'action', urgency: 'normal', sessionName: params.title, itemKey, action: { type: 'pool-terminal-move', poolId, member, kind },   // B-ca30 unit 2: its press (Move now); the episode by its stored fields (r9539 (5))
         text: fill(lineKey), detail: fill(detailKey), i18n: { text: { key: lineKey, params }, detail: [{ key: detailKey, params }] } });   // detail: an array of lines (the store refuses anything else)
     } catch (e) {
       if (!_terminalPayingWarned.has(`${key}|${itemKey}`)) { _terminalPayingWarned.add(`${key}|${itemKey}`); console.warn(`[pool] ${key}: the For-you item of a terminal conversation that keeps paying could not be filed — ${e.message} (said once an episode)`); }
@@ -4740,25 +4741,48 @@ function terminalPayingItem(poolId, t, s) {
  *  ENDED (no live conversation of its key), LEFT its pool or the pool is GONE, MOVED (the one answer names another member), its member
  *  STOPPED BILLING, or its words no longer hold (its kind changed: the pool no longer places it by itself, or it lost its own link).
  *  Each said once in the journal. An item the PERSON ended in that episode is re-stamped as the pool's close, so a new episode files */
+/** B-ca30 unit 2 (r9539 (5)): a failed filing's mark `${key}|${itemKey}` holds while that conversation still stands there: live, in that
+ *  pool, served by that member, that member billing, the same kind. Otherwise its episode ended and the next failure is said again */
+function terminalWarnHolds(mark) {
+  try {
+    const j = mark.indexOf('|'); if (j < 0) return false;
+    const key = mark.slice(0, j), itemKey = mark.slice(j + 1);
+    for (const [sid, s] of activeSessions) {
+      if (terminalItemKeyOf(s, sid) !== key) continue;
+      const member = servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid });
+      return !!member && memberPaysOverage(member) && itemKey === `${TERMINAL_PAYING_KEY}:${s._accountId}:${member}:${terminalKindOf(s._accountId, sid)}`;
+    }
+  } catch { }
+  return false;
+}
 function closeTerminalPayingItems() {
   const todos = getUserTodos(); if (!todos || typeof todos.itemsWithKeyPrefix !== 'function' || typeof todos.setStatus !== 'function') return 0;
   if (typeof todos.isHeldUnread === 'function' && todos.isHeldUnread()) return 0;   // a held list: nothing read, nothing closed (asked again at the next pass)
   let items = []; try { items = todos.itemsWithKeyPrefix(TERMINAL_PAYING_KEY + ':').filter((i) => i && i.origin === 'pool' && terminalEpisodeOpen(i)); } catch (e) { console.warn(`[pool] the terminal-paying items could not be read — ${e.message}; asked again at the next pass`); return 0; }
-  for (const k of _terminalPayingWarned) if (![...activeSessions].some(([sid, s2]) => k.startsWith(terminalItemKeyOf(s2, sid) + '|'))) _terminalPayingWarned.delete(k);   // bounded: a conversation that ended forgets it
+  for (const k of _terminalPayingWarned) if (!terminalWarnHolds(k)) _terminalPayingWarned.delete(k);   // once an EPISODE (r9539 (5)): ended, moved, stopped billing or another kind forgets it
   for (const k of _terminalWanted.keys()) if (!activeSessions.has(k)) _terminalWanted.delete(k);   // B-ca30 unit 2: bounded the same way
   let closed = 0;
   for (const i of items) {
-    const [, poolId, member, kind] = i.itemKey.split(':');
+    const a = i.action && typeof i.action === 'object' ? i.action : {};
+    const poolId = typeof a.poolId === 'string' ? a.poolId : null, member = typeof a.member === 'string' ? a.member : null, kind = typeof a.kind === 'string' ? a.kind : null;   // r9539 (5): its stored fields, never a split of its key
     let sid = null, s = null; for (const [k, s2] of activeSessions) if (terminalItemKeyOf(s2, k) === i.sessionKey) { sid = k; s = s2; break; }
     const pool = poolId ? accounts.get(poolId) : null;
-    const why = !s ? 'it ended'
+    const why = !poolId || !member || !kind ? 'its words no longer hold (an item without its stored fields)'
+      : !s ? 'it ended'
       : (!pool || pool.type !== 'pooled' || s._accountId !== poolId) ? 'it left its pool, or the pool is gone'
       : servedMemberOf(s._webuiId === sid ? s : { ...s, _webuiId: sid }) !== member ? 'it moved'
       : !memberPaysOverage(member) ? `${nameOf(member)} stopped billing overage`
       : terminalKindOf(poolId, sid) !== kind ? 'its words no longer hold (the pool no longer places it by itself, or it lost its own link)'
       : null;
     if (!why) continue;
-    try { todos.setStatus(i.id, 'done', 'pool'); closed++; console.log(`[pool] ${i.sessionKey}: the terminal-paying notice's episode ended — ${why}${i.status === 'open' ? '' : ' (the person had closed it; stamped as ended)'}`); } catch (e) { console.warn(`[pool] ${i.sessionKey}: its terminal-paying item could not be closed (${why}) — ${e.message}; closed at the next pass`); }
+    try {
+      if (i.status === 'open') todos.setStatus(i.id, 'done', 'pool');
+      else todos.markEnded(i.id, 'pool');   // r9539 (2): the person's own ✕ / ✓ stays in the record; only the episode's end is stamped
+      closed++;
+      console.log(`[pool] ${i.sessionKey}: the terminal-paying notice's episode ended — ${why}${i.status === 'open' ? '' : ' (the person had closed it; their word kept)'}`);
+    } catch (e) { console.warn(`[pool] ${i.sessionKey}: the terminal-paying notice could not be closed — ${e.message}; asked again at the next pass`); }
+    // r9539 (3) A KIND THAT FLIPS while it still pays in a terminal: the other kind is filed once (the chip's own change asks no restart)
+    if (s && sid && s.mode !== 'chat' && poolId && member && kind && terminalKindOf(poolId, sid) !== kind && s._accountId === poolId) { const w0 = _terminalWanted.get(sid); try { terminalPayingItem(poolId, { serverId: sid, to: (w0 && w0.poolId === poolId && w0.to) || null }, s); } catch { } }
   }
   return closed;
 }
@@ -4803,7 +4827,7 @@ function pressTerminalMove(key, { expectTo = null } = {}, now = Date.now()) {
   if (expectTo !== p.to) return { ...p, ok: false, code: 'target-changed', status: 409 };
   const sid = p.sid, s = activeSessions.get(sid);
   let msg = null;
-  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, pressed: true, toPage: (m) => { msg = m; } };
+  const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, byPerson: true, toPage: (m) => { msg = m; } };
   let out = null;
   try { out = sendColdRestart(p.poolId, [t], now); } catch (e) { return { ...p, ok: false, code: 'failed', status: 500, error: e.message }; }
   if (out && out.page.length === 1 && typeof msg === 'string') {
@@ -4846,7 +4870,7 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
     const page = typeof t.toPage === 'function' ? { send: t.toPage } : openPageOf(s);   // B-ca30 unit 2: a person press names its own page (the press answer carries it)
     if (page) {   // the page that has it open keeps its own restart — counted when it is asked
       let av = null;
-      try { av = spendGuard.authorize({ reason: t.pressed ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
+      try { av = spendGuard.authorize({ reason: t.byPerson ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }
       if (!av || !av.ok) { const code = (av && av.why) || 'refused'; out.waits.push({ serverId: t.serverId, why: code, ...(av && av.limits ? { retryAfter: Number(av.retryAfter) || 0, limits: av.limits } : {}) }); restartWait(poolId, t, s, RESTART_WAIT_OF[code] || 'waitsOther', code); continue; }
       // (主开发 r6083 (c)) THE PAGE ROAD's GO COMES FIRST: a cross move is made before its page is asked and before its count; a go that is not
       // made is a WAIT — nothing sent, nothing carried, the hold released
@@ -4854,7 +4878,7 @@ function sendColdRestart(poolId, affected, now = Date.now()) {
       try { page.send(JSON.stringify({ type: 'pool-auto-switched', poolId, affected: [t] })); } catch { try { spendGuard.release({ hold: av.hold }); } catch { } if (typeof t.waited === 'function') { try { t.waited('page-send-failed'); } catch { } } out.waits.push({ serverId: t.serverId, why: 'page-send-failed' }); continue; }
       s._heldRestartAskedAt = now;   // the stamp: one road, never both, never twice
       carryRestartTo(poolId, t, landsOn, now);   // its resume lands on the member it is charged on (r5961 (c))
-      try { spendGuard.note({ reason: t.pressed ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
+      try { spendGuard.note({ reason: t.byPerson ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, identity, hold: av.hold }); } catch { }
       restartLine(poolId, t, s, 'restarted');   // owed to the resumed conversation: said only when the page's restart made it
       out.page.push(t); out.affected.push(t); out.sent = true;
       continue;
