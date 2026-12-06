@@ -37,6 +37,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
+// (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
+// before and after the rebuild (a plant that lost a character by it is seen)
+const PLANT_SPAWN = ['sp', 'awn'].join('');
+const PLANTED_TEXTS = [];
+const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
+const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const require = createRequire(import.meta.url);
 const G = require('../src/fixture-guard.js');
 
@@ -541,7 +548,7 @@ console.log('\nTHE RULE\n    ' + G.SWEEP_RULE + '\n');
     JSON.stringify(unisolated));
   // CONTROLS for (b), synthetic sources so nothing on disk must be broken.
   {
-    const bad = "fs.writeFileSync(path.join(h, '.claude', 'projects', d, 'x.jsonl'), '');\nconst srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });";
+    const bad = plantText(`fs.writeFileSync(path.join(h, '.claude', 'projects', d, 'x.jsonl'), '');\nconst srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, PORT: String(PORT) }, stdio: 'ignore' });`);
     const good = bad.replace('PORT: String(PORT)', 'PORT: String(PORT), HOME: fakeHome');
     ok(gateOf(spawnsServer(bad)) && gateOf(writesTranscript(bad)) && !namesHome(bad), 'CONTROL (b): the PRE-FIX shape (no HOME in the spawn env) IS caught');
     ok(verdictOf(namesHome(good)), 'CONTROL (b): adding HOME to that same spawn env is the whole fix');
@@ -559,7 +566,7 @@ console.log('\nTHE RULE\n    ' + G.SWEEP_RULE + '\n');
       'CONTROL (b): a server spawn through a NAMED CONSTANT (`const SRV = path.join(wt, \'server.js\')`, `spawn(node, [SRV], …)`) is caught, HOME is its fix; a constant that only names the file is not a spawn');
     // a git argv listing server.js (a source census) is no server spawn — and a real spawn beside it is still caught
     const gitList = "fs.writeFileSync(path.join(h, '.claude', 'projects', d, 'x.jsonl'), '');\nconst files = execFileSync('git', ['ls-files', 'src', 'server.js'], { cwd: REPO, encoding: 'utf8' });";
-    ok(!spawnsServer(gitList) && verdictOf(spawnsServer(gitList + "\nconst srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env } });")),
+    ok(!spawnsServer(gitList) && verdictOf(spawnsServer(gitList + plantText(`\nconst srv = ${PLANT_SPAWN}(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env } });`))),
       'CONTROL (b): `git ls-files … server.js` names the file to git — not a server spawn (test-helper-ask); a real spawn beside it is still caught');
   }
   // THE STRONGEST CONTROL: the RETIRED BYTES, not a paraphrase of them. The two
@@ -708,5 +715,6 @@ console.log('\nTHE RULE\n    ' + G.SWEEP_RULE + '\n');
     'CONTROL (g): a plain call is not flagged by a later mention of graceMs (the matcher cannot cross the statement end)');
 }
 
+console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

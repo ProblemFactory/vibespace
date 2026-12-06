@@ -24,6 +24,13 @@ import { SUITES, affectedSuites, reachContext } from './ci.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9481, lane bl-ci): a PLANT's start is BUILT AT RUN TIME FROM PIECES, so this file's text holds no start
+// (scripts/test-start-scrub-debt.mjs); every planted text passes plantText(), and their digest is printed at the end — the same
+// before and after the rebuild (a plant that lost a character by it is seen)
+const PLANT_SPAWN = ['sp', 'awn'].join('');
+const PLANTED_TEXTS = [];
+const plantText = (t) => { PLANTED_TEXTS.push(t); return t; };
+const plantDigest = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the §47 passport word, built from parts: a stub suite that drives a page says it, and THE TIER RULE reads this file too
 const PASSPORT = ['ONBOARDED', 'SOURCE'].join('_');
@@ -68,7 +75,7 @@ console.log('§1 the token derivation (three real suites, their closures)');
     w('src/routes/foo.js', "router.get('/api/home', (q, r) => r.json({}));\nrouter.get('/api/foo/list', (q, r) => r.json([]));\n");
     const helper = (routes) => w(RM.BOOT_HELPER, routes.map((r) => `await fetch(base + '${r}');`).join('\n') + "\n// a comment naming '/api/foo/list' is no wait\n");
     const P = Array.from({ length: RM.PROBE_MIN }, (_, i) => ({ name: `test-probe-${i}` }));
-    for (const s of P) w(`scripts/${s.name}.mjs`, "spawn(process.execPath, ['server.js']);\nawait fetch('/api/home');\nawait fetch('/api/foo/list');\n");
+    for (const s of P) w(`scripts/${s.name}.mjs`, plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\nawait fetch('/api/home');\nawait fetch('/api/foo/list');\n`));
     const probeOf = (make) => [...make({ suites: P, root: repo }).probe].sort().join(' ');
     helper(['/api/home']);
     const rcp = reachContext({ suites: P, root: repo }), one = rcp.suite(P[0]);
@@ -188,13 +195,13 @@ console.log('\n§5 the rails (ci.mjs affectedSuites over a stub repository)');
   w('src/x1.js', "module.exports = require('./x2.js');\n"); w('src/x2.js', "module.exports = require('./foo-model.js');\n");
   w('data/bin/vs-wrapper.js', '// a wrapper\n');
   w('src/spawner.js', "spawn(path.join(BIN, 'vs-wrapper.js'));\n");
-  w('scripts/test-foo-ui.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openFoo();\n`);
-  w('scripts/test-foo-emptied.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openDoc();\n`);
-  w('scripts/test-doc-ui.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openDoc();\n`);
-  w('scripts/test-blank.mjs', `spawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nclickAt(10, 10);\n`);
+  w('scripts/test-foo-ui.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openFoo();\n`));
+  w('scripts/test-foo-emptied.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openDoc();\n`));
+  w('scripts/test-doc-ui.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openDoc();\n`));
+  w('scripts/test-blank.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\naddScript(${PASSPORT});\nclickAt(10, 10);\n`));
   w('scripts/test-loader.mjs', `import m from '../src/x1.js';\nspawn(process.execPath, ['server.js']);\naddScript(${PASSPORT});\napp.openDoc();\n`);
-  w('scripts/test-srv.mjs', "spawn(process.execPath, ['server.js']);\nawait fetch('/api/foo/list');\n");
-  w('scripts/test-boot-sentinel.mjs', "spawn(process.execPath, ['server.js']);\n");
+  w('scripts/test-srv.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\nawait fetch('/api/foo/list');\n`));
+  w('scripts/test-boot-sentinel.mjs', plantText(`${PLANT_SPAWN}(process.execPath, ['server.js']);\n`));
   w('scripts/test-doc-only.mjs', "console.log('docs');\n");
   const S = ['test-foo-ui', 'test-foo-emptied', 'test-doc-ui', 'test-blank', 'test-loader', 'test-srv', 'test-doc-only'].map((name) => ({ name })).concat([{ name: RM.SENTINEL, always: true }]);
   const rc0 = (ctx, name, f) => ctx.verdict(S.find((s) => s.name === name), f).hit;
@@ -275,5 +282,6 @@ if (process.argv.includes('--table')) {
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }
+console.log(`  · B-1279 (主开发 r9481): the planted texts this run read — ${PLANTED_TEXTS.length}, ${PLANTED_TEXTS.reduce((a, t) => a + t.length, 0)} chars in all, fnv-1a ${plantDigest(PLANTED_TEXTS.join('\u0000'))} (the same before and after their starts were built from pieces)`);
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
