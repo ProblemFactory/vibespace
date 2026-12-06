@@ -1032,5 +1032,46 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
     'the far cut\'s op and its page rule are gone (no live road makes one: the stream carries no rewind row, the door refuses an anchor it does not hold, the CLI\'s answer cuts only a held echo)');
 }
 
+console.log('§25 STAGE 2b (主开发 r9480): A RETRACTION FAR BACK — the tombstone reads the rows as the heal\'s leaf does; a message is never drawn struck on a hash alone — RED: the window-only read; the hash alone');
+{
+  // the stand-in: 120 turns, then a tombstone naming turn 5's answer about 230 cards later (its card a ledger row by then), three turns after
+  const c = maker(), h4 = (i) => i.toString(16).padStart(4, '0');
+  for (let i = 0; i < 120; i++) { c.person(`tomb ask ${i}`, `p${i}`); c.said(`msg_e4b2${h4(i)}`, text(`tomb answer ${i}`), `r${i}`); }
+  const T = c.recs[c.mark.r5], T2 = c.recs[c.mark.r6];
+  c.raw({ type: 'tombstone', message: { type: 'assistant', uuid: T.uuid, message: { id: T.message.id } }, uuid: U(9001), timestamp: iso(9001), sessionId: SID }, 'tomb');
+  for (let i = 0; i < 3; i++) { c.person(`tomb after ${i}`); c.said(`msg_e4b3${h4(i)}`, text(`tomb after answer ${i}`)); }
+  const S = written('h-tombstone-far', c); S.W = wholeOf(S.L);
+  const E = entriesOf(S.L), opts = { backend: 'claude', prefix: PREFIX, threadId: SID, every: 512 };
+  const wT = S.W.cards.find((m) => m.uuid === T.uuid), wT2 = S.W.cards.find((m) => m.uuid === T2.uuid);
+  const P = PASS.createPass(opts).feed(E.filter(Boolean)).finish();
+  const r5 = cardsOf(PASS, { E, P }, S.mark.p5, S.mark.p6), c5 = r5.find((m) => m.uuid === T.uuid);
+  // RED: the window-only read (the tombstone as stage 2a left it), put in place while the pass is built
+  const MMproto = require(path.join(REPO, 'src/message-manager.js')).MessageManager.prototype, cur = MMproto._processTombstone;
+  const WIN = copyOfSrc('src/message-manager.js', anchored(read('src/message-manager.js'), 'const list = this._ledger && uuid ? this._cutCards({ targetUuid: uuid }) : this.messages;', 'const list = this.messages;', "§25 the window-only tombstone"));
+  let Pw = null; MMproto._processTombstone = WIN.MessageManager.prototype._processTombstone;
+  try { Pw = PASS.createPass(opts).feed(E.filter(Boolean)).finish(); } finally { MMproto._processTombstone = cur; }
+  const w5 = cardsOf(PASS, { E, P: Pw }, S.mark.p5, S.mark.p6).find((m) => m.uuid === T.uuid);
+  ok(!!wT && wT.rewound === 'superseded' && !wT2.rewound && P.ledger.n > 100 && !!c5 && c5.rewound === 'superseded' && compare(wholeIn(S.W, S.mark.p5, S.mark.p6), r5).length === 0 && !!w5 && !w5.rewound,
+    `a retraction ${S.mark.tomb - c.mark.r5} lines after its message (a ledger row by then; ${P.ledger.n} rows) strikes exactly that message on its older page, as the whole does — RED (the window-only read): drawn unstruck`);
+  // a second message whose ROW is made to share the retracted one's uuid hash (planted in the ledger before the tombstone is fed): the
+  // pass finds both rows by the hash; only the card whose own id is the record's is drawn struck — RED: a copy whose range draws by the hash
+  const HASHONLY = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), 'if (mk && mk.at >= b && (!mk.exact || rewoundByRecord([m], mk.exact).length === 1)) m.rewound = mk.k;', 'if (mk && mk.at >= b) m.rewound = mk.k;', "§25 the hash alone"));
+  const planted = (HPm) => {
+    const P2 = HPm.createPass(opts), k = S.mark.tomb;
+    P2.feed(E.filter((e) => e && e.line < k));
+    const rows = P2.mm._ledger.withCards(P2.mm.messages, { targetUuid: T.uuid, leafUuid: T2.uuid });
+    const i = rows.find((r) => r.__row !== undefined && r.uuid === T.uuid), j = rows.find((r) => r.__row !== undefined && r.uuid === T2.uuid);
+    if (i && j) { P2.ledger.uH[j.__row] = P2.ledger.uH[i.__row]; P2.ledger.uL[j.__row] = P2.ledger.uL[i.__row]; }
+    P2.feed(E.filter((e) => e && e.line >= k)).finish();
+    const at6 = cardsOf(HPm, { E, P: P2 }, S.mark.p6, S.mark.p7).find((m) => m.uuid === T2.uuid), at5 = cardsOf(HPm, { E, P: P2 }, S.mark.p5, S.mark.p6).find((m) => m.uuid === T.uuid);
+    return { planted: !!(i && j), both: [...P2.marks.values()].filter((x) => x.exact).length, at5: at5 && at5.rewound, at6: at6 && at6.rewound };
+  };
+  const pl = planted(PASS), plo = planted(HASHONLY);
+  ok(pl.planted && pl.both === 2 && pl.at5 === 'superseded' && !pl.at6 && plo.planted && plo.at6 === 'superseded',
+    `a second message whose row shares the retracted one's uuid hash (planted): the pass marks both rows by the hash (${pl.both}), but only the card whose own id the record names is drawn struck (turn 5 ${pl.at5}, turn 6 ${pl.at6 || 'unstruck'}) — RED (the hash alone): turn 6 drawn ${plo.at6}`);
+  // record 3326's law with rows in play: a pass is never a view «not proven whole» — its manager never takes the strike before the view
+  ok(P.mm.recordsFromStart !== false && Number.isFinite(P.marks.exactBytes) && P.marks.exactBytes > 0, `the pass's manager never takes the tail strike (recordsFromStart ${J(P.mm.recordsFromStart)}); the row's exact ids counted in the pass's bytes (${P.marks.exactBytes} B)`);
+}
+
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

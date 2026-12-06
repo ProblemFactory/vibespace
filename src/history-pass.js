@@ -21,6 +21,7 @@ const { createMessageManager } = require('./normalizers');
 const { PEER_RECORDED, MessageManager } = require('./message-manager');
 const SP = require('./sent-provenance.js');
 const SEAM = require('./history-seam.js');
+const { rewoundByRecord } = require('./rewind-ops.js');   // E4 stage 2b: a row's far mark is drawn only on the card whose own id the record names
 
 /** THE CONVERSION's INPUTS (the plan check's finds 17 / 29): the conversation's SENT ROWS (VibeSpace's own record, B-9a2e — they class
  *  a person's record typed or not, and so its turn) and chat.hideEmptyHooks (an empty hook's card drawn or not). A worker has neither
@@ -161,13 +162,18 @@ function ledgerView(ledger, L, liveLine, marks = null) {
     rowById: (id) => (lastById ? lastById.get(id) : undefined),
     /** E4 stage 2a (主开发 r9280 (3)): the marks a cut or a tombstone set, by MINT ORDER — the live pass only (a restored view keeps none).
      *  A card's first mark is its final one (applyRewound never clears one); a range reads them past its end */
-    noteMarked(list, ids) {
+    noteMarked(list, ids, exact = null) {
       if (!marks || !ids || !ids.length) return;
       const want = new Set(ids);
       for (const r of list || []) {
         if (!r || !want.has(r.id) || !r.rewound) continue;
         const ord = r.__row !== undefined ? ledger.ord[r.__row] : r.__ord;
-        if (Number.isFinite(ord) && !marks.has(ord)) marks.set(ord, { k: r.rewound, at: liveLine() });
+        if (!Number.isFinite(ord) || marks.has(ord)) continue;
+        // E4 stage 2b (主开发 r9480): a ROW found by its uuid's HASH keeps the record's own ids beside its mark — a range draws the mark
+        // only on a card whose own uuid or message id they name, never on the hash alone
+        const x = exact && r.__row !== undefined ? { uuid: exact.uuid || null, messageId: exact.messageId || null } : null;
+        if (x) marks.exactBytes = (marks.exactBytes || 0) + 2 * ((x.uuid || '').length + (x.messageId || '').length) + 64;
+        marks.set(ord, x ? { k: r.rewound, at: liveLine(), exact: x } : { k: r.rewound, at: liveLine() });
       }
     },
     hasId: (id) => ledger._ids.countBefore(id, L) > 0,
@@ -360,7 +366,7 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   if (pass.marks && pass.marks.size) for (const m of minted) {
     if (m.rewound || !Number.isFinite(m.__ord)) continue;
     const mk = pass.marks.get(m.__ord);
-    if (mk && mk.at >= b) m.rewound = mk.k;
+    if (mk && mk.at >= b && (!mk.exact || rewoundByRecord([m], mk.exact).length === 1)) m.rewound = mk.k;   // stage 2b: never on a hash alone
   }
   // (4) THE CARRIED CARDS: a card the pass still holds FULL — every card its converter carries (an open task, a pending call, the last
   // hook card…: namedIds) and its window's last cards — is answered as the pass's live copy: its final state, the whole's. A card that
