@@ -123,6 +123,9 @@ const HAVE_DTACH = (() => { try { execFileSync('dtach', ['--help'], { stdio: 'ig
 const LANE_E = { id: 'w-lane-e', cid: 'a99e0003-0000-4000-8000-0000000000e5', name: 'lane-e agent', sockName: `cw-1-${Date.now()}` };
 const LANE_E_KEY = LANE_E.cid;   // lane grants-unify: a conversation is named by its conversation id (the grants store's ONE spelling)
 const LANE_E_STUB = path.join(wt, 'stub-cli.cjs');
+// r9486 (主开发): THIS RUN's SCRATCH SOCKET — the path the suite hands dtach below, a mark only this run made: dtach's master keeps
+// dtach's own argv («dtach -n <this path> …»), so §E's end signals the recorded master only when ITS OWN command line names it
+const LANE_E_SOCK = path.join(wt, 'data/sockets', LANE_E.sockName);
 if (HAVE_DTACH) {
   fs.writeFileSync(LANE_E_STUB, `'use strict';
 // a STUB agent CLI: publishes this process in the CLI session registry of $HOME and stays alive
@@ -146,15 +149,28 @@ setInterval(() => {}, 1 << 30);
     webuiSessionId: LANE_E.id, sockName: LANE_E.sockName, claudeSessionId: LANE_E.cid, backendSessionId: LANE_E.cid,
     name: LANE_E.name, mode: 'chat', backend: 'claude', cwd: wt, createdAt: Date.now(), agentToken: 'vsst_' + 'e2edeskappwindowlanee0000000001',
   }));
-  execFileSync('dtach', ['-n', path.join(SOCK_DIR, LANE_E.sockName), '-E', '-z', process.execPath, LANE_E_STUB, LANE_E.cid, LANE_E.name], { env: { ...process.env, HOME: home } });
+  execFileSync('dtach', ['-n', LANE_E_SOCK, '-E', '-z', process.execPath, LANE_E_STUB, LANE_E.cid, LANE_E.name], { env: { ...process.env, HOME: home } });
 }
 // r9438 (主开发, the kill law's oldest case: a pattern is never an identity): §E's stub agent and its dtach master END BY THEIR OWN
 // RECORD — the stub wrote its pid and start and its parent's (the dtach master) next to its script at its start; the end signals those
 // two identities only, each start read again at the signal, SIGTERM first and SIGKILL only on the same start (endIdsGraced: an exit
 // hook cannot await) — never `pkill -f <its path>`, which signals every command line that carries the path
+// r9486 (主开发): the master's identity is the stub's PARENT at its start, and nothing proves that parent is this run's dtach — a master
+// gone before the stub read it (a crash, a slow start) leaves the stub adopted by whatever reaps orphans, the person's service manager
+// among them. So the master is signalled only when ITS OWN command line names this run's scratch socket (LANE_E_SOCK), read at the
+// record AND again at the signal; a parent that does not carry it is left alone and said in one line. The stub wrote its own row.
 const STUB_RECORD = LANE_E_STUB + '.record.json';
-const stubIds = () => { let r = null; try { r = JSON.parse(fs.readFileSync(STUB_RECORD, 'utf8')); } catch { return []; } return ['stub', 'master'].map((k) => r && r[k]).filter((x) => x && Number(x.pid) > 1 && x.starttime != null && x.starttime !== '').map((x) => ({ pid: Number(x.pid), starttime: String(x.starttime) })); };
-const endStub = () => { const ids = stubIds().filter((id) => sameStart(id.pid, id.starttime)); return ids.length ? endIdsGraced(ids, { graceMs: 2000 }) : []; };
+const readStubRecord = () => { try { return JSON.parse(fs.readFileSync(STUB_RECORD, 'utf8')); } catch { return null; } };
+const recordIds = (r) => ['stub', 'master'].map((role) => (r && r[role] ? { role, ...r[role] } : null)).filter((x) => x && Number(x.pid) > 1 && x.starttime != null && x.starttime !== '').map((x) => ({ role: x.role, pid: Number(x.pid), starttime: String(x.starttime) }));
+const stubIds = () => recordIds(readStubRecord()).map(({ pid, starttime }) => ({ pid, starttime }));
+const carriesSock = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(LANE_E_SOCK); } catch { return false; } };
+const endStubFrom = (r, say = (line) => console.log(line)) => {
+  const belt = (when) => (id) => { if (id.role !== 'master' || carriesSock(id.pid)) return true; say(`  · §E's end (r9486): the recorded master pid ${id.pid} does not carry this run's socket in its own command line (${when}) — left alone`); return false; };
+  const atRecord = recordIds(r).filter((id) => sameStart(id.pid, id.starttime)).filter(belt('read at the record'));
+  const atSignal = atRecord.filter((id) => sameStart(id.pid, id.starttime)).filter(belt('read at the signal'));
+  return atSignal.length ? endIdsGraced(atSignal.map(({ pid, starttime }) => ({ pid, starttime })), { graceMs: 2000 }) : [];
+};
+const endStub = () => endStubFrom(readStubRecord());
 // §S's fixtures (lane app-launch-singleton): two apps WITNESSED in the scratch HOME — fake binaries in the scratch tree
 const FIX_BIN = path.join(wt, 'fixture-bin');
 fs.mkdirSync(FIX_BIN, { recursive: true });
@@ -896,12 +912,26 @@ try {
     const ids = stubIds();
     let decoyArgv = ''; try { decoyArgv = fs.readFileSync(`/proc/${decoy.pid}/cmdline`, 'utf8').split('\0').join(' '); } catch { }
     const stood = ids.filter((id) => sameStart(id.pid, id.starttime)).length;
+    const realMaster = recordIds(readStubRecord()).find((id) => id.role === 'master');
+    check(`§E's end (r9486): the recorded master (pid ${realMaster ? realMaster.pid : 'none recorded'}) is this run's dtach — ITS OWN command line names this run's scratch socket, the path the suite handed to dtach`, !!realMaster && sameStart(realMaster.pid, realMaster.starttime) && carriesSock(realMaster.pid), { realMaster, sock: LANE_E_SOCK });
     endStub();
     await sleep(200);
     const decoyAlive = decoy.exitCode === null && decoy.signalCode === null;
     const gone = ids.length === 2 && ids.every((id) => !sameStart(id.pid, id.starttime));
     check(`§E's end (r9438): the stub agent and its dtach master — the two identities their OWN record names (${ids.map((i) => `${i.pid}:${i.starttime}`).join(', ') || 'none recorded'}; ${stood} standing before) — ended, SIGTERM first; a DECOY whose command line carries the same path (pid ${decoy.pid}) is NOT signalled`, gone && decoyAlive, { ids, stood, decoyAlive });
     check(`RED (today's line, judged by its rule over our own two processes, never run): «pkill -KILL -f <the stub's path>» selects every command line that carries the path — the decoy's does (${JSON.stringify(decoyArgv.slice(0, 140))}), so today's line would hard-signal it`, decoyArgv.includes(LANE_E_STUB));
+    // r9486: THE MASTER's BELT, judged — the same decoy (a process of the suite's own: the stub's path in its argv, NOT this run's socket)
+    // planted as a record's master, the shape the stub writes when its parent is not this run's dtach (adopted by whatever reaps orphans)
+    const dId = idOf(decoy.pid), planted = { master: { pid: decoy.pid, starttime: dId ? String(dId.starttime) : '' } }, said = [];
+    const signalled = endStubFrom(planted, (line) => { said.push(line); console.log(line); });
+    await sleep(300);
+    const stands = !!dId && sameStart(dId.pid, dId.starttime) && decoy.exitCode === null && decoy.signalCode === null;
+    check(`§E's end (r9486): a PLANTED record whose master is a process of the suite's own that does NOT carry this run's socket (the decoy, pid ${decoy.pid}) is NOT signalled and stands — and the run says so in one line`, stands && !carriesSock(decoy.pid) && said.length === 1 && said[0].includes(`pid ${decoy.pid} `), { said, signalled, stands });
+    // RED: TODAY's END (364a58abb: the record's two ids, each by its start alone) over the SAME planted record — it signals that master
+    const todaysEnd = (r) => { const live = recordIds(r).filter((id) => sameStart(id.pid, id.starttime)); return live.length ? endIdsGraced(live.map(({ pid, starttime }) => ({ pid, starttime })), { graceMs: 2000 }) : []; };
+    todaysEnd(planted);
+    const ended = !!(await until(() => (decoy.exitCode !== null || decoy.signalCode !== null ? true : null), 3000, 50));
+    check(`RED (today's end, 364a58abb's rule — the record's start alone — over the same planted record): it SIGNALS that master, which does not carry the socket (stood before: ${stands}; ended: ${ended}, ${decoy.signalCode || decoy.exitCode})`, stands && ended, { signal: decoy.signalCode, code: decoy.exitCode });
     decoy.kill('SIGKILL');
   }
 } catch (e) {
