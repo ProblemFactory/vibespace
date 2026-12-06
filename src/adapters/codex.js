@@ -889,7 +889,7 @@ const CONVERT_LANE = { hungMs: 0 };   // no heap cap (row B-12e0): the lane's bo
 // leaves (src/history-weight.js recordWeight), two bytes a character, plus CARD_BYTES for its frame — never a flat figure a card
 const cardsBytes = (cards) => { let n = 0; for (const m of cards || []) n += CARD_BYTES + 2 * HW_WEIGHT(m); return n; };
 const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
-const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages);
+const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 : 0);   // stage 2a: the marks by ord, about 48 bytes an entry
 function passTrim(keep) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {

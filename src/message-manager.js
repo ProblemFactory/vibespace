@@ -1147,6 +1147,7 @@ class MessageManager extends MessageWindow {
     const uuid = tomb.uuid || null;
     const messageId = tomb.message?.id || tomb.id || null;
     const ids = applyRewound(this.messages, rewoundByRecord(this.messages, { uuid, messageId }), 'superseded');
+    if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(this.messages, ids);   // E4 stage 2a: a pass records the marks it set
     if (!ids.length) return;
     if (emit) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'superseded', ts: this._currentTs }));
   }
@@ -1215,12 +1216,14 @@ class MessageManager extends MessageWindow {
     const c = cutOf(list, { targetUuid, leafUuid, untilId });
     if (c.already) { // a twin: its leftovers (a card drawn after the cut) join the cut it has — no second notice
       const left = c.ids.length ? applyRewound(list, c.ids, 'rollback') : [];
+      if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, left);   // E4 stage 2a: a pass records the marks it set
       if (this._ledger) this._ledger.commit(list);
       if (emit && left.length) this._emit(rewoundOp({ harness: 'claude', toMessageId: left[0], ids: left, kind: 'rollback', ts: this._currentTs }));
       return { taken: 0, already: true };
     }
     const prompts = c.ids.filter((id) => isPersonPrompt(this._cardById(id))).length;
     const ids = applyRewound(list, c.ids, 'rollback');
+    if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, ids);   // E4 stage 2a: a pass records the marks it set
     if (this._ledger) this._ledger.commit(list);
     if (c.placed && !ids.length) return { taken: 0 };
     const n = ids.length;
@@ -1235,6 +1238,7 @@ class MessageManager extends MessageWindow {
     if (emit) {
       this._emit({ op: 'create', message: msg });
       if (n) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'rollback', ts: this._currentTs }));
+      else if (!c.placed && typeof targetUuid === 'string' && targetUuid) this._emit(rewoundOp({ harness: 'claude', ids: [], kind: 'rollback', ts: this._currentTs, targetUuid }));   // E4 stage 2a (r9280 (6)): the anchor is older than this view — the page marks the older cards it holds
     }
     return { taken: n };
   }
