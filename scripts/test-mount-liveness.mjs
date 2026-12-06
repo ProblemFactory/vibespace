@@ -103,6 +103,11 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
   const B = L.LIMITED.boundMs, long = run(L, [PQ(41, 1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + B), PQ(41, 1000 + B + 60e3)]);
   ok(long.map((x) => x.verdict).join() === 'paced,paced,slow,wedged' && long[2].strikes.n === 1 && long[3].teardown === true && long[3].park === true,
     `① the bound (LIMITED.boundMs, ${B / 60e3} min — ONE place for both): ${long.map((x) => x.verdict).join(' · ')} — past it the strikes count again, the teardown, the park's ladder`);
+  // 主开发 r9302 (3): THE HELD CHAIN AND THE BOUND TOGETHER — a strike that stood before the episode is HELD through it, so the FIRST
+  // sweep past the bound is the teardown (about 30 min in); with no strike before, the second sweep past it
+  const struck = run(L, [W('ok', 'hung', 'ok', 0, 1000), PQ(41, 61000), PQ(41, 61000 + B - 1), PQ(41, 61000 + B)]);
+  ok(struck.map((x) => x.verdict).join() === 'slow,paced,paced,wedged' && struck[3].teardown === true && struck[3].park === true && long.map((x) => x.verdict).join() === 'paced,paced,slow,wedged',
+    `① the held chain and the bound together: a strike before the episode ⇒ ${struck.map((x) => x.verdict).join(' · ')} — the FIRST sweep past the bound tears down and parks; none before ⇒ ${long.map((x) => x.verdict).join(' · ')} — the second`);
   const PZ = (waiter, sleeper, now) => ({ ...W('ok', 'hung', 'skipped', 0, now), pacer: { waiter, sleeper } });
   const both = run(L, [PZ(true, true, 1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + B)]);
   ok(both.map((x) => x.verdict).join() === 'limited,paced,slow',
@@ -227,9 +232,12 @@ const MC = mutantCopies('mount-liveness', REPO);
   const answer = run(copy("w.backend && w.backend.state === 'ok' && ", '', 'paced-answer'), [PQ(41, 1000, 'hung'), PQ(41, 61000, 'hung')]);
   const waiter = run(copy('p.waiting >= 1', 'p.waiting >= 0', 'paced-waiter'), [PQ(0, 1000), PQ(0, 61000)]);
   const bound = run(copy('boundMs: 30 * 60e3,', 'boundMs: Infinity,', 'paced-bound'), [PQ(41, 1000), PQ(41, 1000 + B), PQ(41, 1000 + B + 60e3)]);
+  // r9302 (3)'s red: the chain NOT held through «paced» (reset to 0, in a copy) — the first sweep past the bound is only a strike
+  const chain = run(copy('state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: 0, limitedSince: s.limitedSince || now } });', 'state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: 0, limitedSince: s.limitedSince || now } });', 'paced-chain'),
+    [W('ok', 'hung', 'ok', 0, 1000), PQ(41, 61000), PQ(41, 61000 + B - 1), PQ(41, 61000 + B)]);
   const clock = run(copy('const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);', 'const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = 0;', 'paced-clock'), [PZ(1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + 2 * B - 2)]);
-  ok(V(judge) === 'slow · wedged (parked)' && V(answer) === 'paced · paced' && V(waiter) === 'paced · paced' && V(bound) === 'paced · paced · paced' && V(clock) === 'limited · paced · paced',
-    `⑤ «paced»'s REDs, in copies of the table: the candidate's judge (no paced rule) ⇒ ${V(judge)} — a LIVE daemon struck, torn down and parked; the fresh listing's answer not asked ⇒ ${V(answer)} (a dead network called paced); no call waiting ⇒ ${V(waiter)}; no bound ⇒ ${V(bound)}; its own clock ⇒ ${V(clock)} (30 + 30)`);
+  ok(V(judge) === 'slow · wedged (parked)' && V(answer) === 'paced · paced' && V(waiter) === 'paced · paced' && V(bound) === 'paced · paced · paced' && V(clock) === 'limited · paced · paced' && V(chain) === 'slow · paced · paced · slow',
+    `⑤ «paced»'s REDs, in copies of the table: the candidate's judge (no paced rule) ⇒ ${V(judge)} — a LIVE daemon struck, torn down and parked; the fresh listing's answer not asked ⇒ ${V(answer)} (a dead network called paced); no call waiting ⇒ ${V(waiter)}; no bound ⇒ ${V(bound)}; its own clock ⇒ ${V(clock)} (30 + 30); the chain not held ⇒ ${V(chain)} (the strike before the episode lost)`);
 }
 {
   const src = fs.readFileSync(MOUNTS, 'utf8');

@@ -1143,6 +1143,7 @@ class MountManager {
     this._unmountWhy?.delete(id);   // its follow: a press's reason leaves with the record
     this._unmountNotOnDisk?.delete(id);   // B-574d (r4853): …and its «not on disk yet» mark
     this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
+    this._rates?.delete(id);   // 主开发 r9302 (4): its daemon's kept rate («paced») leaves with it
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
     this._errors.delete(id); this._errorCodes?.delete(id);   // B-af94: the code goes with its record
@@ -1828,7 +1829,14 @@ class MountManager {
    *  daemon leaves a ZOMBIE fuse entry in /proc/mounts ("Transport endpoint
    *  is not connected") — isMounted() lies, so recovery must key off the
    *  PROCESS (same exact-argv /proc scan as _killMountDaemon). */
-  _bumpGen(id) { (this._mountGen || (this._mountGen = new Map())).set(id, ((this._mountGen.get(id)) || 0) + 1); }
+  _bumpGen(id) {
+    (this._mountGen || (this._mountGen = new Map())).set(id, ((this._mountGen.get(id)) || 0) + 1);
+    // 主开发 r9302 (2): A NEW DAEMON IS A NEW EPISODE — where the generation moves (a connect that really starts, the person's Unmount),
+    // the liveness STATE starts empty: no strike chain, no episode clock carried to the next daemon. Its last verdict stays for its
+    // readers (the row's probe, a Reconnect's seq, the cache placement); the park ladder's own count is not touched
+    const lv = this._liveness?.get(id);
+    if (lv) this._liveness.set(id, { ...lv, state: undefined });
+  }
   /** 主开发 r8170 (1), its read: THE STORAGE's BACK, ONCE A TURN — a turn to live is MARKED where it begins (`_wentDown`: a connect that
    *  really starts, the sweep finding the storage unmounted) and SIGNALLED where it ends (the mount's first check alive; a row with its OWN
    *  mount mounted — CephFS, a sync worker: never through _afterMounted; or the sweep's first alive verdict while the mark stands — a first
@@ -2132,7 +2140,7 @@ class MountManager {
    *  the teardown (named cause). `list()` carries the last verdict as `probe`. */
   async _livenessApply(m, mp, w) {
     this._liveness = this._liveness || new Map();
-    const was = this._liveness.get(m.id)?.verdict;   // B-edbe: «limited» is said ONCE an episode
+    const prev = this._liveness.get(m.id), was = prev?.verdict;   // B-edbe: «limited» is said ONCE an episode (r9302 (2): a new daemon's state is empty — a new one)
     const v = LIVENESS.livenessStep(this._liveness.get(m.id)?.state, w, rowFor(this, m));
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
     this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
@@ -2168,7 +2176,7 @@ class MountManager {
       if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');   // 主开发 r7317 (5) / r8170 (1): THE storage's back — its first answer, EVERY alive verdict after one that was not, and the first while a turn's mark stands (its read)
       return v;
     }
-    if (!((v.verdict === 'limited' || v.verdict === 'paced') && was === v.verdict)) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» and «paced» once an episode (the row keeps the count)
+    if (!((v.verdict === 'limited' || v.verdict === 'paced') && prev?.state && was === v.verdict)) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» and «paced» once an episode (the row keeps the count)
     if (m.ladder && !m.parked) { m.ladder.backAt = this._nowMs(); this._save(); }   // the cure (r7301 S5): the probation is two hours of ALIVE sweeps — any other verdict starts it again
     try { global.__vsMetric?.('mount-probe-ms', Math.round((w.list?.state === 'hung' ? w.list.ms : w.attr?.ms) || 0), `mount=${m.id} verdict=${v.verdict}`); } catch {}
     if (v.blockMs) this.blockPath(mp, v.blockMs);
@@ -2461,11 +2469,12 @@ class MountManager {
     await this.mount(m.id, { via: 'parkTry' }).catch(() => false);
   }
   /** The auth class of a row's error (a refused sign-in) — B-edbe: a parked mount's try stops on it. The SAME test as the sweep's
-   *  reconnect (_maybeAutoRemount, B-323e: a mount point's OWN refusal (mp_*) is never one): test-mount-park-tries pins the two
-   *  regular expressions as one text. */
+   *  reconnect (_maybeAutoRemount, B-323e: a mount point's OWN refusal (mp_*) is never one; 主开发 r9302 (1): nor a liveness verdict's
+   *  OWN words (liveness_*: «paced» carries the count of calls waiting — 401 of them is no refusal)): test-mount-park-tries pins the
+   *  two regular expressions as one text. */
   _authRefused(m) {
     const words = this._errors.get(m.id) || '', coded = this._errorCodes && this._errorCodes.get(m.id);
-    const pointOwn = !!coded && coded.words === words && /^mp_/.test(String(coded.code || ''));
+    const pointOwn = !!coded && coded.words === words && /^(?:mp_|liveness_)/.test(String(coded.code || ''));
     return !pointOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(words);
   }
   /** B-5ce7: END a park (the person's connect / Unmount, the record removed) — the For-you item resolves (`onUnpark`). */
@@ -2516,8 +2525,9 @@ class MountManager {
     if (m.expiresAt && Date.now() > m.expiresAt) return;             // expired — user must re-import
     const err = this._errors.get(m.id) || '', said = this._errorCodes && this._errorCodes.get(m.id);
     // B-323e (its re-read): a mount point's OWN refusal (mp_*) is never an auth verdict — its words carry paths and a destination's
-    // stamp («…0401…» read as «401»); the words are tested only when the row's error is not one
-    const mpOwn = !!said && said.words === err && /^mp_/.test(String(said.code || ''));
+    // stamp («…0401…» read as «401»); 主开发 r9302 (1): nor a liveness verdict's OWN words (liveness_*: «paced» says how many calls
+    // wait — 401, 4030); the words are tested only when the row's error is neither
+    const mpOwn = !!said && said.words === err && /^(?:mp_|liveness_)/.test(String(said.code || ''));
     if (!mpOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(err)) return;
     const st = this._reconnects?.get(m.id);
     if (st && Date.now() < st.nextAt) return;
@@ -2684,9 +2694,9 @@ class MountManager {
   }
   /** 主开发 r9278 (3) «paced»: the rate the daemon was GIVEN (its --tpslimit, never typed here) — read through its control socket,
    *  rc options/get of the main block (rclone's rc at v1.69.3: «Returns an object where keys are option block names and values are
-   *  an object with the current option values in», the block's options by their Go names: TPSLimit). It starts nothing in the daemon
-   *  (unlike core/stats) and is asked ONCE a daemon (its generation), at its first paced sweep; a failed read is asked again at the
-   *  next one. → a positive number, or null (the words then say no rate) */
+   *  an object with the current option values in», the block's options by their Go names: TPSLimit) — by the documentation, asked
+   *  ONCE a daemon (its generation), at its first paced sweep; a failed read is asked again at the next one. → a positive number, or
+   *  null (the words then say no rate) */
   async _pacedRate(m) {
     const gen = this._mountGen?.get(m.id) ?? 0, kept = (this._rates = this._rates || new Map()).get(m.id);
     if (kept && kept.gen === gen) return kept.rate;

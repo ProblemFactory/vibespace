@@ -317,7 +317,7 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   ok(o1.stats === 1 && o1.stacks === 2 && o1.said && o2.stats === 2, `(ev7) the stats ONCE a daemon (${o1.stats} core/stats in two accounts, the stacks ${o1.stacks} times, the second said); RED (the law's number raised, in a copy): ${o2.stats}`);
   // (ev8) EVERY CALLER OF THE CONTROL SOCKET, pinned (r7251 (1)): the stats only at strike two before the teardown (and the release's stale
   // daemon, right before its kill); no sweep, timer or status asks; no other src file speaks to rclone's rc. 主开发 r9278 «paced»: options/get
-  // (the daemon's own rate — it starts nothing in the daemon) ONCE a daemon, at a sweep the table's paced rule holds
+  // (the daemon's own rate — by the documentation, asked once a daemon) at a sweep the table's paced rule holds
   const census = (src) => {
     const count = (re) => (src.match(re) || []).length;
     const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
@@ -531,7 +531,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
 
   // THE SCENE: the REAL manager and the REAL listing probe (its child through the stand-in starter: a hung listing is HELD — this very
   // process stands in for the held child, alive — and ends when the provider answers); the daemon's socket serves the profile
-  const scene = async (M, tag, steps, { options = null } = {}) => quiet(async () => {
+  const scene = async (M, tag, steps, { options = null, bump = false } = {}) => quiet(async () => {
     const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), page = { text: NONE, how: 'ok', asked: 0, backend: 'ok' };
     const srv = http.createServer((req, res) => {
       page.asked++;
@@ -542,6 +542,8 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
     await new Promise((r) => srv.listen(sock, r));
     R.mm._rcSocketPick = () => ({ path: sock });
     delete R.mm._probeMountpoint;
+    // r9302 (2): a connect that really starts moves the generation FIRST, as the real _mountInner does (its B-e783 line, pinned below)
+    if (bump) { const inner = R.mm._mountInner; R.mm._mountInner = async (id) => { R.mm._bumpGen(id); return inner(id); }; }
     let late = null; const n = { lsf: 0, teardowns: 0, notifies: 0 };
     rc.ls = async (a, o) => {
       if (a[0] === '-d') return { started: true, code: 0, stdout: '' };
@@ -558,6 +560,9 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
         if (s.text) { page.text = s.text; page.how = 'ok'; }
         if (s.how) page.how = s.how;
         if (s.backend) page.backend = s.backend;
+        // r9302: the kernel mount DROPS (the daemon gone with it) — the row's words are still the last verdict's; the path's block (65 s
+        // on the real clock) stands passed, as at the sweep after the next
+        if (s.drop) { R.st.mounted = false; R.mm._blockedPaths?.clear(); }
         if (s.heal) { R.st.hung = false; const f = late; late = null; if (f) f(); }   // the provider answers: the held listing ends
         if (s.at) R.at(s.at);
         const cw = console.warn; console.warn = (...a) => journal.push(a.join(' '));
@@ -630,6 +635,16 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const counted = (...rows) => `goroutine profile: total ${rows.reduce((a, [k]) => a + k, 11)}\n` + rows.map(([k, st]) => `${k} @ 0x43a1e5 0x40b9cd\n${st.map(fr).join('\n')}\n`).join('\n');
   const Q41 = counted([38, LISTING], [3, READING], [2, ON_LOCK]), Q0 = counted([2, ON_LOCK]), SWAP = counted([5, [TPS[0], TPS[1], TPS[2], TPS[4], TPS[3]]]);
   const PQ = (t) => LIVENESS.pacedWitness(t).waiting;
+  // r9302 (4): TWO NEAR MISSES — the limit function standing with no wait under it; a rate wait under ANOTHER caller: rclone's bandwidth
+  // bucket (fs/accounting token_bucket.go at v1.69.3: «func (tb *tokenBucket) LimitBandwidth(i TokenBucketSlot, n int) {» … «tb.curr[i].WaitN»)
+  const NO_WAIT = counted([7, TPS.slice(3).concat(HTTP)]), BANDWIDTH = counted([7, [TPS[0], TPS[1], 'github.com/rclone/rclone/fs/accounting.(*tokenBucket).LimitBandwidth']]);
+  ok(PQ(NO_WAIT) === 0 && PQ(BANDWIDTH) === 0 && PQ(counted([7, LISTING], [7, TPS.slice(3).concat(HTTP)], [7, [TPS[0], TPS[1], 'github.com/rclone/rclone/fs/accounting.(*tokenBucket).LimitBandwidth']])) === 7,
+    `(P0) the near misses count NONE: LimitTPS standing with no limiter's wait under it (${PQ(NO_WAIT)}); a limiter's wait under the bandwidth bucket (${PQ(BANDWIDTH)}) — beside a true waiter only it is counted`);
+  const ANYWAIT = require(MC.write('src/mount-liveness.js', anchored(anchored(LIVSRC, "    'github.com/rclone/rclone/fs/accounting.LimitTPS',\n", '', 'the rate limit\'s frame'),
+    "    'github.com/rclone/rclone/fs/fshttp.(*Transport).RoundTrip',\n", '', 'the transport\'s frame'), 'paced-anywait'));
+  ok(ANYWAIT.pacedWitness(BANDWIDTH).waiting === 7, `RED (the limiter's wait alone taken for the rate limit, in a copy of the table): the bandwidth bucket's ${ANYWAIT.pacedWitness(BANDWIDTH).waiting} counted as waiting`);
+  const NOWAIT = require(MC.write('src/mount-liveness.js', anchored(LIVSRC, "    'golang.org/x/time/rate.(*Limiter).wait',\n", '', 'the limiter\'s wait'), 'paced-nowait'));
+  ok(NOWAIT.pacedWitness(NO_WAIT).waiting === 7, `RED (the limiter's wait not asked, in a copy of the table): LimitTPS standing with no wait under it counted — ${NOWAIT.pacedWitness(NO_WAIT).waiting} waiting`);
   ok(PQ(Q41) === 41 && PQ(counted([160, LISTING])) === 160 && PQ(Q0) === 0 && PQ(SWAP) === 0 && PQ(counted([5, TPS.filter((f) => !f.endsWith('.LimitTPS'))])) === 0 && PQ('<html>no profile</html>') === 0
     && PQ(Q41.replace(/\.go:1$/gm, '.go:4242')) === 41 && PW(Q41) === '{"waiter":false,"sleeper":false}',
     `(P0) the calls waiting, by the FUNCTION NAMES in their order and each stack's count: ${PQ(Q41)} (38 listings + 3 reads), 160 — none for a folder's lock alone, the order swapped, LimitTPS missing, a text that is no profile; a line number never read; «limited»'s frames do not stand (${PW(Q41)})`);
@@ -674,6 +689,32 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const P5 = await scene(MM, 'paced-norate', [{ text: Q41 }, { at: 1 }]);
   ok(V(P5) === 'paced · paced' && P5.seen[1].code === 'liveness_pacedQueue' && P5.seen[1].error === LIVENESS.wordsFor('pacedQueue', 'en', { m: 41 }) && gets(P5) === 2,
     `(P5) the rate not read: «${P5.seen[1].error}» — asked again at the next sweep (${gets(P5)} asks in ${P5.seen.length} sweeps)`);
+
+  // (P6) 主开发 r9302 (1): 401 CALLS WAITING IS NO REFUSED SIGN-IN — the row's words are a liveness verdict's own (its code), never read
+  // for 401 / 403, on both roads that read them: the sweep's reconnect after the kernel mount dropped, and a parked try's stop
+  const Q401 = counted([398, LISTING], [3, READING]);
+  const REFUSE = (tag) => copyMM(anchored(anchored(MOUNTS_SRC, "    const pointOwn = !!coded && coded.words === words && /^(?:mp_|liveness_)/.test(String(coded.code || ''));", "    const pointOwn = !!coded && coded.words === words && /^mp_/.test(String(coded.code || ''));", 'the try\'s exemption'),   // stale-pins: kept — the RED puts the release's line back (the mp_ codes alone)
+    "    const mpOwn = !!said && said.words === err && /^(?:mp_|liveness_)/.test(String(said.code || ''));", "    const mpOwn = !!said && said.words === err && /^mp_/.test(String(said.code || ''));", 'the reconnect\'s exemption'), tag);   // stale-pins: kept — the RED puts the release's line back (the mp_ codes alone)
+  const ROAD_A = [{ text: Q401 }, { drop: true, at: 2 }];
+  const A = await scene(MM, 'paced-401', ROAD_A, { options: OPTS }), RA = await scene(REFUSE('paced-401-red'), 'paced-401-red', ROAD_A, { options: OPTS });
+  ok(/with 401 waiting their turn/.test(A.seen[0].error) && A.seen[0].code === 'liveness_paced' && A.R.st.mounts === 1 && RA.R.st.mounts === 0,
+    `(P6) the sweep's reconnect: paced «…with 401 waiting…», then the kernel mount dropped — reconnected by itself (${A.R.st.mounts} mount); RED (the exemption taken out, a copy): read as a refused sign-in, never reconnected (${RA.R.st.mounts})`);
+  const ROAD_B = [{ text: Q0 }, { at: 1 }, { text: Q401, at: 2.05 }, { drop: true, at: 1 }];
+  const B = await scene(MM, 'paced-401-try', ROAD_B, { options: OPTS }), RB2 = await scene(REFUSE('paced-401-try-red'), 'paced-401-try-red', ROAD_B, { options: OPTS });
+  const pk = (S) => S.R.rec().parked || {};
+  ok(V(B).startsWith('slow · wedged · paced') && /with 401 waiting/.test(B.seen[2].error) && !pk(B).stopped && pk(B).n === 2 && pk(RB2).stopped === 'refused',
+    `(P6) a parked try paced «…with 401 waiting…», then dropped: the try counted (n ${pk(B).n}), the ladder goes on; RED (the exemption taken out, a copy): the tries stopped as «${pk(RB2).stopped}» — never again by itself`);
+
+  // (P7) 主开发 r9302 (2): A NEW DAEMON IS A NEW EPISODE — a strike before, paced 24 minutes, the kernel mount drops and the sweep's
+  // reconnect starts a new daemon whose queue the walk refills: judged on ITS clock and an empty chain, never the old daemon's
+  ok(/async _mountInner\(id, opts = \{\}\) \{[\s\S]{0,600}?this\._bumpGen\(id\);   \/\/ B-e783: a connect that really starts/.test(MOUNTS_SRC) && /if \(!\(opts && opts\.internal\)\) \{ this\._bumpGen\(id\);/.test(MOUNTS_SRC),
+    '(P7) the generation moves where a daemon starts (the real _mountInner, a connect that really starts) and at the person\'s Unmount — the scene\'s connect moves it the same way');
+  const NEWD = [{ text: Q0 }, { text: Q41, at: 1 }, { at: 10 }, { at: 10 }, { at: 4 }, { drop: true, at: 1 }, { at: 5 }];
+  const N = await scene(MM, 'paced-new', NEWD, { options: OPTS, bump: true });
+  const RN = await scene(copyMM(anchored(MOUNTS_SRC, '    if (lv) this._liveness.set(id, { ...lv, state: undefined });\n', '', 'a new daemon a new episode'), 'paced-new-red'), 'paced-new-red', NEWD, { options: OPTS, bump: true });
+  ok(V(N) === 'slow · paced · paced · paced · paced · paced · paced' && N.seen[5].strikes === 0 && !N.seen[6].parked && N.parks === 0
+    && RN.seen[6].verdict === 'wedged' && RN.seen[6].parked,
+    `(P7) the new daemon on its own clock and an empty chain: ${V(N)} (strikes ${N.seen[5].strikes} after the reconnect); RED (the state carried, a copy): ${V(RN)} — the old clock passed its bound 5 min into the new daemon and the old held strike made that sweep a teardown and a park`);
 }
 
 // B-edbe's start doors, its round's MUST (主开发 r8170 (1)): THE STORAGE's BACK SIGNAL AT EVERY TURN FROM NOT LIVE TO LIVE, whoever caused it —
