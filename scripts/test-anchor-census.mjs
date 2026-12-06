@@ -10,7 +10,9 @@
 //  ① ITS OWN CONTROLS — a fixture suite over fixture products, in memory: an anchor MOVED (found 0), one standing TWICE (found 2), a
 //     CHAIN whose second anchor the first edit removes (found 0 after it) — each red by name; an anchor that stands once, a 'first'
 //     mode, a const anchor in a bare replace on a data/bin text — judged, no miss; a closure helper — said at the CALL's line; a
-//     computed anchor, a RegExp anchor, a non-product source — each counted in its family. THE GUARDED EDITS (主开发 r7555): a guard
+//     computed anchor, a RegExp built from values, a non-product source — each counted in its family. A RegExp LITERAL (主开发 r9403:
+//     test-browser-share-model's (h) rode the release .436 candidate stale behind one) is judged as a word is — moved behind a const,
+//     standing twice, a chain that removes its next pattern: each red by name. THE GUARDED EDITS (主开发 r7555): a guard
 //     is judged on the text IT tested (a chain under a test of both anchors, a guard on another file's text: no row), and an edit
 //     that does not apply today is told by its class — beside a live sibling, said by the suite, or SILENT.
 //  ② THE TREE — every suite, every literal anchor: one red a miss, the counts of what it read and could not, the guarded edits that
@@ -69,6 +71,22 @@ console.log("① the census's own controls — a fixture suite over fixture prod
     "const W1 = fs.readFileSync(path.join(WROOT, 'src/fx.js'), 'utf8');",
     "const worldOk = editAnchor(W1, 'const b = 2;', 'const b = 4;', 'src/fx.js');",
     "const worldMoved = editAnchor(W1, 'const w = 0;', 'w', 'src/fx.js');",
+    // 主开发 r9403: the RegExp anchors — `const re` above stands TWICE (a red); a const bound to a literal that matches nothing (the
+    // share-model (h) form); a literal standing once; 'all' and a bare replace at least once; a chain through anchored(); new RegExp
+    // of literal words (judged) and of values (counted, never judged)
+    "const RE_MOVED = /const c = \\d;\\n/;",
+    "const reMoved = editAnchor(SRC, RE_MOVED, '', 'src/fx.js');",
+    "const reOnce = editAnchor(SRC, /const a = \\d;/, 'const a = 4;', 'src/fx.js');",
+    "const reAll = editAnchor(SRC, /return \\w;/g, 'return 3;', 'src/fx.js', 'all');",
+    "const reBare = SRC.replace(/^return b;$/m, 'return 4;');",
+    "const reChain = anchored(anchored(SRC, /const b = \\d;/, 'const b = 5;', 'one'), /const b = 2;/, 'y', 'two');",
+    "const reWords = editAnchor(SRC2, new RegExp('let q = 2;'), 'let q = 3;', 'src/fy.js');",
+    "const reBuilt = editAnchor(SRC, new RegExp(['const', ' a'].join('')), 'x', 'src/fx.js');",
+    // a g pattern in editAnchor's default mode means every match (the suites' own editAnchor); a bare edit of a g pattern is a TIDY
+    // (counted, never judged: here it matches nothing, its normal state), and the word edit after it is judged on the text it leaves
+    "const reGlobal = editAnchor(SRC, /return \\w;/g, 'return 6;', 'src/fx.js');",
+    "const reTidy = SRC.replace(/zz+/g, '');",
+    "const reTidyChain = SRC.replace(/zz+/g, '').replace('const zq = 0;', 'x');",
   ];
   // r7641 (2): the fixture's world module — its REPO in a form the census reads, imported by the fixture under another name
   const MODULES = { 'scripts/fx-world.mjs': "import path from 'node:path';\nexport const REPO = path.resolve(new URL('..', import.meta.url).pathname);\n" };
@@ -81,11 +99,26 @@ console.log("① the census's own controls — a fixture suite over fixture prod
   ok(tw.length === 1 && tw[0].found === 2 && tw[0].meant === 'once', `① CONTROL — an anchor standing TWICE is red by name: ${tw.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(ch.length === 1 && ch[0].found === 0 && ch[0].anchor.includes('const b = 2;'), `① CONTROL — a CHAIN whose second anchor the first edit removes is red by name, judged on the text the first leaves: ${ch.map(said).join(' ') || '(nothing said)'}`, r.misses);
   ok(vh.length === 1 && vh[0].found === 0, `① a closure helper's anchor is judged at the CALL that hands it (line ${at('const viaHelper')}, not the helper's own line ${at('const mut')}): ${vh.map(said).join(' ') || '(nothing said)'}`, r.misses);
-  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && !missAt(at('const otherText')).length && !missAt(at('const deadLive')).length && !missAt(at('const chainGuard')).length && !missAt(at('const guardedOnce')).length && !missAt(at('const worldOk')).length && r.judged === 17,
-    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once), an edit under a guard that stands on another file's text, a live sibling's edit: judged, no miss — ${r.judged} judged of the fixture's 17, ${r.misses.length} misses (the three controls, the helper's, a guarded anchor standing twice and a read through the imported root that moved)`, r);
+  ok(!missAt(at('const good')).length && !missAt(at('const first')).length && !missAt(at('const bin')).length && !missAt(at('const bareTwice')).length && !missAt(at('const otherText')).length && !missAt(at('const deadLive')).length && !missAt(at('const chainGuard')).length && !missAt(at('const guardedOnce')).length && !missAt(at('const worldOk')).length && r.judged === 27,
+    `① an anchor that stands once, a 'first' mode, a const anchor in a bare replace on a data/bin text, a bare .replace whose anchor stands twice (it cuts the first: at least once), an edit under a guard that stands on another file's text, a live sibling's edit: judged, no miss — ${r.judged} judged of the fixture's 27 (18 words, 9 patterns: r9403), ${r.misses.length} misses (the three controls, the helper's, a guarded anchor standing twice, a read through the imported root that moved, the three pattern controls and the word after a tidy)`, r);
   const famAt = (fam, line) => (r.unread[fam] || []).some((x) => x.line === line);
-  ok(famAt('anchor', at('const computed')) && famAt('regexp', at('const re')) && famAt('source', at('const scratchCopy')) && famAt('guarded', at('const guarded')) && !missAt(at('const guarded')).length,
-    `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp anchor, a source not read from the tree's product files, and an edit under a test of its own anchor that does not stand (guarded: never a miss)`, r.unread);
+  ok(famAt('anchor', at('const computed')) && famAt('regexp', at('const reBuilt')) && !famAt('anchor', at('const reBuilt')) && famAt('regexp', at('const reTidy =')) && !missAt(at('const reTidy =')).length && famAt('source', at('const scratchCopy')) && famAt('guarded', at('const guarded')) && !missAt(at('const guarded')).length,
+    `① what it cannot read is COUNTED by family: a computed anchor (${UNREAD.anchor.slice(0, 40)}…), a RegExp built from values (new RegExp of a computed word) and a bare edit of a g pattern (a tidy: r9403), a source not read from the tree's product files, and an edit under a test of its own anchor that does not stand (guarded: never a miss)`, r.unread);
+  // 主开发 r9403: THE RegExp ANCHORS — a literal pattern (or a const bound to one, or new RegExp of literal words) is judged as a word is,
+  // its matches counted as the suites' own helpers count them; each control its own red by name
+  const reM = missAt(at('const reMoved')), reT = missAt(at('const re =')), reC = missAt(at('const reChain'));
+  ok(reM.length === 1 && reM[0].found === 0 && reM[0].meant === 'once' && reM[0].product === 'src/fx.js' && reM[0].anchor === '/const c = \\d;\\n/' && !famAt('regexp', at('const reMoved')),
+    `① CONTROL (r9403) — a RegExp anchor bound to a const that matches NOTHING in its product file (test-browser-share-model's (h) at the .436 candidate) is red by name: ${reM.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(reT.length === 1 && reT[0].found === 2 && reT[0].meant === 'once' && reT[0].anchor === '/const \\w+/',
+    `① CONTROL (r9403) — a RegExp anchor matching TWICE where its call means once is red by name: ${reT.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  ok(reC.length === 1 && reC[0].found === 0 && reC[0].anchor === '/const b = 2;/',
+    `① CONTROL (r9403) — a CHAIN of patterns whose second the first edit removes is red by name, judged on the text the first leaves: ${reC.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  const reTc = missAt(at('const reTidyChain'));
+  ok(reTc.length === 1 && reTc[0].found === 0 && reTc[0].anchor === '"const zq = 0;"' && famAt('regexp', at('const reTidyChain')),
+    `① CONTROL (r9403) — a word edit after a TIDY (a bare edit of a g pattern, counted, never judged) is judged on the text the tidy leaves, red by name when it is not there: ${reTc.map(said).join(' ') || '(nothing said)'}`, r.misses);
+  const reFine = ['const reOnce', 'const reAll', 'const reBare', 'const reWords', 'const reGlobal'];
+  ok(reFine.every((n) => !missAt(at(n)).length && !famAt('regexp', at(n)) && !famAt('anchor', at(n))),
+    `① a pattern standing once, an 'all' mode, a bare .replace standing twice (at least once), new RegExp of literal words and a g pattern in editAnchor's default mode standing twice (every match, as the suites' own editAnchor reads it): judged, no miss (${reFine.map((n) => `${n.slice(6)} ${missAt(at(n)).length}`).join(', ')})`, { misses: r.misses, unread: r.unread });
   // 主开发 r7555 (a): a guard judged on the text IT tested, and a guarded edit that does not apply told by its class
   const rowsAt = (needle) => r.skips.filter((k) => k.line === at(needle));
   const clsAt = (needle) => rowsAt(needle).map((k) => k.class).join(',') || '(no row)';

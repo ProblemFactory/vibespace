@@ -278,7 +278,9 @@ console.log('— ⑫c r3 WIRING: both halves, and the placement hint that is nev
     'r3 ③: the pooled-spawn chooser gets a placement hint when the ladder commands nothing');
   ok(/chooseMember: \((?:poolId(?:, how = \{\})?)?\) => poolChooser\?\.\([^)]*\{ model: data\.model \|\| data\._placementModelHint \|\| null(?:, hinted: !data\.model)?(?:, forDefault: !!how\.forDefault)?, \.\.\.\(how\.fallbackOnly \? \{ fallbackOnly: true \} : \{\}\)(, \.\.\.\(data\._poolPin(?: && !how\.forDefault)? \? \{ pin: data\._poolPin\.memberId \} : \{\}\))?, \.\.\.\(data\.resumeId && !data\.fork \? \{ resumeOf: String\(data\.resumeId\) \} : \{\}\)(?:, startProofId: data\._startProofId \|\| \(data\._startProofId = 'sp-' \+ Date\.now\(\)\.toString\(36\) \+ '-' \+ Math\.random\(\)\.toString\(36\)\.slice\(2, 8\)\))? \}\),$/m.test(wc),   // B-d578 (a) follow: the resume clause is REQUIRED; B-d578 F2: the PEEK forwarded (`fallbackOnly`) is REQUIRED too — without it the store's early question would be an ordinary ask — without it the cross move lands back on the old provider // (+ the conversation's pool pin, 2026-09-28 — the chooser starts a pinned resume on its pin; + `forDefault`, lane reset-unproven r3 — the pool default is never a proving spawn)
     '…at the chooser call site, and nowhere else');
-  ok(!/model: data\._placementModelHint/.test(wc.replace(/chooseMember[\s\S]{0,200}?\n/, ''))
+  // 主开发 r9403 (the anchor census's RegExp read at T4): the strip takes the WHOLE chooser line — it had grown past the old 200-character
+  // window, so the strip removed nothing and this check read the call site too
+  ok(!/model: data\._placementModelHint/.test(wc.replace(/chooseMember[^\n]*\n/, ''))
     && !/CODEX_WEBUI_MODEL = data\._placementModelHint/.test(wc)
     && !/data\.model = data\._placementModelHint/.test(wc),
     'r3 ③ negative control: it never reaches data.model, the spawn spec or the env — placement is not commanding');
