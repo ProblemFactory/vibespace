@@ -9,7 +9,8 @@
 //  (2) THE LOOP — the slab road's convert (src/transcript-service.js gapSlab: mm.convertHistory over at most 8000 lines, the
 //      count bound of src/routes/sessions.js) and a 2 MiB and a 4 MiB line range: each ONE synchronous call, so its duration is the
 //      loop turn it holds; the copy from the transcript worker measured ALONE (the tree's own src/transcript-worker.js, op lineRange);
-//  (3) SEARCH — today's file scan (src/adapters/codex.js searchJsonlFullStream) over a 16 MiB file and over the whole file;
+//  (3) SEARCH — the page ask's search op (src/adapters/codex.js transcriptSearchAsync, its own pool lane; E5 unit 1 retired the loop's
+//      streaming scan, searchJsonlFullStream) paged back over a 16 MiB file and over the whole file;
 //  (4) THE FOLD's BUILD — today's newline index (getJsonlLineIndex) and a parse-every-line pass, per GiB;
 //  (5) THE NORMALIZER IN A WORKER — ONE cell: the modules it loads listed, then one conversion in a worker beside the main thread's;
 //  (6) A FIRST LOAD's PEAK — a 4 MiB and a 32 MiB tail received from the transcript worker and converted: a lower and an upper bound,
@@ -227,12 +228,16 @@ await section('(4) fold', async () => {
   row('(4) fold', `parse every line of ${sizeWord}`, `${ms1(pms)} ms = ${(pms / 1000 / (big.bytes / GiB)).toFixed(2)} s per GiB · ${parsed} lines parsed, ${bad} not · the longest 16 MiB chunk ${ms1(longest)} ms`, 'JSON.parse of every line, 16 MiB reads, nothing kept, main thread (beside the skeptic\'s 16–32 s per GiB)');
 });
 
-// ── (3) SEARCH: today's file scan, the plant word ──
+// ── (3) SEARCH: the page ask's search op (E5 unit 1), paged back to the file's start, the plant word ──
 await section('(3) search', async () => {
 for (const t of [small, big]) {
-  let found = 0;
-  const r = await overLoop(() => codex.searchJsonlFullStream(t.file, 'claude', PLANT, () => { found++; }));
-  row('(3) search', `file scan of ${mib(t.bytes)} MiB (searchJsonlFullStream)`, `${ms1(r.wall)} ms wall · longest turn ${ms1(r.maxTurn)} ms · ${found} found of ${t.planted} planted${r.out && r.out.truncated ? ' · TRUNCATED' : ''}`, 'wall = the call\'s own time; longest turn = the loop delay histogram\'s max over the scan (each 16 MiB chunk is split and matched in one turn)');
+  let found = 0, pages = 0, said = 0;
+  const r = await overLoop(async () => {
+    let before = null, out = null;
+    do { out = await codex.transcriptSearchAsync(t.file, 'claude', PLANT, { before }); pages++; found += (out.hits || []).length; said += (out.notSearched || []).length; before = out.before; } while (out && out.more && pages < 100000);
+    return out;
+  });
+  row('(3) search', `the search op over ${mib(t.bytes)} MiB, paged (transcriptSearchAsync)`, `${ms1(r.wall)} ms wall · longest turn ${ms1(r.maxTurn)} ms · ${found} found of ${t.planted} planted in ${pages} page(s)${said ? ` · ${said} span(s) not searched` : ''}`, 'wall = every page\'s ask, newest back to the start; longest turn = the loop delay histogram\'s max over them (the op runs in the transcript pool\'s search lane; the loop merges a page)');
 } });
 
 // ── (2) THE LOOP: the slab (8000 lines) and a 2 MiB and a 4 MiB range at the transcript's end ──

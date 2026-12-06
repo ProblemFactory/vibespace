@@ -745,7 +745,7 @@ function readJsonlTail(fp, prev, opts = {}) {
 // extended over a replaced file whose old end byte was a newline), and built in PAGES under a fold lane's page — a page spent ⇒ the
 // internal FOLD_MORE, which the driver (foldedCall, below) asks again; a synchronous caller (no page) builds it whole, as the release
 // did. It lives in ONE worker (the file's fold lane) under one cache bounded by counted bytes — never 32 files first-in-first-out
-const LINE_INDEX_CHUNK = 16 * 1024 * 1024;   // the full-file search's chunk (searchJsonlFull, searchJsonlFullStream)
+const LINE_INDEX_CHUNK = 16 * 1024 * 1024;   // the old way's whole-file scan's chunk (searchJsonlFull: a paired machine's agent's op body)
 const FOLDS = require('../transcript-folds.js');
 const _folds = FOLDS.create();   // THIS module copy's folds (a suite's mutant copy of this file judges with its own)
 // 主开发 r9142 (1)–(3): THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse: not by the walk
@@ -997,9 +997,10 @@ async function transcriptConvertAsync(fp, backend, q = {}, opts) {
   if (!pool) throw readerRefusedAs('the transcript reader is not available', 'unavailable', 'no-pool');
   return foldedCall(pool, 'convert', { fp, backend, q }, opts);
 }
-// ── E5 UNIT 1 (lane bl-chat-c; 主开发 r9257 / r9267): THE SEARCH OP, INERT — no route and no page asks it yet (the route's page ask is the
-// unit's second commit); searchJsonlFull / searchJsonlFullStream (below) are E5's to retire and stand as they are until the unit lands
-// (ruling (2)). The op runs in the transcript pool's lane 'search' (src/safe-fs.js LANES: one worker of its own — never the walk's
+// ── E5 UNIT 1 (lane bl-chat-c; 主开发 r9257 / r9267): THE SEARCH OP — the route's page ask asks it (src/routes/sessions.js
+// `search=<q>&page=1`, src/transcript-service.js searchPage: commit 2) for every file of the hub's own conversations. The loop's
+// streaming scan (searchJsonlFullStream) is RETIRED with its route (ruling (2)); searchJsonlFull (below) stays only as a paired
+// machine's agent's op body (today's device search, ruling (1)) — never asked for a file of the hub's own. The op runs in the transcript pool's lane 'search' (src/safe-fs.js LANES: one worker of its own — never the walk's
 // 'convert' lane, never a fold lane: the walk never waits on a search and is never waited on, r9267 (7)); its walk is
 // src/transcript-search.js, required by a computed path (the hub's lane only, never an input of the device bundle: ruling (1) — a
 // conversation on a paired machine keeps today's search).
@@ -1802,7 +1803,9 @@ function _codexUserTurn(rec, line) {
   return _turnOf(line, ts, { role: 'user', content: u.content, ...u.stamps });
 }
 
-// ── Full-file streaming search ──
+// ── The old way's whole-file search (E5 unit 1, 主开发 r9267 (1) / (2)): TODAY's DEVICE SEARCH ONLY — a paired machine's agent answers
+// its `searchFull` op with it (src/transcript-service.js searchFull's local road on that machine); the hub never runs it for a file of
+// its own (the page ask: the search op, src/transcript-search.js). It goes with the device's op (E10's block).
 // Search the ENTIRE JSONL (including the elided middle of huge files) without
 // ever holding it in memory. Chunked Buffer scan with a cheap raw-substring
 // pre-filter, then JSON.parse only the candidate lines and match against the
@@ -1885,43 +1888,6 @@ function searchJsonlFull(fp, backend, query, maxResults = 500) {
     else if (matches.length < maxResults) { const m = _matchJsonlLine(carry.trim(), line, backend, q); if (m) matches.push(m); }
   } finally { fs.closeSync(fd); }
   return { matches, truncated };
-}
-
-// Streaming full-file search: reads the file ASYNChronously (yields to the event
-// loop between chunks, so the response flushes progressively and other requests
-// aren't blocked) and calls onMatch(match) as each hit is found — so the client
-// can show a live "found N, still searching…" count (less-style). Returns the
-// final { total, truncated } once the whole file has been scanned (or aborted).
-async function searchJsonlFullStream(fp, backend, query, onMatch, opts = {}) {
-  const maxResults = opts.maxResults || 500;
-  const signal = opts.signal;
-  const q = String(query || '').toLowerCase();
-  if (!q) return { total: 0, truncated: false };
-  fp = plainJsonlPath(fp);
-  const stat = fs.statSync(fp);
-  const fh = await fs.promises.open(fp, 'r');
-  let total = 0, truncated = false;
-  try {
-    const buf = Buffer.alloc(LINE_INDEX_CHUNK);
-    let pos = 0, line = 0, carry = '';
-    while (pos < stat.size && total < maxResults) {
-      if (signal?.aborted) break;
-      const bytesRead = await readExact(fh, buf, 0, LINE_INDEX_CHUNK, pos);   // r7700: the counted reader — the walk moves by the count
-      if (bytesRead <= 0) break;
-      const chunk = carry + buf.toString('utf-8', 0, bytesRead);
-      const parts = chunk.split('\n');
-      carry = parts.pop();
-      for (const raw of parts) {
-        if (total >= maxResults) { truncated = true; break; }
-        const m = _matchJsonlLine(raw.trim(), line++, backend, q);
-        if (m) { total++; onMatch(m); }
-      }
-      pos += bytesRead;
-    }
-    if (total >= maxResults && pos < stat.size) truncated = true;
-    else if (total < maxResults && !signal?.aborted) { const m = _matchJsonlLine(carry.trim(), line, backend, q); if (m) { total++; onMatch(m); } }
-  } finally { await fh.close(); }
-  return { total, truncated };
 }
 
 // Read raw records for line range [startLine, endLine) by seeking to the
@@ -2499,5 +2465,4 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet,
   readJsonlLineRange,
   scanJsonlUserTurns,
   searchJsonlFull,
-  searchJsonlFullStream,
 };

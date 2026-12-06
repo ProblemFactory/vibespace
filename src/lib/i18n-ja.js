@@ -1840,7 +1840,6 @@ export default {
   "{count} layout(s), {desktops} desktop(s), custom grids": "{count} レイアウト、{desktops} デスクトップ、カスタムグリッド",
   "{count} theme(s)": "{count} テーマ",
   "{done}/{total} done": "{done}/{total} 完了",
-  "{idx}/{n}… searching": "{idx}/{n}… 検索中",
   "{label}: config unreadable": "{label}: 設定を読み取れません",
   "{label}: needs update": "{label}: 更新が必要",
   "{label}: not installed": "{label}: 未インストール",
@@ -17943,4 +17942,18 @@ export default {
   "it ended by itself — resume it yourself": "自ら終了しました — 自分で再開してください",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Stopped at {time} while its wrapper was still running; whether its program ended is not known.": "{time} に停止しました。その時点でラッパーはまだ動いていました。プログラムが終了したかどうかは不明です。",   // B-882d's wider gap (lane bl-chat-c, 主开发 r9208 (5)): a wrapper still running at the bound — no end stated as fact
   "Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads.": "一時停止中：この会話がまだこのブラウザを使えるかどうかを読み取れませんでした（そのタスクグループのフォルダーを読み取れません）。読み取れるようになると、画面は自動的に戻ります。",   // row B-a64a (r9250): the live view of a lease paused past its unread bound
+  "too long to read": "長すぎて読めません",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "its context is too far to read": "前後の文脈が遠すぎて読めません",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "the file changed while it was searched": "検索中にファイルが変わりました",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "past the first 500 found": "最初の 500 件より先",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "past the {n} results this window keeps": "このウィンドウが保持する {n} 件より先",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "notices and peer messages of this hub": "このハブ自身の通知とメッセージ",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "could not be read just now": "今は読めませんでした",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "lines {from}–{to} ({why})": "{from}–{to} 行目（{why}）",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "Not searched: {what}": "未検索：{what}",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "searched the old way: quoted words, results past the first 500 and notices of this hub are left out": "従来の方法で検索しました：引用符付きの語、最初の 500 件より後の結果、このハブの通知は含まれません",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "searched the old way: only the messages this hub has loaded": "従来の方法で検索しました：このハブが読み込んだメッセージのみ",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "{idx}/{n} for «{q}» — searching older…": "「{q}」{idx}/{n} — さらに前を検索中…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "{n} found for «{q}» — searching older…": "「{q}」{n} 件見つかりました — さらに前を検索中…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "No results in what was searched": "検索した範囲に結果はありません",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
 };

@@ -18,7 +18,24 @@
 //      the search lane is held answers at once — RED: a pool that sends the search op to the convert lane
 //   ⑦ THE BOUNDS and THE JOURNAL — the numbers in the code and as the asks met them (bytes read, hits, what is held); no query in any
 //      line the op wrote (the journal captured, the op's own line seen in it) — RED: a copy whose line names the query
-// Nothing on a route or a page calls the op yet (the unit's second commit): every leg asks it directly.
+// COMMIT 2 (主开发 r9267: the route's page ask, the page's one search, the landing):
+//   ⑧ THE ROUTE — /api/session-history-gap `search=<q>&page=1` over a planted file of 34 MiB or less and one past it, each with its live
+//      conversation's list: the same page shape, newest first; the hits the hub holds carry their index — REDS: the release's `{gap:null}`
+//      for the small file (a copy of the route without the page ask), today's file road oldest first for the big one
+//   ⑨ NO ECHO — the answer (previews aside) and the journal while the route answered carry no query — RED: a copy that echoes it
+//   ⑩ WHO MAY ASK — the page ask's path is classed as today (src/door.js: a PAGE, the owner's cookie decides; an agent's or a job's
+//      bearer meets the cookie gate, an open instance passes every same-origin ask) and the route reads no credential of its own —
+//      RED: a copy of the door class that names the history route a door
+//   ⑪ HUB-ONLY CARDS — two peer cards of the live list (no transcript record) found by the same extractor and placed by their anchor
+//      line, each beside the card it follows — RED: a copy of the service that searches the file only
+//   ⑫ A PAIRED MACHINE — its agent's whole-file scan (oldRoad 'file': past its 500 named) or its card list (oldRoad 'list'), `oldWay`
+//      true, no new device op; the page's words for each (by text, zh and ja rows)
+//   ⑬ THE PAGE — the real ChatSearch (esbuild, its DOM-side imports stubbed) over a stand-in fetch: the pages asked newest back with
+//      `before`, the count «N found for «words» — searching older…», a span not read said, a card of two asks kept once, a newer
+//      search dropping the older's answer, the hub's `superseded` said — REDS: the release's file / index split (the tail's list),
+//      «No results» for a part not read
+//   ⑭ THE LANDING — a drawn card by its id; past the window the jump read by the hit's line, then the card whose id equals the hit's
+//      (chat-view-seek jumpToFileMatch, real) — RED: the release's time-nearest landing
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -383,6 +400,284 @@ SECT.push(['⑦', Date.now()]);
   ok(QUERIES.length >= 5 && leaked.length === 0 && own && redJ.join('').includes('torch') && J(callsAndAnswers) === J(['toolu_e5c0000001', 'toolu_e5c0000001']),
     `the journal while the op ran (${JOURNAL.length} writes, the workers' included) holds the op's own line («[transcript-search] 1 line(s) of b1.jsonl …») and none of the ${QUERIES.length} queries; RED (a copy whose line names the query): the query in its line`,
     { leaked, own, red: redJ.join('').slice(0, 300) });
+}
+
+// ══ COMMIT 2 (主开发 r9267): THE ROUTE's PAGE ASK, THE PAGE's ONE SEARCH, THE LANDING ══
+const RS_REL = 'src/routes/sessions.js', RS_SRC = read(RS_REL);
+const SVC_REL = 'src/transcript-service.js', SVC_SRC = read(SVC_REL);
+const SS = require(path.join(REPO, 'src/session-store.js'));
+const CWD = '/srv/stand-in';
+const PROJ_REL = path.join('.claude', 'projects', SS.cwdToProjectDir(CWD));
+fs.mkdirSync(path.join(HOME, PROJ_REL), { recursive: true });
+const CSID = 'e5e50000-0000-4000-8000-0000000a0003', CSID2 = 'e5e50000-0000-4000-8000-0000000a0004';   // two claude conversations of the hub's own
+const SIDKEY = 'e5e50000-0000-4000-8000-0000000b0003', SIDKEY2 = 'e5e50000-0000-4000-8000-0000000b0004'; // their hub sessions (the page's `sid`)
+const QK = 'lantern';
+const keyOf = (id) => { const t = String(id == null ? '' : id), i = t.indexOf(':'); return i < 0 ? '' : t.slice(i + 1); };
+/** the hub's LIVE list of a conversation: the records converted as the attach converts them (no line rides a live card) */
+const liveOf = (recs, prefix) => HP.withInputs({ sent: [], hideEmptyHooks: true }, () => { const mm = createMessageManager('claude', prefix, { threadId: CSID }); mm.convertHistory(recs.map((r) => JSON.parse(JSON.stringify(r)))); return mm; });
+// a conversation under the route's gate (34 MiB): its list holds two peer cards (no transcript record) — one after the shed answer, one newest
+const K = maker();
+K.person('where is the lantern?');
+K.said('msg_e5d0000001', text('the lantern is in the shed'));
+K.person('thanks');
+K.said('msg_e5d0000002', text('lantern found'));
+K.person('ok');
+K.said('msg_e5d0000003', text('done'));
+const KF = written(path.join(PROJ_REL, CSID + '.jsonl'), K.recs);
+const KMM = liveOf(K.recs, SIDKEY);
+const PEER2 = KMM.injectPeerCard({ fromName: 'a peer', text: 'a lantern note from a peer', kind: 'peer' });
+KMM.messages.splice(KMM.messages.indexOf(PEER2), 1);
+KMM.messages.splice(KMM.messages.findIndex((m) => m.id.endsWith(':m:msg_e5d0000001')) + 1, 0, PEER2);   // delivered after the shed answer
+const PEER1 = KMM.injectPeerCard({ fromName: 'a peer', text: 'a peer says the lantern is lit', kind: 'peer' });   // the newest card
+// a conversation PAST the gate: two old hits, 70 lines of 512 KiB, its tail (the resident the hub's live list holds)
+const BG = maker();
+BG.person('an old lantern question');
+BG.said('msg_e5d0000101', text('an old lantern answer'));
+{ const FILL = 'f'.repeat(512 * 1024); for (let i = 0; i < 70; i++) BG.person(`filler ${i} ${FILL}`); }
+const kTail = BG.recs.length;
+BG.person('a new lantern question');
+BG.said('msg_e5d0000102', text('a new lantern answer'));
+BG.person('bye');
+const BGF = written(path.join(PROJ_REL, CSID2 + '.jsonl'), BG.recs);
+const BMM = liveOf(BG.recs.slice(kTail), SIDKEY2);
+const ACTIVE = new Map([
+  [SIDKEY, { backend: 'claude', claudeSessionId: CSID, backendSessionId: CSID, host: null, cwd: CWD, _normalizer: KMM, _historyLoaded: true }],
+  [SIDKEY2, { backend: 'claude', claudeSessionId: CSID2, backendSessionId: CSID2, host: null, cwd: CWD, _normalizer: BMM, _historyLoaded: true }],
+]);
+const ROUTE_CTX = { activeSessions: ACTIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined };
+/** the history route's handler of a copy of src/routes/sessions.js (its own router, set up on this suite's live conversations) */
+const routeOf = (R) => { R.setup(ROUTE_CTX); const l = R.router.stack.find((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods && x.route.methods.get); return l ? l.route.stack[0].handle : null; };
+const fakeRes = () => { const r = { code: 200, body: undefined, writableEnded: false, on() { return r; }, set() { return r; }, status(c) { r.code = c; return r; }, json(b) { r.body = b; r.writableEnded = true; return r; }, end() { r.writableEnded = true; return r; } }; return r; };
+const GET = async (handle, query) => { const res = fakeRes(); await handle({ query, socket: {}, on() { } }, res); return res; };
+const askOf = (handle, sid, csid, search) => GET(handle, { backend: 'claude', backendSessionId: csid, cwd: CWD, sid, search, page: '1' });
+const H8 = routeOf(require(path.join(REPO, RS_REL)));
+const RJ = [];   // the journal while the route answered (⑨)
+let small = null, big = null, none = null;
+
+console.log('§⑧ THE ROUTE\'s PAGE ASK: a file of 34 MiB or less and one past it — the same page shape, newest first');
+SECT.push(['⑧', Date.now()]);
+{
+  await journaled(async () => { small = await askOf(H8, SIDKEY, CSID, QK); big = await askOf(H8, SIDKEY2, CSID2, QK); none = await askOf(H8, SIDKEY, CSID, 'zzqx-absent'); }, RJ);
+  const SHAPE = J(['before', 'covered', 'hits', 'more', 'notSearched']), shapeOf = (b) => J(Object.keys((b && typeof b === 'object') ? b : {}).sort());
+  const gapS = CX.jsonlGapInfo(KF.fp), gapB = CX.jsonlGapInfo(BGF.fp), sizeB = fs.statSync(BGF.fp).size;
+  const desc = (hs) => hs.every((h, i) => i === 0 || h.line <= hs[i - 1].line);
+  const sh = (small.body && small.body.hits) || [], bh = (big.body && big.body.hits) || [];
+  const wantS = KMM.search(QK).reverse();   // the live list's own order is the newest-first order here (each peer card after the card it follows)
+  ok(gapS === null && small.code === 200 && shapeOf(small.body) === SHAPE && J(sh.map((h) => h.id)) === J(wantS.map((m) => m.id)) && J(sh.map((h) => h.index)) === J(wantS.map((m) => m.index))
+     && desc(sh) && J(small.body.covered) === J([0, KF.L.length]) && small.body.more === false && small.body.before === null && small.body.notSearched.length === 0,
+    `a file of ${fs.statSync(KF.fp).size} bytes (the route's gate answers {gap:null} for it): ${sh.length} hits newest first — the file's and the live list's own peer cards — each with its index in the hub's list, covered [${small.body && small.body.covered}], more false`,
+    { got: sh.map((h) => [keyOf(h.id), h.line, h.index]), want: wantS.map((m) => [keyOf(m.id), m.index]) });
+  const bKeys = bh.map((h) => keyOf(h.id)), held = bh.filter((h) => Number.isFinite(h.index)).length;
+  ok(sizeB > CX.JSONL_TAIL_BYTES + 2 * 1048576 && gapB !== null && gapB.tailStartLine > 2 && big.code === 200 && shapeOf(big.body) === SHAPE && bh.length === 4 && desc(bh)
+     && J(bKeys.slice(0, 2)) === J(['m:msg_e5d0000102', 'u:' + BG.recs[kTail].uuid]) && J(bKeys.slice(2)) === J(['m:msg_e5d0000101', 'u:' + BG.recs[0].uuid]) && held === 2 && !Number.isFinite(bh[2].index) && !Number.isFinite(bh[3].index)
+     && J(big.body.covered) === J([0, BGF.L.length]) && big.body.more === false,
+    `a file of ${sizeB} bytes (past the gate: its resident from line ${gapB && gapB.tailStartLine}): the same shape, ${bh.length} hits newest first — the two the hub holds with their index, the two below its resident without (they land by line)`,
+    { got: bh.map((h) => [keyOf(h.id), h.line, h.index]), covered: big.body && big.body.covered });
+  const REL = anchored(RS_SRC, "    const pageAsk = typeof req.query.search === 'string' && req.query.search !== '' && req.query.page === '1';\n    if (req.query.search && !pageAsk) return res.status(400).json({ error: 'search-page-required', code: 'search-page-required' });\n", "    const pageAsk = false;\n", 'the release: no page ask');
+  const rSmall = await askOf(routeOf(MUT.load(RS_REL, REL, 'release-gate')), SIDKEY, CSID, QK);
+  const full = CX.searchJsonlFull(BGF.fp, 'claude', QK), fl = full.matches.map((m) => m.line);
+  ok(J(rSmall.body) === J({ gap: null }) && fl.length === 4 && fl.every((l, i) => i === 0 || l > fl[i - 1]),
+    `RED (the release's route, no page ask): the small file answers ${J(rSmall.body)} — nothing searched; RED (today's file road, the big file): lines ${fl.join(', ')}, the oldest first`);
+}
+
+console.log('§⑨ NO ECHO: the answer and the journal carry no query');
+SECT.push(['⑨', Date.now()]);
+{
+  const bare = (b) => J({ ...(b || {}), hits: ((b && b.hits) || []).map(({ preview, ...h }) => h) });
+  const echoed = [small, big].filter((r) => bare(r.body).toLowerCase().includes(QK)).length + (J(none.body).includes('zzqx') ? 1 : 0);
+  const inJournal = [QK, 'zzqx'].filter((q) => RJ.join('').toLowerCase().includes(q));
+  const ECHO = anchored(RS_SRC, '      return res.json(page);   // E5: never the query (ruling (5))', '      return res.json({ ...page, query: String(req.query.search) });', 'echoes the query');
+  const rEcho = await askOf(routeOf(MUT.load(RS_REL, ECHO, 'echoes')), SIDKEY, CSID, 'zzqx-absent');
+  ok(echoed === 0 && inJournal.length === 0 && none.code === 200 && none.body.hits.length === 0 && none.body.notSearched.length === 0 && (small.body.hits || []).every((h) => String(h.preview).toLowerCase().includes(QK)),
+    `three answers (two with hits, one with none) carry no query but in a preview's card text, and the journal while they were answered (${RJ.length} writes) none`, { echoed, inJournal });
+  ok(J(rEcho.body).includes('zzqx'), 'RED (a copy that echoes the query): the answer carries it', rEcho.body);
+}
+
+console.log('§⑩ WHO MAY ASK: the page ask is classed as the route is today — nothing wider');
+SECT.push(['⑩', Date.now()]);
+{
+  const DOOR_REL = 'src/door.js', DOOR_SRC = read(DOOR_REL), DC = require(path.join(REPO, DOOR_REL));
+  const tok = (p) => [p, '_', 'e5'.repeat(16)].join('');   // a made-up credential, built at run time
+  const AGENT = { authorization: 'Bearer ' + tok('vsst') }, JOB = { authorization: 'Bearer ' + tok('jbt') };
+  const classOf = (D, p, headers, enabled = true) => D.doorClassOf({ method: 'GET', path: p, headers, encrypted: false }, { enabled }).kind;
+  const ASK = '/api/session-history-gap';
+  const h = RS_SRC.slice(RS_SRC.indexOf("  router.get('/api/session-history-gap'"), RS_SRC.indexOf("  router.get('/api/subagents'"));
+  const code = h.split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')).join('\n');
+  const wide = MUT.load(DOOR_REL, anchored(DOOR_SRC, "  if (p.startsWith('/api/agent/')) return next();\n", "  if (p.startsWith('/api/agent/')) return next();\n  if (p === '/api/session-history-gap') return next();\n", 'the search wider'), 'wider');
+  ok(classOf(DC, ASK, AGENT) === 'page' && classOf(DC, ASK, JOB) === 'page' && classOf(DC, ASK, {}) === 'page' && classOf(DC, '/api/agent/session-status', AGENT) === 'door' && classOf(DC, ASK, AGENT, false) === 'open'
+     && h.length > 0 && !/req\.headers|authorization|vsst_|jbt_/i.test(code) && /const pageAsk = /.test(code),
+    'the page ask\'s path is a PAGE (src/door.js — the owner\'s cookie decides, src/auth.js): an agent\'s bearer and a job\'s are no cookie (401, as on every range ask of this route today); an agent\'s own door stays /api/agent/; an instance nobody signs in to passes every same-origin ask; the route reads no credential of its own');
+  ok(classOf(wide, ASK, AGENT) === 'door' && classOf(wide, ASK, JOB) === 'door', 'RED (a copy of the door class that names the history route a door): an agent\'s and a job\'s bearer pass the cookie gate — the search opened wider');
+}
+
+console.log('§⑪ HUB-ONLY CARDS: the peer cards of the live list, found by the same extractor and placed by their anchor line');
+SECT.push(['⑪', Date.now()]);
+{
+  const svcOf = (TSm) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
+  const kref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
+  const g = await svcOf(require(path.join(REPO, SVC_REL))).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
+  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before) });\n', '', 'the file only'), 'file-only');
+  const r = await svcOf(FILEONLY).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
+  const hs = g.hits || [], at = (id) => hs.findIndex((x) => x.id === id), line = (k) => (hs.find((x) => keyOf(x.id) === k) || {}).line;
+  const p1 = hs[at(PEER1.id)], p2 = hs[at(PEER2.id)];
+  ok(/^s\d+$/.test(keyOf(PEER1.id)) && p1 !== undefined && p2 !== undefined && p1.hubOnly === true && p2.hubOnly === true && at(PEER1.id) === 0 && at(PEER2.id) === at(SIDKEY + ':m:msg_e5d0000001') - 1
+     && p1.line === line('m:msg_e5d0000002') && p2.line === line('m:msg_e5d0000001') && p1.index === KMM.messages.indexOf(PEER1) && p2.index === KMM.messages.indexOf(PEER2) && /lantern/.test(p2.preview),
+    `two peer cards (no transcript record: ${keyOf(PEER1.id)}, ${keyOf(PEER2.id)}) found in the hub's list by the window's own extractor — the newest first, the other just newer than the shed answer it follows (its anchor line ${p2 && p2.line})`,
+    hs.map((x) => [keyOf(x.id), x.line, x.index, x.hubOnly || false]));
+  ok((r.hits || []).length === hs.length - 2 && !(r.hits || []).some((x) => x.hubOnly) && (r.hits || []).every((x) => !Number.isFinite(x.index)),
+    `RED (a copy that searches the file only): ${(r.hits || []).length} hits, no peer card, no place in the hub's list`);
+}
+
+console.log('§⑫ A PAIRED MACHINE: today\'s device search, said as the old way');
+SECT.push(['⑫', Date.now()]);
+const OLD = {};
+{
+  const devCalls = [];
+  const hostsOf = (caps, answers) => ({ deviceBounded: async () => ({ connect: async () => ({ info: { capabilities: caps } }), transcriptOp: async (m) => { devCalls.push(m); return answers[m]; } }) });
+  const UK = U(77);
+  const TSV = require(path.join(REPO, SVC_REL));
+  const fileAns = { searchFull: { matches: [{ line: 3, ts: 1, role: 'user', preview: 'an old lantern', key: 'u:' + UK }, { line: 9, ts: 2, role: 'assistant', preview: 'lantern again' }], truncated: true } };
+  const listAns = { searchIndexed: { matches: [{ index: 4, id: 'gap:u:' + UK, type: 'user', preview: 'lantern' }, { index: 9, id: 'gap:m:msg_e5d0000201', type: 'assistant', preview: 'lantern' }], total: 10 } };
+  OLD.file = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op', 'gap-snap'], fileAns) })
+    .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-a', memo: {} }, '\u0000device:paired-a', QK, { gap: { totalLines: 40 } });
+  OLD.list = await TSV.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: hostsOf(['transcript-op'], listAns) })
+    .searchPage({ backend: 'claude', sessionId: CSID, cwd: CWD, host: 'paired-b', memo: {} }, path.join(HOME, 'a-hub-copy.jsonl'), QK, {});
+  const f = OLD.file, l = OLD.list;
+  ok(f.oldWay === true && f.oldRoad === 'file' && J(f.hits.map((x) => x.line)) === J([9, 3]) && f.hits[1].id === 'gap:u:' + UK && J(f.notSearched) === J([{ from: 10, to: 40, why: 'old-way-cap' }]) && f.more === false
+     && l.oldWay === true && l.oldRoad === 'list' && J(l.hits.map((x) => x.index)) === J([9, 4]) && l.more === false && devCalls.every((m) => m === 'searchFull' || m === 'searchIndexed') && devCalls.length === 2,
+    `a paired machine that serves the family: its agent's whole-file scan, newest first, the part past its 500 named (${J(f.notSearched)}); one that does not: its card list — both \`oldWay\`, \`more\` false, the agent asked only today's ops (${devCalls.join(', ')})`);
+}
+
+console.log('§⑬ THE PAGE: one search for every conversation, paged back newest first, what it could not read said');
+SECT.push(['⑬', Date.now()]);
+const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
+const STUBS = {
+  './i18n.js': "export const t = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && Object.prototype.hasOwnProperty.call(p, k) ? String(p[k]) : m)); export const tc = (c, s, p) => t(s, p); export const resolveLang = () => 'en'; export const deviceLocale = () => undefined;",
+  './utils.js': 'export const toLayoutPx = (el, x) => x; export const zoomOf = () => 1;',
+  './telemetry-client.js': 'export const metric = () => { };',
+  './page-time.js': "export const clockOf = () => 'the clock';",
+};
+const stubPlugin = { name: 'e5-stub', setup(b) { b.onResolve({ filter: /^\.\/(i18n|utils|telemetry-client|page-time)\.js$/ }, (a) => ({ path: a.path, namespace: 'e5-stub' })); b.onLoad({ filter: /.*/, namespace: 'e5-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' })); } };
+/** the page's ChatSearch module, bundled from `contents` (the tree's, or a red copy) with its DOM-side imports stubbed */
+const bundleSearch = async (contents) => {
+  const r = await esbuild.build({ stdin: { contents, resolveDir: path.join(REPO, 'src/lib'), sourcefile: 'chat-search.js', loader: 'js' }, bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent', plugins: [stubPlugin] });
+  return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
+};
+const CS_SRC = read('src/lib/chat-search.js');
+const CS = await bundleSearch(CS_SRC);
+globalThis.CSS = globalThis.CSS || {};   // no highlight API here: the page's highlight layer returns at once
+const pageOf = (CSm, own = {}) => {
+  const cs = Object.create(CSm.ChatSearch.prototype);
+  Object.assign(cs, { _bar: { classList: { contains: () => false, remove() { }, add() { } } }, _input: { value: '' }, _searchStatus: { textContent: '' }, _serverSearchResults: [], _searchResultIdx: -1,
+    _messageList: { querySelectorAll: () => [] }, _getSessionIds: () => ({ backend: 'claude', backendSessionId: CSID, cwd: CWD, host: null }), _getSessionId: () => SIDKEY,
+    _getWindowBounds: () => ({ windowStart: 0, windowEnd: 0 }), _jumpToIndex: async () => { }, _jumpToFileMatch: async () => null, landed: [] }, own);
+  if (!own.real) cs._jumpToSearchResult = async (i) => { cs.landed.push(i); };   // the landing itself: ⑭
+  return cs;
+};
+const withFetch = async (f, fn) => { const f0 = globalThis.fetch; globalThis.fetch = f; try { return await fn(); } finally { globalThis.fetch = f0; } };
+const answer = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
+const hitP = (k, line) => ({ id: `${SIDKEY}:m:msg_e5p000000${k}`, line, ts: T0 + line, role: 'assistant', preview: `lantern ${k}` });
+const PAGES_A = [
+  { hits: [hitP(5, 50), hitP(4, 45)], covered: [40, 60], notSearched: [], more: true, before: 40 },
+  { hits: [hitP(4, 45), hitP(3, 30), hitP(2, 20)], covered: [10, 40], notSearched: [{ from: 12, to: 13, why: 'line-bound', bytes: 99 }], more: true, before: 10 },
+  { hits: [hitP(1, 5)], covered: [0, 10], notSearched: [], more: false, before: null },
+];
+const urlOf = (u) => new URL(String(u), 'http://hub');
+{
+  const urls = [], said = [];
+  const cs = pageOf(CS);
+  await withFetch(async (u) => { urls.push(urlOf(u)); said.push(cs._searchStatus.textContent); return answer(PAGES_A[urls.length - 1]); }, () => cs._executeSearch('Lantern '));
+  const ids = cs._serverSearchResults.map((h) => keyOf(h.id)), final = cs._searchStatus.textContent;
+  const asked = urls.map((u) => [u.pathname, u.searchParams.get('search'), u.searchParams.get('page'), u.searchParams.get('before'), u.searchParams.get('sid'), u.searchParams.get('stream')]);
+  ok(J(asked) === J([['/api/session-history-gap', QK, '1', null, SIDKEY, null], ['/api/session-history-gap', QK, '1', '40', SIDKEY, null], ['/api/session-history-gap', QK, '1', '10', SIDKEY, null]])
+     && J(ids) === J([5, 4, 3, 2, 1].map((k) => `m:msg_e5p000000${k}`)) && J(cs.landed) === J([0])
+     && said[1] === '1/2 for «Lantern» — searching older…' && said[2] === '1/4 for «Lantern» — searching older… · Not searched: lines 13–13 (too long to read)' && final === '1/5 · Not searched: lines 13–13 (too long to read)',
+    `three page asks, each from the last one's \`before\` (never the retired stream): «${said[1]}», then «${final}» — the newest hit landed at once, a card of two asks kept once, the page's own copy of the words`,
+    { asked, ids, said, final });
+  // a NEWER search drops the older's answer (this page's token), and the hub's `superseded` adds nothing — said, never «No results»
+  let release = null; const gate = new Promise((r) => { release = r; });
+  const cs2 = pageOf(CS);
+  await withFetch(async (u) => (urlOf(u).searchParams.get('search') === 'older' ? (await gate, answer({ hits: [hitP(9, 90)], covered: [0, 99], notSearched: [], more: false, before: null })) : answer({ hits: [hitP(8, 80)], covered: [0, 99], notSearched: [], more: false, before: null })),
+    async () => { const pOld = cs2._executeSearch('older'); await cs2._executeSearch('newer'); release(); await pOld; });
+  const cs3 = pageOf(CS);
+  await withFetch(async () => answer({ superseded: true }), () => cs3._executeSearch('lantern'));
+  ok(J(cs2._serverSearchResults.map((h) => keyOf(h.id))) === J(['m:msg_e5p0000008']) && J(cs2.landed) === J([0]) && cs2._searchStatus.textContent === '1/1'
+     && cs3._serverSearchResults.length === 0 && /could not finish/.test(cs3._searchStatus.textContent),
+    `a newer search supersedes the older: the older's answer, come late, is dropped (${cs2._serverSearchResults.length} hit, its own); the hub's \`superseded\` adds nothing and is said («${cs3._searchStatus.textContent}»)`);
+  // NOT READ IS NEVER «NO RESULTS»; RED a copy whose status drops the spans
+  const NOTREAD = { hits: [], covered: [5, 60], notSearched: [{ from: 0, to: 5, why: 'deadline' }], more: false, before: null };
+  const cs4 = pageOf(CS);
+  await withFetch(async () => answer(NOTREAD), () => cs4._executeSearch('lantern'));
+  const UNSAID = await bundleSearch(anchored(CS_SRC, "  const old = oldRoad ? oldWayWords(oldRoad) : '', ns = notSearchedWords(notSearched);", "  const old = oldRoad ? oldWayWords(oldRoad) : '', ns = '';", 'the spans unsaid'));
+  const cs4r = pageOf(UNSAID);
+  await withFetch(async () => answer(NOTREAD), () => cs4r._executeSearch('lantern'));
+  ok(cs4._searchStatus.textContent === 'No results in what was searched · Not searched: lines 1–5 (could not be read just now)' && cs4r._searchStatus.textContent === 'No results',
+    `a page with no hit and a span the hub could not read: «${cs4._searchStatus.textContent}»; RED (a copy that drops the spans): «${cs4r._searchStatus.textContent}»`);
+  // RED: the release's file / index split — a conversation whose probe found no gap asked the hub's LIST (its tail) and never the file
+  const SPLIT = anchored(CS_SRC, "    const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });\n",
+    "    if (!this._getGapActive || !this._getGapActive()) { const res = await fetch(`/api/session-messages?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}`); const data = await res.json(); this._serverSearchResults = data.matches || []; this._searching = false; this._searchStatus.textContent = this._serverSearchResults.length ? `1/${this._serverSearchResults.length}` : t('No results'); return; }\n    const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });\n", 'the release split');
+  const both = (paths) => async (u) => { const x = urlOf(u); paths.push(x.pathname); if (x.pathname === '/api/session-messages') return answer({ matches: [{ index: 40, id: SIDKEY + ':m:msg_e5p0000005' }, { index: 41, id: SIDKEY + ':m:msg_e5p0000004' }], total: 42 }); return answer(PAGES_A[paths.filter((p) => p === '/api/session-history-gap').length - 1]); };
+  const pg = [], pr = [];
+  const cs5 = pageOf(CS), cs5r = pageOf(await bundleSearch(SPLIT), { _getGapActive: () => false });
+  await withFetch(both(pg), () => cs5._executeSearch('lantern'));
+  await withFetch(both(pr), () => cs5r._executeSearch('lantern'));
+  ok(cs5._serverSearchResults.length === 5 && pg.every((p) => p === '/api/session-history-gap') && cs5r._serverSearchResults.length === 2 && J(pr) === J(['/api/session-messages']),
+    `one search for every conversation: ${cs5._serverSearchResults.length} hits through the page ask; RED (the release's split, no gap found): ${cs5r._serverSearchResults.length} — the hub's list (its tail) only, the file never asked`);
+  // the page's words for a paired machine (⑫'s answers) — by text, and their rows in zh and ja
+  const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
+  const keys = ['searched the old way: quoted words, results past the first 500 and notices of this hub are left out', 'searched the old way: only the messages this hub has loaded', '{n} found for «{q}» — searching older…', 'Not searched: {what}', 'No results in what was searched'];
+  const sf = CS.searchStatusWords({ n: OLD.file.hits.length, idx: 1, oldRoad: OLD.file.oldRoad, notSearched: OLD.file.notSearched }), sl = CS.searchStatusWords({ n: OLD.list.hits.length, idx: 1, oldRoad: OLD.list.oldRoad });
+  ok(sf === `1/2 · ${keys[0]} · Not searched: lines 11–40 (past the first 500 found)` && sl === `1/2 · ${keys[1]}` && keys.every((k) => ZH.includes(J(k) + ':') && JA.includes(J(k) + ':')),
+    `a paired machine's page says what the old way leaves out: «${sf}» · «${sl}» (each sentence a zh and a ja row)`);
+}
+
+console.log('§⑭ THE LANDING: by the card\'s id — drawn, or the jump read round the hit\'s line, then the id compare');
+SECT.push(['⑭', Date.now()]);
+{
+  const SEEK_SRC = read('src/lib/chat-view-seek.js');
+  const methodOf = (SRC, head, next, free = {}) => {
+    const a = SRC.indexOf(head), b = a < 0 ? -1 : SRC.indexOf(next, a);
+    if (a < 0 || b < 0) return null;
+    const src = SRC.slice(a, b).trim().replace(/,$/, '').replace(/^async (\w+)\(/, 'async function $1(').replace(/^(\w+)\(/, 'function $1(');
+    const names = Object.keys(free);
+    try { return new Function(...names, `return (${src});`)(...names.map((k) => free[k])); } catch { return null; }
+  };
+  const cardEl = methodOf(SEEK_SRC, '    _searchCardEl(id) {', '\n  });\n}', { cardElOf: CS.cardElOf });
+  const jumpOf = (SRC) => methodOf(SRC, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs(', { cardElOf: CS.cardElOf });
+  const HL = 2400, HT = T0 + 9999;
+  const el = (d) => ({ dataset: d, isConnected: true });
+  const SLAB = [el({ cardId: 'gap:u:' + U(91), line: String(HL - 1), ts: String(HT) }), el({ cardId: 'gap:m:msg_e5h0000001', line: String(HL), ts: String(HT + 4000) })];   // the line before (its time the hit's own), the hit's card
+  const HIT = { id: `${SIDKEY}:m:msg_e5h0000001`, line: HL, ts: HT, role: 'assistant', preview: 'lantern' };
+  const landWith = async (jump) => {
+    const els = [];
+    const v = { asked: [], landed: null, _teleported: false, _programmaticScroll: false, _jumpGuardTimer: null, _messageList: { querySelectorAll: () => els.slice() },
+      _nearestElByTs: (ts) => { let best = null, d = Infinity; for (const e of els) { const x = Math.abs(Number(e.dataset.ts) - ts); if (x < d) { d = x; best = e; } } return best; },
+      _tsOfRenderedEl: () => 0, _gapElForLine: (line) => els.find((e) => Number(e.dataset.line) === line) || null,
+      _seekTeleport: async (line) => { v.asked.push(line); els.length = 0; els.push(...SLAB); v._teleported = true; return els[0]; },
+      _scrollElStable: (e) => { v.landed = e; }, _reportVisibleTsRange() { }, _trace() { }, _searchCardEl: cardEl };
+    const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
+    try { const got = await jump.call(v, HIT); clearTimeout(v._jumpGuardTimer); return { v, got }; } finally { if (raf) globalThis.requestAnimationFrame = raf; else delete globalThis.requestAnimationFrame; }
+  };
+  const real = jumpOf(SEEK_SRC);
+  let M14 = anchored(SEEK_SRC, '    const byId = () => (match.id ? this._searchCardEl(match.id) : null);', '    const byId = () => null;', 'no id compare');
+  M14 = anchored(M14, '    const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);', '    const target = byId() || this._nearestElByTs(match.ts) || this._gapElForLine(line);', 'the time neighbour');
+  const g = await landWith(real), r = await landWith(jumpOf(M14));
+  ok(typeof cardEl === 'function' && typeof real === 'function' && J(g.v.asked) === J([HL]) && g.got === SLAB[1] && g.v.landed === SLAB[1]
+     && /const start = Math\.max\(0, line - 300\);/.test(SEEK_SRC) && /&startLine=\$\{start\}&count=600&whole=1/.test(SEEK_SRC) && /el\.dataset\.cardId = String\(msg\.id\)/.test(SEEK_SRC),
+    `a hit past the window: the jump read asked round its line (${g.v.asked.join()}: E4's \`startLine\` 300 above, whole=1), then the card whose id equals the hit's (gap:… against ${SIDKEY.slice(0, 8)}…: the record part) — landed on it, not its time neighbour`);
+  ok(r.got === SLAB[0], 'RED (the release\'s landing, by time): the card nearest the hit\'s time — the line before it, not the hit');
+  // the page's own landing (the real _jumpToSearchResult): a card already drawn, compared by id across prefixes; past the window, by line
+  const drawn = el({ msgId: `${SIDKEY}:m:msg_e5h0000001` }), other = el({ msgId: `${SIDKEY}:m:msg_e5h0000002` }), slabCard = el({ cardId: 'gap:m:msg_e5h0000003' });
+  const seen = [];
+  const csA = pageOf(CS, { real: true, _messageList: { querySelectorAll: () => [other, drawn] }, _serverSearchResults: [{ ...HIT, id: 'gap:m:msg_e5h0000001' }], _expandEl() { }, _revealInEl: (e) => seen.push(['in', e]), _revealNearest: (e) => seen.push(['near', e]), _onNav: () => { } });
+  await csA._jumpToSearchResult(0);
+  let drawnNow = [];
+  const csB = pageOf(CS, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [{ ...HIT, id: `${SIDKEY}:m:msg_e5h0000003`, line: 77 }], _expandEl() { }, _revealInEl: (e) => seen.push(['in', e]), _revealNearest: (e) => seen.push(['near', e]), _onNav: () => { },
+    _jumpToFileMatch: async (h) => { seen.push(['line', h.line]); drawnNow = [slabCard]; return slabCard; } });
+  await csB._jumpToSearchResult(0);
+  ok(seen.length === 3 && seen[0][0] === 'in' && seen[0][1] === drawn && seen[1][0] === 'line' && seen[1][1] === 77 && seen[2][0] === 'in' && seen[2][1] === slabCard,
+    'the page\'s landing: a drawn card whose id equals the hit\'s (the jump read\'s «gap» prefix against the window\'s) is revealed in place; a hit past the window goes by its line, then inside its own card', seen.map(([k, e]) => [k, e && e.dataset ? (e.dataset.msgId || e.dataset.cardId) : e]));
+  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }   // the bundler's own process ends here, not at the suite's exit
 }
 
 SECT.push(['end', Date.now()]);

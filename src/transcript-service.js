@@ -28,7 +28,7 @@ const {
 const { createMessageManager } = require('./normalizers');
 const {
   findCodexSessionJsonlPath, jsonlGapInfoAsync, readJsonlLineRangeAsync,
-  scanJsonlUserTurnsAsync, searchJsonlFull, searchJsonlFullStream,
+  scanJsonlUserTurnsAsync, searchJsonlFull,
 } = require('./adapters/codex');
 const { get: harnessOf } = require('./harnesses'); // S3: store.locate per harness
 
@@ -408,8 +408,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  the local file path — and every follow-up (slab / search / turnmap)
    *  honours it. The route treats the handle as opaque (it only checks
    *  truthiness and passes it back), so the whole family switches atomically
-   *  or not at all. Streaming search over the device degrades to ONE batch
-   *  (no streaming op yet): matches still arrive as NDJSON, just together. */
+   *  or not at all. E5 unit 1 (主开发 r9267): the search is the PAGE ASK (searchPage below) — the hub's own file through the
+   *  transcript pool's search op; a paired machine's through its agent's one-batch `searchFull`, said as the old way. */
   async function gapInfo(ref, { ceil = null, press = false, always = false } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
@@ -528,22 +528,88 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return { messages, fromLine: Number.isFinite(from) ? from : fromLine, toLine: Number.isFinite(to) ? to : toLine };
   }
 
+  /** THE OLD WAY's whole-file scan (E5 unit 1, 主开发 r9267 (1) / (2)): on the hub it is asked ONLY of a paired machine's agent (a
+   *  device handle — searchPage's old way: one batch, the oldest 500, the record's raw text); its local road is the DEVICE's own op body
+   *  (src/agentd/agentd.js transcript-op 'searchFull' calls it with the machine's own file) and never the hub's for a conversation of
+   *  its own (searchPage). It goes with the device's op (E10's block: a new op is a signed agent release). */
   async function searchFull(ref, fp, q) {
     if (isDeviceHandle(fp)) { const res = await tryDevice(norm(ref), 'searchFull', { q }); if (!res) throw deviceRefusal(); return res; }   // E1: a cause, never «no match»
     return searchJsonlFull(fp, norm(ref).backend, q);
   }
-  /** Device mode has no streaming op yet: run the device's one-shot search and
-   *  replay its matches through onMatch, so the NDJSON contract is unchanged
-   *  (results arrive together instead of trickling — honest degradation, and
-   *  the wire carries matches, not the whole transcript). */
-  async function searchFullStream(ref, fp, q, onMatch, opts) {
-    if (isDeviceHandle(fp)) {
-      const res = await tryDevice(norm(ref), 'searchFull', { q });
-      if (!res) throw deviceRefusal();   // E1: a cause, never «no results»
-      for (const m of (res.matches || [])) { if (opts?.signal?.aborted) break; onMatch(m); }
-      return { total: (res.matches || []).length, truncated: !!res.truncated };
+
+  // ── E5 UNIT 1, COMMIT 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §3 / §8): THE PAGE ASK's ANSWER ──
+  // ONE SEARCH FOR EVERY CONVERSATION, a page at a time, NEWEST FIRST (the route's `search=<q>&page=1[&before=<line>]`):
+  //   · THE HUB's OWN conversation with a file: the transcript pool's search op over EVERY line of it (src/adapters/codex.js
+  //     transcriptSearchAsync — its own lane, bounded, a newer ask superseding the older) → { hits, covered, notSearched, more, before },
+  //     then THE WINDOW THE HUB HOLDS joined in memory (joinResident): each hit whose card the hub's list holds gets its `index` there,
+  //     and the HUB-ONLY cards of that list (a notice, a peer's card: no transcript record) that match are searched with the same
+  //     extractor (the normalizer's own _extractText) and placed by their ANCHOR LINE — the line of the nearest card before them whose
+  //     line this page knows (its own srcLine, or a hit of this page), else the resident's first line — each on the one page whose span
+  //     holds that line;
+  //   · A PAIRED MACHINE's conversation (ruling (1): no new device op): TODAY's search, said — its agent's whole-file scan when the
+  //     machine serves the family (a device handle: oldRoad 'file', what passed its 500 named not searched), else the card list
+  //     (its agent's `searchIndexed`, or the hub's copy read here: oldRoad 'list') — `oldWay: true`, one batch, `more` false;
+  //   · a conversation of the hub's with NO file here (a harness that keeps none): its card list, the same old way.
+  // THE QUERY IS NEVER IN THE ANSWER and never in a log line (ruling (5)): a preview is card text around the words.
+  const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
+  /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
+  const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null } = {}) {
+    const r = norm(ref), query = String(q == null ? '' : q);
+    if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
+    const x = await require('./adapters/codex.js').transcriptSearchAsync(fp, r.backend || 'claude', query, { before: Number.isFinite(before) ? before : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal });
+    if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
+    if (!x || x.stopped) return { stopped: true };        // the asker hung up
+    const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
+    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before) });
+    return page;
+  }
+  /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
+   *  through the hub's own list — a live conversation's loaded normalizer as it stands, else the request's view (the list the page's
+   *  window and its jumps read: the same indexes). A list that could not be had is SAID (`hub-cards`), never «no match». */
+  async function joinResident(ref, page, q, { gap = null, first = true } = {}) {
+    const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
+    const span = page.covered;
+    if (span && !(span[1] > lo)) return;   // this page lies wholly below what the hub holds
+    if (!span && !first) return;           // a page that covered nothing: the first one joined the hub's cards
+    let v = null;
+    try { v = await view(ref); } catch { v = null; }
+    const mm = v && v.mm;
+    if (!mm || !Array.isArray(mm.messages) || v.notLoaded) { page.notSearched.push({ from: null, to: null, why: 'hub-cards' }); return; }
+    const list = mm.messages, at = new Map(), lineOf = new Map();
+    for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
+    for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) h.index = i; if (k) lineOf.set(k, h.line); }
+    const N = q.toLowerCase(), CT = require('./card-search-text.js');
+    let anchor = null;
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i], k = cardKeyOf(m && m.id);
+      if (!HUB_ONLY.test(k)) { const l = m && Number.isFinite(m.srcLine) ? m.srcLine : lineOf.get(k); if (Number.isFinite(l)) anchor = l; continue; }
+      let text = '';
+      try { text = String(mm._extractText(m) || ''); } catch { text = ''; }
+      const pos = N ? text.toLowerCase().indexOf(N) : -1;
+      if (pos < 0) continue;
+      const line = anchor == null ? lo : anchor;
+      if (span && !(line >= span[0] && line < span[1])) continue;   // its anchor lies in another page's span: joined there
+      page.hits.push({ id: m.id, line, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(text, pos, N.length, 160), index: i, hubOnly: true });
     }
-    return searchJsonlFullStream(fp, norm(ref).backend, q, onMatch, opts);
+    const idx = (h) => (Number.isFinite(h.index) ? h.index : -1);
+    page.hits.sort((a, b) => (b.line - a.line) || (idx(b) - idx(a)));   // newest first: by line, then the hub's own order (a hub-only card after its anchor)
+  }
+  /** TODAY's search of a conversation the hub's search op does not read (ruling (1)), in the page's shape, said `oldWay` */
+  async function oldWayPage(ref, fp, q, gap) {
+    if (fp && isDeviceHandle(fp)) {   // the machine serves the family: its agent's whole-file scan (oldest first, at most 500, raw text)
+      const res = await searchFull(ref, fp, q);   // a machine that did not answer: its cause by name, never «no match»
+      const ms = Array.isArray(res && res.matches) ? res.matches : [], last = ms.length ? ms[ms.length - 1] : null;
+      const hits = ms.slice().reverse().map((m) => ({ ...(m && typeof m.key === 'string' && m.key ? { id: 'gap:' + m.key } : {}), line: Number(m && m.line), ts: Number(m && m.ts) || 0, role: (m && m.role) || null, preview: String((m && m.preview) || '') }));
+      const to = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : null;
+      return { hits, covered: null, notSearched: res && res.truncated && last ? [{ from: Number(last.line) + 1, to, why: 'old-way-cap' }] : [], more: false, before: null, oldWay: true, oldRoad: 'file' };
+    }
+    const res = await searchIndexed(ref, q);   // the card list: the machine's agent's, else the hub's copy read here (a «not loaded» said)
+    const ms = Array.isArray(res && res.matches) ? res.matches : [];
+    const hits = ms.slice().reverse().map((m) => ({ id: m && m.id, index: m && m.index, role: (m && m.type) || null, preview: String((m && m.preview) || '') }));
+    const said = {};
+    if (res && res.notLoaded) for (const k of ['notLoaded', 'storageHung', 'readerGone', 'readerCause', 'notKnownYet', 'retryAt', 'retryIn']) if (res[k] !== undefined) said[k] = res[k];
+    return { hits, covered: null, notSearched: [], more: false, before: null, oldWay: true, oldRoad: 'list', ...said };
   }
   /** E7 STEP ONE (主开发 r9141 / r9254): AN OLDER PAGE BY ID, THEN BY LINE («history-at»; the route asks it while the road is open) —
    *  `before` the window's anchor uuid (the first ask: its line found by E4's id column in the transcript pool's fold worker, OFF the
@@ -770,7 +836,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, olderAt, searchFull, searchFullStream, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
+  const api = { view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, picture, pictureHere, folds, foldsHere, personAsk, bulkOf };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

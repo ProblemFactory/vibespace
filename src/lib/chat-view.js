@@ -3043,8 +3043,8 @@ class ChatView {
       getSessionId: () => this.sessionId,
       jumpToIndex: (idx) => this.jumpToIndex(idx),
       getWindowBounds: () => ({ windowStart: this._windowStart, windowEnd: this._windowEnd }),
-      // Huge (elided) sessions: search the WHOLE file in {line, ts} coordinates
-      getGapActive: () => !!this._gapMinimapActive,
+      // E5 (lane bl-chat-c, 主开发 r9267): ONE search for every conversation (the route's page ask); a hit past the window the hub
+      // holds lands by line — the jump read round its line, then the card whose id equals the hit's (chat-view-seek jumpToFileMatch)
       jumpToFileMatch: (m) => this.jumpToFileMatch(m),
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
