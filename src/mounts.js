@@ -108,7 +108,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, httpFormOf } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, httpFormOf, cutMountSecret } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 const { ensureSocketDir } = require('./sock-path.js');
 
 const SHARE_PREFIX = 'vibespace-share:v1:';
@@ -2686,10 +2686,10 @@ class MountManager {
       // B-323e's part 3 remainder: asked of the starter (the secret rides its argv as before — the starter writes no argv anywhere). An
       // ended failure is cephfs_failed as before; a start with NO ANSWER is judged by the mount table alone (mounted ⇒ mounted)
       viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], { timeoutMs: 30000, termFirst: SUDO_TERM_GRACE_MS, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then((r) => {   // the buffer: execFile's own default, as the release had it
-        // B-98a7 (主开发 r9359): the program's own error output is taken with the -o word and its key CUT OUT, before any cut of length —
-        // sudo's refusal («Sorry, user … is not allowed to execute '<the command>' …») quotes every argument; the starter's own words
-        // (codes, «no answer») carry none
-        const cutKey = (t) => [opts, (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1]].reduce((x, w) => (w && x ? String(x).split(w).join('…') : x), t);
+        // B-98a7 (主开发 r9359 / r9420): the program's own error output is taken with the -o word and its key CUT OUT (the one helper of
+        // both sites: src/mount-argv.js cutMountSecret), before any cut of length — sudo's refusal («Sorry, user … is not allowed to
+        // execute '<the command>' …») quotes every argument; the starter's own words (codes, «no answer») carry none
+        const cutKey = (t) => (t ? cutMountSecret(t, { word: opts, value: (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1] }) : t);
         const err = endedOk(r) ? null : { message: r && r.timedOut ? 'no answer in 30000 ms' : noAnswer(r) ? 'no answer from the starter' : failWords(r) }, stderr = cutKey(r && r.stderr);   // past its bound: the starter DID answer
         if ((err && !noAnswer(r)) || !this.isMounted(m)) {
           this._errors.set(id, this._sayW(id, 'cephfs_failed', { detail: String(stderr || err?.message || 'unknown').slice(0, 200 - 'CephFS mount failed: '.length) }));

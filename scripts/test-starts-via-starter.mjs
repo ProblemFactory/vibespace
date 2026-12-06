@@ -952,9 +952,11 @@ WD.section('⑪');
     const FAILS = [['ended, its own words', { started: true, code: 32, stderr: 'mount error 13 = Permission denied' }], ['ended, no words', { started: true, code: 32, stderr: '' }],
       ['past its bound', { started: true, timedOut: true }], ['no answer', { unknown: true, why: 'no answer' }], ['never started', { started: false, code: null, error: 'ENOENT' }],
       // sudo's own refusal quotes the whole command (sudoers: «Sorry, user %s is not allowed to execute '%s%s%s' as %s%s%s on %s.»)
-      ['sudo refused, quoting the command', { started: true, code: 1, stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph mon1:6789:/vol /m -o name=u11,secret=${KEY},mds_namespace=fs11' as root on h.` }]];
+      ['sudo refused, quoting the command', { started: true, code: 1, stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph mon1:6789:/vol /m -o name=u11,secret=${KEY},mds_namespace=fs11' as root on h.` }],
+      // r9420 F3: the refusal built from the REAL words the mount was handed (its real -o word): the whole-word cut at work, not the value's alone
+      ['sudo refused, quoting its real words', (args) => ({ started: true, code: 1, stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount ${args.slice(6).join(' ')} ${args.slice(1, 6).join(' ')}' as root on h.` })]];   // the -o word first: the row's 179-character cut never falls before it, whatever the temp folder's length
     const failsWith = async (mod, how) => {
-      answer = (c) => (c === 'sudo' ? how : { started: true, code: 0, stdout: '' });
+      answer = (c, args) => (c === 'sudo' ? (typeof how === 'function' ? how(args) : how) : { started: true, code: 0, stdout: '' });
       const lines = [], warn = console.warn, A0 = asked.length, m = mk(mod, { v: false });
       m._dec = () => KEY;
       console.warn = (...a) => lines.push(a.map(String).join(' '));
@@ -964,9 +966,13 @@ WD.section('⑪');
     const got = []; for (const [name, how] of FAILS) got.push([name, await failsWith(MM, how)]);
     ok(got.every(([, g]) => g.v === false && g.argv.length === 1 && g.argv[0].includes(`secret=${KEY}`) && !!g.row && g.row.code === 'cephfs_failed' && !holds(JSON.stringify(g.row)) && !g.lines.some(holds)),
       `B-98a7: the key rode the mount's words (the premise), and each failure says no part of it, on the row or in the journal — ${got.map(([n, g]) => `${n}: «${g.row && g.row.detail}»`).join(' · ')}`, got.map(([n, g]) => [n, g.row]));
-    const RED = require(M.write('src/mounts.js', anchored(read('src/mounts.js'), "const cutKey = (t) => [opts, (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1]].reduce((x, w) => (w && x ? String(x).split(w).join('…') : x), t);",
+    const RED = require(M.write('src/mounts.js', anchored(read('src/mounts.js'), "const cutKey = (t) => (t ? cutMountSecret(t, { word: opts, value: (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1] }) : t);",
       "const cutKey = (t) => t;", 'the key cut out of the program\'s own words'), 'b98a7-said'));
     const red = await failsWith(RED, FAILS[5][1]);
+    const real = got[6][1], WORDR = require(M.write('src/mounts.js', anchored(read('src/mounts.js'), 'cutMountSecret(t, { word: opts, value:', "cutMountSecret(t, { word: '', value:", 'the whole -o word\'s cut'), 'b98a7-word'));
+    const redW = await failsWith(WORDR, FAILS[6][1]);
+    ok(!!real.row && String(real.row.detail).includes(' -o …') && !String(real.row.detail).includes('name=u11') && !!redW.row && String(redW.row.detail).includes('name=u11,secret=…'),
+      `B-98a7 (r9420 F3): sudo's refusal of the REAL words — the whole -o word cut («${String(real.row && real.row.detail).slice(0, 110)}»); RED (the value alone cut, in a copy): the word stands around it («${String(redW.row && redW.row.detail).slice(0, 110)}»)`);
     ok(!!red.row && holds(JSON.stringify(red.row)), `B-98a7 RED (the key not cut out of the program's own words, in a copy): sudo's refusal puts it in the row's words — «${String(red.row && red.row.detail).split(KEY).join('<KEY>').slice(0, 120)}»`);
   }
   ok(uStill === false && live.asked === 0 && live.kept === true && !!wOver && wOver.timedOut === true,

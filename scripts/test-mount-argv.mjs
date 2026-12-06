@@ -1024,6 +1024,71 @@ try {
     const kr = await os13(MMos, [A255, A255]);
     ok(kr === 'windows', '⑬b RED: the release\'s machine kind planted back ⇒ an ssh run that did not answer is taken for Windows (a Linux machine sent to the Windows road)', kr);
   }
+  // ── B-98a7 (主开发 r9359): THE OPS LOG's FAILED MOUNT SAYS NO PART OF ITS SECRET — src/opslog.js mounts its CephFS folder at the hub's
+  // start with the client key in mount's -o word (a named row of the spawn census until the file option is proven); a failed or timed-out
+  // mount was said with Node's own execFile message, «Command failed: <the program and every argument>»: the key's head, or all of it, in
+  // the journal. A stand-in execFile (nothing runs) fails the mount in Node's own error shapes — an ended failure with its own error
+  // line, a kill at the call's bound — and the warn line holds no part of the planted key; RED (the release's line, in a copy): the key
+  {
+    console.log('B-98a7: the ops log\'s failed CephFS mount is said by its code, its signal and its own error line — never its arguments');
+    const MCB = mutantCopies('mount-argv-b98a7', REPO), cp = require('node:child_process'), CP0 = cp.execFile, ENV0 = { ...process.env };
+    const OLR = path.join(REPO, 'src/opslog.js'), OLSRC = fs.readFileSync(OLR, 'utf8');
+    const KEY = ['AQB', 'x9QtZmVy', 'c2V5Y2xp', 'ZW50a2V5', 'MTIzNA=='].join('');   // a client key's shape, put together here (never a literal)
+    const holds = (t) => { for (let i = 0; i + 8 <= KEY.length; i++) if (String(t).includes(KEY.slice(i, i + 8))) return true; return false; };
+    const ENV = { VIBESPACE_OPSLOG_DIR: '/srv/vs-opslog', VIBESPACE_OPSLOG_CEPHFS_MONS: '10.0.0.1:6789', VIBESPACE_OPSLOG_CEPHFS_PATH: '/o', VIBESPACE_OPSLOG_CEPHFS_NAME: 'ops', VIBESPACE_OPSLOG_CEPHFS_SECRET: KEY };
+    const ENDED = { stderr: 'mount error 13 = Permission denied\n', err: { code: 32, killed: false, signal: null } }, KILLED = { stderr: '', err: { code: null, killed: true, signal: 'SIGTERM' } };
+    const SPAWN = { stderr: '', err: { code: 'ENOENT', errno: -2, syscall: 'spawn sudo', path: 'sudo', killed: false, signal: null } };   // the program never started (Node's spawn failure)
+    // sudo's own refusal quotes the whole command (sudoers: «Sorry, user %s is not allowed to execute '%s%s%s' as %s%s%s on %s.»)
+    const DENIED = { stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph 10.0.0.1:6789:/o /srv/vs-opslog -o name=ops,secret=${KEY},mds_namespace=cephfs' as root on h.\n`, err: { code: 1, killed: false, signal: null } };
+    // r9420 F1: a key value holding a line break (an env value made from a file with a break in it), wrapped by sudo across lines
+    const KEY_A = KEY.slice(0, 20), KEY_B = KEY.slice(20), ENV_NL = { ...ENV, VIBESPACE_OPSLOG_CEPHFS_SECRET: `${KEY_A}\n${KEY_B}` };
+    const WRAPPED = { stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph 10.0.0.1:6789:/o /srv/vs-opslog -o name=ops,secret=${KEY_A}\n    ${KEY_B},mds_namespace=cephfs' as root on h.\n`, err: { code: 1, killed: false, signal: null } };
+    const failOnce = async (src, tag, how, env = ENV) => {
+      const lines = [], warn = console.warn, seen = { mount: null };
+      cp.execFile = (file, args, o, cb) => {   // the stand-in: nothing runs; the mkdir answers, the mount fails as Node says a failure
+        if (typeof o === 'function') { cb = o; o = {}; }
+        if (args[1] === 'mount') {
+          seen.mount = [file, ...args].join(' ');
+          // r9420 F2: the runtime's REAL shape — its message AND the whole command (cmd) and the argument list (spawnargs) as fields
+          const e = Object.assign(new Error(`Command failed: ${[file, ...args].join(' ')}\n${how.stderr}`), { cmd: [file, ...args].join(' '), spawnargs: [file, ...args] }, how.err);
+          setImmediate(() => cb(e, '', how.stderr));
+        } else setImmediate(() => cb(null, '', ''));
+        return { on() { } };
+      };
+      Object.assign(process.env, env);
+      console.warn = (...a) => lines.push(a.map(String).join(' '));
+      try {
+        MCB.load('src/opslog.js', src, tag, src === OLSRC ? { same: true } : {}).setupOpslog('0.0.0-test');   // the product as it is: a copy of its own (env read at load)
+        for (let i = 0; i < 400 && !lines.some((l) => l.startsWith('[opslog]')); i++) await new Promise((r) => setTimeout(r, 5));
+      } finally {
+        console.warn = warn; cp.execFile = CP0;
+        for (const k of Object.keys(env)) { if (k in ENV0) process.env[k] = ENV0[k]; else delete process.env[k]; }
+      }
+      return { line: lines.find((l) => l.startsWith('[opslog]')) || '', mount: seen.mount };
+    };
+    const e1 = await failOnce(OLSRC, 'b98a7-ended', ENDED), k1 = await failOnce(OLSRC, 'b98a7-killed', KILLED), s1 = await failOnce(OLSRC, 'b98a7-spawn', SPAWN), d1 = await failOnce(OLSRC, 'b98a7-denied', DENIED);
+    const w1 = await failOnce(OLSRC, 'b98a7-wrapped', WRAPPED, ENV_NL);
+    const HEAD = '[opslog] cephfs mount failed — ops log disabled: ';
+    ok([e1, k1, s1, d1].every((x) => String(x.mount).includes(`secret=${KEY}`) && !holds(x.line))
+      && e1.line === HEAD + 'exit 32 — mount error 13 = Permission denied' && k1.line === HEAD + 'ended by SIGTERM at its 30 s bound' && s1.line === HEAD + 'not started (ENOENT)'
+      && d1.line.startsWith(HEAD + "exit 1 — Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph") && d1.line.includes(' -o …'),   // r9420: the whole -o word is the primary cut
+
+      `B-98a7: the key rode the mount's words (the premise), and each failure says its code, its signal and its own error line with no part of the key — «${e1.line}» · «${k1.line}» · «${s1.line}» · sudo's refusal «${d1.line}»`, { e1: e1.line, k1: k1.line, s1: s1.line, d1: d1.line });
+    ok(String(w1.mount).includes(KEY_A) && String(w1.mount).includes(KEY_B) && w1.line.startsWith(HEAD + 'exit 1 — ') && !holds(w1.line),
+      `B-98a7 (r9420 F1): a key holding a line break, wrapped by sudo across lines — the cut comes over the WHOLE output before the last line is chosen: «${w1.line}»`, w1.line);
+    const WRAPR = editAnchor(OLSRC, "  const own = cutMountSecret(stderr, { word, value: secret }).trim().split('\\n').filter(Boolean).pop() || '';\n",
+      "  let own = String(stderr || '').trim().split('\\n').filter(Boolean).pop() || '';\n  if (secret) own = own.split(String(secret)).join('…');\n", 'src/opslog.js');   // stale-pins: kept — 9041d5db5's order puts back
+    const w2 = await failOnce(WRAPR, 'b98a7-wrapped-red', WRAPPED, ENV_NL);
+    ok(holds(w2.line), `B-98a7 (r9420 F1) RED (9041d5db5's order — the last line chosen, then the whole value cut — in a copy): the key's second line stands in the journal — «${w2.line.split(KEY_B).join('<KEY-LINE-2>').slice(0, 150)}»`);
+    const CMDR = editAnchor(OLSRC, "_mountFailWords(err, stderr, process.env.VIBESPACE_OPSLOG_CEPHFS_SECRET || '', opts)", "String((err && err.cmd) || '')", 'src/opslog.js'), c2 = await failOnce(CMDR, 'b98a7-cmd-red', ENDED);
+    const ARGR = editAnchor(OLSRC, "_mountFailWords(err, stderr, process.env.VIBESPACE_OPSLOG_CEPHFS_SECRET || '', opts)", "String((err && err.spawnargs) || '')", 'src/opslog.js'), a2 = await failOnce(ARGR, 'b98a7-args-red', ENDED);
+    ok(holds(c2.line) && holds(a2.line), 'B-98a7 (r9420 F2) REDs (a copy printing the error\'s cmd field; one printing its spawnargs): the stand-in carries the runtime\'s real fields, so either print puts the key in the journal');
+    const OLD = editAnchor(OLSRC, "console.warn('[opslog] cephfs mount failed — ops log disabled:', _mountFailWords(err, stderr, process.env.VIBESPACE_OPSLOG_CEPHFS_SECRET || '', opts));", "console.warn('[opslog] cephfs mount failed — ops log disabled:', String(err?.message || 'not mounted').slice(0, 160));", 'src/opslog.js');   // stale-pins: kept — the RED puts the release's line back
+    const e2 = await failOnce(OLD, 'b98a7-ended-red', ENDED), k2 = await failOnce(OLD, 'b98a7-killed-red', KILLED);
+    ok(holds(e2.line) && holds(k2.line), `B-98a7 RED (the release's line, in a copy): Node's «Command failed: …» puts the key's characters in the journal — «${e2.line.split(KEY).join('<KEY>').slice(0, 150)}…»`);
+    const NOCUT = editAnchor(OLSRC, "  const own = cutMountSecret(stderr, { word, value: secret }).trim().split('\\n').filter(Boolean).pop() || '';\n", "  const own = String(stderr || '').trim().split('\\n').filter(Boolean).pop() || '';\n", 'src/opslog.js'), d2 = await failOnce(NOCUT, 'b98a7-denied-red', DENIED);
+    ok(holds(d2.line), `B-98a7 RED (the key not cut out of the program's own line, in a copy): sudo's refusal puts it in the journal — «${d2.line.split(KEY).join('<KEY>').slice(0, 150)}…»`);
+  }
 
   // ⑭ 主开发 r10191 / r10195 (the owner's word, 2026-12-08): OneDrive mounts default to HTTP/1.1 — ONE row cell (http1), ONE place in the
   // builder (httpArgs), the person's setting mounts.onedriveHttp1 turns it back; a daemon takes it at its START only (one transport a
@@ -1086,60 +1151,10 @@ try {
     const kept = await run14(MountManager, 'untouched');
     ok(kept.unmount === 0 && kept.kill === 0 && kept.mount === 0, `⑭ a running OneDrive daemon untouched: the setting changed between sweeps and a hub started over it — ${JSON.stringify(kept)} (no unmount, no kill, no mount)`);
     const MSRC14 = fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8');
-    const MMTear = require(MC14.write('src/mounts.js', editAnchor(MSRC14, '        const lv = await this._probeLiveness(m, mp);\n',
-      "        if (this._getSetting('mounts.onedriveHttp1') === false && m.type === 'onedrive' && !this._torn14) { this._torn14 = true; await this.unmount(m.id, { internal: true }); continue; }   // a planted teardown for the setting\n        const lv = await this._probeLiveness(m, mp);\n", 'src/mounts.js'), 'tear')).MountManager;
+    const MMTear = require(MC14.write('src/mounts.js', editAnchor(MSRC14, "        // decision site). A slow listing is never a teardown; the daemon's own silence (or a wedge the backend proves) is.\n",
+      "        // decision site). A slow listing is never a teardown; the daemon's own silence (or a wedge the backend proves) is.\n        if (this._getSetting('mounts.onedriveHttp1') === false && m.type === 'onedrive' && !this._torn14) { this._torn14 = true; await this.unmount(m.id, { internal: true }); continue; }   // a planted teardown for the setting\n", 'src/mounts.js'), 'tear')).MountManager;
     const torn = await run14(MMTear, 'torn');
     ok(torn.unmount === 1, `⑭ RED: a teardown made for the setting (planted in a copy) ⇒ the leg above sees it (${JSON.stringify(torn)})`);
-  }
-  // ── B-98a7 (主开发 r9359): THE OPS LOG's FAILED MOUNT SAYS NO PART OF ITS SECRET — src/opslog.js mounts its CephFS folder at the hub's
-  // start with the client key in mount's -o word (a named row of the spawn census until the file option is proven); a failed or timed-out
-  // mount was said with Node's own execFile message, «Command failed: <the program and every argument>»: the key's head, or all of it, in
-  // the journal. A stand-in execFile (nothing runs) fails the mount in Node's own error shapes — an ended failure with its own error
-  // line, a kill at the call's bound — and the warn line holds no part of the planted key; RED (the release's line, in a copy): the key
-  {
-    console.log('B-98a7: the ops log\'s failed CephFS mount is said by its code, its signal and its own error line — never its arguments');
-    const MCB = mutantCopies('mount-argv-b98a7', REPO), cp = require('node:child_process'), CP0 = cp.execFile, ENV0 = { ...process.env };
-    const OLR = path.join(REPO, 'src/opslog.js'), OLSRC = fs.readFileSync(OLR, 'utf8');
-    const KEY = ['AQB', 'x9QtZmVy', 'c2V5Y2xp', 'ZW50a2V5', 'MTIzNA=='].join('');   // a client key's shape, put together here (never a literal)
-    const holds = (t) => { for (let i = 0; i + 8 <= KEY.length; i++) if (String(t).includes(KEY.slice(i, i + 8))) return true; return false; };
-    const ENV = { VIBESPACE_OPSLOG_DIR: '/srv/vs-opslog', VIBESPACE_OPSLOG_CEPHFS_MONS: '10.0.0.1:6789', VIBESPACE_OPSLOG_CEPHFS_PATH: '/o', VIBESPACE_OPSLOG_CEPHFS_NAME: 'ops', VIBESPACE_OPSLOG_CEPHFS_SECRET: KEY };
-    const ENDED = { stderr: 'mount error 13 = Permission denied\n', err: { code: 32, killed: false, signal: null } }, KILLED = { stderr: '', err: { code: null, killed: true, signal: 'SIGTERM' } };
-    const SPAWN = { stderr: '', err: { code: 'ENOENT', errno: -2, syscall: 'spawn sudo', path: 'sudo', killed: false, signal: null } };   // the program never started (Node's spawn failure)
-    // sudo's own refusal quotes the whole command (sudoers: «Sorry, user %s is not allowed to execute '%s%s%s' as %s%s%s on %s.»)
-    const DENIED = { stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph 10.0.0.1:6789:/o /srv/vs-opslog -o name=ops,secret=${KEY},mds_namespace=cephfs' as root on h.\n`, err: { code: 1, killed: false, signal: null } };
-    const failOnce = async (src, tag, how) => {
-      const lines = [], warn = console.warn, seen = { mount: null };
-      cp.execFile = (file, args, o, cb) => {   // the stand-in: nothing runs; the mkdir answers, the mount fails as Node says a failure
-        if (typeof o === 'function') { cb = o; o = {}; }
-        if (args[1] === 'mount') {
-          seen.mount = [file, ...args].join(' ');
-          const e = Object.assign(new Error(`Command failed: ${[file, ...args].join(' ')}\n${how.stderr}`), how.err);
-          setImmediate(() => cb(e, '', how.stderr));
-        } else setImmediate(() => cb(null, '', ''));
-        return { on() { } };
-      };
-      Object.assign(process.env, ENV);
-      console.warn = (...a) => lines.push(a.map(String).join(' '));
-      try {
-        MCB.load('src/opslog.js', src, tag, src === OLSRC ? { same: true } : {}).setupOpslog('0.0.0-test');   // the product as it is: a copy of its own (env read at load)
-        for (let i = 0; i < 400 && !lines.some((l) => l.startsWith('[opslog]')); i++) await new Promise((r) => setTimeout(r, 5));
-      } finally {
-        console.warn = warn; cp.execFile = CP0;
-        for (const k of Object.keys(ENV)) { if (k in ENV0) process.env[k] = ENV0[k]; else delete process.env[k]; }
-      }
-      return { line: lines.find((l) => l.startsWith('[opslog]')) || '', mount: seen.mount };
-    };
-    const e1 = await failOnce(OLSRC, 'b98a7-ended', ENDED), k1 = await failOnce(OLSRC, 'b98a7-killed', KILLED), s1 = await failOnce(OLSRC, 'b98a7-spawn', SPAWN), d1 = await failOnce(OLSRC, 'b98a7-denied', DENIED);
-    const HEAD = '[opslog] cephfs mount failed — ops log disabled: ';
-    ok([e1, k1, s1, d1].every((x) => String(x.mount).includes(`secret=${KEY}`) && !holds(x.line))
-      && e1.line === HEAD + 'exit 32 — mount error 13 = Permission denied' && k1.line === HEAD + 'ended by SIGTERM at its 30 s bound' && s1.line === HEAD + 'not started (ENOENT)'
-      && d1.line.startsWith(HEAD + "exit 1 — Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph") && d1.line.includes('secret=…'),
-      `B-98a7: the key rode the mount's words (the premise), and each failure says its code, its signal and its own error line with no part of the key — «${e1.line}» · «${k1.line}» · «${s1.line}» · sudo's refusal «${d1.line}»`, { e1: e1.line, k1: k1.line, s1: s1.line, d1: d1.line });
-    const OLD = editAnchor(OLSRC, "console.warn('[opslog] cephfs mount failed — ops log disabled:', _mountFailWords(err, stderr, process.env.VIBESPACE_OPSLOG_CEPHFS_SECRET || ''));", "console.warn('[opslog] cephfs mount failed — ops log disabled:', String(err?.message || 'not mounted').slice(0, 160));", 'src/opslog.js');   // stale-pins: kept — the RED puts the release's line back
-    const e2 = await failOnce(OLD, 'b98a7-ended-red', ENDED), k2 = await failOnce(OLD, 'b98a7-killed-red', KILLED);
-    ok(holds(e2.line) && holds(k2.line), `B-98a7 RED (the release's line, in a copy): Node's «Command failed: …» puts the key's characters in the journal — «${e2.line.split(KEY).join('<KEY>').slice(0, 150)}…»`);
-    const NOCUT = editAnchor(OLSRC, "  if (secret) own = own.split(String(secret)).join('…');\n", '', 'src/opslog.js'), d2 = await failOnce(NOCUT, 'b98a7-denied-red', DENIED);
-    ok(holds(d2.line), `B-98a7 RED (the key not cut out of the program's own line, in a copy): sudo's refusal puts it in the journal — «${d2.line.split(KEY).join('<KEY>').slice(0, 150)}…»`);
   }
 } finally {
   fs.rmSync(D, { recursive: true, force: true });
