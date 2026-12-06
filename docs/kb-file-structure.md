@@ -1372,6 +1372,7 @@ scripts/test-engine-fleet-live.mjs — lane fleet-plugin-catalog heavy: a REAL s
 src/browser-clone.js — PURE New profile… "Copy logins from" (B-9669): the runtime/lock + cache tables a copy leaves behind (cloneSkip), cloneVerdict, sourceRows, cloneInput; the measured decrypt answer ⇒ kb-features.md
 src/browser-facts.js — SHARED what the browser CLI is on this machine: the version probe (10-min TTL, negative cached, never throws; a miss is a STATE `lastProbe` + the owner's bounded retry ladder, B-0b8c), the daemon runtime; the bare name resolves through resolveRealBinary ⇒ kb-file-structure.md
 src/browser-serve.js — SHARED (fs/os/path + the PURE model + browser-facts; the daemon bundles it) THE `browser-serve` OP TABLE + RUNNER (P4, §3.6/§7.3): version/status/start/stop/cdp-url of a PROFILE browser WHERE IT RUNS (in-process for device #0, inside the agentd for a paired machine) ⇒ kb-file-structure.md
+src/socket-dir.js — SHARED (fs) THE short socket folder's ONE check (row B-ae3c): <base>/vs-ab-<uid> verified (lstat first, never a symlink, this uid's, 0700); browser-env, the attach launch, the keeper and browser-serve ask it.
 src/server/browser-access.js — ORCH (P4) ONE way to reach a profile browser on ANY machine (the opencode-access shape): `call(hostId, op, params)` = local in-process / the `browser-serve` agentd op (an ssh host: its daemon installed over ssh) / an agent predating the op REFUSED `host_needs_daemon` (never a silent local fallback) ⇒ kb-file-structure.md
 src/server/egress-proxy.js — ORCH (§7.2.1 enforced) the allowlisting CONNECT/http proxy on loopback: admits ONLY what the PURE `egressVerdict` says (re-read per request; loopback never); lane-cloak: a cloak browser + the pinned download each run through one; refusals named ⇒ kb-file-structure.md
 src/server/browser-propose.js + src/lib/browser-proposal-card.js — a tier-2 `blocked` claim = ONE proposal (a chat card patched in place + a For-you item); Approve runs exactly its frozen fields (install, ONLY the host, switch / new CloakBrowser profile, agent told free) ⇒ kb-file-structure.md
@@ -5791,6 +5792,23 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   may not touch); production's is the literal `/tmp`. ONE journal line per root
   (`daemon socket would be N bytes …`, a declared kind), and `none` still emits
   nothing.
+* **ONE SOCKET ROOT FOR THE KEEPER AND A PAIRED MACHINE (row B-ae3c, 主开发 r9426)**: the fifth variable reached only a
+  conversation's own browser (and an ephemeral one, through its pairs) and the attach road's per-config root; a NAMED profile
+  on the driver road, its LEASES and a paired machine's named profile ran under the hub's default root, so a home of 39 bytes or
+  more with no runtime folder (a container) put every named socket past the driver's 103 bytes and nothing started. Now the
+  keeper decides its root ONCE at its creation (`keeperSocket`: `socketDirDecision` judged by the keeper's longest names,
+  `B.KEEPER_SOCKET_NAMES`, from its own HOME / XDG_RUNTIME_DIR and uid; `socketDirBase` injected for a suite), hands it to its
+  runtime (`createBrowserRuntime({socketDir})`: set under every call's own extras, after the `AGENT_BROWSER_*` scrub — a call's
+  pairs still name their own root), and answers it to the agent's CLI (`socketRootOf`, /resolve). ONLY WHERE NEEDED: a runtime
+  folder or a short home hands the driver EXACTLY the release's environment (test-browser-pin ⑦ pins it, with its red). A
+  folder that cannot be used (planted, foreign) is said once and a named start refuses BY NAME before anything is made
+  (`socket_dir_unavailable`, `B.socketRootRefusal`: the bytes, the cause, the way out — a runtime folder or a shorter home).
+  src/browser-serve.js decides the same once per process at `install` (`machineSocketRoot`) and its `start` refuses the same.
+  The folder's check is ONE (src/socket-dir.js), shared by browser-env, the attach launch, the keeper and browser-serve. A
+  browser running at the update moves nowhere: the short root is taken only where the old root could never hold a session.
+  browser-serve.js, browser-facts.js, browser-profiles.js and socket-dir.js are inputs of the device agent's bundle
+  (src/agentd/agentd.js requires browser-serve). Legs: test-browser-pin ⑦, test-remote-profile-start ⑥; the real driver:
+  test-browser-long-home (the box row).
 * **Every file it writes is 0600 and every directory 0700** (`FILE_MODE`,
   `DIR_MODE`, `mkdirPrivate` — which also chmods a pre-existing directory, since
   `mkdirSync`'s mode applies only to what it creates) (r3). The generated config

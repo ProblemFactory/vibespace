@@ -360,21 +360,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * directory and a chmod would follow it onto somebody else's directory.
    */
   function ensureSocketDir(dir) {
-    let st = null;
-    try { st = fs.lstatSync(dir); } catch (e) { if (e.code !== 'ENOENT') return { ok: false, why: `cannot stat it: ${e.message}` }; }
-    if (!st) {
-      // `recursive` so a base a suite hands in is made on demand (production's
-      // is `/tmp`, which exists); a symlink planted between the two lstats is
-      // tolerated by this call and caught by the second lstat below.
-      try { fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE }); } catch (e) { return { ok: false, why: `mkdir failed: ${e.message}` }; }
-      try { st = fs.lstatSync(dir); } catch (e) { return { ok: false, why: `vanished after mkdir: ${e.message}` }; }
-    }
-    if (st.isSymbolicLink()) return { ok: false, why: 'it is a SYMLINK, not a directory — something else planted that name in the shared tmp root' };
-    if (!st.isDirectory()) return { ok: false, why: 'it exists and is not a directory' };
-    const me = uid();
-    if (me !== null && st.uid !== me) return { ok: false, why: `it is owned by uid ${st.uid}, not this user (${me}) — a socket must never live in somebody else's directory` };
-    if ((st.mode & 0o777) !== DIR_MODE) { try { fs.chmodSync(dir, DIR_MODE); } catch (e) { return { ok: false, why: `cannot make it 0700: ${e.message}` }; } }
-    return { ok: true };
+    return require('../socket-dir.js').ownedSocketDir(dir, { recursive: true, uid: uid() });   // 主开发 r9426 (B-ae3c): the ONE check, shared
   }
 
   // ── D1: the floor, probed once and remembered, with ONE notice — latched on DELIVERY (r5)

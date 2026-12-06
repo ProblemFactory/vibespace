@@ -288,7 +288,7 @@ function keeper() { return installed; }
  *                    never admitted, never added to a list (identity verify r2, 2026-09-28); default none
  *   facts / runtime / limits / log / now / tickMs / guardSampleMs — injectable for the gate
  */
-function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
+function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} of the held registry's read again (a suite's fast clock) */, geoHold = null /* B-9584 U2c: the place hold's maker ({log, now, onEvent}) ⇒ src/server/browser-geo-hold.js create — a suite's stand-in */, dataDir, homeDir = os.homedir(), socketDirBase = null /* B-ae3c: the short socket folder's base (production: B.SOCKET_DIR_BASE; a suite hands its scratch) */, env = () => ({}), broadcast: broadcastIn = null, serverSetting = () => undefined, proxyLogins = null /* B-8b87: src/server/browser-proxy-logins.js — a profile proxy's login, read by the forwarder alone */,
   // B-7a30 unit 1': the CLI judge's one file check (injectable: the gate PLACES a stall in it), the doors' bound, the re-judge period
   // row B-98ea lane A: THE LINKED HOLDERS' witness (src/server/peer-link-engine.js) — `held(browserKey)` = a linked VibeSpace's holder
   // record names that key (it is never attached without its link's facts); `live(browserKey, facts)` = its link stands, its record
@@ -430,6 +430,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // (r2): the root a command lands under is computed from exactly what the
   // runtime launches and probes with
   const rtEnv = env() || {};
+  // 主开发 r9426 (row B-ae3c): THE KEEPER's SOCKET ROOT, DECIDED ONCE HERE. Every named call (launch, info, tab, close, the leases)
+  // runs under it (the runtime's `socketDir`) and socketRootOf answers it to the agent's CLI. ONLY when the root this hub's own env
+  // gives ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put our longest names past the driver's 103 bytes —
+  // otherwise nothing is set and every call hands the driver exactly the release's environment. The short folder is the one
+  // shared check's (src/socket-dir.js); a folder that cannot be used is said once, and a named start refuses by name
+  const keeperSocket = (() => {
+    if (process.platform === 'win32') return { needed: false };
+    const uid0 = typeof process.getuid === 'function' ? process.getuid() : null;
+    const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: rtEnv.HOME || homeDir, xdgRuntimeDir: typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null, socketDir: null, uid: uid0, base: socketDirBase || B.SOCKET_DIR_BASE });
+    if (!d.needed) return d;
+    if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
+    const r = require('../socket-dir.js').ownedSocketDir(d.dir, { recursive: true, uid: uid0 });
+    if (!r.ok) { try { log.warn?.(`[browser] ${B.socketRootRefusal(d, r.why)}`); } catch { } return { ...d, refused: r.why }; }
+    return { ...d, use: d.dir };
+  })();
   // lane browser-admin 2b: the browser CLI VibeSpace drives — the PINNED install first when `browser.cli` asks for it (the
   // keeper's in-memory answer, `cliPinPath`; never an fs read per call), else PATH; `bfPath` = the PATH binary alone (the
   // panel's "on PATH" fact)
@@ -443,7 +458,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // keeper requires nothing of that module), so its ephemeral profiles and Xvfb auth files stay off the RAM-backed /tmp
   let daemonTmpMade = null; // made ONCE (data/ may be a network mount — never an mkdir per CLI call)
   const daemonTmp = () => { if (daemonTmpMade) return daemonTmpMade; const d = F.makeBrowserTmpDir({ dataDir, log }); if (d) daemonTmpMade = d; return d; }; // lane browser-tmpdir-socket-length: only while Chrome's socket fits, else a short /var/tmp root
-  const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp }));
+  const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp, socketDir: keeperSocket.use || null }));
   /**
    * takeover r3 (finding 2): THE CONFIG IS NAMED, NEVER SEARCHED. Without
    * AGENT_BROWSER_CONFIG the binary searches `~/.agent-browser/config.json`
@@ -1121,7 +1136,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function socketRootOf(pairs = null) {
     const own = pairsEnv(pairs).AGENT_BROWSER_SOCKET_DIR;
     const runtimeDir = typeof rtEnv.XDG_RUNTIME_DIR === 'string' && rtEnv.XDG_RUNTIME_DIR ? rtEnv.XDG_RUNTIME_DIR : null;
-    const r = B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: runtimeDir, socketDir: typeof own === 'string' && own ? own : null });
+    const r = B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: runtimeDir, socketDir: typeof own === 'string' && own ? own : (keeperSocket.use || null) });   // B-ae3c: the keeper's own root, decided once (the CLI meets the daemon the keeper started)
     return { socketDir: r.root, runtimeDir, via: r.via };
   }
   function browserView(rec) {
@@ -5906,6 +5921,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // VERIFY r2 M1: BEFORE EVERY LAUNCH ON THE DIRECTORY — a dead daemon's browser is ended first (in flight: waited),
       // then the lock's holder judged: the keeper's own orphan ended, anything else refused `profile_locked` by name
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } }
+      if (keeperSocket.needed && !keeperSocket.use) throw failed('socket_dir_unavailable', B.socketRootRefusal(keeperSocket, keeperSocket.refused));   // B-ae3c: no root fits — said by name, nothing launched
       const lk = await clearProfileLock(p, ns, prevRec);
       if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
       { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`); }   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts

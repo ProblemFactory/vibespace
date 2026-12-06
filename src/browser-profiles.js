@@ -474,6 +474,21 @@ function socketRootFor({ home, xdgRuntimeDir, socketDir } = {}) {
   if (xdgRuntimeDir) return { root: `${String(xdgRuntimeDir)}/agent-browser`, via: 'XDG_RUNTIME_DIR' };
   return { root: `${String(home || '')}/.agent-browser`, via: 'HOME' };
 }
+/** 主开发 r9426 (B-ae3c): the tail past the root for ANY namespace and session — `/namespaces/<ns>/run/<session>.sock`. */
+function socketTailFor({ ns, session } = {}) {
+  const n = String(ns || ''), se = String(session || n);
+  return utf8Bytes(`/namespaces/${n}/run/${se}.sock`);
+}
+/** B-ae3c: the LONGEST names the keeper runs under one root — a named profile's namespace (`vs-bp-<8 hex>`, its own session
+ *  the same) and a lease's session in it (`vs-bk-<8 hex>`); an ephemeral's are a conversation's (`vs-bk-…`, its own pairs). All
+ *  14 characters today: the keeper's root is judged ONCE by these, never per call. */
+const KEEPER_SOCKET_NAMES = Object.freeze({ ns: sessionNameFor('bp-00000000'), session: sessionNameFor('bk-00000000') });
+/** B-ae3c: what the PERSON reads when a named browser cannot start because no socket root fits — the bytes, the cause, the way
+ *  out (主开发 r9426: line 6's words). `d` = socketDirDecision's answer, `why` = why the short folder could not be used. */
+function socketRootRefusal(d, why) {
+  const dd = d || {};
+  return `the browser could not start: this machine's browser socket folder ${dd.root || '?'} would make a socket path of ${dd.bytes || '?'} bytes (the browser driver allows ${dd.max || SOCKET_PATH_MAX}), and the short folder ${dd.dir || '?'} could not be used: ${String(why || 'unknown').slice(0, 200)}. Starting VibeSpace with a runtime folder (XDG_RUNTIME_DIR) or a shorter home path fixes it.`;
+}
 /** A shell-safe base for the short directory: our own literal, or a scratch
  *  base a suite hands in. Anything a shell could read as syntax falls back to
  *  the literal — the fragment interpolates it unquoted-by-construction. */
@@ -490,9 +505,9 @@ function socketDirBaseOf(base) {
  *               suite hands in could be long; the ORCH refuses to emit a
  *               remedy that does not remedy)
  */
-function socketDirDecision({ browserKey, home, xdgRuntimeDir, socketDir, uid, base } = {}) {
+function socketDirDecision({ browserKey, names = null, home, xdgRuntimeDir, socketDir, uid, base } = {}) {
   const r = socketRootFor({ home, xdgRuntimeDir, socketDir });
-  const tail = socketTailBytes(browserKey);
+  const tail = names ? socketTailFor(names) : socketTailBytes(browserKey);   // 主开发 r9426 (B-ae3c): judged by the NAMES a caller runs
   const bytes = utf8Bytes(r.root) + tail;
   const dir = `${socketDirBaseOf(base)}/vs-ab-${Number.isInteger(uid) && uid >= 0 ? uid : 'u'}`;
   const dirBytes = utf8Bytes(dir) + tail;
@@ -3813,7 +3828,7 @@ module.exports = {
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,
   browserKeyFor, LATE_KEY_WHYS, lateKeyVerdict, lateKeyRefusal, lateDefaultPin, isPinWitness, isEmptyPinWitness, witnessCap, // B-f7ab: the late key (first use); r2: the witnessed default (a PREFERENCE — the list admits)
   VARIANTS, REJECTED_VARIANTS, ISOLATED_VARIANTS, isolatedVariant, variantLadder, fencedRungReason, configNamesProfile,
-  driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
+  driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, socketTailFor, KEEPER_SOCKET_NAMES, socketRootRefusal, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
   USER_CONFIG_REL, PROJECT_CONFIG_NAME, layerProjectConfig,
   DEFAULT_IDLE_TIMEOUT_MS, idleTimeoutMs, childUrlKey,
   browserEnvFor,

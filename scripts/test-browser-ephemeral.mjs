@@ -426,7 +426,7 @@ const auditLines = () => { try { return fs.readFileSync(k.auditFile, 'utf8').tri
     const ksrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     // (verify r2 G4: the anchor carries the pinned-CLI rung lane browser-admin 2b added — the old spelling matched nothing and
     // this control judged the UNPATCHED keeper, red on the lane head)
-    const kpre = editAnchor(ksrc, 'const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp }));', 'const rt = runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp });', "src/server/browser-keeper.js"); // int236: + lane browser-resource-care's tmpDir (the old anchor matched nothing)
+    const kpre = editAnchor(ksrc, 'const rt = configured(runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp, socketDir: keeperSocket.use || null }));', 'const rt = runtime || F.createBrowserRuntime({ env: rtEnv, log, pinned: pinnedCli, tmpDir: daemonTmp, socketDir: keeperSocket.use || null });', "src/server/browser-keeper.js"); // int236: + lane browser-resource-care's tmpDir (the old anchor matched nothing)
     const { createRequire: cr } = await import('node:module');
     const kreq = cr(path.join(REPO, 'src/server/browser-keeper.js'));
     const km = { exports: {} }; new Function('module', 'exports', 'require', '__dirname', '__filename', kpre)(km, km.exports, kreq, path.join(REPO, 'src/server'), path.join(REPO, 'src/server/browser-keeper.js'));
