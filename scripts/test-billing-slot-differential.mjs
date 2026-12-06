@@ -53,7 +53,7 @@ ck(`the spend stage's rows are read from test-billing-slot-parity's ROWS (${ROWS
 
 // ── THE WORLD: one pool P of two members A and B (A its default), the real accounts and engine over a temp data folder ──
 let worlds = 0;
-function world({ backend = 'claude', hot = true, AMC = AccountManager } = {}) {
+function world({ backend = 'claude', hot = true, AMC = AccountManager, answerThrows = false } = {}) {
   const sessions = new Map();
   const root = path.join(scratchDir('billing-slot-differential'), 'w' + (++worlds)), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache');   // scratchDir answers ONE folder a process: each world its own under it
   if (backend === 'codex') process.env.CODEX_HOME = path.join(root, 'shared-codex');   // the codex seeder's shared home: the scratch one, never a real ~/.codex
@@ -77,7 +77,7 @@ function world({ backend = 'claude', hot = true, AMC = AccountManager } = {}) {
       getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
       getAutoResume: () => autoResume, getQuotaProbe: () => null, getSessionMetaStore: () => null,
       // B-87fd (3) the readings stage (主开发 r9206): THE HUB's WIRING, as server.js hands it — the cost writer's one answer over this world's stores
-      memberAnswerFor: (s0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0),
+      memberAnswerFor: answerThrows ? () => { throw new Error('a stand-in for a wire that throws'); } : (s0) => require(path.join(REPO, 'src/server/usage-attribution.js')).create({ activeSessions: sessions, accounts: am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s0),
     });
     const name = (x) => (x === P ? 'the pool P' : x === id.A ? 'A' : x === id.B ? 'B' : x == null ? 'nobody' : String(x));
     return { am, eng, P, id, backend, sessions, name, dataDir };
@@ -934,7 +934,7 @@ ck(`READINGS: the rows that abstain in every scene are the wall's scope (${absta
 // the cost writer's ONE ANSWER (usage-attribution memberAnswerFor, handed by the hub's wiring) — H7, H8 and H9 at nought above ──
 console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cache\'s «lost» from the one answer');
 {
-  const SERVED_ASK = "  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch { return null; } }\n";
+  const SERVED_ASK = "  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }\n";
   const engLinkRead = engText.split(SERVED_ASK).length === 2 ? M.load(ENG_REL, withExports(anchored(engText, SERVED_ASK, '  /* RED: the link\'s reading, as the release read it */\n', 'served-by-the-link')), 'served-link') : null;
   const REQ = (model) => ({ type: 'assistant', message: { model, usage: { input_tokens: 12, output_tokens: 3 } }, timestamp: new Date().toISOString() });
   // RED of the table: the two places read the link — the partings come back in H7, H8 and H9, and only there
@@ -967,7 +967,8 @@ console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cac
   ck(`READINGS CURE RED (2): the link's reading stamps A where the provider served (${pvR && pvR.stamp})`, !!pvR && pvR.stamp === 'A', pvR);
   // (3) WHERE THE RECORD CANNOT SAY (a move whose row did not land: the record lags) both places say nobody — no stamp, never «lost» — and the
   // warm hold that leaves ends one cache TTL after the last request (no state stands with nothing left to change it; the next request stamps again)
-  { const w = world()(engX); const sid = 'sess-diff-cure-lag';
+  const lagWorld = async (E) => {
+    const w = world()(E); const sid = 'sess-diff-cure-lag';
     w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
     const st = w.am.slotTransitions, file0 = st.file, dir = path.join(w.dataDir, 'not-a-file-cure'); fs.mkdirSync(dir, { recursive: true }); st.file = dir;
     try { w.am.ensureSessionPoolLink(w.P, sid, w.id.B, { why: 'auto-switch' }); } finally { st.file = file0; }   // its move's row does not land
@@ -977,10 +978,56 @@ console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cac
     const now = Date.now(); let f = {}; await quiet(async () => { f = w.eng.cacheFactsOf(s, now) || {}; });
     const APA = require(path.join(REPO, 'src/account-pool-auto.js'));
     const ttl = Number(f.cacheTtlSec) || 0, last = Number(s._lastRequestAt) || 0;
-    const warmNow = APA.warmCache({ ...f, nowMs: now }).warm === true, warmAfter = APA.warmCache({ ...f, nowMs: last + ttl * 1000 + 1 }).warm === true;
-    const got = { stamp: s._lastRequestMember ?? null, lost: f.lost === true, ttl, warmNow, warmAfter };
+    return { stamp: w.name(s._lastRequestMember ?? null), lost: f.lost === true, ttl, warmNow: APA.warmCache({ ...f, nowMs: now }).warm === true, warmAfter: APA.warmCache({ ...f, nowMs: last + ttl * 1000 + 1 }).warm === true };
+  };
+  { const got = await lagWorld(engX), gotR = engLinkRead ? await lagWorld(engLinkRead) : null;
     ck(`READINGS CURE (3): where the record cannot say (its move did not land), the stamp is nobody and the cache is not «lost»; the warm hold that leaves ends one cache TTL after the last request (${JSON.stringify(got)})`,
-      got.stamp === null && got.lost === false && ttl > 0 && warmNow && !warmAfter, got); }
+      got.stamp === 'nobody' && got.lost === false && got.ttl > 0 && got.warmNow && !got.warmAfter, got);
+    ck(`READINGS CURE RED (3), r9244 (2): the link's reading stamps B there, the record lagging (${JSON.stringify(gotR)})`, !!gotR && gotR.stamp === 'B', gotR); }
+  // r9244 (2): THE BRANCHES NO LEG REACHED — a hold that names a removed member, a ledger held, a ledger unread, a conversation in no pool:
+  // each stamps nobody (the one answer says nobody), never a member the process does not bill
+  const branch = async (how) => {
+    const w = world(how === 'gone' ? { backend: 'codex' } : {})(engX); const sid = 'sess-diff-cure-' + how;
+    if (how !== 'gone' && how !== 'nopool') { w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick(); }
+    const s = how === 'gone' ? conv(w, sid, { _heldPoolMember: 'acct-removed-made-up', _heldPoolOrigin: 'stamp' }) : how === 'nopool' ? conv(w, sid, { _accountId: w.id.A }) : conv(w, sid);
+    if (how === 'held') w.am.slotTransitions.latestAt = () => { throw Object.assign(new Error('a stand-in for a held slot ledger'), { code: 'ELEDGERHELD' }); };
+    if (how === 'unread') w.am.slotTransitions.latestAt = () => { throw new Error('a stand-in for an unread slot ledger'); };
+    w.sessions.set(sid, s);
+    await quiet(async () => w.eng.noteModelRequest(s, REQ(how === 'gone' ? 'gpt-5' : 'claude-sonnet-5-5')));
+    let f = {}; await quiet(async () => { f = w.eng.cacheFactsOf(s) || {}; });
+    return { stamp: w.name(s._lastRequestMember ?? null), lost: f.lost === true };
+  };
+  for (const [how, words] of [['gone', 'a hold that names a member that no longer exists'], ['held', 'the slot ledger held'], ['unread', 'the slot ledger unread'], ['nopool', 'a conversation in no pool']]) {
+    const g = await branch(how);
+    ck(`READINGS CURE (r9244 (2)): ${words} — the stamp is nobody and the cache is not «lost» (${JSON.stringify(g)})`, g.stamp === 'nobody' && g.lost === false, g);
+  }
+  // r9244 (1): THE ORDER IS TYPED TWICE — the writer's live branch (recordUsageAttribution) and memberAnswerFor, compared in every cost scene,
+  // so an edit to one reaches the other. RED: a memberAnswerFor that asks the record first (the hold not asked) parts from the writer
+  const UA_SRC = fs.readFileSync(path.join(REPO, 'src/server/usage-attribution.js'), 'utf8');
+  const HOLD_ASK = '    const hold = holdOf(pool, session._heldPoolMember || null);\n    if (hold) return hold.gone ? null : hold.id;\n';
+  const UArecordFirst = UA_SRC.split(HOLD_ASK).length === 2 ? M.load('src/server/usage-attribution.js', anchored(UA_SRC, HOLD_ASK, '    /* RED: the record first, the hold not asked */\n', 'answer-record-first'), 'answer-record-first') : null;
+  const sameOrder = async (UAa) => {
+    const parts = [];
+    for (const sc of COST_SCENES) {
+      const { w, s } = await sc.make(() => sc.W(AccountManager)(engX));
+      let ans = null, line = null;
+      await quiet(async () => { for (const n of ['heldPoolMemberFor', 'poolMemberOfSessionFor']) { try { await (RUN_R[n] || RUN[n])(w, s); } catch { } }   // the held memo first, as the hub's own first answer
+        ans = UAa.create({ activeSessions: w.sessions, accounts: w.am, usageHistory: { recordAttribution() { } } }).memberAnswerFor(s);
+        line = lineOf(w, s, true); });
+      if (line !== (ans === null ? 'no line' : ans)) parts.push(`${sc.key}: the writer ${w.name(line)}, the answer ${w.name(ans)}`);
+    }
+    return parts;
+  };
+  { const p = await sameOrder(UA), pR = UArecordFirst ? await sameOrder(UArecordFirst) : null;
+    ck(`READINGS CURE (r9244 (1)): the writer's live branch and memberAnswerFor give the same answer in every cost scene, H1 to H9 (${p.join('; ') || 'no parting'})`, p.length === 0, p);
+    ck(`READINGS CURE RED (r9244 (1)): a memberAnswerFor that asks the record first parts from the writer where a hold decides (${pR ? pR.join('; ') : 'no copy'})`, !!pR && pR.some((x) => x.startsWith('H9:')), pR); }
+  // r9244 (5): A WIRE THAT THROWS IS SAID ONCE — two asks, one journal line; both say nobody
+  { const w = world({ answerThrows: true })(engX); const sid = 'sess-diff-cure-wire'; w.am.ensureSessionPoolLink(w.P, sid, w.id.A, { why: 'spawn' }); await tick();
+    const s = conv(w, sid); w.sessions.set(sid, s);
+    const warns = [], w0 = console.warn; console.warn = (...a) => warns.push(a.join(' '));
+    let a1, a2; try { a1 = w.eng.servedMemberOf(s); a2 = w.eng.servedMemberOf(s); } finally { console.warn = w0; }
+    const said = warns.filter((x) => x.includes('the cost writer\'s one answer did not answer')).length;
+    ck(`READINGS CURE (r9244 (5)): a wire that throws says nobody (${w.name(a1 ?? null)}, ${w.name(a2 ?? null)}) and is said ONCE in the journal (${said})`, a1 == null && a2 == null && said === 1, { a1, a2, said }); }
   // (4) THE HUB's WIRING IS PINNED: server.js hands the engine the one answer from the writer's own create(); a hub without the wire is RED
   const SV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), UAT = fs.readFileSync(path.join(REPO, 'src/server/usage-attribution.js'), 'utf8');
   const WIRE = '  memberAnswerFor: (s) => memberAnswerFor(s),', MADE = "const { recordUsageAttribution, memberAnswerFor } = require('./src/server/usage-attribution.js').create(";
@@ -989,6 +1036,6 @@ console.log('THE READINGS STAGE\'s CURE (r9206): the served-by stamp and the cac
   ck('READINGS CURE RED (4): a server.js that forgot the wire is red here, never quietly the link\'s reading', !wired(SV.replace(WIRE, '')));
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 18, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 19, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

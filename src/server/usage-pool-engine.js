@@ -7230,14 +7230,12 @@ function noteCompacted(session, rec, now = Date.now()) {
   persistRequestStamp(session);
   kickPoolEval({ kick: false });   // B-37f9: OWED — the free move window closes at the next request-out; never held by the kicks' gate (the release's road)
 }
-/** THE MEMBER THAT SERVED A REQUEST = the member the conversation's link named when that request went out (round 4). The
- *  CLI re-reads its credential at EVERY request (inc-mttbrtc0-6049: a re-point inside a single turn reached its very next
- *  request), so the link at this record is the member this request — and its prompt cache — went to. Never the turn's
- *  reading pin (`_turnReadingSlot`): that attributes READINGS to one member per turn; it is no credential, and round 3's
- *  use of it read a cache freshly written on B after a mid-turn A → B re-point as lost. THE ONE RACE: a re-point while a
- *  request is out stamps the new member for a request the old one served; it lasts until the next request, which the new
- *  member serves anyway. linkMemberOf is also the «lost» side of cacheFactsOf: where the NEXT request goes (null when the
- *  conversation is no pool's). */
+/** THE CONVERSATION's LINK: the member its pool link names now (null when the conversation is no pool's). It is NOT the member a
+ *  request went to: since B-87fd (3)'s readings stage (主开发 r6701 (b), r9206) noteModelRequest's stamp and cacheFactsOf's «lost»
+ *  side ask servedMemberOf (the cost writer's ONE ANSWER: the process's hold first, then the slot record) — a held Codex process or a
+ *  provider bills a member the link does not name. The link's reading stands for those two only in an engine made without the hub's
+ *  wire (a test world). Round 4's fact holds for the link itself: the CLI re-reads its credential at EVERY request
+ *  (inc-mttbrtc0-6049); never the turn's reading pin (`_turnReadingSlot`). */
 function linkMemberOf(session) {
   try {
     const poolId = session && session._accountId;
@@ -7251,8 +7249,9 @@ function linkMemberOf(session) {
  *  alone: a held Codex process or a provider bills a member the link does not name. null where the record cannot say: no stamp, never
  *  «lost» — the warm hold then ends one cache TTL after the last request, and the next request stamps again. THE LINK's READING BELOW IS
  *  FOR A TEST WORLD ONLY (an engine made without the hub's wire); the hub's wiring (server.js) is pinned, red without it */
+let _servedWireSaid = false;   // 主开发 r9244 (5): a wire that throws is said ONCE — seen at run time, not only by its pin
 function servedMemberOf(session) {
-  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch { return null; } }
+  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch (e) { if (!_servedWireSaid) { _servedWireSaid = true; console.warn(`[pool] the cost writer's one answer did not answer (${String((e && e.message) || e).slice(0, 160)}) — the served-by stamp and the cache's «lost» say nobody while it does not (said once)`); } return null; } }
   return linkMemberOf(session);   // a test world only: no hub wiring handed the one answer
 }
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown
@@ -7295,9 +7294,9 @@ function flushRequestStamps() {
  *    now (src/spend-authorizer.js overageState: mode 'allowed' is extra usage ENABLED but
  *    NOT in use — that member still serves on the hour) ⇒ the 5-minute TTL.
  *  · lost = WHERE THE CACHE LIVES (round 3 — no ledger walk): the member that served the
- *    last request (`_lastRequestMember`, stamped by the same writer from the link at that
- *    request — round 4: the CLI re-reads its credential per request —, persisted with the
- *    stamp) is not the member the conversation's link names now. A move and a return is
+ *    last request (`_lastRequestMember`, stamped by the same writer from the ONE ANSWER at that
+ *    request — servedMemberOf: the process's hold first, then the slot record, B-87fd (3) r9206 —,
+ *    persisted with the stamp) is not the member the one answer names now. A move and a return is
  *    not lost; a same-target sweep moves nothing. No member stamped (a terminal-mode
  *    session: no stream names a request; a stamp older than round 3) ⇒ not lost.
  *  · inFlight + turnStartedAt = THE TURN LAW, BOUNDED (round 3): a request is out
