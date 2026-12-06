@@ -784,6 +784,26 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const laRed = await lookAgain(redL("    if (!personTab(w, e)) return false;   // r9294 (2): it LOOKS AGAIN inside the drain — a tab no longer the person's keeps what it holds", '    // (no look again)', 'law-free-no-look'));
     ok(laRed.held && laRed.removed >= 1 && !laRed.alive, '⑪ RED «the take-away that never looks again»: the agent\'s authenticator removed from what is now its tab', laRed);
   }
+  // ⑫ B-8b15 stage 2's follow (主开发 r9270 (4)): A TAB IS NEVER LEFT WITHOUT FOR GOOD — the arm's pairing answered nothing (the tab's
+  // record holds no authenticator; the door and the belt then skip it): the agent's next sign-in pairs a FRESH one inside the tab's
+  // drain and loads its key there. RED: a copy without that pairing releases the sign-in to Chrome's own window with no key loaded
+  {
+    const fresh = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); X.world.fail = new Map([['WebAuthn.addVirtualAuthenticator', 'refused by the leg (the arm\'s pairing answers nothing)']]);
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
+      const atArm = authOf5(X); X.world.fail = null;
+      X.start(1, 'vercel.com'); await until2(() => released(X) > 0, 1000); await sleep2(5);
+      const a = authOf5(X);
+      const out = { atArm, auth: a, alive: !!a && X.world.chrome.auths.has(a), keys: a ? [...(X.world.chrome.creds.get(a) || [])].map((x) => String(x).replace(/=+$/, '')) : [], released: released(X), said: X.world.said.filter((l) => /held no passkey authenticator at a sign-in — a fresh one paired/.test(l)).length };
+      X.D.shutdown(); return out;
+    };
+    const f = await fresh(null);
+    ok(f.atArm === null && f.alive && JSON.stringify(f.keys) === '["Kvault005"]' && f.released === 1 && f.said === 1, '⑫ (r9270 (4)) the arm\'s pairing answered nothing — the agent\'s next sign-in pairs a FRESH authenticator inside the drain, loads its key there and says it once', f);
+    const dsF = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const fRed = await fresh(mutantCopies('browser-passkey-fresh', REPO).write('src/server/browser-dialogs.js', anchored(dsF, "    if (!e.pk.auth && !person && pks && e.pk.armed) { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrain(w, e, () => pkPairFresh(w, e, 'at a sign-in')); if (rec.outcome !== 'pending') return; }", '    if (false) { /* (no fresh pairing) */ }', 'no fresh pairing'), 'no-fresh-pairing'));
+    ok(fRed.atArm === null && !fRed.auth && fRed.keys.length === 0 && fRed.released === 1, '⑫ RED «left without for good» (stage 2 as lined): the sign-in is released to Chrome\'s own window, no authenticator, no key', fRed);
+  }
 }
 
 clearInterval(keepAlive);

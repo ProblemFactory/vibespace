@@ -437,7 +437,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     moveTab('watch-down', { profileId: w.profileId }); // B-21cc (r2849): the hub is blind to every mover until it watches again
     w.fencesRearmed = false;
     for (const id of w.pkForYou.values()) { try { forYou?.resolve?.(id); } catch { /* the tray's own failure */ } } w.pkForYou.clear(); // lane browser-passkey
-    for (const e of w.targets.values()) pkLeftEnd(w, e, 'down'); // B-97ae round 2: the socket (the browser, the hub) went — its sessions took their authenticators (S12)
+    for (const e of w.targets.values()) { pkLeftEnd(w, e, 'down'); pkTabMarksGo(w, e); } // r9270: its tabs' said-once marks go too. B-97ae round 2: the socket (the browser, the hub) went — its sessions took their authenticators (S12)
     for (const rec of [...w.prompts.values()]) dropPrompt(w, rec, 'down'); // lane browser-ui-prompts: a gone socket's paused sign-in is Chrome's again
     w.ready();
     for (const fn of w.waiting.values()) { try { fn({ error: { message: why } }); } catch { /* */ } }
@@ -653,6 +653,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (e.inflightCredReqs) e.inflightCredReqs.clear();
         if (PK.endPending(e.pk.records, { now: now() }).length) passkeyChanged(w, e); // lane browser-passkey: a closed tab waits for nothing
         pkLeftEnd(w, e, 'closed'); // B-97ae walk (b): the closed tab took the key it kept
+        pkTabMarksGo(w, e); // r9270: the tab left the watch — its said-once marks go with it (the set holds no more than the tabs watched)
         if (w.prompts.has(tid)) dropPrompt(w, w.prompts.get(tid), 'tab-closed'); // lane browser-ui-prompts
         if (e.owner && keeper && typeof keeper.forgetOwnTab === 'function') { try { keeper.forgetOwnTab(w.profileId, e.owner, tid); } catch { /* the keeper's own failure */ } } // verify r3 #2: the persisted witness goes with the tab
         if (e.loop) { e.loop = null; emit({ kind: 'loop-cleared', profileId: w.profileId, targetId: tid, why: 'tab-closed' }); } // lane site-reset: a closed tab's loop is over
@@ -2478,6 +2479,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (pks) pkRead();   // r3261: the store's first read happens HERE, before any verdict over its rows
     if (pkHeld()) { if (person) return pkCtl(w, e, rec, 'release'); /* the PERSON's own ceremony: Chrome's own window — the vault offers nothing it cannot read */ rec.refused = true; rec.why = 'passkeys_unread'; pkTrace(w, e, rec, 'refused', { why: rec.why }); await pkCtl(w, e, rec, 'refuse'); passkeyChanged(w, e); return { verdict: 'refuse', why: rec.why }; }   // r3261 (a)/(b): HELD — refused BEFORE the ceremony answers the site: nothing paired, nothing loaded, no key made; the agent told the hold
     if (person && rec.conditional) { rec.passed = true; return pkCtl(w, e, rec, 'pass'); } // acceptance r2: his AUTOFILL get (the page's, at load — a pick by nature, open as long as the page) goes to Chrome as is: no vault key, and it holds no queue — acceptance r3: Chrome takes ONE WebAuthn request per page (a modal one beside it is refused with OperationError — measured), so the hook ends it when his «Sign in with a passkey» starts (installHook's `supersede`)
+    if (!e.pk.auth && !person && pks && e.pk.armed) { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrain(w, e, () => pkPairFresh(w, e, 'at a sign-in')); if (rec.outcome !== 'pending') return; } // r9270 (4): A TAB IS NEVER LEFT WITHOUT FOR GOOD — the agent's sign-in on a tab whose pairing answered nothing pairs a fresh one, inside the tab's drain, before it goes on
     if (!e.pk.auth && !person) return pkCtl(w, e, rec, 'release'); // no authenticator on this tab: Chrome's own behaviour (said passkey_open if it never ends)
     if (e.pk.draining && !(await drained())) return; // ONE ceremony per tab at a time: the last one's unload first (r7: no cap — a slow browser is waited for)
     const pid = w.profileId, part = PS.profileOf(pkRead(), pid);
@@ -2572,6 +2574,12 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     clearTimeout(t);
   }
   const pkSlowKey = (w, e) => 'pk-drain:' + w.profileId + ':' + e.targetId;
+  // r9270 (the MUST): a pairing's line is said ONCE BY THE TAB (r9047) — the mark holds the profile and the tab, never the dead
+  // authenticator's id (new at every pairing: the twice-a-second picture road said a line every 500 ms and the set grew for good);
+  // both marks go when the tab leaves the watch (Target.targetDestroyed) or the watch goes down (down)
+  const pkReviveKey = (w, e) => 'pk-revive:' + w.profileId + ':' + e.targetId;
+  const pkFreshKey = (w, e) => 'pk-fresh:' + w.profileId + ':' + e.targetId;
+  const pkTabMarksGo = (w, e) => { sayOnce.delete(pkReviveKey(w, e)); sayOnce.delete(pkFreshKey(w, e)); };
   /** r7 (acceptance r6 BREAK 6): a sign-in that waits on the tab's clean-up keeps its page's hold — the hook's `wait` (its timer
    *  re-armed, as a card's heartbeat does) at once and every holdBeatMs while the gate waits and then pairs / loads, for holdMaxMs
    *  at most (then the page's own hold ends its request: the gate loads nothing for it). → stop. */
@@ -2609,6 +2617,26 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     return a === 'refused' && (PK_ENV_GONE_RE.test(said) || PK_NO_AUTH_RE.test(said)) ? 'lost' : a;
   }
   const pkCredential = (row, key, signCount) => ({ credentialId: b64(row.credentialId), isResidentCredential: true, rpId: row.rpId, privateKey: key, ...(row.userHandle ? { userHandle: b64(row.userHandle) } : {}), signCount, ...(row.userName ? { userName: row.userName } : {}), ...(row.displayName ? { userDisplayName: row.displayName } : {}) }); // (the gate's own shape)
+  /** r9270 (4): A TAB IS NEVER LEFT WITHOUT FOR GOOD. Where a pairing answered nothing and the tab's record was written with no
+   *  authenticator, the door and the belt skip the tab (nothing there to lose) and the sign-in's read-back has nothing to read. What
+   *  pairs it again: the next attach of the tab (armHook), a hand-back to the agent (toAgent) and, here, THE AGENT'S NEXT SIGN-IN,
+   *  inside the gate's drain, before it loads. The same look-again as pkReviveNow: a watch gone to the person's own mode, a tab
+   *  attached again or one that holds an authenticator by now gets the new one taken away and nothing written. → true | false */
+  async function pkPairFresh(w, e, why) {
+    if (!pks || w.state !== 'open' || w.mode === 'person' || !e.sid || !e.pk.armed || e.pk.auth) return false;
+    e.pk.pairs = (e.pk.pairs || 0) + 1;
+    const sid0 = e.sid;
+    const id = await pairAuthenticator(w, e, sid0);
+    if (!id) return false;
+    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || w.mode === 'person') {
+      await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, sid0);
+      if (w.mode === 'person') await call(w, 'WebAuthn.disable', {}, sid0);
+      return false;
+    }
+    e.pk.auth = id;
+    say(pkFreshKey(w, e), `${w.profileId}: tab ${e.targetId} held no passkey authenticator ${why} — a fresh one paired`);
+    return true;
+  }
   /** Pair the tab's authenticator again — the same pairAuthenticator; a person's once-authenticator keeps its UI and its end — and
    *  load back what each sign-in still pending had loaded in the lost one (each key at the count it was loaded as, UV as it was).
    *  Runs inside a drain: the gate's own, or pkRevive's. → true | false */
@@ -2652,7 +2680,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       }
       if (own.uv) await call(w, 'WebAuthn.setUserVerified', { authenticatorId: id, isUserVerified: true }, e.sid);
     }
-    say(`pk-revive:${w.profileId}:${e.targetId}:${dead}`, `${w.profileId}: the passkey authenticator of tab ${e.targetId} was gone ${why} — paired again${back ? `, ${back} key(s) of a sign-in in flight loaded back` : ''}`);
+    say(pkReviveKey(w, e), `${w.profileId}: the passkey authenticator of tab ${e.targetId} was gone ${why} — paired again${back ? `, ${back} key(s) of a sign-in in flight loaded back` : ''}`);
     return true;
   }
   // r9271 / r9274: THE REVIVE LOOKS AGAIN INSIDE THE DRAIN — a tab the keeper named the person's while the door's (or the belt's) read was out
@@ -2712,7 +2740,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── B-8b15 stage 2 (主开发 r9047 / r9091): THE WATCH LISTENS to the viewport's ONE opener (and the geo hold, which tells the same
   // listeners): a page socket of a tab's OWN target closed ⇒ the door. Nothing is paired for a target no watch holds, a watch in the
   // person's own mode, or a tab already gone; a socket of no armed tab costs a lookup. Several sockets of one tab closing together pair
-  // ONCE: each call reads back inside the tab's drain, so the second finds the authenticator there
+  // ONCE: each pairs inside the drain after a re-read (the door's first read is outside it), so the second finds the authenticator there
   function letGoTarget(targetId, { hard = false, road = 'a page socket' } = {}) {
     const tid = String(targetId || '');
     for (const w of watches.values()) {
