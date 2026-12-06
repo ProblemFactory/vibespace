@@ -20,12 +20,16 @@ const HISTORY_AT = 'history-at';
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // transcript-folds.js's own shape
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
 
+/** THE ONE READING of the setting history.rangeCards for this road — the SAME as the route's own E4 `rangeOn` (src/routes/sessions.js;
+ *  test-history-at holds the two equal): unset = the schema's default. → boolean */
+const rangeCardsOn = (value) => value !== false;
+
 /** Why the road is CLOSED for a conversation, or null when it is open. `word`: the page said HISTORY_AT; `rangeCards`: the setting's
- *  value (undefined = its default, on); `cardUuid`: the harness's normalizer stamps its record's uuid on a card; `host`: a paired
+ *  value (read by rangeCardsOn); `cardUuid`: the harness's normalizer stamps its record's uuid on a card; `host`: a paired
  *  machine's conversation → null | 'no-word' | 'setting' | 'harness' | 'paired-machine' */
 function closedWhy({ word = false, rangeCards, cardUuid = false, host = null } = {}) {
   if (!word) return 'no-word';
-  if (rangeCards === false) return 'setting';
+  if (!rangeCardsOn(rangeCards)) return 'setting';
   if (cardUuid !== true) return 'harness';
   if (host) return 'paired-machine';
   return null;
@@ -42,8 +46,10 @@ function anchorOf(cards) {
 
 /** The id column's answer (transcript-folds idLines through the folds op: {lines, long?, unjudged?}) → { line } | { unplaced: cause },
  *  cause 'none' (no line holds that record) · 'twice' (two lines or more) · 'unjudged' (a candidate it could not judge: past the long
- *  bound, or a line no string holds) — never a guessed line */
+ *  bound, or a line no string holds — kept so even beside one verified line: the long one may be the record's own) · 'unread' (the
+ *  column was not read at all: no file, a paired machine) — never a guessed line */
 function placeOf(ans) {
+  if (!ans || typeof ans !== 'object' || ans.unavailable) return { unplaced: 'unread' };   // r9361: a read that did not happen is not «no line holds it»
   const lines = ans && Array.isArray(ans.lines) ? ans.lines.filter((n) => Number.isInteger(n) && n >= 0) : [];
   const doubt = !!(ans && ((Array.isArray(ans.long) && ans.long.length) || (ans.unjudged && Array.isArray(ans.unjudged.lines) && ans.unjudged.lines.length)));
   if (lines.length > 1) return { unplaced: 'twice' };
@@ -61,4 +67,17 @@ function olderLines({ anchorLine = null, endLine = null, count = 2000 } = {}) {
   return { fromLine: Math.max(0, to - n), toLine: to };
 }
 
-module.exports = { HISTORY_AT, closedWhy, anchorable, anchorOf, placeOf, olderLines };
+/** 主开发 r9361, THE MUST — NOT READ IS NEVER EMPTY AND NEVER THE END: the road a FIRST older page the hub sent back by name takes
+ *  (range-not-ready, an id it could not place, a window with no anchor). `windowStart`: the window's first card's place in the hub's
+ *  list; `tailStartLine`: the resident's first line in the file (the gap probe's), null when not known →
+ *  'index' — the hub's own list holds cards above the window: an index page reads them;
+ *  'line'  — the window starts at the hub's first card: the LINE road from the resident's start (`endLine` = that line), where the
+ *            hub answers the range or E1's slab with its cards note by name — the release's road for that part of the file;
+ *  'say'   — no road can read (the resident's start not known): the retry row with its cause, by name — never nothing */
+function backRoad({ windowStart = 0, tailStartLine = null } = {}) {
+  if (Number(windowStart) > 0) return 'index';
+  if (Number.isInteger(tailStartLine) && tailStartLine > 0) return 'line';
+  return 'say';
+}
+
+module.exports = { HISTORY_AT, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad };
