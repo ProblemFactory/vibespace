@@ -195,8 +195,10 @@ ck('poolReadLogin — the reader EVERY gate consults — folds the record in as 
 const hpm = (ENG.match(/\nfunction healthyPoolMembers\(poolId\) \{[\s\S]*?\n\}\n/) || [''])[0];
 ck('healthyPoolMembers (the act list) drops a lapsed member with NO fallback — like a dead login', gateOf(/return \(!st \|\| st\.usable\) && !memberServeLapsed\(m\.id\);/.test(hpm)) && verdictOf(/return ok\.length \? ok : usable;/.test(hpm)));
 const npa = (ENG.match(/\nfunction notePoolAuthFailure\(session, sid, info = \{\}\) \{[\s\S]*?\n\}\n/) || [''])[0];
+// B-87fd (3) 主开发 r9268 (3): the mark's line may carry `!nobody && ` — where the cost writer's one answer names no member there is none to
+// mark; for every named member the 10-minute path is the one pinned here
 ck('notePoolAuthFailure: a lapse is recorded durably and NEVER sets the 10-minute mark; the 10-minute path is unchanged for the rest',
-  gateOf(/classifyServeFailure\?\.\(info\)/.test(npa)) && gateOf(/noteMemberServeFailure\(memberId, info, \{/.test(npa)) && gateOf(/if \(!lapsed && !memberAuthFailed\(memberId\)\) \{\n\s*_memberAuthFail\.set\(memberId, \{ at: now, reason: why, tok: credsTokenSig\(memberId\) \}\);/.test(npa))
+  gateOf(/classifyServeFailure\?\.\(info\)/.test(npa)) && gateOf(/noteMemberServeFailure\(memberId, info, \{/.test(npa)) && gateOf(/if \((?:!nobody && )?!lapsed && !memberAuthFailed\(memberId\)\) \{\n\s*_memberAuthFail\.set\(memberId, \{ at: now, reason: why, tok: credsTokenSig\(memberId\) \}\);/.test(npa))
   && gateOf(/const AUTH_FAIL_TTL_MS = 10 \* 60e3;/.test(ENG)) && verdictOf(/if \(credsTokenSig\(id\) !== m\.tok\) \{ _memberAuthFail\.delete\(id\); return false; \}/.test(ENG)));
 ck('notePoolAuthFailure: no toast per attempt for a lapse (the episode\'s For-you item is the one voice)', gateOf(/if \(!lapsed && now - \(_authNoticeAt\.get\(memberId\) \|\| 0\) > 60000\) \{/.test(npa)) && verdictOf(/if \(lapsed\) \{ console\.log\(/.test(npa)));
 ck('the evidence edge: onMemberReadingFresh asks memberServeLapsed first (a Re-check that answers re-admits at once)', verdictOf(/out\.reason = 'no-member'; return out; \}\n\s*try \{ memberServeLapsed\(memberId\); \} catch \{ \}/.test(ENG)));
