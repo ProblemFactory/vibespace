@@ -201,6 +201,26 @@ console.log('§4 the billing switcher\'s pool SUBMENU (the pin) — addendum 3: 
   ok(M.submenuNoteWords(rowOf(stopped, 'u'), tJa) === '会話を再開したときに適用' && stopped.parent.member === null, 'a stopped conversation: "applies when it resumes" (ja), no member claimed');
   const gone = M.poolSubmenuModel({ pool, auth, pinId: 'x-removed', live: true, stateOf: () => null });
   ok(gateOf(rowOf(gone, 'x-removed')) && verdictOf(rowOf(gone, 'x-removed').pinned), 'a pinned member the pool no longer offers still shows (so it can be un-pinned)');
+  // B-87fd (3), 主开发 r9268 (ii): A PIN THAT IS A CROSS MOVE SAYS THE RESTART BEFORE THE PRESS — a conversation served by a provider's
+  // member (the chip's poolTargetProvider) pinned onto a subscription member is restarted there: its row says so, in the page's words
+  {
+    const ANTH = { id: 'anthropic', kind: 'anthropic', label: 'Anthropic' }, RTR = { id: 'pv-router', kind: 'openai-chat', label: 'Router' };
+    const poolX = { ...pool, memberOptions: pool.memberOptions.map((x) => ({ ...x, provider: ANTH })) };
+    const authX = { ...auth, poolTarget: null, poolTargetId: 'pv-router-1', poolTargetProvider: RTR };
+    const x = M.poolSubmenuModel({ pool: poolX, auth: authX, pinId: null, live: true, applies: 'now', stateOf });
+    const words = (t) => M.submenuNoteWords(rowOf(x, 'u'), t);
+    ok(words(tEn) === 'moves to Anthropic — the conversation restarts' && words(tZh) === '移到 Anthropic——对话会重启' && words(tJa) === 'Anthropic へ移す — 会話は再起動します', 'r9268 (ii): a provider-served conversation\'s row onto a subscription member says the restart BEFORE the press — en, zh, ja', [words(tEn), words(tZh), words(tJa)]);
+    const sameP = M.poolSubmenuModel({ pool: poolX, auth: { ...auth, poolTargetProvider: ANTH }, pinId: null, live: true, applies: 'now', stateOf });
+    ok(M.submenuNoteWords(rowOf(sameP, 'u'), tEn) === '', 'r9268 (ii): a member of the provider it runs on is a hot re-point — no restart said', M.submenuNoteWords(rowOf(sameP, 'u'), tEn));
+    const coldX = M.poolSubmenuModel({ pool: poolX, auth: authX, pinId: null, live: true, applies: 'restart', stateOf });
+    ok(M.submenuNoteWords(rowOf(coldX, 'u'), tEn) === 'applies at the next restart', 'r9268 (ii): a pool that is not hot keeps its own «applies at the next restart» (a pin there moves nothing now)', M.submenuNoteWords(rowOf(coldX, 'u'), tEn));
+    const { mutantCopies } = await import('./mutant-copy.mjs');
+    const MCx = mutantCopies('pin-cross-restart', path.resolve('.'));
+    const SRCx = require('node:fs').readFileSync(path.resolve('src/lib/pool-priority-model.js'), 'utf8');
+    const REDX = await import(MCx.write('src/lib/pool-priority-model.js', editAnchor(SRCx, "    if (cross) notes.push({ key: i18nKey('moves to {provider} — the conversation restarts'), params: { provider: (m.provider && (m.provider.label || m.provider.id)) || '?' }, restart: true });\n", '', 'src/lib/pool-priority-model.js'), 'cross-silent', { esm: true }));
+    const xr = REDX.poolSubmenuModel({ pool: poolX, auth: authX, pinId: null, live: true, applies: 'now', stateOf });
+    ok(REDX.submenuNoteWords(xr.rows.find((r) => r.id === 'u'), tEn) === '', 'RED (r9268 (ii)): the release\'s row says nothing — the press restarts the conversation unsaid', REDX.submenuNoteWords(xr.rows.find((r) => r.id === 'u'), tEn));
+  }
 }
 
 // §r1g (verify r1, authority — words): "MOVE EVERY CONVERSATION HERE NOW" SAYS WHAT IT DID. The toast read

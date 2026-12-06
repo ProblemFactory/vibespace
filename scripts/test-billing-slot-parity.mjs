@@ -73,8 +73,6 @@ export const ROWS = Object.freeze([
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'refreshCodexForPerson', 'readings', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 2],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
-  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'poolAlternativeFor', 'pool', 1],
-  ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],
   ['poolCurrentFor', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
   ['poolMemberOfSession', 'src/server/usage-pool-engine.js', 'poolMemberOfSessionFor', 'pool', 1],
@@ -142,10 +140,12 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'requestSlotFor', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sessionBillingMember', 'pile', 1],
-  ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'cacheFactsOf', 'readings', 1],   // B-87fd (3) r9206: where the next request goes — the one answer
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'noteModelRequest', 'readings', 1],   // …and the member the last request went to
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],   // B-87fd (3), the pool stage's cure (主开发 r9265 / r9268): the member a sign-in failure is booked on
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'poolAlternativeFor', 'pool', 1],   // …the member at the wall the reset credit's verdict asks about (nobody ⇒ unknown)
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],   // …and a pin's «current» (a provider's member ⇒ the pin is a cross move)
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'servedMemberOf', 'readings', 1],   // an engine made without the hub's wire only (a test world; the wiring is pinned)
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'handleResetCreditResult', 'spend', 1],
@@ -192,7 +192,6 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'maybePoolAutoSwitchForPool', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 2],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolAlternativeFor', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolChooserForModel', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'poolDefaultOf', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'pushSealedOrders', 'pool', 2],
@@ -200,7 +199,6 @@ export const ROWS = Object.freeze([
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'requestHeldRestart', 'pool', 1],   // the held road's target with no cross carry: the conversation's link now (B-87fd r5961 (b))
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'resetCreditPreview', 'spend', 1],
-  ['poolCurrent', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],
   ['poolCurrent', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
   ['poolCurrent', 'src/ws-create.js', 'createBody', 'spend', 1],   // the account a created conversation is bound to
   // ── the census cure 2 (主开发 2026-11-19 05:27Z / 05:43Z): the answers' own calls, every one a row ──
@@ -670,7 +668,7 @@ export const CONSUMERS = Object.freeze({
   "noteLateFact": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stores usageCacheKeyFor(session) on a held late fact so its replay can compare readings, a write; returns nothing."},
   "noteModelRequest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes servedMemberOf(session) (the one answer) to session._lastRequestMember (where the prompt cache lives), a write; returns nothing."},
   "noteOatFileGen": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stamps session._oatFileGen with wallSlotFor(session).key and the token file's generation, a write; returns nothing."},
-  "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member poolCurrentFor names (marks it, may move the conversation, logs); returns nothing."},
+  "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member the cost writer's one answer names (servedMemberOf: marks it, may move the conversation, logs; nobody ⇒ no mark, only its own link moved — B-87fd (3) r9268); its link (poolCurrentFor) is what a move re-points; returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},
   "onMemberReadingFresh": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Member-wake pass: fireIdentityFor decides which armed continues fire; its report echoes skipped[].landsOn and the member for the journal."},
   "onRecord": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Workflow tailer callback: prices a sub-agent usage record under resolveUsageKey(session) and notes it live; returns nothing."},
@@ -681,7 +679,7 @@ export const CONSUMERS = Object.freeze({
   "pathBudgetVerdict": {"file": "src/server/channels-engine.js", "fields": [], "why": "Returns {ok, used, lim, why}; accountOfSession's answer appears only as words inside the refusal sentence (display)."},
   "pickLiveProbeSession": {"file": "src/server/usage-pool-engine.js", "fields": null, "why": "Picks a live session to probe through; liveQuotaKeyFor only matches sessions to the target's identity group; callers re-resolve its key.", "gap": "Returns a live session object (the whole mutable session record), not an answer object; no fixed field carries the resolver's answer."},
   "pinRoad": {"file": "src/server/account-usage-routes.js", "fields": null, "why": "B-2083 unit A: the pin route's own two calls (setConversationPin, then the session list's broadcast) handed to the automation verb conversations.pin; its answer reaches src/server/conversation-ops.js pinConversation and the verb's reply (`member`, `current` told to the calling agent), never a spend, a reading's file name or a spawn's account.", "gap": "Returns the road itself (a closure handed through conversation-ops' provide as `pin`), not an answer object; the answer's fields are read only in the verb's reply."},
-  "poolAlternativeFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (can the pool move this conversation now); the current member is only the decision's input."},
+  "poolAlternativeFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (can the pool move this conversation now), or null where the one answer names nobody (B-87fd (3) r9268: unknown ⇒ the verdict switches first); the current member is only the decision's input."},
   "previewBatch": {"file": "src/server/spend-guard.js", "fields": ["refusedSlots", "overageBilled"], "why": "Previews a bulk resume: identityFor groups items by slot; refusedSlots/overageBilled name accounts for the dialog and plan skips, no charge."},
   "probeUsageForAccountKey": {"file": "src/server/usage-pool-engine.js", "fields": ["target"], "why": "resolveUsageKey only selects which live session to ask; the detail's target is the window guard's write target from guardReadingTarget."},
   "probeUsageViaSession": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns the parsed get_usage reply or null; resolveUsageKey only labels the timeout/unparsed probe-log lines."},

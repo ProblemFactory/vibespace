@@ -8143,6 +8143,7 @@ export default {
   "It is not known yet whether {member} bills past its quota — this conversation may be billed there.": "还不知道 {member} 超出额度后是否计费——这个对话可能会在那里计费。", // lane bl-accounts B-87fd (1), r5623: the pin's money, its unknown sentence
   "applies when it resumes": "恢复对话时生效",
   "applies at the next restart": "下次重启时生效",
+  "moves to {provider} — the conversation restarts": "移到 {provider}——对话会重启",   // B-87fd (3) 主开发 r9268 (ii), lane bl-accounts: a pin that is a cross move, said on its row before the press
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member}.": "池“{pool}”：对话“{title}”已固定到 {member}。",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member} — it moves there at its next restart.": "池“{pool}”：对话“{title}”已固定到 {member} — 下次重启时切过去。",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member} — {member} cannot serve right now; it moves there when it can.": "池“{pool}”：对话“{title}”已固定到 {member} — {member} 现在不能用；能用时再切过去。",

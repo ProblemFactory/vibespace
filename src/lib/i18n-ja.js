@@ -8142,6 +8142,7 @@ export default {
   "It is not known yet whether {member} bills past its quota — this conversation may be billed there.": "{member} がクォータを超えて課金されるかはまだ分かりません — この会話はそこで課金される可能性があります。", // lane bl-accounts B-87fd (1), r5623: the pin's money, its unknown sentence
   "applies when it resumes": "会話を再開したときに適用",
   "applies at the next restart": "次の再起動で適用",
+  "moves to {provider} — the conversation restarts": "{provider} へ移す — 会話は再起動します",   // B-87fd (3) 主开发 r9268 (ii), lane bl-accounts: a pin that is a cross move, said on its row before the press
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member}.": "プール“{pool}”: 会話“{title}”を {member} に固定しました。",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member} — it moves there at its next restart.": "プール“{pool}”: 会話“{title}”を {member} に固定しました — 次の再起動でそちらに移ります。",
   "Pool \"{pool}\": conversation \"{title}\" pinned to {member} — {member} cannot serve right now; it moves there when it can.": "プール“{pool}”: 会話“{title}”を {member} に固定しました — {member} は今は使えません。使えるようになったら移ります。",

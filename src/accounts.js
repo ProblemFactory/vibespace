@@ -2898,6 +2898,9 @@ class AccountManager {
     let label = null; try { label = (this._credsOf(be) || {}).loginLabel || null; } catch { }
     return { id: 'pv-' + be + '-subscription', kind: 'subscription', label: (label || be) + ' subscription', firstParty: true, harness: be };
   }
+  /** B-87fd (3), 主开发 r9268 (ii): the brief of a member's provider (a subscription's own first party included) — the pool chip's
+   *  `poolTargetProvider`, which the pin submenu compares with each member's own to say a cross move's restart before the press */
+  providerBriefOf(id) { try { return id ? this._providerBrief(this.memberProviderOf(id)) : null; } catch { return null; } }
   _providerBrief(p) { return p ? { id: String(p.id || p.kind || ''), kind: p.kind || null, label: String(p.label || p.kind || p.id || '') } : null; }
   /** May a NEW placement land on this member (pool-oat-materialize verify r1 F5)? Its file holds a
    *  login — or OUR long-lived-token file while the hub's CLI is not a KNOWN unmeasured one: on an
