@@ -178,9 +178,10 @@ const W = {
     bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/,
     mailStart: 'Fetch all earlier mail',
     mailNever: /^Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first — about 53,731 threads a day, at the 750 vendor units a minute this account gives the background$/,
-    mailOrder: /^The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it\. Stop at any time — nothing is deleted\.$/,
+    mailOrder: /^The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it\. It goes on in the background, also after a restart, until you stop it; nothing is deleted\.$/,
+    mailCovers: /^It fetches what this account's Mailbox setting covers: Inbox\. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed\.$/,
     mailOn: /^Fetching earlier mail — 4,096 threads kept · about 53,731 threads a day, at the 750 vendor units a minute this account gives the background$/,
-    mailUnread: /^3 threads could not be read — a new fetch lists them again$/,
+    mailUnread: /^3 threads could not be read so far$/,
     mailFull: /^Fetching earlier mail ended: the archive holds at most 16,384 landings and is full — nothing was dropped — 2,048 threads kept$/,
     mailUnknown: /^This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again\.$/,
     foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/,
@@ -198,9 +199,10 @@ const W = {
     bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/,
     mailStart: '抓取全部更早的邮件',
     mailNever: /^抓取全部更早的邮件：在后台读取每个更早会话的标题、参与人和日期，新邮件始终优先 — 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
-    mailOrder: /^更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。随时可以停止——不会删除任何内容。$/,
+    mailOrder: /^更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。它在后台持续进行，重启后也会继续，直到你停止它；不会删除任何内容。$/,
+    mailCovers: /^它抓取这个账号「邮箱范围」设置所涵盖的邮件：收件箱。要抓取更多，请在这个账号的设置里放宽该设置；改动从下一页起生效，已保存的内容不会被移除。$/,
     mailOn: /^正在抓取更早的邮件 — 已保存 4,096 个会话 · 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
-    mailUnread: /^3 个会话没能读取——再次抓取时会重新列出它们$/,
+    mailUnread: /^目前有 3 个会话没能读取$/,
     mailFull: /^抓取更早的邮件已结束：归档最多存 16,384 批，现已存满——没有丢弃任何内容 — 已保存 2,048 个会话$/,
     mailUnknown: /^不知道这个账号对应哪个邮箱，因此无法保存它更早的邮件——请重新登录它。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
     signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
@@ -223,7 +225,7 @@ const judge = (S, lang, label) => {
   ok(bad.length === 0, `${label} ① every card says its walk in its own words, with ONE switch where a walk can run and none where it cannot (${rows.length} cards)`, JSON.stringify(bad.map(([id]) => [id, one(id)])));
   ok(w.stopped[1].test(one('slack:stopped').lines[1] || '') && one('slack:bounded').lines.length === 1 && one('agents:a').lines.length === 1 && one('gmail:unknown').lines.length === 1, `${label} ① a stopped walk says the logs' size under it; bounded, agents and the mail account whose identity is not known say ONE line`, JSON.stringify([one('slack:stopped'), one('slack:bounded').lines, one('agents:a').lines, one('gmail:a').lines]));
   const ga = one('gmail:a').lines, go = one('gmail:on').lines;
-  ok(ga.length === 2 && w.mailOrder.test(ga[1]) && go.length === 3 && w.mailUnread.test(go[1]) && w.mailOrder.test(go[2]), `${label} ① the mail account says «ordered by when each thread began» under its first words and while it fetches (r9356 fork 2); the threads that could not be read`, JSON.stringify({ ga, go }));
+  ok(ga.length === 3 && w.mailCovers.test(ga[1]) && w.mailOrder.test(ga[2]) && go.length === 4 && w.mailUnread.test(go[1]) && w.mailCovers.test(go[2]) && w.mailOrder.test(go[3]), `${label} ① the mail account says WHICH MAIL (its own Mailbox setting, how to fetch more — r9469), «ordered by when each thread began» and that it goes on until stopped, also after a restart, under its first words and while it fetches; the threads that could not be read so far`, JSON.stringify({ ga, go }));
   ok(!/^正在抓取|^Fetching earlier messages —/.test(line0('slack:held')), `${label} ① the HOLD never reads «fetching» (主开发 r7394 (1)): «${line0('slack:held')}»`, line0('slack:held'));
   const all = Object.values(C).flatMap((c) => c.lines);
   ok(all.length >= 13 && !all.some((x) => /%/.test(x)), `${label} ① no line words a percentage (r6571)`, JSON.stringify(all));

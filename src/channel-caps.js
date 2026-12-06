@@ -1134,6 +1134,7 @@ function coldEndText(why, { t = defaultT, max = 0 } = {}) {
     case 'adoptable': return t('an archive of this same mailbox from an earlier link is here — it is not shown yet');
     case 'manifest-full': return t('the archive holds at most {max} landings and is full — nothing was dropped', { max: Number(max).toLocaleString('en-US') });
     case 'archive-full': return t('the archive has no room for more — nothing was dropped');
+    case 'account-id': return t("this account's id is too long for the archive — nothing of it can be kept");   // r9469 (b): a refusal that never clears
     case 'not-supported': return t('this account no longer offers its earlier mail');
     default: return t('it could not go on');
   }
@@ -1145,33 +1146,51 @@ function archiveKeptText(a, { t = defaultT } = {}) {
   const b = w && w.kind === 'all-mail' ? Number(w.archiveBytes) || 0 : 0;
   if (!(b > 0)) return '';
   const size = b >= 1073741824 ? `${(b / 1073741824).toFixed(1)}\u00a0GB` : b >= 1048576 ? `${Math.max(1, Math.round(b / 1048576))}\u00a0MB` : `${Math.max(1, Math.round(b / 1024))}\u00a0KB`;
-  return t('Its archive of older mail ({size}) stays on this server too — a removal never deletes it.', { size });
+  // r9469 (f): TRUE WORDS TODAY — the archive stays on disk, and no card reaches it again (the adoption of the same mailbox is not built)
+  return t('Its archive of older mail ({size}) stays on this server — a removal never deletes it, and nothing shows it again, even if this mailbox is added back.', { size });
+}
+/** r9469 (the round's must): WHICH MAIL THE WALK FETCHES — the account's own Mailbox setting, said in that setting's own words (the
+ *  adapter's option labels: the dictionaries hold them); the walk lists by that same setting, as it stands at each page. */
+function coversText(o, { t = defaultT } = {}) {
+  const v = o && typeof o === 'object' ? o : {};
+  const scope = typeof v.scope === 'string' ? v.scope : 'inbox';
+  if (scope === 'all') return t('All mail (not spam or trash)');
+  if (scope === 'labels') return `${t('These labels')}: ${String(v.labels || '').trim() || 'INBOX'}`;
+  if (scope === 'query') return `${t('A search query')}: ${String(v.query || '').trim() || 'label:INBOX'}`;
+  return t('Inbox');
 }
 function coldWalkLines(x, { t = defaultT, size, segsMax = 16384 } = {}) {
   const w = x.walk || {};
   const c = w.counts || {};
   const kept = Number(c.landed) || 0, unread = Number(c.unnamed) || 0;
-  const order = { text: t("The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. Stop at any time — nothing is deleted."), warn: false };
+  // r9469 (e): said where the press is — a walk the owner started goes on, also after a restart or an update, until the owner stops it
+  const order = { text: t("The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted."), warn: false };
+  // r9469 (the must): what it fetches — the account's own setting, how to fetch more, what a change does
+  const covers = { text: t("It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.", { what: coversText(x.options, { t }) }), warn: false };
   // r9356 (1): the RATE from numbers the hub holds (the background's share of the account's minute, a thread's units) — no total, and
   // the share in the vendor's own units (the walk card words no percentage, r6571)
   const rate = () => t('about {n} threads a day, at the {units} vendor units a minute this account gives the background', { n: (Number(w.perDay) || 0).toLocaleString('en-US'), units: (Number(w.share && w.share.unitsPerMin) || 0).toLocaleString('en-US') });
-  const unreadLine = () => (unread > 0 ? [{ text: t('{n} threads could not be read — a new fetch lists them again', { n: unread.toLocaleString('en-US') }), warn: true }] : []);
+  // r9469 (b): words that promise only what happens — a new fetch lists them again only once this one has ended (a press after a Stop
+  // goes on from where it stopped)
+  const unreadLine = (over = false) => (unread > 0 ? [{ text: over ? t('{n} threads could not be read — a new fetch lists them again', { n: unread.toLocaleString('en-US') }) : t('{n} threads could not be read so far', { n: unread.toLocaleString('en-US') }), warn: true }] : []);
   if (w.foreign) return { lines: [{ text: t("This account's earlier-mail record is of a kind this version does not read — it is kept as it is, and nothing is fetched."), warn: true }], verb: null };
   if (w.ownerKnown === false && !w.on) return { lines: [{ text: t("This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again."), warn: true }], verb: null };
   if (x.walkBounded && !w.on) return { lines: [{ text: t('Keeping is bounded on this hub, so earlier mail is not fetched — the next trim would delete it.'), warn: false }], verb: null };
   if (w.on) {
     const head = w.phase === 'hold' ? t('Fetching earlier mail is paused') : t('Fetching earlier mail');
     const why = w.phase === 'hold' && w.why ? coldWaitText(w.why, { t, facts: w.facts || null, size }) : null;
-    return { lines: [{ text: `${head} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${rate()}${why ? ` — ${why}` : ''}`, warn: false }, ...unreadLine(), order], verb: 'stop' };
+    return { lines: [{ text: `${head} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${rate()}${why ? ` — ${why}` : ''}`, warn: false }, ...unreadLine(), covers, order], verb: 'stop' };
   }
   if (w.phase === 'ended') {
-    const stays = ['held', 'adoptable', 'owner-unknown', 'manifest-full', 'archive-full'].includes(w.why);   // nothing a new press could change
-    return { lines: [{ text: `${t('Fetching earlier mail ended: {words}', { words: coldEndText(w.why, { t, max: segsMax }) })} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: true }, ...unreadLine()], verb: stays ? null : 'start' };
+    // nothing a new press could change — and the identity's end only while the identity is still unknown (r9469 (b): known again ⇒ the press is back)
+    const stays = ['held', 'adoptable', 'manifest-full', 'archive-full', 'account-id'].includes(w.why) || (w.why === 'owner-unknown' && w.ownerKnown !== true);
+    return { lines: [{ text: `${t('Fetching earlier mail ended: {words}', { words: coldEndText(w.why, { t, max: segsMax }) })} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: true }, ...unreadLine(true)], verb: stays ? null : 'start' };
   }
-  if (w.phase === 'done') return { lines: [{ text: `${t('All earlier mail is listed')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: false }, ...unreadLine(), order], verb: 'start' };
-  if (w.phase === 'stopped') return { lines: [{ text: `${t('Fetching earlier mail stopped')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${t('a new press goes on from where it stopped')}`, warn: false }, ...unreadLine()], verb: 'start' };
-  // never pressed: WHAT the press does and what it costs (the rate; the hub holds no count of the mailbox's threads)
-  return { lines: [{ text: `${t("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first")} — ${rate()}`, warn: false }, order], verb: 'start' };
+  if (w.phase === 'done') return { lines: [{ text: `${t('All earlier mail is listed')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })}`, warn: false }, ...unreadLine(true), covers, order], verb: 'start' };
+  if (w.phase === 'stopped') return { lines: [{ text: `${t('Fetching earlier mail stopped')} — ${t('{n} threads kept', { n: kept.toLocaleString('en-US') })} · ${t('a new press goes on from where it stopped')}`, warn: false }, ...unreadLine(), covers], verb: 'start' };
+  // never pressed: WHAT the press does and what it costs (the rate; the hub holds no count of the mailbox's threads), WHICH mail (the
+  // account's own setting, r9469), and that it goes on until stopped (r9469 (e))
+  return { lines: [{ text: `${t("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first")} — ${rate()}`, warn: false }, covers, order], verb: 'start' };
 }
 function walkLines(a, { t = defaultT, stamp = (ms) => new Date(ms).toISOString().slice(0, 10), size = (b) => `${Math.round(b / 1048576)} MB` } = {}) {
   const x = a || {};
@@ -1960,7 +1979,7 @@ module.exports = {
   identityWarning, identityWarningText, freshnessClaim, freshnessText, humanAge,
   markdownMarksOf, plainTextNote,   // lane bl-mail (fb-5c2d190c69): how a send's text is carried
   // 2026-09-26: the per-conversation cadence, the override choices, the vendor budget + push remedies
-  walkLines, walkWaitText, walkEndText, walkMenuOf, walkCoversOf, walkPressToast, coldWalkLines, coldEndText, coldWaitText, archiveKeptText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
+  walkLines, walkWaitText, walkEndText, walkMenuOf, walkCoversOf, walkPressToast, coldWalkLines, coldEndText, coldWaitText, archiveKeptText, coversText,   // B-5ab4 step 3A U2: the earlier-messages walk's card words
   TIER_DEFAULTS, COLD_MAX_SEC, REFRESH_CHOICES, validRefresh, pollTier, tierUntil, cadenceFor, budgetText, learnedBudgetText, passStateText, firstReadText, pushUnavailableText,
   authWhyText, laneWhyText, errorCodeText, deliveryLaneText, scanSourceText, wakeRefusalText,
   pushWindow, pushSamplesAdd, pushMissRate, pushDemotionVerdict, pushLaneText,

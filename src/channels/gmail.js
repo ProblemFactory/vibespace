@@ -1716,17 +1716,21 @@ function create(record = {}, deps = {}) {
       }
       return { changed: [...mb.changed], conversations, mustWalk: mb.mustWalk === true, pages: Math.max(1, Number(mb.walkPages) || 1) };
     },
-    // B-5ab4 unit 3, C2 (主开发 r9356): THE ALL-MAIL WALK's two reads, on this adapter's ONE request door (`api`: the pace, the meter,
-    // the vendor's stop) and on endpoints the adapter already reads — no new vendor call site. A page of the mailbox's threads by the
-    // whole-mail query, whatever the account's own scope (ids only: threads.list answers {id, snippet, historyId}); and a thread's
-    // NAME through discovery's own naming read (nameFor: its FIRST message, 20 units — r9356 fork 2; the thread's metadata, 40,
-    // only when that message is gone, its earliest remaining date then), uncached. Never the reseed's state.
-    async allMailPage({ cursor = null, limit = 100 } = {}) {
-      const p = new URLSearchParams({ q: queryOf({ scope: 'all' }), maxResults: String(Math.min(100, Math.max(1, Number(limit) || 100))) });
-      if (cursor) p.set('pageToken', String(cursor));
+    // B-5ab4 unit 3, C2 (主开发 r9356): THE WALK's two reads, on this adapter's ONE request door (`api`: the pace, the meter, the
+    // vendor's stop) and on endpoints the adapter already reads — no new vendor call site. A page of the threads THE ACCOUNT's OWN
+    // MAILBOX SETTING COVERS (主开发 r9469, the round's must: the walk fetches what the setting covers, no more — the same query the
+    // live listing uses, as the setting stands NOW; a setting changed since the walk's page token was given lists from the top under
+    // the new query, `restarted`), ids only (threads.list answers {id, snippet, historyId}); and a thread's NAME through discovery's own
+    // naming read (nameFor: its FIRST message, 20 units — r9356 fork 2; the thread's metadata, 40, only when that message is gone, its
+    // earliest remaining date then), uncached. Never the reseed's state.
+    async allMailPage({ cursor = null, limit = 100, listedBy = null } = {}) {
+      const q = query();
+      const restarted = !!(cursor && listedBy != null && String(listedBy) !== q);   // a token of another query is never handed on
+      const p = new URLSearchParams({ q, maxResults: String(Math.min(100, Math.max(1, Number(limit) || 100))) });
+      if (cursor && !restarted) p.set('pageToken', String(cursor));
       // a kept page token the vendor no longer honours is typed in its own word, as the listing's (the walk lists from the top again)
       const d = await api(`/threads?${p}`, { what: 'gmail threads (all mail)' }).catch((e) => { if (cursor && e && e.code === 'vendor-error' && e.detail && e.detail.status === 400 && /page ?token/i.test(String(e.message))) e.detail.cursorRefused = true; throw e; });
-      return { ids: (d.threads || []).filter((t) => t && t.id).map((t) => String(t.id)), next: d.nextPageToken ? String(d.nextPageToken) : null };
+      return { ids: (d.threads || []).filter((t) => t && t.id).map((t) => String(t.id)), next: d.nextPageToken ? String(d.nextPageToken) : null, query: q, restarted };
     },
     async nameThread(convId) {
       const n = await nameFor(convId, { keep: false });
