@@ -536,9 +536,9 @@ try {
         return { k3, next, row, b, l3: await codeOf(f.land('acct-k3', range(4, 5))), frow: f.cacheCensus()[0] };
       };
       const g = await run('k');
-      ok(g.k3.rows === 0 && g.next === 'cold-ceiling' && g.row.bytes === 522 && g.row.over === false,
-        `the merge road: two accounts' 522 bytes and a third's 116 would pass 580 — not merged (its count ${g.k3.rows}), its next landing «${g.next}», the row ${g.row.bytes} of ${g.row.ceiling}`);
-      ok(g.b.join() === 'answered,answered,archive-over-ceiling' && g.l3 === 'cold-ceiling' && g.frow.bytes === 522,
+      ok(g.k3.rows === 0 && g.next === 'cold-ceiling' && g.row.bytes === 522 + X.liveBytes(10) + X.liveBytes(8) && g.row.over === false,
+        `the merge road: two accounts' ${g.row.bytes} bytes (29 a thread + C5 unit B's live bitmap) and a third's 116 would pass 580 — not merged (its count ${g.k3.rows}), its next landing «${g.next}», the row ${g.row.bytes} of ${g.row.ceiling}`);
+      ok(g.b.join() === 'answered,answered,archive-over-ceiling' && g.l3 === 'cold-ceiling' && g.frow.bytes === 522 + X.liveBytes(10) + X.liveBytes(8),
         `the build road: a fresh start builds the first two and refuses the third by name (${g.b.join(', ')}), its landing «${g.l3}», the row ${g.frow.bytes}`);
       const OLD = anchored(anchored(STORE_SRC, '    if (!fits((A.gen.n + s.rows) * X.BYTES_PER_THREAD)) {', '    if (X.bytesOf(A.gen) + (A.gen.n + s.rows) * X.BYTES_PER_THREAD > arraysMaxBytes) {', 'the per-account rule'),
         '      if (!fits(need)) {\n', '      if (false) {\n', 'no build road check');
@@ -613,8 +613,8 @@ try {
   {
     const s = storeAt('m', { arraysMaxBytes: 29 * 15 }).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 10)); await s.settled(ACCT);
     const row = s.cacheCensus()[0];
-    ok(row.name === 'channel cold arrays' && row.bytes === 290 && row.count === 10 && row.kind === 'arraybuffers' && row.ceiling === 435 && row.enforced && row.enforced.by[0] === 'src/channel-cold-store.js#mergeNext' && /PROVISIONAL/.test(row.basis) && row.over === false,
-      `the row: ${row.bytes} bytes for ${row.count} threads (29 each), ceiling ${row.ceiling}, enforced by ${row.enforced && row.enforced.by}, provisional`);
+    ok(row.name === 'channel cold arrays' && row.bytes === 290 + X.liveBytes(10) && row.count === 10 && row.kind === 'arraybuffers' && row.ceiling === 435 && row.enforced && row.enforced.by[0] === 'src/channel-cold-store.js#mergeNext' && /PROVISIONAL/.test(row.basis) && row.over === false,
+      `the row: ${row.bytes} bytes for ${row.count} threads (29 each + ${X.liveBytes(10)} of C5 unit B's live bitmap), ceiling ${row.ceiling}, enforced by ${row.enforced && row.enforced.by}, provisional`);
     const n0 = said0();
     await s.land(ACCT, range(10, 20)); await s.settled(ACCT);
     ok(s.counts(ACCT).rows === 10 && !!(await look(s, 'c15')) && said.slice(n0).some((l) => /ceiling/.test(l)), 'past the ceiling: the next generation is not built — the counts stay 10, the landed rows answer by key, said once');
