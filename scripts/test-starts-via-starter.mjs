@@ -942,6 +942,33 @@ WD.section('⑪');
   const wOver = await scene((c) => (c === NODE ? { started: true, overflow: true, code: null, stdout: '' } : { started: true, code: 0, stdout: '' }), false, async (m) => m._readCacheMeta(path.join(CACHE, 'meta')));
   ok(tMount.v === false && !!tMount.e && /^no answer in 30000 ms$/.test(String(tMount.e.detail)) && tMounted.v === true && eMounted.v === false && !!eMounted.e && /Input\/output error/.test(String(eMounted.e.detail)),
     `the ceph mount past its bound: not mounted ⇒ cephfs_failed «${tMount.e && tMount.e.detail}» (the starter DID answer); the table mounted ⇒ mounted; an ENDED failure with the table mounted ⇒ cephfs_failed, as the release`, { tMount, tMounted, eMounted });
+  // B-98a7 (主开发 r9359): THE CEPH MOUNT's FAILURE SAYS NO PART OF ITS SECRET — the client key rides the mount's -o word (a named row of
+  // the spawn census until the file option is proven); whatever way the start fails (ended with or without its own error output, past
+  // its bound, no answer, never started), the row's words and the journal hold no part of the planted key: the starter answers codes,
+  // never an argument list. RED (a copy whose failure words are built from the command, as Node's execFile message is): the key
+  {
+    const KEY = ['AQB', 'x9QtZmVy', 'c2V5Y2xp', 'ZW50a2V5', 'MTIzNA=='].join('');   // a client key's shape, put together here (never a literal)
+    const holds = (t) => { for (let i = 0; i + 8 <= KEY.length; i++) if (String(t).includes(KEY.slice(i, i + 8))) return true; return false; };
+    const FAILS = [['ended, its own words', { started: true, code: 32, stderr: 'mount error 13 = Permission denied' }], ['ended, no words', { started: true, code: 32, stderr: '' }],
+      ['past its bound', { started: true, timedOut: true }], ['no answer', { unknown: true, why: 'no answer' }], ['never started', { started: false, code: null, error: 'ENOENT' }],
+      // sudo's own refusal quotes the whole command (sudoers: «Sorry, user %s is not allowed to execute '%s%s%s' as %s%s%s on %s.»)
+      ['sudo refused, quoting the command', { started: true, code: 1, stderr: `Sorry, user vibe is not allowed to execute '/usr/bin/mount -t ceph mon1:6789:/vol /m -o name=u11,secret=${KEY},mds_namespace=fs11' as root on h.` }]];
+    const failsWith = async (mod, how) => {
+      answer = (c) => (c === 'sudo' ? how : { started: true, code: 0, stdout: '' });
+      const lines = [], warn = console.warn, A0 = asked.length, m = mk(mod, { v: false });
+      m._dec = () => KEY;
+      console.warn = (...a) => lines.push(a.map(String).join(' '));
+      let v; try { v = await m._mountCephfs(rec.id); } finally { console.warn = warn; }
+      return { v, row: m._errors.get(rec.id) || null, lines, argv: asked.slice(A0).filter((x) => x.cmd === 'sudo' && x.args[1] === 'mount').map((x) => x.args.join(' ')) };
+    };
+    const got = []; for (const [name, how] of FAILS) got.push([name, await failsWith(MM, how)]);
+    ok(got.every(([, g]) => g.v === false && g.argv.length === 1 && g.argv[0].includes(`secret=${KEY}`) && !!g.row && g.row.code === 'cephfs_failed' && !holds(JSON.stringify(g.row)) && !g.lines.some(holds)),
+      `B-98a7: the key rode the mount's words (the premise), and each failure says no part of it, on the row or in the journal — ${got.map(([n, g]) => `${n}: «${g.row && g.row.detail}»`).join(' · ')}`, got.map(([n, g]) => [n, g.row]));
+    const RED = require(M.write('src/mounts.js', anchored(read('src/mounts.js'), "const cutKey = (t) => [opts, (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1]].reduce((x, w) => (w && x ? String(x).split(w).join('…') : x), t);",
+      "const cutKey = (t) => t;", 'the key cut out of the program\'s own words'), 'b98a7-said'));
+    const red = await failsWith(RED, FAILS[5][1]);
+    ok(!!red.row && holds(JSON.stringify(red.row)), `B-98a7 RED (the key not cut out of the program's own words, in a copy): sudo's refusal puts it in the row's words — «${String(red.row && red.row.detail).split(KEY).join('<KEY>').slice(0, 120)}»`);
+  }
   ok(uStill === false && live.asked === 0 && live.kept === true && !!wOver && wOver.timedOut === true,
     `the unmount's no-reply with the mount still in the table reads «still mounted» (${uStill}); the removal is never ASKED for the live cache's own folder (${live.asked} asked); a witness past its buffer reads as past its bound (the retry memo armed, as the release)`, { uStill, live, wOver });
   // RED — a MUTANT of the helper (the road the release took: each program started from the hub's own process by execFile)

@@ -95,6 +95,19 @@ function _isMounted(dir, cb) {
   });
 }
 
+// B-98a7 (主开发 r9359): a failed or timed-out mount is SAID by its exit code, its end signal and the program's own last error line —
+// never Node's execFile message, which is «Command failed: <the program and every argument>»: the mount's -o word holds the secret.
+// The program's own line is said with the secret CUT OUT before any cut of length: sudo's refusal («Sorry, user … is not allowed to
+// execute '<the command>' …») quotes every argument
+function _mountFailWords(err, stderr, secret) {
+  if (!err) return 'not mounted';
+  const how = typeof err.code === 'number' ? `exit ${err.code}` : err.signal ? `ended by ${err.signal}${err.killed ? ' at its 30 s bound' : ''}`
+    : /^spawn\b/.test(String(err.syscall || '')) ? `not started (${String(err.code || 'no code')})` : `ended (${String(err.code || 'no code')})`;
+  let own = String(stderr || '').trim().split('\n').filter(Boolean).pop() || '';
+  if (secret) own = own.split(String(secret)).join('…');
+  return (own ? `${how} — ${own}` : how).slice(0, 160);
+}
+
 function setupOpslog(version) {
   if (!DIR) return; // feature off
   const mons = process.env.VIBESPACE_OPSLOG_CEPHFS_MONS || '';
@@ -113,9 +126,9 @@ function setupOpslog(version) {
     // Two sudo calls with plain argv (same shape as the known-good My-storage
     // cephfs mount) — no `sudo sh -c`, so a command-restricted sudoers still works.
     execFile('sudo', ['-n', 'mkdir', '-p', DIR], { timeout: 15000 }, () => {
-      execFile('sudo', ['-n', 'mount', '-t', 'ceph', src, DIR, '-o', opts], { timeout: 30000 }, (err) => {
+      execFile('sudo', ['-n', 'mount', '-t', 'ceph', src, DIR, '-o', opts], { timeout: 30000 }, (err, _out, stderr) => {
         _isMounted(DIR, (nowMounted) => {
-          if (!nowMounted) { console.warn('[opslog] cephfs mount failed — ops log disabled:', String(err?.message || 'not mounted').slice(0, 160)); return; }
+          if (!nowMounted) { console.warn('[opslog] cephfs mount failed — ops log disabled:', _mountFailWords(err, stderr, process.env.VIBESPACE_OPSLOG_CEPHFS_SECRET || '')); return; }
           _activate(version);
         });
       });
