@@ -85,6 +85,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [18, 13, 17],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice app and display (a11y-bus-tree, secrets-chrome, register-ui, witness-ui, remoteapp-card, docx-viewer)
     [14, 10, 13],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice browser (live-ui, profiles-ui, propose-chrome, passkey-ui; tier3-chrome stands)
     [10, 6, 8],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice chat and harness (a) (queue-steer, claude-steer-chrome, claude-wrapper-queue, harness-honesty)
+    [6, 2, 5],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice chat and harness (b) (permission-rules, opencode-s9, graduate-dial, init-frame)
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
@@ -94,6 +95,7 @@ const SCRUB_TEMP_RATCHET = Object.freeze({
   ]),
   'bl-tests-a': Object.freeze([
     [14, 68],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry, RESTATED IN PLACE by two NAMED judge changes (the census cannot see a rise made in place; the judge change is named in the commit that makes it): r9680 (a place, never a word) [12, 64] → [14, 64] — +2 Chrome starts the word-judge passed (test-browser-bind-stall, test-browser-paired-scope: «TMPDIR» stood only in an exclusion list), −2 driver starts of test-browser-live; r9747 (1) (a named base followed into the scrub counts only when EVERY declaration of it does) [14, 64] → [14, 66] — those two test-browser-live driver starts (its local run() helpers) count again: they hand driverEnv a PARAMETER, `e`, which the r9680 judge looked up file-wide and took through ANY declaration of the name ; r9876 (2) (a spread after the scrub the judge cannot follow — a parameter — sets the runner's TMPDIR back) [14, 66] → [14, 68]: test-browser-live's abRun (`...pairsEnv`) and test-browser-ephemeral-wired's driver start (`...extra`), each a parameter spread after the run's own folder
+    [4, 19],   // 2026-12-08, lane bl-tests-a, 主开发 r10130: the rows the judge printed above their counts lowered at the lane's next slice (r9627 (4)) — ten files at 0 removed, test-browser-live 13 → 10, test-browser-mediation-chrome 22 → 4
   ]),
 });
 const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the scratch root — the suite\'s own minted folder — 0700, removed with the suite)';
