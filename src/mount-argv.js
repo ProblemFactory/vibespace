@@ -183,5 +183,16 @@ function rcloneMountArgs({ row, remote, mountpoint, cacheDir = null, cacheGB = 1
   return args;
 }
 
+/** B-98a7 (主开发 r9359 / r9420): a mount program's own output said with its secret CUT OUT — over the WHOLE output, before any line
+ *  is chosen or any cut of length: the whole -o word first (the primary cut — mount's option syntax ends a word at a comma, so the
+ *  value cannot ride outside it), then the value alone (a program that prints it by itself), then each line of a value that holds a
+ *  break (a program — sudo — prints such a value across lines; a piece under 4 characters is not cut, it would cut words). The ONE
+ *  helper of both CephFS sites (src/mounts.js _mountCephfs, src/opslog.js). → the text */
+function cutMountSecret(text, { word = '', value = '' } = {}) {
+  let t = String(text == null ? '' : text);
+  for (const w of [String(word || ''), String(value || ''), ...String(value || '').split(/\r?\n/).filter((x) => x.length >= 4)]) if (w) t = t.split(w).join('…');
+  return t;
+}
+
 module.exports = { httpArgs, httpFormOf, CHANGE_NOTIFY_BACKENDS, DIR_CACHE_DEFAULT, LOG_LEVEL, LOG_ROTATE_BYTES, RC_DIR, MOUNT_SUBS, SSH_HOST_WEBDAV_ROW,
-  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs };
+  durationMs, dirCacheOf, dirCacheArgs, rateOf, rateArgs, rcSocketPath, shellWords, rcloneMountArgs, cutMountSecret };
