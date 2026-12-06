@@ -1010,14 +1010,14 @@ class UserTodoManager {
     const set = new Set(Array.isArray(keys) ? keys : [keys]);
     return this._state.items.filter((i) => set.has(i.sessionKey) && isHidden(i) && !i.clearedAt);
   }
-  /** B-8797 (lane hub-loop-stalls, 主开发 r5195): whether an item of (sessionKey, itemKey) was EVER filed and is still on the
-   *  ledger — in ANY state: open, done, dismissed or CLEARED (hiddenFor leaves a cleared one out; add() reopens a resolved one).
-   *  A producer that says a thing ONCE asks this before filing: the person's ✕ or Clear stays final. READ-ONLY (a held store
-   *  answers from its empty list — the caller asks isHeldUnread() first). An item pruned past the ledger's cap is forgotten. */
   /** B-ca30 unit 1 (主开发 r9431): every item whose itemKey begins with `prefix`, in ANY state (open, done, dismissed, cleared), as
    *  copies — a producer whose «once an episode» is its own item reads the person's ✕ / ✓ / Clear here (forSession: open only;
    *  hiddenFor: dismissed only). READ-ONLY (a held store answers from its empty list — the caller asks isHeldUnread() first). */
   itemsWithKeyPrefix(prefix) { if (typeof prefix !== 'string' || !prefix) return []; return this._state.items.filter((i) => typeof i.itemKey === 'string' && i.itemKey.startsWith(prefix)).map((i) => ({ ...i })); }
+  /** B-8797 (lane hub-loop-stalls, 主开发 r5195): whether an item of (sessionKey, itemKey) was EVER filed and is still on the
+   *  ledger — in ANY state: open, done, dismissed or CLEARED (hiddenFor leaves a cleared one out; add() reopens a resolved one).
+   *  A producer that says a thing ONCE asks this before filing: the person's ✕ or Clear stays final. READ-ONLY (a held store
+   *  answers from its empty list — the caller asks isHeldUnread() first). An item pruned past the ledger's cap is forgotten. */
   filedEver(sessionKey, itemKey) {
     if (typeof itemKey !== 'string' || !itemKey) return false;
     return this._state.items.some((i) => i.sessionKey === sessionKey && i.itemKey === itemKey);
@@ -1191,7 +1191,7 @@ class UserTodoManager {
       const reask = existing.status === 'open' && origin === 'agent' && (!detail || sameWords(detail, existing.detail, DETAIL_MAX)); // r7: the same words an older tree kept as a plain slice
       if (existing.status !== 'open') {
         if (openCount >= maxOpen) throw Object.assign(new Error(`this session already has ${openCount} open items — resolve some before adding more`), { code: 'full', open: openCount });
-        existing.status = 'open'; existing.resolvedAt = null; existing.resolvedBy = null;
+        existing.status = 'open'; existing.resolvedAt = null; existing.resolvedBy = null; delete existing.endedBy; delete existing.endedAt;   // B-ca30 unit 2: a re-file is a new episode
         existing.createdAt = this._now();
         // a re-file of a resolved item is a NEW filing: its own expiry or none
         // (the old one is past — kept, it would expire the item on the next sweep)
@@ -1310,13 +1310,29 @@ class UserTodoManager {
     item.status = status;
     undecide(item); // r5: what resolves the item now is this door, not the person's decision
     // a reopen is the user saying it still matters: it no longer expires
-    if (status === 'open') { item.resolvedAt = null; item.resolvedBy = null; item.expiresAt = null; if (!wasOpen) delete item.judged; } // F2: a reopen is judged again
+    if (status === 'open') { item.resolvedAt = null; item.resolvedBy = null; item.expiresAt = null; delete item.endedBy; delete item.endedAt; if (!wasOpen) delete item.judged; } // F2: a reopen is judged again; B-ca30 unit 2: and its producer's end mark goes
     else { item.resolvedAt = this._now(); item.resolvedBy = by; }
     this._save(); this._notify();
     if (wasOpen && status !== 'open') this._emitStatus([item], by, false, { pressed });
     // verify-r6 W2: a REOPEN is said too — a producer whose question is over (an exit ask answered / expired) closes it
     // again at once instead of leaving dead buttons open until the next boot
     else if (!wasOpen && status === 'open') this._emitStatus([item], by);
+    return item;
+  }
+
+  /** B-ca30 unit 2 (主开发 r9539 (2), the round wf_44b4d111-282): A PRODUCER's END of an episode on an item its PERSON already resolved —
+   *  the person's own word stays theirs: status, resolvedAt and resolvedBy are left as they are, and nothing is said to the pages as a
+   *  status change. The item records only that its producer's episode ended (`endedBy`, `endedAt`), which that producer reads as «a new
+   *  episode may be filed». An OPEN item is refused by name (its end is setStatus); a reopen (add()'s re-file, setStatus 'open') clears
+   *  the mark. → the item */
+  markEnded(id, by) {
+    this._refuseUnread('ending an item');
+    const item = this._state.items.find((i) => i.id === id);
+    if (!item) throw new Error('item not found');
+    if (item.status === 'open') throw Object.assign(new Error(`${id} is open — its end is a status change, not a mark`), { code: 'item_open' });
+    if (typeof by !== 'string' || !by) throw new Error('by: the producer that ends it');
+    item.endedBy = by; item.endedAt = this._now();
+    this._save(); this._notify();
     return item;
   }
 

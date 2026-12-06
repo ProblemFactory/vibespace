@@ -10,12 +10,12 @@ const nameOf = (p, id, name) => String((p && p[name]) || (p && p[id]) || '');
 /** the confirm's lines for a plan the hub answered ok -> [{key, params}] */
 function moveLines(p) {
   const target = nameOf(p, 'to', 'toName'), member = nameOf(p, 'member', 'memberName');
-  const lines = [{ key: i18nKey('Move "{title}" from {member} onto {target} now? Its terminal window restarts there and comes back idle: nothing is sent into it.'), params: { title: String((p && p.title) || ''), member, target } }];
+  const lines = [{ key: i18nKey('Move "{title}" from {member} onto {target} now? It ends the conversation and resumes it there, in the same terminal window: nothing is sent into it, so the move bills no turn.'), params: { title: String((p && p.title) || ''), member, target } }];
   lines.push({ key: i18nKey('VibeSpace cannot see whether it is working right now: whatever runs in its terminal is stopped, and anything typed there and not sent is lost.'), params: {} });
   lines.push(p && p.toBillsOverage
     ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }
     : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });
-  if (p && p.counted) lines.push({ key: i18nKey('The restart counts as one turn nobody typed, under the spending ceiling.'), params: {} });
+  if (p && p.counted) lines.push({ key: i18nKey('The spending ceiling counts the restart once, as a turn nobody typed (nothing is sent).'), params: {} });
   return lines;
 }
 

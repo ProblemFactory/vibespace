@@ -22,7 +22,7 @@ export async function openTerminalMoveDialog(app, rec) {
   return new Promise((resolve) => {
     let settled = false;
     const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const { dialog, body, close } = createModalShell({ id: 'pool-terminal-move-dialog', title: t('Move this conversation now'), bodyClass: 'pool-terminal-move-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => settle('closed') });
+    const { dialog, body, close } = createModalShell({ id: 'pool-terminal-move-dialog', title: t('Move this conversation now'), bodyClass: 'pool-terminal-move-body', minWidth: 'min(460px, 92vw)', escapeToClose: true, onClose: () => settle('closed'), kind: 'decision' }); // decision: it ends a conversation and resumes it on another account
     const line = (l, cls) => { const el = document.createElement('div'); el.className = cls; el.textContent = words(l); body.appendChild(el); };
     if (p.ok === true) for (const l of moveLines(p)) line(l, 'pool-terminal-move-line');
     else line(refusalLine(p.code, p, { fmtTime }), 'pool-terminal-move-refusal usage-warn');

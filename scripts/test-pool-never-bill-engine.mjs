@@ -831,7 +831,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 ① a TERMINAL conversation on a member billing paid overage, waiting for a page: ONE For-you notice under its OWN key (its row's «Go to this session» opens the window), saying the member bills and what «open it» does (${JSON.stringify(one.map((i) => [i.text, i.detail]))})`,
         one.length === 1 && one[0].origin === 'pool' && one[0].kind === 'action' && one[0].action && one[0].action.type === 'pool-terminal-move' && one[0].action.poolId === w.P && /stays on acct-d, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(one[0].text)
-        && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it at its next pass, normally within half a minute; if the move must wait, its window says why\./.test(one[0].detail || '') && !/acct-q/.test(one[0].detail || ''), one);
+        && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it at its next pass, within half a minute; if it must wait, its window says why\./.test(one[0].detail || '') && !/acct-q/.test(one[0].detail || ''), one);
       waitOnce(w, sid);
       ck('B-ca30 ② the next wait files NO second item — the open item is the mark', itemsOf(sid).length === 1, itemsOf(sid).length);
       const id0 = itemsOf(sid)[0] && itemsOf(sid)[0].id, at0 = itemsOf(sid)[0] && itemsOf(sid)[0].createdAt;
@@ -861,27 +861,28 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       td.m.setStatus(it.id, 'open', 'user'); td.m.setStatus(it.id, 'done', 'user'); waitOnce(w, sid);
       const afterTick = { open: itemsOf(sid).length, status: (all(sid)[0] || {}).status };
       fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); quietSync(() => w.eng.closeTerminalPayingItems());   // the episode ends: D stops billing
-      const ended = { resolvedBy: (all(sid)[0] || {}).resolvedBy };
+      const ended = { resolvedBy: (all(sid)[0] || {}).resolvedBy, endedBy: (all(sid)[0] || {}).endedBy, status: (all(sid)[0] || {}).status };
       fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING))); waitOnce(w, sid); waitOnce(w, sid);   // a NEW episode
       return { filed: true, afterX, afterTick, ended, next: itemsOf(sid).length };
     };
     { const g = await dismissLeg(engMod);
-      ck(`B-ca30 r9431 ① a person's ✕ is FINAL for the episode: the next waits file nothing (${JSON.stringify(g.afterX)}); a ✓ the same (${JSON.stringify(g.afterTick)}); the pool's own close ends the episode (${JSON.stringify(g.ended)}) and the NEXT episode files once (${g.next})`,
-        g.filed && g.afterX.open === 0 && g.afterX.status === 'dismissed' && g.afterTick.open === 0 && g.afterTick.status === 'done' && g.ended.resolvedBy === 'pool' && g.next === 1, g); }
+      ck(`B-ca30 r9431 ① a person's ✕ is FINAL for the episode: the next waits file nothing (${JSON.stringify(g.afterX)}); a ✓ the same (${JSON.stringify(g.afterTick)}); the pool's own close ends the episode and keeps the person's ✓ (${JSON.stringify(g.ended)}) and the NEXT episode files once (${g.next})`,
+        g.filed && g.afterX.open === 0 && g.afterX.status === 'dismissed' && g.afterTick.open === 0 && g.afterTick.status === 'done' && g.ended.status === 'done' && g.ended.resolvedBy === 'user' && g.ended.endedBy === 'pool' && g.next === 1, g); }
     { const engReopen = M.load(ENG_REL, anchored(engText, "    if (todos.itemsWithKeyPrefix(itemKey).some((i) => i.sessionKey === key && i.itemKey === itemKey && terminalEpisodeOpen(i))) return null;", "    /* RED: the release — the store's merge alone */", 'a dismissal undone by the next wait'), 'terminal-paying-reopen');
       const r = await dismissLeg(engReopen);
       ck(`B-ca30 RED r9431 ① (the release): the person's ✕ is undone by the next wait — the notice is back open (${JSON.stringify(r.afterX)})`, r.filed && r.afterX.open === 1, r); }
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-agent'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
-      const by = (() => { try { const r = td.m.resolveByAgent('claude:c-' + sid, 'billing paid overage'); return r && r.resolvedBy; } catch (e) { return 'refused: ' + e.message; } })();
-      waitOnce(w, sid); waitOnce(w, sid);
-      ck(`B-ca30 r9431 (a) an AGENT's close by a text fragment (resolveByAgent; the store has no one-line bound that refuses an agent and keeps the person's ✕): it counts as the person's, FINAL for the episode — the next waits file nothing (${by}; ${itemsOf(sid).length} open of ${all(sid).length})`,
-        by === 'agent' && itemsOf(sid).length === 0 && all(sid).length === 1, all(sid)); }
+      const it0 = itemsOf(sid)[0] || {};
+      const agentClose = (ref) => { try { const r = td.m.resolveByAgent('claude:c-' + sid, ref); return r && r.resolvedBy; } catch (e) { return 'refused: ' + e.message; } };
+      const byText = agentClose('billing paid overage'), byId = agentClose(it0.id || 'none');
+      ck(`B-ca30 unit 2 (r9539 (1)) an AGENT cannot close the notice: a text fragment passes it by (${byText}) and its id is refused by name (${byId}); it stays open (${itemsOf(sid).length})`,
+        /^refused: no open item matching/.test(byText) && /is a question VibeSpace asked the user/.test(byId) && itemsOf(sid).length === 1, { byText, byId }); }
     // r9431 MUST 2 — THE WORDS ARE TRUE FOR EACH KIND: a FOLLOWER of the default (no own link) is told it stays until the person moves it, and
     // how; its own link in a pool that does not place by itself (auto off) the same; its own link in an automatic pool: the pass moves it
     const follower = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle', mode: 'terminal' }; w.sessions.set(sid, s); return s; };
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-follow'; follower(w, sid); waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 r9431 ② a FOLLOWER of the default (no own link): its notice says it stays until the person moves it, and how — never «the pool moves it» (${JSON.stringify(one.map((i) => i.detail))})`,
-        one.length === 1 && /^It stays on acct-d until you move it: no pass of its pool moves it while it runs\. Press Move now… on this item \(you see where it goes first\), or open it \(Go to this session, on this item\), end it and resume it: its account chip's choice applies then\./.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
+        one.length === 1 && /^It stays on acct-d until you move it: no pass of its pool moves it while it runs\. Press Move now… here to see where first, or open it \(Go to this session, on this item\), end it and resume it: its account chip's choice applies then\. Until then it bills paid overage on acct-d\. It closes when it moves, ends, leaves its pool, acct-d stops billing overage, or these words stop holding\.$/.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-manual'; conv(w, sid, { mode: 'terminal' }); w.am._state.accounts.find((x) => x.id === w.P).auto = false; waitOnce(w, sid); const one = itemsOf(sid);   // a legacy record: updatePool ignores auto:false (the whole-pool manual switch is retired)
       ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail));
       w.am._state.accounts.find((x) => x.id === w.P).auto = true; quietSync(() => w.eng.closeTerminalPayingItems());   // the pool places it by itself again: those words no longer hold
@@ -922,7 +923,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
         plan.ok === true && plan.to === w.id.Q && plan.toBillsOverage === false && plan.counted === true && plan.turnSeen === false
         && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 4
-        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].pressed === true
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].byPerson === true
         && a.filter((x) => x.reason === 'pool-restart' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart').length === 1
         && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
     // a target that bills paid overage too: never «stops billing»
@@ -965,12 +966,62 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     // REDS: the release (the item with no press); a press that skips the re-judge (it moves a conversation that stopped billing)
     { const engBare = M.load(ENG_REL, anchored(engText, " itemKey, action: { type: 'pool-terminal-move', poolId },", " itemKey,", 'the release: a notice with no press'), 'terminal-press-bare');
       const w = termWorld({ D: PAYING, Q: LIVE }, engBare), sid = 'sess-term-bare'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const one = itemsOf(sid);
-      ck(`B-ca30 unit 2 RED (the release): the notice carries NO press — nothing on the item moves it (${JSON.stringify(one.map((i) => i.action || null))})`, one.length === 1 && !one[0].action, one); }
+      ck(`B-ca30 unit 2 RED (the release): the notice carries NO press — nothing on the item moves it (${JSON.stringify(one.map((i) => i.action || null))})`, one.length === 1 && !one[0].action, one);
+      const by = (() => { try { const r = td.m.resolveByAgent('claude:c-' + sid, 'billing paid overage'); return r && r.resolvedBy; } catch (e) { return 'refused: ' + e.message; } })();
+      ck(`B-ca30 unit 2 RED (r9539 (1), the release): with no action on it an agent's text fragment closes the notice (${by})`, by === 'agent', by); }
     { const engSkip = M.load(ENG_REL, anchored(engText, "  if (!memberPaysOverage(member)) return { ok: false, code: 'not-paying', status: 409, ...base };\n", "  /* RED: the re-judge skipped */\n", 'a press that skips the re-judge'), 'terminal-press-skip');
       const { w, key } = pressWorld(engSkip); const plan = w.eng.terminalMovePlan(key);
       fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE)));
       const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
       ck(`B-ca30 unit 2 RED (a press that skips the re-judge): a conversation whose member STOPPED billing is moved anyway (${r && (r.code || 'moved')})`, r && r.ok === true, r); }
+    // B-ca30 unit 2 (主开发 r9539 (2)) — THE PERSON's WORD STAYS: the pool's end of an episode the person dismissed keeps «dismissed by you»
+    // (status and resolvedBy as they were; the store's markEnded stamps only endedBy / endedAt); the next episode files once and clears it.
+    // RED: the release's re-stamp (setStatus done by the pool) writes the person's word over
+    const wordLeg = (E) => { const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-word'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      const it = itemsOf(sid)[0]; if (!it) return { filed: false };
+      td.m.setStatus(it.id, 'dismissed', 'user');
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); quietSync(() => w.eng.closeTerminalPayingItems());   // the episode ends
+      const after = { ...(all(sid)[0] || {}) };
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING))); waitOnce(w, sid);   // a NEW episode
+      const next = { ...(all(sid)[0] || {}) };
+      return { filed: true, after: { status: after.status, resolvedBy: after.resolvedBy, endedBy: after.endedBy }, next: { status: next.status, endedBy: next.endedBy }, open: itemsOf(sid).length };
+    };
+    { const g = wordLeg(engMod);
+      ck(`B-ca30 unit 2 (r9539 (2)) THE PERSON's WORD STAYS: the pool's end of an episode the person dismissed keeps their «dismissed» (${JSON.stringify(g.after)}); the next episode files once and its end mark goes (${JSON.stringify(g.next)})`,
+        g.filed && g.after.status === 'dismissed' && g.after.resolvedBy === 'user' && g.after.endedBy === 'pool' && g.next.status === 'open' && g.next.endedBy === undefined && g.open === 1, g); }
+    { const engStamp = M.load(ENG_REL, anchored(engText, "      else todos.markEnded(i.id, 'pool');", "      else todos.setStatus(i.id, 'done', 'pool');   /* RED: the release's re-stamp */", 'the pool re-stamps the person\'s word'), 'terminal-paying-restamp');
+      const r = wordLeg(engStamp);
+      ck(`B-ca30 unit 2 RED (r9539 (2), the release's re-stamp): the person's «dismissed» is written over by the pool (${JSON.stringify(r.after)})`, r.filed && r.after.resolvedBy === 'pool', r); }
+    // (r9539 (3)) A KIND THAT FLIPS: its own link removed while its terminal keeps paying — the pass's notice no longer holds, and the
+    // person's kind is filed in its place, once (the chip's clear asks no restart: nothing else would file it). RED: the close alone
+    const flipLeg = (E) => { const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-flip'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      const k0 = ((itemsOf(sid)[0] || {}).itemKey) || '';
+      fs.rmSync(w.am.sessionPoolLinkPath(w.P, sid), { force: true });   // its own link removed
+      quietSync(() => w.eng.closeTerminalPayingItems()); quietSync(() => w.eng.closeTerminalPayingItems());   // two passes: filed once
+      const open = itemsOf(sid);
+      return { k0, open: open.map((i) => i.itemKey), detail: (open[0] && open[0].detail) || '' };
+    };
+    { const g = flipLeg(engMod);
+      ck(`B-ca30 unit 2 (r9539 (3)) A KIND THAT FLIPS while it still pays: its own link removed, the pass's notice closes and the person's kind is filed in its place, once (${JSON.stringify(g.open)})`,
+        /:pass$/.test(g.k0) && g.open.length === 1 && /:person$/.test(g.open[0]) && /^It stays on acct-d until you move it/.test(g.detail), g); }
+    { const src = engText.split('\n').filter((l) => !l.startsWith("    if (s && sid && s.mode !== 'chat' && poolId && member && kind && terminalKindOf(poolId, sid) !== kind")).join('\n');
+      const engNoFlip = M.load(ENG_REL, src, 'terminal-paying-noflip');
+      const r = flipLeg(engNoFlip);
+      ck(`B-ca30 unit 2 RED (r9539 (3), the close alone): the flipped conversation is left untold while it keeps paying (${JSON.stringify(r.open)})`, /:pass$/.test(r.k0) && r.open.length === 0, r); }
+    // (r9539 (5)) A FAILED FILING IS SAID ONCE AN EPISODE: two waits of one episode, one line; the episode ends and a new one's failure is said again
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-warn'; conv(w, sid, { mode: 'terminal' });
+      const said = [], addReal = td.m.add; td.m.add = () => { throw new Error('the store refused it (a stand-in)'); };
+      const hear = (fn) => { const o = console.warn, l = console.log; console.warn = (m) => { if (/could not be filed/.test(String(m))) said.push(String(m)); }; console.log = () => { }; try { return fn(); } finally { console.warn = o; console.log = l; } };
+      hear(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q }))); hear(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
+      const first = said.length;
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); hear(() => w.eng.closeTerminalPayingItems());   // that episode ends
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING))); hear(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
+      td.m.add = addReal;
+      ck(`B-ca30 unit 2 (r9539 (5)) a failed filing is said ONCE AN EPISODE: two waits, one line (${first}); the episode ends, the next one's failure is said again (${said.length})`, first === 1 && said.length === 2, said); }
+    // (r9539 (5)) THE EPISODE BY ITS STORED FIELDS: the item's action holds its pool, member and kind; the close never splits a key
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-fields'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const a = (itemsOf(sid)[0] || {}).action || {};
+      ck(`B-ca30 unit 2 (r9539 (5)) the episode by its STORED fields: the action holds its pool, member and kind (${JSON.stringify(a)}); no key is split on a colon`,
+        a.poolId === w.P && a.member === w.id.D && a.kind === 'pass' && !/itemKey\.split\(/.test(engText), a); }
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
@@ -1253,7 +1304,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     const r3 = quietSync(() => w3.eng.applyCrossMove(w3.P, 'sess-rs-cross3', s3, w3.id.D, { ...d, to: w3.id.Q }));
     ck('㉔ RED (today\'s shape): the page-only check leaves it waiting for a page though the hub\'s road could restart it', r3.moved === false && r3.why === 'no-client' && holder.road.ended.length === 0, r3); }
   // RED: the door without its count (the page's road, the guard taken out there)
-  { const uncounted = M.load(ENG_REL, anchored(engText, "      try { av = spendGuard.authorize({ reason: t.pressed ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }\n", "      av = { ok: true, hold: null }; const spendGuard = { note() { }, release() { } };   // the count taken out\n", 'the restart\'s count'), 'restart-uncounted');
+  { const uncounted = M.load(ENG_REL, anchored(engText, "      try { av = spendGuard.authorize({ reason: t.byPerson ? TERMINAL_PRESS_ROW : 'pool-restart', session: s, sessionId: t.serverId, sessionName: s.name || null, identity }); } catch { av = { ok: false, why: 'guard-threw' }; }\n", "      av = { ok: true, hold: null }; const spendGuard = { note() { }, release() { } };   // the count taken out\n", 'the restart\'s count'), 'restart-uncounted');
     const p = page(), w = cold(uncounted), sid = 'sess-rs-red'; conv(w, sid, { page: p }); const c0 = countOf(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid)));
     ck(`㉔ RED: a door without the count restarts uncounted (${c0} → ${countOf(w, sid)}, the page asked ${p.sent.length})`, p.sent.length === 1 && countOf(w, sid) === c0); }

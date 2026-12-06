@@ -149,6 +149,8 @@ export const ROWS = Object.freeze([
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'terminalPayingItem', 'pool', 1],   // B-ca30 unit 1: the member a terminal conversation stays on (its For-you item when it bills)
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'closeTerminalPayingItems', 'pool', 1],   // …and the item's end (it moved: the one answer names another)
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // B-ca30 unit 2: the press plan — the member it stays on (nobody: no move)
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'terminalMovePlan', 'pool', 1],   // …and the target when the wait wanted none: its link's member (the same one it stays on: no target)
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'terminalWarnHolds', 'pool', 1],   // B-ca30 unit 2 (r9539 (5)): a failed filing's mark holds while the one answer names the same member
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'servedMemberOf', 'readings', 1],   // an engine made without the hub's wire only (a test world; the wiring is pinned)
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'handleResetCreditResult', 'spend', 1],
@@ -674,6 +676,7 @@ export const CONSUMERS = Object.freeze({
   "terminalPayingItem": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 1: files a For-you notice when a terminal conversation waits on a member billing paid overage (the one answer names the member; nobody ⇒ none); returns the item or null."},
   "closeTerminalPayingItems": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 1: closes those items when the conversation moved (the one answer names another member), ended, or its member stopped billing; returns a count."},
   "terminalMovePlan": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "memberName", "to", "toName"], "why": "B-ca30 unit 2: the press plan names the member the conversation stays on (the confirm says it; nobody refuses the press by name) and the target the pool chose."},
+  "terminalWarnHolds": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 2 (r9539 (5)): answers whether a failed filing's mark still holds (true/false); no account leaves it."},
   "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member the cost writer's one answer names (servedMemberOf: marks it, may move the conversation, logs; nobody ⇒ no mark, only its own link moved — B-87fd (3) r9268); its link (poolCurrentFor) is what a move re-points; returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},
   "onMemberReadingFresh": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Member-wake pass: fireIdentityFor decides which armed continues fire; its report echoes skipped[].landsOn and the member for the journal."},
