@@ -552,7 +552,8 @@ class SafeFs {
 
   // A lane's op while one runs (or while its worker respawns): it waits in main (never in the worker). r3: TWO clocks —
   // the WAIT (opts.waitMs, else its deadline): a turn that never came is refused by the lane's own words (status 503, its
-  // code) — or, with nothing ahead of it (the worker never came back), as a storage that is not responding — never sent;
+  // code) — or, with nothing ahead of it (the worker never came back), in its own words: it waited for a worker that never took it, never
+  // «storage» (主开发 r9223 (a): no storage was asked) — never sent; the flags stay (safeFsTimeout, noWorker) for their readers;
   // the RUN: its deadline, counted from the SEND (r2 sent the leftover of the wait: a parse that waited 950 ms of 1500 ran
   // 550 ms and was killed as a wedged storage, the worker respawned). A job whose request is gone (opts.signal aborted —
   // the route's response closed before its answer) leaves the queue, never sent; a RUNNING one finishes (one worker).
@@ -568,7 +569,7 @@ class SafeFs {
       };
       job.timer = setTimeout(() => leave(this._workers.some((r) => r.inflight.size)
         ? Object.assign(new Error(this._serial.busy.message), { status: 503, code: this._serial.busy.code })
-        : Object.assign(new Error('Storage not responding (operation timed out).'), { status: 503, safeFsTimeout: true, noWorker: !this._ran && !this._workers.some((r) => r.alive) })), opts.waitMs || timeoutMs);   // (pool-wide facts — every SafeFs pool and lane's errors carry noWorker / deadline; the sessions route is their one reader today) noWorker: no worker of this pool EVER took a call and none is alive (the sessions sweep's -cure: only then does its route walk on the loop — a wait that ends in a killed worker's respawn back-off is not that: the storage that held it is never walked on the loop)
+        : Object.assign(new Error(`waited ${+((opts.waitMs || timeoutMs) / 1000).toFixed(2)} s for a worker that never took it — not started; try again in a moment`), { status: 503, safeFsTimeout: true, noWorker: !this._ran && !this._workers.some((r) => r.alive) })), opts.waitMs || timeoutMs);   // (pool-wide facts — every SafeFs pool and lane's errors carry noWorker / deadline; the sessions route is their one reader today) noWorker: no worker of this pool EVER took a call and none is alive (the sessions sweep's -cure: only then does its route walk on the loop — a wait that ends in a killed worker's respawn back-off is not that: the storage that held it is never walked on the loop)
       job.timer.unref?.();
       if (job.signal) { job.onAbort = () => leave(gone()); job.signal.addEventListener('abort', job.onAbort, { once: true }); }
       // E3 (law 5, 主开发 r7106): a PAGE (a pass's next op: `page`) waits behind every job that is not one — a shown read waits for the
