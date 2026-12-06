@@ -102,7 +102,7 @@ try {
   {
     const sc = scene(), m = machine(sc), res = await call(LIVE.__doMove, { host: 'm1', src: sc.from, dest: sc.site, overwrite: true }, { rfs: m });
     const MV_N = anchored(FILES, "        if (!req.body.overwrite) return res.status(409).json({ error: 'exists', dest: to });\n        const m = await sameHostMerge(R, { from: remotePath(req.body.src), to, move: true, op });\n        return res.status(m.status).json(m.body);\n      }\n", "      }\n", 'the ssh move merged');
-    const r = scene(), red = await call(routes(MV_N, 'mv-n').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
+    const r = scene(), red = await call(routes(anchored(MV_N, "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the release\'s move to a new name there (the follow carried it)'), 'mv-n').__doMove, { host: 'm1', src: r.from, dest: r.site, overwrite: true }, { rfs: machine(r) });
     const k = scene(); tree(k.from, { '.vs-partial-x/g.txt': 'not content\n' });
     const kept = await call(LIVE.__doMove, { host: 'm1', src: k.from, dest: k.site, overwrite: true }, { rfs: machine(k) });
     const SWEEP = anchored(FILES, "  if (move && notes.some((n) => n.code === 'stage_skipped')) notes.push({ code: 'source_kept', name: base, dest: to });\n  else if (move)", '  if (move)', 'a move that skipped keeps its source');
