@@ -1321,11 +1321,11 @@ console.log('§17 B-8bd5: the job that filed a panel withdraws it once its cause
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   // the deferred-save census: the withdraw's resolve RIDES its landing (inside the step); its stdin mirror is written FIRST, at the act's
   // time (the census cure, finding 8: a file another process reads, the release's order) — the controls cut each, plants asserted by anchored()
-  const RES = "        this._resolveAns(job);\n        try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { }\n      });";   // r9287: the step inside the record's change (take)
+  const RES = "        this._resolveAns(job);\n        if (closed) { try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { } }   // r9404 (d): never a newer panel's item\n      });";   // r9287: the step inside the record's change (take)
   const MJ8 = mutantCopies('jobs-withdraw-8bd5', ROOT);
   const rx = await scene(MJ8.load('src/jobs.js', anchored(JSRC, RES, "        this._resolveAns(job);\n        /* MUTANT: no resolve — the item stays */\n      });", 'the withdraw\'s resolve'), 'no-resolve'), 'jobs-triage-withdraw-mut');
   ok(rx.resolved.length === 0, 'B-8bd5 CONTROL (the withdraw without its resolve, in a copy): the For-you item STAYS open — what the row reported', rx.resolved);
-  const MIR = "    this._answersStore(af).queue(JSON.stringify(wrec) + '\\n', () => { delete p._answering; take(); });";   // r9287 (B-574d unit 1 (g)): the line handed to the run's answers queue, the record at its landing   // the census cure (finding 8): written FIRST, at the act's time (the release's order) — outside the riding step
+  const MIR = "    this._answersStore(af).queue(JSON.stringify(wrec) + '\\n', () => { delete p._answering; take(); }, () => { delete p._answering; take(); });";   // r9287 (B-574d unit 1 (g)): the line handed to the run's answers queue, the record at its landing   // the census cure (finding 8): written FIRST, at the act's time (the release's order) — outside the riding step
   const rm = await scene(MJ8.load('src/jobs.js', anchored(JSRC, MIR, '    take();   /* MUTANT: no stdin mirror — the record at once */', 'the stdin mirror of a withdraw'), 'no-mirror'), 'jobs-triage-withdraw-mut2');
   ok(rm.stdin === 0, 'B-8bd5 CONTROL (no mirror, in a copy): the stdin-open job never sees the withdraw', rm.stdin);
   for (const rr of copiesCensus(MJ8.files, MJ8.dir, ROOT, { minCopies: 1, label: 'B-8bd5 ' })) ok(verdictOf(rr.pass), rr.name + (rr.pass ? '' : ' — ' + rr.detail));
@@ -2846,7 +2846,7 @@ console.log('§B-0248 step 3: the archive through the store writer (bytes at the
   };
   const DR = await doorScene(require(path.join(ROOT, 'src/server/record-clear.js')), 'door');
   ok(DR.beforeArchive === null && gateOf(DR.atLanding) && gateOf(DR.atLanding.ok) && DR.atLanding.cleared === 1 && !DR.atLanding.notOnDisk, 'a person\'s «Clear content…» of an ARCHIVED job is answered only once the archive holding the clear landed — not when jobs.json and the notices did', DR);
-  const DOOR_A = "name === 'jobs' && touched.archiveSeq ? { archiveSeq: touched.archiveSeq } : undefined";
+  const DOOR_A = "name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : undefined";   // 主开发 r9404: the history's rewrite rides the same door
   ok(RCSRC.split(DOOR_A).length === 2, 'control setup: record-clear passing the archive\'s sequence is found once');
   const DRX = await doorScene(MJb.load('src/server/record-clear.js', anchored(RCSRC, DOOR_A, "undefined /* MUTANT: the archive's sequence not passed */", 'record-clear-no-archive-seq'), 'record-clear-no-archive-seq'), 'doorx');
   ok(DRX.beforeArchive !== null, 'CONTROL (the archive\'s sequence not passed, in a copy of record-clear): «cleared» is answered while the archive on disk still holds the words (red)', DRX);

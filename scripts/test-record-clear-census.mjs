@@ -608,7 +608,7 @@ const HOLDERS = [
   ['the status-override notice queued for the next turn', 'src/session-status.js', 'pendingNotices'],
   ['the jobs viewers\' event ring', 'src/jobs.js', 'e.name = CLEARED_TEXT;'],
   ['the jobs held notifications (data/job-notifications.json)', 'src/jobs.js', 'n.text = CLEARED_TEXT;'],
-  ['the jobs spill files (data/job-notifications-read/*.md)', 'src/jobs.js', 'this._rewriteSpills(gone);'],
+  ['the jobs spill files (data/job-notifications-read/*.md)', 'src/jobs.js', '(this._rewriteSpills(gone) || {}).seq'],
   ['the delivery ladder\'s stash (data/msg-stash.json) — a job\'s entries', 'src/jobs.js', 'this.d.redactStash('],
   ['the delivery ladder\'s stash — a group wake\'s report lines', 'src/server/groups-engine.js', 'deliver.redactStash('],
   // the lane-redact merge onto 2.369.196: master's stash hand-over keeps a delivered hand-over's ORIGINALS + frame for 24 h
