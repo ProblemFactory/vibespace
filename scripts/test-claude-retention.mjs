@@ -431,8 +431,59 @@ console.log('§B-b83c THE HOOK\'S NODE IN ITS STABLE SPELLING (主开发 r320): 
   ok('the «already registered» compare: a stored VERSIONED spelling is rewritten ONCE to the stable one; the stable one stays (a runner that still names the versioned folder of the SAME node rewrites nothing — no back and forth); another node, or a node outside the runtime, is rewritten',
     gateOf(once.ch) && once.now === cmd(cNode) && !again.ch && !older.ch && older.now === cmd(cNode) && gateOf(other.ch) && other.now === cmd(wNode) && verdictOf(plain.ch), { once, again, older, other, plain });
   const REG = fs.readFileSync(path.join(repo, 'data/bin/vibespace-hook-register.mjs'), 'utf8'), GEN = fs.readFileSync(path.join(repo, 'src/server/agent-tool-generators.js'), 'utf8');
-  ok('WIRING: the register (generated, and its tracked copy) persists the stable spelling and embeds today\'s applier text',
-    gateOf(REG.includes("const hookCmd = JSON.stringify(__applier.stableNodePath(process.execPath)) + ' '")) && gateOf(GEN.includes(`const hookCmd = JSON.stringify(__applier.stableNodePath(process.execPath)) + ' '`)) && verdictOf(REG.includes(fs.readFileSync(path.join(repo, 'src/harness-config.js'), 'utf8'))));
+  const CMD_LINE = "const hookCmd = __hookCommand.hookCommandOf(__applier.stableNodePath(process.execPath), join(dirname(fileURLToPath(import.meta.url)), 'vibespace-hook.mjs'), process.platform);";
+  ok('WIRING: the register (generated, and its tracked copy) persists the stable spelling through hookCommandOf (lane card-door-in-chat, r9286) and embeds today\'s applier and hook-command texts',
+    gateOf(REG.includes(CMD_LINE)) && gateOf(GEN.includes(CMD_LINE)) && gateOf(REG.includes(fs.readFileSync(path.join(repo, 'src/harness-config.js'), 'utf8'))) && verdictOf(REG.includes(fs.readFileSync(path.join(repo, 'src/hook-command.js'), 'utf8'))));
+  const HUB_SPELL = 'hookCommandOf(stableNodePath(process.execPath), HOOK_CMD, process.platform)';
+  ok('WIRING (r9286): this machine\'s hooks status and its check after a run read the spelling the register writes here — both through hookCommandOf, none left in today\'s fixed form',
+    GEN.split(HUB_SPELL).length - 1 === 2 && !GEN.includes('${HOOK_CMD}`'), { sites: GEN.split(HUB_SPELL).length - 1 });
+}
+
+console.log('§r9286 THE HOOK\'s COMMAND ON WINDOWS (lane card-door-in-chat, 主开发 r9286): forward slashes, the hook quoted — every other machine\'s bytes as today, but a path holding a blank');
+{
+  const HCM = require(path.join(repo, 'src/hook-command.js'));
+  // the words a POSIX shell (Git Bash on Windows) makes of a command line — THE GNU Bash Reference Manual (Edition 5.3, last updated
+  // 18 May 2025, for Bash Version 5.3), «Escape Character»: «A non-quoted backslash '\' is the Bash escape character. It preserves the
+  // literal value of the next character that follows, removing any special meaning it has …»; single quotes keep every character;
+  // inside double quotes a backslash keeps its meaning only before $ ` " \ and a newline
+  const shellWords = (line) => {
+    const out = []; let w = null, i = 0;
+    while (i < line.length) {
+      const c = line[i];
+      if (c === ' ' || c === '\t') { if (w !== null) { out.push(w); w = null; } i++; continue; }
+      if (w === null) w = '';
+      if (c === '\\') { if (i + 1 < line.length && line[i + 1] !== '\n') w += line[i + 1]; i += 2; continue; }
+      if (c === "'") { const j = line.indexOf("'", i + 1), e = j < 0 ? line.length : j; w += line.slice(i + 1, e); i = e + 1; continue; }
+      if (c === '"') { i++; while (i < line.length && line[i] !== '"') { if (line[i] === '\\' && '$`"\\\n'.includes(line[i + 1] || '')) { w += line[i + 1]; i += 2; } else { w += line[i]; i++; } } i++; continue; }
+      w += c; i++;
+    }
+    if (w !== null) out.push(w);
+    return out;
+  };
+  const NODE_W = 'C:\\Program Files\\nodejs\\node.exe', HOOK_W = "C:\\Users\\user W's $x\\.vibespace\\bin\\vibespace-hook.mjs";
+  const fwd = (p) => p.replace(/\\/g, '/');
+  const win = HCM.hookCommandOf(NODE_W, HOOK_W, 'win32'), winWords = shellWords(win);
+  ok('on WINDOWS the command names both files as the shell reads it — forward slashes, the node quoted as JSON, the hook in single quotes: a home holding a blank, a quote and a $ is read whole', winWords.length === 2 && winWords[0] === fwd(NODE_W) && winWords[1] === fwd(HOOK_W) && win.includes('vibespace-hook.mjs'), { win, winWords });
+  // RED: TODAY's spelling on Windows — the hook's path unquoted: its backslashes read as escapes; a home holding a blank split in two
+  const HOOK_R = 'C:\\Users\\userW\\.vibespace\\bin\\vibespace-hook.mjs', HOOK_B = 'C:\\Users\\user W\\.vibespace\\bin\\vibespace-hook.mjs';
+  const todayR = shellWords(JSON.stringify(NODE_W) + ' ' + HOOK_R), todayB = shellWords(JSON.stringify(NODE_W) + ' ' + HOOK_B);
+  ok('RED (today\'s spelling on a Windows machine): the shell reads the hook\'s path with its backslashes gone — «C:UsersuserW.vibespacebinvibespace-hook.mjs», a file that does not exist, so the hook never runs; and a home holding a blank is split in two', todayR.length === 2 && todayR[1] === 'C:UsersuserW.vibespacebinvibespace-hook.mjs' && todayB.length === 3, { todayR, todayB });
+  ok('…and the Windows spelling reads both of those homes whole', shellWords(HCM.hookCommandOf(NODE_W, HOOK_R, 'win32'))[1] === fwd(HOOK_R) && shellWords(HCM.hookCommandOf(NODE_W, HOOK_B, 'win32'))[1] === fwd(HOOK_B));
+  // EVERY OTHER MACHINE: today's bytes, byte for byte (a changed spelling would read «changed» on every paired machine's hooks row)
+  const NODE_P = '/home/u/.vibespace/runtime/current/bin/node', HOOK_P = '/home/u/.vibespace/bin/vibespace-hook.mjs';
+  ok('on every other machine the command is TODAY\'s bytes, byte for byte (linux, darwin, freebsd, an unknown platform)', ['linux', 'darwin', 'freebsd', 'aix', undefined].every((pl) => HCM.hookCommandOf(NODE_P, HOOK_P, pl) === `${JSON.stringify(NODE_P)} ${HOOK_P}`));
+  // ITS ONE EXCEPTION, the one-line cure: a hook path holding a blank. RED: today's spelling splits it in two words
+  const HOOK_PB = "/Users/user W/.vibespace/bin/vibespace-hook.mjs", HOOK_PQ = "/Users/user W's home/.vibespace/bin/vibespace-hook.mjs";
+  const blankNow = shellWords(HCM.hookCommandOf(NODE_P, HOOK_PB, 'darwin')), quoteNow = shellWords(HCM.hookCommandOf(NODE_P, HOOK_PQ, 'linux')), blankToday = shellWords(`${JSON.stringify(NODE_P)} ${HOOK_PB}`);
+  ok('a hook path holding a blank (a home such as /Users/user W) is read whole on such a machine — and one holding a blank and a quote', blankNow.length === 2 && blankNow[1] === HOOK_PB && quoteNow.length === 2 && quoteNow[1] === HOOK_PQ, { blankNow, quoteNow });
+  ok('RED (today\'s spelling there): the same path is split in two words, so the node is handed «/Users/user», a script that does not exist', blankToday.length === 3 && blankToday[1] === '/Users/user', { blankToday });
+  // THE UNINSTALL FINDS BOTH SPELLINGS BY THE MARKER; a second registration of the Windows spelling changes nothing
+  const both = { hooks: { Stop: [{ hooks: [{ type: 'command', command: HCM.hookCommandOf(NODE_P, HOOK_P, 'linux'), timeout: 10 }] }], UserPromptSubmit: [{ hooks: [{ type: 'command', command: HCM.hookCommandOf(NODE_P, HOOK_PB, 'linux'), timeout: 10 }] }], SessionStart: [{ hooks: [{ type: 'command', command: win, timeout: 10 }] }, { hooks: [{ type: 'command', command: 'another-tool' }] }] } };
+  const found = HC.findOurHookIn(both.hooks.SessionStart);
+  const stripped = HC.stripHookEntries(both);
+  const twice = { hooks: {} }; HC.registerHookEntries(twice, ['Stop'], win); const again = HC.registerHookEntries(twice, ['Stop'], win);
+  ok('the uninstall finds EVERY spelling by the marker (today\'s, the quoted one of a path with a blank, the Windows one) and strips them, another tool\'s entry kept; the Windows spelling registered twice changes nothing',
+    !!found && found.command === win && stripped === true && (both.hooks.Stop || []).length === 0 && (both.hooks.UserPromptSubmit || []).length === 0 && JSON.stringify(both.hooks.SessionStart) === JSON.stringify([{ hooks: [{ type: 'command', command: 'another-tool' }] }]) && again === false, { both, again });
 }
 
 fs.rmSync(root, { recursive: true, force: true });

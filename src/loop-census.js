@@ -124,6 +124,7 @@ const OWNERS = Object.freeze([
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)
+      name('hook-command'),   // B-1bdf the hooks' spelling (lane card-door-in-chat, 主开发 r9286 (b)): the hook's command per platform (PURE; the register embeds its text, the hub's hooks status and check spell through it)
       name('effort-verdict'),   // lane lg-providers (主开发 r5749): THE model / effort verdict — the start, set-model / set-effort, the automation road (PURE; the page bundles it too)
       name('nice-program'),   // B-460d's remainder: THE nice program's look — the hub's starts and the device agent's hello (SHARED)
       name('lock-context'),   // B-6c55: the context a lock keeps (PURE; ws-create, ws-handler, the pool's repin)
