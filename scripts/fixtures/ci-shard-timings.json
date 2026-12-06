@@ -26,7 +26,8 @@
   "15c4eced2-20261206043009h-box (test-history-at-chrome only: the FIRST test machine's heavy read, ALL PASS (12), lane bl-chat-a, E7 step one «history-at», 主开发 r9141 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "f94f7b99d-20261206042958-box (test-msg-retry-held-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-msg-retry-held at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "f94f7b99d-20261206042958-box (test-agent-lock-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-agent-lock at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly red was guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
-  "f94f7b99d-20261206042958-box (test-channels-gmail-shape-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-channels-gmail-shape at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
+  "f94f7b99d-20261206042958-box (test-channels-gmail-shape-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-channels-gmail-shape at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
+  "af5da6fbd-20261206220506-box (test-channel-api-files-ui only: the FIRST test machine's heavy read, ALL PASS (62), at the next train's tip af5da6fbd after the plan's last pick — record 3278's new heavy suite, untimed until now; int361, 主开发 r9491 — not a runner time; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -122,6 +123,7 @@
   "test-card-list-indent-chrome": 10765,
   "test-channel-agent-watch": 11012,
   "test-channel-api-chrome": 90412,
+  "test-channel-api-files-ui": 67086,
   "test-channel-census": 33582,
   "test-channel-edit-autosize": 2954,
   "test-channel-groups-held": 5883,
