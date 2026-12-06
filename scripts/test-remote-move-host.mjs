@@ -40,10 +40,11 @@ const WINCASE0 = load(anchored(FILES, '        if (caseOnly && from !== to && (a
 const RENAME0 = load(anchored(FILES, FILES.slice(RN0, RN1), '  if (R) { try { return res.json(await R.fs.rename(R.host, remotePath(req.body.oldPath), remotePath(req.body.newPath))); } catch (e) { return res.status(400).json(fsErrorBody(e)); } }\n', 'the release\'s rename road'), 'rename0');   // stale-pins: kept (the release's text, the RED)
 // the agreement cut (move) — and its cross-machine relay replaced by a recorder (299), so no relay child ever starts here
 const AGREE0 = load(anchored(FILES, '  const op = req._transferOp || null;\n  if (machinesDisagree(req)) return res.status(400).json(MACHINES_DISAGREE);\n  if ((srcHost || destHost) && srcHost !== destHost) return crossHostTransfer(req, res, { move: true });', '  const op = req._transferOp || null;\n  if ((srcHost || destHost) && srcHost !== destHost) return res.status(299).json({ cross: true });   // the suite: the relay FROM this machine, recorded', 'the machines\' agreement cut (move)'), 'agree0');
-const MOVE0 = load(anchored(FILES, "    if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // never `~` (the home) for a missing one\n    const to = remotePath(req.body.dest), name", "    const to = remotePath(req.body.dest), name", 'the move\'s missing-source guard cut'), 'move0');
+const MOVE0 = load(anchored(anchored(FILES, "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the release\'s ssh move given back'), "    if (!req.body.src || !req.body.dest) return res.status(400).json({ error: 'src and dest required' });   // never `~` (the home) for a missing one\n    const to = remotePath(req.body.dest), name", "    const to = remotePath(req.body.dest), name", 'the move\'s missing-source guard cut'), 'move0');
 const PULL0 = load(anchored(FILES, "!req.body?.srcHost && !(req.query?.host || req.body?.host)) { try { require('../machine-mounts.js').pullTouched", "!req.body?.srcHost) { try { require('../machine-mounts.js').pullTouched", 'the after-step reading srcHost alone'), 'pull0');   // stale-pins: kept (the release's text, the RED)
 const { RemoteFs } = require(path.join(REPO, RFS_REL));
 // the probe's two guards, each cut in a copy: quoted unlike the move (`~` read literally), a probe that failed read as «absent»
+const RELM = load(anchored(FILES, "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the release\'s ssh move (one mv -n) given back — row B-420a\'s follow carried it'), 'relm');
 const LITERAL = require(MC.write(RFS_REL, anchored(RFS, "' sh ${shqp(p)}", "' sh ${shq(p)}", 'the probe quoted unlike the move'), 'literal')).RemoteFs;
 const ABSENT = require(MC.write(RFS_REL, anchored(RFS, '`)).trim().split(', '`).catch(() => \'not-there\')).trim().split(', 'a failed probe read as absent'), 'absent')).RemoteFs;
 const WINOPEN = require(MC.write(RFS_REL, anchored(RFS, 'stat /.test(String(e && e.message))) return false; throw e; } }', 'stat /.test(String(e && e.message))) return false; return false; } }', 'a Windows agent\'s failed stat read as absent'), 'winopen')).RemoteFs;
@@ -67,7 +68,7 @@ const machine = (Cls, sc, { refuse = null, win = null } = {}) => {
     if (refuse && refuse.test(cmd)) return reject(new Error('ssh: connect to host m1 port 22: Connection refused'));
     execFile('sh', ['-c', cmd], { env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home }, encoding: 'buffer', timeout: 10000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out)));
   });
-  m._spawn = (id, cmd) => { sc.calls.started.push(cmd); throw new Error('the suite: a transfer stream was started'); };   // a cross-machine relay never runs here
+  m._spawn = (id, cmd) => { sc.calls.started.push(cmd); if (/VS-COPY-DONE/.test(cmd)) return spawn('sh', ['-c', cmd], { env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: sc.home } }); throw new Error('the suite: a transfer stream was started'); };   // a cross-machine relay never runs here; row B-420a's follow: a move on ONE ssh machine is the far script's own sh (one rename on one disk, a staged copy across disks)
   m.info = async (id, p) => { sc.calls.started.push(`info ${p}`); return { isDirectory: fs.statSync(String(p).replace(/^~(?=\/|$)/, sc.home)).isDirectory() }; };   // that machine's own look (its home for `~`): round 3's small follow reads a failed look at a name that stands as that storage's refusal
   if (win) m._win = async () => win;
   return m;
@@ -131,7 +132,7 @@ try {
     const ask = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: '~/proj', dest: '~/site', overwrite: false, host: 'm1' });
     const fine = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: '~/proj', dest: '~/moved', overwrite: false, host: 'm1' });
     const r0 = scene(); standing(r0, [r0.home]);
-    await call(LIVE.move, r0, machine(LITERAL, r0), { src: '~/proj', dest: '~/site', overwrite: false, host: 'm1' });
+    await call(RELM.move, r0, machine(LITERAL, r0), { src: '~/proj', dest: '~/site', overwrite: false, host: 'm1' });
     ok(ask.code === 409 && !fs.existsSync(path.join(sc.home, 'site/proj')) && fine.code === 200 && read(path.join(sc.home, 'moved/a.txt')) === 'the remote file\n' && !sc.calls.pool.length
       && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
       '`~/site` standing: asked (409), nothing nested; `~/moved` absent: moved there; RED (the probe quoted unlike the move, in a copy): it found no `~/site`, and `mv -n` moved «proj» INSIDE the standing folder', { ask: ask.body, fine: fine.body });
@@ -141,7 +142,7 @@ try {
     const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'site'); standing(sc, [sc.home]);
     const res = await paste(LIVE, sc, machine(RemoteFs, sc, { refuse: /not-there/ }), pasteBody(from, dest, false, 'm1'));
     const r0 = scene(); standing(r0, [r0.home]);
-    await paste(LIVE, r0, machine(ABSENT, r0, { refuse: /not-there/ }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), false, 'm1'));
+    await paste(RELM, r0, machine(ABSENT, r0, { refuse: /not-there/ }), pasteBody(path.join(r0.home, 'proj'), path.join(r0.home, 'site'), false, 'm1'));
     ok(res.code === 400 && /Connection refused/.test(JSON.stringify(res.body)) && !sc.calls.remote.some((c) => /^mv /.test(c)) && read(path.join(from, 'a.txt')) === 'the remote file\n' && !sc.calls.pool.length
       && read(path.join(r0.home, 'site/proj/a.txt')) === 'the remote file\n',
       `400 «${res.body && res.body.error}», no move sent; RED (a failed probe read as absent, in a copy): the move went on and nested «proj» INSIDE the standing folder`, res.body);
@@ -208,9 +209,10 @@ try {
   {
     const sc = scene(), from = path.join(sc.home, 'proj'), dest = path.join(sc.home, 'moved');
     const res = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: from, dest, host: 'm1', destHost: 'm1' });
+    const startedByRefusal = sc.calls.started.length;   // row B-420a's follow: the drag's move below starts the far script's own sh in this scene
     const drag = await call(LIVE.move, sc, machine(RemoteFs, sc), { src: from, dest, host: 'm1', srcHost: 'm1', destHost: 'm1' });
     const r0 = scene(), res0 = await call(AGREE0.move, r0, machine(RemoteFs, r0), { src: path.join(r0.home, 'proj'), dest: path.join(r0.home, 'moved'), host: 'm1', destHost: 'm1' });
-    ok(res.code === 400 && res.body.code === 'machines_disagree' && !sc.calls.started.length && drag.code === 200 && read(path.join(dest, 'a.txt')) === 'the remote file\n'
+    ok(res.code === 400 && res.body.code === 'machines_disagree' && !startedByRefusal && drag.code === 200 && read(path.join(dest, 'a.txt')) === 'the remote file\n'
       && res0.code === 299 && res0.body.cross === true,
       `«${res.body && res.body.error}», nothing started; host = srcHost = destHost (the drag's form) moves there; RED (the agreement cut, in a copy): the request reached the relay as a move FROM this machine (crossHostTransfer — the road that reads this machine's src and, for a move, removes it here)`, { res: res.body, red: res0.body });
   }

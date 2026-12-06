@@ -379,10 +379,11 @@ try {
     // reverts older helpers only and says these words as the page does)
     const said = (M) => [M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, move: true } }), M.fsErrorText({ code: 'merge_stopped', params: { landed: 2, total: 5, dest: '/d', file: 'big.bin', why: 'cancelled', bytes: 1048576, size: 4194304 } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9 } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin' } }), M.fsErrorText({ code: 'made_meanwhile', params: { name: 'big.bin' } }), M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device' }), 'big.bin'),
       M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, replace: true } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', replace: true } }),
-      M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device-move' }), 'big.bin')];   // a Replace there (r9366 (1)): the file standing at its name said untouched
+      M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device-move' }), 'big.bin'),
+      M.fsErrorText({ code: 'move_source_left', params: { name: 'big.bin', from: '/far/big.bin' } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', move: true } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9, move: true } })];   // a move there (the follow)   // a Replace there (r9366 (1)): the file standing at its name said untouched
     const PW = await inLang(await bundle(anchored(anchored(PAGE, "  if (d && d.code === 'cancel_in_file') return ", '  if (false) return ', 'the in-file words'), "  if (uncarried && road === 'device') return 'uncarried-device';", "  if (false) return 'uncarried-device';", 'the device road\'s words')), 'en');
     const en = speak('en', () => said(P.en)), zh = speak('zh', () => said(P.zh)), ja = speak('ja', () => said(P.ja)), rel = speak('en', () => said(PW));
-    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && /1\.0 MB of 4\.0 MB.*standing at its name stays as it was/.test(en[6]) && /did not finish: the file standing at its name stays as it was/.test(en[7]) && /was moved by that machine's own agent/.test(en[8]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
+    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && /1\.0 MB of 4\.0 MB.*standing at its name stays as it was/.test(en[6]) && /did not finish: the file standing at its name stays as it was/.test(en[7]) && /was moved by that machine's own agent/.test(en[8]) && /both stand .*\/far\/big\.bin/.test(en[9]) && /move of big\.bin .*source stands/.test(en[10]) && /source stands/.test(en[11]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
       `(c) the page says each in three languages — «${en[0]}» · «${en[5]}» — RED (a copy without these words): «${rel[0]}» · «${rel[5]}»`, JSON.stringify({ en, zh: zh.map((x) => x.slice(0, 30)) }));
     // (d) THE DEVICE ROAD (a stand-in agent's copy): the Cancel HELD while it runs, ended uncarried with the road's name — RED: the release's
     const devRoad = async (R, tag) => {
@@ -423,8 +424,8 @@ try {
       `(d) a device's own MOVE: the press HELD (the row «${dm.during}» while it ran), said «${dmWords}» — RED (the release, in a copy): «${dmr.during}» at the press while the move ran on`, JSON.stringify({ dm: dm.after, dmr: dmr.after }));
     // (e) ONE ssh MACHINE's far script, run under the local sh (its own SYNC_FILE / SYNC_TREE): a file in pieces stopped by the mark; a folder
     // whole, stopped, a name made meanwhile; the hub or its link gone (its reader ended); a stage of an earlier copy said
-    const runFar = (script, { onDot = null, onStart = null, cwd = null, pipeIgnored = false } = {}) => new Promise((resolve) => {
-      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) };
+    const runFar = (script, { onDot = null, onStart = null, env = null, cwd = null, pipeIgnored = false } = {}) => new Promise((resolve) => {
+      const full = `${LIVE.__SF}\n${LIVE.__ST}\n${script}`, opts = { stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) };
       const c = pipeIgnored ? spawn('sh', ['-c', 'trap "" PIPE; exec sh -c "$1"', 'sh', full], opts) : spawn('sh', ['-c', full], opts);   // a far shell may start with SIGPIPE ignored
       if (onStart) onStart(c);
       let out = '', err = '', dots = 0;
@@ -511,7 +512,7 @@ try {
     const { execFile } = require('node:child_process');
     const farMachine = (gate) => {
       const m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }), dataPlaneOn: () => false });
-      const held = (cmd) => (/VS-COPY-DONE|cp -p --/.test(cmd) ? `while [ ! -e ${Q(gate)} ]; do sleep 0.02; done; ${cmd}` : cmd);
+      const held = (cmd) => (/VS-COPY-DONE|cp -p --|mv -n '/.test(cmd) ? `while [ ! -e ${Q(gate)} ]; do sleep 0.02; done; ${cmd}` : cmd);
       m._run = (id, cmd) => new Promise((resolve, reject) => { execFile('sh', ['-c', held(cmd)], { encoding: 'buffer', timeout: 20000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out))); });
       m._spawn = (id, cmd) => { m.spawned = true; return spawn('sh', ['-c', held(cmd)], { stdio: ['ignore', 'pipe', 'pipe'] }); };
       m.info = async (id, q) => ({ isDirectory: fs.statSync(q).isDirectory() });
@@ -528,8 +529,8 @@ try {
       fs.writeFileSync(gate, ''); await p;
       return { pressed, during, after: ask(R, 'get', id).body, landed: fs.readFileSync(to, 'utf8'), stages: stageOf(d, 'old.txt') };
     };
-    const RELREP = routes(anchored(anchored(FILES, TOPHOLD_COPY, '', 'the hold from the branch\'s first line'), "    if (!move) return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: `a folder stands at ${to}: a file is not copied over it` });\n    const cmd = `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`;\n",
-      "    const part = `${to}.vs-partial-0123abcd`, cmd = move ? `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`\n      : `${SYNC_FILE}\\n${folderThere}\\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;\n", 'the release\'s Replace of one file there'), 'relrep');
+    const RELREP = routes(anchored(anchored(FILES, TOPHOLD_COPY, '', 'the hold from the branch\'s first line'), "    return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`, move });\n",
+      "    const part = `${to}${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`, folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words\n    const linkDir = `{ [ ! -L ${sqpm(to)} ] || [ ! -d ${sqpm(to)} ] || rm -f -- ${sqpm(to)}; }`;   // fresh read 3 (S3): only a link naming a FOLDER removed first (mv would move INTO it); a link to a file is replaced by the rename itself\n    const cmd = move ? `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`\n      : `${SYNC_FILE}\\n${folderThere}\\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;\n    try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }\n    catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }   // verify-r2: the code rides along\n", 'the release\'s Replace of one file there (cp -p, mv -f, the 120 s bound)'), 'relrep');   // stale-pins: kept — the RED restores the release's single-file block whole
     const rp = await replaceRoad(LIVE, 'a'), rpr = await replaceRoad(RELREP, 'r');
     ok(rp.during === 'running' && rp.after.status === 'done' && rp.after.cancelUncarried === true && rp.landed === 'the new file\n' && rp.stages.length === 0
       && rpr.during === 'cancelled' && rpr.landed === 'the new file\n',
@@ -712,7 +713,7 @@ try {
       const kind = (q) => { try { const st = fs.lstatSync(q); return st.isFIFO() ? 'fifo' : st.isFile() ? 'file' : 'other'; } catch { return 'none'; } };
       return { rt, rp, rr: jrr, inner: kind(path.join(to, 'pipe')), top: kind(path.join(d, 'top-pipe-copy')), ms: Date.now() - t0, fed };
     };
-    const fc = await fifoCopy(LIVE, '1'), fcr = await fifoCopy(routes(anchored(FILES, 'cp -RP -- \"$p\" \"$S/\\${p#./}\"', 'cp -P -- \"$p\" \"$S/\\${p#./}\"', 'the folder\'s specials made again'), 'fifocut'), '2');   // stale-pins: kept — the RED restores the tip's text
+    const fc = await fifoCopy(LIVE, '1'), fcr = await fifoCopy(routes(anchored(FILES, "cp -RP${move ? 'p' : ''} -- \"$p\" \"$S/\\${p#./}\"", "cp -P${move ? 'p' : ''} -- \"$p\" \"$S/\\${p#./}\"", 'the folder\'s specials made again'), 'fifocut'), '2');   // stale-pins: kept — the RED restores the tip's text
     ok(fc.rt.code === 0 && fc.inner === 'fifo' && fc.rp.code === 0 && fc.top === 'fifo' && fc.rr.code === 1 && /not a regular file/.test(fc.rr.err) && fc.fed === 0 && fcr.inner === 'file' && fcr.fed > 0,
       `(o) pipes made again as pipes (in a folder: ${fc.inner}, at the top: ${fc.top}), never opened (${fc.ms} ms), a Replace from a pipe refused by name — RED (cp without -R, in a copy): ${fcr.inner}, opened (fed ${fcr.fed})`, JSON.stringify({ rt: [fc.rt.code, fc.rt.err.slice(-120)], jrr: fc.rr.err.slice(-120) }));
     // (p) a dot that cannot be written ends the script (the round's should): the far sh started with SIGPIPE IGNORED (a non-interactive shell cannot
@@ -768,6 +769,79 @@ try {
     const mm = await moveMark(LIVE), mmr = await moveMark(routes(anchored(FILES, "    if (!overwrite && op) Object.assign(cm, await localCancelMark(op));", '', 'the move\'s mark handed over'), 'movemarkcut'));
     ok(!!mm && typeof mm.cancel === 'string' && mm.cancel.length > 0 && !!mmr && !mmr.cancel,
       `(t) a move to a new name on this machine asks the worker with its Cancel's mark — RED (the hand-over cut, in a copy): asked with ${mmr && mmr.cancel ? 'a mark' : 'none'}`);
+    // (h) a MOVE on one ssh machine (主开发 r9366 (2), the follow), the far script's move form: ON ONE DISK one rename; ACROSS DISKS (the suite's
+    // seam xdev) the staged copy, the name taken at its end, THE SOURCE REMOVED ONLY AFTER IT — a stop mid-copy: the source whole, no stage, no
+    // name; the copy done and its removal failing (a stand-in rm that refuses the source): BOTH stand, said (exit 6), never «moved»
+    const shim = path.join(ROOT, 'rm-shim'), realRm = ['/bin/rm', '/usr/bin/rm'].find((x) => fs.existsSync(x)) || 'rm'; fs.mkdirSync(shim, { recursive: true });
+    fs.writeFileSync(path.join(shim, 'rm'), `#!/bin/sh\nfor a in "$@"; do case "$a" in */stuck-src|*/stuck-src/*) echo "rm: cannot remove $a: Operation not permitted" >&2; exit 1;; esac; done\nexec ${realRm} "$@"\n`, { mode: 0o755 });
+    const farMove = async (R, tag, { xdev = true, mark = false, folder = false, stuck = false, replace = '' } = {}) => {
+      const d = scene(), from = path.join(d, stuck ? 'stuck-src' : 'src'), to = path.join(d, 'moved'), rnd = `fa${tag}`;
+      let body = null;
+      if (folder) { filesOf(from, 12); fs.mkdirSync(path.join(from, 'sub'), { recursive: true }); fs.writeFileSync(path.join(from, 'sub', 'deep.txt'), 'deep\n'); } else body = big(from, 512 * 1024);
+      if (replace) fs.writeFileSync(to, 'the old file\n');
+      const env = stuck ? { ...process.env, PATH: `${shim}:${process.env.PATH || '/usr/bin:/bin'}` } : null;
+      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, holdS: 0.02, move: true, xdev, replace, shqp: Q }), { env, onDot: (n) => { if (mark && n === 4) fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), ''); } });
+      const same = (p) => body ? fs.existsSync(p) && fs.statSync(p).isFile() && Buffer.compare(fs.readFileSync(p), body) === 0 : fs.existsSync(path.join(p, 'sub', 'deep.txt')) && fs.readdirSync(p).length === 13;
+      return { r, from, to, fromWhole: same(from), toWhole: same(to), fromThere: fs.existsSync(from), toThere: fs.existsSync(to), stages: stageOf(d, 'moved') };
+    };
+    const m1 = await farMove(LIVE, '1', { xdev: false }), m2 = await farMove(LIVE, '2'), m3 = await farMove(LIVE, '3', { mark: true }), m4 = await farMove(LIVE, '4', { folder: true });
+    const m5 = await farMove(LIVE, '5', { folder: true, mark: true }), m6 = await farMove(LIVE, '6', { stuck: true }), m7 = await farMove(LIVE, '7', { replace: 'moved is a folder, not a file — nothing was replaced' });
+    ok(m1.r.code === 0 && /VS-MOVE-RENAMED/.test(m1.r.out) && m1.toWhole && !m1.fromThere
+      && m2.r.code === 0 && /VS-COPY-DONE[\s\S]*VS-MOVE-SOURCE-GONE/.test(m2.r.out) && m2.toWhole && !m2.fromThere && m2.stages.length === 0
+      && m3.r.code === 4 && m3.fromWhole && !m3.toThere && m3.stages.length === 0
+      && m4.r.code === 0 && m4.toWhole && !m4.fromThere && m4.stages.length === 0
+      && m5.r.code === 4 && m5.fromWhole && !m5.toThere && m5.stages.length === 0
+      && m6.r.code === 6 && /VS-MOVE-SOURCE-LEFT/.test(m6.r.out) && m6.toWhole && m6.fromWhole
+      && m7.r.code === 0 && m7.toWhole && !m7.fromThere,
+      `(h) a move there: on one disk one rename; across disks a file and a folder carried whole, the source removed after; stopped mid-copy (a file, a folder): the source WHOLE, no stage, no name; a Replace across disks; the removal failing: BOTH stand, said (exit ${m6.r.code})`, JSON.stringify({ m1: m1.r.code, m3: [m3.r.code, m3.r.err.slice(-120)], m5: [m5.r.code, m5.r.err.slice(-120)], m6: [m6.r.code, m6.r.out.slice(-80), m6.r.err.slice(-120)] }));
+    const SRCBLIND = routes(anchored(FILES, "if [ -e \"$F\" ] || [ -L \"$F\" ]; then say VS-MOVE-SOURCE-LEFT; exit 6; fi; ", '', 'the source removal looked at'), 'srcblind');
+    const m3r = await farMove(FARDEAF, '8', { mark: true }), m6r = await farMove(SRCBLIND, '9', { stuck: true });
+    ok(m3r.r.code === 0 && m3r.toWhole && !m3r.fromThere && m6r.r.code === 0 && /VS-MOVE-SOURCE-GONE/.test(m6r.r.out) && m6r.fromWhole,
+      `(h) RED (no mark read between pieces, in a copy): the move lands after the press and the source is gone; RED (the source's removal not looked at, in a copy): «gone» said while the source stands whole`);
+    // (h2) a LINK moved across disks is moved AS THE LINK (the release's mv moved the link itself): a link to a file, to a folder, a dangling one —
+    // each name a link to the same target, each source link gone, the targets untouched — RED (no link branch, in a copy): the link to a file
+    // comes out a regular file, the others fail and their links stay
+    const linkMove = async (R, tag) => {
+      const d = scene(); fs.writeFileSync(path.join(d, 'target.txt'), 'the target\n'); fs.mkdirSync(path.join(d, 'tdir')); fs.writeFileSync(path.join(d, 'tdir', 'in.txt'), 'in\n');
+      const out = {};
+      for (const [k, n, to] of [['f', 'lsrc', 'target.txt'], ['d', 'lsrcd', 'tdir'], ['x', 'lsrcx', 'nowhere']]) {
+        fs.symlinkSync(to, path.join(d, n));
+        const r = await runFar(R.__scs({ from: path.join(d, n), to: path.join(d, `${n}-moved`), rnd: `ae${tag}${['f', 'd', 'x'].indexOf(k)}`, move: true, xdev: true, shqp: Q }));
+        out[k] = { code: r.code, link: isLink(path.join(d, `${n}-moved`)) && fs.readlinkSync(path.join(d, `${n}-moved`)) === to, srcGone: !isLink(path.join(d, n)), file: !isLink(path.join(d, `${n}-moved`)) && fs.existsSync(path.join(d, `${n}-moved`)) };
+      }
+      out.targets = fs.readFileSync(path.join(d, 'target.txt'), 'utf8') === 'the target\n' && fs.readdirSync(path.join(d, 'tdir')).join() === 'in.txt';
+      return out;
+    };
+    const lmv = await linkMove(LIVE, '1'), lmvr = await linkMove(NOLINK, '2');
+    ok(['f', 'd', 'x'].every((k) => lmv[k].code === 0 && lmv[k].link && lmv[k].srcGone) && lmv.targets && lmvr.f.file && lmvr.d.code !== 0 && !lmvr.d.srcGone && lmvr.x.code !== 0,
+      `(h2) links moved across disks — to a file, to a folder, dangling: each name a link to the same target, each source link gone, the targets untouched — RED (no link branch, in a copy): a regular file, exit ${lmvr.d.code} (its link stays), exit ${lmvr.x.code}`, JSON.stringify(lmv));
+    // (i) THE ROUTE (doMove, one ssh machine stood in as in (g)): a move to a new name there HOLDS its Cancel — RED (the release's mv -n under the
+    // bound, in a copy): «Cancelled» at the press; and «both stand» reaches the row by name — RED (its answer cut, in a copy): «did not finish»
+    const moveRoad = async (R, tag) => {
+      const d = scene(), gate = path.join(d, 'go'), from = path.join(d, 'a.txt'), to = path.join(d, 'b.txt'); fs.writeFileSync(from, 'a file\n');
+      const op = running(to), id = `tf-mv-${tag}`, m = farMachine(gate); R.__transferOps.set(id, op);
+      const req = { body: { src: from, dest: to, host: 'm1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op };
+      const p = R.__doMove(req, R.__opSink(op, id));
+      for (let k = 0; k < 150 && !m.spawned; k++) await sleep(5);   // the press once the far move is started (held from the branch's first line)
+      ask(R, 'delete', id); const during = ask(R, 'get', id).body.status;
+      fs.writeFileSync(gate, ''); await p;
+      return { during, after: ask(R, 'get', id).body, moved: fs.existsSync(to) && !fs.existsSync(from) };
+    };
+    const MVREL = routes(anchored(anchored(FILES, TOPHOLD_MOVE, '', 'the move\'s hold from the branch\'s first line'), "      if (!(await deviceRoad(R))) { const stageRnd = require('crypto').randomBytes(6).toString('hex'); const sm = await sameHostStagedCopy(R, { from: remotePath(req.body.src), to, op, rnd: stageRnd, move: true }); return res.status(sm.status).json(sm.body); }\n", '', 'the ssh move carried'), 'mvrel');
+    const mvl = await moveRoad(LIVE, 'a'), mvlr = await moveRoad(MVREL, 'r');
+    const bothSay = async (R) => {
+      const d = scene(), from = path.join(d, 'a.txt'), to = path.join(d, 'b.txt'); fs.writeFileSync(from, 'a file\n');
+      const m = farMachine(path.join(d, 'go')); fs.writeFileSync(path.join(d, 'go'), '');
+      m._spawn = () => spawn('sh', ['-c', 'echo VS-COPY-DONE; echo VS-MOVE-SOURCE-LEFT; exit 6'], { stdio: ['ignore', 'pipe', 'pipe'] });   // the far end as the leg (h) read it
+      const res = answer(); await R.__doMove({ body: { src: from, dest: to, host: 'm1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } } }, res);
+      return res;
+    };
+    const BOTHCUT = routes(anchored(FILES, "  if (move && code === 6 && /VS-MOVE-SOURCE-LEFT/.test(out)) return { status: 400, body: withNotes({ error: `${name} was copied to its new place, but its source could not be removed whole: both stand — what is left of it stays at ${from}`, code: 'move_source_left', params: { name, from } }) };\n", '', 'both standing said'), 'bothcut');
+    const bs = await bothSay(LIVE), bsr = await bothSay(BOTHCUT);
+    const bsWords = speak('en', () => P.en.fsErrorText(bs.body));
+    ok(mvl.during === 'running' && mvl.after.status === 'done' && mvl.moved && mvlr.during === 'cancelled' && mvlr.moved
+      && bs.code === 400 && bs.body.code === 'move_source_left' && /both stand/.test(bsWords) && /a\.txt/.test(bsWords) && bsr.body && bsr.body.code === 'copy_unfinished',
+      `(i) the route: a move there HOLDS its Cancel (the row «${mvl.during}» while it ran) — RED (the release's mv -n, in a copy): «${mvlr.during}» at the press; both standing said «${bsWords}» — RED (its answer cut, in a copy): «${bsr.body && bsr.body.error}»`, JSON.stringify({ mv: mvl.after, bs: bs.body }));
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
