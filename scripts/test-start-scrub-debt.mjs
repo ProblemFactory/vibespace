@@ -51,6 +51,7 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
     [33, 27, 32],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: the plant slice (test-architecture, test-pid-identity: the planted starts built at run time from pieces)
     [28, 20, 27],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice desktop-app (a) (notify, rung-chrome, window, fixed, snap)
+    [24, 16, 24],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice desktop-app (b) (small-chrome, vnc-fit, xpra, office-desktop)
   ]),
 });
 // THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising

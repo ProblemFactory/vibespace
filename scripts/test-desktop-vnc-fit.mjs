@@ -28,7 +28,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -70,13 +71,17 @@ for (const dir of (process.env.PATH || '').split(':')) {
   for (const name of ents) { if (HIDDEN.has(name)) continue; const dst = path.join(noVncBin, name); if (fs.existsSync(dst)) continue; try { const st = fs.statSync(path.join(dir, name)); if (st.isFile() && (st.mode & 0o111)) fs.symlinkSync(path.join(dir, name), dst); } catch {} }
 }
 
-const srvEnv = (extra = {}) => ({ ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', ...extra });
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(home, 'tmp'), RUN_XDG = path.join(home, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUN_XDG, home: path.join(home, 'chrome-home') });
 let srv = null;
 const SERVER_LOG = path.join(home, 'server.log'); // the server's own words are the evidence a red leg prints
-const bootServer = (extraEnv = {}) => { const fd = fs.openSync(SERVER_LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv(extraEnv), stdio: ['ignore', fd, fd] }); fs.closeSync(fd); return srv; };
+const bootServer = (extraEnv = {}) => { const fd = fs.openSync(SERVER_LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, home], tmp: RUN_TMP, xdg: RUN_XDG }), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', ...extraEnv }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); return srv; };
 const serverLines = (re) => { try { return fs.readFileSync(SERVER_LOG, 'utf8').split('\n').filter((l) => re.test(l)).slice(-8); } catch { return []; } };
 bootServer();
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskfit-chrome')}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', '--window-size=1400,900', `--user-data-dir=${scratch('deskfit-chrome')}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore' });
 const storeIds = () => { try { return Object.keys(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps); } catch { return []; } };
 const recordedPids = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data/desktop-apps.json'), 'utf8')).apps).flatMap((a) => Object.values(a.pids || {})).filter(Boolean); } catch { return []; } };
 const cleanup = () => {

@@ -106,7 +106,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { loadPage } from './cdp-page-load.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
@@ -127,6 +128,11 @@ const [PORT, ...CDP_PORTS] = await freePorts(4);
 let CDP_PORT = CDP_PORTS[0]; // each Chrome its own (startChrome: DejaVu, the box's own, DejaVu again)
 const wt = scratch('desk-small-wt');
 const fakeHome = scratchHome('desk-small-home', fs);
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome, chromeDir], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
 const chromeDir = scratch('desk-small-chrome');
 const stubDir = scratch('desk-small-stub');
 const MUT = scratch('desk-small-mut');
@@ -317,7 +323,7 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
 const srvLog = fs.openSync(path.join(SHOTS, 'server.log'), 'a');
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PATH: deskBin + path.delimiter + (process.env.PATH || ''), PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: path.join(stubDir, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' }, stdio: ['ignore', srvLog, srvLog] });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: deskBin + path.delimiter + (process.env.PATH || ''), PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: path.join(stubDir, 'claude'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', HOST: '127.0.0.1' }, stdio: ['ignore', srvLog, srvLog] });
 let chrome = null, sock = null, chromeStarts = 0; // the font leg's Chrome and its CDP socket (startChrome / stopChrome)
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
@@ -370,9 +376,11 @@ const shot = async (name) => { try { const r = await frontShot(FS, 'main', front
  *  port; the page target's socket, the Fetch domain (the RED controls' bundles) and the returning-user script */
 const startChrome = async (font) => {
   const n = chromeStarts++; CDP_PORT = CDP_PORTS[n];
+  // B-1279 (主开发 r9490): the Chrome THROUGH THE ONE SCRUB, its HOME under the run's own folder (the DejaVu leg's scratch fontconfig on top)
+  const chromeEnvNow = { ...oneScrub(path.join(chromeDir, 'home')), ...(font === 'dejavu' ? { FONTCONFIG_FILE: DEJAVU_CONF } : {}) };
   chrome = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic',
     '--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars', '--disable-background-timer-throttling', `--user-data-dir=${path.join(chromeDir, `${font}-${n}`)}`, 'about:blank'],
-  { stdio: 'ignore', env: font === 'dejavu' ? { ...process.env, FONTCONFIG_FILE: DEJAVU_CONF } : process.env });
+  { stdio: 'ignore', env: chromeEnvNow });
   let target = null;
   for (let i = 0; i < 120 && !target; i++) {
     try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'); } catch { }
