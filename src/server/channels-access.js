@@ -771,6 +771,7 @@ function create(engineCtx) {
     const hidden = { match: false, capped: false };
     let truncated = false;
     const reachOf = reachWalkOf(ctx);
+    const hotOf = new Map();   // C4d's follow (r9321 F1): a hot hit → [account, conversation] (raw ids)
     // B-360d item 4: an account this asker can know nothing of is passed over without walking its rows; and the per-account map
     // is never built whole in this ask's turn — while it is void its sliced build runs and the search WAITS for it (slow and right)
     const view = ctx && ctx.kind === 'agent' ? accountViewOf(ctx) : null;
@@ -815,6 +816,7 @@ function create(engineCtx) {
           const x = viewOf(rec, x0);   // lane channel-rich: the same read-time view (a bot's name, markup read)
           const ax = agentCopy(x);   // verify r3: judged on the way out; the 400-character cut leaves no dangling opener
           results.push({ key: agentId(`${rec.id}/${x.convId}`), adapterId: rec.id, adapter: rec.label || rec.id, convId: agentId(x.convId), title: visible.get(x.convId), at: x.at || null, author: ax.author || null, text: agentText(ax.text, { kind: 'block', max: 400 }), vendorId: agentId(x.vendorId || null), ...(x.kind === 'draft' ? { kind: 'draft' } : {}) });   // verify r3 F6: the key, the conversation id and the message id as line pieces
+          hotOf.set(results[results.length - 1], [rec.id, x.convId]);   // C4d's follow (r9321 F1): the hit's own conversation, judged again after the older wait
           if (results.length >= n) break;
         }
       }
@@ -831,6 +833,16 @@ function create(engineCtx) {
     // known to this agent (or no archive at all): no key, the release's answer byte for byte
     const older = results.length < n ? await olderSearchFor(ctx, query, { adapterId, n: n - results.length, view, reachOf, ownBy: () => ownByAcct || (ownByAcct = ownKeysByAccount()) }) : null;
     if (older) {
+      // C4d's follow (r9321 F1): REACH ANEW FOR THE HOT HITS TOO — the older wait can last tens of seconds; every hot hit is judged again
+      // (once a conversation) and one withheld meanwhile gives nothing, as the release's gone-set does after its own await
+      const still = new Map();
+      for (let i = results.length - 1; i >= 0; i--) {
+        const o = hotOf.get(results[i]);
+        if (!o) continue;
+        const k = `${o[0]}/${o[1]}`;
+        if (!still.has(k)) still.set(k, stillSees(ctx, o[0], o[1]));
+        if (!still.get(k)) results.splice(i, 1);
+      }
       if (older.hiddenMatch) hidden.match = true;
       // REACH ANEW AFTER THE AWAIT (§65 A2): each older thread the scan found, judged by the asker's reach as it stands now — one withheld
       // meanwhile is the hidden yes and nothing more (r9231 (1))
@@ -2261,13 +2273,16 @@ function create(engineCtx) {
    *  so (stretchWithheld) — never the end. No archive known: listFor's answer, byte for byte. */
   const PLACE_RE = /^older~(.{1,200})~(\d{1,9})~(\d{1,9})$/;
   const placeToken = (acct, p) => `older~${acct}~${p.seg}~${p.line}`;
-  const PLACE_MOVED = { ok: false, code: 'older-place-moved', error: 'the older mail was packed again since that page — list again from the start' };
+  const PLACE_MOVED = { ok: false, code: 'older-place-moved', error: 'the older mail at that place can no longer be read: list again from the start' };   // r9321 F3
+  // r9321 F2: a line read that FAILED behind a cursor is said as not read — the archive's own could-not-be-read (the retry class), by name
+  const NOT_READ = { ok: false, code: 'archive-unreadable', error: 'the older mail of this account cannot be read now — ask again' };
   /** C4d: ONE page of an account's older lines by ord, bounded by the caller's deadline → {rows, unread} | null (failed or late) */
   const coldLinesOf = (rec, gen, ords) => store.cold.linesAt(rec.id, gen, ords).catch(() => null);
   /** C4d: THE CURSOR of an agent's page over older mail → {cur: {lastAt, key} | null} | {refusal}. A hot key: the release's own test (a
    *  row it may not see or request is no boundary: the uniform not-found); a SHOWN older row's key: its place from memory, its line read
    *  once to judge its reach ANEW (one it may not see now: the uniform not-found); a place: of an account it may know, its line read for
-   *  its time and key (a segment packed again since: named); a time: strictly before it */
+   *  its time and key (its segment no longer in the generation: 410, named; a read that failed: not read, named; a torn one passed); a
+   *  time: strictly before it */
   async function coldCursorOf(ctx, K, all, before, beforeAt, reachOf, CA) {
     if (before !== null && before !== undefined && String(before) !== '') {
       const bk = String(before).slice(0, 600), live = store.index.live(), m = PLACE_RE.exec(bk);
@@ -2277,7 +2292,12 @@ function create(engineCtx) {
         const at = store.cold.atPlace(rec.id, m[2], m[3]);
         if (!at) return { refusal: PLACE_MOVED };
         const rd = await coldLinesOf(rec, at.gen, [at.ord]);
-        if (!rd || !rd.rows.length) return { refusal: PLACE_MOVED };
+        if (!rd || !rd.rows.length) {
+          // r9321 F2 / F4: its segment found TORN (out of every page now) — the walk passes it: the place's time from memory, every key at
+          // that time after it (a stretch's place is the last line its page tried, its tie run read whole); a read that failed: not read
+          if (store.cold.tornSeg(rec.id, Number(m[2]))) return { cur: { lastAt: Number(at.lastAt) || 0, key: '\uffff' } };
+          return { refusal: NOT_READ };
+        }
         return { cur: { lastAt: Number(rd.rows[0].lastAt) || 0, key: String(rd.rows[0].key) } };
       }
       if (hasOwnKey(live, bk)) {
@@ -2287,12 +2307,15 @@ function create(engineCtx) {
         return { cur: { lastAt: Number(ben.lastAt) || 0, key: bk } };
       }
       const rec = K.find((r) => bk.startsWith(r.id + '/'));
-      const p = rec ? store.cold.placeOf(rec.id, bk.slice(rec.id.length + 1)) : null;
+      const p = rec ? store.cold.placeOf(rec.id, bk.slice(rec.id.length + 1), { torn: true }) : null;
+      // r9321 F4: a shown row whose segment was found torn since — the walk passes it (its own key, its time from memory)
+      if (p && p.torn) return { cur: { lastAt: Number(p.lastAt) || 0, key: bk } };
       const at = p ? store.cold.atPlace(rec.id, p.seg, p.line) : null;
       if (!at) return { refusal: ACL.notFound() };
       const rd = await coldLinesOf(rec, at.gen, [at.ord]);
       const row = rd && rd.rows.length ? rd.rows[0] : null;
-      if (!row || String(row.key) !== bk) return { refusal: ACL.notFound() };
+      if (!row) return store.cold.tornSeg(rec.id, p.seg) ? { cur: { lastAt: Number(at.lastAt) || 0, key: bk } } : { refusal: NOT_READ };   // r9321 F2: not read is said
+      if (String(row.key) !== bk) return { refusal: ACL.notFound() };
       const en = CA.coldEntryOf(rec, row);
       if (!ACL.canSee(reachOf(rec, en).level) && !(all && directoryLists(rec, en))) return { refusal: ACL.notFound() };
       return { cur: { lastAt: Number(row.lastAt) || 0, key: bk } };

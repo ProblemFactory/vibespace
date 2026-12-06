@@ -27,16 +27,25 @@
 //      is told busy instead. RED: one shared line — the person waits behind the agents
 //   ⑧ search --full over an archived account says «older mail was searched by title only» (r9231 (6)). RED: a copy without it
 //   ⑨ THE WORDS AND THE MAKER: the CLI's busy line carries the code and «ask again», the place and the stretch words; the route
-//      answers a place packed again 410; ONE row maker (agentRowOf) for hot and older rows (r9231 (7))
-//   ⑩ THE MEASURE (printed, never judged — a shared machine): an agent page over ten segments and the agents' title scan, each
-//      call's wall time and the loop's longest turn
+//      answers a place no longer in the generation 410; ONE row maker (agentRowOf) for hot and older rows (r9231 (7))
+//   (the measure of C4d's line — an agent page over ten segments and the agents' title scan — was read once at 2d1d08b61 and stands in
+//      C4d's line; the leg left the fast suite with the follow, 主开发 r9321 (3): no fast row over ten seconds)
+//   C4d's REQUIRED FOLLOW (主开发 r9321, round wf_a619762a-f82), each leg with its red as today's code in a copy:
+//   ⑪ (F1) every hot hit judged again after the older wait: a grant taken away while the agents' scan waits gives nothing
+//   ⑫ (F2 F3 F4) not read is said as not read: a torn segment in the middle of a walk is passed; a stretch's place inside a torn
+//      segment passes; a read that FAILED behind a place or a shown row answers «cannot be read now» (archive-unreadable); the 410 words
+//   ⑬ (F4) the store NEVER started, through both doors: the release's answers
+//   ⑭ (F4) a shown row's grant taken away between two pages, a forged place outside the agent's reach: the uniform not-found
+//   ⑮ (F4) a person goes ahead, each rule its own red: a released agent slot to the waiting person; a person's slot never to an agent
+//      past its share
+//   ⑯ (F5) one conversation holds at most two of the agents' eight waiting places
+//   ⑰ (F5) an older row's send words equal the promoted thread's (no red: a fact of two makers that agree, said)
 // Run: node scripts/test-channel-cold-agents.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { checker } from './lib/check.mjs';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
@@ -51,6 +60,7 @@ const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
 const FAKE = require(path.join(REPO, 'src/channels/fake.js'));
 const ENG_REL = 'src/server/channels-engine.js', ACC_REL = 'src/server/channels-access.js';
 const ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8'), ACC_SRC = fs.readFileSync(path.join(REPO, ACC_REL), 'utf8');
+const ACLmod = require(path.join(REPO, 'src/channel-acl.js'));   // ⑬: the uniform not-found a place answers in the dark
 const quiet = { log() {}, warn() {}, error() {}, info() {} };
 const A = 'fake-poll', T0 = 1700000000000, DAY = 86400e3, OWN_ID = { email: 'userl@example.invalid' };
 const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
@@ -76,6 +86,8 @@ async function world(tag, { cold = true, archive = [], hot = [], eng = null, per
 }
 const th = (id, title, lastAt) => ({ id, title, participants: 'userL, userW', lastAt });
 const grantAccount = (w) => w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] });
+const agentN = (k) => ({ ...AG, id: `agent-${k}`, name: `Worker${k}` });
+const grantMany = (w, n) => w.e.setGrain(A, { kind: 'account' }, { access: Array.from({ length: n }, (_, k) => ({ principal: { kind: 'agent', id: `agent-${k}`, name: `Worker${k}` }, authority: 'draft' })) });
 const grantRule = (w, value) => w.e.setGrain(A, { kind: 'pattern' }, { pattern: { match: 'any', rules: [{ kind: 'title', value }] }, access: [{ principal: SPEC, authority: 'draft' }] });
 const keysOf = (pages) => pages.flatMap((r) => r.conversations.filter((c) => c.level !== 'requestable').map((c) => c.key));
 /** an agent's list walked to its end through listColdFor → {pages, keys, failed?, unended?} */
@@ -279,16 +291,16 @@ try {
     const ARCH = Array.from({ length: 21 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
     const leg7 = async (tag, eng) => {
       const w = await world(tag, { archive: ARCH, per: 7, eng });
-      await grantAccount(w);
+      await grantMany(w, 11);   // r9321 F5: one conversation holds two waiting places — ten agents, ten conversations
       let open; const gate = new Promise((z) => { open = z; }); const real = w.e.store.cold.scanSteps; w.e.store.cold.scanSteps = async (...x) => { await gate; return real(...x); };
       const st = () => w.e.searchStats();
       const person = (who) => { const a = { view: 'all', q: 'made-up', who, older: 'wait', limit: 200 }; return w.e.rowsCold(a, w.e.rows(a)); };
       const out = {};
       try {
-        const agents = Array.from({ length: 10 }, (_, k) => w.e.searchFor(AG, `made-up ${k}`));
+        const agents = Array.from({ length: 10 }, (_, k) => w.e.searchFor(agentN(k), `made-up ${k}`));
         for (let i = 0; i < 2000 && st().agentsRunning + st().agentsWaiting < 10; i++) await turns(1);
         out.share = { running: st().agentsRunning, waiting: st().agentsWaiting };
-        const p11 = w.e.searchFor(AG, 'made-up eleven');
+        const p11 = w.e.searchFor(agentN(10), 'made-up eleven');
         out.eleventh = await Promise.race([p11, turns(200).then(() => null)]);
         const c1 = person('p1');
         out.personStarted = !!(c1.search && c1.search.started);
@@ -339,27 +351,231 @@ try {
     const CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-channels'), 'utf8'), RT = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
     ok(CLI.includes("[${o.code || 'older-search-busy'}] — ask again in a moment)") && CLI.includes('nothing of this stretch of older mail is yours to see — the list goes on: ${nx}') && CLI.includes('older mail is searched by title only'),
       'the CLI says the busy code with «ask again», the withheld stretch with its next page, --full\'s title-only road');
-    ok(/code === 'cold-gone' \|\| code === 'older-place-moved' \? 410/.test(RT), 'the route answers a place packed again 410 (named, gone as a removal is — never a retry-able code, never a bare failure)');
+    ok(/code === 'cold-gone' \|\| code === 'older-place-moved' \? 410/.test(RT), 'the route answers a place no longer in the generation 410 (named, gone as a removal is — never a retry-able code, never a bare failure)');
     const body = (name) => { const i = ACC_SRC.indexOf(`function ${name}(`); return i < 0 ? '' : ACC_SRC.slice(i, ACC_SRC.indexOf('\n  }\n', i)); };
     const makers = (ACC_SRC.match(/level: 'requestable', directory: true/g) || []).length;
     ok(makers === 1 && /out\.push\(agentRowOf\(ctx, rec, en, reach, t\)\)/.test(body('listFor')) && /agentRowOf\(ctx, x\.c\.rec, x\.c\.en, x\.c\.reach, t0, \{ older: true \}\)/.test(body('listColdFor')),
       `ONE row maker: the requestable row is built in ${makers} place; listFor and listColdFor both build through agentRowOf (r9231 (7))`);
   }
 
-  console.log('⑩ THE MEASURE (printed, never judged): an agent page over ten segments, the agents\' title scan');
+  console.log('⑪ (r9321 F1) REACH ANEW FOR THE HOT HITS AFTER THE OLDER WAIT: a grant taken away while the agents\' scan waits gives nothing');
   {
-    const ARCH = Array.from({ length: 2000 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
-    const HOT = Array.from({ length: 200 }, (_, j) => th(`hot_${j}`, `Made-up hot thread ${j}`, T0 - DAY - j * 10000 - 500));
-    const w = await world('measure', { archive: ARCH, hot: HOT, per: 200 });
-    await grantAccount(w);
-    const h = monitorEventLoopDelay({ resolution: 1 });
-    const time = async (f) => { h.reset(); h.enable(); const t = process.hrtime.bigint(); const r = await f(); const ms = Number(process.hrtime.bigint() - t) / 1e6; h.disable(); return { r, ms: Math.round(ms), turn: Math.round(h.max / 1e6) }; };
-    const pg = await time(() => w.e.listColdFor(AG, {}));
-    const sc = await time(() => w.e.searchFor(AG, 'nothing-like-this'));
-    console.log(`  ⏱ an agent page over ${w.e.store.cold.counts(A).live} older threads in 10 segments + 200 hot: ${pg.r.conversations.length} rows, ${pg.ms} ms, the loop's longest turn ${pg.turn} ms`);
-    console.log(`  ⏱ the agents' title scan of 10 segments (no match): «${sc.r.older && sc.r.older.state}», ${sc.ms} ms, the loop's longest turn ${sc.turn} ms`);
-    ok(pg.r.ok && pg.r.conversations.length === 200 && sc.r.older && sc.r.older.state === 'done', 'the measure ran to its answers (its numbers are printed for the line, never judged here)');
+    const { makeRecord } = require(path.join(REPO, 'src/channel-record.js'));
+    const ARCH = Array.from({ length: 21 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const leg = async (tag, eng) => {
+      const w = await world(tag, { archive: ARCH, per: 7, hot: [th('hot_0', 'Made-up hot thread 0', T0 - 1000)], eng });
+      await grantAccount(w);
+      await w.e.store.appendRecords(A, 'hot_0', [makeRecord({ adapterId: A, convId: 'hot_0', vendorId: 'hot_0-m', at: T0 - 1000, author: { id: 'u1', name: 'userW' }, text: 'a needle in a made-up thread', mentions: [], attachments: [] })]);
+      const base = await w.e.searchFor(AG, 'needle');
+      let open; const gate = new Promise((z) => { open = z; }); const real = w.e.store.cold.scanSteps;
+      w.e.store.cold.scanSteps = async (...x) => { await gate; return real(...x); };
+      let after = null, running = 0, revoked = null;
+      try {
+        const p = w.e.searchFor(AG, 'needle');
+        for (let i = 0; i < 2000 && w.e.searchStats().agentsRunning < 1; i++) await turns(1);
+        running = w.e.searchStats().agentsRunning;
+        revoked = await w.e.setGrain(A, { kind: 'account' }, { access: [{ principal: { kind: 'agent', id: 'agent-9', name: 'Other' }, authority: 'draft' }] });   // the person hands the account to another agent while the older scan waits
+        open();
+        after = await p;
+      } finally { open(); }
+      const hot = (r) => (r && r.results ? r.results.filter((x) => x.key === `${A}/hot_0`) : []);
+      return { base: hot(base), after: hot(after), afterText: JSON.stringify(after), running, revoked };
+    };
+    const r = await leg('hot-reach');
+    ok(r.base.length === 1 && r.running === 1 && !!(r.revoked && r.revoked.ok) && r.after.length === 0 && !/needle/.test(r.afterText),
+      `the hot hit before (${r.base.length}); the grant taken away while the agents' scan waited (${r.running} running): the answer after the wait holds ${r.after.length} hot hits and none of the thread's text`, r.afterText.slice(0, 300));
+    const rr = await leg('hot-reach-red', accessCopy('hot-not-again', [['        if (!still.get(k)) results.splice(i, 1);\n', '', 'the hot hits not judged again']]));
+    ok(rr.after.length === 1 && /needle/.test(rr.afterText), `RED (today's code: the hot hits judged once, before the wait): the thread's text handed after the grant was taken away (${rr.after.length} hit)`);
   }
+
+  /** the segment file of number n under a world's folder (the suite's own scratch folder) */
+  const segFile = (tag, n) => { const name = `seg-${String(n).padStart(6, '0')}.vsc`; for (const rel of fs.readdirSync(path.join(ROOT, tag), { recursive: true })) if (path.basename(String(rel)) === name) return path.join(ROOT, tag, String(rel)); return null; };
+  /** the store's line read failing ONCE (EIO: a disk's own error, never a verdict on the bytes) */
+  const failOnce = (cold) => { const real = cold.linesAt; let left = 1; cold.linesAt = (...x) => { if (left-- > 0) return Promise.reject(Object.assign(new Error('a read failed'), { code: 'EIO' })); return real(...x); }; };
+  console.log('⑫ (r9321 F2 F3 F4) NOT READ IS SAID AS NOT READ — a torn segment mid-walk is passed; a read that failed is «cannot be read now»');
+  {
+    const ARCH = Array.from({ length: 450 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const w = await world('torn-walk', { archive: ARCH, per: 50 });
+    await grantAccount(w);
+    const p1 = await w.e.listColdFor(AG, {});
+    fs.rmSync(segFile('torn-walk', 4));   // the segment of arch_200 … arch_249, its file gone after page one (damage made by hand)
+    const rest = [];
+    let before = p1.next, p2 = null, pages = 1;
+    for (let k = 0; k < 10 && before; k++) { const r = await w.e.listColdFor(AG, { before }); if (!r.ok) { rest.push(r); break; } if (!p2) p2 = r; rest.push(...r.conversations.map((c) => c.key)); before = r.next; pages++; }
+    const want = ARCH.filter((_, i) => i < 200 || i >= 250).map((x) => `${A}/${x.id}`);
+    const got = [...p1.conversations.map((c) => c.key), ...rest];
+    ok(JSON.stringify(got) === JSON.stringify(want) && pages === 3 && p2 && p2.archive && p2.archive.unread === true,
+      `a segment torn in the MIDDLE of the walk: ${pages} pages, ${got.length} threads (the torn segment's 50 out), each once, the walk ends; the page over it says some older threads could not be read`, got.length);
+    // a stretch's PLACE inside a segment found torn (the rule scene of ④), and a read that FAILED behind a place and behind a shown row
+    const RULE = [...Array.from({ length: 240 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000)), ...Array.from({ length: 10 }, (_, k) => th(`ops_${k}`, `Ops archived thread ${k}`, T0 - DAY - (240 + k) * 1000))];
+    const place = async (tag, eng, harm) => {
+      const x = await world(tag, { archive: RULE, per: 50, eng });
+      await x.e.setAgentDirectory(A, { groups: false, singles: false });
+      await grantRule(x, 'Ops');
+      const q1 = await x.e.listColdFor(AG, {});
+      harm(x, tag);
+      const q2 = await x.e.listColdFor(AG, { before: q1.next });
+      const q3 = q2.ok ? null : await x.e.listColdFor(AG, { before: q1.next });   // asked again
+      return { place: q1.next, q2, q3 };
+    };
+    const torn = await place('torn-place', null, (x, tag) => fs.rmSync(segFile(tag, 3)));
+    ok(/^older~fake-poll~3~\d+$/.test(String(torn.place)) && torn.q2.ok && torn.q2.conversations.length === 10 && torn.q2.conversations.every((c) => /^Ops archived/.test(c.title)),
+      `a stretch's place «${torn.place}» inside a segment found torn since: the walk passes it — the next page lists the 10 threads (never 410, never a loop)`, torn.q2 && torn.q2.code);
+    const failed = await place('failed-place', null, (x) => failOnce(x.e.store.cold));
+    ok(!failed.q2.ok && failed.q2.code === 'archive-unreadable' && /cannot be read now/.test(failed.q2.error) && failed.q3 && failed.q3.ok && failed.q3.conversations.length === 10,
+      `a read that FAILED behind a place: «${failed.q2.code}» (${failed.q2.error}) — asked again, the page`, failed.q2);
+    const TODAY = [["          if (store.cold.tornSeg(rec.id, Number(m[2]))) return { cur: { lastAt: Number(at.lastAt) || 0, key: '\\uffff' } };\n          return { refusal: NOT_READ };\n", '          return { refusal: PLACE_MOVED };\n', "today's place: every unread line «packed again»"]];
+    const tr = await place('torn-place-red', accessCopy('place-today', TODAY), (x, tag) => fs.rmSync(segFile(tag, 3)));
+    const fr = await place('failed-place-red', accessCopy('place-today-2', TODAY), (x) => failOnce(x.e.store.cold));
+    ok(!tr.q2.ok && tr.q2.code === 'older-place-moved' && !fr.q2.ok && fr.q2.code === 'older-place-moved', `RED (today's code): a torn segment behind a place answers «${tr.q2.code}» and a failed read «${fr.q2.code}» — the wrong door both`);
+    const shown = async (tag, eng) => {
+      const x = await world(tag, { archive: ARCH.slice(0, 300), per: 50, eng });
+      await grantAccount(x);
+      const s1 = await x.e.listColdFor(AG, {});
+      failOnce(x.e.store.cold);
+      return { next: s1.next, s2: await x.e.listColdFor(AG, { before: s1.next }) };
+    };
+    const sh = await shown('failed-shown');
+    ok(sh.next === `${A}/arch_199` && !sh.s2.ok && sh.s2.code === 'archive-unreadable', `a read that FAILED behind a shown older row's key (${sh.next}): «${sh.s2.code}», never the uniform not-found`);
+    const shr = await shown('failed-shown-red', accessCopy('shown-today', [["      if (!row) return store.cold.tornSeg(rec.id, p.seg) ? { cur: { lastAt: Number(at.lastAt) || 0, key: bk } } : { refusal: NOT_READ };   // r9321 F2: not read is said\n      if (String(row.key) !== bk) return { refusal: ACL.notFound() };\n", "      if (!row || String(row.key) !== bk) return { refusal: ACL.notFound() };\n", "today's shown row: a failed read the uniform not-found"]]));
+    ok(!shr.s2.ok && shr.s2.code === 'not-found', `RED (today's code): the failed read behind a shown row answers «${shr.s2.code}»`);
+    const PSRC = fs.readFileSync(path.join(REPO, ACC_REL), 'utf8');
+    ok(PSRC.includes("error: 'the older mail at that place can no longer be read: list again from the start'"), 'the 410 words (r9321 F3): «the older mail at that place can no longer be read: list again from the start»');
+  }
+
+  console.log('⑬ (r9321 F4) DARK, the store NEVER started: both doors answer the release\'s');
+  {
+    const HOT3 = [th('hot_0', 'Made-up hot thread 0', T0 - 5000), th('hot_1', 'Made-up hot thread 1', T0 - 6000), th('hot_2', 'Made-up hot thread 2', T0 - 7000)];
+    const forms = [{}, { all: true }, { before: `${A}/hot_0` }, { beforeAt: String(T0 - 5500) }, { before: 'older~fake-poll~0~0' }];
+    const dark = async (tag, eng) => {
+      const w = await world(tag, { cold: false, hot: HOT3, eng });
+      await grantAccount(w);
+      const bad = [];
+      for (const f of forms) { const a = JSON.stringify(await w.e.listColdFor(AG, f)), b = JSON.stringify(f.before && String(f.before).startsWith('older~') ? ACLmod.notFound() : w.e.listFor(AG, f)); if (a !== b || /"archive"|"older"/.test(a)) bad.push({ f, a: a.slice(0, 120), b: b.slice(0, 120) }); }
+      const s = await w.e.searchFor(AG, 'made-up');
+      return { bad, s };
+    };
+    const d = await dark('never-started');
+    ok(!d.bad.length && d.s.ok && !('older' in d.s), `the store never started: listColdFor answers listFor byte for byte in ${forms.length} forms (a place the uniform not-found), the search no older key`, d.bad);
+    const dr = await dark('never-started-red', accessCopy('always-archive-2', [['    if (!K.length) return release();\n', '    if (!K.length) return { ...release(), archive: { listed: true } };\n', 'a copy that always adds the archive key']]));
+    ok(dr.bad.length === forms.length, `RED (a copy that always adds the archive key): ${dr.bad.length} of ${forms.length} forms differ`);
+  }
+
+  console.log('⑭ (r9321 F4) A ROW\'s GRANT TAKEN AWAY BETWEEN TWO PAGES, and a FORGED place outside the agent\'s reach: the uniform not-found');
+  {
+    const ARCH = Array.from({ length: 300 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const leg = async (tag, eng) => {
+      const w = await world(tag, { archive: ARCH, per: 50, hot: [th('hot_0', 'Made-up hot thread 0', T0 - 1000)], eng });
+      await w.e.setAgentDirectory(A, { groups: false, singles: false });
+      const r1 = await grantRule(w, 'archived'), r2 = await grantRule(w, 'hot');
+      const p1 = await w.e.listColdFor(AG, {});
+      const rm = await w.e.removePattern(A, r1.grain.id);   // the rule that showed the older rows taken away; the other keeps the account known
+      const p2 = await w.e.listColdFor(AG, { before: p1.next });
+      const forged = await w.e.listColdFor(AG, { before: 'older~fake-push~0~0' });
+      return { ok1: !!(r1 && r1.ok && r2 && r2.ok && rm && rm.ok !== false), next: p1.next, p2, forged };
+    };
+    const r = await leg('revoked');
+    ok(r.ok1 && r.next === `${A}/arch_198` && !r.p2.ok && r.p2.code === 'not-found', `a shown older row (${r.next}) whose rule was taken away before the next page: «${r.p2.code}» — reach read anew at every page`, r.p2);
+    ok(!r.forged.ok && r.forged.code === 'not-found', `a forged place naming an account outside the agent's reach: «${r.forged.code}»`);
+    const rr = await leg('revoked-red', accessCopy('cursor-no-reach', [
+      ["      if (!ACL.canSee(reachOf(rec, en).level) && !(all && directoryLists(rec, en))) return { refusal: ACL.notFound() };\n", '', 'the cursor row\'s reach skipped'],
+      ['        const rec = K.find((r) => r.id === m[1]);\n', '        const rec = adapterRecords().adapters.find((r) => r.id === m[1]);\n', 'a place\'s account outside the known ones'],
+    ]));
+    ok(rr.p2.ok && rr.forged.code !== 'not-found', `RED (a copy that skips both checks): the next page answers (${rr.p2.ok ? `${rr.p2.conversations.length} rows` : rr.p2.code}) and the forged place «${rr.forged.code}»`);
+  }
+
+  console.log('⑮ (r9321 F4) A PERSON GOES AHEAD — each rule its own red: a released agent slot goes to the waiting person; a person\'s slot never to an agent past its share');
+  {
+    const ARCH = Array.from({ length: 21 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const leg = async (tag, eng, release) => {
+      const w = await world(tag, { archive: ARCH, per: 7, eng });
+      await grantMany(w, 10);
+      const held = [], startedQ = [];
+      let draining = false;
+      const real = w.e.store.cold.scanSteps;
+      // each scan HELD in the reader's hands until the leg lets it go; go() answers once the real scan has ended
+      w.e.store.cold.scanSteps = (which, q, o) => {
+        startedQ.push(String(q));
+        if (draining) return real(which, q, o);
+        return new Promise((z, no) => { held.push({ q: String(q), go: () => real(which, q, o).then((r) => { z(r); return r; }, (e) => { no(e); }) }); });
+      };
+      const st = () => w.e.searchStats();
+      const person = (who) => { const a = { view: 'all', q: `made-up ${who}`, who, older: 'wait', limit: 200 }; return w.e.rowsCold(a, w.e.rows(a)); };
+      const agents = Array.from({ length: 10 }, (_, k) => w.e.searchFor(agentN(k), `made-up a${k}`));
+      for (let i = 0; i < 2000 && st().agentsRunning + st().agentsWaiting < 10; i++) await turns(1);
+      const persons = [person('p1'), person('p2')];   // four running: two agents, two persons
+      for (let i = 0; i < 2000 && held.length < 4; i++) await turns(1);   // the four running scans are in the reader's hands (held)
+      if (release === 'agent') persons.push(person('p3'));   // a person waits — ahead of the eight agents
+      await turns(5);
+      const n0 = startedQ.length, heldNow = held.length;
+      const one = held.find((h) => (release === 'agent' ? / a\d$/ : / p\d$/).test(h.q));
+      if (one) { held.splice(held.indexOf(one), 1); await one.go(); }   // its scan ENDS (the reader read it); then the line gives its slot
+      await turns(20);
+      const next = startedQ.slice(n0), agentsRunning = st().agentsRunning;
+      draining = true;
+      for (const h of held.splice(0)) h.go();   // every held scan let go; new ones pass straight through
+      await Promise.all(agents);
+      await Promise.all(persons.map((c) => (c.search ? w.e.rowsMerged(c) : null)));
+      return { next, agentsRunning, heldNow };
+    };
+    const a = await leg('ahead', null, 'agent');
+    ok(a.heldNow === 4 && a.next.length === 1 && / p3$/.test(a.next[0]), `an agent's running scan ends while a person and eight agents wait: the next scan to start is the person's («${a.next[0]}»)`, a);
+    const b = await leg('share', null, 'person');
+    ok(b.heldNow === 4 && b.next.length === 0 && b.agentsRunning === 2, `a person's scan ends while only agents wait and the agents' share is full: no agent starts (${b.next.length} started, ${b.agentsRunning} agents running)`, b);
+    const PUSH = anchored(ENG_SRC, '    if (S.agent) scanQueue.push(S);\n    else { const i = scanQueue.findIndex((x) => x.agent); if (i < 0) scanQueue.push(S); else scanQueue.splice(i, 0, S); }\n', '    scanQueue.push(S);\n', 'a person with no place ahead');
+    const ar = await leg('ahead-red', MC.load(ENG_REL, PUSH, 'no-place-ahead'), 'agent');
+    ok(ar.next.length === 1 && / a\d$/.test(ar.next[0]), `RED (a person with no place ahead, the share kept): the next scan is an agent's («${ar.next[0]}»)`, ar);
+    const SHIFT = anchored(ENG_SRC, '      const i = scanQueue.findIndex((x) => !x.agent || agentScansRunning < AGENT_SCANS_MAX);\n      if (i < 0) break;\n      const S = scanQueue.splice(i, 1)[0];\n', '      const S = scanQueue.shift();\n', 'the next scan a plain shift');
+    const br = await leg('share-red', MC.load(ENG_REL, SHIFT, 'plain-shift'), 'person');
+    ok(br.agentsRunning === 3, `RED (the next scan a plain shift): an agent starts past its share (${br.agentsRunning} agents running)`, br);
+  }
+
+  console.log('⑯ (r9321 F5) ONE CONVERSATION HOLDS AT MOST TWO of the agents\' eight waiting places');
+  {
+    const ARCH = Array.from({ length: 21 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const leg = async (tag, eng) => {
+      const w = await world(tag, { archive: ARCH, per: 7, eng });
+      await grantMany(w, 4);
+      let open; const gate = new Promise((z) => { open = z; }); const real = w.e.store.cold.scanSteps;
+      w.e.store.cold.scanSteps = async (...x) => { await gate; return real(...x); };
+      const st = () => w.e.searchStats();
+      const out = {};
+      try {
+        const run2 = [w.e.searchFor(agentN(2), 'made-up r0'), w.e.searchFor(agentN(2), 'made-up r1')];   // the agents' running share, held
+        for (let i = 0; i < 2000 && st().agentsRunning < 2; i++) await turns(1);
+        const mine = [w.e.searchFor(agentN(1), 'made-up m0'), w.e.searchFor(agentN(1), 'made-up m1')];
+        for (let i = 0; i < 2000 && st().agentsWaiting < 2; i++) await turns(1);
+        const other = w.e.searchFor(agentN(3), 'made-up o0');   // another conversation waits — before the third ask
+        for (let i = 0; i < 2000 && st().agentsWaiting < 3; i++) await turns(1);
+        const third = w.e.searchFor(agentN(1), 'made-up m2');
+        out.third = await Promise.race([third, turns(200).then(() => null)]);
+        for (let i = 0; i < 2000 && st().agentsWaiting < 4; i++) await turns(1);
+        out.waiting = st().agentsWaiting;
+        open();
+        await Promise.all([...run2, ...mine, other, third]);
+      } finally { open(); }
+      return out;
+    };
+    const r = await leg('one-conv');
+    ok(r.third && r.third.older && r.third.older.state === 'busy' && r.third.older.code === 'older-search-busy' && r.waiting === 3,
+      `one conversation's third waiting ask: «${r.third && r.third.older && r.third.older.state}» [${r.third && r.third.older && r.third.older.code}]; the other conversation's ask still waits (${r.waiting} agents waiting)`);
+    const rr = await leg('one-conv-red', MC.load(ENG_REL, anchored(ENG_SRC, "      if (!runs && scanQueue.filter((x) => x.agent && x.who === `agent:${who}`).length >= AGENT_WAIT_ONE) return { busy: true };   // r9321 F5\n", '', 'no cap a conversation'), 'no-cap-one'));
+    ok(!rr.third && rr.waiting === 4, `RED (today's code: no cap a conversation): the third ask waits too (${rr.waiting} agents waiting — one conversation can fill the eight)`);
+  }
+
+  console.log('⑰ (r9321 F5) AN OLDER ROW\'s SEND WORDS are the promoted thread\'s (a reply to an older thread passes the agents\' cold resolver, which promotes it first)');
+  {
+    const ARCH = Array.from({ length: 7 }, (_, i) => th(`arch_${i}`, `Made-up archived thread ${i}`, T0 - DAY - i * 1000));
+    const w = await world('send-words', { archive: ARCH, per: 7 });
+    await grantAccount(w);
+    const words = (c) => JSON.stringify(c && { canSend: c.canSend, sendWhy: c.sendWhy, sendAs: c.sendAs, identityMarking: c.identityMarking, policy: c.policy, policySource: c.policySource, access: c.access });
+    const older = (await w.e.listColdFor(AG, {})).conversations.find((c) => c.key === `${A}/arch_0`);
+    const pr = await w.e.coldDoors.promote(w.rec(), 'arch_0');
+    const hotRow = (await w.e.listColdFor(AG, {})).conversations.find((c) => c.key === `${A}/arch_0`);
+    ok(older && older.older === true && pr && pr.ok && hotRow && !hotRow.older && words(older) === words(hotRow),
+      `the older row's send words equal the same thread's once promoted: ${words(older)} (the reply road promotes before it sends — its words never promise what the promoted row would not)`);
+  }
+
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
   await Promise.all(stores.map(async (e) => { try { await e.stop?.(); } catch { } try { await e.store.cold.stop(); } catch { } }));
