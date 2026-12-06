@@ -100,7 +100,7 @@ const SPY = `(() => { window.__letGo = []; window.__attachOut = []; window.__str
   };
   const iv = setInterval(() => { if (!window.app || !app.ws || !app.ws.send || !app.ws.onGlobal || app.ws.__c3) return; app.ws.__c3 = true; clearInterval(iv);
     const s = app.ws.send.bind(app.ws); app.ws.send = (m) => { try { const o = typeof m === 'string' ? JSON.parse(m) : m; if (o && o.type === 'create') window.__creates.push({ resumeId: o.resumeId || null, reqId: o.reqId || null }); } catch { } return s(m); };
-    app.ws.onGlobal((m) => { if (m && m.type === 'history-let-go') window.__letGo.push({ sid: m.sessionId, epoch: m.epoch == null ? null : m.epoch, at: Date.now() }); if (m && m.type === 'attached') window.__attached.push({ sid: m.sessionId, historyAt: m.historyAt === undefined ? null : m.historyAt, at: Date.now() }); if (m && (m.type === 'created' || m.type === 'error') && m.reqId) window.__answers.push({ type: m.type, reqId: m.reqId, sessionId: m.sessionId || null }); }); }, 20);
+    app.ws.onGlobal((m) => { if (m && m.type === 'history-let-go') window.__letGo.push({ sid: m.sessionId, epoch: m.epoch == null ? null : m.epoch, at: Date.now() }); if (m && m.type === 'attached') window.__attached.push({ sid: m.sessionId, historyAt: m.historyAt === undefined ? null : m.historyAt, normEpoch: m.normEpoch || null, n: Array.isArray(m.messages) ? m.messages.length : null, at: Date.now() }); if (m && (m.type === 'created' || m.type === 'error') && m.reqId) window.__answers.push({ type: m.type, reqId: m.reqId, sessionId: m.sessionId || null }); }); }, 20);
 })()`;
 
 let cdp = null; const pend = new Map(); let seq = 0;
@@ -160,7 +160,12 @@ try {
     const t0 = await P.ev('Date.now()');
     await P.ev(`(${VIEW(S0)}._reattach(), true)`);
     const ans = await waitFor('the attach answer of ' + key, () => P.ev(`window.__attached.filter((x) => x.sid === ${JSON.stringify(S0)} && x.at >= ${t0}).pop() || null`), 30000, 50);
-    const drawn = await waitFor('the window of ' + key + ' drawn past its first message', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 ? v._windowStart : null; })()`), 30000, 100);
+    // the view has TAKEN that answer (its epoch) and its window stands still (the same first card over a second) — a window drawn
+    // by the resume road's own read is replaced by the attach's answer, and nothing is judged on the one it replaces
+    const took = ans && await waitFor('the view of ' + key + ' to take its attach answer', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._normEpoch === ${JSON.stringify(ans.normEpoch)} && (v._lastAttachedAt || 0) >= ${t0} ? true : null; })()`), 30000, 100);
+    let still = null;
+    for (let k = 0; k < 40 && took && !still; k++) { const a = await P.ev(`(() => { const v = ${VIEW(S0)}; const m = (v._messages || [])[0]; return m ? m.id + '|' + v._windowStart : null; })()`); await sleep(500); const b = await P.ev(`(() => { const v = ${VIEW(S0)}; const m = (v._messages || [])[0]; return m ? m.id + '|' + v._windowStart : null; })()`); if (a && a === b) still = a; }
+    const drawn = still && await waitFor('the window of ' + key + ' drawn past its first message', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 ? v._windowStart : null; })()`), 30000, 100);
     return { S0, ans, drawn };
   };
   // REAL WHEEL GESTURES at the message list until the first message is drawn (or the page says there is nothing earlier)
@@ -181,7 +186,16 @@ try {
   const E = await open('e');
   check(`E: the attach answer says the road — historyAt ${E.ans && E.ans.historyAt} (a claude conversation on this hub, the setting at its default); its window starts past its first message (at ${E.drawn})`, !!E.S0 && !!E.ans && E.ans.historyAt === true && Number.isInteger(E.drawn) && E.drawn > 0, E.ans);
   const firstWindowId = await P.ev(`(() => { const v = ${VIEW(E.S0)}; const m = (v._messages || [])[0]; return m ? m.id : null; })()`);
+  await P.ev(`(() => { const v = ${VIEW(E.S0)}; window.__firstEl = v._elements && v._elements.get(${JSON.stringify(firstWindowId)}) || null; return !!window.__firstEl; })()`);
   const tE = await P.ev('Date.now()');
+  // the FIRST older page by wheel: once its cards stand above the window, the window's first card must be the very element it was
+  const ptE = await listPoint(E.S0);
+  let firstLanded = null;
+  for (let k = 0; k < 40 && !firstLanded; k++) {
+    for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptE.x, y: ptE.y, deltaX: 0, deltaY: -1200 });
+    await sleep(400);
+    firstLanded = await P.ev(`(() => { const v = ${VIEW(E.S0)}; const n = v._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]').length; return n > 0 ? { gap: n, same: !!window.__firstEl && window.__firstEl.isConnected && v._elements.get(${JSON.stringify(firstWindowId)}) === window.__firstEl } : null; })()`);
+  }
   const rounds = await pageUp(E.S0, 'Question 1 of e:');
   const urls = (await asksOf(tE)) || [];
   const index = urls.filter((u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u));
@@ -195,8 +209,8 @@ try {
   const hubIds = (hubList || []).map((m) => m.id).slice(0, Number.isInteger(windowEnd) ? windowEnd : undefined), drawnSet = new Set(drawnIds || []);
   const same = Array.isArray(drawnIds) && drawnSet.size === drawnIds.length && hubIds.length > 0 && hubIds.every((id) => drawnSet.has(id)) && drawnIds.every((id) => hubIds.includes(id) || (hubList || []).some((m) => m.id === id));
   check(`E: every card drawn ONCE (${drawnIds && drawnIds.length} drawn, ${drawnSet.size} distinct), and the drawn ids are the very ids of the hub's own list (${hubIds.length}, its index route asked from this process) — none missing, none other`, same, { drawn: drawnIds && drawnIds.length, distinct: drawnSet.size, hub: hubIds.length, missing: hubIds.filter((id) => !drawnSet.has(id)).slice(0, 3), extra: (drawnIds || []).filter((id) => !hubIds.includes(id)).slice(0, 3) });
-  const kept = await P.ev(`(() => { const v = ${VIEW(E.S0)}; return v._elements && v._elements.get(${JSON.stringify(firstWindowId)}) ? v._elements.get(${JSON.stringify(firstWindowId)}).isConnected : null; })()`);
-  check('E: the window\'s first card is never redrawn — the older pages only add above it (r9141 (8))', kept === true, { firstWindowId, kept });
+  const kept = firstLanded ? firstLanded.same : null;
+  check(`E: the window\'s first card is never redrawn — when the first older page has landed (${firstLanded && firstLanded.gap} cards above), it is the very element it was: the older pages only add above it (r9141 (8))`, kept === true, { firstWindowId, firstLanded });
   await P.ev(`(() => { const v = ${VIEW(E.S0)}; v._messageList.scrollTop = 0; return 1; })()`); await sleep(400);
   await shotOf(P, 'history-at-first-message.en.png', E.S0);
   const tT = await P.ev('Date.now()');
@@ -209,7 +223,7 @@ try {
   await P.ev(`(() => { const v = ${VIEW(G.S0)}; const m = (v._messages || []).find((x) => x && typeof x.uuid === 'string'); if (m) m.uuid = 'e7fff000-0000-4000-8000-000000000999'; return !!m; })()`);
   const tG = await P.ev('Date.now()');
   const pt = await listPoint(G.S0);
-  for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -1200 });
+  for (let r = 0; r < 40; r++) { const u = (await asksOf(tG)) || []; if (u.some((x) => /[?&]before=/.test(x)) && u.some((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x))) break; for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -1200 }); await sleep(400); }
   const gIndex = await waitFor('G\'s page by index', async () => { const u = await asksOf(tG); return (u || []).find((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)) || null; }, 30000, 200);
   const gAsk = ((await asksOf(tG)) || []).find((u) => /[?&]before=/.test(u));
   check('G: a window anchor the hub cannot place (a uuid no line holds) — the hub says so by name and THAT page goes by index (r9141 (7))', !!G.ans && G.ans.historyAt === true && !!gAsk && !!gIndex, { gAsk, gIndex });
