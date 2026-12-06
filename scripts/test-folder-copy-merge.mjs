@@ -111,6 +111,9 @@ const PART = /\.vs-partial(?:-[0-9]+-[a-z0-9]+-[a-z0-9]*)?$/;   // a FILE's part
 const modeOf = (p) => (fs.existsSync(p) ? fs.statSync(p).mode & 0o7777 : -1);
 const unlock = (d) => { let st = null; try { st = fs.lstatSync(d); } catch { return; } if (!st.isDirectory()) return; try { fs.chmodSync(d, 0o755); } catch { } for (const n of fs.readdirSync(d)) unlock(path.join(d, n)); };
 const turn = () => new Promise((r) => setTimeout(r, 25));
+// B-7e49 (主开发 r8972 / r9218, lane bl-ci): AN ABSENCE ENDS ON THE ROAD's OWN TERMINAL FACT, then this quiet window — never a ceiling
+// of turns waited out for an effect a red copy never makes (㊲'s red: the refusal's answer; ㊷'s bound red: the partial's close)
+const FACT_QUIET_MS = 300;
 // the signal leg: the copy started, its extract HELD (the mark said), then the page's Cancel (the op's own cancel), then the hold let go
 const held = async (start, H) => { const pending = start(); let i = 0; while (!fs.existsSync(H + '.held') && i < 1200) { await turn(); i++; } return { pending, held: fs.existsSync(H + '.held') }; };   // 30 s: a ceiling for a loaded machine, never the judge
 const sceneOf = (env = {}) => { const s = scene(env), src = path.join(s.d, 'from', 'tree'), P = path.join(s.d, 'into'); tree(src, { 'x.txt': 'new x\n', 'sub/y.txt': 'new y\n' }); fs.mkdirSync(P, { recursive: true }); return { s, src, P }; };
@@ -543,19 +546,25 @@ try {
   }
   console.log('㊲ r6340 (9): a file copy the other machine refuses closes its reader — the source machine\'s cat ends, never left blocked');
   {
+    // B-7e49 (主开发 r8972 / r9218, lane bl-ci): the refusal's road ends at its ANSWER — its catch destroys the reader and signals its
+    // child BEFORE it answers (nothing of the road is queued after it): the red's wait ends on that answer, then FACT_QUIET_MS quiet
+    // (the reaping of a child the road did signal), never 40 turns; the green keeps its ceiling of turns (it ends at once)
     const run = async (text, tag, ceiling) => {
       const sc = sceneOf(), site = path.join(sc.P, 'site'), src = path.join(sc.s.d, 'from', 'big.bin'); fs.writeFileSync(src, BIG); fs.mkdirSync(site);
       const res = await transfer(load(text, tag), sc.s, { src, dest: site });
       const reader = (sc.s.kids || []).find((c) => c.spawnargs.join(' ').includes('cat '));
-      let i = 0; while (reader && reader.exitCode === null && reader.signalCode === null && i < ceiling) { await turn(); i++; }
+      const standing = () => !!reader && reader.exitCode === null && reader.signalCode === null;
+      const t1 = Date.now(); let i = 0;
+      if (ceiling === 'quiet') while (standing() && Date.now() - t1 < FACT_QUIET_MS) await turn();   // a WAIT's deadline (scripts/wall-clock-census.mjs): the quiet window
+      else while (standing() && i < ceiling) { await turn(); i++; }
       const ended = !reader || reader.exitCode !== null || reader.signalCode !== null; if (!ended) reader.kill('SIGKILL');   // the suite's own child
       return { res, ended, reader: !!reader };
     };
     const live = await run(FILES, 'reader-live', 200);   // a ceiling, never the judge: it ends at once
     const KEEP = anchored(FILES, /    try \{ reader\.destroy\(\); \} catch \{\}   \/\/ B-e0df \(S-3\)[^\n]*\n(?:    \/\/[^\n]*\n)*    for \(const c of \[readerChild, writerChild\]\)[^\n]*\n/, '', 'the refused copy\'s reader closed and ended');   // stale-pins: kept — the RED keeps the reader open
-    const red = await run(KEEP, 'reader-kept', 40);   // still blocked after 1 s: kept open
+    const red = await run(KEEP, 'reader-kept', 'quiet');   // still blocked after the answer and the quiet window: kept open
     ok(live.res.code === 400 && live.reader && live.ended && red.reader && !red.ended,
-      `refused («${live.res.body && live.res.body.error}»), the source's cat ended; RED (the reader kept open, in a copy): the cat still BLOCKED after 1 s (ended by the suite)`, live.res.body);
+      `refused («${live.res.body && live.res.body.error}»), the source's cat ended; RED (the reader kept open, in a copy): the cat still BLOCKED — its wait ended on the road's ANSWER (the refusal's catch ends the reader and its child before it answers), then ${FACT_QUIET_MS} ms quiet (ended by the suite)`, live.res.body);
   }
   console.log('㊶ r6399 M2: a Cancel that stopped a merge — the page\'s summary says how many files already stand and where («landed N of M in …»); a plain Cancel stays quiet');
   {
@@ -577,7 +586,12 @@ try {
       const dest = path.join(sc.P, 'big.bin'), op = { done: 0, total: 0, status: 'running' };
       const open0 = fs.open; let release = () => { }, landed = () => { }; const opened = new Promise((z) => { release = z; }), openLanded = new Promise((z) => { landed = z; });
       // the held open's own callback is a fact the scene awaits (the partial MADE), never a count of turns
-      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (PART.test(String(p))) { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { try { cb(...r); } finally { landed(); } }; opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
+      let partFd = null, closedFact = false;
+      if (holdOpen) fs.open = function heldOpen(p, ...a) { if (PART.test(String(p))) { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { if (!r[0]) partFd = r[1]; try { cb(...r); } finally { landed(); } }; opened.then(() => open0.call(fs, p, ...a)); return; } return open0.call(fs, p, ...a); };
+      // B-7e49 (主开发 r8972 / r9218, lane bl-ci): the late close's road ends at the partial's own CLOSE (the stream's close — its 'close'
+      // handler asks the removal at once): the close of the partial's fd is a fact the scene reads, then FACT_QUIET_MS quiet, never 40 turns
+      const close0 = fs.close;
+      if (holdOpen === 'past-answer') fs.close = function factClose(fd, ...a) { if (partFd !== null && fd === partFd && typeof a[a.length - 1] === 'function') { const cb = a[a.length - 1]; a[a.length - 1] = (...r) => { closedFact = true; return cb(...r); }; } return close0.call(fs, fd, ...a); };
       let res;
       // r6810: with the open held past the answer nothing of the scene keeps the loop alive (the product's bound timer is unref'd by
       // design: it never holds a process): the scene's own ref'd ticker does, until the answer
@@ -591,11 +605,14 @@ try {
         res = await pending;
         if (holdOpen === true) await openLanded;   // the held open's landing is a FACT read before what is left (on a loaded machine it lands after the answer)
         if (holdOpen === 'past-answer') {   // r6810: the open held past the ANSWER (the bound reached): released now — its late close removes the partial
-          release(); await openLanded; for (let k = 0; k < 40 && (fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'))); k++) await turn();   // the fact awaited, a ceiling of turns
+          const leftNow = () => fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial'));
+          release(); await openLanded;
+          for (let k = 0; k < 40 && !closedFact && leftNow(); k++) await turn();   // the partial's CLOSE (the fact) or its removal seen, a ceiling of turns
+          for (const t1 = Date.now(); leftNow() && Date.now() - t1 < FACT_QUIET_MS;) await turn();   // then the quiet window, where the road's removal lands
         }
-      } finally { fs.open = open0; if (alive) clearInterval(alive); }
+      } finally { fs.open = open0; fs.close = close0; if (alive) clearInterval(alive); }
       const seen = op.status === 'cancelled' ? 'cancelled' : (res.body && res.body.cancelled) ? 'cancelled' : (res.body && res.body.error) ? 'error' : 'done';   // opSink's own verdict
-      return { seen, body: res.body, left: fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial')) };
+      return { seen, body: res.body, closed: closedFact, left: fs.existsSync(dest) || fs.readdirSync(sc.P).some((n) => n.includes('.vs-partial')) };
     };
     const live = await run(FILES, 'file-cancel');
     const TOP = anchored(FILES, "'cancelled before anything was sent', cancelled: true }); op.holdsCancel = false; }", "'cancelled before anything was sent', cancelled: true }); }", 'the file road keeps the release\'s Cancel (the hold set down)');   // RED: the hold kept over the file road (the follow's form)
@@ -608,8 +625,8 @@ try {
     const B50 = anchored(FILES, 'const PARTIAL_CLOSE_MS = 2000;', 'const PARTIAL_CLOSE_MS = 50;', 'the bound at 50 ms');
     const bound = await run(B50, 'file-cancel-bound', { holdOpen: 'past-answer' });
     const boundRed = await run(anchored(B50, " if (!closed) ws.once('close', () => { if (made) fs.promises.rm(part, { force: true }).catch(() => { }); });", '', 'the late removal'), 'file-cancel-bound-red', { holdOpen: 'past-answer' });
-    ok(live.seen === 'cancelled' && !live.left && red.seen === 'error' && held.seen === 'cancelled' && !held.left && heldRed.left === true && bound.seen === 'cancelled' && !bound.left && boundRed.left === true,
-      `the row says «Cancelled», nothing left — and with the partial's open HELD until after the Cancel (the hosted runner's order) nothing left either; RED (the follow's hold over the whole road, in a copy): «${red.seen}» («${red.body && red.body.error}»); RED (the catch as the chain took it, the open held): the empty partial LEFT in the person's folder; THE BOUND (50 ms in a copy, the open held past the answer): answered, and the late close removed the partial; RED (the late removal cut): left`, { live, red, held, heldRed, bound, boundRed });
+    ok(live.seen === 'cancelled' && !live.left && red.seen === 'error' && held.seen === 'cancelled' && !held.left && heldRed.left === true && bound.seen === 'cancelled' && !bound.left && boundRed.left === true && boundRed.closed === true,
+      `the row says «Cancelled», nothing left — and with the partial's open HELD until after the Cancel (the hosted runner's order) nothing left either; RED (the follow's hold over the whole road, in a copy): «${red.seen}» («${red.body && red.body.error}»); RED (the catch as the chain took it, the open held): the empty partial LEFT in the person's folder; THE BOUND (50 ms in a copy, the open held past the answer): answered, and the late close removed the partial; RED (the late removal cut): left — its wait ended on the partial's own CLOSE, then ${FACT_QUIET_MS} ms quiet`, { live, red, held, heldRed, bound, boundRed });
   }
   console.log('㊷b 主开发 r6846 (the follow of the 2.369.427 cure), THIS machine: A TRANSFER WRITES ONLY INTO THE FILE IT MADE AND REMOVES ONLY THAT — a person\'s own `<name>.vs-partial` is never written nor removed; two copies of one name at once never take each other\'s partial');
   {
