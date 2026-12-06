@@ -336,8 +336,11 @@ const LANE = {};
     LANE.gSearch = await timed(() => search(ASK_MS));
     await free();
     free = await hold(P.lane('search'));
-    LANE.gWalk = await timed(walk);
-    await free();
+    // BY ORDER, never by a clock bound (test-ci-gate-scripts' wall-clock ratchet): the walk answers WHILE the search lane is still held —
+    // the hold is let go only by the timer below, so an answer after it means the walk waited on the search
+    let freedG = false; const lateG = setTimeout(() => { freedG = true; free(); }, LATE_MS);
+    LANE.gWalk = await timed(walk); LANE.gWalk.whileHeld = !freedG;
+    clearTimeout(lateG); await free();
   } finally { try { P.close(); } catch { } }
   const RP = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript-red', poolSize: 1, pathKeys: ['fp'], climb: false,
     laneFor: (op, p) => (op === 'search' ? 'convert' : laneFor(op, p)), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 60000, convert: 60000, search: 30000 } });
@@ -348,14 +351,14 @@ const LANE = {};
     LANE.rSearch = await timed(() => search(ASK_MS));
     await free();
     free = await hold(RP.lane(RP._laneFor('search', { fp: CF.fp })));
-    const late = setTimeout(() => { free(); }, LATE_MS);
-    LANE.rWalk = await timed(walk);
+    let freedR = false; const late = setTimeout(() => { freedR = true; free(); }, LATE_MS);
+    LANE.rWalk = await timed(walk); LANE.rWalk.whileHeld = !freedR;
     clearTimeout(late); await free();
   } finally { try { RP.close(); } catch { } CX._setTranscriptPoolForTest(standIn()); }
-  ok(laneFor('search', { fp: CF.fp }) === 'search' && laneFor('convert', { fp: CF.fp }) === 'convert' && LANE.gSearch.r.hits.length === wantC.length && LANE.gSearch.ms < ASK_MS && LANE.gWalk.ms < LATE_MS - 100,
+  ok(laneFor('search', { fp: CF.fp }) === 'search' && laneFor('convert', { fp: CF.fp }) === 'convert' && LANE.gSearch.r.hits.length === wantC.length && LANE.gWalk.whileHeld === true,
     `the reader's pool sends the search op to its own lane: a search while the walk's convert lane is held answers its ${LANE.gSearch.r.hits.length} hits in ${LANE.gSearch.ms} ms (its bound ${ASK_MS} ms), a walk while the search lane is held answers in ${LANE.gWalk.ms} ms`,
     { gSearch: { ms: LANE.gSearch.ms, hits: LANE.gSearch.r.hits.length, notSearched: LANE.gSearch.r.notSearched }, gWalk: LANE.gWalk.ms });
-  ok(LANE.rSearch.r.hits.length === 0 && LANE.rSearch.r.notSearched.some((s) => s.why === 'busy') && LANE.rWalk.ms >= LATE_MS - 50,
+  ok(LANE.rSearch.r.hits.length === 0 && LANE.rSearch.r.notSearched.some((s) => s.why === 'busy') && LANE.rWalk.whileHeld === false,
     `RED (the op on the convert lane): the search waits behind the held walk and finds nothing (${J(LANE.rSearch.r.notSearched)}, ${LANE.rSearch.ms} ms); the walk waits behind the «search» until it ends (${LANE.rWalk.ms} ms)`,
     { rSearch: LANE.rSearch.r, rWalk: LANE.rWalk.ms });
 }
