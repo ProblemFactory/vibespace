@@ -24,6 +24,8 @@ const sharedAlloc = (C, n) => new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMEN
 /** The bytes a generation's arrays hold (H A O K T F: 29 a thread — the memo's m4). */
 const bytesOf = (ix) => (ix ? ix.H.byteLength + ix.A.byteLength + ix.O.byteLength + ix.K.byteLength + ix.T.byteLength + ix.F.byteLength + (ix.L ? ix.L.reduce((s, w) => s + w.byteLength, 0) : 0) : 0);
 /** C5 unit B: the live bitmap's own bytes for n threads (its words at every level) — what bytesOf adds to the 29 B a thread */
+/** C5's follow (主开发 r9483): THE BYTES n threads' arrays carry WITH their live bitmap — what the one ceiling is asked of */
+const bytesFor = (n) => n * BYTES_PER_THREAD + liveBytes(n);
 function liveBytes(n) { let b = 0, len = Math.ceil(n / 32); if (n > 0) for (;;) { b += len * 4; if (len <= 1) break; len = Math.ceil(len / 32); } return b; }
 const BYTES_PER_THREAD = 29;
 
@@ -163,13 +165,17 @@ function seekBelow(ix, at) { const { A, T } = ix; let lo = 0, hi = ix.n; while (
  *  last one (a tie at the page's edge is settled by the key too). The caller reads them in ONE batch and orders them by pageOrder.
  *  C5 unit B (主开发 r9321): the live places come by the LIVE BITMAP — a shadowed or dead run is jumped, never walked (a place found
  *  not live after all is cleared and jumped: the bound never rests on every mark having reached the bitmap).
- *  C5 unit B (ii) (主开发 r9406): a time whose run is longer than `cap` is NEVER listed — the FIRST such run a call meets (the cursor's
- *  own time, or the first time after the cursor) is NAMED (`out.run = {at}`: its order is the reader's, a page at a time) and the
- *  candidates go on BELOW it; a later long run ends the call before it. So a call lists at most n + cap ords */
+ *  C5 unit B (ii) (主开发 r9406): a time whose run is longer than `cap` is NEVER listed (every place at that time counts — shadowed and
+ *  dead ones too: a run of 401 places with 300 shadowed takes the reader's road, slower, never wrong) — the FIRST such run a call meets
+ *  past the cursor's own tie (the cursor's own time, or the first time after it) is NAMED (`out.run = {at}`: its order is the reader's,
+ *  a page at a time; ords of the cursor's own tie stand ABOVE it, the candidates go on BELOW it).
+ *  ITS FOLLOW (主开发 r9483 musts 1 and 2): `out.stop = {at, run}` — THE FIRST LIVE TIME THIS CALL DID NOT LIST (a later long run, or the
+ *  thread past the n-th and its tie; null: the archive ends there): a caller's cut — nothing at or below it was tried — whatever the
+ *  call met there. So a call lists at most n + 2 × cap ords (the cursor's tie and the edge's tie, each at most cap) */
 function pageCandidates(ix, before, n, cap = Infinity) {
   const { A, T } = ix, out = [];
   const next = (i) => { let j = nextLive(ix, i); while (j < ix.n && !live(ix, T[j])) { clearPlace(ix, j); j = nextLive(ix, j + 1); } return j; };
-  let i = 0;
+  let i = 0, tie = 0;
   if (before) {
     const at = Number(before.lastAt);
     i = seek(ix, at);   // C4a: the cursor's place by a binary search (the walk from the top visited every newer entry)
@@ -178,15 +184,17 @@ function pageCandidates(ix, before, n, cap = Infinity) {
       i = seekBelow(ix, at);
     }
     for (i = next(i); i < ix.n && A[T[i]] === at; i = next(i + 1)) out.push(T[i]);
+    tie = out.length;
   } else i = next(0);
   let taken = 0, edge = null;
+  out.stop = null;
   for (; i < ix.n; i = next(i + 1)) {
     const ord = T[i];
     if (A[ord] !== edge && seekBelow(ix, A[ord]) - seek(ix, A[ord]) > cap) {   // C5 unit B (ii): a long run is never listed
-      if (out.length || out.run) break;   // after ords (or a run named already): the call ends before it
-      out.run = { at: A[ord] }; i = seekBelow(ix, A[ord]) - 1; continue;   // the first thing met: named, the candidates go on below it
+      if (out.length > tie || out.run) { out.stop = { at: A[ord], run: true }; break; }   // r9483: the call ends before it — and SAYS so
+      out.run = { at: A[ord] }; i = seekBelow(ix, A[ord]) - 1; continue;   // the first thing met past the cursor's tie: named, the candidates go on below it
     }
-    if (taken >= n && A[ord] !== edge) break;
+    if (taken >= n && A[ord] !== edge) { out.stop = { at: A[ord], run: false }; break; }   // r9483: the first thread not listed
     out.push(ord); taken++; edge = A[ord];
   }
   return out;
@@ -226,5 +234,5 @@ function segmentOf(parsed, printOf) {
 
 const empty = (alloc) => fromSegments([], alloc);
 
-module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
+module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, bytesFor, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
   liveBytes, nextLive, posOf, dead, seekBelow };   // + C5 unit B's (the live bitmap; the long run)

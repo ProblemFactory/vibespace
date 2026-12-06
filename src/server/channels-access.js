@@ -2295,7 +2295,12 @@ function create(engineCtx) {
         if (!rd || !rd.rows.length) {
           // r9321 F2 / F4: its segment found TORN (out of every page now) — the walk passes it: the place's time from memory, every key at
           // that time after it (a stretch's place is the last line its page tried, its tie run read whole); a read that failed: not read
-          if (store.cold.tornSeg(rec.id, Number(m[2]))) return { cur: { lastAt: Number(at.lastAt) || 0, key: '\uffff' } };
+          if (store.cold.tornSeg(rec.id, Number(m[2]))) {
+            // C5's follow (主开发 r9483 required 7): INSIDE A LONG RUN «every key at that time» would jump the rest of the run — the place keeps
+            // its spot by the order the reader keeps for the run (its key, never handed out); that order gone: the place moved, said so
+            if (store.cold.runAt(rec.id, at.lastAt)) { const k = await store.cold.runKeyOf(rec.id, at.gen, at.lastAt, at.ord).catch(() => null); return k ? { cur: { lastAt: Number(at.lastAt) || 0, key: k } } : { refusal: PLACE_MOVED }; }
+            return { cur: { lastAt: Number(at.lastAt) || 0, key: '\uffff' } };
+          }
           return { refusal: NOT_READ };
         }
         return { cur: { lastAt: Number(rd.rows[0].lastAt) || 0, key: String(rd.rows[0].key) } };
@@ -2358,13 +2363,6 @@ function create(engineCtx) {
     for (const rec of K) {
       const c = store.cold.candidates(rec.id, cur, LIST_FOR_MAX);
       if (!c || (!c.ords.length && !c.run)) continue;
-      if (c.ords.length) {
-        let edge = Infinity;   // a loop, never a spread of a list whose length the data decides (r8646)
-        for (const o of c.ords) if (o.lastAt < edge) edge = o.lastAt;
-        const b = store.cold.candidates(rec.id, { lastAt: edge, key: '￿' }, 1);
-        if (b) for (const o of b.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
-        if (b && b.run && b.run.at < edge && b.run.at > cut) cut = b.run.at;   // C5 unit B (ii): a long run below is not tried
-      }
       reads.push({ rec, c, r: null });
     }
     let t = null;
@@ -2374,9 +2372,10 @@ function create(engineCtx) {
       if (x.c.run) {
         x.runRes = await store.cold.runPage(x.rec.id, x.c.gen, x.c.run.at, cur && Number(cur.lastAt) === x.c.run.at ? cur.key : null, LIST_FOR_MAX).catch(() => null);
         if (!x.runRes) return;
-        if (x.runRes.more || !x.c.ords.length) { x.r = { rows: x.runRes.rows, unread: x.runRes.unread }; return; }
       }
-      const r = await coldLinesOf(x.rec, x.c.gen, x.c.ords.map((o) => o.ord));
+      const take = x.runRes && x.runRes.more ? x.c.ords.filter((o) => o.lastAt > x.c.run.at) : x.c.ords;   // r9483: the cursor's tie above the run read; below it waits
+      if (!take.length) { x.r = { rows: x.runRes ? x.runRes.rows : [], unread: x.runRes ? x.runRes.unread : 0 }; return; }
+      const r = await coldLinesOf(x.rec, x.c.gen, take.map((o) => o.ord));
       x.r = r && x.runRes ? { rows: [...x.runRes.rows, ...r.rows], unread: r.unread + x.runRes.unread } : r;
     }));
     await Promise.race([work, new Promise((z) => { t = setTimeout(z, CA.PERSON_MS); if (t.unref) t.unref(); })]);
@@ -2387,7 +2386,8 @@ function create(engineCtx) {
     reads.forEach((x, k) => {
       const r = done[k];
       if (!r) { unread = true; for (const o of x.c.ords) if (o.lastAt > cut) cut = o.lastAt; if (x.c.run && x.c.run.at > cut) cut = x.c.run.at; return; }   // not read: nothing at or below its newest line passes
-      if (x.runRes && x.runRes.more) kcuts.push({ at: x.c.run.at, key: x.runRes.lastKey });   // C5 unit B (ii): the key cut inside the run
+      if (x.runRes && x.runRes.more) kcuts.push({ at: x.c.run.at, key: x.runRes.lastKey, rec: x.rec });   // C5 unit B (ii): the key cut inside the run
+      else if (x.c.stop && x.c.stop.at > cut) cut = x.c.stop.at;   // C5's follow (主开发 r9483 musts 1 and 2): the first time the candidates did not list
       if (r.unread) unread = true;   // a line that cannot be read now: left out (as the person's list), a mark — never a number
       for (const row of r.rows) {
         if (!CA.afterCursor(row, cur)) continue;   // the cursor's tie run is read whole: the rows at or before it leave
@@ -2427,8 +2427,13 @@ function create(engineCtx) {
       // whole), handed as a PLACE: nothing of a withheld thread
       let low = null;
       for (const x of tried) if (x.row.lastAt > cut && kcuts.every((k) => x.row.lastAt > k.at || (x.row.lastAt === k.at && String(x.row.key) <= k.key)) && (!low || CA.pageOrder(x.row, low.row) > 0)) low = x;
-      const p = low ? store.cold.placeOf(low.rec.id, String(low.row.key).slice(low.rec.id.length + 1)) : null;
-      if (p) { next = agentId(placeToken(low.rec.id, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
+      // C5's follow (主开发 r9483 required 6): a run page whose rows were ALL left out here (dead, or shadowed since its order) tried
+      // nothing — the walk moves to the run page's last line (the earliest key cut), as a place too: the earlier of the two
+      let k0 = null;
+      for (const k of kcuts) if (k.key && (!k0 || CA.pageOrder({ lastAt: k.at, key: k.key }, { lastAt: k0.at, key: k0.key }) < 0)) k0 = k;
+      const to = k0 && (!low || CA.pageOrder({ lastAt: k0.at, key: k0.key }, low.row) < 0) ? { acct: k0.rec.id, key: String(k0.key) } : low ? { acct: low.rec.id, key: String(low.row.key) } : null;
+      const p = to ? store.cold.placeOf(to.acct, to.key.slice(to.acct.length + 1), { torn: true }) : null;
+      if (p) { next = agentId(placeToken(to.acct, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
     }
     const { next: _n, archive: _a, ...rest } = hot;
     return { ...rest, conversations, more, moreRequestable, ...(moreOlder ? { moreOlder: true } : {}), ...(next ? { next } : {}), ...(stretchWithheld ? { stretchWithheld: true } : {}), archive: { listed: true, ...(moreOlder ? { more: true } : {}), ...(unread ? { unread: true } : {}) } };
