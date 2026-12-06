@@ -19,10 +19,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { scratch, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endChild, idOf, endId } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own processes ended SIGTERM first, by their handles
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const D = require('../src/desktop-display.js'), WT = require('../src/window-targets.js'), R = require('../src/window-reach.js'), M = require('../src/desktop-apps.js');
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -274,7 +278,9 @@ async function chromeLeg(env, tag) {
   if (!av.ok) { ok(false, `the rung refused this suite's page — ${av.code}: ${av.error}`, { url: pageUrl }); done(); }   // a refusal is READ, never spread
   // B-9dd0 unit 2: the rung's own argv (av.argv) runs after the suite's quiet switches and its store, so the argv under test is the
   // product's plus those (--no-first-run / --disable-default-apps among them: the first-run window and the Terms branch may not show)
-  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...env, ...(av.env || {}) }, stdio: 'ignore', detached: true });
+  // B-1279 (主开发 r9490): the Chrome THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub), then the suite's
+  // OWN display by name (DISPLAY / XAUTHORITY / XDG_SESSION_TYPE of x11Env over its own xpra — never the session's), then the leg's own
+  const c = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, ...av.argv], { env: { ...driverEnv({ ...withoutVendorKeys(Object.fromEntries(Object.entries(env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_')))), ...(av.env || {}) }, { roots: [S], tmp: ownTmp(S) }), DISPLAY: env.DISPLAY, XAUTHORITY: env.XAUTHORITY, XDG_SESSION_TYPE: env.XDG_SESSION_TYPE, WAYLAND_DISPLAY: env.WAYLAND_DISPLAY }, stdio: 'ignore', detached: true });
   kids.add(c);
   let input = null;
   let terms = false, last = null; // a fresh Chrome-stable profile opens its "Additional Terms of Service" window first: Accept it THROUGH THE TREE, as an agent would
