@@ -719,10 +719,13 @@ console.log('§18 THE ROUND (主开发 r9089 (1)–(4)): whole lines only, one w
     if (HPs.split(A1).length !== 2) throw new Error('§18 the ceiling red copy: its anchor is not there once');
     const OLD = copyOf('src/history-pass.js', HPs.replace(A1, 'const useCeil = ceil != null;'));
     const P4o = OLD.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En4.filter(Boolean)).finish();
-    const ceil = a4 + 1, cards = (r) => r.messages.map(txt).join('\u0001'), want = loose.join('\u0001');
-    const jump = cards(PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4, { ceil })), old = cards(OLD.rangeAt(P4o, (k) => En4[k] || null, a4, L4, { ceil }));
-    ok(L4 > ceil && jump === want && old !== want && want.length > old.length,
-      `a downward range past the ceiling (lines ${a4}–${L4}, the ceiling ${ceil}) whose last message straddles its end draws that message's later words, as the whole does (${jump.length} characters of cards) — RED (the ceiling honoured for every range): ${old.length} characters, the later words lost`);
+    // A's long answer: a following text record writes into the streaming card (its text the newest record's), so a range ending at
+    // L4 (step 22's line) holds a card the records after it still write — the ceiling below it (the answer's first line)
+    const ceil = A.mark.longRun, lastTxt = (r) => { const c = r.messages.filter((m) => !HUB_ONLY.test(m.id)); return c.length ? txt(c[c.length - 1]) : ''; };
+    const jump = PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4, { ceil }), old = OLD.rangeAt(P4o, (k) => En4[k] || null, a4, L4, { ceil });
+    const want = loose.join('\u0001'), got = jump.messages.map(txt).join('\u0001'), gotOld = old.messages.map(txt).join('\u0001');
+    ok(L4 > ceil && got === want && gotOld !== want,
+      `a downward range past the ceiling (lines ${a4}–${L4}, the ceiling ${ceil}) whose last message straddles its end draws it as the whole does: its last card «${lastTxt(jump).slice(0, 28)}…» — RED (the ceiling honoured for every range): «${lastTxt(old).slice(0, 28)}…», the words after its end lost`);
   }
   ok(resWords.length > 0 && twice(seamed).length === 0 && twice(loose).length > 0,
     `an unseeded resident beginning between two text records of one message: the range before it never draws the resident's words (${twice(seamed).length} twice) — RED (the range fed past the seam): ${twice(loose).length} card(s) of the resident's words drawn twice («${(twice(loose)[0] || '').slice(0, 40)}»)`);
