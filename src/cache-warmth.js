@@ -37,8 +37,8 @@ function tierOf({ agoMs, ttlMs } = {}) {
  *  that answer; `receivedAt` = this device's clock when the answer arrived; `now` = this device's clock now. The hub's
  *  now = serverNow + (now − receivedAt) — the For-you deadline cards' rule (user-todos-row hubNow): this device's clock
  *  only ever measures the time SINCE the answer, never an instant (a step backwards counts as none). No serverNow, no
- *  stamp or no TTL ⇒ unknown. `lost` (the hub's: the conversation's link names another member than the one that served
- *  its last request) ⇒ expired at once, until the next request. A REQUEST IN FLIGHT (`inFlight` + `turnStartedAt`, the
+ *  stamp or no TTL ⇒ unknown. `lost` (the hub's: the one answer — the process's hold first, then the slot record, B-87fd (3)
+ *  r9206 — names another member than the one that served its last request) ⇒ expired at once, until the next request. A REQUEST IN FLIGHT (`inFlight` + `turnStartedAt`, the
  *  bounded turn law — the pool's hold reads the same facts) that went out after the last request ⇒ fresh with the
  *  whole TTL left while it is younger than one TTL (each request re-times the cache); a turn PAUSED on the owner is not
  *  in flight and reads its stamp like idle (the band ages).
