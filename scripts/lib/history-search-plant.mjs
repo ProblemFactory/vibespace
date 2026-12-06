@@ -4,11 +4,14 @@
 // browser (past the 34 MiB gate, each word's cards by the real search op, the 4 MiB before the deep hit). Made up, every word of it; the ids
 // keep their minted shapes (a uuid's body, `msg_` / `toolu_` and hex, counted — never random). NOT a test-*.mjs on purpose (like check.mjs).
 // THE FILE — a claude transcript, records of the shapes the claude normalizer reads, a second between records:
-//   THE OLD PART (never resident): the first person's turn; (2) the Chinese phrase's OLDEST card; (4) a Bash call whose input holds a quote
-//     and a backslash, never answered (a claude call's card shows its input's JSON until its result comes — then its result's words); 140
+//   THE OLD PART (never resident): the first person's turn; (2) the Chinese phrase's OLDEST card; (4) a Bash call whose RESULT holds a
+//     quote and a backslash (the call's card holds its result's words, as the page draws them — a person types them so; the file's line
+//     holds them JSON-escaped: the release's raw pre-filter missed them). Not a never-answered call: the op looks for an answer forward
+//     only PAIR_BYTES (8 MiB) and SAYS the rest not searched — honest, and not this plant's case; 140
 //     short exchanges; ten Read results of 512 KiB (5 MiB); then (3) the English word's OLDEST card, THE DEEP HIT — the 300 lines before it
 //     hold more than 4 MiB (E4's jump read keeps a 4 MiB page from its start, 300 lines above the hit: the hard landing); the word's
-//     second card and the phrase's second, still old;
+//     second card, a person's turn, and the phrase's second, still old (two assistant text records with nothing between are ONE card: the
+//     window's stream rule, src/message-manager.js — a shape the CLI never writes, r8040);
 //   THE BULK: 66 Read results of 512 KiB (33 MiB) — the resident (the hub's last 32 MiB, src/adapters/codex.js JSONL_TAIL_BYTES) begins
 //     inside it, so everything above it is the old part by more than a MiB;
 //   THE TAIL (resident): 30 short exchanges, the word's two NEWEST cards (a person's question; the answer, which holds the phrase too), 10
@@ -19,8 +22,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** the words searched: (1) English, (2) Chinese, (4) a quote and a backslash as a card's text spells a tool input (its JSON) */
-export const PLANT_WORDS = Object.freeze({ en: 'tidepool', zh: '潮汐池的灯', tool: '\\"ebb\\\\flow\\"' });
+/** the words searched: (1) English, (2) Chinese, (4) a quote and a backslash as a call's result holds them (as typed) */
+export const PLANT_WORDS = Object.freeze({ en: 'tidepool', zh: '潮汐池的灯', tool: '"ebb\\flow"' });
 export const PLANT_FILL_BYTES = 512 * 1024;
 const FILL = (() => { const l = 'a long log line of the planted conversation, nothing to find in it 0123456789\n'; return l.repeat(Math.ceil(PLANT_FILL_BYTES / l.length)).slice(0, PLANT_FILL_BYTES); })();
 
@@ -44,7 +47,7 @@ export function historySearchRecords({ sessionId, t0 = Date.UTC(2026, 10, 20, 9)
   // THE OLD PART
   person('Begin the planted notes on the shore log, please.');
   hits.zh.push(said(`The first lamp: ${W.zh} is lit at dusk.`));
-  hits.tool.push(call('Bash', { command: 'grep -rn "ebb\\flow" logs' }));   // never answered: its card's text is its input's JSON
+  { const g = call('Bash', { command: 'grep -rn ebb logs' }); hits.tool.push(g); result(g.id, 'logs/tide.txt:3: the "ebb\\flow" marker'); }   // its card holds its result's words
   person('Never mind that search; keep the notes going.');
   for (let i = 0; i < 140; i++) { person(`note ${i}: the shore at hour ${i % 24}`); said(`Noted ${i}.`); }
   for (let i = 0; i < 10; i++) read(`/srv/stand-in/shore-${i}.log`);
@@ -52,6 +55,7 @@ export function historySearchRecords({ sessionId, t0 = Date.UTC(2026, 10, 20, 9)
   hits.en.push(deep);
   person('And later?');
   hits.en.push(said(`A second ${W.en}, later on.`));
+  person('And the lamp?');
   hits.zh.push(said(`Again: ${W.zh} at the second dusk.`));
   // THE BULK
   for (let i = 0; i < 66; i++) read(`/srv/stand-in/bulk-${i}.log`);

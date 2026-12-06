@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // test-history-search-chrome — E5 UNIT 1, COMMIT 3: THE CHAT's SEARCH IN A LONG CONVERSATION, IN A REAL PAGE, WITH PICTURES (lane bl-chat-c;
 // 主开发 r9267's last line: «its heavy suite with pictures of the search (en, zh) and of a result landing on its card deep in a long
-// conversation»). A THROWAWAY server in a git worktree (the tree's src/ and public/, its own esbuild bundle, a scratch HOME) and a headless
+// conversation»). A THROWAWAY server in a git worktree (the tree's src/ and public/, its own bundle through scripts/client-bundle.mjs, a scratch HOME) and a headless
 // chrome over raw CDP — test-mayrun-chrome's skeleton (scripts/hub-boot.mjs, scripts/cdp-page-target.mjs startChrome, scripts/suite-watchdog.mjs).
 // PLANT, said: ONE made-up claude conversation of about 38 MiB (scripts/lib/history-search-plant.mjs; its fast twin, scripts/test-history-search.mjs
 // ⑯, judges the same file's shape without a browser), written under the hub's scratch HOME before it starts. Everything after is the product's:
@@ -15,8 +15,8 @@
 //      taken). A landing the 4 MiB page misses is RED here: the product's to cure, never this suite's to bend.
 //   ③ zh: the page in Chinese (the page's language set before a reload, as test-mayrun-chrome sets it): the Chinese phrase found, its cards
 //      newest first, every status word the search said Chinese, the box's own words Chinese. Picture.
-//   ④ a quote and a backslash inside a never-answered call's input, spelled as the card's text holds them (the input's JSON, as
-//      test-history-search ② spells them): found, its one card.
+//   ④ a quote and a backslash inside a call's result, typed as the page draws them (the file's line holds them JSON-escaped: the
+//      release's raw pre-filter missed them): found, its one card.
 //   ⑤ the map's «not known» is NOT pictured: no product knob plants an unjudged line on a hub run (the line bound and a fold's deadline
 //      have in-process seams only), and a real line past the 64 MiB bound would make the file past 100 MiB — judged nothing here; the
 //      fast tier judges the map (test-history-search ⑮).
@@ -25,9 +25,11 @@
 // planted HOME and chrome's folders removed; the worktree and the root go at exit through hub-boot's own end (through git).
 // --shots <dir> (or VS_UI_SHOTS_DIR): history-search-found-en.png, history-search-landing-en.png, history-search-found-zh.png (1280×900).
 // Requires google-chrome (SKIP without). Run: node scripts/test-history-search-chrome.mjs [--shots <dir>]
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, fixtureSid } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, fixtureSid, realClicker } from './scratch.mjs';
+import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a suite's client is built as the product builds its own
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -63,6 +65,10 @@ const root = mintRoot('history-search-chrome'), wt = path.join(root, 't');
 const chromeHome = path.join(root, 'chrome-home'), profile = path.join(root, 'chrome-profile'), fakeHome = path.join(root, 'home'), CWD = path.join(root, 'work');
 for (const d of [chromeHome, profile, CWD, ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(fakeHome, x))]) fs.mkdirSync(d, { recursive: true });
 const SID = fixtureSid('e5c3');
+// THE REAL HOME (test-fixture-isolation's per-suite census; the rule: test-chat-paging §5): read before the plant, judged at the end
+const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
+const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
+const { fixtureLitter } = require('../src/fixture-guard.js');
 const P = plantHistorySearch(path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-'), `${SID}.jsonl`), { sessionId: SID });
 const W = P.words;
 console.log(`  the plant: ${P.totalLines} records, ${(P.size / 1048576).toFixed(1)} MiB, made up (the deep hit at line ${P.deep.at})`);
@@ -71,11 +77,7 @@ console.log(`  the plant: ${P.totalLines} records, ${(P.size / 1048576).toFixed(
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
-{
-  const esbuild = require(path.join(repo, 'node_modules', 'esbuild'));
-  await esbuild.build({ entryPoints: [path.join(wt, 'src/client.js')], bundle: true, outfile: path.join(wt, 'public/bundle.js'), format: 'iife', platform: 'browser', target: 'es2020', loader: { '.css': 'css' }, logLevel: 'silent' });
-  try { if (typeof esbuild.stop === 'function') await esbuild.stop(); } catch { }
-}
+buildClientBundle({ repo, root: wt, outFile: path.join(wt, 'public/bundle.js') });   // the worktree's own client, as the product builds it
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' } });
 
 let chrome = null, target = null, sock = null, cleaned = false;
@@ -142,6 +144,7 @@ try {
     if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
   };
+  const RC = realClicker({ evalJs, cdp });   // THE still door (scripts/scratch.mjs): a trusted press, measured, its landing checked
   /** a bounded poll on a named condition (never a sleep judged): true once it holds, false at its bound */
   const waitFor = async (expr, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await evalJs(expr)) return true; } catch { } await sleep(200); } try { return !!(await evalJs(expr)); } catch { return false; } };
   const shot = async (name) => { if (!SHOTS) return null; const r = await cdp('Page.captureScreenshot', { format: 'png' }); const f = path.join(SHOTS, name); fs.writeFileSync(f, Buffer.from(r.data, 'base64')); shots.push(f); return f; };
@@ -184,12 +187,12 @@ try {
   await shot('history-search-found-en.png');
 
   const up = await evalJs('window.__hs.nav(0)');   // ▲ (Previous): the bar's first nav button
-  if (up && up.w > 0) for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: up.x, y: up.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
+  const pressed = !!up && up.w > 0 && (await RC("JS:window.__hs.view()._search._bar.querySelectorAll('.chat-search-nav')[0]")) === true;
   const landedOk = await waitFor(`(() => { const x = window.__hs.landed(${J(P.deep.key)}); return x.card && x.inView && x.marked; })()`, LAND_MS);
   const land = await evalJs(`window.__hs.landed(${J(P.deep.key)})`), drawn = await evalJs('window.__hs.drawn()'), s2 = await evalJs('window.__hs.state()');
   await shot('history-search-landing-en.png');
   check(`② a click on ▲ goes to hit ${wantEn.length}/${wantEn.length}, the deep one (line ${P.deep.at}: the 300 lines above it hold more than 4 MiB) — its OWN card (${P.deep.key}) in the chat's viewport, the search's mark inside it (by line and an id compare; E7's landing by id not yet taken)`,
-    !!up && up.w > 0 && s2.at === wantEn.length - 1 && (s2.hits[wantEn.length - 1] || {}).key === P.deep.key && landedOk === true,
+    pressed && s2.at === wantEn.length - 1 && (s2.hits[wantEn.length - 1] || {}).key === P.deep.key && landedOk === true,
     { button: up, at: s2.at, status: s2.status, land, drawn, deep: { line: P.deep.at, key: P.deep.key } });
   if (!landedOk) console.log(`  · ② the jump read drew lines ${drawn.from}–${drawn.to} (${drawn.n} cards${drawn.teleported ? ', the view teleported' : ''}): the deep hit's line ${P.deep.at} ${drawn.to != null && drawn.to < P.deep.at ? 'lies past the page it kept (the 4 MiB page from its start) — the product\'s to cure' : 'is inside what it drew, its card not found by its id'}`);
 
@@ -203,7 +206,7 @@ try {
     s3.done === true && s3.status === `1/${wantZh.length}` && J(s3.hits.map((h) => h.key)) === J(wantZh) && s3.said.some((x) => /[一-鿿]/.test(x)) && !s3.said.some(latin) && !latin(s3.placeholder), s3);
   await shot('history-search-found-zh.png');
   const s4 = await search(W.tool);
-  check(`④ a quote and a backslash inside a never-answered call's input, spelled as its card's text holds them («${W.tool}»): found, its one card («${s4.status}»)`,
+  check(`④ a quote and a backslash inside a call's result, typed as drawn («${W.tool}»): found, its one card («${s4.status}»)`,
     s4.done === true && s4.status === '1/1' && s4.hits.length === 1 && s4.hits[0].key === P.hits.tool[0].key, s4);
 
   console.log("  · ⑤ the map's «not known»: no unjudged line is planted (no product knob sets the line bound or a fold's deadline on a hub run; a line past the 64 MiB bound would make the file past 100 MiB) — judged nothing here; test-history-search ⑮ judges the map");
@@ -223,6 +226,12 @@ try {
   try { const st = hub.stop(); if (st && st.left && st.left.length) console.log(`  · the hub's stop left ${st.left.length}: ${J(st.left).slice(0, 300)}`); } catch (e) { console.log(`  · the hub's stop: ${(e && e.message) || e}`); }
   for (const d of [fakeHome, profile, chromeHome, CWD]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
   cleaned = true;
+}
+{   // THE REAL HOME IS UNTOUCHED: the hub ran under its own scratch HOME, so the real ~/.claude/projects gained no fixture entry
+  const after = (() => { try { return fs.readdirSync(REAL_PROJECTS, { withFileTypes: true }); } catch { return []; } })();
+  const added = after.filter((d) => !realBefore.has(d.name)).map((d) => ({ name: d.name, mtimeMs: (() => { try { return fs.statSync(path.join(REAL_PROJECTS, d.name)).mtimeMs; } catch { return Date.now(); } })() }));
+  const lit = fixtureLitter(added);
+  check(`the real ~/.claude/projects gained no fixture entry (${added.length} new from concurrent real sessions, 0 fixtures)`, lit.offenders.length === 0, lit.offenders.slice(0, 3));
 }
 if (failed) { try { const L = hub.log().split('\n').filter((l) => /search|gap|history|transcript/i.test(l)); console.error(`the hub's log: ${L.length} lines on the search and the history (the last 20)\n${L.slice(-20).map((l) => '    ' + l.slice(0, 300)).join('\n')}`); } catch { } }
 if (SHOTS) console.log(`\nshots: ${SHOTS}`);
