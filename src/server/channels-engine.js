@@ -4102,8 +4102,9 @@ function create(deps = {}) {
     const work = Promise.all(plan.ready.map(async (a) => {
       // C5 unit B (ii): a long run's page FIRST (its order the reader's, after the cursor's key when the cursor stands at its time); more
       // after that page: the rows below it wait (the key cut leaves them); read to its end: the rows below are read as ever
-      if (a.runAt != null) { a.runRes = await cold.runPage(a.rec.id, a.c.gen, a.runAt, b0 && Number(b0.lastAt) === a.runAt ? b0.key : null, plan.n); unread += a.runRes.unread; for (const x of a.runRes.rows) read.push({ rec: a.rec, x }); if (a.runRes.more) return; }
-      const r = await cold.linesAt(a.rec.id, a.c.gen, a.reach.map((o) => o.ord)); unread += r.unread; for (const x of r.rows) read.push({ rec: a.rec, x });
+      if (a.runAt != null) { a.runRes = await cold.runPage(a.rec.id, a.c.gen, a.runAt, b0 && Number(b0.lastAt) === a.runAt ? b0.key : null, plan.n); unread += a.runRes.unread; for (const x of a.runRes.rows) read.push({ rec: a.rec, x }); }
+      a.took = a.runRes && a.runRes.more ? a.reach.filter((o) => o.lastAt > a.runAt) : a.reach;   // r9483: the cursor's own tie stands above the run (read); below it waits
+      const r = await cold.linesAt(a.rec.id, a.c.gen, a.took.map((o) => o.ord)); unread += r.unread; for (const x of r.rows) read.push({ rec: a.rec, x });
     }));
     try {
       await Promise.race([work, new Promise((_, no) => { t = setTimeout(() => { late = true; no(Object.assign(new Error('late'), { code: 'archive-not-ready' })); }, ChannelsColdDoors.PERSON_MS); if (t.unref) t.unref(); })]);
@@ -4120,16 +4121,13 @@ function create(deps = {}) {
     // did NOT read, over every ready account in scope (inside its list but below the reach, or the first one beyond its list); every row
     // at or below it leaves the page (its key unknown against a row at its own time), so a lost line, a thread promoted between the two
     // steps or a hot row that left never lets an older row of another account carry the cursor past untried threads
-    const tried = new Set(plan.ready.flatMap((a) => (a.runRes && a.runRes.more ? [] : a.reach).map((o) => `${a.rec.id}:${o.ord}`)));   // C5 unit B (ii): below a run with more, not read
+    const tried = new Set(plan.ready.flatMap((a) => (a.took || []).map((o) => `${a.rec.id}:${o.ord}`)));   // C5 unit B (ii): below a run with more, not read
     let cut = -Infinity;
     for (const a of plan.all) {
       for (const o of a.c.ords) if (!tried.has(`${a.rec.id}:${o.ord}`) && o.lastAt > cut) cut = o.lastAt;
-      if (!a.c.ords.length) continue;
-      let edge = Infinity;   // r8646: a loop, never a spread of a list whose length the data decides
-      for (const o of a.c.ords) if (o.lastAt < edge) edge = o.lastAt;
-      const c = cold.candidates(a.rec.id, { lastAt: edge, key: '￿' }, 1);   // the list is tie-complete at its edge
-      if (c) for (const o of c.ords) if (o.lastAt < edge && o.lastAt > cut) cut = o.lastAt;
-      if (c && c.run && c.run.at < edge && c.run.at > cut) cut = c.run.at;   // C5 unit B (ii): a long run below is not tried
+      // C5's follow (主开发 r9483 musts 1 and 2): THE FIRST TIME THE CANDIDATES DID NOT LIST (a long run's or a thread's) is not tried —
+      // said by the index itself (`stop`), never probed again: a long run right under the page, or a second one after the first, is a cut
+      if (a.c.stop && !(a.runRes && a.runRes.more) && a.c.stop.at > cut) cut = a.c.stop.at;
     }
     // C5 unit B (ii) (主开发 r9406): A LONG RUN read a page at a time — more after its page: the KEY CUT at its page's last key; not read
     // here (below this page): its own time is the first not tried; read to its end: the rows below it decide, as every candidate
@@ -4147,7 +4145,7 @@ function create(deps = {}) {
     for (const a of plan.all) { const k = cold.counts(a.rec.id); if (k) total += k.live; }
     // r8627 / r8638: «more» whenever a last row exists, never only on a FULL page; a tie at the last row's time the request did not read
     // (another generation) counts as one after it (its key unknown: one more ask)
-    const coldAfter = (at) => plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: at, key: '￿' }, 1); return !!(c && (c.run || c.ords.some((o) => o.lastAt < at || c.gen !== a.c.gen || !tried.has(`${a.rec.id}:${o.ord}`)))); });
+    const coldAfter = (at) => plan.all.some((a) => { const c = cold.candidates(a.rec.id, { lastAt: at, key: '￿' }, 1); return !!(c && (c.run || c.stop || c.ords.some((o) => o.lastAt < at || c.gen !== a.c.gen || !tried.has(`${a.rec.id}:${o.ord}`)))); });
     let next = null;
     if (last) {
       const more = cut > -Infinity || kcuts.length > 0 || hot2.next != null || hot2.rows.some((r) => !inPage.has(r.key) && FO.afterCursor(r, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur)) || coldAfter(cur.lastAt);
@@ -4156,10 +4154,16 @@ function create(deps = {}) {
       // an EMPTY page (every line unread, every row read away by a promote that moved it up, or every row cut): the cursor still MOVES —
       // to the oldest time this request tried above every untried one, past its ties (all tried), never past a thread not tried
       let low = Infinity;   // r8646: the oldest tried time above every untried one — a loop, never a spread
-      for (const a of plan.ready) for (const o of a.reach) if (o.lastAt > cut && o.lastAt < low) low = o.lastAt;
-      if (low < Infinity && (cut > -Infinity || hot2.next != null || coldAfter(low))) next = { lastAt: low, key: '￿' };
-      // C5 unit B (ii): an empty page over a long run moves to its page's last key (the earliest key cut), never stands still
-      if (!next && kcuts.length) { let k0 = kcuts[0]; for (const k of kcuts) if (FO.pageOrder({ lastAt: k.at, key: k.key }, { lastAt: k0.at, key: k0.key }) < 0) k0 = k; next = { lastAt: k0.at, key: k0.key }; }
+      for (const a of plan.ready) for (const o of a.took || []) if (o.lastAt > cut && o.lastAt < low) low = o.lastAt;
+      // C5's follow (主开发 r9483 must 2): the cursor moves to the EARLIEST of what is safe — the oldest time tried above every untried one,
+      // a long run's key cut, the top of what was not tried ({cut, ''}: every key at its time after it) — never past a thread not tried,
+      // never an empty page read as the end while a cut stands; and never back before the request's own cursor (a run is never re-read)
+      const safe = [];
+      if (low < Infinity && (cut > -Infinity || kcuts.length || hot2.next != null || coldAfter(low))) safe.push({ lastAt: low, key: '￿' });
+      for (const k of kcuts) safe.push({ lastAt: k.at, key: k.key });
+      if (cut > -Infinity) safe.push({ lastAt: cut, key: '' });
+      for (const s of safe) if (!next || FO.pageOrder(s, next) < 0) next = s;
+      if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };
     }
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
   }
@@ -4175,7 +4179,11 @@ function create(deps = {}) {
     for (const a of plan.all) if (a.c.run && a.c.run.at > cut) cut = a.c.run.at;   // C5 unit B (ii): a long run not read is not tried
     const page = hotNow.rows.filter((r) => Number(r.lastAt) > cut);
     const last = page.length ? page[page.length - 1] : null;
-    const next = last ? (cut > -Infinity || hotNow.next != null || page.length < hotNow.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
+    let next = last ? (cut > -Infinity || hotNow.next != null || page.length < hotNow.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
+    // C5's follow (主开发 r9483 required 8): a late page whose cursor stands inside a long run never hands {its time, ''} — that would read
+    // the run again from its first key: the cursor stays where it stood (the next ask asks the same page)
+    const b0 = plan.args.before || null;
+    if (!last && next && b0 && FO.pageOrder(next, b0) < 0) next = { lastAt: Number(b0.lastAt), key: String(b0.key) };
     let total = hotNow.total;
     for (const a of plan.all) { const k = store.cold.counts(a.rec.id); if (k) total += k.live; }
     const state = code === 'archive-not-ready' ? 'pending' : 'failed';
@@ -4339,26 +4347,23 @@ function create(deps = {}) {
     const plans = recs.map((rec) => ({ rec, c: cold.candidates(rec.id, before, n), read: null })).filter((p) => p.c && (p.c.ords.length || p.c.run));
     let t = null;
     const work = Promise.all(plans.map(async (p) => {
-      if (p.c.run) { p.runRes = await cold.runPage(p.rec.id, p.c.gen, p.c.run.at, before && Number(before.lastAt) === p.c.run.at ? before.key : null, n); if (p.runRes.more) return; }   // C5 unit B (ii): the run's page first
-      const r = await cold.linesAt(p.rec.id, p.c.gen, p.c.ords.map((o) => o.ord)); p.read = r.rows;
+      if (p.c.run) p.runRes = await cold.runPage(p.rec.id, p.c.gen, p.c.run.at, before && Number(before.lastAt) === p.c.run.at ? before.key : null, n);   // C5 unit B (ii): the run's page first
+      p.took = p.runRes && p.runRes.more ? p.c.ords.filter((o) => o.lastAt > p.c.run.at) : p.c.ords;   // r9483: the cursor's tie above it read; below it waits
+      const r = await cold.linesAt(p.rec.id, p.c.gen, p.took.map((o) => o.ord)); p.read = r.rows;
     }));
     try { await Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('late'), { code: 'archive-not-ready' })), boundMs); if (t.unref) t.unref(); })]); } catch { work.catch(() => {}); } finally { clearTimeout(t); }
     for (const p of plans) {
       if (p.c.run) {   // C5 unit B (ii): a long run's page — more after it: its key cut (the rows below wait); not read: its time is not tried
         if (!p.runRes) { out.unread++; if (p.c.run.at > out.cut) out.cut = p.c.run.at; for (const o of p.c.ords) if (o.lastAt > out.cut) out.cut = o.lastAt; continue; }
+        out.unread += p.runRes.unread || 0;   // C5's follow (主开发 r9483 must 4): its lines not read COUNTED — the search never reads «done» over them
         for (const x of p.runRes.rows) out.rows.push({ acct: p.rec.id, row: x });
-        if (p.runRes.more) { out.kcuts.push({ at: p.c.run.at, key: p.runRes.lastKey }); continue; }
-        if (!p.c.ords.length) continue;
+        if (p.runRes.more) out.kcuts.push({ at: p.c.run.at, key: p.runRes.lastKey });
       }
       const got = new Map();
       for (const x of p.read || []) got.set(x.lastAt, (got.get(x.lastAt) || 0) + 1);
-      for (const o of p.c.ords) { const k = got.get(o.lastAt) || 0; if (k > 0) got.set(o.lastAt, k - 1); else if (o.lastAt > out.cut) out.cut = o.lastAt; }
+      for (const o of p.took || p.c.ords) { const k = got.get(o.lastAt) || 0; if (k > 0) got.set(o.lastAt, k - 1); else if (o.lastAt > out.cut) out.cut = o.lastAt; }
       if (!p.read) out.unread++;
-      let edge = Infinity;   // r8646: a loop, never a spread
-      for (const o of p.c.ords) if (o.lastAt < edge) edge = o.lastAt;
-      const c2 = cold.candidates(p.rec.id, { lastAt: edge, key: '￿' }, 1);
-      if (c2) for (const o of c2.ords) if (o.lastAt < edge && o.lastAt > out.cut) out.cut = o.lastAt;
-      if (c2 && c2.run && c2.run.at < edge && c2.run.at > out.cut) out.cut = c2.run.at;   // C5 unit B (ii)
+      if (p.c.stop && !(p.runRes && p.runRes.more) && p.c.stop.at > out.cut) out.cut = p.c.stop.at;   // r9483 musts 1 and 2: the first time not listed
       for (const x of p.read || []) out.rows.push({ acct: p.rec.id, row: x });
     }
     return out;
@@ -4382,8 +4387,12 @@ function create(deps = {}) {
     if (last) {   // a search page's own «more» (its names apart from rowsMerged's: the list suite's controls anchor those)
       const further = cut > -Infinity || kcuts.length > 0 || hot2.next != null || hot2.rows.some((x) => !inPage.has(x.key) && FO.afterCursor(x, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur));
       next = further ? cur : null;
-    } else if (kcuts.length) next = { lastAt: kcuts[0].at, key: kcuts[0].key };   // C5 unit B (ii): an empty page moves past its run page
-    else if (cut > -Infinity) next = { lastAt: cut, key: '' };   // an EMPTY page above a segment not read: the next page starts at its top, every key at that time after the cursor
+    } else {
+      // an EMPTY page: C5's follow (主开发 r9483 must 3) — the EARLIEST of the key cuts (in pageOrder) and the top of what was not read
+      // ({cut, ''}: every key at that time after the cursor); never past a thread not tried, never back before the request's own cursor
+      for (const s of [...kcuts.map((k) => ({ lastAt: k.at, key: k.key })), ...(cut > -Infinity ? [{ lastAt: cut, key: '' }] : [])]) if (!next || FO.pageOrder(s, next) < 0) next = s;
+      if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };
+    }
     const parts = (r.unread || 0) + (r.label.unread || 0);
     // r9038 MUST 1 — NOT READ IS NEVER EMPTY: an archived account in scope that was NOT SEARCHED (its archive still being read after a
     // start, failed, or held) makes the search unfinished — never «done» (the no-match sentence's only state), its count open; the
