@@ -15,6 +15,7 @@ import vm from 'vm';
 import { fileURLToPath } from 'url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
+import { gateOf } from './lib/check.mjs';   // ⑨r4's judges (moved from test-browser-passkey, r9524)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PK = require(path.join(REPO, 'src/browser-passkey.js'));
@@ -59,6 +60,7 @@ function fakeRealm({ any = true, one = false } = {}) {
 console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey ⑨r2\'s block, B-e601): B-d981, ⑨r9\'s give-back exits, B-97ae walks and rounds 2–3');
 {
   const PID = 'bp-0000b002', HK = 'hu-0000b002', CK = 'bk-0000c002';
+  const tick = () => new Promise((r) => setTimeout(r, 5));   // ⑨r4 / ⑨r5's (moved from test-browser-passkey, r9524)
   const crypto2 = require('crypto'), PS2 = require(path.join(REPO, 'src/browser-passkey-store.js'));
   const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
   const until2 = async (pred, ms = 2000) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await sleep2(2); return pred(); }; // r8: every 2 ms (was 5) — the waits end nearer their facts
@@ -606,6 +608,231 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     ok(r.cn.ok && r.cn.n === 1 && rest && r.rec1 === 'cancelled' && r.rec2 === 'pending' && r.by2 === 'human' && r.released === 2 && !r.said.length,
       'B-97ae walk (c) the Cancel ends only what was pending when it was sent: a sign-in that started in the same socket read as its answer is gated and released as any other (never marked «cancelled» by the person)', r);
   }
+  // ⑨r4 and ⑨r5 MOVED from test-browser-passkey (主开发 r9524, the 10 s bound; by section ⑨r4 0.97 s, ⑨r5 0.33 s): the person's one
+  // request per page, the holder rows, the once-authenticator leaving with its ceremony — moved whole, only their pronouns for the person
+  // put in the person's own words (the pronoun census)
+  console.log('⑨r4 acceptance r3: one WebAuthn request per page (Chrome as measured) — a modal request ends the open autofill one first; the once-authenticator leaves with its own ceremony; a refusal goes with its browser; «not watching right now»; the cancel names its site');
+  // THE HOOK alone, over the fake Chrome as measured (one request per page)
+  {
+    const settle4 = (pr) => { const o = { v: null }; pr.then(() => { o.v = 'ok'; }, (e) => { o.v = e.name; }); return o; };
+    const starts = (r) => r.sent.filter((x) => x.ev === 'start');
+    const endOf = (r, id) => r.sent.find((x) => x.ev === 'end' && x.id === id) || null;
+    // (a) their autofill PASSED (in flight in Chrome), then their modal get
+    const a = hookRealm('github.com', { one: true });
+    const a1 = settle4(a.nav.get({ mediation: 'conditional', publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    a.ctl('pass', starts(a)[0].id); await tick();
+    const a2 = settle4(a.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    a.ctl('release', (starts(a)[1] || {}).id); await tick(); await tick();
+    const A = { auto: a1.v, autoEnd: endOf(a, starts(a)[0].id), modal: a2.v, natives: a.calls.length, refused: a.busyRefused.length, sig2: a.calls[1] ? !!(a.calls[1].opts.signal && a.calls[1].opts.signal.aborted) : null };
+    // (b) the autofill still HELD (no verdict yet), then a modal get
+    const b = hookRealm('github.com', { one: true });
+    const b1 = settle4(b.nav.get({ mediation: 'conditional', publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    const b2 = settle4(b.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    b.ctl('release', (starts(b)[1] || {}).id); await tick(); await tick();
+    const B = { auto: b1.v, autoEnd: endOf(b, starts(b)[0].id), modal: b2.v, natives: b.calls.length, refused: b.busyRefused.length };
+    // (c) the agent road: an autofill RELEASED with a key (it holds the document's queue), then a modal get
+    const c = hookRealm('github.com', { one: true });
+    const c1 = settle4(c.nav.get({ mediation: 'conditional', publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    c.ctl('release', starts(c)[0].id); await tick();
+    const c2 = settle4(c.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    c.ctl('drained', 0); await tick(); await tick();
+    const cStart2 = starts(c)[1] || {};
+    c.ctl('release', cStart2.id); await tick(); await tick();
+    const C = { auto: c1.v, modalStarted: !!cStart2.id, modal: c2.v, natives: c.calls.length, refused: c.busyRefused.length };
+    // CONTROL: a modal never ends a modal — the second queues behind the first (the document's queue, as before)
+    const d = hookRealm('github.com', { one: true });
+    const d1 = settle4(d.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick();
+    d.ctl('release', starts(d)[0].id); await tick();
+    const d2 = settle4(d.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick(); await tick();
+    const D4 = { first: d1.v, second: d2.v, starts: starts(d).length, natives: d.calls.length };
+    ok(A.auto === 'AbortError' && !!A.autoEnd && A.autoEnd.outcome === 'aborted-by-page' && A.autoEnd.name === 'AbortError' && A.modal === null && A.natives === 2 && A.refused === 0 && A.sig2 === false
+      && B.auto === 'AbortError' && !!B.autoEnd && B.autoEnd.outcome === 'aborted-by-page' && B.natives === 1 && B.modal === null && B.refused === 0
+      && C.auto === 'AbortError' && gateOf(C.modalStarted) && C.modal === null && C.natives === 2 && C.refused === 0
+      && D4.first === null && D4.second === null && D4.starts === 1 && D4.natives === 1,
+      '⑨r4 THE HOOK (Chrome as measured: one WebAuthn request per page): a request that is not an autofill one ENDS the page\'s open autofill request first — passed and in flight (aborted through the hook\'s own signal), still held (rejected in-page, never sent), released with a key on the agent road (its queue lets go) — the page\'s autofill promise rejects AbortError (end aborted-by-page) and the modal reaches Chrome after it, never OperationError; CONTROL: a modal never ends a modal (the second queues)', { A, B, C, D: D4 });
+  }
+  // nit 7.1: the person's once-authenticator leaves ONLY with the ceremony that paired it
+  {
+    const cipher = PS2.cipherOf(crypto2, crypto2.randomBytes(32));
+    const store = { file: PS2.withRow(null, PID, { credentialId: 'Kvault004', rpId: 'vercel.com', userName: 'me', displayName: 'Me', keySealed: cipher.seal('pkcs8-key-text'), signCount: 1, createdBy: 'human', createdAt: 1, lastUsedAt: 0, uses: 0, policy: 'yes' }), cipher };
+    const X = world2({ holders: 'human', store, print: false });
+    await X.opened();
+    const verbN = (v) => X.calls('Runtime.callFunctionOn', (m) => verbOf(m) === v).length;
+    X.say({ ev: 'start', id: 1, kind: 'get', rpId: 'vercel.com', origin: 'https://vercel.com', mediation: 'conditional' }); await until2(() => verbN('pass') > 0); await sleep2(10);
+    X.start(2, 'vercel.com'); await until2(() => released(X) > 0); // (r9: no settle sleep — the pairing and the load come BEFORE the release)
+    const paired = { ui: X.calls('WebAuthn.enable').map((m) => m.params.enableUI), auth: X.calls('WebAuthn.addVirtualAuthenticator').length, added: X.calls('WebAuthn.addCredential').length, pass: verbN('pass') };
+    const d0 = verbN('drained');
+    X.say({ ev: 'end', id: 1, outcome: 'aborted-by-page', name: 'AbortError' }); await sleep2(40);
+    const mid = { removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, drained: verbN('drained') - d0, auth: !!X.w().targets.get('T1').pk.auth };
+    X.end(2); await until2(() => X.calls('WebAuthn.removeVirtualAuthenticator').length > 0 && X.calls('WebAuthn.disable').length > 0 && verbN('drained') - d0 > 0); // (r9: the end's disable and drained waited for, not 20 ms)
+    const after = { removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, disabled: X.calls('WebAuthn.disable').length, drained: verbN('drained') - d0, auth: X.w().targets.get('T1').pk.auth || null };
+    ok(paired.pass === 1 && paired.ui.length === 1 && paired.ui[0] === true && paired.auth === 1 && paired.added === 1 && mid.removed === 0 && mid.drained === 0 && gateOf(mid.auth) && after.removed === 1 && after.disabled >= 1 && after.drained === 1 && !after.auth,
+      '⑨r4 (nit 7.1) the vault ceremony\'s authenticator leaves ONLY with the ceremony that paired it — their autofill request (passed) ending while their vault sign-in is in flight touches no authenticator and sends no drain; their sign-in\'s own end removes it', { paired, mid, after });
+    X.D.shutdown();
+  }
+  // nits 7.3 + 7.4: a refusal is its browser's (gone when it stops or starts again); no watch, nothing refused ⇒ no claimed cause
+  {
+    const ep = { ok: false, code: 'not-running', error: 'the browser is not running' };
+    const X = world2({ holders: 'human', print: false, ep });
+    const pkNow = () => X.D.factFor({ profileId: PID, browserKey: HK, consume: false }).passkey || {};
+    const before = pkNow();
+    await X.lease({ kind: 'human-start', profileId: PID, key: HK, launched: true }); await sleep2(20);
+    const refused = pkNow();
+    await X.lease({ kind: 'browser-stopped', profileId: PID }); await sleep2(10);
+    const stopped = pkNow();
+    await X.lease({ kind: 'human-start', profileId: PID, key: HK, launched: true }); await sleep2(20);
+    const again = pkNow();
+    X.world.H.human = false; await X.lease({ kind: 'browser-ready', profileId: PID }); await sleep2(10);
+    const ready = pkNow();
+    const words = PK.passkeyWords(before, null);
+    ok(before.why === 'not-watched' && before.text === PK.NOT_WATCHED_TEXT && !/started before/.test(before.text + words.line) && refused.why === 'refused' && gateOf(/not running/.test(refused.text)) && stopped.why === 'not-watched' && again.why === 'refused' && ready.why === 'not-watched',
+      '⑨r4 (nits 7.3 + 7.4) a browser with no watch and nothing refused says «not watching right now» (never the claimed «started before» — before the first arm the cause is not known); a refusal is said while it stands and goes with its browser (stopped, started again)', { before: before.why, refused: refused.why, stopped: stopped.why, again: again.why, ready: ready.why, line: words.line });
+    X.D.shutdown();
+  }
+  // the cancel names the site of the request it ended, even when the page's own end lands before the cancel's answer
+  {
+    const X = world2({ holders: 'human', print: false, store: STORE() });
+    await X.opened();
+    X.start(1, 'vercel.com'); await until2(() => released(X) > 0); await sleep2(10);
+    X.world.hook = (args) => { if (args[1] === 'cancel') X.say({ ev: 'end', id: 1, outcome: 'cancelled', name: 'AbortError' }); return 1; };
+    const cn = await X.D.cancelPasskey({ profileId: PID, browserKey: HK, ephemeral: false }, { by: 'user' });
+    X.world.hook = null;
+    ok(gateOf(cn.ok) && cn.n === 1 && cn.rpId === 'vercel.com' && verdictOf(/\(vercel\.com\)/.test(cn.text)),
+      '⑨r4 the cancel names the site of the request it ended (read before its await — the page\'s own end can land first; r3\'s real-Chrome S11b said «this site»)', cn);
+    X.D.shutdown();
+  }
+  // B-97ae (HIGH, the real-Chrome S11b red 6 in 10 on .390): THE KEPT PASSKEY LEAVES WITH ITS CEREMONY HOWEVER IT ENDS — here
+  // the person's Cancel (cancelPasskey). The page reports its end through the hook too, but which lands first is Chrome's: the
+  // cancel's ANSWER first (the red order: the watch marks the ceremony ended itself) or the page's report first (the green
+  // order) — and a page whose report never comes. Every order, judged AT REST (below): the key really loaded, then the key
+  // removed (removeCredential), UV off and the authenticator removed EXACTLY ONCE (the fake behaves as Chromium does: a second
+  // remove of a gone authenticator is an error), nothing at all said, and never their NEXT sign-in's.
+  // AT REST = the moment a person could look at the tab: every call the watch sent is answered and the watch has sent nothing for
+  // 20 ms (≥ 5 turns of the loop). Never «wait until it is clean» — a clean-up behind a timer passes that (acceptance: a pkEnd
+  // 50 ms late was green on every leg that waited); at rest it is still lent, red by what is on the tab.
+  const lentOk = (r) => r.lent.auth && r.lent.keys.length === 1 && r.lent.uv && r.cn.ok && r.cn.n === 1 && r.after.rest && r.after.opening.every((l) => /no VibeSpace surfaces on this browser .* today's dialog road$/.test(l));
+  const backOk = (r) => r.after.removedIds.filter((a) => a === r.auth1).length === 1 && r.after.keyRemoved.length === 1 && r.after.keyRemoved[0] === r.lent.keys[0] && r.after.uvOff === 1 && !r.after.keysOn1.length && !r.after.uvOn.includes(r.auth1) && !r.after.said.length;
+  for (const order of ['answer-first', 'never-reported', 'report-first']) {
+    const r = await cancelRun(order);
+    ok(gateOf(lentOk(r)) && gateOf(backOk(r)) && !r.after.auth && !r.after.chromeAuths.length && !r.after.uvOn.length,
+      `B-97ae the person's Cancel takes the lent passkey back in EVERY order — ${order}: at rest the key removed, UV off, the authenticator removed exactly once, nothing left on the tab, not one line said from the lend on`, r);
+  }
+  {
+    const r = await cancelRun('answer-first', { next: true });
+    ok(gateOf(lentOk(r)) && gateOf(backOk(r)) && !!r.auth2 && r.auth2 !== r.auth1 && r.after.removedIds.length === 1 && r.after.auth === r.auth2 && r.after.chromeAuths.join() === r.auth2 && r.after.keysOn2.length === 1 && r.after.uvOn.join() === r.auth2,
+      'B-97ae … never their NEXT sign-in\'s: a sign-in started at once after the Cancel waits for the clean-up (the tab\'s drain), gets its own authenticator, key and UV and keeps them — only the cancelled one\'s go', r);
+  }
+  {
+    const MUTP = mutantCopies('browser-passkey', REPO);
+    const dsrc = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const ONE_END = " rpId = rpId || rec.rpId; pkEnd(w, e, rec).catch(";
+    // RED CONTROL: the Cancel no longer reaching the one end (the pkEnd it hands each ended ceremony removed) — the key stays
+    const mut = MUTP.write('src/server/browser-dialogs.js', editAnchor(dsrc, ONE_END, " rpId = rpId || rec.rpId; void (w, e, rec, () => {}).catch?.(", "src/server/browser-dialogs.js"), 'b97ae-no-end');
+    const r = await cancelRun('answer-first', { modPath: mut });
+    ok(dsrc.split(ONE_END).length === 2 && gateOf(r.lent.auth) && r.after.removedIds.length === 0 && r.after.auth === r.auth1,
+      'B-97ae RED CONTROL: a Cancel that marks the ceremony ended without the one end (05082bbd0\'s cancelPasskey) leaves the person\'s key lent on the tab — the order that was red on real Chrome', r);
+    // TIMER CONTROL (acceptance): the one end reached, but 50 ms late — at rest the key, its UV and the authenticator are still on
+    // the tab: the legs above are red by BEHAVIOUR on a delayed end, not by a text anchor
+    const late = MUTP.write('src/server/browser-dialogs.js', editAnchor(dsrc, ONE_END, " rpId = rpId || rec.rpId; new Promise((go) => setTimeout(go, 50)).then(() => pkEnd(w, e, rec)).catch(", "src/server/browser-dialogs.js"), 'b97ae-late-end');
+    for (const order of ['answer-first', 'never-reported']) {
+      const t = await cancelRun(order, { modPath: late });
+      ok(dsrc.split(ONE_END).length === 2 && gateOf(lentOk(t)) && !backOk(t) && t.after.auth === t.auth1 && t.after.keysOn1.length === 1 && verdictOf(t.after.uvOn.includes(t.auth1)),
+        `B-97ae TIMER CONTROL: the one end reached 50 ms late — ${order}: at rest the key, its UV and the authenticator are still lent (the legs above red by behaviour)`, t);
+    }
+  }
+  // THE HOLDER ROWS (found by r4's live ⑪ a2 / g on real Chrome): ONE production composer (browser-dialogs.holdersOfKeeper) gives
+  // THEIR row once, flagged — the keeper's list carries it too (holderRows: `human: true`), and r2–r3's inline wiring copied it without
+  // the flag, so their own browsing never got their watch. The wiring and test-browser-live build the watch's holdersOf WITH it (no copy).
+  {
+    const Dm = require(path.join(REPO, 'src/server/browser-dialogs.js')), BP = require(path.join(REPO, 'src/browser-profiles.js'));
+    const HUK = 'hu-0000a4a4', CONV = 'bk-0000c4c4';
+    const keeperW = (conv) => ({ list: () => ({ leases: BP.holderRows({ leases: conv ? [{ profileId: PID, browserKey: CONV, sessionId: 's-c' }] : [], profiles: [{ id: PID, label: 'Mine' }], browsers: {}, humans: [{ profileId: PID, browserKey: HUK, human: true, input: 'user' }] }) }), humanOf: () => ({ browserKey: HUK, input: 'user' }) });
+    const compose = typeof Dm.holdersOfKeeper === 'function' ? Dm.holdersOfKeeper : null;
+    const alone = compose ? compose(keeperW(false))(PID) : [], shared = compose ? compose(() => keeperW(true))(PID) : [];
+    const listed = keeperW(false).list().leases.filter((l) => l.browserKey === HUK);
+    // the REAL watch over the production composer's rows: their browsing alone ⇒ their watch; a conversation beside them ⇒ the agent's
+    const modeWith = async (conv) => {
+      const world = { sockets: 0, refuse: false, pending: [], print: false, H: {} }; const f = sock2(world);
+      const Dw = Dm.create({ keeper: { profile: () => ({ id: PID, label: 'Mine' }), cdpEndpointFor: async () => ({ ok: true, url: 'ws://fake' }), onLease: () => () => {}, browserOf: () => ({ state: 'ready', launch: 'attach' }) }, WebSocketImpl: f.FakeWS, log: { warn() {}, log() {} }, now: () => 1_000_000, holdersOf: compose ? compose(keeperW(conv)) : () => [], leaseCountOf: () => 1, tabsOf: () => ['T1'], rearmMs: 20 });
+      await Dw.arm(PID, { by: 'person' }); await until2(() => Dw._watches.get(PID) && Dw._watches.get(PID).state === 'open');
+      const m = (Dw._watches.get(PID) || {}).mode; Dw.shutdown(); return m;
+    };
+    const mode = await modeWith(false), modeShared = await modeWith(true);
+    const wsrc = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8'), lsrc = fs.readFileSync(path.join(REPO, 'scripts/test-browser-live.mjs'), 'utf8');
+    const wired = /const holdersOf = require\('\.\/browser-dialogs'\)\.holdersOfKeeper\(\(\) => browserKeeper\);/.test(wsrc) && /browser-dialogs'\)\.create\(\{\s*keeper: browserKeeper, holdersOf,/.test(wsrc), live = /const holdersOf = D11\.holdersOfKeeper\(kk\);/.test(lsrc);
+    const copies = [wsrc, lsrc].filter((t) => /holdersOf = \(profileId\) =>/.test(t)).length;
+    ok(!!compose && listed.length === 1 && listed[0].human === true && alone.filter((h) => h.browserKey === HUK).length === 1 && gateOf(alone.every((h) => h.human)) && alone[0].input === 'user' && shared.filter((h) => !h.human).map((h) => h.browserKey).join() === CONV && mode === 'person' && modeShared === 'agent' && gateOf(wired) && gateOf(live) && copies === 0,
+      '⑨r4 THE HOLDER ROWS (live ⑪ a2 / g, real Chrome): ONE production composer (browser-dialogs holdersOfKeeper) gives THEIR row once, flagged — the keeper\'s list carries it too (`human: true`) and r2–r3\'s inline wiring copied it without the flag, so their own browsing never got their watch; over the composer\'s rows their browsing alone ⇒ the person\'s watch, a conversation beside them ⇒ the agent\'s; the wiring and test-browser-live build the watch\'s holdersOf WITH it (no copy left)', { compose: !!compose, listed: listed.length, alone, shared, mode, modeShared, wired, live, copies });
+  }
+  // ⑨r5 — acceptance r4 of lane passkey-browse-yourself (772222399): every leg below is RED on 772222399 by name
+  console.log('⑨r5 acceptance r4: the once-authenticator leaves with its ceremony however it ends (navigation, the gate race, the belt); an autofill that starts while their modal is held ends at its release; the gave-up line goes with its browser');
+  // MAJOR 1, path 1: their vault sign-in's document goes (a navigation) while it is in flight — no end will reach pkEnd
+  for (const how of ['Runtime.executionContextDestroyed', 'Runtime.executionContextsCleared']) {
+    const X = world2({ holders: 'human', store: VAULT5(), print: false });
+    await X.opened();
+    X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
+    const paired = { auth: X.calls('WebAuthn.addVirtualAuthenticator').length, added: X.calls('WebAuthn.addCredential').length, on: authOf5(X) };
+    const dis0 = X.calls('WebAuthn.disable').length;
+    X.f.push({ method: how, sessionId: 'S-T1', params: how === 'Runtime.executionContextDestroyed' ? { executionContextId: 7 } : {} });
+    await until2(() => X.calls('WebAuthn.removeVirtualAuthenticator').length > 0 && X.calls('WebAuthn.disable').length > dis0, 300);
+    const rec1 = X.w().targets.get('T1').pk.records.find((r) => r.n === 1) || {};
+    const nav = { removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, disabled: X.calls('WebAuthn.disable').length - dis0, auth: authOf5(X), outcome: rec1.outcome };
+    X.end(1); await sleep2(5); // the end of a document that went: dropped (its record is no longer pending)
+    // their NEXT sign-in, a site with no vault key (their phone / their platform passkey): Chrome's own window, no authenticator on the tab
+    const r0 = released(X);
+    X.start(2, 'github.com'); await until2(() => released(X) > r0);
+    const next = { auth: authOf5(X), paired: X.calls('WebAuthn.addVirtualAuthenticator').length, removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, released: released(X) - r0 };
+    ok(paired.auth === 1 && paired.added === 1 && !!paired.on && nav.outcome === 'aborted-by-page' && nav.removed === 1 && nav.disabled >= 1 && nav.auth === null && next.auth === null && next.paired === 1 && next.removed === 1 && next.released === 1,
+      `⑨r5 MAJOR 1 (a navigation, ${how.split('.')[1]}): their vault sign-in's document goes while it is in flight — the once-authenticator and the key loaded in it leave WITH it (no end will reach pkEnd: the record is already over); their next sign-in on a site with no vault key meets no virtual authenticator (Chrome's own window, their phone / their own passkeys)`, { paired, nav, next });
+    X.D.shutdown();
+  }
+  // MAJOR 1, path 2: the gate race — their request ends while the gate is still pairing its authenticator
+  {
+    const X = world2({ holders: 'human', store: VAULT5(), print: false });
+    await X.opened();
+    X.start(1, 'vercel.com'); X.say({ ev: 'end', id: 1, outcome: 'aborted-by-page', name: 'AbortError' }); // the end lands before pairAuthenticator's first answer
+    await until2(() => X.calls('WebAuthn.addVirtualAuthenticator').length > 0, 500); await until2(() => X.calls('WebAuthn.removeVirtualAuthenticator').length > 0, 300); await sleep2(15);
+    const race = { add: X.calls('WebAuthn.addVirtualAuthenticator').length, addCred: X.calls('WebAuthn.addCredential').length, removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, auth: authOf5(X), released: released(X), outcome: (X.w().targets.get('T1').pk.records.find((r) => r.n === 1) || {}).outcome };
+    ok(race.outcome === 'aborted-by-page' && race.add === 1 && race.addCred === 0 && race.removed === 1 && race.auth === null && race.released === 0,
+      '⑨r5 MAJOR 1 (the gate race): an end that lands while the gate is still pairing their authenticator (pkEnd found none to clear) — the gate sees its record already over: the authenticator goes at once, no vault key is loaded into it, nothing is released', race);
+    X.D.shutdown();
+  }
+  // MINOR 2: an autofill request that STARTS while their modal one is HELD (the watch's verdict pending) — the modal's RELEASE ends it
+  {
+    const settle5 = (pr) => { const o = { v: null }; pr.then(() => { o.v = 'ok'; }, (e) => { o.v = e.name; }); return o; };
+    const starts = (r) => r.sent.filter((x) => x.ev === 'start');
+    const endOf = (r, id) => r.sent.find((x) => x.ev === 'end' && x.id === id) || null;
+    const run = async (verdict) => {
+      const r = hookRealm('github.com', { one: true });
+      const m = settle5(r.nav.get({ publicKey: { challenge: 1, rpId: 'github.com' } })); await tick(); // their sign-in: held (a card, their policy)
+      const a = settle5(r.nav.get({ mediation: 'conditional', publicKey: { challenge: 1, rpId: 'github.com' } })); await tick(); // the page's autofill starts beside it
+      const [sm, sa] = starts(r);
+      r.ctl('pass', sa && sa.id); await tick(); // their autofill is handed to Chrome as is
+      const inChrome = r.calls.length;
+      r.ctl(verdict, sm && sm.id); await tick(); await tick();
+      return { modal: m.v, auto: a.v, autoEnd: endOf(r, sa && sa.id), modalEnd: endOf(r, sm && sm.id), inChrome, natives: r.calls.length, refused: r.busyRefused.length, last: r.calls.length ? (r.calls[r.calls.length - 1].opts.mediation || 'modal') : null };
+    };
+    const R = await run('release'), F = await run('refuse');
+    ok(R.inChrome === 1 && R.auto === 'AbortError' && !!R.autoEnd && R.autoEnd.outcome === 'aborted-by-page' && R.modal === null && R.natives === 2 && R.last === 'modal' && R.refused === 0
+      && F.modal === 'NotAllowedError' && !!F.modalEnd && F.modalEnd.outcome === 'refused' && F.auto === null && !F.autoEnd && F.natives === 1 && F.refused === 0,
+      '⑨r5 minor 2: an autofill request that STARTS while their modal one is held (passed to Chrome meanwhile) is ended when the modal is RELEASED — the page\'s autofill rejects AbortError, their sign-in reaches Chrome after it (2 natives, never OperationError); CONTROL: a modal the watch refuses ends nothing (the autofill stays open in Chrome — only a request that goes to Chrome ends it)', { R, F });
+  }
+  // the refuted finding's one-liner: the given-up socket's line goes with its browser (stopped / started again), as a refusal does
+  for (const kind of ['browser-ready', 'browser-stopped']) {
+    const X = world2({ holders: 'human', print: false, rearmMs: 1 });
+    await X.opened();
+    X.world.refuse = true;
+    try { X.f.sock().h.close(); } catch { /* */ }
+    const pkNow = () => X.D.factFor({ profileId: PID, browserKey: HK, consume: false }).passkey || {};
+    await until2(() => pkNow().why === 'gave-up', 1500);
+    const gave = pkNow().why;
+    X.world.H.human = false; await X.lease({ kind, profileId: PID }); await sleep2(10);
+    const after = pkNow();
+    ok(gave === 'gave-up' && after.why === 'not-watched' && after.text === PK.NOT_WATCHED_TEXT,
+      `⑨r5 the given-up socket's line goes with its browser (${kind}) — «not watching right now», never «stopped retrying» of a browser that is not the one that refused`, { gave, after: after.why });
+    X.D.shutdown();
+  }
+  // ⑨r6 — acceptance r5 of lane passkey-browse-yourself (76fabe39f): every leg below is RED on 76fabe39f by name
   // ⑩–⑩d MOVED VERBATIM from test-browser-passkey (主开发 r9524: its row stood at 9.9 s against the 10 s bound) — the read-back family,
   // beside the law's ⑪ and ⑫ that judge the same roads on a tab a person holds
   // ⑩ B-8b15 stage 1 (主开发 r9026 / r9031 (b)): THE AGENT's SIGN-IN JUDGES BY THE READ-BACK, never by an id that may be dead. The agent's
