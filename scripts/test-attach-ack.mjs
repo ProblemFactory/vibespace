@@ -53,7 +53,7 @@ for a in "$@"; do case "$a" in --version) echo "2.1.274 (Claude Code) stub"; exi
 printf '%s\\n' '{"type":"system","subtype":"init","session_id":"e2e00000-0000-4000-8000-00000000ac01","model":"claude-fable-5","cwd":"/tmp","tools":[],"permissionMode":"default","claude_code_version":"2.1.274"}'
 exec cat >/dev/null
 `, { mode: 0o755 });
-const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stub, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
 const cleanup = () => {
   try { srv.kill('SIGKILL'); } catch {}
   try { execSync(`pkill -9 -f ${JSON.stringify(wt)}`, { stdio: 'ignore' }); } catch {} // the dtach'd wrapper + stub outlive their server

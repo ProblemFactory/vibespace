@@ -169,8 +169,8 @@ exec cat >/dev/null
 `, { mode: 0o755 });
 
 const srvLog = fs.openSync(path.join(ROOT, 'server.log'), 'w');
-const srv = spawn(process.execPath, ['-r', HOOK, 'server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), HOME, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', srvLog, srvLog] });
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${ROOT}/chrome`, 'about:blank'], { stdio: 'ignore', env: driverEnv({ ...process.env }, { runnerNames: false }) });
+const srv = spawn(process.execPath, ['-r', HOOK, 'server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), HOME, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', srvLog, srvLog] });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${ROOT}/chrome`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false }) });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;

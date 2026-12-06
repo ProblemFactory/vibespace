@@ -44,12 +44,12 @@ for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 let srv = null;
 const srvLog = fs.openSync(path.join(SHOTS, 'server.log'), 'a');
-const startServer = (holdMs) => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE, VIBESPACE_TEST_BOOT_HOLD_MS: String(holdMs) }, stdio: ['ignore', srvLog, srvLog] }); };
+const startServer = (holdMs) => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE, VIBESPACE_TEST_BOOT_HOLD_MS: String(holdMs) }, stdio: ['ignore', srvLog, srvLog] }); };
 const stopServer = async () => { const p = srv; srv = null; if (!p) return; p.kill('SIGKILL'); await new Promise((r) => { if (p.exitCode !== null || p.signalCode) r(); else p.once('exit', r); }); };
 const boot = async () => { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/boot`); return r.ok ? await r.json() : null; } catch { return null; } };
 const untilBoot = async (pred, ms = 30000) => { const t0 = Date.now(); for (;;) { const b = await boot(); if (b && pred(b)) return b; if (Date.now() - t0 > ms) return b; await sleep(100); } };
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-  '--window-size=1280,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv({ ...process.env }, { runnerNames: false }) });
+  '--window-size=1280,800', '--disable-background-timer-throttling', `--user-data-dir=${PROFILE}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false }) });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
   try { srv && srv.kill('SIGKILL'); } catch { }
