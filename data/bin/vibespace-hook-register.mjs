@@ -274,8 +274,10 @@ function registerMatchedHookEntries(root, entries, hookCmd) {
   let changed = false;
   for (const e of entries || []) {
     if (!e || typeof e.event !== 'string' || !e.event) continue;
-    const pf = e.prefilter ? String(e.prefilter).replace(/[^A-Za-z0-9._-]/g, '') : '';
-    const command = pf ? '/bin/sh -c ' + shq('in=$(cat); case "$in" in *' + pf + '*) printf %s "$in" | ' + hookCmd + ';; esac; exit 0') : hookCmd;
+    // B-1bdf U3a (主开发 r9458 (2)): the prefilter may LIST its words, joined by «|» (path fragments and printing verbs, never a tool's
+    // bare name); a blank in a word stands as «?» in the shell's pattern. One word gives the command byte for byte as before
+    const pfs = e.prefilter ? String(e.prefilter).split('|').map((x) => x.replace(/[^A-Za-z0-9._ -]/g, '').replace(/ /g, '?')).filter(Boolean) : [];
+    const command = pfs.length ? '/bin/sh -c ' + shq('in=$(cat); case "$in" in ' + pfs.map((x) => '*' + x + '*').join('|') + ') printf %s "$in" | ' + hookCmd + ';; esac; exit 0') : hookCmd;
     if (!Array.isArray(root.hooks[e.event])) root.hooks[e.event] = [];
     const group = root.hooks[e.event].find((g) => g && Array.isArray(g.hooks) && g.hooks.some((x) => x && typeof x.command === 'string' && x.command.includes(HOOK_MARKER)));
     if (group) {
