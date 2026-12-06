@@ -129,11 +129,12 @@ function ledgerView(ledger, L, liveLine, marks = null) {
     withCards(messages, cut) {
       const t = cut && typeof cut.targetUuid === 'string' ? cut.targetUuid : null, lf = cut && typeof cut.leafUuid === 'string' ? cut.leafUuid : null;
       const tH = t ? h64(t) : null, lH = lf ? h64(lf) : null;
+      const al = cut && typeof cut.alsoUuid === 'string' ? cut.alsoUuid : null, aH = al ? h64(al) : null;   // a heal row's leaf (message-manager _namesThePendingCut): resolved as the cut's own
       const rows = []; lastById = new Map();
       for (let i = 0; i < ledger.n; i++) {
         if (ledger.line[i] >= L) continue;
         const f = ledger.flags[i], r = { id: '#row:' + i, role: ROLE_NAME[ledger.role[i]], __row: i, __ord: ledger.ord[i] };
-        if (f & F_UUID) r.uuid = tH && ledger.uH[i] === tH[0] && ledger.uL[i] === tH[1] ? t : lH && ledger.uH[i] === lH[0] && ledger.uL[i] === lH[1] ? lf : '#uuid';
+        if (f & F_UUID) r.uuid = tH && ledger.uH[i] === tH[0] && ledger.uL[i] === tH[1] ? t : lH && ledger.uH[i] === lH[0] && ledger.uL[i] === lH[1] ? lf : aH && ledger.uH[i] === aH[0] && ledger.uL[i] === aH[1] ? al : '#uuid';
         const rw = rwOf(i); if (rw) r.rewound = rw;
         if (f & F_BATCH) r.batchOf = tH && ledger.bH[i] === tH[0] && ledger.bL[i] === tH[1] ? t : '#batch';
         if (f & F_NOTICE_REWIND) r.noticeKind = 'rewound'; else if (f & F_NOTICE) r.noticeKind = '#notice';
@@ -365,7 +366,9 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   // hook card…: namedIds) and its window's last cards — is answered as the pass's live copy: its final state, the whole's. A card that
   // left as a ledger row (a task closed, then more than the window's cards after it) keeps the range's copy: stage 2b's edit log
   // — never a card this range closed at the seam (its live copy holds the resident's words: r9089 (4), no words twice)
-  const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live ? structuredCloneRec(live) : m; });
+  // — and only THE SAME CARD: its mint order the range card's (the gate at 010ab004a: a key-less record's notice and its drift card counted
+  // as one key — the pass's index named the drift card by the notice's id)
+  const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live && Number.isFinite(m.__ord) && live.__ord === m.__ord ? structuredCloneRec(live) : m; });
   return { messages, from: a, to: b, cp: cp.line };
 }
 /** a record fed twice (the pass, then a range) must not carry the first feed's marks: a deep copy of its data */

@@ -1195,7 +1195,7 @@ class MessageManager extends MessageWindow {
   // fork hand-off — name none of it)
   _namesThePendingCut(leafUuid) {
     if (typeof leafUuid !== 'string' || !leafUuid) return false;
-    const c = cutOf(this._cutCards(this._pendingRowCut), this._pendingRowCut);
+    const c = cutOf(this._cutCards({ ...this._pendingRowCut, alsoUuid: leafUuid }), this._pendingRowCut);   // under a pass's ledger the heal's leaf may be a row: named, so its uuid is read
     return c.ids.some((id) => { const m = this._cardById(id); return !!m && m.uuid === leafUuid; });
   }
   /** E4 «range cards» (主开发 r8154): the cards a cut reads. A pass of the converter (src/history-pass.js) keeps its older cards as ROWS of a
