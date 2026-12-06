@@ -1799,6 +1799,9 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
   const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -- "$S/\${p#./}" || exit 1; done`;
   return [
     `F=${F}; T=${T}; P=${P}; R=${R}; S=$T.vs-partial-$R; M=$P/.vs-stop-$R; own=`,
+    // a path NOT ROOTED (an API's «proj»: the release's cp read it from the shell's start folder, that machine's home) is rooted here, BEFORE
+    // any cd — the folder's copy runs from inside its source and then from /, where a relative stage, mark or source names another place
+    'case "$F" in /*) ;; *) F="$PWD/$F" ;; esac; case "$T" in /*) ;; *) T="$PWD/$T"; S="$PWD/$S" ;; esac; case "$P" in /*) ;; *) P="$PWD/$P"; M="$PWD/$M" ;; esac',   // rooted before any cd
     'said() { printf "%s\\n" "$*" >&2; }; say() { printf "%s\\n" "$*"; }',
     'gone() { [ -z "$own" ] || { chmod -R u+rwx -- "$S" 2>/dev/null || :; rm -rf -- "$S" "$S.n" 2>/dev/null; }; rm -f -- "$M" 2>/dev/null; }',
     `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
