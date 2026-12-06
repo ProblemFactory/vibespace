@@ -166,15 +166,17 @@ const tailLineHas = (l) => l.includes('VIBESPACE_SESSION_CWD=') && l.indexOf('VI
   ok(!wc.includes('export PATH="$HOME/.vibespace/bin'), 'drift guard: ws-create.js + src/spawn/ hand-write NO ~/.vibespace/bin PATH prepend (every builder composes buildRemoteShellPrelude)');
   ok((wc.match(/buildRemoteShellPrelude\(\{/g) || []).length === 3, `the three agent-tool builders (ssh setup, dial pty, dial pipe) compose it (${(wc.match(/buildRemoteShellPrelude\(\{/g) || []).length})`);
   // the ssh setup composes it ONCE, at its top, and never reassigns or appends to it (checkpoint cure 411: a slip to `prelude =`
-  // would hand every integrated ssh spawn the register alone — no PATH, no node finder, no tools). B-1bdf unit 2a (主开发 r9179):
-  // the register left the prelude — it runs IN THE SHIP's OWN CALL, after the tools land, behind REMOTE_PRELUDE and the node finder
-  // (the host Install's composition), so its receipt comes back on that call's stdout
+  // would hand every integrated ssh spawn the register alone — no PATH, no node finder, no tools). B-1bdf unit 2a (主开发 r9179) and its
+  // follow (r9243 (1)): the register left the prelude AND the ship — it runs in A BOUNDED CALL OF ITS OWN after the tools land, behind
+  // REMOTE_PRELUDE and the node finder (the host Install's composition), so its receipt comes back and the ship's call never waits on it
   const sshSrc = fs.readFileSync(new URL('../src/spawn/ssh.js', import.meta.url), 'utf8');
+  const shipOf = (s) => s.split('\n').find((l) => l.includes('tar -x -C "$HOME/.vibespace/bin"; chmod')) || '';
   const composedOnce = (s) => (s.match(/let prelude = integrationOn \? buildRemoteShellPrelude\(\{ toolsOnPath: true, withNodeFinder: true \}\) : REMOTE_PRELUDE;/g) || []).length === 1 && !/^\s*prelude \+?= /m.test(s)
-    && /tar -x -C "\$HOME\/\.vibespace\/bin";[^\n]*\n\s*\+ \(registerHere \? '; ' \+ REMOTE_PRELUDE \+ nodeFinder\(\) \+ `\[ -n "\$VS_NODE" \] && VIBESPACE_CLI_CONFIG=/.test(s);
-  ok(verdictOf(composedOnce(sshSrc)), 'the ssh setup composes its prelude ONCE and never reassigns or appends to it; the register runs in the ship\'s own call, after the tools land, behind REMOTE_PRELUDE and the node finder (B-1bdf unit 2a)');
+    && !!shipOf(s) && !shipOf(s).includes('hook-register')
+    && /registerBounded\(\(\) => execFileAsync\('ssh', \[\.\.\.hosts\.sshArgs\(h2, \{ multiplex: true \}\), '--', REMOTE_PRELUDE \+ nodeFinder\(\) \+ `\[ -n "\$VS_NODE" \] && VIBESPACE_CLI_CONFIG=/.test(s);
+  ok(verdictOf(composedOnce(sshSrc)), 'the ssh setup composes its prelude ONCE and never reassigns or appends to it; the register runs in a bounded call of its own after the ship, behind REMOTE_PRELUDE and the node finder (B-1bdf unit 2a and its follow)');
   const slip = sshSrc.replace("            let tokenAssign = '';\n", "            prelude = REMOTE_PRELUDE;\n            let tokenAssign = '';\n");
-  const noFinder = sshSrc.replace("'; ' + REMOTE_PRELUDE + nodeFinder() + ", "'; ' + ");
+  const noFinder = sshSrc.replace("'--', REMOTE_PRELUDE + nodeFinder() + `[ -n", "'--', `[ -n");
   ok(slip !== sshSrc && !composedOnce(slip) && noFinder !== sshSrc && !composedOnce(noFinder), 'CONTROLS: a reassignment slip (`prelude = REMOTE_PRELUDE`) and a register with no node finder before it are RED by the same judge');
   const hs = fs.readFileSync(new URL('../src/hosts.js', import.meta.url), 'utf8');
   ok(verdictOf(/AGENT_TOOLS = \[[^\]]*'agent-browser'/.test(hs)), 'the shim is an agent tool (it ships where the prelude puts it first)');

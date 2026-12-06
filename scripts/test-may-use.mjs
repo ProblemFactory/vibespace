@@ -642,7 +642,7 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
     const out = {};
     for (const [k, key] of [['local', 'claude:cl22'], ['codex', 'codex:cx22'], ['remote', 'claude:cr22'], ['terminal', 'webui:s-sh'], ['on', 'claude:ron22'], ['off', 'claude:roff22']]) {
       const f = (await R22.mu.factsOf(key)).facts, v = (await R22.mu.viewFor(key)).view, sk = v.kinds.find((x) => x.kind === 'signin');
-      out[k] = { notice: f.signInNotice, there: f.signInNoticeThere, why: f.signInNoticeWhy, drawn: !!sk, kindThere: sk ? sk.there || null : null, rows: sk ? sk.rows.map((r) => `${r.resource}:${r.state}`) : null };
+      out[k] = { notice: f.signInNotice, there: f.signInNoticeThere, why: f.signInNoticeWhy, drawn: !!sk, kindThere: sk ? sk.there || null : null, kindWhy: sk ? sk.why || null : null, rows: sk ? sk.rows.map((r) => `${r.resource}:${r.state}`) : null };
     }
     return out;
   };
@@ -651,6 +651,7 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
     '㉒ through the real may-use.js and the REAL harness registry: a local Claude conversation can meet the notice (the kind drawn, its empty words); a Codex one and a Terminal cannot (no kind)', sv);
   ok(sv.on.notice === true && sv.on.drawn && sv.on.kindThere === 'on' && sv.off.notice === false && sv.off.drawn && sv.off.kindThere === 'off' && sv.off.why === 'could not read ~/.claude/settings.json' && sv.remote.notice === false && sv.remote.drawn && sv.remote.kindThere === 'unknown',
     '㉒ B-1bdf unit 2a: a PAIRED machine\'s Claude conversation says what its machine\'s register receipt says — on (the receipt says the hook landed), off with its why («not on there»), unknown with no receipt this hub holds («not known there») — never on without it', { on: sv.on, off: sv.off, none: sv.remote });
+  ok(sv.off.kindWhy === 'could not read ~/.claude/settings.json' && sv.on.kindWhy === null && sv.remote.kindWhy === null, '㉒ its follow (r9243 (5)): «Not on there» carries its reason to the page (the kind\'s why, bounded); «on» and «Not known there» carry none', { off: sv.off.kindWhy, on: sv.on.kindWhy, none: sv.remote.kindWhy });
   ok(sg.codex.notice === false && sg.codex.drawn && JSON.stringify(sg.codex.rows) === '["ssh:ok"]' && sg.remote.kindThere === 'unknown' && JSON.stringify(sg.remote.rows) === '[]',
     '㉒ a sign-in row that names the Codex conversation: drawn there with that row (its Take back), though the notice cannot reach it; the others unchanged', sg);
   // RED CONTROLS: each clause cut once, in its own copy

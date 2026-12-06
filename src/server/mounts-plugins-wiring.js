@@ -154,7 +154,7 @@ const vaultUseFacts = (caller) => {
 const signInNotice = require('./sign-in-notice.js').create({ userTodos, grants: () => require('./grants-store.js').store(), log: (m) => console.log(m),
   keyNow: (k) => { const GMk = require('../grant-model.js'); for (const [id, s] of activeSessions) { if (s && GMk.conversationKeysOf(s, s._webuiId || id).includes(k)) return GMk.conversationKeyOf(s, s._webuiId || id); } return null; } });
 require('../routes/sign-in-notice.js').register(app, { engine: signInNotice, activeSessions, log: (m) => console.log(m),
-  machineOf: (s) => { const h = vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null); return h && h.name ? String(h.name) : null; } });   // B-1bdf unit 2a: a paired conversation's machine, by its name
+  machineOf: (s) => require('./sign-in-notice.js').machineNameOf(vaultHostOf(s && s.host) || (s && s._dialDeviceId ? vaultHostOf('dial-' + s._dialDeviceId) : null)) });   // B-1bdf unit 2a: a paired conversation's machine, by its NAME (never its address: r9243 (6))
 const vaultRun = require('./vault-run-door.js').create({ dataDir: path.join(rootDir, 'data'), vault, sources: vaultSources, userTodos, log: (m) => console.log('[vault-run]', m),
   spawnPriority: () => require('./spawn-priority.js').priorityFor({ serverSetting, local: true, log: console }),   // B-7f18: a run's command starts below the hub, as a conversation does (the setting read per run)
   useGrants: vaultUseGrants, useFacts: vaultUseFacts, groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; },

@@ -60,7 +60,7 @@ const TABLE = [
   { file: 'src/server/sysinfo-wiring.js', has: "out = String((await dm.runCmd('sh', ['-c', script], { timeoutMs: 8000, by })).stdout", verdict: 'refused', how: DOOR },
   { file: 'src/writer-sweep.js', has: "const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: 'system:writer-sweep' });", verdict: 'refused', how: DOOR },
   { file: 'src/spawn/dial.js', has: "await dm.runCmd('sh', ['-c', 'printf %s \"$HOME\"'], { timeoutMs: 8000, by })", verdict: 'refused', how: DOOR },
-  { file: 'src/spawn/dial.js', has: "await dm.runCmd('sh', ['-c',", exact: true, verdict: 'refused', how: DOOR },
+  { file: 'src/spawn/dial.js', has: "session._noticeThere = await require('../server/sign-in-notice.js').registerBounded(() => dm.runCmd('sh', ['-c',", exact: true, verdict: 'refused', how: DOOR },   // B-1bdf unit 2a's follow: the register's run, bounded
   { file: 'src/spawn/dial.js', has: "await dm.runCmd('sh', ['-c', `chmod 600", verdict: 'refused', how: DOOR },
   { file: 'src/spawn/dial.js', has: "pty: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd,", verdict: 'refused', how: 'a session spawn spec ⇒ openSession / openPipeSession ⇒ the door (B-460d\'s remainder: `<its nice> -n 5` goes in front only for an agent that names its nice program — never a Windows one, so the door still sees `sh`)' },
   { file: 'src/spawn/dial.js', has: "spawn: { ...withPriority({ cmd: 'sh', args: ['-lc', shellCmd] }, devPri.priority), cwd } }", verdict: 'refused', how: 'a session spawn spec ⇒ openPipeSession ⇒ the door (B-460d\'s remainder: the nice prefix never reaches a Windows agent)' },
