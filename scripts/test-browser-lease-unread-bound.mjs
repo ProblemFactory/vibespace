@@ -16,7 +16,7 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      every lease.
 //   ⑤ A HUB START while the store is held pauses nothing for 60 s from the start. RED: the clock taken from before the start.
 //   ⑥ the wiring: the keeper's three grants hand the bound in their pause fact; the resolve's status is 409.
-//   ⑦b THE SEAMS (r9250): every acting route past the bound three ways (named, no name, an empty handle); ⑧ a viewer of the PERSON, a keys
+//   ⑦b THE SEAMS (r9250): every acting route past the bound four ways (named, no name, an empty handle, a name that resolves to nothing); ⑧ a viewer of the PERSON, a keys
 //      read that throws marks never ends; ⑨ THE CENSUS of every agent browser route (printed), a planted route with no row its red.
 //   ⑦ THE ACT ROUTES (r9159 (a), the second commit): the REAL routes over the real keeper — each of the seven that reads or drives
 //      through a held lease is refused at once by the resolve's own facts (groups_unreadable, groups_unread_bound past the bound); the
@@ -403,11 +403,11 @@ try {
     try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* the router's own state back to nothing */ }
     ok(red.code !== 'groups_unreadable', 'RED (a routes copy where restart does not ask the judge): the restart goes on through a lease whose list cannot be read — ⑦ reads it', red);
   }
-  console.log('⑦b r9250: THE SEAMS — every acting route past the bound, three ways: its profile named, NO name, an empty handle');
+  console.log('⑦b r9250: THE SEAMS — every acting route past the bound, four ways: its profile named, NO name, an empty handle, a name that resolves to nothing');
   {
     const express = require('express');
     const R = require('../src/routes/browser.js');
-    const P = 'bp-0000a641';
+    const P = 'bp-0000a641', PX = 'bp-0000ffff';   // PX: a profile id of the minted shape no profile has
     // [label, kind, named, none, empty] — kind «default»: the seam picks the default lease when nothing is named (the act would land: it is judged);
     // kind «named-only»: the seam has no default (nothing is named ⇒ not found, as at d44404a0a: nothing acts)
     const ROWS = [
@@ -440,15 +440,16 @@ try {
       const t0 = clock; await ask(['POST', '/api/agent/browser/restart', { profile: P }]);   // the lease's clock starts at its first judged act
       clock = t0 + 61 * 1000;
       const out = [];
-      for (const [label, kind, named, none, empty] of ROWS) out.push({ label, kind, named: await ask(named), none: await ask(none), empty: await ask(empty) });
+      for (const [label, kind, named, none, empty] of ROWS) out.push({ label, kind, named: await ask(named), none: await ask(none), empty: await ask(empty), unres: await ask(JSON.parse(JSON.stringify(named).split(P).join(PX))) });   // the fourth way: a name that resolves to nothing (r9250 (3))
       await new Promise((r) => { try { bridge.shutdown?.(); } catch { /* */ } srv.close(() => r()); }); clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
       return out;
     };
     const C = B.UNREAD_BOUND_CODE;
     const m = await matrix(K, 'seams');
-    for (const r of m) console.log(`  · ⑦b ${r.label} (${r.kind}): named ${r.named.status} ${r.named.code} · no name ${r.none.status} ${r.none.code} · empty ${r.empty.status} ${r.empty.code}`);
-    const wrong = m.filter((r) => r.named.code !== C || (r.kind === 'default' ? (r.none.code !== C || r.empty.code !== C) : [r.none, r.empty].some((x) => x.code === 'groups_unreadable' || x.code === C || x.status === 200)));
-    ok(wrong.length === 0, `past the bound EVERY acting route answers the closed code for its profile named; a seam with a default answers it for NO name and an empty handle too (the default it picks is judged); a seam with no default acts on nothing (not found, as at d44404a0a) — ${m.length} routes, three ways`, wrong);
+    for (const r of m) console.log(`  · ⑦b ${r.label} (${r.kind}): named ${r.named.status} ${r.named.code} · no name ${r.none.status} ${r.none.code} · empty ${r.empty.status} ${r.empty.code} · a name that resolves to nothing ${r.unres.status} ${r.unres.code}`);
+    const nothing = (x) => x.code === 'groups_unreadable' || x.code === C || x.status === 200;   // it acted, or it was judged on a lease it did not name
+    const wrong = m.filter((r) => r.named.code !== C || (r.kind === 'default' ? (r.none.code !== C || r.empty.code !== C) : [r.none, r.empty].some(nothing)) || nothing(r.unres));
+    ok(wrong.length === 0, `past the bound EVERY acting route answers the closed code for its profile named; a seam with a default answers it for NO name and an empty handle too (the default it picks is judged); a seam with no default acts on nothing (not found, as at d44404a0a); a name that resolves to nothing acts on nothing and is judged on nothing — ${m.length} routes, four ways`, wrong);
     const red = await matrix(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk) return null;\n    let only = null;\n", "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk || bk) return null;\n    let only = null;\n", 'the seam without its judge'), 'r7b-nojudge'), 'seams-red');
     ok(red.filter((r) => r.named.code === C).length === 0, 'RED (the one judge taken out of the seams): no acting route answers the closed code — ⑦b reads it', red.map((r) => `${r.label} ${r.named.code}`));
     try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* */ }
