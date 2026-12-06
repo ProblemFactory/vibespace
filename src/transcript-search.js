@@ -83,6 +83,9 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
   const readAt = (buf, n, pos, what) => { if (n > room()) throw ASK; const got = read(buf, 0, n, pos); take(Math.max(0, got)); if (got !== n) throw shortRead(what, pos, n, got); };
   const holdOf = (lines) => W.buf.length + (C.buf ? C.buf.length : 0) + PER_BYTE * lines + 2 * PREVIEW_MAX * (found0 + out.hits.length + 1);
   const inside = (X, j) => !!X.buf && ent.offsets[j] >= X.lo && endOf(j) <= X.hi;
+  /** the first line start at or past `pos` among lines 0..j (line j's own start at the latest): the walk's window BEGINS AT A LINE, so
+   *  the window below it ends where it began — no byte of the walk is read twice */
+  const startFrom = (pos, j) => { let lo = 0, hi = j; while (lo < hi) { const m = (lo + hi) >> 1; if (ent.offsets[m] >= pos) hi = m; else lo = m + 1; } return ent.offsets[lo]; };
   /** line j's text through a window X of `size` bytes — read, when the line is not inside it, so it ENDS at the line's end (the walk,
    *  going down) or holds the line in its middle (a context line: the lines on both sides of a candidate in one read) */
   function viaWindow(X, size, j, centered) {
@@ -90,7 +93,7 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
     if (!inside(X, j)) {
       if (!X.buf) X.buf = Buffer.allocUnsafe(Math.max(1, Math.min(size, ent.size)));
       const len = Math.min(X.buf.length, Math.max(b - a, Math.floor(room() / 2)));   // never past half the ask's bytes left (room for a candidate's context), the line itself at least (readAt says ASK past the bytes)
-      const lo = centered ? Math.max(0, Math.min(a - Math.floor((len - (b - a)) / 2), ent.size - len)) : Math.max(0, b - len), hi = centered ? Math.min(ent.size, lo + len) : b;
+      const lo = centered ? Math.max(0, Math.min(a - Math.floor((len - (b - a)) / 2), ent.size - len)) : startFrom(Math.max(0, b - len), j), hi = centered ? Math.min(ent.size, lo + len) : b;
       readAt(X.buf, hi - lo, lo, `line ${j}`);
       X.lo = lo; X.hi = hi;
     }
@@ -231,8 +234,8 @@ function searchStep({ backend = 'claude', q = {}, ent, whole, lineBound, read, n
   const bytes0 = out.bytes;
   while (k > 0) {
     if (out.bytes >= askBytes) { out.done = true; break; }                // the ask's bytes (its hits: below, at the line that would pass them)
-    if (spent >= step.bytes || now() - t0 >= step.ms) break;                                        // this step's: the driver asks again
     const j = k - 1, n = lenOf(j);
+    if (now() - t0 >= step.ms || (spent >= step.bytes && !inside(W, j))) break;   // this step's: the driver asks again — its BYTES at its window's edge (a line the window holds is walked now, never read again by the next step's window)
     if (n > lineBound) { said(j, 'line-bound', n); k = j; continue; }   // NEVER READ: its length is the index's
     try {
       let text = null, cand;
