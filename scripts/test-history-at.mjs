@@ -61,8 +61,8 @@ console.log('§1 PURE (src/history-at.js)');
   const RL = { laterDeep: HAT.backRoad({ windowStart: 12, tailStartLine: 40, later: true, cursor: 300 }), laterAbove: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 300 }),
     laterAt: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 40 }), laterBelow: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 12 }) };
   const W2 = { late: HAT.rowCode('range-not-ready', 'late'), over: HAT.rowCode('range-not-ready', 'over-budget'), slab: HAT.rowCode('range-not-ready', 'slab'), none: HAT.rowCode('range-not-ready'), unplaced: HAT.rowCode('anchor-unplaced'), read: HAT.rowCode('transcript-unreadable') };
-  ok(RL.laterDeep === 'say' && RL.laterAbove === 'line' && RL.laterAt === 'say' && RL.laterBelow === 'say' && W2.late === 'range-not-ready' && W2.over === null && W2.slab === null && W2.none === null && W2.unplaced === 'anchor-unplaced' && W2.read === 'transcript-unreadable',
-    `a LATER page sent back (r9421 (a)): never by index; the line road only from below where it stands; «try again in a moment» only for a range still being drawn (late) — a range the hub will not draw (over-budget) gets the plain sentence (${J({ ...RL, ...W2 })}); the page's scenes and their reds are test-history-at-chrome's H`);
+  ok(RL.laterDeep === 'say' && RL.laterAbove === 'line' && RL.laterAt === 'say' && RL.laterBelow === 'say' && W2.late === 'range-not-ready' && W2.over === 'over-budget' && W2.slab === null && W2.none === null && W2.unplaced === 'anchor-unplaced' && W2.read === 'transcript-unreadable',
+    `a LATER page sent back (r9421 (a)): never by index; the line road only from below where it stands; «try again in a moment» only for a range still being drawn (late) — a range the hub will not draw (over-budget) is its own cause: the row names the jump and offers no Retry (r9479 (3)); any other why the plain sentence (${J({ ...RL, ...W2 })}); the page's scenes and their reds are test-history-at-chrome's H`);
   // THE ONE READING of history.rangeCards: the road's (rangeCardsOn) is the route's own E4 rangeOn, value for value
   // (the attach walk, E4 (c) lines 6-10: the route reads the switch through transcript-service's rangeCardsOn, which asks this road's)
   const RT0 = read('src/routes/sessions.js');
@@ -174,16 +174,43 @@ try {
   CX.transcriptConvertAsync = async (f, b, q) => CX.transcriptConvert(f, b, q);
   ok(notReady.refused === 'range-not-ready' && notReady.why === 'over-budget' && !notReady.messages && notReady.anchorLine === K,
     `a range not ready INSIDE the resident is refused by name («${notReady.refused}», ${notReady.why}) — never E1's slab there, whose ids are not the resident's (a card would be drawn twice)`);
+  // E7 STEP TWO (主开发 r9479 (1)), LAW 1 — A POSITION NAMES ITS FILE: the mark of the file a gap answer read — a short hash over the
+  // conversation id and the file's device and inode, never the raw numbers on the page; the same on an append, another on an adoption
+  // (another conversation id) or a replaced file (another inode). The worker's own stat answers dev/ino (`fid`), the service marks it
+  console.log('§4b THE MARK OF THE FILE (law 1)');
+  {
+    const TSM = require(path.join(REPO, 'src/transcript-service.js'));
+    const fpM = writeT(recs), g1 = CX.jsonlGapInfo(fpM, null, { always: true });
+    const m1 = TSM.withMark(g1, SID, true), plain = TSM.withMark(g1, SID, false);
+    fs.appendFileSync(fpM, JSON.stringify({ type: 'user', uuid: uid(), timestamp: ts(), message: { role: 'user', content: 'appended' } }) + '\n');
+    const mApp = TSM.withMark(CX.jsonlGapInfo(fpM, null, { always: true }), SID, true);
+    const mAdopt = TSM.withMark(CX.jsonlGapInfo(fpM, null, { always: true }), 'a0000000-0000-4000-8000-0000000000ad', true);
+    const tmp = fpM + '.new'; fs.copyFileSync(fpM, tmp); fs.renameSync(tmp, fpM);   // the same bytes, ANOTHER file (a replaced transcript)
+    const mRep = TSM.withMark(CX.jsonlGapInfo(fpM, null, { always: true }), SID, true);
+    const raw = [String(g1.fid && g1.fid.ino), String(g1.fid && g1.fid.dev)];
+    ok(!!g1.fid && Number.isFinite(g1.fid.ino) && typeof m1.file === 'string' && m1.file.length === 16 && !('fid' in m1) && !('fid' in plain) && !('file' in plain)
+       && mApp.file === m1.file && mAdopt.file !== m1.file && mRep.file !== m1.file && !raw.some((n) => m1.file.includes(n) && n.length > 3),
+      `the mark of the file (${m1.file}): one opaque value, never the raw numbers (the worker's own device + inode taken out of every answer); the SAME after an append, ANOTHER on an adoption (another conversation id) and on a replaced file (another inode)`, J({ m1: m1.file, app: mApp.file, adopt: mAdopt.file, rep: mRep.file }));
+    const TSX = read('src/transcript-service.js');
+    const SIZEMARK = MC.load('src/transcript-service.js', anchored(TSX, 'file: fileMark(conv, fid.dev, fid.ino)', 'file: fileMark(conv, fid.dev, rest.totalLines)'));
+    const fpR = writeT(recs), r1 = SIZEMARK.withMark(CX.jsonlGapInfo(fpR, null, { always: true }), SID, true);
+    fs.appendFileSync(fpR, JSON.stringify({ type: 'user', uuid: uid(), timestamp: ts(), message: { role: 'user', content: 'appended' } }) + '\n');
+    const r2 = SIZEMARK.withMark(CX.jsonlGapInfo(fpR, null, { always: true }), SID, true);
+    ok(r1.file !== r2.file, `RED CONTROL (a mark over the file's size, not its identity): an append changes it (${r1.file} → ${r2.file}) — every older page of a growing conversation would be refused`);
+    const RTm = read('src/routes/sessions.js');
+    ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', at: at \|\| undefined, file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
+       && /mark: \(at && !atWhy\) \|\| !!fileQ/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\) \}\);\n    \}/.test(RTm),
+      'the route: a line ask that carries another file\'s mark is refused BY NAME before any read (`file-moved`, with the present mark and start); the at road\'s answers name their file; the page\'s scenes and reds are test-history-at-chrome\'s K');
+  }
 } finally { CX.transcriptFoldsAsync = realFolds; CX.transcriptConvertAsync = realConvert; }
-
 console.log('§5 THE WIRING');
 {
   const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js');
-  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: at && !atWhy \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
+  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: at && !atWhy, mark: \(at && !atWhy\) \|\| !!fileQ \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
     'the route: `at=1` checks the three facts first — an OLDER page of a closed road refused by name, its probe and teleport answered as the release answers them (r9361) — asks the gap for every file on an open road, and answers the older page through the service\'s olderAt');
   ok(/historyAt: historyAtFor\(data, session, serverSetting\), /.test(WS) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'];")
     && /this\._historyAt = msg\.historyAt === true;/.test(CV) && /if \(!index && this\._historyAtOn\(\) && !this\._teleported\) \{ const s = this\._installSeekSentinel\(\); return this\._loadEarlierGap\(s, null, \{ via: 'history-at' \}\); \}/.test(CV)
-    && /atAnchor = anchorOf\(this\._messages\);/.test(SK) && /`&at=1&before=\$\{encodeURIComponent\(atAnchor\)\}`/.test(SK),
+    && /atAnchor = markerEl\._gapReanchor \|\| anchorOf\(this\._messages\);/.test(SK) && /`&at=1&before=\$\{encodeURIComponent\(atAnchor\)\}`/.test(SK),
     'the attach answer says `historyAt` on every chat attach; the page says the word, reads the answer, and routes its older page to the road: the anchor first, by id');
 }
 

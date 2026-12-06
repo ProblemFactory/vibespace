@@ -133,8 +133,11 @@ function setup(ctx) {
     const at = req.query.at === '1';
     const olderAsk = typeof req.query.before === 'string' || Number.isFinite(parseInt(req.query.endLine));
     const atWhy = at ? require('../history-at.js').closedWhy({ word: true, rangeCards: typeof serverSetting === 'function' ? serverSetting('history.rangeCards') : undefined, cardUuid: (() => { try { return require('../harnesses').get(ref.backend)?.Normalizer?.CARD_UUID === true; } catch { return false; } })(), host: ref.host || null }) : null;
-    if (at && atWhy && olderAsk) return res.json({ refused: 'history-at-off', why: atWhy });   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: at && !atWhy });   // r8097 (1): a person's press asks the machine
+    if (at && atWhy && olderAsk) return res.json({ refused: 'history-at-off', why: atWhy });
+    // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
+    // the hub's own short hash, src/transcript-service.js fileMark); the at road's answers name it
+    const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte } : null, press: req.query.press === '1', always: at && !atWhy, mark: (at && !atWhy) || !!fileQ });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -172,6 +175,8 @@ function setup(ctx) {
     }
     if (!gap) return res.json({ gap: null });
     if (req.query.info) return res.json({ gap });
+    // law 1: a line of ANOTHER file is never read as this one's — refused BY NAME before any read, with the present file's mark and start
+    if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', at: at || undefined, file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
     if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, rangeOn: createTranscriptService.rangeCardsOn(serverSetting) }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
@@ -191,7 +196,7 @@ function setup(ctx) {
       try { older = await transcripts.olderAt(ref, fp, gap, { before: typeof req.query.before === 'string' ? req.query.before : null, endLine: parseInt(req.query.endLine), count: parseInt(req.query.count) || 2000, prefix: seam.prefix, seeded: !!(seam.stamp && seam.stamp.seeded), keptFrom: (seam.stamp && seam.stamp.kept) || null, cutKey: gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null) }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code });
         console.warn(`[transcript] an older page by id could not be read: ${(e && (e.code || e.message)) || e}`); return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361: the road ends in a NAMED refusal, never a request left unanswered
-      return res.json({ ...older, at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}) });
+      return res.json({ ...older, at: true, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(gap.file ? { file: gap.file } : {}) });
     }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);
     const endLine = parseInt(req.query.endLine);
@@ -209,7 +214,7 @@ function setup(ctx) {
     } else {
       return res.status(400).json({ error: 'endLine or startLine required' });
     }
-    if (fromLine >= toLine) return res.json({ messages: [], fromLine: 0, toLine: 0, tailStartLine: gap.tailStartLine });
+    if (fromLine >= toLine) return res.json({ messages: [], fromLine: 0, toLine: 0, tailStartLine: gap.tailStartLine, ...(gap.file ? { file: gap.file } : {}) });
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let slab;
     const cutKey = toLine !== gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too
@@ -222,7 +227,7 @@ function setup(ctx) {
     const road = createTranscriptService.rangeRoad({ rangeOn, stamp: seam.stamp, ceilLine: gap.tailStartLine });   // line 8: ONE decision (r9835 (g))
     try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...road.opts }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
-    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
+    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through

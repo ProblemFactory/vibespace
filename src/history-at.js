@@ -84,9 +84,10 @@ function backRoad({ windowStart = 0, tailStartLine = null, later = false, cursor
   return 'say';
 }
 
-/** 主开发 r9421 (a): the retry row's code word for a page the hub sent back — «try again in a moment» only where it can come true: a range
- *  still being drawn (`late`, past the hub's wait); a range the hub will not draw (`over-budget`, past the convert's bound; any other
- *  why) gets the plain sentence (null), never a promise. Every other code is its own. */
-const rowCode = (code, why = null) => (code === 'range-not-ready' && why !== 'late' ? null : code);
+/** 主开发 r9421 (a) / r9479 (3): the retry row's code word for a page the hub sent back — «try again in a moment» only where it can come
+ *  true: a range still being drawn (`late`, past the hub's wait); a range the hub will NOT draw for this file (`over-budget`, past the
+ *  convert's bound) is its own cause (`over-budget`: the row names the road that works, the jump, and offers no Retry); any other why
+ *  gets the plain sentence (null). Every other code is its own. */
+const rowCode = (code, why = null) => (code !== 'range-not-ready' ? code : why === 'late' ? code : why === 'over-budget' ? 'over-budget' : null);
 
 module.exports = { HISTORY_AT, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad, rowCode };

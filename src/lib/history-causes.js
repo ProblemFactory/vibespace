@@ -19,6 +19,8 @@ export function slabFailedWords(code) {
   if (code === 'copy-unwritten') return t('Couldn\'t load earlier messages: this hub could not save its copy of this conversation\'s history');
   if (code === 'range-not-ready') return t('Couldn\'t load earlier messages yet: they are still being read — try again in a moment');   // E7 (主开发 r9361): a later page the hub sent back by name
   if (code === 'anchor-unplaced') return t('Couldn\'t load earlier messages: the place of these messages in the saved history could not be found');   // E7 (r9361): no road could read
+  if (code === 'over-budget') return t('Couldn\'t load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap');   // E7 step two (主开发 r9479 (3)): a cause final for this file — its row names the road that works and offers no Retry
+  if (code === 'file-moved') return t('Couldn\'t load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now');   // E7 step two (r9479 (3)): its row carries the press that opens it again
   return t('Couldn\'t load earlier messages');
 }
 

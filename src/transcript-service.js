@@ -70,6 +70,13 @@ const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141)
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
 const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
+/** E7 STEP TWO (主开发 r9479 (1), law 1 — A POSITION NAMES ITS FILE): THE MARK of the file a gap answer read — ONE opaque value the page
+ *  only compares for equality and hands back: a short hash over the conversation id the hub resolved and the file's device and inode
+ *  numbers; never a path, never the raw numbers. An append keeps it; an adoption (another conversation id) or a replaced file (another
+ *  inode) changes it. */
+const fileMark = (conv, dev, ino) => require('crypto').createHash('sha256').update(`${conv}\u0000${dev}\u0000${ino}`).digest('base64url').slice(0, 16);
+/** the gap answer as the page may see it: the worker's `fid` taken out; the mark put in when asked (`mark`) */
+const withMark = (gap, conv, mark) => { if (!gap || typeof gap !== 'object' || !gap.fid) return gap; const { fid, ...rest } = gap; return mark && fid && conv ? { ...rest, file: fileMark(conv, fid.dev, fid.ino) } : rest; };
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
 
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
@@ -586,10 +593,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  truthiness and passes it back), so the whole family switches atomically
    *  or not at all. E5 unit 1 (主开发 r9267): the search is the PAGE ASK (searchPage below) — the hub's own file through the
    *  transcript pool's search op; a paired machine's through its agent's one-batch `searchFull`, said as the old way. */
-  async function gapInfo(ref, { ceil = null, press = false, always = false } = {}) {   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
+  async function gapInfo(ref, { ceil = null, press = false, always = false, mark = false } = {}) {   // E7 step two: `mark` — the answer names its file (fileMark)   // E1: `ceil` = the load's stamp {ino, byte} (local files only; a device has no resident list)
     const r = norm(ref);
     const viaDev = await tryDevice(r, 'gapInfo', {});
-    if (viaDev && viaDev.hasFile) return { gap: viaDev.gap, fp: DEVICE_HANDLE + r.host, hostFetchError: null };
+    if (viaDev && viaDev.hasFile) return { gap: withMark(viaDev.gap, null, false), fp: DEVICE_HANDLE + r.host, hostFetchError: null };   // a paired machine's numbers never pass on (its road is closed: no mark)
     if (viaDev && viaDev.hasFile === false) return { gap: null, fp: null, hostFetchError: null };
     const hostFetchError = await refreshRemote(r, { throttled: !press });   // r8097 (1): the throttle is for what the page asks by itself — a person's press asks the machine
     const fp = await localTranscriptPathAsync(r);
@@ -598,7 +605,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const unanswered = r.host ? (() => { try { return harnessOf(r.backend || 'claude').store?.hostUnanswered?.(r.sessionId, r.host) || null; } catch { return null; } })() : null;   // r8097 (2)(3): its cause, that machine's
     if (!fp || !fs.existsSync(fp)) return { gap: null, fp: null, hostFetchError: hostFetchError || (unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: unanswered || (hostFetchError ? 'unreachable' : null) };
     let gap = null, refused = null, unreadable = null;
-    try { gap = await jsonlGapInfoAsync(fp, ceil, { always }); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
+    try { gap = withMark(await jsonlGapInfoAsync(fp, ceil, { always }), r.sessionId, mark); } catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     return { gap, fp, hostFetchError, ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
   }
 
@@ -1050,5 +1057,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { createTranscriptService, gatedRead, fileMark, withMark, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

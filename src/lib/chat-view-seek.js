@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
-import { anchorOf, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
+import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
@@ -96,7 +96,7 @@ export function installChatSeek(ChatView) {
       const base = this._gapQueryBase();
       if (!base) return;
       this._trace?.('gapDown:req', { cursor: this._gapCursorDown });
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}${this._gapTeleFile ? `&file=${encodeURIComponent(this._gapTeleFile)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask; step two: the file its lines belong to
       if (this._disposed || !this._teleported) return;
       if (!r.ok) {
         this._trace?.('gapDown:fail', { cursor: this._gapCursorDown });
@@ -111,6 +111,8 @@ export function installChatSeek(ChatView) {
         return;
       }
       const data = r.data;
+      // E7 step two (主开发 r9479 (3)): the teleported view's lines are lines of the file it jumped in — that file moved: said, with the press
+      if (data && data.refused === 'file-moved') { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:moved', {}); this._atMovedRow(); return; }
       const msgs = data?.messages || [];
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
       if (!msgs.length) { this._gapDownIdleUntil = Date.now() + 3000; this._trace?.('gapDown:end', { cursor: this._gapCursorDown }); return; } // reached file end (for now)
@@ -408,6 +410,7 @@ export function installChatSeek(ChatView) {
   },
 
     _resetGapAfterJump() {
+    this._gapJumps = (this._gapJumps || 0) + 1;   // E7 step two (主开发 r9479 (5)): an await that a jump crossed schedules nothing (_atStill)
     this._stopGapSettle?.('gapReset');   // (2) ends with the slab
     this._trace?.('gapReset', { wasTeleported: this._teleported ? 1 : 0 });
     this._clearWheelCarry?.('gapReset');   // a carried notch is stale after a full-window jump (verifier r1)
@@ -420,7 +423,7 @@ export function installChatSeek(ChatView) {
     this._setStableHeights(false);
     if (!this._gapMinimapActive) return;
     const s = this._installSeekSentinel();   // re-create if a prior seek removed it
-    if (s) { s._gapCursor = null; s._gapAnchor = null; s._gapLoading = false; s._gapRetryAt = 0; }
+    if (s) { s._gapCursor = null; s._gapAnchor = null; s._gapLoading = false; s._gapRetryAt = 0; s._gapFile = null; s._gapMoved = false; s._gapReanchor = null; }
   },
 
     async _loadEarlierGap(markerEl, btn, { auto = true, via = 'seek' } = {}) {
@@ -445,18 +448,22 @@ export function installChatSeek(ChatView) {
     if (!this._teleported && this._windowStart > 0 && !atOn) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
     if (!this._teleported && this._windowStart > 0 && !atOn) { await this._extendTop(); return; }
     markerEl._gapLoading = true;
+    const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
     const origLabel = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = t('Loading…'); }
     const endLoad = this._beginHistoryLoad(t('Loading earlier messages…'));
     // Retry backoff for the sentinel's scroll-driven auto-load: without it a
     // persistent failure (host down, transcript unreadable) would re-fire on
     // every scroll frame.
-    const failed = (retryable = true, code = null) => {
-      if (retryable) markerEl._gapRetryAt = Date.now() + 5000;
+    // E7 step two (主开发 r9479 (3)): `press` — 'retry' (the release's), 'reopen' (the window's own reload: a file that moved) or 'none' (a
+    // cause final for this file — no Retry that cannot help); a row without a Retry is not asked again by itself (a jump starts anew)
+    const failed = (retryable = true, code = null, { press = 'retry' } = {}) => {
+      if (press !== 'retry') markerEl._gapRetryAt = Infinity;
+      else if (retryable) markerEl._gapRetryAt = Date.now() + 5000;
       this._showHistoryStatus(slabFailedWords(code), {   // E1 (主开发 r7081 (b)): the cause's own sentence (a code word from the hub)
         kind: 'error',
         // an explicit retry CLICK is intent — never gated by _autoPagingBlocked
-        retry: () => { markerEl._gapRetryAt = 0; this._loadEarlierGap(markerEl, btn, { auto: false }); },
+        ...(press === 'none' ? {} : press === 'reopen' ? { retry: () => this._atReopen(), retryLabel: t('Open again') } : { retry: () => { markerEl._gapRetryAt = 0; this._loadEarlierGap(markerEl, btn, { auto: false }); } }),
       });
     };
     try {
@@ -467,11 +474,12 @@ export function installChatSeek(ChatView) {
       // hub answers the lines up to and INCLUDING that card's line; a window with no such card asks that page by index
       let atAnchor = null;
       if (atOn && markerEl._gapCursor == null) {
-        if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }   // the window holds the file's first line
+        if (!markerEl._gapReanchor && this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }   // the window holds the file's first line
         let gapA = markerEl.nextElementSibling;
         while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
         markerEl._gapAnchor = gapA;
-        atAnchor = anchorOf(this._messages);
+        atAnchor = markerEl._gapReanchor || anchorOf(this._messages);   // r9479: after a moved file, the topmost card the road drew (_atFileMoved)
+        markerEl._gapReanchor = null;
         // 主开发 r9361 (NOT READ IS NEVER EMPTY AND NEVER THE END): a window with no anchor takes the road that CAN read — the hub's list
         // above it by index, else the LINE road from the resident's start, else the retry row by name (_atGoBack)
         if (!atAnchor) {
@@ -485,6 +493,7 @@ export function installChatSeek(ChatView) {
         let tailStartLine = b?.tailStartLine;
         if (!Number.isFinite(tailStartLine)) {
           const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}${auto ? '' : '&press=1'}`);   // r8097 (A): the stamp from the first ask; r8119 (3): a Retry's ask is a press
+          if (!this._atStill(markerEl, epoch0, jumps0)) { this._trace?.('gapUp:stale', { after: 'info' }); return; }   // E7 step two (r9479 (5)): a jump crossed the ask
           // Failure here used to look identical to "this session has no gap":
           // the button was REMOVED and earlier history became unreachable.
           if (!info.ok) { failed(); return; }
@@ -515,7 +524,7 @@ export function installChatSeek(ChatView) {
       // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
       // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
       const where = atAnchor ? `&at=1&before=${encodeURIComponent(atAnchor)}` : atOn ? `&at=1&endLine=${markerEl._gapCursor}` : `&endLine=${markerEl._gapCursor}${whole}`;   // E7: by id, then by line
-      const r = await this._gapFetch(`/api/session-history-gap?${base}${where}&count=2000${this._gapSidQ()}${auto ? '' : '&press=1'}`);
+      const r = await this._gapFetch(`/api/session-history-gap?${base}${where}&count=2000${this._gapSidQ()}${this._atFileQ(markerEl)}${auto ? '' : '&press=1'}`);   // step two: the file its line belongs to
       if ((markerEl._gapEpoch || 0) !== epoch) { this._trace?.('gapUp:stale', { epoch, now: markerEl._gapEpoch }); return; }
       // THE incident this whole function was hardened for: `.catch(()=>null)`
       // made a transient failure (server restart mid-scroll, remote slab
@@ -526,6 +535,10 @@ export function installChatSeek(ChatView) {
       // leaves the cursor untouched and never reaches _finishSeek.
       if (!r.ok) { this._trace?.('gapUp:fail', { why: 'fetch', code: r.code || null }); failed(true, r.code || null); return; }
       const data = r.data;
+      // E7 STEP TWO (主开发 r9479, law 1): every answer of the road names the file its lines are lines of; a line asked of a file that moved
+      // (an adoption, a replaced file) is refused by name — the road goes on BY ID in the present file, or the row opens it again
+      if (data && data.file) markerEl._gapFile = data.file;
+      if (data && data.refused === 'file-moved') { await this._atFileMoved(markerEl, btn, data, failed, { atOn }); return; }
       // E7 (r9141 (4) (7)): the hub sent this page back by NAME — the road closed (the setting, the harness, a paired machine), an id it
       // could not place, a range not ready inside the resident. The FIRST page (nothing drawn by the road yet) goes by index; a later one
       // keeps what is drawn and says so (a window is never redrawn under a person)
@@ -537,8 +550,9 @@ export function installChatSeek(ChatView) {
         // r9361: and at the window's top, where no index page can read, the release's road takes the ask again (the road is closed now)
         // (r9421: the road's cursor goes with its pages even when none was left to drop — a trimmed slab's line is not the release's ask)
         if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); markerEl._gapCursor = null; if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
-        // 主开发 r9421 (c): the hub says its PRESENT resident start with every answer — the road back reads from it, never from a start the
-        // page learned before the file was rewritten (a rewind, a compaction)
+        // r9479 (3): a re-anchor after a moved file whose id the present file does not hold — the row says so, with the press that opens it again
+        if (data.anchor === 'unplaced' && markerEl._gapMoved) { markerEl._gapMoved = false; failed(false, 'file-moved', { press: 'reopen' }); return; }
+        // 主开发 r9421 (c) / r9479 (2): the hub's PRESENT resident start fills a start the page does not know (_atAdoptStart)
         this._atAdoptStart(data);
         // 主开发 r9361, THE MUST (NOT READ IS NEVER EMPTY AND NEVER THE END) + r9421 (a): the FIRST page sent back, and a LATER page sent back
         // range-not-ready, take the road that CAN read (_atGoBack) — never nothing, never a promise that cannot come true
@@ -582,7 +596,7 @@ export function installChatSeek(ChatView) {
           for (const msg of slabCardsToReplace(msgs, drawn)) {
             const old = drawnEls.get(String(msg.id)), el = old && old.isConnected ? this._renderGapMsg(msg) : null;
             if (!el) continue;
-            el.dataset.gapId = msg.id; el._gapMark = cardMark(msg);
+            el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); el._gapUuid = msg.uuid || null;
             const opens = [...old.querySelectorAll('details')].map((d) => d.open);
             [...el.querySelectorAll('details')].forEach((d, i) => { if (opens[i]) d.open = true; });
             old.replaceWith(el); replacedIds.add(String(msg.id));
@@ -601,6 +615,7 @@ export function installChatSeek(ChatView) {
           const el = this._renderGapMsg(msg);
           if (!el) continue;
           if (msg && msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }   // E4: the mark of the copy it was drawn with (the replace rule)
+          if (msg) el._gapUuid = msg.uuid || null;   // E7 step two (主开发 r9479): its record's id — a road that moved files goes on from it (_atRoadTopId)
           this._messageList.insertBefore(el, insRef);
           inserted.push(el);
           if (!firstInserted) firstInserted = el;
@@ -626,6 +641,7 @@ export function installChatSeek(ChatView) {
       if (Number.isFinite(data?.fromLine)) {
         markerEl._gapCursor = data.fromLine;
         markerEl._gapRetryAt = 0;
+        markerEl._gapMoved = false;   // the road reads the present file again
       } else {
         // 200 OK but no fromLine = `{gap:null}` — the server could not resolve
         // the transcript at all (remote cache still empty / file gone). That is
@@ -687,15 +703,20 @@ export function installChatSeek(ChatView) {
      *  the resident starts at line 0, the window holds the file's first line: that is the start, said as the start. */
     async _atGoBack(markerEl, btn, code, data, failed, { later = false, auto = false } = {}) {
       if (this._windowStart === 0 && !(this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine))) {
+        const epoch = markerEl._gapEpoch || 0, jumps = this._gapJumps || 0;
         const learned = await this._atLearnStart(auto);
+        if (!this._atStill(markerEl, epoch, jumps)) { this._trace?.('atUp:stale', { after: 'info' }); return; }   // r9479 (5): a jump crossed the ask — nothing scheduled
         if (!learned.ok) { failed(true, learned.code || null); return; }   // the info ask's own cause, by name
+        if (learned.none) { markerEl._gapRetryAt = Date.now() + 5000; if (btn) btn.remove(); return; }   // r9479 (6): no start = the release's reading — no older history (once a press)
       }
       const road = this._atBackRoad({ later, cursor: markerEl._gapCursor });
       this._trace?.('atUp:road', { code, road, later: later ? 1 : 0 });
       if (road === 'index') { this._extendTop(50, { index: true }); return; }   // (the caller's finally ends this load's span)
       if (road === 'line') { markerEl._gapCursor = this._gapBounds.tailStartLine; setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-line' }), 0); return; }
       if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }
-      failed(true, this._atRowCode(code, data && data.why));
+      const rc = this._atRowCode(code, data && data.why);
+      if (rc === 'over-budget') { failed(false, rc, { press: 'none' }); return; }   // r9479 (3): final for this file — the row names the jump, no Retry
+      failed(true, rc);
     },
     /** r9421 (b): the resident's start from the hub, ONCE (the release's info ask, under the road's word) → { ok, code? } */
     async _atLearnStart(auto = false) {
@@ -705,10 +726,37 @@ export function installChatSeek(ChatView) {
       if (!info.ok) return { ok: false, code: info.code || null };
       const t = info.data && info.data.gap ? info.data.gap.tailStartLine : null;
       if (Number.isInteger(t)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: t };
-      return { ok: true };
+      return Number.isInteger(t) ? { ok: true } : { ok: true, none: true };   // r9479 (6): an answer with no start (no transcript, the copy not taken yet)
     },
-    /** r9421 (c): the hub's present resident start, said with its answer, is the one the road back reads from */
-    _atAdoptStart(data) { if (data && Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: data.tailStartLine }; },
+    /** r9421 (c) / 主开发 r9479 (2), THE BAND: the hub's present resident start FILLS a start the page does not know — a start the page
+     *  KNOWS is the first line its window was drawn from and is never moved by an answer: the line road reads up to it, so lines between a
+     *  LOWER present start and the window are FETCHED (the range up to the window's own first line) or refused by name (the row says
+     *  why) — never a band no road reads and nothing mentions. A higher present start is read below the window by the same ask. */
+    _atAdoptStart(data) { if (data && Number.isInteger(data.tailStartLine) && !(this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine))) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: data.tailStartLine }; },
+    /** r9479 (5): the sentinel's epoch and the jumps are what they were before an await — else the continuation schedules nothing */
+    _atStill(markerEl, epoch, jumps) { return !this._disposed && (markerEl._gapEpoch || 0) === epoch && (this._gapJumps || 0) === jumps; },
+    /** r9479 (law 1): the mark of the file the asked line belongs to — the road's own (its last answer), a teleported view's (its jump) */
+    _atFileQ(markerEl) { const f = this._teleported ? this._gapTeleFile : markerEl._gapFile; return f ? `&file=${encodeURIComponent(f)}` : ''; },
+    /** r9479 (law 1): a line asked of a file that moved. On the road: the next older page goes BY ID — the topmost card the road drew that
+     *  carries a record's id (else the window's anchor) — in the present file, from its present start; an id it does not hold is said with
+     *  the press (the refused branch). A teleported view: the row with the press. */
+    async _atFileMoved(markerEl, btn, data, failed, { atOn = false } = {}) {
+      this._trace?.('atUp:moved', { at: atOn ? 1 : 0 });
+      const top = atOn ? this._atRoadTopId() : null;
+      if (!top) { failed(false, 'file-moved', { press: 'reopen' }); return; }
+      if (Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: data.tailStartLine };   // the old file's lines are not this one's
+      markerEl._gapMoved = true; markerEl._gapCursor = null; markerEl._gapReanchor = top;
+      setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'file-moved' }), 0);
+    },
+    _atRoadTopId() {
+      for (const g of this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')) if (anchorable(g._gapUuid)) return g._gapUuid;
+      return anchorOf(this._messages);
+    },
+    /** r9479 (3): a file that moved under a teleported view's newer page — the row with the press that opens it again */
+    _atMovedRow() { this._showHistoryStatus(slabFailedWords('file-moved'), { kind: 'error', retry: () => this._atReopen(), retryLabel: t('Open again') }); },
+    /** r9479 (3): THE PRESS — the window's own reload (a live window re-attaches, a view re-sends its view request): nothing is drawn over
+     *  what the person reads until they press */
+    _atReopen() { this._trace?.('atUp:reopen', {}); this._reloadHistory(); },
     /** r9421 (a): the row's code word (src/history-at.js rowCode) */
     _atRowCode(code, why) { return rowCode(code, why); },
 
@@ -858,7 +906,7 @@ export function installChatSeek(ChatView) {
     this._trace?.('teleport:req', { line, start });
     const endLoad = this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
     for (;;) {
-      r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it
+      r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${this._gapMapFile ? `&file=${encodeURIComponent(this._gapMapFile)}` : ''}`);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
       // E5 (主开发 r9267, its ten lines 6(e)): the route keeps the page's FIRST 4 MiB — when the lines above the target hold more, the
       // page ends before it (toLine ≤ line): asked ONCE more from the target's own line (the older lines load above it as any older page)
       if (this._disposed || !r.ok || start >= line || !(Number.isFinite(r.data?.toLine) && r.data.toLine <= line)) break;
@@ -882,8 +930,17 @@ export function installChatSeek(ChatView) {
       return null;
     }
     const data = r.data;
+    // E7 step two (主开发 r9479 (4)): a click on a map of ANOTHER file never lands — the map is asked again, and the person is told
+    if (data && data.refused === 'file-moved') {
+      this._trace?.('teleport:moved', { line });
+      this._gapMinimapActive = false; this._gapMapFile = null; this._initGapMinimap({ press: true });
+      this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again'), { kind: 'error', autoHideMs: 8000 });
+      return null;
+    }
     const msgs = data?.messages || [];
     if (!msgs.length) { this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' }); return null; }   // r9484: a file with no gap answers {gap: null} — nothing drawn
+    this._gapJumps = (this._gapJumps || 0) + 1;   // r9479 (5): the view is replaced — an await that crossed it schedules nothing
+    this._gapTeleFile = data.file || null;   // the teleported view's lines are lines of this file (its newer and older pages carry it)
     // Replace the entire rendered view with this slab; keep + reset the sentinel.
     this._stopGapSettle?.('teleport');   // (2) ends: the whole view is replaced
     this._clearWheelCarry?.('teleport');   // the reader chose a destination — no carried notch rides into it
