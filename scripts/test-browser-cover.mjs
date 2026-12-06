@@ -725,7 +725,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
   };
   const two = await twoAt(D, 3);
   ok(two.formed && two.back && two.pairs === 1, '⑦ (r9091; r9270 small) two page sockets of one tab closed in ONE turn, each door\'s read LOST: the door pairs ONCE (each pairs inside the drain after a re-read)', J(two));
-  const twoRed = await twoAt(mutantCopies('b8b15-s2-pairs-twice', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", '  const pkRevive = (w, e, why) => pkDrain(w, e, async () => pkReviveNow(w, e, why));', 'no re-read inside the drain')), 2);
+  const twoRed = await twoAt(mutantCopies('b8b15-s2-pairs-twice', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", '  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : pkReviveNow(w, e, why)));', 'no re-read inside the drain')), 2);
   ok(twoRed.formed && twoRed.pairs === 2, '⑦ RED «pairs ONCE» (the round\'s SHOULD): a pkRevive without its re-read inside the drain pairs twice for the two sockets', J(twoRed));
   // THE GEO HOLD TELLS EVERY TAB ITS SOCKET ATTACHED (r9270 (3)): a tab whose place the browser REFUSED (no site list: released, not
   // closed) is attached flat all the same — the hold's end tells it, the door pairs again. RED: a copy that tells only the tabs it

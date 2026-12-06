@@ -2087,16 +2087,17 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const rn = await nullRoad(noLookNull);
     ok(rn.auth === null, '⑩c RED «the null-id road never looks»: the replaced session\'s authenticator is forgotten (null written over it), and the next gate would pair a second one beside it', rn);
   }
-  // ⑩d B-8b15 stage 2 (the round's point, r9176): A LOAD BACK THE STORE REFUSES IS SAID THE GATE's WAY. The person's sign-in in flight has
+  // ⑩d B-8b15 stage 2 (the round's point, r9176): A LOAD BACK THE STORE REFUSES IS SAID THE GATE's WAY. The agent's sign-in in flight has
   // its key loaded; the authenticator is taken; the next sign-in's read-back pairs again and loads back — and the key file now cannot open
   // the store: the revive calls the gate's own refusal (pkKeyRefused: its words on THAT sign-in's record, the line, the For-you notice),
-  // never a log line alone. RED: the stage 1 form (a log line, nothing on the record).
+  // never a log line alone. RED: the stage 1 form (a log line, nothing on the record). The pick form (r9271 / r9274, as ⑩): on the AGENT's
+  // tab — stage 2 built it on the person's watch, where the law now reads nothing back (the run of one at be8a29f0d: keyWords null)
   {
     const refusedBack = async (modPath) => {
       const S5 = VAULT5();
-      const X = world2({ holders: 'human', store: S5, print: false, ...(modPath ? { modPath } : {}) });
-      await X.opened();
+      const X = world2({ holders: 'agent', store: S5, print: false, ...(modPath ? { modPath } : {}) });
       X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
       X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
       const c = X.world.chrome;
       c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear();   // a second session's detach
