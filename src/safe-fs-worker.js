@@ -103,6 +103,7 @@ const pieceOf = (o) => { const p = o && o.piece; return p && Number(p.at) > 0 &&
 /** ONE FILE into its stage (`d`, the paste's own): in pieces when it is large and a Cancel can be carried (`o.cancel`), else in one copy.
  *  `l` is the caller's own lstat of `s`. A Cancel between pieces throws the CANCELLED stop with how much of THIS file had landed (`bytes`
  *  of `size`); the stage is removed by its owner's catch (the paste's record, never a name's looks) */
+let PIECED = false;   // a file of this op written in pieces (runOp says it in the answer of copy and move: the row's words after a late Cancel)
 function copyOneCarried(s, d, o, l) {
   const pc = pieceOf(o);
   if (!o || !o.cancel || !l || !l.isFile() || l.size <= pc.at) { fs.cpSync(s, d); return; }
@@ -111,6 +112,8 @@ function copyOneCarried(s, d, o, l) {
   try {
     rfd = fs.openSync(s, 'r');
     wfd = fs.openSync(d, 'wx', l.mode & 0o7777);   // the stage's own new file: never one that stood
+    fs.fchmodSync(wfd, l.mode & 0o7777);   // 主开发 r9453 (a): the source's EXACT mode (the open's is cut by the hub's mask), as cpSync gives a smaller file
+    PIECED = true;
     while (pos < l.size) {
       if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: l.size, params: { inFile: true, bytes: pos, size: l.size } });   // its parts cross the thread as parts
       const n = readExactSync(rfd, buf, 0, Math.min(pc.size, l.size - pos), pos);   // r7700: the counted reader
@@ -863,6 +866,7 @@ const OPS = {
 function runOp(op, payload) {
   const fn = OPS[op];
   if (!fn) throw new Error('unknown fs op: ' + op);
+  if (op === 'copy' || op === 'move') { PIECED = false; const r = fn(payload || {}); return PIECED && r && r.result ? { ...r, result: { ...r.result, pieces: true } } : r; }   // row B-420a (b)
   return fn(payload || {});
 }
 
