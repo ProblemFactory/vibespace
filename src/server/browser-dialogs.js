@@ -2516,6 +2516,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (rec.outcome !== 'pending') { back(); return pkOnceGone(w, e, rec); }
       }
       if (!e.pk.auth) { back(); return pkCtl(w, e, rec, 'release'); } // Chrome's own window: the vault registers nothing (r8: its grant back)
+      if (!person && personTab(w, e)) { back(); await pkPersonFree(w, e); return pkCtl(w, e, rec, 'release'); } // r9524 (b): THE LAST LOOK BEFORE THE LOAD — the gate read the tab's holder once, at its start; a tab the keeper named the person's since (Browse yourself while this ceremony waited its turn, or while its pairing ran) loads NOTHING of the agent's: the product's authenticator goes as at the hand-over to the person (pkPersonFree: removed, WebAuthn disabled), the ceremony to Chrome's own window, its grant back
       // r8: the authenticator is there for it — the grant (consumed at the verdict) is spent from here
       rec.createdBy = person ? 'human' : v.createdBy || null;
       let store = pkRead(); const loaded = [];
