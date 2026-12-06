@@ -907,7 +907,8 @@ console.log('⑬ (g) the account dialog says a removal whose journal is owed (it
 {
   const DLG = fs.readFileSync(path.join(REPO, 'src/lib/channel-account-dialogs.js'), 'utf8');
   const KEY = 'Removed "{name}" — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write';
-  const BR = `  if (r && r.journalOwed) { showToast(tr('${KEY}', { name }), { type: 'warn', duration: 9000 }); return true; }\n`;
+  // B-3774 (b)'s short round (主开发 r9198 must 2): the warning ALSO names the agents' files that stayed (`also()` — channel-caps withApiLeft)
+  const BR = `  if (r && r.journalOwed) { showToast(also(tr('${KEY}', { name })), { type: 'warn', duration: 9000 }); return true; }\n`;
   const PLAIN = `  showToast(tr('Removed "{name}"', { name }));\n`;
   const tables = ['src/lib/i18n-zh.js', 'src/lib/i18n-ja.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8'));
   const pin = (src) => src.split(BR).length === 2 && src.indexOf(BR) < src.indexOf(PLAIN) && tables.every((t) => t.includes(JSON.stringify(KEY) + ':'));

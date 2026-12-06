@@ -52,7 +52,7 @@ import { techFold } from './plain-words.js'; // lane ui-plain-words: the vendor'
 import { mountsDialog, wireOAuthConnect, reauthDialog, wireStepPaste, api as mountsApi } from './mounts-dialog.js';
 import { routeErrorText, routeErrorDoor, policyModeText } from './channel-words.js';
 import * as P from '../channel-policy.js';
-import { narrowRowVerdict, consentEndOf, accountRemoveWords } from '../channel-caps.js';   // lane lark-consent-chain ADDENDUM 1: the narrowing row only where the vendor can refuse; lane lark-signin-dialog: a consent's end
+import { narrowRowVerdict, consentEndOf, accountRemoveWords, withApiLeft } from '../channel-caps.js';   // lane lark-consent-chain ADDENDUM 1: the narrowing row only where the vendor can refuse; lane lark-signin-dialog: a consent's end
 import { ownerPolicyModel, guardRowsEl, showAccountReachDialog } from './channel-reach-editor.js';   // lanes account-policy-door + guards-door: the policy row's model and guard rows
 import { icon, el, btn } from './channel-chrome.js';
 import { accountTitle } from './channel-avatar.js';   // lane channels-badges: the badge's hover title and the card's name are ONE spelling
@@ -1025,12 +1025,14 @@ export async function removeAccount(app, a) {
   const r = await fetchJson(`/api/channels/adapters/${enc(a.id)}`, { method: 'DELETE' });
   if (r && r.code === 'account-referenced') { showRemoveRefusedDialog(app, a, (r.detail && r.detail.refs) || []); return false; }
   if (!r || r.error) { showToast(routeErrorText(r), { type: 'error' }); return false; }
+  // B-3774 (b) (主开发 r9198 must 2): EVERY branch below that warns ALSO says the agents' files stayed (apiLeft) — never only the plain one
+  const also = (text) => withApiLeft(text, r, { t: tr });
   // 主开发 r2878 + r2943 (B-92fc): part of its local copy COULD NOT be removed now — what is left, by kind, and that the Channels panel lists
   // it with «Try again» (or that it could not be noted there); a journal owed beside it is said in the same toast
-  if (r && Array.isArray(r.purgeLeft) && r.purgeLeft.length) { const left = purgeLeftText(r.purgeLeft); showToast((r.markUnwritten ? tr('Removed "{name}" — {left} could not be removed from disk now, and VibeSpace could not note it to list it again', { name, left }) : tr('Removed "{name}" — {left} could not be removed from disk now; the Channels panel lists it with Try again', { name, left })) + (r.journalOwed ? ' ' + tr('Some of its saved data is not erased from disk yet either; it is erased when the disk takes the next write') : ''), { type: 'warn', duration: 12000 }); return true; }
+  if (r && Array.isArray(r.purgeLeft) && r.purgeLeft.length) { const left = purgeLeftText(r.purgeLeft); showToast(also((r.markUnwritten ? tr('Removed "{name}" — {left} could not be removed from disk now, and VibeSpace could not note it to list it again', { name, left }) : tr('Removed "{name}" — {left} could not be removed from disk now; the Channels panel lists it with Try again', { name, left })) + (r.journalOwed ? ' ' + tr('Some of its saved data is not erased from disk yet either; it is erased when the disk takes the next write') : '')), { type: 'warn', duration: 12000 }); return true; }
   // B-360d unit 1 (r1542 (1)): a removal whose journal is not rewritten yet says so — some of its data stays on disk until then
-  if (r && r.stampsHeld) { showToast(r.stampsHeld === 'index' ? tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — the conversation list could not be read at this start; they are erased after the next start that reads it", { name }) : tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — their file could not be read at this start; they are erased after the next start that reads it", { name }), { type: 'warn', duration: 9000 }); return true; }   // r5016 (1): the held family's own sentence on the first removal too
-  if (r && r.journalOwed) { showToast(tr('Removed "{name}" — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write', { name }), { type: 'warn', duration: 9000 }); return true; }
+  if (r && r.stampsHeld) { showToast(also(r.stampsHeld === 'index' ? tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — the conversation list could not be read at this start; they are erased after the next start that reads it", { name }) : tr("The removed account {name}: its conversations' fetch times are not erased from disk yet — their file could not be read at this start; they are erased after the next start that reads it", { name })), { type: 'warn', duration: 9000 }); return true; }   // r5016 (1): the held family's own sentence on the first removal too
+  if (r && r.journalOwed) { showToast(also(tr('Removed "{name}" — some of its saved data is not erased from disk yet; it is erased when the disk takes the next write', { name })), { type: 'warn', duration: 9000 }); return true; }
   if (r && r.apiLeft) { showToast(tr('Removed "{name}" — the files agents fetched through it could not be removed from disk now', { name }), { type: 'warn', duration: 9000 }); return true; }   // B-3774 (b): said, never silent
   showToast(tr('Removed "{name}"', { name }));
   return true;
