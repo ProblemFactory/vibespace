@@ -51,7 +51,8 @@ const READ_MS = 2500;
 const letGoListeners = new Set();
 const letGoSaid = new Set();
 function onTargetLetGo(fn) { if (typeof fn !== 'function') return () => {}; letGoListeners.add(fn); return () => { letGoListeners.delete(fn); }; }
-function sayLetGoFailed(e) { const m = String((e && e.message) || e).slice(0, 160); if (letGoSaid.has(m)) return; letGoSaid.add(m); try { console.warn(`[browser-viewport] a listener of a tab's let-go failed (the socket's road went on as it was) — ${m}`); } catch { /* */ } }
+const LET_GO_FAILED = 'a listener failed'; // r9270 (small): the said-once set holds ONE fixed mark — never the message (a message carrying a target id or a time grew it for good)
+function sayLetGoFailed(e) { const m = String((e && e.message) || e).slice(0, 160); if (letGoSaid.has(LET_GO_FAILED)) return; letGoSaid.add(LET_GO_FAILED); try { console.warn(`[browser-viewport] a listener of a tab's let-go failed (the socket's road went on as it was) — ${m}`); } catch { /* */ } }
 function tellTargetLetGo(targetId, { hard = false, road = 'a page socket' } = {}) {
   const tid = String(targetId || '');
   if (!tid || !letGoListeners.size) return;

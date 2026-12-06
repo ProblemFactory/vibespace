@@ -1105,12 +1105,34 @@ try {
       };
       const live = await roadOf('a live view\'s end', async () => { const h = await w.kk.watchTabFor(tgtK, tgt, {}); await sleep(400); if (h && typeof h.close === 'function') h.close(); return h; });
       const pic = await roadOf('a picture', () => w.kk.captureTabFor(tgtK, tgt));
-      const t7 = Date.now(), e7 = w.events.length;
+      const t7 = Date.now(), e7 = w.events.length, stored7 = PKW.storedCount();
       const c7 = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: "document.getElementById('go').click(), 'clicked'", userGesture: true, returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
       const o7 = await settled(t7);
-      T.s7 = { live, pic, clicked: !!(c7 && c7.result && !c7.error), started: starts(t7).length > 0, page: o7 ? o7.v : null, stored: PKW.storedCount(), states: w.events.slice(e7).map((x) => x.state), hook: hookOf(t7) };
+      T.s7 = { live, pic, clicked: !!(c7 && c7.result && !c7.error), started: starts(t7).length > 0, page: o7 ? o7.v : null, stored0: stored7, stored: PKW.storedCount(), states: w.events.slice(e7).map((x) => x.state), hook: hookOf(t7) };
       say(`(c) the telling leg (7), STAGE 2's roads ON THE PRODUCT's OWN PAIRING (r9047 line 9): after ${live.name} (opened ${live.opened}) the product's authenticator ${knownSaid(live.auth)}, paired again ${live.pairedAgain}, its words ${JSON.stringify(live.words)}; after ${pic.name} (opened ${pic.opened}) ${knownSaid(pic.auth)}, paired again ${pic.pairedAgain}, its words ${JSON.stringify(pic.words)}; then the leg's own click: the page ${T.s7.page}, the stored count ${T.s7.stored}, the hook ${JSON.stringify(T.s7.hook)}`);
       if (!o7) await freePage(t7, 7);
+      // (7b) THE SCENE A PERSON MEETS (主开发 r9270 (1)(b)), MEASURED: a live view's twice-a-second picture road on a background tab (the
+      // stream's pollBackground → the keeper's captureTabFor; here the leg's own 500 ms loop of the same door, each picture a page socket
+      // whose close the door hears) WHILE the page asks passkey ceremonies — the leg's own click, one after another for SCENE_MS: how
+      // many complete, how many pairings in that minute, how many journal lines. If a ceremony does not survive an authenticator
+      // replaced under it, that is THE reading to send at once (r9270: then the road needs one kept socket for the life of the view)
+      const SCENE_MS = 60000, PIC_MS = 500;
+      const pairsNow = () => (PKW.tab() && PKW.tab().pk && PKW.tab().pk.pairs) || 0;
+      const pairs0 = pairsNow(), j7b = PKW.journal.length, st7b = PKW.storedCount();
+      let stopPics = false, pics = 0, picFails = 0;
+      const picLoop = (async () => { while (!stopPics) { const tp = Date.now(); try { const r = await w.kk.captureTabFor(tgtK, tgt); if (r && r.ok !== false) pics++; else picFails++; } catch { picFails++; } const left = PIC_MS - (Date.now() - tp); if (left > 0) await sleep(left); } })();
+      const cer = []; const tS = Date.now();
+      while (Date.now() - tS < SCENE_MS) {
+        const tc = Date.now();
+        const cc = cdp ? await Promise.race([cdp.send('Runtime.evaluate', { expression: "document.getElementById('go').click(), 'clicked'", userGesture: true, returnByValue: true }), sleep(5000).then(() => ({ late: 5000 }))]) : null;
+        const oc = await settled(tc);
+        cer.push({ ms: Date.now() - tc, clicked: !!(cc && cc.result && !cc.error), page: oc ? oc.v : null, pairsAt: pairsNow() - pairs0 });
+        if (!oc) await freePage(tc, '7b');
+        await sleep(1500);
+      }
+      stopPics = true; await picLoop;
+      T.s7b = { ms: Date.now() - tS, picMs: PIC_MS, pics, picFails, ceremonies: cer.length, ok: cer.filter((x) => x.page === 'ok').length, outcomes: [...new Set(cer.map((x) => String(x.page)))], pairs: pairsNow() - pairs0, stored: PKW.storedCount() - st7b, lines: PKW.journal.slice(j7b).filter((x) => /paired again/.test(x.m)).length, each: cer };
+      say(`(c) THE SCENE A PERSON MEETS (r9270 (1)(b)), MEASURED: ${T.s7b.pics} pictures (${T.s7b.picFails} failed) every ${PIC_MS} ms for ${Math.round(T.s7b.ms / 1000)} s while the page asked ${T.s7b.ceremonies} ceremonies: ${T.s7b.ok} completed ok (outcomes ${JSON.stringify(T.s7b.outcomes)}), the stored count +${T.s7b.stored}; ${T.s7b.pairs} pairings in that time, ${T.s7b.lines} journal line(s)`);
       console.log(`  · (c) THE TELLING LEG (主开发 r9008 / r9011), MEASURED: ${JSON.stringify(T)}`);
       const formed = T.tab.watched && T.s0.auth.known && T.s1.attached && T.s1.detached && T.s1.auth.answered && T.s2.store.planted && T.s2.store.paired && T.s2a.started && T.s2.started && T.s7.live.opened && T.s7.pic.opened && T.s7.started && T.s2.auth.answered && T.s3.started && T.s3.auth.answered && T.s5.target && T.s5.detached && T.s5.auth.answered && T.s6.opened && T.s6.read && T.s6.auth.answered;
       const said = `(1) after a second session's flat attach and detach: ${knownSaid(T.s1.auth)}; (3) the leg's own click: the page ${T.s3.page}, ${knownSaid(T.s3.auth)}; (5) after the iframe's own target was attached and detached: ${knownSaid(T.s5.auth)}; (6) after a page socket opened, read and closed: ${knownSaid(T.s6.auth)}; (2a) the baseline, the leg's own click on the product's own pairing: the page ${T.s2a.page} (held: ${T.s2a.hook.held}); (2) the agent's click on the product's own pairing: the page ${T.s2.page}, ${knownSaid(T.s2.auth)} (paired again: ${T.s2.pairedAgain}, the stored sign count ${T.s2.stored}), ${GUARD_MS} ms later ${knownSaid(T.s2.later.auth)}; (7) after a live view's end: paired again ${T.s7.live.pairedAgain}, ${knownSaid(T.s7.live.auth)}; after a picture: paired again ${T.s7.pic.pairedAgain}, ${knownSaid(T.s7.pic.auth)}; the leg's own click then: the page ${T.s7.page}`;
@@ -1124,6 +1146,10 @@ try {
       if (formed) {
         console.log(`  · (c) THE TELLING LEG (主开发 r9011 / r9027 / r9032), measured — steps (1), (5) and (6) measure the browser, (2) the product's own pairing (CONTROL 1 below judges its ceremony): ${said}`);
         ok(T.s3.page === 'ok' && T.s3.auth.known === true && T.s3.auth.signCount.some((x) => Number(x) >= 1), `(c) THE TELLING LEG (3), judged (主开发 r9027): a click through the leg's own page session with no second session — the page ${T.s3.page}, the authenticator ${knownSaid(T.s3.auth)}: it keeps the authenticator and signs`, T.s3);
+        // (7) JUDGED (主开发 r9270 (1)(a)): after a live view's end AND after a picture the product's authenticator was paired again and is
+        // KNOWN, and the ceremony after them completes on the product's own pairing — the page ok, the stored passkey's count one higher
+        ok(T.s7.live.pairedAgain && T.s7.live.auth.known === true && T.s7.pic.pairedAgain && T.s7.pic.auth.known === true && T.s7.page === 'ok' && T.s7.stored === T.s7.stored0 + 1,
+          `(c) THE TELLING LEG (7), judged (r9270 (1)(a)): after ${T.s7.live.name} paired again ${T.s7.live.pairedAgain}, ${knownSaid(T.s7.live.auth)}; after ${T.s7.pic.name} paired again ${T.s7.pic.pairedAgain}, ${knownSaid(T.s7.pic.auth)}; then the ceremony: the page ${T.s7.page}, the stored count ${T.s7.stored0} → ${T.s7.stored}`, T.s7);
       }
       else ok(false, `(c) THE TELLING LEG NOT FORMED (主开发 r9011): the watch's session of the tab (${T.tab.watched}), the authenticator at (0) (${!!T.s0.auth.known}), the second session's attach and detach (${T.s1.attached}, ${T.s1.detached}), the product's store and its pairing at (2) (${T.s2 && T.s2.store && T.s2.store.planted}, ${T.s2 && T.s2.store && T.s2.store.paired}), a ceremony at (2) and (3) (${T.s2 && T.s2.started}, ${T.s3.started}), stage 2's roads at (7) (${T.s7 && T.s7.live && T.s7.live.opened}, ${T.s7 && T.s7.pic && T.s7.pic.opened}), the iframe's own target at (5) (${T.s5.target}${T.s5.why ? ': ' + T.s5.why : ''}), the page socket at (6) (${T.s6.opened}, ${T.s6.read}) or a read-back went unanswered — ${said}`, T);
     }
