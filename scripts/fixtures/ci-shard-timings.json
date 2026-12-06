@@ -25,7 +25,8 @@
   "e673a48b4-20261206010322-box (test-global-search-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-global-search at e673a48b4 (the train tip a2819bef0 plus a probe file), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9218 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "15c4eced2-20261206043009h-box (test-history-at-chrome only: the FIRST test machine's heavy read, ALL PASS (12), lane bl-chat-a, E7 step one «history-at», 主开发 r9141 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "f94f7b99d-20261206042958-box (test-msg-retry-held-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-msg-retry-held at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
-  "f94f7b99d-20261206042958-box (test-agent-lock-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-agent-lock at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly red was guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
+  "f94f7b99d-20261206042958-box (test-agent-lock-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-agent-lock at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly red was guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
+  "f94f7b99d-20261206042958-box (test-channels-gmail-shape-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-channels-gmail-shape at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -143,6 +144,7 @@
   "test-channels-e2e": 127286,
   "test-channels-engine": 35053,
   "test-channels-fold-default": 7867,
+  "test-channels-gmail-shape-reds": 10896,
   "test-channels-groups-e2e": 71450,
   "test-channels-i18n": 608737,
   "test-channels-index-scale": 109558,

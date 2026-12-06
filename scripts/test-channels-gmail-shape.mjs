@@ -48,6 +48,11 @@ const ENG = require(path.join(REPO, 'src/server/channels-engine.js'));
 const STORE = require(path.join(REPO, 'src/server/integration-store.js'));
 const FX = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/gmail/recorded.json'), 'utf-8'));
 const ROOT = scratch('chan-gmail');
+// B-7e49 (主开发 r9310 / r9355, lane bl-ci): the RED CONTROLS whose RUNS cost seconds (B-8edd's defence-in-depth and fan-out copies;
+// ㉗ (1)'s and ㉗ (1b)'s engine copies with their copy censuses — each a whole swap world) run in the heavy twin
+// scripts/test-channels-gmail-shape-reds.mjs (CHANNELS_GMAIL_SHAPE_REDS=1, this whole file), moved verbatim (guarded, never
+// re-indented); every law keeps its GREEN leg here
+const REDS = process.env.CHANNELS_GMAIL_SHAPE_REDS === '1';
 // lane R5 (drain rule 18): the per-second PACE runs on a private clock this suite's sleep advances —
 // exact and instantaneous, so a leg about something else never waits a real second per Gmail thread
 const FAST_PACE = (() => { let t = 0; return { paceClock: () => t, sleep: (ms) => new Promise((r) => { t += ms; setImmediate(r); }) }; })();
@@ -2199,13 +2204,19 @@ console.log('\n㉕ B-8edd: a sign-in that landed and nobody connected is a For-y
   const CONNOLD = "    for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type was connected');\n";
   ok(verdictOf([BAIL, ENDOLD, GUARD, SWEEP, CONNOLD].every((x) => ASRC2.split(x).length === 2)), 'control setup: the bail, the landing\'s and Connect\'s ends of the older asks, the pending guard and the restart sweep are present once each');
   const engOf = (src, tag) => ML.load('src/server/channels-engine.js', editAnchor(ESRC2, "require('./channels-auth.js')", `require(${JSON.stringify(ML.write('src/server/channels-auth.js', src, tag))})`, "src/server/channels-engine.js"), tag);
+  if (!REDS) console.log('    RED CONTROL (the row\'s first commit: the fan-out): run by the heavy twin test-channels-gmail-shape-reds (B-7e49)');
+  if (REDS) {
   const engFan = engOf(ASRC2.replace(BAIL, "    for (const q of pendingFlows.values()) if (q !== p && q.kind === p.kind) endLandedAsk(q, 'a newer sign-in of its type landed');\n").replace(ENDOLD, '    if (p.ok) landedAskLater(p);\n').replace(CONNOLD, ''), 'fan-out');
   const twoF = await twoRun(engFan, 'two-fan', { connect: true });
   ok(J(twoF.asks) === J([twoF.a]), 'RED CONTROL (the row\'s first commit): its fan-out let the OLDER timer file «finish connecting» for the sign-in the person replaced and connected over', J(twoF));
+  }
   const CONNOWN = "    endLandedAsk(p, 'it was connected');   // B-8edd: and every older landed sign-in of its type — the person chose this one\n";
   ok(ASRC2.split(CONNOWN).length === 2, 'control setup: Connect\'s end of its own ask is present once');
+  if (!REDS) console.log('    DEFENCE IN DEPTH (a red control: the guard and Connect\'s end each removed, then both): run by the heavy twin test-channels-gmail-shape-reds (B-7e49)');
+  if (REDS) {
   const q1 = await quickRun(engOf(ASRC2.replace(GUARD, ' || '), 'no-guard'), 'quick-noguard'), q2 = await quickRun(engOf(ASRC2.replace(CONNOWN, ''), 'no-connect-end'), 'quick-noconnend'), q3 = await quickRun(engOf(ASRC2.replace(GUARD, ' || ').replace(CONNOWN, ''), 'neither'), 'quick-neither');
   ok(q1 === 0 && q2 === 0 && q3 === 1, 'DEFENCE IN DEPTH (a red control): Connect ending its own ask OR the pending guard alone keeps the quick leg green; with both removed an item follows a Connect for an account already made — the quick leg is red on it', JSON.stringify({ noGuard: q1, noConnectEnd: q2, neither: q3 }));
+  }
   // a RESTART: the pending sign-ins (memory) are gone — their open items are resolved at the next start
   const rs = async (E, tag) => {
     const B = await landedRig(tag, E);
@@ -2219,7 +2230,9 @@ console.log('\n㉕ B-8edd: a sign-in that landed and nobody connected is a For-y
   };
   const rsFix = await rs(ENG, 'restart'), rsPre = await rs(engOf(ASRC2.replace(SWEEP, '  try { if (false) for (const id of userTodos.idsWhere('), 'no-sweep'), 'restart-pre');
   ok(gateOf(rsFix.id) && rsFix.status === 'done' && gateOf(rsPre.id) && rsPre.status === 'open', 'a restart resolves the open «finish connecting» items (the sign-ins did not survive it); RED CONTROL: without the sweep the item stayed, its button opening an empty dialog', J({ fix: rsFix, pre: rsPre }));
-  for (const x of copiesCensus(ML.files, ML.dir, REPO, { minCopies: 10, label: '㉕ ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+  // B-7e49 (lane bl-ci): the copies this block makes — the twin all twelve; the fast row the four outside its guards (the no-ask
+  // pair, the restart's copy and its engine), so its floor is four there
+  for (const x of copiesCensus(ML.files, ML.dir, REPO, { minCopies: REDS ? 10 : 4, label: '㉕ ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   ok(tally.guarded === 0 && tally.armMiss.length === 0 && tally.waits >= 8, `㉕ every wait ended on its facts — every ask timer fired or was cleared (${tally.waits} waits, ${tally.guarded} at the 4 s guard), and every sign-in armed its ask inside the compressed window (the no-arming control none)`, J(tally));
   for (const e2 of CRIGS) { try { e2.stop(); } catch {} }
   } finally { globalThis.clearTimeout = realCT; }
@@ -2521,6 +2534,8 @@ console.log('\n㉗ B-166e part 2 (1): a company preset\'s client swapped under i
     ['no-blind', "      if (!rd.token) { if (rd.why !== 'never-authenticated') k.blind = true; continue; }", "      if (!rd.token) continue;", (c) => J(c.blind) === J([{ n: 2, door: 'g-alpha', type: 'channel-reauth' }]), 'without the blind rule an unread token counts the preset down (a locked or broken read would resolve it)'],
     ['no-listener', "      if (id === null && (why === 'presets' || why === 'vault') && !stopped) clientSwapCheck().catch((err) => log.warn(`[channels] client-swap check failed: ${(err && err.message) || err}`));", "", (c) => J(c.swap) === J([]), 'without the listener\'s call the reload says nothing'],
   ];
+  if (!REDS) console.log('    ㉗ (1) RED CONTROLS (five engine copies, one line gone each) and their copy census: run by the heavy twin test-channels-gmail-shape-reds (B-7e49)');
+  if (REDS) {
   const MW = mutantCopies('chan-gmail-swap', REPO);
   for (const [tag, line, repl, red, words] of PLANTS) {
     ok(ESRC.split(line).length === 2, `㉗ control setup (${tag}): the line is present once`);
@@ -2528,6 +2543,7 @@ console.log('\n㉗ B-166e part 2 (1): a company preset\'s client swapped under i
     ok(verdictOf(red(c)), `㉗ RED CONTROL (${tag}): ${words} — red`, c);
   }
   for (const x of copiesCensus(MW.files, MW.dir, REPO, { minCopies: PLANTS.length, label: '㉗ (1) ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+  }
 }
 
 // ── ㉗ (1b) THE CURE (主开发 22:50Z, NOT TAKEN: «a swap reverted before anyone re-authorizes is never said again»): the memo
@@ -2742,6 +2758,8 @@ console.log('\n㉗ (1b) B-166e part 2 cure: the client in force kept at the clos
     ['no-memo-only', "      keys.set(mk, { key, to: v && v.clientId ? String(v.clientId) : m0.to, kind: '', label: (r && r.clusterLabel) || '', need: [], blind: false, only: true });", "", (c) => c.allGone.open === 1, 'without the memo-only presets the item of a preset whose last account left stays open for ever'],
     ['no-vault-guard', "    if (stopped || !integrations || typeof integrations.resolveIntegration !== 'function' || vaultLocked()) return;", "    if (stopped || !integrations || typeof integrations.resolveIntegration !== 'function') return;", (c) => c.locked.blindLines > 0, 'without the vault guard a locked vault is read sign-in by sign-in and said unreadable, where it should judge nothing', 'locked'],
   ];
+  if (!REDS) console.log('    ㉗ (1b) RED CONTROLS (the engine copies, one line gone each) and their copy census: run by the heavy twin test-channels-gmail-shape-reds (B-7e49)');
+  if (REDS) {
   const MD = mutantCopies('chan-gmail-drift', REPO);
   for (const [t, line, repl, red, words, upto = null] of PL) {
     ok(ESRC.split(line).length === 2, `㉗ (1b) control setup (${t}): the line is present once`);
@@ -2749,6 +2767,7 @@ console.log('\n㉗ (1b) B-166e part 2 cure: the client in force kept at the clos
     ok(verdictOf(red(c)), `㉗ (1b) RED CONTROL (${t}): ${words} — red`, J(c));
   }
   for (const x of copiesCensus(MD.files, MD.dir, REPO, { minCopies: PL.length, label: '㉗ (1b) ' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
+  }
   // THE SIGN-IN LANDINGS AND THE DOORS (a census of channels-auth: a consent landing is heavy-suite ground): each door that
   // changes who holds a sign-in under a preset starts the check
   const AUTH = fs.readFileSync(path.join(REPO, 'src/server/channels-auth.js'), 'utf8');
