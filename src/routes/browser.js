@@ -2669,6 +2669,7 @@ const NOT_YOUR_WINDOW = 'an agent fixes the picture size of its OWN conversation
 router.post('/api/agent/browser/size', async (req, res) => {
   const f = agentFacts(req, res); if (!f) return;
   if (req.body && req.body.sessionId !== undefined && String(req.body.sessionId) !== String(f.sessionId)) return res.status(403).json({ error: NOT_YOUR_WINDOW, code: 'not_your_window' });
+  if (f.job && !f.sessionId) return res.status(STATUS['session-gone'] || 410).json({ error: 'a Background Work job whose conversation is not running cannot fix the picture size — the picture is that conversation\'s live view; run the conversation, or set the size from its live view', code: 'session-gone' });   // 主开发 r9430 (F2): said by name, never a not-found that names no door
   try { await fixedSizeAct(res, f, req.body || {}, 'agent'); } catch (e) { fail(res, e); }
 });
 /** The USER's Pin size… in the live window's ⋯ — any conversation's browser. An agent's session or job token is refused
