@@ -55,8 +55,15 @@ const { UsageHistory: UsageHistory0 } = require(REPO + '/src/usage-history.js');
 const ALL_UH = []; // r8: every UsageHistory a leg builds — settle() waits for its hold road
 class UsageHistory extends UsageHistory0 { constructor(...a) { super(...a); ALL_UH.push(this); } }
 const settle = async () => { for (const u of ALL_UH) if (typeof u.holdsSettled === 'function') await u.holdsSettled(); };
-const T0 = Date.UTC(2026, 9, 22, 23, 0, 0, 195); // the window every harvest re-sent
-const SHARD = 'events-2026-10.ndjson';
+// THE FIXTURE'S TIME, FROM THE CLOCK AT THE RUN (主开发 r9570, lane bl-ci): the harvest window's rows must stand inside the ledger's
+// hot window (src/cache-bounds.js LEDGER_WINDOW_DAYS) whatever the date — the constant 2026-10-22 23:00 UTC left it on 2026-12-06
+// 23:00 UTC and leg ⑥ read 0 rows. T0 = the run's now less five days, the fixture's own millisecond part (.195) kept, placed so the
+// fixture's whole span (FIXTURE_SPAN_MS: every row is T0 + i s, i < 259200) stays in ONE UTC month — the ledger's shard is the UTC
+// month of a row's time (src/usage-history.js _shardFor), so the shard's name and the held month's words follow T0
+const NOW = Date.now(), FIXTURE_DAY_MS = 86400e3, FIXTURE_SPAN_MS = 3 * FIXTURE_DAY_MS;
+const T0 = (() => { let t = NOW - 5 * FIXTURE_DAY_MS; const d = new Date(t), next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); if (t + FIXTURE_SPAN_MS >= next) t = next - FIXTURE_SPAN_MS - 3600e3; return Math.floor(t / 1000) * 1000 + 195; })(); // the window every harvest re-sent
+const MONTH = new Date(T0).toISOString().slice(0, 7);
+const SHARD = `events-${MONTH}.ndjson`;
 const dirOf = (name) => { const d = path.join(tmp, name); fs.mkdirSync(path.join(d, 'usage-history'), { recursive: true }); return d; };
 const shardOf = (dataDir) => path.join(dataDir, 'usage-history', SHARD);
 const size = (f) => { try { return fs.statSync(f).size; } catch { return -1; } };
@@ -68,6 +75,27 @@ const row = (i, host = 'host-m') => JSON.stringify(host
   ? { rid: `h:${host}:req_${String(i).padStart(8, '0')}`, ts: T0 + i * 1000, sid: 'sid-' + (i % 7), be: 'claude', model: 'claude-opus-5-5', acct: host, atype: 'host', aname: 'M', mode: null, host, cwd: '/srv/work/app', origin: 'main', i: 10 + (i % 5), cw5: 1, cw1: 0, cr: 5000, o: 300, tier: null }
   : { rid: `req_local_${String(i).padStart(8, '0')}`, ts: T0 + i * 1000, sid: 'sid-local', be: 'claude', model: 'claude-fable-5-1', acct: null, atype: 'unknown', aname: null, mode: 'chat', cwd: '/srv/work/hub', origin: 'main', i: 7, cw5: 0, cw1: 2, cr: 900, o: 120, tier: null });
 const newUh = (dataDir) => new UsageHistory({ dataDir, homeDir: path.join(dataDir, 'home') });
+
+// THE FIXTURE'S DISTANCE TO EVERY PRODUCT WINDOW IT STANDS IN (主开发 r9570): printed each run; under seven days it is a red BY
+// NAME — the fixture is about to leave the window, read a week ahead in plain words. The one window: the ledger's hot window (the
+// harvest rows of legs ①–⑦ and the scan's records are T0 + i s). In none: FDC_T0's rows (⑩–⑬ hand a file to dedupSteps, whose
+// clock only stamps its result's «at», src/usage-ledger-dedup.js) and the held marks' names (⑨: a name, never read against a clock)
+{
+  const CBW = require(REPO + '/src/cache-bounds.js');
+  const WINDOWS = [{ name: "the ledger's hot window (src/cache-bounds.js LEDGER_WINDOW_DAYS)", ms: CBW.LEDGER_WINDOW_DAYS * CBW.DAY_MS }];
+  const lastMonth = new Date(T0 + FIXTURE_SPAN_MS).toISOString().slice(0, 7);
+  console.log(`THE FIXTURE'S CLOCK: T0 ${new Date(T0).toISOString()} (the run's now ${new Date(NOW).toISOString()} less ${((NOW - T0) / FIXTURE_DAY_MS).toFixed(2)} days), its span to ${new Date(T0 + FIXTURE_SPAN_MS).toISOString()} in one UTC month (${MONTH})`);
+  ok(lastMonth === MONTH && T0 + FIXTURE_SPAN_MS < NOW, `the fixture's span lies in ONE UTC month (${MONTH} … ${lastMonth}) and wholly in the past — one shard, the held month's words true`);
+  const daysInside = (t0, w) => (t0 - (NOW - w.ms)) / FIXTURE_DAY_MS;   // the oldest row is T0 itself
+  for (const w of WINDOWS) {
+    const left = daysInside(T0, w);
+    console.log(`  · the fixture stands ${left.toFixed(2)} days inside ${w.name}`);
+    ok(left >= 7, `the fixture stands ${left.toFixed(2)} days inside ${w.name} — seven or more (主开发 r9570: under seven it is about to leave the window; move the fixture's time, never a date)`, { T0, NOW, windowMs: w.ms });
+    // RED CONTROLS of the guard itself: the release's constant date, and a fixture five days from the window's edge — each reads under seven
+    const was = daysInside(Date.UTC(2026, 9, 22, 23, 0, 0, 195), w), edge = daysInside(NOW - w.ms + 5 * FIXTURE_DAY_MS, w);
+    ok(was < 7 && edge < 7 && edge > 4.99, `CONTROL — the guard goes red on the release's constant (2026-10-22 23:00 UTC stands ${was.toFixed(2)} days inside ${w.name}) and on a fixture five days from its edge (${edge.toFixed(2)})`, { was, edge });
+  }
+}
 
 console.log('① F1 THE LEDGER LAW — a re-emission costs zero bytes');
 await leg('①', async () => {
@@ -237,7 +265,7 @@ await leg('④', async () => {
   ok(said.length === 1 && said[0].kind === 'paused' && gateOf(pz) && pz.host === 'host-m' && pz.shard === SHARD && pz.why === 'size' && gateOf(remedy) && remedy.f === SHARD, '④ said ONCE (onShape: paused — what, how big, which machine) + the remedy started (the shard\'s streaming dedup)', { said, pz, remedy });
   const w = LSN && LSN.noticeOf(said[0] || {});
   // r4 (a pause is ONE month's, its rows HELD at the hub): the words name the month held, and how many of its events
-  ok(gateOf(w) && gateOf(/Usage of M for 2026-10 is held/.test(w.text)) && gateOf(/3\.00 GiB/.test(w.detail)) && gateOf(/events-2026-10/.test(w.detail)) && gateOf(/Which machine: M/.test(w.detail)) && gateOf(/50 events of 2026-10 held/.test(w.detail)) && verdictOf(/What to do/.test(w.detail)), '④ the notice names what (the file), how big, which machine, what is held (50 events of 2026-10), what happens now and what to do', w && [w.text, w.detail]);
+  ok(gateOf(w) && gateOf(w.text.includes(`Usage of M for ${MONTH} is held`)) && gateOf(/3\.00 GiB/.test(w.detail)) && gateOf(w.detail.includes(`events-${MONTH}`)) && gateOf(/Which machine: M/.test(w.detail)) && gateOf(w.detail.includes(`50 events of ${MONTH} held`)) && verdictOf(/What to do/.test(w.detail)), `④ the notice names what (the file), how big, which machine, what is held (50 events of ${MONTH}), what happens now and what to do`, w && [w.text, w.detail]);
   const [r2] = await quiet(() => uh.ingestRemoteEvents('host-m', 'M', batchOf(0, 50)));
   // r4 re-derived: it PINNED «held 100 events on the device» (the same 50 refused twice); it PINS NOW the same 50 held ONCE
   // at the hub (the re-send is 50 duplicates), so nothing new to say
