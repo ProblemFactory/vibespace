@@ -46,7 +46,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, vncEnv, endRootedProcesses, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9478): THE ONE SCRUB of every hub and Chrome this suite starts
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -124,7 +125,11 @@ const bootServer = async (t, name) => {
   const home = scratchHome(name, fs); homes.push(home);
   const rt = path.join(home, 'run'); fs.mkdirSync(rt, { recursive: true }); fs.chmodSync(rt, 0o700);
   const log = [];
-  const benv = { ...process.env, ...(await vncEnv()), PORT: String(port), HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
+  // B-1279 (主开发 r9478, record 3246's form): the hub THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub:
+  // the tree and its home the run's roots, its own TMPDIR and runtime folder; the session names, the vendor keys and the runner's own
+  // names dropped; its loopback named)
+  const btmp = path.join(home, 'tmp'); fs.mkdirSync(btmp, { recursive: true, mode: 0o700 });
+  const benv = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [t, home], tmp: btmp, xdg: rt }), ...(await vncEnv()), PORT: String(port), HOST: '127.0.0.1', HOME: home, XDG_RUNTIME_DIR: rt, VIBESPACE_SKIP_AGENT_HOOKS: '1', NO_AUTO_UPDATE: '1', CLAUDE_CMD: '/bin/false', CODEX_CMD: '/bin/false', DBUS_SESSION_BUS_ADDRESS: '' };
   delete benv.AT_SPI_BUS_ADDRESS;
   const s = spawn(DBUS, ['--', process.execPath, 'server.js'], { cwd: t, detached: true, env: benv, stdio: ['ignore', 'pipe', 'pipe'] });
   s.stdout.on('data', (d) => log.push(String(d))); s.stderr.on('data', (d) => log.push(String(d)));
@@ -137,7 +142,10 @@ const T = mkTree('ours');
 const S = await bootServer(T, 'deskapp-fixed-home');
 check('the scratch tree\'s server boots (under its own dbus-run-session)', verdictOf(S.up), S.log.join('').slice(-1500));
 const [CDP_PORT] = await freePorts(1);
-chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { stdio: 'ignore', detached: true });
+// B-1279 (主开发 r9478): the Chrome THROUGH THE ONE SCRUB, its HOME under the run's own folder
+const CHROME_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(CHROME_TMP, { recursive: true, mode: 0o700 });
+const chromeEnv = driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT], tmp: CHROME_TMP, home: path.join(ROOT, 'chrome-home') });
+chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--disable-background-timer-throttling', `--window-size=${VW},${VH + 100}`, `--user-data-dir=${CHROME_DIR}`, 'about:blank'], { env: chromeEnv, stdio: 'ignore', detached: true });
 const WebSocket = require('ws');
 const target = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((x) => x.type === 'page'), 20000, 250);
 const ws = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 256 * 1024 * 1024 });
