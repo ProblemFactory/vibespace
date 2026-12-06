@@ -409,6 +409,8 @@ const iRecvOf = (read) => read.endsWith('()') ? read : read.replace(/\.[^.]+$/, 
 const I_RECORD_KINDS = new Set([...RC.RECORD_KINDS, 'carrier']);
 const I_RECV = {
   'src/channel-store.js|fam': ['words', 'B-f276 (lane bl-windows): a channels family’s own FILE NAME (index.json, groups.json, poll-stamps.json …) in its hold’s Error — the store’s constant, never a record’s text'],
+  'src/server/sign-in-notice.js|row': ['words', 'B-1bdf unit 2a (lane card-door-in-chat, 主开发 r9179): a paired machine\'s register RECEIPT row (src/harness-config.js applyConfigPlan → parseReceiptLines) — its reason is the applier\'s own words about a settings file, never a record\'s text'],
+  'src/server/sign-in-notice.js|whole': ['words', 'B-1bdf unit 2a: the register helper\'s whole-run receipt line (CFG|*|*) — its own crash words, never a record\'s text'],
   'src/lib/telemetry-client.js|x': ['words', 'B-402f: a PURE verdict over a window error (windowErrorEntry) — the error\'s own message / place / stack, or the browser\'s ResizeObserver note\'s words; never a record\'s'],
   // ── the five kinds and their carriers ──
   'src/agent-routes.js|e': ['carrier', 'a stash entry drained into the agent\'s next turn (the ladder\'s and the jobs engine\'s) — drawn as the chat card of what the agent received'],

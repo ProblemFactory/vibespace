@@ -434,7 +434,7 @@ console.log('— ⑧ B-1425: the root facts are read off the loop — one read i
     ['the uninstall route', /app\.post\('\/api\/agent-hooks\/uninstall', async \(req, res\) => \{ try \{\n\s*await rootFactsNow\(\); const landing = await removeAgentHooks\(\);/.test(srv8)],   // B-ddf3 unit 2: answered at the removal's landing
     ['the Apply route (hooks-late)', /app\.post\('\/api\/cli-config\/apply', async \(req, res\) => \{ try \{[^\n]*\n\s*if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\);/.test(late8) && /hookRegistrationSafe, rootFactsNow \}\);/.test(srv8)],
     ['a paired machine\'s conversation start (spawn/dial.js)', /if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\);[^\n]*\n\s*await dm\.runCmd\('sh', \['-c',/.test(dial8)],
-    ['an ssh machine\'s conversation start (spawn/ssh.js)', /if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\);[^\n]*\n\s*prelude \+= \(ownerWriteRefusal\(\)/.test(ssh8)],
+    ['an ssh machine\'s conversation start (spawn/ssh.js)', /if \(integrationOn\) \{ if \(typeof rootFactsNow === 'function'\) await rootFactsNow\(\); registerHere = !ownerWriteRefusal\(\); \}[^\n]*\n\s*const shipped = await execFileAsync\('ssh',/.test(ssh8)],   // B-1bdf unit 2a: the register runs in the ship's own call
     ['a machine\'s agent-tools install (hosts.js)', /async installAgentTools\(id, toolDir\) \{\n\s*if \(typeof this\.rootFactsNow === 'function'\) await this\.rootFactsNow\(\);/.test(hosts8) && /hosts\.rootFactsNow = rootFactsNow;/.test(srv8)],
     ['the watch\'s re-judge timer', /if \(typeof factsNow === 'function'\) Promise\.resolve\(\)\.then\(factsNow\)\.then\(run, run\);/.test(watch8) && /factsNow: rootFactsNow,/.test(srv8)],
   ];
