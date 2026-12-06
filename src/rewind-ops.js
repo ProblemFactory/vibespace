@@ -125,7 +125,7 @@ function applyRewound(messages, ids, kind = 'rollback') {
 }
 
 /** THE normalized op both harnesses emit (one shape for the view). */
-function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kind = 'rollback', ts = 0, targetUuid = null }) {
+function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kind = 'rollback', ts = 0 }) {
   return {
     op: 'meta',
     subtype: 'rewound',
@@ -136,9 +136,6 @@ function rewoundOp({ harness, toMessageId = null, numTurns = null, ids = [], kin
       ids: ids.slice(),
       kind: REWOUND_KINDS.includes(kind) ? kind : 'rollback',
       ts: ts || Date.now(),
-      // E4 stage 2a (主开发 r9280 (6)): a cut whose anchor this manager does not hold (a rewind reaching back past the resident's start)
-      // names it, so a page that holds the anchor's older card marks the older cards it holds from that card's line on
-      ...(typeof targetUuid === 'string' && targetUuid ? { targetUuid } : {}),
     },
   };
 }
