@@ -101,35 +101,48 @@ const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); cl
 const end = (jm) => { try { quiet(jm); jm.shutdown(); } catch { } };
 
 // ① THE HISTORY ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-console.log('① the drained notifications\' history: never read on the drain — every block ADDED by the store writer, never written over (主开发 r9287)');
+console.log('① the drained notifications\' history: never read on the drain — every block ADDED by the store writer, never written over; ONE file, its bound a trim (主开发 r9287 / r9488)');
 {
   // 主开发 r9287 (B-574d's jobs slice, unit 1 (f)): the drain runs inside the hook, on the turn of a person's typed prompt — it QUEUES its
-  // block and the store writer appends it (its ring: past 256 KB the live file moves to `.1`). B-f276's law («a read that failed is
-  // never "no history"») holds by construction now: nothing reads the history at all, so nothing can write over it
+  // block and the store writer appends it (r9488: ONE file — past 512 KB a trim through the store's rewrite door keeps its newest 256 KB,
+  // read off the loop after a landing, never on the drain's turn). B-f276's law («a read that failed is never "no history"») holds: the drain
+  // reads nothing, and a trim whose read fails trims nothing
   const line = (k) => `- 2026-01-01T00:00:${String(k % 60).padStart(2, '0')}.000Z jb-0000${k % 10} made-up: an earlier notice ${k}\n`;
-  let prior = '\n## drained 2026-01-01T00:00:00.000Z\n'; for (let k = 0; prior.length < 262144 - 300; k++) prior += line(k);   // within 300 characters under the 256 KB ring (a line is under 70): the first two blocks (107 + 108 bytes) fit under it, the third (114) passes it — the writer's ring moves the live file BEFORE an append that would pass it
+  let prior = '\n## drained 2026-01-01T00:00:00.000Z\n'; for (let k = 0; prior.length < 262144 - 300; k++) prior += line(k);   // a history well under the trim's 512 KB
   const items = (t) => [{ ts: Date.now(), jobId: 'jb-1a2b3c4d', jobName: 'made-up job', text: t }];
   const scene = async (JM) => {
     const dir = world('hist'), { jm } = engine(JM, dir), f = path.join(dir, 'job-notifications-read', 'conv-a.md');
     fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, prior);
     refused.add(f);   // its reads REFUSED: a drain that read it would be seen (hitsOf) — none may
     const r1 = jm.spillNotifs('conv-a', items('the first new one')), r2 = jm.spillNotifs('conv-a', items('the second new one'));
+    const hit = hitsOf(f);   // the drain's own turn: nothing read (a trim's read comes only after a landing, off the loop)
     await jm._writer().durable(f);
-    const during = bytes(f), hit = hitsOf(f);
+    const during = bytes(f);
     refused.delete(f);
-    jm.spillNotifs('conv-a', items('the third, past the ring'));
-    await jm._writer().durable(f);
-    const after = realRead.call(fs, f, 'utf8'), older = fs.existsSync(f + '.1') ? realRead.call(fs, f + '.1', 'utf8') : null;
     end(jm);
-    return { f, r1, r2, during, hit, after, older };
+    return { f, r1, r2, during, hit };
   };
   const s = await scene(JobManager);
   const head = s.during && same(s.during.subarray(0, Buffer.byteLength(prior)), Buffer.from(prior));
   const tail = s.during ? s.during.toString('utf8').slice(Buffer.byteLength(prior)) : '';
   ok(!!(prior.length < 262144 && s.r1 === s.f && s.r2 === s.f && head && /the first new one[\s\S]*the second new one/.test(tail) && s.hit === 0),
     '① the drain never reads the history (its reads refused: none asked) — the earlier bytes stand byte for byte at its head, each new block ADDED after them, in order', { head, tailLen: tail.length, hit: s.hit });
-  ok(!!(s.older && s.older.startsWith(prior) && /the second new one/.test(s.older) && /^\n## drained [^\n]+\n- [^\n]+the third, past the ring\n$/.test(s.after)),
-    '① the ring: past 256 KB the live file moved to `.1` whole (the earlier history and both blocks), the next block starts the live file', { older: s.older && s.older.length, after: s.after.slice(0, 120) });
+  // r9488 (B): THE TRIM on the real store writer — a history past 512 KB keeps its newest 256 KB from a LINE's first byte, the new block in it
+  {
+    const dir = world('hist-trim'), { jm } = engine(JobManager, dir), f = path.join(dir, 'job-notifications-read', 'conv-t.md');
+    let big = ''; for (let k = 0; big.length < 524288 + 4000; k++) big += (k % 20 === 0 ? '\n## drained 2026-01-02T00:00:00.000Z\n' : '') + line(k);
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, big);
+    jm.spillNotifs('conv-t', items('the block that passes 512 KB'));
+    await jm._writer().durable(f);
+    const keep = setInterval(() => { }, 1000);   // the trim lands through the writer's thread: the wait holds the loop itself
+    let trimmed = false; try { trimmed = await until(() => { const b = bytes(f); return !!b && b.length <= 262144 + 400; }, 'the trim landed', 5000); } finally { clearInterval(keep); }
+    const after = trimmed ? realRead.call(fs, f, 'utf8') : '';
+    end(jm);
+    const lines = after.split('\n'), first = lines[0];
+    ok(!!(trimmed && Buffer.byteLength(after) <= 262144 + 400 && /the block that passes 512 KB\n$/.test(after) && (first === '' || /^## drained /.test(first) || /^- 2026-01-01T00:00:\d\d\.000Z jb-0000\d made-up: an earlier notice \d+$/.test(first)) && big.includes(lines.slice(0, 3).join('\n'))),
+      '① r9488 THE TRIM (the real store writer): past 512 KB the history keeps its newest 256 KB through the store\'s own rewrite door — opening on a whole line of what was there, the new block at its end; no `.1`', { trimmed, bytes: Buffer.byteLength(after), first: first.slice(0, 80) });
+    ok(!fs.existsSync(f + '.1'), '① …and nothing beside it: no `.1` (r9488: one file, one road)');
+  }
   const OVER = cut("      const s = this._spillStore(file);\n      s.q.push(block);\n      if (!s.hold) s.ask();\n", "      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, block);   /* MUTANT: the block written over the history */\n", 'the history written over');
   const t = await scene(OVER);
   judged(true, !!(t.during && !t.during.toString('utf8').includes('an earlier notice 0') && t.during.length < 1000),
