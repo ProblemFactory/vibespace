@@ -21,7 +21,8 @@
 // COMMIT 2 (主开发 r9267: the route's page ask, the page's one search, the landing):
 //   ⑧ THE ROUTE — /api/session-history-gap `search=<q>&page=1` over a planted file of 34 MiB or less and one past it, each with its live
 //      conversation's list: the same page shape, newest first; the hits the hub holds carry their index — REDS: the release's `{gap:null}`
-//      for the small file (a copy of the route without the page ask), today's file road oldest first for the big one
+//      for the small file (a copy of the route without the page ask), today's file road oldest first for the big one; the walk reads
+//      each byte of the big file ONCE over its steps — REDS: a step's bytes judged mid-window, a window begun mid-line (both read twice)
 //   ⑨ NO ECHO — the answer (previews aside) and the journal while the route answered carry no query — RED: a copy that echoes it
 //   ⑩ WHO MAY ASK — the page ask's path is classed as today (src/door.js: a PAGE, the owner's cookie decides; an agent's or a job's
 //      bearer meets the cookie gate, an open instance passes every same-origin ask) and the route reads no credential of its own —
@@ -147,14 +148,16 @@ function askWith(TSm, fp, backend, query, { lineBound = CX.LINE_BOUND, ...more }
   try {
     const b1 = Buffer.alloc(1), whole = ent.size > 0 && readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a ? ent.totalLines - 1 : ent.totalLines;
     const hits = [], notSearched = [];
-    let cursor = null, bytes = 0;
+    let cursor = null, bytes = 0, steps = 0;
     for (let n = 0; n < 1000; n++) {
+      steps = n + 1;
       const r = TSm.searchStep({ backend, q: { query, prefix: PREFIX, threadId: backend === 'codex' ? XID : SID, cursor, bytes, found: hits.length, seen: hits.map((h) => h.id), ...more },
         ent, whole, lineBound, notRead: STAND_IN, name: path.basename(fp), read: (b, off, len, pos) => readExactSync(fd, b, off, len, pos) });
       cursor = r.cursor; bytes = r.bytes; hits.push(...r.hits); notSearched.push(...r.notSearched);
       if (r.done) break;
     }
-    return { ids: hits.sort((x, y) => y.line - x.line).map((h) => h.id), notSearched, bytes };
+    const walked = cursor == null ? 0 : (whole < ent.totalLines ? ent.offsets[whole] : ent.size) - (cursor < ent.totalLines ? ent.offsets[cursor] : ent.size);   // the bytes of the lines walked
+    return { ids: hits.sort((x, y) => y.line - x.line).map((h) => h.id), notSearched, bytes, cursor, steps, walked };
   } finally { fs.closeSync(fd); }
 }
 const QUERIES = [];   // every query an op was asked here: none may reach the journal (⑦)
@@ -473,6 +476,17 @@ SECT.push(['⑧', Date.now()]);
      && J(big.body.covered) === J([0, BGF.L.length]) && big.body.more === false,
     `a file of ${sizeB} bytes (past the gate: its resident from line ${gapB && gapB.tailStartLine}): the same shape, ${bh.length} hits newest first — the two the hub holds with their index, the two below its resident without (they land by line)`,
     { got: bh.map((h) => [keyOf(h.id), h.line, h.index]), covered: big.body && big.body.covered });
+  // THE WALK READS EACH BYTE ONCE (4ce39d053's own red: the big file's ask stopped at line 4 with 2 of its 4 hits — each step judged its
+  // bytes mid-window, so the next step read the rest of that window again, about 1.8 times the file, and the ask's bytes ran out). A
+  // query with no candidate (no context read), the ask's bytes 8 MiB and a step's 1 MiB (several steps), the step's clock lifted so the
+  // fact is the bytes' alone: every byte read is a byte of a line walked
+  const ONCE = { maxBytes: 8 * 1048576, step: { bytes: 1048576, ms: 600000 } };
+  const g1 = askWith(TS, BGF.fp, 'claude', 'zzqx-absent', ONCE);
+  const MIDW = MUT.load(TS_REL, anchored(TS_SRC, '    if (now() - t0 >= step.ms || (spent >= step.bytes && !inside(W, j))) break;', '    if (now() - t0 >= step.ms || spent >= step.bytes) break;', 'a step ends mid-window'), 'mid-window');
+  const MIDL = MUT.load(TS_REL, anchored(TS_SRC, ': startFrom(Math.max(0, b - len), j), hi', ': Math.max(0, b - len), hi', 'a window begun mid-line'), 'mid-line');
+  const r1 = askWith(MIDW, BGF.fp, 'claude', 'zzqx-absent', ONCE), r2 = askWith(MIDL, BGF.fp, 'claude', 'zzqx-absent', ONCE);
+  ok(g1.steps > 1 && g1.cursor > 0 && g1.cursor < BGF.L.length && g1.bytes === g1.walked && g1.ids.length === 0 && r1.bytes > r1.walked && r2.bytes > r2.walked,
+    `the walk reads each byte ONCE over its steps: ${g1.steps} steps read ${g1.bytes} bytes, the bytes of the lines walked (${g1.walked}, down to line ${g1.cursor}); RED (a step's bytes judged mid-window): ${r1.bytes} read for ${r1.walked} walked; RED (a window begun mid-line): ${r2.bytes} read for ${r2.walked} walked`);
   const REL = anchored(RS_SRC, "    const pageAsk = typeof req.query.search === 'string' && req.query.search !== '' && req.query.page === '1';\n    if (req.query.search && !pageAsk) return res.status(400).json({ error: 'search-page-required', code: 'search-page-required' });\n", "    const pageAsk = false;\n", 'the release: no page ask');
   const rSmall = await askOf(routeOf(MUT.load(RS_REL, REL, 'release-gate')), SIDKEY, CSID, QK);
   const full = CX.searchJsonlFull(BGF.fp, 'claude', QK), fl = full.matches.map((m) => m.line);
