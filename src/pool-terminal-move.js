@@ -1,0 +1,54 @@
+'use strict';
+// B-ca30 unit 2 (主开发 r9427 fork (a), r9429, r9382 (3)): THE WORDS of the press on a terminal notice that keeps billing paid overage
+// («Move now…»). PURE: imports nothing, CJS, so the hub and the confirm dialog (src/lib/pool-terminal-move-dialog.js) share ONE spelling
+// of every sentence. The confirm says only what is true at the press: the target the plan chose; «stops billing» only when that target
+// does not bill paid overage; the restart sends nothing (it comes back idle); a terminal shows the hub no turn, so whatever runs is said
+// to be stopped; the count only while the press row is counted. A refusal is said BY NAME, a cap with its bound and when it frees.
+const i18nKey = (s) => s;
+const nameOf = (p, id, name) => String((p && p[name]) || (p && p[id]) || '');
+
+/** the confirm's lines for a plan the hub answered ok -> [{key, params}] */
+function moveLines(p) {
+  const target = nameOf(p, 'to', 'toName'), member = nameOf(p, 'member', 'memberName');
+  const lines = [{ key: i18nKey('Move "{title}" from {member} onto {target} now? Its terminal window restarts there and comes back idle: nothing is sent into it.'), params: { title: String((p && p.title) || ''), member, target } }];
+  lines.push({ key: i18nKey('VibeSpace cannot see whether it is working right now: whatever runs in its terminal is stopped, and anything typed there and not sent is lost.'), params: {} });
+  lines.push(p && p.toBillsOverage
+    ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }
+    : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });
+  if (p && p.counted) lines.push({ key: i18nKey('The restart counts as one turn nobody typed, under the spending ceiling.'), params: {} });
+  return lines;
+}
+
+const CAP_BOUND = Object.freeze({ 'hour-cap': 'perIdentityHour', 'day-cap': 'perIdentityDay', 'instance-cap': 'perInstanceDay' });
+/** a refusal of the plan or of the press, by its code -> {key, params}. fmtTime(ms) says an instant in the reader's words */
+function refusalLine(code, p = {}, { fmtTime = (ms) => new Date(ms).toISOString() } = {}) {
+  const target = nameOf(p, 'to', 'toName'), member = nameOf(p, 'member', 'memberName');
+  if (CAP_BOUND[code]) {
+    const L = p && p.limits && typeof p.limits === 'object' ? p.limits : {};
+    const bound = Number.isFinite(Number(L[CAP_BOUND[code]])) ? Number(L[CAP_BOUND[code]]) : null;
+    const at = Number(p && p.retryAfter) > 0 ? fmtTime(Number(p.retryAfter)) : null;
+    const params = { target, bound: bound == null ? '?' : String(bound), when: at || '' };
+    if (code === 'hour-cap') return at ? { key: i18nKey('Not moved: {target} has reached its limit of {bound} turns nobody typed this hour (a restart counts as one). It frees at {when}; the item stays.'), params }
+      : { key: i18nKey('Not moved: {target} has reached its limit of {bound} turns nobody typed this hour (a restart counts as one). The item stays.'), params };
+    if (code === 'day-cap') return at ? { key: i18nKey('Not moved: {target} has reached its limit of {bound} turns nobody typed today (a restart counts as one). It frees at {when}; the item stays.'), params }
+      : { key: i18nKey('Not moved: {target} has reached its limit of {bound} turns nobody typed today (a restart counts as one). The item stays.'), params };
+    return at ? { key: i18nKey('Not moved: this VibeSpace has reached its limit of {bound} turns nobody typed today (a restart counts as one). It frees at {when}; the item stays.'), params }
+      : { key: i18nKey('Not moved: this VibeSpace has reached its limit of {bound} turns nobody typed today (a restart counts as one). The item stays.'), params };
+  }
+  switch (code) {
+    case 'ended': return { key: i18nKey('The conversation has ended: there is nothing to move.'), params: {} };
+    case 'not-terminal': return { key: i18nKey('It no longer runs in a terminal window: the pool moves it by itself.'), params: {} };
+    case 'not-in-pool': return { key: i18nKey('It no longer bills a pool: there is nothing to move.'), params: {} };
+    case 'nobody': return { key: i18nKey('VibeSpace cannot tell which account serves it now, so nothing is moved.'), params: {} };
+    case 'not-paying': return { key: i18nKey('{member} no longer bills paid overage: there is nothing to move.'), params: { member } };
+    case 'cross-move': return { key: i18nKey('Its move changes provider: the pool asks that on its own item, so nothing is moved here.'), params: {} };
+    case 'no-target': return { key: i18nKey('The pool has no other account for it now. To move it, end it and resume it: its account chip choice applies then.'), params: {} };
+    case 'cannot-serve': return { key: i18nKey('{target} cannot take a turn now, so nothing is moved. The pool asks again on its next pass.'), params: { target } };
+    case 'in-flight': return { key: i18nKey('A restart of it is already on its way: nothing more is asked.'), params: {} };
+    case 'target-changed': return { key: i18nKey('The pool chose another account since this was shown: nothing was moved. Open it again to see where it goes now.'), params: {} };
+    case 'human_only': case 'cross_site': return { key: i18nKey('Only a person on this VibeSpace page can move it.'), params: {} };
+    default: return { key: i18nKey('Not moved: the hub refused it ({code}). The item stays.'), params: { code: String(code || '?') } };
+  }
+}
+
+module.exports = { moveLines, refusalLine, CAP_BOUND };

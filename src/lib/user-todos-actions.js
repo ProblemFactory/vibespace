@@ -25,6 +25,7 @@ import { isProposal } from '../end-proposal.js'; // PURE (CJS, lane login-reques
 import { wakeGrantRowsNode, loadWakeGrantRows, wakeGrantHeldNode } from './wake-grant-rows.js'; // piece 7's ONE helper — the proposal card's job rows (lane login-request-card piece 3b)
 import { ROW_OF as FORYOU_ROW_OF, buttonsOf, opensOf } from '../foryou-actions.js';   // lane vault-use-grants round 7: the For-you action registry — which items declare `localizeDetail` (a registry read, never a type-literal branch — §78)
 import { fetchJson, showToast } from './utils.js';
+import { openTerminalMoveDialog } from './pool-terminal-move-dialog.js';   // B-ca30 unit 2: the terminal notice press, its confirm
 import { replyButtonState, liveDotState, LIVE_DOT_WHY, restoreDetails, badgeWords, saidLine, itemTextOf, itemDetailLinesOf, itemRecordLinesOf, itemFoldLinesOf } from './user-todos-layout.js'; // PURE: the reply verdict + the running dot (design-user-inbox-reply D1.5/D1.7); restoreDetails = the whole detail this client already saw survives a snapshot that previews it
 import { showInstallDialog, launchDpr, launchUiScale } from './desktop-app-launcher.js';
 import { agentUpdateAction, isAgentOld } from './agent-update-door.js'; // B-bd27 X1: a refusal for an old agent carries its door as the toast's action
@@ -589,6 +590,7 @@ export function inboxModel(app) {
     { const btn = rec && rec.action ? (buttonsOf(rec.action.type) || []).find((b) => b.answer === answer) : null;
       if (btn && btn.door === 'jump') { jump(rec.sessionKey || null, rec); return true; }
       if (btn && btn.door === 'job-secrets') return answerJobSecrets(answer);   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
+      if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }
     if (rec && rec.action && rec.action.type === 'exit-run-ask') {
