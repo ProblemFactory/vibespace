@@ -24,6 +24,12 @@ import { endId } from './lib/ends-by-identity.mjs';   // 2.369.426's kill law in
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
+// 主开发 r9007 (2) / r9236 (lane bl-jobs — the split, in lane bl-ci's form of record 3257): the RED CONTROLS whose RUNS cost a second or more
+// each (§1's three record scenes, §2's two words scenes — measured ALONE by probe 9be78996e, run 9be78996e-20261206011808-both) run in
+// the heavy twin scripts/test-stop-record-reds.mjs (STOP_RECORD_REDS=1, this whole file), guarded where they stand, never re-indented;
+// every law keeps its GREEN leg here, and the reds that run side by side or compiled (§5, §6, §7) stay
+const REDS = process.env.STOP_RECORD_REDS === '1';
+const toTwin = (what) => console.log(`  RED (${what}): run by the heavy twin test-stop-record-reds (r9236)`);
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const M = require('../src/job-model.js');
 const { JobManager } = require('../src/jobs.js');
@@ -122,12 +128,15 @@ ok(R1.gAlive === false, 'the stop ENDED G — the record kept it (neither the wa
 ok(R1.aAlive === true, 'THE KILL LAW (r6110): a record row whose pid a STRANGER now holds — another start — is NEVER signalled: witness A alive with its own start', { aAlive: R1.aAlive, said: R1.said, states: R1.states, ab: R1.ab });
 ok(R1.bAlive === false, '…its CONTROL: the same row with the TRUE start is the record\'s, and the stop ends it (witness B)', { bAlive: R1.bAlive, said: R1.said, states: R1.states, ab: R1.ab });
 ok(R1.hAlive === true, 'r6110 (a): what the stop keeps out never enters the record — H, started under a hub\'s shape, is LEFT ALONE although its chain no longer reaches the hub at the stop', { hAlive: R1.hAlive });
-const R1r = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), /^ {2}for \(const r of recordNow\(\)\) .*\n/m, '', 'the stop without the record'), 'rec-red');
-ok(R1r.g && R1r.gAlive === true, 'RED (the stop without the record — the release\'s reach): G is LEFT RUNNING', { gAlive: R1r.gAlive });
-const R1k = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), 'if (now && now[1] === r[1]) out.push(', 'if (now) out.push(', 'the record without its start comparison'), 'rec-nocmp');
-ok(R1k.aAlive === false, 'RED (recordNow without its start comparison): the STRANGER is signalled — witness A ended', { aAlive: R1k.aAlive, said: R1k.said, states: R1k.states });
-const R1h = await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || keptNow.has(r[0])) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep');
-ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out at record time): H, under a hub\'s shape when it was walked, is ENDED at the stop', { hAlive: R1h.hAlive });
+const R1r = REDS ? await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), /^ {2}for \(const r of recordNow\(\)\) .*\n/m, '', 'the stop without the record'), 'rec-red') : null;
+if (REDS) ok(R1r.g && R1r.gAlive === true, 'RED (the stop without the record — the release\'s reach): G is LEFT RUNNING', { gAlive: R1r.gAlive });
+else toTwin('the stop without the record');
+const R1k = REDS ? await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), 'if (now && now[1] === r[1]) out.push(', 'if (now) out.push(', 'the record without its start comparison'), 'rec-nocmp') : null;
+if (REDS) ok(R1k.aAlive === false, 'RED (recordNow without its start comparison): the STRANGER is signalled — witness A ended', { aAlive: R1k.aAlive, said: R1k.said, states: R1k.states });
+else toTwin('recordNow without its start comparison');
+const R1h = REDS ? await recordScene((a, b) => anchored(plant(PACE(WRAP), a, b), ' || keptNow.has(r[0])) continue;', ') continue;', 'the record without the stop\'s keep-out'), 'rec-nokeep') : null;
+if (REDS) ok(R1h.h && R1h.hAlive === false, 'RED (the record without the stop\'s keep-out at record time): H, under a hub\'s shape when it was walked, is ENDED at the stop', { hAlive: R1h.hAlive });
+else toTwin("the record without the stop's keep-out");
 // r8930 (b): THE SCENES' OWN PROCESSES ARE ENDED WHILE THE STAND-IN STILL SEES THEM — a witness set free like the scenes' (re-parented
 // away from here, held by identity in `ours`). RED first, the release's exit order: its table gone, the stand-in hides it, its end
 // reads it gone and NOTHING is signalled. Then the exit's own end, the table in place: every held process ended by identity
@@ -208,10 +217,12 @@ let R2s = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2s = { ...(
 if (!R2s.met) ok(false, unformedRec(R2s), { past: R2s.past, reach: R2s.run.reach });
 ok(R2s.ended && !((R2s.run.reach || {}).unseen > 0), `r7534 (c): a member past the rows that the stop's reach SIGNALLED is never counted «could not look at» — its SIGTERM landed, it outlived it, the count says nothing of it (try ${R2s.tries})`, { reach: R2s.run.reach, said: R2s.log.split('\n').filter((l) => /could not look/.test(l)) });
 const RACED = anchored(REACHED, ' && !landed(termKey(r))', '', 'the count before r7534 (every live member past the rows)');
-let R2x = null; for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2x = { ...(await wordsScene(RACED, `words-raced-${k}`, life, { ignoreTerm: true })), tries: k }; if (R2x.met) break; }
-ok(R2x.met && (R2x.run.reach || {}).unseen === 2, 'RED (the count before r7534): it says «could not look at 2» of the very processes its own stop signalled (the leg above bites)', { reach: R2x.run.reach, met: R2x.met });
-const R2r = await wordsScene(noReach, 'words-red');
-ok(R2r.ended && !R2r.run.reach, 'RED (the exit record without its reach): the run carries nothing of what its stop could not look at', R2r.run.reach || null);
+let R2x = null; if (REDS) for (let k = 1, life = 1; k <= 4; k++, life *= 2) { R2x = { ...(await wordsScene(RACED, `words-raced-${k}`, life, { ignoreTerm: true })), tries: k }; if (R2x.met) break; }
+if (REDS) ok(R2x.met && (R2x.run.reach || {}).unseen === 2, 'RED (the count before r7534): it says «could not look at 2» of the very processes its own stop signalled (the leg above bites)', { reach: R2x.run.reach, met: R2x.met });
+else toTwin('the count before r7534');
+const R2r = REDS ? await wordsScene(noReach, 'words-red') : null;
+if (REDS) ok(R2r.ended && !R2r.run.reach, 'RED (the exit record without its reach): the run carries nothing of what its stop could not look at', R2r.run.reach || null);
+else toTwin('the exit record without its reach');
 // THE RED's ROAD, FORMED AT WILL (no load, no signal): a record that never walks before the stop (its pace placed past the scene) —
 // no member past its rows, «0 of the two» with the last look cut: the gate's reading; its witness says «not formed», so no leg judges it
 const FROZEN = anchored(WORDS, 'const RECORD = { paceMs: 100,', 'const RECORD = { paceMs: 600000,', 'a record that never walks before the stop');
