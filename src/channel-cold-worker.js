@@ -84,6 +84,22 @@ async function judged(dir, m, s) {
   } catch (e) { if (e && e.reason) return { torn: { seg: s.seg, reason: e.reason }, read: buf.length }; throw e; }
 }
 
+/** C5 unit B (ii): the lines of ords of one generation as text (null where a line cannot be read) — one open a segment; with `yieldSegs`
+ *  a turn between segments (a long run's first order is a walk of its own) */
+async function linesOf(dir, g, ords, yieldSegs) {
+  const out = new Array(ords.length).fill(null), bySeg = new Map();
+  ords.forEach((o, k) => { const r = X.lineAt(g, o); let a = bySeg.get(r.seg); if (!a) bySeg.set(r.seg, (a = [])); a.push([k, r]); });
+  for (const [seg, ks] of bySeg) {
+    let fh;
+    try { fh = await fs.promises.open(path.join(dir, segName(seg)), 'r'); openNow++; } catch { continue; }
+    try { for (const [k, r] of ks) { try { out[k] = (await readOn(fh, r.offset, r.length)).toString('utf8'); } catch { out[k] = null; } } }
+    finally { try { await fh.close(); openNow--; } catch { closeFailed++; } }
+    if (yieldSegs) await turn();
+  }
+  return out;
+}
+const RUNS = new Map();   // C5 unit B (ii): `${dir}|${stamp}|${at}` → a long run's order {ids, ords, bytes}, kept by insertion
+let runBytes = 0;
 /** a walk's step (r8142 (2)): it started, or read one more segment — the store's bound for this call starts again */
 const beat = (m) => { try { parentPort.postMessage({ id: m.id, progress: true }); } catch { } };
 const OPS = {
@@ -165,6 +181,39 @@ const OPS = {
     r.parsed.threads.forEach((l, i) => { const e = F.namesEntry(l); if (runs.every((x) => e.includes(x))) hits.push({ i, line: l }); });
     return { hits, read: r.read };
   },
+  /** C5 unit B (ii) (主开发 r9406): ONE PAGE OF A LONG RUN of one time in KEY order — the run's order (its live ords sorted by id) built
+   *  here once a generation (its lines read, one open a segment, a turn between segments) and KEPT here (m.keep runs / m.keepBytes, the
+   *  oldest dropped first; a run alone past the bytes is not kept: ordered again for the next page); the page's m.count lines after
+   *  m.after read and handed over with the page's last key and whether more follow → {items: [{ord, text}], lastKey, more, kept} */
+  async runPage(m) {
+    const g = m.gen, key = `${m.dir}|${m.stamp}|${m.at}`;
+    let run = RUNS.get(key);
+    if (!run) {
+      const lo = X.seek(g, m.at), hi = X.seekBelow(g, m.at), ords = [];
+      for (let p = lo; p < hi; p++) { const o = g.T[p]; if (!(g.F[o] & (X.DEAD | X.SHADOWED))) ords.push(o); }
+      const texts = await linesOf(m.dir, g, ords, true);
+      const pairs = [];
+      ords.forEach((o, k) => { let id = null; try { const l = texts[k] == null ? null : JSON.parse(texts[k]); id = l && typeof l.id === 'string' ? l.id : null; } catch { id = null; } if (id != null) pairs.push([id, o]); });
+      pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+      run = { ids: pairs.map((p) => p[0]), ords: Uint32Array.from(pairs.map((p) => p[1])), bytes: 0 };
+      for (const id of run.ids) run.bytes += 2 * id.length + 24;
+      run.bytes += run.ords.byteLength;
+      if (run.bytes <= m.keepBytes) {
+        RUNS.set(key, run); runBytes += run.bytes;
+        for (const [k0, r0] of RUNS) { if (RUNS.size <= m.keep && runBytes <= m.keepBytes) break; RUNS.delete(k0); runBytes -= r0.bytes; }
+      }
+    }
+    const pre = `${m.acct}/`;
+    let from = 0;
+    if (m.after != null) {
+      const a = String(m.after);
+      if (a.startsWith(pre)) { const id = a.slice(pre.length); let lo = 0, hi = run.ids.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (run.ids[mid] <= id) lo = mid + 1; else hi = mid; } from = lo; }
+      else from = a < pre ? 0 : run.ids.length;   // a key of another account: this whole block after it, or before it
+    }
+    const to = Math.min(run.ids.length, from + m.count), take = Array.from(run.ords.subarray(from, to));
+    const texts = await linesOf(m.dir, g, take, false);
+    return { items: take.map((ord, k) => ({ ord, text: texts[k] })), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
+  },
   /** the newest time of the archive — from the rows, proven by the whole parse (主开发 r7266: a head's times are never trusted alone) */
   async newest(m) {
     let at = 0; const torn = [];
@@ -178,7 +227,7 @@ const OPS = {
     return { at: at || null, torn };
   },
 };
-const KEYED = new Set(['manifest', 'rows']);
+const KEYED = new Set(['manifest', 'rows', 'runPage']);
 
 let chain = Promise.resolve();
 function run(m) {
