@@ -535,28 +535,32 @@ console.log('— ⑨ B-346d: the Stop by identity over its namespace; a boot re-
 }
 const sleeper = () => spawn('/bin/sleep', ['300'], { argv0: 'agent-browser-linux-x64', env: { AGENT_BROWSER_DAEMON: '1' }, stdio: 'ignore' });
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** a stand-in killed and REAPED: polled, never a fixed wait (the row's own time, r9551 L8) */
+const goneBy = async (pid, ms = 1000) => { const t0 = Date.now(); while (F.pidAlive(pid) && Date.now() - t0 < ms) await pause(10); };
 /** one profile, its record and its namespace folder; `kind`: 'ready-dead' (the keeper's daemon ended alone, the record still ready),
  *  'stopped' (the record not live), 'mediated', 'ephemeral'; `foreign`: the lease answers from another namespace's folder */
-async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 'user' } = {}) {
+async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 'user', stale = false, step = 0 } = {}) {
   const base = path.join(ROOT, 'stop-' + tag), dataDir = path.join(base, 'data'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const eph = kind === 'ephemeral', pid0 = eph ? 'bp-e0000091' : 'bp-00000091', ns = `vs-${pid0}`, KEY = 'bk-000000b1', LEASE = `vs-${KEY}`;
-  const kd = sleeper(); await pause(60); const kst = F.procStart(kd.pid);
-  const ld = sleeper(); await pause(60);   // the conversation's session daemon: born after the keeper's
-  for (const n of [ns, LEASE]) fs.writeFileSync(path.join(run, n + '.sock'), '');
-  if (kind !== 'stopped') { try { kd.kill('SIGKILL'); } catch { } await pause(80); }   // the keeper's own daemon gone (a live record's Stop never waits its grace on a stand-in)
+  const kd = sleeper(); await pause(20); const kst = F.procStart(kd.pid);
+  const ld = sleeper(); await pause(20);   // the conversation's session daemon: born after the keeper's
+  const STALE = 'vs-bk-000000b9';   // r9551 (F1): a socket file whose session has no process (a daemon ended hard leaves exactly that)
+  for (const n of [ns, LEASE, ...(stale ? [STALE] : [])]) fs.writeFileSync(path.join(run, n + '.sock'), '');
+  if (kind !== 'stopped' && kind !== 'ready-other') { try { kd.kill('SIGKILL'); } catch { } await goneBy(kd.pid); }   // the keeper's own daemon gone (a live record's Stop never waits its grace on a stand-in)
   const prof = { id: pid0, label: 'Stop ' + tag, dir: path.join(base, 'prof'), createdAt: NOW - 9 * H, ...(kind === 'mediated' ? { sharing: 'instance' } : {}), ...(eph ? { ephemeral: true, owner: { kind: 'conversation', id: KEY } } : {}) };
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [prof], leases: [{ profileId: pid0, browserKey: KEY, at: NOW - H }],
-    browsers: { [pid0]: { profileId: pid0, ns, pid: kd.pid, starttime: kst, socketDir: run, hostId: null, external: false, state: kind === 'stopped' ? 'stopped' : 'ready', ...(kind === 'stopped' ? { endedAt: Date.now() - MIN, lastError: 'the browser daemon exited while VibeSpace was down' } : {}) } } }));
+    browsers: { [pid0]: { profileId: pid0, ns, pid: kd.pid, starttime: kind === 'ready-other' ? Number(kst) - 1 : kst, socketDir: run, hostId: null, external: false, state: kind === 'stopped' ? 'stopped' : 'ready', ...(kind === 'stopped' ? { endedAt: Date.now() - MIN, lastError: 'the browser daemon exited while VibeSpace was down' } : {}) } } }));
   const asked = [];
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
   const runtime = Object.assign(Object.create(rt0), {
-    info: async (n, o) => { const sess = (o && o.extraEnv && o.extraEnv.AGENT_BROWSER_SESSION) || n; asked.push(sess); return sess === LEASE ? { ok: true, active: true, pid: ld.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } } : { ok: true, active: false, pid: null, raw: { code: 0 } }; },
+    info: async (n, o) => { const sess = (o && o.extraEnv && o.extraEnv.AGENT_BROWSER_SESSION) || n; asked.push(sess); if (sess === STALE) return { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } }; return sess === LEASE ? { ok: true, active: true, pid: ld.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } } : { ok: true, active: false, pid: null, raw: { code: 0 } }; },
     closeAll: async () => ({ ok: true, code: 0, stdout: '', stderr: '' }) });
   const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
-  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: async () => [] });
+  let clk = Date.now(); const nowFn = step ? () => (clk += step) : () => Date.now();   // a stepping clock (the ladder's grace passes in a few real turns)
+  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: async () => [], ...(step ? { now: nowFn } : {}) });
   let ans = null, err = null; try { ans = await kk.stop(pid0, { why }); } catch (e) { err = String(e && e.message); }
-  const r = { leaseStands: F.pidAlive(ld.pid) && F.sameProcess(ld.pid, F.procStart(ld.pid)), leasePid: ld.pid, state: ans && ans.state, lastError: (ans && ans.lastError) || '', note: (ans && ans.note) || '', err, asked: asked.slice(), lines: lines.filter((l) => /namespace|NOT stopped|still stands/.test(l)) };
+  const r = { kdStands: F.pidAlive(kd.pid) && F.sameProcess(kd.pid, kst), leaseStands: F.pidAlive(ld.pid) && F.sameProcess(ld.pid, F.procStart(ld.pid)), leasePid: ld.pid, state: ans && ans.state, lastError: (ans && ans.lastError) || '', note: (ans && ans.note) || '', err, asked: asked.slice(), lines: lines.filter((l) => /namespace|NOT stopped|still stands/.test(l)) };
   kk.shutdown();
   for (const c of [kd, ld]) { try { c.kill('SIGKILL'); } catch { } }
   return r;
@@ -565,7 +569,7 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
   const a = await stopLeg(K, 'a');
   ok(!a.leaseStands && a.state === 'stopped' && a.asked.includes('vs-bk-000000b1') && a.lines.some((l) => /ended 1 daemon of its namespace by identity: pid \d+ \(vs-bk-000000b1, ended\)/.test(l)), '⑨(a) the keeper\'s own daemon ended alone, the conversation\'s session daemon alive, the record still ready (the probe\'s S5): the Stop ENDS that daemon by its pid and start and says it', a);
   const b = await stopLeg(K, 'b', { kind: 'stopped' });
-  ok(!b.leaseStands && b.state === 'stopped' && /the stop ended 1 daemon of this profile that still ran/.test(b.note), '⑨(b) a record NOT live (stopped at a hub start) whose namespace still runs a session daemon: the Stop is no no-op — it ends it by identity and says so on the row', b);
+  ok(!b.leaseStands && !b.kdStands && b.state === 'stopped' && /the stop ended 2 daemons of this profile that still ran \(pid \d+, \d+\)/.test(b.note), '⑨(b) a record NOT live (stopped at a hub start) whose namespace still runs a session daemon and whose own recorded daemon still runs: a person\'s Stop is no no-op — both are ended by identity (r9551 F2b: a person can always end their own browser) and the row says so', b);
   const KNo = keeperCopy('no-sweep', [['    if (!names.length) return out;\n', '    return out;\n']]);
   const ar = KNo ? await stopLeg(KNo, 'a-red') : null, br = KNo ? await stopLeg(KNo, 'b-red', { kind: 'stopped' }) : null;
   ok(gateOf(ar) && ar.leaseStands && gateOf(br) && br.leaseStands, '⑨(a)(b) RED CONTROL (the release: no sweep of the namespace): the conversation\'s daemon still stands after the Stop, both forms', { ar, br });
@@ -576,33 +580,37 @@ async function stopLeg(Kmod, tag, { kind = 'ready-dead', foreign = false, why = 
   ok(gateOf(mr) && !mr.leaseStands, '⑨(c) RED CONTROL (a copy without the filter): the mediated profile\'s conversation daemon is ended', mr);
   const f = await stopLeg(K, 'f', { foreign: true });
   ok(f.leaseStands && f.state === 'failed' && /NOT stopped — a daemon of this profile still stands: pid \d+ \(vs-bk-000000b1: its socket folder is not this record's namespace: not proven, left\)/.test(f.lastError), '⑨(e) what is NOT proven is LEFT and SAID with its pid; a person\'s Stop never answers «stopped» while it stands (the row reads failed)', f);
-  const KNw = keeperCopy('stopped-alone', [["    if (why === 'user') rec.state = 'failed';\n", '']]);
+  const KNw = keeperCopy('stopped-alone', [["    if (why === 'user') { rec.state = 'failed'; rec.standing = true; }\n", "    if (why === 'user') { rec.standing = true; }\n"]]);
   const fr = KNw ? await stopLeg(KNw, 'f-red', { foreign: true }) : null;
   ok(gateOf(fr) && fr.leaseStands && fr.state === 'stopped', '⑨(e) RED CONTROL (a copy whose answer keeps «stopped»): the row says stopped while the daemon stands', fr);
 }
 /** the boot over a record whose daemon the table shows: `scene` 'silent' (the recorded process, its session info runs out, its page
  *  answers — adoption), 'replaced' (another daemon under the record's mark: proven or `foreign`) */
-async function bootScene(Kmod, tag, { scene = 'silent', foreign = false } = {}) {
+async function bootScene(Kmod, tag, { scene = 'silent', foreign = false, silentReplaced = false, bornBefore = false, ticks = false } = {}) {
   const base = path.join(ROOT, 'boot9-' + tag), dataDir = path.join(base, 'data'), cfg = path.join(dataDir, 'browser-env'), run = path.join(base, 'ns', 'run');
   fs.mkdirSync(cfg, { recursive: true }); fs.mkdirSync(run, { recursive: true });
   const pid0 = 'bp-00000092', ns = `vs-${pid0}`, [PX] = await deadPorts(1);
-  const old = sleeper(); await pause(60); const ost = F.procStart(old.pid);
-  const d = sleeper(); await pause(60); const dst = F.procStart(d.pid);
-  if (scene === 'replaced') { try { old.kill('SIGKILL'); } catch { } await pause(80); }
+  let old, ost, d, dst;
+  if (bornBefore) { d = sleeper(); await pause(40); dst = F.procStart(d.pid); old = sleeper(); await pause(20); ost = F.procStart(old.pid); }   // 40 ms: two clock ticks apart, so «born before» is strict   // the replaced daemon born BEFORE the record's (r9551 L2)
+  else { old = sleeper(); await pause(20); ost = F.procStart(old.pid); d = sleeper(); await pause(20); dst = F.procStart(d.pid); }
+  if (scene === 'replaced') { try { old.kill('SIGKILL'); } catch { } await goneBy(old.pid); }
   const url = `ws://127.0.0.1:${PX}/devtools/browser/aaaaaaaa-9999-xxxx`;
   const recd = scene === 'silent' ? { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url } : { pid: old.pid, starttime: ost, state: 'ready', cdpUrl: url };
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1, profiles: [{ id: pid0, label: 'Boot ' + tag, dir: path.join(base, 'prof'), createdAt: NOW - 9 * H }], leases: [],
     browsers: { [pid0]: { profileId: pid0, ns, socketDir: run, hostId: null, external: false, ...recd } } }));
   const live = scene === 'silent' ? old : d;
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
-  const runtime = Object.assign(Object.create(rt0), { info: async () => (scene === 'silent' ? { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout' } } : { ok: true, active: true, pid: d.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } }) });
+  const runtime = Object.assign(Object.create(rt0), { info: async () => (scene === 'silent' || silentReplaced ? { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } } : { ok: true, active: true, pid: d.pid, socketDir: foreign ? path.join(base, 'other', 'run') : run, raw: { code: 0 } }) });
   const dirC = path.join(base, 'chrome'); fs.mkdirSync(dirC, { recursive: true }); fs.writeFileSync(path.join(dirC, 'DevToolsActivePort'), `${PX}\n/devtools/browser/aaaaaaaa-9999-xxxx\n`);
-  const rows = scene === 'replaced' ? [dmn(d.pid, dst, MIN, { AGENT_BROWSER_CONFIG: path.join(cfg, `machine-${pid0}.json`) }), { pid: 99001, ppid: d.pid, starttime: dst, argv: ['/usr/bin/google-chrome', `--user-data-dir=${dirC}`] }] : [];
+  const rows = scene === 'replaced' ? [dmn(d.pid, dst, MIN, { AGENT_BROWSER_CONFIG: path.join(cfg, `machine-${pid0}.json`) }), { pid: 99001, ppid: d.pid, starttime: dst, argv: ['/usr/bin/google-chrome', `--user-data-dir=${dirC}`] }]
+    : ticks ? [dmn(old.pid, ost, MIN, { AGENT_BROWSER_CONFIG: path.join(cfg, `machine-${pid0}.json`) }), { pid: 99002, ppid: old.pid, starttime: ost, argv: ['/usr/bin/google-chrome', `--user-data-dir=${dirC}`] }] : [];
   const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
-  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set(), install: false, log, now: () => Date.now(), tickMs: 3600e3, runtime,
+  let clk = Date.now();
+  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set(), install: false, log, now: () => clk, tickMs: 3600e3, runtime,
     pageAsk: async () => ({ list: true, pages: [{ targetId: 'T0000092', url: 'https://app.example/', answered: true, reached: true }] }),
     daemonTable: async () => rows, endIdentity: async (pid, st) => { lines.push(`ENDED-BY-SEAM ${pid}:${st}`); for (const c of [old, d]) if (c.pid === pid) { try { c.kill('SIGKILL'); } catch { } } return 'ended'; } });   // the stand-in ended by its own handle (test-pid-identity: a suite signals no number of its own)
   await kk.boot();
+  if (ticks) { for (const dt of [61_000, 122_000]) { clk += dt === 61_000 ? 61_000 : 61_000; try { await kk.orphanCensus('tick', clk, { force: true }); } catch (e) { lines.push(`CENSUS-THREW ${e && e.message}`); } } }   // r9551 (L7): the census a minute and two after a silent re-own
   const v = kk.browserOf(pid0) || {};
   const r = { state: v.state, pid: v.pid, note: v.note || '', notStartedByHub: !!v.notStartedByHub, liveStands: F.pidAlive(live.pid) && F.sameProcess(live.pid, F.procStart(live.pid)), livePid: live.pid, lines: lines.filter((l) => /boot: the browser daemon|ENDED-BY-SEAM|RE-OWNED|REPORTED/.test(l)) };
   kk.shutdown();
@@ -626,11 +634,12 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false } = {}) 
 
 
 /** (h) an EPHEMERAL start whose recorded daemon is silent (its session info runs out) while that daemon is still the recorded process */
-async function ephStart(Kmod, tag) {
+async function ephStart(Kmod, tag, { gone = false, refusal = 'silent', twice = false } = {}) {
   const B = require('../src/browser-profiles.js');
   const base = path.join(ROOT, 'eph9-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
   const KEY = 'bk-000000c9', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
-  const d = sleeper(); await pause(60); const dst = F.procStart(d.pid);
+  const d = sleeper(); await pause(20); const dst = F.procStart(d.pid);
+  if (gone) { try { d.kill('SIGKILL'); } catch { } await goneBy(d.pid); }   // r9551 (L3): the recorded process GONE — the start launches anew
   const pid0 = 'bp-000000c9';
   (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
     profiles: [{ id: pid0, label: 'Ephemeral ' + tag, ephemeral: true, owner: { kind: 'conversation', id: KEY }, dir: null, createdAt: NOW - H }], leases: [],
@@ -638,13 +647,14 @@ async function ephStart(Kmod, tag) {
   const launches = [];
   const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
   const runtime = Object.assign(Object.create(rt0), {
-    info: async () => ({ ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout' } }),
+    info: async () => (refusal === 'cli' ? { ok: false, active: false, pid: null, raw: { code: 'browser_cli_unconfirmed', error: 'browser_cli_unconfirmed: a stand-in' } } : { ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout', killed: true } }),
     launch: async (...a) => { launches.push(a[0]); return { ok: false, code: 1, stdout: '', stderr: 'a stand-in launch', error: 'a stand-in launch' }; } });
   const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
   const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: async () => [] });
-  let code = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { code = (e && e.code) || String(e && e.message); }
+  let code = null, msg = '', msg2 = ''; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { code = (e && e.code) || String(e && e.message); msg = String((e && e.message) || ''); }
+  if (twice) { try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { msg2 = String((e && e.message) || ''); } }
   const rec = kk._reg().browsers[pid0] || {};
-  const r = { code, launches: launches.length, stands: F.pidAlive(d.pid) && F.sameProcess(d.pid, dst), pid: rec.pid, recPid: d.pid, state: rec.state, said: lines.some((l) => /NOT started again — its recorded daemon \(pid \d+\) did not answer/.test(l)) };
+  const r = { code, msg, msg2, launches: launches.length, stands: F.pidAlive(d.pid) && F.sameProcess(d.pid, dst), pid: rec.pid, recPid: d.pid, state: rec.state, said: lines.some((l) => /NOT started again — its recorded daemon \(pid \d+\) is still that process/.test(l)) };
   kk.shutdown();
   try { d.kill('SIGKILL'); } catch { }
   return r;
@@ -655,6 +665,81 @@ async function ephStart(Kmod, tag) {
   const KNh = keeperCopy('eph-relaunch', [['      if (info && !info.ok && cliAsked(info) && prev && Number.isInteger(prev.pid)', '      if (false && info && !info.ok && cliAsked(info) && prev && Number.isInteger(prev.pid)']]);
   const hr = KNh ? await ephStart(KNh, 'h-red') : null;
   ok(gateOf(hr) && hr.launches >= 1, '⑨(h) RED CONTROL (the candidate\'s start): a SECOND launch under the same pairs over the silent daemon', hr);
+}
+
+
+console.log('— ⑩ B-346d\'s follow (主开发 r9551, the round wf_8807c426-b11): the opposite harm, the small items and the missing legs');
+/** a copy of the PURE orphans module with one anchor edited, for a keeper copy to load (keeperCopy's third argument) */
+function orphansCopy(name, from, to) {
+  const t = editAnchor(fs.readFileSync(path.join(SRCDIR, 'browser-orphans.js'), 'utf8'), from, to, 'src/browser-orphans.js');
+  const f = path.join(ROOT, `orphans-${name}.js`); fs.writeFileSync(f, /require\((['"])\.\.?\//.test(t) ? absReq(t, SRCDIR) : t); return f;   // a module with no relative require is copied as it is
+}
+{
+  // F1: a stale socket file is not a daemon
+  const st = await stopLeg(K, 'stale', { stale: true });
+  ok(!st.leaseStands && st.state === 'stopped' && !/NOT stopped/.test(st.lastError) && st.asked.includes('vs-bk-000000b9'), '⑩ F1 A STALE SOCKET FILE IS NOT A DAEMON: a session whose socket file stands but does not answer, with no process of it in the table, is not said to stand — a person\'s Stop reads stopped (the file left where it is)', st);
+  const KF1 = keeperCopy('stale-stands', [], orphansCopy('stale-stands', '      if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push(', '      if (true) leave.push('));
+  const str = KF1 ? await stopLeg(KF1, 'stale-red', { stale: true }) : null;
+  ok(gateOf(str) && str.state === 'failed' && /NOT stopped — a daemon of this profile still stands: a daemon \(vs-bk-000000b9/.test(str.lastError), '⑩ F1 RED CONTROL (the cure\'s first form: a silent socket stands): the row reads failed «NOT stopped» with nothing standing', str);
+  // F2b: a person's Stop of a not-live record ends its own recorded daemon (also with nothing else in its namespace)
+  const KF2b = keeperCopy('own-left', [["        if (why === 'user' && isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && pidVerdictOf(rec) === 'ours') {", '        if (false) {']]);
+  const own = KF2b ? await stopLeg(KF2b, 'own-red', { kind: 'stopped' }) : null;
+  ok(gateOf(own) && own.kdStands, '⑩ F2b RED CONTROL (no end of the recorded daemon): a person\'s Stop leaves the not-live record\'s own daemon running', own);
+  // L5 (i): a not-live record whose sweep leaves an unproven daemon: a person's Stop reads failed, said
+  const nl = await stopLeg(K, 'nl-left', { kind: 'stopped', foreign: true });
+  ok(nl.leaseStands && nl.state === 'failed' && /NOT stopped — a daemon of this profile still stands: pid \d+ \(vs-bk-000000b1: its socket folder is not this record's namespace/.test(nl.lastError) && !nl.kdStands, '⑩ L5 a record NOT live whose namespace keeps a daemon not proven: a person\'s Stop reads failed and names it (its own recorded daemon ended)', nl);
+  // S1 + S3: the clause replaces itself; a stop that is not a person's never reads «NOT stopped»
+  const idle = await stopLeg(K, 'idle', { foreign: true, why: 'idle' });
+  ok(idle.state === 'stopped' && /a daemon of this profile could not be ended: pid \d+/.test(idle.lastError) && !/NOT stopped/.test(idle.lastError), '⑩ S3 a Stop that is not a person\'s (idle): «stopped» with «a daemon of this profile could not be ended» — never «NOT stopped» on a stopped row', idle);
+  // L4: the ladder's second look — the first look forced «ours» on a pid that is another start: never signalled
+  const P1 = ['        const v = pidVerdictOf(rec);\n        if (v === \'ours\') {\n          recaptureBrowser(rec, \'the stop\');', '        const v = \'ours\';\n        if (v === \'ours\') {\n          recaptureBrowser(rec, \'the stop\');'];
+  const KL4 = keeperCopy('first-look-ours', [P1]);
+  const l4 = KL4 ? await stopLeg(KL4, 'l4', { kind: 'ready-other', step: 5000 }) : null;
+  ok(gateOf(l4) && l4.kdStands, '⑩ L4 THE LADDER\'S SECOND LOOK: the first look made to pass on a pid that is ANOTHER start — the second, at the signal, sends nothing: that process stands', l4);
+  const PK = ['process', 'kill('].join('.');   // the product's own signal call, spelled from pieces (test-pid-identity counts a suite's literal sites)
+  const KL4r = keeperCopy('first-look-ours-no-second', [P1, [`          if (F.sameProcess(rec.pid, rec.starttime)) { try { ${PK}rec.pid, 'SIGTERM');`, `          { try { ${PK}rec.pid, 'SIGTERM');`], [`          if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { try { ${PK}rec.pid, 'SIGKILL');`, `          if (F.pidAlive(rec.pid)) { try { ${PK}rec.pid, 'SIGKILL');`]]);
+  const l4r = KL4r ? await stopLeg(KL4r, 'l4-red', { kind: 'ready-other', step: 5000 }) : null;
+  ok(gateOf(l4r) && !l4r.kdStands, '⑩ L4 RED CONTROL (no second look): that other process is signalled and ended', l4r);
+}
+{
+  // L1: restarted under the record AND silent at the re-own: reported and left
+  const l1 = await bootScene(K, 'l1', { scene: 'replaced', silentReplaced: true });
+  ok(l1.liveStands && l1.state !== 'ready' && new RegExp(`a live browser daemon \\(pid ${l1.livePid}\\) still holds this profile — not the process the hub recorded, and it did not answer its session info within its bound`).test(l1.note) && !l1.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑩ L1 a daemon RESTARTED under the record and SILENT at the re-own (the commonest real case): REPORTED and LEFT, the row names its pid, nothing ended', l1);
+  const KNp1 = keeperCopy('no-proof', [['    if (!recorded) {\n      const proven =', '    if (false) {\n      const proven =']]);   // the same copy as ⑨(f')'s (cached by its name)
+  const l1r = KNp1 ? await bootScene(KNp1, 'l1-red', { scene: 'replaced', silentReplaced: true }) : null;
+  ok(gateOf(l1r) && !l1r.liveStands && l1r.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑩ L1 RED CONTROL (the release\'s boot): the silent restarted daemon is ENDED', l1r);
+  // L2: the start-time half of the proof
+  const l2 = await bootScene(K, 'l2', { scene: 'replaced', bornBefore: true });
+  ok(l2.liveStands && l2.state !== 'ready' && /not proven this record's \(its socket folder or its start\)/.test(l2.note), '⑩ L2 THE START-TIME HALF: a restarted daemon born BEFORE the record\'s start is not proven — reported and left', l2);
+  const KL2 = keeperCopy('no-start-proof', [[' && !(Number(d.starttime) < Number(rec.starttime));', ';']]);
+  const l2r = KL2 ? await bootScene(KL2, 'l2-red', { scene: 'replaced', bornBefore: true }) : null;
+  ok(gateOf(l2r) && l2r.state === 'ready' && l2r.pid === l2r.livePid, '⑩ L2 RED CONTROL (no start in the proof): the daemon born before the record is RE-OWNED', l2r);
+  // L7: the census a minute and two after a silent re-own keeps it
+  const l7 = await bootScene(K, 'l7', { ticks: true });
+  ok(l7.state === 'ready' && l7.liveStands && !l7.lines.some((l) => /ENDED-BY-SEAM|CENSUS-THREW/.test(l)), '⑩ L7 a census tick 61 s and 122 s after a silent re-own: the record kept as not answered stays live and its daemon is never swept', l7);
+  const KL7 = keeperCopy('census-blind', [['      const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;', '      const rec = null;']]);
+  const l7r = KL7 ? await bootScene(KL7, 'l7-red', { ticks: true }) : null;
+  ok(gateOf(l7r) && l7r.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑩ L7 RED CONTROL (a census that does not count the kept record): the daemon is ended once its Chrome has not answered CDP for a minute', l7r);
+}
+{
+  // L3: the ephemeral inverse — the recorded process gone: the start launches anew
+  const l3 = await ephStart(K, 'l3', { gone: true });
+  ok(l3.launches >= 1 && l3.code !== 'browser_not_answering', '⑩ L3 THE EPHEMERAL INVERSE: a recorded process already GONE does not hold the start — it launches anew (no conversation locked out)', l3);
+  const KL3 = keeperCopy('guard-blind', [[' && F.pidAlive(prev.pid) && F.sameProcess(prev.pid, prev.starttime)) {', ') {']]);
+  const l3r = KL3 ? await ephStart(KL3, 'l3-red', { gone: true }) : null;
+  ok(gateOf(l3r) && l3r.launches === 0 && l3r.code === 'browser_not_answering', '⑩ L3 RED CONTROL (a guard without its identity): the gone process still refuses every start', l3r);
+  // F2a: the second refusal says how long and what to press
+  const f2 = await ephStart(K, 'f2a', { twice: true });
+  ok(/the next command finds it/.test(f2.msg) && /has not answered for \d+ s \(2 tries\) — a page's own dialog may be holding it; press Stop on this browser in the Browser panel to end it/.test(f2.msg2), '⑩ F2a an ephemeral daemon that hangs: the first refusal says the next command finds it, the second says how long it has waited and WHAT TO PRESS', f2);
+  const KF2 = keeperCopy('always-first', [['        const silent = !!(info.raw && info.raw.killed), first = !prev.silentSince;', '        const silent = !!(info.raw && info.raw.killed), first = true;']]);
+  const f2r = KF2 ? await ephStart(KF2, 'f2a-red', { twice: true }) : null;
+  ok(gateOf(f2r) && /the next command finds it/.test(f2r.msg2), '⑩ F2a RED CONTROL (the first words for ever): the second refusal still says the next command finds it', f2r);
+  // F3: a refusal that is not silence keeps its own words
+  const f3 = await ephStart(K, 'f3', { refusal: 'cli' });
+  ok(f3.code === 'browser_cli_unconfirmed' && /refused its session info \(browser_cli_unconfirmed\)/.test(f3.msg) && !/dialog/.test(f3.msg) && f3.launches === 0, '⑩ F3 A REFUSAL THAT IS NOT SILENCE (the CLI not confirmed) gets its own code and words — never «a page\'s own dialog» — and still no second launch', f3);
+  const KF3 = keeperCopy('all-silence', [['        const silent = !!(info.raw && info.raw.killed), first = !prev.silentSince;', '        const silent = true, first = !prev.silentSince;']]);
+  const f3r = KF3 ? await ephStart(KF3, 'f3-red', { refusal: 'cli' }) : null;
+  ok(gateOf(f3r) && /dialog may be holding it/.test(f3r.msg), '⑩ F3 RED CONTROL (every refusal read as silence): the CLI\'s refusal is told «a page\'s own dialog may be holding it»', f3r);
 }
 
 console.log(`\n${fail ? '✗' : '✓'} test-browser-orphans: ${pass} passed, ${fail} failed`);

@@ -771,6 +771,16 @@
   "why": "census records; re-judged every census"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > askSilent · dirty = true",
+  "verdict": "none",
+  "why": "silent note; re-asked every tick"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > askSilent · commit()",
+  "verdict": "none",
+  "why": "silent note; re-asked every tick"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > remoteOrphans · dirty = true",
   "verdict": "none",
   "why": "row note after the remote end"
