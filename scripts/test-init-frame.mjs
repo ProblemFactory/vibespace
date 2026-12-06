@@ -57,7 +57,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, handedCli } from './scratch.mjs';
+import { ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, handedCli, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -695,8 +696,10 @@ if (!CHROME) {
     + `<body><div id="host" class="chat-view"><div id="list" class="chat-message-list"></div><div id="bar"></div></div><script>${js}</script>`;
   const port = await freePort(), cdpPort = await freePort();
   const srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(port, '127.0.0.1');
+  // B-1279 (主开发 r10130's form): the run's temp folders under a base MINTED here and declared ONCE — the scrub judge follows a folder to ONE declaration of its base
+  const IF_RUN = fs.mkdtempSync(path.join(tmp, 'r-'));
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${cdpPort}`, '--no-first-run', '--no-sandbox', '--disable-gpu',
-    '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { stdio: 'ignore' });
+    '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { env: driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [tmp], tmp: IF_RUN, home: path.join(tmp, 'chrome-home') }), stdio: 'ignore' });   // B-1279 (主开发 r9490): through the one scrub
   let ws = null;
   try {
     let target = null;
