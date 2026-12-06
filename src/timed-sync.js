@@ -49,7 +49,7 @@ const STORES = Object.freeze({
   'msg-retry.write': row('write', 'msg-retry', 'src/server/conversation-deliver.js', ['handRetry']),   // B-574d U4 (lane lg-store-writes, 主开发 r8948): the retry park, through the store writer on every road (its answer lane: a park, a paced wake, a stamp and a clear wait for their own small write; every other move is handed)
   'jobs.read': row('read', 'jobs', 'src/jobs.js'),
   'jobs-logs-sweep.write': row('write', 'jobs-logs-sweep', 'src/jobs.js', ['_logsSave']),   // through the store writer (lane job-logs-sweep: the job-logs catch-up's record — paced, the hub's bookkeeping)
-  'jobs-spill.write': row('write', 'job-notifications-read/<conversation>.md', 'src/jobs.js', ['_spillStore', '_spillWhole']),   // 主开发 r9287 (B-574d's jobs slice, unit 1 (f), lane bl-jobs): the drained notices' history — an append store with its ring, a clear's rewrite whole
+  'jobs-spill.write': row('write', 'job-notifications-read/<conversation>.md', 'src/jobs.js', ['_spillStore']),   // 主开发 r9287 (B-574d's jobs slice, unit 1 (f), lane bl-jobs) / r9488: the drained notices' history — ONE append store a conversation (no ring); a clear's whole and its trim (the store's rewrite door) through the same store
   'jobs-answers.write': row('write', 'job-logs/<run>/answers.jsonl', 'src/jobs.js', ['_answersStore']),   // r9287 (g): a run's answers mirror — an append store, in order
   'jobs-stop.write': row('write', 'job-logs/<run>/stop.json', 'src/jobs.js', ['_stopIntent']),   // r9287 (d): a stop's intent — the answer lane; its SIGTERM rides the landing
   'conversation-index.write': row('write', 'conversation-index', 'src/conversation-index.js', ['_schedule']),   // B-574d (lane bl-jobs): through the store writer, paced (1.5 s)
