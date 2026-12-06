@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords, olderCutMarks } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -675,6 +675,17 @@ export function installChatSeek(ChatView) {
     this._renderers.addWrapToggles(el);
     this._renderers.addOpenInEditorBtn(el);
     return el;
+  },
+
+    /** E4 stage 2a (主开发 r9280 (6)): a live cut whose anchor is older than the hub's view — the older cards this page holds take the
+     *  cut's rule (PURE: src/lib/history-causes.js olderCutMarks), each marked as a live retraction marks it. → the count marked */
+    _markOlderFrom(targetUuid, kind) {
+    const list = this._messageList; if (!list) return 0;
+    const els = [...list.querySelectorAll('.chat-gap-msg[data-line]')].filter((g) => !g.classList.contains('chat-range-note'));
+    const idx = olderCutMarks(els.map((g) => ({ line: Number(g.dataset.line), uuid: g.dataset.uuid, batchOf: g.dataset.batchOf, notice: g.dataset.rewindNotice === '1',
+      marked: g.classList.contains('chat-msg-rewound') || g.classList.contains('chat-msg-superseded') })), targetUuid);
+    for (const i of idx) this._markRewoundEl(els[i], kind);
+    return idx.length;
   },
 
     _reportVisibleTsRange() {

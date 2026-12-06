@@ -6017,7 +6017,7 @@ class ChatView {
     const ids = Array.isArray(data?.ids) ? data.ids : [];
     const kind = data?.kind === 'superseded' ? 'superseded' : 'rollback';
     // E4 stage 2a (主开发 r9280 (6)): a cut whose anchor lies before this view's window — the hub's manager does not hold it — names it:
-    // the older cards this page holds (E1's and the range's) are marked from the anchor's own card's line on, as the whole marks them
+    // the older cards this page holds (E1's and the range's) take the cut's own rule (chat-view-seek _markOlderFrom)
     if (!ids.length && typeof data?.targetUuid === 'string' && data.targetUuid) { this._markOlderFrom(data.targetUuid, kind); return; }
     if (!ids.length) return;
     const want = new Set(ids);
@@ -6093,25 +6093,6 @@ class ChatView {
     // ④ the channel WITNESS's rows (§26, B-099e): the conversations this call read or drafted — bound by the
     //    PURE src/channel-touch.js bindToCall over the rendered cards (debounced; keyed rows patched in place)
     this._channelTouches?.observe(el);
-  }
-
-  /** E4 stage 2a (主开发 r9280 (6)): a live cut whose anchor is older than the hub's view — the older cards this page holds take cutOf's rule
-   *  (src/rewind-cut.js): from the unmarked anchor (back over its unmarked batch) on, every unmarked card but a rewind's own notice.
-   *  The anchor not held here, or held already marked (a twin): nothing. Returns the count marked */
-  _markOlderFrom(targetUuid, kind) {
-    const list = this._messageList; if (!list) return 0;
-    const marked = (g) => g.classList.contains('chat-msg-rewound') || g.classList.contains('chat-msg-superseded');
-    const held = [...list.querySelectorAll('.chat-gap-msg[data-line]')].filter((g) => !g.classList.contains('chat-range-note') && Number.isFinite(Number(g.dataset.line)));
-    const anchor = held.filter((g) => g.dataset.uuid === targetUuid && !marked(g));
-    if (!anchor.length) return 0;
-    let from = Math.min(...anchor.map((g) => Number(g.dataset.line)));
-    for (const g of held) if (g.dataset.batchOf === targetUuid && !marked(g)) from = Math.min(from, Number(g.dataset.line));
-    let n = 0;
-    for (const g of held) {
-      if (Number(g.dataset.line) < from || marked(g) || g.dataset.rewindNotice === '1') continue;
-      this._markRewoundEl(g, kind); n++;
-    }
-    return n;
   }
 
   /** ONE place that turns the mark into DOM (create-path and live op share it,
