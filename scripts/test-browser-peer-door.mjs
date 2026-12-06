@@ -413,13 +413,15 @@ await (async () => {
   const SECRET = 'vslk_' + 'x'.repeat(43);
   const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((res) => setTimeout(res, 20)); } return !!fn(); };   // a wait's bound, never a verdict
   const RTSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
-  const routeRun = async (scene, { RTmod = RT, waitMs = 5000 } = {}) => {
+  // as22 (主开发 r9276): the order Node 22 gives an answer whose socket broke mid-write — 'finish' before 'close' — made on any Node
+  const routeRun = async (scene, { RTmod = RT, waitMs = 5000, as22 = false } = {}) => {
+    const seen = { finish: false, close: false, errored: null };
     const putBack = [], unknown = []; let release = null; const gate = new Promise((res) => { release = res; }); let inDoor = false, serverClosed = false, ended = false;
     const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: (bk, n) => { putBack.push({ bk, n }); return true; }, noteUnknown: (bk, n) => { unknown.push({ bk, n }); return true; } };
     const big = scene === 'closed' ? 'y'.repeat(24 * 1024 * 1024) : 'small';
     const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }),
       run: async () => { inDoor = true; await gate; const a = { ok: true, v: 1, exit: 0, out: big, handedBack: { at: 1, heldMs: 2, text: 'kept', now: 3 } }; Object.defineProperty(a, PD.TOLD, { value: { browserKey: 'bk-5eed0001', note: { at: 1, heldMs: 2, text: 'kept' } }, enumerable: false }); return a; } };
-    const app = express(); app.use((req, res, next) => { req.socket.once('close', () => { serverClosed = true; }); next(); });   // the SOCKET's close: the request's own 'close' fires once its body is read (Node 16 on), long before the asking side goes
+    const app = express(); app.use((req, res, next) => { req.socket.once('close', () => { serverClosed = true; }); if (as22) { const emit0 = res.emit; let fin = false; res.emit = function (ev, ...xs) { if (ev === 'finish') fin = true; if (ev === 'close' && !fin) { fin = true; emit0.call(this, 'finish'); } return emit0.call(this, ev, ...xs); }; } res.on('finish', () => { seen.finish = true; }); res.on('close', () => { seen.close = true; seen.errored = !!(req.socket && req.socket.errored); }); next(); });   // the SOCKET's close: the request's own 'close' fires once its body is read (Node 16 on), long before the asking side goes
     app.use(RTmod.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
     const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));
     try {
@@ -432,10 +434,12 @@ await (async () => {
       release();
       // the road's own terminal fact: the asking side read the whole answer (sent), or the route wrote its line (gone, closed)
       if (scene === 'sent') { await until(() => ended); await new Promise((res) => setImmediate(res)); } else await until(() => putBack.length + unknown.length > 0, waitMs);
-      return { putBack: putBack.length, unknown: unknown.length };
+      return { putBack: putBack.length, unknown: unknown.length, seen };
     } finally { srv.closeAllConnections?.(); await new Promise((res) => srv.close(() => res())); }
   };
   const gone = await routeRun('gone'), closed = await routeRun('closed'), sent = await routeRun('sent');
+  const fact = (x) => `finish ${x.seen.finish ? 'said' : 'not said'}, close ${x.seen.close ? 'said' : 'not said'}, the socket ${x.seen.errored ? 'ERRED' : 'not erred'}`;
+  console.log(`  · ⑮c the route's own facts on this Node (${process.version}): gone — ${fact(gone)}; closed early — ${fact(closed)}; sent whole — ${fact(sent)}`);
   ok(gone.putBack === 1 && gone.unknown === 0 && closed.unknown === 1 && closed.putBack === 0 && sent.putBack === 0 && sent.unknown === 0,
     'THE ROUTE: the asking side gone before the answer — the note PUT BACK on the record; the socket closed before the answer was finished — one «not known» line on the link; an answer sent whole — neither', { gone, closed, sent });
   // RED: the route without its hand-back's line (the answer's TOLD record never read) — the asking side gone, the note is lost with no trace;
@@ -443,6 +447,12 @@ await (async () => {
   const RTred = M.load('src/routes/peer-link.js', anchored(RTSRC, '    const told = a && door.TOLD ? a[door.TOLD] : null;\n', '    const told = null;\n', 'the route reads no TOLD'), 'r9069-route-no-told');
   const goneR = await routeRun('gone', { RTmod: RTred, waitMs: 800 }), closedR = await routeRun('closed', { RTmod: RTred, waitMs: 800 });
   ok(goneR.putBack === 0 && goneR.unknown === 0 && closedR.putBack === 0 && closedR.unknown === 0, 'RED (the route that never reads the answer\'s hand-back record): the asking side gone — the owner\'s words lost; closed early — nothing said on the link — THE ROUTE reads it', { goneR, closedR });
+  // 主开发 r9276: NODE 22's ORDER on every Node — 'finish' said for an answer whose socket broke mid-write: still ONE «not known» line
+  const closed22 = await routeRun('closed', { as22: true });
+  ok(closed22.unknown === 1 && closed22.putBack === 0 && closed22.seen.finish, `r9276: the socket closed before the answer was finished, with 'finish' said first (Node 22's order): one «not known» line all the same — the socket's own error says it (${fact(closed22)})`, closed22);
+  const RT22 = M.load('src/routes/peer-link.js', anchored(RTSRC, 'if (!finished || (sock && sock.errored)) {', 'if (!finished) {', 'finish trusted alone'), 'r9276-finish-alone');   // stale-pins: kept (the red's own replacement: 3236's line, put back on purpose)
+  const closed22R = await routeRun('closed', { RTmod: RT22, waitMs: 800, as22: true });
+  ok(closed22R.unknown === 0 && closed22R.putBack === 0, 'RED (the route that trusts \'finish\' alone, as 3236 had it): with Node 22\'s order nothing is said on the link — r9276 reads it', closed22R);
 })().catch((e) => ok(false, '⑮c threw', e && (e.stack || e.message)));
 
 console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');

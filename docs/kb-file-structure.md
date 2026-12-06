@@ -19645,7 +19645,9 @@ checks which pod is asking, then lifts that pod's own hold, once a target. The p
   THE FOLLOW (主开发 r9069): keeper `ownerDrives` — a lease whose input state is the person's is live in the reconcile's live keys AND
   in holderLeaseOf (the takeover idle setting may be never); the use stamps let go at a drop (emitLease). The door's run() takes the
   note only once runAsk's answer stands (TOLD symbol on the answer; put back on a throw); the route (src/routes/peer-link.js) puts it
-  back when the socket is gone, engine `noteUnknown` when it closes before finish; engine `dropNote` at a lease drop (the door's
+  back when the socket is gone, engine `noteUnknown` when it closes before finish OR its socket erred (主开发 r9276: Node 22, the
+  hosted runner's, says 'finish' for an answer whose socket broke mid-write; test-browser-peer-door ⑮c makes that order on every
+  Node, with its red); engine `dropNote` at a lease drop (the door's
   onLease subscription). tapHolder's target carries the keeper's ns + sessionName: the recorder's box probe runs on the holder's own
   session over its scoped road (it ran `get box` on the CLI's default session over the RAW endpoint before). Words: «has just taken
   over» under a minute; the interrupted line promises no hand-back; the note box names 500 and refuses past it (validate).

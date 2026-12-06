@@ -137,7 +137,7 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     // on the link says so (src/server/peer-link-engine.js noteUnknown)
     const told = a && door.TOLD ? a[door.TOLD] : null;
     if (told && (res.destroyed || (req.socket && req.socket.destroyed))) { try { engine.noteHandback(told.browserKey, told.note); } catch { /* its own write said it */ } }
-    else if (told) { let finished = false; res.on('finish', () => { finished = true; }); res.on('close', () => { if (!finished) { try { engine.noteUnknown(told.browserKey, told.note); } catch { /* said in the log */ } } }); }
+    else if (told) { const sock = req.socket; let finished = false; res.on('finish', () => { finished = true; }); res.on('close', () => { if (!finished || (sock && sock.errored)) { try { engine.noteUnknown(told.browserKey, told.note); } catch { /* said in the log */ } } }); }   // 主开发 r9276: Node 22 says 'finish' for an answer whose socket broke mid-write (the write's callback runs before the stream errs out) — the socket's own error says it was not finished, on every Node
     res.status(a.ok ? 200 : 409).json(a);
   });
   // the doors' own parse refusals (over the bound, or no JSON): charged at the stranger gate, said by a code — never the hub's error page
