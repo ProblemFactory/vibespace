@@ -709,6 +709,21 @@ console.log('§18 THE ROUND (主开发 r9089 (1)–(4)): whole lines only, one w
   const resWords = res.messages.filter((m) => m.role === 'assistant').map(txt).filter(Boolean);
   const seamed = PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4, { ceil: L4 }).messages.map(txt), loose = PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4).messages.map(txt);
   const twice = (words) => words.filter((w) => resWords.includes(w));
+  {
+    // 主开发 r9225 (the round's must): a JUMP read past the ceiling (b > ceil: the minimap's, a search's, the pages read downward after it)
+    // feeds on until its cards freeze — its last message, straddling b, keeps its later words. RED: the form that honoured the ceiling
+    // for every range (a copy of src/history-pass.js), which closed that card at b and lost its words in every page
+    const Module = require('module');
+    const copyOf = (rel, src) => { const file = path.join(REPO, rel); const m = new Module(file, null); m.filename = file; m.paths = Module._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
+    const HPs = read('src/history-pass.js'), A1 = 'const useCeil = ceil != null && b <= ceil;';
+    if (HPs.split(A1).length !== 2) throw new Error('§18 the ceiling red copy: its anchor is not there once');
+    const OLD = copyOf('src/history-pass.js', HPs.replace(A1, 'const useCeil = ceil != null;'));
+    const P4o = OLD.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID }).feed(En4.filter(Boolean)).finish();
+    const ceil = a4 + 1, cards = (r) => r.messages.map(txt).join('\u0001'), want = loose.join('\u0001');
+    const jump = cards(PASS.rangeAt(P4, (k) => En4[k] || null, a4, L4, { ceil })), old = cards(OLD.rangeAt(P4o, (k) => En4[k] || null, a4, L4, { ceil }));
+    ok(L4 > ceil && jump === want && old !== want && want.length > old.length,
+      `a downward range past the ceiling (lines ${a4}–${L4}, the ceiling ${ceil}) whose last message straddles its end draws that message's later words, as the whole does (${jump.length} characters of cards) — RED (the ceiling honoured for every range): ${old.length} characters, the later words lost`);
+  }
   ok(resWords.length > 0 && twice(seamed).length === 0 && twice(loose).length > 0,
     `an unseeded resident beginning between two text records of one message: the range before it never draws the resident's words (${twice(seamed).length} twice) — RED (the range fed past the seam): ${twice(loose).length} card(s) of the resident's words drawn twice («${(twice(loose)[0] || '').slice(0, 40)}»)`);
 }
@@ -754,6 +769,7 @@ console.log('§19 THE WALK GOES ON AFTER A LATE PAGE (主开发 r9089 (8)): the 
     `a late page (its walk queued behind the lane's held worker, the wait 30 ms): «${g.l1}»; the walk went on alone to the file's end (its answer ${g.settled && g.settled.ok ? 'given' : 'not given'}, at line ${g.st && g.st.at} of ${g.n}) and the page above came from it: «${g.l2}» — RED (the door stops the walk when its wait ends): ${JSON.stringify(r.settled)}, at line ${r.st && r.st.at} of ${r.n}, the page above «${r.l2}»`, { g, r });
 }
 
+const CX0 = require(path.join(REPO, 'src/adapters/codex.js'));
 console.log('§20 THE LINE BOUND (主开发 r9142 (1), (2), (4)): a record past it is never handed to a parse — not by the walk, not by the slab it falls back to; ONE card in its place, the next record drawn');
 {
   const TW = require(path.join(REPO, 'src/transcript-worker.js')), CX = require(path.join(REPO, 'src/adapters/codex.js'));
@@ -799,6 +815,24 @@ console.log('§20 THE LINE BOUND (主开发 r9142 (1), (2), (4)): a record past 
   const jb = judge(B), jr = judge(Infinity);
   ok(k > 0 && !!jb && jb.unjudged === 'line-unjudged' && jb.cand === undefined && !!jr && !jr.unjudged && jr.cand === false,
     `the turn map's long-line judge: a line past the bound is UNJUDGED, never read (${JSON.stringify(jb)}) — RED (no bound): read and judged (${JSON.stringify(jr && { cand: jr.cand, unjudged: jr.unjudged })})`);
+}
+{
+  // r9225 (1): A CODEX CONVERSATION GETS THE SAME CARD — the slab's bound is every harness's; never a hidden «Unknown event»
+  const stand = { type: 'system', subtype: 'vs_record_not_read', uuid: 'vsnotread-7-70000000', line: 7, bytes: 70000000 };
+  const CMM = createMessageManager('codex', PREFIX, { threadId: SID }); CMM.convertHistory([stand]);
+  const LMM = createMessageManager('claude', PREFIX, { threadId: SID }); LMM.convertHistory([{ ...stand }]);
+  const noteOf = (mm) => mm.messages.filter((m) => m.role === 'system' && m.content && m.content[0] && m.content[0].say === 'record-not-read');
+  const unknownOf = (mm) => mm.messages.filter((m) => m.noticeKind === 'unknown-record' || m.noticeKind === 'unknown-fields' || (m.content || []).some((b) => b && (b.type === 'unknown_record' || b.type === 'unknown_fields')));
+  const cn = noteOf(CMM), ln = noteOf(LMM);
+  ok(cn.length === 1 && unknownOf(CMM).length === 0 && ln.length === 1 && unknownOf(LMM).length === 0 && JSON.stringify(cn[0].content) === JSON.stringify(ln[0].content) && cn[0].content[0].params.mib === 66.8,
+    `the stand-in of a 70 000 000-byte record: the Codex manager draws the same one card as the Claude manager («${cn[0] && cn[0].content[0].text}»), no «Unknown event» card on either (${unknownOf(CMM).length} / ${unknownOf(LMM).length})`);
+  // r9225 (2): THE ID COLUMN's VERIFY under the same bound — a candidate past it is unjudged, never read; RED: the bound off, read and matched
+  const FO = require(path.join(REPO, 'src/transcript-folds.js')), fpB = path.join(HOME, 'a-bound.jsonl'), LBs = fs.readFileSync(fpB, 'utf8').split('\n');
+  const kB = LBs.findIndex((l) => l.includes('msg_e4bound000001')), uB = 'e4e40000-0000-4000-8000-00000000b0b1';
+  const ids = (bound) => { FO._setForTest({ line: bound }); try { return FO.create().idLines(fpB, uB); } finally { FO._setForTest({ line: null }); } };
+  const ib = ids(64 * 1024), ir = ids(1e12);
+  ok(kB > 0 && !ib.includes(kB) && !!ib.unjudged && ib.unjudged.lines.includes(kB) && ir.includes(kB) && FO.LINE_BOUND === CX0.LINE_BOUND && FO.LINE_BOUND === 64 * 1048576,
+    `the id column's verify: a candidate line past the bound (line ${kB}) is unjudged, never read (${JSON.stringify(ib.unjudged)}) — RED (the bound off): read and matched (${JSON.stringify(ir)}); ONE constant, ${FO.LINE_BOUND} bytes, the folds' and the reader's`);
 }
 console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): the convert lane\'s own words, every other lane as before');
 {

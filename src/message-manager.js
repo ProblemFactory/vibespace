@@ -1244,8 +1244,7 @@ class MessageManager extends MessageWindow {
     // 主开发 r9142 (2): NOT READ IS NEVER EMPTY — the HUB's own stand-in for a transcript record past the line bound
     // (src/adapters/codex.js LINE_BOUND; never the CLI's record): ONE card in its place, its size in MiB
     if (raw.subtype === 'vs_record_not_read') {
-      const mib = Math.round((Number(raw.bytes) || 0) / 104857.6) / 10;
-      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [{ type: 'harness_informational', text: `A record of ${mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.`, level: 'notice', say: 'record-not-read', params: { mib } }] });
+      const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [notReadBlock(raw)] });
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
@@ -3042,6 +3041,12 @@ function lateAllowOf(perm, res) {
 // once by its record key (a rebuild re-reads the same records; the first 2000 keys per row are remembered).
 const DRIFT_LEDGER = new Map(); // conversation → Map(shape → row)
 const LEDGER_CAP = Object.freeze({ conversations: 100, shapes: 32, sampleChars: 8192, keys: 2000, sampleEveryMs: 30000 });
+/** 主开发 r9142 (2) / r9225 (1): the ONE card for the hub's stand-in of a record past the line bound (src/transcript-folds.js
+ *  LINE_BOUND), whatever the harness — the Claude and the Codex managers both draw it from here */
+function notReadBlock(raw) {
+  const mib = Math.round((Number(raw && raw.bytes) || 0) / 104857.6) / 10;
+  return { type: 'harness_informational', text: `A record of ${mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.`, level: 'notice', say: 'record-not-read', params: { mib } };
+}
 function noteFieldDrift({ conversation, harness, shape, fields, cli, raw, recordKey }) {
   const conv = String(conversation || '?').slice(0, 80);
   const rows = DRIFT_LEDGER.get(conv) || new Map();
@@ -3221,4 +3226,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

@@ -325,9 +325,13 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
     return false;
   };
   let k = b;
-  const stop = ceil != null ? Math.min(ceil - 1, pass.lastLine) : pass.lastLine;
+  // 主开发 r9225 (the round's must): the ceiling holds ONLY for a range ending AT or BEFORE it — the page directly above the resident.
+  // A jump read past it (the minimap's, a search's, the pages read downward after it: whole=1) feeds on until its cards freeze, as the
+  // whole does — else a message straddling such a page's end lost its later words in every page. Here, so every caller holds it.
+  const useCeil = ceil != null && b <= ceil;
+  const stop = useCeil ? Math.min(ceil - 1, pass.lastLine) : pass.lastLine;
   while (!frozen() && k <= stop) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); k++; }
-  if (!frozen() && ceil != null && k >= ceil) mm._finalizeStreaming(false);   // the resident's words stay the resident's: this card closes at the seam
+  if (!frozen() && useCeil && k >= ceil) mm._finalizeStreaming(false);   // the resident's words stay the resident's: this card closes at the seam
   else if (!frozen() && pass.done && k > pass.lastLine) mm._finishHistory();
   const minted = mm.messages.filter((m) => inRange.has(m.id));
   const far = [...new Set(minted.filter((m) => m.role === 'tool' && m.status === 'pending' && m.toolCallId && pass.results.has(m.toolCallId)).map((m) => pass.results.get(m.toolCallId)).filter((l) => l >= k))].sort((x, y) => x - y);

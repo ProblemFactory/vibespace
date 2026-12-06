@@ -40,9 +40,13 @@ const MORE = 'fold_more';
 const UNJUDGED = 'line-unjudged';   // the code word: a line no road could judge (the map's reader is told)
 const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"type":"tombstone"', '"thread_rolled_back"'];
 
-const _seam = { chunk: CHUNK, long: LONG_LINE };
+// 主开发 r9142 / r9225: THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse (the walk, the slab, the turn map's
+// long-line judge in src/adapters/codex.js, and the id column's verify here): its length off the line index, its bytes never read
+const LINE_BOUND = 64 * MiB;
+const _seam = { chunk: CHUNK, long: LONG_LINE, line: LINE_BOUND };
 /** tests only: the read's chunk and the long line's bound, handed small (no 64 MiB in the fast tier); null restores */
-function _setForTest({ chunk, long } = {}) {
+function _setForTest({ chunk, long, line } = {}) {
+  if (line === null) _seam.line = LINE_BOUND; else if (line > 0) _seam.line = line;   // the line bound (a leg hands it small)
   if (chunk === null) _seam.chunk = CHUNK; else if (chunk > 0) _seam.chunk = chunk | 0;
   if (long === null) _seam.long = LONG_LINE; else if (long > 0) _seam.long = long | 0;
 }
@@ -462,6 +466,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
         if (c.hash[i] !== h) continue;
         const k = c.line[i]; if (seen.has(k) || k >= ent.totalLines) continue; seen.add(k);
         const len = (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k];
+        if (len > _seam.line) { unjudged.push(k); continue; }   // r9225 (2): past the LINE BOUND — never read, never parsed (said by the code word)
         if (_page && len > longBound()) { long.push({ line: k, start: ent.offsets[k], end: ent.offsets[k] + len }); continue; }
         const text = lineText(fd, ent, k, null, 0);
         if (text === null) { unjudged.push(k); continue; }
@@ -514,4 +519,4 @@ function turnsIn(list, from = 0, to = Infinity) {
   return { base: lo, turns: list.slice(lo, hi), ...(list.unjudged ? { unjudged: list.unjudged } : {}) };
 }
 
-module.exports = { create, paged, turnsIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, more, _setForTest };   // `more`: E4's convert op ends its page with the same word
+module.exports = { create, paged, turnsIn, cutFacts, laneOf, laneKeyOf, hash32, PAGE, DEVICE_PAGE, CHUNK, LONG_LINE, LINE_BOUND, DEVICE_LONG, BUDGET, DEVICE_BUDGET, BOUND, FOLD_OPS, MORE, SHORT, UNJUDGED, CUT_NEEDLES, more, _setForTest };   // `more`: E4's convert op ends its page with the same word

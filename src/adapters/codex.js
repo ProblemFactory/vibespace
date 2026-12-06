@@ -753,7 +753,7 @@ const _folds = FOLDS.create();   // THIS module copy's folds (a suite's mutant c
 // its bytes are never read, and ONE stand-in record takes its place — the hub's own, never the CLI's («system» /
 // «vs_record_not_read», its line and its size; keyed by its own uuid, so the walk's card and the slab's are one id) — which the
 // manager draws as one card saying a record of that size is not shown here. 64 MiB: the coordinator's word (the kb says why).
-const LINE_BOUND = 64 * 1024 * 1024;
+const LINE_BOUND = FOLDS.LINE_BOUND;   // ONE constant (src/transcript-folds.js)
 let lineBound = LINE_BOUND;   // tests only (_setLineBoundForTest)
 const PARSES = { n: 0, max: 0 };   // the lines these two readers handed to the parse, and the longest (a leg counts them)
 const notReadRecord = (line, bytes) => ({ type: 'system', subtype: 'vs_record_not_read', uuid: `vsnotread-${line}-${bytes}`, line, bytes });
