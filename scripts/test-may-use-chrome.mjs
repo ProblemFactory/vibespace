@@ -290,7 +290,11 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH 
   const eng = SIN.create({ userTodos: store, grants: () => GS.create({ memory: true }) });
   const v = eng.verdict({ conversationKey: LIVE_SID, conversationKeys: [LIVE_SID, `webui:${wid}`], sessionKey: KEY, name: 'Ledger agent', remote: true, machine: 'build-box' }, { tool: 'Read', kind: 'ssh', file: '~/.ssh/id_ed25519', act: 'read' });
   const TODOS = { todos: { ...store.snapshot(), now: Date.now() } };
-  check('㉓ the REAL engine holds the paired call and files ONE card naming the machine', v.decision === 'deny' && JSON.stringify(TODOS).includes('Ledger agent on build-box tried to read an SSH key: ~/.ssh/id_ed25519'), v);
+  // the card's words AS THE PAGE DRAWS THEM: its i18n key and params. The store's English `text` of an agent-origin item is belted in
+  // message mode (src/agent-output-belt.js maskForSink) — its first read here (f9f7421b2's own heavy read) found the sentence whole in
+  // neither, while the page drew the card whole from the params (the legs below): the find is said in the line
+  const J23 = JSON.stringify(TODOS), KEY23 = '"key":"{who} on {machine} tried to read an SSH key: {file}"';
+  check('㉓ the REAL engine holds the paired call and files ONE card naming the machine (its i18n key once, the machine and the key\'s path word in its params)', v.decision === 'deny' && J23.split(KEY23).length === 2 && J23.includes('"machine":"build-box"') && J23.includes('"file":"~/.ssh/id_ed25519"'), { decision: v.decision, keyCount: J23.split(KEY23).length - 1 });
   // the page asks; THIS conversation's answers are handed in (CDP Fetch), every other request goes on to the hub
   let serve = null;
   const onPaused = async (d) => {
