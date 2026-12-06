@@ -924,7 +924,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
       dirty(file, o = {}) { const s = st.get(file) || { asked: 0 }; Object.assign(s, o); s.asked++; st.set(file, s); },
       durable(file, { timeoutMs = 0, answer = null } = {}) { const d = { file, timeoutMs, answer, done: false }; dur.push(d); return new Promise((r) => { d.resolve = r; }); },
       whenDurable(files, o, answer) { if (answer) answer(true); return Promise.resolve(true); },
-      flushSync: () => ({ written: [], left: [], ms: 0 }), pending: () => false, exitStartedAt: () => null, stats: () => [], owed: () => null, forget() { }, landedRead() { }, noteRead() { },
+      flushSync: () => ({ written: [], left: [], ms: 0 }), pending: () => false, exitStartedAt() { return this.exitAt || null; }, stats: () => [], owed: () => null, forget() { }, landedRead() { }, noteRead() { },
       afterLanding(file, step, opts = {}) { let value; try { value = step(); } catch (e) { return Promise.resolve({ landed: false, error: e }); } if (opts.answer) { try { opts.answer(true, value); } catch { } } return Promise.resolve({ landed: true, value }); },
       land(file) { const s = st.get(file); if (!s || !s.produce) return null; const b = s.produce(); if (s.onWritten) s.onWritten(true); for (const d of dur.filter((x) => x.file === file && !x.done)) { d.done = true; if (d.answer) d.answer(true); d.resolve(true); } return b; },
       bound(file) { for (const d of dur.filter((x) => x.file === file && !x.done)) { d.done = true; if (d.answer) d.answer(false); d.resolve(false); } },
@@ -939,100 +939,191 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   {
     const { E, W } = mk(JobManager), f = E.spillNotifs('conv-r9287', items('jb-0000000a', 'step')), onDisk = fs.existsSync(f), s = W.st.get(f) || {};
     const b1 = W.land(f); E.spillNotifs('conv-r9287', items('jb-0000000b', 'next')); const b2 = W.land(f);
-    ok(!onDisk && s.name === 'jobs-spill.write' && s.rotateAt === 262144 && s.makeDir === true && !!b1 && /jb-0000000a nightly: step 1[\s\S]*jb-0000000a nightly: step 3/.test(b1.append) && !!b2 && !/jb-0000000a/.test(b2.append) && /jb-0000000b nightly: next 1/.test(b2.append),
-      '(f) THE DRAIN WRITES NOTHING ON ITS TURN (the hook\'s, a person\'s typed prompt): its block QUEUED to the store writer (jobs-spill.write, an append store with its 256 KB ring) — no file after the call; the blocks land in the order they were drained, each once', { onDisk, name: s.name, rotateAt: s.rotateAt, b1: b1 && b1.append.slice(0, 120), b2: b2 && b2.append.slice(0, 120) });
+    ok(!onDisk && s.name === 'jobs-spill.write' && !s.rotateAt && s.makeDir === true && !!b1 && /jb-0000000a nightly: step 1[\s\S]*jb-0000000a nightly: step 3/.test(b1.append) && !!b2 && !/jb-0000000a/.test(b2.append) && /jb-0000000b nightly: next 1/.test(b2.append),
+      '(f) THE DRAIN WRITES NOTHING ON ITS TURN (the hook\'s, a person\'s typed prompt): its block QUEUED to the store writer (jobs-spill.write, ONE append store a conversation — no ring: r9488\'s trim keeps its bound) — no file after the call; the blocks land in the order they were drained, each once', { onDisk, name: s.name, rotateAt: s.rotateAt, b1: b1 && b1.append.slice(0, 120), b2: b2 && b2.append.slice(0, 120) });
     stopEngine(E);
     const R = copy("      const s = this._spillStore(file);\n      s.q.push(block);\n      if (!s.hold) s.ask();\n", "      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, block);\n", 'the drain writes on its turn');
     const r = mk(R), fr = r.E.spillNotifs('conv-r9287-red', items('jb-0000000a', 'step'));
     ok(fs.existsSync(fr), 'RED (the drain\'s write on its turn — the release\'s): the history is written by the hook\'s own call (the law above bites)', { onDisk: fs.existsSync(fr) });
     stopEngine(r.E);
   }
-  // (f) A CLEAR's REWRITE: the queue held, what waits redacted, the file read off the loop and handed whole (the writer's rewrite);
-  // RED: a copy that does not redact what waits in the queue
+  // (f) / 主开发 r9488: THE DRAINED HISTORY IS ONE FILE — a clear's rewrite and a trim each a step of the conversation's ONE chain
+  const landAs = (W, file) => {   // the writer's landing applied to the file as its thread would (an append, a plain whole, the rewrite door); at an exit a rewrite is refused (the main thread runs none)
+    const st = W.st.get(file); if (!st || !st.produce) return null;
+    const b = st.produce(); if (b == null) return null;
+    if (b.rewrite && W.exitAt) { if (st.onWritten) st.onWritten(false, Object.assign(new Error('a rewrite is never written on the main thread'), { code: 'EREWRITEMAIN' })); return b; }
+    if (typeof b === 'string') fs.writeFileSync(file, b);
+    else if (b.rewrite) { const buf = fs.readFileSync(file), r = b.rewrite.ranges, kept = []; for (let i = 0; i < r.length; i += 2) kept.push(buf.subarray(r[i], r[i + 1])); fs.writeFileSync(file, Buffer.concat([...kept, buf.subarray(b.rewrite.size), Buffer.from(b.then || '')])); }
+    else if (b.append) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, b.append); }
+    if (st.onWritten) st.onWritten(true);
+    for (const d of W.dur.filter((x) => x.file === file && !x.done)) { d.done = true; if (d.answer) d.answer(true); d.resolve(true); }
+    return b;
+  };
+  const copy2 = (pairs, tag) => MC.load('src/jobs.js', pairs.reduce((t, [a, b]) => anchored(t, a, b, `r9488: ${tag}`), JS)).JobManager;
+  const storeOf = (E, f) => (E._spills || new Map()).get(f);
+  const handed = (E, f, kind) => until(() => { const st = storeOf(E, f); return !!(st && st.whole && (kind === 'trim' ? !!st.whole.rewrite : !st.whole.rewrite)); }, 2000, 5);
+  const histFile = (dir, tag) => { const f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
+  const blockOf = (id, text) => [{ ts: Date.now(), jobId: id, jobName: 'nightly', text }];
+  // (f) A CLEAR: the queue held, what waits redacted, the file read off the loop and handed as ONE plain whole of the file (the exit's own
+  // flush can write it); RED: a copy that redacts nothing that waits
   const rewriteScene = async (JM, tag) => {
-    const { E, W, dir } = mk(JM), f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`), old = '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the secret plan\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n';
-    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, old);
-    fs.writeFileSync(f + '.1', '\n## drained w\n- 2026-11-30T00:00:00.000Z jb-0000000c nightly: the ring secret\n');   // r9404: the ring's older half holds the words too
-    E.spillNotifs(`conv-${tag}`, [{ ts: Date.now(), jobId: 'jb-0000000c', jobName: 'nightly', text: 'queued secret' }]);   // queued, not landed
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the secret plan\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n');
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000c', 'queued secret'));   // queued, not landed
     const p = E._rewriteSpills(new Set(['jb-0000000c']));
-    const ringAsked = await until(() => !!W.st.get(f + '.1'), 300, 5);
-    const ring = ringAsked ? W.land(f + '.1') : null;
-    const formed = await until(() => { const s = (E._spills || new Map()).get(f); return !!(s && s.whole); }, 5000, 5);
-    const rw = formed ? W.land(f) : null;
+    const formed = await handed(E, f, 'clear');
+    const rw = formed ? landAs(W, f) : null;
     await p;
-    const q = W.land(f);
+    const q = landAs(W, f), disk = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    return { formed, rw, q, ring, size: Buffer.byteLength(old) };
+    return { formed, rw: typeof rw === 'string' ? rw : null, q: q && q.append, disk };
   };
-  const [rs, rsr, rsx] = await Promise.all([rewriteScene(JobManager, 'r9287-clear'), rewriteScene(copy("    for (const [f, live] of [[file + '.1', false], [file, true]]) {", "    for (const [f, live] of [[file, true]]) {", 'the ring left as it stood'), 'r9404-ring-red'), rewriteScene(copy("s.q = s.q.map((x) => spillRedact(x, gone)); ", '', 'what waits is not redacted'), 'r9287-clear-red')]);   // side by side
-  ok(typeof rs.ring === 'string' && rs.ring.includes(`jb-0000000c ${CLEARED}`) && !rs.ring.includes('ring secret'), '(f) r9404: THE RING\'s OLDER HALF TOO — `.1` read off the loop and handed whole, the cleared job\'s words gone from it, BEFORE the live file', { ring: rs.ring });
-  ok(rsr.ring === null, 'RED (a clear that rewrites the live file alone): the ring\'s `.1` is never handed — the cleared job\'s words stand in it (the law above bites)', { ring: rsr.ring });
-  ok(rs.formed && !!rs.rw && !!rs.rw.rewrite && rs.rw.rewrite.size === rs.size && rs.rw.then.includes(`jb-0000000c ${CLEARED}`) && !rs.rw.then.includes('secret plan') && rs.rw.then.includes('kept words') && !!rs.q && !rs.q.append.includes('queued secret') && rs.q.append.includes(CLEARED),
-    '(f) A CLEAR REWRITES THE HISTORY OFF THE LOOP: the file read, handed WHOLE through the writer\'s rewrite door (its size the bytes read: nothing appended meanwhile — the queue held), the cleared job\'s words gone, another\'s kept; what waited in the queue lands after it, redacted too', { rw: rs.rw && { size: rs.rw.rewrite && rs.rw.rewrite.size, then: rs.rw.then }, q: rs.q && rs.q.append });
-  ok(!!rsx.q && rsx.q.append.includes('queued secret'), 'RED (a clear that leaves the queue as it is): the cleared job\'s words land after the clear (the law above bites)', rsx.q && rsx.q.append);
-  // 主开发 r9404 (THE MUST): TWO CLEARS CROSSED ON ONE CONVERSATION's HISTORY, on a slow writer — ONE REWRITE A CONVERSATION AT A TIME, the
-  // later reading what the earlier left; both settle, neither job's words stand in the live file or the ring, a block drained after lands
-  const applyLand = (W, file) => { const b = W.land(file); if (b == null) return false; if (typeof b === 'string') fs.writeFileSync(file, b); else if (b.rewrite) fs.writeFileSync(file, b.then); else if (b.append) fs.appendFileSync(file, b.append); return true; };
+  const NO_QUEUE_REDACT = [["st.q = st.q.map((x) => spillRedact(x, gone)); ", ''], ["      s.q = s.q.map((x) => spillRedact(x, gone));\n", '']];
+  const [rs, rsx] = await Promise.all([rewriteScene(JobManager, 'r9287-clear'), rewriteScene(copy2(NO_QUEUE_REDACT, 'what waits is not redacted'), 'r9287-clear-red')]);
+  ok(rs.formed && !!rs.rw && rs.rw.includes(`jb-0000000c ${CLEARED}`) && !rs.rw.includes('secret plan') && rs.rw.includes('kept words') && !!rs.q && !rs.q.includes('queued secret') && rs.q.includes(CLEARED) && !/secret/.test(rs.disk),
+    '(f) A CLEAR REWRITES THE HISTORY OFF THE LOOP: the file read, handed as ONE plain whole of the file (its queue held: nothing lands past it — the exit\'s own flush can write it), the cleared job\'s words gone, another\'s kept; what waited in the queue lands after it, redacted too', { rw: rs.rw, q: rs.q });
+  ok(!!rsx.q && rsx.q.includes('queued secret'), 'RED (a clear that leaves the queue as it is): the cleared job\'s words land after the clear (the law above bites)', rsx.q);
+  // 主开发 r9404 / r9488 THE MUST — TWO CLEARS CROSSED ON ONE HISTORY, the first's whole held by a writer that answers nothing past both
+  // answers' bound: each answer «not on disk» at its bound from ITS OWN call (law (5)); neither clear abandoned (law (4)); the storage
+  // answers — both land in order, the later having read what the earlier left; neither job's words stand; a block drained after lands
+  const words = (x) => /first secret|second secret/.test(x);
   const crossScene = async (JM, tag) => {
-    const { E, W, dir } = mk(JM), f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`);
-    E.d.spillRewriteMs = 200;
-    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    E.d.spillAnswerMs = 150;
     fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the first secret\n- 2026-12-01T00:00:01.000Z jb-0000000e weekly: the second secret\n- 2026-12-01T00:00:02.000Z jb-0000000d other: kept words\n');
-    fs.writeFileSync(f + '.1', '\n## drained w\n- 2026-11-30T00:00:00.000Z jb-0000000c nightly: ring one\n- 2026-11-30T00:00:01.000Z jb-0000000e weekly: ring two\n');
-    const st = { one: null, two: null };
+    const st = { one: null, two: null }, door = { one: null, two: null };
     const p1 = E._rewriteSpills(new Set(['jb-0000000c'])); p1.then((v) => { st.one = v; });
-    await until(() => !!W.st.get(f + '.1'), 1500, 5);   // the first clear's ring write handed — and held: nothing lands yet
-    const p2 = E._rewriteSpills(new Set(['jb-0000000e'])); p2.then((v) => { st.two = v; });   // the second clear arrives meanwhile
-    await sleep(30);
+    E.persisted(null, { spillSeq: p1.seq }).then((v) => { door.one = v; });
+    await handed(E, f, 'clear');   // the first clear's whole handed — the writer answers nothing yet
+    const p2 = E._rewriteSpills(new Set(['jb-0000000e'])); p2.then((v) => { st.two = v; });
+    E.persisted(null, { spillSeq: p2.seq }).then((v) => { door.two = v; });
+    await sleep(320);   // past both answers' bound (150 ms each from its own call): nothing landed
+    const held = { one: st.one, two: st.two, doorOne: door.one, doorTwo: door.two };   // ORDER, not a clock: each answer came while the writer still held its whole
     const t0 = Date.now();
-    while ((st.one === null || st.two === null) && Date.now() - t0 < 800) { applyLand(W, f + '.1'); applyLand(W, f); await sleep(5); }
-    E.spillNotifs(`conv-${tag}`, [{ ts: Date.now(), jobId: 'jb-0000000f', jobName: 'later', text: 'drained after the clears' }]);
-    await sleep(5); applyLand(W, f);
-    const live = fs.readFileSync(f, 'utf8'), ring = fs.readFileSync(f + '.1', 'utf8'), s0 = (E._spills || new Map()).get(f);
+    while ((st.one === null || st.two === null) && Date.now() - t0 < 800) { landAs(W, f); await sleep(5); }
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000f', 'drained after the clears'));
+    await sleep(5); landAs(W, f);
+    const live = fs.readFileSync(f, 'utf8');
     stopEngine(E);
-    return { one: st.one, two: st.two, live, ring, hold: s0 ? s0.hold : 0 };
+    return { one: st.one, two: st.two, held, door, live };
   };
-  const words = (x) => /first secret|second secret|ring one|ring two/.test(x);
-  // r9404: A HOLD ALWAYS DROPS — a ring write that keeps failing ends the rewrite at its bound, said; the queue is let go (its block lands)
-  // and the clear's door answers NOT on disk
+  // the side-by-side scenes below are DEFINED before the one call that runs them (a800ee4e9's gate)
+  const ONE_CHAIN = "    const run = (s.rw || Promise.resolve()).then(() => (kind === 'clear' ? this._spillClear(file, s, gone, rec) : this._spillTrim(file, s)));";
+  const NO_CHAIN = [[ONE_CHAIN, "    const run = Promise.resolve().then(() => (kind === 'clear' ? this._spillClear(file, s, gone, rec) : this._spillTrim(file, s)));"]];
+  // (4) NEVER ABANDONED, NEVER SILENT: a clear whose whole keeps failing answers «not on disk» at its bound and SAYS it stays the next write;
+  // its hold stays (the block behind it waits) until the storage answers — then the whole lands and the block after it
   const failScene = async (JM, tag) => {
-    const { E, W, dir } = mk(JM), f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`), from = logs.length;
-    E.d.spillRewriteMs = 150;
-    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), from = logs.length;
+    E.d.spillAnswerMs = 150;
     fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the secret\n');
-    fs.writeFileSync(f + '.1', '\n## drained w\n- 2026-11-30T00:00:00.000Z jb-0000000c nightly: ring secret\n');
     let settled = null;
     const p = E._rewriteSpills(new Set(['jb-0000000c'])); p.then((v) => { settled = v; });
-    E.spillNotifs(`conv-${tag}`, [{ ts: Date.now(), jobId: 'jb-0000000d', jobName: 'other', text: 'waiting block' }]);
+    const door = E.persisted(null, { spillSeq: p.seq });
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'waiting block'));
+    await handed(E, f, 'clear');
     const t0 = Date.now();
-    while (settled === null && Date.now() - t0 < 350) { const r = W.st.get(f + '.1'); if (r && r.onWritten) r.onWritten(false, Object.assign(new Error('EIO'), { code: 'EIO' })); await sleep(10); }
-    const door = settled === null ? null : await E.persisted(null, { spillSeq: p.seq });
-    await sleep(5);
-    const b = W.land(f), s0 = (E._spills || new Map()).get(f);
-    const said = logs.slice(from).some((l) => l.includes(`could not be rewritten for a clear in 0.15 s (its write of conv-${tag}.md.1 did not land) — its queue is let go`));
+    while (Date.now() - t0 < 300) { const r = W.st.get(f); if (r && r.produce) { r.produce(); if (r.onWritten) r.onWritten(false, Object.assign(new Error('EIO'), { code: 'EIO' })); } await sleep(10); }   // the writer tries and fails, again and again
+    const doorV = await door, mid = fs.readFileSync(f, 'utf8'), during = { settled, block: mid.includes('waiting block'), secret: mid.includes('the secret') };
+    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }   // the storage answers again
+    const disk = fs.readFileSync(f, 'utf8'), said = logs.slice(from).some((l) => l.includes("a clear's rewrite of the drained history is not on disk in 0.15 s — it stays the history's next write, written when the storage answers"));
     stopEngine(E);
-    return { settled, door, landed: !!(b && b.append && b.append.includes('waiting block')), hold: s0 ? s0.hold : 0, said };
+    return { settled, doorV, during, disk, said };
   };
-  // r9404 (a should, cured): a conversation whose FIRST drained block is still queued (no file yet) — the clear redacts its queue too
+  // (f) a FIRST drained block still queued (no file yet) is the clear's too
   const firstScene = async (JM, tag) => {
     const { E, W, dir } = mk(JM), f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`);
-    E.spillNotifs(`conv-${tag}`, [{ ts: Date.now(), jobId: 'jb-0000000c', jobName: 'nightly', text: 'first block secret' }]);   // queued: no file
-    const p = E._rewriteSpills(new Set(['jb-0000000c'])); const v = await p;
-    const b = W.land(f);
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000c', 'first block secret'));   // queued: no file
+    const v = await E._rewriteSpills(new Set(['jb-0000000c']));
+    const b = landAs(W, f);
     stopEngine(E);
     return { v, append: b && b.append };
   };
-  const [cx, cxr, fx, fxr, fq, fqr] = await Promise.all([crossScene(JobManager, 'r9404-cross'), crossScene(copy("    const run = (s.rw || Promise.resolve()).then(() => this._spillRewrite0(file, gone, s));", "    const run = this._spillRewrite0(file, gone, s);", 'two rewrites of one history at once'), 'r9404-cross-red'),
-    failScene(JobManager, 'r9404-fail'), failScene(copy("      const t = setTimeout(() => end(false), ms);", "      const t = null;", 'a ring write waited for ever'), 'r9404-fail-red'),
-    firstScene(JobManager, 'r9404-first'), firstScene(copy("    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) hold(f);\n", '', 'the queued stores not walked'), 'r9404-first-red')]);   // six engines side by side
-  ok(cx.one === true && cx.two === true && !words(cx.live) && !words(cx.ring) && cx.live.includes('kept words') && cx.live.includes('drained after the clears') && cx.hold === 0,
-    '(f) r9404 THE MUST — TWO CLEARS CROSSED ON ONE HISTORY (the second asked while the first\'s ring write waits on a slow writer): ONE rewrite a conversation at a time, the later reading what the earlier left — both settle landed, NEITHER job\'s words stand in the live file or the ring, another\'s kept; the hold dropped, a block drained after them lands', { one: cx.one, two: cx.two, live: cx.live, ring: cx.ring, hold: cx.hold });
-  ok(!(cxr.one === true && cxr.two === true && !words(cxr.live) && !words(cxr.ring)), 'RED (two rewrites of one history at once — the unit\'s first form): the second reads the text from before the first\'s write and one job\'s words stand, or a clear does not settle as landed (the law above bites)', { one: cxr.one, two: cxr.two, live: cxr.live, ring: cxr.ring });
-  ok(fx.settled === false && fx.door === false && fx.landed && fx.hold === 0 && fx.said,
-    '(f) r9404 A HOLD ALWAYS DROPS: a ring write that keeps failing ends the clear\'s rewrite at its bound, said («could not be rewritten for a clear in 0.15 s (its write of … .md.1 did not land) — its queue is let go»); the block that waited lands; the clear\'s door answers NOT on disk', fx);
-  ok(fxr.settled === null && fxr.hold > 0 && !fxr.landed, 'RED (a ring write waited for ever — the unit\'s first form): the clear never settles, the conversation\'s queue stays held and its block never lands (the law above bites)', fxr);
+  // (B) THE TRIM: past 512 KB the newest 256 KB kept from a LINE's first byte — whole records only; the newest block in it
+  const recordsOf = (n, tag) => { let t = ''; for (let k = 0; t.length < n; k++) t += (k % 20 === 0 ? `\n## drained 2026-11-0${1 + (k % 9)}T00:00:00.000Z\n` : '') + `- 2026-11-01T00:00:${String(k % 60).padStart(2, '0')}.000Z jb-0000${k % 10} made-up: ${tag} notice ${k}\n`; return t; };
+  const RECORD = /^(## drained \S+|- \S+ jb-\S+ .*)?$/;
+  const trimScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), old = recordsOf(524288 + 4000, 'older');
+    fs.writeFileSync(f, old);
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'the newest block'));
+    landAs(W, f);   // the block lands: the store asks its trim (its size not known: read once, off the loop)
+    const asked = await handed(E, f, 'trim');
+    const rw = asked ? landAs(W, f) : null;
+    const disk = asked ? fs.readFileSync(f, 'utf8') : '';
+    stopEngine(E);
+    const cut = rw && rw.rewrite ? rw.rewrite.ranges[0] : -1;
+    return { asked, cut, atLine: cut > 0 && Buffer.from(old)[cut - 1] === 0x0a, bytes: Buffer.byteLength(disk), whole: disk.split('\n').every((l) => RECORD.test(l)), newest: disk.trimEnd().endsWith('the newest block') };
+  };
+  // (A) ONE CHAIN FOR CLEARS AND TRIMS: a trim whose rewrite is out when a clear arrives lands first, the clear reading the trimmed file; a
+  // trim asked while a clear's whole is out waits for it, reading the cleared file — no cleared word stands, no block drained meanwhile lost
+  const orderScene = async (JM, tag, first) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), old = recordsOf(524288 + 4000, 'older') + '- 2026-11-02T00:00:00.000Z jb-0000000c nightly: the cleared words\n';
+    fs.writeFileSync(f, old);
+    let settled = null;
+    if (first === 'trim') {
+      E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one')); landAs(W, f);
+      await handed(E, f, 'trim');   // the trim's rewrite is out
+      E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });   // a clear arrives meanwhile
+      E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
+      await until(() => { const st = storeOf(E, f); return !!(st && st.whole && !st.whole.rewrite); }, 150, 5);   // a clear that does NOT wait (the red) reads the untrimmed file now; the chain's clear waits for the trim
+    } else {
+      E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });
+      await handed(E, f, 'clear');   // the clear's whole is out
+      E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one'));
+      const st = storeOf(E, f); st.size = 524288 + 9999; E._spillTrimCheck(f, st);   // a trim asked meanwhile (as a landing asks it)
+      E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
+      await until(() => { const s2 = storeOf(E, f); return !!(s2 && s2.whole && s2.whole.rewrite); }, 150, 5);   // a trim that does NOT wait (the red) reads the uncleared file now; the chain's trim waits for the clear
+    }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 800) { landAs(W, f); await sleep(5); const st = storeOf(E, f); if (settled !== null && (!st || (!st.steps && !st.whole && !st.q.length))) break; }
+    const disk = fs.readFileSync(f, 'utf8'), left = storeOf(E, f);
+    stopEngine(E);
+    return { settled, bytes: Buffer.byteLength(disk), cleared: !disk.includes('the cleared words'), blocks: /block one[\s\S]*block two/.test(disk), stuck: !!left && left.steps > 0 };   // a step that never settles (its whole displaced) is stuck
+  };
+  // (C) ACROSS THE HUB's EXIT: a clear's whole handed and not landed is written by the exit's own flush (on the main thread: a plain whole,
+  // with the block queued behind it); RED: a copy whose clear goes through the rewrite door (the main thread runs none)
+  const exitScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the exit secret\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept\n');
+    E._rewriteSpills(new Set(['jb-0000000c']));
+    await handed(E, f, 'clear');
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'queued at the exit'));   // held behind the whole
+    W.exitAt = Date.now();   // the hub's exit begins: its flush writes what is owed, once, on the main thread
+    const b = landAs(W, f), disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    return { disk, kind: b == null ? null : typeof b === 'string' ? 'whole' : b.rewrite ? 'rewrite' : 'append' };
+  };
+  const DOOR_CLEAR = [["      if (s.whole) { const n = exiting() ? s.q.length : 0; s.fly = { whole: s.whole, n }; return s.whole.bytes + (n ? s.q.join('') : ''); }", "      if (s.whole) { s.fly = { whole: s.whole }; return { rewrite: { ranges: new Float64Array(0), size: Buffer.byteLength(s.whole.bytes) }, then: s.whole.bytes, as: 'jobs-spill.write' }; }"]];
+  const ABANDON = [["      for (const r of s.idle.splice(0)) r();\n      if (ok && f && f.n && !f.whole) this._spillTrimCheck(file, s);", "      if (f && f.whole && !ok) { if (s.whole === f.whole) s.whole = null; f.whole.done(false); }\n      for (const r of s.idle.splice(0)) r();\n      if (ok && f && f.n && !f.whole) this._spillTrimCheck(file, s);"]];
+  const OWN_TIMER = [["          t = setTimeout(() => { if (sOk !== null) return;", "          if (false) setTimeout(() => { if (sOk !== null) return;"]];
+  const MID_CUT = [["    const cut = spillCut(rd.buf, size - SPILL_KEEP);", "    const cut = size - SPILL_KEEP;"]];
+  const NO_WALK = [["    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) take(f);\n", '']];
+  const [cx, cxr, cxt, fx, fxr, fq, fqr, tr, trx, oa, oax, ob, obx, ex, exr] = await Promise.all([
+    crossScene(JobManager, 'r9488-cross'), crossScene(copy2(NO_CHAIN, 'two rewrites of one history at once'), 'r9488-cross-red'), crossScene(copy2(OWN_TIMER, 'the answer waits the rewrite alone'), 'r9488-cross-timer-red'),
+    failScene(JobManager, 'r9488-fail'), failScene(copy2(ABANDON, 'a failed whole abandoned'), 'r9488-fail-red'),
+    firstScene(JobManager, 'r9404-first'), firstScene(copy2(NO_WALK, 'the queued stores not walked'), 'r9404-first-red'),
+    trimScene(JobManager, 'r9488-trim'), trimScene(copy2(MID_CUT, 'a cut wherever it falls'), 'r9488-trim-red'),
+    orderScene(JobManager, 'r9488-order-a', 'trim'), orderScene(copy2(NO_CHAIN, 'trims and clears at once'), 'r9488-order-a-red', 'trim'),
+    orderScene(JobManager, 'r9488-order-b', 'clear'), orderScene(copy2(NO_CHAIN, 'trims and clears at once'), 'r9488-order-b-red', 'clear'),
+    exitScene(JobManager, 'r9488-exit'), exitScene(copy2(DOOR_CLEAR, 'a clear through the rewrite door'), 'r9488-exit-red')]);   // engines side by side
+  ok(cx.held.one === null && cx.held.two === null && cx.held.doorOne === false && cx.held.doorTwo === false && cx.one === true && cx.two === true && !words(cx.live) && cx.live.includes('kept words') && cx.live.includes('drained after the clears'),
+    '(f) r9488 THE MUST — TWO CLEARS CROSSED ON ONE HISTORY, the first\'s whole held past both answers\' bound: each answers «not on disk» from ITS OWN call while the storage still holds the first whole (judged by order: both answers in before anything landed); neither is abandoned (both still owed then); the storage answers — both land in order, the later having read what the earlier left: NEITHER job\'s words stand, another\'s kept, a block drained after lands', { held: cx.held, door: cx.door, one: cx.one, two: cx.two, live: cx.live });
+  ok(!(cxr.one === true && cxr.two === true && !words(cxr.live)), 'RED (two rewrites of one history at once): the second reads the text from before the first\'s write — one job\'s words stand, or a clear never settles (the law above bites)', { one: cxr.one, two: cxr.two, live: cxr.live });
+  ok(cxt.held.doorTwo === null, 'RED (5) (the answer waiting for the rewrite alone): the second clear hears nothing while the storage holds the first — no answer inside its budget (the law above bites)', cxt.held);
+  ok(fx.doorV === false && fx.during.settled === null && !fx.during.block && fx.during.secret && fx.settled === true && !fx.disk.includes('the secret') && /\[cleared[\s\S]*waiting block/.test(fx.disk) && fx.said,
+    '(f) r9488 (4) NEVER ABANDONED, NEVER SILENT: a clear whose whole keeps failing answers «not on disk» at its bound and says «it stays the history\'s next write, written when the storage answers»; its hold stays (the block behind it waits); the storage answers — the whole lands, then the block after it', { doorV: fx.doorV, during: fx.during, settled: fx.settled, said: fx.said });
+  ok(fxr.disk.includes('the secret'), 'RED (a failed whole abandoned — the r9404 form): the cleared job\'s words stand on disk after the storage answers again (the law above bites)', { disk: fxr.disk });
   ok(fq.v === true && !!fq.append && !fq.append.includes('first block secret') && fq.append.includes(CLEARED), '(f) r9404: A FIRST BLOCK STILL QUEUED (no file yet) is the clear\'s too — its words gone before it lands', fq);
   ok(!!fqr.append && fqr.append.includes('first block secret'), 'RED (a clear that walks the folder alone): a first block still queued lands with the cleared job\'s words (the law above bites)', fqr);
+  ok(tr.asked && tr.atLine && tr.whole && tr.newest && tr.bytes <= 262144 + 200, '(f) r9488 (B) THE TRIM: past 512 KB the newest 256 KB kept through the store\'s own rewrite door, cut at a LINE\'s first byte — every line of what is left a whole record, the newest block in it (the release\'s head-trim cut wherever 256 KB fell, inside a line)', tr);
+  ok(trx.asked && (!trx.atLine || !trx.whole), 'RED (a cut wherever it falls — the release\'s): the trimmed file opens inside a record (the law above bites)', trx);
+  ok(oa.settled === true && oa.cleared && oa.blocks && oa.bytes <= 262144 + 400 && !oa.stuck, '(f) r9488 (A) A TRIM OUT WHEN A CLEAR ARRIVES: the trim lands first, the clear reads the TRIMMED file — no cleared word stands, both blocks drained meanwhile are there, in order', oa);
+  ok(!(oax.settled === true && oax.cleared && oax.blocks && oax.bytes <= 262144 + 400 && !oax.stuck), 'RED (trims and clears at once): the clear\'s whole takes the trim\'s place — the trim\'s step never settles (a later trim redoes its work), or a clear never lands (the law above bites)', oax);
+  ok(ob.settled === true && ob.cleared && ob.blocks && ob.bytes <= 262144 + 400 && !ob.stuck, '(f) r9488 (A) A TRIM ASKED WHILE A CLEAR\'s WHOLE IS OUT waits for it and reads the CLEARED file — no cleared word stands, no block lost', ob);
+  ok(!(obx.settled === true && obx.cleared && obx.blocks && obx.bytes <= 262144 + 400 && !obx.stuck), 'RED (trims and clears at once): the trim takes the clear\'s place — the clear never lands, its words stand (the law above bites)', obx);
+  ok(ex.kind === 'whole' && !ex.disk.includes('exit secret') && ex.disk.includes('kept') && ex.disk.includes('queued at the exit'), '(f) r9488 (C) ACROSS THE HUB\'s EXIT: a clear\'s whole handed and not landed is written by the exit\'s own flush (a plain whole, the block queued behind it with it) — after the stop no cleared word stands', ex);
+  ok(exr.disk.includes('exit secret'), 'RED (a clear through the rewrite door): the exit\'s flush runs no rewrite — the cleared words stand after the stop (the law above bites)', exr);
+  ok(!/\bfs\./.test((JS.match(/\n {2}spillNotifs\(cid, items\) \{[\s\S]*?\n {2}\}\n/) || [''])[0]) && /_spillRead\(file\) \{ return fs\.promises\.readFile\(file\)/.test(JS) && !/readFileSync|statSync|writeFileSync/.test((JS.match(/\n {2}async _spillTrim\([\s\S]*?\n {2}\}\n/) || [''])[0]),
+    '(f) r9488 (E) THE DRAIN\'s TURN TOUCHES NO FILE: spillNotifs calls no fs at all; the trim\'s read (its size, its cut) is fs.promises, off the loop');
   // (g) THE ANSWERS MIRROR: two answers land in the order given; the panel's record changes only at its line's landing (finding 7: never
   // a closed panel on disk whose child waits for ever); a second answer to the same panel is refused while the first is on its way
   const answerScene = async (JM, tag) => {
@@ -1051,7 +1142,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   const an = await answerScene(JobManager, 'a');
   ok(an.r1.ok && an.r1.landing && an.at1.pending && an.at1.answers === 0 && an.r2.code === 'answer-landing' && !!an.b && /"note":"first"/.test(an.b.append) && !an.after.pending && an.after.answers === 1,
     '(g) THE ANSWERS MIRROR, HANDED: the answer\'s line queued (jobs-answers.write); until it lands the panel shows nothing new (still open, no answer recorded) and a second answer to it is refused by name; at its landing the record changes (the panel closed, the answer kept) — finding 7\'s order', { r1: an.r1, r2: an.r2, at1: an.at1, after: an.after });
-  const anx = await answerScene(copy("    if (p) p._answering = rec;\n    this._answersStore(af).queue(JSON.stringify(rec) + '\\n', take, () => { if (p) delete p._answering; });", "    take(); this._answersStore(af).queue(JSON.stringify(rec) + '\\n');", 'the record before its line'), 'x');
+  const anx = await answerScene(copy("    if (p) p._answering = rec;\n    this._answersStore(af).queue(JSON.stringify(rec) + '\\n', take, ", "    take(); this._answersStore(af).queue(JSON.stringify(rec) + '\\n', null, ", 'the record before its line'), 'x');
   ok(!anx.at1.pending && anx.at1.answers === 1, 'RED (the record changed before its line lands): the panel is closed in the record while the job\'s line is still on its way — a kill then leaves a closed panel whose child waits for ever (the law above bites)', anx.at1);
   // r9404 (a): a reply that arrives while the job's own WITHDRAW lands is told the panel is closing (a second withdraw: its withdraw is
   // being saved); (d): an answer's landing closes ONLY the panel it answered — a new panel posted meanwhile stays open, its For-you item too
@@ -1091,11 +1182,14 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     const retry = st && st.produce ? st.produce() : 'none';   // the writer's retry: what it would write now
     const r2 = E.answerPanel(j, { version: 1, button: 'ok', note: 'again' });
     const said = logs.slice(from).some((l) => /1 answer line not written — the run's folder is gone \([^)]+\): its panel stays as it stood/.test(l));
+    const row = E.events.some((e) => e.jobId === j.id && /its panel's answer was not written — its run's folder is gone; the panel is still open/.test(e.what || ''));   // r9488: the page told (its row)
     stopEngine(E);
-    return { r1, r2, retry, said, open: !!j.interaction.pending };
+    return { r1, r2, retry, said, row, open: !!j.interaction.pending };
   };
   const gn = await goneScene(JobManager, 'g');
-  ok(gn.r1.landing === true && gn.retry === null && gn.said && gn.open && gn.r2.landing === true, '(g) r9404: A LINE WHOSE RUN FOLDER IS GONE is dropped and said once — the writer\'s retry finds nothing to write (never retried for the hub\'s life); the panel stays open and answers again', gn);
+  ok(gn.r1.landing === true && gn.retry === null && gn.said && gn.row && gn.open && gn.r2.landing === true, '(g) r9404 / r9488: A LINE WHOSE RUN FOLDER IS GONE is dropped and said — on the job\'s row too (the page told), the writer\'s retry finding nothing to write (never retried for the hub\'s life); the panel stays open and answers again', gn);
+  const gnr = await goneScene(copy("this._touch(job, { what: 'its panel\\'s answer was not written — its run\\'s folder is gone; the panel is still open', verb: 'answers' }); ", '', 'the page not told'), 'gr');
+  ok(gnr.said && !gnr.row, 'RED (the hub log alone — the unit\'s first form): the person who was told «landing» learns nothing on the page (the law above bites)', gnr);
   const gnx = await goneScene(copy("      else if (!ok && err && err.code === 'ENOENT') {", "      else if (false) {", 'a gone folder retried for ever'), 'gx');
   ok(gnx.r2.code === 'answer-landing' && !!gnx.retry && !!gnx.retry.append, 'RED (a gone folder retried for ever — the unit\'s first form): the panel stays «being saved» and its line is kept for a writer that cannot land it (the law above bites)', gnx);
   // (d) A STOP's INTENT BEFORE ITS SIGTERM: held ⇒ no signal; its landing ⇒ the signal; its bound ⇒ the signal all the same, said in the
@@ -1137,14 +1231,17 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     E.jobs.set(j.id, j);
     E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
     E._termRun(j, run);
+    const r = { ok: true }; E.stopIntentAnswer(j, r, () => { });   // the Stop's reply, waiting on the intent
     run.endedAt = Date.now();   // it ended by itself while its intent waited…
     j.runs.push({ startedAt: Date.now(), trigger: 'restart', log: path.join(path.dirname(run.log), 'next.log') });   // …and a restart's next run is stamped
     W.land(sf);
     const said = wait ? await until(() => { try { return /its run ended before its stop's intent landed — nothing signalled/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, 3000, 5) : null;
     stopEngine(E);
-    return { sent: sent.join(), said };
+    return { sent: sent.join(), said, intent: r.intent || null };
   };
   const nr = await nextRunScene(JobManager, 'a');
+  const nrw = await nextRunScene(copy("    rec.noRun = w;   // 主开发 r9488: said in the Stop's reply too (intent.signalled: false), not only in the run's log\n", '', 'the reply not told'), 'w');
+  ok(!!nr.intent && nr.intent.signalled === false && /its run ended before its stop's intent landed — nothing signalled/.test(nr.intent.words) && !nrw.intent, '(d) r9488: …AND THE STOP\'s REPLY SAYS SO (intent.signalled: false, «nothing signalled»), not only the run\'s log; RED (the run\'s log alone): the reply reads as a plain stop', { intent: nr.intent, red: nrw.intent });
   ok(nr.sent === '' && nr.said === true, '(d) r9404 THE SIGNAL IS BOUND TO ITS RUN: an intent that lands after its run ended (a restart\'s next run stamped meanwhile) signals NOTHING — said in the ended run\'s log «its run ended before its stop\'s intent landed — nothing signalled»', nr);
   const nrx = await nextRunScene(copy("      if (!this._runLive(job, run)) return this._stopNoRun(job, run, rec, runLog);\n", '', 'the signal not bound to its run'), 'x', false);
   ok(nrx.sent === 'group:SIGTERM', 'RED (the signal read from the job\'s latest stamp — the unit\'s first form): the restart\'s new run gets the old stop\'s SIGTERM (the law above bites)', nrx);
@@ -1158,15 +1255,20 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     if (how === 'thrown') { const d0 = W.dirty; W.dirty = (f, o) => { if (f === sf) throw new Error('the writer is gone'); return d0.call(W, f, o); }; }
     E._termRun(j, run);
     const r = { ok: true }; let replied = false; E.stopIntentAnswer(j, r, () => { replied = true; });
+    const rb = { ok: true }; E.stopIntentAnswer(j, rb, () => { });   // a SECOND reply waiting on the same stop (the page and the CLI together)
     if (how === 'failed') W.bound(sf);
+    const sentAtStop = sent.join();
+    E.stop(j, { force: true });   // a NEW press, after the first stop settled
     const r2 = { ok: true }; E.stopIntentAnswer(j, r2, () => { });
     stopEngine(E);
-    return { sent: sent.join(), words: r.intent ? r.intent.words : null, replied, later: r2.intent || null };
+    return { sent: sentAtStop, words: r.intent ? r.intent.words : null, second: rb.intent ? rb.intent.words : null, replied, later: r2.intent || null };
   };
   const cf = await causeScene(JobManager, 'failed'), ct = await causeScene(JobManager, 'thrown');
-  ok(cf.words === "its stop's intent could not be written (EFOLDER) — the wrapper stops by its own walk" && cf.sent === 'group:SIGTERM' && cf.replied && cf.later === null
+  ok(cf.words === "its stop's intent could not be written (EFOLDER) — the wrapper stops by its own walk" && cf.second === cf.words && cf.sent === 'group:SIGTERM' && cf.replied && cf.later === null
     && ct.words === "its stop's intent could not be handed (the writer is gone) — the wrapper stops by its own walk" && ct.sent === 'group:SIGTERM' && ct.replied,
-    '(d) r9404 (b): THE STOP\'s WORDS ARE TRUE — a write refused at once says its cause («could not be written (EFOLDER)»), an intent the writer never took says so («could not be handed (…)») and its signal goes at once; a later Stop\'s reply carries no earlier stop\'s words', { cf, ct });
+    '(d) r9404 (b): THE STOP\'s WORDS ARE TRUE — a write refused at once says its cause («could not be written (EFOLDER)»), an intent the writer never took says so («could not be handed (…)») and its signal goes at once; r9488: EVERY reply waiting on that stop carries them, and a NEW press\'s reply carries no earlier stop\'s words', { cf, ct });
+  const [cfs, cfn] = await Promise.all([causeScene(copy("    rec.waiters.push(go);", "    if (rec.waiters.length) { cb(); return; } rec.waiters.push(go);", 'a second waiter muted'), 'failed'), causeScene(copy("    { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }", '', 'a new press keeps the old record'), 'failed')]);
+  ok(cfs.second === null && cfn.later !== null, 'RED (told once — the follow\'s first form; and a new press that keeps the settled record): the second reply hears nothing, the new press\'s reply carries the old stop\'s words (the laws above bite)', { second: cfs.second, later: cfn.later });
   const cfx = await causeScene(copy("`its stop's intent ${handErr ? `could not be handed (${handErr})` : why && why.why === 'failed' ? `could not be written (${why.code || 'a write error'})` : `did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s`} — the wrapper stops by its own walk`", "`its stop's intent did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s — the wrapper stops by its own walk`", 'the clock whatever the cause'), 'failed');
   ok(cfx.words === "its stop's intent did not reach the disk in 2 s — the wrapper stops by its own walk", 'RED (the unit\'s first words): a write refused at once is said as a 2 s wait (the law above bites)', cfx);
   const ctx = await causeScene(copy("    if (handErr) { done(false); return rec; }", '', 'an intent never handed waits for a landing'), 'thrown');

@@ -32,7 +32,16 @@ const { withHandedMark } = require('./conversation-env.js'); // PURE: the comput
 const { list: harnessList } = require('./harnesses');
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const { applyClear, CLEARED_TEXT } = require('./record-clear.js'); // PURE: "Clear content…" (2026-09-28) — this engine holds the door (clearJobs)
-const SPILL_RING = 262144;   // 主开发 r9287 (B-574d unit 1 (f)): the drained notices' history ring — the old head-trim's 256 KB; past it the live file moves to `.1`
+const SPILL_KEEP = 262144, SPILL_TRIM_AT = 524288;   // 主开发 r9488 (B-574d unit 1, its second follow): the drained notices' history is ONE file — past 512 KB a trim keeps its newest 256 KB (the release's head-trim kept 256 KB at every write; the ring kept 256–512 KB in two files)
+/** PURE (主开发 r9488 (B)): where a trim may cut the drained history — the first byte of a LINE at or after `from` (every line of the file
+ *  is a record: a block's head «## drained …», a notification, or the blank line a block opens with), -1 when no line starts there.
+ *  The release's head-trim cut at 256 KB counted back from the end wherever that fell — inside a line; a reader of the trimmed file
+ *  gets whole records only */
+function spillCut(buf, from) {
+  if (!(from > 0)) return -1;
+  const nl = buf.indexOf(0x0a, from - 1);
+  return nl >= 0 && nl + 1 < buf.length ? nl + 1 : -1;
+}
 /** PURE: a spill's text with every line naming a cleared job (`gone`: a Set of ids) keeping its time and id, losing its words — a
  *  multi-line text's continuation lines (a spill written before verify r3) after a cleared entry go with it */
 function spillRedact(text, gone) {
@@ -213,8 +222,8 @@ const CLEAR_LATE_WALKS = 3;   // 主开发 r8475 (A): the late walks of a servic
 const URL_GRACE_MS = 2 * 60 * 1000, URL_CHECK_TRIES = 3, URL_CHECK_EVERY_MS = 30_000, URL_LOOK_MS = 5000, URL_RELOOK_MS = 15_000, URL_ROUNDS = 3; // B-74f5: a URL change is judged after a restart's grace (the hub's, the job's own, the vault unlock's re-publish) by looks at both addresses (≤ 3, 30 s apart, 5 s each); «the old one failed» needs two looks 15 s apart; a change not said is looked at again at the next publish read — ≤ 3 checks of one pair in a run (conclusive or not), then it leaves the record
 const REAP_READ_MS = 2000;
 const UNREAD_KILL_MS = 60000;
-const STOP_INTENT_MS = 2000;
-const SPILL_REWRITE_MS = 20000;   // 主开发 r9404: a clear's rewrite of one conversation's history ends by this bound (the clear's own reply's) — said, its queue let go   // 主开发 r9287 (B-574d unit 1 (d)): a stop's intent on disk before its SIGTERM — at most this long; then the signal goes all the same, said   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
+const STOP_INTENT_MS = 2000;   // 主开发 r9287 (B-574d unit 1 (d)): a stop's intent on disk before its SIGTERM — at most this long; then the signal goes all the same, said   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
+const SPILL_ANSWER_MS = 20000;   // 主开发 r9404 / r9488 (5): a clear's answer waits for its rewrite of the history at most this long, counted from the clear's own call (inside the CLI's 30 s) — the rewrite itself is never abandoned
 const REAP_TRIES = 12;
 // THE LADDER's last rung (round 7): a wrapper still there WEDGE_MS after its scope was killed is killed with its group
 const WEDGE_MS = 3000;
@@ -459,18 +468,24 @@ class JobManager {
     // answer» (an agent that retried a create would make a second job)
     // B-0248 step 3: the archive too — ONLY for the call that names its own clear's archive write (`archiveSeq`, record-clear's), never
     // a create's or a stop's answer, never every door after one clear (its second read's should)
-    // 主开发 r9404: and the history's rewrite — ONLY for the call that names its own clear's (`spillSeq`, record-clear's): a clear answers ok
-    // only once its rewrite landed (it ends by its own bound, SPILL_REWRITE_MS); at the exit's flush a rewrite not settled answers «not on disk»
+    // 主开发 r9404 / r9488: and the history's rewrite — ONLY for the call that names its own clear's (`spillSeq`, record-clear's): a clear
+    // answers ok only once its rewrite landed, at most SPILL_ANSWER_MS from its own call (the rewrite itself never abandoned); at the exit's
+    // flush with what is counted then
     const files = [this.file, this.notifsFile, ...(archiveSeq > this._archiveLandedSeq ? [this.archiveFile] : [])];
     const sp = spillSeq && this._spillBySeq ? this._spillBySeq.get(spillSeq) : null;
     try {
       const W = this._writer();
       if (!sp) return W.whenDurable(files, { timeoutMs: 20000 }, answer);
       return new Promise((resolve) => {
-        let fOk = null, sOk = sp.ok, said = false;
-        const end = () => { if (said || fOk === null || sOk === null) return; said = true; const ok = fOk && sOk; resolve(ok); if (answer) { try { answer(ok); } catch { } } };
-        if (sOk === null) sp.p.then((ok) => { if (sOk === null) sOk = !!ok; end(); });
-        W.whenDurable(files, { timeoutMs: 20000 }, (ok) => { fOk = !!ok; if (sOk === null && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) sOk = false; end(); });
+        let fOk = null, sOk = sp.ok, said = false, t = null;
+        const landedNow = () => sp.want !== null && sp.landed >= sp.want;   // counted at once: a whole the exit's own flush wrote is known inside that flush
+        const end = () => { if (said || fOk === null || sOk === null) return; said = true; if (t) clearTimeout(t); const ok = fOk && sOk; resolve(ok); if (answer) { try { answer(ok); } catch { } } };
+        if (sOk === null) {
+          sp.p.then((ok) => { if (sOk === null) sOk = !!ok; end(); });
+          // 主开发 r9488 (5): at most SPILL_ANSWER_MS from the CLEAR's OWN CALL — never from its turn behind an earlier rewrite; the rewrite goes on
+          t = setTimeout(() => { if (sOk !== null) return; sOk = landedNow(); if (!sOk) this.d.log(`[jobs] a clear's rewrite of the drained history is not on disk in ${(this.d.spillAnswerMs ?? SPILL_ANSWER_MS) / 1000} s — it stays the history's next write, written when the storage answers`); end(); }, Math.max(0, sp.at + (this.d.spillAnswerMs ?? SPILL_ANSWER_MS) - now()));
+        }
+        W.whenDurable(files, { timeoutMs: 20000 }, (ok) => { fOk = !!ok; if (sOk === null && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) sOk = landedNow(); end(); });
       });
     } catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }
   }
@@ -1461,21 +1476,23 @@ class JobManager {
    *  cleared job keeps its time and id, loses its words. 主开发 r9287 (B-574d's jobs slice, unit 1 (f)): read OFF the loop, the live
    *  file and its ring's `.1`, and handed whole through the store writer — never awaited by the clear (its words are gone from the
    *  records and the waiting notices already); a file that cannot be read is said, never written over */
-  /** 主开发 r9404 (THE LAW of a clear's rewrite): EVERY conversation's history the clear touches is HELD and what waits in its queue is
-   *  redacted AT ONCE — the files the folder lists AND the stores whose first block is still queued (no file yet); ONE REWRITE A
-   *  CONVERSATION AT A TIME (the later reads what the earlier left); a rewrite that cannot land ends by its bound, says so and lets its
-   *  queue go (A HOLD ALWAYS DROPS). → a promise of true when every rewrite landed (or had nothing to take), with its `seq` — the
-   *  clear's door waits for it (persisted({ spillSeq })): a clear that answers ok has left none of the cleared job's words in the live
-   *  file, the ring's `.1` or the queue */
+  /** 主开发 r9404 / r9488 (THE LAW of a clear's rewrite, in the ONE FILE): EVERY conversation's history the clear touches has its queue
+   *  redacted AT ONCE — the folder's files AND the stores whose first block is still queued (no file yet) — and a CLEAR STEP queued on
+   *  that conversation's ONE CHAIN (clears and trims alike: a rewrite's read and its landing are ONE step, so no other rewrite lands
+   *  between them — law (A)). A step is never abandoned (law (4)): its whole stays the store's next write until it lands, the writer
+   *  retrying it as every store's write. → a promise of true when every conversation's rewrite landed (or had nothing to take), with its
+   *  `seq` — the clear's door waits for it (persisted({ spillSeq })) at most SPILL_ANSWER_MS from the clear's own call (law (5)) */
   _rewriteSpills(gone) {
     const dir = path.join(this.d.dataDir, 'job-notifications-read'), busy = this._spillRewrites || (this._spillRewrites = new Set());
-    const seq = this._spillSeq = (this._spillSeq || 0) + 1, held = new Map();
-    const hold = (f) => { if (held.has(f)) return; const s = this._spillStore(f); s.hold++; s.q = s.q.map((x) => spillRedact(x, gone)); held.set(f, s); };
-    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) hold(f);
+    const seq = this._spillSeq = (this._spillSeq || 0) + 1, touched = new Map();
+    const rec = { p: null, ok: null, at: now(), want: null, landed: 0 };   // `landed`, `want`: counted at once (a whole the exit's flush writes is known there)
+    const take = (f) => { if (touched.has(f)) return; const st = this._spillStore(f); st.q = st.q.map((x) => spillRedact(x, gone)); touched.set(f, st); };
+    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) take(f);
     const p = fs.promises.readdir(dir).then((names) => names.filter((x) => x.endsWith('.md')), (e) => { if (e && e.code === 'ENOENT') return []; this.d.log('[jobs] the spill folder could not be listed for a clear —', (e && e.code) || e); return null; })
-      .then((names) => { for (const x of names || []) hold(path.join(dir, x)); return Promise.all([...held].map(([f, st]) => this._spillRewrite(f, gone, st))).then((oks) => names !== null && oks.every(Boolean)); })
+      .then((names) => { for (const x of names || []) take(path.join(dir, x)); rec.want = names === null ? Infinity : touched.size; return Promise.all([...touched].map(([f, st]) => this._spillStep(f, st, 'clear', gone, rec))).then((oks) => names !== null && oks.every(Boolean)); })
       .catch((e) => { this.d.log('[jobs] a clear\'s rewrite of the drained history failed —', (e && e.message) || e); return false; });
-    const bySeq = this._spillBySeq || (this._spillBySeq = new Map()), rec = { p, ok: null };
+    rec.p = p;
+    const bySeq = this._spillBySeq || (this._spillBySeq = new Map());
     bySeq.set(seq, rec);
     busy.add(p); p.then((ok) => { rec.ok = !!ok; busy.delete(p); for (const [k, r] of bySeq) if (bySeq.size > 32 && r.ok !== null) bySeq.delete(k); });
     p.seq = seq;
@@ -1483,51 +1500,57 @@ class JobManager {
   }
   /** a clear's rewrites of the drained notices' history still in flight — awaited by a reader of the files (a suite), as markWalksSettled */
   spillsSettled() { return Promise.all([...(this._spillRewrites || [])]).then(() => undefined); }
-  /** one conversation's rewrite, HELD by its caller (its hold dropped here, whatever happens): queued behind the store's earlier rewrite */
-  _spillRewrite(file, gone, s) {
-    const run = (s.rw || Promise.resolve()).then(() => this._spillRewrite0(file, gone, s));
+  /** ONE CHAIN a conversation (主开发 r9488 (A)): a clear or a trim is queued behind the step before it — its read, its whole, its landing */
+  _spillStep(file, s, kind, gone = null, rec = null) {
+    s.steps++;
+    const run = (s.rw || Promise.resolve()).then(() => (kind === 'clear' ? this._spillClear(file, s, gone, rec) : this._spillTrim(file, s)));
     s.rw = run.then(() => { }, () => { });
-    return run.catch((e) => { this.d.log('[jobs] spill rewrite failed for', path.basename(file), '—', (e && e.message) || e); return false; })
-      .finally(() => { s.hold--; if (!s.hold && s.q.length) s.ask(); this._spillPrune(file, s); });
+    return run.catch((e) => { this.d.log(`[jobs] the drained history ${path.basename(file)}: its ${kind} failed —`, (e && e.message) || e); return false; })
+      .finally(() => { s.steps--; this._spillPrune(file, s); });
   }
-  /** the rewrite itself: the append in flight landed first, then the ring's `.1` and the live file each read off the loop and handed as
-   *  one whole write (the live file through the writer's REWRITE door, in order with its appends) — all inside ONE bound */
-  async _spillRewrite0(file, gone, s) {
-    const ms = this.d.spillRewriteMs ?? SPILL_REWRITE_MS, until = now() + ms, left = () => Math.max(0, until - now());
-    const over = (what) => { this.d.log(`[jobs] the drained history ${path.basename(file)} could not be rewritten for a clear in ${ms / 1000} s (${what}) — its queue is let go; the cleared words may stand in it`); return false; };
-    while (s.fly) if (!(await withinMs(new Promise((r) => s.idle.push(() => r(true))), left()))) return over('its append in flight did not land');
-    let ok = true;
-    for (const [f, live] of [[file + '.1', false], [file, true]]) {
-      const rd = await withinMs(fs.promises.readFile(f, 'utf-8').then((t) => ({ t }), (e) => ({ e })), left());
-      if (!rd) return over(`its read of ${path.basename(f)} did not answer`);
-      if (rd.e) { if (!(rd.e.code === 'ENOENT')) { this.d.log(`[jobs] ${path.basename(f)} could not be read for a clear (${rd.e.code || rd.e}) — not written over`); ok = false; } continue; }
-      const out = spillRedact(rd.t, gone);
-      if (out === rd.t) continue;
-      const landed = live ? await this._spillLiveWhole(s, out, Buffer.byteLength(rd.t), left()) : await this._spillWhole(f, out, left());
-      if (!landed) return over(`its write of ${path.basename(f)} did not land`);
-    }
-    return ok;
+  /** the drained history read off the loop (a clear's and a trim's ONE read) — {buf} or {e} */
+  _spillRead(file) { return fs.promises.readFile(file).then((buf) => ({ buf }), (e) => ({ e })); }
+  /** A CLEAR's STEP: its queue HELD (nothing appended while its whole is out — a plain whole of the file, which the exit's own flush can
+   *  write), the append in flight landed first, the file read, the cleared job's words taken, its whole handed and waited for (never
+   *  abandoned: a write that fails is the writer's to retry); the queue let go at its landing */
+  async _spillClear(file, s, gone, rec) {
+    s.hold++;
+    try {
+      while (s.fly) await new Promise((r) => s.idle.push(r));
+      s.q = s.q.map((x) => spillRedact(x, gone));
+      const rd = await this._spillRead(file);
+      if (rd.e) { if (rd.e.code === 'ENOENT') { if (rec) rec.landed++; return true; } this.d.log(`[jobs] ${path.basename(file)} could not be read for a clear (${rd.e.code || rd.e}) — not written over`); return false; }
+      const text = rd.buf.toString('utf8'), out = spillRedact(text, gone);
+      if (out === text) { if (rec) rec.landed++; return true; }
+      return await new Promise((resolve) => { s.whole = { bytes: out, done: (ok) => { if (ok && rec) rec.landed++; resolve(!!ok); } }; s.ask(); });
+    } finally { s.hold--; if (!s.hold && s.q.length) s.ask(); }
   }
-  /** the live file's whole, through the store's own rewrite door — answered once: landed, or past `ms` (then never written: its bytes go) */
-  _spillLiveWhole(s, text, size, ms) {
-    return new Promise((resolve) => {
-      const w = { text, size, over: false, done: (ok) => { if (w.over) return; w.over = true; clearTimeout(t); resolve(!!ok); } };
-      const t = setTimeout(() => { if (w.over) return; w.over = true; if (s.whole === w) s.whole = null; resolve(false); }, ms);
-      s.whole = w; s.ask();
-    });
+  /** A TRIM's STEP (主开发 r9488): the file read; past SPILL_TRIM_AT its newest SPILL_KEEP bytes kept from a line's first byte (spillCut)
+   *  through the store's own REWRITE door — on the writer's thread, every byte appended after this read kept by the door, in order */
+  async _spillTrim(file, s) {
+    s.trimQueued = false;
+    const rd = await this._spillRead(file);
+    if (rd.e) { if (!(rd.e.code === 'ENOENT')) this.d.log(`[jobs] ${path.basename(file)} could not be read for its trim (${rd.e.code || rd.e}) — not trimmed`); return true; }
+    const size = rd.buf.length;
+    if (size <= SPILL_TRIM_AT) { s.size = size; return true; }
+    const cut = spillCut(rd.buf, size - SPILL_KEEP);
+    if (cut < 0) { s.size = SPILL_KEEP; return true; }   // no line starts in its reach: looked at again after another 256 KB
+    return await new Promise((resolve) => { s.whole = { rewrite: { ranges: new Float64Array([cut, size]), size }, done: (ok) => resolve(!!ok) }; s.ask(); });
   }
-  /** the ring's older half (`<conversation>.md.1`) written whole by the writer — answered once: landed, or past `ms` (its bytes dropped:
-   *  a write it still owes is nothing to write) */
-  _spillWhole(file, text, ms) {
-    return new Promise((resolve) => {
-      let bytes = text, over = false;
-      const end = (ok) => { if (over) return; over = true; clearTimeout(t); if (!ok) bytes = null; resolve(ok); };
-      const t = setTimeout(() => end(false), ms);
-      try { this._writer().dirty(file, { name: 'jobs-spill.write', produce: () => bytes, urgent: true, rank: 0, onWritten: (ok) => { if (ok) { bytes = null; end(true); } } }); } catch (e) { this.d.log('[jobs] spill rewrite failed for', path.basename(file), '—', (e && e.message) || e); end(false); }
-    });
+  /** a trim asked once the store's size passes SPILL_TRIM_AT — or, its size not known yet, once to read it */
+  _spillTrimCheck(file, s) {
+    if (s.trimQueued || (s.size !== null && s.size <= SPILL_TRIM_AT)) return;
+    s.trimQueued = true;
+    this._spillStep(file, s, 'trim');
   }
-  /** a store with nothing queued, held, owed or in flight leaves the map (主开发 r9404: one entry a conversation for the hub's life) */
-  _spillPrune(file, s) { if (!s.hold && !s.q.length && !s.whole && !s.fly && this._spills && this._spills.get(file) === s) this._spills.delete(file); }
+  /** a store with nothing queued, held, owed, stepping or in flight leaves the map (主开发 r9404: one entry a conversation for the hub's life) */
+  _spillPrune(file, s) {
+    if (s.hold || s.steps || s.q.length || s.whole || s.fly || !this._spills || this._spills.get(file) !== s) return;
+    this._spills.delete(file);
+    const sizes = this._spillSizes || (this._spillSizes = new Map());
+    sizes.delete(file); if (s.size !== null) sizes.set(file, s.size);
+    if (sizes.size > 512) sizes.delete(sizes.keys().next().value);
+  }
   /** 主开发 r9287 (B-574d's jobs slice, unit 1 (g)): A RUN's ANSWERS MIRROR (job-logs/<run>/answers.jsonl, the wrapper's tail) — an APPEND
    *  STORE on the store writer, one a run: a person's panel answer QUEUES its line (no write on the turn of their typed words); one queue
    *  and one write in flight, so two answers land in the order they were given. The answer itself is the job's record (jobs.json, its
@@ -1554,30 +1577,40 @@ class JobManager {
     all.set(file, s);
     return s;
   }
-  /** 主开发 r9287 (B-574d's jobs slice, unit 1 (f)): THE DRAINED NOTICES' HISTORY — one APPEND STORE a conversation's file on the store
-   *  writer, its RING the writer's (past SPILL_RING the live file moves to `.1` on the writer's thread — the old head-trim's 256 KB): a
-   *  drain (inside the hook, on the turn of a person's typed prompt) only QUEUES its block; nothing on the loop reads or writes the file.
-   *  One queue, one write in flight: the blocks land in the order they were drained. A failed write keeps its blocks for the writer's
-   *  retry. `memory: true` — its producer keeps what is in flight (the owed() door never runs it); URGENT — the next write, never paced:
-   *  the agent that drained it may read it in that same turn, and a clear is a person's act */
+  /** 主开发 r9287 (B-574d's jobs slice, unit 1 (f)) / r9488: THE DRAINED NOTICES' HISTORY — ONE FILE a conversation, ONE APPEND STORE
+   *  on the store writer: a drain (inside the hook, on the turn of a person's typed prompt) only QUEUES its block — nothing on that turn
+   *  reads, stats or writes the file. One write of the file at a time (the writer's own order): the blocks land in the order drained, a
+   *  clear's whole and a trim each in its chain's turn. Its bound is a TRIM (past SPILL_TRIM_AT, the newest SPILL_KEEP kept); no `.1`,
+   *  nothing renames a file onto it. A landing is credited to the write whose bytes it was (s.fly says which). `memory: true` — its
+   *  producer keeps what is in flight; URGENT — the next write, never paced. AT THE HUB's EXIT (its flush writes on the main thread, where
+   *  no rewrite runs): a trim waits for the next start (its file only larger); a clear's whole is written WITH the blocks queued behind it */
   _spillStore(file) {
     const all = this._spills || (this._spills = new Map());
     if (all.has(file)) return all.get(file);
-    const s = { q: [], fly: null, hold: 0, whole: null, idle: [] };
+    const sizes = this._spillSizes || (this._spillSizes = new Map());   // a pruned store's known size (at most 512 kept): its next drain reads nothing to learn it
+    const s = { q: [], fly: null, hold: 0, whole: null, idle: [], rw: null, steps: 0, size: sizes.has(file) ? sizes.get(file) : null, trimQueued: false };
+    const exiting = () => { try { const w = this._writer(); return typeof w.exitStartedAt === 'function' && w.exitStartedAt() != null; } catch { return false; } };
     const produce = () => {
-      if (s.whole) { s.fly = { whole: s.whole }; return { rewrite: { ranges: new Float64Array(0), size: s.whole.size }, then: s.whole.text, as: 'jobs-spill.write' }; }
-      if (s.hold || !s.q.length) return null;
-      s.fly = { n: s.q.length }; return { append: s.q.join('') };
+      if (s.whole && s.whole.rewrite && exiting()) { const w = s.whole; s.whole = null; w.done(false); }
+      if (s.whole && s.whole.rewrite) { s.fly = { whole: s.whole }; return { rewrite: s.whole.rewrite, then: '', as: 'jobs-spill.write' }; }
+      if (s.whole) { const n = exiting() ? s.q.length : 0; s.fly = { whole: s.whole, n }; return s.whole.bytes + (n ? s.q.join('') : ''); }
+      if ((s.hold && !exiting()) || !s.q.length) return null;
+      const append = s.q.join('');
+      s.fly = { n: s.q.length, bytes: Buffer.byteLength(append) };
+      return { append };
     };
     const onWritten = (ok) => {
       const f = s.fly; s.fly = null;
-      if (f && f.whole && ok) { if (s.whole === f.whole) s.whole = null; f.whole.done(true); }   // r9404: only ITS whole — never one handed after it
-      else if (f && f.n && ok) s.q.splice(0, f.n);
+      if (f && ok) {
+        if (f.whole) { if (s.whole === f.whole) s.whole = null; s.size = null; if (f.n) s.q.splice(0, f.n); f.whole.done(true); }
+        else if (f.n) { s.q.splice(0, f.n); if (s.size !== null) s.size += f.bytes; }
+      }
       for (const r of s.idle.splice(0)) r();
+      if (ok && f && f.n && !f.whole) this._spillTrimCheck(file, s);
       if (s.whole || (!s.hold && s.q.length)) s.ask();
       else this._spillPrune(file, s);
     };
-    s.ask = () => { try { this._writer().dirty(file, { name: 'jobs-spill.write', produce, onWritten, memory: true, rotateAt: SPILL_RING, makeDir: true, urgent: true }); } catch (e) { this.d.log('[jobs] notif spill failed:', (e && e.message) || e); } };
+    s.ask = () => { try { this._writer().dirty(file, { name: 'jobs-spill.write', produce, onWritten, memory: true, makeDir: true, urgent: true }); } catch (e) { this.d.log('[jobs] notif spill failed:', (e && e.message) || e); } };
     all.set(file, s);
     return s;
   }
@@ -2277,9 +2310,9 @@ class JobManager {
       // line, so a later clear — which rewrites the spill LINE BY LINE — takes all of it
       const oneLine = (t) => String(t == null ? '' : t).replace(/\s*\r?\n\s*/g, ' ⏎ ');
       const block = `\n## drained ${new Date().toISOString()}\n` + items.map((n) => `- ${new Date(n.ts).toISOString()} ${n.jobId} ${oneLine(n.jobName)}${n.sub ? M.SUB_MARK : ''}: ${oneLine(n.text)}`).join('\n') + '\n';
-      // 主开发 r9287 (B-574d unit 1 (f)): QUEUED, never written here — this runs inside the hook's drain, on the turn of a person's typed
-      // prompt; the store writer appends it (its ring keeps the newest, the older half in `.1`). An append never writes over what is
-      // there: a history that could not be read is never taken for none (B-f276's law, kept)
+      // 主开发 r9287 (B-574d unit 1 (f)) / r9488 (E): QUEUED, never written here — this runs inside the hook's drain, on the turn of a
+      // person's typed prompt: nothing here reads, stats or writes the file; the store writer appends it (its trim keeps the newest). An
+      // append never writes over what is there: a history that could not be read is never taken for none (B-f276's law, kept)
       const s = this._spillStore(file);
       s.q.push(block);
       if (!s.hold) s.ask();
@@ -3094,6 +3127,7 @@ class JobManager {
    *  restart's next run), said in THAT run's log; its owed kill step dropped, its replies answered */
   _stopNoRun(job, run, rec, runLog) {
     const w = `its run ended before its stop's intent landed — nothing signalled`;
+    rec.noRun = w;   // 主开发 r9488: said in the Stop's reply too (intent.signalled: false), not only in the run's log
     this._runLogLine(runLog, `[jobs] stop: ${w}`); this.d.log(`[jobs] ${job.id}: ${w}`);
     delete run._stepOwed;
     for (const x of rec.waiters.splice(0)) { try { x(); } catch { } }
@@ -3102,7 +3136,7 @@ class JobManager {
    *  synchronous road: a reply waiting at a stop goes out inside the exit's flush) and SAYS IT where the intent did not land */
   stopIntentAnswer(job, r, cb) {
     const run = job && job.runs && job.runs[job.runs.length - 1], rec = run && run._stopIntent;
-    const go = () => { if (r && rec && rec.landed === false && !rec.told) r.intent = { onDisk: false, words: rec.words }; if (rec && rec.landed !== null) rec.told = true; cb(); };   // r9404: told once — a later Stop's reply never carries an earlier stop's words
+    const go = () => { if (r && rec && (rec.landed === false || rec.noRun)) r.intent = { onDisk: rec.landed !== false, ...(rec.noRun ? { signalled: false } : {}), words: [rec.landed === false ? rec.words : '', rec.noRun || ''].filter(Boolean).join('; ') }; cb(); };   // r9488: every reply waiting on THIS stop gets its words (a new press dropped a settled record first: stop())
     if (!rec || rec.landed !== null || !run._termPending) return go();
     rec.waiters.push(go);
   }
@@ -5986,6 +6020,7 @@ class JobManager {
   }
   stop(job, { force } = {}) {
     if (this.readOnly) return { error: 'registry is read-only in this process' };
+    { const r0 = job.runs && job.runs[job.runs.length - 1]; if (r0 && r0._stopIntent && r0._stopIntent.landed !== null) delete r0._stopIntent; }   // 主开发 r9488: a NEW press never carries an earlier stop's words
     // B-2c5c, round wwa7r2uc1 (THE MAIN DOOR): the job's main process IS this hub — refused by name before anything changes (the job is
     // not said stopping, its service not marked down); the press and the agent's stop are answered with the words
     { const run0 = job.runs && job.runs[job.runs.length - 1]; if (this._runLive(job, run0) && this._hubIsMain(job, run0)) return this._hubMainRefusal(job, run0, force ? 'a forced stop' : 'the stop'); }
@@ -6405,7 +6440,7 @@ class JobManager {
     };
     if (!af) { take(); return { ok: true }; }
     if (p) p._answering = rec;
-    this._answersStore(af).queue(JSON.stringify(rec) + '\n', take, () => { if (p) delete p._answering; });   // r9404: a run folder gone — the answer not taken, the panel open   // the wrapper's answers tail first — the record at its landing
+    this._answersStore(af).queue(JSON.stringify(rec) + '\n', take, () => { if (p) delete p._answering; this._touch(job, { what: 'its panel\'s answer was not written — its run\'s folder is gone; the panel is still open', verb: 'answers' }); });   // r9404: a run folder gone — the answer not taken, the panel open; r9488: told on the row (the page)   // the wrapper's answers tail first — the record at its landing
     return { ok: true, landing: true };
   }
   _resolveAns(job) {

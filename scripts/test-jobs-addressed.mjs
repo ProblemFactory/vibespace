@@ -409,7 +409,7 @@ const CLASS = {
   '_hubMainDown#1': 'event',
   '_hubMainTaskEnd#1': 'event',
   '_failedStart#1': 'alarm', '_lateSweep#1': 'alarm',   // B-91aa's remainder (r4591): a start the starter could not do, or a wrapper that wrote no pid record — failed, said; a late wrapper stopped by its stamp   // r1610: a hub-main TASK met at the next boot — its own words, never «the machine restarted»
-  '_fireCron#1': 'event', 'setMemory#1': 'event', 'ask#1': 'event', 'answerPanel#1': 'event', 'withdrawAsk#1': 'event',   // B-8bd5: the filer withdraws its panel
+  '_fireCron#1': 'event', 'setMemory#1': 'event', 'ask#1': 'event', 'answerPanel#1': 'event', 'answerPanel#2': 'event', 'withdrawAsk#1': 'event',   // B-8bd5: the filer withdraws its panel
   '_startAskedAtStop#1': 'alarm',   // B-cac2 (cure r1): a start asked during a stop that cannot be done — said in its events and to its owner
   '_applyWakeGrant#1': 'event',   // the manager design's piece 7: the grant set / cleared (by the person or a key) — a fact on the job's own journal (the one door's apply, lane lg-store-writes)
   'changeWakeGrants#1': 'event',   // the one door's ONE TRUTH: a change that did not land, restored — said on the job's own journal
@@ -528,6 +528,7 @@ const DRIVERS = {
   '_cronTick#2': async () => { const j = mkJob(jm, { kind: 'cron', name: 'drv-fire-refused', schedule: { at: Date.now() + 3600e3 }, action: { type: 'notify', text: 'drv' } }); j.nextFireAt = Date.now() - 1000; const keep = new Map(jm.jobs); jm.jobs.clear(); jm.jobs.set(j.id, j); const un = stub(jm, { _fireCron: () => { throw Object.assign(new Error('not started (cron): its run could not be recorded on disk first (a stand-in)'), { code: 'EVSNOTONDISK' }); } }); try { await jm._cronTick(); } catch { } un(); for (const [k, v] of keep) jm.jobs.set(k, v); return j; },
   'ask#1': async () => { const j = task('drv-ask'); j.state = 'up'; jm.ask(j, PANEL); return j; },
   'answerPanel#1': async () => { const j = task('drv-answer'); j.state = 'up'; const r = jm.ask(j, PANEL); jm.answerPanel(j, { version: r.version, c: 'a', button: 'OK' }); return j; },
+  'answerPanel#2': async () => { const j = task('drv-answer-folder-gone'); j.state = 'up'; j.stdinOpen = true; run0(j); const r = jm.ask(j, PANEL); const un = stub(jm, { _answersStore: () => ({ queue: (line, landed, dropped) => dropped() }) }); try { jm.answerPanel(j, { version: r.version, c: 'a', button: 'OK' }); } finally { un(); } return j; },   // 主开发 r9488: an answer whose run folder is gone — told on the row
   'withdrawAsk#1': async () => { const j = task('drv-withdraw'); j.state = 'up'; jm.ask(j, PANEL); jm.withdrawAsk(j); return j; },   // B-8bd5
   // B-b14a: the budget's producers — a verdict past a 9 GB budget (12 GB limit), a refusal as _spawn throws it
   '_budgetRefusal#1': async () => { const j = task('drv-budget-refused'); jm._budgetRefusal(j, BUDGET_V(), 'manual'); return j; },
