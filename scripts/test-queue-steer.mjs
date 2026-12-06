@@ -39,7 +39,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE, withoutVendorKeys, VENDOR_KEY_ENV, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses } from './scratch.mjs';
+import { ONBOARDED_SOURCE, withoutVendorKeys, VENDOR_KEY_ENV, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
+// B-1279 (主开发 r9490): a Chrome of this suite THROUGH THE ONE SCRUB (keeper-record-ends driverEnv over the vendor-key scrub): its own
+// folder the run's root and its TMPDIR, its HOME under it; the session names, the vendor keys and the runner's own names dropped
+const chromeScrub = (root) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [root], tmp: root, home: path.join(root, 'chrome-home') });
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -1187,7 +1191,7 @@ console.log('— ⑧ the Stop button is one-shot while an interrupt is in flight
     const port = await freePort(), cdpPort = await freePort();
     const srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(port, '127.0.0.1');
     const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${cdpPort}`, '--no-first-run', '--no-sandbox', '--disable-gpu',
-      '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { stdio: 'ignore' });
+      '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { env: chromeScrub(tmp), stdio: 'ignore' });
     let ws = null;
     try {
       let target = null;
@@ -1319,7 +1323,7 @@ console.log('— ⑨e the chord in a REAL browser (trusted keystrokes) + the 375
     const port = await freePort(), cdpPort = await freePort();
     const srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(port, '127.0.0.1');
     const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${cdpPort}`, '--no-first-run', '--no-sandbox', '--disable-gpu',
-      '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { stdio: 'ignore' });
+      '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { env: chromeScrub(tmp), stdio: 'ignore' });
     let ws = null;
     try {
       let target = null;
@@ -3824,7 +3828,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       const port = await freePort(), cdpPort = await freePort();
       const srv = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(port, '127.0.0.1');
       const chrome = spawn(CHROME9, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${cdpPort}`, '--no-first-run', '--no-sandbox', '--disable-gpu',
-        '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { stdio: 'ignore' });
+        '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${tmp}/chrome`, 'about:blank'], { env: chromeScrub(tmp), stdio: 'ignore' });
       let cws = null;
       try {
         let target = null;
@@ -5044,10 +5048,14 @@ process.stdin.on('data', (d) => {
   process.on('exit', cleanup);
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 
+  // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+  // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+  // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+  const Q_TMP = path.join(ROOT, 'tmp'), Q_XDG = path.join(ROOT, 'xr'); for (const d of [Q_TMP, Q_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const boot = async () => {
     srv = spawn(process.execPath, ['server.js'], {
       cwd: wt,
-      env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, CODEX_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' },
+      env: { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT, fakeHome], tmp: Q_TMP, xdg: Q_XDG }), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, CODEX_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';

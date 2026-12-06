@@ -13,8 +13,6 @@
     "scripts/test-chat-proposal-card.mjs": 1,
     "scripts/test-chat-send-landing.mjs": 1,
     "scripts/test-chrome-marks-chrome.mjs": 1,
-    "scripts/test-claude-steer-chrome.mjs": 1,
-    "scripts/test-claude-wrapper-queue.mjs": 1,
     "scripts/test-cli-missing-chrome.mjs": 1,
     "scripts/test-client-boot.mjs": 1,
     "scripts/test-collab-live-counter.mjs": 1,
@@ -34,7 +32,6 @@
     "scripts/test-global-search-ui.mjs": 1,
     "scripts/test-graduate-dial.mjs": 1,
     "scripts/test-group-report-card.mjs": 1,
-    "scripts/test-harness-honesty.mjs": 1,
     "scripts/test-helper-ask-ui.mjs": 1,
     "scripts/test-https-hub-chrome.mjs": 1,
     "scripts/test-inbox-window-ui.mjs": 1,
@@ -55,7 +52,6 @@
     "scripts/test-phone-titlebar-ui.mjs": 1,
     "scripts/test-plugin-consent-chrome.mjs": 1,
     "scripts/test-profile-blindness-chip.mjs": 1,
-    "scripts/test-queue-steer.mjs": 1,
     "scripts/test-readings-attribution.mjs": 1,
     "scripts/test-reattach-stagger-ui.mjs": 1,
     "scripts/test-reconnect-storm.mjs": 1,
@@ -98,6 +94,10 @@
     [
       88,
       92
+    ],
+    [
+      84,
+      88
     ]
   ]
 }
