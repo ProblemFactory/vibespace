@@ -2369,10 +2369,19 @@ function create(engineCtx) {
     // C5 unit B (ii): a long run's page FIRST (its order the reader's; after the cursor's key when the cursor stands at its time); more
     // after it: the rows below wait (the key cut); read to its end: the rows below read as ever
     const work = Promise.all(reads.map(async (x) => {
-      if (x.c.run) {
+      let hopUnread = 0;
+      for (let hop = 0; x.c.run; hop++) {
         x.runRes = await store.cold.runPage(x.rec.id, x.c.gen, x.c.run.at, cur && Number(cur.lastAt) === x.c.run.at ? cur.key : null, LIST_FOR_MAX).catch(() => null);
         if (!x.runRes) return;
+        // C5's follow (主开发 r9483 must 2): a run read to its end with nothing of this account after it but the NEXT long run — that run's
+        // first page in the same ask (an agent's page holds no cursor that says «from its first key»: an empty page would end the walk)
+        if (x.runRes.more || x.runRes.rows.length || x.c.ords.length || !x.c.stop || !x.c.stop.run || hop >= 4) break;
+        const c2 = store.cold.candidates(x.rec.id, { lastAt: x.c.stop.at, key: '' }, LIST_FOR_MAX);
+        if (!c2 || !c2.run) break;
+        hopUnread += x.runRes.unread || 0;
+        x.c = c2;
       }
+      if (x.runRes && hopUnread) x.runRes = { ...x.runRes, unread: (x.runRes.unread || 0) + hopUnread };
       const take = x.runRes && x.runRes.more ? x.c.ords.filter((o) => o.lastAt > x.c.run.at) : x.c.ords;   // r9483: the cursor's tie above the run read; below it waits
       if (!take.length) { x.r = { rows: x.runRes ? x.runRes.rows : [], unread: x.runRes ? x.runRes.unread : 0 }; return; }
       const r = await coldLinesOf(x.rec, x.c.gen, take.map((o) => o.ord));

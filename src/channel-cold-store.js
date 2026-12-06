@@ -40,7 +40,7 @@ const sum = (b) => crypto.createHash('sha1').update(b).digest('hex');
 const DEADLINE_MS = 30000;           // a reader STEP's bound (r8142 (2)): a keyed read whole, or ONE segment of a walk, from when that work STARTS —
                                      // never the wait in the reader's queue; past it 503, the thread ended through its handle, made again at the next need
 const BOOT_MS = 30000;               // r8359 (2): a reader thread's own start — not a step: its calls' bounds start when it says it is up
-const KEYED = new Set(['manifest', 'rows', 'forget', 'runPage']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
+const KEYED = new Set(['manifest', 'rows', 'forget', 'runPage', 'runKey']);   // the calls the reader starts AT ONCE (its own KEYED set, and the forget): bound from the post
 const READS_MAX = 4;                 // B-f37d C3 (主开发 r8393 (h)): an account's keyed cold reads in flight at once — the rest wait in memory
 const SLICE = 5000;                  // C3 (r8393 must 1): hot prints set again a slice — then a turn (m4: a slice under 7 ms on the quiet machine)
 const HEADS_MAX = 64, HEADS_MAX_BYTES = 64 * 1024;   // C4a (主开发 r8567 line 8): an account's kept heads — 64 rows or 64 KB, whichever first
