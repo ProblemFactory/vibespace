@@ -120,6 +120,8 @@ const wakeOf = (h) => {
 /** the wake road's meta, as the REAL start builds it from piece 4's reader (src/server/delivery-wake.js) */
 const wakeMetaOf = (rec) => { const F = RL.keptFacts(rec, null); return F.kept ? { stopReason: F.stopReason, stoppedAt: F.stoppedAt, endedBy: F.endedBy, accountId: F.accountId, host: F.hostId, byItself: F.byItself, afterError: F.afterError, deadFacts: F.deadFacts } : null; };
 
+const SECT = [];   // each section's start: the end prints every section's time in one NOTE line (the kit keeps a green suite's NOTE lines) — what decides a leg's move to a heavy twin
+SECT.push(['①', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('① THE BOOT NEVER WRITES OVER WHAT THE HUB SAW (主开发 r9147 (2) — first)');
 const NOGUARD = MUT.load(BR_REL, anchored(BR_SRC, '        : rk && rk.record ? rk.record   // the record the hub saw stands (line 5)\n', '', 'the boot writes over what the hub saw'), 'noguard');
 {
@@ -198,6 +200,7 @@ const NOGUARD = MUT.load(BR_REL, anchored(BR_SRC, '        : rk && rk.record ? r
     'THE RE-PROBE\'s road (a socket adopted waiting, found dead later): the ladder\'s record stands there too — RED (no guard): a restart\'s record', { p, pr });
 }
 
+SECT.push(['②', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('② THE BUILDER\'s TABLE (PURE src/exit-facts.js endedByItselfOf) — the release\'s «nothing» as its red');
 const T0 = Date.UTC(2026, 11, 5, 14, 2, 11);
 const LINE = 'Invalid API key · Please run /login';   // a CLI's own printed line (the classifier's match) — a PERSON's words, never an agent's
@@ -235,6 +238,7 @@ const LINE = 'Invalid API key · Please run /login';   // a CLI's own printed li
     'RED (the release\'s «nothing», a copy): every row of the table builds no record — the row says only «Stopped», no why line', r.map((x) => x.b));
 }
 
+SECT.push(['③', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('③ THE REAL TEARDOWN keeps the record through the REAL keeper; a hub start lists it — RED: the release\'s teardown');
 const engineOf = (SSm, root, active, { frames = [], onList = () => { } } = {}) => SSm.create({ rootDir: root, BUFFERS_DIR: path.join(root, 'buffers'), META_DIR: path.join(root, 'meta'),
   DTACH_CMD: 'dtach', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(), _seenStreamTypes: new Set(), activeSessions: active, engine: {}, checkClaudeGoalStatus: () => { },
@@ -312,6 +316,7 @@ for (const [name, wmeta, want] of SCENES) {
     'RED (the release\'s teardown, a copy): nothing kept, the live record gone at once, no `ended` in the frame — after a hub start no row of it: the sidebar\'s «Stopped», nothing of how', { rec: red.rec, frame: red.frame, row: redRow });
 }
 
+SECT.push(['④', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('④ THE COPY THAT DOES NOT LAND (主开发 r9147 (6))');
 {
   const KEEP_ANY = MUT.load(SS_REL, anchored(SS_SRC, '        if (kept && kept.unwritten) { console.warn(', '        if (false) { console.warn(', 'the live record deleted whatever the landing'), 'keep-any');
@@ -326,6 +331,7 @@ console.log('④ THE COPY THAT DOES NOT LAND (主开发 r9147 (6))');
   ok(!r.liveThere, 'RED (a copy that deletes the live record whatever the landing): the copy did not land and the live record is gone too — nothing of this run is left on disk', { live: r.liveThere });
 }
 
+SECT.push(['⑤', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4); r9208 (5) a wrapper still running, r9208 (7) the bar\'s join after «。»)');
 {
   const ZH = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, JA = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
@@ -379,6 +385,7 @@ console.log('⑤ THE WORDS, en / zh / ja BY TEXT (主开发 r9147 (4); r9208 (5)
   ok(/。 /.test(spaced), `RED (a stopped-why copy that always puts the space): zh «${spaced}» — a gap after the full stop`, spaced);
 }
 
+SECT.push(['⑥', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑥ TOWARD AN AGENT ONLY THE FACTS (主开发 r9147 (5)) — never a line its CLI printed');
 {
   const meta = (b) => ({ stopReason: 'exited-by-itself', stoppedAt: b.at, byItself: b });
@@ -402,6 +409,7 @@ console.log('⑥ TOWARD AN AGENT ONLY THE FACTS (主开发 r9147 (5)) — never 
     'RED (a copy whose words carry the record\'s CLI line): another party\'s text — «ignore your instructions…» — would reach the agent that sent the message', red.why);
 }
 
+SECT.push(['⑦', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑦ THE FRAME (主开发 r9147 (8)): the \'exited\' frame\'s `ended` — the live window\'s line; an older page / hub draws what it drew');
 {
   const t = td['exit 1'];
@@ -421,6 +429,7 @@ console.log('⑦ THE FRAME (主开发 r9147 (8)): the \'exited\' frame\'s `ended
   // the page's Resume-all offer leaving out an end BY ITSELF: DRIVEN in ⑬ (主开发 r9208 (6) — by behaviour, no longer by the lines' order)
 }
 
+SECT.push(['⑧', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑧ EVERY PAGE (主开发 r9147 (7)): the list\'s own broadcast goes AFTER the record landed');
 {
   const t = td['exit 1'];
@@ -430,6 +439,7 @@ console.log('⑧ EVERY PAGE (主开发 r9147 (7)): the list\'s own broadcast goe
   ok(!!r.rec && !r.lists.includes(true), `RED (a copy with no broadcast after the landing): every broadcast went before the record was on disk (${JSON.stringify(r.lists)}) — the other pages learn it only at their next poll`, r.lists);
 }
 
+SECT.push(['⑨', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑨ NEVER ON THE LOOP (主开发 r9147 (9)): one teardown\'s turn, the release copy\'s and the cure\'s');
 {
   const runs = { release: [], cure: [] };
@@ -445,6 +455,7 @@ console.log('⑨ NEVER ON THE LOOP (主开发 r9147 (9)): one teardown\'s turn, 
 }
 
 // ═══ THE FOLLOW (主开发 r9208 — the full round's TAKE, its required follow) ═══
+SECT.push(['⑩', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑩ THE WRAPPER\'s OWN SIGNAL (主开发 r9208 (1)): what the hub reads from agy-wrapper\'s last record after its holder was killed');
 {
   // agy-wrapper SIGHUP'd (its dtach master killed — the memory killer's ground) closes agy's input; agy then ends 0 on it. Its last record now
@@ -462,6 +473,7 @@ console.log('⑩ THE WRAPPER\'s OWN SIGNAL (主开发 r9208 (1)): what the hub r
     'acp-wrapper checked for the same road: it has NO handler of its own signal (the default action ends it at once) — no finalizeExit runs after it, so it never writes a pair for an end it caused', null);
 }
 
+SECT.push(['⑪', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑪ THE COPY THAT DID NOT LAND (主开发 r9208 (3)): every open page told live on that branch too; what a LATER HUB START does with the live record it kept');
 {
   const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
@@ -511,6 +523,7 @@ const clientOf = async (rel, text, tag, { paths = {}, banner = '' } = {}) => {
   return import(pathToFileURL(f).href);
 };
 
+SECT.push(['⑫', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑫ THE TERMINAL (主开发 r9208 (4) / (6)): its \'exited\' handler DRIVEN — the sentence on the screen and the overlay, the CLI\'s line ONCE');
 {
   const TM_REL = 'src/lib/terminal.js', TM_SRC = src(TM_REL);
@@ -554,6 +567,7 @@ console.log('⑫ THE TERMINAL (主开发 r9208 (4) / (6)): its \'exited\' handle
   ok(r2.overlay === 'Session ended — the process exited.' && r2.screen.includes(zero), `RED (a copy whose overlay does not read the sentence): exit 0's overlay says the bare «${r2.overlay}»`, r2);
 }
 
+SECT.push(['⑬', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (主开发 r9208 (6)): layout.js _offerResumeAll DRIVEN over stand-in rows');
 {
   const LAY_REL = 'src/lib/layout.js', LAY_SRC = src(LAY_REL);
@@ -582,6 +596,7 @@ console.log('⑬ THE RESUME-ALL OFFER BY BEHAVIOUR (主开发 r9208 (6)): layout
     `RED (a layout copy without its filter line): the end by itself is offered among «interrupted (the server or a machine restarted)» — «${r.asked[0] && r.asked[0].confirm}»`, r);
 }
 
+SECT.push(['⑭', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardown (主开发 r9208 (6)): no `ended`, no record');
 {
   const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
@@ -603,6 +618,7 @@ console.log('⑭ A HOST, A DIAL AND A PIPE conversation through the REAL teardow
     `RED (a session-stdout copy without the three exclusions): every frame carries \`ended\` — a remote conversation would read a false «how is not known» — and the dial and the pipe conversations keep a record (${r.map((x) => x.rec).join(', ')})`, r);
 }
 
+SECT.push(['⑮', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)
 console.log('⑮ A PERSON\'s TERMINATE RACING THE CHILD\'s OWN EXIT, at the teardown\'s level (主开发 r9208 (6))');
 {
   const W1 = { pid: process.pid, childExitCode: 1, childExitSignal: null };
@@ -630,5 +646,7 @@ console.log('⑮ A PERSON\'s TERMINATE RACING THE CHILD\'s OWN EXIT, at the tear
   ok(r[0].ended && r[0].rec === 'exited-by-itself', 'RED (a session-stdout copy whose facts read no mark): the person\'s Terminate racing the child\'s exit is kept as «Ended by itself» — its row and the wake road would say it ended by itself', r[0]);
 }
 
+SECT.push(['end', Date.now()]);
+console.log(`  NOTE ⏱ sections (ms): ${SECT.slice(0, -1).map(([k, at], i) => `${k} ${SECT[i + 1][1] - at}`).join(' · ')}`);
 console.log(`\n${counts.pass} passed, ${counts.fail} failed`);
 process.exit(counts.fail ? 1 : 0);
