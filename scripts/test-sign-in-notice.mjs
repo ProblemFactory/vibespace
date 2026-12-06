@@ -447,6 +447,31 @@ console.log('§3 the prefilter: node only on «.ssh», the gate always exits 0; 
   const own = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-guard --strict' }] }] } }, ownWas = JSON.stringify(own.hooks.PreToolUse[0]);
   HC.registerMatchedHookEntries(own, E, hookCmd);
   ok(own.hooks.PreToolUse.length === 2 && JSON.stringify(own.hooks.PreToolUse[0]) === ownWas && own.hooks.PreToolUse[1].matcher === E[0].matcher, 'a person\'s own PreToolUse group registered before ours keeps its place and its words; ours is added after it', own.hooks.PreToolUse);
+  // U3a (主开发 r9458 (2)): THE GATE's LIST — the descriptor's own words, joined by «|»: path fragments and printing verbs, never a tool's bare name
+  const shq = (x) => "'" + String(x).replace(/'/g, "'\\''") + "'";
+  const today = '/bin/sh -c ' + shq('in=$(cat); case "$in" in *.ssh*) printf %s "$in" | ' + hookCmd + ';; esac; exit 0');
+  ok(cmd === today, 'one word gives the command byte for byte as before (the release\'s gate)', { cmd });
+  const CLD = require(path.join(REPO, 'src/harnesses/claude.js')), LH = CLD.inject.localHooks;
+  const words = String(LH[0].prefilter).split('|');
+  const BARE = ['aws', 'gcloud', 'az', 'kubectl', 'docker', 'podman', 'gh', 'ssh', 'git', 'curl', 'npm', 'gpg', 'scp', 'rsync'];
+  ok(words.length >= 20 && words.includes('.ssh') && words.every((w) => !BARE.includes(w.toLowerCase()) && w.length >= 4), `the gate's ${words.length} words are path fragments and printing verbs — never a tool's bare name`, words);
+  const rootL = {};
+  HC.registerMatchedHookEntries(rootL, LH, hookCmd);
+  const cmdL = rootL.hooks.PreToolUse[0].hooks[0].command;
+  const runL = (input) => { try { fs.rmSync(path.join(d, 'ran'), { force: true }); } catch { } const r = spawnSync('/bin/sh', ['-c', cmdL], { input, encoding: 'utf8' }); return { code: r.status, ran: fs.existsSync(path.join(d, 'ran')) }; };
+  const opens = [PRE('Read', { file_path: '/home/u/.aws/credentials' }), PRE('Bash', { command: 'gcloud auth print-access-token' }), PRE('Bash', { command: 'gh auth token' }), PRE('Bash', { command: 'cat ~/.kube/config' }), PRE('Read', { file_path: 'C:\\Users\\userW\\.ssh\\id_rsa' })].map((x) => runL(JSON.stringify(x)));
+  const shut = [PRE('Bash', { command: 'ls -la' }), PRE('Bash', { command: 'npm test' }), PRE('Bash', { command: 'git status' }), PRE('Read', { file_path: '/repo/src/index.js' })].map((x) => runL(JSON.stringify(x)));
+  ok(opens.every((r) => r.code === 0 && r.ran) && shut.every((r) => r.code === 0 && !r.ran), 'the listed gate starts node on a store\'s call (a cloud file, a printing verb, «auth token» with its blank, the cluster config, a Windows key path) and on no ordinary call; it exits 0 either way', { opens, shut });
+  // a person's settings file: our group's command written IN PLACE, ONCE (from the release's one-word gate)
+  const rootO = {}; HC.registerMatchedHookEntries(rootO, E, hookCmd);
+  const once = HC.registerMatchedHookEntries(rootO, LH, hookCmd), twice = HC.registerMatchedHookEntries(rootO, LH, hookCmd);
+  ok(once === true && twice === false && rootO.hooks.PreToolUse.length === 1 && rootO.hooks.PreToolUse[0].hooks[0].command === cmdL, 'a settings file holding the release\'s gate is written in place ONCE (one group, the new command), then nothing changes', rootO);
+  const HSRC = read('src/harness-config.js');
+  const ONEWORD = M.load('src/harness-config.js', anchored(HSRC, "String(e.prefilter).split('|').map((x) => x.replace(/[^A-Za-z0-9._ -]/g, '').replace(/ /g, '?')).filter(Boolean)", "[String(e.prefilter).replace(/[^A-Za-z0-9._-]/g, '')].filter(Boolean) /* the plant: the release's one word */", 'gate-one-word'), 'gate-one-word');
+  const rootR = {}; ONEWORD.registerMatchedHookEntries(rootR, LH, hookCmd);
+  const cmdR = rootR.hooks.PreToolUse[0].hooks[0].command;
+  const rR = (() => { try { fs.rmSync(path.join(d, 'ran'), { force: true }); } catch { } spawnSync('/bin/sh', ['-c', cmdR], { input: JSON.stringify(PRE('Read', { file_path: '/home/u/.aws/credentials' })), encoding: 'utf8' }); return fs.existsSync(path.join(d, 'ran')); })();
+  ok(rR === false, 'RED (the release\'s one-word gate read over the list): an AWS credential read never starts node');
 }
 
 console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUse entry — this one\'s and the one a paired machine is sent; the register\'s embedded default none');
@@ -457,7 +482,7 @@ console.log('§4 the plan (unit 2a): EVERY machine\'s plan carries the PreToolUs
   const harnesses = require(path.join(REPO, 'src/harnesses'));
   const SIN = require(path.join(REPO, ENGINE_REL));
   const localOf = (plan) => ((plan && plan.files) || []).flatMap((f) => (f.hooks && f.hooks.local) || []);
-  const hasEntry = (plan) => localOf(plan).some((e) => e.event === 'PreToolUse' && e.prefilter === '.ssh');
+  const hasEntry = (plan) => localOf(plan).some((e) => e.event === 'PreToolUse' && String(e.prefilter || '').split('|').includes('.ssh'));   // U3a: the gate's list holds «.ssh»
   const plansOf = (mod) => { const sync = mod.create({ serverSetting: () => undefined, harnesses, log: () => { }, warn: () => { } }); return { mine: sync.cliConfigPlan(), paired: HCm.decodePlan(sync.cliConfigPlanB64()), b64: sync.cliConfigPlanB64() }; };
   const P = plansOf(SYNCM), helperDefault = buildConfigPlan(SYNCM.configPlanSpecs(harnesses.list(), { hooksOnly: true }));
   ok(hasEntry(P.mine) && hasEntry(P.paired) && localOf(helperDefault).length === 0,
