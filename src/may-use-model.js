@@ -121,6 +121,7 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
     live: !!facts.live, noAgent: !!facts.noAgent, remote: !!facts.remote, groupsUnknown: !!facts.groupsUnreadable, cid: str(facts.cid) || null, host: str(facts.host) || null,
     signInNotice: !!facts.signInNotice,
     signInNoticeThere: ['on', 'off', 'unknown'].includes(facts.signInNoticeThere) ? facts.signInNoticeThere : null,   // B-1bdf unit 2a: a paired machine's receipt
+    signInNoticeWhy: facts.signInNoticeThere === 'off' ? (str(facts.signInNoticeWhy).slice(0, 200) || null) : null,   // its follow (r9243 (5)): «Not on there»'s reason — text of another machine, drawn escaped
     groups: (Array.isArray(facts.groups) ? facts.groups : []).filter((g) => g && g.id).map((g) => ({ id: str(g.id), name: str(g.name) || str(g.id) })),
   };
   const kinds = [];
@@ -148,7 +149,7 @@ function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
       continue;
     }
     const b = bounded(of(kind), UNCUT.includes(kind) ? Infinity : NAMED_MAX);
-    kinds.push({ kind, rows: b.rows, more: b.more, moreOut: b.moreOut, moreClosed: b.moreClosed, ...(UNCUT.includes(kind) ? { uncut: true } : {}), ...(kind === 'signin' && f.signInNoticeThere ? { there: f.signInNoticeThere } : {}) });
+    kinds.push({ kind, rows: b.rows, more: b.more, moreOut: b.moreOut, moreClosed: b.moreClosed, ...(UNCUT.includes(kind) ? { uncut: true } : {}), ...(kind === 'signin' && f.signInNoticeThere ? { there: f.signInNoticeThere, ...(f.signInNoticeWhy ? { why: f.signInNoticeWhy } : {}) } : {}) });
   }
   return { facts: f, kinds };
 }

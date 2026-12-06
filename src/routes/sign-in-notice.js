@@ -26,7 +26,9 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a
 // is not the conversation or the machine its session token proves is refused by name — the door never takes the body's word for who asks
 const CALLER_WORDS = Object.freeze(['conversation', 'conversationId', 'conversationKey', 'session', 'sessionId', 'sessionKey', 'machine', 'host', 'hostId', 'deviceId']);
 const MACHINE_WORDS = new Set(['machine', 'host', 'hostId', 'deviceId']);
-/** the first caller word of the body that names someone else than the token's caller (`c`), or null */
+/** the first caller word of the body that names someone else than the token's caller (`c`), or null. A word PRESENT with an empty or
+ *  null value is refused too (no own value is empty): the hook sends none of these words today — a later hook field spelled like one
+ *  of them must be renamed, never let through by its emptiness */
 function namesAnother(b, c) {
   for (const k of CALLER_WORDS) {
     if (!Object.prototype.hasOwnProperty.call(b, k)) continue;
@@ -53,7 +55,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       const remote = !!(s._dialDeviceId || (s.host && s.host !== 'local'));
       let machine = null;
       if (remote) { try { const m = machineOf(s); machine = typeof m === 'string' && m.trim() && !CONTROL.test(m) ? m.trim().slice(0, 60) : null; } catch { machine = null; } }
-      return { conversationKey: GM.conversationKeyOf(s, wid), conversationKeys: GM.conversationKeysOf(s, wid), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null };
+      return { conversationKey: GM.conversationKeyOf(s, wid), conversationKeys: GM.conversationKeysOf(s, wid), sessionKey: cid ? `${s.backend || 'claude'}:${cid}` : null, name: s.name || s.webuiName || null, remote, machine, hostId: remote && s.host ? String(s.host) : null, deviceId: remote && s._dialDeviceId ? String(s._dialDeviceId) : null, session: s };
     }
     return null;
   }
@@ -79,9 +81,13 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       const b = (req.body && typeof req.body === 'object') ? req.body : {};
       const other = namesAnother(b, c);
       if (other) { log(`[sign-in] a call whose body names another ${other} than its session token proves was refused — nothing filed`); return res.status(403).json({ error: 'the body names a conversation or a machine its session token does not prove — this door judges the token alone', code: 'caller_not_proven' }); }
+      // unit 2a's follow (主开发 r9243 (8)): a post of a PAIRED conversation's own hook, its sign-in proven, is proof at least as good as
+      // the register's receipt — its «What it may use» row turns «on» (src/server/may-use.js reads `_noticeThere`)
+      if (c.remote && c.session && typeof c.session === 'object') c.session._noticeThere = { on: true, why: null, by: 'hook' };
       const tool = String(b.tool || ''), file = String(b.file || ''), kind = String(b.kind || ''), act = String(b.act || '');
       if (CONTROL.test(tool) || CONTROL.test(file) || CONTROL.test(kind)) { log('[sign-in] a word holding a control character was asked — the step passes, nothing filed'); return res.json(v); }
-      v = engine.verdict(c, { tool: tool.slice(0, 40), kind: kind.slice(0, 20), file: file.slice(0, 200), act: act === 'read' ? 'read' : 'name' });
+      const { session: _s, ...caller } = c;   // the engine is handed the caller's facts, never the session object
+      v = engine.verdict(caller, { tool: tool.slice(0, 40), kind: kind.slice(0, 20), file: file.slice(0, 200), act: act === 'read' ? 'read' : 'name' });
     } catch (e) { log(`[sign-in] the verdict failed (${(e && e.message) || e}) — the step passes`); v = { decision: 'pass' }; }
     res.json(v);
   });

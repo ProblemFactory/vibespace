@@ -46,29 +46,64 @@ function denyWords({ file, noticeId, saidNo = false, act = 'name', machine = nul
     : `${head} Do not read the key. VibeSpace's vault, which uses a key for a command without it being read, does not reach ${machine} yet: wait for your user's reply — once it is allowed, the same step runs when you try it again.`;
   return `${head} Do not read the key. To USE an SSH key without seeing it: ask for it once into the vault — vibespace-vault request "<what>" --purpose "<why>" --kind file — then run with it: vibespace-vault run --file KEY=vault://… -- ssh -i '$VAULT_FILE{KEY}' … (ssh, scp, git, rsync, ssh-add and ssh-keygen using a key are never held). The key never enters this conversation.`;
 }
-/** the card's sentence for an act (an i18n key + its English); `paired` (unit 2a): the sentence that names the machine */
+/** the card's sentence for an act (an i18n key + its English); `paired` (unit 2a): the sentence that names the machine. A DASH, never a
+ *  colon, after the kind's name (unit 2a's follow, 主开发 r9243 (3)): the For-you store belts an agent-origin item's stored English text
+ *  in message mode (src/user-todos.js → src/agent-output-belt.js), and «key: <file>» read as a credential word's value — the stored
+ *  text lost the file word while the page drew it whole from the params; the belt is not touched */
 const cardText = (act, paired = false) => (paired
-  ? (act === 'read' ? '{who} on {machine} tried to read an SSH key: {file}' : '{who} on {machine} ran a command that names an SSH key: {file}')
-  : (act === 'read' ? '{who} tried to read an SSH key: {file}' : '{who} ran a command that names an SSH key: {file}'));
+  ? (act === 'read' ? '{who} on {machine} tried to read an SSH key — {file}' : '{who} on {machine} ran a command that names an SSH key — {file}')
+  : (act === 'read' ? '{who} tried to read an SSH key — {file}' : '{who} ran a command that names an SSH key — {file}'));
 /** the card's «Seen» sentence (an i18n key + its English): on a paired machine the vault's road is not there — the agent waits */
 const SEEN = 'Seen: {tool}. The step did not run. The agent was told to use the vault instead (a key stored there is used for a command without being read).';
 const SEEN_PAIRED = 'Seen: {tool}. The step did not run. The vault does not reach that machine yet — the agent was told to wait for your answer.';
 const PAIRED_ANY = 'a paired machine';   // a paired conversation whose machine has no name this hub can say (never its address)
+/** a hosts row → the machine's NAME the card and the words may say, or null (unit 2a's follow, r9243 (6)): never its address — an ssh
+ *  row with no name given takes its host as its name (src/hosts.js add: `name || host`), a dial row its device id; such a name is no
+ *  name, and the card says «a paired machine». PURE */
+function machineNameOf(h) {
+  if (!h || typeof h.name !== 'string') return null;
+  const n = h.name.trim();
+  if (!n || n === String(h.host == null ? '' : h.host).trim() || n === String(h.deviceId == null ? '' : h.deviceId) || n === String(h.id == null ? '' : h.id)) return null;
+  return n.slice(0, 60);
+}
+/** a paired conversation started with Integration OFF: no hook and no sign-in reach it — the hub knows it at the spawn (r9243 (4)) */
+const INTEGRATION_OFF_WHY = 'Integration is off for this conversation: no hook and no sign-in reach it';
+/** THE REGISTER's OWN BOUND (r9243 (1)): its failure or its silence costs the notice («Not on there», its words), never the conversation
+ *  its sign-in — the roads' token assign waits on nothing it does */
+const REGISTER_BOUND_MS = 12000;
 /** B-1bdf unit 2a: the REGISTER's receipts from a paired machine (the CFG| lines src/harness-config.js applyConfigPlan prints, parsed by
  *  parseReceiptLines) → is the notice's hook there: { on: true } ONLY when the claude settings file's hooks row reads applied or
  *  unchanged (the plan it applied carries the PreToolUse entry, so either means our group stands); else { on: false, why } — a row in
  *  another state by its reason, the helper's whole-run failure by its words, no row at all by name. Never «on» without its receipt. PURE */
-function landedOf(receipts, harness = 'claude') {
+// unit 2a's follow (r9243 (2)): «ON» ONLY FROM A RECEIPT THAT NAMES THE LOCAL HOOKS — the hooks row alone reads applied for a plan
+// the machine could not read too (the register then applies its embedded DEFAULT_PLAN, no PreToolUse entry); the register prints one
+// LOCALHOOKS|<harness>|<state>|<events> line a file whose APPLIED plan carries local hooks and whose hooks row landed
+function landedOf(receipts, { harness = 'claude', local = [] } = {}) {
   const rs = Array.isArray(receipts) ? receipts : [];
   const row = rs.find((x) => x && x.harness === harness && x.key === 'hooks');
-  if (row && (row.state === 'applied' || row.state === 'unchanged')) return { on: true, why: null };
+  if (row && (row.state === 'applied' || row.state === 'unchanged')) {
+    const named = (Array.isArray(local) ? local : []).some((l) => l && l.harness === harness && (l.state === 'applied' || l.state === 'unchanged') && String(l.events || '').split(',').includes('PreToolUse'));
+    return named ? { on: true, why: null } : { on: false, why: 'the register applied a plan without the notice\'s hook (the plan it was sent could not be read there: its own default ran)' };
+  }
   const cut = (x) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, 200);
   if (row) return { on: false, why: cut(row.reason || row.state) || 'not registered' };
   const whole = rs.find((x) => x && !x.harness);
   return { on: false, why: whole ? cut(whole.reason || whole.state) : 'no receipt — the register did not run there' };
 }
-/** the register run's STDOUT (its CFG| lines among whatever else the shell printed) → the session's `_noticeThere` record */
-const thereOf = (stdout) => landedOf(require('../harness-config.js').parseReceiptLines(String(stdout == null ? '' : stdout)));
+/** the register's LOCALHOOKS lines (r9243 (2)) → [{ harness, state, events }] */
+const localsOf = (text) => String(text == null ? '' : text).split('\n').map((l) => l.trim().split('|')).filter((p) => p[0] === 'LOCALHOOKS' && p.length >= 4).map((p) => ({ harness: p[1], state: p[2], events: p[3] }));
+/** the register run's STDOUT (its CFG| and LOCALHOOKS lines among whatever else the shell printed) → the session's `_noticeThere` record */
+const thereOf = (stdout) => { const t = String(stdout == null ? '' : stdout); return landedOf(require('../harness-config.js').parseReceiptLines(t), { local: localsOf(t) }); };
+/** the register run, BOUNDED (r9243 (1)): `run` → a promise of its stdout (or a {stdout} answer); answered within `ms` whatever it
+ *  does — its answer read by thereOf, its failure and its silence «off» with their words (the one timer here, cleared at the answer) */
+function registerBounded(run, ms = REGISTER_BOUND_MS) {
+  let timer = null;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ on: false, why: `the register did not answer within ${Math.round(ms / 100) / 10} s` }), ms); if (timer && timer.unref) timer.unref(); });
+  let p;
+  try { p = Promise.resolve(run()); } catch (e) { p = Promise.reject(e); }
+  const done = p.then((r) => thereOf(r && typeof r === 'object' && !Buffer.isBuffer(r) ? r.stdout : r), (e) => ({ on: false, why: `the register's run failed (${String((e && (e.code || e.message)) || e).slice(0, 80)})` }));
+  return Promise.race([done, late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * create({ userTodos, grants, now, log, keyNow })
@@ -222,4 +257,4 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   return { verdict, answer, revoke, ACTION_TYPE, DOOR, _open: () => [...open.values()].map((r) => ({ ...r })) };
 }
 
-module.exports = { create, denyWords, cardText, landedOf, thereOf, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
+module.exports = { create, denyWords, cardText, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };

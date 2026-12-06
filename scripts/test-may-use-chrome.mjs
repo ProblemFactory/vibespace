@@ -293,7 +293,7 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH 
   // the card's words AS THE PAGE DRAWS THEM: its i18n key and params. The store's English `text` of an agent-origin item is belted in
   // message mode (src/agent-output-belt.js maskForSink) — its first read here (f9f7421b2's own heavy read) found the sentence whole in
   // neither, while the page drew the card whole from the params (the legs below): the find is said in the line
-  const J23 = JSON.stringify(TODOS), KEY23 = '"key":"{who} on {machine} tried to read an SSH key: {file}"';
+  const J23 = JSON.stringify(TODOS), KEY23 = '"key":"{who} on {machine} tried to read an SSH key — {file}"';
   check('㉓ the REAL engine holds the paired call and files ONE card naming the machine (its i18n key once, the machine and the key\'s path word in its params)', v.decision === 'deny' && J23.split(KEY23).length === 2 && J23.includes('"machine":"build-box"') && J23.includes('"file":"~/.ssh/id_ed25519"'), { decision: v.decision, keyCount: J23.split(KEY23).length - 1 });
   // the page asks; THIS conversation's answers are handed in (CDP Fetch), every other request goes on to the hub
   let serve = null;
@@ -328,7 +328,7 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH 
     if (lang === 'zh') await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
     for (const st of ['on', 'off', 'unknown']) {
       const got = await openAt(V[st]);
-      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «SSH keys» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上'), got);
+      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «SSH keys» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»${st === 'off' ? ', and «Not on there» says its reason (r9243 (5))' : ''}`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上') && (st !== 'off' || got.text.includes('(could not read ~/.claude/settings.json)')), got);
       await clearView(); await sleep(300);
       await shot(`may-use-signin-paired-${st}-${lang}.png`);
     }
