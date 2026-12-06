@@ -121,7 +121,7 @@ class Ledger {
 }
 /** what the converter's hook reads: the ledger «as of» line L (Infinity: the live pass), its marks written globally (live) or into an
  *  overlay (a restored manager's own) */
-function ledgerView(ledger, L, liveLine) {
+function ledgerView(ledger, L, liveLine, marks = null) {
   const overlay = L === Infinity ? null : new Map();
   let lastById = null;
   const rwOf = (i) => (overlay && overlay.has(i) ? overlay.get(i) : (ledger.rwAt[i] < L ? RW_NAME[ledger.rw[i]] : undefined));
@@ -158,6 +158,17 @@ function ledgerView(ledger, L, liveLine) {
       }
     },
     rowById: (id) => (lastById ? lastById.get(id) : undefined),
+    /** E4 stage 2a (主开发 r9280 (3)): the marks a cut or a tombstone set, by MINT ORDER — the live pass only (a restored view keeps none).
+     *  A card's first mark is its final one (applyRewound never clears one); a range reads them past its end */
+    noteMarked(list, ids) {
+      if (!marks || !ids || !ids.length) return;
+      const want = new Set(ids);
+      for (const r of list || []) {
+        if (!r || !want.has(r.id) || !r.rewound) continue;
+        const ord = r.__row !== undefined ? ledger.ord[r.__row] : r.__ord;
+        if (Number.isFinite(ord) && !marks.has(ord)) marks.set(ord, { k: r.rewound, at: liveLine() });
+      }
+    },
     hasId: (id) => ledger._ids.countBefore(id, L) > 0,
   };
 }
@@ -252,11 +263,12 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   mm._rkCounts = liveCounts(mints, mm);
   mm._cliUserUuids = LET_GO_MAP;
   let liveLine = -1;
-  if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine);
+  const marks = new Map();   // E4 stage 2a: ord → { k: the mark, at: the line of the record that set it }
+  if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine, marks);
   const checkpoints = [], results = new Map();
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs),
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks,
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
@@ -284,7 +296,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       if (!rec || typeof rec !== 'object' || isSub(rec)) continue;
       const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
       if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= pass.every)) {
-        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm) });
+        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm), ord: st.ord });   // stage 2a: the mint order's counter, so a range stamps as the pass did
         lastCp = e.start;
       }
       for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
@@ -309,9 +321,14 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
   const mm = restore(cp, pass), fresh = freshOf;
-  for (let k = cp.line; k < a; k++) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); }
+  // E4 stage 2a: the range's new cards take the PASS's mint order (its own rule: after each record, every unstamped card in order), so a
+  // range card's __ord is its pass card's — the key of the marks the pass recorded
+  const st = { ord: Number.isFinite(cp.ord) ? cp.ord : null };
+  const stamp = () => { if (st.ord === null) return; for (const m of mm.messages) if (!Number.isFinite(m.__ord)) Object.defineProperty(m, '__ord', { value: st.ord++, enumerable: false, configurable: true, writable: true }); };
+  const feedS = (mm2, r) => { feedOne(mm2, r); stamp(); };
+  for (let k = cp.line; k < a; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
   const before = new Set(mm.messageIndex.keys());
-  for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); }
+  for (let k = a; k < b; k++) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); }
   const inRange = new Set([...mm.messageIndex.keys()].filter((id) => !before.has(id)));
   // THE STEPS AFTER b, as the whole takes them: a range's card stays OPEN to the records after it while it streams and no person's card
   // stands after it — the next text record may write into it (the stream), a later close may finish it (_finalizeStreaming scans back
@@ -330,13 +347,26 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   // whole does — else a message straddling such a page's end lost its later words in every page. Here, so every caller holds it.
   const useCeil = ceil != null && b <= ceil;
   const stop = useCeil ? Math.min(ceil - 1, pass.lastLine) : pass.lastLine;
-  while (!frozen() && k <= stop) { const r = fresh(entryAt(k)); if (r) feedOne(mm, r); k++; }
-  if (!frozen() && useCeil && k >= ceil) mm._finalizeStreaming(false);   // the resident's words stay the resident's: this card closes at the seam
+  while (!frozen() && k <= stop) { const r = fresh(entryAt(k)); if (r) feedS(mm, r); k++; }
+  const atSeam = new Set();   // the cards this range closes at the seam: their later words are the resident's (never a live copy, stage 2a)
+  if (!frozen() && useCeil && k >= ceil) { for (const m of mm.messages) if (inRange.has(m.id) && m.status === 'streaming') atSeam.add(m.id); mm._finalizeStreaming(false); }   // the resident's words stay the resident's: this card closes at the seam
   else if (!frozen() && pass.done && k > pass.lastLine) mm._finishHistory();
   const minted = mm.messages.filter((m) => inRange.has(m.id));
   const far = [...new Set(minted.filter((m) => m.role === 'tool' && m.status === 'pending' && m.toolCallId && pass.results.has(m.toolCallId)).map((m) => pass.results.get(m.toolCallId)).filter((l) => l >= k))].sort((x, y) => x - y);
-  for (const l of far) { const r = fresh(entryAt(l)); if (r) feedOne(mm, r); }
-  return { messages: minted, from: a, to: b, cp: cp.line };
+  for (const l of far) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
+  // E4 stage 2a (主开发 r9280 (3)): THE CUTS PAST THE RANGE's END — a card the range drew unmarked takes the mark the pass set it by a
+  // record at or past b (the whole's final mark)
+  if (pass.marks && pass.marks.size) for (const m of minted) {
+    if (m.rewound || !Number.isFinite(m.__ord)) continue;
+    const mk = pass.marks.get(m.__ord);
+    if (mk && mk.at >= b) m.rewound = mk.k;
+  }
+  // (4) THE CARRIED CARDS: a card the pass still holds FULL — every card its converter carries (an open task, a pending call, the last
+  // hook card…: namedIds) and its window's last cards — is answered as the pass's live copy: its final state, the whole's. A card that
+  // left as a ledger row (a task closed, then more than the window's cards after it) keeps the range's copy: stage 2b's edit log
+  // — never a card this range closed at the seam (its live copy holds the resident's words: r9089 (4), no words twice)
+  const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live ? structuredCloneRec(live) : m; });
+  return { messages, from: a, to: b, cp: cp.line };
 }
 /** a record fed twice (the pass, then a range) must not carry the first feed's marks: a deep copy of its data */
 function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }

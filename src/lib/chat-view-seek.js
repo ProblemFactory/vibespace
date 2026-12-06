@@ -666,6 +666,10 @@ export function installChatSeek(ChatView) {
     if (!el) return null;
     el.classList.add('chat-gap-msg');
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
+    // E4 stage 2a (r9280 (6)): what a live cut's rule reads among the older cards (src/rewind-cut.js cutOf): the anchor, its batch, the notices
+    if (typeof msg.uuid === 'string' && msg.uuid) el.dataset.uuid = msg.uuid;
+    if (typeof msg.batchOf === 'string' && msg.batchOf) el.dataset.batchOf = msg.batchOf;
+    if (msg.noticeKind === 'rewound') el.dataset.rewindNotice = '1';
     if (msg.ts) el.dataset.ts = msg.ts;
     this._applyElementMarks(el, msg);
     this._renderers.addWrapToggles(el);
