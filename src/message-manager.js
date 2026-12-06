@@ -874,8 +874,8 @@ class MessageManager extends MessageWindow {
    *  rewind's row stands (its pending cut flushed — the async road left it unmarked), then any trailing streaming text */
   _finishHistory() {
     if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
+    this._fedUuids = null; this._farCuts = null;   // r9410 / r9424: the fed records' ids and the far cuts made live only while a conversion runs (after its last flush)
     this._finalizeStreaming(false);
-    this._fedUuids = null; this._farCuts = null;   // r9410 / r9424: the fed records' ids and the far cuts made live only while a conversion runs
   }
 
   /**
