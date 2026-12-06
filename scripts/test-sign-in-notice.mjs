@@ -279,7 +279,7 @@ console.log('§1b THE WINDOWS FORM (unit 2b, 主开发 r9286): a Windows home, i
   const noSetHeld = ['ls ~\\.ssh\\id_rsa', 'Test-Path $env:USERPROFILE\\.ssh\\id_ed25519', 'Write-Host ~\\.ssh\\id_rsa', 'icacls $env:USERPROFILE\\.ssh\\id_ed25519 /inheritancelevel:r'].filter((c) => NOSET.sshKeyNoticeOf('PowerShell', { command: c }, HW) !== null);
   ok(noSetHeld.length === 4 && NOSET.sshKeyNoticeOf('Bash', { command: GITBASH_ICACLS[0] }, HW) !== null, 'RED (the PowerShell road with no pass set — the first form, r9376\'s must): the listing, the path test, the print and the permission fix are held, and Git Bash\'s icacls too', { noSetHeld });
   const NOASSIGN = M.load(MATCH_REL, anchored(MSRC, "      if (ps && ws.length >= 2 && ws[0].startsWith('$') && /^[-+*/%]?=$/.test(ws[1])) {", "      if (false) { /* the plant: no assignment rule */", 'ps-no-assign'), 'ps-no-assign');
-  ok(NOASSIGN.sshKeyNoticeOf('PowerShell', { command: PS_PASS[PS_PASS.length - 2] }, HW) !== null, 'RED (no assignment rule): the ordinary key setup is held at its $key = "…" line');
+  ok(NOASSIGN.sshKeyNoticeOf('PowerShell', { command: PS_PASS.find((c) => c.startsWith('$key = ')) }, HW) !== null, 'RED (no assignment rule): the ordinary key setup is held at its $key = "…" line');
   const NOPREFIX = M.load(MATCH_REL, anchored(MSRC, "!/^(?:[A-Za-z][\\w.-]*\\\\)?[A-Za-z][\\w.-]*$/.test(ws[at2])", "!/^[A-Za-z][\\w.-]*$/.test(ws[at2]) /* the plant: no module prefix */", 'ps-no-prefix'), 'ps-no-prefix');
   ok(NOPREFIX.sshKeyNoticeOf('PowerShell', { command: '$k = Microsoft.PowerShell.Management\\Get-Content ~\\.ssh\\id_rsa' }, HW) === null, 'RED (r9452: no module prefix in the assignment rule): a module-qualified Get-Content on the right side passes unjudged');
   // THE DESCRIPTOR's ONE WORD: the vendor reads a matcher as an alternation of tool names
@@ -721,6 +721,8 @@ console.log('§5d THE OTHER STORES at the hub (U3a, r9458): one card, the same w
   const missing = (w) => [...[...w.matchAll(/vibespace-vault (\w+)/g)].map((m) => m[1]).filter((v) => !USAGE.includes(`vibespace-vault ${v} `)), ...[...w.matchAll(/(--[a-z][a-z-]*)/g)].map((m) => m[1]).filter((f) => !USAGE.includes(f))];
   ok(['read', 'name'].every((act) => missing(EN.denyWords({ kind: 'aws', file: '~/.aws/credentials', noticeId: 'n', act })).length === 0) && !/vibespace-vault/.test(EN.denyWords({ kind: 'gcloud', file: 'gcloud auth print-access-token', noticeId: 'n', act: 'print' })) && !/vibespace-vault/.test(EN.denyWords({ kind: 'aws', file: '~/.aws/credentials', noticeId: 'n', act: 'read', machine: 'build-box' })),
     'the store words\' vault verbs and flags are in data/bin/vibespace-vault\'s USAGE; a print\'s and a paired machine\'s words name no vault verb');
+  const GMOD = require(path.join(REPO, 'src/grant-model.js'));
+  ok(Object.keys(EN.KINDS).every((k) => GMOD.RESOURCE_SHAPES['sign-in-place'].test(k)) && !GMOD.RESOURCE_SHAPES['sign-in-place'].test('nope'), 'every kind the engine knows is a resource the grant model lets the sign-in door write (an «Always» for each store can be saved); no other');
   // REDS
   const ESRC = read(ENGINE_REL);
   const ONEDOOR = M.load(ENGINE_REL, anchored(ESRC, "  if (kind === 'ssh') return file.startsWith('~/.ssh/');", "  return file.startsWith('~/.ssh/'); /* the plant: the release's ssh-only file word */", 'ssh-only-file'), 'ssh-only-file');
