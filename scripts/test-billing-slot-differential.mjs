@@ -1152,6 +1152,90 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
       got.before === 'B' && got.afterDrop === 'B' && got.followsNow === 'A' && got.afterStart === 'A', got); }
 }
 
+// ── THE ROUTES STAGE (B-87fd (3), 主开发 r6701 (c), r9161 (2), r9244): THE READING — tests only; no cure here. Its 17 rows are read from
+// the parity table; each is judged by what its route names to a person or decides on, in the nine scenes. RUN: the route names the
+// member a conversation bills NOW (accounts.poolMemberOfSession) — judged against the one answer. FLAG: the route reads only whether
+// the process HOLDS its member — judged against whether a hold answers. HANDED: the route hands a resolver's own answer through
+// unchanged — that resolver's reads are rows of their own (named with their stage). DEFAULT: the pool's own default, shown or compared
+// as such. CHOOSER: a person's pin or the fallback's target (it reads no payer). UNWIRED: an optional dependency nobody hands ──
+console.log('THE ROUTES STAGE (r9161 (2)): the rows against the one answer, scene by scene');
+{
+  const ALL_ROWS = [];
+  for (const m of parityText.matchAll(/^ {2}\['([^']+)', '([^']+)', '([^']+)', '([a-z]+)', (\d+)\]/gm)) ALL_ROWS.push({ resolver: m[1], file: m[2], fn: m[3], stage: m[4], n: Number(m[5]) });
+  const ROUTE_ROWS = ALL_ROWS.filter((r) => r.stage === 'routes');
+  ck(`the routes stage's rows are read from test-billing-slot-parity's ROWS (${ROUTE_ROWS.length})`, ROUTE_ROWS.length === 17, ROUTE_ROWS.length);
+  const TX = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const PM = TX('src/routes/provider-models.js'), AUR = TX('src/server/account-usage-routes.js'), CHE = TX('src/server/channels-engine.js'), CHW = TX('src/server/channels-wiring.js'),
+    RCR = TX('src/routes/reset-credit.js'), SES = TX('src/routes/sessions.js'), BRR = TX('src/server/bulk-resume-routes.js');
+  const RUN_T = {   // resolver|fn → [its file's text, the route's own line, what a person sees from it]
+    'poolMemberOfSession|poolAuth': [serverText, 'curId = accounts.poolMemberOfSession(a.id, s, s._webuiId || null).id || null;', 'the card\'s pool chip: the member it bills (poolTarget)'],
+    'poolMemberOfSession|accountOfSession': [PM, 'try { m = acctGet(accounts.poolMemberOfSession(a.id, s, s._webuiId || null).id); } catch { }', 'the model menu\'s account: the member it bills, else the pool itself'],
+  };
+  const FLAG_T = {
+    'poolMemberOfSession|(module)': [AUR, 'let held = false; try { held = !!accounts.poolMemberOfSession(id, sess, sid).held; } catch { }', 'a default move\'s restart list: a HELD process gets no attribution row at the move (it bills its member until its restart lands)'],
+  };
+  const HANDED_T = {   // resolver|fn → [its file's text, the route's own line, the resolver whose own reads are rows]
+    'accountOfSession|cliTarget': [PM, 'return { backend, account: accountOfSession(s) || { backend }, host: s.host || null };', 'accountOfSession'],
+    'accountOfSession|registerProviderModelRoutes': [PM, '...menu(backend, accountOfSession(s) || { backend }, s.host || null) });', 'accountOfSession'],
+    'cliTarget|cliDoor': [PM, 'const t = cliTarget(req.body || {});', 'cliTarget'],
+    'refreshCodexForPerson|registerResetCreditRoutes': [RCR, 'const r = await engine.refreshCodexForPerson({ key, sessionId: sid(req.body && req.body.sessionId) });', 'refreshCodexForPerson'],
+    'resetCreditPreview|registerResetCreditRoutes': [RCR, 'res.json(engine.resetCreditPreview(String(req.params.id), { preferSessionId: sid(req.query && req.query.sessionId) }));', 'resetCreditPreview'],
+    'sessionAuth@server.js|activeSessionsPayload': [serverText, 'auth: sessionAuth(s),', 'sessionAuth'],
+    'sessionAuth@src/routes/sessions.js|setup': [SES, 'auth: ctx.sessionAuth ? ctx.sessionAuth(s) : null,', 'sessionAuth'],
+    'stoppedPlan|stopped': [BRR, 'const plan = ar.stoppedPlan(now);', 'stoppedPlan'],
+  };
+  const DEFAULT_T = {
+    'poolCurrent|poolDefault': [serverText, 'poolDefault: (() => { try { const d = accounts.poolCurrent(a.id);', 'the chip\'s tooltip: the pool\'s default'],
+    'poolCurrent|(module)': [AUR, 'const after = accounts.poolCurrent(id);', 'a pool\'s default before and after its own change (the answer\'s «retargeted»)'],
+  };
+  const CHOOSER_T = {
+    'fallbackDefaultTarget|(module)': [AUR, 'engine.fallbackDefaultTarget(', 'the default\'s target when the engine decides none'],
+    'setConversationPin|(module)': [AUR, "const r = engine.setConversationPin(sid, memberId, { by: 'user' });", 'a person\'s pin: the member they chose (its «current» is the pool stage\'s row)'],
+    'setConversationPin|pinRoad': [AUR, 'const r = engine.setConversationPin(sid, memberId, { by });', 'the automation verb\'s pin: the member asked for'],
+  };
+  const UNWIRED_T = { 'accountOfSession|pathBudgetVerdict': 'the channels engine\'s optional dependency: its one creator (channels-wiring) hands none, so a path\'s wake refusal never names an account' };
+  ck('ROUTES the session list\'s sessionAuth IS server.js\'s (setupSessions is handed it)', serverText.includes('hosts, accounts, sessionAuth, serverSetting'));
+  ck('ROUTES UNWIRED accountOfSession|pathBudgetVerdict: the engine reads an optional dependency its one creator never hands (channels-wiring, server.js name none)',
+    CHE.includes("acct = typeof deps.accountOfSession === 'function' && last.cid ? deps.accountOfSession(String(last.cid)) : null;") && CHW.includes('const channels = createEngine({') && !CHW.includes('accountOfSession') && !serverText.includes('accountOfSession'));
+  for (const [k, [t, pin]] of Object.entries({ ...RUN_T, ...FLAG_T, ...HANDED_T, ...DEFAULT_T, ...CHOOSER_T })) ck(`ROUTES ${k}: the route's own line (${pin.slice(0, 90)})`, t.includes(pin), pin);
+  for (const [k, [, , via]] of Object.entries(HANDED_T)) { const own = ALL_ROWS.filter((r) => r.fn === via); ck(`ROUTES HANDED ${k}: ${via}'s own reads are rows (${own.map((r) => `${r.resolver} ${r.stage}`).join('; ') || 'NONE'})`, own.length > 0, own); }
+  const kindT = (r) => { const k2 = `${r.resolver}|${r.fn}`; return RUN_T[k2] ? 'RUN' : FLAG_T[k2] ? 'FLAG' : HANDED_T[k2] ? 'HANDED' : DEFAULT_T[k2] ? 'DEFAULT' : CHOOSER_T[k2] ? 'CHOOSER' : UNWIRED_T[k2] ? 'UNWIRED' : null; };
+  for (const r of ROUTE_ROWS) ck(`ROUTES row ${r.resolver} | ${r.file} | ${r.fn}: it has a kind here (${kindT(r) || 'NONE'})`, kindT(r) !== null);
+  const RA = {};
+  for (const sc of COST_SCENES) {
+    const { w, s } = RD[sc.key]; const a = {};
+    await quiet(async () => {
+      try { const r = w.am.poolMemberOfSession(w.P, s, s._webuiId || null) || {}; a.id = r.id ?? null; a.held = !!r.held; } catch (e) { a.id = 'THREW ' + (e && e.message); a.held = null; }
+      try { a.link = w.am.poolCurrentFor(w.P, s._webuiId) ?? null; } catch (e) { a.link = 'THREW ' + (e && e.message); }
+    });
+    RA[sc.key] = a;
+  }
+  const OUT = ROUTE_ROWS.map((r) => {
+    const k = kindT(r), per = {};
+    for (const sc of COST_SCENES) {
+      const { w, s, one, dflt } = RD[sc.key], A = RA[sc.key];
+      if (k === 'RUN') per[sc.key] = (typeof A.id === 'string' && A.id.startsWith('THREW ')) ? { v: 'THREW', got: A.id } : { v: A.id === one ? 'agrees' : 'PARTS', got: w.name(A.id), one: w.name(one) };
+      else if (k === 'FLAG') { const want = holdOfS(w, s) !== null; per[sc.key] = { v: A.held === want ? 'agrees' : 'PARTS', got: String(A.held), one: `${want} (${w.name(holdOfS(w, s))})` }; }
+      else if (k === 'DEFAULT') per[sc.key] = { v: 'agrees', got: w.name(dflt), one: w.name(dflt) };
+      else per[sc.key] = { v: 'printed' };
+    }
+    return { r, k, per };
+  });
+  console.log('  row by row (scenes H1…H9: = agrees · ✗ parts · p printed (handed, a chooser, unwired) · ! threw):');
+  for (const { r, k, per } of OUT) console.log(`  ${String(k).padEnd(7)} ${COST_SCENES.map((sc) => ({ agrees: '=', PARTS: '✗', printed: 'p', THREW: '!' })[per[sc.key].v]).join('')}  ${r.resolver} | ${r.file} | ${r.fn} ×${r.n}`);
+  for (const [k, why] of Object.entries(UNWIRED_T)) console.log(`  p ${k}: ${why}`);
+  const parts = [];
+  for (const { r, per } of OUT) for (const sc of COST_SCENES) if (per[sc.key].v === 'PARTS' || per[sc.key].v === 'THREW') { parts.push(`${r.resolver}|${r.fn}|${sc.key}`); console.log(`  ✗ ${r.resolver} | ${r.file} | ${r.fn} — ${sc.key}: it names ${per[sc.key].got} where the one answer is ${per[sc.key].one}`); }
+  const byKind = OUT.reduce((m, { k }) => ((m[k] = (m[k] || 0) + 1), m), {});
+  console.log(`  ROUTES STAGE: ${ROUTE_ROWS.length} rows — ${JSON.stringify(byKind)}; ${parts.length} row-scenes part`);
+  ck(`ROUTES: no row parts from the one answer in the nine scenes (${parts.join(', ') || 'none'}); the kinds RUN 2, FLAG 1, HANDED 8, DEFAULT 2, CHOOSER 3, UNWIRED 1 (${JSON.stringify(byKind)})`,
+    parts.length === 0 && byKind.RUN === 2 && byKind.FLAG === 1 && byKind.HANDED === 8 && byKind.DEFAULT === 2 && byKind.CHOOSER === 3 && byKind.UNWIRED === 1, { parts, byKind });
+  // RED: the same routes reading the LINK (where the conversation's link points) — the scenes must catch it: the chip and the menu
+  // would name the default's B for the process that holds A (H7, H8) and the link's A where the provider R serves (H9)
+  const redParts = COST_SCENES.filter((sc) => RA[sc.key].link !== RD[sc.key].one).map((sc) => sc.key);
+  ck(`ROUTES RED: a chip or a menu read from the link parts from the one answer where a hold decides (${redParts.join(', ') || 'nowhere'})`, ['H7', 'H8', 'H9'].every((x) => redParts.includes(x)), redParts);
+}
+
 for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 19, label: 'billing-slot-differential: ' })) ck(r.name, r.pass);
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? `, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
