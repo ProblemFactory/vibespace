@@ -117,7 +117,7 @@ fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
 const OWN_NAME = `sessions.${crypto.createHash('sha256').update(fs.realpathSync(wt)).digest('hex').slice(0, 12)}.json`;
 const bootHub = async (env) => {
   srvOut = '';
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), CLAUDE_CMD: SHIM, SHELL: '/bin/bash', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...VNC_ENV, PORT: String(PORT), CLAUDE_CMD: SHIM, SHELL: '/bin/bash', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (d) => { srvOut += d; }); srv.stderr.on('data', (d) => { srvOut += d; });
   return until(async () => { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { return false; } }, 60000, 250);
 };

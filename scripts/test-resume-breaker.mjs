@@ -45,7 +45,7 @@ const SID = at('--session-id') || rid || ('0e1a0000-0000-4000-8000-' + String(pr
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: SID, model: 'claude-fable-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: '2.1.281' }) + '\\n');
 process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
-const srv = spawn(process.execPath,['server.js'],{cwd:wt,env:{...driverEnv({ ...process.env }), ...VNC_ENV,PORT:String(PORT),HOME:fakeHome,VIBESPACE_SKIP_AGENT_HOOKS:'1',CLAUDE_CMD:STUB},stdio:'ignore'});
+const srv = spawn(process.execPath,['server.js'],{cwd:wt,env:{...driverEnv(process.env), ...VNC_ENV,PORT:String(PORT),HOME:fakeHome,VIBESPACE_SKIP_AGENT_HOOKS:'1',CLAUDE_CMD:STUB},stdio:'ignore'});
 process.on('exit',()=>{ try{srv.kill('SIGKILL');}catch{}; try{execSync(`git worktree remove --force ${wt}`,{stdio:'ignore'});}catch{}; try{fs.rmSync(fakeHome,{recursive:true,force:true});}catch{}; try{fs.rmSync(CWD,{recursive:true,force:true});}catch{} });
 for (let i=0;i<40;i++){ try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250);} }
 // arm the breaker directly (same map the onExit path writes)

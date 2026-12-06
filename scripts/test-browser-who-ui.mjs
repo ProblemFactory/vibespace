@@ -333,7 +333,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   ok(STUBS.length === 36 && REAL.length + STUBS.length === 40, `40 sessions in the roster (${REAL.length} live + ${STUBS.length} display-only): 3 under 运维管理, 4 under Studio大开发, 2 on other machines, 1 shell, the rest loose`);
 
   // ── chrome ──
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv({ ...process.env }, { runnerNames: false }) });
+  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false }) });
   procs.add(chrome);
   let first = null;
   for (let i = 0; i < 120 && !first; i++) { try { first = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!first) await sleep(250); }

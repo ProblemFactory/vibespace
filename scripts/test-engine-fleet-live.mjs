@@ -87,7 +87,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 console.log(`— the server: ${TREE ? `--tree ${TREE}` : 'a scratch checkout of this tree'}`);
 project(secretAt(sha1));
 const journal = [];
-srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env }), ...(await vncEnv()), PORT: String(PORT), HOME: home, PATH: `${FX.bin}:${process.env.PATH}`, VIBESPACE_PRESETS_DIR: PRE, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...(await vncEnv()), PORT: String(PORT), HOME: home, PATH: `${FX.bin}:${process.env.PATH}`, VIBESPACE_PRESETS_DIR: PRE, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const s of [srv.stdout, srv.stderr]) s.on('data', (b) => journal.push(...String(b).split('\n').filter(Boolean)));
 const pid0 = srv.pid;
 const manifests = async () => { const r = await fetch(`http://127.0.0.1:${PORT}/api/plugins/manifests`); return r.ok ? r.json() : null; };
