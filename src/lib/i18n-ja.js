@@ -2107,6 +2107,8 @@ export default {
   "For you · {n}": "あなた宛て · {n}",
   "For-you inbox": "あなた宛て受信箱",
   "Go to this session": "このセッションへ移動",
+  "Pool \"{pool}\": conversation \"{title}\" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it": "プール「{pool}」：会話「{title}」は {member} のままです。{member} は有料の超過分で課金中です — どのページも開いていないターミナルウィンドウで動いているため、プールは移動できません",   // B-ca30 unit 1, lane bl-accounts: a terminal conversation that keeps paying, told For you
+  "Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it onto {target} at its next pass, within half a minute. Until then its turns are billed as paid overage on {member}. This item closes by itself when the conversation moves, when it ends, or when {member} stops billing overage.": "開けば移動します：そのターミナルウィンドウがページで開かれると（この項目の「このセッションへ移動」）、プールは次の巡回（30 秒以内）で {target} へ移します。それまでのターンは {member} の有料超過分として課金されます。会話が移動したとき、終了したとき、または {member} の超過課金が止まったとき、この項目は自動で閉じます。",   // B-ca30 unit 1, lane bl-accounts: what «open it» does, and the item's end
   "Handled — mark done": "対応済み — 完了にする",
   "Items waiting on you": "あなたの対応待ちの項目",
   "Nothing needs you right now. Agents file items here with vibespace-ask when they need a decision or input.": "現在あなたの対応が必要な項目はありません。エージェントは判断や入力が必要になると vibespace-ask でここに項目を登録します。",

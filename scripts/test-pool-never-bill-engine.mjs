@@ -816,6 +816,44 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   { const w = cold(), sid = 'sess-rs-term'; conv(w, sid, { mode: 'terminal' });
     const r = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => false, 50);
     ck('㉔ a TERMINAL conversation keeps the page\'s road: the hub ends nothing, it waits for a page that has it open (said)', r.hub.length === 0 && r.waits.length === 1 && r.waits[0].why === 'terminal' && holder.road.ended.length === 0 && w.sessions.has(sid) && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key)), r); }
+  // B-ca30 unit 1 (主开发 r9377 (3), r9382): A PERSON IS TOLD WHEN A TERMINAL CONVERSATION KEEPS PAYING — the REAL For-you store
+  // (src/user-todos.js) over a scratch folder. A terminal conversation on D, whose raw reading says paid overage IN USE, waits for a page:
+  // ONE item under ITS OWN key (the row's «Go to this session» opens its window) with its words; the next wait files none; a hub RESTART
+  // (a new store over the same folder) finds it and files none; a member that does not bill (credits allowed, not in use) files none;
+  // its END by the pool's pass — moved, ended, stopped billing. REDs: the release's wait (no item); a bill read off the credits set
+  { const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
+    const td = { m: null, dir: null }; let tdN = 0;
+    const freshTodos = () => { td.dir = path.join(scratchDir('pool-never-bill-engine'), 'todos-ca30-' + (++tdN)); fs.mkdirSync(td.dir, { recursive: true }); td.m = new UserTodoManager({ dataDir: td.dir, expirySweepMs: 0 }); };
+    const termWorld = (scene, E = engMod) => { freshTodos(); return cold(E, { scene, extra: { getUserTodos: () => td.m } }); };
+    const itemsOf = (sid) => td.m.openItems().filter((i) => i.sessionKey === 'claude:c-' + sid && typeof i.itemKey === 'string' && i.itemKey.startsWith('pool-terminal-paying:'));
+    const waitOnce = (w, sid) => quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-pay'; conv(w, sid, { mode: 'terminal' });
+      waitOnce(w, sid); const one = itemsOf(sid);
+      ck(`B-ca30 ① a TERMINAL conversation on a member billing paid overage, waiting for a page: ONE For-you notice under its OWN key (its row's «Go to this session» opens the window), saying the member bills and what «open it» does (${JSON.stringify(one.map((i) => [i.text, i.detail]))})`,
+        one.length === 1 && one[0].origin === 'pool' && one[0].kind === 'notice' && !one[0].action && /stays on acct-d, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(one[0].text)
+        && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it onto acct-q at its next pass, within half a minute\./.test(one[0].detail || ''), one);
+      waitOnce(w, sid);
+      ck('B-ca30 ② the next wait files NO second item — the open item is the mark', itemsOf(sid).length === 1, itemsOf(sid).length);
+      td.m.stop(); td.m = new UserTodoManager({ dataDir: td.dir, expirySweepMs: 0 });   // a hub RESTART: a new store over the same folder
+      waitOnce(w, sid);
+      ck('B-ca30 ② after a hub RESTART (a new store over the same folder) the item is found by its own existence: no second one', itemsOf(sid).length === 1, itemsOf(sid).length);
+      w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'pin' }); quietSync(() => w.eng.closeTerminalPayingItems());
+      ck('B-ca30 ③ its END when the conversation MOVED (the one answer names another member): closed by the pool\'s pass', itemsOf(sid).length === 0, itemsOf(sid).length); }
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-end'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      const before = itemsOf(sid).length; w.sessions.delete(sid); quietSync(() => w.eng.closeTerminalPayingItems());
+      ck(`B-ca30 ③ its END when the conversation ENDED (${before} → ${itemsOf(sid).length})`, before === 1 && itemsOf(sid).length === 0); }
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-stop'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      const before = itemsOf(sid).length; fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); quietSync(() => w.eng.closeTerminalPayingItems());
+      ck(`B-ca30 ③ its END when the member STOPPED BILLING (its raw reading's overage no longer in use) (${before} → ${itemsOf(sid).length})`, before === 1 && itemsOf(sid).length === 0); }
+    { const w = termWorld({ D: CREDITS_LIVE, Q: LIVE }), sid = 'sess-term-credits'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      ck('B-ca30 ① a member that does NOT bill (usage credits allowed, not in use): no item — its own wait words stand', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key)), w.notices.map((n) => n.key)); }
+    const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s, landsOn); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
+    { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
+    const engCredits = M.load(ENG_REL, anchored(engText, "return overageState(readRawUsageCache(id)).inUse === 'yes';", "return overageState(readRawUsageCache(id)).mode === 'allowed';", 'a bill read off the credits set'), 'terminal-paying-credits');
+    { const w = termWorld({ D: CREDITS_LIVE, Q: LIVE }, engCredits), sid = 'sess-term-red2'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
+      ck('B-ca30 RED (a bill read off the credits set): a member with credits ALLOWED and not in use is told as paying', itemsOf(sid).length === 1, itemsOf(sid).length); }
+  }
   // a failed resume: no «restarted», its own line; a failed end: the count released, nothing said
   { const w = cold(engMod, { road: { resumeOk: false } }), sid = 'sess-rs-nores'; conv(w, sid);
     quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await until(() => holder.road.reopened.length > 0); await until(() => w.notices.some((n) => /-notFinished-/.test(n.key)));

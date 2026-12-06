@@ -203,6 +203,8 @@ const NEEDS = Object.freeze([
   // ── pick 1: the walk's seven majors ──
   { id: 'folder-create', need: 'a folder that does not exist — «create it?» with its create on the line, missing parents too (sidebar-sessions-4)',
     match: /^Does not exist — create it\?$|^The folder above, \{parent\}, does not exist either\.$|^Create this folder and the missing folders above it$/, door: { present: { marker: /data-act="tick"/, surfaces: ['src/lib/path-field.js'], shape: { html: 'data-act="tick"', key: '\'tick\'' } } } },
+  { id: 'pool-terminal-paying', need: 'a terminal conversation that keeps billing paid overage because no page has it open — «Open it to move it»: the For-you row\'s own «Go to this session» opens its window (B-ca30 unit 1; unit 2 adds the item\'s press)',
+    match: /^Open it to move it: once its terminal window is open in a page/, door: { present: { marker: /t\('Go to this session'\)/, surfaces: ['src/lib/user-todos-row.js'] }, via: { 'src/server/usage-pool-engine.js': 'src/lib/user-todos-row.js' } } },
   { id: 'parked-ask', need: 'a parked ask — answered on the conversation\'s card: «Open the conversation and answer» on the note\'s line (for-you-2)',
     match: /^Answered on the conversation’s card — open the conversation to answer it$/, door: { present: { marker: /door: 'jump'/, surfaces: ['src/lib/inbox-window.js'], shape: { line: true, words: 'whyTxt' } }, via: { 'src/inbox-reply.js': 'src/lib/inbox-window.js' } } },
   { id: 'deb-file-missing', need: 'a .deb file that is not there / cannot be read — «Choose another file…» on the line (desktop-apps-27)',

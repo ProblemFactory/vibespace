@@ -146,6 +146,8 @@ export const ROWS = Object.freeze([
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'notePoolAuthFailure', 'pool', 1],   // B-87fd (3), the pool stage's cure (主开发 r9265 / r9268): the member a sign-in failure is booked on
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'poolAlternativeFor', 'pool', 1],   // …the member at the wall the reset credit's verdict asks about (nobody ⇒ unknown)
   ['servedMemberOf', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],   // …and a pin's «current» (a provider's member ⇒ the pin is a cross move)
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'terminalPayingItem', 'pool', 1],   // B-ca30 unit 1: the member a terminal conversation stays on (its For-you item when it bills)
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'closeTerminalPayingItems', 'pool', 1],   // …and the item's end (it moved: the one answer names another)
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'servedMemberOf', 'readings', 1],   // an engine made without the hub's wire only (a test world; the wiring is pinned)
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'handleResetCreditResult', 'spend', 1],
@@ -668,6 +670,8 @@ export const CONSUMERS = Object.freeze({
   "noteLateFact": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stores usageCacheKeyFor(session) on a held late fact so its replay can compare readings, a write; returns nothing."},
   "noteModelRequest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes servedMemberOf(session) (the one answer) to session._lastRequestMember (where the prompt cache lives), a write; returns nothing."},
   "noteOatFileGen": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stamps session._oatFileGen with wallSlotFor(session).key and the token file's generation, a write; returns nothing."},
+  "terminalPayingItem": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 1: files a For-you notice when a terminal conversation waits on a member billing paid overage (the one answer names the member; nobody ⇒ none); returns the item or null."},
+  "closeTerminalPayingItems": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-ca30 unit 1: closes those items when the conversation moved (the one answer names another member), ended, or its member stopped billing; returns a count."},
   "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member the cost writer's one answer names (servedMemberOf: marks it, may move the conversation, logs; nobody ⇒ no mark, only its own link moved — B-87fd (3) r9268); its link (poolCurrentFor) is what a move re-points; returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},
   "onMemberReadingFresh": {"file": "src/server/usage-pool-engine.js", "fields": ["member", "pools", "skipped"], "why": "Member-wake pass: fireIdentityFor decides which armed continues fire; its report echoes skipped[].landsOn and the member for the journal."},
