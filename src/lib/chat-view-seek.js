@@ -853,10 +853,17 @@ export function installChatSeek(ChatView) {
     // Small slab (~600 lines) centered on the target: fewer messages render far
     // faster and — critically — settle their real heights almost instantly, so
     // the scroll lands in one shot. Scrolling up seek-loads more on demand.
-    const start = Math.max(0, line - 300);
+    let start = Math.max(0, line - 300), r = null;
     this._trace?.('teleport:req', { line, start });
     const endLoad = this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
-    const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it
+    for (;;) {
+      r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it
+      // E5 (主开发 r9267, its ten lines 6(e)): the route keeps the page's FIRST 4 MiB — when the lines above the target hold more, the
+      // page ends before it (toLine ≤ line): asked ONCE more from the target's own line (the older lines load above it as any older page)
+      if (this._disposed || !r.ok || start >= line || !(Number.isFinite(r.data?.toLine) && r.data.toLine <= line)) break;
+      this._trace?.('teleport:short', { line, start, to: r.data.toLine });
+      start = line;
+    }
     endLoad();
     if (this._disposed) return null;
     if (!r.ok) {

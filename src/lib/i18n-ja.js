@@ -17956,4 +17956,7 @@ export default {
   "{idx}/{n} for «{q}» — searching older…": "「{q}」{idx}/{n} — さらに前を検索中…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
   "{n} found for «{q}» — searching older…": "「{q}」{n} 件見つかりました — さらに前を検索中…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
   "No results in what was searched": "検索した範囲に結果はありません",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "{n} line(s) could not be read here, so it is not known whether they hold a message of yours": "ここで {n} 行を読み込めなかったため、あなたのメッセージが含まれているかどうかは不明です",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
+  "Not known: {n} line(s) could not be read here": "不明：ここで {n} 行を読み込めませんでした",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
+  "{n} line(s) not known": "{n} 行は不明",   // E5 unit 1 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): the map's «not known» — lines the fold could not judge, never drawn absent
 };

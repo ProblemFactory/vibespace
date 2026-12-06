@@ -4208,12 +4208,14 @@ class ChatView {
       // E1 (r7081): a FAILED probe latches its CAUSE (a code word) — the wheel at the top then draws the retry row with it, never
       // «No earlier messages»; an answered probe (a gap or none) clears it
       this._gapProbeFailed = r.ok ? null : { code: r.code || null };
-      if (this._disposed || !data?.fullTurns?.length) return;
+      // E5 commit 3 (lane bl-chat-c, 主开发 r9267 (4)): a fold that judged NO turn but left lines unjudged takes the same road — its map is
+      // those lines drawn «not known», never an absent map (an answer with neither returns as before)
+      if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
       this._gapMinimapActive = true;
       this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines };
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
                                        // seek-loaded slab is a Date.now() fallback
-      this._chatMinimap.renderFullExtent({ fullTurns: data.fullTurns, firstTs: data.firstTs, lastTs: data.lastTs });
+      this._chatMinimap.renderFullExtent({ fullTurns: data.fullTurns, firstTs: data.firstTs, lastTs: data.lastTs, unjudged: data.unjudged });   // E5 commit 3: the lines no road could judge (src/routes/sessions.js sends the fold's `unjudged`), drawn not known
       // Huge session: the server sent tail-ONLY (no head, no seam marker). Install
       // an invisible sentinel above the tail so scrolling up seek-loads the whole
       // earlier history as one continuous virtual list (down to line 0).
