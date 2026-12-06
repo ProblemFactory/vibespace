@@ -18172,4 +18172,29 @@ export default {
   "A driver process answered for this session from another folder — not proven this start's, left as found": "ドライバープロセスが別のフォルダーからこのセッションに応答しました — この起動のものとは証明できないため、そのまま残しました",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
   "VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation's next start takes it over": "VibeSpace はこの起動の開始時刻を読み取れなかったため、開いた可能性のあるドライバープロセスが自分のものだと証明できません — 残しました。アイドル時に自然に終了するか、この会話の次の起動が引き継ぎます",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
   "VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — if one stands, it was left": "VibeSpace はこの起動の開始時刻を読み取れなかったため、開いた可能性のあるドライバープロセスが自分のものだと証明できません — もし残っていれば、そのままにしてあります",   // row B-d62d follow, 主开发 r10204 (lane bl-vault)
+  "the archive of older mail is being read": "以前のメールのアーカイブを読み込み中です",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "the archive of older mail is busy — it is tried again": "以前のメールのアーカイブが使用中です。改めて試します",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "this account's mailbox identity is not known — sign in to it again": "このアカウントのメールボックスが特定できません。もう一度サインインしてください",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "another mailbox's archive is in this account's folder — nothing of it is shown": "このアカウントのフォルダーに別のメールボックスのアーカイブがあります。その内容は一切表示しません",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "an archive of this same mailbox from an earlier link is here — it is not shown yet": "同じメールボックスを以前に接続したときのアーカイブがあります。まだ表示しません",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "the archive holds at most {max} landings and is full — nothing was dropped": "アーカイブは最大 {max} 回分までで、満杯です。何も破棄していません",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "the archive has no room for more — nothing was dropped": "アーカイブにこれ以上の空きがありません。何も破棄していません",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "this account no longer offers its earlier mail": "このアカウントは以前のメールを提供しなくなりました",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "it could not go on": "続けられませんでした",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. Stop at any time — nothing is deleted.": "以前のメールの一覧は各スレッドが始まった日時の順に並びます。スレッドのメッセージは開いたときに取得します。いつでも停止できます。何も削除しません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "about {n} threads a day, at the {units} vendor units a minute this account gives the background": "1 日あたり約 {n} スレッド（このアカウントがバックグラウンドに割り当てる毎分 {units} ベンダー単位で）",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "{n} threads could not be read — a new fetch lists them again": "{n} 件のスレッドを読み込めませんでした。次の取得で改めて一覧に載せます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "This account's earlier-mail record is of a kind this version does not read — it is kept as it is, and nothing is fetched.": "このアカウントの以前のメールの記録は、このバージョンでは読めない種類です。そのまま残し、何も取得しません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again.": "このアカウントのメールボックスが特定できないため、以前のメールを保存できません。もう一度サインインしてください。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Keeping is bounded on this hub, so earlier mail is not fetched — the next trim would delete it.": "このハブでは保存量に上限があるため、以前のメールは取得しません。次の整理で削除されてしまうためです。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetching earlier mail is paused": "以前のメールの取得を一時停止しています",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetching earlier mail": "以前のメールを取得中",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "{n} threads kept": "{n} 件のスレッドを保存済み",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetching earlier mail ended: {words}": "以前のメールの取得が終了しました：{words}",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "All earlier mail is listed": "以前のメールをすべて一覧にしました",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetching earlier mail stopped": "以前のメールの取得を停止しました",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "a new press goes on from where it stopped": "もう一度押すと止まったところから続けます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first": "以前のメールをすべて取得：以前の各スレッドの件名・参加者・日付をバックグラウンドで読み込みます。新着メールが常に優先されます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Fetch all earlier mail": "以前のメールをすべて取得",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Its archive of older mail ({size}) stays on this server too — a removal never deletes it.": "以前のメールのアーカイブ（{size}）もこのサーバーに残ります。削除しても消えることはありません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
 };

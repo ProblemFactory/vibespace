@@ -937,7 +937,7 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   // …and the WALK's own spending in the same share: the walk's hold and the fetch's gate ask the SAME function, whose count is the
   // walk's and the fetches' together (the walk's leg of the share is lane lg-providers' suite's; this is the one door both read)
   const bodyOf = (src, head) => { const i = src.indexOf(head); return i < 0 ? '' : src.slice(i, src.indexOf('\n  }\n', i)); };
-  const oneShare = (src) => ({ hold: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  async function walkHold(rec, e) {')), gate: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  function backgroundShareRefusal(rec, e) {')),
+  const oneShare = (src) => ({ hold: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  async function walkHold(rec, e, kind = \'older-pager\') {')), gate: /const sh = walkShareRefusal\(rec, e\);/.test(bodyOf(src, '  function backgroundShareRefusal(rec, e) {')),
     counts: /const spent = backgroundSpent\(w\);/.test(bodyOf(src, '  function walkShareRefusal(rec, e) {')) && /const backgroundSpent = \(w\) => \(Number\(w\.by && w\.by\.walk\) \|\| 0\) \+ \(Number\(w\.by && w\.by\.auto\) \|\| 0\);/.test(src) });
   const os0 = oneShare(ENGSRC), osR = oneShare(ENGSRC.replace('    const spent = backgroundSpent(w);', '    const spent = Number(w.by && w.by.walk) || 0;'));
   ok(os0.hold && os0.gate && os0.counts, 'THE ONE SHARE, both roads: the walk\'s hold and the fetch\'s gate ask ONE function (walkShareRefusal), and it counts the walk\'s and the fetches\' spending TOGETHER', os0);

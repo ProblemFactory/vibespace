@@ -4,7 +4,9 @@
 // test-channel-reauth-line harness) in headless chrome over a stub HTTP server, TWELVE accounts, one a scene: never started,
 // fetching, a wait, a HOLD (the one writer's own phase, 主开发 r7394 (1): «paused», never «fetching»), stopped (with the logs'
 // size), done, done with conversations ended early, the writer's own end («counters-full»), the hub keeping history bounded, a record of another shape held in place (主开发 r7509),
-// nothing earlier at a vendor (agents) and the mail account's «not here yet». ① each card (opened by its head: a healthy account folds by default) — its walk lines and its switch, in en
+// nothing earlier at a vendor (agents); and B-5ab4 unit 3's C4c (lane lg-providers, 主开发 r9356): FOUR MAIL ACCOUNTS of the all-mail walk —
+// never pressed (its first words: the rate from held numbers, «ordered by when each thread began»), fetching, ended at the manifest's bound,
+// and a mailbox identity not known (no switch). ① each card (opened by its head: a healthy account folds by default) — its walk lines and its switch, in en
 // and zh, desk (1100 px) and phone (390 px): the words, the one switch where a walk can run, none where it cannot, no
 // percentage, nothing wider than the screen, a 36 px target on the phone; ② the switch presses the walk's own route (start on
 // the never-started card, stop on the fetching one) and nothing else; ③ CONTROL (the bundle rebuilt without the walk's
@@ -55,6 +57,8 @@ const NOW = Date.now(), H = 3600e3, DAY = 86400e3, MB = 1048576;
 const OLDEST = NOW - 400 * DAY;
 const acct = (id, kind, label, extra = {}) => ({ id, kind, label, connectable: true, enabled: true, auth: { state: 'connected', user: 'Member' }, authState: 'ok', authCause: null, authSince: null, presets: [], credentials: [], walkKind: 'older-pager', walkWhy: null, walkBounded: false, walk: null, walkLogBytes: null, ...extra });
 const view = (extra) => ({ on: true, by: 'owner', at: NOW - 2 * H, scope: 'account', phase: 'running', convs: { done: 3, all: 12, failed: 0 }, oldestAt: OLDEST, fetched: 420, waitingSince: null, waitingWhy: null, waitingUntil: null, waitingFacts: null, limit: null, doneAt: null, endedAt: null, ...extra });
+const mailView = (extra) => ({ kind: 'all-mail', on: false, phase: null, why: null, until: null, facts: null, counts: null, startedAt: 0, endedAt: null, share: { pct: 25, unitsPerMin: 750, of: 3000 }, perDay: 53731, archived: false, archiveBytes: 0, ownerKnown: true, ...extra });
+const mailCounts = (landed, unnamed = 0) => ({ listed: landed + unnamed, skipped: 0, named: landed + unnamed, unnamed, landed, landings: Math.ceil(landed / 2048) });
 const SCENES = [
   acct('slack:never', 'slack', 'Slack never'),
   acct('slack:run', 'slack', 'Slack run', { walk: view({}) }),
@@ -73,7 +77,11 @@ const SCENES = [
   // 主开发 r7958 (2): A WALK THAT IS ON HAS ITS STOP IN EVERY STATE — on a hub since switched to bounded keeping
   acct('slack:boundedon', 'slack', 'Slack bounded on', { walkBounded: true, walk: view({ phase: 'hold', waitingSince: NOW - 60e3, waitingWhy: 'bounds' }) }),
   acct('agents:a', 'agents', 'Agents', { walkKind: null, walkWhy: 'made-here' }),
-  acct('gmail:a', 'gmail', 'Gmail', { walkKind: null, walkWhy: 'all-mail-later' }),
+  // B-5ab4 unit 3, C4c: the mail account's walk lands cold — the engine's coldWalkView as the card reads it
+  acct('gmail:a', 'gmail', 'Gmail', { walkKind: 'all-mail', walk: mailView({}) }),
+  acct('gmail:on', 'gmail', 'Gmail on', { walkKind: 'all-mail', walk: mailView({ on: true, phase: 'running', counts: mailCounts(4096, 3), startedAt: NOW - 2 * H, archived: true, archiveBytes: 1.2 * MB }) }),
+  acct('gmail:full', 'gmail', 'Gmail full', { walkKind: 'all-mail', walk: mailView({ phase: 'ended', why: 'manifest-full', counts: mailCounts(2048), endedAt: NOW - H, archived: true }) }),
+  acct('gmail:unknown', 'gmail', 'Gmail unknown', { walkKind: 'all-mail', walk: mailView({ ownerKnown: false }) }),
 ];
 let adapters = SCENES;
 const rowsOf = (id, n) => Array.from({ length: n }, (_, i) => ({ key: `${id}/c${i}`, adapterId: id, id: 'c' + i, title: `Room ${i + 1}`, kind: 'group', lastAt: NOW - (i + 1) * 0.7 * H, lastText: `note ${i + 1}`, unread: 0, freshness: { state: 'live', seconds: 30 } }));
@@ -167,7 +175,14 @@ const W = {
     done: /^All earlier messages are here \(as far as the vendor serves them\) — 12 of 12 conversations done, 1800 messages fetched/,
     early: /^Fetching earlier messages finished — some conversations ended early — 12 of 12 conversations done \(2 ended early\), 1500 messages fetched/,
     full: /^Fetching earlier messages ended: too many conversations waited at once — fetching again starts anew$/,
-    bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/, mail: /^Fetching all earlier mail is not here yet\.$/,
+    bounded: /^Keeping is bounded on this hub, so earlier messages are not fetched/, made: /made here/,
+    mailStart: 'Fetch all earlier mail',
+    mailNever: /^Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first — about 53,731 threads a day, at the 750 vendor units a minute this account gives the background$/,
+    mailOrder: /^The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it\. Stop at any time — nothing is deleted\.$/,
+    mailOn: /^Fetching earlier mail — 4,096 threads kept · about 53,731 threads a day, at the 750 vendor units a minute this account gives the background$/,
+    mailUnread: /^3 threads could not be read — a new fetch lists them again$/,
+    mailFull: /^Fetching earlier mail ended: the archive holds at most 16,384 landings and is full — nothing was dropped — 2,048 threads kept$/,
+    mailUnknown: /^This account's mailbox identity is not known, so its earlier mail cannot be kept — sign in to it again\.$/,
     foreign: /^This account's earlier-messages record is of a kind this version does not read — it is kept as it is, and nothing is fetched\.$/,
     signin: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the sign-in expired — sign in again on this account$/,
     vault: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — the vault is locked$/,   // r7958: the cause alone — the card's own line says the way
@@ -180,7 +195,14 @@ const W = {
     stopped: [/^已停止抓取更早的消息 — 12 个会话中已完成 3 个/, /3 MB/],
     done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: /^抓取更早的消息已结束——有些会话提前结束了 — 12 个会话中已完成 12 个（2 个提前结束），已抓取 1500 条消息/,
     full: /^抓取更早的消息已结束：同时等待的会话太多——再次抓取会重新开始$/,
-    bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/, mail: /^抓取全部更早的邮件还没有上线。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
+    bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/,
+    mailStart: '抓取全部更早的邮件',
+    mailNever: /^抓取全部更早的邮件：在后台读取每个更早会话的标题、参与人和日期，新邮件始终优先 — 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
+    mailOrder: /^更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。随时可以停止——不会删除任何内容。$/,
+    mailOn: /^正在抓取更早的邮件 — 已保存 4,096 个会话 · 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
+    mailUnread: /^3 个会话没能读取——再次抓取时会重新列出它们$/,
+    mailFull: /^抓取更早的邮件已结束：归档最多存 16,384 批，现已存满——没有丢弃任何内容 — 已保存 2,048 个会话$/,
+    mailUnknown: /^不知道这个账号对应哪个邮箱，因此无法保存它更早的邮件——请重新登录它。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
     signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
     vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定$/,
     off: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 已禁用$/,
@@ -192,13 +214,16 @@ const judge = (S, lang, label) => {
   const rows = [
     ['slack:never', w.never, 'start'], ['slack:run', w.run, 'stop'], ['slack:wait', w.wait, 'stop'], ['slack:held', w.held, 'stop'],
     ['slack:stopped', w.stopped[0], 'start'], ['slack:done', w.done, 'start'], ['slack:early', w.early, 'start'], ['slack:full', w.full, 'start'],
-    ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null], ['gmail:a', w.mail, null],
+    ['slack:bounded', w.bounded, null], ['slack:foreign', w.foreign, null], ['agents:a', w.made, null],
+    ['gmail:a', w.mailNever, 'start', w.mailStart], ['gmail:on', w.mailOn, 'stop'], ['gmail:full', w.mailFull, null], ['gmail:unknown', w.mailUnknown, null],   // B-5ab4 unit 3, C4c
     ['slack:signin', w.signin, 'stop'], ['slack:vault', w.vault, 'stop'], ['slack:off', w.off, 'stop'],   // r7863 (1): on, not connected — its hold's words and its Stop
     ['slack:boundedon', w.boundedon, 'stop'],   // r7958 (2): on, the hub since bounded — its Stop
   ];
-  const bad = rows.filter(([id, re, verb]) => !(re.test(line0(id)) && one(id).verb === verb && one(id).shown && (verb ? one(id).btn === (verb === 'stop' ? w.stop : w.start) : one(id).btn === null)));
+  const bad = rows.filter(([id, re, verb, word]) => !(re.test(line0(id)) && one(id).verb === verb && one(id).shown && (verb ? one(id).btn === (word || (verb === 'stop' ? w.stop : w.start)) : one(id).btn === null)));
   ok(bad.length === 0, `${label} ① every card says its walk in its own words, with ONE switch where a walk can run and none where it cannot (${rows.length} cards)`, JSON.stringify(bad.map(([id]) => [id, one(id)])));
-  ok(w.stopped[1].test(one('slack:stopped').lines[1] || '') && one('slack:bounded').lines.length === 1 && one('agents:a').lines.length === 1 && one('gmail:a').lines.length === 1, `${label} ① a stopped walk says the logs' size under it; bounded, agents and the mail account say ONE line`, JSON.stringify([one('slack:stopped'), one('slack:bounded').lines, one('agents:a').lines, one('gmail:a').lines]));
+  ok(w.stopped[1].test(one('slack:stopped').lines[1] || '') && one('slack:bounded').lines.length === 1 && one('agents:a').lines.length === 1 && one('gmail:unknown').lines.length === 1, `${label} ① a stopped walk says the logs' size under it; bounded, agents and the mail account whose identity is not known say ONE line`, JSON.stringify([one('slack:stopped'), one('slack:bounded').lines, one('agents:a').lines, one('gmail:a').lines]));
+  const ga = one('gmail:a').lines, go = one('gmail:on').lines;
+  ok(ga.length === 2 && w.mailOrder.test(ga[1]) && go.length === 3 && w.mailUnread.test(go[1]) && w.mailOrder.test(go[2]), `${label} ① the mail account says «ordered by when each thread began» under its first words and while it fetches (r9356 fork 2); the threads that could not be read`, JSON.stringify({ ga, go }));
   ok(!/^正在抓取|^Fetching earlier messages —/.test(line0('slack:held')), `${label} ① the HOLD never reads «fetching» (主开发 r7394 (1)): «${line0('slack:held')}»`, line0('slack:held'));
   const all = Object.values(C).flatMap((c) => c.lines);
   ok(all.length >= 13 && !all.some((x) => /%/.test(x)), `${label} ① no line words a percentage (r6571)`, JSON.stringify(all));
@@ -217,7 +242,9 @@ for (const lang of ['en', 'zh']) {
     for (let i = 0; i < 20 && posts.length < 1; i++) await sleep(100);
     await d.ev(`(() => { document.querySelector('.chan-account[data-adapter="slack:run"] [data-chan-walk-verb]').click(); return 1; })()`);
     for (let i = 0; i < 20 && posts.length < 2; i++) await sleep(100);
-    ok(JSON.stringify(posts) === JSON.stringify([['POST', '/api/channels/slack%3Anever/walk'], ['POST', '/api/channels/slack%3Arun/walk/stop']]), '② «Fetch all earlier messages» posts the account\'s walk; «Stop» posts its stop — no other write', JSON.stringify(posts));
+    await d.ev(`(() => { document.querySelector('.chan-account[data-adapter="gmail:a"] [data-chan-walk-verb]').click(); return 1; })()`);
+    for (let i = 0; i < 20 && posts.length < 3; i++) await sleep(100);
+    ok(JSON.stringify(posts) === JSON.stringify([['POST', '/api/channels/slack%3Anever/walk'], ['POST', '/api/channels/slack%3Arun/walk/stop'], ['POST', '/api/channels/gmail%3Aa/walk']]), '② «Fetch all earlier messages» posts the account\'s walk; «Stop» posts its stop; the mail account\'s «Fetch all earlier mail» posts ITS walk — no other write', JSON.stringify(posts));
   }
   d.close();
   console.log(`§1 phone (390 px, ${lang}): the same cards, stacked`);
@@ -225,7 +252,7 @@ for (const lang of ['en', 'zh']) {
   const P = await ph.ev(CARDS);
   judge(P, lang, `phone ${lang}`);
   const verbs = Object.values(P.cards).filter((c) => c.verb);
-  ok(verbs.length === 12 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
+  ok(verbs.length === 14 && verbs.every((c) => c.btnH >= 36), `phone ${lang} ① every switch is a 36 px target (${verbs.map((c) => c.btnH).join(' ')})`, JSON.stringify(verbs));
   await ph.shot(`phone-${lang}.png`);
   ph.close();
 }

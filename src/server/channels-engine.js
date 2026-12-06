@@ -133,6 +133,7 @@ const webhook = require('../channels/webhook.js');   // lane webhook-l1-server: 
 const Drain = require('../channel-drain.js');
 const DiskFree = require('../disk-free.js');   // B-5ab4 step 3A: the by-itself floor (one rule, one reader)
 const WalkStep = require('../walk-step.js');   // B-5ab4 step 3A (主开发 r7394 / r7395): the earlier-messages walk's ONE writer, PURE
+const ColdWalk = require('../cold-walk.js');   // B-5ab4 unit 3, C2 (主开发 r9356): the all-mail walk's ONE writer, PURE
 const Budget = require('../channel-budget.js');   // lane gmail-quota-share: the per-account vendor budget is LEARNED from the vendor's refusals (AIMD, PURE)
 const Files = require('../channel-files.js');   // B-3774 (b): the api door's kept files' folder kind (API_KIND)
 const AA = require('../attachment-auto.js');   // B-5ab4 part B unit 2 (lane bl-vault): a stored message's files fetched by themselves — PURE judgement
@@ -5432,7 +5433,7 @@ function create(deps = {}) {
       budget: budgetView(rec, live.get(rec.id) || paceCarry.get(rec.id) || null, t),
       // B-5ab4 step 3A U2: THE EARLIER-MESSAGES WALK as the card words it (channel-caps walkLines): the adapter's walk or why none,
       // the hub's keeping (bounded ⇒ no control), the person's record, the account's logs' size on disk (read off the loop)
-      ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
+      ...(() => { const c = registry.capsOf(rec.kind); return { walkKind: c.walk || null, walkWhy: c.walkWhy || null }; })(), walkBounded: !historyKept(), walk: isAllMail(rec) ? coldWalkView(rec) : walkView(rec), walkLogBytes: walkLogBytesOf(rec), walkLogPartial: walkLogPartialOf(rec),
       auto: autoView(rec.id),   // B-5ab4 unit 2: what the card says of the fetch by itself
       scheduler: schedulerView(rec, t),
       attachments: { ...store.attachmentUsage(rec.id), budgetBytes: attachmentBudgetBytes(), fetch: registry.capsOf(rec.kind).attachments === 'fetch' },
@@ -6609,16 +6610,16 @@ function create(deps = {}) {
   /** THE HOLD: null = a step may ask the vendor now, else `{why, ms}` (no vendor call; the why is said on the record). r7267's readers:
    *  the record's own doors first (no live entry is built for a refused account), the store's pause, the waits no press skips; then
    *  the sign-in as the adapter answers it NOW (a fresh entry after a start has none cached, and the vault locks at every start). */
-  function walkHoldOfRecord(rec) {
-    if (registry.capsOf(rec.kind).walk !== 'older-pager') return { why: 'not-supported', ms: 60e3 };   // U1's cure (r7111 (4)): read at EVERY step — an adapter that no longer declares the walk is never asked
+  function walkHoldOfRecord(rec, kind = 'older-pager') {   // B-5ab4 unit 3, C2: the all-mail walk holds by the same doors
+    if (registry.capsOf(rec.kind).walk !== kind) return { why: 'not-supported', ms: 60e3 };   // U1's cure (r7111 (4)): read at EVERY step — an adapter that no longer declares the walk is never asked
     if (rec.enabled === false) return { why: 'disabled', ms: 60e3 };
     if (!historyKept()) return { why: 'bounds', ms: 60e3 };
     if (indexHeld()) return { why: 'index-held', ms: 60e3 };   // r7267's readers: the store paused (a family held) — the engine's every other door reads it
     return null;
   }
-  async function walkHold(rec, e) {
+  async function walkHold(rec, e, kind = 'older-pager') {
     const t = now();
-    const r0 = walkHoldOfRecord(rec);
+    const r0 = walkHoldOfRecord(rec, kind);
     if (r0) return r0;
     const st = await refreshAuth(e);
     if (st && st.state === 'vault-locked') return { why: 'vault-locked', ms: 60e3 };
@@ -6664,6 +6665,7 @@ function create(deps = {}) {
     if (by !== 'owner') return { ok: false, code: 'forbidden', error: "fetching all earlier messages is the person's own act — only the owner's press starts it" };
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: 'No such account' };
+    if (isAllMail(rec)) { if (scope && typeof scope === 'object' && scope.convId) return { ok: false, code: 'not-supported', error: 'a mail thread has nothing earlier of its own to fetch — fetch all earlier mail from the account' }; return coldWalkStart(rec, { by }); }   // B-5ab4 unit 3, C2: a mail account's walk lands cold
     const no = walkRefusal(rec);
     if (no) return no;
     const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
@@ -6683,6 +6685,7 @@ function create(deps = {}) {
     if (by !== 'owner') return { ok: false, code: 'forbidden', error: "stopping the earlier-messages walk is the person's own act" };
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: 'No such account' };
+    if (isAllMail(rec)) return coldWalkStop(rec, { by });   // B-5ab4 unit 3, C2
     const convId = scope && typeof scope === 'object' && scope.convId ? String(scope.convId) : null;
     const held = walkForeignRefusal(rec, 'nothing was changed');
     if (held) return held;
@@ -6731,6 +6734,262 @@ function create(deps = {}) {
       if (!w || w.on !== true || w.by !== 'owner') continue;
       walkPump(rec.id, { type: 'restart' }).catch((err) => log.warn(`[channels] ${rec.id}: the earlier-messages walk failed: ${(err && err.message) || err}`));
     }
+  }
+  // ── B-5ab4 unit 3, C2 (lane lg-providers, 主开发 r9316 / r9356): THE ALL-MAIL WALK — a mail account's earlier threads LANDED cold ──
+  // A PERSON's press (the owner's, one account at a time, the two routes of step 3A's walk) lists the mailbox's threads by the
+  // whole-mail query (the adapter's allMailPage), skips every id already hot or already cold BEFORE any naming read, names the rest
+  // with ONE read a thread (nameThread: its FIRST message — so the older mail's list is ordered by when each thread BEGAN, r9356
+  // fork 2) and lands them in the account's cold archive: up to 2 048 a landing collected across listing pages (src/cold-walk.js
+  // BATCH_MAX, fork 1), and what is held lands at the walk's pause and at a Stop. THREE WRITES IN THIS ORDER, each through the one
+  // store writer: the segment, then its manifest (store.cold.land), then the record's check `archive.next` and the walk's cursor
+  // (store.adapters.update + landed()). It spends step 3A's share of the account's minute (the spender class `walk`, with the fetches
+  // by themselves) and HOLDS behind the live work and a person's own reads exactly as step 3A does (walkHold, r9356 (2)). NOTHING
+  // STARTS BY ITSELF (r9356 (4)): the cold store is started only for a record a person switched on or one whose archive exists
+  // (coldStartOwed), and at a start only a walk a person turned on goes on (coldWalkResume); a hub where nobody pressed stays dark.
+  /** r9356 (1): a thread's units — ONE naming read (gmail.js NAME_READ_UNITS 20) and its share of a listing page (10 units / 100). */
+  const COLD_WALK_UNITS = 20.1;
+  const coldWalkBusy = new Map();   // account id → the step in flight (ONE an account)
+  const coldWalkKick = new Set();
+  const coldWalkTimers = new Map();
+  /** account id → { threads (named, not landed), page ({at, ids, i, next} | null), nextToken, delta (counts not saved yet), whySaved } */
+  const coldWalkMem = new Map();
+  const isAllMail = (rec) => { try { return registry.capsOf(rec.kind).walk === 'all-mail'; } catch { return false; } };
+  const coldWalkOf = (rec) => ColdWalk.readColdWalk(rec && rec.coldWalk);
+  const coldArchived = (rec) => { const a = rec && rec.archive; return !!(a && typeof a === 'object' && Number.isSafeInteger(a.next) && a.next > 0); };
+  const coldWalkOn = (rec) => { const w = coldWalkOf(rec); return !!(w && !w.foreign && w.on === true && w.by === 'owner'); };
+  /** Does a LIVE copy of this thread stand in the account's archive (landed, neither torn nor dead)? The store's own probe from memory —
+   *  null while the archive is not read (the walk HOLDS then: an archive not read is never taken for an empty one, so nothing that may
+   *  stand there is named again; the doors' «listed» answers false there). */
+  const coldLive = (acct, id) => { const c = store.cold; if (!c || !c.holds(acct)) return null; const pr = c.probe(acct, String(id)); return pr ? pr.live === true : null; };
+  const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1 }; coldWalkMem.set(id, m); } return m; };
+  /** r9356 (4): THE COLD STORE STARTS ONLY FOR A PERSON's ACT — a mail record a person switched on, or one whose archive exists. */
+  function coldStartOwed() {
+    const cold = store && store.cold;
+    if (!cold || typeof cold.start !== 'function' || typeof cold.stats !== 'function') return false;
+    if (!adapterRecords().adapters.some((r) => isAllMail(r) && (coldArchived(r) || coldWalkOn(r)))) return false;
+    const st = cold.stats();
+    if (!st.started && !st.stopped) cold.start();
+    return true;
+  }
+  /** May this mail account's earlier mail be walked? null, or the refusal by name. */
+  function coldWalkRefusal(rec) {
+    if (!isAllMail(rec)) return { ok: false, code: 'not-supported', error: 'this account has no earlier mail to fetch' };
+    if (rec.enabled === false) return { ok: false, code: 'disabled', account: rec.id, error: 'this account is turned off — turn it on to fetch its earlier mail' };
+    if (!historyKept()) return { ok: false, code: 'history-bounded', error: 'keeping is bounded on this hub: the retention trim deletes messages past 90 days or 5 000 a conversation, so earlier mail is not fetched' };
+    const doors = coldOf();
+    if (!doors || !store.cold) return { ok: false, code: 'archive-unavailable', error: 'the archive of older mail is not available on this hub' };
+    if (!doors.ownerOf(rec)) return { ok: false, code: 'owner-unknown', error: "this account's mailbox identity is not known, so no archive can be begun for it — sign in to it again" };
+    return null;
+  }
+  /** the record's write; `land` false = the walk's own pacing (a share's minute, the live work first): the paced write, not awaited to the
+   *  disk (a whole walk passes thousands of minutes — a durable write each would be the hub's busiest file's churn) */
+  async function coldWalkSave(rec, fn, { land = true } = {}) {
+    try {
+      await store.adapters.update(() => { fn(rec); }, { paced: true });
+      if (land) await store.adapters.landed();
+      return true;
+    } catch (err) { log.warn(`[channels] ${rec.id}: the earlier-mail walk's record could not be written (${(err && err.code) || (err && err.message) || err})`); return false; }
+  }
+  /** THE RECORD's CHECK — `archive.next`, the doors' «an archive exists», and its bytes (the removal's sentence): raised, never lowered;
+   *  the ONE write of it. At a landing (after its manifest is durable: the segment's number + 1, its bytes added) and when the walk
+   *  meets a LIVE archived thread in a segment the check does not count yet (a stop after a manifest and before its record write: the
+   *  archive is shown again by its next save; the lost landing's bytes are not known here and are not added). */
+  function coldCheckTo(r0, next, bytes = 0) {
+    const a = r0.archive && typeof r0.archive === 'object' ? r0.archive : null;
+    const n0 = a && Number.isSafeInteger(a.next) && a.next > 0 ? a.next : 0;
+    if (!(Number.isSafeInteger(next) && next > n0) && !(bytes > 0)) return;
+    r0.archive = { next: Math.max(n0, Number.isSafeInteger(next) ? next : 0), bytes: (Number(a && a.bytes) || 0) + Math.max(0, Number(bytes) || 0) };
+  }
+  /** the counts judged since the last write, folded into the record's state; the check raised to a segment the walk met (r: the record) */
+  const coldFold = (m, w, r = null) => { const d = m.delta; m.delta = {}; if (r && m.seenSeg >= 0) coldCheckTo(r, m.seenSeg + 1); return ColdWalk.counted(w, d); };
+  async function coldWalkStart(rec, { by = null } = {}) {
+    if (by !== 'owner') return { ok: false, code: 'forbidden', error: "fetching all earlier mail is the person's own act — only the owner's press starts it" };
+    const no = coldWalkRefusal(rec);
+    if (no) return no;
+    const w0 = coldWalkOf(rec);
+    if (w0 && w0.foreign) return { ok: false, code: 'record-unknown', error: "this account's earlier-mail walk was written by another version of VibeSpace — nothing was started" };
+    const p = ColdWalk.begin(w0, now());
+    if (p.said !== 'already') {
+      const ok = await coldWalkSave(rec, (r) => { r.coldWalk = p.state; });
+      if (!ok) return { ok: false, code: 'walk-not-saved', error: 'the press could not be written on this computer — nothing was started' };
+      if (p.said === 'started') coldWalkMem.delete(rec.id);
+      coldStartOwed();
+      coldWalkLater(rec.id, 0);
+      notify([]);
+    }
+    return { ok: true, said: p.said, walk: coldWalkView(rec) };
+  }
+  async function coldWalkStop(rec, { by = null } = {}) {
+    if (by !== 'owner') return { ok: false, code: 'forbidden', error: "stopping the earlier-mail walk is the person's own act" };
+    const w0 = coldWalkOf(rec);
+    if (!w0 || w0.foreign || !w0.on) return { ok: true, said: 'not-on', walk: coldWalkView(rec) };
+    const ok = await coldWalkSave(rec, (r) => { const w = coldWalkOf(r); if (w && !w.foreign) r.coldWalk = ColdWalk.stop(w, now()).state; });
+    // r9356 fork 1: what is held LANDS at a Stop — the next step reads the walk off, lands it (its cursor and check after its manifest)
+    coldWalkLater(rec.id, 0);
+    notify([]);
+    return ok ? { ok: true, said: 'stopped', walk: coldWalkView(rec) } : { ok: false, code: 'walk-not-saved', error: 'the stop could not be written on this computer — nothing more is fetched now, and the walk goes on after a restart' };
+  }
+  /** LAND what is held: the segment and its manifest (store.cold.land), THEN the record's check and the walk's cursor. */
+  async function coldWalkLand(rec) {
+    const m = coldMemOf(rec.id);
+    if (!m.threads.length) return { ok: true, rows: 0 };
+    const next = Number((rec.archive && rec.archive.next) || 0);
+    if (!ColdWalk.manifestRoom(next)) return { ok: false, code: 'manifest-full' };   // r9356 (3): the walk ends there, nothing dropped
+    const batch = m.threads.slice();
+    let r;
+    try { r = await store.cold.land(rec.id, batch.map(({ id, title, participants, lastAt }) => ({ id, title, participants, lastAt }))); }
+    catch (err) { return { ok: false, code: (err && err.code) || 'failed', error: String((err && err.message) || err).slice(0, 200) }; }
+    // the segment and its manifest are durable: the threads leave memory, then the record's check and the cursor are written
+    m.threads = m.threads.slice(batch.length);
+    const cursor = m.page ? m.page.at : (m.nextToken === undefined ? null : m.nextToken);
+    const bytes = ColdWalk.segmentBytes(batch);   // r9356 (5): the archive's size, summed on the record (the removal's sentence)
+    const ok = await coldWalkSave(rec, (r0) => { coldCheckTo(r0, Number(r.seg) + 1, bytes); const w = coldWalkOf(r0); if (w && !w.foreign) r0.coldWalk = ColdWalk.landed(coldFold(m, w, r0), { rows: batch.length, cursor }); });
+    notify([]);
+    return { ok, rows: batch.length, seg: r.seg };
+  }
+  /** a landing's refusal → the walk's next state: a store that will answer later HOLDS (the threads stay held), anything else ENDS by name */
+  const coldLandEnd = (code) => ({ 'cold-owner-unknown': 'owner-unknown', 'cold-held': 'held', 'cold-adoptable': 'adoptable', 'manifest-full': 'manifest-full', 'cold-full': 'archive-full' }[code] || null);
+  async function coldWalkHoldAndSay(rec, why, ms, facts = null) {
+    const m = coldMemOf(rec.id);
+    const pacing = ColdWalk.PACING.includes(why);
+    if (!pacing && m.threads.length) await coldWalkLand(rec);   // r9356 fork 1: what is held lands at the walk's PAUSE (its own pacing is none: a landing a minute would spend the manifest's bound)
+    const w = coldWalkOf(rec);
+    if (w && !w.foreign && w.on && m.whySaved !== why) { m.whySaved = why; await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign && x.on) r.coldWalk = ColdWalk.hold(coldFold(m, x, r), why, now() + ms, facts); }, { land: !pacing }); notify([]); }
+    coldWalkLater(rec.id, Math.min(Math.max(1000, ms), WalkStep.BOUNDS.holdLookMaxMs));
+  }
+  async function coldWalkEnd(rec, why) {
+    const m = coldMemOf(rec.id);
+    await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = ColdWalk.end(coldFold(m, x, r), why, now()); });
+    coldWalkMem.delete(rec.id);
+    notify([]);
+  }
+  /** Is this walk still wanted — read at every naming read's pace wait (a stop, a removal, a turned-off account ends the step there). */
+  const coldWalkWanted = (rec) => !stopped && coldWalkOn(rec) && adapterRecords().adapters.find((r) => r.id === rec.id) === rec && rec.enabled !== false;
+  /** ONE STEP: the record's doors, the store's ready, the holds, then a page listed or up to NAME_STEP ids judged, a landing when owed. */
+  async function coldWalkStep(adapterId) {
+    if (stopped) return;
+    const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
+    if (!rec) { coldWalkMem.delete(adapterId); return; }
+    const w = coldWalkOf(rec);
+    if (!w || w.foreign) return;
+    const m = coldMemOf(adapterId);
+    if (!w.on || w.by !== 'owner') {   // a Stop (or a record no person wrote): what is held lands, nothing more is read
+      if (m.threads.length && store.cold && store.cold.stats().started) await coldWalkLand(rec);
+      if (m.delta && Object.keys(m.delta).length) await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = coldFold(m, x, r); });
+      return;
+    }
+    const refused = coldWalkRefusal(rec);
+    if (refused) {
+      if (refused.code === 'owner-unknown' || refused.code === 'not-supported') return coldWalkEnd(rec, refused.code);
+      return coldWalkHoldAndSay(rec, refused.code === 'history-bounded' ? 'bounds' : refused.code === 'disabled' ? 'disabled' : 'archive-not-ready', 60e3);
+    }
+    coldStartOwed();
+    const doors = coldOf();
+    const ready = await doors.coldReady(rec);   // resolves {state, verdict} (the record's facts; never rejects)
+    const v = ready && ready.verdict ? ready.verdict : null;
+    if (v && (v.kind === 'held' || v.kind === 'adoptable')) return coldWalkEnd(rec, v.kind);
+    if (!ready || ready.state !== 'ready') return coldWalkHoldAndSay(rec, 'archive-not-ready', 60e3);
+    // THE LISTING OWED AGAIN (the plan's C2: a torn segment — found at the read or later by a page —, a manifest that lost its tail
+    // behind the record's check): the store's answer AS IT STANDS NOW (verdictOf; the ready's own answer is its first read's) — the walk
+    // lists from the top ONCE for that answer; what stands live in the archive or hot is skipped, so only what the archive lost is named
+    // and landed again
+    const ans = store.cold.verdictOf(rec.id);
+    if (!ans) return coldWalkHoldAndSay(rec, 'archive-not-ready', 60e3);
+    const owed = ans.listingOwed || (Array.isArray(ans.torn) && ans.torn.length) ? `${ans.listingOwed ? 'tail' : 'whole'}:${(ans.torn || []).map((x) => x && x.seg).join(',')}` : null;
+    if (owed && w.relistFor !== owed) {
+      m.page = null; m.nextToken = null;
+      await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign && x.on) r.coldWalk = ColdWalk.relist(coldFold(m, x, r), owed); });
+    }
+    const e = adapterFor(rec);
+    const h = await walkHold(rec, e, 'all-mail');
+    if (h) return coldWalkHoldAndSay(rec, h.why, Number(h.ms) || 60e3, h.facts || null);
+    if (m.whySaved) { const was = m.whySaved; m.whySaved = null; await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = ColdWalk.run(x); }, { land: !ColdWalk.PACING.includes(was) }); }
+    try {
+      if (!m.page) {
+        const tok = m.nextToken === undefined ? w.cursor : m.nextToken;
+        const pg = await spendAs('walk', () => vendor(rec, e, () => e.adapter.allMailPage({ cursor: tok, limit: ColdWalk.PAGE_MAX })), () => coldWalkWanted(rec));
+        m.page = { at: tok || null, ids: Array.isArray(pg && pg.ids) ? pg.ids : [], i: 0, next: pg && pg.next ? pg.next : null };
+        m.delta.listed = (m.delta.listed || 0) + m.page.ids.length;
+      } else {
+        let asked = 0;
+        while (m.page.i < m.page.ids.length && asked < ColdWalk.NAME_STEP) {
+          const id = String(m.page.ids[m.page.i]);
+          const live = coldLive(rec.id, id);
+          if (live === null) return coldWalkHoldAndSay(rec, 'archive-not-ready', 60e3);   // the archive is being read again: nothing named meanwhile
+          if (live) { const pl = store.cold.placeOf(rec.id, id); if (pl && Number.isSafeInteger(pl.seg) && pl.seg > m.seenSeg) m.seenSeg = pl.seg; }   // the check owed a segment it does not count (coldCheckTo)
+          if (store.index.has(`${rec.id}/${id}`) || live || m.threads.some((x) => x.id === id)) { m.delta.skipped = (m.delta.skipped || 0) + 1; m.page.i++; continue; }   // hot, live in the archive, or held: no naming read
+          asked++;
+          let t = null;
+          try { t = await spendAs('walk', () => vendor(rec, e, () => e.adapter.nameThread(id)), () => coldWalkWanted(rec)); }
+          catch (err) { if (!(err && err.code === 'not-found')) throw err; }   // gone between its listing and its naming: not named, the walk goes on
+          m.page.i++;
+          const line = t ? { id, title: typeof t.title === 'string' ? t.title : '', participants: typeof t.participants === 'string' ? t.participants : '', lastAt: Number(t.lastAt) } : null;
+          if (line && ColdWalk.fits(line)) { m.threads.push(line); m.delta.named = (m.delta.named || 0) + 1; }
+          else m.delta.unnamed = (m.delta.unnamed || 0) + 1;   // never a stand-in: a thread with no name or no date, or one its segment would refuse, does not land
+        }
+      }
+      if (m.page && m.page.i >= m.page.ids.length) {   // the page judged whole: the cursor may pass it once its threads landed
+        const nextTok = m.page.next;
+        m.page = null; m.nextToken = nextTok;
+        if (!nextTok || ColdWalk.landFirst(m.threads.length, ColdWalk.PAGE_MAX)) {
+          const l = await coldWalkLand(rec);
+          if (!l.ok) { const endWhy = coldLandEnd(l.code); return endWhy ? coldWalkEnd(rec, endWhy) : coldWalkHoldAndSay(rec, 'archive-busy', 60e3); }
+          if (!nextTok) { await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = ColdWalk.done(coldFold(m, x, r), now()); }); coldWalkMem.delete(rec.id); notify([]); return; }
+        }
+      }
+    } catch (err) {
+      const code = err && err.code;
+      // a kept page token the vendor no longer honours: the listing goes again from the top — every id already cold or hot is
+      // skipped before any naming read (the plan's law: a refused cursor names no archived thread again)
+      if (err && err.detail && err.detail.cursorRefused) { m.page = null; m.nextToken = null; coldWalkLater(rec.id, walkGapMs(rec)); return; }
+      if (code === 'not-supported') return coldWalkEnd(rec, 'not-supported');   // the adapter no longer offers the walk's reads: ended by name
+      if (code === 'auth-expired') return coldWalkHoldAndSay(rec, 'sign-in', WalkStep.BOUNDS.signInHoldMs);
+      if (code === 'rate-limited') return coldWalkHoldAndSay(rec, 'backoff', Math.max(1000, (Number(err.retryAfterSec) || 60) * 1000));
+      if (!coldWalkWanted(rec)) return;   // a stop or a removal met the step: the next step lands what is held
+      return coldWalkHoldAndSay(rec, 'failed', 60e3);   // a failure the vendor's answer did not name: looked at again in a minute, never in a loop
+    }
+    walkSay(rec.id, null);
+    coldWalkLater(rec.id, walkGapMs(rec));
+  }
+  function coldWalkPump(adapterId) {
+    const cur = coldWalkBusy.get(adapterId);
+    if (cur) { coldWalkKick.add(adapterId); return cur; }
+    const p = coldWalkStep(adapterId).catch((err) => log.warn(`[channels] ${adapterId}: the earlier-mail walk failed: ${(err && err.message) || err}`)).finally(() => {
+      coldWalkBusy.delete(adapterId);
+      if (coldWalkKick.delete(adapterId) && !stopped) coldWalkLater(adapterId, 0);
+    });
+    coldWalkBusy.set(adapterId, p);
+    return p;
+  }
+  /** the next step after `ms` — through step 3A's own seam (a suite advances ONE clock for both walks) */
+  function coldWalkLater(adapterId, ms) {
+    if (stopped) return;
+    const h0 = coldWalkTimers.get(adapterId);
+    if (h0) { clearTimeout(h0); coldWalkTimers.delete(adapterId); }
+    const run = () => { coldWalkTimers.delete(adapterId); return coldWalkPump(adapterId); };
+    const wait = Math.max(0, Math.round(ms));
+    if (walkLaterImpl) { walkLaterImpl(`cold:${adapterId}`, wait, run); return; }
+    const h = setTimeout(run, wait);
+    if (h.unref) h.unref();
+    coldWalkTimers.set(adapterId, h);
+  }
+  /** At the start: the cold store only for a person's act, and only a walk a PERSON turned on goes on. */
+  function coldWalkResume() {
+    if (!coldStartOwed()) return;
+    for (const rec of adapterRecords().adapters) if (isAllMail(rec) && coldWalkOn(rec)) coldWalkLater(rec.id, 0);
+  }
+  /** The card's view: the walk's state, the RATE (r9356 (1): threads a day at this share, from numbers the hub holds — no total),
+   *  the archive's facts, and the owner's identity known or not (never a token, never a title). */
+  function coldWalkView(rec) {
+    const w = coldWalkOf(rec);
+    const pct = walkBudgetSharePct();
+    const shareUnits = Math.max(1, Math.floor((budgetDecl(rec).limit * pct) / 100));
+    const doors = coldOf();
+    return {
+      kind: 'all-mail', ...(ColdWalk.viewOf(w) || { on: false, phase: null, counts: null }),
+      share: { pct, unitsPerMin: shareUnits, of: budgetDecl(rec).limit }, perDay: ColdWalk.threadsPerDay({ shareUnitsPerMin: shareUnits, unitsPerThread: COLD_WALK_UNITS }),
+      archived: coldArchived(rec), archiveBytes: Number(rec.archive && rec.archive.bytes) || 0, ownerKnown: !!(doors && doors.ownerOf(rec)),
+    };
   }
   /** The record as the card and the routes read it (never a token, never a conversation's title). */
   function walkView(rec) { return WalkStep.viewOf(WalkStep.readWalk(rec && rec.walk)); }
@@ -12691,6 +12950,7 @@ function create(deps = {}) {
     sweepSending().catch((err) => log.warn(`[channels] boot outbox sweep failed: ${(err && err.message) || err}`));
     sweepReplaces().catch((err) => log.warn(`[channels] boot replace sweep failed: ${(err && err.message) || err}`));   // verify r2: a replace the previous process died inside
     walkResume();   // B-5ab4 step 3A: the earlier-messages walks a PERSON turned on continue (only theirs)
+    coldWalkResume();   // B-5ab4 unit 3, C2: the cold store starts only for a person's act; only a walk a person turned on goes on
   }
   function stop() {
     stopped = true;

@@ -762,25 +762,42 @@ try {
     ok(rr.second.torn === 0 && rr.second.of === 2, `RED (a copy whose plan leaves a torn segment out, today's): the second search counts ${rr.second.torn} torn of ${rr.second.of} — it says less than the first`, rr);
   }
 
-  console.log('C4a (主开发 r8567 / r8393 D3): THE UNITS\' ORDER — no product code starts the cold store, lands a segment or writes a record\'s archive');
+  console.log('C4a (主开发 r8567 / r8393 D3): THE UNITS\' ORDER — only the all-mail walk (C2) starts the cold store, lands a segment or writes a record\'s archive');
   {
-    // C2 (lane lg-providers) edits these lists by hand when its switch lands: until then no thread is born cold in production
+    // C2 (lane lg-providers, B-5ab4 unit 3, 主开发 r9356 (4)) edited these lists by hand when its switch landed: the engine's all-mail walk
+    // is the ONE site of each — the start inside coldStartOwed alone (a person's press, or an archive that exists: a hub where nobody
+    // pressed stays dark — test-channel-allmail-walk's dark leg reads it on a real engine), the landing in coldWalkLand alone, the record's
+    // check in coldCheckTo alone (raised, never lowered)
     const files = [];
     const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = `${d}/${e.name}`; if (e.isDirectory()) walk(rel); else if (/\.(c|m)?js$/.test(e.name)) files.push(rel); } };
     walk('src'); files.push('server.js');
     const RULES = [
-      ['starts the cold store', [/\bcold\.start\(/, /createColdStore\([^)]*\)\s*\.start\(/, /\bcoldStore\.start\(/], []],
-      ['lands a segment', [/\bcold\.land\(/, /\bcoldStore\.land\(/], []],
-      ['writes a record\'s archive', [/\.archive\s*=\s*\{\s*next\b/, /\barchive\s*:\s*\{\s*next\b/, /\.archive\.(next|rows)\s*([+\-]?=[^=]|\+\+|--)/], []],
+      ['starts the cold store', [/\bcold\.start\(/, /createColdStore\([^)]*\)\s*\.start\(/, /\bcoldStore\.start\(/], ['src/server/channels-engine.js']],
+      ['lands a segment', [/\bcold\.land\(/, /\bcoldStore\.land\(/], ['src/server/channels-engine.js']],
+      ['writes a record\'s archive', [/\.archive\s*=\s*\{\s*next\b/, /\barchive\s*:\s*\{\s*next\b/, /\.archive\.(next|rows)\s*([+\-]?=[^=]|\+\+|--)/], ['src/server/channels-engine.js']],
     ];
     const strip = (src) => src.split('\n').map((l) => (/^\s*(\/\/|\*|\/\*)/.test(l) ? '' : l.replace(/\s\/\/ .*$/, ''))).join('\n');
     const sites = (texts) => RULES.map(([what, res, allowed]) => [what, Object.entries(texts).filter(([, t]) => res.some((re) => re.test(strip(t)))).map(([f]) => f).filter((f) => !allowed.includes(f))]);
     const texts = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));
     const found = sites(texts);
     ok(files.length > 300 && found.every(([, f]) => f.length === 0), `over ${files.length} files of src/ and server.js: ${found.map(([w, f]) => `${w}: ${f.length ? f.join(' ') : 'none'}`).join(' · ')}`);
-    const planted = { ...texts, 'src/server/channels-engine.js': texts['src/server/channels-engine.js'] + '\nstore.cold.start();\n', 'server.js': texts['server.js'] + '\nrec.archive = { next: 1, rows: 0 };\n', 'src/channel-store.js': texts['src/channel-store.js'] + '\nawait cold.land(id, rows);\n' };
+    const planted = { ...texts, 'src/routes/channels.js': texts['src/routes/channels.js'] + '\nstore.cold.start();\n', 'server.js': texts['server.js'] + '\nrec.archive = { next: 1, rows: 0 };\n', 'src/channel-store.js': texts['src/channel-store.js'] + '\nawait cold.land(id, rows);\n' };
     const pf = sites(planted);
-    ok(pf[0][1].join() === 'src/server/channels-engine.js' && pf[1][1].join() === 'src/channel-store.js' && pf[2][1].join() === 'server.js', `RED (a start, a landing and an archive write planted, in the text): named by file — ${pf.filter(([, f]) => f.length).map(([w, f]) => `${w}: ${f.join(' ')}`).join(' · ')}`);
+    ok(pf[0][1].join() === 'src/routes/channels.js' && pf[1][1].join() === 'src/channel-store.js' && pf[2][1].join() === 'server.js', `RED (a start, a landing and an archive write planted, in the text): named by file — ${pf.filter(([, f]) => f.length).map(([w, f]) => `${w}: ${f.join(' ')}`).join(' · ')}`);
+    // INSIDE the engine (the allowed file): each site in its ONE function — the start in coldStartOwed, the landing in coldWalkLand, the
+    // record's check in coldCheckTo; a start planted in any other function of the engine is named
+    const bodyOf = (src, head) => { const i = src.indexOf(head); if (i < 0) return ''; const j = src.indexOf('\n  }\n', i); return j < 0 ? '' : src.slice(i, j); };
+    const inEngine = (src) => {
+      const code = strip(src);
+      const count = (re) => (code.match(new RegExp(re.source, 'g')) || []).length;
+      const owed = strip(bodyOf(src, '  function coldStartOwed() {')), land = strip(bodyOf(src, '  async function coldWalkLand(rec) {')), check = strip(bodyOf(src, '  function coldCheckTo(r0, next, bytes = 0) {'));
+      return { starts: count(/\bcold\.start\(/), startsOwed: count(/\bcold\.start\(/) === 1 && /\bcold\.start\(/.test(owed), lands: count(/\bcold\.land\(/) === 1 && /\bcold\.land\(/.test(land), archive: count(/\.archive\s*=\s*\{\s*next\b/) === 1 && /\.archive\s*=\s*\{\s*next\b/.test(check) && !/\barchive\s*:\s*\{\s*next\b/.test(code) };
+    };
+    const ENG_REL = 'src/server/channels-engine.js', ie = inEngine(texts[ENG_REL]);
+    ok(ie.starts === 1 && ie.startsOwed && ie.lands && ie.archive, `the engine: ONE start of the cold store, inside coldStartOwed; ONE landing, inside coldWalkLand; ONE write of the record's check, inside coldCheckTo`, ie);
+    const strayStart = texts[ENG_REL].replace('  function coldWalkResume() {\n', '  function coldWalkResume() {\n    store.cold.start();\n');
+    const ir = strayStart !== texts[ENG_REL] ? inEngine(strayStart) : null;
+    ok(!!(ir && ir.starts === 2 && !ir.startsOwed), 'RED (a start planted at the boot\'s resume, outside coldStartOwed): named', ir);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
