@@ -202,6 +202,11 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
       for (const r of [...relays.values()]) if (isHuman(r) && r.target.key === ev.key) { broadcast(r, { type: 'status', state: 'human-ended', reason: ev.reason || 'released', deleted: !!ev.deleted }); endRelay(r, 1000, null); }
       return;
     }
+    // row B-a64a (主开发 r9308): the lease's bound passed while a person ALREADY watches — the bar's one-line note now, not only at a join
+    if (ev && ev.kind === 'unread-bound' && ev.profileId) {
+      for (const r of [...relays.values()]) { if (r.browserKey !== ev.browserKey || (r.target.profileId || null) !== ev.profileId) continue; for (const v of r.viewers.values()) if (!credentialView(v)) send(v.ws, { type: 'page-note', paused: 'groups_unread_bound' }); }
+      return;
+    }
     if (!ev || (ev.kind !== 'detach' && ev.kind !== 'lease-dropped') || !ev.profileId || ev.ephemeral) return;
     for (const r of [...relays.values()]) {
       if (r.browserKey !== ev.browserKey || (r.target.profileId || null) !== ev.profileId) continue;
@@ -1223,7 +1228,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  note (a restart keeps it, the next launch of the browser forgets it); a watched relay re-fits at once (every viewer
    *  letterboxes the same picture); nobody watching ⇒ the page takes the size NOW (what the agent sees), and `null` puts
    *  back the size it had before our first set. Never starts a browser (keeper.setViewportFor's rule). */
-  async function setFixed({ sessionId, profileRef = '', fixed = null, by = 'user' } = {}) {
+  async function setFixed({ sessionId, profileRef = '', fixed = null, by = 'user', facts = null } = {}) {   // 主开发 r9308 LAW A: an agent's call hands its route's facts
     const sid = String(sessionId || '');
     const f = sessionFacts(sid);
     if (!f) return { ok: false, code: 'not-found', error: `no such live session ${JSON.stringify(sid)}` };
@@ -1233,7 +1238,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     const target = S.streamTargetFor({ browserKey: f.browserKey, set, profileRef: String(profileRef || ''), envPairs: f.envPairs, profiles });
     if (!target.ok) return { ok: false, code: target.code, error: target.error, handles: target.handles || [] };
     // row B-a64a (r9250): THE SEAM of an agent's fixed size — the lease it picked (named, the default, the only or the first), judged by the keeper's one judge
-    if (by === 'agent' && target.profileId && keeper && typeof keeper.judgeHeldAct === 'function') { const jv = keeper.judgeHeldAct({ profileId: target.profileId, browserKey: f.browserKey, sessionId: sid }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }
+    if (by === 'agent' && target.profileId && keeper && typeof keeper.judgeHeldAct === 'function') { const jv = keeper.judgeHeldAct({ profileId: target.profileId, browserKey: f.browserKey, sessionId: sid, facts }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }
     const key = relayKeyFor(sid, target);
     const relay = relays.get(key) || null;
     const fs = fitStateFor(key, sid, target);
