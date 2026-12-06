@@ -28,7 +28,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, realClicker, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
@@ -47,6 +48,11 @@ const XPRA = spawnSync('sh', ['-c', 'command -v xpra'], { encoding: 'utf8' }).st
 const [PORT, CDP_PORT] = await freePorts(2);
 const wt = scratch('apps-witness-wt');
 const fakeHome = scratchHome('apps-witness-home', fs);
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
 const stubDir = scratch('apps-witness-stub');
 fs.rmSync(stubDir, { recursive: true, force: true }); fs.mkdirSync(stubDir, { recursive: true });
 try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch {}
@@ -89,12 +95,12 @@ let srv = null;
 const LOG = path.join(stubDir, 'server.log');
 const startServer = (pathTail) => {
   const fd = fs.openSync(LOG, 'a');
-  const p = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PATH: `${stubDir}:${pathTail}`, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd], detached: true });
+  const p = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: `${stubDir}:${pathTail}`, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd], detached: true });
   fs.closeSync(fd);
   return p;
 };
 srv = startServer(process.env.PATH);
-const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore', detached: true });
+const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore', detached: true });
 let cleaned = false;
 const cleanup = () => {
   if (cleaned) return; cleaned = true;

@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratchDir, gtkRow, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const M = require('../src/desktop-apps.js');
@@ -114,7 +115,7 @@ if (shot && process.env.VS_A11Y_PNG) {
   fs.writeFileSync(shot.html, fs.readFileSync(shot.html, 'utf8').replace('{RED}', String(shot.red || '?').replace(/</g, '&lt;')));
   const chrome = D.binOnPath('google-chrome', { env: process.env }) || D.binOnPath('chromium', { env: process.env });
   if (chrome) {
-    const c = spawnSync(chrome, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${path.join(S, 'chrome')}`, '--window-size=1100,560', `--screenshot=${process.env.VS_A11Y_PNG}`, `file://${shot.html}`], { env: { ...pod, HOME: S }, encoding: 'utf8', timeout: 30000 });
+    const c = spawnSync(chrome, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', `--user-data-dir=${path.join(S, 'chrome')}`, '--window-size=1100,560', `--screenshot=${process.env.VS_A11Y_PNG}`, `file://${shot.html}`], { env: { ...driverEnv(pod, { roots: [S] }), HOME: S }, encoding: 'utf8', timeout: 30000 });   // B-1279 (主开发 r9490): the pod's own allowlist through the one scrub, as it is
     ok(verdictOf(fs.existsSync(process.env.VS_A11Y_PNG)), `PNG ${process.env.VS_A11Y_PNG} (chrome rc ${c.status})`);
   }
 }
