@@ -26,6 +26,7 @@ export const RESOLVERS = Object.freeze(['fireIdentityFor', 'sessionBillingMember
   // the census cure (主开发 2026-11-19 04:09Z, round w02ucwmzf): the list was not whole — the held member, whose credit, the engine's
   // wrappers, the provider models' own, and the pool's current member (the default a spawn and a fallback read)
   'heldPoolMemberFor', 'creditIdentityFor', 'wallKeyFor', 'poolMemberOfSessionFor', 'liveQuotaKeyFor', 'usageCacheKeyFor', 'linkMemberOf', 'accountOfSession', 'poolCurrent',
+  'servedMemberOf',   // B-87fd (3), the readings stage's cure (主开发 r9206): the cost writer's one answer as the engine asks it
   // the census cure 2 (主开发 2026-11-19 05:27Z / 05:43Z (a)): every function whose return its callers USE as the billing account (the member,
   // slot or identity a spend, a reading or a spawn is filed under), found by THE NET below and followed up until only consumers call
   // them — a spawn's member, the default's fallback, the spend identity through the guard (its verdict) and auto-resume, the credit's
@@ -143,8 +144,9 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sessionBillingMember', 'pile', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'setConversationPin', 'pool', 1],
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sweepNonMemberLinks', 'pool', 1],
-  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'cacheFactsOf', 'readings', 1],
-  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'noteModelRequest', 'readings', 1],
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'cacheFactsOf', 'readings', 1],   // B-87fd (3) r9206: where the next request goes — the one answer
+  ['servedMemberOf', 'src/server/usage-pool-engine.js', 'noteModelRequest', 'readings', 1],   // …and the member the last request went to
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'servedMemberOf', 'readings', 1],   // an engine made without the hub's wire only (a test world; the wiring is pinned)
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'creditIdentityFor', 'pile', 1],
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'handleResetCreditResult', 'spend', 1],
   ['liveQuotaKeyFor', 'src/server/usage-pool-engine.js', 'onResetCreditSentRecord', 'spend', 1],
@@ -334,6 +336,7 @@ export const HOME = Object.freeze({
   "liveQuotaKeyFor": ["src/server/usage-pool-engine.js"],
   "usageCacheKeyFor": ["src/server/usage-pool-engine.js"],
   "linkMemberOf": ["src/server/usage-pool-engine.js"],
+  "servedMemberOf": ["src/server/usage-pool-engine.js"],
   "accountOfSession": ["src/routes/provider-models.js"],
   "poolCurrent": ["src/accounts.js"],
   "poolDefaultOf": ["src/server/usage-pool-engine.js"],
@@ -617,7 +620,7 @@ export const CONSUMERS = Object.freeze({
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
-  "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and linkMemberOf only yields the lost boolean."},
+  "cacheFactsOf": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns prompt-cache facts (TTL, lost, inFlight); usageCacheKeyFor only reads overage state and servedMemberOf (the one answer) only yields the lost boolean."},
   "claudeSideEffects": {"file": "src/server/session-brain.js", "fields": [], "why": "Device-feed twin of the stream parser: prices each usage record under resolveUsageKey and notes it live; returns nothing."},
   "cliDoor": {"file": "src/routes/provider-models.js", "fields": null, "why": "Builds the CLI-models door handler; cliTarget's account keys the listing request inside it, and the factory hands back only the handler.", "gap": "Returns an Express request handler (a closure); its outcome is an HTTP response, not a value any caller reads."},
   "consumeResetCreditFor": {"file": "src/server/usage-pool-engine.js", "fields": ["preview"], "why": "The manual reset-credit use: spends via writeResetCredit on resetCreditPreview's key inside; its return echoes that preview for the route."},
@@ -665,7 +668,7 @@ export const CONSUMERS = Object.freeze({
   "oneAnswerFor": {"file": "src/server/usage-attribution.js", "fields": ["id"], "why": "The attribution writer's answer from the slot record (B-87fd (3), the cost stage): where the record has no row of the pool's default, it answers the default member (poolCurrentFor) as {write, id}; recordUsageAttribution writes that id into the attribution ledger."},
   "note": {"file": "src/server/spend-guard.js", "fields": ["identity"], "why": "Records a spend under identityFor's slot in the ledger; returns only the budget warning, which echoes that identity for the notice."},
   "noteLateFact": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stores usageCacheKeyFor(session) on a held late fact so its replay can compare readings, a write; returns nothing."},
-  "noteModelRequest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes linkMemberOf(session) to session._lastRequestMember (where the prompt cache lives), a write; returns nothing."},
+  "noteModelRequest": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Writes servedMemberOf(session) (the one answer) to session._lastRequestMember (where the prompt cache lives), a write; returns nothing."},
   "noteOatFileGen": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Stamps session._oatFileGen with wallSlotFor(session).key and the token file's generation, a write; returns nothing."},
   "notePoolAuthFailure": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Acts on an auth failure of the member poolCurrentFor names (marks it, may move the conversation, logs); returns nothing."},
   "noteTurnAsk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Records the model family under requestSlotFor(session).key in session._turnAsks, a write; returns nothing."},

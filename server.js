@@ -328,6 +328,7 @@ const {
   getHosts: () => { try { return hosts; } catch { return null; } },
   getUsageHistory: () => { try { return usageHistory; } catch { return null; } }, onSessionListChange: () => { try { broadcastActiveSessions(); } catch { } }, // lane auto-resume-bulk: a stop fact appeared / cleared ⇒ the card's chip + the filter's count
   recordUsageAttribution: (...a) => recordUsageAttribution(...a),
+  memberAnswerFor: (s) => memberAnswerFor(s),   // B-87fd (3) the readings stage (主开发 r9206): the cost writer's one answer — the served-by stamp and the cache's «lost» read it
   adapterRegistry, readUserState: () => { try { return persistenceRouter.readUserState(); } catch { return {}; } }, getUserTodos: () => { try { return userTodos; } catch { return null; } }, // lazy: the inbox a refused spend is reported in is created further down (TDZ otherwise)
   getSessionMetaStore: () => { try { return { readSessionMeta, writeSessionMeta, patchSessionMeta }; } catch { return null; } }, // lazy too (session-stdout is built below): the ONE use is persisting the classifier-reroute stamp so a RESTORED conversation still knows the CLI answers with a model we did not ask for (r3)
 });
@@ -825,7 +826,7 @@ otelIngest.registerRoutes(app); bootTrace.span('otel-replay', otelIngest.replaye
 const bridgeWatch = require('./src/server/bridge-watch.js').create({ activeSessions, BUFFERS_DIR, SOCKETS_DIR, reattachLocalPty, serverSetting, getOtelIngest: () => otelIngest, feedPeerCard, log: console }); // THE DEAD-BRIDGE WATCH (lane-dead-bridge): the attach-pty teardown shared by shutdown + crash, the orphan sweep, silence judged against the CLI's own witnesses (buffer file / OTel), the catch-up card
 // `usageHistory.setTruthLookup(otelIngest.…)` is DELIBERATELY UNWIRED since
 // 2026-09-07 — reasoning at the seam (usage-history.js) + otel-ingest's header.
-const { recordUsageAttribution } = require('./src/server/usage-attribution.js').create({ activeSessions, accounts, usageHistory }); // the by-time billing attribution log (moved, lane dc-seams-server)
+const { recordUsageAttribution, memberAnswerFor } = require('./src/server/usage-attribution.js').create({ activeSessions, accounts, usageHistory }); // the by-time billing attribution log (moved, lane dc-seams-server)
 // Rescan the ledger periodically (incremental — only new JSONL bytes). Also
 // rescanned on demand when the Usage window opens.
 // The walk YIELDS every MiB (perf ⑥): warm() reads the ledger only once the

@@ -87,6 +87,22 @@ function holdGoneSaid(sid, stamp) {
   console.log(`[usage] ${String(sid).slice(0, 80)}: its process holds ${String(stamp).slice(0, 80)}, a member that no longer exists — no attribution line written (never a deleted name): in the Usage window its requests count under the line in force (a removed account's row: «history kept»), or, with none, under «Claude CLI login» / «Codex CLI login», the machine's own login`);   // r6570 3.: where that cost shows
 }
 
+/** B-87fd (3), THE READINGS STAGE's CURE (主开发 r6701 (b), r9206): THE ONE ANSWER for a live conversation, in the writer's own order —
+ *  the process's HOLD first (holdOf on its live stamp), then the slot record (oneAnswerFor). The engine asks it for the member a
+ *  conversation's last request went to (noteModelRequest's stamp) and the member its next one goes to (cacheFactsOf's «lost» side),
+ *  handed by the hub's wiring (server.js). → a member id, or null where the record cannot say (no key, a held or unread ledger, a
+ *  lagging write, no member) and for a hold that names a member that no longer exists */
+function memberAnswerFor(session) {
+  try {
+    const pool = session && session._accountId;
+    if (!pool || accounts.get(pool)?.type !== 'pooled') return null;
+    const hold = holdOf(pool, session._heldPoolMember || null);
+    if (hold) return hold.gone ? null : hold.id;
+    const one = oneAnswerFor(pool, session._webuiId || null);
+    return one.write ? one.id : null;
+  } catch { return null; }
+}
+
 // Attribution log: dedup'd per (sid,acct) so a resume under a DIFFERENT account
 // is captured with its timestamp (per-request-by-time attribution). Called from
 // writeSessionMeta whenever a session has both a claudeSessionId and account.
@@ -139,7 +155,7 @@ function recordUsageAttribution(meta, { sockName = null } = {}) {
 
 function create(deps) {
   ({ activeSessions, accounts, usageHistory } = deps);
-  return { recordUsageAttribution };
+  return { recordUsageAttribution, memberAnswerFor };
 }
 
 module.exports = { create };

@@ -25,6 +25,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   restartExitWaitMs = 10000, restartSettleMs = 400,
   broadcastToSession, serverNotice, serverSetting, harnessSetting: injectedHarnessSetting = null, harnessDeclares: injectedHarnessDeclares = null, getAccounts, getHosts,
   getUsageHistory, recordUsageAttribution, adapterRegistry, readUserState = () => ({}),
+  memberAnswerFor = null,   // B-87fd (3) the readings stage (主开发 r9206): the cost writer's one answer (usage-attribution), handed by the hub's wiring
   // THE SPEND CEILING (design §4.4c / P9) is CONSTRUCTED here (`spendGuard`,
   // below) — the engine's own unattended spender, the codex reset credit, asks
   // that object directly. It deliberately takes NO authorizeSpend/noteSpend
@@ -7195,7 +7196,7 @@ function noteModelRequest(session, rec, now = Date.now()) {
   if (recordIsLate(session, rec)) return;
   session._lastRequestAt = now;
   noteTurnAsk(session, rec.message.model); // LAW 2 (P2): which model this turn asked of which account
-  session._lastRequestMember = linkMemberOf(session); // WHERE the cache now lives — the member that served it (round 4)
+  session._lastRequestMember = servedMemberOf(session); // WHERE the cache now lives — the member that served it (round 4; the one answer, B-87fd (3) r9206)
   if (rec.parent_tool_use_id || rec.isSidechain) return; // a sub-agent's prefix is not the conversation's cache
   session._cacheFact = recordCacheFact(u, session._cacheFact); // what this response SAYS about the cache (amendment 1)
   session._compactedAt = null; // the new context's first request: the compaction's reset is over
@@ -7243,6 +7244,16 @@ function linkMemberOf(session) {
     if (!poolId || accounts.get(poolId)?.type !== 'pooled') return null;
     return accounts.poolCurrentFor(poolId, session._webuiId || null) || null;
   } catch { return null; }
+}
+/** B-87fd (3), THE READINGS STAGE's CURE (主开发 r6701 (b), r9206): THE MEMBER A CONVERSATION's REQUESTS GO TO — the member its last
+ *  request went to (noteModelRequest's stamp, where its prompt cache lives) and the one its next goes to (cacheFactsOf's «lost» side)
+ *  are the cost writer's ONE ANSWER (usage-attribution memberAnswerFor: the process's hold first, then the slot record), never the link
+ *  alone: a held Codex process or a provider bills a member the link does not name. null where the record cannot say: no stamp, never
+ *  «lost» — the warm hold then ends one cache TTL after the last request, and the next request stamps again. THE LINK's READING BELOW IS
+ *  FOR A TEST WORLD ONLY (an engine made without the hub's wire); the hub's wiring (server.js) is pinned, red without it */
+function servedMemberOf(session) {
+  if (typeof memberAnswerFor === 'function') { try { return memberAnswerFor(session) || null; } catch { return null; } }
+  return linkMemberOf(session);   // a test world only: no hub wiring handed the one answer
 }
 /** THE STAMP SURVIVES A RESTART (主开发's ruling, r1a′): written to the session meta at a live TURN END and in the shutdown
  *  flush — never per record (a turn makes many requests; one write per turn) — and read back by boot-restore as the
@@ -7336,7 +7347,7 @@ function cacheFactsOf(session, now = Date.now()) {
   const lastRequestAt = Number(s._lastRequestAt) || (streamed ? null : Number(s._lastPtyDataAt) || null);
   // the cache lives on the member that served the last request; the link names where the next one goes
   const servedBy = (Number(s._lastRequestAt) && s._lastRequestMember) || null;
-  const linkNow = servedBy ? linkMemberOf(s) : null;
+  const linkNow = servedBy ? servedMemberOf(s) : null;   // where the next request goes: the one answer (B-87fd (3) r9206), never the link alone
   const lost = !!(servedBy && linkNow && linkNow !== servedBy);
   const tokens = (n) => (Number.isFinite(Number(n)) && Number(n) >= 0 ? Number(n) : null);
   return { lastRequestAt, cacheTtlSec, ttlSource, lost, inFlight, turnStartedAt,
