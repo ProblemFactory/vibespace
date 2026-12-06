@@ -4251,12 +4251,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const r = await rt.launch(null, { idleMs: launchIdle, headed: null, extraEnv: { ...env0, ...rec.display.env } });
         if (!r.ok) {
           const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
+          const said = B.driverFailText(r);   // 主开发 r9227: the OWNER's row reads the driver's own words first (its JSON reply on stdout); every reply keeps `text`
           const lr = lockRefusalAfterLaunch(p, prev); // verify r2 (F1): its kept directory taken meanwhile ⇒ said by name
-          rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr ? lr.error : ((B.launchFatalOf(r.stderr || r.error || r.stdout, { lineOf: ownConfigLine }) || {}).error || `the browser did not start: ${text}`); // lane browser-tmpdir-socket-length: a known FATAL named with its fix (lane engine-args-string: + the driver's refusal of our config)
+          const fatal = lr ? null : B.launchFatalOf(said.all, { lineOf: ownConfigLine });
+          const told = lr ? lr.error : ((fatal || {}).error || `the browser did not start: ${text}`);
+          rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr ? lr.error : ((fatal || {}).error || `the browser did not start: ${said.text}`); // lane browser-tmpdir-socket-length: a known FATAL named with its fix (lane engine-args-string: + the driver's refusal of our config)
           commit();
           // verify r3 (F3): said in the journal on this row too (the named start's sentence; the ephemeral start said nothing)
           if (lr) { log.warn?.(`[browser] ephemeral ${profileId} "${p.label}": NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
-          throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', rec.lastError); // B-7a30: the door's refusal keeps its name
+          throw namedError(r.code === 'browser_cli_unconfirmed' ? r.code : /binary_absent/.test(text) ? 'binary_absent' : 'launch_failed', told); // B-7a30: the door's refusal keeps its name
         }
         try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
       }
@@ -5790,14 +5793,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const r = await rt.launch(ns, { dir: p.dir, idleMs: 0, headed: headed0, extraEnv: { ...vendorEnv, ...providerEnv, ...(stockEnv ? stockEnv.env : {}), ...rec.display.env }, argvPrefix });   // the .197 integration: the provider pair + the display fact's env (last: DISPLAY / XAUTHORITY are the machine's)
       if (!r.ok) {
         const text = (r.stderr || r.error || r.stdout || '').trim().slice(0, 300);
+        const said = B.driverFailText(r);   // 主开发 r9227: the OWNER's row reads the driver's own words first (its JSON reply on stdout); every reply keeps `text`
         // verify r2 (F1): the directory may have been taken between the verdict and this launch — the holder said by name
         const lr = lockRefusalAfterLaunch(p, prevRec);
         if (lr) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = lr.error; commit(); log.warn?.(`[browser] ${profileId} "${p.label}": NOT started — ${lr.tookOver ? `a lock of this machine's previous name ${lr.tookOver} reached the launch (taken over now)` : 'the directory was taken while launching'}: ${lr.error}`); throw namedError(lr.code, lr.error, lr.holderPid ? { holderPid: lr.holderPid } : {}); }
         // a key-bearing launch that fails on licence/concurrency is the THIRD
         // named refusal (§7.4, round 8 #3) — under a cluster default it says
         // the seats are shared fleet-wide and offers the one click out
-        const cls = r.code === 'browser_cli_unconfirmed' ? { code: r.code, error: String(r.error || r.code) } /* B-7a30: the door's refusal keeps its name */ : intId ? SW.classifyLaunchFailure({ provider: p.provider, text, source: key ? key.source : 'none', integrationId: intId }) : { code: 'launch_failed', error: (B.launchFatalOf(r.stderr || r.error || r.stdout, { lineOf: ownConfigLine }) || {}).error || `the browser did not start: ${text}`, action: null };
-        rec.state = 'failed'; rec.endedAt = now(); rec.lastError = cls.error;
+        const cls = r.code === 'browser_cli_unconfirmed' ? { code: r.code, error: String(r.error || r.code) } /* B-7a30: the door's refusal keeps its name */ : intId ? SW.classifyLaunchFailure({ provider: p.provider, text, source: key ? key.source : 'none', integrationId: intId }) : { code: 'launch_failed', error: (B.launchFatalOf(said.all, { lineOf: ownConfigLine }) || {}).error || `the browser did not start: ${text}`, action: null };
+        rec.state = 'failed'; rec.endedAt = now(); rec.lastError = cls.code === 'launch_failed' && !intId && cls.error === `the browser did not start: ${text}` ? `the browser did not start: ${said.text}` : cls.error;
         commit();
         throw namedError(cls.code, cls.error, { provider: p.provider, action: cls.action || null });
       }
@@ -9624,7 +9628,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     disk.start(); // lane browser-disk-sample: the minute clock of the disk sample (unref'd; stopped profiles are measured too)
     // B-0b8c: the act's version, asked once at boot (not awaited) — a miss starts THE ladder; the notice waits for its end
     if (bf.lastVersion() === undefined) { try { bf.probeVersion().catch(() => { }); } catch { /* the state says it */ } }
-    return { droppedLeases: r.dropped.length, browsers: Object.values(reg.browsers).filter(B.isLiveBrowser).length, humans: humans.size };
+    return { droppedLeases: r.dropped.length, browsers: Object.values(reg.browsers).filter((b) => B.isLiveBrowser(b) && !!b.adoptedAt).length, humans: humans.size };   // 主开发 r9227 (3): «adopted» counts the records an adoption stamped — a launch's fresh record (made a moment before the boot's end) carries no adoptedAt
   }
 
   // ── the tick: carrier grace, idle, the resource REPORT ──

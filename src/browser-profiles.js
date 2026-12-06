@@ -437,6 +437,21 @@ function launchFatalOf(text, { lineOf = null } = {}) {
   }
   return null;
 }
+/** 主开发 r9227: WHAT A FAILED DRIVER CALL SAID, the driver's own words FIRST. The runtime (src/browser-facts.js
+ *  createBrowserRuntime) runs every call in the driver's JSON mode, so the driver answers on STDOUT: its parsed reply's `error`,
+ *  else its last stdout line when that is no JSON; then stderr; then the runtime's own message («Command failed: <the driver> …»,
+ *  never empty on a failure — read FIRST before, so the driver's own sentence never was). → `{ text, all }`: `text` the shown form
+ *  (control characters out, bounded); `all` every source in that order, lines kept, for launchFatalOf. Text of a program: the
+ *  OWNER's own row only (a record's lastError) — no reply to an agent or a linked asker gains it. */
+function driverFailText(r, { max = 300 } = {}) {
+  const j = r && r.json && typeof r.json === 'object' ? r.json : null;
+  const jerr = j ? (typeof j.error === 'string' ? j.error : j.error && typeof j.error.message === 'string' ? j.error.message : '') : '';
+  const out = String((r && r.stdout) || '').trim(), lastOut = out.split('\n').filter((x) => x.trim()).pop() || '';
+  const own = jerr.trim() || (j ? '' : lastOut.trim());
+  const err = String((r && r.stderr) || '').trim(), msg = String((r && r.error) || '').trim();
+  const text = (own || err || msg || out).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, max);
+  return { text, all: [own, err, msg, out].filter(Boolean).join('\n') };
+}
 /** Bytes, not characters: the kernel's `sun_path` counts bytes. */
 function utf8Bytes(s) {
   const str = String(s == null ? '' : s);
@@ -3781,7 +3796,7 @@ module.exports = {
   sessionNameFor, mintBrowserKey, isBrowserKey, BROWSER_KEY_RE,
   browserKeyFor, LATE_KEY_WHYS, lateKeyVerdict, lateKeyRefusal, lateDefaultPin, isPinWitness, isEmptyPinWitness, witnessCap, // B-f7ab: the late key (first use); r2: the witnessed default (a PREFERENCE — the list admits)
   VARIANTS, REJECTED_VARIANTS, ISOLATED_VARIANTS, isolatedVariant, variantLadder, fencedRungReason, configNamesProfile,
-  SOCKET_PATH_MAX, SOCKET_DIR_BASE, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
+  driverFailText, SOCKET_PATH_MAX, SOCKET_DIR_BASE, SUN_PATH_LIMIT, CHROME_SINGLETON_TAIL, BROWSER_TMP_SHORT_BASE, browserTmpDir, launchFatalOf, configRefusalOf, utf8Bytes, socketTailBytes, socketRootFor, socketDirBaseOf, socketDirDecision,
   USER_CONFIG_REL, PROJECT_CONFIG_NAME, layerProjectConfig,
   DEFAULT_IDLE_TIMEOUT_MS, idleTimeoutMs, childUrlKey,
   browserEnvFor,
