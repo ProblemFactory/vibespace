@@ -34,6 +34,7 @@ import { scratch, endRootedProcesses, freeDisplay, driverArgs } from './scratch.
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9440): the end holds what the run's keepers start
 import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7620 K6 (lane bl-windows — the dead display sockets): its X server ends SIGTERM first
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
@@ -57,7 +58,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const done = () => { console.log(`\n${pass} passed, ${fail} failed${skipped ? `, ${skipped} skipped` : ''}`); process.exit(fail ? 1 : 0); };
 
 // ── the real binary + a Chrome, or a SKIP with the evidence ──
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AGENT_BROWSER_|VIBESPACE_|WAYLAND_DISPLAY$|DISPLAY$)/.test(k)));
+const ROOT = scratch('bdisp-chrome'); // short: the daemon's socket path lives under it
+// B-1279 (主开发 r9440, box row 2709 at T4: 27 passed, and ONE process STOOD after it — a driver's daemon born in ④, its parent the user's
+// manager, its working folder this run's): a driver's daemon leaves its parent at once, so the rooted sweep has no lineage to it and
+// leaves it by its rule. THE END HOLDS WHAT THE RUN STARTS (record 3307's shape, scripts/lib/keeper-record-ends.mjs): THE ONE SCRUB of
+// the environment, each keeper's daemon table the run's own, each keeper's record read while its browser lives, THE KEEPER's OWN STOP
+// of each live browser JUDGED (what of its record stands after it is named: the product's stop leaving it), the failed launch's own
+// daemon MEASURED (④), the driver asked where a daemon's own socket stands under the run, what is held ended by identity, the verdict judged
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AGENT_BROWSER_|VIBESPACE_|WAYLAND_DISPLAY$|DISPLAY$)/.test(k))), { roots: [ROOT] });
 const REAL = (() => { try { return F.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let VER = null; try { VER = REAL ? execFileSync(REAL, ['--version'], { encoding: 'utf8', timeout: 10000, env: { PATH: BASE_ENV.PATH || '/usr/bin:/bin', HOME: '/nonexistent' } }).trim() : null; } catch { VER = null; }
 // lane fleet-image-2: the browser the CLI LAUNCHES is the gate — with no browser installed under its home, agent-browser
@@ -69,18 +78,79 @@ console.log(`— the installed browser CLI: ${REAL || 'none'} (${VER || '?'}), c
 if (!REAL || !VER) { skip(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); done(); }
 if (!CHROME) { skip('no system Chrome or Chromium (/usr/bin/google-chrome, /usr/bin/chromium) — the launch needs one'); done(); }
 
-const ROOT = scratch('bdisp-chrome'); // short: the daemon's socket path lives under it
 fs.rmSync(ROOT, { recursive: true, force: true });
 const HOME = path.join(ROOT, 'h'), XDG = path.join(ROOT, 'x'), TMP = path.join(ROOT, 't'), SOCK = path.join(ROOT, 's'), DATA = path.join(ROOT, 'd'), DCWD = path.join(ROOT, 'c');
 for (const d of [path.join(HOME, '.agent-browser'), path.join(HOME, '.vibespace'), XDG, TMP, SOCK, DATA, DCWD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 let srv = null, pageSrv = null, xvfb = null, xvfbId = null;   // xvfbId: its identity read at its start (r7620 K6)
 function cleanup() {
+  try { theEnd(holdWorlds); } catch { /* said by its own lines */ }   // B-1279: what the run held, ended by identity, before the rooted sweep
   try { srv?.close(); } catch { /* */ } try { pageSrv?.close(); } catch { /* */ }
   try { endIdsGraced(xvfbId ? [xvfbId] : []); } catch { /* */ }   // r7620 K6: SIGTERM first (an X server ended so removes its own socket and lock), a bounded synchronous wait, the hard end after — by the identity read at its start
   try { endRootedProcesses(ROOT); } catch { /* */ }
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
 process.on('exit', cleanup);
+// THE END SAYS WHAT STOOD (B-1279): every keeper's record (each data folder under the run), the driver's own word for a daemon whose
+// socket stands under the run (the failed launch's own included: no record holds it), all of it ended by pid + start time
+async function until(fn, ms = 5000, step = 50) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
+let endDone = null;
+function holdWorlds() { const ds = []; for (const d of fs.readdirSync(ROOT, { withFileTypes: true })) if (d.isDirectory() && fs.existsSync(path.join(ROOT, d.name, 'browser-profiles.json'))) ds.push(path.join(ROOT, d.name)); if (ds.length) holdBrowserRecords(held, ROOT, ds); }
+function theEnd(before = () => { }) {
+  if (endDone) return endDone;
+  try { before(); } catch (e) { console.error(`  the end's last read: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+}
+/** 主开发 r9440: THE KEEPER's OWN STOP, JUDGED (the shape of test-browser-hidden-paint's). The record is read while the browser lives (its
+ *  daemon, the daemon's display, Chrome and their children, by pid + start), the stop is awaited under the suite's bound with its journal
+ *  read, then what of THAT record still stands after it is counted and named. → the facts judgeStops reads */
+/** 主开发 r9446 (b): THE RECORD AS THE KEEPER's STOP SEES IT — its state, its daemon's recorded pid + start against that process's own start
+ *  NOW, and the keeper's own verdict of it (src/browser-profiles.js pidVerdict over src/browser-facts.js pidAlive / sameProcess, the stop's
+ *  ladder's own reads: «ours» is signalled, anything else is LEFT ALONE and the browser's own end is skipped), its browser, its last error */
+function recordFacts(k, profileId) {
+  let rec = null; try { const r = typeof k._reg === 'function' ? k._reg() : null; rec = r && r.browsers ? r.browsers[profileId] || null : null; } catch { rec = null; }
+  if (!rec) return 'no record';
+  const pid = Number.isInteger(rec.pid) && rec.pid > 1 ? rec.pid : null;
+  const alive = pid ? F.pidAlive(pid) : false, now = pid ? F.procStart(pid) : null, same = pid ? F.sameProcess(pid, rec.starttime) : false;
+  const v = pid ? B.pidVerdict({ alive, sameStart: same }) : 'none recorded';
+  const b = rec.browser && Number.isInteger(Number(rec.browser.pid)) && Number(rec.browser.pid) > 1 ? rec.browser : null;
+  const bs = b ? `its browser pid ${b.pid} recorded start ${b.starttime == null ? '-' : b.starttime} (alive ${F.pidAlive(Number(b.pid)) ? 'yes' : 'no'}, still that process ${F.sameProcess(Number(b.pid), b.starttime) ? 'yes' : 'no'})` : 'no browser recorded';
+  return `state ${rec.state}; its daemon pid ${pid == null ? '-' : pid}, recorded start ${rec.starttime == null ? '-' : rec.starttime}, its own start now ${now == null ? '-' : now} ⇒ the keeper's verdict of it: ${v}; ${bs}${rec.lastError ? `; its last error «${String(rec.lastError).slice(0, 300)}»` : ''}`;
+}
+async function stopJudged(k, profileId, dataDir, what, linesOf) {
+  const out = { what, profileId, wasLive: false, live: 0, stood: [], left: [], r: { ok: false, error: 'not run' } };
+  try {
+    let st = null; try { st = (k.browserOf(profileId) || {}).state || null; } catch { st = null; }
+    out.wasLive = st === 'ready' || st === 'starting';
+    const nl = held.left.length;
+    try { holdBrowserRecords(held, ROOT, [dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    out.left = held.left.slice(nl).map((x) => `${x.pid ? x.pid + ': ' : ''}${String(x.why).slice(0, 160)}`);
+    const mine = () => [...held.ids.values()].filter((id) => id.from === `browser-profiles.json ${profileId}` && sameProcess(id));
+    const before = mine(); out.live = before.length;
+    console.log(`    (${what}: the record BEFORE the keeper's own stop — ${recordFacts(k, profileId)})`);
+    const L = () => { try { return linesOf() || []; } catch { return []; } };
+    const n0 = L().length;
+    out.r = await boundedStop(k.stop(profileId, { why: 'user' }), `${what}: the keeper's own stop of ${profileId}`);
+    if (before.length) await until(() => mine().length === 0, 3000, 100);   // the children of what it ended: a moment to go
+    out.stood = mine();
+    console.log(`    (${what}: the keeper's own stop — ${out.r.ok ? 'it answered' : out.r.late ? 'no answer within its bound' : 'it threw: ' + String(out.r.error).slice(0, 160)}; its keeper held the browser ${st || 'with no record'}; its record held ${out.live} live process(es) before it, ${out.stood.length} stand after it${out.left.length ? '; the end could not hold: ' + out.left.slice(0, 3).join(' | ') : ''})`);
+    console.log(`    (${what}: the record AFTER it — ${recordFacts(k, profileId)})`);
+    // every line its journal said of this profile during the stop — each «NOT clean» one whole (主开发 r9446: the log leg i silenced)
+    for (const m of L().slice(n0).filter((m) => m.includes(profileId) && /stopped|NOT clean|survived|left alone|failed|orphaned/.test(m))) console.log(`    (${what}: its journal — ${/NOT clean/.test(m) ? m : m.slice(0, 240)})`);
+  } catch (e) { out.r = { ok: false, error: String(e && e.message) }; console.error(`  ${what}: the judged stop: ${e && e.message}`); }
+  return out;
+}
+/** A stop of a browser its keeper held live is judged twice: the end held its record before the stop (else nothing could be judged),
+ *  and none of what that record held stands after it — one that stands is the PRODUCT's stop leaving it, named by pid and kind */
+function judgeStops(x) {
+  for (const s of (x && x.stops) || []) {
+    if (!s.wasLive) continue;   // a stop of a browser its keeper did not hold live: said by its own line above, judged nothing
+    ok(s.live > 0, `${s.what}: the end held its keeper's record of the live browser before the stop — ${s.live} process(es) by pid + start (the daemon, its display, Chrome and their children)`, s.left);
+    if (s.live > 0) ok(s.stood.length === 0, `${s.what}: THE KEEPER's OWN STOP ended what its record held — none of its ${s.live} process(es) stands after it (one standing here is the PRODUCT's stop leaving it, named)`, s.stood.map((i) => `${i.pid} (${i.kind})`));
+  }
+}
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { signalRoad(); cleanup(); process.exit(130); });   // r7620 (5): the road's ONE deadline
 
 // THE PATH the browser launches with decides the no-display RUNG (addendum): NOX = every tool of the shell's PATH but
@@ -130,7 +200,7 @@ const settings = { 'browser.idleTimeoutMs': 600000 };
 const live = new Set();
 const journal = [];
 const jlog = { log(m) { journal.push(String(m)); }, warn(m) { journal.push(String(m)); }, error(m) { journal.push(String(m)); } };
-const mkKeeper = (KM, dataDir = DATA) => KM.create({ dataDir, homeDir: HOME, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+const mkKeeper = (KM, dataDir = DATA) => KM.create({ daemonTable: heldTable(held), dataDir, homeDir: HOME, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
   liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false });
 const sessions = new Map();
 const TOKEN = (n) => 'vsst_' + String(n).repeat(24).slice(0, 24);
@@ -203,7 +273,7 @@ console.log('— ① a conversation\'s own browser, no display, the owner\'s con
   const ua = await cli(['eval', 'navigator.userAgent'], cliEnvFor(s));
   ok(ua.status === 0 && verdictOf(/HeadlessChrome\/154\./.test(ua.stdout)), 'no Xvfb on the launch PATH ⇒ the headless rung: navigator.userAgent through the keeper says HeadlessChrome/154', ua.stdout.slice(0, 300));
   ok(sha(UCFG) === USER_SHA, 'the user\'s ~/.agent-browser/config.json is byte-identical');
-  if (p) await k.stop(p.id, { why: 'user' });
+  if (p) judgeStops({ stops: [await stopJudged(k, p.id, DATA, '① at its end', () => journal)] });   // 主开发 r9440: the keeper's own stop, judged
 }
 
 // ═══ ② a named profile, the setting asking for a window ═══════════════════
@@ -223,7 +293,7 @@ console.log('— ② a named profile with browser.headed = "Show the window": he
   ok(c.status === 0 && c2.status === 0 && gateOf(/headless-ok/.test(c2.stdout)) && ch2.length === 1 && ch2[0].pid === ch[0].pid, 'its commands (over CDP) open and read the page on that one Chrome', { open: c.stderr.slice(-300), title: c2.stdout.slice(0, 200), chromes: ch2.map((x) => x.pid) });
   settings['browser.headed'] = '';
   try { await k.detach({ profileId: prof.id, browserKey: KEY_W, by: 'user' }); } catch { /* */ }
-  try { await k.stop(prof.id, { why: 'user' }); } catch { /* */ }
+  judgeStops({ stops: [await stopJudged(k, prof.id, DATA, '② at its end', () => journal)] });   // 主开发 r9440: the keeper's own stop, judged
 }
 
 // ═══ ③ another display: a private Xvfb, the config pinning Wayland ═════════
@@ -245,7 +315,7 @@ console.log('— ③ a display this machine HAS (a private Xvfb) under a config 
     else {
       const D = `:${num}`;
       const rtEnv2 = { ...rtEnv, DISPLAY: D };
-      const k2 = K.create({ dataDir: path.join(ROOT, 'd2'), homeDir: HOME, env: () => rtEnv2, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+      const k2 = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd2'), homeDir: HOME, env: () => rtEnv2, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
         liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv2, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnv2 }), log: jlog, install: false });
       setupRoutes(k2);
       const s = mkSession('sess-x', KEY_X, 'x');
@@ -258,7 +328,7 @@ console.log('— ③ a display this machine HAS (a private Xvfb) under a config 
       ok(ch.length === 1 && !argv.some((a) => /^--headless/.test(a)) && gateOf(argv.includes('--ozone-platform=x11')) && !argv.includes('--ozone-platform=wayland'), 'Chrome runs HEADED (no --headless) on the private X display with --ozone-platform=x11', argv.filter((a) => /headless|ozone/.test(a)));
       const c2 = await cli(['get', 'title'], cliEnvFor(s, { DISPLAY: D }));
       ok(c2.status === 0 && gateOf(/headless-ok/.test(c2.stdout)) && verdictOf(/browser_display_substituted/.test(c.stderr)), 'it reads the page; the agent was told which display it runs on', { title: c2.stdout.slice(0, 200), note: c.stderr.slice(-300) });
-      if (p) { try { await k2.stop(p.id, { why: 'user' }); } catch { /* */ } }
+      if (p) judgeStops({ stops: [await stopJudged(k2, p.id, path.join(ROOT, 'd2'), '③ at its end', () => journal)] });   // 主开发 r9440: the keeper's own stop, judged
       setupRoutes(k);
     }
   }
@@ -271,7 +341,7 @@ console.log('— ⑤ Xvfb installed (a private dir on the PATH), a stale DISPLAY
   else {
     const stale = `:${freeDisplay(process.pid % 7919)}`; // a display number with no socket and no lock (never claimed)
     const rtEnvH = { ...rtEnv, PATH: `${XV}:${NOX}`, DISPLAY: stale, XDG_SESSION_TYPE: 'wayland' };
-    const kH = K.create({ dataDir: path.join(ROOT, 'd4'), homeDir: HOME, env: () => rtEnvH, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+    const kH = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd4'), homeDir: HOME, env: () => rtEnvH, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
       liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnvH, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnvH }), log: jlog, install: false });
     setupRoutes(kH);
     const s = mkSession('sess-h', 'bk-0000e0a4', 'h');
@@ -295,7 +365,7 @@ console.log('— ⑤ Xvfb installed (a private dir on the PATH), a stale DISPLAY
     const ch2 = rec2 && rec2.pid ? chromesOf(rec2.pid) : [];
     ok(c2.status === 0 && gateOf(/headless-ok/.test(c2.stdout)) && rec2.pid === rec.pid && ch2.length === 1 && ch2[0].pid === ch[0].pid, 'it reads the page on the SAME daemon and Chrome (no relaunch)', { title: c2.stdout.slice(0, 200), pid: [rec.pid, rec2.pid], chrome: [ch[0] && ch[0].pid, ch2.map((x) => x.pid)] });
     ok(verdictOf(journal.some((j) => /launched in a HIDDEN WINDOW/.test(j))), 'the journal names the rung');
-    if (p) { try { await kH.stop(p.id, { why: 'user' }); } catch { /* */ } }
+    if (p) judgeStops({ stops: [await stopJudged(kH, p.id, path.join(ROOT, 'd4'), '⑤ at its end', () => journal)] });   // 主开发 r9440: the keeper's own stop, judged
     await sleep(500);
     ok(xvfbsOf(rec.pid).length === 0 && !((() => { try { process.kill(xv[0], 0); return true; } catch { return false; } })()), 'Stop ends the browser CLI\'s own Xvfb with it', xv);
     setupRoutes(k);
@@ -318,6 +388,18 @@ console.log('— ④ CONTROL: a keeper whose launch records no display fact (the
   const p = ephOf(kPre, KEY_C);
   const rec = p ? kPre.browserOf(p.id) : null;
   ok(c.status !== 0 && gateOf(/launch_failed/.test(c.stderr)) && gateOf(rec) && rec.state === 'failed', 'CONTROL: `open` answers launch_failed on the real binary (the owner\'s incident)', { status: c.status, stderr: c.stderr.slice(-500), rec: rec && { state: rec.state, lastError: rec.lastError } });
+  // 主开发 r9440 (box row 2709: a driver's daemon born in this leg stood after the suite): THE FAILED LAUNCH's OWN DAEMON, measured. The
+  // keeper's failure branch marks the record failed before the daemon's pid is read, and closes nothing; its stop acts only on a record
+  // starting or ready. Here the daemon is asked for by its own socket (the run's), the keeper's own stop is called, and the daemon read
+  // again: said, never judged (the product's failure branch, not this suite's); the held end takes it
+  {
+    let fl = { fresh: [] }; try { fl = holdSocketDaemons(held, { bin: REAL, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  ④ the ask by socket: ${e && e.message}`); }
+    const own = (fl.fresh || []).map((x) => ({ ...x, id: held.ids.get(x.pid) })).filter((x) => x.id);
+    const st = p ? await boundedStop(kPre.stop(p.id, { why: 'user' }), "④ the keeper's own stop of the failed record") : null;
+    await sleep(500);
+    const still = own.filter((x) => sameProcess(x.id));
+    console.log(`    MEASURE r9440 (not a proof): the failed launch (its record ${rec ? rec.state : 'none'}, no daemon pid in it) left ${own.length} driver daemon(s) its own socket names (${own.map((x) => `${x.pid} ${x.session}`).join(', ') || 'none'}); the keeper's own stop then ${st ? (st.ok ? 'answered' : st.late ? 'gave no answer within its bound' : 'threw: ' + String(st.error).slice(0, 120)) : 'had no profile to stop'}, and ${still.length} of them still stand after it — the held end takes them`);
+  }
   // what the real binary says when asked directly under the same config (the words the keeper's sentence does not carry)
   const direct = await new Promise((r) => execFile(REAL, ['open', 'about:blank'], { env: { ...BASE_ENV, HOME, TMPDIR: TMP, XDG_RUNTIME_DIR: XDG, AGENT_BROWSER_CONFIG: UCFG, AGENT_BROWSER_SESSION: 'vs-ctl', AGENT_BROWSER_NAMESPACE: 'vs-ctl', AGENT_BROWSER_SOCKET_DIR: SOCK, AGENT_BROWSER_IDLE_TIMEOUT_MS: '5000', AGENT_BROWSER_JSON: '1' }, cwd: DCWD, timeout: 60000, encoding: 'utf8' }, (err, so, se) => r({ code: err ? err.code : 0, out: String(so || '') + String(se || '') })));
   ok(direct.code !== 0 && gateOf(/Failed to connect to Wayland display/.test(direct.out)) && verdictOf(/The platform failed to initialize/.test(direct.out)), 'the real binary under the owner\'s config with no display: "Failed to connect to Wayland display … The platform failed to initialize" (measured again)', direct.out.slice(0, 400));
@@ -325,4 +407,11 @@ console.log('— ④ CONTROL: a keeper whose launch records no display fact (the
   setupRoutes(k);
 }
 ok(sha(UCFG) === USER_SHA, 'the user file is byte-identical at the end');
+// THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: 0, judged
+{
+  const E = theEnd(holdWorlds);
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL && !!VER });
+  if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+}
 done();

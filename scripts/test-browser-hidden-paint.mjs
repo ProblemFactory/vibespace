@@ -39,6 +39,7 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { anchored } from './scratch.mjs';   // leg i's red: a keeper copy on an anchor found once
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9433): the end holds what the run's keepers start
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -72,7 +73,21 @@ const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const done = () => { console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed, ${skipped} skipped)` : `\nALL PASS (${pass}${skipped ? `, ${skipped} skipped` : ''})`); process.exit(fail ? 1 : 0); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 50) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
-const BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE'].includes(k)));
+// B-1279 (主开发 r9433, box row 2708 at T4: ALL PASS (29), and 54 processes STOOD after it — 4 driver daemons, 2 Xvfb, 40 Chrome, 4 crash
+// handlers, 4 cat, all of leg i's two scenes, every one AFTER the keeper's own stop the leg called): a driver's daemon leaves its parent at
+// once, so the rooted sweep below has no lineage to it and leaves it by its rule. THE END HOLDS WHAT THE RUN STARTS (record 3307's
+// shape, scripts/lib/keeper-record-ends.mjs): THE ONE SCRUB of the environment, each keeper's daemon table the run's own, each keeper's
+// record read while its browser lives, THE KEEPER's OWN STOP of each browser JUDGED (what of its record still stands after it is named:
+// the product's stop leaving it), the driver asked where a daemon's own socket stands under the run, what is held ended by identity,
+// the verdict printed and judged
+const ROOT = scratch('bhpaint');
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true }); fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true, mode: 0o700 });
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && !['DISPLAY', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE'].includes(k))), { roots: [ROOT], tmp: path.join(ROOT, 'tmp') });
+let cleaned = false;
+const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(holdWorlds); } catch { /* said by its own lines */ } try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } };
+process.on('exit', cleanup);
+for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => { cleanup(); process.exit(130); });
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
 let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: BASE_ENV }).trim() : null; } catch { /* none */ }
 if (!ver) { skip(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); done(); }
@@ -80,12 +95,67 @@ if (!String(BASE_ENV.PATH || '').split(':').some((d) => d && fs.existsSync(path.
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
 const HZ = (() => { try { return Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8' }).trim()) || 100; } catch { return 100; } })();
 
-const ROOT = scratch('bhpaint');
-fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } };
-process.on('exit', cleanup);
-for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => { cleanup(); process.exit(130); });
+// THE END SAYS WHAT STOOD (B-1279): every keeper's record (each data folder under the run), the driver's own word for a daemon whose
+// socket stands under the run (a conversation's own driver session that no record holds included), all of it ended by pid + start time
+let endDone = null;
+function holdWorlds() { const ds = []; for (const d of fs.readdirSync(ROOT, { withFileTypes: true })) if (d.isDirectory() && (d.name === 'data' || d.name.startsWith('data-')) && fs.existsSync(path.join(ROOT, d.name, 'browser-profiles.json'))) ds.push(path.join(ROOT, d.name)); if (ds.length) holdBrowserRecords(held, ROOT, ds); }
+function theEnd(before = () => { }) {
+  if (endDone) return endDone;
+  try { before(); } catch (e) { console.error(`  the end's last read: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+}
+/** 主开发 r9433 (2): THE KEEPER's OWN STOP, JUDGED. Row 2708: both leg-i scenes' browsers stood after the keeper's own stop, its words in a
+ *  silent log and its throw in an empty catch, so the row could not say whether the stop threw or ran and left them. Here: the record is
+ *  read while the browser lives (its daemon, the daemon's display, Chrome and their children, by pid + start), the stop is awaited under
+ *  the suite's bound with its journal kept, then what of THAT record still stands after it is counted and named. → the facts judgeStops reads */
+/** 主开发 r9446 (b): THE RECORD AS THE KEEPER's STOP SEES IT — its state, its daemon's recorded pid + start against that process's own start
+ *  NOW, and the keeper's own verdict of it (src/browser-profiles.js pidVerdict over src/browser-facts.js pidAlive / sameProcess, the stop's
+ *  ladder's own reads: «ours» is signalled, anything else is LEFT ALONE and the browser's own end is skipped), its browser, its last error */
+function recordFacts(k, profileId) {
+  let rec = null; try { const r = typeof k._reg === 'function' ? k._reg() : null; rec = r && r.browsers ? r.browsers[profileId] || null : null; } catch { rec = null; }
+  if (!rec) return 'no record';
+  const pid = Number.isInteger(rec.pid) && rec.pid > 1 ? rec.pid : null;
+  const alive = pid ? Ff.pidAlive(pid) : false, now = pid ? Ff.procStart(pid) : null, same = pid ? Ff.sameProcess(pid, rec.starttime) : false;
+  const v = pid ? require('../src/browser-profiles.js').pidVerdict({ alive, sameStart: same }) : 'none recorded';
+  const b = rec.browser && Number.isInteger(Number(rec.browser.pid)) && Number(rec.browser.pid) > 1 ? rec.browser : null;
+  const bs = b ? `its browser pid ${b.pid} recorded start ${b.starttime == null ? '-' : b.starttime} (alive ${Ff.pidAlive(Number(b.pid)) ? 'yes' : 'no'}, still that process ${Ff.sameProcess(Number(b.pid), b.starttime) ? 'yes' : 'no'})` : 'no browser recorded';
+  return `state ${rec.state}; its daemon pid ${pid == null ? '-' : pid}, recorded start ${rec.starttime == null ? '-' : rec.starttime}, its own start now ${now == null ? '-' : now} ⇒ the keeper's verdict of it: ${v}; ${bs}${rec.lastError ? `; its last error «${String(rec.lastError).slice(0, 300)}»` : ''}`;
+}
+async function stopJudged(k, profileId, dataDir, what, linesOf) {
+  const out = { what, profileId, wasLive: false, live: 0, stood: [], left: [], r: { ok: false, error: 'not run' } };
+  try {
+    let st = null; try { st = (k.browserOf(profileId) || {}).state || null; } catch { st = null; }
+    out.wasLive = st === 'ready' || st === 'starting';
+    const nl = held.left.length;
+    try { holdBrowserRecords(held, ROOT, [dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
+    out.left = held.left.slice(nl).map((x) => `${x.pid ? x.pid + ': ' : ''}${String(x.why).slice(0, 160)}`);
+    const mine = () => [...held.ids.values()].filter((id) => id.from === `browser-profiles.json ${profileId}` && sameProcess(id));
+    const before = mine(); out.live = before.length;
+    console.log(`    (${what}: the record BEFORE the keeper's own stop — ${recordFacts(k, profileId)})`);
+    const L = () => { try { return linesOf() || []; } catch { return []; } };
+    const n0 = L().length;
+    out.r = await boundedStop(k.stop(profileId, { why: 'user' }), `${what}: the keeper's own stop of ${profileId}`);
+    if (before.length) await until(() => mine().length === 0, 3000, 100);   // the children of what it ended: a moment to go
+    out.stood = mine();
+    console.log(`    (${what}: the keeper's own stop — ${out.r.ok ? 'it answered' : out.r.late ? 'no answer within its bound' : 'it threw: ' + String(out.r.error).slice(0, 160)}; its keeper held the browser ${st || 'with no record'}; its record held ${out.live} live process(es) before it, ${out.stood.length} stand after it${out.left.length ? '; the end could not hold: ' + out.left.slice(0, 3).join(' | ') : ''})`);
+    console.log(`    (${what}: the record AFTER it — ${recordFacts(k, profileId)})`);
+    // every line its journal said of this profile during the stop — each «NOT clean» one whole (主开发 r9446: the log leg i silenced)
+    for (const m of L().slice(n0).filter((m) => m.includes(profileId) && /stopped|NOT clean|survived|left alone|failed|orphaned/.test(m))) console.log(`    (${what}: its journal — ${/NOT clean/.test(m) ? m : m.slice(0, 240)})`);
+  } catch (e) { out.r = { ok: false, error: String(e && e.message) }; console.error(`  ${what}: the judged stop: ${e && e.message}`); }
+  return out;
+}
+/** A stop of a browser its keeper held live is judged twice: the end held its record before the stop (else nothing could be judged),
+ *  and none of what that record held stands after it — one that stands is the PRODUCT's stop leaving it, named by pid and kind */
+function judgeStops(x) {
+  for (const s of (x && x.stops) || []) {
+    if (!s.wasLive) continue;   // a stop of a browser its keeper did not hold live: said by its own line above, judged nothing
+    ok(s.live > 0, `${s.what}: the end held its keeper's record of the live browser before the stop — ${s.live} process(es) by pid + start (the daemon, its display, Chrome and their children)`, s.left);
+    if (s.live > 0) ok(s.stood.length === 0, `${s.what}: THE KEEPER's OWN STOP ended what its record held — none of its ${s.live} process(es) stands after it (row 2708: both leg-i scenes' browsers stood after this stop; one standing here is the PRODUCT's stop leaving it, named)`, s.stood.map((i) => `${i.pid} (${i.kind})`));
+  }
+}
 
 // ── the pages (loopback): A never stops drawing (every rAF instant kept, epoch ms); B is the other conversation's ──
 const CHART = `(function(){const c=document.getElementById('ch');const x=c.getContext('2d');const pts=[];window.__ticks=[];let n=0;
@@ -149,7 +219,7 @@ const journal = []; const jl = (m) => journal.push({ at: Date.now(), m: String(m
 const quiet = { log() { }, warn() { }, error() { }, info() { } };
 const KA = 'bk-0000a1a1', KB = 'bk-0000b2b2', TA = 'vsst_hpaint_a', TB = 'vsst_hpaint_b';
 const live = new Set([KA, KB]);
-const kk = K.create({ dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false });
+const kk = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false });
 const prof = kk.createProfile({ label: 'Dash' }, { owner: { kind: 'instance', id: null } });
 const sessions = new Map([['sess-a', { agentToken: TA, _browserKey: KA, _browserVariant: 'D', _browserEnv: null, name: 'Chat A', cwd: CWD }], ['sess-b', { agentToken: TB, _browserKey: KB, _browserVariant: 'D', _browserEnv: null, name: 'Chat B', cwd: CWD }]]);
 const opens = [];
@@ -613,17 +683,20 @@ try {
   console.log('— i: B-0e4a — the rebind\'s new tab on the REAL driver: `tab new` at the lease\'s own marked blank, the made tab at that address in Chrome');
   const rebindLeg = async (Kmod, tag) => {
     const sent = [];
+    const jlines = [], jI = { log: (m) => jlines.push(String(m)), warn: (m) => jlines.push(String(m)), error: (m) => jlines.push(String(m)), info: (m) => jlines.push(String(m)) };   // 主开发 r9433: this keeper's journal is KEPT (its stop's words were a silent log)
     const rt0 = Ff.createBrowserRuntime({ env: kenv });
     const rt = new Proxy(rt0, { get(t, k) { if (k === 'exec') return (ns, argv, o) => { sent.push({ ns, argv: Array.isArray(argv) ? [...argv] : [] }); return t.exec(ns, argv, o); }; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
     const KI1 = 'bk-0000c3c3', KI2 = 'bk-0000d4d4';
-    const kr = Kmod.create({ dataDir: path.join(ROOT, 'data-i-' + tag), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => new Set([KI1, KI2]), runtime: rt, facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false,
+    const kr = Kmod.create({ dataDir: path.join(ROOT, 'data-i-' + tag), homeDir: KH, env: () => kenv, serverSetting: (k) => SET[k], liveKeys: () => new Set([KI1, KI2]), runtime: rt, facts: Ff.createBrowserFacts({ env: kenv }), log: jI, install: false, daemonTable: heldTable(held),
       openWindow: async () => ({ ok: false, error: 'leg i: no window can be made now' }) });
     const pr = kr.createProfile({ label: 'Rebind ' + tag }, { owner: { kind: 'instance', id: null } });
     const out = { tag };
     try {
       await kr.attach({ profileId: pr.id, browserKey: KI1, sessionId: 'sess-i1' });
       await kr.attach({ profileId: pr.id, browserKey: KI2, sessionId: 'sess-i2' });
-      await kr.stop(pr.id, { why: 'user' }); // the keeper's own end: every lease marked, each next attach binds a tab first
+      // the keeper's own end: every lease marked, each next attach binds a tab first (主开发 r9433: its record read while the browser lives, the stop judged)
+      const midStop = await stopJudged(kr, pr.id, path.join(ROOT, 'data-i-' + tag), `i [${tag}] before the rebind`, () => jlines); out.stops = [midStop];
+      if (!midStop.r.ok) throw new Error(`the keeper's own stop before the rebind: ${midStop.r.error || 'no answer within its bound'}`);
       const a = await kr.attach({ profileId: pr.id, browserKey: KI1, sessionId: 'sess-i1' });
       const n0 = sent.length;
       const b = await kr.attach({ profileId: pr.id, browserKey: KI2, sessionId: 'sess-i2' });
@@ -637,7 +710,12 @@ try {
       const carrier = made && rec ? (await VP.firstEntryIs(rec.cdpUrl, made.targetId, at)) === true : false;
       Object.assign(out, { a: a && a.rebound ? a.rebound.how : null, b: b && b.rebound ? b.rebound.how : null, news, mark, at, made: made ? { id: String(made.targetId).slice(0, 8), url: String(made.url) } : null, carrier, roots: roots.length, pages: pages.map((t) => shortOf(t.url)) });
     } catch (e) { out.threw = String(e && e.message).slice(0, 200); }
-    finally { try { await kr.stop(pr.id, { why: 'user' }); } catch { /* none */ } try { kr.shutdown(); } catch { /* none */ } }
+    finally {
+      // 主开发 r9433 (2): row 2708 — both scenes' browsers stood after THIS stop (its words in a silent log, its throw in an empty catch); now
+      // its record is read while the browser lives, the stop awaited under the suite's bound with its journal kept, what of the record stands after it named
+      (out.stops = out.stops || []).push(await stopJudged(kr, pr.id, path.join(ROOT, 'data-i-' + tag), `i [${tag}] at its end`, () => jlines));
+      try { kr.shutdown(); } catch { /* none */ }
+    }
     console.log(`    (i [${tag}]: A ${out.a || '-'}, B ${out.b || '-'}; sent to the driver for B: ${JSON.stringify(out.news || [])}; Chrome's pages: ${JSON.stringify(out.pages || [])}${out.threw ? '; threw: ' + out.threw : ''})`);
     return out;
   };
@@ -645,16 +723,25 @@ try {
   const iSceneOf = (x) => !x.threw && Array.isArray(x.news) && x.news.length >= 1; // the premise, proven before the judge: B's attach took the rebind road (it sent the driver a new-tab command)
   const I_UNMADE = 'scene not made — B\'s attach sent the driver no new-tab command (the rebind road did not run), so the law\'s line is not judged';
   const iNow = await rebindLeg(K, 'now');
+  judgeStops(iNow);
   if (!iSceneOf(iNow)) ok(false, `i REBIND: ${I_UNMADE}`, iNow);
   else ok(gateOf(judgeI(iNow)) && iNow.b === 'new', 'i REBIND ON THE REAL DRIVER: B\'s rebind sends exactly one new-tab command, at its OWN marked blank (the 24-hex form) — the real driver takes it, and Chrome\'s own list shows the made tab at that address, the mark its first history entry, B\'s only root', iNow);
   const MI = mutantCopies('browser-hidden-paint-i', REPO);
   let bareSrc = null; try { bareSrc = anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), "[...pin, 'tab', 'new', ...(birth ? [birth] : [])], o)", "[...pin, 'tab', 'new'], o) /* CONTROL: the bare tab new, as at the release */", 'i the rebind\'s new tab'); } catch (e) { ok(false, `i CONTROL setup: the rebind's new-tab anchor — ${String(e && e.message).slice(0, 200)}`); }
   if (bareSrc) {
     const iBare = await rebindLeg(MI.load('src/server/browser-keeper.js', bareSrc, 'bare-tab-new'), 'bare');
+    judgeStops(iBare);
     if (!iSceneOf(iBare)) ok(false, `i CONTROL: ${I_UNMADE}`, iBare);
     else ok(!judgeI(iBare) && iBare.news.length === 1 && iBare.news[0].replace(/^--pin-tab /, '') === 'tab new' && !(iBare.made && iBare.made.url === iBare.at), 'i CONTROL (the bare `tab new`, the release\'s text): the made tab stands at a plain blank, not at its own mark — the leg\'s judge goes red', iBare);
     for (const r of copiesCensus(MI.files, MI.dir, REPO, { minCopies: 1, label: 'i ' })) ok(verdictOf(r.pass), r.name, r.detail);
   }
+  // THE MAIN KEEPER's OWN STOP of each of its browsers (Dash, Solo), judged as leg i's are — kk.shutdown() alone ends its timers only
+  for (const p of ((kk.list() || {}).profiles || [])) if (p && p.id) judgeStops({ stops: [await stopJudged(kk, p.id, path.join(ROOT, 'data'), `the end: «${p.label}»`, () => journal.map((x) => x.m))] });
+  // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: 0, judged
+  const E = theEnd(holdWorlds);
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
 } catch (e) { if (!/^no browser$/.test(String(e && e.message))) ok(false, 'the run threw', String(e && e.stack)); }
 finally { try { spy?.close(); } catch { /* */ } try { dialogs.shutdown(); kk.shutdown(); } catch { /* */ } srv.close(); pages.close(); cleanup(); }
 done();
