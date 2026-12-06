@@ -618,6 +618,19 @@ question about another machine is the failure the rule exists to stop.
     waitingSince, waitingWhy, waitingFacts, limit: {code, words, at}|null,
     doneAt, endedAt, phase, waitingUntil, foreign}` (the record's v: 2 state through src/walk-step.js viewOf; `foreign` = a record of another shape, held: `phase` hold, `waitingWhy` `record-unknown`; `phase` running | wait | hold | ended | stopped | done; `waitingFacts.bounded` = a wait held at its bound). `convs.failed` = the conversations a failure or a
     refusal ended (a walk done with `failed` > 0 is never «all here»).
+  - A MAIL account (`caps.walk: 'all-mail'`, B-5ab4 unit 3, C2 — lane lg-providers, 主开发
+    r9356): the account's two walk routes run THE ALL-MAIL WALK (its earlier threads named
+    once and landed in the account's cold archive); a conversation's own `…/:c/walk`
+    answers `not-supported`. Refusals add `owner-unknown` 409 (the mailbox identity is
+    not known: nothing begun, the cold store not started), `archive-unavailable` 503,
+    `record-unknown` 409, `walk-not-saved` 503. `walk` = `{kind: 'all-mail', on, phase
+    (running | hold | stopped | done | ended), why, until, facts, counts {listed, skipped,
+    named, unnamed, landed, landings}, startedAt, endedAt, share {pct, unitsPerMin, of},
+    perDay, archived, archiveBytes, ownerKnown}` (src/cold-walk.js viewOf + the engine's
+    coldWalkView — never a page token); `why` adds the holds `archive-not-ready`,
+    `archive-busy`, `failed` and the ends `owner-unknown`, `held`, `adoptable`,
+    `manifest-full`, `archive-full`, `not-supported`, `failed`. The account row carries
+    the same `walk`; the start answers `said: started | goes-on | already`.
     `waitingWhy` codes: the hold's `not-supported`, `disabled`, `bounds`,
     `index-held` (the store paused), `vault-locked`, `sign-in`, `backoff`,
     `budget`, `share`, `live`, `disk`; a step's `live-sync`, `vendor-limit`,

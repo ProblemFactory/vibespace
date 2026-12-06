@@ -413,7 +413,7 @@ function accountLines(app, a, kinds) {
     return wl.lines.map((l, i) => {
       const n = noteLine('chan-sec-note', l.text, { warn: l.warn });
       n.dataset.chanWalk = a.id;
-      if (i === 0 && wl.verb) { const v = btn(wl.verb === 'stop' ? t('Stop') : t('Fetch all earlier messages'), () => walkPress(a.id, null, wl.verb)); v.classList.add('chan-sec-verb'); v.dataset.chanWalkVerb = wl.verb; n.appendChild(v); }
+      if (i === 0 && wl.verb) { const v = btn(wl.verb === 'stop' ? t('Stop') : a.walkKind === 'all-mail' ? t('Fetch all earlier mail') : t('Fetch all earlier messages'), () => walkPress(a.id, null, wl.verb)); v.classList.add('chan-sec-verb'); v.dataset.chanWalkVerb = wl.verb; n.appendChild(v); }
       return n;
     });
   };

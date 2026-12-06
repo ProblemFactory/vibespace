@@ -176,7 +176,8 @@ const TOS_RISK = Object.freeze(['none', 'stated', 'prohibited']);
  *  the unit its per-account budget is counted in (`caps.budget.unit`). */
 const OLDER_HISTORY = Object.freeze(['page', 'none']);
 /** B-5ab4 step 3A (lane lg-providers): THE BACKGROUND WALK of all earlier messages, a person's function — `caps.walk`:
- *  'older-pager' = the older pager looped (needs `olderHistory: 'page'`); 'all-mail' = a mailbox's own walk (its own unit);
+ *  'older-pager' = the older pager looped (needs `olderHistory: 'page'`); 'all-mail' = a mailbox's own walk (B-5ab4 unit 3: its
+ *  threads named and landed in the account's cold archive — `allMailPage` + `nameThread`, gated below);
  *  absent = no walk, and the card draws no control (nothing earlier exists at the vendor to fetch). */
 const WALK_KINDS = Object.freeze(['older-pager', 'all-mail']);
 const BUDGET_UNITS = Object.freeze(['request', 'quota-unit']);
@@ -358,6 +359,11 @@ const METHOD_GATES = Object.freeze({
   // declares `factsOf(convId)` → {facts: {[vendorId]: [...]}}, asked only on a person's Details click (engine `messageFacts`)
   factsOf: (c) => c.factsOf === true && Array.isArray(c.facts) && c.facts.length > 0,
   listConversations: (c) => c.listConversations !== false,
+  // B-5ab4 unit 3, C2 (lane lg-providers): THE ALL-MAIL WALK's two reads — `caps.walk: 'all-mail'` declares
+  // `allMailPage({cursor, limit})` → {ids, next} (the whole mailbox's thread ids, a page) and `nameThread(id)` → {id, title,
+  // participants, lastAt} (a thread named once, under when it BEGAN); the engine's cold walk asks them, nothing else
+  allMailPage: (c) => c.walk === 'all-mail',
+  nameThread: (c) => c.walk === 'all-mail',
   // lane channel-threads (2026-09-28): the thread walk, the per-message reaction list, the two acts, the custom
   // emoji picture and the picker's vocabulary — each declared by its capability row
   threadHistory: (c) => threadsOf(c).listing === 'separate',
@@ -996,6 +1002,8 @@ function createChannelRegistry({ channelSettings } = {}) {
       // bearer for the raw API's ONE fetch site (src/server/channel-api.js via the engine's apiCredential), never a route
       ...(mod.api ? { api: mod.api, apiBearer: wrap('apiBearer', impl.apiBearer.bind(impl)) } : {}),
       listConversations: gated('listConversations', impl.listConversations && impl.listConversations.bind(impl)),
+      allMailPage: gated('allMailPage', impl.allMailPage && impl.allMailPage.bind(impl)),   // B-5ab4 unit 3: the all-mail walk's page
+      nameThread: gated('nameThread', impl.nameThread && impl.nameThread.bind(impl)),   // B-5ab4 unit 3: the all-mail walk's naming read
       /** NARROWED to `caps` — the resolution may only shrink the declaration. */
       async convCaps(convId, opts = {}) {
         // lane gmail-reply-known: `listed` = the account's own listing returned this conversation (an adapter that

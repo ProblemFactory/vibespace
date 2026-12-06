@@ -362,8 +362,9 @@ const caps = Object.freeze({
   // lane bl-mail (fb-5c2d190c69): a mail goes as text/plain — the characters as typed; Markdown marks reach the reader literally
   sendText: 'plain',
   olderHistory: 'none',
-  // B-5ab4 step 3A U2 (主开发 r6606): the whole-mail walk waits for the index's own unit — the card says so where the walk would be offered
-  walkWhy: 'all-mail-later',
+  // B-5ab4 unit 3, C2 (主开发 r9356): the mailbox's OWN walk — every earlier thread listed, named once and landed in the account's cold
+  // archive (src/cold-walk.js, the engine's cold walk), a person's press only; it replaces U2's «waits for the index's own unit»
+  walk: 'all-mail',
   budget: { unit: 'quota-unit', metered: true, ...budgetOf(MANIFEST.settings) },
   // lane R5 (2026-09-26, the owner: "gmail一直被限速 你可能要控制下gmail默认的读
   // 取速度"): the vendor refused whole passes that stayed under the minute's
@@ -942,6 +943,8 @@ function anchorOf(msgs, keep = null) {
 /** lane gmail-draft-not-a-message: a thread's LAST MAIL instant — the newest message that is not the account's draft (a
  *  draft saved last week dated the row as new mail); null when the thread holds only drafts. */
 const lastMailAt = (msgs) => (Array.isArray(msgs) ? msgs : []).reduce((a, m) => (m && !(Array.isArray(m.labelIds) && m.labelIds.includes('DRAFT')) ? Math.max(a, Number(m.internalDate) || 0) : a), 0) || null;
+// B-5ab4 unit 3, C2 (主开发 r9356 fork 2): the all-mail walk files a thread under when it BEGAN — its earliest message that is not a draft
+const firstMailAt = (msgs) => (Array.isArray(msgs) ? msgs : []).reduce((a, m) => { const d = m && !(Array.isArray(m.labelIds) && m.labelIds.includes('DRAFT')) ? Number(m.internalDate) || 0 : 0; return d > 0 && (a === 0 || d < a) ? d : a; }, 0) || null;
 /** A `history.list` messagesAdded[].message that is NEWS for its thread: not transient (a draft saved in the mail app is
  *  no new mail — the reply, once sent, arrives as its own add). Unknown labels are news (read, as before). */
 const addIsNews = (m) => !!(m && m.threadId) && !transientMessage(m);
@@ -1569,31 +1572,33 @@ function create(record = {}, deps = {}) {
     } catch { /* a title is a nicety */ }
     return t;
   }
-  /** Title + participants for a thread, from ONE metadata read, cached. */
-  async function metaFor(convId) {
-    const c = meta.get(convId);
+  /** Title + participants for a thread, from ONE metadata read, cached. B-5ab4 unit 3, C2: `{ keep: false }` is the all-mail
+   *  walk's read — nothing cached (a walk names a whole mailbox once, the cache would hold every thread) and the thread under its
+   *  EARLIEST message's date (主开发 r9356 fork 2: when it began). */
+  async function metaFor(convId, { keep = true } = {}) {
+    const c = keep ? meta.get(convId) : null;
     if (c && now() - c.at < META_TTL_MS) return c;
     const t = await api(`/threads/${encodeURIComponent(convId)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`, { what: 'gmail thread metadata' });
     const msgs = Array.isArray(t.messages) ? t.messages : [];
     const first = msgs[0] || {};
     const subject = header(first.payload && first.payload.headers, 'Subject') || '(no subject)';
     const names = [...new Set(msgs.map((m) => parseAddress(header(m.payload && m.payload.headers, 'From')).name).filter(Boolean))];
-    const lastAt = lastMailAt(msgs);
+    const lastAt = keep ? lastMailAt(msgs) : firstMailAt(msgs);
     const out = { title: subject, participants: names.join(', '), lastAt, at: now() };
-    meta.set(convId, out);
+    if (keep) meta.set(convId, out);
     return out;
   }
   /** lane gmail-quota-share: DISCOVERY's naming read — the thread's FIRST message (its id is the thread's) as metadata:
    *  20 units where the thread's metadata read is 40. Subject = the thread's, From = who started it, the instant a lower bound the
    *  engine only ever raises; a first message that is gone (404) falls back to the thread read. */
-  async function nameFor(convId) {
+  async function nameFor(convId, { keep = true } = {}) {
     let m;
     try { m = await api(`/messages/${encodeURIComponent(convId)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`, { what: 'gmail thread name' }); }
-    catch (e) { if (e instanceof ChannelError && e.code === 'not-found') return metaFor(convId); throw e; }
+    catch (e) { if (e instanceof ChannelError && e.code === 'not-found') return metaFor(convId, { keep }); throw e; }
     const hs = m && m.payload && m.payload.headers;
     const from = parseAddress(header(hs, 'From')).name;
     const out = { title: header(hs, 'Subject') || '(no subject)', participants: from || '', lastAt: Number(m && m.internalDate) || null, at: now() };
-    meta.set(convId, out);
+    if (keep) meta.set(convId, out);
     return out;
   }
   const named = typeof deps.named === 'function' ? deps.named : () => false;   // the engine's index: the row already carries a read name
@@ -1710,6 +1715,22 @@ function create(record = {}, deps = {}) {
         if (dropped) persistCursor();
       }
       return { changed: [...mb.changed], conversations, mustWalk: mb.mustWalk === true, pages: Math.max(1, Number(mb.walkPages) || 1) };
+    },
+    // B-5ab4 unit 3, C2 (主开发 r9356): THE ALL-MAIL WALK's two reads, on this adapter's ONE request door (`api`: the pace, the meter,
+    // the vendor's stop) and on endpoints the adapter already reads — no new vendor call site. A page of the mailbox's threads by the
+    // whole-mail query, whatever the account's own scope (ids only: threads.list answers {id, snippet, historyId}); and a thread's
+    // NAME through discovery's own naming read (nameFor: its FIRST message, 20 units — r9356 fork 2; the thread's metadata, 40,
+    // only when that message is gone, its earliest remaining date then), uncached. Never the reseed's state.
+    async allMailPage({ cursor = null, limit = 100 } = {}) {
+      const p = new URLSearchParams({ q: queryOf({ scope: 'all' }), maxResults: String(Math.min(100, Math.max(1, Number(limit) || 100))) });
+      if (cursor) p.set('pageToken', String(cursor));
+      // a kept page token the vendor no longer honours is typed in its own word, as the listing's (the walk lists from the top again)
+      const d = await api(`/threads?${p}`, { what: 'gmail threads (all mail)' }).catch((e) => { if (cursor && e && e.code === 'vendor-error' && e.detail && e.detail.status === 400 && /page ?token/i.test(String(e.message))) e.detail.cursorRefused = true; throw e; });
+      return { ids: (d.threads || []).filter((t) => t && t.id).map((t) => String(t.id)), next: d.nextPageToken ? String(d.nextPageToken) : null };
+    },
+    async nameThread(convId) {
+      const n = await nameFor(convId, { keep: false });
+      return { id: String(convId), title: n.title, participants: n.participants, lastAt: n.lastAt };
     },
     async listConversations({ cursor = null, limit = 100 } = {}) {
       const p = new URLSearchParams({ q: query(), maxResults: String(Math.min(100, Math.max(1, Number(limit) || 100))) });

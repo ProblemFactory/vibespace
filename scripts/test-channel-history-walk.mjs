@@ -442,7 +442,7 @@ console.log('⑦ the cure (r7111): the waits said, a stuck conversation ended, n
   };
   const c = await capLeg();
   ok(c.asked === 0 && c.why === 'not-supported', `an adapter that no longer declares the walk is never asked (${c.asked} pages), the hold says why («${c.why}»)`, c);
-  const cr = await capLeg([["    if (registry.capsOf(rec.kind).walk !== 'older-pager') return { why: 'not-supported', ms: 60e3 };", ''], ["    if (registry.capsOf(rec.kind).walk !== 'older-pager') return false;   // the capability, at every request", '']]);
+  const cr = await capLeg([["    if (registry.capsOf(rec.kind).walk !== kind) return { why: 'not-supported', ms: 60e3 };", ''], ["    if (registry.capsOf(rec.kind).walk !== 'older-pager') return false;   // the capability, at every request", '']]);
   ok(cr.setup && cr.asked >= 1, `RED CONTROL: the tip checks it only at the start — ${cr.asked} page(s) asked after the capability went — the leg above would go red`, cr);
 }
 {
@@ -1129,7 +1129,7 @@ console.log('⑧ U2: the account row says the walk; the card\'s words for each s
   ok(made.verb === null && made.lines.length === 1 && /made here/.test(made.lines[0].text) && mail.verb === null && mail.lines.length === 1 && /^Fetching all earlier mail is not here yet\.$/.test(mail.lines[0].text) && notYet.lines.length === 0 && notYet.verb === null, 'nothing earlier at a vendor (agents, a webhook): one line, no control; a mail account (r6606): «the whole-mail walk is not here yet», one line, no control; no reason declared: nothing drawn — never a greyed control', { made, mail, notYet });
   const GM = require(path.join(REPO, 'src/channels/gmail.js'));
   const gcaps = (GM.caps || (GM.default && GM.default.caps) || {});
-  ok(gcaps.walkWhy === 'all-mail-later' && gcaps.walk === undefined, 'the mail adapter declares its walk is not here yet (by its capability row, never by an id)', { walk: gcaps.walk, walkWhy: gcaps.walkWhy });
+  ok(gcaps.walk === 'all-mail' && gcaps.walkWhy === undefined, 'the mail adapter declares ITS OWN walk by its capability row, never by an id (B-5ab4 unit 3: the all-mail walk, read in test-channel-allmail-walk) — «not here yet» stays the word of an adapter that says it', { walk: gcaps.walk, walkWhy: gcaps.walkWhy });
   ok(all.length >= 9 && !all.some((x) => /%/.test(x)), 'no line words a percentage (r6571)', all);
   let threw = null; try { CH.validateCaps('x', { ...fake.fakePoll.caps, walkWhy: 'made-here' }); } catch (e) { threw = e.message; }
   ok(/caps\.walkWhy/.test(threw || ''), 'the registry refuses a «nothing earlier» reason on an adapter that declares a walk', threw);
