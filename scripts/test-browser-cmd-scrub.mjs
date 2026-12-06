@@ -356,6 +356,7 @@ console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output p
   const run = (cli, reply, extra = {}) => { answer = reply; return new Promise((resolve) => { const c = spawn(process.execPath, ['--require', PWF, cli, 'snapshot'], { env: { ...env, ...extra }, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; c.stdout.on('data', (x) => { o += x; }); c.stderr.on('data', (x) => { e += x; }); c.on('close', (code) => resolve({ code, o, e, printed: o.includes(MARK) || e.includes(MARK) })); }); };
   const CLI = path.join(REPO, 'data/bin/vibespace-browser');
   const SIZES = { out: 100 * 1024 + 12, err: 0 };
+  const JUDGED_409 = { error: 'the hub could not check this command\'s output for vault values (whether "Team browser" is still yours through a Task Group could not be read for 60 s — its Task Group\'s folder could not be read; nothing was done)', code: 'scrub_unchecked', why: 'groups_unread_bound', sizes: SIZES };   // r9430 (F1): the hub's reply as the route makes it (the judge's own sentence)
   const CASES = [
     ['the worker did not answer (503 scrub_refused)', (send) => send(503, { error: 'refused', code: 'scrub_refused', why: 'no answer within 10000 ms', sizes: SIZES }), /the hub's scrub worker did not answer \(no answer within 10000 ms\); nothing was printed\. Run the command again in a moment/],
     ['the work bound (503 scrub_refused, workBound)', (send) => send(503, { error: 'refused', code: 'scrub_refused', why: 'the scrub passed its work bound (scrub_work_bound)', workBound: true, sizes: SIZES }), /holds more work for the hub's vault scrub than its bound allows \(scrub_work_bound\); running it again cannot help; nothing was printed\. Read less at once/],
@@ -363,6 +364,8 @@ console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output p
     ['a 200 with no word', (send) => send(200, { ok: true }), /did not say this command's output was checked for vault values [^\n]*nothing was printed\. Run the command again/],
     ['a 200 whose body cannot be read', (send) => send(200, '<html>not json</html>'), /did not say this command's output was checked for vault values [^\n]*nothing was printed/],
     ['the hub says the output is past its cap (413 scrub_too_large)', (send) => send(413, { error: 'too large', code: 'scrub_too_large', cap: 4 * 1048576, sizes: SIZES }), /is larger than the hub's vault scrub takes at once \(4 MiB a half\); nothing was printed\. Read less at once/],
+    // 主开发 r9430 (F1): the ONE judge refused the scrub's lease (row B-a64a) — the CLI says the hub's own sentence and the judge's code, never a wrong door
+    ['the one judge refused (409 scrub_unchecked, the judge\'s own code)', (send) => send(409, JUDGED_409), /refused — the hub could not check this command's output for vault values \(whether "Team browser" is still yours through a Task Group could not be read for 60 s[^\n]*nothing was printed \[groups_unread_bound\]/],
   ];
   const got = [];
   for (const [name, reply, words] of CASES) { const r = await run(CLI, reply); got.push({ name, code: r.code, printed: r.printed, said: words.test(r.e), line: (r.e.split('\n').find((l) => /refused/.test(l)) || r.e.slice(0, 400)) }); }
@@ -382,6 +385,11 @@ console.log('(i) THE REAL CLI against a stand-in hub — nothing of the output p
   audits.pop();
   const jInt = both409.e.indexOf('[browser_interrupted]'), jRef = both409.e.indexOf('vibespace-browser: refused');
   ok(both409.code === 1 && !both409.printed && jInt >= 0 && jRef > jInt, `(i) INTERRUPTED AND NOT CHECKED (409 scrub_unchecked): the takeover's sentence first (at ${jInt}), the refusal after it (at ${jRef}), exit ${both409.code}, nothing of the output printed`, { code: both409.code, e: both409.e.slice(0, 800) });
+  // 主开发 r9430 (F1): RED — the CLI that says every reason it does not know as «no browser of this conversation by that name»
+  const WRONGDOOR = MUT.write('data/bin/vibespace-browser', anchored(SRC_CLI, "      if (au && au._failed && au.code === 'scrub_unchecked' && au.why && !['not_attached', 'no_scrub', 'not-found'].includes(String(au.why))) {", '      if (false) {', 'test-browser-cmd-scrub (i) the CLI that names a wrong door'), 'wrong-door-cli');
+  const wdoor = await run(WRONGDOOR, (send) => send(409, JUDGED_409));
+  audits.pop();
+  ok(wdoor.code === 1 && /no browser of this conversation by that name/.test(wdoor.e) && !/groups_unread_bound/.test(wdoor.e), 'RED (the CLI that says a reason it does not know as «no browser of this conversation by that name»): the judge\'s sentence never reaches the agent — (i) reads it', { code: wdoor.code, e: wdoor.e.slice(0, 500) });
   // RED (the round's should: the interruption legs had no mutant): the CLI without its interruption line refuses and never says the
   // takeover — what an agent then reads is «run it again in a moment» with no word that the person took the window
   const NOINT = MUT.write('data/bin/vibespace-browser', anchored(SRC_CLI, "au.interrupted && typeof au.interrupted === 'object') printInterrupted(au.interrupted, code);", "au.interrupted && typeof au.interrupted === 'object') { }", 'test-browser-cmd-scrub (i) the CLI without the interruption said first'), 'cli-no-interrupt');
