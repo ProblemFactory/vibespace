@@ -9865,7 +9865,8 @@ function notePoolAuthFailure(session, sid, info = {}) {
     const nobody = !memberId;
     const fromId = memberId || linkId;   // the member a move leaves: the one that failed — at nobody the link's, never marked
     const hasOwnLink = (() => { try { return RR.entryExists(accounts.sessionPoolLinkPath(poolId, sid)); } catch { return false; } })();
-    const sayNobody = (line) => { if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`})`); };
+    const sayNobody = (line) => { for (const k of _authNobodySaid.keys()) if (!activeSessions.has(k)) _authNobodySaid.delete(k); for (const k of _authNoteAt.keys()) if (k.startsWith('nobody:') && !activeSessions.has(k.slice(7))) _authNoteAt.delete(k);   // r9360: a conversation that ended forgets its nobody line and its throttle
+      if (_authNobodySaid.get(sid) === linkId) return; _authNobodySaid.set(sid, linkId); console.log(`[pool] auth-failure ${poolId}/${sid}: the member it ran on cannot be named (the cost writer's one answer names nobody: the record's own line says why) — nothing marked, the default not moved; ${line} (${info.message ? String(info.message).slice(0, 120) : `HTTP ${info.status}`})`); };
     if (nobody && !hasOwnLink) { if (now - (_authNoteAt.get('nobody:' + sid) || 0) < 60000) return; _authNoteAt.set('nobody:' + sid, now); sayNobody('it follows the pool\'s default, so nothing is moved: its row lands at the default\'s next move or its next start'); return; }
     // throttle PER (member, session) — the member-keyed version left every
     // OTHER conversation pinned to the banned account for 60s each (review
@@ -9876,14 +9877,14 @@ function notePoolAuthFailure(session, sid, info = {}) {
     // A LAPSE is persisted on the member's record and said ONCE per episode (noteMemberServeFailure) — never
     // the 10-minute mark (a token refresh cleared that within minutes and the pool walked back onto it), and
     // never a toast per attempt; the eviction below runs exactly as for any auth failure
-    const lapsed = !!(serveV && serveV.kind === 'lapsed') && !!(noteMemberServeFailure(memberId, info, { source: `a turn of ${session.name || sid}`, backend: session.backend, verdict: serveV }) || {}).kind;
+    const lapsed = !nobody && !!(serveV && serveV.kind === 'lapsed') && !!(noteMemberServeFailure(memberId, info, { source: `a turn of ${session.name || sid}`, backend: session.backend, verdict: serveV }) || {}).kind;
     // WHY it failed, in the words that name the user's actual fix. When the
     // member's refresh token expired we KNOW the cause (the file says so) and
     // the CLI's own message ("OAuth session expired and could not be
     // refreshed") is about an unrecoverable login, not a transient API error —
     // saying "failing authentication" there sends the user to check the
     // network. Any other shape keeps today's wording verbatim.
-    const li = (() => { try { return accounts.loginStateOf(memberId, Date.now(), { slot: true }); } catch { return null; } })();
+    const li = nobody ? null : (() => { try { return accounts.loginStateOf(memberId, Date.now(), { slot: true }); } catch { return null; } })();
     const loginDead = li && !loginUsable(li);
     // STATE-branched (round-3 verifier's last low): a wiped ('logged-out') file
     // whose deadline is still ahead must not be narrated as an expiry in the
@@ -9901,7 +9902,7 @@ function notePoolAuthFailure(session, sid, info = {}) {
       _memberAuthFail.set(memberId, { at: now, reason: why, tok: credsTokenSig(memberId) });
       try { global.__vsEvent?.('pool-member-auth-failed', { detail: `${memberId}: ${why}` }); } catch { }
     }
-    const memberName = nameOf(memberId);   // a provider's member by its label (B-87fd (3): the one answer may be one)
+    const memberName = nobody ? null : nameOf(memberId);   // a provider's member by its label (B-87fd (3): the one answer may be one)
     // same rule as healthyPoolMembers: an evicted session may not be moved onto
     // credentials that cannot authorize a request (2026-09-07)
     // (q-053 P0b) …and never onto another provider: an eviction re-points a link — a cross-provider move is the owner's card
@@ -9931,7 +9932,9 @@ function notePoolAuthFailure(session, sid, info = {}) {
       return;
     }
     if (hasOwnLink) accounts.ensureSessionPoolLink(poolId, sid, to, { why: 'auth-failure' });
-    const defaultMoved = accounts.poolCurrent(poolId) === memberId;
+    // 主开发 r9360, NOBODY IS NEVER ANYBODY: an UNPLACED default reads null as nobody does — null === null moved the default onto `to`
+    // and restarted every follower for a failure no member was named for. The default moves only off a member that failed
+    const defaultMoved = !nobody && accounts.poolCurrent(poolId) === memberId;
     if (defaultMoved) accounts.setPoolTarget(poolId, to, { why: 'auth-failure' });
     // B-87fd (3): a follower whose failed member is NOT the default (a held process on A, the default on B) is moved by neither: it
     // lands on its link's member at its restart — the notice names where it lands, never a target nothing re-pointed

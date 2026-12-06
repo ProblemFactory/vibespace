@@ -220,6 +220,14 @@ console.log('§4 the billing switcher\'s pool SUBMENU (the pin) — addendum 3: 
     const REDX = await import(MCx.write('src/lib/pool-priority-model.js', editAnchor(SRCx, "    if (cross) notes.push({ key: i18nKey('moves to {provider} — the conversation restarts'), params: { provider: (m.provider && (m.provider.label || m.provider.id)) || '?' }, restart: true });\n", '', 'src/lib/pool-priority-model.js'), 'cross-silent', { esm: true }));
     const xr = REDX.poolSubmenuModel({ pool: poolX, auth: authX, pinId: null, live: true, applies: 'now', stateOf });
     ok(REDX.submenuNoteWords(xr.rows.find((r) => r.id === 'u'), tEn) === '', 'RED (r9268 (ii)): the release\'s row says nothing — the press restarts the conversation unsaid', REDX.submenuNoteWords(xr.rows.find((r) => r.id === 'u'), tEn));
+    // 主开发 r9360: A FOLLOWER of the default (the chip's poolOwnLink false) on a hot pool: no pin re-points it now — its rows say «applies at
+    // the next restart», never «restarts»; RED: the tip's model (the cross note on applies alone) promises the restart
+    const follower = M.poolSubmenuModel({ pool: poolX, auth: { ...authX, poolOwnLink: false }, pinId: null, live: true, applies: 'now', stateOf });
+    ok(M.submenuNoteWords(rowOf(follower, 'u'), tEn) === 'applies at the next restart', 'r9360: a follower of the default is told what the press does — «applies at the next restart», never «restarts»', M.submenuNoteWords(rowOf(follower, 'u'), tEn));
+    const MCf = mutantCopies('pin-follower-words', path.resolve('.'));
+    const REDF = await import(MCf.write('src/lib/pool-priority-model.js', editAnchor(SRCx, "  const appliesNow = applies === 'now' && !(auth && auth.poolOwnLink === false);\n", "  const appliesNow = applies === 'now';\n", 'src/lib/pool-priority-model.js'), 'follower-restarts', { esm: true }));
+    const fr = REDF.poolSubmenuModel({ pool: poolX, auth: { ...authX, poolOwnLink: false }, pinId: null, live: true, applies: 'now', stateOf });
+    ok(REDF.submenuNoteWords(fr.rows.find((x) => x.id === 'u'), tEn) === 'moves to Anthropic — the conversation restarts', 'RED (r9360): the tip\'s row promises a restart the press does not make', REDF.submenuNoteWords(fr.rows.find((x) => x.id === 'u'), tEn));
   }
 }
 

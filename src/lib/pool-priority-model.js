@@ -300,6 +300,9 @@ export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = 
   const convMemberId = (auth && auth.poolTargetId) || null;
   const provKeyOf = (p) => (p && typeof p === 'object' ? (String(p.id || p.kind || '') || null) : null);   // account-pool-auto providerKey's rule
   const convProv = provKeyOf(auth && auth.poolTargetProvider);
+  // 主开发 r9360: A FOLLOWER of the default (the chip's poolOwnLink false) is re-pointed by no pin now — the hub answers «applies at the
+  // next restart» (setConversationPin's hot road needs an own link): its rows say that, never «restarts»
+  const appliesNow = applies === 'now' && !(auth && auth.poolOwnLink === false);
   const convMember = (auth && auth.poolTarget) || null;
   const defName = pool.currentName || (auth && auth.poolDefault) || null;
   const title = convMember
@@ -325,11 +328,11 @@ export function poolSubmenuModel({ pool = {}, auth = null, pinId = null, live = 
     // than the one this conversation runs on (the chip's poolTargetProvider: the one answer's member, a provider's member included) is a
     // cross move: the hub restarts it there (setConversationPin → applyCrossMove). Said on the row, before the press; a pool that is
     // not hot already says «applies at the next restart» (a pin there moves nothing now)
-    const cross = live && applies === 'now' && !!convMemberId && m.id !== convMemberId && !!convProv && !!provKeyOf(m.provider) && provKeyOf(m.provider) !== convProv;
+    const cross = live && appliesNow && !!convMemberId && m.id !== convMemberId && !!convProv && !!provKeyOf(m.provider) && provKeyOf(m.provider) !== convProv;
     if (cross) notes.push({ key: i18nKey('moves to {provider} — the conversation restarts'), params: { provider: (m.provider && (m.provider.label || m.provider.id)) || '?' }, restart: true });
     if (m.id !== convMemberId && m.id !== pinId) {
       if (!live) notes.push({ key: i18nKey('applies when it resumes'), params: {} });
-      else if (applies === 'restart') notes.push({ key: i18nKey('applies at the next restart'), params: {} });
+      else if (!appliesNow) notes.push({ key: i18nKey('applies at the next restart'), params: {} });
     }
     rows.push({ act: 'pin', id: m.id, name: m.name || m.id, checked: !!convMemberId && m.id === convMemberId, pinned: m.id === pinId, state: st, notes });
   }
