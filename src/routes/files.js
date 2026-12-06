@@ -1787,10 +1787,13 @@ const tailOf = (t) => { const w = String(t || '').split('\n').map((l) => l.trim(
  *  trap removes the stage: a copy the hub no longer hears never takes the name. The one end no trap sees (that machine losing power) leaves the stage
  *  under its partial name: nothing removes it by its looks (a later paste says it, VS-COPY-LEFT). Exit 3: a name stands (or was made
  *  meanwhile); exit 4: the Cancel's stop («VS-COPY-STOP <landed> <total> <bytes> <size>»); 0: «VS-COPY-DONE». `holdS` is a suite's hold
- *  after each piece or file (the routes never hand it). */
-function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, holdS = 0, shqp = sqpm }) {
+ *  after each piece or file (the routes never hand it). `replace` (主开发 r9366 (1)): a Replace of ONE FILE — its words for a folder at the name
+ *  (refused, exit 5, at the first look and the last), the name taken by mv -f only at its end (only a link naming a FOLDER removed first, as
+ *  the release's Replace), the source's times kept; at a Cancel or any failure the file standing there is untouched. */
+function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 1024 * 1024, holdS = 0, shqp = sqpm, replace = '' }) {
   const F = shqp(from), T = shqp(to), P = shqp(path.posix.dirname(to)), R = String(rnd || '').replace(/[^0-9a-f]/g, '').slice(0, 24) || '0';
   const AT = Math.max(1, Math.floor(Number(at) || 0)), PC = Math.max(1, Math.floor(Number(size) || 0)), H = Math.max(0, Math.min(5, Number(holdS) || 0));
+  const RW = replace ? `'${String(replace).replace(/'/g, `'\\''`)}'` : '';   // a Replace's words for a folder at the name, one sh word
   // the folder's file pass (find -exec … {} +, any name): the mark read before each file, every later batch ended by it; a landed file a dot
   const FILES = `S=$1; M=$2; H=$3; shift 3; [ ! -e "$M" ] || exit 1; for p; do [ ! -e "$M" ] || exit 1; cp -P -- "$p" "$S/\${p#./}" || exit 1; printf . >> "$S.n"; printf .; [ "$H" = 0 ] || sleep "$H"; done`;
   const DIRS = `S=$1; shift; for p; do [ "$p" = . ] || mkdir -- "$S/\${p#./}" || exit 1; done`;
@@ -1800,7 +1803,7 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     'gone() { [ -z "$own" ] || { chmod -R u+rwx -- "$S" 2>/dev/null || :; rm -rf -- "$S" "$S.n" 2>/dev/null; }; rm -f -- "$M" 2>/dev/null; }',
     `trap 'gone' EXIT; trap 'gone; exit 7' HUP INT TERM; trap 'gone; exit 1' PIPE`,
     'for x in "$T".vs-partial-*; do { [ -e "$x" ] || [ -L "$x" ]; } || continue; say "VS-COPY-LEFT ${x##*/}"; done',
-    'if [ -e "$T" ] || [ -L "$T" ]; then said "exists"; exit 3; fi',
+    replace ? `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi` : 'if [ -e "$T" ] || [ -L "$T" ]; then said "exists"; exit 3; fi',
     'if [ -d "$F" ] && [ ! -L "$F" ]; then',
     '  mkdir -- "$S" || exit 1; own=1; : > "$S.n"',
     '  cd -- "$F" || exit 1',
@@ -1818,14 +1821,21 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
     'fi',
     '( set -C; : > "$S" ) || exit 1; own=1',
     `z=$(wc -c < "$F" | tr -d ' ') || exit 1`,
-    `if [ "$z" -le ${AT} ]; then cp -- "$F" "$S" || exit 1; else`,
+    `if [ "$z" -le ${AT} ]; then ${replace ? 'cp -p' : 'cp'} -- "$F" "$S" || exit 1; else`,
     `  i=0; n=$(( (z + ${PC} - 1) / ${PC} ))`,
     `  while [ "$i" -lt "$n" ]; do [ ! -e "$M" ] || { say "VS-COPY-STOP 0 1 $((i * ${PC})) $z"; exit 4; }; dd if="$F" of="$S" bs=${PC} skip=$i seek=$i count=1 conv=notrunc 2>/dev/null || exit 1; i=$((i + 1)); printf .; [ ${H} = 0 ] || sleep ${H}; done`,
     `  [ "$(wc -c < "$S" | tr -d ' ')" = "$z" ] || { said "the copy of $F was not whole"; exit 1; }`,
     'fi',
     `chmod "$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp -- "$F")" -- "$S" 2>/dev/null || :`,
+    ...(replace ? ['touch -r "$F" -- "$S" 2>/dev/null || :'] : []),   // a Replace keeps the source's times, as its cp -p did
     'sync_file "$S" || exit 1',
     'printf .',   // the hub's link asked once more before the name is taken: a link gone raises PIPE here, the trap removes the stage
+    ...(replace ? [
+    `if [ -d "$T" ] && [ ! -L "$T" ]; then said ${RW}; exit 5; fi`,   // a Replace's LAST look: a folder at the name is never replaced
+    '{ [ ! -L "$T" ] || [ ! -d "$T" ] || rm -f -- "$T"; }; b=${S##*/}; mv -f -- "$S" "$T" || exit 1',
+    'if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then mv -- "$T/$b" "$S" 2>/dev/null || rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // a folder made there in the last instant: taken back out
+    'own=; say VS-COPY-DONE; exit 0',
+    ] : []),
     'if [ -e "$T" ] || [ -L "$T" ]; then said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // the LAST look before the name: a folder made at it meanwhile would take the stage INSIDE it (ln and mv put a file into a folder)
     'b=${S##*/}; if ln -- "$S" "$T" 2>/dev/null; then',
     '  if [ -e "$T/$b" ] || [ -L "$T/$b" ]; then rm -f -- "$T/$b"; said "a name was made at $T meanwhile: the copy was not put there"; exit 3; fi',   // made in the last instant: the link inside it taken back
@@ -1839,8 +1849,9 @@ function stagedCopyScript({ from, to, rnd, at = 64 * 1024 * 1024, size = 8 * 102
 }
 /** the hub's side of stagedCopyScript: its child (no bound: the held Cancel is the stop), the Cancel written as the stop mark over the
  *  link and the child ended by its handle CANCEL_END_MS later (its trap removes the stage at the hang-up), the answer from its lines */
-async function sameHostStagedCopy(R, { from, to, op, rnd }) {
-  const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd })}`;
+async function sameHostStagedCopy(R, { from, to, op, rnd, replace = '' }) {
+  const script = `${SYNC_FILE}\n${SYNC_TREE}\n${stagedCopyScript({ from, to, rnd, replace })}`;
+  const kept = replace ? 'the file standing at its name stays as it was' : 'nothing stands at its name', rp = replace ? { replace: true } : {};
   const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);
   child.on('error', () => { });
   if (!child.stdout || !child.stderr) return { status: 400, body: { error: 'the copy could not be started on that machine' } };
@@ -1858,20 +1869,25 @@ async function sameHostStagedCopy(R, { from, to, op, rnd }) {
   if (code === 0 && /VS-COPY-DONE/.test(out)) return { status: 200, body: withNotes({ success: true, dest: to }) };
   const st = /VS-COPY-STOP (\d+) (\d+) (\d+) (\d+)/.exec(out);
   if (op && op.cancelAsked && code === 4 && st) {
-    if (Number(st[4]) > 0) return { status: 400, body: withNotes({ error: `the Cancel stopped ${name} at ${st[3]} of ${st[4]} bytes: its unfinished copy was removed`, cancelled: true, code: 'cancel_in_file', params: { name, bytes: Number(st[3]), size: Number(st[4]), move: false } }) };
+    if (Number(st[4]) > 0) return { status: 400, body: withNotes({ error: `the Cancel stopped ${name} at ${st[3]} of ${st[4]} bytes: its unfinished copy was removed${replace ? ` — ${kept}` : ''}`, cancelled: true, code: 'cancel_in_file', params: { name, bytes: Number(st[3]), size: Number(st[4]), move: false, ...rp } }) };
     return { status: 400, body: withNotes({ error: `cancelled after ${st[1]} of ${st[2]} files: the unfinished copy of ${name} was removed, nothing stands at its name`, cancelled: true, code: 'cancel_staged', params: { name, landed: Number(st[1]), total: Number(st[2]) } }) };
   }
-  if (op && op.cancelAsked && ended) return { status: 400, body: withNotes({ error: `cancelled: the hub ended its link to the copy of ${name} on that machine — its unfinished copy is removed there as it ends, nothing stands at its name`, cancelled: true }) };
+  if (op && op.cancelAsked && ended) return { status: 400, body: withNotes({ error: `cancelled: the hub ended its link to the copy of ${name} on that machine — its unfinished copy is removed there as it ends, ${kept}`, cancelled: true }) };
+  if (code === 5 && replace) return { status: 400, body: withNotes({ error: lastWords(err) }) };   // a folder at a Replace's name: the release's words
   if (code === 3) return { status: /made at .* meanwhile/.test(err) ? 400 : 409, body: /made at .* meanwhile/.test(err) ? { error: lastWords(err), code: 'made_meanwhile', params: { name } } : { error: 'exists', dest: to } };
-  return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): nothing stands at its name`, code: 'copy_unfinished', params: { name } }) };
+  return { status: 400, body: withNotes({ error: `the copy of ${name} on that machine did not finish (${tailOf(err) || `exit ${code}`}): ${kept}`, code: 'copy_unfinished', params: { name, ...rp } }) };
 }
 async function sameHostMerge(R, { from, to, move, op }) {
   let dir; try { dir = (await R.fs.info(R.host, from)).isDirectory; } catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: 'source not found: ' + e.message } }; }   // verify-r2: the code rides along
   if (!dir) {
-    const part = `${to}${PARTIAL_SUFFIX}-${require('crypto').randomBytes(6).toString('hex')}`, folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words
+    const folderThere = `if [ -d ${sqpm(to)} ] && [ ! -L ${sqpm(to)} ]; then echo ${sqm(move ? `${path.posix.basename(to)} is a folder, not a file — nothing was replaced` : `a folder stands at ${to}: a file is not copied over it`)} >&2; exit 3; fi`;   // fresh read 3 (S3): a move's refusal in this machine's words
     const linkDir = `{ [ ! -L ${sqpm(to)} ] || [ ! -d ${sqpm(to)} ] || rm -f -- ${sqpm(to)}; }`;   // fresh read 3 (S3): only a link naming a FOLDER removed first (mv would move INTO it); a link to a file is replaced by the rename itself
-    const cmd = move ? `${folderThere}\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`
-      : `${SYNC_FILE}\n${folderThere}\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;
+    // row B-420a (主开发 r9366 (1)): a Replace of ONE FILE there was one cp -p into a partial and mv -f onto the name under the 120 s bound, its
+    // Cancel not held (the page said «Cancelled» while it ran on and landed): now the far script's Replace form — pieces, the mark read between
+    // them, a folder at the name refused in these words, mv -f only at its end, the file standing there untouched at a Cancel; held, no bound
+    const stageRnd = require('crypto').randomBytes(6).toString('hex');   // the paste's own stage name there (its own line: the merge's anchors stay once)
+    if (!move) return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: `a folder stands at ${to}: a file is not copied over it` });
+    const cmd = `${folderThere}\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`;
     try { await R.fs._run(R.host, `sh -c ${sqm(cmd)}`, { timeoutMs: 120000 }); return { status: 200, body: { success: true, dest: to } }; }
     catch (e) { return { status: 400, body: { ...fsErrorBody(e), error: lastWords(e && e.message) || String(e) } }; }   // verify-r2: the code rides along
   }
@@ -2413,6 +2429,8 @@ async function doMove(req, res) {
         const m = await sameHostMerge(R, { from: remotePath(req.body.src), to, move: true, op });
         return res.status(m.status).json(m.body);
       }
+      // row B-420a (c): a device's own MOVE (its agent's op) — the Cancel cannot reach inside it: HELD (never «Cancelled» while it runs), said by name
+      if (op && await deviceRoad(R)) { op.holdsCancel = true; op.cancelRoad = 'device-move'; op.cancel = () => { }; }
       return res.json(await R.fs.move(R.host, remotePath(req.body.src), to));
     } catch (e) { return res.status(400).json(fsErrorBody(e)); }
   }
