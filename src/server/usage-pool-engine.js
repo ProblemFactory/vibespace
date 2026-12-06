@@ -4696,12 +4696,12 @@ function restartWait(poolId, t, s, kind, why) {
  *  mark — filed by its itemKey (the conversation's key + the member), the store matches a re-file to the open item and files no second.
  *  No press until unit 2 (the item says «open it to move it»). The cost is said as the reading states it, never a figure */
 const TERMINAL_PAYING_KEY = 'pool-terminal-paying';
-const terminalPayingWords = () => ({   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
-  text: i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it'),
-  detail: i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it onto {target} at its next pass, within half a minute. Until then its turns are billed as paid overage on {member}. This item closes by itself when the conversation moves, when it ends, or when {member} stops billing overage.'),
-});
+const terminalPayingWords = () => [   // lazy: create()'s i18nKey marker is declared further down (a const read before it is a TDZ throw at boot)
+  i18nKey('Pool "{pool}": conversation "{title}" stays on {member}, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it'),
+  i18nKey('Open it to move it: once its terminal window is open in a page (Go to this session, on this item), the pool moves it onto {target} at its next pass, within half a minute. Until then its turns are billed as paid overage on {member}. This item closes by itself when the conversation moves, when it ends, or when {member} stops billing overage.'),
+];   // [the item's line, its detail]
 const terminalItemKeyOf = (s, sid) => { const bsid = s && (s.claudeSessionId || s.backendSessionId); return bsid ? `${(s && s.backend) || 'claude'}:${bsid}` : `webui:${sid}`; };
-const memberPaysOverage = (id) => { try { return overageState(readRawUsageCache(id)).inUse === 'yes'; } catch { return false; } };
+const memberPaysOverage = (id) => { try { const p = overageInUseIds([{ id }]); return !!(p && p.has(id)); } catch { return false; } };   // the ranking's own reader (the walk's paying set): no read of its own
 function terminalPayingItem(poolId, t, s, landsOn) {
   try {
     const member = servedMemberOf(s && s._webuiId === t.serverId ? s : { ...s, _webuiId: t.serverId });
@@ -4709,9 +4709,9 @@ function terminalPayingItem(poolId, t, s, landsOn) {
     const todos = getUserTodos(); if (!todos || typeof todos.add !== 'function') return null;
     const params = { pool: accounts.get(poolId)?.name || poolId, title: convName(s, t.serverId), member: nameOf(member), target: nameOf(landsOn) };
     const fill = (tpl) => tpl.replace(/\{(\w+)\}/g, (m0, k) => (params[k] !== undefined ? String(params[k]) : m0));
-    const W = terminalPayingWords();
+    const [lineKey, detailKey] = terminalPayingWords();
     return todos.add(terminalItemKeyOf(s, t.serverId), { origin: 'pool', kind: 'notice', urgency: 'normal', sessionName: params.title, itemKey: `${TERMINAL_PAYING_KEY}:${member}`,
-      text: fill(W.text), detail: fill(W.detail), i18n: { text: { key: W.text, params }, detail: [{ key: W.detail, params }] } });   // detail: an array of lines (the store refuses anything else)
+      text: fill(lineKey), detail: fill(detailKey), i18n: { text: { key: lineKey, params }, detail: [{ key: detailKey, params }] } });   // detail: an array of lines (the store refuses anything else)
   } catch (e) { console.warn(`[pool] ${(t && t.serverId) || '?'}: the For-you item of a terminal conversation that keeps paying could not be filed — ${e.message}`); return null; }   // a held For-you store refuses by name: the wait's own words stand
 }
 /** B-ca30 unit 1, the item's END — the pool's own pass: the conversation MOVED (the one answer no longer names its member), ENDED (no live
