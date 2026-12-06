@@ -831,12 +831,15 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 ① a TERMINAL conversation on a member billing paid overage, waiting for a page: ONE For-you notice under its OWN key (its row's «Go to this session» opens the window), saying the member bills and what «open it» does (${JSON.stringify(one.map((i) => [i.text, i.detail]))})`,
         one.length === 1 && one[0].origin === 'pool' && one[0].kind === 'notice' && !one[0].action && /stays on acct-d, which is billing paid overage — it runs in a terminal window that no page has open, so the pool cannot move it$/.test(one[0].text)
-        && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it onto acct-q at its next pass, within half a minute\./.test(one[0].detail || ''), one);
+        && /^Open it to move it: once its terminal window is open in a page \(Go to this session, on this item\), the pool moves it at its next pass, normally within half a minute; if the move must wait, its window says why\./.test(one[0].detail || '') && !/acct-q/.test(one[0].detail || ''), one);
       waitOnce(w, sid);
       ck('B-ca30 ② the next wait files NO second item — the open item is the mark', itemsOf(sid).length === 1, itemsOf(sid).length);
+      const id0 = itemsOf(sid)[0] && itemsOf(sid)[0].id, at0 = itemsOf(sid)[0] && itemsOf(sid)[0].createdAt;
       td.m.stop(); td.m = new UserTodoManager({ dataDir: td.dir, expirySweepMs: 0 });   // a hub RESTART: a new store over the same folder
       waitOnce(w, sid);
-      ck('B-ca30 ② after a hub RESTART (a new store over the same folder) the item is found by its own existence: no second one', itemsOf(sid).length === 1, itemsOf(sid).length);
+      ck('B-ca30 ② after a hub RESTART (a new store over the same folder) the item is found by its own existence: no second one, the SAME item (its id and its time)', itemsOf(sid).length === 1 && itemsOf(sid)[0].id === id0 && itemsOf(sid)[0].createdAt === at0, itemsOf(sid));
+      quietSync(() => w.eng.closeTerminalPayingItems());
+      ck('B-ca30 ③ the pass closes NOTHING while it is still true (live, on D, D billing, the same words)', itemsOf(sid).length === 1, itemsOf(sid).length);
       w.am.ensureSessionPoolLink(w.P, sid, w.id.Q, { why: 'pin' }); quietSync(() => w.eng.closeTerminalPayingItems());
       ck('B-ca30 ③ its END when the conversation MOVED (the one answer names another member): closed by the pool\'s pass', itemsOf(sid).length === 0, itemsOf(sid).length); }
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-end'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
@@ -847,7 +850,53 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 ③ its END when the member STOPPED BILLING (its raw reading's overage no longer in use) (${before} → ${itemsOf(sid).length})`, before === 1 && itemsOf(sid).length === 0); }
     { const w = termWorld({ D: CREDITS_LIVE, Q: LIVE }), sid = 'sess-term-credits'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 ① a member that does NOT bill (usage credits allowed, not in use): no item — its own wait words stand', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key)), w.notices.map((n) => n.key)); }
-    const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s, landsOn); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
+    const all = (sid) => td.m.itemsWithKeyPrefix('pool-terminal-paying:').filter((i) => i.sessionKey === 'claude:c-' + sid);
+    // r9431 MUST 1 — ONCE AN EPISODE MEANS ONCE: a person's ✕ (and ✓) is FINAL for the episode; the next waits file nothing; only the pool's
+    // own close ends the episode, and the next episode files once. RED: the release's re-file (the store's merge reopens a dismissed item)
+    const dismissLeg = async (E) => {
+      const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-dismiss'; conv(w, sid, { mode: 'terminal' });
+      waitOnce(w, sid); const it = itemsOf(sid)[0]; if (!it) return { filed: false };
+      td.m.setStatus(it.id, 'dismissed', 'user'); waitOnce(w, sid); waitOnce(w, sid);
+      const afterX = { open: itemsOf(sid).length, status: (all(sid)[0] || {}).status };
+      td.m.setStatus(it.id, 'open', 'user'); td.m.setStatus(it.id, 'done', 'user'); waitOnce(w, sid);
+      const afterTick = { open: itemsOf(sid).length, status: (all(sid)[0] || {}).status };
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); quietSync(() => w.eng.closeTerminalPayingItems());   // the episode ends: D stops billing
+      const ended = { resolvedBy: (all(sid)[0] || {}).resolvedBy };
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING))); waitOnce(w, sid); waitOnce(w, sid);   // a NEW episode
+      return { filed: true, afterX, afterTick, ended, next: itemsOf(sid).length };
+    };
+    { const g = await dismissLeg(engMod);
+      ck(`B-ca30 r9431 ① a person's ✕ is FINAL for the episode: the next waits file nothing (${JSON.stringify(g.afterX)}); a ✓ the same (${JSON.stringify(g.afterTick)}); the pool's own close ends the episode (${JSON.stringify(g.ended)}) and the NEXT episode files once (${g.next})`,
+        g.filed && g.afterX.open === 0 && g.afterX.status === 'dismissed' && g.afterTick.open === 0 && g.afterTick.status === 'done' && g.ended.resolvedBy === 'pool' && g.next === 1, g); }
+    { const engReopen = M.load(ENG_REL, anchored(engText, "    if (todos.itemsWithKeyPrefix(itemKey).some((i) => i.sessionKey === key && i.itemKey === itemKey && terminalEpisodeOpen(i))) return null;", "    /* RED: the release — the store's merge alone */", 'a dismissal undone by the next wait'), 'terminal-paying-reopen');
+      const r = await dismissLeg(engReopen);
+      ck(`B-ca30 RED r9431 ① (the release): the person's ✕ is undone by the next wait — the notice is back open (${JSON.stringify(r.afterX)})`, r.filed && r.afterX.open === 1, r); }
+    // r9431 MUST 2 — THE WORDS ARE TRUE FOR EACH KIND: a FOLLOWER of the default (no own link) is told it stays until the person moves it, and
+    // how; its own link in a pool that does not place by itself (auto off) the same; its own link in an automatic pool: the pass moves it
+    const follower = (w, sid) => { const s = { _webuiId: sid, name: 'work', backend: 'claude', _accountId: w.P, claudeSessionId: 'c-' + sid, _isStreaming: false, _turnState: 'idle', mode: 'terminal' }; w.sessions.set(sid, s); return s; };
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-follow'; follower(w, sid); waitOnce(w, sid); const one = itemsOf(sid);
+      ck(`B-ca30 r9431 ② a FOLLOWER of the default (no own link): its notice says it stays until the person moves it, and how — never «the pool moves it» (${JSON.stringify(one.map((i) => i.detail))})`,
+        one.length === 1 && /^It stays on acct-d until you move it: it follows its pool's default \(or its pool does not place it by itself\), so no pass of the pool moves it while it runs\. To move it, open it \(Go to this session, on this item\) and end it and resume it/.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
+    { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-manual'; conv(w, sid, { mode: 'terminal' }); w.am.updatePool(w.P, { auto: false }); waitOnce(w, sid); const one = itemsOf(sid);
+      ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail)); }
+    // r9431 MUST 3 — THE END ON EVERY PASS: a leg that DRIVES THE PASS (w.eng._poolPass, the 30-second tick's own function) with NO automatic
+    // pool closes the notice of a conversation that ended; and the pool turned to manual is an end of the own-link words. RED: the release's
+    // order (the close after the «no automatic pool» return) leaves it open
+    const passLeg = async (E) => {
+      const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-pass', sid2 = 'sess-term-pass2'; conv(w, sid, { mode: 'terminal' }); conv(w, sid2, { mode: 'terminal' });
+      waitOnce(w, sid); waitOnce(w, sid2); const b = [itemsOf(sid).length, itemsOf(sid2).length];
+      w.am.updatePool(w.P, { auto: false }); w.sessions.delete(sid);
+      await quiet(async () => { await w.eng._poolPass(); });
+      return { before: b, ended: itemsOf(sid).length, wordsChanged: itemsOf(sid2).length, why: (all(sid2)[0] || {}).resolvedBy };
+    };
+    { const g = await passLeg(engMod);
+      ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool: the ended conversation's notice closes, and the own-link notice whose pool no longer places by itself closes (its words no longer hold) (${JSON.stringify(g)})`,
+        g.before[0] === 1 && g.before[1] === 1 && g.ended === 0 && g.wordsChanged === 0 && g.why === 'pool', g); }
+    { const src0 = engText.split("  try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass — its filing roads need no automatic pool\n").join('');
+      const engLate = M.load(ENG_REL, anchored(src0, "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n", "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
+      const r = await passLeg(engLate);
+      ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves the ended conversation's notice OPEN (${JSON.stringify(r)})`, r.ended === 1, r); }
+    const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
     const engCredits = M.load(ENG_REL, anchored(engText, "const p = overageInUseIds([{ id }]);", "const p = creditsMemberIds([{ id }]);", 'a bill read off the credits set'), 'terminal-paying-credits');
