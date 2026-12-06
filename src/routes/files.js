@@ -391,7 +391,7 @@ router.get('/api/dir-complete', async (req, res) => {
     if (res.headersSent) return;
     if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return res.json({ suggestions: [] });
     const down = e && (e.code === 'no-worker' || e.code === 'no-idle-worker' || e.safeFsTimeout === true);
-    res.json({ suggestions: [], error: down ? (e.safeFsTimeout === true && !e.noWorker ? 'storage did not answer in time — try again in a moment' : 'not read now: its reader is restarting — try again in a moment') : String((e && e.message) || e).slice(0, 120), code: (e && e.code) || (e && e.safeFsTimeout ? 'timeout' : 'error') });
+    res.json({ suggestions: [], error: down ? (e.notTaken === true ? 'not read now: no worker took it in time — try again in a moment' : e.safeFsTimeout === true && !e.noWorker ? 'storage did not answer in time — try again in a moment' : 'not read now: its reader is restarting — try again in a moment') : String((e && e.message) || e).slice(0, 120), code: (e && e.code) || (e && e.safeFsTimeout ? 'timeout' : 'error') });
   }
 });
 
