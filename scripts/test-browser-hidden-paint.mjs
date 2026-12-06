@@ -129,6 +129,12 @@ async function stopJudged(k, profileId, dataDir, what, linesOf) {
   try {
     let st = null; try { st = (k.browserOf(profileId) || {}).state || null; } catch { st = null; }
     out.wasLive = st === 'ready' || st === 'starting';
+    // 主开发 r9460 (1): the keeper's store reaches its file through the store writer, off the main thread (browser-keeper.js save →
+    // writerOf().dirty: «a burst of changes is one write»), so a launch seconds ago may not be on disk yet: row 2712's two mid-scene
+    // holds read a file without the new daemon (0 held). The hold reads the record once the registry AS IT IS NOW has landed
+    // (the keeper's own whenLanded — the bound said when it ran out)
+    let landed = null; try { landed = await k.whenLanded({ timeoutMs: 5000 }); } catch (e) { landed = { landed: false, error: String(e && e.message) }; }
+    if (!landed || !landed.landed) console.log(`    (${what}: the keeper's registry did not land within 5 s before the hold${landed && landed.error ? ' (' + String(landed.error).slice(0, 120) + ')' : ''} — the hold reads the file as it stands)`);
     const nl = held.left.length;
     try { holdBrowserRecords(held, ROOT, [dataDir]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); }
     out.left = held.left.slice(nl).map((x) => `${x.pid ? x.pid + ': ' : ''}${String(x.why).slice(0, 160)}`);
@@ -500,7 +506,7 @@ try {
     const urls0 = (await pagesNow(rec)).map((t) => t.url).filter((u) => /^https?:/.test(u));
     const dir = (kk.browserOf(prof.id) || {}).dir || prof.dir || null;
     try { spy?.close(); } catch { /* reopened below */ }
-    await kk.stop(prof.id, { why: 'user' });
+    judgeStops({ stops: [await stopJudged(kk, prof.id, path.join(ROOT, 'data'), 'B-e674 c1 before its relaunch', () => journal.map((x) => x.m))] });   // 主开发 r9460 (2): every live stop held and judged — row 2712's one leftover was an Xvfb of the first browser (born at the start)
     const pf = dir ? path.join(dir, 'Default', 'Preferences') : null;
     let prefsOk = false;
     if (pf && fs.existsSync(pf)) { const j = JSON.parse(fs.readFileSync(pf, 'utf8')); j.session = { ...(j.session || {}), restore_on_startup: 1 }; fs.writeFileSync(pf, JSON.stringify(j)); prefsOk = true; }
@@ -552,7 +558,7 @@ try {
     const rec0 = kk.browserOf(pr.id); let before = null; try { before = rec0 && rec0.cdpUrl ? (await pagesNow(rec0)).length : null; } catch { before = null; }
     const pre = await layoutOf(rec0, mark); // the scene as made, on the running browser
     const dir = (rec0 || {}).dir || pr.dir || null;
-    await kk.stop(pr.id, { why: 'user' });
+    judgeStops({ stops: [await stopJudged(kk, pr.id, path.join(ROOT, 'data'), `h «${pr.label}» before its relaunch`, () => journal.map((x) => x.m))] });   // 主开发 r9460 (2): held and judged as every live stop
     const pf = dir ? path.join(dir, 'Default', 'Preferences') : null;
     if (pf && fs.existsSync(pf)) { try { const j = JSON.parse(fs.readFileSync(pf, 'utf8')); j.session = { ...(j.session || {}), restore_on_startup: 1 }; fs.writeFileSync(pf, JSON.stringify(j)); } catch { /* as it is */ } }
     const r = await run(['get', 'url']);
