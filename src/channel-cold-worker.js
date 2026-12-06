@@ -85,21 +85,52 @@ async function judged(dir, m, s) {
 }
 
 /** C5 unit B (ii): the lines of ords of one generation as text (null where a line cannot be read) — one open a segment; with `yieldSegs`
- *  a turn between segments (a long run's first order is a walk of its own) */
+ *  a turn between segments. C5's follow (主开发 r9483): each line that could not be read says WHY (`codes`: its open's or its read's code —
+ *  ENOENT / ESHORT a segment not what was built), as the rows road does → {texts, codes} */
 async function linesOf(dir, g, ords, yieldSegs) {
-  const out = new Array(ords.length).fill(null), bySeg = new Map();
+  const texts = new Array(ords.length).fill(null), codes = new Array(ords.length).fill(null), bySeg = new Map();
   ords.forEach((o, k) => { const r = X.lineAt(g, o); let a = bySeg.get(r.seg); if (!a) bySeg.set(r.seg, (a = [])); a.push([k, r]); });
   for (const [seg, ks] of bySeg) {
     let fh;
-    try { fh = await fs.promises.open(path.join(dir, segName(seg)), 'r'); openNow++; } catch { continue; }
-    try { for (const [k, r] of ks) { try { out[k] = (await readOn(fh, r.offset, r.length)).toString('utf8'); } catch { out[k] = null; } } }
+    try { fh = await fs.promises.open(path.join(dir, segName(seg)), 'r'); openNow++; } catch (e0) { const e = await notFound(dir, e0); for (const [k] of ks) codes[k] = (e && e.code) || 'error'; continue; }
+    try { for (const [k, r] of ks) { try { texts[k] = (await readOn(fh, r.offset, r.length)).toString('utf8'); } catch (e) { codes[k] = (e && e.code) || 'error'; } } }
     finally { try { await fh.close(); openNow--; } catch { closeFailed++; } }
     if (yieldSegs) await turn();
   }
-  return out;
+  return { texts, codes };
 }
 const RUNS = new Map();   // C5 unit B (ii): `${dir}|${stamp}|${at}` → a long run's order {ids, ords, bytes}, kept by insertion
 let runBytes = 0;
+const BUILDING = new Map();   // C5's follow (主开发 r9483): `${dir}|${stamp}|${at}` → the ONE build of that run now (two asks share it)
+/** a long run's ORDER BY KEY, built from its live ords' lines ONE SEGMENT AT A TIME (never every text at once: the peak is the run's ids
+ *  and one segment's lines) — a line that cannot be read or proves no id is NOT dropped: it comes back in `bad` with its code, and an
+ *  order with such lines is never kept (the next page tries them again: a passing read error never leaves a short order behind) */
+async function buildRun(m, g, key) {
+  const lo = X.seek(g, m.at), hi = X.seekBelow(g, m.at), bySeg = new Map();
+  for (let p = lo; p < hi; p++) { const o = g.T[p]; if (g.F[o] & (X.DEAD | X.SHADOWED)) continue; const s = X.lineAt(g, o).seg; let a = bySeg.get(s); if (!a) bySeg.set(s, (a = [])); a.push(o); }
+  const pairs = [], bad = [];
+  for (const os of bySeg.values()) {
+    const got = await linesOf(m.dir, g, os, false);
+    for (let k = 0; k < os.length; k++) {
+      const text = got.texts[k];
+      let id = null;
+      try { const l = text == null ? null : JSON.parse(text); id = l && typeof l.id === 'string' ? l.id : null; } catch { id = null; }
+      if (id != null) pairs.push([id, os[k]]); else bad.push({ ord: os[k], text, code: got.codes[k] });
+    }
+    await turn();
+  }
+  pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
+  const run = { ids: pairs.map((p) => p[0]), ords: Uint32Array.from(pairs.map((p) => p[1])), bytes: 0 };
+  for (const id of run.ids) run.bytes += 2 * id.length + 24 + 8;   // its string and its slot in the ids array (r9483 should)
+  run.bytes += run.ords.byteLength;
+  if (!bad.length && run.bytes <= m.keepBytes) {
+    const old = RUNS.get(key);
+    if (old) { RUNS.delete(key); runBytes -= old.bytes; }   // never counted twice
+    RUNS.set(key, run); runBytes += run.bytes;
+    for (const [k0, r0] of RUNS) { if (RUNS.size <= m.keep && runBytes <= m.keepBytes) break; RUNS.delete(k0); runBytes -= r0.bytes; }
+  }
+  return { run, bad };
+}
 /** a walk's step (r8142 (2)): it started, or read one more segment — the store's bound for this call starts again */
 const beat = (m) => { try { parentPort.postMessage({ id: m.id, progress: true }); } catch { } };
 const OPS = {
@@ -187,21 +218,12 @@ const OPS = {
    *  m.after read and handed over with the page's last key and whether more follow → {items: [{ord, text}], lastKey, more, kept} */
   async runPage(m) {
     const g = m.gen, key = `${m.dir}|${m.stamp}|${m.at}`;
-    let run = RUNS.get(key);
+    let run = RUNS.get(key), bad = null;
     if (!run) {
-      const lo = X.seek(g, m.at), hi = X.seekBelow(g, m.at), ords = [];
-      for (let p = lo; p < hi; p++) { const o = g.T[p]; if (!(g.F[o] & (X.DEAD | X.SHADOWED))) ords.push(o); }
-      const texts = await linesOf(m.dir, g, ords, true);
-      const pairs = [];
-      ords.forEach((o, k) => { let id = null; try { const l = texts[k] == null ? null : JSON.parse(texts[k]); id = l && typeof l.id === 'string' ? l.id : null; } catch { id = null; } if (id != null) pairs.push([id, o]); });
-      pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
-      run = { ids: pairs.map((p) => p[0]), ords: Uint32Array.from(pairs.map((p) => p[1])), bytes: 0 };
-      for (const id of run.ids) run.bytes += 2 * id.length + 24;
-      run.bytes += run.ords.byteLength;
-      if (run.bytes <= m.keepBytes) {
-        RUNS.set(key, run); runBytes += run.bytes;
-        for (const [k0, r0] of RUNS) { if (RUNS.size <= m.keep && runBytes <= m.keepBytes) break; RUNS.delete(k0); runBytes -= r0.bytes; }
-      }
+      let p = BUILDING.get(key);
+      if (!p) { p = buildRun(m, g, key); BUILDING.set(key, p); p.then(() => BUILDING.delete(key), () => BUILDING.delete(key)); }
+      const b = await p;
+      run = b.run; bad = b.bad;
     }
     const pre = `${m.acct}/`;
     let from = 0;
@@ -211,9 +233,11 @@ const OPS = {
       else from = a < pre ? 0 : run.ids.length;   // a key of another account: this whole block after it, or before it
     }
     const to = Math.min(run.ids.length, from + m.count), take = Array.from(run.ords.subarray(from, to));
-    const texts = await linesOf(m.dir, g, take, false);
-    return { items: take.map((ord, k) => ({ ord, text: texts[k] })), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
+    const got = await linesOf(m.dir, g, take, false);
+    return { items: take.map((ord, k) => ({ ord, text: got.texts[k], code: got.codes[k] })), ...(bad && bad.length ? { bad } : {}), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
   },
+  /** C5's follow (主开发 r9483 required 7): an ord's id in the order KEPT for its run (null: not kept, or not in it) */
+  async runKey(m) { const run = RUNS.get(`${m.dir}|${m.stamp}|${m.at}`); if (!run) return { id: null }; const k = run.ords.indexOf(m.ord); return { id: k >= 0 ? run.ids[k] : null }; },
   /** the newest time of the archive — from the rows, proven by the whole parse (主开发 r7266: a head's times are never trusted alone) */
   async newest(m) {
     let at = 0; const torn = [];
@@ -227,7 +251,7 @@ const OPS = {
     return { at: at || null, torn };
   },
 };
-const KEYED = new Set(['manifest', 'rows', 'runPage']);
+const KEYED = new Set(['manifest', 'rows', 'runPage', 'runKey']);
 
 let chain = Promise.resolve();
 function run(m) {
@@ -248,6 +272,7 @@ parentPort.on('message', (msg) => {
   const m = msg || {};
   if (m.op === 'forget') {
     forgotAt.set(m.dir, m.id);
+    for (const k of [...RUNS.keys()]) if (k.startsWith(`${m.dir}|`)) { runBytes -= RUNS.get(k).bytes; RUNS.delete(k); }   // C5's follow (r9483): a forgotten account's run orders leave with it
     const set = inflight.get(m.dir);
     Promise.allSettled(set ? [...set] : []).then(() => answer(m.id, { forgotten: true, open: openNow, closeFailed }));
     return;
