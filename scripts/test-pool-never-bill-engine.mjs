@@ -886,8 +886,9 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-manual'; conv(w, sid, { mode: 'terminal' }); w.am._state.accounts.find((x) => x.id === w.P).auto = false; waitOnce(w, sid); const one = itemsOf(sid);   // a legacy record: updatePool ignores auto:false (the whole-pool manual switch is retired)
       ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail));
       w.am._state.accounts.find((x) => x.id === w.P).auto = true; quietSync(() => w.eng.closeTerminalPayingItems());   // the pool places it by itself again: those words no longer hold
-      const it = td.m.itemsWithKeyPrefix('pool-terminal-paying:').find((i) => i.sessionKey === 'claude:c-' + sid);
-      ck(`B-ca30 r9431 ③ its WORDS no longer hold (the pool places it by itself again): the close ends the episode (${it && it.status}/${it && it.resolvedBy})`, itemsOf(sid).length === 0 && it && it.resolvedBy === 'pool', it); }
+      const it = td.m.itemsWithKeyPrefix('pool-terminal-paying:').find((i) => i.sessionKey === 'claude:c-' + sid && /:person$/.test(i.itemKey));
+      const now = itemsOf(sid).map((i) => i.itemKey);
+      ck(`B-ca30 r9431 ③ its WORDS no longer hold (the pool places it by itself again): the close ends that episode (${it && it.status}/${it && it.resolvedBy}) and — r9539 (3) — the pass's kind is filed in its place, once (${JSON.stringify(now)})`, it && it.resolvedBy === 'pool' && now.length === 1 && /:pass$/.test(now[0]), { it, now }); }
     // r9431 MUST 3 — THE END ON EVERY PASS: a leg that DRIVES THE PASS (w.eng._poolPass, the 30-second tick's own function) with NO automatic
     // pool — no pool at all: a legacy manual record is turned automatic at load (src/accounts.js), so that return is met only with no pool —
     // closes the notice of a conversation that ended and the notice of one whose pool is GONE. RED: the release's order (the close after
@@ -964,7 +965,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const calls = engText.split('\n').filter((l) => /pressTerminalMove\(/.test(l) && !/^\s*(\/\*\*|\*)/.test(l) && !/^function pressTerminalMove\(/.test(l));
       ck(`B-ca30 unit 2 ④ nothing presses it by itself: the engine calls pressTerminalMove nowhere — only its definition and its hand to the routes (${calls.length} calls)`, calls.length === 0 && /terminalMovePlan, pressTerminalMove,/.test(engText), calls); }
     // REDS: the release (the item with no press); a press that skips the re-judge (it moves a conversation that stopped billing)
-    { const engBare = M.load(ENG_REL, anchored(engText, " itemKey, action: { type: 'pool-terminal-move', poolId },", " itemKey,", 'the release: a notice with no press'), 'terminal-press-bare');
+    { const engBare = M.load(ENG_REL, anchored(engText, " itemKey, action: { type: 'pool-terminal-move', poolId, member, kind },", " itemKey,", 'the release: a notice with no press'), 'terminal-press-bare');
       const w = termWorld({ D: PAYING, Q: LIVE }, engBare), sid = 'sess-term-bare'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const one = itemsOf(sid);
       ck(`B-ca30 unit 2 RED (the release): the notice carries NO press — nothing on the item moves it (${JSON.stringify(one.map((i) => i.action || null))})`, one.length === 1 && !one[0].action, one);
       const by = (() => { try { const r = td.m.resolveByAgent('claude:c-' + sid, 'billing paid overage'); return r && r.resolvedBy; } catch (e) { return 'refused: ' + e.message; } })();
