@@ -424,6 +424,7 @@ try {
     ];
     const matrix = async (Kmod, tag) => {
       let tasksU = true;
+      unread(KEY);   // BOTH readers say unread, as in the product (r9197 (4): ONE fact) — a seam with no route facts (the size, the tab act) reads the keeper's own
       const TOK = 'vsst_' + 'a64c'.repeat(6);
       const tfs = () => { const a = []; if (tasksU) Object.defineProperty(a, 'unread', { value: true }); return a; };
       const w = keeperOf(Kmod, tag);
