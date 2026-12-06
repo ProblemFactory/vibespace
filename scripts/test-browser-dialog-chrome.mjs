@@ -378,19 +378,25 @@ try {
     const tb = Date.now(); await k2.boot(); const bootMs = Date.now() - tb;
     const v = k2.browserOf(h.prof.id) || {};
     const out = { heldMs, bootMs, daemonStands: same(id0), chromeStands: ch0 ? same(ch0) : null, state: v.state, note: v.note || '', lastError: v.lastError || '', signals: SLm.signalsTo(Number(id0.pid)).length };
-    k2.shutdown();   // the run's own end ends what it holds, by identity
+    k2.shutdown();
+    // 主开发 r9392 (box row 2700): the scene's OWN processes end HERE, by identity (the run's own, held), once judged — a world launched
+    // after it never starts inside this world's held navigation (row 2700's red world, launched about 23 s into the green world's open
+    // hold, did not start; every world launched after that window started, a keeper copy's among them)
+    for (const x of [id0, ch0]) if (x && same(x)) { try { endId(x, 'SIGKILL'); } catch { /* gone meanwhile */ } }
+    await until(() => !same(id0) && !(ch0 && same(ch0)), 5000);
     return done(out);
   }
   console.log('— ⑧ B-346d: a hub start INSIDE the keeper\'s own hold (a page\'s leave-page dialog) — not answered is not dead');
   {
-    const g8 = await heldAdopt(Kk, 'held');
-    if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged`, g8);
-    else ok(g8.daemonStands && g8.chromeStands !== false && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
+    // r9392: the RED world first — the candidate's adoption ends its own daemon and Chrome; the green world launches after it, clean
     const ks8 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
     const K8 = MUT.load('src/server/browser-keeper.js', editAnchor(ks8, '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active || !answered ? await askPages(rec) : null, recorded: true });', '          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active ? await askPages(rec) : null });', 'src/server/browser-keeper.js'), 'held-ended');
     const r8 = await heldAdopt(K8, 'held-red');
     if (r8.notFormed) ok(false, `⑧ RED CONTROL NOT FORMED: ${r8.notFormed} — not judged`, r8);
     else ok(!r8.daemonStands && r8.state !== 'ready', `⑧ RED CONTROL (the candidate's adoption): the hub start ENDS the held daemon (${r8.state}: ${String(r8.lastError).slice(0, 140)})`, r8);
+    const g8 = await heldAdopt(Kk, 'held');
+    if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged`, g8);
+    else ok(g8.daemonStands && g8.chromeStands !== false && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
   }
   // VERIFY r2 #3 (the real stack): a SHARED named profile, TWO conversations each on ITS tab, a confirm held on BOTH tabs at
   // once, no live view (the watch cannot tell whose tab is whose: `unattributed`) — each conversation's verbs name and
