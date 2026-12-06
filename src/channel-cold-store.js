@@ -632,7 +632,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     let r;
     try { r = await call('runKey', { dir: A.folder, stamp: stampOf(gen), at: Number(at), ord: Number(ord) }); } finally { unslot(A); }
     if (A.gone || r.forgotten) throw goneErr();
-    return r && typeof r.id === 'string' ? `${acct}/${r.id}` : null;
+    return r && typeof r.runId === 'string' ? `${acct}/${r.runId}` : null;
   }
   /** C5's follow (r9483): is `at` a long run's time in the account's generation (more places than RUN_CAP) */
   function runAt(acct, at) { const A = accts.get(acct), g = A && !A.gone ? A.gen : null; return !!g && X.seekBelow(g, Number(at)) - X.seek(g, Number(at)) > RUN_CAP; }
