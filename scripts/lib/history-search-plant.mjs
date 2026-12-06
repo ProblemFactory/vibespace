@@ -8,7 +8,8 @@
 //     quote and a backslash (the call's card holds its result's words, as the page draws them — a person types them so; the file's line
 //     holds them JSON-escaped: the release's raw pre-filter missed them). Not a never-answered call: the op looks for an answer forward
 //     only PAIR_BYTES (8 MiB) and SAYS the rest not searched — honest, and not this plant's case; 140
-//     short exchanges; ten Read results of 512 KiB (5 MiB); then (3) the English word's OLDEST card, THE DEEP HIT — the 300 lines before it
+//     short exchanges, the first 60 answers each holding (6) the MANY word (主开发 r9484: more than one page's 50 hits, so the page asks a
+//     second page — the heavy suite holds that ask to picture «… — searching older…»); ten Read results of 512 KiB (5 MiB); then (3) the English word's OLDEST card, THE DEEP HIT — the 300 lines before it
 //     hold more than 4 MiB (E4's jump read keeps a 4 MiB page from its start, 300 lines above the hit: the hard landing); the word's
 //     second card, a person's turn, and the phrase's second, still old (two assistant text records with nothing between are ONE card: the
 //     window's stream rule, src/message-manager.js — a shape the CLI never writes, r8040);
@@ -22,12 +23,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** the words searched: (1) English, (2) Chinese, (4) a quote and a backslash as a call's result holds them (as typed) */
-export const PLANT_WORDS = Object.freeze({ en: 'tidepool', zh: '潮汐池的灯', tool: '"ebb\\flow"' });
+/** the words searched: (1) English, (2) Chinese, (4) a quote and a backslash as a call's result holds them (as typed), (6) a word of MANY
+ *  cards (PLANT_MANY of them, all in the old part: past one page's 50 hits) */
+export const PLANT_WORDS = Object.freeze({ en: 'tidepool', zh: '潮汐池的灯', tool: '"ebb\\flow"', many: 'driftwood' });
+export const PLANT_MANY = 60;
 export const PLANT_FILL_BYTES = 512 * 1024;
 const FILL = (() => { const l = 'a long log line of the planted conversation, nothing to find in it 0123456789\n'; return l.repeat(Math.ceil(PLANT_FILL_BYTES / l.length)).slice(0, PLANT_FILL_BYTES); })();
 
-/** the records and, beside them, where each word's cards are: { recs, hits: { en, zh, tool } (each [{ at, key }], oldest first: `at` the
+/** the records and, beside them, where each word's cards are: { recs, hits: { en, zh, tool, many } (each [{ at, key }], oldest first: `at` the
  *  record's line, `key` its card's record key), deep: the deep hit } */
 export function historySearchRecords({ sessionId, t0 = Date.UTC(2026, 10, 20, 9) } = {}) {
   const recs = [];
@@ -43,13 +46,13 @@ export function historySearchRecords({ sessionId, t0 = Date.UTC(2026, 10, 20, 9)
   const call = (name, input) => { const b = base(), id = T(n); return { at: put(asst(b, [{ type: 'tool_use', id, name, input }])), key: 't:' + id, id }; };
   const result = (id, content) => put({ ...base(), type: 'user', message: { role: 'user', content: [{ tool_use_id: id, type: 'tool_result', content }] } });
   const read = (file) => { const c = call('Read', { file_path: file }); result(c.id, FILL); };
-  const W = PLANT_WORDS, hits = { en: [], zh: [], tool: [] };
+  const W = PLANT_WORDS, hits = { en: [], zh: [], tool: [], many: [] };
   // THE OLD PART
   person('Begin the planted notes on the shore log, please.');
   hits.zh.push(said(`The first lamp: ${W.zh} is lit at dusk.`));
   { const g = call('Bash', { command: 'grep -rn ebb logs' }); hits.tool.push(g); result(g.id, 'logs/tide.txt:3: the "ebb\\flow" marker'); }   // its card holds its result's words
   person('Never mind that search; keep the notes going.');
-  for (let i = 0; i < 140; i++) { person(`note ${i}: the shore at hour ${i % 24}`); said(`Noted ${i}.`); }
+  for (let i = 0; i < 140; i++) { person(`note ${i}: the shore at hour ${i % 24}`); if (i < PLANT_MANY) hits.many.push(said(`Noted ${i}: ${W.many} on the sand.`)); else said(`Noted ${i}.`); }
   for (let i = 0; i < 10; i++) read(`/srv/stand-in/shore-${i}.log`);
   const deep = said(`The first ${W.en} sits here, deep in the old part.`);
   hits.en.push(deep);

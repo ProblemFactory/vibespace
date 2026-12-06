@@ -20,10 +20,17 @@
 //   ⑤ the map's «not known» is NOT pictured: no product knob plants an unjudged line on a hub run (the line bound and a fold's deadline
 //      have in-process seams only), and a real line past the 64 MiB bound would make the file past 100 MiB — judged nothing here; the
 //      fast tier judges the map (test-history-search ⑮).
+// THE FOLLOW (主开发 r9484: «a picture of the searching-older state and of a not-searched line»):
+//   ⑥ «… — searching older…»: the plant's MANY word (60 cards in the old part, past one page's 50 hits) — the page's SECOND page ask is
+//      HELD by CDP Fetch at its request (Fetch.enable on the history route's search asks, Fetch.requestPaused), so the state stands while
+//      its picture is taken; let go after it, the search ends with every card. Picture.
+//   ⑦ «Not searched: …»: ONE page ask answered through Fetch.fulfillRequest — the hub's REAL answer with ONE notSearched span PLANTED
+//      here (a line past the bound the hub never met); every word the page says of it is the page's own. Picture.
 // Every leg is judged by the DOM: a bounded wait on a named condition, never a sleep; each bound is named after its mechanism (below).
 // THE ENDS, in a finally: chrome by its handle (its exit awaited), the hub and everything it started (hub-boot's stop, by identity), the
 // planted HOME and chrome's folders removed; the worktree and the root go at exit through hub-boot's own end (through git).
-// --shots <dir> (or VS_UI_SHOTS_DIR): history-search-found-en.png, history-search-landing-en.png, history-search-found-zh.png (1280×900).
+// --shots <dir> (or VS_UI_SHOTS_DIR): history-search-found-en.png, history-search-landing-en.png, history-search-searching-older-en.png,
+// history-search-not-searched-en.png, history-search-found-zh.png (1280×900).
 // Requires google-chrome (SKIP without). Run: node scripts/test-history-search-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, fixtureSid, realClicker } from './scratch.mjs';
 import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a suite's client is built as the product builds its own
@@ -130,9 +137,11 @@ try {
   sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r, j) => { sock.on('open', r); sock.on('error', j); });
   let seq = 0; const pageErrors = [];
+  let onPaused = null;   // ⑥ ⑦: a page ask paused by CDP Fetch (its request held, or its answer replaced)
   sock.on('message', (d) => {
     const m = JSON.parse(d);
     if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
+    if (m.method === 'Fetch.requestPaused' && onPaused) { try { onPaused(m.params); } catch { } }
     if (m.method === 'Runtime.exceptionThrown') { try { pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); } catch { } }
   });
   const cdp = (method, params = {}) => new Promise((res, rej) => {
@@ -197,6 +206,44 @@ try {
     { button: up, at: s2.at, status: s2.status, land, drawn, deep: { line: P.deep.at, key: P.deep.key } });
   if (!landedOk) console.log(`  · ② the jump read drew lines ${drawn.from}–${drawn.to} (${drawn.n} cards${drawn.teleported ? ', the view teleported' : ''}): the deep hit's line ${P.deep.at} ${drawn.to != null && drawn.to < P.deep.at ? 'lies past the page it kept (the 4 MiB page from its start) — the product\'s to cure' : 'is inside what it drew, its card not found by its id'}`);
 
+  console.log('⑥ ⑦ en: the search still paging, and a part not searched (主开发 r9484)');
+  const ASKS = '*/api/session-history-gap*search=*';   // the route's page asks only (a jump read carries no search=)
+  const wantMany = [...P.hits.many].reverse().map((h) => h.key);
+  const held = [];
+  onPaused = (p) => { if (/[?&]before=\d+/.test(p.request.url)) held.push(p.requestId); else cdp('Fetch.continueRequest', { requestId: p.requestId }).catch(() => { }); };   // the first page passes; an older page's ask is held
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: ASKS, requestStage: 'Request' }] });
+  let older = false, s6 = null, heldAt = 0;
+  try {
+    await evalJs('window.__hs.open()');
+    await cdp('Input.insertText', { text: W.many });
+    older = await waitFor(`(() => { const cs = window.__hs.view()._search, n = cs._serverSearchResults.length; return !!cs._searching && !!cs._pages && cs._pages.going === true && n > 0 && n < ${wantMany.length} && /— searching older…/.test(cs._searchStatus.textContent); })()`, SEARCH_MS);
+    s6 = await evalJs('window.__hs.state()'); heldAt = held.length;
+    await shot('history-search-searching-older-en.png');
+  } finally {
+    for (const id of held.splice(0)) await cdp('Fetch.continueRequest', { requestId: id }).catch(() => { });   // let go: the search goes on to its end
+    await cdp('Fetch.disable').catch(() => { }); onPaused = null;
+  }
+  const done6 = await waitFor('window.__hs.done()', SEARCH_MS), s6end = await evalJs('window.__hs.state()');
+  check(`⑥ «${W.many}» (${wantMany.length} cards, past one page): while its second page's ask is held the page says «${s6 && s6.status}» — the first page's ${s6 && s6.hits.length} found, the search still going (pictured); let go, it ends at «${s6end.status}» with every card newest first`,
+    older === true && heldAt === 1 && /^\d+\/\d+ for «/.test(s6.status) && s6.hits.length < wantMany.length && J(s6.hits.map((h) => h.key)) === J(wantMany.slice(0, s6.hits.length))
+      && done6 === true && s6end.status === `1/${wantMany.length}` && J(s6end.hits.map((h) => h.key)) === J(wantMany), { held: heldAt, s6, end: { status: s6end.status, n: s6end.hits.length } });
+
+  // ⑦ the span is PLANTED (the hub never met such a line here); the page's words about it are the page's own
+  const PLANTED = { from: 12, to: 13, why: 'line-bound', bytes: 70 * 1048576 };
+  let planted = 0;
+  onPaused = (p) => { (async () => {
+    const b = await cdp('Fetch.getResponseBody', { requestId: p.requestId });
+    let body = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
+    if (!planted && (p.responseStatusCode || 200) === 200) { const j = JSON.parse(body); if (Array.isArray(j.notSearched)) { j.notSearched.push(PLANTED); body = J(j); planted++; } }
+    await cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode || 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }], body: Buffer.from(body).toString('base64') });
+  })().catch(() => { cdp('Fetch.continueRequest', { requestId: p.requestId }).catch(() => { }); }); };
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: ASKS, requestStage: 'Response' }] });
+  let s7 = null;
+  try { s7 = await search(W.en); await shot('history-search-not-searched-en.png'); } finally { await cdp('Fetch.disable').catch(() => { }); onPaused = null; }
+  const NS = 'Not searched: lines 13–13 (too long to read)';
+  check(`⑦ «${W.en}» with ONE span planted in the hub's real answer (line 13, past the bound — planted, the page's words its own): the page says «${s7.status}» — the count and «${NS}» beside it`,
+    planted === 1 && s7.done === true && s7.status === `1/${wantEn.length} · ${NS}` && J(s7.hits.map((h) => h.key)) === J(wantEn), { planted, s7 });
+
   console.log('③ ④ zh: the page in Chinese');
   const viewZh = (await openPage('zh')) && (await openView());
   check('the page (zh) reloaded in Chinese and opened the planted conversation again, its map answered', viewZh === true);
@@ -211,7 +258,7 @@ try {
     s4.done === true && s4.status === '1/1' && s4.hits.length === 1 && s4.hits[0].key === P.hits.tool[0].key, s4);
 
   console.log("  · ⑤ the map's «not known»: no unjudged line is planted (no product knob sets the line bound or a fold's deadline on a hub run; a line past the 64 MiB bound would make the file past 100 MiB) — judged nothing here; test-history-search ⑮ judges the map");
-  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 3 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
+  if (SHOTS) check(`the pictures are written: ${SHOTS}`, shots.length === 5 && shots.every((f) => fs.existsSync(f) && fs.statSync(f).size > 1000), shots);
   check('no page exception in the whole run', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++;

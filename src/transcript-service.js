@@ -547,17 +547,18 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   //     line this page knows (its own srcLine, or a hit of this page), else the resident's first line — each on the one page whose span
   //     holds that line;
   //   · A PAIRED MACHINE's conversation (ruling (1): no new device op): TODAY's search, said — its agent's whole-file scan when the
-  //     machine serves the family (a device handle: oldRoad 'file', what passed its 500 named not searched), else the card list
+  //     machine serves the family AND the file has a gap (a device handle: oldRoad 'file', what passed its 500 named not searched;
+  //     r9484 MUST 2: a file with no gap keeps the release's card list, whose hits carry their index), else the card list
   //     (its agent's `searchIndexed`, or the hub's copy read here: oldRoad 'list') — `oldWay: true`, one batch, `more` false;
   //   · a conversation of the hub's with NO file here (a harness that keeps none): its card list, the same old way.
   // THE QUERY IS NEVER IN THE ANSWER and never in a log line (ruling (5)): a preview is card text around the words.
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (r.host || !fp) return oldWayPage(ref, fp, query, gap);
-    const x = await require('./adapters/codex.js').transcriptSearchAsync(fp, r.backend || 'claude', query, { before: Number.isFinite(before) ? before : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal });
+    const x = await require('./adapters/codex.js').transcriptSearchAsync(fp, r.backend || 'claude', query, { before: Number.isFinite(before) ? before : null, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow(), signal, ...(typeof asker === 'string' && asker ? { asker } : {}) });   // r9484 (b): one ask an asker and a file
     if (x && x.superseded) return { superseded: true };   // a newer ask of this conversation took its place: dropped, never queued
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
@@ -566,7 +567,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
   /** THE WINDOW THE HUB HOLDS, joined to one page (above). Read only when the page reaches it (its span past the resident's first line),
    *  through the hub's own list — a live conversation's loaded normalizer as it stands, else the request's view (the list the page's
-   *  window and its jumps read: the same indexes). A list that could not be had is SAID (`hub-cards`), never «no match». */
+   *  window and its jumps read: the same indexes). A list that could not be had is SAID (`hub-cards`), never «no match».
+   *  THE SEAM (主开发 r9484 (c)): on the FIRST page the memory road also answers for every card the disk walk cannot see yet — a card of
+   *  the list that is not hub-only whose srcLine is not known (a live card carries none) or lies at or past the walk's top (`covered[1]`,
+   *  its whole lines; nothing walked: every such card) — searched with the op's own extractor (src/card-search-text.js, the list's form),
+   *  placed by its line (else the anchor rule below), with its index; a card whose record part a disk hit of this page carries is skipped
+   *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
+   *  is found so. */
   async function joinResident(ref, page, q, { gap = null, first = true } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
@@ -580,10 +587,20 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     for (let i = 0; i < list.length; i++) { const k = cardKeyOf(list[i] && list[i].id); if (k && !at.has(k)) at.set(k, i); }
     for (const h of page.hits) { const k = cardKeyOf(h.id), i = at.get(k); if (i !== undefined) h.index = i; if (k) lineOf.set(k, h.line); }
     const N = q.toLowerCase(), CT = require('./card-search-text.js');
+    const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
     let anchor = null;
     for (let i = 0; i < list.length; i++) {
       const m = list[i], k = cardKeyOf(m && m.id);
-      if (!HUB_ONLY.test(k)) { const l = m && Number.isFinite(m.srcLine) ? m.srcLine : lineOf.get(k); if (Number.isFinite(l)) anchor = l; continue; }
+      if (!HUB_ONLY.test(k)) {
+        const src = m && Number.isFinite(m.srcLine) ? m.srcLine : null, l = src != null ? src : lineOf.get(k);
+        if (Number.isFinite(l)) anchor = l;
+        if (!seam || !k || lineOf.has(k) || (src != null && src < seam.top)) continue;   // the disk walk saw it (a hit of this page, or a line below its top)
+        let st = '';
+        try { st = String(CT.cardSearchText(m, seam.form) || ''); } catch { st = ''; }
+        const sp = st.toLowerCase().indexOf(N);
+        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: i });
+        continue;
+      }
       let text = '';
       try { text = String(mm._extractText(m) || ''); } catch { text = ''; }
       const pos = N ? text.toLowerCase().indexOf(N) : -1;
@@ -595,9 +612,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const idx = (h) => (Number.isFinite(h.index) ? h.index : -1);
     page.hits.sort((a, b) => (b.line - a.line) || (idx(b) - idx(a)));   // newest first: by line, then the hub's own order (a hub-only card after its anchor)
   }
-  /** TODAY's search of a conversation the hub's search op does not read (ruling (1)), in the page's shape, said `oldWay` */
+  /** TODAY's search of a conversation the hub's search op does not read (ruling (1)), in the page's shape, said `oldWay`. MUST 2 (主开发
+   *  r9484): the agent's whole-file scan only for a conversation that HAS a gap (`gap` handed in: the release's file mode) — its hits name
+   *  a line and no index, landed by the jump read, which a file with no gap does not have; a conversation with NO gap takes the card list
+   *  (the release's index mode: every hit carries its `index`, landed in the window) */
   async function oldWayPage(ref, fp, q, gap) {
-    if (fp && isDeviceHandle(fp)) {   // the machine serves the family: its agent's whole-file scan (oldest first, at most 500, raw text)
+    if (fp && isDeviceHandle(fp) && gap) {   // the machine serves the family and the file has a gap: its agent's whole-file scan (oldest first, at most 500, raw text)
       const res = await searchFull(ref, fp, q);   // a machine that did not answer: its cause by name, never «no match»
       const ms = Array.isArray(res && res.matches) ? res.matches : [], last = ms.length ? ms[ms.length - 1] : null;
       const hits = ms.slice().reverse().map((m) => ({ ...(m && typeof m.key === 'string' && m.key ? { id: 'gap:' + m.key } : {}), line: Number(m && m.line), ts: Number(m && m.ts) || 0, role: (m && m.role) || null, preview: String((m && m.preview) || '') }));
