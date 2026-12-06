@@ -32,7 +32,7 @@ import { registerWindowType, svgIcon16 } from './window-types.js';
 import { techFold } from './plain-words.js';
 import { createVncView, streamUrl } from './vnc-view.js';
 import { createStreamView } from './stream-view.js';
-import { createStreamStats, relayDropsText } from './stream-stats.js'; // lane stream-window-fixes: THE stats row (the whole screen's window shows it too)
+import { createStreamStats } from './stream-stats.js'; // lane stream-window-fixes: THE stats row (the whole screen's window shows it too)
 import { machineDesktopId } from '../machine-desktop-model.js';
 import { cropLayout, paneToMachine, clampToBox } from '../machine-window.js';
 import { windowViewSize, windowHeldDoor } from '../stream-window.js';
@@ -304,7 +304,7 @@ export function openWindowStream(app, m, row, { fp16 = false, openDesktop = null
   };
   const drawStats = () => {
     const { playing, page: p, agent: a, words } = stats.draw(view);
-    const drops = relayDropsText(view && typeof view.drops === 'function' ? view.drops() : null); // B-2c87 (主开发 r9541): what the relay's two halves dropped, by their own counts — said in the chip's title
+    const drops = stats.dropsText(view); // B-2c87 (主开发 r9541): what the relay's two halves dropped, by their own counts — said in the chip's title
     statsRow.style.display = playing && !stats.firewall.hidden ? 'flex' : 'none'; // lane stream-stats-popup: the row is the firewall notice alone now
     chip.textContent = ended ? '' : playing ? t('Stream · {ms} ms · {fps} fps', { ms: ms(p && p.rttMs), fps: ms(p && p.fps) }) : t('Stream · connecting…');
     const sc = a && a.screen;
