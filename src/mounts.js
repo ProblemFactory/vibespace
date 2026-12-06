@@ -2686,7 +2686,11 @@ class MountManager {
       // B-323e's part 3 remainder: asked of the starter (the secret rides its argv as before — the starter writes no argv anywhere). An
       // ended failure is cephfs_failed as before; a start with NO ANSWER is judged by the mount table alone (mounted ⇒ mounted)
       viaStarter('sudo', ['-n', 'mount', '-t', 'ceph', src, mp, '-o', opts], { timeoutMs: 30000, termFirst: SUDO_TERM_GRACE_MS, capture: true, maxBuffer: 1024 * 1024, envAdd: { PATH: process.env.PATH || '' } }).then((r) => {   // the buffer: execFile's own default, as the release had it
-        const err = endedOk(r) ? null : { message: r && r.timedOut ? 'no answer in 30000 ms' : noAnswer(r) ? 'no answer from the starter' : failWords(r) }, stderr = r && r.stderr;   // past its bound: the starter DID answer
+        // B-98a7 (主开发 r9359): the program's own error output is taken with the -o word and its key CUT OUT, before any cut of length —
+        // sudo's refusal («Sorry, user … is not allowed to execute '<the command>' …») quotes every argument; the starter's own words
+        // (codes, «no answer») carry none
+        const cutKey = (t) => [opts, (/(?:^|,)secret=([^,]*)/.exec(opts) || [])[1]].reduce((x, w) => (w && x ? String(x).split(w).join('…') : x), t);
+        const err = endedOk(r) ? null : { message: r && r.timedOut ? 'no answer in 30000 ms' : noAnswer(r) ? 'no answer from the starter' : failWords(r) }, stderr = cutKey(r && r.stderr);   // past its bound: the starter DID answer
         if ((err && !noAnswer(r)) || !this.isMounted(m)) {
           this._errors.set(id, this._sayW(id, 'cephfs_failed', { detail: String(stderr || err?.message || 'unknown').slice(0, 200 - 'CephFS mount failed: '.length) }));
           this._notify();
