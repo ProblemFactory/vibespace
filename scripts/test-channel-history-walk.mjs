@@ -1068,7 +1068,10 @@ console.log("⑦f the cure round's smalls (r7581): the step that chose a call is
 // road's: told apart by their messages, older than the first sync's oldest)
 console.log('⑪ the form: the walk\'s landed files go to the fetch by itself\'s door (unit 2, the channels\' wiring\'s readers)');
 {
-  const walkCall = async (edits) => {
+  // B-7e49 (主开发 r9218, lane bl-ci): the red's absence on the TREE's OWN CLOCK (r7802's `redBound`), never a fixed 3000 ms — the
+  // walk's pages LANDED (its drive done: each landing calls the door in its own step) to its first walked file FETCHED, measured in
+  // the green leg; the red copy (no door) waits five times that
+  const walkCall = async (edits, bound = 3000) => {
     const W = await mkWorld({ spec: [['files', 260]], form: true, edits });
     const stored0 = W.eng.store.readTail('wk', 'files', { limit: 5000 });
     const oldest0 = stored0.length ? String(stored0[0].vendorId) : null;
@@ -1076,16 +1079,17 @@ console.log('⑪ the form: the walk\'s landed files go to the fetch by itself\'s
     const r = await W.eng.walkStart('wk', 'account', { by: 'owner' });
     await W.drive({ max: 300 });
     const walkFiles = (W.world.convs.get('files').recs || []).filter((m) => m.files && oldest0 !== null && m.vendorId < oldest0).map((m) => `f-${m.vendorId}`);
-    const t0 = Date.now();
-    while (Date.now() - t0 < 3000 && !walkFiles.some((id) => (W.world.fetched || []).includes(id))) await new Promise((z) => setTimeout(z, 10));
+    const t0 = Date.now(), t1 = performance.now();
+    while (Date.now() - t0 < bound && !walkFiles.some((id) => (W.world.fetched || []).includes(id))) await new Promise((z) => setTimeout(z, 10));
+    const ms = performance.now() - t1;   // the pages landed to the first walked file fetched (the tree's; a red copy's is its bound)
     await new Promise((z) => setTimeout(z, 30));
     const fetched = (W.world.fetched || []).slice();
-    return { started: !!(r && r.ok), setup: W.setup, older: W.world.older.length, walkFiles: walkFiles.length, byWalk: walkFiles.filter((id) => fetched.includes(id)).length, fetched: fetched.length };
+    return { started: !!(r && r.ok), setup: W.setup, older: W.world.older.length, walkFiles: walkFiles.length, byWalk: walkFiles.filter((id) => fetched.includes(id)).length, fetched: fetched.length, ms, bound };
   };
   const own = await walkCall(null);
   ok(own.started && own.older >= 1 && own.walkFiles >= 1 && own.byWalk >= 1, `THE WALK's CALL: the walk landed older pages (${own.older} asked) and the files on them (${own.byWalk} of ${own.walkFiles}) were fetched BY THEMSELVES — unit 2's door, the form's readers`, own);
-  const red = await walkCall([['  let attachmentsDoor = autoReal ? attachmentsAuto : null;', '  let attachmentsDoor = null;']]);
-  ok(red.setup && red.older >= 1 && red.walkFiles >= 1 && red.byWalk === 0, 'RED CONTROL (the walk\'s door left null): the walk lands its pages and none of their files is fetched by itself — the leg above is red on it', red);
+  const red = await walkCall([['  let attachmentsDoor = autoReal ? attachmentsAuto : null;', '  let attachmentsDoor = null;']], redBound(own.ms));
+  ok(red.setup && red.older >= 1 && red.walkFiles >= 1 && red.byWalk === 0, `RED CONTROL (the walk's door left null): the walk lands its pages and none of their files is fetched by itself — the leg above is red on it (its wait: ${red.bound} ms after the pages landed, five times the tree's own ${Math.ceil(own.ms)} ms to its first walked file fetched — r7802's clock)`, red);
 }
 
 clearInterval(keepAlive);
