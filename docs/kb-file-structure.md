@@ -5796,14 +5796,22 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   conversation's own browser (and an ephemeral one, through its pairs) and the attach road's per-config root; a NAMED profile
   on the driver road, its LEASES and a paired machine's named profile ran under the hub's default root, so a home of 39 bytes or
   more with no runtime folder (a container) put every named socket past the driver's 103 bytes and nothing started. Now the
-  keeper decides its root ONCE at its creation (`keeperSocket`: `socketDirDecision` judged by the keeper's longest names,
-  `B.KEEPER_SOCKET_NAMES`, from its own HOME / XDG_RUNTIME_DIR and uid; `socketDirBase` injected for a suite), hands it to its
-  runtime (`createBrowserRuntime({socketDir})`: set under every call's own extras, after the `AGENT_BROWSER_*` scrub — a call's
-  pairs still name their own root), and answers it to the agent's CLI (`socketRootOf`, /resolve). ONLY WHERE NEEDED: a runtime
+  keeper decides its root at its creation (`keeperSocket` = `decideKeeperSocket()`, the ONE decision src/socket-dir.js
+  `decideSocketRoot`: none on Windows, else `socketDirDecision` judged by the keeper's longest names, `B.KEEPER_SOCKET_NAMES`,
+  from its own HOME / XDG_RUNTIME_DIR and uid; the platform a parameter; `socketDirBase` injected for a suite), hands it to its
+  runtime (`createBrowserRuntime({socketDir})`, a reader read at each call: set under every call's own extras, after the
+  `AGENT_BROWSER_*` scrub — a call's pairs still name their own root), and answers it to the agent's CLI (`socketRootOf`,
+  /resolve). A decision that found a FOLDER stays decided; one that was a REFUSAL is made again at the next named start
+  (主开发 r9530 (1): the person may have put the folder right, and a hub's restart locks the vault). ONLY WHERE NEEDED: a runtime
   folder or a short home hands the driver EXACTLY the release's environment (test-browser-pin ⑦ pins it, with its red). A
-  folder that cannot be used (planted, foreign) is said once and a named start refuses BY NAME before anything is made
-  (`socket_dir_unavailable`, `B.socketRootRefusal`: the bytes, the cause, the way out — a runtime folder or a shorter home).
-  src/browser-serve.js decides the same once per process at `install` (`machineSocketRoot`) and its `start` refuses the same.
+  folder that cannot be used (planted, foreign) is said in the journal and a named start refuses BY NAME before the road, the
+  display probe or any spawn (`socket_dir_unavailable`, `B.socketRootRefusal`: the bytes, the cause, the way out — put the
+  folder right and the next start tries again, with no restart; or a runtime folder, or a shorter home; a short folder that
+  itself does not fit names only the last two). src/browser-serve.js decides by the same function at `install`
+  (`machineSocketRoot`, `bs.decideSocket`) and its `start` refuses the same, a refusal decided again at its next start.
+  A SUITE that makes a keeper or browser-serve on a scratch home of 39 bytes or more with no runtime folder and no
+  `socketDirBase` makes the machine's shared short folder (never removed, by law): hand the run's scratch as the base, or a
+  runtime folder under the run (the one scrub's `xdg`: driverEnv drops any runtime folder that is not the run's own).
   The folder's check is ONE (src/socket-dir.js), shared by browser-env, the attach launch, the keeper and browser-serve. A
   browser running at the update moves nowhere: the short root is taken only where the old root could never hold a session.
   browser-serve.js, browser-facts.js, browser-profiles.js and socket-dir.js are inputs of the device agent's bundle

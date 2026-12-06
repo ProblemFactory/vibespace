@@ -145,6 +145,7 @@ const TABLE = {
   'src/browser-verbs.js': 'agent-browser — hands socketDirDecision().dir to the CLI (browser-profiles\' rule)',
   'src/routes/browser.js': 'agent-browser — reports socketDir (browser-profiles\' rule)',
   'src/server/browser-env.js': 'agent-browser — creates + verifies the short dir (browser-profiles\' rule)',
+  'src/socket-dir.js': 'agent-browser — the short dir\'s one check and the one root decision of the keeper and a paired machine (browser-profiles\' rule; row B-ae3c)',
   'src/server/browser-keeper.js': 'agent-browser — reads socketDir back (browser-profiles\' rule)',
   'src/plugins/tailscale.js': 'tailscaled plugin socket — socketPathFits asked at start: over ⇒ refused by name',
   'server.js': 'dtach session anchors data/sockets/cw-* — ONE boot line when cw- + 36 exceeds the bound',

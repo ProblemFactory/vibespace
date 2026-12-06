@@ -500,7 +500,6 @@ console.log('— ④ the manager\'s stop of a paired machine\'s browser: the out
   } finally { mac.bs.runtime.info = info0; delete mac.bs.stopGraceMs; }
 }
 
-console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);
 // ═══ 主开发 r9426 (row B-ae3c): THE PAIRED MACHINE's END decides its socket root ONCE, at install, as the hub's keeper does — a long
 // home with no runtime folder runs every op under the short per-user folder; with a runtime folder nothing is set (the release's
 // environment); a planted short folder refuses a start BY NAME before anything is made on the machine. Over a stand-in exec that
@@ -522,20 +521,38 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
     const SBP6 = path.join(SB6, 'p'), elsewhere6 = path.join(SB6, 'elsewhere'); for (const d of [SBP6, elsewhere6]) fs.mkdirSync(d, { recursive: true });
     try {
       fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`));
-      const m6 = machine('b-ae3c-planted');
-      const bsP = { ...m6.bs, socket: S.machineSocketRoot({ env: { HOME: HOME6 }, homeDir: HOME6, base: SBP6, platform: 'linux' }) };
-      const r6 = await S.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
-      ok(!r6.ok && r6.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(r6.error)) && /XDG_RUNTIME_DIR/.test(String(r6.error)) && m6.st.launches.length === 0,
-        '⑥ B-ae3c: a PLANTED short folder on the paired machine — its start refused BY NAME with the cause and the way out, nothing launched', r6);
+      // r9530 (1): decided at install, a REFUSAL decided again at the next start — the folder put right, the start goes on
+      const plantedStarts = async (Smod, tag) => {
+        const m6 = machine('b-ae3c-' + tag), decide6 = () => Smod.machineSocketRoot({ env: { HOME: HOME6 }, homeDir: HOME6, base: SBP6, platform: 'linux' });
+        try { fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`)); } catch { /* planted already */ }
+        const bsP = { ...m6.bs, socket: decide6(), decideSocket: decide6 };
+        const first = await Smod.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
+        const launchedFirst = m6.st.launches.length;
+        fs.unlinkSync(path.join(SBP6, `vs-ab-${uid6}`));
+        const second = await Smod.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
+        try { fs.rmSync(path.join(SBP6, `vs-ab-${uid6}`), { recursive: true, force: true }); } catch { }
+        return { first, launchedFirst, second: { ok: second.ok, code: second.code || null }, launched: m6.st.launches.length, use: bsP.socket.use || null };
+      };
+      const P6 = await plantedStarts(S, 'planted');
+      ok(!P6.first.ok && P6.first.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(P6.first.error)) && /no restart/.test(String(P6.first.error)) && /XDG_RUNTIME_DIR/.test(String(P6.first.error)) && P6.launchedFirst === 0,
+        '⑥ B-ae3c: a PLANTED short folder on the paired machine — its start refused BY NAME with the cause and the way out, nothing launched', P6.first);
+      ok(P6.second.code !== 'socket_dir_unavailable' && P6.launched === 1 && P6.use === path.join(SBP6, `vs-ab-${uid6}`),
+        '⑥ B-ae3c (r9530 (1)): the paired machine keeps no refusal for its process\'s life — the folder put right, its next start decides again and launches under it', P6);
+      const sSrcK6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
+      const KeptS = mutantCopies('rps-b-ae3c-kept', REPO).load('src/browser-serve.js', anchored(sSrcK6, "    if (bs.socket && bs.socket.needed && !bs.socket.use && typeof bs.decideSocket === 'function') bs.socket = bs.decideSocket();", "    /* RED: a refusal kept for the process's life */", 'a refusal decided again'), 'kept');
+      const PK6 = await plantedStarts(KeptS, 'kept');
+      ok(PK6.second.code === 'socket_dir_unavailable' && PK6.launched === 0, 'RED (a copy that keeps the refusal) — the folder put right, its start is still refused; the r9530 (1) leg is red on it', PK6.second);
     } finally { for (const d of [SBP6, elsewhere6]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
     // RED: the release's install (no decision) — the long home's ops carry no short folder
     const sSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
-    const RelS = mutantCopies('rps-b-ae3c', REPO).load('src/browser-serve.js', anchored(sSrc6, "  if (String(platform) === 'win32') return { needed: false };\n  const uid = typeof", "  return { needed: false };   /* RED: the release — no decision */\n  const uid = typeof", 'the machine decides its socket root'), 'release');
+    const RelS = mutantCopies('rps-b-ae3c', REPO).load('src/browser-serve.js', anchored(sSrc6, "  return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES,", "  return { needed: false };   /* RED: the release — no decision */\n  return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES,", 'the machine decides its socket root'), 'release');
     const rel6 = installed(RelS, {});
     const n3 = seen.length; await rel6.runtime.info('vs-bp-0000000e', {});
     ok(!rel6.socket.use && seen.slice(n3).length > 0 && seen.slice(n3).every((x) => x.sd === null), 'RED (the release\'s install) — on the long home its ops carry no short folder (the real driver refuses the 104-byte socket); the first ⑥ leg is red on it', { seen: seen.slice(n3) });
   } finally { try { fs.rmSync(SB6, { recursive: true, force: true }); } catch { } }
 }
 
+
+console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);
 if (!fail) console.log(`ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

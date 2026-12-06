@@ -9,6 +9,10 @@
  * path. Its readers, one rule for all four: src/server/browser-env.js (a conversation's own browser),
  * src/server/browser-attach-launch.js (the attach road's per-config root), src/server/browser-keeper.js (the keeper's named
  * sessions and leases), src/browser-serve.js (a paired machine's). → `{ok: true}` | `{ok: false, why}`
+ *
+ * `decideSocketRoot` (主开发 r9530 (3)): THE ONE DECISION of a driver socket root, the keeper's and a paired machine's — none on
+ * Windows; else socketDirDecision by the names a caller runs, from ITS OWN home / XDG_RUNTIME_DIR, and only where that root would
+ * pass the bound the short folder, checked here. The platform is a parameter, so every arm is a pure leg.
  */
 const fs = require('fs');
 
@@ -27,4 +31,18 @@ function ownedSocketDir(dir, { recursive = true, uid = (typeof process.getuid ==
   return { ok: true };
 }
 
-module.exports = { ownedSocketDir, DIR_MODE };
+/** → `{needed: false}` | socketDirDecision's answer + `use` (the folder, checked) | + `refused` (why it cannot be used: a start
+ *  refuses by name, and its owner decides again at the next start — 主开发 r9530 (1)). `warn` hears the refusal's words once. */
+function decideSocketRoot({ names = null, env = null, homeDir = null, platform = process.platform, uid = (typeof process.getuid === 'function' ? process.getuid() : null), base = null, warn = null } = {}) {
+  if (String(platform) === 'win32') return { needed: false };
+  const B = require('./browser-profiles.js');
+  const e = env || {}, xdg = typeof e.XDG_RUNTIME_DIR === 'string' && e.XDG_RUNTIME_DIR ? e.XDG_RUNTIME_DIR : null;
+  const d = B.socketDirDecision({ names: names || B.KEEPER_SOCKET_NAMES, home: e.HOME || homeDir, xdgRuntimeDir: xdg, socketDir: null, uid, base: base || B.SOCKET_DIR_BASE });
+  if (!d.needed) return d;
+  if (!d.fits) return { ...d, refused: `that folder itself would make a socket path of ${d.dirBytes} bytes` };
+  const r = ownedSocketDir(d.dir, { recursive: true, uid });
+  if (!r.ok) { if (typeof warn === 'function') { try { warn(B.socketRootRefusal(d, r.why)); } catch { /* a journal line only */ } } return { ...d, refused: r.why }; }
+  return { ...d, use: d.dir };
+}
+
+module.exports = { ownedSocketDir, decideSocketRoot, DIR_MODE };

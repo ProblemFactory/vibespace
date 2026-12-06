@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { scratch, CHROME_QUIET, driverArgs, endRootedProcesses, anchored } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies } from './mutant-copy.mjs';
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, driverSocketRoot } from './lib/keeper-record-ends.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -54,11 +54,12 @@ const KEY = 'bk-0000ae3c', LIVE = new Set([KEY]);
 const holdAll = () => { try { holdBrowserRecords(held, ROOT, [DATA, path.join(ROOT, 'data-red')]); } catch (e) { console.error(`  keeper-record-ends: ${e && e.message}`); } };
 process.on('exit', () => { try { holdAll(); holdSocketDaemons(held, { bin: REAL_AB, env: ENV, roots: [ROOT] }); endHeld(held); } catch { } try { endRootedProcesses(ROOT); } catch { } });
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
-const ab = (args, env, ms = 20000) => new Promise((res) => execFile(REAL_AB, args, { env, timeout: ms, encoding: 'utf8' }, (err, stdout, stderr) => res({ code: err ? (err.code || 1) : 0, out: String(stdout || ''), err: String(stderr || '') })));
-const mk = (Kmod, dataDir) => Kmod.create({ dataDir, homeDir: HOME_L, env: () => ENV, socketDirBase: ROOT, serverSetting: () => undefined, liveKeys: () => LIVE, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+const ab = (args, extra = {}, ms = 20000) => new Promise((res) => execFile(REAL_AB, args, { env: { ...ENV, ...extra }, timeout: ms, encoding: 'utf8' }, (err, stdout, stderr) => res({ code: err ? (err.code || 1) : 0, out: String(stdout || ''), err: String(stderr || '') })));
+// r9521 (a): BOTH keepers (the real one and the red copy) census the RUN's OWN table, never the machine's (its other driver processes' environments stay unopened)
+const mk = (Kmod, dataDir, own = {}) => Kmod.create({ daemonTable: heldTable(held), dataDir, homeDir: HOME_L, env: () => ENV, socketDirBase: ROOT, serverSetting: () => undefined, liveKeys: () => LIVE, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...own });
 
 if (!fitsHere) {
-  ok(false, `B-ae3c NOT FORMED: this run's scratch root is ${Buffer.byteLength(ROOT)} bytes, so its short folder ${SHORT} cannot hold the socket (the box row needs a shorter scratch root)`);
+  ok(false, `B-ae3c NOT FORMED: this run's scratch root is ${Buffer.byteLength(ROOT)} bytes, so its short folder ${SHORT} cannot hold the socket (the box row needs a scratch root of at most ${B.SOCKET_PATH_MAX - B.socketTailFor(B.KEEPER_SOCKET_NAMES) - (Buffer.byteLength(SHORT) - Buffer.byteLength(ROOT))} bytes)`);
 } else {
   const k = mk(K, DATA);
   const T = {};
@@ -73,15 +74,16 @@ if (!fitsHere) {
     holdAll();
     const rec = k._reg().browsers[p.id] || null;
     T.started = { state: st && st.state, pid: rec && rec.pid, socketDir: rec && rec.socketDir };
-    ok(!!(st && st.state === 'ready') && !!rec && rec.socketDir === SHORT, `② B-ae3c: a NAMED profile STARTS on the real driver on a ${Buffer.byteLength(HOME_L)}-byte home with no runtime folder; the driver's own socket folder is the short one`, T);
+    // the record keeps the DRIVER's own answer (session info: the session's run folder, <root>/namespaces/<ns>/run) — its root is judged
+    T.started.root = rec ? driverSocketRoot(rec.socketDir, ns) : null;
+    ok(!!(st && st.state === 'ready') && !!rec && T.started.root === SHORT, `② B-ae3c: a NAMED profile STARTS on the real driver on a ${Buffer.byteLength(HOME_L)}-byte home with no runtime folder; the root of the driver's own socket folder is the short one`, T);
     // ③ a lease's tab command reaches it
     if (st && st.state === 'ready') {
       try { await k.attach({ profile: p.label, browserKey: KEY, sessionId: 'sess-long-home' }); T.attached = true; } catch (e) { T.attached = String(e && (e.code || e.message)); }
       try { T.tab = await k.agentTabAct({ browserKey: KEY, argv: ['tab'] }); } catch (e) { T.tab = { error: String(e && (e.code || e.message)) }; }
       ok(T.attached === true && !!T.tab && !T.tab.error && T.tab.ok !== false, '③ B-ae3c: a LEASE\'s tab command (its own session in the namespace) reaches the browser', { attached: T.attached, tab: T.tab });
       // ④ the agent's CLI, handed the root the keeper answers, meets the same daemon
-      const cliEnv = { ...ENV, AGENT_BROWSER_SOCKET_DIR: T.root.socketDir, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: ns, AGENT_BROWSER_JSON: '1' };
-      const si = await ab(['session', 'info', '--json'], cliEnv);
+      const si = await ab(['session', 'info', '--json'], { AGENT_BROWSER_SOCKET_DIR: T.root.socketDir, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: ns, AGENT_BROWSER_JSON: '1' });
       let info = null; try { info = JSON.parse(si.out.trim().split('\n').pop()).data || null; } catch { info = null; }
       T.cli = { code: si.code, active: info && info.active, pid: info && info.pid };
       ok(!!info && info.active === true && info.pid === rec.pid, '④ B-ae3c: the AGENT\'s CLI, handed the root the keeper answers (/resolve\'s socketRootOf), meets the SAME daemon', T.cli);
@@ -93,15 +95,22 @@ if (!fitsHere) {
     try { for (const id of Object.keys(k._reg().browsers || {})) await k.stop(id); } catch { /* its daemon is gone already */ }
     try { k.shutdown(); } catch { }
   }
-  // RED: the release's keeper (no decision) on the same home — the start does not happen; the driver's own words printed
+  // RED: the release's keeper (no decision) on the same home — the start does not happen, and the refusal is the DRIVER's OWN
+  // too-long sentence, read from the release's own launch (主开发 r9530 (3): no other failure may read red). Its runtime is the one
+  // it would make (this run's environment), handed in only so that launch's answer is kept
   const kSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const RelK = mutantCopies('longhome', REPO).load('src/server/browser-keeper.js', anchored(kSrc, "    if (process.platform === 'win32') return { needed: false };\n    const uid0", "    return { needed: false };   /* RED: the release — no decision */\n    const uid0", 'the keeper decides its socket root'), 'release');
-  const kr = mk(RelK, path.join(ROOT, 'data-red'));
+  const RelK = mutantCopies('longhome', REPO).load('src/server/browser-keeper.js', anchored(kSrc, "  const decideKeeperSocket = () => require('../socket-dir.js').decideSocketRoot(", "  const decideKeeperSocket = () => ({ needed: false });   /* RED: the release — no decision */\n  const decideNot = () => require('../socket-dir.js').decideSocketRoot(", 'the keeper decides its socket root'), 'release');
+  let redLaunch = null;
+  const rtRed0 = Ff.createBrowserRuntime({ env: ENV, tmpDir: TMP });
+  const rtRed = { ...rtRed0, async launch(...a) { const r = await rtRed0.launch(...a); redLaunch = r; return r; } };
+  const kr = mk(RelK, path.join(ROOT, 'data-red'), { runtime: rtRed });
   let rr = null, rErr = null;
   try { const pr = kr.createProfile({ label: 'Long home red' }, { owner: { kind: 'instance', id: null } }); try { rr = await kr.start(pr.id); } catch (e) { rErr = { code: e && e.code, message: String(e && e.message).slice(0, 300) }; } } finally { try { kr.shutdown(); } catch { } }
-  const words = await ab(['session', 'info', '--json'], { ...ENV, AGENT_BROWSER_NAMESPACE: 'vs-bp-0000ae3c', AGENT_BROWSER_SESSION: 'vs-bp-0000ae3c', AGENT_BROWSER_JSON: '1' });
-  console.log(`  · the driver's own words for the release's root: ${(words.out + words.err).trim().slice(0, 300)}`);
-  ok(!(rr && rr.state === 'ready') && !!rErr, 'RED (the release\'s keeper, no decision) — on the same home the named start does not happen; ② is red on it', rErr);
+  const said = redLaunch ? `${redLaunch.stdout || ''}\n${redLaunch.stderr || ''}`.trim() : '';
+  const tooLong = /Socket path would be (\d+) bytes \(max (\d+)\)/.exec(said);
+  console.log(`  · the driver's own words at the release's launch: ${said.slice(0, 300) || '(no launch was asked)'}`);
+  ok(!(rr && rr.state === 'ready') && !!rErr && !!redLaunch && !redLaunch.ok && !!tooLong && Number(tooLong[1]) > B.SOCKET_PATH_MAX && Number(tooLong[2]) === B.SOCKET_PATH_MAX,
+    'RED (the release\'s keeper, no decision) — on the same home the named start does not happen, and the driver refuses it with its OWN too-long sentence («Socket path would be N bytes (max 103)»); ② is red on it', { thrown: rErr, launch: redLaunch ? { ok: redLaunch.ok, code: redLaunch.code } : null, said: said.slice(0, 300) });
 }
 // ── the end: what the run HOLDS, by identity, then the shared end — stood after it, nought ──
 await sleep(2000);
