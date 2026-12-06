@@ -36,7 +36,7 @@ const SFS_REL = 'src/safe-fs.js', SFS = readRel(SFS_REL);
 const PAGE_REL = 'src/lib/file-explorer-ops.js', PAGE = readRel(PAGE_REL);
 const UP = readRel('src/lib/file-explorer-uploads.js');
 const HUBTMP_REL = 'src/server/hub-tmp.js', HUBTMP = readRel(HUBTMP_REL);
-const routes = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__doCopy = doCopy; module.exports.__opSink = opSink; module.exports.__transferOps = transferOps; module.exports.__mergeStopped = mergeStopped; module.exports.__scs = stagedCopyScript; module.exports.__SF = SYNC_FILE; module.exports.__ST = SYNC_TREE;   // the suite\'s own handles (this copy only)\n', tag));
+const routes = (text, tag) => require(MC.write(FILES_REL, text + '\nmodule.exports.__doCopy = doCopy; module.exports.__doMove = doMove; module.exports.__opSink = opSink; module.exports.__transferOps = transferOps; module.exports.__mergeStopped = mergeStopped; module.exports.__scs = stagedCopyScript; module.exports.__SF = SYNC_FILE; module.exports.__ST = SYNC_TREE;   // the suite\'s own handles (this copy only)\n', tag));
 const worker = (text, tag) => require(MC.write(SFW_REL, text, tag, text === SFW ? { same: true } : {}));
 const LIVE = routes(FILES, 'live'), W_LIVE = worker(SFW, 'w-live');
 const pool = (W) => ({ call: async (op, x) => W.runOp(op, x).result });
@@ -377,10 +377,12 @@ try {
     // (c) THE PAGE's WORDS in three languages: the in-file stop, a Replace stopped inside a file, the staged copy's stop, its unfinished end,
     // a name made meanwhile, a device's own copy — RED: a copy of the page without the in-file words and the device road's words (the copy PR
     // reverts older helpers only and says these words as the page does)
-    const said = (M) => [M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, move: true } }), M.fsErrorText({ code: 'merge_stopped', params: { landed: 2, total: 5, dest: '/d', file: 'big.bin', why: 'cancelled', bytes: 1048576, size: 4194304 } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9 } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin' } }), M.fsErrorText({ code: 'made_meanwhile', params: { name: 'big.bin' } }), M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device' }), 'big.bin')];
+    const said = (M) => [M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, move: true } }), M.fsErrorText({ code: 'merge_stopped', params: { landed: 2, total: 5, dest: '/d', file: 'big.bin', why: 'cancelled', bytes: 1048576, size: 4194304 } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9 } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin' } }), M.fsErrorText({ code: 'made_meanwhile', params: { name: 'big.bin' } }), M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device' }), 'big.bin'),
+      M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, replace: true } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', replace: true } }),
+      M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device-move' }), 'big.bin')];   // a Replace there (r9366 (1)): the file standing at its name said untouched
     const PW = await inLang(await bundle(anchored(anchored(PAGE, "  if (d && d.code === 'cancel_in_file') return ", '  if (false) return ', 'the in-file words'), "  if (uncarried && road === 'device') return 'uncarried-device';", "  if (false) return 'uncarried-device';", 'the device road\'s words')), 'en');
     const en = speak('en', () => said(P.en)), zh = speak('zh', () => said(P.zh)), ja = speak('ja', () => said(P.ja)), rel = speak('en', () => said(PW));
-    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
+    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && /1\.0 MB of 4\.0 MB.*standing at its name stays as it was/.test(en[6]) && /did not finish: the file standing at its name stays as it was/.test(en[7]) && /was moved by that machine's own agent/.test(en[8]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
       `(c) the page says each in three languages — «${en[0]}» · «${en[5]}» — RED (a copy without these words): «${rel[0]}» · «${rel[5]}»`, JSON.stringify({ en, zh: zh.map((x) => x.slice(0, 30)) }));
     // (d) THE DEVICE ROAD (a stand-in agent's copy): the Cancel HELD while it runs, ended uncarried with the road's name — RED: the release's
     const devRoad = async (R, tag) => {
@@ -399,6 +401,23 @@ try {
     ok(dv.during === 'running' && dv.after.status === 'done' && dv.after.cancelUncarried === true && dv.after.cancelRoad === 'device' && P.en.cancelEndOf({ ok: true, pressed: true, uncarried: dv.after.cancelUncarried, road: dv.after.cancelRoad }) === 'uncarried-device'
       && dvr.during === 'cancelled',
       `(d) a device's own copy: the press HELD (the row «${dv.during}» while it ran), ended uncarried with its road's words — RED (the release, in a copy): «${dvr.during}» at the press while the copy ran on`);
+    // (d) and a device's own MOVE (its agent's fsMove): held the same way, said as a move — RED (the release, in a copy): «Cancelled» at the press
+    const devMove = async (R, tag) => {
+      const op = running('/far/dst'), id = `tf-devm-${tag}`; R.__transferOps.set(id, op);
+      let release = null; const held = new Promise((r) => { release = r; });
+      const rfs = { as() { return this; }, _win: async () => ({}), _run: async () => '0', move: async () => { await held; return { success: true }; }, standsAt: async () => false };
+      const req = { body: { src: '/far/src', dest: '/far/dst', host: 'h1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => rfs, safeFs: pool(W_LIVE) } }, _transferOp: op };
+      const p = R.__doMove(req, R.__opSink(op, id));
+      for (let k = 0; k < 100 && !op.holdsCancel && op.status === 'running'; k++) await sleep(2);
+      ask(R, 'delete', id); const during = ask(R, 'get', id).body.status;
+      release(); await p;
+      return { during, after: ask(R, 'get', id).body };
+    };
+    const NODEVM = routes(anchored(FILES, "      if (op && await deviceRoad(R)) { op.holdsCancel = true; op.cancelRoad = 'device-move'; op.cancel = () => { }; }\n", '', 'the device move held'), 'nodevm');
+    const dm = await devMove(LIVE, 'a'), dmr = await devMove(NODEVM, 'r');
+    const dmWords = speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: dm.after.cancelUncarried, road: dm.after.cancelRoad }), 'big.bin'));
+    ok(dm.during === 'running' && dm.after.status === 'done' && dm.after.cancelUncarried === true && dm.after.cancelRoad === 'device-move' && /was moved by that machine's own agent/.test(dmWords) && dmr.during === 'cancelled',
+      `(d) a device's own MOVE: the press HELD (the row «${dm.during}» while it ran), said «${dmWords}» — RED (the release, in a copy): «${dmr.during}» at the press while the move ran on`, JSON.stringify({ dm: dm.after, dmr: dmr.after }));
     // (e) ONE ssh MACHINE's far script, run under the local sh (its own SYNC_FILE / SYNC_TREE): a file in pieces stopped by the mark; a folder
     // whole, stopped, a name made meanwhile; the hub or its link gone (its reader ended); a stage of an earlier copy said
     const runFar = (script, { onDot = null, onStart = null } = {}) => new Promise((resolve) => {
@@ -458,6 +477,60 @@ try {
     const r5 = await runFar(LIVE.__scs({ from: from5, to: to5, rnd: 'ef55', shqp: (x) => `'${String(x).replace(/'/g, `'\\''`)}'` }));
     ok(r5.code === 0 && /VS-COPY-LEFT g\.txt\.vs-partial-0123abcd/.test(r5.out) && fs.existsSync(`${to5}.vs-partial-0123abcd`) && fs.readFileSync(to5, 'utf8') === 'f\n',
       '(e) an earlier copy\'s stage (a machine that lost its power mid-copy) is said by the next copy and never removed by its looks');
+    // (f) a REPLACE of ONE FILE there (主开发 r9366 (1)), the far script's Replace form: whole, the name replaced and the source's times kept; stopped
+    // by the mark mid-file, the file standing there untouched and no stage; a folder at the name refused in the release's words, nothing inside it
+    const RFW = 'a folder stands at the name: a file is not copied over it', Q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
+    const farReplace = async (R, tag, { mark = false, folder = false } = {}) => {
+      const d = scene(), from = path.join(d, 'big.bin'), to = path.join(d, 'old.bin'), rnd = `ef${tag}`;
+      const body = big(from, 512 * 1024); fs.utimesSync(from, new Date(1e12), new Date(1e12));
+      if (folder) fs.mkdirSync(to); else fs.writeFileSync(to, 'the old file\n');
+      const r = await runFar(R.__scs({ from, to, rnd, at: 1024, size: 32 * 1024, holdS: 0.02, replace: RFW, shqp: Q }), { onDot: (n) => { if (mark && n === 4) fs.writeFileSync(path.join(d, `.vs-stop-${rnd}`), ''); } });
+      const kind = fs.existsSync(to) ? (fs.statSync(to).isDirectory() ? 'folder' : 'file') : 'none';
+      return { r, d, to, body, kind, inside: kind === 'folder' ? fs.readdirSync(to) : [], stages: stageOf(d, 'old.bin'), markLeft: fs.existsSync(path.join(d, `.vs-stop-${rnd}`)) };
+    };
+    const rw = await farReplace(LIVE, '1'), rs = await farReplace(LIVE, '2', { mark: true }), rf = await farReplace(LIVE, '3', { folder: true }), rsr = await farReplace(FARDEAF, '4', { mark: true });
+    const rst = /VS-COPY-STOP (\d+) (\d+) (\d+) (\d+)/.exec(rs.r.out) || [];
+    ok(rw.r.code === 0 && rw.kind === 'file' && Buffer.compare(fs.readFileSync(rw.to), rw.body) === 0 && Math.round(fs.statSync(rw.to).mtimeMs) === 1e12 && rw.stages.length === 0
+      && rs.r.code === 4 && Number(rst[3]) > 0 && Number(rst[3]) < 512 * 1024 && fs.readFileSync(rs.to, 'utf8') === 'the old file\n' && rs.stages.length === 0 && !rs.markLeft
+      && rf.r.code === 5 && rf.r.err.includes(RFW) && rf.kind === 'folder' && rf.inside.length === 0 && rf.stages.length === 0
+      && rsr.r.code === 0 && Buffer.compare(fs.readFileSync(rsr.to), rsr.body) === 0,
+      `(f) a Replace of one file there: whole (the name replaced, the source's times kept); stopped by the mark at ${rst[3]} of ${rst[4]} bytes with the file standing there UNTOUCHED, no stage; a folder at the name refused («${rf.r.err.trim()}»), nothing inside it — RED (no mark read between pieces, in a copy): the standing file replaced after the press`, JSON.stringify({ rw: rw.r.code, rs: { code: rs.r.code, err: rs.r.err.slice(-160) }, rf: { code: rf.r.code, err: rf.r.err.slice(-160) } }));
+    const REPFOLD = routes(anchored(anchored(anchored(FILES, "    replace ? `if [ -d \"$T\" ] && [ ! -L \"$T\" ]; then said ${RW}; exit 5; fi` : ", "    replace ? ':' : ", 'the Replace\'s first look'),
+      "    `if [ -d \"$T\" ] && [ ! -L \"$T\" ]; then said ${RW}; exit 5; fi`,   // a Replace's LAST look: a folder at the name is never replaced\n", '', 'the Replace\'s last look'),
+      / {4}'if \[ -e "\$T\/\$b" \] [^\n]*\/\/ a folder made there in the last instant: taken back out\n/, '', 'the Replace\'s inside check'), 'repfold');
+    const rfr = await farReplace(REPFOLD, '5', { folder: true });
+    ok(rfr.kind === 'folder' && rfr.inside.length === 1,
+      `(f) RED (no folder look and no inside check, in a copy): the Replace's stage lands INSIDE the folder standing at its name (${rfr.inside.join(', ') || 'nothing'}, exit ${rfr.r.code})`);
+    // (g) THE ROUTE (doCopy → sameHostMerge, one ssh machine stood in by the real RemoteFs, its command road a real sh here; the copy waits for
+    // the leg's press): a Replace of one file there HOLDS its Cancel — the row never «Cancelled» while the far copy runs; a small file lands whole
+    // and is said uncarried — RED (the release's Replace there, one cp -p under the bound, in a copy): «Cancelled» at the press, then it lands
+    const { RemoteFs } = require(path.join(REPO, 'src/remote-fs.js'));
+    const { execFile } = require('node:child_process');
+    const farMachine = (gate) => {
+      const m = new RemoteFs({ get: () => ({ id: 'm1', name: 'm1', transport: 'ssh' }), dataPlaneOn: () => false });
+      const held = (cmd) => (/VS-COPY-DONE|cp -p --/.test(cmd) ? `while [ ! -e ${Q(gate)} ]; do sleep 0.02; done; ${cmd}` : cmd);
+      m._run = (id, cmd) => new Promise((resolve, reject) => { execFile('sh', ['-c', held(cmd)], { encoding: 'buffer', timeout: 20000 }, (err, out, e) => (err ? reject(new Error(String(e || '').trim() || err.message)) : resolve(out))); });
+      m._spawn = (id, cmd) => spawn('sh', ['-c', held(cmd)], { stdio: ['ignore', 'pipe', 'pipe'] });
+      m.info = async (id, q) => ({ isDirectory: fs.statSync(q).isDirectory() });
+      m._win = async () => null;
+      return m;
+    };
+    const replaceRoad = async (R, tag) => {
+      const d = scene(), gate = path.join(d, 'go'), from = path.join(d, 'new.txt'), to = path.join(d, 'old.txt'); fs.writeFileSync(from, 'the new file\n'); fs.writeFileSync(to, 'the old file\n');
+      const op = running(to), id = `tf-rep-${tag}`, m = farMachine(gate); R.__transferOps.set(id, op);
+      const req = { body: { src: from, dest: to, host: 'm1', overwrite: true }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op };
+      const p = R.__doCopy(req, R.__opSink(op, id));
+      for (let k = 0; k < 150 && !op.holdsCancel; k++) await sleep(5);
+      const pressed = ask(R, 'delete', id).body, during = ask(R, 'get', id).body.status;
+      fs.writeFileSync(gate, ''); await p;
+      return { pressed, during, after: ask(R, 'get', id).body, landed: fs.readFileSync(to, 'utf8'), stages: stageOf(d, 'old.txt') };
+    };
+    const RELREP = routes(anchored(FILES, "    if (!move) return sameHostStagedCopy(R, { from, to, op, rnd: stageRnd, replace: `a folder stands at ${to}: a file is not copied over it` });\n    const cmd = `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`;\n",
+      "    const part = `${to}.vs-partial-0123abcd`, cmd = move ? `${folderThere}\\n${linkDir} && mv -f -- ${sqpm(from)} ${sqpm(to)}`\n      : `${SYNC_FILE}\\n${folderThere}\\n{ cp -p -- ${sqpm(from)} ${sqpm(part)} && sync_file ${sqpm(part)} && ${linkDir} && mv -f -- ${sqpm(part)} ${sqpm(to)}; } || { rm -f -- ${sqpm(part)}; exit 1; }`;\n", 'the release\'s Replace of one file there'), 'relrep');
+    const rp = await replaceRoad(LIVE, 'a'), rpr = await replaceRoad(RELREP, 'r');
+    ok(rp.during === 'running' && rp.after.status === 'done' && rp.after.cancelUncarried === true && rp.landed === 'the new file\n' && rp.stages.length === 0
+      && rpr.during === 'cancelled' && rpr.landed === 'the new file\n',
+      `(g) the route: a Replace of one file there HOLDS its Cancel (the row «${rp.during}» while the far copy ran), a small file landed whole and is said uncarried — RED (the release's road, in a copy): «${rpr.during}» at the press, then it landed`, JSON.stringify({ rp: rp.after, rpr: rpr.after }));
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
