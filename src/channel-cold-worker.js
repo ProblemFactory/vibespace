@@ -237,7 +237,7 @@ const OPS = {
     return { items: take.map((ord, k) => ({ ord, text: got.texts[k], code: got.codes[k] })), ...(bad && bad.length ? { bad } : {}), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
   },
   /** C5's follow (主开发 r9483 required 7): an ord's id in the order KEPT for its run (null: not kept, or not in it) */
-  async runKey(m) { const run = RUNS.get(`${m.dir}|${m.stamp}|${m.at}`); if (!run) return { id: null }; const k = run.ords.indexOf(m.ord); return { id: k >= 0 ? run.ids[k] : null }; },
+  async runKey(m) { const run = RUNS.get(`${m.dir}|${m.stamp}|${m.at}`); if (!run) return { runId: null }; const k = run.ords.indexOf(m.ord); return { runId: k >= 0 ? run.ids[k] : null }; },   // never «id»: the answer's own field (an answer spreads over its call's id)
   /** the newest time of the archive — from the rows, proven by the whole parse (主开发 r7266: a head's times are never trusted alone) */
   async newest(m) {
     let at = 0; const torn = [];
