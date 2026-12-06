@@ -94,6 +94,37 @@ function readCapped(p, capBytes) {
 // never put each other's partial in place, and nothing that stands is removed first (a person's own `<name>.vs-partial` stays theirs)
 let partSeq = 0;
 const tagOf = (tag) => (typeof tag === 'string' && /^[A-Za-z0-9-]{1,48}$/.test(tag) ? tag : `${process.pid}-${threadId}-${Date.now().toString(36)}-${++partSeq}`);
+// row B-420a (主开发 r9362 (a)): A LARGE FILE IS WRITTEN IN PIECES — a regular file over PIECE_AT (64 MiB) is copied into its stage in
+// PIECE (8 MiB) pieces, the Cancel's mark read between pieces; a smaller one keeps its one copy (fs.cpSync: its speed, a clone where the
+// disk makes one). A suite reaches both numbers through the call's `piece` ({at, size, holdMs}: a hold after each piece, ≤ 1 s) — the
+// routes never hand it
+const PIECE_AT = 64 * 1024 * 1024, PIECE = 8 * 1024 * 1024;
+const pieceOf = (o) => { const p = o && o.piece; return p && Number(p.at) > 0 && Number(p.size) > 0 ? { at: Number(p.at), size: Math.floor(Number(p.size)), holdMs: Math.min(1000, Math.max(0, Number(p.holdMs) || 0)) } : { at: PIECE_AT, size: PIECE, holdMs: 0 }; };
+/** ONE FILE into its stage (`d`, the paste's own): in pieces when it is large and a Cancel can be carried (`o.cancel`), else in one copy.
+ *  `l` is the caller's own lstat of `s`. A Cancel between pieces throws the CANCELLED stop with how much of THIS file had landed (`bytes`
+ *  of `size`); the stage is removed by its owner's catch (the paste's record, never a name's looks) */
+function copyOneCarried(s, d, o, l) {
+  const pc = pieceOf(o);
+  if (!o || !o.cancel || !l || !l.isFile() || l.size <= pc.at) { fs.cpSync(s, d); return; }
+  const buf = Buffer.allocUnsafe(pc.size);
+  let rfd = null, wfd = null, pos = 0, fault = null;
+  try {
+    rfd = fs.openSync(s, 'r');
+    wfd = fs.openSync(d, 'wx', l.mode & 0o7777);   // the stage's own new file: never one that stood
+    while (pos < l.size) {
+      if (pos > 0 && cancelAsked(o)) throw Object.assign(CANCELLED(), { inFile: true, bytes: pos, fileSize: l.size, params: { inFile: true, bytes: pos, size: l.size } });   // its parts cross the thread as parts
+      const n = readExactSync(rfd, buf, 0, Math.min(pc.size, l.size - pos), pos);   // r7700: the counted reader
+      if (n <= 0) break;
+      for (let off = 0; off < n;) off += fs.writeSync(wfd, buf, off, n - off, pos + off);
+      pos += n;
+      if (pc.holdMs) { try { Atomics.wait(PACE_CELL, 0, 0, pc.holdMs); } catch { } }   // a suite's hold, after each piece (its seam only)
+    }
+    if (pos !== l.size) throw Object.assign(new Error(`${path.basename(s)} changed while it was copied: ${pos} of ${l.size} bytes read`), { code: 'EIO', path: s });
+  } catch (e) { fault = e; }
+  if (wfd != null) { try { fs.closeSync(wfd); } catch (ce) { if (!fault) fault = ce; } wfd = null; }   // a failed close of the written file fails the copy
+  if (rfd != null) { try { fs.closeSync(rfd); } catch (ce) { console.warn(`[safe-fs] a copied file's source could not be closed (${(ce && ce.code) || (ce && ce.message) || ce})`); } rfd = null; }
+  if (fault) throw fault;
+}
 function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-partial-<tag>`, every file of it synced; → the partial's path (renamed by the caller)
   const part = `${dest}.vs-partial-${tagOf(tag)}`;
   try {
@@ -106,8 +137,8 @@ function stagePart(src, dest, tag, o = {}) {   // the copy into `<dest>.vs-parti
         const [s, d] = stack.pop(), l = fs.lstatSync(s);
         if (l.isDirectory()) { fs.mkdirSync(d, { mode: 0o700 }); modes.push([d, l.mode & 0o7777]); for (const n of fs.readdirSync(s)) stack.push([path.join(s, n), path.join(d, n)]); continue; }
         if (cancelAsked(o)) throw CANCELLED();
-        testPace(s);
-        fs.cpSync(s, d);
+        if (!o.paced) testPace(s);   // a merge paced this file already (its own walk)
+        copyOneCarried(s, d, o, l);   // row B-420a: a large file in pieces, the mark read between them
       }
       for (const [d, m] of modes.reverse()) fs.chmodSync(d, m);
     } else fs.cpSync(src, part, { recursive: true });
@@ -188,7 +219,7 @@ const stopped = (landed, total, dest, rel, e) => Object.assign(new Error(`landed
 const WHY = Object.freeze({ EACCES: 'permission denied', EPERM: 'permission denied', ENOSPC: 'the disk is full', EDQUOT: 'the disk is full', EROFS: 'the disk is read-only', EIO: 'the disk could not read or write it', ENOENT: 'it was no longer there', ENAMETOOLONG: 'its name is too long for that disk', EMFILE: 'too many files were open', ENFILE: 'too many files were open' });
 // a refusal met mid-walk keeps its kind — by its FIELD (r7975 (3): a file's own name never decides the why)
 const whyOf = (e) => { if (e && e.cancelled) return 'cancelled'; if (e && e.standsWhy) return e.standsWhy; return WHY[e && e.code] || 'it could not be copied'; };
-const plainStop = (landed, total, dest, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', landed, total, params: { landed, total, dest, file: rel, why }, ...(e && e.cancelled ? { cancelled: true } : {}) }); };
+const plainStop = (landed, total, dest, rel, e) => { const why = whyOf(e); return Object.assign(new Error(`landed ${landed} of ${total} in ${dest}: ${rel}: ${why}`), { code: (e && e.code) || 'EIO', landed, total, params: { landed, total, dest, file: rel, why, ...(e && e.inFile ? { bytes: e.bytes, size: e.fileSize } : {}) }, ...(e && e.cancelled ? { cancelled: true } : {}) }); };   // row B-420a: a Cancel inside a large file says how much of it had landed
 // r7516 (1): the Cancel's MARK read BETWEEN files — nothing that landed before the press is removed or moved back
 const cancelAsked = (o) => !!(o && o.cancel && fs.existsSync(o.cancel));
 // 主开发 r7889: A TEST's PACE (scripts/test-paste-merge-chrome ④/⑤) — with VIBESPACE_TEST_MERGE_PACE_MS in the hub's environment each file
@@ -233,6 +264,7 @@ function mergeOver(src, dest, tag, o = {}) {
       if (cancelAsked(o)) throw CANCELLED();   // r7516 (1): between files
       testPace(s);
       if (!lst.isFile()) fs.cpSync(s, d, { force: true });
+      else if (o.cancel) stageCopy(s, d, tag, false, { cancel: o.cancel, piece: o.piece, paced: true });   // row B-420a: its own stage carries the Cancel, in pieces when large
       else stageCopy(s, d, tag);
       landed++;
     }
@@ -650,7 +682,8 @@ const OPS = {
   // src/routes/files.js (the du progress poll watches both names). The
   // overwrite path keeps the merge semantics — dest already exists there, and the full re-copy IS the heal for an earlier interrupted
   // attempt (each file rewritten whole) — each file now landed through its own synced partial (mergeOver, B-ddf3's overwrite road)
-  copy({ src, dest, overwrite, tag, cancel = null, shown = null }) {
+  copy({ src, dest, overwrite, tag, cancel = null, shown = null, piece = null }) {
+    if (overwrite && piece) { mergeOver(src, dest, tag, { cancel, shown, piece }); return { result: { success: true } }; }   // row B-420a: a suite's piece seam
     if (overwrite) { mergeOver(src, dest, tag, { cancel, shown }); return { result: { success: true } }; }
     // B-1db4's round (r6657 1): a dangling link stands too — lstat, never a test that follows the link
     let held = true;
@@ -658,11 +691,12 @@ const OPS = {
     if (held) { const e = new Error(`EEXIST: dest exists: ${dest}`); e.code = 'EEXIST'; throw e; }
     // r7975 (1): a copy to a new name stops in the ONE coded sentence too — its stage taken back, so «nothing landed in <the folder pasted
     // into>: <the source's own file>: <why>», never the call's own words with the source's full path (an unreadable folder met in its walk)
+    if (piece) { before(() => stageCopy(src, dest, tag, true, { cancel, piece }), src, shown || path.dirname(dest)); return { result: { success: true } }; }   // row B-420a: a suite's piece seam
     before(() => stageCopy(src, dest, tag, true, { cancel }), src, shown || path.dirname(dest));   // staged through `.vs-partial-<tag>`, synced, then its name taken by link(2): never over a name made meanwhile (B-1db4); r7823 (1): the Cancel's mark between files
     return { result: { success: true } };
   },
 
-  move({ src, dest, overwrite, tag, cancel = null, shown = null }) {
+  move({ src, dest, overwrite, tag, cancel = null, shown = null, piece = null }) {
     // B-1db4's last round (r6726 1): a name a DANGLING link holds stands too — lstat, so the person's «Overwrite» goes through the
     // move-over road (the link set aside, the item in its place), never a plain rename that fails in raw words for a folder
     let held = false;
@@ -678,6 +712,7 @@ const OPS = {
       if (e.code !== 'EXDEV') throw e;
       // EXDEV fallback = copy+rm, staged like copy() (stageCopy: through `.vs-partial`, every file synced before the rename) so a crash
       // mid-copy never leaves a truncated dest at the final name (#22). Source is only removed after the synced rename landed.
+      if (cancel) { stageCopy(src, dest, tag, !overwrite, { cancel, piece }); fs.rmSync(src, { recursive: true, force: true }); return { result: { success: true } }; }   // row B-420a: the Cancel carried — its stage removed, the source never touched
       stageCopy(src, dest, tag, !overwrite);   // B-1db4: without the word, never over a name made during the copy
       fs.rmSync(src, { recursive: true, force: true });
     }

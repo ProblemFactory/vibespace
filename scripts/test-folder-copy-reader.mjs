@@ -223,6 +223,7 @@ try {
       { what: 'a file written on another machine', start: "const w = spawn(" + "'ssh', [...inst.hosts.sshArgs(h), '--',", consumers: [{ text: "w.stderr?.on('data'" }] },
       { what: 'a folder zipped for a download', start: "const child = spawn('zip', ['-r', '-q', '-y', '-', base]", consumers: [{ text: 'child.stdout.pipe(res);' }] },
       { what: 'a folder merged on one ssh machine', start: "const child = R.fs._spawn(R.host, `sh -c ${sqm(`${reader} | sh -c", consumers: [{ text: "child.stderr.on('data'" }] },   // B-e0df round 3: the same-host merge's one start
+      { what: 'a file or folder copied on one ssh machine, staged', start: "const child = R.fs._spawn(R.host, `sh -c ${sqm(script)}`);", consumers: [{ text: "child.stdout.on('data'" }, { text: "child.stderr.on('data'" }] },   // row B-420a: the far copy's one start (sameHostStagedCopy)
       BUFFERED('a folder\'s size', "execFile('du', ['-sb', fp], { timeout: 15000, maxBuffer: 1024 * 1024 }, (err, o) => {"),
     ];
     const TURN = /\bawait\b|\.then\(|\.finally\(|\bsetImmediate\(|\bsetTimeout\(|\bnextTick\(|\bqueueMicrotask\(|\byield\b/;
