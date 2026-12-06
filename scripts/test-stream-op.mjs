@@ -53,6 +53,13 @@
 //      back UP and carries it; silenced mid-run ⇒ the device link takes over after THREE unanswered PINGs (≤ 2 s + 3 × 2 s —
 //      lane stream-leg-flap: one lost PONG is a lossy leg, not a dead one), the hub follows once the leg is silent its 6 s,
 //      and the pictures keep coming
+//      B-2c87 THE MEASURE (主开发 r9541 — the device link road's old 5 fps / 1.3 Mbps, 2026-10-18 at .295): the same link stand-in
+//      with the cap LIFTED and a delay PLACED on each chunk (RTT/2 each way, in order — a stall placed in the window, never load),
+//      the device link alone, the 8 Mbps fixture, at RTT 1 ms, 30 ms and the 400 ms CONTROL (the window's ceiling: 256 KiB a
+//      round trip ≈ 5.2 Mbps < 8). Each run PRINTS the stand-in's fps / whole frames / kbps / RTP gaps / lag, the agent's sent fps
+//      and kbps, the hub relay's up / down / dropped / stalled and the machine's own drops; at every RTT every RTP gap the stand-in
+//      saw is a datagram the road COUNTED; the control shows the ceiling (and its drops counted) — RED by the release's rule: the
+//      same numbers without the counts say nothing of the datagrams the stand-in never got
 //   §11 THE LEG THAT CARRIES NOTHING, end to end (lane stream-udp-leg-fallback — the owner's Mac 2026-10-26: «leg up» at the
 //      offer, 45 s black, `connect_timeout`): §10's dialled daemon, its leg pointed at a MIDDLEBOX (the hub's `legSpec` seam);
 //      only the 34-byte control datagrams cross ⇒ the hub never takes the leg (its probe never came back — r2: the largest leg
@@ -821,16 +828,24 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
   }); });
   await new Promise((r) => hubHttp.listen(0, '127.0.0.1', r));
   const wsPort = hubHttp.address().port;
+  // B-2c87 (主开发 r9541): THE MEASURE's LINK — the same stand-in, a delay PLACED on each chunk instead of the cap: LINK_RTT > 0 holds
+  // every chunk RTT/2 each way, IN ORDER (each its due time; a timer at it, the 2 ms tick behind), and lifts the cap and its pause.
+  // 0 = the token bucket alone — every run before and after the measure. Order holds across a switch: no chunk passes one still held
+  let LINK_RTT = 0;
   const capped = net.createServer((c) => {
     const u = net.connect(wsPort, '127.0.0.1'); c.setNoDelay(true); u.setNoDelay(true);
     const q = []; let qb = 0, tokens = 0, last = Date.now();
-    const t = setInterval(() => {
-      const t1 = Date.now(); tokens = Math.min(tokens + ((t1 - last) * CAP) / 8, 16384); last = t1;
-      while (q.length && tokens > 0) { let d = q[0]; if (d.length > tokens) { const n = Math.max(1, Math.floor(tokens)); q[0] = d.subarray(n); d = d.subarray(0, n); } else q.shift(); tokens -= d.length; qb -= d.length; u.write(d); }
+    const back = []; // hub → daemon chunks still held (LINK_RTT > 0), in order
+    const pump = () => {
+      const t1 = Date.now(); tokens = LINK_RTT ? Infinity : Math.min(tokens + ((t1 - last) * CAP) / 8, 16384); last = t1;
+      while (q.length && tokens > 0 && q[0].due <= t1) { const e = q[0]; let d = e.d; if (d.length > tokens) { const n = Math.max(1, Math.floor(tokens)); e.d = d.subarray(n); d = d.subarray(0, n); } else q.shift(); tokens -= d.length; qb -= d.length; u.write(d); }
+      while (back.length && back[0].due <= t1) c.write(back.shift().d);
       if (qb < 32768 && c.isPaused()) c.resume();
-    }, 2);
-    c.on('data', (d) => { q.push(d); qb += d.length; if (qb > 131072) c.pause(); });
-    u.on('data', (d) => c.write(d)); c.on('close', () => { clearInterval(t); u.destroy(); }); u.on('close', () => c.destroy()); c.on('error', () => { }); u.on('error', () => { });
+    };
+    const t = setInterval(pump, 2);
+    c.on('data', (d) => { q.push({ d, due: Date.now() + LINK_RTT / 2 }); qb += d.length; if (LINK_RTT) setTimeout(pump, LINK_RTT / 2); else if (qb > 131072) c.pause(); });
+    u.on('data', (d) => { if (!LINK_RTT && !back.length) { c.write(d); return; } back.push({ d, due: Date.now() + LINK_RTT / 2 }); setTimeout(pump, LINK_RTT / 2); });
+    c.on('close', () => { clearInterval(t); u.destroy(); }); u.on('close', () => c.destroy()); c.on('error', () => { }); u.on('error', () => { });
   });
   await new Promise((r) => capped.listen(0, '127.0.0.1', r));
   const daemonL = spawn(process.execPath, [path.join(rootL, 'current', 'agentd.js'), '--dial', `ws://127.0.0.1:${capped.address().port}/api/agentd-dial?device=leg`, '--dial-token', DT], { detached: true, stdio: 'ignore', env: { ...process.env, HOME: homeLeg, VIBESPACE_AGENTD_ROOT: rootL } });
@@ -849,7 +864,7 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
     const s = await wr.start('win-l', { maxKbps: 20000 });
     const b = standIn();
     const seqs = [], marks = [];
-    b.pc.onTrack.subscribe((tr) => tr.onReceiveRtp.subscribe((r) => { const at = Date.now(); seqs.push([at, r.header.sequenceNumber]); if (r.header.marker) marks.push([at, r.header.timestamp]); }));
+    b.pc.onTrack.subscribe((tr) => tr.onReceiveRtp.subscribe((r) => { const at = Date.now(); seqs.push([at, r.header.sequenceNumber, r.payload ? r.payload.length : 0, r.header.marker ? 1 : 0]); if (r.header.marker) marks.push([at, r.header.timestamp]); }));
     b.pc.onIceCandidate.subscribe((c) => { if (c) wr.candidate(s.key, c.toJSON()).catch(() => { }); });
     await b.pc.setRemoteDescription(s.offer); await b.pc.setLocalDescription(await b.pc.createAnswer());
     const tAns = Date.now();
@@ -864,11 +879,14 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
     const z = Date.now();
     const win = seqs.filter(([at]) => at >= a && at <= z), mw = marks.filter(([at]) => at >= a && at <= z);
     let gaps = 0; for (let i = 1; i < win.length; i++) { const d = (win[i][1] - win[i - 1][1] + 65536) % 65536; if (d !== 1) gaps += d - 1; }
+    // B-2c87: what the stand-in GOT — its kbps (RTP payload bytes) and the frames whose every packet since the last marker arrived
+    const bytes = win.reduce((n, x) => n + x[2], 0); let whole = 0, broken = true;
+    for (let i = 0; i < win.length; i++) { if (i && (win[i][1] - win[i - 1][1] + 65536) % 65536 !== 1) broken = true; if (win[i][3]) { if (!broken) whole++; broken = false; } }
     const lag = mw.length > 1 ? Math.round((mw[mw.length - 1][0] - mw[0][0]) - ((mw[mw.length - 1][1] - mw[0][1] + 4294967296) % 4294967296) / 90) : null;
     const relay = (await wr.poll(s.key, 0, -1, 0)).relay;
     const agent = (await dmL.streamStats(s.sid)).stats;
     await wr.stop(s.key); wr.shutdown(); b.pc.close();
-    return { fps: Math.round((mw.length * 10000) / (z - a)) / 10, gaps, lag, relay, agent, firstMs };
+    return { fps: Math.round((mw.length * 10000) / (z - a)) / 10, gaps, lag, relay, agent, firstMs, kbps: Math.round((bytes * 8) / (z - a)), whole: Math.round((whole * 10000) / (z - a)) / 10 };
   }
   // RUN A: THE UDP LEG, past the 2 Mbps link — a forged PING and a stray DATA land mid-run
   let addrBefore = null;
@@ -887,6 +905,28 @@ console.log('§10 THE UDP LEG: the daemon\'s own datagrams to the hub relay — 
   // RUN B: RED CONTROL — the device-link path alone through the same link
   const Bc = await relayedRun({ udpLeg: false });
   ok(Bc.fps < 10 && Bc.relay.via === 'link' && Bc.relay.leg === null && A.fps / Math.max(0.1, Bc.fps) >= 3, `RED CONTROL: the device-link path alone through the same ${CAP} kbps link — ${Bc.fps} fps (lag +${Bc.lag} ms in 10 s); the leg carries ${(A.fps / Math.max(0.1, Bc.fps)).toFixed(1)}× the pictures`, { fps: Bc.fps, lag: Bc.lag, via: Bc.relay.via });
+  // B-2c87 (主开发 r9541): THE MEASURE — the device link alone (udpLeg: false), the 8 Mbps fixture, the cap lifted and a delay PLACED on
+  // each chunk: 1 ms (Node's timers: each way ≥ 1 ms), 30 ms, and the 400 ms CONTROL — the window's ceiling (256 KiB a round trip ≈
+  // 5.2 Mbps under the 8 the source sends), run 20 s so the excess outgrows the loopback's buffers and the machine's gate drops
+  const WIN_KBPS = (rtt) => Math.round((262144 * 8) / rtt); // the mux window (src/agentd/mux.js INITIAL_WINDOW) a round trip, in kbps
+  const MEASURE = {};
+  for (const [rtt, secs] of [[1, 10], [30, 10], [400, 20]]) { LINK_RTT = rtt; MEASURE[rtt] = await relayedRun({ udpLeg: false }, { secs }); }
+  LINK_RTT = 0; await sleep(1000); // the chunks still held land (in order) before the cap's runs go on
+  const counted = (m) => { const d = SM.relayDropsOf(m.agent && m.agent.relay, m.relay); return { machine: d && d.machine ? d.machine.total : 0, full: d && d.machine ? d.machine.full : 0, hub: d && d.hub ? d.hub.stalled : 0, rows: !!(m.agent && m.agent.relay && m.agent.relay.drops) && typeof m.relay.stalled === 'number' }; };
+  for (const rtt of [1, 30, 400]) {
+    const m = MEASURE[rtt], d = counted(m), ag = m.agent || {};
+    console.log(`  MEASURE · placed RTT ${rtt} ms (the window allows ${WIN_KBPS(rtt)} kbps) · the device link alone · the 8 Mbps fixture: the stand-in got ${m.fps} fps (${m.whole} whole) at ${m.kbps} kbps, ${m.gaps} RTP gaps, its lag +${m.lag} ms · the agent sent ${ag.fps} fps at ${ag.kbps} kbps · the hub relay up ${m.relay.up} down ${m.relay.down} dropped ${m.relay.dropped} (stalled ${m.relay.stalled}, ${m.relay.stalls} stalls) · the machine dropped ${d.machine} (full ${d.full})`);
+  }
+  for (const rtt of [1, 30]) {
+    const m = MEASURE[rtt], d = counted(m);
+    ok(m.relay.via === 'link' && m.relay.leg === null && Number.isFinite(m.fps) && Number.isFinite(m.kbps) && gateOf(d.rows) && m.gaps <= d.machine, `THE MEASURE at a placed RTT of ${rtt} ms: read whole (the stand-in's and the agent's numbers, the hub relay's, the machine's drops) and every RTP gap the stand-in saw (${m.gaps}) is a datagram the road counted (${d.machine})`, { fps: m.fps, whole: m.whole, kbps: m.kbps, gaps: m.gaps, lag: m.lag, agent: m.agent && { fps: m.agent.fps, kbps: m.agent.kbps, relay: m.agent.relay }, relay: m.relay });
+  }
+  const M4 = MEASURE[400], d4 = counted(M4);
+  ok(M4.relay.via === 'link' && gateOf(d4.rows) && M4.kbps < 0.8 * 8000 && M4.kbps <= WIN_KBPS(400) * 1.1 && d4.full > 0 && M4.gaps > 0 && M4.gaps <= d4.machine, `THE CONTROL at a placed RTT of 400 ms: the window's ceiling shows — the stand-in got ${M4.kbps} kbps of the 8000 sent (the window allows ${WIN_KBPS(400)}), ${M4.gaps} RTP gaps, every one a datagram the machine counted (${d4.machine}, ${d4.full} at its full backlog)`, { kbps: M4.kbps, fps: M4.fps, whole: M4.whole, gaps: M4.gaps, lag: M4.lag, counted: d4, agent: M4.agent && M4.agent.relay, relay: M4.relay });
+  { // RED by the release's rule (its agent has no drops row, its hub no stalled count): the same control's numbers say nothing of what the stand-in never got
+    const relAgent = { ...(M4.agent && M4.agent.relay) }; delete relAgent.drops; const relHub = { ...M4.relay }; delete relHub.stalled; delete relHub.stalls;
+    ok(M4.gaps > 0 && SM.relayDropsOf(relAgent, relHub) === null, `RED (the release's road, judged by its rule over the control's own numbers): ${M4.gaps} datagrams the stand-in never got, and nothing counted to say so`);
+  }
   // RUN C: a hub that never answers the leg ⇒ the device link from the first picture; answered ⇒ UP; silenced mid-run ⇒ the link again
   let mute = true;
   const C = await relayedRun({ legMute: () => mute }, { src: FIXTURE, secs: 0 });

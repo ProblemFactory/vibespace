@@ -299,7 +299,7 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
   const relayFacts = (s) => {
     const r = s.relay; if (!r) return null;
     const g = r.leg;
-    return { port: r.port, up: r.up, down: r.down, dropped: r.dropped, via: legUsable(s, r) ? 'udp' : 'link', link: !!r.h,
+    return { port: r.port, up: r.up, down: r.down, dropped: r.dropped, stalled: r.stalled, stalls: r.stalls, via: legUsable(s, r) ? 'udp' : 'link', link: !!r.h,
       leg: g ? { addr: g.addr ? `${g.addr.ip}:${g.addr.port}` : null, pings: g.pings, forged: g.forged, replayed: g.replayed, stray: g.stray, up: g.up, down: g.down, heardMsAgo: g.heardAt ? now() - g.heardAt : null, quiet: g.quiet, held: g.held, changes: g.changes.slice(),
         measured: g.measured, trial: g.trial, peer: g.peer, takeSeq: g.takeSeq, peerSeq: g.peerSeq, retakes: g.retakes, dup: g.dup, probes: g.probes, echoes: g.echoes, probeLost: g.probeLost, rttMs: g.rttMs, falls: g.fallsTotal, pinned: g.pinned ? { at: g.pinned.at, falls: g.pinned.falls, why: g.pinned.why } : null, muted: g.muted, verdict: verdictOf(s, g) } : null }; // lane stream-udp-leg-fallback: the leg's health, measured
   };
@@ -472,7 +472,9 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
   /** The relay's ONE UDP socket, bound before the offer (its port and the leg's key ride `stream-offer`). */
   async function bindRelay(s) {
     const sock = dgram.createSocket('udp4');
-    const r = { h: null, sock, peers: new Set(), stallUntil: 0, rest: new Uint8Array(0), up: 0, down: 0, dropped: 0, port: 0, leg: null };
+    // B-2c87 (主开发 r9541): THE UPSTREAM GATE COUNTED — a write the device link refused (its window spent) drops EVERY datagram of the
+    // browser for STALL_MS (its replies and key-frame requests among what it may drop): `stalls` = how often, `stalled` = the datagrams
+    const r = { h: null, sock, peers: new Set(), stallUntil: 0, rest: new Uint8Array(0), up: 0, down: 0, dropped: 0, stalled: 0, stalls: 0, port: 0, leg: null };
     if (udpLeg) {
       const key = crypto.randomBytes(32); // SM.LEG.keyBytes — memory only (test-key-file-law RANDOM32); it reaches the daemon over the device link
       r.leg = { key, mac: (b) => crypto.createHmac('sha256', key).update(b).digest().subarray(0, SM.LEG.macBytes), addr: null, lastCounter: 0, heardAt: 0, aliveAt: 0, dataAt: 0, via: 'link', pings: 0, forged: 0, replayed: 0, stray: 0, up: 0, down: 0, quiet: 0, held: 0, changes: [],
@@ -496,13 +498,13 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
         if (!r.leg.trial) return; // on trial the device link carries it too (make before break)
       }
       const h = r.h;
-      if (!h || now() < r.stallUntil) { r.dropped++; return; }
+      if (!h || now() < r.stallUntil) { r.dropped++; if (h) r.stalled++; return; }
       const fr = SM.relayFrame(rinfo.address, rinfo.port, msg);
       if (!fr) { r.dropped++; return; }
       let more = true;
       try { more = h.write(Buffer.from(fr.buffer, fr.byteOffset, fr.length)); } catch { closeRelay(s); return; }
       r.up++;
-      if (more === false) r.stallUntil = now() + STALL_MS;
+      if (more === false) { r.stallUntil = now() + STALL_MS; r.stalls++; }
     });
     await new Promise((res, rej) => { sock.once('error', rej); sock.bind(0, () => { sock.removeListener('error', rej); res(); }); });
     r.port = sock.address().port;

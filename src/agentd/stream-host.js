@@ -377,7 +377,7 @@ function createStreamHost({ injector = null, log = () => { }, now = Date.now, lo
       bweKbps: s.bweKbps, congested: s.congested, keyRequests: s.keyRequests, codec: s.codec, // lane stream-hdr-passthrough: what is sent (AV1 | H264)
       input: { n: s.inputN, refused: s.inputRefused, dropped: s.inputDropped }, ackMs: s.ackMs,
       source: s.source ? s.source.kind : null,
-      relay: s.relay ? { peers: s.relay.shims.size, forwarded: s.relay.fwd, port: s.relay.port, via: s.leg && s.leg.state === 'up' ? 'udp' : 'link', leg: s.leg ? s.leg.facts() : null } : null,
+      relay: s.relay ? { peers: s.relay.shims.size, forwarded: s.relay.fwd, drops: { ...s.relay.drops }, port: s.relay.port, via: s.leg && s.leg.state === 'up' ? 'udp' : 'link', leg: s.leg ? s.leg.facts() : null } : null,
       directInbound: s.directInbound,
       mic: s.mic ? s.mic.stats() : s.micOffered ? { state: 'idle' } : null, // lane stream-mic-road: where the viewer's voice IS going (src/desktop-mic.js)
       audio: s.audioOffered ? soundStats(s) : null, // lane speaker-passthrough-v1: the machine's sound — off | starting | live | failed, its packets, its kbps
@@ -572,7 +572,11 @@ function createStreamHost({ injector = null, log = () => { }, now = Date.now, lo
   // ── the relay: the hub's ONE forward ⇄ a UDP shim per remote address ⇄ werift's own host candidate ──
   function openRelay(s) {
     return new Promise((resolve) => {
-      const r = { port: 0, conn: null, shims: new Map(), fwd: 0, rest: new Uint8Array(0), target: null, server: null, closed: false };
+      // B-2c87 (主开发 r9541 — no silent drop on the relay road): EVERY datagram the relay drops is COUNTED by its cause — `full`: the
+      // forward's backlog past relayQueueBytes (UDP semantics, the road slower than the source); `noForward`: no hub forward yet;
+      // `oversize`: over relayMaxDatagram; `noShim`: a browser's datagram with no shim to carry it (no host target yet, or relayMaxPeers
+      // reached). The stats' relay row carries them (additive: an older hub reads nothing of them)
+      const r = { port: 0, conn: null, shims: new Map(), fwd: 0, drops: { full: 0, noForward: 0, oversize: 0, noShim: 0 }, rest: new Uint8Array(0), target: null, server: null, closed: false };
       r.close = () => { r.closed = true; try { r.server.close(); } catch { } try { r.conn && r.conn.destroy(); } catch { } for (const sh of r.shims.values()) { try { sh.close(); } catch { } } r.shims.clear(); };
       const shimFor = (ip, port) => {
         const key = `${ip}:${port}`;
@@ -584,9 +588,11 @@ function createStreamHost({ injector = null, log = () => { }, now = Date.now, lo
         sh.on('message', (msg, from) => {
           if (!r.target || from.port !== r.target.port) return; // werift's socket answers (a loopback shim hears only local senders; the source address may be 127.0.0.1)
           if (s.leg && s.leg.send(ip, port, msg)) { r.fwd++; return; } // the UDP leg is up: the hub hears it over plain UDP
-          if (!r.conn) return;
+          if (!r.conn) { r.drops.noForward++; return; }
           const fr = SM.relayFrame(ip, port, msg);
-          if (fr && r.conn.writableLength < L.relayQueueBytes) { r.conn.write(fr); r.fwd++; }
+          if (!fr) { r.drops.oversize++; return; }
+          if (r.conn.writableLength >= L.relayQueueBytes) { r.drops.full++; return; } // the road is slower than the source: dropped like UDP, COUNTED
+          r.conn.write(fr); r.fwd++;
         });
         sh.bind(0, '127.0.0.1');
         r.shims.set(key, sh);
@@ -596,7 +602,7 @@ function createStreamHost({ injector = null, log = () => { }, now = Date.now, lo
       r.deliver = (ip, port, payload) => {
         if (!r.target) r.target = hostTarget(s);
         const sh = r.target ? shimFor(ip, port) : null;
-        if (sh) { sh.send(Buffer.from(payload), r.target.port, r.target.ip); r.fwd++; }
+        if (sh) { sh.send(Buffer.from(payload), r.target.port, r.target.ip); r.fwd++; } else r.drops.noShim++;
       };
       r.server = net.createServer((c) => {
         if (r.conn || r.closed) { c.destroy(); return; } // ONE forward: the hub's
