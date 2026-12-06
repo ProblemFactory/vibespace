@@ -804,6 +804,38 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const fRed = await fresh(mutantCopies('browser-passkey-fresh', REPO).write('src/server/browser-dialogs.js', anchored(dsF, "    if (!e.pk.auth && !person && pks && e.pk.armed) { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrain(w, e, () => pkPairFresh(w, e, 'at a sign-in')); if (rec.outcome !== 'pending') return; }", '    if (false) { /* (no fresh pairing) */ }', 'no fresh pairing'), 'no-fresh-pairing'));
     ok(fRed.atArm === null && !fRed.auth && fRed.keys.length === 0 && fRed.released === 1, '⑫ RED «left without for good» (stage 2 as lined): the sign-in is released to Chrome\'s own window, no authenticator, no key', fRed);
   }
+  // ⑫b THE PICK FORM of stage 2 (主开发 r9388; the person's-tab law of r9271 / r9274): pkPairFresh LOOKS AGAIN BY THE TAB's HOLDER, never
+  // the watch's mode alone. The agent's sign-in on T1 (no authenticator: the arm's pairing answered nothing) pairs a fresh one inside the
+  // tab's drain; while that pairing is out the keeper names T1 the person's (Browse yourself, on the agent's watch): what it paired is taken
+  // away again (removed, then WebAuthn disabled), nothing is written, and the sign-in goes to Chrome's own window. RED: the looks by the
+  // watch's mode alone (stage 2 as lined) write the agent's fresh authenticator on the person's tab
+  {
+    const freshPerson = async (modPath) => {
+      const names = { [HK]: [], [CK]: ['T1', 'T2'] };
+      const X = world2({ holders: 'both', store: VAULT5(), print: false, two: true, names, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); X.world.fail = new Map([['WebAuthn.addVirtualAuthenticator', 'refused by the leg (the arm\'s pairing answers nothing)']]);
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
+      const atArm = authOf5(X); X.world.fail = null;
+      X.world.hold = new Set(['WebAuthn.enable']); X.world.held = [];
+      X.start(1, 'vercel.com');
+      const held = !!(await until2(() => X.world.held.length >= 1, 500));
+      names[HK] = ['T1']; names[CK] = ['T2'];   // the keeper names T1 the person's while the fresh pairing is out
+      const n0 = X.f.log.length;
+      free7(X); await until2(() => released(X) > 0, 1000); await sleep2(10);
+      const a = authOf5(X);
+      const out = { atArm, held, auth: a, alive: !!a && X.world.chrome.auths.has(a), adds: after5(X, n0, 'WebAuthn.addVirtualAuthenticator'), removed: after5(X, n0, 'WebAuthn.removeVirtualAuthenticator'), disabled: after5(X, n0, 'WebAuthn.disable'), released: released(X) };
+      X.D.shutdown(); return out;
+    };
+    const after5 = (X, n0, method) => X.f.log.slice(n0).filter((m) => m.sessionId === 'S-T1' && m.method === method).length;
+    const fp = await freshPerson(null);
+    ok(fp.atArm === null && fp.held && !fp.auth && fp.adds >= 1 && fp.removed === fp.adds && fp.disabled >= 1 && fp.released === 1, '⑫b (the pick form, r9388) the agent\'s fresh pairing on T1 LOOKS AGAIN by the tab\'s holder: T1 named the person\'s while it was out — what it paired taken away (removed, WebAuthn disabled), nothing written, the sign-in to Chrome\'s own window', fp);
+    const dsP = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    let byMode = anchored(dsP, "    if (!pks || w.state !== 'open' || personTab(w, e) || !e.sid || !e.pk.armed || e.pk.auth) return false;   // the pick form (r9388): a tab a person holds", "    if (!pks || w.state !== 'open' || w.mode === 'person' || !e.sid || !e.pk.armed || e.pk.auth) return false;", 'fresh-mode-1');
+    byMode = anchored(byMode, "    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || personTab(w, e)) {   // it LOOKS AGAIN by the tab's holder: named the person's while the pairing was out", "    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || w.mode === 'person') {", 'fresh-mode-2');
+    byMode = anchored(byMode, "      if (personTab(w, e)) await call(w, 'WebAuthn.disable', {}, sid0);   // as the hand-over to the person: Chrome's own window answers it", "      if (w.mode === 'person') await call(w, 'WebAuthn.disable', {}, sid0);", 'fresh-mode-3');
+    const fpRed = await freshPerson(mutantCopies('browser-passkey-fresh-person', REPO).write('src/server/browser-dialogs.js', byMode, 'fresh-by-mode'));
+    ok(fpRed.held && !!fpRed.auth && fpRed.alive, '⑫b RED «the looks by the watch\'s mode alone» (stage 2 as lined): the agent\'s fresh authenticator written on the tab the person now holds', fpRed);
+  }
 }
 
 clearInterval(keepAlive);
