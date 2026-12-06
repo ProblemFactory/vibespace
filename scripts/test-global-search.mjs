@@ -20,6 +20,10 @@ const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const FIX = path.join(REPO, 'scripts/fixtures/global-search');
 const MUT = mutantCopies('global-search', REPO);
+// B-7e49 (主开发 r9218, lane bl-ci): §10's RED CONTROLS whose RUNS cost seconds (each a whole scene over a patched copy, about
+// 350 ms) run in the heavy twin scripts/test-global-search-reds.mjs (GLOBAL_SEARCH_REDS=1, this whole file), moved verbatim
+// (guarded, never re-indented); every law keeps its GREEN leg here
+const REDS = process.env.GLOBAL_SEARCH_REDS === '1';
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof n !== 'string') throw new Error('ok(cond, name, extra?)'); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.log('  ✗ ' + n + (e !== undefined ? ' — ' + (typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 600) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -430,10 +434,13 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   const mg = await migrateScene();
   ok(mg.migrated === 'schema 1 → 3, rows kept' && mg.kept === 1 && !!mg.lastBuild, `an index written by the release (schema 1) is MIGRATED, not dropped: a conversation no transcript reader can read stays found, the index counts as built (${mg.migrated})`, mg);
   ok(mg.reread && mg.stale === 0 && mg.fresh === 1, 'a conversation its transcript can give again is read again, its rows replaced (the release\'s row gone, the transcript\'s words found)', mg);
+  ok(mg.grps && mg.grps.x1 === null && mg.grps['u:7d1e0c2a-1b3c-4d5e-8f90-a1b2c3d4e5f6'] === null && mg.grps['h:1k2j3h:48'] === null && mg.grps.s3 === '' && mg.grps.x2 === null && mg.grps['gm:g-0f0f0f0f:1790000000000'] === 'g-0f0f0f0f', `the migration holds rows by their key's SHAPE: a group card under its own group, the card door's key as a possible peer card; the person's own old row stays theirs — never judged whole (a wrapped frame is judged by its head, as before) (${JSON.stringify(mg.grps)})`, mg);
   // the controls: the change removed ⇒ the legs go RED
   const W2 = read('src/search-index-worker.js'), GE2 = read(GE_REL), O2 = read('src/server/search-index.js');
   const pin = (src, s) => { const n = src.split(s).length - 1; if (n !== 1) ok(false, `the control's anchor is in its file once: ${s}`, n); return s; };
   const wmut = (from, to, tag) => MUT.write('src/search-index-worker.js', editAnchor(W2, pin(W2, from), to, "src/search-index-worker.js"), tag);
+  if (!REDS) console.log('  §10 CONTROLS (fourteen, each a whole scene over a patched copy: no judge, no sweep, no group gate, no whole digest, a 4-unit floor, the bytes only, the set not grown, a boot on the loop, no wait for the whole set, the schema step, every user row, no card key, the live door\'s group, every row of no group): run by the heavy twin test-global-search-reds (B-7e49)');
+  if (REDS) {
   const oj = await scene(wmut('const body = judgeRow(mid, M.textOf(m), grp);', 'const body = M.textOf(m);', 'nojudge'));
   ok(oj.lateRows >= 1 && oj.rebuilt >= 2, `CONTROL (no judge at the write): a conversation indexed after the clear and a rebuild find the words again (${oj.lateRows}, ${oj.rebuilt})`, oj);
   const os2 = await scene(wmut('  for (const [gid, f] of Object.entries(fresh)) {\n    if (!CL.has(gid)) continue;', '  for (const [gid, f] of []) {\n    if (!CL.has(gid)) continue;', 'nosweep'));
@@ -454,7 +461,6 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   ok(onw.p6after >= 1, `CONTROL (no wait for the whole set at a boot): the first search answers from the cache-only set and finds the words (${onw.p6after})`, onw);
   const omg = await migrateScene(wmut("if (!fresh && uv > 0 && uv < SCHEMA_VERSION && migrate())", "if (false)", 'nomigrate'));
   ok(omg.kept === 0, `CONTROL (the schema step drops the index, as before the cure): the conversation no transcript reader can read is gone from search (${omg.kept})`, omg);
-  ok(mg.grps && mg.grps.x1 === null && mg.grps['u:7d1e0c2a-1b3c-4d5e-8f90-a1b2c3d4e5f6'] === null && mg.grps['h:1k2j3h:48'] === null && mg.grps.s3 === '' && mg.grps.x2 === null && mg.grps['gm:g-0f0f0f0f:1790000000000'] === 'g-0f0f0f0f', `the migration holds rows by their key's SHAPE: a group card under its own group, the card door's key as a possible peer card; the person's own old row stays theirs — never judged whole (a wrapped frame is judged by its head, as before) (${JSON.stringify(mg.grps)})`, mg);
   const omk = await migrateScene(wmut('    if (!have.has(\'grp\')) markPeerShaped();', '    if (!have.has(\'grp\')) db.exec("UPDATE msg SET grp = \'\' WHERE role = \'user\'");', 'everyuser'));   // stale-pins: kept (the RED control puts the release's text back)
   ok(omk.grps && omk.grps.x1 === '', `CONTROL (every release user row held as a peer card, as the cure had it): the person's own row is judged whole — the leg goes RED (${JSON.stringify(omk.grps)})`, omk);
   const ok2 = await scene(wmut("  if (typeof mid === 'string' && mid.startsWith('gm:')) {", "  if (false) {", 'nokey'));
@@ -465,6 +471,7 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   const ogp = await scene(wmut("if ((grp === '' || grp === gid) && c.wholes.get(h) === f.length", "if ((!grp || grp === gid) && c.wholes.get(h) === f.length", 'anyrow'));
   ok(ogp.ownStays === 0, `CONTROL (every row of no group judged whole): the person's own message is hidden — the precision leg goes RED (${ogp.ownStays})`, ogp);
   ok(os3.bootSync >= 1, `CONTROL (a boot reads the set on the loop): the start does a synchronous log read (${os3.bootSync})`, os3);
+  }
   // R2 (the cure's reader): a cleared group whose log cannot be read at a boot is named PARTIAL and never cached — asked
   // again, never handed over as a «whole» set
   {

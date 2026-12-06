@@ -22,6 +22,7 @@
   "5dbeee46f-20261206005650-box (test-exited-by-itself-roads only: the whole suite with the three sections its twin runs, a run of one on the SECOND test machine (lane bl-chat-c, B-882d's wider gap, 主开发 r9208) — not a runner time; the next refresh replaces it)",
   "9be78996e-20261206011808-both (test-stop-record-reds only: the FIRST test machine's ALONE read of the same whole file with every red, the box zone — test-stop-record at the probe 9be78996e, before its costly reds were guarded into this twin — lane bl-jobs, 主开发 r9007 (2) / r9236 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "e673a48b4-20261206010322-box (test-hub-boot-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-hub-boot at e673a48b4 (the train tip a2819bef0 plus a probe file), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9218 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
+  "e673a48b4-20261206010322-box (test-global-search-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-global-search at e673a48b4 (the train tip a2819bef0 plus a probe file), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9218 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "625ef77a7-20261210053524-box (test-agy-move-resume only: the kit's machine-1 heavy-mode read, ALL PASS (24) first try — lane bl-accounts, B-4373 slice 1a, 主开发 r10995 (c) — not a runner time; the next refresh replaces it)",
   "b1e772fd0-20261210151946-box (test-agy-move-chrome only: the kit's machine-1 heavy read with its picture, ALL PASS (11) first try in 10088 ms, before r11158's legs — lane bl-accounts, B-4373 slice 1a, 主开发 r11128 — not a runner time; the next refresh replaces it)"
  ],
@@ -252,6 +253,7 @@
   "test-gear-menu": 25094,
   "test-get-usage-parse": 75,
   "test-ghost-host-heal": 10494,
+  "test-global-search-reds": 10041,
   "test-global-search-ui": 78743,
   "test-gmail-sync": 386,
   "test-graduate-dial": 71,
