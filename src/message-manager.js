@@ -1151,8 +1151,12 @@ class MessageManager extends MessageWindow {
     if (!tomb || typeof tomb !== 'object') return;
     const uuid = tomb.uuid || null;
     const messageId = tomb.message?.id || tomb.id || null;
-    const ids = applyRewound(this.messages, rewoundByRecord(this.messages, { uuid, messageId }), 'superseded');
-    if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(this.messages, ids);   // E4 stage 2a: a pass records the marks it set
+    // E4 stage 2b (主开发 r9480): under a pass's ledger the retracted message may have left as a ROW — read as the heal's leaf is (its
+    // uuid named, so a row of that hash carries it); the mark a row takes so is drawn only on the card whose own id matches (rangeIn)
+    const list = this._ledger && uuid ? this._cutCards({ targetUuid: uuid }) : this.messages;
+    const ids = applyRewound(list, rewoundByRecord(list, { uuid, messageId }), 'superseded');
+    if (this._ledger && this._ledger.noteMarked) this._ledger.noteMarked(list, ids, { uuid, messageId });   // E4 stage 2a/2b: a pass records the marks it set
+    if (this._ledger && list !== this.messages) this._ledger.commit(list);
     if (!ids.length) return;
     if (emit) this._emit(rewoundOp({ harness: 'claude', toMessageId: ids[0], ids, kind: 'superseded', ts: this._currentTs }));
   }
