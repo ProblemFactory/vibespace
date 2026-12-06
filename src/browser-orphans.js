@@ -143,8 +143,20 @@ const clock = (ms) => { const d = new Date(num(ms)); return String(d.getUTCHours
  *     or its renderer)                                            the user may want; the restart verdict judges its renderer)
  *   · no page reached within the bound                 ⇒ end
  */
-function reownVerdict({ daemonAnswered = false, active = false, ask = null } = {}) {
-  if (!daemonAnswered) return { act: 'end', why: 'its daemon did not answer (session info) within its bound' };
+/** B-346d (主开发 r9290) — NOT ANSWERED IS NOT DEAD: a page held by its own dialog keeps the driver's daemon from answering anything
+ *  for about thirty seconds (measured on the real driver: the keeper's own session-info ask ran out at 15 006 ms behind a navigation the
+ *  page's leave-page dialog held, the next answered 11 994 ms later). The RECORDED process (its pid and start: `recorded`) whose
+ *  pages are reached is the record's own and stays live; where the pages are not reached either, the verdict stands */
+const SILENT_WHY = 'its daemon did not answer its session info in time — a page\'s own dialog may be holding it; its page answers, so it is kept';
+function pagesReached(ask) {
+  const pages = ask && typeof ask === 'object' && ask.list === true && Array.isArray(ask.pages) ? ask.pages.filter((x) => x && typeof x === 'object') : [];
+  return pages.some((x) => x.reached === true || x.answered === true);
+}
+function reownVerdict({ daemonAnswered = false, active = false, ask = null, recorded = false } = {}) {
+  if (!daemonAnswered) {
+    if (recorded && pagesReached(ask)) return { act: 're-own', why: SILENT_WHY, silent: true };
+    return { act: 'end', why: 'its daemon did not answer (session info) within its bound' };
+  }
   if (!active) return { act: 'end', why: 'its daemon answered but runs no browser' };
   if (!ask || typeof ask !== 'object') return { act: 're-own', why: 'its daemon answers (no endpoint recorded to ask its page)' };
   const pages = Array.isArray(ask.pages) ? ask.pages.filter((x) => x && typeof x === 'object') : [];
@@ -154,6 +166,27 @@ function reownVerdict({ daemonAnswered = false, active = false, ask = null } = {
   const reached = pages.filter((x) => x.reached === true || x.answered === true).length;
   if (reached) return { act: 're-own', why: `its page answers (${reached} of ${pages.length})` };
   return { act: 'end', why: `none of its ${pages.length} page(s) answered within the bound` };
+}
+/** B-346d (主开发 r9284): THE STOP's SWEEP OF ITS NAMESPACE, judged — PURE. `answers` = one a session whose socket stands in the
+ *  record's own namespace folder: the driver's launch-free word for it ({session, answered, active, pid, socketDir}) and the start
+ *  read for its pid; a table pid (`tablePid`, never signalled) names one that did not answer. PROVEN = it answered, runs, its socket
+ *  folder IS this record's namespace folder (`runDir`), and its start is read and at or after the record's (born under this record);
+ *  anything else is LEFT, with its why → { prove: [{session, pid, starttime}], leave: [{session, pid|null, why}] } */
+function namespaceVerdict(answers = [], { runDir = '', recStart = null } = {}) {
+  const prove = [], leave = [];
+  const st0 = recStart == null || String(recStart) === '' ? null : Number(recStart);
+  for (const a of Array.isArray(answers) ? answers : []) {
+    if (!a || typeof a !== 'object') continue;
+    const session = String(a.session || '?').slice(0, 80), pid = Number.isInteger(a.pid) && a.pid > 1 ? a.pid : null;
+    if (!a.answered) { leave.push({ session, pid: Number.isInteger(a.tablePid) && a.tablePid > 1 ? a.tablePid : null, why: 'it did not answer its session info within its bound (a page\'s own dialog may hold it): not proven, left' }); continue; }
+    if (!a.active || !pid) continue;   // nothing runs under that session: nothing to end
+    if (!runDir || String(a.socketDir || '') !== String(runDir)) { leave.push({ session, pid, why: 'its socket folder is not this record\'s namespace: not proven, left' }); continue; }
+    const st = a.starttime == null || String(a.starttime) === '' ? NaN : Number(a.starttime);
+    if (!Number.isFinite(st)) { leave.push({ session, pid, why: 'its start could not be read: not proven, left' }); continue; }
+    if (st0 != null && Number.isFinite(st0) && st < st0) { leave.push({ session, pid, why: 'it was born before this record: not proven, left' }); continue; }
+    prove.push({ session, pid, starttime: a.starttime });
+  }
+  return { prove, leave };
 }
 /** The boot's ONE journal line per daemon it judged (re-owned or ended). */
 function reownLine({ pid, profileId = '', label = '', act, why, result = null } = {}) {
@@ -169,4 +202,4 @@ function reportLine({ pid, startedAt = 0, now = 0 } = {}) {
   return `the browser daemon pid ${pid} (up ${durText(num(now) - num(startedAt))}) has no browser and was not started by this keeper (no launch mark, no record) — reported, left running`;
 }
 
-module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, daemonMark, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine };
+module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict };

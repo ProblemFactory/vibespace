@@ -115,7 +115,7 @@ export const ROWS = [
   ['src/server/browser-keeper.js', "try { process.kill(pid, 'SIGTERM'); SL.noteSignal(pid, site, 'SIGTERM', now(), starttime); } catch { /* gone meanwhile */ }", 'starttime', 'same\\(\\)', 'a launched Chrome (pid+starttime)', 8],
   ['src/server/browser-keeper.js', "if (same()) { try { process.kill(pid, 'SIGKILL')", 'starttime', 'same\\(\\)', 'the same'],
   ['src/server/browser-keeper.js', "try { process.kill(rec.pid, 'SIGTERM'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGTERM', now(), rec.starttime); } catch { /* gone */ }", 'starttime', "v === 'ours'", 'a browser record (pidVerdictOf: pid+starttime)', 6],
-  ['src/server/browser-keeper.js', "if (F.pidAlive(rec.pid)) { try { process.kill(rec.pid, 'SIGKILL')", 'starttime', "v === 'ours'", 'the same', 8],
+  ['src/server/browser-keeper.js', "if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGKILL')", 'starttime', "v === 'ours'", 'the same — B-346d (主开发 r9284): its pid and start read again at the signal', 8],
   // lane usage-fold-worker-exit-hook: THE re-raise past a join bound (usage-index, search-index and the usage ledger's fold workers)
   ['src/server/exit-hook.js', "process.kill(process.pid, 'SIGTERM')", 'self', 'process.pid', 'itself'],
   ['src/server/exit-hook.js', "process.kill(process.pid, 'SIGKILL')", 'self', 'process.pid', 'itself'],
