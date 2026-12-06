@@ -6016,9 +6016,6 @@ class ChatView {
   _applyRewound(data) {
     const ids = Array.isArray(data?.ids) ? data.ids : [];
     const kind = data?.kind === 'superseded' ? 'superseded' : 'rollback';
-    // E4 stage 2a (主开发 r9280 (6)): a cut whose anchor lies before this view's window — the hub's manager does not hold it — names it:
-    // the older cards this page holds (E1's and the range's) take the cut's own rule (chat-view-seek _markOlderFrom)
-    if (!ids.length && typeof data?.targetUuid === 'string' && data.targetUuid) { this._markOlderFrom(data.targetUuid, kind); return; }
     if (!ids.length) return;
     const want = new Set(ids);
     for (const m of this._messages) if (m && want.has(m.id)) m.rewound = kind;

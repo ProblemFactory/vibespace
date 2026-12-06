@@ -965,38 +965,40 @@ console.log('§23 STAGE 2a — THE CARDS THE CONVERTER CARRIES (主开发 r9280 
     `the repeated call's card in the first use's range (lines ${a}–${b}) is the whole's — RED (stage 1's copy): ${J(kindsOf(dOld.filter((x) => x.id === DUP)))}`, dNow.slice(0, 4));
 }
 
-console.log('§24 STAGE 2a — THE LIVE REWIND\'s ANCHOR (主开发 r9280 (6)): a cut reaching back past the resident names its anchor, the page\'s rule marks the older cards it holds as the whole does — RED: stage 1\'s manager');
+console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes a far cut — the op and its page rule left; a resident whose records do not reach the start strikes its own cards before a cut whose anchor lies before it, and reads a heal there — RED: the tip\'s manager');
 {
-  const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
-  const OLD = copyOfSrc('src/message-manager.js', anchored(read('src/message-manager.js'), /^ {6}else if \(!c\.placed && typeof targetUuid === 'string' && targetUuid\) this\._emit\(rewoundOp\([^\n]*\n/m, '', "§24 stage 1's manager (6)"));
   const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
-  const target = JSON.parse(D.L[D.mark.deep3]).uuid, t0 = D.mark.deep10, cut = D.mark.cut;
-  // the resident: D from ask 10 (its anchor, ask 3, older), the cut's row and the record after it fed LIVE
-  const live = (Ctor) => {
-    const mm = new Ctor(PREFIX, { threadId: SID }), ops = [];
-    mm.convertHistory(D.L.slice(t0, cut).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r)));
-    mm.onOp((op) => ops.push(op));
-    for (const l of D.L.slice(cut, cut + 2)) mm.processLive(JSON.parse(l));
-    return ops.filter((o) => o.op === 'meta' && o.subtype === 'rewound');
-  };
-  const now = live(MessageManager), old = live(OLD.MessageManager);
-  // the page: the older cards it drew before the cut (the whole of the lines before it), each with its line — none marked yet
-  // (the repeated call's card aside: its one card is minted at the first use and written again at the second — §7's stage 2b hold)
-  const before = wholeOf(D.L.slice(0, cut)), held = before.cards.filter((m) => !HUB_ONLY.test(m.id) && before.born.get(m.id) < t0 && m.id !== `${PREFIX}:t:toolu_e4d000000dup`);
-  const cards = held.map((m) => ({ line: before.born.get(m.id), uuid: m.uuid, batchOf: m.batchOf, notice: m.noticeKind === 'rewound', marked: !!m.rewound }));
-  const want = new Set(D.W.cards.filter((m) => m.rewound === 'rollback').map((m) => m.id)), exp = held.filter((m) => want.has(m.id)).map((m) => m.id);
-  const page = (ops) => { const ids = new Set(); for (const o of ops) { const d = o.data || {}; if (!(d.ids || []).length && d.targetUuid) for (const i of HC.olderCutMarks(cards, d.targetUuid)) ids.add(held[i].id); } return [...ids]; };
-  const got = page(now), gotOld = page(old);
-  ok(now.length === 1 && now[0].data.targetUuid === target && J(now[0].data.ids) === '[]' && now[0].data.kind === 'rollback' && exp.length > 0 && J(got.slice().sort()) === J(exp.slice().sort()) && gotOld.length === 0 && old.length === 0,
-    `the live op names the anchor (${now[0] && now[0].data.targetUuid === target ? 'ask 3' : J(now[0] && now[0].data)}), no ids; the page's rule marks the ${got.length} older card(s) of the ${held.length} it holds that the whole marks (${exp.length}) — RED (stage 1's manager): ${old.length} op(s), ${gotOld.length} marked`, { got: got.length, exp: exp.length, extra: got.filter((id) => !exp.includes(id)).slice(0, 3), missed: exp.filter((id) => !got.includes(id)).slice(0, 3) });
-  const twinCards = cards.map((c, i) => ({ ...c, marked: exp.includes(held[i].id) })), none = HC.olderCutMarks(cards, 'e4e40000-0000-4000-8000-0000000fffff');
-  ok(HC.olderCutMarks(twinCards, target).length === 0 && none.length === 0,
-    'the rule marks nothing when the anchor is held already marked (a twin) or not held at all');
-  const SK = read('src/lib/chat-view-seek.js'), CV = read('src/lib/chat-view.js');
-  ok(/if \(typeof msg\.uuid === 'string' && msg\.uuid\) el\.dataset\.uuid = msg\.uuid;/.test(SK) && /if \(msg\.noticeKind === 'rewound'\) el\.dataset\.rewindNotice = '1';/.test(SK)
-    && /const idx = olderCutMarks\(els\.map\(/.test(SK) && /for \(const i of idx\) this\._markRewoundEl\(els\[i\], kind\);/.test(SK)
-    && /if \(!ids\.length && typeof data\?\.targetUuid === 'string' && data\.targetUuid\) \{ this\._markOlderFrom\(data\.targetUuid, kind\); return; \}/.test(CV),
-    'the page: an older card carries its uuid, batch and notice beside its line; the live op with an anchor and no ids marks them by the rule (src/lib/chat-view-seek.js _markOlderFrom)');
+  const MMs = read('src/message-manager.js');
+  // stage 2a's tip (67747b417) as it was: no strike before the resident, the heal read through the cut's ids only
+  const TIP = copyOfSrc('src/message-manager.js', anchored(anchored(MMs,
+    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && \(\(typeof targetUuid[^\n]*\n(?:[^\n]*\n){4}/m, '', "§24 the tip's cut (5)"),
+    /^ {4}if \(!c\.placed && this\.recordsFromStart === false\) return this\.messages\.some[^\n]*\n/m, '', "§24 the tip's heal read (5)"));
+  const t0 = D.mark.deep10, cut = D.mark.cut, recs = (from, to) => D.L.slice(from, to).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r));
+  // the hub's resident: D from ask 10 (its records do not reach the start: rebuildHistory's word), the cut's row back to ask 3, then the rest
+  const resident = (Ctor, extra = null) => { const mm = new Ctor(PREFIX, { threadId: SID }); mm.recordsFromStart = false; mm.convertHistory([...recs(t0, cut + 1), ...(extra ? [extra] : []), ...recs(cut + 1, D.L.length)]); return mm; };
+  const before = (mm) => { const k = mm.messages.findIndex((m) => m.noticeKind === 'rewound'); return { k, notice: k >= 0 ? mm.messages[k] : null, held: k >= 0 ? mm.messages.slice(0, k).filter((m) => m.noticeKind !== 'rewound') : [] }; };
+  const now = before(resident(MessageManager)), old = before(resident(TIP.MessageManager));
+  const rd = now.notice && now.notice.content && now.notice.content[0] && now.notice.content[0].rewindData;
+  ok(now.held.length > 20 && now.held.every((m) => m.rewound === 'rollback') && !!rd && rd.before === true && rd.placed === false && rd.taken === now.held.length && old.held.length === now.held.length && old.held.every((m) => !m.rewound),
+    `a resident from ask 10 (its records not from the start), a cut back to ask 3: its ${now.held.length} cards before the notice are struck, as the whole strikes them, and the notice says the cut began before this view (${J(rd)}) — RED (the tip's manager): ${old.held.filter((m) => m.rewound).length} struck`);
+  const W0 = new Set(D.W.cards.filter((m) => m.rewound === 'rollback').map((m) => m.uuid).filter(Boolean)), withUuid = now.held.filter((m) => m.uuid);
+  ok(withUuid.length > 10 && withUuid.every((m) => W0.has(m.uuid)), `…every one of them the whole marks too (${withUuid.length} by their record's uuid)`);
+  // a HEAL after the far cut: its leaf the uncut tip, a card the resident holds — the CLI kept everything: nothing struck, no notice
+  let tip = null; for (let k = cut - 1; k >= t0 && !tip; k--) { const r = JSON.parse(D.L[k]); if (r.type === 'assistant' && r.message && Array.isArray(r.message.content) && r.message.content[0] && r.message.content[0].type === 'text') tip = r.uuid; }   // the uncut tip: the last answer's card
+  const HEAL = { type: 'last-prompt', lastPrompt: 'deep ask 3', explicit: true, sessionId: SID, leafUuid: tip };
+  const h = resident(MessageManager, HEAL), ho = resident(TIP.MessageManager, HEAL);
+  ok(h.messages.every((m) => !m.rewound && m.noticeKind !== 'rewound') && ho.messages.some((m) => m.noticeKind === 'rewound'),
+    `a heal naming the uncut tip after a cut whose anchor lies before the resident: nothing struck, no notice — RED (the tip's manager): the heal unread, a notice drawn (${ho.messages.filter((m) => m.rewound).length} struck there)`);
+  // a resident whose records DO reach the start, an anchor it does not hold (not in this file): nothing struck, the notice as it stood
+  const W1 = new MessageManager(PREFIX, { threadId: SID }); W1.recordsFromStart = true;
+  W1.convertHistory([...recs(0, cut), { ...JSON.parse(D.L[cut]), cutUuid: 'e4e40000-0000-4000-8000-0000000fffff' }, ...recs(cut + 1, D.L.length)]);
+  const w1 = W1.messages.find((m) => m.noticeKind === 'rewound');
+  ok(!!w1 && W1.messages.every((m) => !m.rewound) && w1.content[0].rewindData.placed === false && !w1.content[0].rewindData.before,
+    'a whole conversion (its records from the start) with an anchor it does not hold: nothing struck, the notice «not in this view» as it stood');
+  // (1) THE FAR CUT's OP LEFT (no live road): the manager has no op without ids, the page no branch for one, no attribute for it
+  const RO = read('src/rewind-ops.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js'), HCs = read('src/lib/history-causes.js');
+  ok(!/targetUuid \}\)\);/.test(MMs) && !/targetUuid/.test(RO) && !/targetUuid/.test(CV) && !/_markOlderFrom|olderCutMarks|dataset\.uuid|rewindNotice/.test(SK) && !/olderCutMarks/.test(HCs),
+    'the far cut\'s op and its page rule are gone (no live road makes one: the stream carries no rewind row, the door refuses an anchor it does not hold, the CLI\'s answer cuts only a held echo)');
 }
 
 console.log(fail ? `✗ ${fail} failed, ${pass} passed` : `ALL PASS (${pass})`);
