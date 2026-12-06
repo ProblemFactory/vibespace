@@ -187,6 +187,19 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** THE TIER, now. Every agent answer asks it first and again after every await. */
   const tierNow = (ctx, cred) => { const e = eng(); return e && typeof e.apiTierFor === 'function' ? e.apiTierFor(ctx, cred) : { tier: 'none', perDay: null }; };
   const NOT_GRANTED = () => ({ ok: false, code: 'api_not_granted', error: 'this conversation has no API access to that credential (or there is no such credential) — `vibespace-channels api creds` lists yours; the user grants more in Channels → the account → API access…' });
+  // B-a64a's third part (lane lg-providers, 主开发 r9196 / r9269): WHILE TASK GROUPS ARE HELD UNREAD a call that reads no tier is refused BY
+  // NAME (src/channel-api.js groupsUnreadNow) — the SAME for any credential id (no oracle while the membership cannot be read), never the
+  // revoke's word; past GROUPS_UNREAD_BOUND_MS of ONE conversation's unread spell, its own closed code (groupsUnreadBound) that tells an
+  // agent to stop trying. Nothing is loosened: every such act was refused at once before, and still is. The clock is read at calls only,
+  // in memory (no timer; a hub start carries none); the store's read ends every spell (offShapeLift below)
+  const groupsHeldNow = () => require('./groups-hold.js').held();
+  const unreadSince = new Map();   // conversation id → the first call of its unread spell that read no tier (at most 5000; the oldest leave)
+  const noTier = (ctx) => {
+    if (!groupsHeldNow()) { if (unreadSince.size) unreadSince.clear(); return NOT_GRANTED(); }
+    const k = String((ctx && ctx.id) || '');
+    if (!unreadSince.has(k)) { if (unreadSince.size >= 5000) unreadSince.delete(unreadSince.keys().next().value); unreadSince.set(k, now()); }
+    return now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();
+  };
 
   /** A mount's bearer: the stored access token while fresh, else ONE refresh with the mount's own client at the row's
    *  declared token endpoint (`refresh`). */
@@ -271,14 +284,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     try {
     let token;
     try { token = await c.bearer(); } catch (e) { return { ok: false, code: 'api_cred_expired', error: `the credential cannot be used now (${String((e && e.message) || e).slice(0, 200)}) — the user re-authorizes it in Channels` }; }
-    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();   // the revoke may have landed while the token was read
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);   // the revoke may have landed while the token was read
     let res, cur = req, hops = 0;
     const seen = [F.addressOf(req)];
     try {
       for (;;) {
         c.charge();
         res = await vendorFetch(F.urlOf(cur), { method: cur.method, headers: { ...cur.headers, authorization: `Bearer ${token}` }, body: cur.body || undefined }, F.vendorRowOf(c), ac ? ac.signal : null);
-        if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };   // …or while the vendor answered: the answer is withheld (the audit keeps that it ran)
+        if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };   // …or while the vendor answered: the answer is withheld (the audit keeps that it ran)
         const location = res.headers.get('location');
         if (!F.REDIRECT_STATUSES.includes(res.status) || !location) break;
         if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {});   // the 3xx's own body is never read
@@ -293,7 +306,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     let b;
     try { b = await readBounded(res); }
     catch (e) { if (stream && stream.signal && stream.signal.aborted) return { ...{ ok: false, code: 'api_stream_stopped', error: 'the asking call ended before the file came — nothing was kept' }, status: res.status }; return { ok: false, code: 'api_vendor_unreachable', status: res.status, error: `the vendor's answer stopped coming (${String((e && e.name === 'TimeoutError' ? e.message : e && e.message) || e).slice(0, 200)})` }; }   // r8348 (b): an answer that stops is ended by its deadline and said
-    if (tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
+    if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };
     // the bearer itself never rides an answer — a vendor echo of the request is cut out of ANY body, binary too (verify r1 M5)
     const hdrs = F.responseHeaders(res.headers);
     for (const k of Object.keys(hdrs)) hdrs[k] = hdrs[k].split(token).join(REDACTED);
@@ -389,7 +402,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     try { k = await eng().apiKeep({ cred, conv: ctx.id, id: stream.id, at, name, mime, stated, stream: body(), bound: stream.bound }); }
     catch (e) { k = { ok: false, code: 'api_stream_broken', error: String((e && e.message) || e).slice(0, 200) }; }
     if (!k || !k.ok) cancel();   // a keep that never read the body (refused while held) leaves no socket reading
-    if (revoked || tierNow(ctx, cred).tier === 'none') return { ...NOT_GRANTED(), withheld: true, status: res.status };
+    if (revoked || tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx), withheld: true, status: res.status };
     if (stopped) return { ok: false, code: 'api_stream_stopped', status: res.status, error: 'the asking call ended before the file came — nothing was kept' };
     if (slow) return { ...F.streamTooSlow(TOTAL_MS, { received: got }), status: res.status };
     // the full round's fold (e): a stop that lands AFTER the last chunk — the caller is gone: what landed goes again, nothing is kept for it
@@ -418,14 +431,14 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  (主开发 r8076 (1)) — never «not found», never an empty read. */
   const accountGone = (cred) => { const e = eng(); try { return e && typeof e.apiAccountKnown === 'function' ? !e.apiAccountKnown(String(cred)) : !allCreds().some((x) => x.id === String(cred)); } catch { return false; } };   // a record that cannot be read now is never «removed»
   async function keptFileOf(ctx, cred, id, { sess = null } = {}) {
-    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     if (hold.held()) return heldRefusal();   // the door's own record unread: said by name (api_unread), never «not found»
     const e0 = state.kept[String(id || '')];
     if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || (sess && e0.sess === String(sess)))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348)
     if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
     let f = null;
     try { f = await eng().apiFileOf({ cred: e0.cred, conv: e0.conv, id: String(id), at: e0.at, name: e0.name, mime: e0.mime }); } catch { f = null; }
-    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
     if (!f) return { ok: false, code: 'api_file_gone', error: `«${e0.name}» is no longer on this hub` };
     return { ok: true, file: f.file, bytes: f.bytes, name: f.name || e0.name, mime: f.mime || e0.mime };
@@ -551,7 +564,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function creds(ctx) {
     const list = allCreds().map((c) => ({ ...c, ...tierNow(ctx, c.id) })).filter((c) => c.tier !== 'none');
     const mh = mountsHeldOf();   // B-f276 (r3230's table): mounts.json held — a mount's credentials are UNKNOWN, never «none granted»
-    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin })) };
+    // B-a64a's third part: while Task Groups are held, the credentials held THROUGH one are not listed — said, never a silent shorter list
+    return { ok: true, ...(mh ? { mountsHeld: mh } : {}), ...(groupsHeldNow() ? { groupsHeld: 'they cannot be read right now — the credentials this conversation holds through a Task Group are not listed until they read' } : {}), creds: list.map((c) => ({ id: c.id, kind: c.kind, label: c.label, source: c.source, tier: c.tier, tierSays: F.TIER_SAYS[c.tier] || c.tier, perDay: c.perDay || F.BUDGET_DEFAULT.perDay, perMin: F.BUDGET_DEFAULT.perMin })) };
   }
   /** The vendor's OWN docs + the fence summary — nothing else is "known" by VibeSpace. */
   function docs(ctx, cred) {
@@ -559,7 +573,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const tr = tierNow(ctx, cred);
     const c = tr.tier !== 'none' && allCreds().some((x) => x.id === cred) ? credentialOf(cred) : null;
     const v = F.vendorRowOf(c);
-    if (!v) return NOT_GRANTED();
+    if (!v) return noTier(ctx);
     // B-4e97: the hosts the HELD token reaches; the rest named with the scopes they need (the consent is the owner's)
     const r = F.reachOf(v, c && typeof c.scopes === 'function' ? c.scopes() : null);
     return { ok: true, cred, vendor: v.label, docs: v.docs, hosts: r.reach, ...(r.needs.length ? { needsScope: r.needs, needsScopeSays: 'these hosts need a permission this account\'s sign-in did not ask for — calls there are refused (403); whether its sign-in asks for more is the user\'s decision' } : {}), tier: tr.tier, tierSays: F.TIER_SAYS[tr.tier] || tr.tier, fence: { readByPost: v.readByPost.map(String), sensitive: v.sensitive.map(String), sensitiveAlso: ['DELETE', `a body over ${F.SENSITIVE_BODY / 1024} KiB`, 'an upload'], budget: { perMin: F.BUDGET_DEFAULT.perMin, perDay: tr.perDay || F.BUDGET_DEFAULT.perDay }, bodyMax: F.BODY_MAX, responseMax: F.RESPONSE_MAX } };
@@ -646,7 +660,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the agent's answer is the same either way (no existence oracle). The branch only logs (test-vendor-whitelist §14).
     const tr = tierNow(ctx, cred);
     const c = tr.tier !== 'none' ? credentialOf(cred) : null;
-    if (!c) { if (tr.tier === 'none' && allCreds().some((x) => x.id === cred)) line(asked(), { verdict: 'refused', code: 'api_not_granted' }); return NOT_GRANTED(); }
+    if (!c) { const no = noTier(ctx); if (tr.tier === 'none' && allCreds().some((x) => x.id === cred)) line(asked(), { verdict: 'refused', code: no.code }); return no; }
     const v = F.validateRequest(c, input);
     if (!v.ok) { line(asked(), { verdict: 'refused', code: v.code }); return v; }
     const req = v.req;
@@ -694,7 +708,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
         try { bodyFile = await keepBody(nid, req.body); } finally { filing.delete(nid); }
         if (!bodyFile) { line(req, { verdict: 'refused', code: 'api_body_not_kept' }); return { ok: false, code: 'api_body_not_kept', error: 'the call\'s body could not be kept on disk for the user\'s decision (the storage did not write it) — nothing was filed; call again', touch }; }
         const b2 = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tierNow(ctx, cred).perDay });   // r5729 (b): the budget asked AGAIN (calls in parallel)
-        const gone = tierNow(ctx, cred).tier === 'none' ? NOT_GRANTED() : hold.held() ? heldRefusal() : !b2.ok ? b2 : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
+        const gone = tierNow(ctx, cred).tier === 'none' ? noTier(ctx) : hold.held() ? heldRefusal() : !b2.ok ? b2 : pending().filter((p) => p.cred === cred && p.conv === ctx.id).length >= F.PENDING_MAX ? { ok: false, code: 'api_budget', error: `${F.PENDING_MAX} of your API proposals on this credential wait for the user already — \`vibespace-channels api wait <id>\` until one is decided` } : null;
         if (gone) { dropBodies([bodyFile]); line(req, { verdict: 'refused', code: gone.code }); return { ...gone, touch }; }
       }
       stamps.set(`${cred}|${ctx.id}`, [...(stamps.get(`${cred}|${ctx.id}`) || bs.stamps), now()]);
@@ -711,7 +725,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const trusted = vd.why === 'write-all' && sensitive ? { trust: 'write-all', sensitive } : {};   // 完全信任 · 敏感 on the log line and the chat row
     if (underHour && sentOf(r)) { const t1 = now(); for (const [k0, v0] of hourRan) if (!(v0.until > t1)) hourRan.delete(k0); const hk = hourKey(cred, ctx.id, underHour.cls, underHour.at); hourRan.set(hk, { n: ((hourRan.get(hk) || {}).n || 0) + 1, until: underHour.until }); hourSaid(ctx, cred, c, req, underHour, r); }   // r5931 M4 / (h): every call it sent, shown and counted; r5982 (e): an ended window's count leaves
     line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused', code: r.ok ? null : r.code, status: r.status || null, bytes: r.bytes || 0, ms: r.ms || 0, bodySha: req.body ? crypto.createHash('sha256').update(req.body).digest('hex') : null, ...trusted, redirect: r.ok ? null : r.to ? { to: r.to, why: r.why } : null, ...(underHour ? { by: `window:${underHour.cls}` } : {}) });   // r5809: a call the hour admitted says so
-    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     return { ...r, touch: { ...touch, count: r.status || 0, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
   /** One of the caller's OWN proposals (its outcome, for `wait`); another's = the uniform not-found. */
@@ -723,7 +737,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   /** This conversation's own audit lines on one credential. */
   function logFor(ctx, cred) {
-    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();
+    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     return { ok: true, lines: auditTail(cred, { n: 20, principal: ctx }) };
   }
 
@@ -1037,9 +1051,29 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
 
   // THE STORE READ (groups-hold's change signal): the shapes kept on an unknown end at once — the owner's list never shows one as
   // «always allowed» that no longer applies (the delta read)
+  // B-a64a's third part (主开发 r9269 (b)): AND every standing «always allow» of a credential a Task Group row touches is judged with the
+  // membership AS READ — a principal the read finds below Read + write (a membership write took it out of the group) ends its shape, as a
+  // lowered tier does (verify r1 M1: a re-add asks again; a shape never waits out a removal to allow again by itself). NEVER ON AN UNKNOWN
+  // (r9269 (i)): while held, with no engine to ask, or when the read throws or answers `unknown`, every shape is kept as it is; a
+  // credential no Task Group row touches is never asked (r9269 (ii)). Only shapes go — a waiting card and an hour window are the person's
+  // own and stay (r9269 (iii)); the owner's list is pushed. Each spell of the unread clock ends here too
   const offShapeLift = require('./groups-hold.js').onStoreChange(() => {
-    if (require('./groups-hold.js').held() || !state.shapes.some((s) => s.keptHeld === true)) return;
-    state.shapes = state.shapes.filter((s) => s.keptHeld !== true);
+    if (groupsHeldNow()) return;
+    unreadSince.clear();
+    const e = eng();
+    if (!e || typeof e.apiTierFor !== 'function') return;
+    const KEEP = ['write-ask', 'write-auto', 'write-all'];
+    const stands = (s) => {
+      if (s.keptHeld === true) return false;   // the delta read: a shape kept on an unknown ends at the store's read
+      if (!groupDecides(s.cred)) return true;
+      const sc = shapeCtx(s);
+      if (sc.groupsUnreadable === true || sc.inheritedGroups === null) return true;
+      let t; try { t = e.apiTierFor(sc, s.cred); } catch { return true; }
+      return !t || t.unknown === true || KEEP.includes(t.tier);
+    };
+    let kept; try { kept = state.shapes.filter(stands); } catch { return; }
+    if (kept.length === state.shapes.length) return;
+    state.shapes = kept;
     save(); notifyOwner([]);
   });
   const close = () => { try { offShapeLift(); } catch { } hold.stop(); };

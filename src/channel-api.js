@@ -445,6 +445,18 @@ function streamTooLarge(bound, { stated = null, received = null } = {}) {
   const over = `the ${sizeWords(bound)} the user set for files fetched by themselves — nothing was kept; the user can raise that size in Settings`;
   return refuse('api_stream_too_large', Number(stated) > 0 ? `the vendor says the file is ${sizeWords(Number(stated))}, over ${over}` : `the file ran past ${over}`, { bound, ...(Number(received) > 0 ? { received: Number(received) } : {}) });
 }
+/** B-a64a's third part (lane lg-providers, 主开发 r9196 / r9269): WHILE TASK GROUPS ARE HELD UNREAD, a call that reads no tier is
+ *  refused BY NAME — never the revoke's word — and the SAME for any credential id (one that names no credential, one held through no
+ *  group, one held through a group: no oracle while the membership cannot be read). A refused act loses nothing: it is judged again by
+ *  itself once they read. Past GROUPS_UNREAD_BOUND_MS of one conversation's unread spell (its clock read at its calls only, in memory:
+ *  a hub start carries none) the refusal is its own closed code, which tells an agent to stop trying. */
+const GROUPS_UNREAD_BOUND_MS = 60e3;
+function groupsUnreadNow() {
+  return refuse('groups_unreadable', 'Task Groups cannot be read right now, so access that comes through a Task Group could not be judged — nothing ran; it is judged again by itself once they read: try again in a minute');
+}
+function groupsUnreadBound() {
+  return refuse('api_groups_unread_bound', `whether this conversation still holds access to that credential could not be read for ${Math.round(GROUPS_UNREAD_BOUND_MS / 1000)} s — the Task Groups' folder could not be read; nothing ran. Stop trying it now: it works again by itself once they read, and your always-allowed calls are kept`);
+}
 /** A body that did not finish within the read's whole bound (`ms`): its words (nothing kept). */
 function streamTooSlow(ms, { received = null } = {}) {
   return refuse('api_stream_slow', `the file did not finish coming within ${Math.round(Number(ms) / 60e3)} minutes — nothing was kept; the vendor answered too slowly for one read`, Number(received) > 0 ? { received: Number(received) } : {});
@@ -469,5 +481,5 @@ module.exports = {
   vendorRowOf, reachOf, insufficientScopeOf, validateRequest, classOf, sensitiveOf, shapeOf, verdict, offersAlways, freeze, thaw, digestOf, urlOf,
   bodyKindOf, base64Bytes, SHOWN_PREFIX_BYTES, shownPrefixOf, bodyPartsOf, pictureKindOf, PARTS_MAX, PART_TEXT_MAX, PICTURE_MAX,
   callText, addressOf, redirectRequest, judgeRedirect, retarget, boundResponse, responseHeaders, budgetCheck, auditLine, logTail, LOG_TAIL_MAX, apiGrant,
-  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
+  STREAM_IDLE_MS, STREAM_TOTAL_MS, STREAM_LAND_MARGIN_MS, STREAM_NAME_MAX, GROUPS_UNREAD_BOUND_MS, groupsUnreadNow, groupsUnreadBound, streamRefusal, streamTooLarge, streamTooSlow, keptNameOf,   // B-3774 (b): the streamed read
 };

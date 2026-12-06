@@ -745,6 +745,168 @@ module.exports = { ...adapter, consent: Object.freeze({ mode: 'ephemeral', landi
       && !!out.shape && out.shape.made === 'ran' && out.shape.before >= 1 && out.shape.keptWhileHeld === out.shape.before && out.shape.callWhileHeld === 'api_pending' && out.shape.afterRead === 0 && out.shape.readOnly === 'ran' && out.shape.readOnlyKept === 0,
       'the follow-owed MUST: a proposal filed while Task Groups were held KEEPS its mark — after the store reads, «All agents, except G» never admits it as «in no group» (refused groups_unknown_filed, nothing ran); CONTROL: filed while read, it is judged as read; access THROUGH a Task Group with the store held at the decision is refused groups_unreadable and the card stays pending (never «no longer holds»); an «always» shape kept on the unknown (a write-level group row) never auto-allows, even re-widened while held, and the store\'s read drops it; with a Read-only group row it is dropped at once', out);
   }
+  // B-a64a's THIRD PART (lane lg-providers, 主开发 r9196 / r9269): the channel API's kept write shape while Task Groups are unread. By the
+  // code nothing flows through a shape without its holder's call, and every Task-Group-carried call is refused at once while held; the unit
+  // gives that refusal its NAME (the same for any id), a closed code past 60 s of a conversation's unread spell, a mark on the creds list,
+  // and the store read's PRUNE of a shape whose principal it finds no longer a member — never on an unknown. The REAL engine under the door,
+  // its live roster and its lineage reader as the seams; the door's own `now` as the clock seam.
+  {
+    const GH = require(path.join(REPO, 'src/server/groups-hold.js'));
+    const WIN = require(path.join(REPO, 'src/channel-api-window.js'));
+    const OSRC0 = textOf('src/server/channel-api.js');
+    let heldNow = false; GH.setHeld(() => heldNow);
+    const opened = [];
+    const world = async ({ Orch = ORCH, Eng = ENG, tag = 'w', d = null, e = null, skew = 0 } = {}) => {
+      const dir = d || fs.mkdtempSync(path.join(tmpRoot, `a64a-${tag}-`));
+      const W = { roster: [{ cid: 'conv-A', name: 'Agent A', groups: ['T-G'], inherited: [] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }, { cid: 'conv-C', name: 'Agent C', groups: ['T-G'], inherited: [] }], lineage: () => [], skew, pushed: 0, vendor: 0 };
+      // the live roster as the hub draws it: while the Task Groups store is HELD its state is empty (src/task-groups.js: nothing read), so a row lists no group
+      const eng = e || Eng.create({ dataDir: dir, log: quiet, fetch: async () => { throw new Error('no network'); }, liveSessions: () => { const r = typeof W.roster === 'function' ? W.roster() : W.roster; return heldNow ? r.map((x) => ({ ...x, groups: [], inherited: [] })) : r; }, lineageOf: (ids) => W.lineage(ids) });
+      if (!e) await eng.store.adapters.update((a) => { a.adapters.push({ id: 'acme-1', kind: 'acme', label: 'Acme (test)', enabled: true, options: {} }, { id: 'acme-2', kind: 'acme', label: 'Acme two', enabled: true, options: {} }); });
+      const api = Orch.create({ dataDir: dir, engine: eng, fetchFn: (u, i) => { W.vendor++; return fetchFn(u, i); }, broadcast: (m) => { if (m && m.type === 'channel-api-updated') W.pushed++; }, writer: LW(), now: () => Date.now() + W.skew });
+      opened.push({ api, eng: e ? null : eng });
+      if (!e) {
+        await api.setTiers('acme-1', [{ principal: { kind: 'group', id: 'T-G', name: 'G' }, tier: 'write-ask' }, { principal: { kind: 'agent', id: 'conv-B' }, tier: 'write-ask' }]);
+        await api.setTiers('acme-2', [{ principal: { kind: 'everyone', id: '*' }, tier: 'write-ask', allWrite: true }]);
+      }
+      return { eng, api, W, d: dir };
+    };
+    // the principal as the agent route builds it: its LIVE groups, and the hub's held mark (agent-routes channelPrincipal)
+    const ctxOf = (w, id) => { const r = (typeof w.W.roster === 'function' ? [] : w.W.roster).find((x) => x.cid === id); return { kind: 'agent', id, name: id, groups: r ? r.groups.slice() : [], ...GH.fact() }; };
+    const write = (w, id, cred = 'acme-1', p = '/v1/items') => w.api.call(ctxOf(w, id), { cred, method: 'POST', path: p, body: '{}' });
+    const always = async (w, id, cred) => { const f = await write(w, id, cred); const a = f.proposal ? await w.api.approve(f.proposal.id, { always: true, digest: f.proposal.digest }) : { code: f.code }; return a.ok ? 'ran' : a.code; };
+    const shapes = (w, id, cred = 'acme-1') => ((w.api.ownerView().creds.find((c) => c.id === cred) || {}).shapes || []).filter((s) => s.principal === `agent:${id}`).length;
+    const codeAt = async (w, sec, id = 'conv-A', cred = 'acme-1') => { w.W.skew = sec * 1000; const r = await w.api.call(ctxOf(w, id), { cred, method: 'POST', path: '/v1/items', body: '{}' }); return r; };
+    const NOW_W = F.groupsUnreadNow().error, BOUND_W = F.groupsUnreadBound().error;
+    const out = {};
+    try {
+      // (1) WHILE HELD: refused BY NAME at 0 s and 59 s, the closed code at 60 s and 90 s; the shape KEPT; nothing sent; the creds mark
+      const heldScene = async (Orch, tag) => {
+        heldNow = false;
+        const w = await world({ Orch, tag });
+        const o = { made: await always(w, 'conv-A', 'acme-1') };
+        o.runs = (await write(w, 'conv-A')).ok === true;
+        heldNow = true;
+        const v0 = w.W.vendor;
+        const s0 = await codeAt(w, 0), s59 = await codeAt(w, 59), s60 = await codeAt(w, 60), s90 = await codeAt(w, 90);
+        o.codes = [s0.code, s59.code, s60.code, s90.code];
+        o.words = s0.error === NOW_W && s90.error === BOUND_W;
+        // the same for any id: a conversation holding no access (conv-Y, no row, no group) asks a REAL credential and an id that names none
+        w.W.skew = 90e3;
+        const yReal = await w.api.call(ctxOf(w, 'conv-Y'), { cred: 'acme-1', method: 'GET', path: '/v1/items' }), yNone = await w.api.call(ctxOf(w, 'conv-Y'), { cred: 'nope-9', method: 'GET', path: '/v1/items' });
+        o.uniform = { real: yReal.code, none: yNone.code, same: yReal.code === yNone.code && yReal.error === yNone.error };
+        o.kept = shapes(w, 'conv-A'); o.sent = w.W.vendor - v0;
+        const cr = w.api.creds(ctxOf(w, 'conv-A'));
+        o.mark = typeof cr.groupsHeld === 'string' && /not listed until they read/.test(cr.groupsHeld);
+        heldNow = false;
+        return { o, w };
+      };
+      const h = await heldScene(ORCH, 'held');
+      out.held = h.o;
+      // (2) A HUB START CARRIES NO CLOCK: a second door over the same data, 90 s into the first one's spell, starts its own
+      heldNow = true;
+      const w2 = await world({ d: h.w.d, e: h.w.eng, skew: 90e3, tag: 'start' });
+      out.start = (await w2.api.call(ctxOf(h.w, 'conv-A'), { cred: 'acme-1', method: 'POST', path: '/v1/items', body: '{}' })).code;
+      // (3) THE READ ENDS THE SPELL: once the store reads the next call runs under the kept shape (no ask), and unread again is a fresh spell
+      heldNow = false; GH.noteChange();
+      h.w.W.skew = 120e3; out.afterRead = (await write(h.w, 'conv-A')).ok === true;
+      heldNow = true; out.fresh = (await codeAt(h.w, 121)).code;
+      heldNow = false; GH.noteChange();
+      // (4) THE PRUNE: a membership write takes conv-A out of T-G — its shape ENDS at the store's read with no call; the owner's list is
+      // pushed; its waiting card and its hour window stay; a re-add ASKS again. A shape held through no Task Group stays (r9269 (ii))
+      const pruneScene = async (Orch, tag) => {
+        heldNow = false;
+        const w = await world({ Orch, tag });
+        const o = { a: await always(w, 'conv-A', 'acme-1'), b: await always(w, 'conv-B', 'acme-1'), c: await always(w, 'conv-C', 'acme-2') };
+        const card = await write(w, 'conv-A', 'acme-1', '/v1/other');
+        const win = await w.eng.setApiWindow('acme-1', { kind: 'agent', id: 'conv-A' }, (entry) => WIN.open(entry, 'upload', { now: Date.now(), by: 'user', shown: Date.now() + 40 * 60e3 }), { by: 'user' });
+        o.cardFiled = card.code; o.winOpen = !!(win && win.ok);
+        const wins0 = JSON.stringify(w.eng.apiWindows()), p0 = w.W.pushed;
+        // while HELD the signal ends nothing (r9269 (i))
+        heldNow = true; w.W.roster = [{ cid: 'conv-A', name: 'Agent A', groups: [], inherited: [] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }, { cid: 'conv-C', name: 'Agent C', groups: [], inherited: [] }];
+        GH.noteChange(); o.whileHeld = shapes(w, 'conv-A');
+        heldNow = false; GH.noteChange();
+        o.after = { a: shapes(w, 'conv-A'), b: shapes(w, 'conv-B'), c: shapes(w, 'conv-C', 'acme-2') };
+        o.pushed = w.W.pushed > p0;
+        o.card = (w.api.pending().find((p) => card.proposal && p.id === card.proposal.id) || {}).status || null;
+        o.wins = JSON.stringify(w.eng.apiWindows()) === wins0;
+        w.W.roster = [{ cid: 'conv-A', name: 'Agent A', groups: ['T-G'], inherited: [] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }, { cid: 'conv-C', name: 'Agent C', groups: [], inherited: [] }];
+        GH.noteChange();
+        o.reAdd = (await write(w, 'conv-A')).code || 'ran';
+        return o;
+      };
+      out.prune = await pruneScene(ORCH, 'prune');
+      // (5) NEVER ON AN UNKNOWN (r9269 (i)): conv-A ENDED (no roster row — its recorded groups re-read through the lineage), and that read
+      // THROWS; and a running row whose Task Groups are still being read — the store read keeps the shape as it is
+      const unknownScene = async (Orch, Eng, tag) => {
+        heldNow = false;
+        const w = await world({ Orch, Eng, tag });
+        // access through a PARENT Task Group (T-P over T-G): an unknown lineage leaves it no tier (a direct listing would still admit)
+        await w.api.setTiers('acme-1', [{ principal: { kind: 'group', id: 'T-P', name: 'P' }, tier: 'write-ask' }]);
+        w.W.roster = [{ cid: 'conv-A', name: 'Agent A', groups: ['T-G'], inherited: ['T-P'] }, { cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }];
+        w.W.lineage = (ids) => (ids.includes('T-G') ? ['T-P'] : []);
+        const o = { a: await always(w, 'conv-A', 'acme-1') };
+        w.W.roster = [{ cid: 'conv-B', name: 'Agent B', groups: [], inherited: [] }];
+        w.W.lineage = () => { throw new Error('the Task Groups store could not be read'); };
+        GH.noteChange(); o.threw = shapes(w, 'conv-A');
+        w.W.lineage = (ids) => (ids.includes('T-G') ? ['T-P'] : []);
+        w.W.roster = [{ cid: 'conv-A', name: 'Agent A', groups: [], inherited: [], groupsUnread: true }];
+        GH.noteChange(); o.beingRead = shapes(w, 'conv-A');
+        return o;
+      };
+      out.unknown = await unknownScene(ORCH, ENG, 'unknown');
+      // the engine's own flag (the one tier judge): unknown for a row still being read, a lineage read that throws, the held mark; none for a known read
+      {
+        const w = await world({ tag: 'flag' });
+        const rec = { kind: 'agent', id: 'conv-A', name: 'Agent A', groups: ['T-G'], inheritedGroups: [] };
+        const known = w.eng.apiTierFor(rec, 'acme-1');
+        w.W.roster = [{ cid: 'conv-A', name: 'Agent A', groups: [], inherited: [], groupsUnread: true }];
+        const beingRead = w.eng.apiTierFor(rec, 'acme-1');
+        w.W.roster = []; w.W.lineage = () => { throw new Error('x'); };
+        const threw = w.eng.apiTierFor(rec, 'acme-1');
+        w.W.lineage = () => [];
+        const heldMark = w.eng.apiTierFor({ ...rec, groupsUnreadable: true }, 'acme-1');
+        out.flag = { known: `${known.tier}${known.unknown ? '?' : ''}`, beingRead: `${beingRead.tier}${beingRead.unknown ? '?' : ''}`, threw: `${threw.tier}${threw.unknown ? '?' : ''}`, heldMark: `${heldMark.tier}${heldMark.unknown ? '?' : ''}` };
+      }
+      // THE REDS, each a copy of the product with ONE named edit
+      const RedWord = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    if (!c) { const no = noTier(ctx);', '    if (!c) { const no = NOT_GRANTED();'), 'a64a-revoke-word');
+      out.redWord = (await heldScene(RedWord, 'red-word')).o.codes[0];
+      const RedBound = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    return now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();', '    return F.groupsUnreadNow();'), 'a64a-no-bound');
+      out.redBound = (await heldScene(RedBound, 'red-bound')).o.codes.slice(2).join();
+      const RedOracle = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    if (!c) { const no = noTier(ctx);', '    if (!c) { const no = allCreds().some((x) => x.id === cred) ? noTier(ctx) : NOT_GRANTED();'), 'a64a-oracle');
+      out.redOracle = (await heldScene(RedOracle, 'red-oracle')).o.uniform;
+      const RedClock = MUT.load('src/server/channel-api.js', mutate(OSRC0, '  const unreadSince = new Map();', '  const unreadSince = (globalThis.__a64aUnread = globalThis.__a64aUnread || new Map());'), 'a64a-clock-carried');
+      { heldNow = false; const r1 = await world({ Orch: RedClock, tag: 'red-clock' }); heldNow = true; await codeAt(r1, 0); const r2 = await world({ Orch: RedClock, d: r1.d, e: r1.eng, skew: 90e3, tag: 'red-clock2' }); out.redClock = (await r2.api.call(ctxOf(r1, 'conv-A'), { cred: 'acme-1', method: 'POST', path: '/v1/items', body: '{}' })).code; heldNow = false; delete globalThis.__a64aUnread; }
+      const RedPrune = MUT.load('src/server/channel-api.js', mutate(OSRC0, '    let kept; try { kept = state.shapes.filter(stands); } catch { return; }', '    let kept; try { kept = state.shapes.filter((s) => s.keptHeld !== true); } catch { return; }'), 'a64a-no-prune');
+      out.redPrune = await pruneScene(RedPrune, 'red-prune');
+      const RedUnknown = MUT.load('src/server/channel-api.js', mutate(OSRC0, '      return !t || t.unknown === true || KEEP.includes(t.tier);', '      return !t || KEEP.includes(t.tier);'), 'a64a-ends-on-unknown');
+      out.redUnknown = await unknownScene(RedUnknown, ENG, 'red-unknown');
+      const NEWJ = "const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }";
+      const EngNoFlag = MUT.load('src/server/channels-engine.js', mutate(ESRC2, NEWJ, "return ACL.effectiveApi(j, String(cred || ''), apiGrants()); }"), 'a64a-engine-no-flag');
+      out.redFlag = await unknownScene(ORCH, EngNoFlag, 'red-flag');
+    } catch (e) { out.err = String((e && e.stack) || e).slice(0, 400); }
+    heldNow = false; GH.setHeld(null);
+    for (const o of opened) { try { o.api.close(); } catch { } try { if (o.eng) o.eng.stop(); } catch { } }
+    console.log(`    B-a64a's third part, as judged: ${JSON.stringify(out).slice(0, 1500)}`);
+    const H = out.held || {};
+    ok(!out.err && H.made === 'ran' && H.runs === true && JSON.stringify(H.codes) === JSON.stringify(['groups_unreadable', 'groups_unreadable', 'api_groups_unread_bound', 'api_groups_unread_bound']) && H.words === true && H.kept === 1 && H.sent === 0 && H.mark === true,
+      'B-a64a (1): while Task Groups are held, a call through a kept shape is refused BY NAME at 0 s and 59 s («groups_unreadable»), past 60 s by its closed code («api_groups_unread_bound», «stop trying»); the shape KEPT, nothing sent; the creds list says what it leaves out', out.err || H);
+    ok(!!H.uniform && H.uniform.real === 'groups_unreadable' && H.uniform.none === 'groups_unreadable' && H.uniform.same === true, 'B-a64a (a): the SAME answer for any id while held — a credential the agent reaches through no group it is in, and an id that names no credential: no oracle', H.uniform);
+    ok(out.start === 'groups_unreadable' && out.afterRead === true && out.fresh === 'groups_unreadable', `B-a64a (iv): a hub start carries no clock (90 s into the spell a new door answers «${out.start}»); the store's read ends the spell (the kept shape runs with no ask: ${out.afterRead}) and unread again is a fresh spell («${out.fresh}»)`);
+    const P = out.prune || {};
+    ok(P.a === 'ran' && P.b === 'ran' && P.c === 'ran' && P.cardFiled === 'api_pending' && P.winOpen === true && P.whileHeld === 1 && !!P.after && P.after.a === 0 && P.pushed === true && P.reAdd === 'api_pending',
+      'B-a64a (b): a membership write that takes the principal out of the Task Group ENDS its shape at the store\'s read (no call needed; the owner\'s list pushed) — nothing ends while the store is held; a re-add ASKS again', P);
+    ok(!!P.after && P.after.b === 1 && P.after.c === 1 && P.card === 'pending' && P.wins === true, 'B-a64a (ii)/(iii): a shape held through no Task Group (the conversation\'s own row; All agents) is never touched; the person\'s waiting card and hour window stay', P);
+    const U = out.unknown || {};
+    ok(U.a === 'ran' && U.threw === 1 && U.beingRead === 1, 'B-a64a (i): NEVER ON AN UNKNOWN — a lineage read that throws, and a running row still being read, end no shape at the store\'s read', U);
+    ok(!!out.flag && out.flag.known === 'write-ask' && out.flag.beingRead === 'none?' && out.flag.threw === 'write-ask?' && out.flag.heldMark === 'write-ask?', 'B-a64a: the engine\'s one tier judge SAYS unknown (a row still being read, a lineage read that throws, the held mark — said even where a direct listing still admits) and nothing for a known read', out.flag);
+    ok(out.redWord === 'api_not_granted', `RED CONTROL: the door that answers the revoke's word while held («${out.redWord}») — leg (1) would go red`);
+    ok(out.redBound === 'groups_unreadable,groups_unreadable', `RED CONTROL: a door with no bound keeps «try again» past 60 s (${out.redBound}) — leg (1) would go red`);
+    ok(!!out.redOracle && out.redOracle.none === 'api_not_granted' && out.redOracle.same === false, 'RED CONTROL: a door that names the unread only for a credential that exists tells a made-up id apart — leg (a) would go red', out.redOracle);
+    ok(out.redClock === 'api_groups_unread_bound', `RED CONTROL: a clock carried across a start answers the bound at a new door's first call («${out.redClock}») — leg (iv) would go red`);
+    ok(!!out.redPrune && !!out.redPrune.after && out.redPrune.after.a === 1 && out.redPrune.reAdd === 'ran', 'RED CONTROL: today\'s store read (only the shapes kept on an unknown end) leaves the removed principal\'s shape, and a re-add runs with no ask — leg (b) would go red', out.redPrune);
+    ok(!!out.redUnknown && (out.redUnknown.threw === 0 || out.redUnknown.beingRead === 0), 'RED CONTROL: a prune that ends on an unknown tier takes the shape on a read that threw — leg (i) would go red', out.redUnknown);
+    ok(!!out.redFlag && (out.redFlag.threw === 0 || out.redFlag.beingRead === 0), 'RED CONTROL: the engine before this unit (no unknown on its answer) lets the prune end a shape on an unknown — the flag leg would go red', out.redFlag);
+  }
   // the CLI against a loopback agent surface over this ORCH
   const srv = http.createServer((req, res) => {
     const chunks = []; req.on('data', (c) => chunks.push(c));

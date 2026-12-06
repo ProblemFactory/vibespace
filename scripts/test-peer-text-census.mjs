@@ -988,6 +988,8 @@ const PRINTS = {
     'p.plainText.marks': `${V}:the marks found — fixed strings of src/channel-caps.js MD_MARKS, never the text`, 'marks': `${V}:the same marks`,
     // B-f276 family unit 2, the reader table (r3230): mounts.json held — the creds answer's hold words (src/mounts.js unreadWords)
     'r.mountsHeld': `${V}:the mounts' hold words (src/mounts.js unreadWords: our sentence around the store's file name and its code)`,
+    // B-a64a's third part: Task Groups held — the creds answer's mark (src/server/channel-api.js creds: our fixed sentence, no peer text)
+    'r.groupsHeld': `${V}:the Task Groups' hold mark (src/server/channel-api.js creds: one fixed sentence of ours)`,
     // lane lg-store-writes (B-15ac): the close helper's sentence (src/fd-close.js closeFailedWords — our words around the site's name and an errno)
     'closeSaid': `${V}:the close helper's one sentence (src/fd-close.js: our words around the site's name and an errno)`,
     // B-bcb8 unit D (lane bl-scratch): the attachment's sync its file system does not do — the sync helper's one sentence (src/fd-close.js syncUnsupportedWords, or its same words inline)

@@ -1653,7 +1653,7 @@ console.log('§14 the Channels raw API: ONE fetch site, the host table, the gran
     if (iGate < 0 || iRun < 0 || iGate > iRun || !/if \(g\) \{/.test(call)) bad.push('THE ACCOUNT METER (c.gate) is not asked before the run');
     // the ungranted branch returns NOT_GRANTED at once — it may write ONE thing first, the refused line in that real
     // credential's log (lane channel-api-log-blank), nothing else (no bearer, no run)
-    if (!/const tr = tierNow\(ctx, cred\);\n    const c = tr\.tier !== 'none' \? credentialOf\(cred\) : null;\n    if \(!c\) (return NOT_GRANTED\(\);|\{ if \(tr\.tier === 'none' && allCreds\(\)\.some\(\(x\) => x\.id === cred\)\) line\(asked\(\), \{ verdict: 'refused', code: 'api_not_granted' \}\); return NOT_GRANTED\(\); \})\n/.test(call)) bad.push('THE GRANT (tierNow) is not asked before the credential is resolved');
+    if (!/const tr = tierNow\(ctx, cred\);\n    const c = tr\.tier !== 'none' \? credentialOf\(cred\) : null;\n    if \(!c\) (return NOT_GRANTED\(\);|\{ if \(tr\.tier === 'none' && allCreds\(\)\.some\(\(x\) => x\.id === cred\)\) line\(asked\(\), \{ verdict: 'refused', code: 'api_not_granted' \}\); return NOT_GRANTED\(\); \}|\{ const no = noTier\(ctx\); if \(tr\.tier === 'none' && allCreds\(\)\.some\(\(x\) => x\.id === cred\)\) line\(asked\(\), \{ verdict: 'refused', code: no\.code \}\); return no; \})\n/.test(call)) bad.push('THE GRANT (tierNow) is not asked before the credential is resolved');   // B-a64a's third part: the ungranted branch answers noTier (a held Task Groups store by name)
     const runB = (src.match(/\n  async function run\([\s\S]*?\n  \}\n/) || [''])[0];
     if (!/c\.charge\(\);\n\s+res = await vendorFetch\(/.test(runB)) bad.push('a vendor request is not charged to the account meter');
     return bad;
@@ -1686,7 +1686,7 @@ console.log('§14 the Channels raw API: ONE fetch site, the host table, the gran
     ['the host gate cut', cut(" || !hosts.has(u.host)) throw", ") throw"), /HOST TABLE/],
     ['the meter cut', cut("    const g = c.gate();\n    if (g) {", "    const g = null;\n    if (g) {"), /ACCOUNT METER/],
     ['the grant cut', cut("    const c = tr.tier !== 'none' ? credentialOf(cred) : null;", "    const c = credentialOf(cred);"), /THE GRANT/],
-    ['the ungranted branch runs', cut("line(asked(), { verdict: 'refused', code: 'api_not_granted' }); return NOT_GRANTED(); }", "line(asked(), { verdict: 'refused', code: 'api_not_granted' }); return run(ctx, cred, credentialOf(cred), input); }"), /THE GRANT/],
+    ['the ungranted branch runs', cut("line(asked(), { verdict: 'refused', code: no.code }); return no; }", "line(asked(), { verdict: 'refused', code: no.code }); return run(ctx, cred, credentialOf(cred), input); }"), /THE GRANT/],   // B-a64a's third part: the branch answers noTier (a held Task Groups store by name)
     ['the charge cut', cut("        c.charge();\n", ""), /charged/],
   ];
   const r = ctl.map(([n, s, re]) => ({ n, red: !!s && census14(s).some((x) => re.test(x)) }));

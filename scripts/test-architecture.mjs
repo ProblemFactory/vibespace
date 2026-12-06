@@ -4357,7 +4357,7 @@ await section(async () => {
   ok(j.verbs.length >= 6 && j.bad.length === 0, `§65c every raw-API agent answer asks the tier first and after every await; ONE vendor fetch site (${j.verbs.join(', ')})${j.bad.length ? ' — ' + j.bad.join('; ') : ''}`);
   const cut = (src, a, b) => (src.split(a).length === 2 ? src.replace(a, b) : null);
   const ctl = [
-    ['the call without its re-ask after the run', cut(osrc, "    if (tierNow(ctx, cred).tier === 'none') return NOT_GRANTED();\n    return { ...r, touch:", '    return { ...r, touch:'), /call answers after an await/],
+    ['the call without its re-ask after the run', cut(osrc, "    if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);\n    return { ...r, touch:", '    return { ...r, touch:'), /call answers after an await/],   // B-a64a's third part: a no-tier answer names a held Task Groups store (noTier)
     ['a second fetch site', cut(osrc, '  async function readBounded(res) {', '  async function peek(u) { return fetchFn(u); }\n  async function readBounded(res) {'), /2 vendor fetch sites/],
     ['vendorFetch without its host gate', cut(osrc, ' || !hosts.has(u.host)) throw', ') throw'), /vendorFetch lost/],
   ];

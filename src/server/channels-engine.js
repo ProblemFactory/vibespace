@@ -12560,7 +12560,9 @@ function create(deps = {}) {
   async function setApiWindow(cred, principal, fn, { by = 'user' } = {}) { if (/^agent:/.test(String(by))) return { ok: false, code: 'not-yours', error: 'an hour window is the user\'s to allow' }; return CG.setApiWindow(cred, principal, fn, { by }); }
   function apiWindows() { return CG.apiWindows(); }
   function apiEntryOf(cred, principal) { return CG.apiEntryOf(cred, principal); }
-  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; return ACL.effectiveApi(live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, ...(live.groupsUnreadable === true ? { groupsUnreadable: true } : {}) } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx, String(cred || ''), apiGrants()); }
+  // B-a64a's third part (主开发 r9269 (i)): the answer says `unknown` when the principal it judged has groups or a lineage that could not be
+  // read (the store held, a roster row still being read, a lineage read that threw) — a prune never ends a standing approval on it
+  function apiTierFor(ctx, cred) { const live = ctx && ctx.kind === 'agent' ? liveGroupsOf(ctx.id) : null; const j = live ? { ...ctx, groups: live.groups, inheritedGroups: live.inherited, ...(live.groupsUnreadable === true ? { groupsUnreadable: true } : {}) } : ctx && ctx.kind === 'agent' ? lineageNowOf(ctx) : ctx; const r = ACL.effectiveApi(j, String(cred || ''), apiGrants()); return j && (j.groupsUnreadable === true || j.inheritedGroups === null) ? { ...r, unknown: true } : r; }
   /** A Channels account as a raw-API credential: its kind, its adapter's DECLARED raw-API row (`api`), its label, its
    *  bearer, the account's meter. `null` = no such account. */
   function apiCredential(adapterId) {
