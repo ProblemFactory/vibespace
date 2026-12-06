@@ -1880,7 +1880,7 @@ class SessionMessages {
       const base = { tasks: wMeta.tasks || {}, todos: wMeta.todos || [] };
       // An EMPTY todos array in wrapper meta must not short-circuit the scan —
       // the newer TaskCreate/TaskUpdate family only exists in the transcript.
-      if (base.todos.length) { this._taskState = base; return base; }
+      if (base.todos.length) { this._taskState = withNotRead(base, this._keptTaskEntry()); return this._taskState; }   // r9291 (3): the scan's not-read too
       const scanned = this._scanTaskState();
       // MERGE, never fallback (the two-shape-payload law): the wrapper's map
       // is live truth for ITS OWN tasks only — one live entry used to hide

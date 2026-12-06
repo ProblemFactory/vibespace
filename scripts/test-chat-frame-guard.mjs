@@ -29,6 +29,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { anchored } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 
@@ -334,6 +336,58 @@ setInterval(() => {}, 1e3);
     && r3r.replaced === 2 && r3r.notRead.records === 0,
     `B-54e3: a ${Math.round(Buffer.byteLength(past) / 1024)} KiB record past a 64 KiB line bound is removed whole, never parsed — the reply says it (${JSON.stringify(r3.notRead)}); the 40 KiB one stubbed as before, the small lines written back byte for byte — RED (the bound off): it is parsed and stubbed (${r3r.replaced} stubbed)`, JSON.stringify({ r3: { replaced: r3.replaced, skipped: r3.skipped, notRead: r3.notRead, lines: r3.lines }, out: out3.map((l) => l.length) }));
   ok(gateOf(r3.backup && fs.existsSync(r3.backup)) && fs.statSync(r3.backup).size === r3.sizeBefore, 'B-54e3: the backup stays — byte for byte the file before');
+  // 主开发 r9291 — the follow: (1) THE THRESHOLD KEEPS ITS OLD MEANING (characters, as readline counted), (4) no temp left by a read that
+  // throws mid-stream, (5) a CR LF transcript and one with no final newline; each with its RED (a copy of the product, cut at a named anchor)
+  const TSRC = fs.readFileSync(REPO + '/src/transcript-service.js', 'utf8'), MR = mutantCopies('rescue-follow', REPO);
+  const CJK_RULE = "      if (f.line.length <= 3 * maxLineBytes && line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }\n", CLEANUP = "      try { out.destroy(); } catch { }\n      await fs.promises.unlink(tmp).catch(() => { });\n      throw e;\n";
+  ok(verdictOf(TSRC.split(CJK_RULE).length === 2 && TSRC.split(CLEANUP).length === 2), 'B-54e3 follow control setup: the characters rule and the temp\'s removal are present ONCE each in src/transcript-service.js');
+  const BytesOnly = MR.load('src/transcript-service.js', anchored(TSRC, CJK_RULE, '', 'bytes-only threshold'), 'bytes-only-threshold');
+  const NoCleanup = MR.load('src/transcript-service.js', anchored(TSRC, CLEANUP, '      throw e;\n', 'temp left on a throw'), 'temp-left-on-throw');
+  const rescueWith = async (mod, id, body) => {
+    const f = path.join(proj, id + '.jsonl'); fs.writeFileSync(f, body);
+    const s2 = mod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
+    process.env.HOME = home;
+    try { return { r: await s2.rescue({ sessionId: id, cwd: '/tmp/x', backend: 'claude' }), out: fs.readFileSync(f) }; } finally { process.env.HOME = HOME0; }
+  };
+  // (1) a record of 400 000 CJK characters (about 1.2 MB: over 1 MiB of bytes, under 1 Mi characters) beside a 3 MB monster
+  const cjk = rec('w2', 'w1', '漢'.repeat(400 * 1000)), mon3 = rec('w3', 'w2', 'M'.repeat(3 * 1024 * 1024)), body5 = [rec('w1', null), cjk, mon3].join('\n') + '\n';
+  const c5 = await rescueWith(TSM, '11111111-2222-3333-4444-555555555557', body5), c5r = await rescueWith(BytesOnly, '11111111-2222-3333-4444-555555555558', body5);
+  const lines5 = c5.out.toString('utf8').split('\n').filter(Boolean);
+  ok(Buffer.byteLength(cjk) > 1024 * 1024 && cjk.length < 1024 * 1024 && c5.r.replaced === 1 && lines5[1] === cjk && JSON.parse(lines5[2]).uuid === 'w3' && /rescued/.test(JSON.parse(lines5[2]).message.content[0].text)
+    && c5r.r.replaced === 2 && c5r.out.toString('utf8').split('\n')[1] !== cjk,
+    `B-54e3 follow (1): a record of 400 000 CJK characters (${(Buffer.byteLength(cjk) / 1048576).toFixed(2)} MiB of bytes, under 1 Mi characters) is written back byte for byte, as the release did; the 3 MiB monster stubbed as before — RED (the threshold in bytes only): stubbed too (${c5r.r.replaced})`);
+  // (5) CR LF kept byte for byte (readline dropped every CR), and a last line with no newline written whole with its line end
+  const crlf = [rec('x1', null), rec('x2', 'x1'), rec('x3', 'x2', 'L'.repeat(2 * 1024 * 1024))].join('\r\n') + '\r\n';
+  const c6 = await rescueWith(TSM, '11111111-2222-3333-4444-555555555559', crlf);
+  const l6 = c6.out.toString('utf8').split('\n');
+  const noNl = [rec('y1', null), rec('y2', 'y1')].join('\n'), mon7 = rec('y3', 'y2', 'N'.repeat(2 * 1024 * 1024));
+  const c7 = await rescueWith(TSM, '11111111-2222-3333-4444-55555555555a', noNl + '\n' + mon7);
+  const l7 = c7.out.toString('utf8');
+  ok(c6.r.replaced === 1 && l6[0] === rec('x1', null) + '\r' && l6[1] === rec('x2', 'x1') + '\r' && /rescued/.test(l6[2]) && c7.r.replaced === 1 && c7.r.lines === 3 && l7.startsWith(noNl + '\n') && l7.endsWith('\n') && /rescued/.test(l7.split('\n')[2]),
+    'B-54e3 follow (5): a CR LF transcript keeps every CR of the lines it writes back (byte for byte; the release\'s readline dropped them); a last record with no newline is read whole and ended by the file\'s end');
+  // (4) a read that throws mid-stream: the temp removed, the transcript as it was, the backup kept, the failure said
+  const realCRS = fs.createReadStream;
+  const throwing = async (mod, id) => {
+    const f = path.join(proj, id + '.jsonl'), body = [rec('z1', null), rec('z2', 'z1', 'Z'.repeat(2 * 1024 * 1024))].join('\n') + '\n';
+    fs.writeFileSync(f, body);
+    const { Readable } = require('node:stream');
+    fs.createReadStream = (p, o) => {
+      if (p !== f) return realCRS(p, o);
+      const rs = new Readable({ read() {} }); rs.bytesRead = 0;
+      setTimeout(() => { rs.push(Buffer.from(rec('z1', null) + '\n')); setTimeout(() => rs.destroy(Object.assign(new Error('the disk stopped mid-read (this leg)'), { code: 'EIO' })), 20); }, 20);
+      return rs;
+    };
+    const s2 = mod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
+    process.env.HOME = home;
+    let err = null;
+    try { await s2.rescue({ sessionId: id, cwd: '/tmp/x', backend: 'claude' }); } catch (e) { err = e; } finally { process.env.HOME = HOME0; fs.createReadStream = realCRS; }
+    await new Promise((r) => setTimeout(r, 50));
+    return { err, tmpLeft: fs.existsSync(f + '.rescue-tmp'), same: fs.readFileSync(f, 'utf8') === body };
+  };
+  const t8 = await throwing(TSM, '11111111-2222-3333-4444-55555555555b'), t8r = await throwing(NoCleanup, '11111111-2222-3333-4444-55555555555c');
+  ok(!!t8.err && /mid-read/.test(String(t8.err.message)) && !t8.tmpLeft && t8.same && !!t8r.err && t8r.tmpLeft,
+    `B-54e3 follow (4): a read that throws mid-stream is said (${t8.err && t8.err.code}), leaves no temp and the transcript as it was — RED (no removal): the temp stays (${t8r.tmpLeft})`);
+  for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
 // ── 4. server-side capability gate (the c1206711 skew incident: a
