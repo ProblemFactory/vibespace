@@ -17278,6 +17278,9 @@ export default {
   "The use of that profile ended during the command — nothing came back": "コマンドの途中でそのプロファイルの使用が終わりました — 何も返っていません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That page's tree could not be read safely there — nothing of it was sent": "そちらでページの構造を安全に読み取れませんでした — その内容は何も送られていません",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8192): the owning side refused a tree it cannot read whole
   "That page's tree is larger than a linked VibeSpace sends at once — ask «read» or «get text» for its text": "そのページの構造はリンク先の VibeSpace が一度に送れる大きさを超えています — 文字は「read」か「get text」で求めてください",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8474 (b) / r8543): a tree past the on-loop figure
+  "That linked VibeSpace is taking another picture — ask again in a moment": "そのリンク先の VibeSpace は別の画像を撮っています — 少し待ってからもう一度お試しください",
+  "That page's picture is larger than a linked VibeSpace sends at once": "そのページの画像はリンク先の VibeSpace が一度に送れる大きさを超えています",
+  "A picture of that page could not be taken safely there — nothing of it was sent": "そのページの画像をそこで安全に撮れませんでした — 何も送られていません",
   "This step needs the owner of that VibeSpace; it cannot be asked for from here": "この手順にはその VibeSpace の所有者が必要です。ここからは依頼できません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace is too old to link": "その VibeSpace は古すぎてリンクできません",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace speaks another version of the link": "その VibeSpace は別のバージョンのリンクを使っています",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words

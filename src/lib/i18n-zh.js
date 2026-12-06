@@ -17279,6 +17279,9 @@ export default {
   "The use of that profile ended during the command — nothing came back": "命令执行期间，该浏览器配置的使用已结束 — 没有返回任何内容",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That page's tree could not be read safely there — nothing of it was sent": "那边无法安全读取该页面的结构 — 其中没有任何内容被发送",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8192): the owning side refused a tree it cannot read whole
   "That page's tree is larger than a linked VibeSpace sends at once — ask «read» or «get text» for its text": "那个页面的结构超出了关联的 VibeSpace 一次能发送的大小 — 请用「read」或「get text」读取它的文字",   // row B-98ea unit (3) (lane lg-vault-file, 主开发 r8474 (b) / r8543): a tree past the on-loop figure
+  "That linked VibeSpace is taking another picture — ask again in a moment": "那个关联的 VibeSpace 正在截取另一张图片 — 请稍后再试",
+  "That page's picture is larger than a linked VibeSpace sends at once": "那个页面的图片超出了关联的 VibeSpace 一次能发送的大小",
+  "A picture of that page could not be taken safely there — nothing of it was sent": "那里无法安全地截取那个页面的图片 — 没有发送任何内容",
   "This step needs the owner of that VibeSpace; it cannot be asked for from here": "这一步需要那个 VibeSpace 的所有者来做；不能从这里请求",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace is too old to link": "那个 VibeSpace 版本太旧，无法关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
   "That VibeSpace speaks another version of the link": "那个 VibeSpace 使用的是另一个版本的关联",   // row B-98ea (lane lg-vault-file r6919): a linked VibeSpace's codes, said in this side's words
