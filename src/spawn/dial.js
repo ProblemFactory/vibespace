@@ -48,6 +48,9 @@ function dialLadder(c) {
             // daemon IS the persistence layer). Only BILLING (an API-key file)
             // still needs device round trips; with no key either, there is
             // nothing to place at all.
+            // B-1bdf unit 2a's follow (主开发 r9243 (4)): Integration OFF ⇒ no hook and no sign-in reach this conversation — said «Not on
+            // there» (the hub knows it here), never «Not known there»
+            if (!integrationOn) session._noticeThere = { on: false, why: require('../server/sign-in-notice.js').INTEGRATION_OFF_WHY };
             if (!integrationOn && !spawnAccount?.secret && !needsClaudeLoginHelper) return { envPairs: [], tokenAssign: '' };
             const dm = await hosts.device(h.id); // dial → deviceForDial
             // lane device-allow-flags (design q-042 D5): a machine whose OWN allow list leaves `sessions` off runs no conversation
@@ -88,7 +91,10 @@ function dialLadder(c) {
               // the device's OWN claude/codex configs (its local CLI fires it)
               const agentNode = agentNodeOf((() => { try { return typeof dm.helloInfo === 'function' ? dm.helloInfo() : dm.status().info; } catch { return null; } })()); // B-b83c: the agent's own node (its hello said it) — read from memory (B-24e2's helloInfo)
               if (typeof rootFactsNow === 'function') await rootFactsNow();   // B-1425: the register helper's verdict on the root's TRUE facts (off the loop, bounded) — never an empty cache
-              await dm.runCmd('sh', ['-c',
+              // B-1bdf unit 2a (主开发 r9179): the register's RECEIPT is kept on the session — «What it may use» says the sign-in notice is
+              // on there ONLY from it (src/server/sign-in-notice.js thereOf: a hooks row AND its LOCALHOOKS line, r9243 (2)); the run is
+              // BOUNDED (registerBounded, r9243 (1)): a run that failed, printed none or never answers is «not on there», by its words
+              session._noticeThere = await require('../server/sign-in-notice.js').registerBounded(() => dm.runCmd('sh', ['-c',
                 `chmod +x "${bin}"/vibespace-* "${bin}/agent-browser" "${home}/.vibespace/editor/code" 2>/dev/null; chmod 600 "${bin}/${tokName}"; `
                 // same POSIX node finder as the ssh prelude (2.244.4 — a bare
                 // `node` is unresolvable in dash/non-login shells on nvm hosts); the agent's own node FIRST when its hello said it
@@ -98,10 +104,7 @@ function dialLadder(c) {
                 // VIBESPACE_CLI_CONFIG rides the daemon's run-cmd env merge (no new
                 // op, no capability bit — run-cmd predates this): the device's own
                 // claude/codex configs get the managed keys too (design §6).
-                { env: { VIBESPACE_CLI_CONFIG: cliConfigPlanB64(), ...(agentNode ? { VS_AGENT_NODE: agentNode } : {}) }, timeoutMs: 12000, by })
-                // B-1bdf unit 2a (主开发 r9179): the register's RECEIPT is kept on the session — «What it may use» says the sign-in notice
-                // is on there ONLY from it (src/server/sign-in-notice.js landedOf); a run that failed or printed none is «not on there»
-                .then((r) => { session._noticeThere = require('../server/sign-in-notice.js').thereOf(r && r.stdout); }, (e) => { session._noticeThere = { on: false, why: `the register's run failed (${String((e && (e.code || e.message)) || e).slice(0, 80)})` }; });
+                { env: { VIBESPACE_CLI_CONFIG: cliConfigPlanB64(), ...(agentNode ? { VS_AGENT_NODE: agentNode } : {}) }, timeoutMs: 12000, by }));
               // VIBESPACE_API back-tunnel: a loopback port ON THE DEVICE whose
               // accepts ride the dial link back into our own server port.
               const net = require('net');

@@ -393,6 +393,9 @@ setTimeout(() => { say('the hook stopped at its 8 s limit (the CLI did not take 
     + 'try {\n'
     + "  const receipts = STATUS ? __applier.readConfigPlan(plan, { home }) : __applier.applyConfigPlan(plan, { home, hookCmd, uninstall: UNINSTALL }).receipts;\n"
     + "  process.stdout.write(__applier.formatReceiptLines(receipts) + '\\n');\n"
+    + "  // B-1bdf unit 2a's follow (主开发 r9243 (2)): ONE line a file whose APPLIED plan carries local hooks (the sign-in notice's PreToolUse\n"
+    + "  // entry) and whose hooks row landed; the hub reads the notice «on» only from it (a plan this helper cannot read applies DEFAULT_PLAN: none)\n"
+    + "  if (!STATUS && !UNINSTALL) for (const f of (plan && plan.files) || []) { const loc = f && f.hooks && Array.isArray(f.hooks.local) ? f.hooks.local : []; const row = loc.length ? receipts.find((r) => r && r.harness === f.harness && r.key === 'hooks') : null; if (row && (row.state === 'applied' || row.state === 'unchanged')) process.stdout.write('LOCALHOOKS|' + f.harness + '|' + row.state + '|' + loc.map((x) => String((x && x.event) || '')).join(',') + '\\n'); }\n"
     + "} catch (e) { process.stdout.write('CFG|*|*|error|' + encodeURIComponent(JSON.stringify(String((e && e.message) || e))) + '\\n'); }\n";
   fs.writeFileSync(path.join(AGENT_BIN_DIR, 'vibespace-hook-register.mjs'), reg, { mode: 0o755 });
 }
