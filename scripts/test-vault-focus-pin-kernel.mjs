@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { scratch, freePort, deadPort, CHROME_QUIET } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+import { scratch, freePort, deadPort, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 // THE VAULT's FOCUS PIN ON THE REAL KERNEL (the owner's word 2026-12-01; 主开发 r7052 / r7070; the contract
 // int359/board/kernel-focus-pin/contract.md) — HEAVY, the integrator's BOX ROW only (r7070): never in a lane's gate, never on a test
 // machine. Its fence, each a NAMED SKIP («SKIPPED: …», which the gate counts as a skip and never as a green, B-4829), never a pass and
@@ -72,6 +73,9 @@ const LF = require(path.join(REPO, 'src/server/browser-login-fill.js'));
 const ENG = require(path.join(REPO, 'src/browser-engines.js'));
 ROOT = scratch('vfp-kernel');
 fs.mkdirSync(ROOT, { recursive: true });
+// B-1279 (主开发 r10130's form): the Chrome's temp folder under a base MINTED here and declared ONCE — ROOT is a «let» assigned above, and
+// the scrub judge follows a folder to ONE declaration it is not reassigned after
+const VFP_TMP = fs.mkdtempSync(path.join(ROOT, 'tmp-'));
 const PROFILE = path.join(ROOT, 'profile');
 const VALUE = 'Kfp#' + crypto.randomBytes(6).toString('hex');
 
@@ -89,7 +93,7 @@ const ORIGIN = `http://127.0.0.1:${server.address().port}`;
 const CDP = await freePort(), CLOSED = await deadPort();
 child = launchChrome(KERNEL, ['--headless=new', '--no-sandbox', ...CHROME_QUIET, '--password-store=basic', '--disable-extensions', `--user-data-dir=${PROFILE}`,   // §47c/d: the quiet set carries the names rule
   `--remote-debugging-port=${CDP}`, `--proxy-server=127.0.0.1:${CLOSED}`, 'about:blank'],
-  { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...process.env, HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' } });
+  { stdio: ['ignore', 'ignore', 'pipe'], detached: true, env: { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT], tmp: VFP_TMP }), HOME: ROOT, XDG_RUNTIME_DIR: ROOT, DISPLAY: '', DBUS_SESSION_BUS_ADDRESS: '' } });   // B-1279 (主开发 r9490): through the one scrub
 let version = null;
 const ended = () => child.exitCode !== null || child.signalCode !== null;
 // r8455 (B-33da row two, box row 2366): the port is waited for BY THE FACT up to 60 s — a 15 s bound on a 500 MB program read cold is the

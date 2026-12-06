@@ -41,7 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePorts, ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, CSP_REPORTS_ENV, scratch } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -550,9 +550,13 @@ if (!CHROME) {
 } else {
   console.log('— headless chrome: a LIVE image_gen item renders as a drawn thumbnail');
   const [PORT, CDP_PORT] = await freePorts(2); // per-process (scripts/scratch.mjs) — a pid-modulo port was a 1-in-20 collision
-  const wt = `/tmp/vs-honesty-wt-${process.pid}`;
-  const fakeHome = `${wt}-home`;
-  const CWD = `${wt}-cwd`;
+  // 主开发 r10147 (B-1279): the leg's tree, home, cwd and Chrome folder under the run's OWN scratch root (minted, ended at exit) — never a
+  // name made from the process number under the temp folder
+  const HH = scratch('honesty'); fs.rmSync(HH, { recursive: true, force: true }); fs.mkdirSync(HH, { recursive: true, mode: 0o700 });
+  const wt = path.join(HH, 'wt');
+  const fakeHome = path.join(HH, 'home');
+  const CWD = path.join(HH, 'cwd');
+  const HH_CHROME = path.join(HH, 'chrome');
   const THREAD = '01a07777-0000-7000-8000-00000000abcd';
   const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGMwnnkGK2IYWhIAtNFmAVCW3mYAAAAASUVORK5CYII=';
   const IMG = `${CWD}/generated.png`;
@@ -582,20 +586,19 @@ if (!CHROME) {
   // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
   // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
   // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
-  // 主开发 r10130 (B-1279): the run's temp and runtime folders under a base MINTED here and declared ONCE (an exclusive make under this
-  // leg's fakeHome): the scrub judge follows a folder to ONE declaration of its base, and «fakeHome» stands on a fixed /tmp name
-  const HH_RUN = fs.mkdtempSync(path.join(fakeHome, 'r-'));
-  const RUN_TMP = path.join(HH_RUN, 'tmp'), RUN_XDG = path.join(HH_RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  // 主开发 r10130 / r10147 (B-1279): the run's temp and runtime folders under the leg's home, which now stands on the run's own scratch root
+  // (declared once: the scrub judge follows it) — one level under it again
+  const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
   const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, CODEX_HOME: path.join(fakeHome, '.codex'), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: 'ignore' });
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1400,1000',
-    '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
+    '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${HH_CHROME}`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
   const cleanup = () => {
     try { chrome.kill('SIGKILL'); } catch { }
     try { srv.kill('SIGKILL'); } catch { }
-    for (const r of [wt, `${wt}-chrome`, fakeHome, CWD]) { try { endRootedProcesses(r); } catch { } }   // what the server started (its HOME, its tree) goes with it (test-architecture §57b)
+    for (const r of [wt, HH_CHROME, fakeHome, CWD]) { try { endRootedProcesses(r); } catch { } }   // what the server started (its HOME, its tree) goes with it (test-architecture §57b)
     try { execSync(`git worktree remove --force ${wt}`, { cwd: REPO, stdio: 'ignore' }); } catch { }
-    for (const d of [`${wt}-chrome`, fakeHome, CWD]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
+    for (const d of [HH_CHROME, fakeHome, CWD]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
   };
   process.on('exit', cleanup);
   for (let i = 0; i < 80; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); break; } catch { await sleep(250); } }

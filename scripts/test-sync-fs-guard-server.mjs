@@ -17,7 +17,8 @@ import { execSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
+import { scratch, scratchHome, freePort, vncEnv, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const which = (b) => { const r = spawnSync('sh', ['-c', `command -v ${b}`], { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
@@ -68,7 +69,11 @@ const start = (tag, settings = null) => {
   if (settings) fs.writeFileSync(path.join(wt, 'data', 'settings.json'), JSON.stringify(settings));
   logFile = path.join(LOGS, `server-${tag}.log`);
   const fd = fs.openSync(logFile, 'a');
-  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...withoutVendorKeys(process.env), ...VNC_ENV, HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE }, stdio: ['ignore', fd, fd] });
+  // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+  // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+  // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+  const RUN_TMP = path.join(HOME, 'tmp'), RUN_XDG = path.join(HOME, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, HOME], tmp: RUN_TMP, xdg: RUN_XDG }), ...VNC_ENV, HOME, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE }, stdio: ['ignore', fd, fd] });
 };
 const stop = async () => { const p = srv; srv = null; if (!p) return; p.kill('SIGKILL'); await new Promise((r) => { if (p.exitCode !== null || p.signalCode) r(); else p.once('exit', r); }); try { endRootedProcesses(wt); } catch { } };
 const get = async (p, ms = 2000) => { const t0 = Date.now(); try { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { signal: AbortSignal.timeout(ms) }); return { status: r.status, body: await r.json().catch(() => null), ms: Date.now() - t0 }; } catch (e) { return { status: 0, error: e.name, ms: Date.now() - t0 }; } };

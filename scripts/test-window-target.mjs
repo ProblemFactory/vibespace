@@ -40,10 +40,14 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, gtkRow, CHROME_STORE, CHROME_QUIET, chromeNames } from './scratch.mjs';
+import { scratch, freePort, gtkRow, CHROME_STORE, CHROME_QUIET, chromeNames, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { windowLiveMode, windowModeBadge, leaseTransition, newViewerId } from '../src/lib/window-live-mode.js';
 import { endChild } from './lib/ends-by-identity.mjs';   // r7311 (lane bl-windows): its own kids ended by their handles, SIGTERM first
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 /** The accessibility env a shell may carry into a launch — Chromium reads the first three at start-up (any set ⇒ its
  *  application registers on the AT-SPI bus), GTK3 loads the bridge from the fourth. The lane-E child runs without them
@@ -612,7 +616,7 @@ async function laneE() {
         // desktop read, the scrubbed child — «mode: auto → pixels — no accessibility tree — pixel mode» (主开发 r4769, lane bl-windows)
         158: [{ re: ABSENT, when: 'not on the bus (no a11y env in the launch — the scrubbed child; observed on 158.0.8127.36)' }],
       };
-      let chromeMajor = null; try { chromeMajor = Number((/(\d+)\./.exec(execFileSync(chromeBin, [...CHROME_QUIET, ...CHROME_STORE, '--version'], { encoding: 'utf8', timeout: 10000 })) || [])[1]) || null; } catch { chromeMajor = null; }
+      let chromeMajor = null; try { chromeMajor = Number((/(\d+)\./.exec(execFileSync(chromeBin, [...CHROME_QUIET, ...CHROME_STORE, '--version'], { env: driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [dir], tmp: ownTmp(dir) }), encoding: 'utf8', timeout: 10000 })) || [])[1]) || null; } catch { chromeMajor = null; }
       const rows = CTL_WHY[chromeMajor] || [];
       const seen = rows.find((r) => r.re.test(acl.out)) || null;
       const modeLine = (acl.out.match(/mode: .*/) || [''])[0];

@@ -66,7 +66,6 @@
     "scripts/test-split-ux.mjs": 1,
     "scripts/test-stage-dragout-ui.mjs": 1,
     "scripts/test-stage-preview.mjs": 1,
-    "scripts/test-sync-fs-guard-server.mjs": 1,
     "scripts/test-sys-panel.mjs": 1,
     "scripts/test-tab-close-confirm-ui.mjs": 1,
     "scripts/test-task-detail-chrome.mjs": 1,
@@ -79,7 +78,6 @@
     "scripts/test-vault-totp-add-chrome.mjs": 1,
     "scripts/test-vault-use-grants-chrome.mjs": 1,
     "scripts/test-vault-window-chrome.mjs": 1,
-    "scripts/test-window-drag-ui.mjs": 1,
     "scripts/test-window-menu.mjs": 1,
     "scripts/test-worktree-userchan-ui.mjs": 1
   },
@@ -99,6 +97,10 @@
     [
       81,
       84
+    ],
+    [
+      79,
+      82
     ]
   ]
 }

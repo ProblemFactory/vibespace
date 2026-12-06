@@ -30,8 +30,12 @@ for (const f of execFileSync('git',['diff','--name-only','HEAD'],{cwd:REPO}).toS
 // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
 const RUN = scratch('grad-run'); const RUN_TMP = path.join(RUN, 'tmp'), RUN_XDG = path.join(RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const env={...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [WT, RUN], tmp: RUN_TMP, xdg: RUN_XDG })}; delete env.VIBESPACE_PASSWORD; delete env.VIBESPACE_GENERATE_PASSWORD;
+// 主开发 r10185 (B-1279): the hub's HOME is a folder of the run's own, never the runner's. Nothing of the link to the machine is found under
+// a home: the key reaches the hub through its API (the host record's privateKey, read from T_KEY below), and the hub's ssh pins host keys
+// in its own data folder (src/host-keys.js: data/ssh/known_hosts.d/<id>; ssh reads «~» from the passwd entry, never $HOME)
+const GRAD_HOME = path.join(RUN, 'home'); fs.mkdirSync(GRAD_HOME, { recursive: true, mode: 0o700 });
 const PORT = await freePort(); // per-process (scripts/scratch.mjs)
-const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1',VIBESPACE_PUBLIC_URL:`http://127.0.0.1:${PORT}`,HOST:'127.0.0.1',HOME:process.env.HOME},stdio:['ignore','pipe','pipe']});
+const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1',VIBESPACE_PUBLIC_URL:`http://127.0.0.1:${PORT}`,HOST:'127.0.0.1',HOME:GRAD_HOME},stdio:['ignore','pipe','pipe']});
 let log=''; srv.stdout.on('data',d=>{log+=d;}); srv.stderr.on('data',d=>{log+=d;});
 const req=(m,p,body)=>new Promise((res,rej)=>{const d=body?JSON.stringify(body):null;
   const r=http.request({host:'127.0.0.1',port:PORT,path:p,method:m,headers:d?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(d)}:{}},(s)=>{let b='';s.on('data',c=>b+=c);s.on('end',()=>{try{res({status:s.statusCode,json:JSON.parse(b||'{}')})}catch{res({status:s.statusCode,json:{raw:b.slice(0,200)}})}})});
