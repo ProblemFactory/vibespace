@@ -226,12 +226,7 @@
    "scripts/test-worktree-userchan-ui.mjs": {"hub": 1, "chrome": 1}
   },
   "bl-tests-a": {
-   "scripts/test-browser-tier3-chrome.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-sync-fs-guard-server.mjs": {"hub": 1, "chrome": 0},
-   "scripts/test-vault-focus-pin-kernel.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-window-dialog.mjs": {"hub": 0, "chrome": 1},
-   "scripts/test-window-drag-ui.mjs": {"hub": 1, "chrome": 1},
-   "scripts/test-window-target.mjs": {"hub": 0, "chrome": 1}
+   "scripts/test-browser-tier3-chrome.mjs": {"hub": 0, "chrome": 1}
   }
  }
 }
