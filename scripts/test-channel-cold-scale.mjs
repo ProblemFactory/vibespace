@@ -26,6 +26,16 @@
 //      inside a run, a run mostly hidden from the agent) — the person's list, the agents' list (part of the threads hidden) and the
 //      label search beside a scan of a second account, each walked page by page to its end against the plain order of what is there
 //      now: every thread once, in order, to the end, the unread ones counted. Its red: unit B's own tip (4fcdf92ec), read once.
+//   C1 (unit C (iii), 主开发 r9321) THE MAIN THREAD NEVER WALKS A GENERATION: a landing's swap at 2 000 and at 20 000 threads walks no
+//      ord of the generation on the main thread (its counts and its segments' times come with it from the reader; the counts kept equal a
+//      full count). RED: today's swap (the generation counted on the main thread) — n ords.
+//   C2 (unit C (iv)) THE AGENTS JUDGE IN SLICES: the agents' list over two archived accounts gives the loop back every 400 lines judged
+//      (the count is bounded by the known accounts × 200; the slice holds at any count). RED: today's judge — every line in one turn.
+//   C2b (unit C (iv)) A THREAD MADE HOT WHILE A SLICE GIVES THE TURN BACK: born hot inside the judge's turn, its hot row stands and its
+//      older line leaves — once on the page (a correctness leg for the slices' own window). RED: the slices without the older line's
+//      second look (a copy) — the thread twice.
+//   C4 (unit C, r9321) THE START's KICK: the first screen over two archived accounts kicks no read; a page of one account kicks that one.
+//      RED: today's first screen — every archive kicked before anybody asked.
 // Run: node scripts/test-channel-cold-scale.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -397,6 +407,122 @@ try {
       }
     }
   }
+  console.log('C1 THE MAIN THREAD NEVER WALKS A GENERATION (unit C (iii)): a swap visits no generation at ten times the size — its counts come from the reader');
+  {
+    const th = (i) => ({ id: `c${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
+    const leg = async (tag, n, mod = CS) => {
+      const dir = path.join(ROOT, tag);
+      fs.mkdirSync(dir, { recursive: true });
+      const s = mod.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start();
+      stores.push(s);
+      await s.ready(ACCT, KNOWN);
+      for (let i = 0; i < n; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, n - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
+      for (let i = 0; i < 10; i++) s.shadow(ACCT, `c${i}`);
+      const realCounts = X.counts;
+      let visits = 0;
+      X.counts = (ix) => { visits += ix ? ix.n : 0; return realCounts(ix); };   // the walk the main thread would make, counted
+      try { await s.land(ACCT, Array.from({ length: 7 }, (_, k) => th(n + k))); await s.settled(ACCT); } finally { X.counts = realCounts; }
+      const k = s.counts(ACCT), truth = realCounts(s.genOf(ACCT));
+      return { visits, kept: k, truth, segT: !!s.genOf(ACCT).segT };
+    };
+    const a = await leg('swap-2k', 2000), b = await leg('swap-20k', 20000);
+    const same = (r) => JSON.stringify(r.kept) === JSON.stringify(r.truth);
+    ok(a.visits === 0 && b.visits === 0 && same(a) && same(b) && a.segT && b.segT && b.kept.live === 20000 + 7 - 10 && b.kept.shadowed === 10,
+      `a landing's swap at 2 000 and at 20 000 threads: ${a.visits} and ${b.visits} ords walked on the main thread; the counts it keeps equal a full count (${JSON.stringify(b.kept)}); the segments' times came with the generation`, { a, b });
+    const STORE_SRC = fs.readFileSync(path.join(REPO, STORE_REL), 'utf8');
+    const OLD = MC.load(STORE_REL, anchored(STORE_SRC, '    A.kept = kept;\n', '    A.kept = X.counts(gen);\n', "today's swap: the generation counted on the main thread"), 'swap-recount');
+    const ra = await leg('swap-2k-red', 2000, OLD), rb = await leg('swap-20k-red', 20000, OLD);
+    ok(rb.visits >= 9 * ra.visits && ra.visits >= 2000, `RED (today's swap, in a copy): ${ra.visits} ords walked at 2 000 threads and ${rb.visits} at 20 000`, { ra: ra.visits, rb: rb.visits });
+  }
+
+  /** an engine over its own folder, both fake accounts archived (landed by the store's own land(), the record says so) — nobody has asked */
+  const ENG_REL = 'src/server/channels-engine.js', ENG_SRC = fs.readFileSync(path.join(REPO, ENG_REL), 'utf8');
+  const CD = require(path.join(REPO, 'src/server/channels-cold-doors.js'));
+  const quietE = { log() {}, warn() {}, error() {}, info() {} };
+  async function engineWorld(tag, per = 300, eng = null) {
+    const E = eng || require(path.join(REPO, ENG_REL));
+    const e = E.create({ dataDir: path.join(ROOT, tag), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast: () => {}, now: () => T0, log: quietE, censusTimer: () => ({ cancel() {} }), liveSessions: () => [] });
+    stores.push({ stop: async () => { try { await e.stop?.(); } catch { } try { await e.store.cold.stop(); } catch { } } });
+    e.store.cold.start();
+    const ids = ['fake-poll', 'fake-push'];
+    for (const id of ids) {
+      const rec = () => e.adapterRecords().adapters.find((r) => r.id === id);
+      await e.store.adapters.update(() => { const r = rec(); r.identity = { email: `${id}@example.invalid` }; r.linkedAt = T0; });
+      await e.store.cold.ready(id, { owner: CD.ownerOf(rec()), linkedAt: T0 });
+      await e.store.cold.land(id, Array.from({ length: per }, (_, i) => ({ id: `${id}-a${i}`, title: `Made-up archived thread ${i}`, participants: 'userL, userW', lastAt: T0 - 86400e3 - i * 1000 })));
+      await e.store.cold.settled(id);
+      await e.store.adapters.update(() => { rec().archive = { next: 1, rows: per }; });
+    }
+    return { e, ids, rec: (id) => e.adapterRecords().adapters.find((r) => r.id === id) };
+  }
+
+  console.log('C2 THE AGENTS JUDGE IN SLICES (unit C (iv)): the older lines of every known account never judged in one turn');
+  {
+    const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const leg = async (tag, eng) => {
+      const w = await engineWorld(tag, 300, eng);
+      for (const id of w.ids) { await w.e.setGrain(id, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] }); await w.e.coldDoors.coldReady(w.rec(id)); }
+      const m = w.e.coldAgent.meter, j0 = m.judged, t0 = m.judgeTurns;
+      const r = await w.e.listColdFor(AG, {});
+      return { ok: r.ok, rows: r.conversations.length, judged: m.judged - j0, turns: m.judgeTurns - t0 };
+    };
+    const g = await leg('judge');
+    ok(g.ok && g.judged === 400 && g.turns === Math.floor(g.judged / 400) && g.rows === 200,
+      `two archived accounts, 200 older lines each: ${g.judged} judged, the loop given back ${g.turns} time(s) — never more than 400 a turn (the bound holds at any number of known accounts: a turn every 400)`, g);
+    const NOSLICE = MC.write('src/server/channels-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8'), "        if (++judged % JUDGE_SLICE === 0) { if (CA.meter) CA.meter.judgeTurns++; await new Promise((z) => setImmediate(z)); }   // C5 unit C: a turn between slices\n", "        ++judged;\n", "today's judge: every line in one turn"), 'no-slice');
+    const r = await leg('judge-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(NOSLICE)});`, 'the access copy'), 'no-slice-eng'));
+    ok(r.judged === 400 && r.turns === 0, `RED (today's judge, in a copy): ${r.judged} lines judged in one turn (${r.turns} given back)`, r);
+  }
+
+  console.log('C2b A THREAD MADE HOT WHILE A SLICE GIVES THE TURN BACK (unit C (iv)): its hot row stands, its older line leaves — once on the page');
+  {
+    const AG = { kind: 'agent', id: 'agent-1', name: 'Worker', groups: [], msgLevelFor: () => 'none' }, SPEC = { kind: 'agent', id: 'agent-1', name: 'Worker' };
+    const A = 'fake-poll', ID = 'fake-poll-a0', HOT_TITLE = 'Made-up hot a0', OLD_TITLE = 'Made-up archived thread 0';
+    const leg = async (tag, eng) => {
+      const w = await engineWorld(tag, 300, eng);
+      for (const id of w.ids) { await w.e.setGrain(id, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] }); await w.e.coldDoors.coldReady(w.rec(id)); }
+      const m = w.e.coldAgent.meter;
+      let turns = m.judgeTurns, born = null;
+      // the slice's own turn: the newest older line of the first account (judged in the first slice) is born hot by the index's product
+      // door, its time the line's own — inside the turn the judge gives back, never after it
+      Object.defineProperty(m, 'judgeTurns', { configurable: true, enumerable: true, get: () => turns, set: (v) => {
+        turns = v;
+        if (!born) born = w.e.store.index.update(() => { Object.assign(w.e.store.index.entry(A, ID), { vendorId: ID, kind: 'thread', title: HOT_TITLE, participants: 'userL, userW', named: true, listedAt: T0 - 1, lastAt: T0 - 86400e3 }); });
+      } });
+      const r = await w.e.listColdFor(AG, {});
+      await born;
+      const mine = (r.conversations || []).filter((x) => x.adapterId === A && (x.title === HOT_TITLE || x.title === OLD_TITLE)).map((x) => (x.older ? 'older' : 'hot'));
+      return { ok: r.ok, born: !!born, rows: (r.conversations || []).length, mine };
+    };
+    const g = await leg('judge-hot');
+    ok(g.ok && g.born && JSON.stringify(g.mine) === '["hot"]',
+      `a thread made hot inside the judge's given-back turn: on the page ${g.mine.length} time(s) (${g.mine.join(', ') || 'never'}) — its hot row, never its older line beside it`, g);
+    const NOREFILTER = MC.write('src/server/channels-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8'), "    { const liveNow = store.index.live(); for (const L of [vis, req]) { let w = 0; for (const c of L) if (!hasOwnKey(liveNow, c.en.key)) L[w++] = c; L.length = w; } }   // C5 unit C: a thread made hot while a slice gave the turn back — its hot row (the page just taken) stands, its older line leaves\n", '', "the slices without the older line's second look"), 'no-refilter');
+    const r = await leg('judge-hot-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsAccess = require('./channels-access.js');", `const ChannelsAccess = require(${JSON.stringify(NOREFILTER)});`, 'the access copy'), 'no-refilter-eng'));
+    ok(r.born && r.mine.length === 2, `RED (the slices without the second look, in a copy): the thread on the page ${r.mine.length} times (${r.mine.join(', ')})`, r);
+  }
+
+  console.log('C4 THE START\'s KICK (unit C, r9321): the first screen builds no archive; a page builds only the account it asks for');
+  {
+    const leg = async (tag, eng) => {
+      const w = await engineWorld(tag, 50, eng);
+      let kicks = 0;
+      const real = w.e.coldDoors.coldReady;
+      w.e.coldDoors.coldReady = (...x) => { kicks++; return real(...x); };
+      w.e.digest({ scope: 'first' });
+      const afterScreen = { kicks, states: w.ids.map((id) => w.e.coldDoors.coldState(w.rec(id)).state) };
+      const a = { view: 'all', adapter: 'fake-poll', limit: 20 };
+      w.e.rowsCold(a, w.e.rows(a));
+      const afterPage = { kicks, states: w.ids.map((id) => w.e.coldDoors.coldState(w.rec(id)).state) };
+      return { afterScreen, afterPage };
+    };
+    const g = await leg('kick');
+    ok(g.afterScreen.kicks === 0 && g.afterScreen.states.every((s) => s === 'unread') && g.afterPage.kicks === 1 && g.afterPage.states[1] === 'unread',
+      `the first screen over two archived accounts kicks ${g.afterScreen.kicks} reads (both «${g.afterScreen.states.join('», «')}»); a page of one account kicks ${g.afterPage.kicks} — the other still «${g.afterPage.states[1]}»`, g);
+    const r = await leg('kick-red', MC.load(ENG_REL, anchored(ENG_SRC, '  function coldSeenState(cd, rec) {\n', '  function coldSeenState(cd, rec) {\n    return coldListState(cd, rec);   // today\'s first screen: it kicks\n', "today's first screen"), 'screen-kicks'));
+    ok(r.afterScreen.kicks >= 2, `RED (today's first screen, in a copy): the digest kicks ${r.afterScreen.kicks} archives' reads before anybody asked`, r);
+  }
+
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
   await Promise.all(stores.map((s) => s.stop().catch(() => { })));

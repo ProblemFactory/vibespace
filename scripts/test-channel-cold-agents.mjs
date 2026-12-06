@@ -134,7 +134,7 @@ function accessCopy(tag, edits, engEdits = []) {
   return MC.load(ENG_REL, eng, tag);
 }
 const STAYS_HOT = ['    if (!K.length) return release();\n    const cc = await coldCursorOf(', '    return release();\n    const cc = await coldCursorOf(', 'the list that stays hot'];
-const FROM_HOT = ['  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true } = {}) {\n', "  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true } = {}) {\n    return Object.values(store.index.live()).some((en) => en && en.adapterId === rec.id && reachOf(rec, en).level !== 'hidden');\n", 'knowing decided from the hot rows'];
+const FROM_HOT = ['  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {\n', "  function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {\n    return Object.values(store.index.live()).some((en) => en && en.adapterId === rec.id && reachOf(rec, en).level !== 'hidden');\n", 'knowing decided from the hot rows'];
 
 try {
   console.log('① DARK: no archive, or one the agent can know nothing of — the release\'s answers, no cold read');
