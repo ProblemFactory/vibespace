@@ -24,7 +24,11 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { ONBOARDED_SOURCE, CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const express = require('express');
@@ -68,7 +72,7 @@ window.signin=()=>navigator.credentials.get({publicKey:{challenge:ch(),rpId:'loc
   const PAGE = `http://localhost:${pg.address().port}/`;
   const startChrome = async (dir, args, env) => {
     fs.mkdirSync(dir, { recursive: true });
-    const ch = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', ...args, 'about:blank'], { env: { ...BASE_ENV, ...env }, stdio: 'ignore', detached: true }); kids.push(ch); await waitPortFile(dir, { child: ch, polls: 60 });
+    const ch = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-gpu', ...args, 'about:blank'], { env: { ...driverEnv(BASE_ENV, { roots: [dir], tmp: ownTmp(dir) }), ...env }, stdio: 'ignore', detached: true }); kids.push(ch); await waitPortFile(dir, { child: ch, polls: 60 });
     const pf = await until(() => { const f = path.join(dir, 'DevToolsActivePort'); return fs.existsSync(f) && fs.readFileSync(f, 'utf8').split('\n').length >= 2 && fs.readFileSync(f, 'utf8'); }, 15000);
     if (!pf) return null;
     const [port, wsPath] = pf.split('\n'); return `ws://127.0.0.1:${port}${wsPath}`;

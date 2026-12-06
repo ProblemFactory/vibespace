@@ -25,7 +25,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980 / r6091 (a): a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, tiedUnder, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
@@ -65,6 +66,12 @@ console.log(`machine: agent-browser ${realAb.ok ? realAb.path : 'absent'}`);
 const [PORT, CDP_PORT, PAGE_PORT] = await freePorts(3);
 const wt = scratch('bprop-chrome-wt');
 const fakeHome = scratchHome('bprop-chrome-home', fs);
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN_TMP = path.join(fakeHome, 'tmp'), RUN_XDG = path.join(fakeHome, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+// B-1279 (主开发 r9726, with lane bl-tests-chrome): the wrapper scrubs the environment it is handed (the runner's by default) and hands the runtime folder it is given (RUN_XDG by default) — the hub's start hands lane bl-tests-chrome's HUB_BASE_ENV and its own runtime folder where both stand
+const oneScrub = (own = null, base = process.env, xdg = RUN_XDG) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(base).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome], tmp: RUN_TMP, xdg, ...(own ? { home: own } : {}) });
 const stubDir = scratch('bprop-chrome-stub');
 fs.rmSync(stubDir, { recursive: true, force: true });
 fs.mkdirSync(stubDir, { recursive: true });
@@ -164,11 +171,11 @@ const AGENT_ROOT_NAMES = ['VIBESPACE_DEVICE_ROOT', 'VIBESPACE_AGENTD_ROOT'];
 // hub's first answer reads it under the run's roots
 const HUB_RUN_DIR = path.join(fakeHome, 'run'); fs.mkdirSync(HUB_RUN_DIR, { recursive: true, mode: 0o700 });
 const HUB_BASE_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT_ROOT_NAMES.includes(k))), XDG_RUNTIME_DIR: HUB_RUN_DIR };
-const startServer = () => { const fd = fs.openSync(LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...HUB_BASE_ENV, ...VNC_ENV, PATH: HUB_PATH, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); };
+const startServer = () => { const fd = fs.openSync(LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(null, HUB_BASE_ENV, HUB_BASE_ENV.XDG_RUNTIME_DIR), ...VNC_ENV, PATH: HUB_PATH, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); };
 const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
 startServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore' });
+  '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
 // B-1279 (主开发 r9638; box rows 2715 and 2768 read green and each left TWO processes standing: the hub's own device agent and one driver
 // daemon — neither carries a scratch path in its command line, which the pattern end below reads): THE END HOLDS WHAT THE RUN STARTS
 // (record 3340's form, scripts/lib/keeper-record-ends.mjs): the hub's device agent by its OWN birth record (<root>/state/agentd.birth, the
