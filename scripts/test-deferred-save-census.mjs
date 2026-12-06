@@ -126,9 +126,11 @@ console.log('⑥ THE THREE RULES OF THE LAST HUNT (主开发 2026-11-19 19:44Z) 
   };
   const r2 = rule2(JOBS);
   ok(!r2.length && /'answers\.jsonl'/.test(methodText(JOBS, 'answerPanel')) && /'answers\.jsonl'/.test(methodText(JOBS, 'withdrawAsk')), 'R2 a file another process reads (answers.jsonl, the wrapper\'s) is written FIRST and at once — before the record and outside every riding step (answerPanel, withdrawAsk)', r2);
-  const AP = "    if (ctl) { try { fs.appendFileSync(path.join(ctl, 'answers.jsonl'), JSON.stringify(rec) + '\\n'); } catch { } } // mirror to the wrapper's answers tail file\n";
-  const RIDE_AP = "    this._ride(this.file, 'the panel\\'s answer', () => {\n";
-  const r2x = rule2(anchored(anchored(JOBS, AP, '', 'the answer written first'), RIDE_AP, RIDE_AP + AP.replace('    if', '      if'), 'the answer\'s riding step'));
+  // 主开发 r9287 (B-574d's jobs slice, unit 1 (g)): the file is named FIRST (its line handed to the run's answers queue), the record's
+  // change and its riding step follow its landing — the control moves the naming inside that step
+  const AP = "    const af = run ? path.join(this._ctlDir(job, run.startedAt), 'answers.jsonl') : null;   // the file the job reads, named FIRST: the record follows its landing\n";
+  const RIDE_AP = "      this._ride(this.file, 'the panel\\'s answer', () => {\n";
+  const r2x = rule2(anchored(anchored(JOBS, AP, '', 'the answer written first'), RIDE_AP, RIDE_AP + AP.replace('    const', '        const'), 'the answer\'s riding step'));
   ok(r2x.some((x) => /^answerPanel: answers\.jsonl is written (AFTER|inside)/.test(x)), 'CONTROL R2 (the answer written inside the riding step — the chain\'s order): RED by name', r2x);
   // R3 — A REPLY AFTER ITS LANDING (finding 4): an automation verb that writes a Task Group membership answers once task-groups.json
   // holds it (bindLanded) or says notOnDisk — conversations.open with a group and conversations.bind

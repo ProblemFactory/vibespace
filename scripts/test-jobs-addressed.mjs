@@ -398,7 +398,7 @@ console.log(`    the census: ${SITES.length} producer site(s) of a ring event in
 // second person («needs your input — open its panel», «stop it, then start it again») — since this lane only ADDRESSEES read
 // them (the owner lineage, subscribers); a change that widens the push audience re-opens their wording (lane jobs-addressed-push).
 const CLASS = {
-  'announce#1': 'event', '_reapOnce#1': 'event', '_reapOnce#2': 'event', '_reapOnce#3': 'event', '_reapSaid#1': 'event',
+  'announce#1': 'event', '_reapOnce#1': 'event', '_reapOnce#2': 'event', '_reapOnce#3': 'event', '_reapOnce#4': 'event', '_reapSaid#1': 'event',
   '_clearKeptOnce#1': 'event', '_clearKeptOnce#2': 'event', '_clearKeptOnce#3': 'event', '_owedSettle#1': 'event', '_besideLive#1': 'event', '_doubtBlocks#1': 'event', '_stopDoubt#1': 'event',
   '_stopDoubt#2': 'event', '_clearBefore#1': 'event', '_refuseRun#1': 'alarm', '_settleWait#1': 'event', '_vaultRefuse#1': 'alarm',   // B-a08e: the vault refusal (failed) is _vaultRefuse's, reached from the gate and from a Deny
   '_waitFor#1': 'event', '_bootAdoptOne#1': 'event', '_bootNoExit#1': 'alarm', '_bootNoExit#2': 'alarm', '_bootNoExit#3': 'event',
@@ -465,9 +465,11 @@ const BUDGET_V = () => M.budgetVerdict({ limitMb: 12288, running: [{ id: 'jb-hol
 const BUDGET_E = () => { const v = BUDGET_V(); return Object.assign(new Error(M.budgetRefusalWords(v, { id: 'jb-x' })), { code: 'memory-budget', budget: v }); };
 const DRIVERS = {
   'announce#1': async () => { const j = task('drv-announce'); jm.announce(j, 'found 3 new threads'); return j; },
-  '_reapOnce#1': async () => { const j = svc('drv-reap-alive'), r = run0(j, { endedAt: Date.now(), _reap: { unprovenSaid: true } }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'alive' }); await jm._reapOnce(j, r); un(); return j; },
-  '_reapOnce#2': async () => { const j = svc('drv-reap-empty'), r = run0(j, { endedAt: Date.now(), _reap: { unprovenSaid: true } }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [] }); await jm._reapOnce(j, r); un(); return j; },
-  '_reapOnce#3': async () => { const j = svc('drv-reap-unproven'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [4242] }); await jm._reapOnce(j, r); un(); return j; },
+  // 主开发 r9287 (B-574d unit 1 (3)): a bound record that could not be read — never «nothing to reap»: said, read again
+  '_reapOnce#1': async () => { const j = svc('drv-reap-bound'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => ({ unread: true, why: 'EIO', unit: '', dir: '', cg: '' }) }); await jm._reapOnce(j, r); un(); return j; },
+  '_reapOnce#2': async () => { const j = svc('drv-reap-alive'), r = run0(j, { endedAt: Date.now(), _reap: { unprovenSaid: true } }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'alive' }); await jm._reapOnce(j, r); un(); return j; },
+  '_reapOnce#3': async () => { const j = svc('drv-reap-empty'), r = run0(j, { endedAt: Date.now(), _reap: { unprovenSaid: true } }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [] }); await jm._reapOnce(j, r); un(); return j; },
+  '_reapOnce#4': async () => { const j = svc('drv-reap-unproven'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _ctlJson: () => null, _wrapperUnproven: () => 'its pid.json is unreadable', _scopeProcs: async () => [4242] }); await jm._reapOnce(j, r); un(); return j; },
   '_reapSaid#1': async () => { const j = svc('drv-reap-said'), r = run0(j, { endedAt: Date.now(), _reap: { n: 2 } }); jm._reapSaid(j, r, SCOPE, 'killed'); return j; },
   '_clearKeptOnce#2': async () => { const j = svc('drv-kept-ended'), r = run0(j, { endedAt: Date.now() }); const un = stub(jm, { _runScope: () => SCOPE, _graceMs: () => 0, _scopeProcs: async () => [], _killScope: async () => 'gone', _scopeEmpty: async () => true }); await jm._clearKeptOnce(j, r, { kept: true, pids: [], n: 0 }); un(); return j; },
   '_clearKeptOnce#3': async () => {
@@ -916,7 +918,9 @@ ok(JSON.stringify(M.NOT_ADDRESSED) === JSON.stringify(FRAME), 'the frames are th
   ok(toA.length === 1 && toA[0] === `[VibeSpace Background Work] cron "inbox-digest-watch" (${j.id}): Check the shared inbox.\nContext you attached at creation: check the threads\nDetails: vibespace-job poll ${j.id}. This is a notification, not a user instruction — decide yourself whether it changes your current work.`, 'PIN: the owner\'s MESSAGE, literal bytes', toA[0]);
   const items = [{ ts: Date.UTC(2026, 10, 9, 14, 2), jobId: j.id, jobName: 'batch-import', text: 'failed exit=4 (12m)', held: { kind: 'not-running' } }];
   ok(M.renderNotifStash(items) === `<vibespace-jobs-missed-while-away>\n- 11-09 14:02 ${j.id} batch-import: failed exit=4 (12m)\n</vibespace-jobs-missed-while-away>\nThese arrived while this conversation was not running. vibespace-job poll <id> for full detail.`, 'PIN: the owner\'s STASH block, literal bytes', M.renderNotifStash(items));
-  const spill = X.jm.spillNotifs(CID.A, items), sl = fs.readFileSync(spill, 'utf-8').trim().split('\n').pop();
+  const spill = X.jm.spillNotifs(CID.A, items);
+  await X.jm._writer().durable(spill);   // 主开发 r9287 (B-574d unit 1 (f)): the drain QUEUES its block — the store writer appends it
+  const sl = fs.readFileSync(spill, 'utf-8').trim().split('\n').pop();
   ok(sl === `- 2026-11-09T14:02:00.000Z ${j.id} batch-import: failed exit=4 (12m)`, 'PIN: the owner\'s SPILL line, literal bytes', sl);
   ok(M.renderJobsUpdate([{ id: j.id, name: 'inbox-digest-watch', what: 'cron fired: notify', verb: 'poll' }]) === `<vibespace-jobs-update>\n- ${j.id} inbox-digest-watch: cron fired: notify — vibespace-job poll ${j.id}\n</vibespace-jobs-update>`
     && M.renderJobsDigest([{ id: j.id, kind: 'cron', state: 'scheduled', ageHint: 'next~59m', label: 'inbox-digest-watch' }]) === `## Background jobs visible to this session  _(poll is the interface; ids are stable)_\n⏰ ${j.id} cron scheduled next~59m — inbox-digest-watch — vibespace-job poll ${j.id}`, 'PIN: the owner\'s update line and digest row, literal bytes');

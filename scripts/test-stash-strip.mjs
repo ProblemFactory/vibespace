@@ -297,6 +297,7 @@ console.log('②b verify: one hand-over in flight, the claim against the injecti
   const r = await R.view.handOver('w1');
   const text = R.posts[0] || '';
   const spill = path.join(R.dir, 'job-notifications-read', R.CID.replace(/[^\w-]/g, '_') + '.md');
+  await R.jm._writer().durable(spill);   // 主开发 r9287 (B-574d unit 1 (f)): the drain queues its block — the store writer appends it
   ok(gateOf(r.ok) && r.delivered === 12 && gateOf(/Full untruncated history: /.test(text)) && gateOf(fs.existsSync(spill)) && verdictOf(/result-5/.test(fs.readFileSync(spill, 'utf8'))), 'more than two job results: the untruncated history is spilled to the read file and the delivered text names it (the injection\'s rule)', { delivered: r.delivered, spill: fs.existsSync(spill) });
 }
 {

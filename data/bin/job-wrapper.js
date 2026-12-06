@@ -958,7 +958,7 @@ const scopeTerm = (sig) => { if (scopeSent) return Promise.resolve(false); const
 // said beside its stamp (stopping.json): the engine's stop then signals THIS process alone, the intent saying so (`alone`), and
 // the rest hears it through the one table — never the engine's group signal again on what already heard one (r9: Stop pressed
 // while a task's leftovers drained, or after an agent's SIGINT to us — a cleanup cut off by a second signal, code 143)
-const markStopping = (by) => { try { fs.writeFileSync(path.join(ctlDir, 'stopping.json'), JSON.stringify({ at: Date.now(), by })); } catch { } };
+const markStopping = (by) => { try { renameSynced(path.join(ctlDir, 'stopping.json.tmp'), path.join(ctlDir, 'stopping.json'), JSON.stringify({ at: Date.now(), by }), { where: "the job's stopping record", say: (l) => recordSay(l) }); } catch { } };   // 主开发 r9287 (B-574d unit 1 (3)): a synced rename — never torn (the hub reads a torn one as «not read»)
 const killNow = (p) => { if (!same(p)) return false; try { process.kill(p[0], 'SIGKILL'); return true; } catch { return false; } }; // round 8: by force, its start re-read
 // round 8: WHO SIGNALLED WHOM — the engine writes its intent (stop.json), THEN signals our whole group (we are in it): a signal our
 // handler hears beside a FRESH intent is the engine's, and every member heard it with us; a signal with no fresh intent is ours
