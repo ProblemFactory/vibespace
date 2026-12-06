@@ -28,6 +28,7 @@ import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET, landing
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { loadPage } from './cdp-page-load.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h): the launch and its wait
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9516): the suite's browser starts through THE ONE SCRUB of the environment
 import { buildClientBundle } from './client-bundle.mjs';   // THE ONE suite-built client bundle (test-ci-gate's census): the product's own esbuild arguments
 import { checker } from './lib/check.mjs';
 import { EXPECT, plantAgentsFiles } from './lib/api-files-plant.mjs';
@@ -109,7 +110,7 @@ const orph = await getJson('/api/channels/api/files/orphans');
 ok(!!orph && orph.files === EXPECT.orphans.files && orph.bytes === EXPECT.orphans.bytes && orph.conversations === EXPECT.orphans.conversations, `the owner's door lists the agents' files of conversations that no longer exist: ${orph && orph.files} files, ${orph && orph.bytes} bytes`, orph);
 
 // ── the browser ──
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { env: { ...process.env, HOME: chromeHome } });
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { env: driverEnv(process.env, { roots: [root], home: chromeHome, runnerNames: false }) });   // B-1279 (r9516): the one scrub — the session's names never, its HOME in the root
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { /* gone */ } });
 const WebSocket = require('ws');
 ok(!!(target && target.webSocketDebuggerUrl), 'chrome exposed a page target (the browser door)');
