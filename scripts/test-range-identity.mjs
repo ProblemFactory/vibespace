@@ -1052,7 +1052,7 @@ console.log('§25 STAGE 2b (主开发 r9480): A RETRACTION FAR BACK — the tomb
   try { Pw = PASS.createPass(opts).feed(E.filter(Boolean)).finish(); } finally { MMproto._processTombstone = cur; }
   const w5 = cardsOf(PASS, { E, P: Pw }, S.mark.p5, S.mark.p6).find((m) => m.uuid === T.uuid);
   ok(!!wT && wT.rewound === 'superseded' && !wT2.rewound && P.ledger.n > 100 && !!c5 && c5.rewound === 'superseded' && compare(wholeIn(S.W, S.mark.p5, S.mark.p6), r5).length === 0 && !!w5 && !w5.rewound,
-    `a retraction ${S.mark.tomb - c.mark.r5} lines after its message (a ledger row by then; ${P.ledger.n} rows) strikes exactly that message on its older page, as the whole does — RED (the window-only read): drawn unstruck`);
+    `a retraction ${S.mark.tomb - c.mark.r5} lines after its message (a ledger row by then; ${P.ledger.n} rows) strikes exactly that message's card on its older page — the row its own uuid names (a message over several records, or a tombstone with no uuid, stays unstruck: named limits) — RED (the window-only read): drawn unstruck`);
   // a second message whose ROW is made to share the retracted one's uuid hash (planted in the ledger before the tombstone is fed): the
   // pass finds both rows by the hash; only the card whose own id is the record's is drawn struck — RED: a copy whose range draws by the hash
   const HASHONLY = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), 'if (mk && mk.at >= b && (!mk.exact || rewoundByRecord([m], mk.exact).length === 1)) m.rewound = mk.k;', 'if (mk && mk.at >= b) m.rewound = mk.k;', "§25 the hash alone"));
@@ -1064,11 +1064,30 @@ console.log('§25 STAGE 2b (主开发 r9480): A RETRACTION FAR BACK — the tomb
     if (i && j) { P2.ledger.uH[j.__row] = P2.ledger.uH[i.__row]; P2.ledger.uL[j.__row] = P2.ledger.uL[i.__row]; }
     P2.feed(E.filter((e) => e && e.line >= k)).finish();
     const at6 = cardsOf(HPm, { E, P: P2 }, S.mark.p6, S.mark.p7).find((m) => m.uuid === T2.uuid), at5 = cardsOf(HPm, { E, P: P2 }, S.mark.p5, S.mark.p6).find((m) => m.uuid === T.uuid);
-    return { planted: !!(i && j), both: [...P2.marks.values()].filter((x) => x.exact).length, at5: at5 && at5.rewound, at6: at6 && at6.rewound };
+    return { planted: !!(i && j), both: [...P2.marks.values()].filter((x) => x.exact).length, found6: !!at6, at5: at5 && at5.rewound, at6: at6 && at6.rewound };
   };
   const pl = planted(PASS), plo = planted(HASHONLY);
-  ok(pl.planted && pl.both === 2 && pl.at5 === 'superseded' && !pl.at6 && plo.planted && plo.at6 === 'superseded',
+  ok(pl.planted && pl.both === 2 && pl.at5 === 'superseded' && pl.found6 && !pl.at6 && plo.planted && plo.at6 === 'superseded',
     `a second message whose row shares the retracted one's uuid hash (planted): the pass marks both rows by the hash (${pl.both}), but only the card whose own id the record names is drawn struck (turn 5 ${pl.at5}, turn 6 ${pl.at6 || 'unstruck'}) — RED (the hash alone): turn 6 drawn ${plo.at6}`);
+  // 主开发 r9507 (b): (1) a tombstone that names no row and no card strikes nothing and records no mark
+  const NONE = S.L.slice(); NONE[S.mark.tomb] = JSON.stringify({ type: 'tombstone', message: { type: 'assistant', uuid: 'e4e40000-0000-4000-8000-0000000fff01', message: { id: 'msg_e4b2ffff' } }, uuid: U(9002), timestamp: iso(9002), sessionId: SID });
+  const En0 = entriesOf(NONE), P0 = PASS.createPass(opts).feed(En0.filter(Boolean)).finish(), W0n = wholeOf(NONE);
+  ok(P0.marks.size === 0 && W0n.cards.every((m) => !m.rewound) && cardsOf(PASS, { E: En0, P: P0 }, S.mark.p5, S.mark.p6).every((m) => !m.rewound),
+    `a tombstone naming no row and no card strikes nothing (the whole: ${W0n.cards.filter((m) => m.rewound).length}) and records no mark (${P0.marks.size})`);
+  // (2) THE LEDGER's COMMIT IS READ: the live view of the same pass (what a later cut of it reads) carries the row's mark — RED: the
+  // tombstone without its commit line (the row unmarked there, its mark only in pass.marks)
+  const rowOf = (Pm) => Pm.mm._ledger.withCards(Pm.mm.messages, { targetUuid: T.uuid }).find((r) => r.__row !== undefined && r.uuid === T.uuid);
+  const NOCOMMIT = copyOfSrc('src/message-manager.js', anchored(read('src/message-manager.js'), /^ {4}if \(this\._ledger && list !== this\.messages\) this\._ledger\.commit\(list\);\n/m, '', "§25 the tombstone's commit"));
+  let Pnc = null; MMproto._processTombstone = NOCOMMIT.MessageManager.prototype._processTombstone;
+  try { Pnc = PASS.createPass(opts).feed(E.filter(Boolean)).finish(); } finally { MMproto._processTombstone = cur; }
+  const rNow = rowOf(P), rNc = rowOf(Pnc);
+  ok(!!rNow && rNow.rewound === 'superseded' && !!rNc && !rNc.rewound, `the ledger's commit is read: the pass's own view (what a later cut of it reads) carries the row's mark (${rNow && rNow.rewound}) — RED (the commit line out): ${rNc && (rNc.rewound || 'unmarked')}`);
+  // (3) THE PASS's BYTE COUNT grows by the marks' bytes: the lane's own count against a copy of src/adapters/codex.js without that term
+  const CXn = require(path.join(REPO, 'src/adapters/codex.js'));
+  const CXo = copyOfSrc('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), '(e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0)', '(e.pass.marks ? e.pass.marks.size * 48 : 0)', "§25 the marks' bytes"));
+  const q = { prefix: PREFIX, threadId: SID }, walk = (CXm) => { let r = null; for (let g = 0; g < 50; g++) { r = CXm.transcriptConvert(S.fp, 'claude', { ...q, kind: 'pass' }); if (!(r && r.__foldMore)) break; } return CXm.transcriptConvert(S.fp, 'claude', { ...q, kind: 'status' }); };
+  const sNow = walk(CXn), sOld = walk(CXo);
+  ok(!!sNow && !!sOld && sNow.bytes - sOld.bytes === P.marks.exactBytes && P.marks.exactBytes > 0, `the pass's counted bytes grow by the marks' exact ids: ${sNow && sNow.bytes} against ${sOld && sOld.bytes} without the term — ${sNow && sOld ? sNow.bytes - sOld.bytes : '?'} B, the marks' ${P.marks.exactBytes} B`);
   // record 3326's law with rows in play: a pass is never a view «not proven whole» — its manager never takes the strike before the view
   ok(P.mm.recordsFromStart !== false && Number.isFinite(P.marks.exactBytes) && P.marks.exactBytes > 0, `the pass's manager never takes the tail strike (recordsFromStart ${J(P.mm.recordsFromStart)}); the row's exact ids counted in the pass's bytes (${P.marks.exactBytes} B)`);
 }
