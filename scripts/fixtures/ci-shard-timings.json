@@ -26,6 +26,7 @@
   "15c4eced2-20261206043009h-box (test-history-at-chrome only: the FIRST test machine's heavy read, ALL PASS (12), lane bl-chat-a, E7 step one «history-at», 主开发 r9141 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "f94f7b99d-20261206042958-box (test-msg-retry-held-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-msg-retry-held at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "f94f7b99d-20261206042958-box (test-agent-lock-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-agent-lock at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly red was guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
+  "f94f7b99d-20261206042958-box (test-channels-gmail-shape-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-channels-gmail-shape at f94f7b99d (the candidate 55dac7d18 plus four other test files), before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9310 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
   "625ef77a7-20261210053524-box (test-agy-move-resume only: the kit's machine-1 heavy-mode read, ALL PASS (24) first try — lane bl-accounts, B-4373 slice 1a, 主开发 r10995 (c) — not a runner time; the next refresh replaces it)",
   "b1e772fd0-20261210151946-box (test-agy-move-chrome only: the kit's machine-1 heavy read with its picture, ALL PASS (11) first try in 10088 ms, before r11158's legs — lane bl-accounts, B-4373 slice 1a, 主开发 r11128 — not a runner time; the next refresh replaces it)"
  ],
@@ -147,6 +148,7 @@
   "test-channels-e2e": 127286,
   "test-channels-engine": 35053,
   "test-channels-fold-default": 7867,
+  "test-channels-gmail-shape-reds": 10896,
   "test-channels-groups-e2e": 71450,
   "test-channels-i18n": 608737,
   "test-channels-index-scale": 109558,
