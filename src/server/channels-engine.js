@@ -4388,7 +4388,7 @@ function create(deps = {}) {
       const further = cut > -Infinity || kcuts.length > 0 || hot2.next != null || hot2.rows.some((x) => !inPage.has(x.key) && FO.afterCursor(x, cur)) || views.some((v) => !inPage.has(v.key) && FO.afterCursor(v, cur));
       next = further ? cur : null;
     } else {
-      // an EMPTY page: C5's follow (主开发 r9483 must 3) — the EARLIEST of the key cuts (in pageOrder) and the top of what was not read
+      // the search page is EMPTY — C5's follow (主开发 r9483 must 3): the EARLIEST of the key cuts (in pageOrder) and the top of what was not read
       // ({cut, ''}: every key at that time after the cursor); never past a thread not tried, never back before the request's own cursor
       for (const s of [...kcuts.map((k) => ({ lastAt: k.at, key: k.key })), ...(cut > -Infinity ? [{ lastAt: cut, key: '' }] : [])]) if (!next || FO.pageOrder(s, next) < 0) next = s;
       if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };
