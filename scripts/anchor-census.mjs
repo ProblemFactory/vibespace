@@ -13,7 +13,14 @@
 // .replace(a, b) (once) / .replaceAll(a, b) / .split(a).join(b) (at least once) on a product text; the composite engine text of
 // scripts/channels-engine-src.mjs engineSource(repo). A SOURCE is a product file (src/, server.js, data/bin/, public/) read from the
 // tree by a path the census resolves: a literal, path.join / path.resolve of the repo root and literals, a template of them, a
-// new URL('../src/…', import.meta.url), a const holding one, or a suite's own one-line reader of such a path.
+// new URL('../src/…', import.meta.url), a const holding one, or a suite's own one-line reader of such a path. A RegExp ANCHOR (主开发
+// r9403: a stale control rode the release .436 candidate through it — test-browser-share-model's (h), its regex needle matching nothing
+// once its line moved to another file) is judged when it is a LITERAL, or a const bound to one, or a new RegExp of literal words: its
+// matches in the product text counted as the suites' own helpers count them (every match, g and y set aside), as the call means —
+// anchored by its count, editAnchor by its mode (a g pattern at least once, as the suites' own editAnchor reads it), a bare .replace
+// of a non-g pattern at least once. Counted in its family, never judged: a pattern built from values, and a bare edit of a g pattern
+// (every match, none allowed — an escape, a comment strip, a require rewrite: a TIDY, whose 0 is its normal state; the text it
+// leaves is still read for the chain after it).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +31,7 @@ const acorn = req('acorn');
 export const PRODUCT = /^(?:src\/|server\.js$|data\/bin\/|public\/)/;
 export const UNREAD = Object.freeze({
   anchor: 'a computed anchor (a variable not bound to a literal, a template with a value, a concatenation of values, a member)',
-  regexp: 'a RegExp anchor (its matches are a pattern\'s, not a text the census counts)',
+  regexp: 'a RegExp anchor not judged (r9403): one built from values (new RegExp of a word the census cannot read), or a bare edit of a g pattern (every match, none allowed: a tidy — an escape, a strip, a rewrite); a literal pattern is judged',
   source: 'a source that is not a product file read from the tree (a scratch copy, a computed path, a map, a parameter)',
   replacement: 'an edit after a computed replacement in its chain (the text it edits cannot be known)',
   count: 'a computed count or mode',
@@ -42,6 +49,13 @@ const PARAM = Object.freeze({ t: 'param' });
 const str = (s) => ({ t: 'str', s });
 const isStr = (v) => !!v && v.t === 'str';
 const countOf = (s, a) => { let n = 0; for (let i = s.indexOf(a); i !== -1; i = s.indexOf(a, i + a.length)) n++; return n; };
+/** 主开发 r9403: a RegExp anchor's value — its pattern and flags (p null: built from values); a pattern this node cannot compile is
+ *  built from nothing the census can count (null) */
+const reOf = (p, f) => { try { new RegExp(p, f); return { t: 're', p, f }; } catch { return { t: 're', p: null }; } };
+/** its matches in a text, counted as the suites' own helpers count them (scratch's anchored, the suites' editAnchor): every match,
+ *  the g and y flags set aside */
+const reCount = (s, v) => [...s.matchAll(new RegExp(v.p, v.f.replace(/[gy]/g, '') + 'g'))].length;
+const reShown = (v) => `/${v.p}/${v.f}`;
 /** a text value's content, its pending edits applied once (an edit's result is built only when a later edit reads it) */
 const textS = (v) => { if (v.ops && v.ops.length && v.s != null) { let t = v.s; try { for (const [op, a, b] of v.ops) t = op(t, a, b); } catch { t = null; } v.s = t; v.ops = []; } return v.s; };
 const normRel = (p) => { const n = path.posix.normalize(String(p).replace(/^\.\//, '')); return n === '.' ? '' : n.startsWith('../') || n === '..' ? null : n.replace(/\/$/, ''); };
@@ -126,7 +140,7 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
   }
   function evRaw(node, scope, ctx) {
     switch (node.type) {
-      case 'Literal': return node.regex ? { t: 're' } : typeof node.value === 'string' ? str(node.value) : undefined;
+      case 'Literal': return node.regex ? reOf(node.regex.pattern, node.regex.flags) : typeof node.value === 'string' ? str(node.value) : undefined;
       case 'TemplateLiteral': {
         if (!node.expressions.length) return str(node.quasis.map((q) => q.value.cooked).join(''));
         const vals = node.expressions.map((e) => ev(e, scope, ctx));
@@ -158,6 +172,8 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
         const args = node.arguments.map((a) => ev(a, scope, ctx));
         if (calleeName(node.callee) === 'URL' && isStr(args[0]) && args[1] && args[1].t === 'meta') { const p = normRel(path.posix.join('scripts', args[0].s)); return p == null ? undefined : { t: 'path', p }; }
         if (calleeName(node.callee) === 'URL' && args.length === 1 && args[0] && args[0].t === 'meta') return { t: 'path', p: self };
+        // 主开发 r9403: new RegExp of literal words is a literal pattern (judged); of anything else, a pattern built from values (counted)
+        if (calleeName(node.callee) === 'RegExp') return isStr(args[0]) && args.length <= 2 && (args.length < 2 || isStr(args[1])) ? reOf(args[0].s, args[1] ? args[1].s : '') : { t: 're', p: null };
         return undefined;
       }
       case 'FunctionExpression': case 'ArrowFunctionExpression': { walkFn(node, scope, ctx); return { t: 'fn', node, scope }; }
@@ -197,21 +213,28 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
     if (anchorV === PARAM || srcV === PARAM) return undefined;   // a helper's own body: its callers are judged
     if (ctx.silent || want) return undefined;
     at = ctx.attribute || at;   // a helper's edit is said at the CALL that handed it its anchor
-    if (anchorV && anchorV.t === 're') { unread('regexp', at, family); return undefined; }
-    if (!isStr(anchorV)) { unread('anchor', at, family); return undefined; }
+    // 主开发 r9403: a RegExp anchor is judged when its pattern is a literal's; one built from values is counted in its family
+    if (anchorV && anchorV.t === 're' && anchorV.p == null) { unread('regexp', at, family); return undefined; }
+    const isRe = !!anchorV && anchorV.t === 're';
+    if (!isRe && !isStr(anchorV)) { unread('anchor', at, family); return undefined; }
     if (!srcV || srcV.t !== 'text') { unread('source', at, family); return undefined; }
     const base = srcV.missing ? null : textS(srcV);
+    // 主开发 r9403: a bare edit of a g pattern replaces EVERY match and allows none (an escape, a comment strip, a require rewrite):
+    // a TIDY, whose 0 is its normal state — counted, never judged; the text it leaves is still read for the chain after it. A helper's
+    // edit handed a g pattern at its call is that helper's purpose (a copy it builds): judged as its call means
+    if (isRe && !ctx.attribute && /^a bare \.replace(?:All)?$/.test(family) && anchorV.f.includes('g')) { unread('regexp', at, `${family} of a g pattern (a tidy)`); return base != null && isStr(toV) ? { t: 'text', s: base, ops: [[op, new RegExp(anchorV.p, anchorV.f), toV.s]], file: srcV.file } : { t: 'text', s: null, file: srcV.file }; }
     // a guarded edit that does not apply today (its branch's guard, or its own anchor, does not stand): listed — the same class as a stale anchor
     // when nothing says the skip (a control that builds less than it says)
-    const skip = (why, g) => out.skips.push({ line: lineOf(at), product: srcV.file, anchor: JSON.stringify(anchorV.s).slice(0, 62), family, why, guardCall: g ? g.call : null, site: (g && g.site) || ctx.site || null });   // classified at the site of the guard that does not stand
+    const shown = isRe ? reShown(anchorV) : JSON.stringify(anchorV.s);
+    const skip = (why, g) => out.skips.push({ line: lineOf(at), product: srcV.file, anchor: shown.slice(0, 62), family, why, guardCall: g ? g.call : null, site: (g && g.site) || ctx.site || null });   // classified at the site of the guard that does not stand
     const gs = ctx.guards || [];
     // a guard judged on the text IT tested: one that does not stand there means this branch does not run today
     const dead = gs.find((g) => g.text != null && countOf(g.text, g.s) === 0);
-    if (dead) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip(dead.s === anchorV.s ? 'its own anchor does not stand' : 'its branch\'s guard does not stand', dead); return { t: 'text', s: null, file: srcV.file }; }
+    if (dead) { unread('guarded', at, `${family} — a branch whose guard does not stand`); skip(!isRe && dead.s === anchorV.s ? 'its own anchor does not stand' : 'its branch\'s guard does not stand', dead); return { t: 'text', s: null, file: srcV.file }; }
     // 主开发 r7641 (1): a guard of its OWN anchor that stands on the text it tested (a dead one is above) does not excuse the edit's
     // count: the guard asked only that the anchor be PRESENT — the edit is judged by its call's own rule below, as any edit. Only a
     // guard whose text the census cannot read leaves the edit counted, unjudged
-    const own = gs.find((g) => g.s === anchorV.s);
+    const own = isRe ? undefined : gs.find((g) => g.s === anchorV.s);   // a guard asks a word; a pattern is never its own guard's
     if (own && own.text == null) {   // the suite asks first, on a text not read: counted, and its edit still read for the chain after it
       unread('guarded', at, family);
       if (base != null && countOf(base, anchorV.s) === 0) skip('its own anchor does not stand', gs.find((g) => g.s === anchorV.s));
@@ -220,10 +243,13 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
     if (base == null && !srcV.missing) { unread('replacement', at, `${family} on ${srcV.file}`); return undefined; }
     if (meant === undefined) { unread('count', at, family); return undefined; }
     out.judged++;
-    const a = anchorV.s, found = srcV.missing || a === '' ? 0 : countOf(base, a);
+    const a = isRe ? reShown(anchorV) : anchorV.s, found = srcV.missing || a === '' ? 0 : isRe ? reCount(base, anchorV) : countOf(base, a);
     const ok = meant === 'atLeast' ? found >= 1 : found === meant;
-    if (!ok) out.misses.push({ suite: file, line: lineOf(at), product: srcV.file + (srcV.missing ? ' (the file is gone)' : ''), anchor: JSON.stringify(a).slice(0, 62), full: a, found, meant: meant === 'atLeast' ? 'at least once' : meant === 1 ? 'once' : `${meant} times`, family });
+    if (!ok) out.misses.push({ suite: file, line: lineOf(at), product: srcV.file + (srcV.missing ? ' (the file is gone)' : ''), anchor: shown.slice(0, 62), full: a, found, meant: meant === 'atLeast' ? 'at least once' : meant === 1 ? 'once' : `${meant} times`, family, ...(isRe ? { pattern: true } : {}) });
     if (!isStr(toV) || srcV.missing) return { t: 'text', s: null, file: srcV.file };
+    // the chain after a pattern: the edit applied as its call applies it (anchored: its first match for a count of one, else every match;
+    // editAnchor / a bare edit: the pattern as written)
+    if (isRe) { const bare = anchorV.f.replace(/[gy]/g, ''); const [o, re] = op === LIT_ONCE ? [ONCE, new RegExp(anchorV.p, bare)] : op === LIT_ALL ? [ONCE, new RegExp(anchorV.p, bare + 'g')] : [op, new RegExp(anchorV.p, anchorV.f)]; return { t: 'text', s: base, ops: [[o, re, toV.s]], file: srcV.file }; }   // anchored's own two forms; the rest as written
     return { t: 'text', s: base, ops: [[op, a, toV.s]], file: srcV.file };   // built only when a later edit reads it
   }
   const ONCE = (t, a, b) => t.replace(a, b), ALL = (t, a, b) => t.replaceAll(a, b), JOIN = (t, a, b) => t.split(a).join(b), LIT_ONCE = (t, a, b) => t.replace(a, () => b), LIT_ALL = (t, a, b) => t.replaceAll(a, () => b);
@@ -285,6 +311,8 @@ export function censusOf(file, src, { readProduct, engineText = () => null, read
         const m = args[4];
         if (!isStr(m)) meant = undefined; else if (m.s === 'one') meant = 1; else { meant = 'atLeast'; op = m.s === 'join' ? JOIN : m.s === 'all' ? ALL : ONCE; }
       }
+      // 主开发 r9403: a g pattern means EVERY match in any mode — the suites' own editAnchor reads it so (many = mode !== 'one' || re.global)
+      if (meant === 1 && args[1] && args[1].t === 're' && args[1].p != null && args[1].f.includes('g')) meant = 'atLeast';
       return judge(node, ctx, args[0], args[1], args[2], meant, op, 'editAnchor()');
     }
     if ((ctx.depth || 0) > 6) return undefined;
