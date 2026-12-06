@@ -3718,6 +3718,8 @@ export default {
   "The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.": "この会話を実行しているマシンが応答しなかったため、保存された履歴は読み込まれていません。{time} に再試行します。",
   "Could not check for earlier messages: this hub could not save its copy of this conversation's history": "以前のメッセージがあるか確認できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした",
   "Couldn't load earlier messages: this hub could not save its copy of this conversation's history": "以前のメッセージを読み込めませんでした：このハブはこの会話の履歴のコピーを保存できませんでした",
+  "Couldn't load earlier messages yet: they are still being read — try again in a moment": "以前のメッセージはまだ読み込めません：まだ読み取り中です。しばらくしてからもう一度お試しください",
+  "Couldn't load earlier messages: the place of these messages in the saved history could not be found": "以前のメッセージを読み込めませんでした：保存された履歴の中でこれらのメッセージの位置が見つかりませんでした",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "検索を完了できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした —— Enter キーでもう一度試せます",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "このハブはこの会話の履歴のコピーを保存できませんでした。少し後でもう一度お試しください。",
   "This hub could not save its copy of this conversation's history, so it is not loaded. Trying again at {time}.": "このハブはこの会話の履歴のコピーを保存できなかったため、読み込まれていません。{time} に再試行します。",

@@ -39,17 +39,29 @@ const REF = { backend: 'claude', sessionId: SID, cwd: ROOT };
 
 console.log('§1 PURE (src/history-at.js)');
 {
-  const W = { open: HAT.closedWhy({ word: true, cardUuid: true }), noWord: HAT.closedWhy({ cardUuid: true }), off: HAT.closedWhy({ word: true, rangeCards: false, cardUuid: true }), on: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: true }),
-    harness: HAT.closedWhy({ word: true, cardUuid: false }), paired: HAT.closedWhy({ word: true, cardUuid: true, host: 'machine-b' }) };
-  ok(W.open === null && W.on === null && W.noWord === 'no-word' && W.off === 'setting' && W.harness === 'harness' && W.paired === 'paired-machine',
-    `the road's three facts (r9141 (4) (5)): open with the word, the setting on or unset, a harness whose cards carry their uuid, this machine's file — else said by name (${J(W)})`);
+  // every case that needs the road OPEN says history.rangeCards ON by name (主开发 r9361: its default is the tree's — off in the release .436);
+  // `unset` reads the tree's own default through THE ONE READING
+  const W = { on: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: true }), unset: HAT.closedWhy({ word: true, cardUuid: true }), noWord: HAT.closedWhy({ rangeCards: true, cardUuid: true }), off: HAT.closedWhy({ word: true, rangeCards: false, cardUuid: true }),
+    harness: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: false }), paired: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: true, host: 'machine-b' }) };
+  ok(W.on === null && W.unset === (HAT.rangeCardsOn(undefined) ? null : 'setting') && W.noWord === 'no-word' && W.off === 'setting' && W.harness === 'harness' && W.paired === 'paired-machine',
+    `the road's three facts (r9141 (4) (5)): open with the word, history.rangeCards ON (unset: the tree's default, ${HAT.rangeCardsOn(undefined) ? 'on' : 'off'}), a harness whose cards carry their uuid, this machine's file — else said by name (${J(W)})`);
   const real = '5e7a0000-0000-4000-8000-000000000123', ph = '5e7a0000-0000-4000-8000-000000000001';
   const A = { hubMade: HAT.anchorOf([{ id: 'n1', uuid: null }, { id: 'p1', uuid: ph }, { id: 'c1', uuid: real }]), none: HAT.anchorOf([{ id: 'n1', uuid: null }, { id: 'n2' }]), bad: HAT.anchorable('not-a-uuid'), ph: HAT.anchorable(ph) };
   ok(A.hubMade === real && A.none === null && A.bad === false && A.ph === false,
     `the anchor (r9141 (6)): the first card from the window's top that carries a REAL record's uuid — a hub-made card (uuid null) and a live card's stdout placeholder are passed over; a window of none asks by index (${J(A)})`);
   const P = { one: HAT.placeOf({ lines: [41] }), none: HAT.placeOf({ lines: [] }), twice: HAT.placeOf({ lines: [3, 9] }), long: HAT.placeOf({ lines: [], long: [{ line: 7 }] }), unj: HAT.placeOf({ lines: [5], unjudged: { lines: [6] } }), junk: HAT.placeOf({ unavailable: 'no-file' }) };
-  ok(J(P.one) === '{"line":41}' && P.none.unplaced === 'none' && P.twice.unplaced === 'twice' && P.long.unplaced === 'unjudged' && P.unj.unplaced === 'unjudged' && P.junk.unplaced === 'none',
-    `the id's place (r9141 (7)): one line → that line; none, two or more, or a line it could not judge → said by name, never a guessed line (${J(P)})`);
+  ok(J(P.one) === '{"line":41}' && P.none.unplaced === 'none' && P.twice.unplaced === 'twice' && P.long.unplaced === 'unjudged' && P.unj.unplaced === 'unjudged' && P.junk.unplaced === 'unread',
+    `the id's place (r9141 (7)): one line → that line; none, two or more, or a line it could not judge → said by name, never a guessed line; a column not read at all → «unread» (r9361), never «no line holds it» (${J(P)})`);
+  // 主开发 r9361, THE MUST: a FIRST older page the hub sent back takes the road that CAN read — never nothing
+  const R = { index: HAT.backRoad({ windowStart: 12, tailStartLine: 40 }), line: HAT.backRoad({ windowStart: 0, tailStartLine: 40 }), sayNone: HAT.backRoad({ windowStart: 0, tailStartLine: null }), sayZero: HAT.backRoad({ windowStart: 0, tailStartLine: 0 }) };
+  ok(R.index === 'index' && R.line === 'line' && R.sayNone === 'say' && R.sayZero === 'say',
+    `a first page sent back (r9361): the hub's list above the window → by index; the window at the hub's first card with the resident past line 0 → the LINE road from the resident's start; nothing known → the retry row by name (${J(R)}) — the page's own scene and its red (today's rule: nothing drawn, nothing said) are test-history-at-chrome's H`);
+  // THE ONE READING of history.rangeCards: the road's (rangeCardsOn) is the route's own E4 rangeOn, value for value
+  const RT0 = read('src/routes/sessions.js');
+  const m = /const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) (!==|===) (true|false);/.exec(RT0);
+  const routeOn = (v) => (m ? (m[1] === '===' ? v === (m[2] === 'true') : v !== (m[2] === 'true')) : null);
+  const same = [true, false, undefined].every((v) => routeOn(v) === HAT.rangeCardsOn(v));
+  ok(!!m && same, `the road stands behind the SAME setting as the route's ranges: history.rangeCards read alike for on, off and unset (the route: «${m ? m[1] + ' ' + m[2] : 'not found'}»; unset ⇒ ${HAT.rangeCardsOn(undefined)})`);
   const L = { first: HAT.olderLines({ anchorLine: 41, count: 2000 }), small: HAT.olderLines({ anchorLine: 41, count: 10 }), next: HAT.olderLines({ endLine: 31, count: 10 }), zero: HAT.olderLines({ endLine: 0 }), cap: HAT.olderLines({ endLine: 100000, count: 99999 }) };
   ok(J(L.first) === '{"fromLine":0,"toLine":42}' && J(L.small) === '{"fromLine":32,"toLine":42}' && J(L.next) === '{"fromLine":21,"toLine":31}' && J(L.zero) === '{"fromLine":0,"toLine":0}' && L.cap.toLine - L.cap.fromLine === 8000,
     `an older page's lines: the first ends AFTER its anchor's line (included), a later one where the last began; ${L.small.toLine - L.small.fromLine} lines at most when asked so, 8000 at most ever, never below line 0 (${J(L)})`);
@@ -135,6 +147,19 @@ try {
   const twice = await svc.olderAt(REF, fp2, gap2, { before: recs[10].uuid, prefix: PREFIX });
   ok(unknown.anchor === 'unplaced' && unknown.cause === 'none' && ph.anchor === 'unplaced' && ph.cause === 'none' && twice.anchor === 'unplaced' && twice.cause === 'twice' && !unknown.messages && !twice.messages,
     `an id the hub cannot place is said by name, never a guessed line: one no line holds («${unknown.cause}»), a live card's placeholder («${ph.cause}»), one found on two lines («${twice.cause}») — the page asks that page by index`);
+  // 主开发 r9361, THE LAW: the id lookup's own failure (a short read after a rewrite, the file gone) ends in a NAMED refusal
+  const foldsNow = CX.transcriptFoldsAsync;
+  CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('a short read'), { code: 'SHORT' }); };
+  const lawGot = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
+  const NOWRAP = MC.load('src/transcript-service.js', anchored(TS, "      try { ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null); }\n      catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }\n", "      ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null);   // RED: the raw throw\n", 'e7-no-wrap'), 'e7-no-wrap');
+  const svcRaw = NOWRAP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+  const rawGot = await svcRaw.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
+  CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('pool'), { code: 'transcript_reader_restarting' }); };
+  const poolGot = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
+  CX.transcriptFoldsAsync = foldsNow;
+  const RTs = read('src/routes/sessions.js');
+  ok(lawGot === 'transcript-unreadable' && poolGot === 'transcript_reader_restarting' && rawGot === 'SHORT' && RTs.includes("return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361"),
+    `the id lookup's own failure ends in a NAMED refusal («${lawGot}», the gap road's — the route answers 503 with it, never a request left unanswered); the pool's own refusal stays the reader's («${poolGot}»); RED CONTROL (a copy without the wrap): the raw code «${rawGot}» reaches the route`);
   CX.transcriptConvertAsync = async () => ({ overBudget: true });   // E4's pass past its budget: the door answers E1's slab
   const notReady = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX });
   CX.transcriptConvertAsync = async (f, b, q) => CX.transcriptConvert(f, b, q);
@@ -145,8 +170,8 @@ try {
 console.log('§5 THE WIRING');
 {
   const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js');
-  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(why\) return res\.json\(\{ refused: 'history-at-off', why \}\); \}/.test(RT) && /always: at \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
-    'the route: `at=1` checks the three facts first (refused by name), asks the gap for every file, and answers the older page through the service\'s olderAt');
+  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: at && !atWhy \}\);/.test(RT) && /older = await transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
+    'the route: `at=1` checks the three facts first — an OLDER page of a closed road refused by name, its probe and teleport answered as the release answers them (r9361) — asks the gap for every file on an open road, and answers the older page through the service\'s olderAt');
   ok(/historyAt: historyAtFor\(data, session, serverSetting\), /.test(WS) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'];")
     && /this\._historyAt = msg\.historyAt === true;/.test(CV) && /if \(!index && this\._historyAtOn\(\) && !this\._teleported\) \{ const s = this\._installSeekSentinel\(\); return this\._loadEarlierGap\(s, null, \{ via: 'history-at' \}\); \}/.test(CV)
     && /atAnchor = anchorOf\(this\._messages\);/.test(SK) && /`&at=1&before=\$\{encodeURIComponent\(atAnchor\)\}`/.test(SK),

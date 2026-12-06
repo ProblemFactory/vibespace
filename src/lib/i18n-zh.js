@@ -3718,6 +3718,8 @@ export default {
   "The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.": "运行这个会话的机器没有响应，所以它保存的历史尚未加载。将于 {time} 再试。",
   "Could not check for earlier messages: this hub could not save its copy of this conversation's history": "无法检查是否有更早的消息：本机无法保存这个会话历史的副本",
   "Couldn't load earlier messages: this hub could not save its copy of this conversation's history": "无法加载更早的消息：本机无法保存这个会话历史的副本",
+  "Couldn't load earlier messages yet: they are still being read — try again in a moment": "暂时无法加载更早的消息：它们仍在读取中——请稍后重试",
+  "Couldn't load earlier messages: the place of these messages in the saved history could not be found": "无法加载更早的消息：找不到这些消息在已保存历史中的位置",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "搜索未能完成：本机无法保存这个会话历史的副本 —— 按回车重试",
   "This hub could not save its copy of this conversation's history — try again in a moment.": "本机无法保存这个会话历史的副本——请稍后再试。",
   "This hub could not save its copy of this conversation's history, so it is not loaded. Trying again at {time}.": "本机无法保存这个会话历史的副本，所以它尚未加载。将于 {time} 再试。",

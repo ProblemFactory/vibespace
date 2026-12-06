@@ -43,8 +43,8 @@ const NOW = Date.now(), DAY = 86400e3;
 const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
-const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003') };
-const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor' };
+const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003'), h1: fixtureSid('e7d001'), h2: fixtureSid('e7b002'), h3: fixtureSid('e7a003') };
+const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor', h1: 'Hotel sent back, by line', h2: 'Hotel sent back, today\'s page', h3: 'Hotel sent back, said' };
 const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'history-at') : null;
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -73,7 +73,7 @@ exec sleep 900
 // THE HISTORIES: E long (2600 records), F and G shorter (240): every record with a REAL uuid (the id column reads «"uuid":"<36>"»)
 const CWD = path.join(fakeHome, 'work', 'planning'); fs.mkdirSync(CWD, { recursive: true });
 const projDir = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-')); fs.mkdirSync(projDir, { recursive: true });
-const HEX = { e: 'e', f: 'f', g: 'c' };   // each conversation's uuids in its own hex block
+const HEX = { e: 'e', f: 'f', g: 'c', h1: 'd', h2: 'b', h3: 'a' };   // each conversation's uuids in its own hex block
 const uuidOf = (tag, i) => `e7${HEX[tag]}00000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 const rec = (sid, tag, i, role, text) => (role === 'user'
   ? { type: 'user', uuid: uuidOf(tag, i), timestamp: new Date(NOW - DAY + i * 60000).toISOString(), sessionId: sid, cwd: CWD, message: { role: 'user', content: [{ type: 'text', text }] } }
@@ -81,7 +81,8 @@ const rec = (sid, tag, i, role, text) => (role === 'user'
 const PARA = 'The outline keeps its sections in the order the team reads them, each with its owner, its open questions and the date it is due. ';
 const many = (sid, tag, n, paras) => Array.from({ length: n }, (_, k) => { const i = k + 1; return rec(sid, tag, i, i % 2 ? 'user' : 'assistant', `${i % 2 ? 'Question' : 'Answer'} ${i} of ${tag}: ${PARA.repeat(paras)}`); });
 // E past the page's 2000 lines an older page asks (its first page by the anchor's id, the next by line); F and G short
-const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8) };
+// H1–H3: 40 records — the whole of each in its window (the window at the hub's first card)
+const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), h1: many(SIDS.h1, 'h1', 40, 8), h2: many(SIDS.h2, 'h2', 40, 8), h3: many(SIDS.h3, 'h3', 40, 8) };
 for (const k of Object.keys(RECS)) fs.writeFileSync(path.join(projDir, SIDS[k] + '.jsonl'), RECS[k].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') } });
@@ -92,7 +93,8 @@ process.on('exit', () => { try { client && client.kill('SIGKILL'); } catch { } t
 // window.__stripLetGo is on, the caps word «history-let-go» is LEFT OUT: the older page of C), every «history-let-go» it hears,
 // the creates and their answers (the resume road's)
 const SPY = `(() => { window.__letGo = []; window.__attachOut = []; window.__stripLetGo = false; window.__creates = []; window.__answers = []; window.__fetches = []; window.__attached = [];
-  const f0 = window.fetch; window.fetch = function (u, o) { try { const s = String(u && u.url || u); if (s.includes('/api/session-messages') || s.includes('/api/session-history-gap')) window.__fetches.push({ url: s, at: Date.now() }); } catch { } return f0.apply(this, arguments); };
+  window.__byId = [];
+  const f0 = window.fetch; window.fetch = function (u, o) { let s = ''; try { s = String(u && u.url || u); if (s.includes('/api/session-messages') || s.includes('/api/session-history-gap')) window.__fetches.push({ url: s, at: Date.now() }); } catch { } const p = f0.apply(this, arguments); if (/[?&]before=/.test(s)) p.then((r) => r.clone().json().then((j) => window.__byId.push({ url: s, body: j }), () => { }), () => { }); return p; };
   const s0 = WebSocket.prototype.send;
   WebSocket.prototype.send = function (d) {
     try { if (typeof d === 'string' && d.startsWith('{"type":"attach"')) { const o = JSON.parse(d); if (window.__stripLetGo && Array.isArray(o.caps)) { o.caps = o.caps.filter((x) => x !== 'history-let-go'); d = JSON.stringify(o); } window.__attachOut.push({ sid: o.sessionId, shown: o.shown !== false, caps: o.caps || null, at: Date.now() }); } } catch { }
@@ -154,7 +156,7 @@ try {
   const P = await newPage();
   check('the page is up', !!P.ready);
   // a conversation opened by the resume road, then attached SHOWN by the page's own reconnect road (loaded whole); → its attach answer
-  const open = async (key) => {
+  const open = async (key, { whole = false } = {}) => {
     const S0 = await living(P, SIDS[key], TITLES[key]);
     if (!S0) return { S0: null };
     const t0 = await P.ev('Date.now()');
@@ -165,7 +167,10 @@ try {
     const took = ans && await waitFor('the view of ' + key + ' to take its attach answer', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._normEpoch === ${JSON.stringify(ans.normEpoch)} && (v._lastAttachedAt || 0) >= ${t0} ? true : null; })()`), 30000, 100);
     let still = null;
     for (let k = 0; k < 40 && took && !still; k++) { const a = await P.ev(`(() => { const v = ${VIEW(S0)}; const m = (v._messages || [])[0]; return m ? m.id + '|' + v._windowStart : null; })()`); await sleep(500); const b = await P.ev(`(() => { const v = ${VIEW(S0)}; const m = (v._messages || [])[0]; return m ? m.id + '|' + v._windowStart : null; })()`); if (a && a === b) still = a; }
-    const drawn = still && await waitFor('the window of ' + key + ' drawn past its first message', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 ? v._windowStart : null; })()`), 30000, 100);
+    // H (whole): the window holds the conversation from its first message, and the time map's probe has answered (its seek row stands)
+    const drawn = still && (whole
+      ? await waitFor('the window of ' + key + ' at its first message, its time map up', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart === 0 && (v._messages || []).length > 5 && v._gapMinimapActive ? 'whole' : null; })()`), 30000, 100)
+      : await waitFor('the window of ' + key + ' drawn past its first message', () => P.ev(`(() => { const v = ${VIEW(S0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 ? v._windowStart : null; })()`), 30000, 100));
     return { S0, ans, drawn };
   };
   // REAL WHEEL GESTURES at the message list until the first message is drawn (or the page says there is nothing earlier)
@@ -183,6 +188,9 @@ try {
   const asksOf = (since) => P.ev(`window.__fetches.filter((x) => x.at >= ${since}).map((x) => x.url)`);
 
   // ── E: the road, to the first message ──
+  // every scene of the road needs history.rangeCards ON — set by name (主开发 r9361: its default is OFF in the release .436)
+  const on = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': true }) }).then((r) => r.ok)`);
+  check(`history.rangeCards set ON by name for the road's scenes (E, G, H): ${on}`, on === true);
   const E = await open('e');
   check(`E: the attach answer says the road — historyAt ${E.ans && E.ans.historyAt} (a claude conversation on this hub, the setting at its default); its window starts past its first message (at ${E.drawn})`, !!E.S0 && !!E.ans && E.ans.historyAt === true && Number.isInteger(E.drawn) && E.drawn > 0, E.ans);
   const firstWindowId = await P.ev(`(() => { const v = ${VIEW(E.S0)}; const m = (v._messages || [])[0]; return m ? m.id : null; })()`);
@@ -226,7 +234,42 @@ try {
   for (let r = 0; r < 40; r++) { const u = (await asksOf(tG)) || []; if (u.some((x) => /[?&]before=/.test(x)) && u.some((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x))) break; for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: -1200 }); await sleep(400); }
   const gIndex = await waitFor('G\'s page by index', async () => { const u = await asksOf(tG); return (u || []).find((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)) || null; }, 30000, 200);
   const gAsk = ((await asksOf(tG)) || []).find((u) => /[?&]before=/.test(u));
-  check('G: a window anchor the hub cannot place (a uuid no line holds) — the hub says so by name and THAT page goes by index (r9141 (7))', !!G.ans && G.ans.historyAt === true && !!gAsk && !!gIndex, { gAsk, gIndex });
+  const gWord = await waitFor('the hub\'s word on G\'s page by id', () => P.ev(`(window.__byId.find((x) => x.url.includes('e7fff000-0000-4000-8000-000000000999')) || {}).body || null`), 10000, 100);
+  check(`G: a window anchor the hub cannot place (a uuid no line holds) — the hub says so BY NAME («${gWord && gWord.anchor}», ${gWord && gWord.cause}) and THAT page goes by index (r9141 (7))`, !!G.ans && G.ans.historyAt === true && !!gAsk && !!gIndex && !!gWord && gWord.anchor === 'unplaced' && gWord.cause === 'none', { gAsk, gIndex, gWord });
+
+  // ── H (主开发 r9361, THE MUST — NOT READ IS NEVER EMPTY AND NEVER THE END): the window at the hub's FIRST card (a 40-record
+  // conversation, all of it drawn) whose FIRST older page the hub sends back by name. PLANTED in the page: the resident starts past
+  // line 0 (the tail of a large file: _gapBounds.tailStartLine 20) and EVERY ask by id is answered `range-not-ready` (a range the hub
+  // cannot draw yet, as it says for as long as it cannot) — every other ask goes to the hub. H1: the page takes the LINE road
+  // from the resident's start; H3: with no resident start known, the retry row says why; H2, the RED (today's rule planted: the
+  // index road): nothing loaded, nothing said ──
+  const sentBack = async (key, plant) => {
+    const H = await open(key, { whole: true });
+    if (!H.S0 || !H.drawn) return { H, back: 0 };
+    // the seek row at the window's top stands again as the probe left it (an earlier automatic read may have ended it at line 0)
+    await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; v._gapFetch = (u) => (/[?&]before=/.test(u) && ++window.__sentBack ? Promise.resolve({ ok: true, data: { refused: 'range-not-ready', why: 'slab', at: true } }) : real(u)); return true; })()`);
+    const t = await P.ev('Date.now()'); const ptH = await listPoint(H.S0);
+    let r = 0;
+    for (; r < 30; r++) {
+      const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return { back: window.__sentBack, row: el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null }; })()`);
+      const asks = (await asksOf(t)) || [];
+      if (st && st.back > 0 && (st.row || asks.some((x) => /[?&]at=1&endLine=20(&|$)/.test(x)) || r >= 12)) break;
+      for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptH.x, y: ptH.y, deltaX: 0, deltaY: -1200 });
+      await sleep(400);
+    }
+    await sleep(1500);
+    const asks = (await asksOf(t)) || [];
+    const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return { back: window.__sentBack, ws: v._windowStart, row: el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null }; })()`);
+    return { H, back: st && st.back, ws: st && st.ws, row: st && st.row, line: asks.find((x) => /[?&]at=1&endLine=20(&|$)/.test(x)) || null, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
+  };
+  const TAIL20 = 'v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: 20 }';
+  const H1 = await sentBack('h1', TAIL20);
+  check(`H1 (r9361): the window at the hub's first card (at ${H1.ws}), its first older page SENT BACK by name (range-not-ready) — the page takes the LINE road from the resident's start (${H1.line ? 'at=1&endLine=20 asked' : 'NOT asked'}), the road that can read`, H1.back >= 1 && H1.ws === 0 && !!H1.line, H1);
+  const H3 = await sentBack('h3', 'v._gapBounds = null');
+  check(`H3 (r9361): the same, with NO resident start known — the page says why, with its retry («${H3.row}»), never nothing`, H3.back >= 1 && H3.ws === 0 && typeof H3.row === 'string' && /^error: .*still being read/.test(H3.row) && !H3.line, H3);
+  const H2 = await sentBack('h2', `${TAIL20}; v._atBackRoad = () => 'index'`);
+  check(`H2 — RED CONTROL (today's rule planted: a first page sent back goes to the index road, where the window at the hub's first card reads nothing): NOTHING loaded (${H2.line ? 'a line ask' : 'no line ask'}, ${H2.index} index ask), NOTHING said (${H2.row ? 'a row' : 'no row'})`, H2.back >= 1 && H2.ws === 0 && !H2.line && !H2.row, H2);
+
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);

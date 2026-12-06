@@ -17,6 +17,8 @@ export function slabFailedWords(code) {
   if (code === 'device-unreachable') return t('Couldn\'t load earlier messages: the machine this conversation runs on did not answer');
   if (code === 'transcript-unreadable') return t('Couldn\'t load earlier messages: this conversation\'s saved history could not be read');
   if (code === 'copy-unwritten') return t('Couldn\'t load earlier messages: this hub could not save its copy of this conversation\'s history');
+  if (code === 'range-not-ready') return t('Couldn\'t load earlier messages yet: they are still being read — try again in a moment');   // E7 (主开发 r9361): a later page the hub sent back by name
+  if (code === 'anchor-unplaced') return t('Couldn\'t load earlier messages: the place of these messages in the saved history could not be found');   // E7 (r9361): no road could read
   return t('Couldn\'t load earlier messages');
 }
 

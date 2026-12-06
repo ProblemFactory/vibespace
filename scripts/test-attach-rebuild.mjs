@@ -1222,7 +1222,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
       }
       // ── E7 STEP ONE (主开发 r9141 (4) (5)): THE ATTACH ANSWER SAYS THE ROAD — `historyAt` true only while the page said «history-at», the
-      // setting history.rangeCards is on (unset: its default, on), the harness's cards carry their record's uuid and the conversation is
+      // setting history.rangeCards is on (unset: the tree's default — on on this base, off from the release .436), the harness's cards carry their record's uuid and the conversation is
       // this machine's; the real attach, one fact taken away at a time ──
       {
         const AT_CAPS = [...SHOW_CAPS, 'history-at'];
@@ -1234,10 +1234,12 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
           const f = R.attached(A, sid)[0] || {};
           return got ? f.historyAt : 'no-answer';
         };
-        const AT = { open: await answerOf('e7-open'), noWord: await answerOf('e7-noword', { caps: SHOW_CAPS }), on: await answerOf('e7-on', { setting: (k) => (k === 'history.rangeCards' ? true : undefined) }),
-          off: await answerOf('e7-off', { setting: (k) => (k === 'history.rangeCards' ? false : undefined) }), codex: await answerOf('e7-codex', { backend: 'codex' }), paired: await answerOf('e7-paired', { host: 'machine-b' }) };
-        ok(AT.open === true && AT.on === true && AT.noWord === false && AT.off === false && AT.codex === false && AT.paired === false,
-          `E7 STEP ONE (主开发 r9141 (4) (5)): the attach answer says the road — open for a page that said «history-at» (the setting unset or on); closed without the word, with history.rangeCards OFF (the one rollback: index paging whole), for a codex conversation (its cards carry no uuid: never a guessed line) and for a paired machine's — ${JSON.stringify(AT)}`, JSON.stringify(AT));
+        // every case that needs the road OPEN says history.rangeCards ON by name (主开发 r9361: its default is the tree's, off in .436)
+        const ON = (k) => (k === 'history.rangeCards' ? true : undefined), HATm = require(path.join(REPO, 'src/history-at.js'));
+        const AT = { on: await answerOf('e7-on', { setting: ON }), unset: await answerOf('e7-unset'), noWord: await answerOf('e7-noword', { caps: SHOW_CAPS, setting: ON }),
+          off: await answerOf('e7-off', { setting: (k) => (k === 'history.rangeCards' ? false : undefined) }), codex: await answerOf('e7-codex', { backend: 'codex', setting: ON }), paired: await answerOf('e7-paired', { host: 'machine-b', setting: ON }) };
+        ok(AT.on === true && AT.unset === HATm.rangeCardsOn(undefined) && AT.noWord === false && AT.off === false && AT.codex === false && AT.paired === false,
+          `E7 STEP ONE (主开发 r9141 (4) (5), r9361): the attach answer says the road — open for a page that said «history-at» with history.rangeCards ON (unset: the setting's own default); closed without the word, with history.rangeCards OFF (the one rollback: index paging whole), for a codex conversation (its cards carry no uuid: never a guessed line) and for a paired machine's — ${JSON.stringify(AT)}`, JSON.stringify(AT));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }

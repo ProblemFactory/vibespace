@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
-import { anchorOf } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
+import { anchorOf, backRoad } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -467,11 +467,19 @@ export function installChatSeek(ChatView) {
       let atAnchor = null;
       if (atOn && markerEl._gapCursor == null) {
         if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }   // the window holds the file's first line
-        atAnchor = anchorOf(this._messages);
-        if (!atAnchor) { this._trace?.('atUp:index', { why: 'no-anchor' }); return this._extendTop(50, { index: true }); }   // (the finally below ends this load's span)
         let gapA = markerEl.nextElementSibling;
         while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
         markerEl._gapAnchor = gapA;
+        atAnchor = anchorOf(this._messages);
+        // 主开发 r9361 (NOT READ IS NEVER EMPTY AND NEVER THE END): a window with no anchor takes the road that CAN read — the hub's list
+        // above it by index, else the LINE road from the resident's start (this very ask), else the retry row by name
+        if (!atAnchor) {
+          const road = this._atBackRoad();
+          this._trace?.('atUp:back', { code: 'no-anchor', road, first: 1 });
+          if (road === 'index') return this._extendTop(50, { index: true });   // (the finally below ends this load's span)
+          if (road === 'say') { failed(true, 'anchor-unplaced'); return; }
+          markerEl._gapCursor = this._gapBounds.tailStartLine;   // 'line': asked below as `at=1&endLine=`
+        }
       }
       if (!atOn && markerEl._gapCursor == null) {
         const b = this._gapBounds;
@@ -527,9 +535,19 @@ export function installChatSeek(ChatView) {
         this._trace?.('atUp:back', { code, cause: data.cause || data.why || null, first: atAnchor ? 1 : 0 });
         // the ROAD CLOSED (the owner turned history.rangeCards off): this view goes back to the index road whole — the older pages the road
         // drew are dropped (an index page above the window would draw their cards twice), the one place this step redraws: said in the kb
-        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); return this._extendTop(50, { index: true }); }
-        if (atAnchor) return this._extendTop(50, { index: true });   // the first page: by index (the finally below ends this load's span)
-        failed(true, code); return;   // a later page (an anchor is not asked again): the retry row, what is drawn kept
+        // r9361: and at the window's top, where no index page can read, the release's road takes the ask again (the road is closed now)
+        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
+        // 主开发 r9361, THE MUST (NOT READ IS NEVER EMPTY AND NEVER THE END): the FIRST page sent back takes the road that CAN read — the hub's
+        // list above the window by index; at the hub's first card the LINE road from the resident's start (asked again at once: the hub
+        // answers the range or E1's slab with its note there, the release's road); else the retry row by name — never nothing
+        if (atAnchor) {
+          const road = this._atBackRoad();
+          this._trace?.('atUp:road', { code, road });
+          if (road === 'index') return this._extendTop(50, { index: true });   // (the finally below ends this load's span)
+          if (road === 'line') { markerEl._gapCursor = this._gapBounds.tailStartLine; setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-line' }), 0); return; }
+          failed(true, code); return;
+        }
+        failed(true, code); return;   // a later page (an anchor is not asked again): the retry row with its cause, what is drawn kept
       }
       const msgs = data?.messages || [];
       const scrollHeightBefore = this._messageList.scrollHeight;
@@ -663,6 +681,9 @@ export function installChatSeek(ChatView) {
       if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = origLabel; }
     }
   },
+
+    /** 主开发 r9361: the road a first older page the hub sent back takes (src/history-at.js backRoad) — this view's window and resident */
+    _atBackRoad() { return backRoad({ windowStart: this._windowStart, tailStartLine: this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine) ? this._gapBounds.tailStartLine : null }); },
 
     _finishSeek(markerEl, btn) {
     this._trace?.('seek:finish', { st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight });
