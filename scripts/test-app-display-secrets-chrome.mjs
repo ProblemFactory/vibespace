@@ -13,6 +13,7 @@ import { createRequire } from 'module';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { spawn, spawnSync } from 'child_process';
 import { CHROME_QUIET } from './scratch.mjs'; import { launchChrome, waitPortFile } from './cdp-page-target.mjs';   // B-9dd0 unit 2: a suite's Chrome starts with its background network roads off
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { bornSinceRun } from './lib/ends-by-identity.mjs';   // r7707 (3): a leaked value stands only in a process born since the run
 const require = createRequire(import.meta.url);
@@ -68,7 +69,7 @@ async function cdp(prof) { // DevToolsActivePort → the browser target's websoc
 let chromeChild = null; // lane display-secret-fd: the running app, for the environ census
 async function chromeRun(appDir, plan, prof, fn) {
   try { fs.unlinkSync(path.join(prof, 'DevToolsActivePort')); } catch { /* first run */ }
-  const c = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--disable-features=ChromeWhatsNewUI', 'about:blank'], { env: { ...env, DISPLAY: DISP, DBUS_SESSION_BUS_ADDRESS: plan.address, XDG_CURRENT_DESKTOP: 'GNOME' }, stdio: 'ignore' }); await waitPortFile(prof, { child: c, polls: 40 });
+  const c = launchChrome(CHROME, [...CHROME_QUIET, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--disable-features=ChromeWhatsNewUI', 'about:blank'], { env: { ...driverEnv(env, { roots: [tmp] }), DISPLAY: DISP, DBUS_SESSION_BUS_ADDRESS: plan.address, XDG_CURRENT_DESKTOP: 'GNOME' }, stdio: 'ignore' }); await waitPortFile(prof, { child: c, polls: 40 });
   kids.push(c); chromeChild = c;
   const b = await cdp(prof);
   const out = await fn(b);
@@ -102,7 +103,7 @@ const visit = async (b) => { const { targetId } = (await b.send('Target.createTa
 try {
   if (!CHROME) throw new Error('no Chrome on this machine');
   const X = spawn('Xvfb', [DISP, '-nolisten', 'tcp', '-screen', '0', '1280x800x24'], { stdio: 'ignore' }); kids.push(X); XVFB = X; await sleep(600);
-  console.log(`① with the Secret Service (Chrome ${spawnSync(CHROME, [...CHROME_QUIET, '--version'], { encoding: 'utf8' }).stdout.trim()}, ${DISP})`);
+  console.log(`① with the Secret Service (Chrome ${spawnSync(CHROME, [...CHROME_QUIET, '--version'], { env: driverEnv(env, { roots: [tmp] }), encoding: 'utf8' }).stdout.trim()}, ${DISP})`);
   const appOn = path.join(tmp, 'data', 'desktop-apps', 'da-chrome1'); fs.mkdirSync(appOn, { recursive: true });
   const profOn = path.join(tmp, 'prof-on');
   let b1 = await bus(appOn, 'on');

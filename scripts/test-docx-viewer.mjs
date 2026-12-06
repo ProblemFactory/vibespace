@@ -61,7 +61,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, takeCspReports, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, takeCspReports, CHROME_STORE, CHROME_QUIET, withoutVendorKeys } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -74,6 +75,11 @@ const VNC_ENV = await vncEnv(); // never the machine-global :7/5901 (test-archit
 const [PORT, CDP_PORT] = await freePorts(2);
 const wt = scratch('docxview-smoke');
 const prof = scratch('docxview-chrome');
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder (the hub keeps the suite's own home, as before); the hub's loopback named
+const RUN = scratch('docxview-run'); const RUN_TMP = path.join(RUN, 'tmp'), RUN_XDG = path.join(RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, prof, RUN], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
 const FX = scratch('docxview-fx');
 const SHOTS = process.env.DOCX_SHOTS || '';
 const Model = await import(pathToFileURL(path.join(repo, 'src/lib/docx-viewer-model.js')).href);
@@ -112,10 +118,10 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 execSync('npm run build:bundles', { cwd: wt, stdio: 'ignore' });
-const bootSrv = (loBinDir) => spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PATH: `${loBinDir}${path.delimiter}${process.env.PATH || ''}`, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
+const bootSrv = (loBinDir) => spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PATH: `${loBinDir}${path.delimiter}${process.env.PATH || ''}`, PORT: String(PORT), HOST: '127.0.0.1', HOME: process.env.HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1' }, stdio: 'ignore' });
 let srv = bootSrv(LO_PRESENT); // ⑫ reboots it on LO_ABSENT
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1500,1000',
-  '--disable-background-timer-throttling', `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
+  '--disable-background-timer-throttling', `--user-data-dir=${prof}`, 'about:blank'], { env: oneScrub(path.join(RUN, 'chrome-home')), stdio: 'ignore' });
 const cleanup = () => {
   try { chrome.kill('SIGKILL'); } catch { }
   try { srv.kill('SIGKILL'); } catch { }
