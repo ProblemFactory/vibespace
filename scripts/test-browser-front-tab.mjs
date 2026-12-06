@@ -337,6 +337,13 @@ const id8 = (x) => String(x).slice(0, 8);
     'a tab NO page opened and no agent made, born while the person drives THEIR OWN window, is THE PERSON\'S — «yours» on every view, never an orphan');
   ok(!!(sb.r.owners[XT] === 'agent' && sa.r.owners[XT] === 'other' && sh.r.owners[XT] === 'other' && rx && !rx.canSwitch && !rx.canClose),
     'THE MUST (r683): a tab B\'s lease ROOTS stays B\'s though the person drove at its birth — B\'s own on B\'s view, another conversation\'s on A\'s and on the person\'s; the person\'s row offers no switch and no close on it', { b: sb.r.owners[XT], a: sa.r.owners[XT], h: sh.r.owners[XT], row: rx && { canSwitch: rx.canSwitch, canClose: rx.canClose } });
+  // r9294 (1)(b), the person's-tab cure's follow: THE KEEPER NAMES THE PERSON's OWN TAB IN THEIR OWN SET — holderTabs by their key (the
+  // dialog watch's tab source: on it the watch pairs nothing, reads nothing back) holds the tab born while they drove their own window;
+  // THE REVERSE: never a tab a lease roots (B's XT, stamped the person's at its birth — the stamp never outranks B's claim), nor A's
+  // popup, nor the tab B's verb was witnessed making
+  const hisSet = W.k.holderTabs(W.p.id, W.HUK).map((x) => String(x).toUpperCase());
+  ok(hisSet.includes(OT) && !hisSet.includes(XT) && !hisSet.includes(String(popT).toUpperCase()) && !hisSet.includes(WT) && !hisSet.includes(PT),
+    'r9294 (1)(b) the person\'s own set (holderTabs by their key) names the tab they opened in their own window — never a tab a lease roots, A\'s popup or a tab an agent\'s verb made', { hisSet: hisSet.map(id8), OT: id8(OT), XT: id8(XT) });
   W.k.humanRelease({ key: W.HUK, viewerId: 5 });
   // the stamp lives as long as its tab; ≤ 64 are kept
   W.edit(W.NS, (s) => { s.tabs = s.tabs.filter((x) => x.targetId !== OT); });
@@ -539,6 +546,28 @@ async function keeperCreateLeg(X, KTid, tbId) {
   const rT = await RT.k.currentTabOf({ profileId: RT.p.id, browserKey: KA });
   ok(!!(rT && rT.ok), 'RED CONTROL (B-21cc, r2760\'s small): the first of two rows marked current taken as known — the two-rows leg above can go red', { rT });
   RT.k.shutdown();
+}
+// RED CONTROLS (r9294 (1)(b)): a keeper copy whose person branch of holderTabs names no stamped root (the cure as lined) leaves the person's
+// own new tab out of their set; one that names EVERY person root, a lease's rooted one too, puts B's tab in the person's set
+{
+  const KS = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+  const rootsLine = "        for (const t of personRootsOf(pid)) if (t && !leased.has(String(t).toUpperCase())) out.add(String(t));\n";
+  const setOf = async (src, tag) => {
+    const kf = path.join(ROOT, `keeper-${tag}.js`); fs.writeFileSync(kf, absReq(src, path.join(REPO, 'src/server')));
+    const R = await world(require(kf), tag);
+    const OT2 = F2(0xBD), XT2 = F2(0xBE);
+    R.edit(R.NS, (st) => { for (const [i, id] of [['bd', OT2], ['be', XT2]]) st.tabs.push({ tabId: 't' + i, targetId: id, url: 'about:blank', title: 'Page blank', label: null, opener: null }); });
+    R.k.reshapeStore((reg) => { const l = reg.leases.find((x) => x.profileId === R.p.id && x.browserKey === KB); if (l) l.tabRoots = [...(Array.isArray(l.tabRoots) ? l.tabRoots : []), XT2]; return true; });
+    R.k.humanTake({ key: R.HUK, viewerId: 5 });
+    await R.k.noteTabBorn(R.p.id, OT2, {}); await R.k.noteTabBorn(R.p.id, XT2, {});
+    const set = R.k.holderTabs(R.p.id, R.HUK).map((x) => String(x).toUpperCase());
+    R.k.humanRelease({ key: R.HUK, viewerId: 5 }); R.k.shutdown();
+    return { own: set.includes(OT2), leased: set.includes(XT2) };
+  };
+  const noRoots = await setOf(anchored(KS, rootsLine, '', 'r9294: the person branch without its stamped roots'), 'r9294-no-roots');
+  ok(!noRoots.own, 'RED CONTROL (r9294 (1)(b)): the person branch WITHOUT its stamped roots leaves the tab they opened out of their set — the leg above can go red', noRoots);
+  const everyRoot = await setOf(anchored(KS, rootsLine, '        for (const t of personRootsOf(pid)) if (t) out.add(String(t));\n', 'r9294: every person root'), 'r9294-every-root');
+  ok(everyRoot.own && everyRoot.leased, 'RED CONTROL (r9294, the reverse): a person branch naming EVERY stamped root puts B\'s rooted tab in the person\'s set — the leg above can go red', everyRoot);
 }
 // RED CONTROL OF THE MUST: the unit's first order (the person's stamped roots FIRST, before every lease) — B's rooted tab reads «yours»
 {

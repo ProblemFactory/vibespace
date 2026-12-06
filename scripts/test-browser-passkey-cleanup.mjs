@@ -744,6 +744,45 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     ok(JSON.stringify(p8.ui) === '[true]' && !!p8.on && !p8.after && p8.rm >= 1 && p8.dis >= 1, '⑪ (r9274) the person\'s road on their own tab of an agent\'s watch: a vault key they set to always gets an authenticator for that ceremony only (Chrome\'s UI on), gone at its end', p8);
     const p8Red = await once8(redL("    if (!(e.pk.once && e.pk.auth && personTab(w, e) && e.pk.onceFor === rec)) return false;", "    if (!(e.pk.once && e.pk.auth && w.mode === 'person' && e.pk.onceFor === rec)) return false;", 'law-once-by-mode'));
     ok(!!p8Red.after && p8Red.rm === 0, '⑪ RED «the once-authenticator\'s end by the watch\'s mode»: on the agent\'s watch it stays on the person\'s tab after the ceremony', p8Red);
+    // (9) r9294 (1)(a): A POPUP OF THE PERSON's OWN PAGE (window.open, a link to a new tab: the usual «Sign in with …») is the person's —
+    // the watch's own witness names it (its opener's holder: the person's key); the arm pairs nothing there. THE REVERSE: a popup of
+    // the AGENT's page stays the agent's (its empty authenticator). Each with its red copy
+    const popup = async (modPath, opener) => {
+      const S = await sceneL(modPath), X = S.X;
+      X.f.push({ method: 'Target.targetCreated', params: { targetInfo: { targetId: 'T5', type: 'page', url: 'https://example.test/signin', title: 'Sign in', openerId: opener, browserContextId: 'CTX1', attached: false } } });
+      await until2(() => { const e = X.w().targets.get('T5'); return !!e && e.pk.armed && !e.pk.arming; }, 1000); await sleep2(10);
+      const e5 = X.w().targets.get('T5');
+      const out = { opener, owner: e5 ? e5.owner : null, armed: !!(e5 && e5.pk.armed), t5: onL(X, 'S-T5'), auth: (e5 && e5.pk.auth) || null };
+      X.D.shutdown(); return out;
+    };
+    const pp = await popup(null, 'T1'), pa = await popup(null, 'T2');
+    ok(pp.owner === HK && pp.armed && pp.t5 === 0 && !pp.auth, '⑪ (r9294 (1)(a)) A POPUP OF THE PERSON\'s OWN PAGE (its opener T1, the person\'s): the watch names it theirs and the arm pairs nothing there', pp);
+    ok(pa.owner === CK && pa.armed && pa.t5 >= 2 && !!pa.auth, '⑪ (r9294, the reverse) a popup of the AGENT\'s page (its opener T2) stays the agent\'s: its empty authenticator', pa);
+    const ppRed = await popup(redL('      if (e.owner && parentKey(e.owner) === parentKey(h.browserKey)) return true;', '      // (no witness look)', 'law-no-witness'), 'T1');
+    ok(ppRed.owner === HK && ppRed.t5 >= 2, '⑪ RED «no witness look» (the cure as lined): the person\'s popup gets the agent\'s empty authenticator', ppRed);
+    const paRed = await popup(redL('      if (e.owner && parentKey(e.owner) === parentKey(h.browserKey)) return true;', '      if (e.owner) return true;', 'law-any-owner'), 'T2');
+    ok(paRed.owner === CK && paRed.t5 === 0, '⑪ RED «any owner is the person» (the reverse\'s control): the agent\'s popup gets nothing', paRed);
+    // (10) r9294 (2): pkPersonFree LOOKS AGAIN INSIDE THE DRAIN — the person's sign-in waits behind a pairing in flight on T1 (a door's,
+    // from before the keeper named T1 theirs); meanwhile T1 is no longer named theirs: the take-away takes NOTHING from what is now the
+    // agent's tab. RED: the take-away without its look removes the agent's authenticator
+    const lookAgain = async (modPath) => {
+      const S = await sceneL(modPath, { named: false }), X = S.X;
+      X.world.chrome.auths.delete(S.A1);
+      X.world.hold = new Set(['WebAuthn.enable']); X.world.held = [];
+      const p = X.D.tabLetGo(PID, 'T1', 'a cover read');
+      const held = await until2(() => X.world.held.length === 1, 500);
+      S.names[HK] = ['T1']; X.start(1, 'example.test'); await sleep2(20);
+      S.names[HK] = [];
+      const n0 = X.f.log.length;
+      free7(X); await p; await until2(() => released(X) > 0, 1000); await sleep2(10);
+      const auth = authL(X);
+      const out = { held, auth, alive: !!auth && X.world.chrome.auths.has(auth), removed: after(X, n0, 'S-T1', 'WebAuthn.removeVirtualAuthenticator'), released: released(X) };
+      X.D.shutdown(); return out;
+    };
+    const la = await lookAgain(null);
+    ok(la.held && la.alive && la.removed === 0 && la.released === 1, '⑪ (r9294 (2)) the take-away LOOKS AGAIN inside the drain: T1 no longer the person\'s when its turn came — the agent\'s authenticator kept', la);
+    const laRed = await lookAgain(redL("    if (!personTab(w, e)) return false;   // r9294 (2): it LOOKS AGAIN inside the drain — a tab no longer the person's keeps what it holds", '    // (no look again)', 'law-free-no-look'));
+    ok(laRed.held && laRed.removed >= 1 && !laRed.alive, '⑪ RED «the take-away that never looks again»: the agent\'s authenticator removed from what is now its tab', laRed);
   }
 }
 

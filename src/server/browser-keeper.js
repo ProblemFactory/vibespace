@@ -9156,7 +9156,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const pid = String(profileId || ''), bk = String(browserKey || '');
     if (!pid || !bk) return [];
     const out = new Set();
-    if (HM.isHumanKey(bk)) { const h = humans.get(pid); if (h && h.key === bk) { if (h.ownTab) out.add(String(h.ownTab)); for (const a of (Array.isArray(h.adopted) ? h.adopted : [])) if (a) out.add(String(a)); } return [...out]; }
+    if (HM.isHumanKey(bk)) {
+      const h = humans.get(pid);
+      if (h && h.key === bk) {
+        if (h.ownTab) out.add(String(h.ownTab)); for (const a of (Array.isArray(h.adopted) ? h.adopted : [])) if (a) out.add(String(a));
+        // r9294 (1)(b), 主开发's named exception: + the tabs the person opened in THEIR OWN window (the birth stamp's person roots) that no
+        // lease roots — read through tabHoldersOf, THE whose-tab answer and its order: a stamp never outranks a holder's provable claim
+        // (r683). Before, a tab the keeper stamped the person's was in no holder's set here, and the dialog watch paired the agent's
+        // empty authenticator on it
+        const leased = new Set(); for (const x of tabHoldersOf(pid)) if (x && x.key !== h.key) for (const t of (Array.isArray(x.roots) ? x.roots : [])) if (t) leased.add(String(t).toUpperCase());
+        for (const t of personRootsOf(pid)) if (t && !leased.has(String(t).toUpperCase())) out.add(String(t));
+      }
+      return [...out];
+    }
     for (const l of reg.leases) if (l && l.profileId === pid && String(l.browserKey) === bk) { if (l.targetId) out.add(String(l.targetId)); for (const t of (Array.isArray(l.tabs) ? l.tabs : [])) if (t) out.add(String(t)); } // verify r3 #2: + the tabs the watch witnessed as its (persisted on the lease)
     // lane browser-windows-fix (int201): + this holder's ROOTS — THE whose-tab answer the tab fence reads (tabHoldersOf), where the
     // keeper records the tab of the holder's OWN WINDOW (openOwnTab / ownWindowAtAttach: opened by the keeper, no verb in flight for

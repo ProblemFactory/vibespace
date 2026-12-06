@@ -2219,7 +2219,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const r3 = rr && rr.result ? await call(w, 'Runtime.enable', {}, sid) : null; // the documents that go (a navigation ends its ceremonies) + the ones here
     e.pk.armed = !!(r3 && r3.result) && e.sid === sid;
     if (e.pk.armed) for (const ctx of [...e.pk.ctxs]) await pkReach(w, e, ctx, { arm: true });
-    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid); // r9271 / r9274: never on a tab a person holds (personTab). lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails his passkey in < 1 s, no Chrome window)
+    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid); // r9271 / r9274: never on a tab a person holds (personTab). lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails the person's passkey in < 1 s, no Chrome window)
     if (e.pk.armed) pkPendingAgain(w, e); // acceptance r1: a ceremony this document was ALREADY waiting on (the watch reconnected; acceptance r2: the hub restarted — the hook's names are the browser's, see pkIdsFor) is recorded with its age
     if (!e.pk.armed) say('pk-arm:' + w.profileId, `${w.profileId}: the passkey hook did not arm on a tab — its passkey requests read as unknown (${(r1 && r1.error && r1.error.message) || (r2 && r2.error && r2.error.message) || (rr && rr.error && rr.error.message) || (r3 && r3.error && r3.error.message) || 'no answer'})`);
     if (w.readySeen && w.state === 'open') emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: e.pk.armed ? 'armed' : 'unarmed', hook: true }); // acceptance r1: a hook that armed (or failed) after the socket's first pass — a held tab, a new tab — moves the view's fact
@@ -2418,6 +2418,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     let hs = []; try { hs = holdersOf ? holdersOf(w.profileId) || [] : []; } catch { hs = []; }
     for (const h of hs) {
       if (!h || !h.human || !h.browserKey) continue;
+      // r9294 (1)(a): THE WATCH's OWN WITNESS — a popup of the person's own page (window.open, a link to a new tab) is its opener's
+      // holder's (openerOwner follows the chain, a popup of a popup too): the person's own key
+      if (e.owner && parentKey(e.owner) === parentKey(h.browserKey)) return true;
+      // the keeper's naming: their own tab, the adopted ones, the tabs they opened in their own window (the birth stamp's person
+      // roots, r9294 (1)(b)) — and their window's active tab
       let tabs = null; try { tabs = tabsFn ? tabsFn({ sessionId: h.sessionId || null, browserKey: h.browserKey, profileId: w.profileId }) : null; } catch { tabs = null; }
       if (Array.isArray(tabs) && tabs.map(String).includes(String(e.targetId))) return true;
     }
@@ -2465,7 +2470,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   }
   async function pkGateOn(w, e, rec, h) {
     if (rec && rec.kernel) return pkKernelGate(w, e, rec); // lane passkey-sink: the kernel road (no authenticator, VibeSpace signs)
-    const person = personTab(w, e); // r9271 / r9274: THE TAB's holder — every tab of the person's watch, the person's own tab on an agent's watch. acceptance r1: HIS own ceremony — the vault only when he chose it, else Chrome's own window
+    const person = personTab(w, e); // r9271 / r9274: THE TAB's holder — every tab of the person's watch, the person's own tab on an agent's watch. acceptance r1: THE PERSON's own ceremony — the vault only when the person chose it, else Chrome's own window
     const drained = async () => { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrained(w, e); return rec.outcome === 'pending'; }; // r7 (acceptance r6): the wait has NO cap — the page's hold is kept meanwhile (BREAK 6); over while it waited (its page's own hold ran out) ⇒ nothing passed, paired, loaded or released
     if (person && e.pk.once && e.pk.auth && !(e.pk.onceFor && e.pk.onceFor.outcome === 'pending')) { const stale = e.pk.onceFor; pkDrain(w, e, () => pkOnceGone(w, e, stale)).catch(() => {}); } // r5 belt: a once-authenticator whose ceremony is over never meets the next one (Chrome's own window for it) — r6: its remove is a drain like every other
     if (person && e.pk.draining && !(await drained())) return; // r6: his autofill too meets no clean-up in flight (a disable after its pass drops the environment Chrome holds it in)
@@ -2650,6 +2655,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  as the hand-over to the person does), so Chrome's own window answers it. Said once by the profile. → true | false */
   async function pkPersonFree(w, e) {
     if (!e.pk.auth || e.pk.once || !e.sid) return false;
+    if (!personTab(w, e)) return false;   // r9294 (2): it LOOKS AGAIN inside the drain — a tab no longer the person's keeps what it holds
     const id = e.pk.auth; e.pk.auth = null;
     const x = await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, e.sid), d = await call(w, 'WebAuthn.disable', {}, e.sid);
     say('pk-person-free:' + w.profileId, `${w.profileId}: a passkey authenticator VibeSpace had paired on a tab the person browses themselves was taken away before their sign-in (${pkAnswer(w, e, x)} / ${pkAnswer(w, e, d)}) — Chrome's own window answers it`);

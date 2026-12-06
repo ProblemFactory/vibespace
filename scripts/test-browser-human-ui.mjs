@@ -259,7 +259,8 @@ const col = http.createServer((req, res) => {
   if (u.pathname === '/chain') { const n = u.searchParams.get('n') || '', i = Number(u.searchParams.get('i')) || 0, k = Number(u.searchParams.get('k')) || 1; seen8.push(`chain:${n}-${i}`); res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(chainPage(n, i, k)); return; }
   if (u.pathname === '/img') { const n = u.searchParams.get('n') || ''; hits.set(n, (hits.get(n) || 0) + 1); res.setHeader('Content-Type', 'image/gif'); res.end(GIF); return; }
   if (u.pathname === '/q') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(innerPage(u.searchParams.get('n') || '')); return; }
-  if (u.pathname === '/pk') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(PK_PAGE); return; } // lane passkey-browse-yourself
+  if (u.pathname === '/pk') { const n = u.searchParams.get('n'); res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(n ? PK_PAGE.split("n:'pk'").join('n:' + JSON.stringify(n)) : PK_PAGE); return; } // lane passkey-browse-yourself (r9294 (3): `n` names a second page's reports)
+  if (u.pathname === '/popopen') { const n = u.searchParams.get('n') || ''; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(`<!doctype html><meta charset=utf-8><title>popopen</title><button id=b style="position:fixed;left:0;top:0;width:100%;height:100%;font-size:28px">Sign in with a passkey</button><script>b.onclick=()=>{window.open('/pk?n=pk-pop','_blank');};fetch('/st',{method:'POST',body:JSON.stringify({n:${JSON.stringify(n)},a:'ready',b:'',act:''}),keepalive:true}).catch(()=>{});</script>`); return; } // r9294 (3): the person's page that opens a sign-in popup on their click
   if (u.pathname === '/st' && req.method === 'POST') { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { try { const o = JSON.parse(b); o.at = Date.now(); reports.set(o.n, o); } catch { } res.statusCode = 204; res.end(); }); return; }
   res.statusCode = 404; res.end();
 });
@@ -481,6 +482,29 @@ console.log('— (a2) his page waits for a passkey: his window shows the banner,
   const ended = await innerUntil('pk', (r) => r.a === 'AbortError', 10000);
   const gone = await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return !b || b.style.display === "none" || !/waiting for a passkey/.test(b.textContent);'), 10000, 200);
   ok(!!ended && !!gone, `…its Cancel ends HIS page's request (the page saw ${ended && ended.a}) and the banner goes`, JSON.stringify({ ended, gone }));
+  // r9294 (3), the person's-tab cure's follow: THE TWO OTHER TABS THE PERSON HOLDS, read on the real driver beside (a2). On a profile a
+  // conversation also holds (the watch is the agent's), a tab the person holds gets nothing of the product (src/server/browser-dialogs.js
+  // personTab): its passkey sign-in reaches Chrome's own window and STAYS PENDING while the person's window shows the banner. At the cure
+  // as lined (7bbd90e04) both got the agent's empty authenticator and the ask was refused at once (never «pending»)
+  const pagesOf = async () => { try { return (await (await fetch(`http://127.0.0.1:${chrome0.port}/json/list`)).json()).filter((t) => t.type === 'page'); } catch { return []; } };
+  const closeTab = async (n) => { const t = (await pagesOf()).find((x) => String(x.url).includes(`n=${n}`)); if (t) { try { await fetch(`http://127.0.0.1:${chrome0.port}/json/close/${t.id}`); } catch { /* gone */ } } return !!t; };
+  const stillPending = async (n) => { const r0 = await innerUntil(n, (r) => r.a === 'pending', 20000); if (!r0) return { started: null }; await sleep(3000); const r1 = reports.get(n) || {}; return { started: r0.a, after3s: r1.a || null, fresh: !!r1.at && r1.at > r0.at }; };
+  // (a2b) A POPUP OF THE PERSON's OWN PAGE — their real click on the page's «Sign in with a passkey» (window.open, its opener their tab)
+  await typeAddress(`http://localhost:${CP}/popopen?n=popopen`);
+  const ready = await innerUntil('popopen', (r) => r.a === 'ready', 20000);
+  if (ready) await E.clickPage(200, 150);
+  const pop = await stillPending('pk-pop');
+  const popBar = pop.started ? await until(() => E.h(barText), 20000, 200) : null;
+  ok(gateOf(ready) && verdictOf(pop.started === 'pending' && pop.after3s === 'pending' && pop.fresh) && verdictOf(/waiting for a passkey/.test(String(popBar || ''))), `(a2b) r9294 (3) a POPUP of the person's own page (their click: window.open) asks for a passkey — it STAYS PENDING (3 s on) while the person's window shows the banner ("${String(popBar || '').slice(0, 80)}…")`, JSON.stringify({ ready: !!ready, pop, popBar }));
+  await closeTab('pk-pop');
+  // (a2c) A TAB CHROME ITSELF OPENS while the person drives their own window (Ctrl+T's road: no opener, no agent's verb — the keeper
+  // stamps it the person's at its birth): its page asks for a passkey — the same
+  let made = null; try { made = await (await fetch(`http://127.0.0.1:${chrome0.port}/json/new?${encodeURIComponent(`http://localhost:${CP}/pk?n=pk-new`)}`, { method: 'PUT' })).json(); } catch { made = null; }
+  const nt = await stillPending('pk-new');
+  const ntBar = nt.started ? await until(() => E.h(barText), 20000, 200) : null;
+  ok(gateOf(made && made.id) && verdictOf(nt.started === 'pending' && nt.after3s === 'pending' && nt.fresh) && verdictOf(/waiting for a passkey/.test(String(ntBar || ''))), `(a2c) r9294 (3) a NEW TAB opened while the person drives their own window asks for a passkey — it STAYS PENDING (3 s on) while the person's window shows the banner ("${String(ntBar || '').slice(0, 80)}…")`, JSON.stringify({ made: !!(made && made.id), nt, ntBar }));
+  await closeTab('pk-new');
+  await until(() => E.h('const b = L.el().querySelector(".browser-live-dialog"); return !b || b.style.display === "none" || !/waiting for a passkey/.test(b.textContent);'), 10000, 200);
   await typeAddress(innerUrl('mine')); // (c) finds his tab by its page
   ok(!!(await innerUntil('mine', (r) => r.at > ((reports.get('pk') || {}).at || 0), 20000)), 'his address row takes his tab back to his page (the legs below find his tab by it)');
 }

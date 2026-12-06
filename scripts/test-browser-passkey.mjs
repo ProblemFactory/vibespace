@@ -944,7 +944,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     return { get D() { return D; }, restart: () => { D.shutdown(); D = mkD(); }, f, world, items, events, lease, w, calls, start, end, opened, armed, say, now: () => clock, step: (ms) => { clock += ms; } };
   }
   const released = (X) => X.calls('Runtime.callFunctionOn', (m) => verbOf(m) === 'release').length;
-  // MAJOR 1: his press alone ⇒ the PERSON's watch (observation only). r9274: two tabs — T1 the person's own (Browse yourself names it),
+  // MAJOR 1: the person's press alone ⇒ the PERSON's watch (observation only). r9274: two tabs — T1 the person's own (Browse yourself names it),
   // T2 the conversation's (its lease names it): when the conversation takes the browser only T2 gets the agent's empty authenticator
   {
     const X = world2({ holders: 'human', store: { file: null, cipher: PS2.cipherOf(crypto2, crypto2.randomBytes(32)) }, two: true, names: { [HK]: ['T1'], [CK]: ['T2'] } });
