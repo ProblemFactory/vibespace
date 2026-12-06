@@ -420,8 +420,8 @@ try {
       `(d) a device's own MOVE: the press HELD (the row «${dm.during}» while it ran), said «${dmWords}» — RED (the release, in a copy): «${dmr.during}» at the press while the move ran on`, JSON.stringify({ dm: dm.after, dmr: dmr.after }));
     // (e) ONE ssh MACHINE's far script, run under the local sh (its own SYNC_FILE / SYNC_TREE): a file in pieces stopped by the mark; a folder
     // whole, stopped, a name made meanwhile; the hub or its link gone (its reader ended); a stage of an earlier copy said
-    const runFar = (script, { onDot = null, onStart = null } = {}) => new Promise((resolve) => {
-      const c = spawn('sh', ['-c', `${LIVE.__SF}\n${LIVE.__ST}\n${script}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const runFar = (script, { onDot = null, onStart = null, cwd = null } = {}) => new Promise((resolve) => {
+      const c = spawn('sh', ['-c', `${LIVE.__SF}\n${LIVE.__ST}\n${script}`], { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
       if (onStart) onStart(c);
       let out = '', err = '', dots = 0;
       c.stdout.on('data', (b) => { out += b; dots += (String(b).match(/\./g) || []).length; if (onDot) onDot(dots, c); });
@@ -531,6 +531,13 @@ try {
     ok(rp.during === 'running' && rp.after.status === 'done' && rp.after.cancelUncarried === true && rp.landed === 'the new file\n' && rp.stages.length === 0
       && rpr.during === 'cancelled' && rpr.landed === 'the new file\n',
       `(g) the route: a Replace of one file there HOLDS its Cancel (the row «${rp.during}» while the far copy ran), a small file landed whole and is said uncarried — RED (the release's road, in a copy): «${rpr.during}» at the press, then it landed`, JSON.stringify({ rp: rp.after, rpr: rpr.after }));
+    // (e2) a path NOT ROOTED (an API's «tree»: the release's cp read it from the shell's start folder): rooted before any cd — the folder copied
+    // whole beside its source, no stage left — RED (no rooting, in a copy): after its cd the copy names another place, fails, its stage stays behind
+    const unrooted = async (R, tag) => { const d = scene(); filesOf(path.join(d, 'tree'), 3); const r = await runFar(R.__scs({ from: 'tree', to: 'tree-copy', rnd: `ab${tag}`, shqp: Q }), { cwd: d }); return { r, whole: fs.existsSync(path.join(d, 'tree-copy', 'f02.txt')), stages: stageOf(d, 'tree-copy') }; };
+    const NOROOT = routes(anchored(FILES, "    'case \"$F\" in /*) ;; *) F=\"$PWD/$F\" ;; esac; case \"$T\" in /*) ;; *) T=\"$PWD/$T\"; S=\"$PWD/$S\" ;; esac; case \"$P\" in /*) ;; *) P=\"$PWD/$P\"; M=\"$PWD/$M\" ;; esac',   // rooted before any cd\n", '', 'the rooting'), 'noroot');
+    const ur = await unrooted(LIVE, '1'), urr = await unrooted(NOROOT, '2');
+    ok(ur.r.code === 0 && ur.whole && ur.stages.length === 0 && urr.r.code !== 0 && !urr.whole && urr.stages.length >= 1,
+      `(e2) a path not rooted: rooted from the start folder before any cd, the folder copied whole, no stage — RED (no rooting, in a copy): exit ${urr.r.code}, its stage left behind (${urr.stages.length} name(s))`, JSON.stringify({ ur: [ur.r.code, ur.r.err.slice(-160)], urr: [urr.r.code, urr.r.err.slice(-160)] }));
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
