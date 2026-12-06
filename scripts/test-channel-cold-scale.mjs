@@ -360,7 +360,7 @@ try {
       { name: 'L10 the fifth run evicting the first mid-walk', lists: ['person'], only: PA,
         A: () => ({ chunks: chunk([...run('x', at(10), 420), ...span('o', 20, 25)], [300]) }),
         B: () => ({ chunks: chunk([...run('e', at(30), 405), ...run('f', at(31), 405), ...run('g', at(32), 405), ...run('h', at(33), 405)], [810]) }),
-        between: async (p, W) => { if (p === 1) { const side = await walk(W, 'person', { only: PB }); if (!side.ok) throw new Error(`the side walk: ${side.fail}`); } } },
+        between: async (p, W) => { if (p === 1) { const side = await walk(W, 'person', { only: PB }); if (!side.ok) W.sideFail = side.fail; } } },
       { name: 'L11 a run mostly hidden from the agent (no hidden id, no hidden count, a place as next)', lists: ['agent'],
         A: () => ({ chunks: chunk([...run('y', at(10), 450, (i) => ({ ops: i === 100 || i === 300 })), ...span('o', 20, 26, (i) => ({ ops: i % 2 === 0 }))], [250]) }) },
       { name: 'L12 the agents\' list: a run page whose rows are all filtered on the main thread (required 6)', lists: ['agent'],
@@ -370,21 +370,25 @@ try {
         A: () => ({ chunks: chunk([...run('z', at(10), 600, (i) => ({ ops: i >= 590 })), ...span('o', 20, 24, { ops: true })], [200, 200]) }),
         between: (p, W) => { if (p === 1) tear(W, PA, 0); } },
     ];
-    const results = [];
+    const say = (L, kind, r) => {
+      const needU = (L.need || []).includes(kind);
+      ok(!!r.ok && (!needU || r.unread > 0), `${L.name} — the ${kind === 'person' ? 'person\'s list' : kind === 'agent' ? 'agents\' list (part of the threads hidden)' : 'label search beside a scan of a second account'}: ${r.ok ? `${r.shown.length} rows in ${r.pages} pages (${r.empty} empty), every thread once, in order, to the end${needU ? `; ${r.unread} unread counted` : ''}` : r.fail}`,
+        r.ok && needU && !(r.unread > 0) ? { unread: r.unread, why: 'lines that could not be read went by without a count' } : r.ok ? undefined : { fail: r.fail, rows: (r.shown || []).length, unread: r.unread });
+    };
+    // each layout and list its own line, said as it ends (a walk that throws is its own red, never the suite's end)
     for (const [li, L] of LAYOUTS.entries()) {
       const mut = !!L.between;
       let shared = null;
       for (const kind of L.lists) {
-        const W = mut || !shared ? await world(`${li}-${kind}`, L) : shared;
-        if (!mut) shared = W;
-        const r = await walk(W, kind, { between: L.between || null, only: L.only || null });
-        results.push({ L, kind, r });
+        let r;
+        try {
+          const W = mut || !shared ? await world(`${li}-${kind}`, L) : shared;
+          if (!mut) shared = W;
+          r = await walk(W, kind, { between: L.between || null, only: L.only || null });
+          if (W.sideFail) r = { fail: `the side walk over the second account's runs: ${W.sideFail}`, shown: r.shown || [], unread: r.unread };
+        } catch (e) { r = { fail: `it threw: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' · ') : e}`, shown: [], unread: 0 }; }
+        say(L, kind, r);
       }
-    }
-    for (const { L, kind, r } of results) {
-      const needU = (L.need || []).includes(kind);
-      ok(!!r.ok && (!needU || r.unread > 0), `${L.name} — the ${kind === 'person' ? 'person\'s list' : kind === 'agent' ? 'agents\' list (part of the threads hidden)' : 'label search beside a scan of a second account'}: ${r.ok ? `${r.shown.length} rows in ${r.pages} pages (${r.empty} empty), every thread once, in order, to the end${needU ? `; ${r.unread} unread counted` : ''}` : r.fail}`,
-        r.ok && needU && !(r.unread > 0) ? { unread: r.unread, why: 'lines that could not be read went by without a count' } : r.ok ? undefined : { fail: r.fail, rows: r.shown.length, unread: r.unread });
     }
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
