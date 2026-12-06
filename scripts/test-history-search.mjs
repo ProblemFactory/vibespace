@@ -995,18 +995,20 @@ SECT.push(['⑱', Date.now()]);
     return { seen: seen.map(([k, e]) => [k, e && e.dataset ? e.dataset.cardId : e]), status: cs._searchStatus.textContent, jumped };
   };
   const e1 = await landScene(CS, { miss: 'empty' }), e2 = await landScene(CS, { miss: 'read' }), e3 = await landScene(CS, {}), e4 = await landScene(CS, { hit: { id: HITX.id, ts: HITX.ts, role: 'assistant', preview: 'lantern' } });
-  const NEAR = await bundleSearch(anchored(CS_SRC, "      if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's\n", '', "today's fallback: the nearest highlight revealed"));
+  // today's fallback (the release of this unit): neither the no-card line nor (d)'s sentence — the nearest highlight revealed, nothing said
+  const NEAR = await bundleSearch(anchored(anchored(CS_SRC, "      if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's\n", '', "today's fallback: the nearest highlight revealed"), "      if (hit.id && results === this._serverSearchResults) this._sayLandMiss('other-card');", '      void 0;', "today's fallback: no sentence"));
   const e1r = await landScene(NEAR, { miss: 'empty' });
-  const W1 = 'This result could not be shown';
+  const W1 = 'This result could not be shown', W2 = 'was not found where the jump landed';
+  const saysNone = (x) => !String(x.status).includes(W1) && !String(x.status).includes(W2);   // a red says no landing sentence (its status may stay unrendered)
   ok(J(e1.seen) === '[]' && e1.status === `1/1 · ${W1}: this window cannot open that part of the conversation` && e2.status === `1/1 · ${W1}: the conversation history could not be read` && e3.status === `1/1 · ${W1}` && J(e2.seen) === '[]' && J(e3.seen) === '[]'
      && e4.jumped === 0 && J(e4.seen) === '[]' && e4.status === `1/1 · ${W1}: its place in the conversation is not known`,
     `a hit with no index whose jump drew no card: NOTHING revealed, one sentence in the bar, its cause when the view knows it — «${e1.status}» · «${e2.status}» · «${e3.status}»; a hit naming no line: «${e4.status}»`, { e1, e2, e3, e4 });
-  ok(J(e1r.seen) === J([['near', null]]) && e1r.status === '1/1', `RED (today's fallback): the nearest highlight revealed as the hit (_revealNearest(null)), nothing said («${e1r.status}»)`, e1r);
+  ok(J(e1r.seen) === J([['near', null]]) && saysNone(e1r), `RED (today's fallback): the nearest highlight revealed as the hit (_revealNearest(null)), nothing said («${e1r.status}»)`, e1r);
   // (d): the jump landed, but no drawn card's id equals the hit's
   const d1 = await landScene(CS, { jump: other, drawnAfter: [other] });
   const SILENT = await bundleSearch(anchored(CS_SRC, "      if (hit.id && results === this._serverSearchResults) this._sayLandMiss('other-card');", '      void 0;', 'the id compare failing in silence'));
   const d1r = await landScene(SILENT, { jump: other, drawnAfter: [other] });
-  ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && d1r.status === '1/1',
+  ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && saysNone(d1r),
     `(d) the jump landed where no drawn card's id equals the hit's: the nearest match shown AND said — «${d1.status}»; RED (the release of this unit): the same card shown, «${d1r.status}» — nothing said`, { d1, d1r });
 }
 
