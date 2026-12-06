@@ -15,13 +15,20 @@ import vm from 'vm';
 import { fileURLToPath } from 'url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';
-import { gateOf } from './lib/check.mjs';   // ⑨r4's judges (moved from test-browser-passkey, r9524)
+import { gateOf, verdictOf } from './lib/check.mjs';   // ⑨r4's judges (moved from test-browser-passkey, r9524)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PK = require(path.join(REPO, 'src/browser-passkey.js'));
 let pass = 0, fail = 0;
 const keepAlive = setInterval(() => {}, 1000); // the watch's timers are unref'd — the suite holds the loop
 const ok = (c, n, extra) => { if (typeof n !== 'string') throw new TypeError(`ok(cond, name): the name is a ${typeof n} — the arguments are swapped`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + String(typeof extra === 'string' ? extra : JSON.stringify(extra)).slice(0, 900) : '')); } return !!c; };
+// ⑨r4's anchored copies (moved from test-browser-passkey, r9524): the same editAnchor, verbatim
+function editAnchor(text, from, to, file, mode = 'one') {
+  const t = String(text), re = from instanceof RegExp, many = mode !== 'one' || (re && from.global);
+  const n = re ? [...t.matchAll(new RegExp(from.source, from.flags.replace(/[gy]/g, '') + 'g'))].length : t.split(String(from)).length - 1;
+  if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
+  return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
+}
 const SENT = 'This page is waiting for a passkey (vercel.com) and nothing in VibeSpace answers it — cancel it (`vibespace-browser passkey cancel`) and use the page\'s other way in (a recovery code, a password), or ask the user to sign in on their own device.';
 
 
@@ -61,6 +68,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
 {
   const PID = 'bp-0000b002', HK = 'hu-0000b002', CK = 'bk-0000c002';
   const tick = () => new Promise((r) => setTimeout(r, 5));   // ⑨r4 / ⑨r5's (moved from test-browser-passkey, r9524)
+  const STORE = () => ({ file: null, cipher: PS2.cipherOf(crypto2, crypto2.randomBytes(32)) });   // ⑨r4's (the same as test-browser-passkey's ⑨r3, which stays there)
   const crypto2 = require('crypto'), PS2 = require(path.join(REPO, 'src/browser-passkey-store.js'));
   const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
   const until2 = async (pred, ms = 2000) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await sleep2(2); return pred(); }; // r8: every 2 ms (was 5) — the waits end nearer their facts
