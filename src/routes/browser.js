@@ -2091,7 +2091,7 @@ router.post('/api/agent/browser/tab', async (req, res) => {
     const movesR = tabArgvMoves(Array.isArray(req.body?.argv) ? req.body.argv : []) && ctx.dialogs && typeof ctx.dialogs.moveTab === 'function'; // r2992 (7): the one verdict
     if (movesR) { try { ctx.dialogs.moveTab('tab-route', { browserKey: f.browserKey }); } catch { /* optional */ } }
     let r;
-    try { r = await k.agentTabAct({ browserKey: f.browserKey, handle: String(req.body?.handle || ''), argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 12) : [] }); }
+    try { r = await k.agentTabAct({ browserKey: f.browserKey, handle: String(req.body?.handle || ''), argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 12) : [], facts: seamFacts(f) }); }   // 主开发 r9308 LAW A: the seam is handed the route's facts
     finally { if (movesR) { try { ctx.dialogs.moveTab('tab-route', { browserKey: f.browserKey }); } catch { /* optional */ } } }
     if (!r.ok) return failVerdict(res, r);
     if (!r.passthrough) stampActive(f, r.profileId || '');
@@ -2234,10 +2234,10 @@ router.post('/api/agent/browser/audit', async (req, res) => {
       const can = !!(ctx.dialogs && typeof ctx.dialogs.scrubOutput === 'function');
       const t = profileId && can ? dialogTargetFor(k, f, profileId) : { ok: false, code: can ? 'not-found' : 'no_scrub' };
       if (!t.ok) {
-        const why = t.code === 'not_attached' ? 'not_attached' : t.code === 'no_scrub' ? 'no_scrub' : 'not-found';
+        const why = t.judged ? t.code : t.code === 'not_attached' ? 'not_attached' : t.code === 'no_scrub' ? 'no_scrub' : 'not-found';   // 主开发 r9308: the judge's own code through its own door
         // r4795: the lease ends mid-command only by a DETACH — the conversation's own, or the person's in VibeSpace (the UI's detach, «Only
         // <other chat>», a pin moved); a takeover alone keeps it. Said as that, never «attach it again»
-        const said = why === 'not_attached' ? 'this conversation no longer holds that browser: it was detached while the command ran (by this conversation, or by the person in VibeSpace)' : why === 'no_scrub' ? 'this hub has no output scrub' : 'no browser of this conversation by that name';
+        const said = t.judged ? String(t.error || t.code) : why === 'not_attached' ? 'this conversation no longer holds that browser: it was detached while the command ran (by this conversation, or by the person in VibeSpace)' : why === 'no_scrub' ? 'this hub has no output scrub' : 'no browser of this conversation by that name';
         const sz = (x) => (typeof x === 'string' ? Buffer.byteLength(x, 'utf8') : 0);
         return res.status(409).json({ error: `the hub could not check this command's output for vault values (${said})`, code: 'scrub_unchecked', why, sizes: { out: sz(req.body.output.out), err: sz(req.body.output.err) }, ...(interrupted ? { interrupted } : {}) });
       }
@@ -2272,12 +2272,21 @@ function tabArgvMoves(argv) {
  *  the keeper's own tab act and the bridge's fixed size ask the keeper's judgeHeldAct themselves) — for THAT lease, named or the default
  *  the seam picked, by the resolve's own facts: null = go on; else the refusal {ok:false, code, error, remedy?} (groups_unreadable at once,
  *  groups_unread_bound past the lease's bound, not_owner with its lease re-judged). Nothing is loosened. */
+/** 主开发 r9308 LAW A: THE ONE MAKER of the facts a seam judges with — the route's own, as it admitted the caller (a conversation's
+ *  sessionFacts, a job's jobFactsOf); every seam that serves a request is handed these, none builds its own. No task list read ⇒ none
+ *  handed (the keeper's own reader then says «not read», never «no»). */
+function seamFacts(f) { return { taskIds: f && Array.isArray(f.taskIds) ? f.taskIds : undefined, groupsUnreadable: !!(f && f.groupsUnreadable), conversationKeys: f && Array.isArray(f.conversationKeys) ? f.conversationKeys : null }; }
+const JUDGED = Symbol('the judge asked once a request');
 function judgedLease(k, f, profileId) {
   if (!k || typeof k.judgeHeldAct !== 'function' || !profileId) return null;
+  const memo = f ? (f[JUDGED] || (f[JUDGED] = new Map())) : null, pid = String(profileId);   // 主开发 r9308: ONCE a request, its reply reused (the audit road asked up to seven times)
+  if (memo && memo.has(pid)) return memo.get(pid);
   let v = null;
-  try { v = k.judgeHeldAct({ profileId: String(profileId), browserKey: f.browserKey, sessionId: f.sessionId || null, taskIds: f.taskIds, groupsUnreadable: !!f.groupsUnreadable, conversationKeys: f.conversationKeys }); }
+  try { v = k.judgeHeldAct({ profileId: pid, browserKey: f.browserKey, sessionId: f.sessionId || null, facts: seamFacts(f) }); }
   catch (e) { v = { ok: false, code: (e && e.code) || 'error', error: String((e && e.message) || e) }; }
-  return v ? { ok: false, code: v.code, error: v.error, ...(v.remedy ? { remedy: v.remedy } : {}) } : null;
+  const out = v ? { ok: false, code: v.code, error: v.error, judged: true, ...(v.remedy ? { remedy: v.remedy } : {}) } : null;   // r9308: `judged` — a fence reads it as a refusal (LAW D)
+  if (memo) memo.set(pid, out);
+  return out;
 }
 /** the takeover request's seam: inputTargetFor's pick (a name, else the default or the only one), then the one judge for that lease */
 function actTargetFor(k, f, ref, { letGo = false } = {}) {
@@ -2306,7 +2315,7 @@ async function liveFillRefusal(res, k, f, profileId, req, verb) {
   const D = ctx.dialogs;
   if (!D || !profileId || typeof D.liveFillVerdictFor !== 'function') return false;
   const t = dialogTargetFor(k, f, profileId);
-  if (!t.ok) return false;
+  if (!t.ok) { if (t.judged) { failVerdict(res, t); return true; } return false; }   // 主开发 r9308 LAW D: inside the fence a judged refusal is a refusal
   try { await D.arm(t.profileId, { target: t }); } catch { return false; }   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
   const rawBatch = Array.isArray(req.body?.batchVerbs) ? req.body.batchVerbs : null;
   const batchVerbs = rawBatch ? (rawBatch.length > 256 ? ['__overflow__'] : rawBatch.map((x) => String(x || ''))) : null;
@@ -2651,7 +2660,7 @@ async function fixedSizeAct(res, f, body, by = 'user') {
   if (!pv.ok) return res.status(400).json({ error: pv.error, code: pv.code });
   if (body && body.check === true) return res.json({ ok: true, fixed: pv.pin, applied: 'check' });
   if (typeof ctx?.browserFixed !== 'function') return res.status(503).json({ error: 'the live view is not available in this process', code: 'unavailable' });
-  const r = await ctx.browserFixed({ sessionId: f.sessionId, profileRef: typeof body?.profile === 'string' ? body.profile : '', fixed: pv.pin, by }); // lane browser-viewport-answer: who pinned it
+  const r = await ctx.browserFixed({ sessionId: f.sessionId, profileRef: typeof body?.profile === 'string' ? body.profile : '', fixed: pv.pin, by, facts: by === 'agent' ? seamFacts(f) : null }); // lane browser-viewport-answer: who pinned it; 主开发 r9308 LAW A: an agent's seam is handed its route's facts
   if (!r || !r.ok) return failVerdict(res, r || { code: 'unavailable', error: 'the live view is not available in this process' });
   res.json({ ok: true, fixed: r.fixed || null, applied: r.applied, ...(r.code ? { code: r.code, why: r.error || '' } : {}) });
 }
@@ -3038,7 +3047,7 @@ router.post('/api/agent/browser/takeover-request', (req, res) => {
   if (f.job) return res.status(409).json({ error: 'a Background Work job does not ask a person to take over its browser — its conversation can, or file `vibespace-ask`', code: 'job_ask' });
   if (f.remote) return res.status(409).json({ error: 'this conversation runs on another machine — the live view a person takes over runs on this one only', code: 'remote_session' });
   try {
-    const t = actTargetFor(k, f, req.body?.handle, { letGo: !!req.body?.withdraw });   // row B-a64a (r9250): the seam judges the lease it picks (named or the default)
+    const t = actTargetFor(k, f, req.body?.handle, { letGo: req.body?.withdraw === true && req.body?.status !== true });   // row B-a64a (r9250): the seam judges the lease it picks (named or the default)
     if (!t.ok) return failVerdict(res, t);
     const at = typeof k.clock === 'function' ? k.clock() : Date.now();
     if (req.body?.withdraw === true || req.body?.status === true) {
