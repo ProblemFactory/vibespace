@@ -632,7 +632,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
       execFileImpl(bin, args, { timeout, encoding: 'utf8', env: e, windowsHide: true, maxBuffer: 4 * 1024 * 1024, cwd: dc.dir }, (err, stdout, stderr) => { // windowsHide: lane win-run-hide-console
         let json = null;
         try { json = JSON.parse(String(stdout || '').trim().split('\n').filter(Boolean).pop() || ''); } catch { json = null; }
-        resolve({ ok: !err, code: err ? (err.code || err.status || 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || ''), json, error: err ? String(err.message || err) : null });
+        resolve({ ok: !err, code: err ? (err.code || err.status || 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || ''), json, error: err ? String(err.message || err) : null, killed: !!(err && err.killed), signal: (err && err.signal) || null });   // B-346d r9551 (F3): `killed` = the call ran out its bound (silence), never another refusal
       });
     } catch (e2) { resolve({ ok: false, code: 'spawn', stdout: '', stderr: '', json: null, error: String(e2 && e2.message) }); }
   });

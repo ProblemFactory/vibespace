@@ -178,7 +178,10 @@ function namespaceVerdict(answers = [], { runDir = '', recStart = null } = {}) {
   for (const a of Array.isArray(answers) ? answers : []) {
     if (!a || typeof a !== 'object') continue;
     const session = String(a.session || '?').slice(0, 80), pid = Number.isInteger(a.pid) && a.pid > 1 ? a.pid : null;
-    if (!a.answered) { leave.push({ session, pid: Number.isInteger(a.tablePid) && a.tablePid > 1 ? a.tablePid : null, why: 'it did not answer its session info within its bound (a page\'s own dialog may hold it): not proven, left' }); continue; }
+    if (!a.answered) {   // r9551 (F1): A STALE SOCKET FILE IS NOT A DAEMON — no process of that session in the table: nothing stands
+      if (Number.isInteger(a.tablePid) && a.tablePid > 1) leave.push({ session, pid: a.tablePid, why: a.timedOut === false ? 'it refused its session info: not proven, left' : 'it did not answer its session info within its bound (a page\'s own dialog may hold it): not proven, left' });
+      continue;
+    }
     if (!a.active || !pid) continue;   // nothing runs under that session: nothing to end
     if (!runDir || String(a.socketDir || '') !== String(runDir)) { leave.push({ session, pid, why: 'its socket folder is not this record\'s namespace: not proven, left' }); continue; }
     const st = a.starttime == null || String(a.starttime) === '' ? NaN : Number(a.starttime);
@@ -187,6 +190,13 @@ function namespaceVerdict(answers = [], { runDir = '', recStart = null } = {}) {
     prove.push({ session, pid, starttime: a.starttime });
   }
   return { prove, leave };
+}
+/** r9551 (F3): the words of a silent re-own name the cause the runtime saw — a timeout (its bound ran out: SILENT_WHY), or the refusal's own
+ *  code (a CLI not confirmed, a folder refused, a character-type error): never «a page's own dialog» for what was not silence */
+function silentNoteFor(raw) {
+  if (raw && raw.killed) return SILENT_WHY;
+  const code = raw && raw.code != null && raw.code !== '' ? String(raw.code).slice(0, 60) : 'no answer';
+  return `its daemon did not answer its session info (${code}) — its page answers, so it is kept`;
 }
 /** The boot's ONE journal line per daemon it judged (re-owned or ended). */
 function reownLine({ pid, profileId = '', label = '', act, why, result = null } = {}) {
@@ -202,4 +212,4 @@ function reportLine({ pid, startedAt = 0, now = 0 } = {}) {
   return `the browser daemon pid ${pid} (up ${durText(num(now) - num(startedAt))}) has no browser and was not started by this keeper (no launch mark, no record) — reported, left running`;
 }
 
-module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict };
+module.exports = { GRACE_MS, IDLE_CAP_MS, SCAN_MS, BROWSER_ENDED_MS, SILENT_WHY, daemonMark, daemonsFromRows, daemonVerdict, durText, rowNote, endedNote, endedLine, reportLine, reownVerdict, reownLine, pagesReached, namespaceVerdict, silentNoteFor };

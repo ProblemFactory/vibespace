@@ -405,7 +405,8 @@ try {
     else ok(!r8.daemonStands && r8.state !== 'ready', `⑧ RED CONTROL (the candidate's adoption): the hub start ENDS the held daemon (${r8.state}: ${String(r8.lastError).slice(0, 140)})`, r8);
     const g8 = await heldAdopt(Kk, 'held');
     if (g8.notFormed) ok(false, `⑧ NOT FORMED: ${g8.notFormed} — not judged (the driver's own answer: ${JSON.stringify(g8.driver || null)})`, g8);
-    else ok(g8.daemonStands && g8.chromeStands !== false && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
+    else if (g8.chromeStands == null) ok(false, `⑧ NOT FORMED: the keeper recorded no Chrome for the held browser, so «its Chrome stands» cannot be judged (r9551 L6) — not judged`, g8);
+    else ok(g8.daemonStands && g8.chromeStands === true && g8.state === 'ready' && /did not answer its session info in time/.test(g8.note) && g8.signals === 0, `⑧ a hub start inside the keeper's own hold (its navigation held ${g8.heldMs} ms): the SAME daemon and its Chrome stand, the record is live and says it did not answer in time, nothing signalled to that pid (the boot took ${g8.bootMs} ms)`, g8);
   }
   // VERIFY r2 #3 (the real stack): a SHARED named profile, TWO conversations each on ITS tab, a confirm held on BOTH tabs at
   // once, no live view (the watch cannot tell whose tab is whose: `unattributed`) — each conversation's verbs name and
