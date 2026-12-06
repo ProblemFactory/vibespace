@@ -87,7 +87,7 @@ function register(app, { engine, activeSessions, machineOf = () => null, log = (
       const tool = String(b.tool || ''), file = String(b.file || ''), kind = String(b.kind || ''), act = String(b.act || '');
       if (CONTROL.test(tool) || CONTROL.test(file) || CONTROL.test(kind)) { log('[sign-in] a word holding a control character was asked — the step passes, nothing filed'); return res.json(v); }
       const { session: _s, ...caller } = c;   // the engine is handed the caller's facts, never the session object
-      v = engine.verdict(caller, { tool: tool.slice(0, 40), kind: kind.slice(0, 20), file: file.slice(0, 200), act: act === 'read' ? 'read' : 'name' });
+      v = engine.verdict(caller, { tool: tool.slice(0, 40), kind: kind.slice(0, 20), file: file.slice(0, 200), act: act === 'read' || act === 'print' ? act : 'name' });   // U3a: 'print' — a store tool's printing command
     } catch (e) { log(`[sign-in] the verdict failed (${(e && e.message) || e}) — the step passes`); v = { decision: 'pass' }; }
     res.json(v);
   });

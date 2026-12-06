@@ -235,7 +235,7 @@ async function preTool(input, api, token) {
     if (!n) return process.exit(0);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 3000);
-    const r = await fetch(api + '/api/agent/sign-in-notice', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ tool: String(input.tool_name || ''), kind: n.kind, file: n.file, act: n.act === 'read' ? 'read' : 'name' }), signal: ctl.signal });
+    const r = await fetch(api + '/api/agent/sign-in-notice', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ tool: String(input.tool_name || ''), kind: n.kind, file: n.file, act: n.act === 'read' || n.act === 'print' ? n.act : 'name' }), signal: ctl.signal });
     clearTimeout(timer);
     if (!r.ok) return process.exit(0);
     const d = await r.json();
