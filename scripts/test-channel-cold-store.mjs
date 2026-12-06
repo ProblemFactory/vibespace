@@ -18,6 +18,7 @@
 //   the refusals with no leg before (the account id, the full archive, the owed manifest, the unwritable lost one, the owed merges).
 //   ITS FOLLOW (主开发 r8359): an account held for «owner not known» is read again once the owner is named; a thread's own start is
 //   not a step (its keyed calls bound from its «up»).
+//   C4b ⑩'s LAW AT THE STORE (主开发 r9216): a thread shadowed by a hot birth never answers a scan — with its red.
 //   C4b's ROUND (主开发 r9038): MUST 2 — a segment NOT READ ends a search page at its top (the next page plans it again); (b) a segment
 //   marked torn stays counted as not searched in every later search.
 // Each law with its RED in a copy. Run: node scripts/test-channel-cold-store.mjs
@@ -676,6 +677,22 @@ try {
     fs.rmSync(segAt('c4a-cand-red', 1));
     const re = await codeOf(se.linesAt(ACCT, alle.gen, alle.ords.map((o) => o.ord)));
     ok(re === 'archive-unreadable', `RED (the reader answering the page whole, in a copy): one missing file refuses the whole page «${re}»`);
+  }
+
+  console.log('C4b ⑩\'s law at the store (主开发 r9216): a thread shadowed by a hot birth never answers a scan');
+  {
+    const leg = async (tag, mod = CS) => {
+      const s = storeAt(tag, {}, mod).start();
+      await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 7)); await s.settled(ACCT);
+      s.shadow(ACCT, 'c3');   // a hot birth's net (channel-store's entry) shadows its older copy
+      const r = await s.scanSteps(ACCT, 'made-up', { n: 100 });
+      return r.rows.map((x) => x.row.key);
+    };
+    const keys = await leg('c4b-shadow');
+    ok(keys.length === 6 && !keys.includes(`${ACCT}/c3`), `a scan over seven threads, c3 shadowed: ${keys.length} answer — never c3`, keys);
+    const READS = anchored(STORE_SRC, '(gen.F[ord] & (X.SHADOWED | X.DEAD))', '(gen.F[ord] & X.DEAD)', 'a scan that reads a shadowed copy');
+    const kr = await leg('c4b-shadow-red', storeCopy(READS, 'reads-shadowed'));
+    ok(kr.length === 7 && kr.includes(`${ACCT}/c3`), `RED (a copy whose scan reads a shadowed copy): ${kr.length} answer, c3 among them — a hot thread's older copy shown beside it`, kr);
   }
 
   console.log('C4b r9038 MUST 2: a segment NOT READ ends the page at its top — the next page plans it again');

@@ -34,6 +34,8 @@
 //      account's directory switches say (off, single chats on, both on). CONTROL: the account grain visible to it — the count said
 //   ④b r9038 (b) beside «over»: a segment marked torn by an earlier search stays counted; a later scan stopped by its bound answers
 //      «over» (further down as one scrolls) WITH the part counted beside it. RED (a copy where a counted part overrides «over»): «unread»
+//   r9216 (the reds C4b named owed): ①, ② and ④ now red against THIS unit's road (copies of the engine); ⑦ a red for each bound;
+//      ⑨ a copy with no label road; ⑪ a copy of the route; ⑩'s red lives in test-channel-cold-store (the store's shadow)
 //   ⑯ r9038 MUST 1 — NOT READ IS NEVER EMPTY: two archived accounts in scope, one ready, one never searched (its archive not read):
 //      a query nothing matches in the ready one answers «unread» (the account counted, the count open), never «done». RED (a copy that
 //      makes the state from the scan alone): «done» — the no-match sentence over mail nobody searched. r9156 (1): THEN that account's
@@ -87,8 +89,7 @@ async function world(tag, { cold = true, archive = [], hot = [], eng = null } = 
   if (hot.length) await e.store.index.update(() => { for (const h of hot) Object.assign(e.store.index.entry(A, h.id), { title: h.title, participants: h.participants || '', named: true, listedAt: T0 - 1, lastAt: h.lastAt, ...(h.unlisted ? { unlistedAt: T0 - 1 } : {}) }); });
   return { e, rec, dataDir };
 }
-async function serve(e) {
-  const routes = require(path.join(REPO, ROUTES_REL));
+async function serve(e, routes = require(path.join(REPO, ROUTES_REL))) {
   routes.setup({ getEngine: () => e });
   const app = express(); app.use(express.json()); app.use(routes.router);
   const s = await new Promise((z) => { const x = app.listen(0, '127.0.0.1', () => z(x)); }); servers.push(s);
@@ -133,8 +134,12 @@ try {
       `the awaited ask: the merged page (${later.body && later.body.rows.length} rows, ${later.body && later.body.rows.filter((r) => r.older).length} older), «${b && b.state}», ${b && b.scanned} of ${b && b.of} parts read, total ${later.body && later.body.total}`, b);
     const none = await call(q({ q: 'nothing-like-this', who: 's2', older: 'wait' }));
     ok(none.status === 200 && none.body.rows.length === 0 && none.body.archive.state === 'done' && none.body.next === null, `a query nothing matches: no row, «${none.body && none.body.archive && none.body.archive.state}», no cursor — the only state where «No conversation matches» is drawn`);
-    const rel = w.e.rows({ q: 'made-up' });
-    ok(rel.rows.length === 1, `RED (the release's answer to a filter): the hot list alone — ${rel.rows.length} row of the 22 the search finds`);
+    // r9216: the red against THIS unit's road — a copy that never routes a filter to the search over older mail
+    const NOSEARCH = anchored(ENG_SRC, '    if (FO.queryOf(args.q)) return searchCold(args, hot, { ready, accounts, n });\n', '', 'a filter never routed to the search');
+    const wr = await world('states-red', { archive: ARCH, hot: HOT, eng: MC.load(ENG_REL, NOSEARCH, 'no-search') });
+    const fr = await (await serve(wr.e))(q({ q: 'made-up', who: 's1r', older: 'wait' }));
+    const ar = fr.body && fr.body.archive;
+    ok(fr.status === 200 && !(ar && ar.state), `RED (a copy that never routes a filter to the search): no state of the search at all (${JSON.stringify(ar && { state: ar.state })}) — the older matches never judged`, ar);
   }
 
   console.log('② THE FILTER\'s PAGES OVER THREADS ALL COLD EQUAL THOSE ALL HOT (a «Re: Fwd:» chain, a doubled space, a rule line)');
@@ -152,9 +157,12 @@ try {
       }
     }
     ok(!bad.length, `4 queries × pages of 4 and 7: the cold walks equal the hot walks key for key (${seen.join(' · ')})`, bad.slice(0, 2));
+    // r9216: the red against THIS unit's road — a copy whose cold judge reads the raw title (not the hot list's own judge)
+    const RAWJUDGE = anchored(ENG_SRC, '      const judge = (row, acctId) => { const rec = byId.get(acctId); return !!rec && matches(rec, coldEntryOf(rec, row)); };', '      const judge = (row) => String(row.title || \'\').toLowerCase().includes(S.s);', 'a cold judge of its own');
+    const wcr = await world('eq-cold-red', { archive: T, eng: MC.load(ENG_REL, RAWJUDGE, 'raw-judge') }), ccr = await serve(wcr.e);
     const rel = [];
-    for (const query of ['re: budget', 'quarterly numbers', 'plan review']) rel.push(`${query}: ${(await wc.e.store.cold.scan(A, query)).length}`);
-    ok(rel.every((x) => /: 0$/.test(x)), `RED (the release's whole-query scan, store.scan): ${rel.join(' · ')} candidates where the list shows 10 each`);
+    for (const query of ['re: budget', 'quarterly numbers', 'plan review']) { const a = await swalk(ccr, query, 7, `eqr-${query}`), b = await swalk(ch, query, 7, `eqhr-${query}`); rel.push(`${query}: ${a.keys.length} of ${b.keys.length}`); }
+    ok(rel.every((x) => /: (\d+) of (\d+)$/.test(x) && Number(x.match(/: (\d+) of/)[1]) < Number(x.match(/of (\d+)$/)[1])), `RED (a copy whose cold judge reads the raw title): ${rel.join(' · ')} — the cold pages miss what the hot pages hold`);
   }
 
   console.log('③ THE EARLY STOP COUNTS JUDGED ROWS: a name in six newer threads\' participants only, three title matches below');
@@ -203,10 +211,12 @@ try {
     const PARTSWIN = anchored(ENG_SRC, "r.failed ? 'unread' : r.state === 'over' ? 'over' : parts > 0 || notSearched > 0 ? 'unread' : r.state;", "r.failed || parts > 0 ? 'unread' : notSearched > 0 && r.state === 'done' ? 'unread' : r.state;", 'a counted part overrides «over»');
     const obr = await overLeg('torn-over-red', MC.load(ENG_REL, PARTSWIN, 'parts-win'));
     ok(!!obr && obr.state === 'unread', `RED (a copy where a counted part overrides «over»): «${obr && obr.state}» — «further down as you scroll» never said once a segment was torn`, obr);
-    const w3 = await world('torn-rel', { archive: T });
+    // r9216: the red against THIS unit's road — a copy that counts no part not read
+    const NOPARTS = anchored(ENG_SRC, '    const parts = (r.unread || 0) + (r.label.unread || 0);', '    const parts = 0;', 'a part not read never counted');
+    const w3 = await world('torn-red', { archive: T, eng: MC.load(ENG_REL, NOPARTS, 'no-parts') });
     const dir3 = coldDirOf(w3.dataDir); fs.rmSync(path.join(dir3, segFiles(dir3)[1]));
-    const rel = await w3.e.store.cold.scan(A, 'made-up');
-    ok(Array.isArray(rel) && rel.length === 14, `RED (the release's scan): ${rel.length} hits and nothing of the part it could not read — the torn report dropped`);
+    const r3 = await (await serve(w3.e))(q({ q: 'made-up', who: 'tnr', older: 'wait' }));
+    ok(r3.status === 200 && r3.body.archive.state === 'done' && !r3.body.archive.parts, `RED (a copy that counts no part not read): «${r3.body && r3.body.archive.state}» over a torn segment — empty where it was not read`, r3.body && r3.body.archive);
   }
 
   console.log('⑤ THE FOLDER ABSENT tears nothing — the search, a list page, a ready; the folder back, «done» whole');
@@ -256,21 +266,32 @@ try {
   console.log('⑦ THE BOUNDS: four scans run, the rest wait their turn (sixteen at most), then «busy» at once');
   {
     const T = Array.from({ length: 70 }, (_, i) => arch(i));
-    const w = await world('bounds', { archive: T });
-    const ask = (who, older) => { const a = { view: 'all', q: 'made-up', who, older: older ? 'wait' : '', limit: 200 }; return w.e.rowsCold(a, w.e.rows(a)); };
-    const running = [1, 2, 3, 4].map((k) => ask(`b${k}`, true));
-    const fifth = ask('b5', false);
-    const st1 = w.e.searchStats();
-    const waiting = Array.from({ length: 15 }, (_, k) => ask(`w${k}`, false));
-    const st2 = w.e.searchStats();
-    const over = ask('w-over', false);
-    const st3 = w.e.searchStats();
-    ok(running.every((c) => c.search) && fifth.answer.archive.state === 'busy' && st1.running === 4 && st1.waiting === 1 && waiting.every((c) => c.answer.archive.state === 'busy') && st2.waiting === 16 && over.answer.archive.state === 'busy' && st3.waiting === 16,
-      `four run (${st1.running}), the fifth waits («${fifth.answer.archive.state}», ${st1.waiting} waiting), sixteen wait at most (${st2.waiting}), the next «busy» at once (still ${st3.waiting} waiting)`);
-    const ends = await Promise.all(running.map((c) => w.e.rowsMerged(c)));
-    const c5 = ask('b5', true);
-    const r5 = c5.search ? await w.e.rowsMerged(c5) : c5.answer;
-    ok(ends.every((r) => r.archive.state === 'done') && r5.archive.state === 'done' && r5.rows.length === 70, `the four end «done»; the fifth runs in its turn: «${r5.archive.state}», ${r5.rows.length} rows`);
+    const leg7 = async (tag, eng) => {
+      const w = await world(tag, { archive: T, eng });
+      const ask = (who, older) => { const a = { view: 'all', q: 'made-up', who, older: older ? 'wait' : '', limit: 200 }; return w.e.rowsCold(a, w.e.rows(a)); };
+      const running = [1, 2, 3, 4].map((k) => ask(`b${k}`, true));
+      const fifth = ask('b5', false);
+      const st1 = w.e.searchStats();
+      const waiting = Array.from({ length: 15 }, (_, k) => ask(`w${k}`, false));
+      const st2 = w.e.searchStats();
+      const over = ask('w-over', false);
+      const st3 = w.e.searchStats();
+      const ends = await Promise.all(running.map((c) => (c.search ? w.e.rowsMerged(c) : c.answer)));
+      const c5 = ask('b5', true);
+      const r5 = c5.search ? await w.e.rowsMerged(c5) : c5.answer;
+      return { running: running.every((c) => c.search), fifth: fifth.answer ? fifth.answer.archive.state : 'scan', st1, waiting: waiting.every((c) => c.answer && c.answer.archive.state === 'busy'), st2, over: over.answer ? over.answer.archive.state : 'scan', st3, ends: ends.every((r) => r.archive && r.archive.state === 'done'), r5: r5.archive.state, rows5: r5.rows.length };
+    };
+    const r = await leg7('bounds');
+    ok(r.running && r.fifth === 'busy' && r.st1.running === 4 && r.st1.waiting === 1 && r.waiting && r.st2.waiting === 16 && r.over === 'busy' && r.st3.waiting === 16,
+      `four run (${r.st1.running}), the fifth waits («${r.fifth}», ${r.st1.waiting} waiting), sixteen wait at most (${r.st2.waiting}), the next «busy» at once (still ${r.st3.waiting} waiting)`, r);
+    ok(r.ends && r.r5 === 'done' && r.rows5 === 70, `the four end «done»; the fifth runs in its turn: «${r.r5}», ${r.rows5} rows`);
+    // r9216: each bound with a red of its own
+    const FIVE = anchored(ENG_SRC, '  const SCANS_MAX = 4;', '  const SCANS_MAX = 5;', 'five scans run at once');
+    const r5r = await leg7('bounds-red-run', MC.load(ENG_REL, FIVE, 'five-run'));
+    ok(r5r.st1.running === 5 && r5r.fifth === 'searching', `RED (a copy that runs five at once): ${r5r.st1.running} run, the fifth never waits («${r5r.fifth}» at once)`, r5r.st1);
+    const SEVENTEEN = anchored(ENG_SRC, '  const SCAN_WAIT_MAX = 16;', '  const SCAN_WAIT_MAX = 17;', 'seventeen wait');
+    const r17 = await leg7('bounds-red-wait', MC.load(ENG_REL, SEVENTEEN, 'seventeen-wait'));
+    ok(r17.over === 'busy' && r17.st3.waiting === 17, `RED (a copy where seventeen wait): the next one queued too (${r17.st3.waiting} waiting) — «busy» comes one later`, r17.st3);
   }
 
   console.log('⑧ THE READS COUNTED: a common word reads fewer segments than the archive holds; a rare word reads them all');
@@ -292,6 +313,12 @@ try {
     const r = await (await serve(w.e))(q({ q: 'zylo', limit: '5', who: 'lb', older: 'wait' }));
     ok(r.status === 200 && r.body.rows.length === 5 && r.body.rows.every((x) => x.older) && r.body.archive.of === 0 && r.body.archive.state === 'done' && !!r.body.next,
       `«zylo» matches the account's label: ${r.body && r.body.rows.length} older rows by the keyed read, ${r.body && r.body.archive.of} segments scanned, «${r.body && r.body.archive.state}», a cursor on`);
+    // r9216: the label road's red — a copy that scans the label account's segments like any other
+    const NOLABEL = anchored(ENG_SRC, '      const label = recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));', '      const label = [], scan = recs;', 'no label road');
+    const wl = await world('label-red', { archive: T, eng: MC.load(ENG_REL, NOLABEL, 'no-label') });
+    await wl.e.store.adapters.update(() => { wl.rec().label = 'Zylo Mail'; });
+    const rl = await (await serve(wl.e))(q({ q: 'zylo', limit: '5', who: 'lbr', older: 'wait' }));
+    ok(rl.status === 200 && rl.body.archive.of > 0 && rl.body.rows.length === 0, `RED (a copy with no label road): ${rl.body && rl.body.archive.of} segments scanned, ${rl.body && rl.body.rows.length} rows — every thread of the account missed`, rl.body && rl.body.archive);
   }
 
   console.log('⑩ AN UNLISTED HOT ROW hides its older copy from the search too');
@@ -301,6 +328,8 @@ try {
     const r = await (await serve(w.e))(q({ q: 'made-up', who: 'ul', older: 'wait' }));
     const keys = r.body ? r.body.rows.map((x) => x.key) : [];
     ok(r.status === 200 && keys.length === 6 && !keys.includes(`${A}/arch_3`), `the search shows ${keys.length} rows — never arch_3 (its hot row unlisted, its older copy shadowed)`);
+    // r9216: its red lives where its law lives — test-channel-cold-store «C4b ⑩'s law at the store» (a copy whose scan reads a shadowed
+    // copy); the merge's own filter (no older row whose key is hot) is a belt behind that shadow and cannot go red while it holds
   }
 
   console.log('⑪ ONE STATUS BY CODE at the route');
@@ -310,6 +339,13 @@ try {
     const got = [];
     for (const code of ['not-found', 'bad-request', 'archive-unreadable']) got.push((await (await serve(view(code)))('/api/channels/rows')).status);
     ok(got.join() === '404,400,503', `the merged answer refused by not-found / bad-request / an archive code: ${got.join(' / ')} — the codes the first rows() answers with`);
+    // r9216: its red — a copy of the route whose merged refusal answers 503 for every code
+    const ROUTES_SRC = fs.readFileSync(path.join(REPO, ROUTES_REL), 'utf8');
+    const ALL503 = anchored(ROUTES_SRC, "res.status(r.status || (r.code === 'not-found' ? 404 : r.code === 'bad-request' ? 400 : 503))", 'res.status(r.status || 503)', 'every refusal 503');
+    const R503 = MC.load(ROUTES_REL, ALL503, 'all-503');
+    const gotr = [];
+    for (const code of ['not-found', 'bad-request', 'archive-unreadable']) gotr.push((await (await serve(view(code), R503))('/api/channels/rows')).status);
+    ok(gotr.join() === '503,503,503', `RED (a copy of the route: every merged refusal 503): ${gotr.join(' / ')}`);
   }
 
   console.log('⑫ ONE STUCK READ answers the hot rows (C4a\'s round, should 2)');
