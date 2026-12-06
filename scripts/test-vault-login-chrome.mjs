@@ -1894,130 +1894,146 @@ try {
       await w.dialogs.arm(w.prof.id);
     }
 
-    // ⑥ 主开发 r9029 (after r9028), TESTS ONLY — MEASURED, JUDGED NOTHING: the vault's fill beside the tab's passkey authenticator on a
-    // MEDIATED profile. Measured on the owner's box (row 2575): a second CDP session that attaches a tab and detaches takes that tab's
-    // virtual authenticator with it. Here, through a dialogs of the leg's own that wires the passkey store (so the watch pairs its
-    // EMPTY authenticator at the tab's attach, as production does; this world's own dialogs wires none), in order, each reading on its
-    // own line: (0) the watch's own authenticator on its own session of the tab, one credential added, read back; (1) THE CONTROL, a
-    // selector fill (no snapshot ref: no session beside the watch); (2) THE MEASURE, the fill of a fresh snapshot's ref (resolved through
-    // the fill's short session, browser-login-fill.js openShortCdpSession), the sockets it opened beside the watch and their attach /
-    // detach counted, read back at once and 300 ms later; (3) a passkey ceremony the page asks (its outcome as the page gets it, bounded);
-    // (4) once more after a navigation of that tab (the watch pairs again only on an attach: is an authenticator there by itself); (5) THE
-    // FRAME ROAD, a field in a frame of another site (the watch attaches the frame's target and detaches it). Its one check:
-    // each measure formed, NOT FORMED by name where a step did not. The form is lane bl-tests-a's telling leg
-    // (test-browser-passkey-chrome at 690117ee5): its shape, not its file. This world's own dialogs is armed again after it.
-    console.log('⑥ r9029: the vault fill beside the watch\'s passkey authenticator on a mediated tab — measured, judged nothing');
+    // ⑥ 主开发 r9029 → RE-FORMED BY r9246 (the pick form of B-8b15 stage 1, lane bl-tests-chrome by 主开发's named exception: section six
+    // only) — THE SECOND PROOF, JUDGED, ON THE PRODUCT's OWN STATE. Its r9029 form measured the LOSS (a credential of the section's own on
+    // the first authenticator); on the cured product the door brings the authenticator back as a NEW one, so that form could no longer
+    // form (row 2602). Now: (0) a dialogs of the leg's own wiring the product's passkey FILE store with ONE stored passkey for the scene's
+    // host (policy yes, agents on) — no authenticator and no credential of the section's own anywhere — and the page loaded AFTER that
+    // watch armed (a document keeps the hook mode it was first armed with); (1) the selector fill (no socket beside): the watch's pairing
+    // the same one, known; (2) THE FILL BY A SNAPSHOT REF (one socket beside): when the verb returns the CURRENT pairing is known, paired
+    // again, the product's own words of it said once; (3) THE CEREMONY THE PAGE ASKS completes: the end ok, the page ok, the stored count
+    // one higher — THE PROOF; its RED: a copy of the product on the release's road (the ref resolve tells no door, the sign-in judges by
+    // the id): no completion; (4) after a navigation: known; (5) THE FRAME ROAD: after the frame's fill the top page's pairing is known and
+    // a ceremony there completes, the sockets counted as before. A step that cannot form says so in the skipped-leg form, never a green.
+    console.log('⑥ r9246: the vault fill beside the PRODUCT\'s own pairing on a mediated tab — the second proof of B-8b15 stage 1, judged');
     {
-      const T = {};
+      const PSx = require('../src/browser-passkey-store.js');
       const PKO = SITE.replace('127.0.0.1', 'pk.localhost');   // a .localhost host: a secure origin by the vault's rule, and a name an RP ID may take
       const PKU = 'pk-user@example.test', PKPW = pwOf('pk-r9029');
       ok(w.logins.addOwn({ origin: PKO, username: PKU, password: PKPW }).ok && w.logins.grant(`web-login:${PKO}#${PKU}`, 'any-account', 'session:conv-1').ok, 'r9029: the owner sealed and granted a login for the scene\'s own host');
-      const legSent = []; let legSock = 0;   // every frame the leg's dialogs sends, by the socket that sent it (the watch's, or one opened beside it)
-      const LegWS = class extends WSBase {
-        constructor(url, opts) { super(url, opts); this.legN = ++legSock; }
-        send(data, ...rest) { try { const m = JSON.parse(String(data)); if (m && m.method) legSent.push({ sock: this.legN, method: m.method }); } catch { } return super.send(data, ...rest); }
-      };
-      const pkDir = fs.mkdtempSync(path.join(w.KD, 'pk-r9029-'));
-      const pkStore = require('../src/server/browser-passkey-file.js').passkeyFileStore({ dataDir: pkDir });
-      w.dialogs.disarm(w.prof.id, 'r9029-leg');
-      const dPK = D.create({ keeper: w.kk, WebSocketImpl: LegWS, passkeys: pkStore, log: { warn() {}, log() {} }, leaseCountOf: () => 1, holdersOf: () => w.holdersRef.list, logins: w.logins, conversationOf: () => ({ cid: 'conv-1', name: 'Chat main' }) });
-      try {
-        await dPK.arm(w.prof.id); w.swapDialogs(dPK);
-        const o0 = await run(['open', `${PKO}/one`]);
-        const W0 = dPK._watches.get(String(w.prof.id));
-        const tabOf = () => (W0 && W0.targets ? [...W0.targets.values()].find((x) => x && x.sid && /pk\.localhost/.test(String(x.url || ''))) || null : null);
-        await until(() => { const x = tabOf(); return x && x.pk && x.pk.auth ? x : null; }, 8000);
-        const watchCall = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the watch's own socket and its own session of the tab
-          const e = tabOf();
-          if (!W0 || !W0.ws || W0.ws.readyState !== 1 || !e || !e.sid) return resolve({ error: { message: 'no watch session on this tab' } });
-          const id = ++W0.id; const tm = setTimeout(() => { if (W0.waiting.delete(id)) resolve({ late: ms }); }, ms);
-          W0.waiting.set(id, (m) => { clearTimeout(tm); resolve(m); });
-          try { W0.ws.send(JSON.stringify({ id, method, params, sessionId: e.sid })); } catch (err) { W0.waiting.delete(id); clearTimeout(tm); resolve({ error: { message: String(err && err.message) } }); }
-        });
-        const known = async (aid) => {
-          if (!aid) return { answered: false, said: 'no authenticator on the tab' };
-          const g = await watchCall('WebAuthn.getCredentials', { authenticatorId: aid });
-          if (g && g.late) return { answered: false, said: `no answer in ${g.late} ms` };
-          return g && g.result ? { answered: true, known: true, signCount: (g.result.credentials || []).map((c) => c.signCount) } : { answered: true, known: false, said: String((g && g.error && g.error.message) || '(an empty answer)').slice(0, 160) };
+      const PKF = SITE.replace('127.0.0.1', 'pkf.localhost'), PKFO = new URL(PKF).origin, PKFU = 'pk-frame@example.test';
+      ok(w.logins.addOwn({ origin: PKFO, username: PKFU, password: pwOf('pk-frame') }).ok && w.logins.grant(`web-login:${PKFO}#${PKFU}`, 'any-account', 'session:conv-1').ok, 'r9029: the owner sealed and granted a login for the frame\'s own site');
+      const CID = Buffer.from('vs-r9246-stored').toString('base64url');
+      /** one scene on a dialogs of the leg's own (`Dm`: the product, or a red copy) → T. `full`: every step; else (0) (2) (3) */
+      const scene6 = async (Dm, { full = true, tag = 'six' } = {}) => {
+        const T = {};
+        const legSent = []; let legSock = 0;   // every frame the leg's dialogs sends, by the socket that sent it (the watch's, or one opened beside it)
+        const LegWS = class extends WSBase {
+          constructor(url, opts) { super(url, opts); this.legN = ++legSock; }
+          send(data, ...rest) { try { const m = JSON.parse(String(data)); if (m && m.method) legSent.push({ sock: this.legN, method: m.method }); } catch { } return super.send(data, ...rest); }
         };
-        const knownSaid = (a) => (a.known ? `KNOWN (sign count ${a.signCount.join('/') || 'none'})` : `UNKNOWN (${a.said})`);
-        // (0) the watch's own authenticator, on its own session of the tab, one credential added to it
-        const e0 = tabOf(), auth0 = e0 && e0.pk ? e0.pk.auth || null : null;
-        let authNow = auth0;   // the authenticator read back from here on: the watch's own, or the leg's own once that one was gone (said)
+        const pkDir = fs.mkdtempSync(path.join(w.KD, `pk-r9246-${tag}-`));
+        const pkStore = require('../src/server/browser-passkey-file.js').passkeyFileStore({ dataDir: pkDir });
         const { privateKey: pkK } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-        const CRED = Buffer.from('vs-r9029-fill').toString('base64');
-        const credOf = (aid) => watchCall('WebAuthn.addCredential', { authenticatorId: aid, credential: { credentialId: CRED, isResidentCredential: true, rpId: 'pk.localhost', privateKey: pkK.export({ format: 'der', type: 'pkcs8' }).toString('base64'), userHandle: Buffer.from('vs-r9029').toString('base64'), signCount: 0 } });
-        const add0 = auth0 ? await credOf(auth0) : null;
-        T.tab = { opened: o0.code, watched: !!(e0 && e0.sid), paired: !!auth0 };
-        T.s0 = { credential: !!(add0 && add0.result), said: add0 && add0.error ? String(add0.error.message).slice(0, 160) : undefined, auth: await known(auth0) };
-        console.log(`  · (0) the watch's own authenticator, paired at the tab's attach (${T.tab.paired}), one credential added (${T.s0.credential}): ${knownSaid(T.s0.auth)}`);
-        // a fill through the product's verb, and what it sent beside the watch (sockets it opened, their attach / queryAXTree / detach)
-        // and on the watch's own socket (an attach / detach of a FRAME's target)
-        const watchSock = () => (W0 && W0.ws ? W0.ws.legN : 0);
-        const fillCounted = async (target, entry) => {
-          const s1 = legSent.length, sock1 = legSock;
-          const f = target ? await run(['fill', target, '--vault', entry]) : { code: null, out: '', err: 'no target' };
-          const sent = legSent.slice(s1), beside = sent.filter((x) => x.sock !== watchSock()), own = sent.filter((x) => x.sock === watchSock());
-          return { target: target || null, exit: f.code, said: String(f.code === 0 ? f.out : f.err).trim().slice(0, 200), opened: legSock - sock1,
-            attach: beside.filter((x) => x.method === 'Target.attachToTarget').length, axRead: beside.filter((x) => x.method === 'Accessibility.queryAXTree').length, detach: beside.filter((x) => x.method === 'Target.detachFromTarget').length,
-            watchAttach: own.filter((x) => x.method === 'Target.attachToTarget').length, watchDetach: own.filter((x) => x.method === 'Target.detachFromTarget').length };
-        };
-        const fillSaid = (x) => `exit ${x.exit} («${x.said}»); beside the watch ${x.opened} socket(s): attach ${x.attach}, queryAXTree ${x.axRead}, detach ${x.detach}; on the watch's own socket attach ${x.watchAttach}, detach ${x.watchDetach}`;
-        // (1) THE CONTROL: a selector fill (the page's own field id) — the fill reads no snapshot ref, so it opens no session beside the watch
-        T.s1 = await fillCounted('#u', `${PKO}#${PKU}/user`);
-        T.s1.auth = await known(authNow);
-        console.log(`  · (1) the control, a selector fill (#u): ${fillSaid(T.s1)}; the authenticator then ${knownSaid(T.s1.auth)}`);
-        // (2) THE MEASURE: the fill of a fresh snapshot's ref (on the release, resolved through the fill's short session), read back at once
-        // and 300 ms later — the sockets it opened beside the watch are PRINTED, never required (a tree whose ref resolve rides the watch's
-        // own session opens none: that count is the reading there)
-        const snap = await run(['snapshot', '-i']);
-        T.s2 = await fillCounted(findRef(snap.out, /User/i), `${PKO}#${PKU}/user`);
-        T.s2.auth = await known(authNow);
-        await sleep(300);
-        T.s2.later = await known(authNow);
-        console.log(`  · (2) the ref fill (${T.s2.target}): ${fillSaid(T.s2)}; the authenticator at once ${knownSaid(T.s2.auth)}, 300 ms later ${knownSaid(T.s2.later)}`);
-        // (3) a passkey ceremony the page asks, its outcome as the page gets it (bounded)
-        const ask = `(async () => { try { const c = await Promise.race([navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'pk.localhost', allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob(${JSON.stringify(CRED)}), (ch) => ch.charCodeAt(0)) }], userVerification: 'discouraged', timeout: 6000 } }), new Promise((r) => setTimeout(() => r('no answer in 7 s'), 7000))]); return typeof c === 'string' ? c : 'a credential (' + c.type + ')'; } catch (err) { return 'refused: ' + err.name + ' — ' + String(err.message).slice(0, 120); } })()`;
-        const c3 = await watchCall('Runtime.evaluate', { expression: ask, awaitPromise: true, returnByValue: true, userGesture: true }, 9000);
-        T.s3 = { answered: !!(c3 && c3.result && c3.result.result), outcome: c3 && c3.result && c3.result.result ? String(c3.result.result.value) : (c3 && c3.late ? `no answer in ${c3.late} ms` : String((c3 && c3.error && c3.error.message) || '(none)').slice(0, 160)), auth: await known(authNow) };
-        console.log(`  · (3) a passkey ceremony the page asked: ${T.s3.outcome}; the authenticator then ${knownSaid(T.s3.auth)}`);
-        // (4) once more after a navigation of that tab (the watch pairs again only on an attach: is an authenticator there by itself)
-        const o4 = await run(['open', `${PKO}/one?again=r9029`]);
-        await sleep(300);
-        const e4 = tabOf();
-        T.s4 = { opened: o4.code, sameSession: !!(e4 && e0 && e4.sid === e0.sid), pairedNow: !!(e4 && e4.pk && e4.pk.auth), samePairing: !!(e4 && e4.pk && e4.pk.auth && e4.pk.auth === auth0), auth: await known(authNow) };
-        if (T.s4.pairedNow && !T.s4.samePairing) T.s4.newAuth = await known(e4.pk.auth);
-        console.log(`  · (4) after a navigation of the tab (the same session ${T.s4.sameSession}): the first authenticator ${knownSaid(T.s4.auth)}; the watch's pairing now ${T.s4.pairedNow ? (T.s4.samePairing ? 'the same one' : `a NEW one, ${knownSaid(T.s4.newAuth)}`) : 'none'}`);
-        // (5) THE FRAME ROAD: a field in a frame of ANOTHER site (pkf.localhost: a process of its own) — the watch attaches that FRAME's
-        // target and detaches it after the fill. An authenticator gone by now is first added again on the watch's session (said), so the
-        // reading after the frame fill is the frame road's own
-        if (!(await known(authNow)).known) {
-          const en = await watchCall('WebAuthn.enable', { enableUI: false });
-          const a5 = await watchCall('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: false, automaticPresenceSimulation: true } });
-          authNow = (a5 && a5.result && a5.result.authenticatorId) || null;
-          T.readded = { enabled: !!(en && en.result), authenticator: !!authNow, credential: !!(authNow && ((await credOf(authNow)) || {}).result) };
-          console.log(`  · (5) the authenticator was gone before the frame road: one of the leg's own added on the watch's session (${JSON.stringify(T.readded)})`);
+        const sealed = PSx.seal(pkStore.cipher, pkK.export({ format: 'der', type: 'pkcs8' }).toString('base64'));
+        T.planted = typeof sealed === 'string';
+        if (T.planted) pkStore.write(PSx.normalizeStore({ v: 1, profiles: { [w.prof.id]: { agentsOff: false, rows: [{ credentialId: CID, rpId: 'pk.localhost', userHandle: Buffer.from('vs-r9246').toString('base64url'), userName: PKU, displayName: 'PK user', keySealed: sealed, signCount: 0, createdBy: 'agent', createdAt: Date.now(), policy: 'yes' }] } } }));
+        const stored = () => { try { const r = PSx.profileOf(pkStore.read(), w.prof.id).rows.find((x) => x.credentialId === CID); return r ? r.signCount : null; } catch { return null; } };
+        const words = [];
+        const keep = (m) => { const x = String(m); if (/passkey|authenticator/i.test(x)) words.push(x.slice(0, 300)); };
+        w.dialogs.disarm(w.prof.id, `r9246-${tag}`);
+        const dPK = Dm.create({ keeper: w.kk, WebSocketImpl: LegWS, passkeys: pkStore, log: { warn: keep, log: keep, error: keep }, leaseCountOf: () => 1, holdersOf: () => w.holdersRef.list, logins: w.logins, conversationOf: () => ({ cid: 'conv-1', name: 'Chat main' }) });
+        try {
+          await dPK.arm(w.prof.id); w.swapDialogs(dPK);
+          const o0 = await run(['open', `${PKO}/one`]);   // the page loads AFTER this watch armed: its document holds (the hook's mode is the first arm's)
+          const W0 = dPK._watches.get(String(w.prof.id));
+          const tabOf = () => (W0 && W0.targets ? [...W0.targets.values()].find((x) => x && x.sid && /pk\.localhost/.test(String(x.url || ''))) || null : null);
+          await until(() => { const x = tabOf(); return x && x.pk && x.pk.auth ? x : null; }, 8000);
+          const watchCall = (method, params = {}, ms = 5000) => new Promise((resolve) => {   // the watch's own socket and its own session of the tab
+            const e = tabOf();
+            if (!W0 || !W0.ws || W0.ws.readyState !== 1 || !e || !e.sid) return resolve({ error: { message: 'no watch session on this tab' } });
+            const id = ++W0.id; const tm = setTimeout(() => { if (W0.waiting.delete(id)) resolve({ late: ms }); }, ms);
+            W0.waiting.set(id, (m) => { clearTimeout(tm); resolve(m); });
+            try { W0.ws.send(JSON.stringify({ id, method, params, sessionId: e.sid })); } catch (err) { W0.waiting.delete(id); clearTimeout(tm); resolve({ error: { message: String(err && err.message) } }); }
+          });
+          const pairing = () => { const e = tabOf(); return e && e.pk ? e.pk.auth || null : null; };
+          const known = async () => {   // the watch's CURRENT pairing, read back on its own session
+            const aid = pairing();
+            if (!aid) return { answered: false, said: 'no pairing of the product on the tab' };
+            const g = await watchCall('WebAuthn.getCredentials', { authenticatorId: aid });
+            if (g && g.late) return { answered: false, said: `no answer in ${g.late} ms` };
+            return g && g.result ? { answered: true, known: true } : { answered: true, known: false, said: String((g && g.error && g.error.message) || '(an empty answer)').slice(0, 160) };
+          };
+          const knownSaid = (a) => (a.known ? 'KNOWN' : `UNKNOWN (${a.said})`);
+          const watchSock = () => (W0 && W0.ws ? W0.ws.legN : 0);
+          const fillCounted = async (target, entry) => {
+            const s1 = legSent.length, sock1 = legSock;
+            const f = target ? await run(['fill', target, '--vault', entry]) : { code: null, out: '', err: 'no target' };
+            const sent = legSent.slice(s1), beside = sent.filter((x) => x.sock !== watchSock()), own = sent.filter((x) => x.sock === watchSock());
+            return { target: target || null, exit: f.code, said: String(f.code === 0 ? f.out : f.err).trim().slice(0, 200), opened: legSock - sock1,
+              attach: beside.filter((x) => x.method === 'Target.attachToTarget').length, axRead: beside.filter((x) => x.method === 'Accessibility.queryAXTree').length, detach: beside.filter((x) => x.method === 'Target.detachFromTarget').length,
+              watchAttach: own.filter((x) => x.method === 'Target.attachToTarget').length, watchDetach: own.filter((x) => x.method === 'Target.detachFromTarget').length };
+          };
+          const fillSaid = (x) => `exit ${x.exit} («${x.said}»); beside the watch ${x.opened} socket(s): attach ${x.attach}, queryAXTree ${x.axRead}, detach ${x.detach}; on the watch's own socket attach ${x.watchAttach}, detach ${x.watchDetach}`;
+          // the ceremony the page asks (the stored passkey's own id allowed), its outcome as the page gets it, bounded
+          const ceremony = async () => {
+            const n0 = stored();
+            const ask = `(async () => { try { const c = await Promise.race([navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'pk.localhost', allowCredentials: [{ type: 'public-key', id: Uint8Array.from(atob(${JSON.stringify(Buffer.from(CID, 'base64url').toString('base64'))}), (ch) => ch.charCodeAt(0)) }], userVerification: 'preferred', timeout: 6000 } }), new Promise((r) => setTimeout(() => r('no-reply'), 7000))]); return c === 'no-reply' ? 'no reply in 7 s' : (c ? 'ok' : 'null'); } catch (e) { return (e && e.name) || 'Error'; } })()`;
+            const c = await watchCall('Runtime.evaluate', { expression: ask, awaitPromise: true, returnByValue: true, userGesture: true }, 9000);
+            const outcome = c && c.result && c.result.result ? String(c.result.result.value) : (c && c.late ? `no answer in ${c.late} ms` : String((c && c.error && c.error.message) || '(none)').slice(0, 160));
+            return { outcome, completed: outcome === 'ok', storedBefore: n0, storedAfter: stored() };
+          };
+          const p0 = pairing();
+          T.tab = { opened: o0.code, watched: !!(tabOf() && tabOf().sid), paired: !!p0 };
+          T.s0 = { auth: await known() };
+          console.log(`  · (0) ${tag}: the product's own pairing on the tab (${T.tab.paired}), ONE stored passkey for pk.localhost in its store (${T.planted}): ${knownSaid(T.s0.auth)}`);
+          if (full) {
+            // (1) the selector fill: no socket beside the watch — the same pairing, known
+            T.s1 = await fillCounted('#u', `${PKO}#${PKU}/user`);
+            T.s1.same = pairing() === p0; T.s1.auth = await known();
+            console.log(`  · (1) the selector fill (#u): ${fillSaid(T.s1)}; the pairing the same one ${T.s1.same}, ${knownSaid(T.s1.auth)}`);
+          }
+          // (2) THE FILL BY A SNAPSHOT REF: one socket beside — when the verb returns, the CURRENT pairing known and paired again, said once
+          const before2 = pairing(), w2 = words.length;
+          const snap = await run(['snapshot', '-i']);
+          T.s2 = await fillCounted(findRef(snap.out, /User/i), `${PKO}#${PKU}/user`);
+          T.s2.pairedAgain = !!pairing() && pairing() !== before2; T.s2.auth = await known();
+          T.s2.words = words.slice(w2).filter((x) => /was gone after a ref's resolution — paired again/.test(x)).length;
+          console.log(`  · (2) the ref fill (${T.s2.target}): ${fillSaid(T.s2)}; when it returned the current pairing ${knownSaid(T.s2.auth)}, paired again ${T.s2.pairedAgain}, the product's own words of it ${T.s2.words} time(s)`);
+          // (3) THE CEREMONY THE PAGE ASKS — THE PROOF
+          T.s3 = await ceremony();
+          console.log(`  · (3) the ceremony the page asked after it: ${T.s3.outcome}; the stored passkey's count ${T.s3.storedBefore} → ${T.s3.storedAfter}`);
+          if (full) {
+            // (4) after a navigation of the tab
+            const o4 = await run(['open', `${PKO}/one?again=r9246`]);
+            await sleep(300);
+            T.s4 = { opened: o4.code, auth: await known() };
+            console.log(`  · (4) after a navigation of the tab: the pairing ${knownSaid(T.s4.auth)}`);
+            // (5) THE FRAME ROAD: a field in a frame of ANOTHER site (pkf.localhost: a process of its own)
+            const o5 = await run(['open', `${PKO}/xframed?src=${encodeURIComponent(PKF + '/xsignin-post')}`]);
+            const hello5 = await until(async () => { const r = await run(['eval', "(document.getElementById('got') || {}).textContent || ''"]); return /pkf\.localhost/.test(r.out) ? r : null; }, 20000, 300);
+            T.s5 = { opened: o5.code, frame: !!hello5 };
+            const snap5 = hello5 ? await run(['snapshot', '-i']) : { out: '' };
+            Object.assign(T.s5, await fillCounted(findRef(snap5.out, /Account/i), `${PKFO}#${PKFU}/user`));
+            T.s5.auth = await known();
+            T.s5.c = await ceremony();
+            console.log(`  · (5) the frame road (a frame of pkf.localhost loaded ${T.s5.frame}): ${fillSaid(T.s5)}; the top page's pairing then ${knownSaid(T.s5.auth)}; a ceremony there: ${T.s5.c.outcome} (count ${T.s5.c.storedBefore} → ${T.s5.c.storedAfter})`);
+          }
+          console.log(`  · ⑥ r9246 ${tag}, MEASURED: ${JSON.stringify(T)}`);
+          return T;
+        } finally {
+          try { dPK.disarm(w.prof.id, `r9246-${tag}-end`); } catch { }
+          try { dPK.shutdown(); } catch { }
+          w.swapDialogs(w.dialogs); await w.dialogs.arm(w.prof.id); await run(['open', `${SITE}/plain`]);
+          try { fs.rmSync(pkDir, { recursive: true, force: true }); } catch { }
         }
-        const PKF = SITE.replace('127.0.0.1', 'pkf.localhost'), PKFO = new URL(PKF).origin, PKFU = 'pk-frame@example.test';
-        ok(w.logins.addOwn({ origin: PKFO, username: PKFU, password: pwOf('pk-frame') }).ok && w.logins.grant(`web-login:${PKFO}#${PKFU}`, 'any-account', 'session:conv-1').ok, 'r9029: the owner sealed and granted a login for the frame\'s own site');
-        const o5 = await run(['open', `${PKO}/xframed?src=${encodeURIComponent(PKF + '/xsignin-post')}`]);
-        const hello5 = await until(async () => { const r = await run(['eval', "(document.getElementById('got') || {}).textContent || ''"]); return /pkf\.localhost/.test(r.out) ? r : null; }, 20000, 300);
-        T.s5 = { opened: o5.code, frame: !!hello5, before: await known(authNow) };
-        const snap5 = hello5 ? await run(['snapshot', '-i']) : { out: '' };
-        Object.assign(T.s5, await fillCounted(findRef(snap5.out, /Account/i), `${PKFO}#${PKFU}/user`));
-        T.s5.auth = await known(authNow);
-        await sleep(300);
-        T.s5.later = await known(authNow);
-        console.log(`  · (5) the frame road (a frame of pkf.localhost loaded ${T.s5.frame}; the authenticator before the fill ${knownSaid(T.s5.before)}): ${fillSaid(T.s5)}; the authenticator at once ${knownSaid(T.s5.auth)}, 300 ms later ${knownSaid(T.s5.later)}`);
-        console.log(`  · ⑥ r9029, MEASURED: ${JSON.stringify(T)}`);
-        const formed = T.tab.watched && T.tab.paired && T.s0.auth.known && T.s1.exit !== null && T.s1.auth.answered && T.s2.exit !== null && T.s2.auth.answered && T.s3.answered && T.s4.auth.answered && T.s5.frame && T.s5.exit !== null && T.s5.auth.answered;
-        if (formed) ok(true, '⑥ r9029: the fill beside the watch\'s passkey authenticator — a selector fill, a ref fill and a frame fill, measured and judged nothing — each reading on its line above');
-        else ok(false, `⑥ r9029 NOT FORMED: the watch's session of the tab (${T.tab.watched}), its authenticator paired (${T.tab.paired}) and read KNOWN at (0) (${!!T.s0.auth.known}), the selector fill answered (${T.s1.exit !== null}), the ref fill answered (${T.s2.exit !== null}), the ceremony answered (${T.s3.answered}), the read-backs at (1) (2) (4) (5) answered (${!!T.s1.auth.answered}, ${!!T.s2.auth.answered}, ${!!T.s4.auth.answered}, ${!!(T.s5.auth && T.s5.auth.answered)}), the frame loaded (${T.s5.frame}) and its fill answered (${T.s5.exit !== null})`);
-      } finally {
-        try { dPK.disarm(w.prof.id, 'r9029-leg-end'); } catch { }
-        try { dPK.shutdown(); } catch { }
-        w.swapDialogs(w.dialogs); await w.dialogs.arm(w.prof.id); await run(['open', `${SITE}/plain`]);
-        try { fs.rmSync(pkDir, { recursive: true, force: true }); } catch { }
+      };
+      const T = await scene6(D);
+      const formed0 = T.planted && T.tab.watched && T.tab.paired && T.s0.auth.known;
+      if (!formed0) skip(`⑥ r9246: the scene did not form — the store planted (${T.planted}), the tab watched (${T.tab.watched}), paired (${T.tab.paired}), known at (0) (${!!(T.s0.auth && T.s0.auth.known)}); nothing below is judged`);
+      else {
+        if (T.s1.exit === null) skip('⑥ r9246 (1): the selector fill did not answer'); else ok(T.s1.exit === 0 && T.s1.opened === 0 && T.s1.same && T.s1.auth.known, '⑥ r9246 (1) the selector fill opens no socket beside the watch: the same pairing, KNOWN', T.s1);
+        if (T.s2.exit === null || !T.s2.target) skip('⑥ r9246 (2): the ref fill did not form (no ref, or no answer)'); else ok(T.s2.exit === 0 && T.s2.auth.known && T.s2.pairedAgain && T.s2.words === 1, '⑥ r9246 (2) THE FILL BY A SNAPSHOT REF: when the verb returns the watch\'s CURRENT pairing is KNOWN, paired again, the product\'s own words of it said once (its socket beside the watch counted)', T.s2);
+        ok(T.s3.completed && T.s3.storedAfter === T.s3.storedBefore + 1, `⑥ r9246 (3) THE PROOF: the ceremony the page asks after the ref fill COMPLETES — the page ok, the stored passkey's count ${T.s3.storedBefore} → ${T.s3.storedAfter}`, T.s3);
+        ok(T.s4.auth.known, '⑥ r9246 (4) after a navigation of the tab: the pairing KNOWN', T.s4);
+        if (!T.s5.frame || T.s5.exit === null || !T.s5.target) skip(`⑥ r9246 (5): the frame road did not form (the frame loaded ${T.s5.frame}, its ref ${T.s5.target})`); else ok(T.s5.exit === 0 && T.s5.auth.known && T.s5.c.completed, `⑥ r9246 (5) THE FRAME ROAD: after the frame's fill (beside the watch ${T.s5.opened} socket(s), the watch's own frame attach ${T.s5.watchAttach} / detach ${T.s5.watchDetach}) the top page's pairing is KNOWN and a ceremony there completes`, T.s5);
+        // ITS RED: the release's road — the ref resolve tells no door AND the sign-in judges by the id (row 2588's reading): no completion
+        const bdSix = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+        const noDoor = editAnchor(bdSix, "        await tabLetGo(w.profileId, e.targetId, 'a ref\\'s resolution', { hard: !!(await rEnd.wait()).hard });", '        await rEnd.wait();', 'src/server/browser-dialogs.js');
+        const releaseRoad = editAnchor(noDoor, "      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'src/server/browser-dialogs.js');
+        const R = await scene6(MUT.load('src/server/browser-dialogs.js', releaseRoad, 'r9246-release-road'), { full: false, tag: 'red' });
+        if (!(R.planted && R.tab.paired && R.s2 && R.s2.target)) skip('⑥ r9246 RED: its scene did not form');
+        else ok(!R.s3.completed, `⑥ r9246 (3) RED «the release's road» (the ref resolve tells no door; the sign-in judges by the id): the ceremony after the ref fill does NOT complete (${R.s3.outcome})`, R.s3);
       }
     }
   }
