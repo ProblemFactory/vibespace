@@ -496,7 +496,10 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
         "    const what = `stopped what its last run left running (${n} process${n === 1 ? '' : 'es'})${how}${sparedWords}${scanned}`;\n"],
     ];
     // each commit's hunks against today's clear (from, to), applied in order — built from git, checked here by the method's sha-256
-    const REL = asItStood("2.369.430 (the release)", [...UNDO_EW,
+    const REL = asItStood("2.369.430 (the release)", [
+      ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
+        ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
       ["    // B-e212's SECOND ROAD (主开发 r8131 (l)): what a process that HEARD this clear's SIGTERM starts is its own work in the grace — never\n    // signalled before the deadline, where the kill meets it with the rest. Judged by the shipped twin's sparedOf over this clear's OWN\n    // listing (PI.clearPoll: each new pid read ONCE, its parent from the same stat read) and the SIGTERMs of this clear that LANDED\n    const landedK = new Set(), sparedK = new Set(), spared = new Map(), known = new Map(), seenK = new Set(), keyOf = (id) => `${id.pid}:${id.starttime}`;\n    const alive = (id) => PI.aliveIdentity(id) === true;\n    const heard = (k) => landedK.has(k) || sparedK.has(k);\n    const term = (ids) => { const hubs = this._hubTest(ownW); for (const id of ids) if (id && !sent.has(id.pid) && !hubs(id.pid) && PI.aliveIdentity(id) === true && !sparedK.has(keyOf(id))) { sent.set(id.pid, id); const r = PI.signalIdentity(id, 'SIGTERM'); if (r && r.ok) landedK.add(keyOf(id)); } };   // B-2c5c: never the hub's\n    // 主开发 r8458 MUST 1: a row is spared only when it FIRST APPEARS in a later listing under one that heard — never one an earlier\n    // listing (the first is taken before any signal) already held: a child K had before the clear hears the soft signal with it.\n    // (b) the hub's own test stands where the spare is used. A number reused inside one clear keeps the identity first read for it\n    // (`known`, never read again): it hears no soft signal of ours, and the deadline's kill (the scope's, the group's) still meets it\n    const spare = (ids, lst) => { const hubs = this._hubTest(ownW); for (const id of ids) if (lst.spare.has(id.pid) && !sent.has(id.pid) && !seenK.has(keyOf(id)) && !hubs(id.pid)) { sparedK.add(keyOf(id)); spared.set(id.pid, id); } };\n    // the group road's walk: ITS rows are the listing (each row's start and parent read once, in the walk); a parent no row of it is no parent\n    const walkPoll = (rows) => PI.clearPoll(rows.map((id) => id.pid), { known: new Map(rows.map((id) => [id.pid, { id, ppid: Number(id.ppid) || 0 }])), readStat: () => null, heard });\n    let firstListed = false;   // the scope road's first listing (or the record, on the blind path) spares nothing\n    const poll = (ps) => { const lst = PI.clearPoll(ps, { known, readStat: (p) => PI.statRest(p), bootId: PI.bootIdOf(), heard }); if (firstListed) spare(lst.ids, lst); for (const id of lst.ids) seenK.add(keyOf(id)); firstListed = true; term(lst.ids); };   // one poll: what first appears under one that heard is spared, the rest hear SIGTERM\n",
@@ -524,7 +527,10 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       ["    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it\n      l.cut = { at: now(), why: owed };\n      this._handOver(job, run, 'clear');\n      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;\n      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });\n      return;\n    }\n    if (!n) {\n",
         "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "3346c0916e003cc01269114ac0a85490742b039db188e85ff14172d097a04ac9");
-    const C04B = asItStood("04b431490", [...UNDO_EW,
+    const C04B = asItStood("04b431490", [
+      ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
+        ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
       ["    const landedK = new Set(), sparedK = new Set(), spared = new Map(), known = new Map(), seenK = new Set(), keyOf = (id) => `${id.pid}:${id.starttime}`;\n    const alive = (id) => PI.aliveIdentity(id) === true;\n",
@@ -552,7 +558,10 @@ console.log('§1c PURE — B-e212 (主开发 r8001 / r8008): what a process that
       ["    if (owed) {   // 主开发 r9178: the force wrote no kill — never «stopped», never cleared: held not proven (the next start's door) and HANDED to the reap's passes, which reach the bound and settle it\n      l.cut = { at: now(), why: owed };\n      this._handOver(job, run, 'clear');\n      const what = `what its last run left running (${n} process${n === 1 ? '' : 'es'}) was not stopped by force — ${owed}${scanned}`;\n      this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });\n      return;\n    }\n    if (!n) {\n",
         "    if (!n) {\n"],   // r9178: a force that wrote no kill hands the scope to the reap
     ], "6f0a450d2badab4d440cbcdcb8c23e3c67b56e0a508a72baa0a4f412686b1b8b");
-    const C35AC = asItStood("35ac26fc7", [...UNDO_EW,
+    const C35AC = asItStood("35ac26fc7", [
+      ["    if (scope && scope.unread) { if (!l.cut) l.cut = { at: now(), why: `its bound record could not be read (${scope.why}) — what it left is not judged` }; this._dirty = true; return; }   // 主开发 r9287 (3): a bound record not read — never the group's road taken on it; held not proven, the next decision reads it again\n",
+        ""],   // 主开发 r9287 (3): the clear holds on a bound record not read (FIRST: before every hunk that reads the lines around it)
+      ...UNDO_EW,
       ["    const grace = this._graceMs(), scope = this._runScope(job, run), ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n    let until = now() + grace;   // 主开发 r8477 (2): the group road starts it again at its first soft signal (its first walk is awaited before it)\n",
         "    const grace = this._graceMs(), scope = this._runScope(job, run), until = now() + grace, ownW = this._runWrapper(job, run);   // B-2c5c r2: the run's own wrapper ends the hub test's walk\n"],
       ["      { const hubs0 = this._hubTest(ownW), found = (await scan()).filter((id) => !hubs0(id.pid)); for (const id of [...recorded, ...found]) seenK.add(keyOf(id)); until = now() + grace; term(recorded); term(found); }   // the grace runs from the first soft signal (r8477 (2))\n",
@@ -905,6 +914,129 @@ leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s forc
   ok(m.at.minute !== null && m.at.minute >= m.at.force - 150, `RED (the list's reads stamp nothing — only the writer's own): the minute starts at the clear's force, ${m.at.minute} ms after it began (the law above bites)`, m.at);
 });
 
+leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B-574d\'s jobs slice, unit 1) — the drain\'s history queued, never written on the typed turn; a clear\'s rewrite whole; the answers mirror in order and the panel\'s record at its landing (finding 7); a stop\'s SIGTERM riding its intent\'s landing, at its bound all the same and said; three readers that never take «not read» for empty', async (ok) => {
+  // A STAND-IN WRITER (deps.writer): every store's write HELD until the leg lands it (land: its producer asked, its onWritten told, its
+  // durables answered) or passes its bound (bound: its durables answered false); nothing written by it
+  const SW = () => {
+    const st = new Map(), dur = [];
+    return {
+      st, dur,
+      dirty(file, o = {}) { const s = st.get(file) || { asked: 0 }; Object.assign(s, o); s.asked++; st.set(file, s); },
+      durable(file, { timeoutMs = 0, answer = null } = {}) { const d = { file, timeoutMs, answer, done: false }; dur.push(d); return new Promise((r) => { d.resolve = r; }); },
+      whenDurable(files, o, answer) { if (answer) answer(true); return Promise.resolve(true); },
+      flushSync: () => ({ written: [], left: [], ms: 0 }), pending: () => false, exitStartedAt: () => null, stats: () => [], owed: () => null, forget() { }, landedRead() { }, noteRead() { },
+      afterLanding(file, step, opts = {}) { let value; try { value = step(); } catch (e) { return Promise.resolve({ landed: false, error: e }); } if (opts.answer) { try { opts.answer(true, value); } catch { } } return Promise.resolve({ landed: true, value }); },
+      land(file) { const s = st.get(file); if (!s || !s.produce) return null; const b = s.produce(); if (s.onWritten) s.onWritten(true); for (const d of dur.filter((x) => x.file === file && !x.done)) { d.done = true; if (d.answer) d.answer(true); d.resolve(true); } return b; },
+      bound(file) { for (const d of dur.filter((x) => x.file === file && !x.done)) { d.done = true; if (d.answer) d.answer(false); d.resolve(false); } },
+    };
+  };
+  const MC = mutantCopies('r9287-writes', REPO), JS = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
+  const copy = (anchor, to, tag) => MC.load('src/jobs.js', anchored(JS, anchor, to, `r9287: ${tag}`)).JobManager;
+  const mk = (JM) => { const W = SW(), dir = tmp('vs-jobs-mem-'); return { E: engine(dir, { writer: W }, () => { }, JM), W, dir }; };
+  const CLEARED = "[cleared at the user's request]";
+  const items = (id, words) => [1, 2, 3].map((k) => ({ ts: Date.now() + k, jobId: id, jobName: 'nightly', text: `${words} ${k}` }));
+  // (f) THE DRAIN: queued, never written on its turn; the blocks land in order; RED: the drain's write back on its turn
+  {
+    const { E, W } = mk(JobManager), f = E.spillNotifs('conv-r9287', items('jb-0000000a', 'step')), onDisk = fs.existsSync(f), s = W.st.get(f) || {};
+    const b1 = W.land(f); E.spillNotifs('conv-r9287', items('jb-0000000b', 'next')); const b2 = W.land(f);
+    ok(!onDisk && s.name === 'jobs-spill.write' && s.rotateAt === 262144 && s.makeDir === true && !!b1 && /jb-0000000a nightly: step 1[\s\S]*jb-0000000a nightly: step 3/.test(b1.append) && !!b2 && !/jb-0000000a/.test(b2.append) && /jb-0000000b nightly: next 1/.test(b2.append),
+      '(f) THE DRAIN WRITES NOTHING ON ITS TURN (the hook\'s, a person\'s typed prompt): its block QUEUED to the store writer (jobs-spill.write, an append store with its 256 KB ring) — no file after the call; the blocks land in the order they were drained, each once', { onDisk, name: s.name, rotateAt: s.rotateAt, b1: b1 && b1.append.slice(0, 120), b2: b2 && b2.append.slice(0, 120) });
+    stopEngine(E);
+    const R = copy("      const s = this._spillStore(file);\n      s.q.push(block);\n      if (!s.hold) s.ask();\n", "      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, block);\n", 'the drain writes on its turn');
+    const r = mk(R), fr = r.E.spillNotifs('conv-r9287-red', items('jb-0000000a', 'step'));
+    ok(fs.existsSync(fr), 'RED (the drain\'s write on its turn — the release\'s): the history is written by the hook\'s own call (the law above bites)', { onDisk: fs.existsSync(fr) });
+    stopEngine(r.E);
+  }
+  // (f) A CLEAR's REWRITE: the queue held, what waits redacted, the file read off the loop and handed whole (the writer's rewrite);
+  // RED: a copy that does not redact what waits in the queue
+  const rewriteScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = path.join(dir, 'job-notifications-read', `conv-${tag}.md`), old = '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the secret plan\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n';
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, old);
+    E.spillNotifs(`conv-${tag}`, [{ ts: Date.now(), jobId: 'jb-0000000c', jobName: 'nightly', text: 'queued secret' }]);   // queued, not landed
+    const p = E._rewriteSpills(new Set(['jb-0000000c']));
+    const formed = await until(() => { const s = (E._spills || new Map()).get(f); return !!(s && s.whole); }, 5000, 5);
+    const rw = formed ? W.land(f) : null;
+    await p;
+    const q = W.land(f);
+    stopEngine(E);
+    return { formed, rw, q, size: Buffer.byteLength(old) };
+  };
+  const rs = await rewriteScene(JobManager, 'r9287-clear');
+  ok(rs.formed && !!rs.rw && !!rs.rw.rewrite && rs.rw.rewrite.size === rs.size && rs.rw.then.includes(`jb-0000000c ${CLEARED}`) && !rs.rw.then.includes('secret plan') && rs.rw.then.includes('kept words') && !!rs.q && !rs.q.append.includes('queued secret') && rs.q.append.includes(CLEARED),
+    '(f) A CLEAR REWRITES THE HISTORY OFF THE LOOP: the file read, handed WHOLE through the writer\'s rewrite door (its size the bytes read: nothing appended meanwhile — the queue held), the cleared job\'s words gone, another\'s kept; what waited in the queue lands after it, redacted too', { rw: rs.rw && { size: rs.rw.rewrite && rs.rw.rewrite.size, then: rs.rw.then }, q: rs.q && rs.q.append });
+  const rsx = await rewriteScene(copy("      s.q = s.q.map((b) => spillRedact(b, gone));\n", '', 'what waits is not redacted'), 'r9287-clear-red');
+  ok(!!rsx.q && rsx.q.append.includes('queued secret'), 'RED (a clear that leaves the queue as it is): the cleared job\'s words land after the clear (the law above bites)', rsx.q && rsx.q.append);
+  // (g) THE ANSWERS MIRROR: two answers land in the order given; the panel's record changes only at its line's landing (finding 7: never
+  // a closed panel on disk whose child waits for ever); a second answer to the same panel is refused while the first is on its way
+  const answerScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287${tag}`, { state: 'awaiting-user' });
+    j.stdinOpen = true; j.interaction = { pending: { version: 1, panel: { blocks: [] } } }; E.jobs.set(j.id, j);
+    const af = path.join(path.dirname(j.runs[0].log), 'answers.jsonl');
+    const r1 = E.answerPanel(j, { version: 1, button: 'ok', note: 'first' }), at1 = { pending: !!j.interaction.pending, answers: (j.interaction.answers || []).length };
+    const r2 = E.answerPanel(j, { version: 1, button: 'ok', note: 'again' });
+    const b = W.land(af), after = { pending: !!j.interaction.pending, answers: (j.interaction.answers || []).length };
+    j.interaction.pending = { version: 2, panel: { blocks: [] } };
+    E.answerPanel(j, { version: 2, button: 'ok', note: 'second' }); E.answerPanel(j, { version: 2, button: 'ok', note: 'third' });
+    const b2 = W.land(af);
+    stopEngine(E);
+    return { r1, r2, at1, after, b, b2 };
+  };
+  const an = await answerScene(JobManager, 'a');
+  ok(an.r1.ok && an.r1.landing && an.at1.pending && an.at1.answers === 0 && an.r2.code === 'answer-landing' && !!an.b && /"note":"first"/.test(an.b.append) && !an.after.pending && an.after.answers === 1,
+    '(g) THE ANSWERS MIRROR, HANDED: the answer\'s line queued (jobs-answers.write); until it lands the panel shows nothing new (still open, no answer recorded) and a second answer to it is refused by name; at its landing the record changes (the panel closed, the answer kept) — finding 7\'s order', { r1: an.r1, r2: an.r2, at1: an.at1, after: an.after });
+  const anx = await answerScene(copy("    if (p) p._answering = rec;\n    this._answersStore(af).queue(JSON.stringify(rec) + '\\n', take);", "    take(); this._answersStore(af).queue(JSON.stringify(rec) + '\\n');", 'the record before its line'), 'x');
+  ok(!anx.at1.pending && anx.at1.answers === 1, 'RED (the record changed before its line lands): the panel is closed in the record while the job\'s line is still on its way — a kill then leaves a closed panel whose child waits for ever (the law above bites)', anx.at1);
+  // (d) A STOP's INTENT BEFORE ITS SIGTERM: held ⇒ no signal; its landing ⇒ the signal; its bound ⇒ the signal all the same, said in the
+  // run's log and in the Stop's reply. RED: a copy that signals at once
+  const stopScene = async (JM, tag, how) => {
+    const { E, W, dir } = mk(JM), j = deadJob(dir, `jb-r9287s${tag}`, {}), run = j.runs[0], sf = path.join(path.dirname(run.log), 'stop.json'), sent = [];
+    E.jobs.set(j.id, j);
+    E._readStamp = () => ({ pid: DEAD + 7, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+    const t = E._termRun(j, run), early = sent.length, onDisk = fs.existsSync(sf), d = W.dur.find((x) => x.file === sf);
+    const r = { ok: true }; let replied = false; E.stopIntentAnswer(j, r, () => { replied = true; });
+    const beforeReply = replied;
+    const bytes = how === 'land' ? W.land(sf) : (W.bound(sf), null);
+    const said = how === 'bound' ? await until(() => { try { return /its stop's intent did not reach the disk in 2 s — the wrapper stops by its own walk/.test(fs.readFileSync(run.log, 'utf8')); } catch { return false; } }, 5000, 5) : null;
+    stopEngine(E);
+    return { t, early, onDisk, bound: d && d.timeoutMs, sent, bytes, beforeReply, replied, intent: r.intent || null, said };
+  };
+  const sl = await stopScene(JobManager, 'l', 'land'), sb = await stopScene(JobManager, 'b', 'bound');
+  ok(sl.t === true && sl.early === 0 && !sl.onDisk && sl.bound === 2000 && sl.sent.join() === 'group:SIGTERM' && typeof sl.bytes === 'string' && JSON.parse(sl.bytes).sig === 'SIGTERM' && !sl.beforeReply && sl.replied && !sl.intent,
+    '(d) THE INTENT BEFORE ITS SIGNAL: stop.json handed (jobs-stop.write, a 2 s bound) — no SIGTERM while it is held, the SIGTERM at its landing; the Stop\'s reply waits for it and says nothing more', sl);
+  ok(sb.early === 0 && sb.sent.join() === 'group:SIGTERM' && sb.replied && !!sb.intent && sb.intent.onDisk === false && sb.said === true,
+    '(d) AT ITS BOUND THE SIGNAL GOES ALL THE SAME: a stop is never held on a disk — the run\'s log says «its stop\'s intent did not reach the disk in 2 s — the wrapper stops by its own walk», and so does the Stop\'s reply', sb);
+  const sx = await stopScene(copy("      this._stopIntent(job, run, ctl, intent, send);\n      return true;", "      this._stopIntent(job, run, ctl, intent, null);\n      return send();", 'the signal before its intent'), 'x', 'land');
+  ok(sx.early === 1, 'RED (the SIGTERM sent at once, its intent still held): the wrapper hears a stop whose intent is not on disk (the law above bites)', sx);
+  // (3) THE THREE READERS — a record that cannot be read (or is torn) is never taken for empty; an older wrapper's plain stopping.json
+  // reads whole, a torn one as «not read»
+  const readerScene = async (JM, tag) => {
+    const { E, dir } = mk(JM), out = {};
+    { const j = deadJob(dir, `jb-r9287b${tag}`, { scope: { unit: `jobs-r9287-${tag}.scope`, cgroup: `/x/jobs-r9287-${tag}.scope` } }), bf = path.join(path.dirname(j.runs[0].log), 'bound.json');
+      E.jobs.set(j.id, j); fs.rmSync(bf); fs.mkdirSync(bf);   // EISDIR: its read FAILS
+      out.reap = await E._reapOnce(j, j.runs[0]); out.reapSaid = journal(E, j, /its bound record could not be read \(EISDIR\) — its scope is not reaped yet/); }
+    for (const [k, body] of [['torn', '{"at":17'], ['old', '{"at":17,"by":"its own stop"}']]) {
+      const j = deadJob(dir, `jb-r9287t${tag}${k}`, {}), run = j.runs[0], ctl = path.dirname(run.log), sent = [];
+      E.jobs.set(j.id, j); fs.writeFileSync(path.join(ctl, 'stopping.json'), body);   // an older wrapper writes it plainly — whole, or torn
+      E._readStamp = () => ({ pid: DEAD + 9, starttime: 5, bootId: BOOT }); E._verifyAlive = () => true; E._killGroup = (jb, sig) => { sent.push(`group:${sig}`); return true; };
+      E._termRun(j, run);
+      const b = E._writer().land(path.join(ctl, 'stop.json'));
+      out[k] = { alone: !!(b && JSON.parse(b).alone), group: sent.length };
+    }
+    { const j = deadJob(dir, `jb-r9287p${tag}`, {}); E.jobs.set(j.id, j); fs.writeFileSync(path.join(path.dirname(j.runs[0].log), 'pressure.json'), '{"jobAnonMb":12'); out.pressure = E._bootEndOf(j, j.runs[0]); }
+    stopEngine(E);
+    return out;
+  };
+  const rd = await readerScene(JobManager, 'c');
+  ok(rd.reap === false && rd.reapSaid && rd.torn.alone && rd.torn.group === 0 && rd.old.alone && rd.old.group === 0 && rd.pressure.cause === 'env-restart' && /whether memory ended it is not known/.test(rd.pressure.why || ''),
+    '(3) NOT READ IS NEVER EMPTY: a bound record that cannot be read (EISDIR) — the reap answers «not done», said, never «nothing to reap»; a stopping record TORN (an older wrapper\'s plain write) — the wrapper signalled ALONE, as for one read whole; a pressure sample torn — «whether memory ended it is not known», never «not memory»', rd);
+  const r1 = await readerScene(copy("    if (ba && (ba.state === 'unreadable' || ba.state === 'corrupt')) return { unread: true, why: ba.state === 'corrupt' ? 'torn' : (ba.code || 'unreadable'), unit: '', dir: '', cg: '' };\n", '', 'bound.json not read taken for no scope'), 'r1');
+  ok(r1.reap === true, 'RED (a bound record not read taken for «no scope»): the reap answers «nothing to reap» (the law above bites)', r1.reap);
+  const r2 = await readerScene(copy("alone = sjA.state === 'data' || sjUnread || hubInGroup;", "alone = sjA.state === 'data' || hubInGroup;", 'a torn stopping record taken for none'), 'r2');
+  ok(r2.torn.group === 1 && !r2.torn.alone, 'RED (a torn stopping record taken for «not stopping by itself»): the whole group signalled — a second SIGTERM for what the wrapper is already stopping (the law above bites)', r2.torn);
+  const r3 = await readerScene(copy("    if (pa && (pa.state === 'unreadable' || pa.state === 'corrupt')) return { cause: 'env-restart', why: `its memory sample could not be read (${pa.state === 'corrupt' ? 'torn' : pa.code || 'unreadable'}) — whether memory ended it is not known` };\n", '', 'a torn sample taken for none'), 'r3');
+  ok(r3.pressure.cause === 'env-restart' && !/not known/.test(r3.pressure.why || ''), 'RED (a torn pressure sample taken for «no pressure»): the boot judges the end «not memory» on a file it could not read (the law above bites)', r3.pressure);
+});
+
 leg('§3 IN-PROCESS ⑳ B-2c5c — a scope that holds THIS hub (started by hand inside the job) is never killed whole', async (ok) => {
   const dir = tmp('vs-jobs-mem-'), root = tmp('vs-jobs-mem-cg-');
   // the hub (this process) and a member that is gone (past pid_max): the kill must leave the hub's processes and write no cgroup.kill
@@ -1041,6 +1173,7 @@ leg('§3 IN-PROCESS ㉚ THE LADDER IS DRIVEN EVERY TICK — a timed-out task who
   E._killStepMs = () => STEP; // the grace's seam (10 s, a second more on every rung)
   const advance = (ms) => { if (job._termAt) job._termAt -= ms; if (job._scopeKilled) job._scopeKilled.at -= ms; }; // the run's clock, moved on
   await E._sweep();                          // its time limit: SIGTERM, once
+  await E._writer().whenDurable([path.join(path.dirname(job.runs[0].log), 'stop.json')]);   // 主开发 r9287 (d): that SIGTERM rides its intent's landing
   advance(STEP); await E._sweep();           // a step later: its scope
   await scopeKill;                           // its kill written (the fake kernel empties the scope)
   await E._sweep(); await E._sweep();        // inside the wedge step: nothing more
@@ -1285,11 +1418,14 @@ leg('§3 IN-PROCESS ㊼ A STOP STEP IS IDEMPOTENT, AND A STOP GOES ONCE — Stop
   try {
     const live = (id) => { const j = deadJob(dir, id); fs.writeFileSync(path.join(path.dirname(j.runs[0].log), 'pid.json'), JSON.stringify({ pid: FAKE, starttime: 1, bootId: BOOT, startedAt: j.runs[0].startedAt })); E.jobs.set(j.id, j); return j; };
     const a = live('jb-stoptwice'), r1 = E.stop(a), r2 = E.stop(a);
+    const landed = (j) => E._writer().whenDurable([path.join(path.dirname(j.runs[0].log), 'stop.json')]);   // 主开发 r9287 (d): the SIGTERM rides its intent's landing
+    await landed(a);
     ok(r1.ok && r1.hadProc && !r1.already && r2.ok && /^already stopping \(\d+ s left\)$/.test(r2.already || '') && calls.length === 1 && calls[0].group && calls[0].sig === 'SIGTERM',
       `pressed twice: ONE SIGTERM to its group (${calls.length} sent), the second press «${r2.already}» (8ad58d8b: 2 — the group signalled again)`, { r1, r2, calls: [...calls] });
     const b = live('jb-stopalone'), ctl = path.dirname(b.runs[0].log); calls.length = 0;
     fs.writeFileSync(path.join(ctl, 'stopping.json'), JSON.stringify({ at: Date.now(), by: 'drain' })); // the wrapper drains what its ended job left
-    const r3 = E.stop(b), intent = JSON.parse(fs.readFileSync(path.join(ctl, 'stop.json'), 'utf8'));
+    const r3 = E.stop(b); await landed(b);
+    const intent = JSON.parse(fs.readFileSync(path.join(ctl, 'stop.json'), 'utf8'));
     ok(r3.ok && r3.hadProc && calls.length === 1 && !calls[0].group && calls[0].sig === 'SIGTERM' && intent.alone === true,
       'a wrapper already delivering a stop step: the stop signals IT alone, the intent says so (`alone`) — its one table delivers the rest (8ad58d8b: the group again — a leftover mid-cleanup heard SIGTERM twice)', { r3, calls: [...calls], intent });
   } finally { PIM.signalIdentity = real; }
@@ -1387,15 +1523,15 @@ try {
       'src/jobs.js: every kill step goes through _escalate (the scope on the cgroup rung, whether or not its wrapper lives); a dead wrapper\'s scope is reaped — round 6: a reap that did not finish enqueues itself');
     // ROUND 6: a kill timer belongs to its run — armed for it, fired only while it runs, disarmed by the next spawn; every start
     // of a service goes through _startAfter
-    ok(!jobs.includes('setTimeout(() => this._escalate(') && jobs.split('this._armKillStep(job, run, ').length === 4 && gateOf(/for \(const t of job\._killSteps \|\| \[\]\) clearTimeout\(t\);/.test(jobs)) && gateOf(/if \(this\._runLive\(job, run\)\) this\._escalate\(job, scope, this\._graceWords\(\), run\);/.test(jobs)) && gateOf(/this\._startAfter\(job, 'manual', /.test(jobs)) && !/prev\.left\.kept && !prev\.left\.cleared\) \{/.test(jobs),
-      'src/jobs.js: a kill step is armed for its run (stop, timeout, until-marker — no bare timer left), fires only while that run runs, and the next spawn disarms it; every start of a service goes through _startAfter');
+    ok(!jobs.includes('setTimeout(() => this._escalate(') && jobs.split('this._armKillStep(job, run, ').length === 5 && gateOf(/if \(run && run\._termPending\) \{ this\._armKillStep\(job, run, scope\); return; \}/.test(jobs)) && gateOf(/for \(const t of job\._killSteps \|\| \[\]\) clearTimeout\(t\);/.test(jobs)) && gateOf(/if \(this\._runLive\(job, run\)\) this\._escalate\(job, scope, this\._graceWords\(\), run\);/.test(jobs)) && gateOf(/this\._startAfter\(job, 'manual', /.test(jobs)) && !/prev\.left\.kept && !prev\.left\.cleared\) \{/.test(jobs),
+      'src/jobs.js: a kill step is armed for its run (stop, timeout, until-marker — no bare timer left; 主开发 r9287 (d): a step whose run\'s SIGTERM still waits on its intent\'s landing arms itself again), fires only while that run runs, and the next spawn disarms it; every start of a service goes through _startAfter');
     // ROUND 5: one judge per run end (no re-entered pass, an idempotent judge); every service start awaits its predecessor;
     // a service's spec says it is one (it keeps what it leaves)
     ok(gateOf(/if \(run\.endedAt\) return; \/\/ ONE JUDGE PER RUN END/.test(jobs)) && gateOf(/if \(this\._sweepRun\) \{/.test(jobs)) && gateOf(/this\._startAfter\(job, 'boot', replays\)/.test(jobs)) && gateOf(/this\._startAfter\(job, 'restart-policy'/.test(jobs)) && gateOf(/kind: job\.kind === 'service' \? 'service' : 'task'/.test(jobs)) && !/this\._spawn\(job, 'boot'\)/.test(jobs) && !/this\._spawn\(job, 'restart-policy'\)/.test(jobs),
       'src/jobs.js: a run is judged once (a pass never re-entered, the judge idempotent); the boot replay and the restart policy start a service only through _startAfter; the spec names a service');
     // THE ONE ROAD: the model's park law is called in ONE place, and every end — the sweep's and the boot's, `oom` and
     // env-restart — goes through it (0259f1ea: two bookkeeping paths, the boot's env-restart in neither)
-    ok(jobs.split('M.onMemoryEnd(').length === 2 && gateOf(/const memPark = windowEnd \? null : this\._countEnd\(job, run\.cause\);/.test(jobs)) && gateOf(/const mp = ends \? this\._countEnd\(job, v\.cause\) : null;/.test(jobs)) && verdictOf(/this\._bootNoExit\(job, run, M\.bootEndCause\(sample, sample \? this\._cgroupNow\(\) : null\)\);/.test(jobs)), 'src/jobs.js: ONE call of the park law (_countEnd) — _finalizeRun and the boot\'s _bootNoExit (oom AND env-restart) both end there');
+    ok(jobs.split('M.onMemoryEnd(').length === 2 && gateOf(/const memPark = windowEnd \? null : this\._countEnd\(job, run\.cause\);/.test(jobs)) && gateOf(/const mp = ends \? this\._countEnd\(job, v\.cause\) : null;/.test(jobs)) && jobs.split('this._bootNoExit(job, run, this._bootEndOf(job, run));').length === 3 && verdictOf(/_bootEndOf\(job, run\) \{\n[^\n]*\n[^\n]*\n[^\n]*\n    return M\.bootEndCause\(sample, sample \? this\._cgroupNow\(\) : null\);\n  \}/.test(jobs)), 'src/jobs.js: ONE call of the park law (_countEnd) — _finalizeRun and the boot\'s _bootNoExit (oom AND env-restart) both end there; both boot roads read their verdict through ONE reader (_bootEndOf — 主开发 r9287 (3))');
     // the wrapper's named end reads only the job's own facts: no counter of the hub's whole subtree, and OOMPolicy= only ≥ 253
     const memEnd = (/function memoryEnd\(code, signal\) \{[\s\S]*?\n\}/.exec(WRAPPER_SRC) || [''])[0];
     ok(gateOf(memEnd) && !/ownCg|oomKillsAtSpawn|oomKills\(\)/.test(memEnd) && !/oomKillsAtSpawn/.test(WRAPPER_SRC) && gateOf(/\.\.\.\(policy \? \['-p', 'OOMPolicy=stop'\] : \[\]\)/.test(WRAPPER_SRC)) && verdictOf(/const policy = version >= 253;/.test(WRAPPER_SRC)), 'the wrapper: its named end reads no counter of the hub\'s subtree; OOMPolicy=stop only where the manager is ≥ 253');

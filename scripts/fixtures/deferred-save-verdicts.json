@@ -399,16 +399,16 @@
   "readers": "none: the step re-checks the panel is still pending"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager.withdrawAsk · _save()",
+  "key": "jobs · src/jobs.js · JobManager.withdrawAsk > take · _save()",
   "verdict": "rides",
-  "why": "the answers file, the wait and the For-you item ride the withdraw's landing",
+  "why": "主开发 r9287 (B-574d unit 1 (g)): the record's change (take) runs at the withdraw line's landing in the run's answers queue (a stdin-open job; at once without one); the wait and the For-you item ride jobs.json's landing inside take",
   "crash": "the panel comes back pending; the job withdraws again",
   "readers": "none: the wait wakes inside the step"
  },
  {
-  "key": "jobs · src/jobs.js · JobManager.answerPanel · _save()",
+  "key": "jobs · src/jobs.js · JobManager.answerPanel > take · _save()",
   "verdict": "rides",
-  "why": "The answers.jsonl mirror, the waiters, the For-you resolve and the owner notice all run inside this._ride(this.file, 'the panel's answer'); the 3619 save is inside that step; the reply waits persisted().",
+  "why": "主开发 r9287 (B-574d unit 1 (g)): the record's change (take) runs at the answer line's landing in the run's answers queue (a stdin-open job; at once without one); the waiters, the For-you resolve and the owner notice run inside take's this._ride(this.file, 'the panel's answer'), the second save inside that step.",
   "crash": "the panel comes back pending; the person answers again",
   "readers": "none: the wait wakes inside the step"
  },

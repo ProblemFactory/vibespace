@@ -107,7 +107,7 @@ const STORE_FILES = [
   { token: "'jobs.json'", owners: ['src/jobs.js'], inPlace: [] },
   { token: 'jobs-archive.json', owners: ['src/jobs.js'], inPlace: [] },
   { token: 'job-notifications.json', owners: ['src/jobs.js'], inPlace: [] },
-  { token: 'job-notifications-read', owners: ['src/jobs.js'], inPlace: [] },
+  { token: 'job-notifications-read', owners: ['src/jobs.js'], inPlace: ['src/timed-sync.js'] },   // 主开发 r9287 (B-574d unit 1 (f), lane bl-jobs): the store writer's timing row 'jobs-spill.write' names the folder as its LABEL (the slow-write words) — it reads and writes nothing there; the spill's one writer is jobs.js's own store
   { token: 'msg-stash.json', owners: ['src/server/conversation-deliver.js'], inPlace: [] },
   { token: "'stash-handover.json'", owners: ['src/server/stash-handover.js'], inPlace: [] },   // the lane-redact merge onto 2.369.196: the hand-over memory (a delivered hand-over's originals + frame) is a copy of held words
   { token: "'groups.json'", owners: ['src/channel-store.js'], inPlace: [] },

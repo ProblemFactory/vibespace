@@ -354,6 +354,7 @@ try {
   ok(gateOf(ann.ok) && gateOf(await until(() => okNotifs.length >= 2, 15000)) && gateOf(okNotifs.some((n) => n.cid === 'conv-T' && n.text.includes('页面出现新条目'))) && verdictOf(okNotifs.some((n) => n.cid === 'conv-ANN')), 'announce reaches owner AND cron-parent subscribers with the custom text', JSON.stringify(okNotifs.map((n) => n.cid)));
   ok(!C.announce(okChild, '').ok, 'announce refuses empty text');
   const sp = C.spillNotifs('conv-T', [{ jobId: 'jb-x', jobName: 'n', text: 'done', ts: Date.now() }]);
+  if (sp) await C._writer().durable(sp);   // 主开发 r9287 (B-574d unit 1 (f)): the drain only queues its block — the store writer appends it
   ok(gateOf(sp) && verdictOf(fs.readFileSync(sp, 'utf-8').includes('jb-x')), 'spill file written with the full history');
 
   // 7h. 2.347.0: subscription regex filters

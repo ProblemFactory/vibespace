@@ -3163,6 +3163,7 @@ app.post('/api/agent/jobs/:ref/:act', (req, res) => {
     if (r.landing) delete r.landing;
     const reply = () => a.jm.persisted((saved) => { try { require('./store-writer.js').identityAtExit(res); res.json({ success: true, ...r, ...(saved ? {} : { notOnDisk: true, ...(act === 'rm' ? { code: 'finishes-on-landing' } : {}) }) }); } catch { } });   // lane lg-store-writes U4: the act's answer waits for the store (the loop never does); a write not landed is SAID in the answer, the act stays applied in memory and the writer retries
     if (act === 'start' || act === 'restart') return void a.jm.startAnswer(job, pressedAt).then((sa) => (sa && sa.error ? res.status(400).json({ error: sa.error }) : reply()));   // a failed start in today's words (never a silent «starting»)
+    if (act === 'stop') return void a.jm.stopIntentAnswer(job, r, reply);   // 主开发 r9287 (B-574d unit 1 (d)): the Stop's reply waits its intent at most the intent's bound, and says it where it did not land
     reply();
   } catch (e) { res.status(400).json({ error: e.message }); }
 });

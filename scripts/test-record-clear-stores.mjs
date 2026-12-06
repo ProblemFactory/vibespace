@@ -529,6 +529,7 @@ console.log('§4 Background Work');
   ok(held.length === 2 && verdictOf(held.every((n) => n.text === CT && n.jobName === CT)), 'EVERY held notification of the cleared job reads the sentence — the announce AND the notify action\'s own words (verify r1: only the announced prefix was rewritten before)', held);
   const stashText = jobModel.renderNotifStash([...jm.pendingNotifs.get(ME_CID)]);
   ok(!has(stashText) && verdictOf(stashText.includes(CT)), 'the block the owner conversation is injected with on its next turn (renderNotifStash) carries no marker', stashText);
+  await jm.spillsSettled();   // 主开发 r9287 (B-574d unit 1 (f)): the clear's rewrite of the history goes through the store writer, off the loop — its landing waited for
   const spill = fs.readFileSync(SPILL, 'utf8');
   ok(!has(spill) && gateOf(spill.includes(`${PARENT} ${CT}`)) && verdictOf(spill.includes(`${FOREIGN} someone else's job: done`)), 'the drained-notification spill file: the job\'s lines keep time + id and lose their words; another job\'s line untouched', spill);
   const snap = await (async () => { const g = fakeApp(); jobsWiring.create; return jm.snapshot(C, { tail: 5 }); })();
@@ -683,21 +684,22 @@ console.log('§4b Background Work — verify r3: the ask panel, a covered run\'s
   const SP = 'jb-0000ee04';
   const legacy = path.join(DATA, 'job-notifications-read', 'legacy-cid.md');
   fs.writeFileSync(legacy, `\n## drained 2026-09-28T00:00:00.000Z\n- 2026-09-28T00:00:00.000Z ${SP} digest: announced: first line\nsecond line quotes ${MARK}\nthird line too ${MARK}\n- 2026-09-28T00:00:01.000Z ${FOREIGN} someone else's job: done\n`);
-  jm._rewriteSpills(new Set([SP]));
+  await jm._rewriteSpills(new Set([SP]));   // r9287: resolves once its rewrite landed
   const legacyAfter = fs.readFileSync(legacy, 'utf8');
   ok(!has(legacyAfter) && gateOf(legacyAfter.includes(`${SP} ${CT}`)) && verdictOf(legacyAfter.includes(`${FOREIGN} someone else's job: done`)), 'a legacy spill entry whose text ran over several lines loses every line of it; the next entry is untouched', legacyAfter);
   const spilled = jm.spillNotifs('one-line-cid', [{ ts: JT, jobId: SP, jobName: 'digest', text: `announced: line one\nline two ${MARK}\nline three` }]);
+  await jm._writer().durable(spilled);   // r9287: the drain only queues its block — the store writer appends it
   const spillLines = fs.readFileSync(spilled, 'utf8').split('\n').filter((l) => l.includes(SP));
   ok(spillLines.length === 1 && gateOf(spillLines[0].includes('⏎')) && verdictOf(has(spillLines[0])), 'the spill writes a multi-line notification on ONE line (⏎ marks the breaks), so a later clear\'s line rewrite takes all of it');
-  jm._rewriteSpills(new Set([SP]));
+  await jm._rewriteSpills(new Set([SP]));
   ok(!has(fs.readFileSync(spilled, 'utf8')), '…and that clear does take it');
   {
-    const NEW_SPILL = "if (!m) { if (dropping && l.trim() && !l.startsWith('## ')) { changed = true; return null; } dropping = false; return l; }";
+    const NEW_SPILL = "if (!m) { if (dropping && l.trim() && !l.startsWith('## ')) return null; dropping = false; return l; }";   // r9287: the rule's line in spillRedact (PURE)
     ok(JB_SRC.split(NEW_SPILL).length === 2, 'the continuation rule is present once (the control swaps exactly it)');
     const PRE = MUT.load(JB_REL, JB_SRC.replace(NEW_SPILL, 'if (!m) return l;'), 'spill-keeps-continuation');
     fs.writeFileSync(legacy, `- 2026-09-28T00:00:00.000Z ${SP} digest: announced: first line\nsecond line quotes ${MARK}\n`);
     const jmx = bareJm(PRE);
-    jmx._rewriteSpills(new Set([SP]));
+    await jmx._rewriteSpills(new Set([SP]));
     ok(verdictOf(has(fs.readFileSync(legacy, 'utf8'))), 'NEGATIVE CONTROL: the pre-r3 line rewrite keeps the continuation line\'s words — the leg above would go red');
   }
   // (d) A SECOND CLEAR of a job whose record was already cleared (it announced afterwards: the words live in the
