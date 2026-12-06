@@ -17971,4 +17971,5 @@ export default {
   "A record of its sub-agents in its history cannot be read, so it cannot be moved whole.": "履歴にあるサブエージェントの記録を読み取れないため、まとめて移動できません。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
   "The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute.": "サブエージェントの一覧を今は読み取れなかったため、移動しませんでした。1 分ほどしてからもう一度お試しください。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
   "The move that was cut stays unfinished; until it is finished it cannot be resumed.": "中断された移動は未完了のままです。完了するまでは再開できません。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
+  "Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads.": "一時停止中：この会話がまだこのブラウザを使えるかどうかを読み取れませんでした（そのタスクグループのフォルダーを読み取れません）。読み取れるようになると、画面は自動的に戻ります。",   // row B-a64a (r9250): the live view of a lease paused past its unread bound
 };

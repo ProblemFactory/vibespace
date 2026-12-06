@@ -2086,7 +2086,6 @@ router.post('/api/agent/browser/tab', async (req, res) => {
   const f = agentFacts(req, res); if (!f) return;
   try {
     if (typeof k.agentTabAct !== 'function') return res.json({ ok: true, passthrough: true, why: 'this server has no tab fence' });
-    { const tw = require('../browser-tabs.js').parseTabArgv((Array.isArray(req.body?.argv) ? req.body.argv : []).map(String).slice(0, 12)); if (!(tw && tw.ok && tw.act === 'close') && !heldActJudged(k, f, res, req.body?.handle)) return; }   // row B-a64a (r9197): list, new and switch judged; a close only lets go
     // B-21cc (r2849 (2)): a tab act on the server's road (any but a list — a refused or a failed one too) moves the tab the
     // conversation's driver is on: a mover at its start and at its end
     const movesR = tabArgvMoves(Array.isArray(req.body?.argv) ? req.body.argv : []) && ctx.dialogs && typeof ctx.dialogs.moveTab === 'function'; // r2992 (7): the one verdict
@@ -2269,21 +2268,26 @@ function tabArgvMoves(argv) {
   const tw = require('../browser-tabs.js').parseTabArgv((Array.isArray(argv) ? argv : []).map(String).slice(0, 12));
   return !(tw && tw.ok && tw.act === 'list');
 }
-/** row B-a64a (主开发 r9159 (a)): THE ONE JUDGE at the head of every agent route that reads or drives through a held lease — the
- *  resolve's own facts (the conversation's Task Groups NOW, agentFacts) through the keeper's judgeHeldAct: unread ⇒ groups_unreadable
- *  at once (groups_unread_bound past the lease's bound), not admitted ⇒ refused as the resolve refuses it (its lease re-judged). Nothing
- *  is loosened; an act that only lets go (close its own tab, withdraw its own takeover request, cancel its own passkey ask) never asks
- *  it. → true = go on; false = the refusal was answered */
-function heldActJudged(k, f, res, profileRef = null) {
-  if (!k || typeof k.judgeHeldAct !== 'function') return true;
+/** row B-a64a (主开发 r9250): THE ONE JUDGE, asked by each SEAM a route gets its lease from (dialogTargetFor, actTargetFor, the restart's pick;
+ *  the keeper's own tab act and the bridge's fixed size ask the keeper's judgeHeldAct themselves) — for THAT lease, named or the default
+ *  the seam picked, by the resolve's own facts: null = go on; else the refusal {ok:false, code, error, remedy?} (groups_unreadable at once,
+ *  groups_unread_bound past the lease's bound, not_owner with its lease re-judged). Nothing is loosened. */
+function judgedLease(k, f, profileId) {
+  if (!k || typeof k.judgeHeldAct !== 'function' || !profileId) return null;
   let v = null;
-  try { v = k.judgeHeldAct({ profileId: profileRef == null || profileRef === '' ? null : String(profileRef).slice(0, 200), browserKey: f.browserKey, sessionId: f.sessionId || null, taskIds: f.taskIds, groupsUnreadable: !!f.groupsUnreadable, conversationKeys: f.conversationKeys }); }
+  try { v = k.judgeHeldAct({ profileId: String(profileId), browserKey: f.browserKey, sessionId: f.sessionId || null, taskIds: f.taskIds, groupsUnreadable: !!f.groupsUnreadable, conversationKeys: f.conversationKeys }); }
   catch (e) { v = { ok: false, code: (e && e.code) || 'error', error: String((e && e.message) || e) }; }
-  if (!v) return true;
-  res.status(STATUS[v.code] || 409).json({ error: v.error, code: v.code, ...(v.remedy ? { remedy: v.remedy } : {}) });
-  return false;
+  return v ? { ok: false, code: v.code, error: v.error, ...(v.remedy ? { remedy: v.remedy } : {}) } : null;
+}
+/** the takeover request's seam: inputTargetFor's pick (a name, else the default or the only one), then the one judge for that lease */
+function actTargetFor(k, f, ref, { letGo = false } = {}) {
+  const t = inputTargetFor(k, f, ref);
+  if (!t.ok || !t.profileId || letGo) return t;
+  return judgedLease(k, f, t.profileId) || t;
 }
 function dialogTargetFor(k, f, profileId) {
+  // row B-a64a (r9250): THE SEAM — a lease only after the one judge said yes for it; a 4th argument { letGo: true } marks an act that only lets go
+  const letGo = !!(arguments[3] && arguments[3].letGo === true);
   const B = require('../browser-profiles.js');
   let p = null; try { p = profileId ? k.profile(String(profileId)) : null; } catch { p = null; }
   if (!p) return { ok: false, code: 'not-found', error: 'that is not a browser of this conversation' };
@@ -2293,6 +2297,7 @@ function dialogTargetFor(k, f, profileId) {
   }
   let held = false; try { held = k.leasesFor(f.browserKey).some((l) => l.profileId === p.id); } catch { held = false; }
   if (!held) return { ok: false, code: 'not_attached', error: 'this conversation holds no lease on that browser' };
+  if (!letGo) { const jv = judgedLease(k, f, p.id); if (jv) return jv; }   // an act that only lets go (a passkey ask cancelled, its own tab closed) never asks
   return { ok: true, profileId: p.id, ephemeral: false, sessionId: f.sessionId, browserKey: f.browserKey };
 }
 function endVerb(f, profileId = null) { try { ctx.dialogs?.verbEnded?.(f.browserKey, { profileId: profileId || null }); } catch { /* optional */ } }
@@ -2408,7 +2413,6 @@ async function dialogAnswerFor(k, f, profileId, { arm = true, started = arm, out
 router.get('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!heldActJudged(k, f, res, req.query.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
   const t = dialogTargetFor(k, f, req.query.profile);
@@ -2440,7 +2444,6 @@ function passkeyStatusReply(v, L) { const PK = require('../browser-passkey.js');
 router.post('/api/agent/browser/passkey', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (String(req.body?.action || '') !== 'cancel' && !heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): a cancel only lets go of its own ask
   const D = ctx.dialogs;
   const PK = require('../browser-passkey.js');
   if (!D || typeof D.cancelPasskey !== 'function') return res.status(409).json({ error: 'VibeSpace does not watch passkey requests on this server', code: 'not_watched' });
@@ -2448,12 +2451,12 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
   if (!['status', 'cancel', 'list', 'register', 'forget'].includes(action)) return res.status(400).json({ error: 'passkey takes status | cancel | list | register <rpId> | forget <rpId|id>', code: 'bad-request' });
   // lane passkey-store-core: a Background Work job never registers a passkey — nobody is at the keyboard to approve it
   if (action === 'register' && /^Bearer\s+jbt_/i.test(String(req.headers.authorization || ''))) return res.status(403).json({ error: 'a Background Work job cannot register a passkey — a job has no owner at the keyboard to approve the card; register it from the conversation itself', code: 'job_forbidden' });
-  const t0 = dialogTargetFor(k, f, req.body?.profile);
+  const t0 = dialogTargetFor(k, f, req.body?.profile, { letGo: action === 'cancel' });
   if (!t0.ok) return failVerdict(res, t0);
   try {
     const armed = await D.arm(t0.profileId, { target: t0 });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
     if (!armed.ok) return res.status(409).json({ error: armed.error || 'VibeSpace is not watching this browser', code: 'not_watched' });
-    const t = dialogTargetFor(k, f, req.body?.profile); // the reach, asked again after the await
+    const t = dialogTargetFor(k, f, req.body?.profile, { letGo: action === 'cancel' }); // the reach, asked again after the await
     if (!t.ok) return failVerdict(res, t);
     const v = D.passkeyIn(t.profileId, D.scopeFor(t));
     // lane passkey-store-core: the store's answer (publicRow only — never a key) beside the page's state
@@ -2475,7 +2478,7 @@ router.post('/api/agent/browser/passkey', async (req, res) => {
     let st = null; try { st = k.inputStateFor(t.ephemeral ? t.browserKey : f.browserKey, t.ephemeral ? null : t.profileId); } catch { st = null; }
     if (st && st.input === 'user') return res.status(409).json({ error: require('../browser-interrupt.js').interruptedText('passkey cancel'), code: 'browser_interrupted', takenAt: st.takenAt || 0 });
     const r = await D.cancelPasskey(t, { by: 'agent' });
-    const again = dialogTargetFor(k, f, req.body?.profile);
+    const again = dialogTargetFor(k, f, req.body?.profile, { letGo: action === 'cancel' });
     if (!again.ok) return failVerdict(res, again);
     if (!r.ok) return res.status(409).json({ error: r.error, code: r.code });
     res.json({ ok: true, cancelled: r.n, text: r.text });
@@ -2623,7 +2626,6 @@ router.post('/api/agent/browser/permission', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
-  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9197): judged at once by the resolve's own facts
   if (!D || typeof D.setPermission !== 'function') return res.status(409).json({ error: 'VibeSpace does not decide page permissions on this server', code: 'not_watched' });
   const t0 = dialogTargetFor(k, f, req.body?.profile);
   if (!t0.ok) return failVerdict(res, t0);
@@ -2658,7 +2660,6 @@ const NOT_YOUR_WINDOW = 'an agent fixes the picture size of its OWN conversation
 router.post('/api/agent/browser/size', async (req, res) => {
   const f = agentFacts(req, res); if (!f) return;
   if (req.body && req.body.sessionId !== undefined && String(req.body.sessionId) !== String(f.sessionId)) return res.status(403).json({ error: NOT_YOUR_WINDOW, code: 'not_your_window' });
-  if (!(req.body && req.body.check === true) && ctx.keeper && !heldActJudged(ctx.keeper, f, res, req.body?.profile)) return;   // row B-a64a (r9197): the size drives the lease's page — judged (its check form reads nothing)
   try { await fixedSizeAct(res, f, req.body || {}, 'agent'); } catch (e) { fail(res, e); }
 });
 /** The USER's Pin size… in the live window's ⋯ — any conversation's browser. An agent's session or job token is refused
@@ -2678,7 +2679,6 @@ router.post('/api/browser/size', async (req, res) => {
 router.post('/api/agent/browser/dialog', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   if (!D) return res.status(409).json({ error: 'VibeSpace does not watch page dialogs on this server', code: 'not_watched' });
@@ -2730,14 +2730,13 @@ router.post('/api/agent/browser/dialog', async (req, res) => {
 router.post('/api/agent/browser/direct', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (String(req.body?.action || '') !== 'close' && !heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): closing its own tab only lets go
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const action = String(req.body?.action || '');
   if (!['stop', 'close', 'screenshot'].includes(action)) return res.status(400).json({ error: 'direct takes stop | close | screenshot', code: 'bad-request' });
   if (f.remote) return res.status(409).json({ error: 'this conversation runs on another machine — its browser is that machine\'s; VibeSpace cannot act on its pages from here', code: 'remote_session', remedy: 'vibespace-browser tab close' });
   if (!D || !req.body?.profile) return res.status(409).json({ error: 'VibeSpace does not watch this browser (the machine\'s shared browser, or one it does not manage) — nothing was done', code: 'not_watched', remedy: 'vibespace-browser tab close' });
-  const t = dialogTargetFor(k, f, req.body?.profile);
+  const t = dialogTargetFor(k, f, req.body?.profile, { letGo: String(req.body?.action || '') === 'close' });
   if (!t.ok) return failVerdict(res, t);
   try {
     const armed = await D.arm(t.profileId, { target: t });   // B-8b15 stage 2 (the round's point, r9176): the belt on EVERY agent arm, the verb's own tab
@@ -2787,7 +2786,6 @@ router.post('/api/agent/browser/direct', async (req, res) => {
 router.post('/api/agent/browser/restart', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   if (typeof k.restartProfile !== 'function') return res.status(503).json({ error: 'this server cannot restart a browser', code: 'unavailable' });
   try {
     const ref = String(req.body?.profile || '').trim().slice(0, 200);
@@ -2795,6 +2793,7 @@ router.post('/api/agent/browser/restart', async (req, res) => {
     let id = null;
     if (ref) { const p = k.profileByRef(ref); id = p && !p.ambiguous && p.id ? p.id : null; if (!id || !held.includes(id)) return res.status(404).json({ error: `"${ref}" is not a browser profile this conversation uses — \`vibespace-browser list\``, code: 'not-found' }); }
     else { const hung = held.filter((pid) => { const b = k.browserOf(pid); return !!(b && b.unresponsive); }); id = hung.length === 1 ? hung[0] : held.length === 1 ? held[0] : null; if (!id) return res.status(400).json({ error: held.length ? 'name the profile to restart: `vibespace-browser restart <profile>`' : 'this conversation uses no browser profile', code: 'bad-request' }); }
+    { const jv = judgedLease(k, f, id); if (jv) return failVerdict(res, jv); }   // row B-a64a (r9250): the seam — the lease the restart picked (named, the hung one or the only one), judged
     const browser = await k.restartProfile(id, { by: 'agent', browserKey: f.browserKey, sessionName: f.sessionName || null });
     res.json({ ok: true, profileId: id, browser: browser ? { state: browser.state, label: browser.label || null } : null, note: 'restarted — logins kept; your next command opens your tab again; every other conversation on it was told' });
   } catch (e) { fail(res, e); }
@@ -2802,7 +2801,6 @@ router.post('/api/agent/browser/restart', async (req, res) => {
 router.post('/api/agent/browser/site-reset', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
   const D = ctx.dialogs;
   const ST = require('../browser-stuck.js');
   const B = require('../browser-profiles.js');
@@ -3036,12 +3034,11 @@ function askTabOf(k, f, profileId) {
 router.post('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!req.body?.withdraw && !heldActJudged(k, f, res, req.body?.handle)) return;   // row B-a64a (r9159 (a)): withdrawing its own request only lets go
   const TQ = require('../browser-takeover-request.js');
   if (f.job) return res.status(409).json({ error: 'a Background Work job does not ask a person to take over its browser — its conversation can, or file `vibespace-ask`', code: 'job_ask' });
   if (f.remote) return res.status(409).json({ error: 'this conversation runs on another machine — the live view a person takes over runs on this one only', code: 'remote_session' });
   try {
-    const t = inputTargetFor(k, f, req.body?.handle);
+    const t = actTargetFor(k, f, req.body?.handle, { letGo: !!req.body?.withdraw });   // row B-a64a (r9250): the seam judges the lease it picks (named or the default)
     if (!t.ok) return failVerdict(res, t);
     const at = typeof k.clock === 'function' ? k.clock() : Date.now();
     if (req.body?.withdraw === true || req.body?.status === true) {
@@ -3060,7 +3057,7 @@ router.post('/api/agent/browser/takeover-request', (req, res) => {
 router.get('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  { let r0 = null; try { r0 = typeof k.takeoverRequest === 'function' ? k.takeoverRequest(String(req.query.id || '')) : null; } catch { r0 = null; } if (!heldActJudged(k, f, res, r0 && r0.profileId ? r0.profileId : null)) return; }   // row B-a64a (r9197 (6)): the request's OWN lease only
+  { let r0 = null; try { r0 = typeof k.takeoverRequest === 'function' ? k.takeoverRequest(String(req.query.id || '')) : null; } catch { r0 = null; } const jv = r0 && r0.profileId ? judgedLease(k, f, r0.profileId) : null; if (jv) return failVerdict(res, jv); }   // row B-a64a (r9250): the request's OWN lease through the one judge
   const TQ = require('../browser-takeover-request.js');
   const id = String(req.query.id || '');
   const wait = Math.max(0, Math.min(TQ.POLL_MS, Math.floor(Number(req.query.wait) || 0)));

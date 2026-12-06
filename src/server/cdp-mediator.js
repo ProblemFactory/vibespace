@@ -317,7 +317,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       // mode reads only this part of the pause); the person's own input through a takeover (its credit) still passes
       // r9197 (7): the unread part is ONE cheap fact of its own (0 none · 1 paused · 2 paused, a viewer of the person attached); r9197 (2):
       // the person's own view keeps its screencast (the closed list of the PURE table, counted apart) — nothing else of the holder passes
-      const us = unreadStateOf(g), viewPass = us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method);
+      const us = unreadStateOf(g), viewPass = (us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method)) || (us > 0 && M.UNREAD_ALWAYS_METHODS.has(msg.method));
       if (us && !credit && !viewPass) {
         const uf = pauseFact && typeof pauseFact === 'object' && pauseFact.code ? pauseFact : unreadFactOf(g);
         g.refusals = (g.refusals || 0) + 1; g.unreadRefused = (g.unreadRefused || 0) + 1;

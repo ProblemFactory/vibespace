@@ -16,6 +16,8 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      every lease.
 //   ⑤ A HUB START while the store is held pauses nothing for 60 s from the start. RED: the clock taken from before the start.
 //   ⑥ the wiring: the keeper's three grants hand the bound in their pause fact; the resolve's status is 409.
+//   ⑦b THE SEAMS (r9250): every acting route past the bound three ways (named, no name, an empty handle); ⑧ a viewer of the PERSON, a keys
+//      read that throws marks never ends; ⑨ THE CENSUS of every agent browser route (printed), a planted route with no row its red.
 //   ⑦ THE ACT ROUTES (r9159 (a), the second commit): the REAL routes over the real keeper — each of the seven that reads or drives
 //      through a held lease is refused at once by the resolve's own facts (groups_unreadable, groups_unread_bound past the bound); the
 //      acts that only let go (close its own tab, withdraw its own takeover request, cancel its own passkey ask) never are. RED: a
@@ -34,6 +36,7 @@ const GS = require('../src/server/grants-store.js');
 const HOLD = require('../src/server/groups-hold.js');
 const MED = require('../src/server/cdp-mediator.js');
 const BM = require('../src/browser-mediation.js');
+const SB = require('../src/server/browser-stream.js');
 const { WebSocket, WebSocketServer } = require('ws');
 const { ok, report } = checker();
 const MC = mutantCopies('browser-lease-unread-bound', REPO);
@@ -46,7 +49,7 @@ const ROOT = scratchDir('browser-lease-unread-bound');
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });
 const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 15)); } return fn(); };   // a wait's bound, never a verdict
 const G = 'T-261205-lease', G_OTHER = 'T-261205-other', LINK = 'pl-1a2b3c4d';
-const KEY = 'bk-0000a64a', KEY_OWN = 'bk-0000a64b', HOLDER = 'bk-5eed0a64';
+const KEY = 'bk-0000a64a', KEY_OWN = 'bk-0000a64b', HOLDER = 'bk-5eed0a64', KEY_X = 'bk-0000a64c';
 /** the Task Groups a key belongs to NOW, as the wiring answers them (taskIdsForKey) — set by each leg */
 const groupsOf = new Map();
 const taskIdsForKey = (bk) => groupsOf.get(bk) || { ids: [], unreadable: false, live: false };
@@ -165,11 +168,11 @@ try {
     const t0 = clock; await resolveOf(w.k, w.grp.id, KEY);
     const dl = (guid) => ch.push('Browser.downloadWillBegin', { guid, frameId: 'T0', url: 'http://shop.example.test/f.txt', suggestedFilename: 'f.txt' }, null, 150);
     const before = { list: await ch.list(), dl: await dl('g-before'), cast: codeOf(await ch.call('Page.startScreencast', { format: 'jpeg' }, sid)), frame: await ch.push('Page.screencastFrame', { data: '', metadata: {}, sessionId: 1 }, sid, 150) };
-    if (viewer) w.k.noteViewers(KEY, w.grp.id, 1);
+    if (viewer) w.k.noteViewers(KEY, w.grp.id, 1, 1);   // r9250 (4): one viewer, signed in as the PERSON
     clock = t0 + 61 * 1000;
     const credit = ch.med.creditInput({ profileId: w.grp.id, browserKey: KEY, record: { type: 'input_keyboard', eventType: 'keyDown', key: 'a' } });
     const past = { list: await ch.list(), dl: await dl('g-past'), cast: codeOf(await ch.call('Page.startScreencast', { format: 'jpeg' }, sid)), frame: await ch.push('Page.screencastFrame', { data: '', metadata: {}, sessionId: 2 }, sid, 150), read: codeOf(await ch.call('Browser.getVersion')),
-      credited: codeOf(await ch.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a' }, sid)), uncredited: codeOf(await ch.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b' }, sid)) };
+      credited: codeOf(await ch.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a' }, sid)), uncredited: codeOf(await ch.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b' }, sid)), stop: codeOf(await ch.call('Page.stopScreencast', {}, sid)) };
     Promise.resolve(credit).catch(() => null);
     const took = ch.med.takeUnreadDropped({ profileId: w.grp.id, browserKey: KEY }) || {};
     await ch.close(); clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
@@ -181,12 +184,13 @@ try {
     ok(!!nv.sid && nv.before.list.status === 200 && nv.past.list.status === 409 && nv.past.list.code === C, '(1) THE HTTP SIDE of the scoped address: json/list answers before the bound, past it 409 by the unit\'s own code (the tabs, their url and title, told no more)', { before: nv.before.list, past: nv.past.list });
     ok(nv.before.cast === null && nv.before.frame === true && nv.past.cast === C && nv.past.frame === false && nv.past.read === C, '(2) NO viewer of the person attached: past the bound the screencast\'s own calls are refused and its frames dropped like everything else', { before: nv.before, past: nv.past });
     ok(vw.past.cast === null && vw.past.frame === true && vw.past.read === C && (vw.took.shown || 0) >= 2, `(2) a viewer of the PERSON attached: past the bound the screencast's own calls and frames pass (${vw.took.shown} counted apart), and a read of the holder's is still refused`, { past: vw.past, took: vw.took });
+    ok(nv.past.stop === null && vw.past.stop === null, 'r9250: Page.stopScreencast ALWAYS passes while paused, a viewer or none (it gives the holder nothing and ends the upstream cast)', { nv: nv.past.stop, vw: vw.past.stop });
     ok(nv.past.credited === null && nv.past.uncredited === C, '(8) the PERSON\'s credited input passes past the bound; the same call with no credit is refused by the code', { credited: nv.past.credited, uncredited: nv.past.uncredited });
     ok(nv.before.dl === true && nv.past.dl === false && (nv.took.dropped || 0) >= 2, `(8) a download's frame the lease asked for: forwarded before the bound, dropped past it (${nv.took.dropped} not forwarded in all)`, { before: nv.before.dl, past: nv.past.dl, took: nv.took });
     const m2 = (find, repl, label) => MC.load('src/server/cdp-mediator.js', anchored(MSRC, find, repl, label), 'r2b-' + label.replace(/[^a-z]+/g, '-'));
     const rHttp = await scene2b(m2("    if (unreadStateOf(g)) { const uf = unreadFactOf(g); return answer(res, 409, { error: uf.code, message: uf.error }); }\n", '', 'no http check'), 'chan-b-r1');
     ok(rHttp.past.list.status === 200, 'RED (onRequest without its pause read): past the bound json/list still tells the tabs — (1) reads it', rHttp.past.list);
-    const rView = await scene2b(m2('const us = unreadStateOf(g), viewPass = us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method);', 'const us = unreadStateOf(g), viewPass = false;', 'no view pass'), 'chan-b-r2', { viewer: true });
+    const rView = await scene2b(m2('viewPass = (us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method)) ||', 'viewPass = false ||', 'no view pass'), 'chan-b-r2', { viewer: true });
     ok(rView.past.cast === C, 'RED (no pass for the person\'s view): the screencast is refused with a viewer attached — the person\'s picture freezes; (2) reads it', rView.past);
     const rCredit = await scene2b(m2('      if (us && !credit && !viewPass) {\n', '      if (us && !viewPass) {\n', 'no credit'), 'chan-b-r3');
     ok(rCredit.past.credited === C, 'RED (the pause without the credit\'s pass): the person\'s own input is refused — (8) reads it', rCredit.past);
@@ -240,7 +244,7 @@ try {
     const lin = () => { throw new Error('the lineage read threw'); };
     const rl = await sceneT(K, 'lineage', { lineage: lin });
     ok(rl.bound === B.UNREAD_BOUND_CODE, 'a LINEAGE read that throws (its own groups read) marks the lease too: bounded at 61 s', rl);
-    const rlr = await sceneT(MC.load('src/server/browser-keeper.js', anchored(KSRC, '(g.unreadable || lineOf(g.ids || []).unreadable)', '(g.unreadable)', 'no lineage mark'), 'r3b-lin'), 'lineage-red', { lineage: lin });
+    const rlr = await sceneT(MC.load('src/server/browser-keeper.js', anchored(KSRC, '(g.unreadable || (lineRead && lineRead.unreadable))', '(g.unreadable)', 'no lineage mark'), 'r3b-lin'), 'lineage-red', { lineage: lin });
     ok(rlr.bound === null, 'RED (the mark without the lineage read): a lease whose lineage cannot be read never gets a clock — ③b reads it', rlr);
     const sceneE = async (Kmod, tag) => {
       const w = keeperOf(Kmod, tag); unread(KEY);
@@ -319,12 +323,15 @@ try {
     const routesWorld = async (Rmod, tag, Kmod = K) => {
       const w = keeperOf(Kmod, tag);
       const app = express(); app.use(express.json());
-      Rmod.setup({ keeper: w.k, activeSessions: new Map([['sess-a64a', { agentToken: TOKEN, _browserKey: KEY, _browserVariant: null, sockName: 'cw-a64a', name: 'Lease holder', webuiName: 'Lease holder' }], ['sess-a64b', { agentToken: TOKEN2, _browserKey: KEY_OWN, _browserVariant: null, sockName: 'cw-a64b', name: 'Own holder', webuiName: 'Own holder' }]]), tasksForSession, notice: () => { }, persistPin: () => { } });
+      const sessions = new Map([['sess-a64a', { agentToken: TOKEN, _browserKey: KEY, _browserVariant: null, sockName: 'cw-a64a', name: 'Lease holder', webuiName: 'Lease holder' }], ['sess-a64b', { agentToken: TOKEN2, _browserKey: KEY_OWN, _browserVariant: null, sockName: 'cw-a64b', name: 'Own holder', webuiName: 'Own holder' }]]);
+      const bridge = SB.create({ keeper: w.k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });   // the size's seam is the bridge's setFixed
+      const DSTUB = new Proxy({}, { get: (_o, key) => (key === 'then' ? undefined : () => ({})) });   // every dialogs method answers: a route reaches its seam
+      Rmod.setup({ keeper: w.k, activeSessions: sessions, tasksForSession, notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
       app.use(Rmod.router);
       const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
       const API = `http://127.0.0.1:${srv.address().port}`;
       const ask = async (method, p, body, token = TOKEN) => { const r = await fetch(API + p, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code, error: j && j.error }; };
-      return { w, ask, close: () => new Promise((r) => srv.close(() => r())) };
+      return { w, ask, close: () => new Promise((r) => { try { bridge.shutdown?.(); } catch { /* */ } srv.close(() => r()); }) };
     };
     const PROF = 'bp-0000a641';
     const ACTS = [
@@ -388,7 +395,7 @@ try {
     const noRed = await notOwner(MC.load('src/server/browser-keeper.js', anchored(KSRC, "      let closed = false;\n      if (may.code === 'not_owner') { const rj = rejudgeLeases(p.id, 'verb-time', { onlyKey: B.parentKeyOf(bk), facts }); closed = rj.detached.length > 0; if (closed) tell(B.parentKeyOf(bk)); }\n      return { ...may, error: closed ? `${may.error} (Your tab in its browser was closed.)` : may.error };", '      continue;', 'no not-owner branch'), 'r7-notowner'), 'routes-notowner-red');
     ok(noRed.r.code !== 'not_owner' && noRed.stands, 'RED (the judge without its not-owner branch): the act goes on through a lease the list no longer admits — ⑦ reads it', noRed);
     // RED: a routes copy whose restart does not ask the judge
-    const Rred = MC.load('src/routes/browser.js', anchored(RSRC, "  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts\n  if (typeof k.restartProfile !== 'function')", "  if (typeof k.restartProfile !== 'function')", 'restart without the judge'), 'r7-restart');
+    const Rred = MC.load('src/routes/browser.js', anchored(RSRC, "    { const jv = judgedLease(k, f, id); if (jv) return failVerdict(res, jv); }   // row B-a64a (r9250): the seam — the lease the restart picked (named, the hung one or the only one), judged\n", '', 'restart without the judge'), 'r7-restart');
     const rr = await routesWorld(Rred, 'routes-red');
     tasksUnread = true;
     const red = await rr.ask('POST', '/api/agent/browser/restart', { profile: PROF });
@@ -396,6 +403,125 @@ try {
     try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* the router's own state back to nothing */ }
     ok(red.code !== 'groups_unreadable', 'RED (a routes copy where restart does not ask the judge): the restart goes on through a lease whose list cannot be read — ⑦ reads it', red);
   }
+  console.log('⑦b r9250: THE SEAMS — every acting route past the bound, three ways: its profile named, NO name, an empty handle');
+  {
+    const express = require('express');
+    const R = require('../src/routes/browser.js');
+    const P = 'bp-0000a641';
+    // [label, kind, named, none, empty] — kind «default»: the seam picks the default lease when nothing is named (the act would land: it is judged);
+    // kind «named-only»: the seam has no default (nothing is named ⇒ not found, as at d44404a0a: nothing acts)
+    const ROWS = [
+      ['size', 'default', ['POST', '/api/agent/browser/size', { size: '1280x800', profile: P }], ['POST', '/api/agent/browser/size', { size: '1280x800' }], ['POST', '/api/agent/browser/size', { size: '1280x800', profile: '' }]],
+      ['tab list', 'default', ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: P }], ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'] }], ['POST', '/api/agent/browser/tab', { argv: ['tab', 'list'], handle: '' }]],
+      ['restart', 'default', ['POST', '/api/agent/browser/restart', { profile: P }], ['POST', '/api/agent/browser/restart', {}], ['POST', '/api/agent/browser/restart', { profile: '' }]],
+      ['takeover request', 'default', ['POST', '/api/agent/browser/takeover-request', { text: 'please look', handle: P }], ['POST', '/api/agent/browser/takeover-request', { text: 'please look' }], ['POST', '/api/agent/browser/takeover-request', { text: 'please look', handle: '' }]],
+      ['dialog wait', 'named-only', ['GET', `/api/agent/browser/dialog?profile=${P}&wait=0`, null], ['GET', '/api/agent/browser/dialog?wait=0', null], ['GET', '/api/agent/browser/dialog?profile=&wait=0', null]],
+      ['dialog answer', 'named-only', ['POST', '/api/agent/browser/dialog', { profile: P, action: 'status' }], ['POST', '/api/agent/browser/dialog', { action: 'status' }], ['POST', '/api/agent/browser/dialog', { profile: '', action: 'status' }]],
+      ['passkey', 'named-only', ['POST', '/api/agent/browser/passkey', { profile: P, action: 'status' }], ['POST', '/api/agent/browser/passkey', { action: 'status' }], ['POST', '/api/agent/browser/passkey', { profile: '', action: 'status' }]],
+      ['direct screenshot', 'named-only', ['POST', '/api/agent/browser/direct', { profile: P, action: 'screenshot' }], ['POST', '/api/agent/browser/direct', { action: 'screenshot' }], ['POST', '/api/agent/browser/direct', { profile: '', action: 'screenshot' }]],
+      ['site-reset', 'named-only', ['POST', '/api/agent/browser/site-reset', { profile: P, host: 'shop.example.test' }], ['POST', '/api/agent/browser/site-reset', { host: 'shop.example.test' }], ['POST', '/api/agent/browser/site-reset', { profile: '', host: 'shop.example.test' }]],
+      ['permission', 'named-only', ['POST', '/api/agent/browser/permission', { profile: P, origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }], ['POST', '/api/agent/browser/permission', { origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }], ['POST', '/api/agent/browser/permission', { profile: '', origin: 'http://shop.example.test', permission: 'geolocation', setting: 'granted' }]],
+    ];
+    const matrix = async (Kmod, tag) => {
+      let tasksU = true;
+      const TOK = 'vsst_' + 'a64c'.repeat(6);
+      const tfs = () => { const a = []; if (tasksU) Object.defineProperty(a, 'unread', { value: true }); return a; };
+      const w = keeperOf(Kmod, tag);
+      const sessions = new Map([['sess-a64c', { agentToken: TOK, _browserKey: KEY, _browserVariant: null, sockName: 'cw-a64c', name: 'Lease holder', webuiName: 'Lease holder' }]]);
+      const bridge = SB.create({ keeper: w.k, activeSessions: sessions, requestAuthed: () => true, log: quiet, now });
+      const DSTUB = new Proxy({}, { get: (_o, key) => (key === 'then' ? undefined : () => ({})) });
+      const app = express(); app.use(express.json());
+      R.setup({ keeper: w.k, activeSessions: sessions, tasksForSession: tfs, notice: () => { }, persistPin: () => { }, dialogs: DSTUB, browserFixed: (q) => bridge.setFixed(q) });
+      app.use(R.router);
+      const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+      const API = `http://127.0.0.1:${srv.address().port}`;
+      const ask = async ([method, p0, body]) => { const r = await fetch(API + p0, { method, headers: { Authorization: 'Bearer ' + TOK, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { j = null; } return { status: r.status, code: j && j.code ? String(j.code) : null }; };
+      const t0 = clock; await ask(['POST', '/api/agent/browser/restart', { profile: P }]);   // the lease's clock starts at its first judged act
+      clock = t0 + 61 * 1000;
+      const out = [];
+      for (const [label, kind, named, none, empty] of ROWS) out.push({ label, kind, named: await ask(named), none: await ask(none), empty: await ask(empty) });
+      await new Promise((r) => { try { bridge.shutdown?.(); } catch { /* */ } srv.close(() => r()); }); clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
+      return out;
+    };
+    const C = B.UNREAD_BOUND_CODE;
+    const m = await matrix(K, 'seams');
+    for (const r of m) console.log(`  · ⑦b ${r.label} (${r.kind}): named ${r.named.status} ${r.named.code} · no name ${r.none.status} ${r.none.code} · empty ${r.empty.status} ${r.empty.code}`);
+    const wrong = m.filter((r) => r.named.code !== C || (r.kind === 'default' ? (r.none.code !== C || r.empty.code !== C) : [r.none, r.empty].some((x) => x.code === 'groups_unreadable' || x.code === C || x.status === 200)));
+    ok(wrong.length === 0, `past the bound EVERY acting route answers the closed code for its profile named; a seam with a default answers it for NO name and an empty handle too (the default it picks is judged); a seam with no default acts on nothing (not found, as at d44404a0a) — ${m.length} routes, three ways`, wrong);
+    const red = await matrix(MC.load('src/server/browser-keeper.js', anchored(KSRC, "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk) return null;\n    let only = null;\n", "    ensureLoaded();\n    const bk = String(browserKey || '');\n    if (!bk || bk) return null;\n    let only = null;\n", 'the seam without its judge'), 'r7b-nojudge'), 'seams-red');
+    ok(red.filter((r) => r.named.code === C).length === 0, 'RED (the one judge taken out of the seams): no acting route answers the closed code — ⑦b reads it', red.map((r) => `${r.label} ${r.named.code}`));
+    try { R.setup({ keeper: null, activeSessions: new Map() }); } catch { /* */ }
+  }
+
+  console.log('⑧ r9250 (4), (5): a viewer of the PERSON is the person\'s; in the tick a throw is «not read», never «no»');
+  {
+    const v4 = async (Kmod, tag) => {
+      const w = keeperOf(Kmod, tag); unread(KEY);
+      const t0 = clock; await resolveOf(w.k, w.grp.id, KEY); clock = t0 + 61 * 1000;
+      w.k.noteViewers(KEY, w.grp.id, 1, 0); const agentOnly = w.k.unreadStateFor({ profileId: w.grp.id, browserKey: KEY });
+      w.k.noteViewers(KEY, w.grp.id, 2, 1); const person = w.k.unreadStateFor({ profileId: w.grp.id, browserKey: KEY });
+      clock = t0 + 3600 * 1000; try { w.k.shutdown(); } catch { /* */ }
+      return { agentOnly, person };
+    };
+    const r4 = await v4(K, 'viewer');
+    ok(r4.agentOnly === 1 && r4.person === 2, '(4) a viewer opened with a conversation\'s or a job\'s own sign-in never opens the screencast\'s pass (state 1); a viewer signed in as the PERSON does (state 2)', r4);
+    const r4r = await v4(MC.load('src/server/browser-keeper.js', anchored(KSRC, '    return (personWatchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;', '    return (watchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;', 'every viewer counted'), 'r8-viewers'), 'viewer-red');
+    ok(r4r.agentOnly === 2, 'RED (the pass counting every viewer): the holder\'s own view opens the pass — (4) reads it', r4r);
+    const BSRC = src('src/server/browser-stream.js');
+    ok(BSRC.includes('relay.viewers.size, [...relay.viewers.values()].filter((v) => !credentialView(v)).length') && BSRC.includes("send(viewer.ws, { type: 'page-note', paused: 'groups_unread_bound' })") && src('src/lib/browser-live-window.js').includes("case 'page-note': pageNote(m.permission || null, m.paused || null)"),
+      'the bridge hands the keeper the PERSON\'s own viewers apart (no bearer, no agent sign-in), and tells a person\'s viewer joining a paused lease why its picture may stay dark (the bar\'s one-line note)');
+    // (5) the conversation's keys read THROWS once — the tick's re-judge marks and keeps the lease, never ends it
+    const v5 = async (Kmod, tag) => {
+      let throwKeys = false;
+      const D = path.join(ROOT, 'data-' + tag); fs.mkdirSync(D, { recursive: true });
+      const k = Kmod.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: '/nonexistent', HOME }), log: quiet, now, tickMs: 3600e3, install: false, taskIdsForKey,
+        conversationKeysForKey: (bk) => { if (throwKeys) throw new Error('the keys read threw'); return { keys: bk === KEY_X ? ['conv-a64x'] : [] }; } });
+      k.createProfile({ label: 'Mixed browser' }, { id: 'bp-0000a644' }); const p = k.profile('bp-0000a644'); p.grantUse = rowAsRead(`${tag}-x`, p.id, [{ kind: 'group', id: G }, { kind: 'conversation', key: 'conv-a64x' }]);
+      k._reg().leases.push({ profileId: p.id, browserKey: KEY_X, sessionId: null, targetId: null, since: clock, input: 'agent', viewers: 0, carrierLostAt: null });
+      member(KEY_X, [G_OTHER]);   // readable, in no group of the row: the conversation key is what admits it
+      const t0 = clock; throwKeys = true; k._rereadUnread(); throwKeys = false;
+      const stands = leaseOn(k, p.id, KEY_X); clock = t0 + 61 * 1000; const marked = k.unreadStateFor({ profileId: p.id, browserKey: KEY_X });
+      clock = t0 + 3600 * 1000; try { k.shutdown(); } catch { /* */ }
+      return { stands, marked };
+    };
+    const r5 = await v5(K, 'keys-throw');
+    ok(r5.stands && r5.marked === 1, '(5) the conversation\'s keys read THROWS on a tick: the lease a conversation key admits STANDS, marked (not read), never ended', r5);
+    const r5r = await v5(MC.load('src/server/browser-keeper.js', anchored(KSRC, '} catch { return { keys: own, unread: true }; } };', '} catch { return { keys: own, unread: false }; } };', 'the own key as the answer'), 'r8-keys'), 'keys-throw-red');
+    ok(!r5r.stands, 'RED (a keys read that throws answers the own key alone): the tick ENDS a lease its conversation key admits — (5) reads it', r5r);
+  }
+
+  console.log('⑨ r9250 (2): THE CENSUS of every agent browser route — through a seam, or acting on no lease (printed)');
+  {
+    const ROW = {
+      'POST /api/agent/browser/resolve': 'seam: attach (decideAttach judges every command — the reference seam)',
+      'POST /api/agent/browser/tab': 'seam: the keeper\'s tab act (its resolved lease judged; a close only lets go)',
+      'GET /api/agent/browser/dialog': 'seam: dialogTargetFor', 'POST /api/agent/browser/dialog': 'seam: dialogTargetFor',
+      'POST /api/agent/browser/passkey': 'seam: dialogTargetFor (a cancel only lets go)', 'POST /api/agent/browser/fill-vault': 'seam: dialogTargetFor (its fill form)',
+      'POST /api/agent/browser/permission': 'seam: dialogTargetFor', 'POST /api/agent/browser/direct': 'seam: dialogTargetFor (a close only lets go)',
+      'POST /api/agent/browser/site-reset': 'seam: dialogTargetFor', 'POST /api/agent/browser/size': 'seam: the bridge\'s fixed size (setFixed; its check form reads nothing)',
+      'POST /api/agent/browser/restart': 'seam: the restart\'s own pick (judgedLease)', 'POST /api/agent/browser/takeover-request': 'seam: actTargetFor (a withdraw only lets go)',
+      'GET /api/agent/browser/takeover-request': 'seam: the request\'s own lease (judgedLease)',
+      'POST /api/agent/browser/backend': 'acts on no lease: a switch it is not admitted to becomes the person\'s proposal (switchBackend\'s own mayAttachL)',
+      'POST /api/agent/browser/audit': 'acts on no lease: records its own run (its url, its tab root, the scrub, tab notes)',
+      'GET /api/agent/browser/profiles': 'acts on no lease: a list', 'POST /api/agent/browser/use': 'acts on no lease: it ASKS for one (attach judges it)',
+      'POST /api/agent/browser/peer-run': 'acts on no lease here: a linked VibeSpace\'s profile (its link\'s own judge)', 'POST /api/agent/browser/resume': 'acts on no lease: the conversation\'s own browser (no grant)',
+      'POST /api/agent/browser/new-child': 'acts on no lease: mints a helper\'s handle', 'GET /api/agent/browser/providers': 'acts on no lease: reads rows',
+      'POST /api/agent/browser/new': 'acts on no lease: makes a profile', 'POST /api/agent/browser/detach': 'acts on no lease: lets go',
+      'GET /api/agent/browser/status': 'acts on no lease: reads its own record', 'POST /api/agent/browser/pin': 'acts on no lease: sets the pin (its next command attaches through attach)',
+      'GET /api/agent/browser/backend': 'acts on no lease: reads a view', 'POST /api/agent/browser/blocked': 'acts on no lease: records a claim (mayAttach judges it)',
+      'POST /api/agent/browser/site-hint': 'acts on no lease: per-site memory',
+    };
+    const routesOf = (s) => [...new Set([...s.matchAll(/router\.(get|post|put|patch|delete)\('(\/api\/agent\/browser\/[^']+)'/g)].map((x) => `${x[1].toUpperCase()} ${x[2]}`))].sort();
+    const census = (s) => { const r = routesOf(s); return { routes: r, noRow: r.filter((x) => !ROW[x]), stale: Object.keys(ROW).filter((x) => !r.includes(x)) }; };
+    const c = census(RSRC);
+    for (const x of c.routes) console.log(`  · ⑨ ${x} — ${ROW[x] || 'NO ROW'}`);
+    ok(c.routes.length === Object.keys(ROW).length && !c.noRow.length && !c.stale.length, `every agent browser route has its row (${c.routes.length}): through a seam, or acting on no lease with its reason`, { noRow: c.noRow, stale: c.stale });
+    const fill = RSRC.slice(RSRC.indexOf("router.post('/api/agent/browser/fill-vault'"), RSRC.indexOf('\nrouter.', RSRC.indexOf("router.post('/api/agent/browser/fill-vault'") + 10));
+    ok((fill.match(/dialogTargetFor\(k, f, body\.profile\)/g) || []).length === 2 && !/letGo/.test(fill), 'fill-vault\'s fill form gets its lease through the seam (dialogTargetFor, twice, no let-go): a vault entry never reaches a lease the judge did not pass');
+    const planted = census(RSRC.replace("router.post('/api/agent/browser/site-hint'", "router.post('/api/agent/browser/zz-planted', (q, r) => r.end());\nrouter.post('/api/agent/browser/site-hint'"));
+    ok(planted.noRow.includes('POST /api/agent/browser/zz-planted'), 'RED (a route mounted with no row): the census names it — ⑨ reads it', planted.noRow);
+  }
+
   try { chrome.close(); } catch { /* */ }
 } catch (e) {
   ok(false, 'the suite threw', e && (e.stack || e.message));

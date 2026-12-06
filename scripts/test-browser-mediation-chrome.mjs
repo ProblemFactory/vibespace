@@ -1796,7 +1796,9 @@ else if (AB && med) {
     say(`the minute: ${Math.round((Date.now() - t0) / 1000)} s · events not forwarded ${dropped} · connections the daemon held on its grant while paused ${connsDuring} · the person's road navigated ${navigated}, its tab ${personTab ? 'opened' : 'NOT opened'}`);
     // r9199: the dropped count is asserted only where an event COULD flow — a connection the daemon held on its grant through the pause;
     // with none (this driver asks its targets afresh at each command, Target.setDiscoverTargets, refused while paused) it is said by name
-    if (Number(connsDuring) > 0) ok(Number(dropped) >= 1, `⑪ the daemon held ${connsDuring} connection(s) on its grant through the pause and the person's navigation flowed toward it: ${dropped} event(s) not forwarded`, { connsDuring, dropped });
+    // r9250: a connections read that FAILED is said as not read, never as none
+    if (connsDuring === null || connsDuring === undefined) ok(false, '⑪ the connections the daemon held on its grant through the pause could NOT be read (the mediator\'s grant view) — not read, never «none»', { connsDuring });
+    else if (Number(connsDuring) > 0) ok(Number(dropped) >= 1, `⑪ the daemon held ${connsDuring} connection(s) on its grant through the pause and the person's navigation flowed toward it: ${dropped} event(s) not forwarded`, { connsDuring, dropped });
     else say(`the daemon held NO connection on its grant through the pause (it asks its targets afresh at each command — Target.setDiscoverTargets, refused while paused), so no event could flow toward it: the count stays printed (${dropped}); recovering after MISSED events is not exercised by this driver at this version on this road`);
     say(`after the lift — session info: ${words(info1)}`);
     say(`after the lift — snapshot: ${words(snap)}`);
