@@ -876,6 +876,13 @@ function leaseRoadVerdict({ mediated = false, proxy = false, ephemeral = false, 
   return paired ? { mode: SCOPE_MODE, why: 'shared', paired: true } : { mode: SCOPE_MODE, why: 'shared' };
 }
 
+/** row B-a64a (主开发 r9197 (2)): THE PERSON's OWN VIEW past a lease's unread bound — the pause gives nothing that serves the HOLDER, and
+ *  the person's view is the person's: while a viewer of the PERSON is attached to that lease's stream, these screencast calls of the
+ *  holder's daemon and these events pass the pause (counted apart); nothing else passes. With no viewer attached they are refused and
+ *  dropped like everything else. What it leaves: the frames go through the holder's daemon on their way to the hub's bridge, and an
+ *  agent that reads its own daemon's stream port meanwhile is not defended against (the raw road's class). A CLOSED list. */
+const UNREAD_VIEW_METHODS = Object.freeze(new Set(['Page.startScreencast', 'Page.stopScreencast', 'Page.screencastFrameAck']));
+const UNREAD_VIEW_EVENTS = Object.freeze(new Set(['Page.screencastFrame', 'Page.screencastVisibilityChanged']));
 const LOGIN_CHANNEL_CODE = 'login_channel_unmediated';
 const quoteCliArg = (s) => (/^[A-Za-z0-9._-]+$/.test(s) ? s : JSON.stringify(s));
 /**
@@ -1133,7 +1140,7 @@ module.exports = {
   TOKEN_RE, isToken, parseMediatedPath, mediatedBrowserUrl, mediatedHttpBase, versionAnswer, listAnswer,
   newScope, inScope, admissible, admitTarget, remember, RECENT_MAX, withhold, replayOnAdmit, // B-70af: the out-of-band admission's replay
   ALWAYS_REFUSED, TARGET_METHODS, CONTEXT_METHODS, PAUSED_METHODS, isPausedMethod, AUTO_ATTACH_PAUSE_WORDS, // identity verify r4: the browser-level pause refusal's words
-  CENSUS, pausedVerdict, pausedWords, wholeProfileVerdict, placeVerdict, GEO_POSITION_METHODS, windowStep, windowToldText, NO_WINDOW_TOLD, OTHER_WINDOW_TOLD, PLACE_UNKNOWN_TOLD, OWN_CONTEXT_TOLD, isLeaseFrame, WINDOW_BOUND_MS, WINDOW_BUSY_TEXT, WINDOW_CLOSING_TEXT, UNCLASSIFIED_CODE, unclassifiedWords, METHOD_NAME_MAX, methodShaped, malformedWords, browserLabel, // verify r4: the paused fence is a CENSUS over the vendor's own method list (src/cdp-census.js)
+  UNREAD_VIEW_METHODS, UNREAD_VIEW_EVENTS, CENSUS, pausedVerdict, pausedWords, wholeProfileVerdict, placeVerdict, GEO_POSITION_METHODS, windowStep, windowToldText, NO_WINDOW_TOLD, OTHER_WINDOW_TOLD, PLACE_UNKNOWN_TOLD, OWN_CONTEXT_TOLD, isLeaseFrame, WINDOW_BOUND_MS, WINDOW_BUSY_TEXT, WINDOW_CLOSING_TEXT, UNCLASSIFIED_CODE, unclassifiedWords, METHOD_NAME_MAX, methodShaped, malformedWords, browserLabel, // verify r4: the paused fence is a CENSUS over the vendor's own method list (src/cdp-census.js)
   interruptPlan, INTERRUPTED_CODE, // the owner's ruling (2026-09-27): a takeover interrupts what is in flight
   LIVE_FILL_CODE, LIVE_FILL_REFUSED_DOMAINS, LIVE_FILL_CLOSED_METHODS, LIVE_FILL_EVENTS_ALLOWED, liveFillEventAllowed, LIVE_FILL_ALLOWED_CLASSES, LIVE_FILL_VERB_METHODS, isAllowedVerbScript, fencedReadResult, liveFillCdpVerdict, // lane vault-login-chrome r3+r4+r5+r28: census-class CDP fence + dropped page read events while a vault secret stands filled in the tab
   CDP_REFUSAL_CODE, refusal, refusalCodeOf, judge, admitReply, filterEvent,

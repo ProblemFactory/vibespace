@@ -1746,7 +1746,7 @@ else if (AB && med) {
   const BP = require('../src/browser-profiles.js');
   const PIDU = 'bp-0000a64a', BKU = 'bk-0000a64a';
   const pause = { v: false };
-  const gu = await med.grantFor({ profileId: PIDU, browserKey: BKU, upstream: world.ver.webSocketDebuggerUrl, mode: M.SCOPE_MODE, paused: () => pause.v });
+  const gu = await med.grantFor({ profileId: PIDU, browserKey: BKU, upstream: world.ver.webSocketDebuggerUrl, mode: M.SCOPE_MODE, paused: () => pause.v, unread: () => (pause.v ? 1 : 0) });   // r9197 (7): the unread part as its own cheap fact
   const envU = { ...BASE_ENV, HOME, AGENT_BROWSER_SESSION: 'vs-' + BKU, AGENT_BROWSER_NAMESPACE: NS_PREFIX + 'u', AGENT_BROWSER_CDP: gu.url, AGENT_BROWSER_IDLE_TIMEOUT_MS: '300000', AGENT_BROWSER_JSON: '1' };
   const abU = (args, timeout = 45000) => new Promise((res) => execFile('agent-browser', args, { env: envU, encoding: 'utf8', timeout }, (e, so, se) => { let j = null; try { j = JSON.parse(String(so).trim().split('\n').filter(Boolean).pop()); } catch { j = null; } res({ ok: !e, json: j, out: String(so).slice(0, 600), err: String(se || (e && e.message) || '').slice(0, 600) }); }));
   const say = (s) => console.log('  · ⑪ ' + s);
@@ -1776,12 +1776,14 @@ else if (AB && med) {
       const ct = await person.call('Target.createTarget', { url: 'data:text/html,<title>person-tab</title>' });
       personTab = ct.result ? ct.result.targetId : null;
     }
+    // r9199: the connections the daemon HOLDS on its grant while paused — an event can flow toward the paused channel only through one
+    const connsDuring = (() => { try { const v = (med.list() || []).find((x) => x.profileId === PIDU && x.browserKey === BKU); return v ? v.connections : null; } catch { return null; } })();
     // the rest of the minute, with one more ask of the agent half-way
     while (Date.now() - t0 < 30000) await new Promise((r) => setTimeout(r, 500));
     const during2 = await abU(['get', 'title']);
     say(`half a minute in, the agent's get title: ${words(during2)}`);
     while (Date.now() - t0 < 61000) await new Promise((r) => setTimeout(r, 500));
-    const dropped = med.takeUnreadDropped({ profileId: PIDU, browserKey: BKU });
+    const tookU = med.takeUnreadDropped({ profileId: PIDU, browserKey: BKU }) || {}; const dropped = Number.isInteger(tookU.dropped) ? tookU.dropped : null;
     // THE LIST READS AGAIN: the pause lifts (the keeper's fact back to the person's drive, nobody drives)
     pause.v = false;
     const info1 = await abU(['session', 'info']);
@@ -1791,7 +1793,11 @@ else if (AB && med) {
     const click = await abU(['click', '#b2']);
     const title = await abU(['get', 'title']);
     const tabs = await abU(['tab', 'list']);
-    say(`the minute: ${Math.round((Date.now() - t0) / 1000)} s · events not forwarded ${dropped} · the person's road navigated ${navigated}, its tab ${personTab ? 'opened' : 'NOT opened'}`);
+    say(`the minute: ${Math.round((Date.now() - t0) / 1000)} s · events not forwarded ${dropped} · connections the daemon held on its grant while paused ${connsDuring} · the person's road navigated ${navigated}, its tab ${personTab ? 'opened' : 'NOT opened'}`);
+    // r9199: the dropped count is asserted only where an event COULD flow — a connection the daemon held on its grant through the pause;
+    // with none (this driver asks its targets afresh at each command, Target.setDiscoverTargets, refused while paused) it is said by name
+    if (Number(connsDuring) > 0) ok(Number(dropped) >= 1, `⑪ the daemon held ${connsDuring} connection(s) on its grant through the pause and the person's navigation flowed toward it: ${dropped} event(s) not forwarded`, { connsDuring, dropped });
+    else say(`the daemon held NO connection on its grant through the pause (it asks its targets afresh at each command — Target.setDiscoverTargets, refused while paused), so no event could flow toward it: the count stays printed (${dropped}); recovering after MISSED events is not exercised by this driver at this version on this road`);
     say(`after the lift — session info: ${words(info1)}`);
     say(`after the lift — snapshot: ${words(snap)}`);
     say(`after the lift — click #b2: ${words(click)} · get title: ${words(title)} · tab list: ${words(tabs)}`);
