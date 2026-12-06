@@ -7,6 +7,62 @@ import { metric } from './telemetry-client.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { searchFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 
+// ── E5 unit 1, commit 2 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §8): THE PAGE's ONE SEARCH — every conversation through
+// the route's page ask (/api/session-history-gap `search=<q>&page=1[&before=<line>]`, src/transcript-service.js searchPage), newest
+// first, paging back while the person keeps the search open; the release's file-mode / index-mode split (the probe's flag chose a
+// tail-only list search or the oldest-500 stream) is retired. What the hub could not search is SAID where the results are (never
+// «No results» for a part not read); a paired machine's conversation says it was searched the old way and what that leaves out. A
+// newer search supersedes the older (this page's token; the op's own supersede at the hub). A preview is never drawn here: the bar
+// shows counts and words only, through textContent.
+export const PAGE_HITS_MAX = 5000;   // the results one search keeps on the page: past them the older part is said not searched
+/** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's prefix is the hub session's, a jump read's
+ *  «gap»): one record's card compares equal whichever page drew it */
+export function cardKeyOf(id) { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); }
+/** THE LANDING's COMPARE (主开发 r9267 (9) — by id, never by time): the drawn card (a window card's `data-msg-id`, a jump read's
+ *  `data-card-id`) whose id equals `id` by its record part, or null */
+export function cardElOf(list, id) {
+  const want = cardKeyOf(id);
+  if (!want || !list || typeof list.querySelectorAll !== 'function') return null;
+  for (const el of list.querySelectorAll('[data-msg-id], [data-card-id]')) {
+    const d = el.dataset || {};
+    if (cardKeyOf(d.msgId || d.cardId) === want) return el;
+  }
+  return null;
+}
+/** why a span was not searched, in a person's words (the hub's code words: src/transcript-search.js, src/adapters/codex.js,
+ *  src/transcript-service.js; a cap of this page's own) */
+export function notSearchedWhyWords(why) {
+  if (why === 'line-bound' || why === 'held-bound' || why === 'ask-bound') return t('too long to read');
+  if (why === 'context-far') return t('its context is too far to read');
+  if (why === 'changed') return t('the file changed while it was searched');
+  if (why === 'old-way-cap') return t('past the first 500 found');
+  if (why === 'page-cap') return t('past the {n} results this window keeps', { n: PAGE_HITS_MAX });
+  if (why === 'hub-cards') return t('notices and peer messages of this hub');
+  return t('could not be read just now');   // busy, deadline, no-worker, failed, not-here, no-reader: the search lane's own refusals
+}
+/** «Not searched: lines a–b (why); …» — the spans the hub named (three, then how many more), or '' */
+export function notSearchedWords(list) {
+  const spans = Array.isArray(list) ? list.filter((x) => x && typeof x === 'object') : [];
+  if (!spans.length) return '';
+  const one = (x) => (Number.isFinite(x.from) ? t('lines {from}–{to} ({why})', { from: x.from + 1, to: Number.isFinite(x.to) ? x.to : '…', why: notSearchedWhyWords(x.why) }) : notSearchedWhyWords(x.why));
+  const parts = spans.slice(0, 3).map(one);
+  if (spans.length > 3) parts.push(t('and {n} more', { n: spans.length - 3 }));
+  return t('Not searched: {what}', { what: parts.join('; ') });
+}
+/** a conversation searched TODAY's way (a paired machine's, ruling (1); one with no file here) — what that way leaves out */
+export function oldWayWords(road) {
+  return road === 'file' ? t('searched the old way: quoted words, results past the first 500 and notices of this hub are left out') : t('searched the old way: only the messages this hub has loaded');
+}
+/** THE STATUS LINE of one search (PURE): the count says what it covered, and a part not read is said beside it — never «No results»
+ *  alone for a part not read. `q` = the page's OWN copy of the words (never the hub's: the answer carries none) */
+export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSearched = [], oldRoad = null, failed = null } = {}) {
+  const old = oldRoad ? oldWayWords(oldRoad) : '', ns = notSearchedWords(notSearched);
+  if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns].filter(Boolean).join(' · ');
+  if (!n && failed) return [searchFailedWords(failed), old, ns].filter(Boolean).join(' · ');
+  if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns].filter(Boolean).join(' · ');
+  return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : ''].filter(Boolean).join(' · ');
+}
+
 /**
  * ChatSearch — extracted search functionality for ChatView.
  * Handles search bar DOM, server-side search, highlight layer, and navigation.
@@ -19,21 +75,20 @@ class ChatSearch {
    * @param {() => string} callbacks.getSessionId - returns the webui session ID
    * @param {(idx: number) => Promise<void>} callbacks.jumpToIndex
    * @param {() => {windowStart: number, windowEnd: number}} callbacks.getWindowBounds
+   * @param {(hit: {line: number, id?: string, ts?: number}) => Promise<Element|null>} callbacks.jumpToFileMatch - E5: a hit past what the hub holds, by line
    */
-  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, getGapActive, jumpToFileMatch, onNav, onReveal }) {
+  constructor(messageList, { getSessionIds, getSessionId, jumpToIndex, getWindowBounds, jumpToFileMatch, onNav, onReveal }) {
     this._messageList = messageList;
     this._getSessionIds = getSessionIds;
     this._getSessionId = getSessionId;
     this._jumpToIndex = jumpToIndex;
     this._getWindowBounds = getWindowBounds;
-    this._getGapActive = getGapActive || (() => false);
     this._jumpToFileMatch = jumpToFileMatch || null;
     // A reveal SCROLLS the list from outside its own event listeners — the
     // owner needs to know a reader positioned the view (desktop-resume re-tail).
     this._onNav = onNav || null;
     this._onReveal = onReveal || null;   // the card a reveal lands on — ChatView keeps it in the accessibility tree (its reader's band)
-    this._fullFileMode = false;
-    this._truncated = false;
+    this._pages = null;   // E5: one search's paging — { going, notSearched, oldRoad, failed }
 
     // Search state
     this._searchQuery = '';
@@ -99,14 +154,13 @@ class ChatSearch {
   async seek(query, { mid } = {}) {
     this._bar.classList.remove('hidden');
     this._input.value = query;
-    await this._executeSearch(query);
-    const res = this._serverSearchResults || [];
-    // E1 (主开发 r7068): in file mode the match carries its record KEY (a card's id is `<session>:<key>[.n]`) and is compared too;
-    // hit 0 lands like any other (the release jumped only `i > 0`)
+    // E5 (主开发 r9267 (9)): every hit of the page ask carries its card's id — the hit whose RECORD PART equals `mid` (or `mid` without
+    // its `.n`) is landed on, on whichever page it comes; hit 0 lands like any other (E1: the release jumped only `i > 0`). A hit that
+    // never comes: the newest one, as a typed search lands
     const base = mid ? String(mid).replace(/\.\d+$/, '') : '';
-    const i = !mid ? -1 : !this._fullFileMode ? res.findIndex((m) => String(m.id || '').endsWith(':' + mid)) : res.findIndex((m) => m && m.key && (m.key === mid || m.key === base));
-    if (i >= 0) { this._searchResultIdx = i; this._updateSearchStatus(); await this._jumpToSearchResult(i); }
-    return res.length;
+    const want = !mid ? null : (m) => { const k = cardKeyOf(m && m.id); return !!k && (k === mid || k === base || k.replace(/\.\d+$/, '') === base || k.endsWith(':' + mid)); };
+    await this._executeSearch(query, { want });
+    return (this._serverSearchResults || []).length;
   }
 
   // ── Search dispatch ──
@@ -116,7 +170,7 @@ class ChatSearch {
     this._searchTimer = setTimeout(() => this._executeSearch(query), 250);
   }
 
-  async _executeSearch(query) {
+  async _executeSearch(query, { want = null } = {}) {
     this._clearSearch();
     const q = query.trim().toLowerCase();
     if (!q) { this._searchStatus.textContent = ''; return; }
@@ -128,6 +182,7 @@ class ChatSearch {
 
     this._searchStatus.textContent = t('Searching...');
     this._searchQuery = q;
+    this._searchWords = query.trim();   // E5: the page's OWN copy of the words, said in its status (the hub's answer carries none)
     this._highlightQuery = q;
     this.applyHighlightLayer(); // highlight current view immediately
 
@@ -151,105 +206,85 @@ class ChatSearch {
       } catch {}
     }
 
-    this._fullFileMode = false;
-    this._truncated = false;
     this._searching = false;
     if (!backendSessionId) { if (!stale()) this._searchStatus.textContent = t('No results'); return; }
-
-    // Huge session: stream-search the ENTIRE file server-side. Results arrive
-    // progressively (less-style) so the count updates live ("N… searching") and
-    // the first match is jumped to as soon as it's found. Otherwise a single
-    // request against the loaded window.
-    if (this._getGapActive() && this._jumpToFileMatch) {
-      this._fullFileMode = true;
-      await this._streamFullFileSearch(backend, backendSessionId, cwd, q, token, stale, host);
-      return;
-    }
-
-    let matches = [];
-    try {
-      const res = await fetch(`/api/session-messages?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}${host ? `&host=${encodeURIComponent(host)}` : ''}`);
-      const data = await res.json();
-      // row B-422c: a history the transcript reader refused cannot be searched — said, never «No results»
-      if (data && data.notLoaded) {   // r1243 item 1: in the words of the door that refused
-        if (!stale()) {
-          const when = clockOf(retryAtOf(data, Date.now()) || Date.now(), { seconds: true });   // the hub's next try on this page's clock (its delay)
-          this._searchStatus.textContent = readerAskWords(data, when);   // the storage's, a gone reader's (r1461 (1): no «moment»), a busy or restarting reader's, else no cause named
-        }
-        return;
-      }
-      matches = data.matches || [];
-    } catch {}
-    if (stale()) return; // a newer search superseded this one
-    this._serverSearchResults = matches;
-    if (!this._serverSearchResults.length) { this._searchStatus.textContent = t('No results'); return; }
-    this._searchResultIdx = 0;
-    this._updateSearchStatus();
-    this._jumpToSearchResult(0);
+    await this._pageSearch({ backend, backendSessionId, cwd, host, q, stale, want });
   }
 
-  // Read the NDJSON match stream: jump to the first hit immediately, then keep
-  // updating the live count until the server signals `done`.
-  async _streamFullFileSearch(backend, backendSessionId, cwd, q, token, stale, host) {
+  /** E5 (above): THE PAGE ASKS of one search — the newest page first, then each older one from the last page's `before` while `more`
+   *  and the person keeps the bar open; the hits kept once by their card (a card spanning an ask's edge comes again), every span not
+   *  searched gathered, a paired machine's old way noted. The FIRST hit lands as soon as it comes (a seek's: the hit it wants) */
+  async _pageSearch({ backend, backendSessionId, cwd, host, q, stale, want = null }) {
     const _t0 = performance.now();
     this._searchAbort?.abort();
     const ac = (this._searchAbort = new AbortController());
+    // &host= is MANDATORY for a remote session (2.272.1): without it the server searched the LOCAL projects dir; `sid` names this
+    // window's own conversation (the hub joins the cards it holds: their place in its list, its own notices and peer cards)
+    const base = new URLSearchParams({ backend: backend || 'claude', backendSessionId, cwd: cwd || '' });
+    if (host) base.set('host', host);
+    const sid = typeof this._getSessionId === 'function' ? this._getSessionId() : null;
+    if (sid) base.set('sid', String(sid));
+    base.set('search', q);
+    base.set('page', '1');
+    const S = (this._pages = { going: true, notSearched: [], oldRoad: null, failed: null });
+    const seen = new Set();
+    let before = null, landed = false;
+    const land = (i) => { landed = true; this._searchResultIdx = i; this._jumpToSearchResult(i); };
     this._searching = true;
-    this._serverSearchResults = [];
-    this._searchResultIdx = -1;
-    this._updateSearchStatus();
-    let jumped = false, failed = null;   // E1: the code word of a search that could not finish
     try {
-      // &host= is MANDATORY for a remote session (2.272.1): without it the
-      // server searched the LOCAL projects dir — on a remote conversation the
-      // streaming search silently returned nothing (the last of the five
-      // gap-endpoint callers to be threaded; the other four were fixed in the
-      // same release).
-      const url = `/api/session-history-gap?backend=${encodeURIComponent(backend || 'claude')}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}&search=${encodeURIComponent(q)}&stream=1${host ? `&host=${encodeURIComponent(host)}` : ''}`;   // r8119 (3): no press — a search fires after typing pauses, so it keeps the throttle
-      const res = await fetch(url, { signal: ac.signal });
-      if (!res.ok) { let j = null; try { j = await res.json(); } catch { j = null; } failed = (j && typeof j.code === 'string' && j.code) || 'unknown'; throw Object.assign(new Error('search refused'), { name: 'SearchRefused' }); }   // E1: a refusal is said, never «No results»
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '';
       for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (stale()) { ac.abort(); return; }
-        buf += dec.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop();
-        for (const ln of lines) {
-          if (!ln) continue;
-          let obj; try { obj = JSON.parse(ln); } catch { continue; }
-          if (obj.done) { this._searching = false; this._truncated = !!obj.truncated; if (obj.error) failed = obj.code || 'unknown'; continue; }   // E1: a search that could not finish says so
-          if (typeof obj.line !== 'number') continue; // gap-info preamble line
-          this._serverSearchResults.push(obj);
-          if (!jumped) { jumped = true; this._searchResultIdx = 0; this._jumpToSearchResult(0); }
-          this._updateSearchStatus();
+        let data = null, failed = null;
+        try {
+          const res = await fetch(`/api/session-history-gap?${base.toString()}${before != null ? `&before=${before}` : ''}`, { signal: ac.signal });
+          let body = null;
+          try { body = await res.json(); } catch { body = null; }
+          if (!res.ok) failed = (body && typeof body.code === 'string' && body.code) || 'unknown'; else data = body;   // E1: a refusal is said, never «No results»
+        } catch (e) {
+          if (e?.name === 'AbortError') return;
+          failed = 'unknown';   // E1: a read that broke is not «No results»
         }
+        if (stale()) return;   // a newer search superseded this one (the hub dropped its ask too)
+        if (this._bar?.classList?.contains('hidden')) return;   // the person closed the search: no older page is asked
+        // row B-422c: a history the transcript reader refused cannot be searched — said, never «No results»
+        if (data && data.notLoaded) {   // r1243 item 1: in the words of the door that refused
+          const when = clockOf(retryAtOf(data, Date.now()) || Date.now(), { seconds: true });   // the hub's next try on this page's clock (its delay)
+          S.going = false;
+          this._searchStatus.textContent = readerAskWords(data, when);   // the storage's, a gone reader's (r1461 (1): no «moment»), a busy or restarting reader's, else no cause named
+          return;
+        }
+        if (!failed && data && data.superseded) failed = 'superseded';   // another search of this conversation (another window) took its place at the hub
+        if (failed) { S.failed = failed; break; }
+        for (const h of Array.isArray(data && data.hits) ? data.hits : []) {
+          const k = h && h.id ? cardKeyOf(h.id) || String(h.id) : null;
+          if (!h || (k && seen.has(k))) continue;   // a card whose words span an ask's edge comes again: the first is kept
+          if (k) seen.add(k);
+          this._serverSearchResults.push(h);
+        }
+        for (const x of Array.isArray(data && data.notSearched) ? data.notSearched : []) S.notSearched.push(x);
+        if (data && data.oldWay) S.oldRoad = data.oldRoad === 'file' ? 'file' : 'list';
+        const more = !!(data && data.more) && Number.isFinite(data.before);
+        if (!more) S.going = false;
+        else if (this._serverSearchResults.length >= PAGE_HITS_MAX) { S.notSearched.push({ from: 0, to: data.before, why: 'page-cap' }); S.going = false; }
+        if (!landed) { const i = want ? this._serverSearchResults.findIndex(want) : this._serverSearchResults.length ? 0 : -1; if (i >= 0) land(i); }
+        this._updateSearchStatus();
+        if (!S.going) break;
+        before = data.before;   // the next page: the lines below the last one walked
       }
-    } catch (e) {
-      if (e?.name === 'AbortError') return;
-      failed = failed || 'unknown';   // E1: a read that broke is not «No results»
     } finally {
-      this._searching = false;
+      if (!stale()) { this._searching = false; S.going = false; }
     }
     if (stale()) return;
     metric('chat-search-ms', performance.now() - _t0);
-    if (failed && !this._serverSearchResults.length) this._searchStatus.textContent = searchFailedWords(failed);
-    else if (!this._serverSearchResults.length) this._searchStatus.textContent = t('No results');
-    else this._updateSearchStatus();
+    if (!landed && this._serverSearchResults.length) land(0);   // a seek's hit that never came: the newest, as a typed search lands
+    this._updateSearchStatus();
   }
 
   _updateSearchStatus() {
     const n = this._serverSearchResults.length;
     const idx = this._searchResultIdx >= 0 ? this._searchResultIdx + 1 : 0;
-    if (this._searching) {
-      // less-style: keep counting while the scan is still running
-      this._searchStatus.textContent = n ? t('{idx}/{n}… searching', { idx, n }) : t('Searching…');
-    } else {
-      this._searchStatus.textContent = `${idx}/${n}${this._truncated ? '+' : ''}`;
-    }
+    const S = this._pages || {};
+    // E5: «N found for «words» — searching older…» while older pages are asked; then what it covered, what it could not read, the old way
+    this._searchStatus.textContent = searchStatusWords({ n, idx, q: this._searchWords || this._searchQuery || '', going: !!(this._searching && S.going), notSearched: S.notSearched, oldRoad: S.oldRoad, failed: S.failed });
   }
 
   /** Expand collapsed content inside an element so highlights can paint */
@@ -467,11 +502,20 @@ class ChatSearch {
     // reader off the hit. The reveal still writes its own _lastRevealAt (chat-view-seek's c-v restore reads its arm by it)
     this._onNav?.('search');
 
-    // Full-file mode (huge sessions): matches carry {line, ts} instead of a
-    // window index — delegate the seek/scroll to ChatView, then reveal the
-    // nearest highlight (the anchor may be a couple messages off the match).
-    if (this._fullFileMode) {
-      const el = await this._jumpToFileMatch(results[idx]);
+    // E5 (主开发 r9267 (9)): THE LANDING. A hit names its card's id: the card already DRAWN whose id equals it (its record part — never
+    // a time neighbour) is revealed at once. Else a hit the hub's own list holds (`index`: the window's own index space) pages that index
+    // in; a hit past what the hub holds lands BY LINE — E4's jump read round its line (whole=1), then the card whose id equals the hit's
+    // (chat-view-seek jumpToFileMatch). Until lane bl-chat-a's E7 step one (paging by id) is taken, a landing is by line and an id compare.
+    const hit = results[idx];
+    const drawn = hit.id ? cardElOf(this._messageList, hit.id) : null;
+    if (drawn) { this._expandEl(drawn); this._revealInEl(drawn); return; }
+
+    // Past the window the hub holds: hits carry {line, ts, id} instead of a
+    // window index — delegate the seek/scroll to ChatView, then reveal inside
+    // the hit's own card, else the nearest highlight (a hit with no id).
+    if (!Number.isFinite(hit.index)) {
+      if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) return;
+      const el = await this._jumpToFileMatch(hit);
       // Expand the anchor and its neighbours so a match in an adjacent
       // (collapsed) tool card can still be highlighted + scrolled to.
       this._expandEl(el);
@@ -481,15 +525,17 @@ class ChatSearch {
         sib = el.nextElementSibling; n = 0;
         while (sib && n < 3) { this._expandEl(sib); sib = sib.nextElementSibling; n++; }
       }
+      const own = hit.id ? cardElOf(this._messageList, hit.id) : null;   // the jump read drew the hit's own card: its words inside it
+      if (own) { this._expandEl(own); this._revealInEl(own); return; }
       this._revealNearest(el);
       return;
     }
 
-    const msgIndex = results[idx].index;
+    const msgIndex = hit.index;
     const { windowStart, windowEnd } = this._getWindowBounds();
 
-    // Jump window if target is outside
-    if (msgIndex < windowStart || msgIndex >= windowEnd) {
+    // Jump window if target is outside (E5: or the view shows a jump read's page, not the window: no window card is drawn)
+    if (msgIndex < windowStart || msgIndex >= windowEnd || !this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)').length) {
       await this._jumpToIndex(msgIndex);
     }
 
@@ -500,7 +546,7 @@ class ChatSearch {
     const { windowStart: newStart } = this._getWindowBounds();
     const relIdx = msgIndex - newStart;
     const allMsgs = this._messageList.querySelectorAll('.chat-msg:not(.chat-gap-msg)');
-    const targetEl = (relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null;
+    const targetEl = (hit.id ? cardElOf(this._messageList, hit.id) : null) || ((relIdx >= 0 && relIdx < allMsgs.length) ? allMsgs[relIdx] : null);   // E5: the card whose id equals the hit's, first
     this._expandEl(targetEl);
     this._revealInEl(targetEl);
   }
@@ -581,13 +627,15 @@ class ChatSearch {
     // of typing runs the search with the bar hidden, jumping the view and leaving
     // highlights that re-paint on every scroll with no UI to clear them.
     if (this._searchTimer) { clearTimeout(this._searchTimer); this._searchTimer = null; }
-    this._searchAbort?.abort();          // stop any in-flight streaming search
+    this._searchAbort?.abort();          // stop any page ask in flight (E5: the hub drops it at the next one's)
     this._searching = false;
     if (this._flashEl) { this._flashEl.remove(); this._flashEl = null; }
     this._clearHighlightLayer();
     this._serverSearchResults = [];
     this._searchResultIdx = -1;
     this._searchQuery = '';
+    this._searchWords = '';
+    this._pages = null;
     if (this._searchStatus) this._searchStatus.textContent = '';
   }
 

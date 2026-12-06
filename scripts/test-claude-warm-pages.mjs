@@ -300,7 +300,9 @@ try {
       gapSlab: { sources: FAM, line: false, drive: (c) => c.svc.gapSlab(c.ref(), c.fp(), 0, 4) },
       gapSlabAt: { sources: FAM, line: false, drive: (c) => c.svc.gapSlabAt(c.ref(), c.fp(), 0, 4) },   // E1: the route's slab (the run rule, the causes)
       searchFull: { sources: FAM, line: false, drive: (c) => c.svc.searchFull(c.ref(), c.fp(), Q) },
-      searchFullStream: { sources: FAM, line: false, drive: (c) => c.svc.searchFullStream(c.ref(), c.fp(), Q, () => { }, {}) },
+      // E5 unit 1 (lane bl-chat-c, 主开发 r9267): THE PAGE ASK — a paired machine's the old way (its agent's search); the hub's own file
+      // through the search op, then the window the hub holds joined (its list read in the line: the request's view)
+      searchPage: { sources: FAM, line: true, drive: (c) => c.svc.searchPage(c.ref(), c.fp(), Q) },
       fullTurnmap: { sources: FAM, line: false, drive: (c) => c.svc.fullTurnmap(c.ref(), c.fp()) },
       olderAt: { sources: ['local'], line: false, drive: (c) => c.svc.olderAt(c.ref(), c.fp(), { tailStartLine: 0, totalLines: 4 }, { before: 'not-an-id' }) },   // E7 step one («history-at», this machine's files only): an id it cannot place is answered at once, by name
     };
@@ -394,7 +396,7 @@ try {
       && (slF.match(/&webuiId=\$\{encodeURIComponent\(msg\.sessionId \|\| ''\)\}&(?:withStatus|person)=1/g) || []).length === 2,
       `a fork sharing its parent's thread id: a read naming the parent's own window leaves the fork's mark (${fk.kept}); RED a read naming none spends it (${fk.spent}); the route takes the window's id and the page sends it on its history read and its person's act (pinned by text)`, fk);
     // THE ENTRIES: every export by name — a door, or not one (its reason in NOT_DOORS); the ones that are not consume nothing
-    const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', gapSlabAt: 'door', olderAt: 'door', searchFull: 'door', searchFullStream: 'door', fullTurnmap: 'door',
+    const ENTRIES = { view: 'door', page: 'door', turnmap: 'door', searchIndexed: 'door', status: 'door', taskState: 'door', gapInfo: 'door', gapSlab: 'door', gapSlabAt: 'door', olderAt: 'door', searchFull: 'door', searchPage: 'door', fullTurnmap: 'door',
       filePath: 'not', refreshRemote: 'not', rescue: 'not', picture: 'not', pictureHere: 'not', folds: 'not', foldsHere: 'not', personAsk: 'not', bulkOf: 'not' };   // E3 (主开发 r7106): a range's seed — the range's own door consumes the mark
     const entriesCensus = (keys) => ({ unlisted: keys.filter((k) => !Object.prototype.hasOwnProperty.call(ENTRIES, k)), dead: Object.keys(ENTRIES).filter((k) => !keys.includes(k)) });
     const keys = Object.keys(TS10.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => ({}), hosts: null }));
@@ -451,8 +453,8 @@ try {
     ok(!ss.unlisted.length && !ss.wrong.length && ss.n === 6 && ssPlanted.unlisted.length === 1 && /const bulkRead = BULK\.isBulk\(session\);/.test(wsS) && /\{ bulk: BULK\.isBulk\(session\) \}/.test(wsS),
       `THE SOCKET: its ${ss.n} history replies classified — a chat attach, a terminal's attach and View History consume right after their send, while the socket is open (a hang-up keeps the mark); the subagents' three are no door (${ss.wrong.join(', ') || 'each as pinned'}); CONTROL a planted reply named (${ssPlanted.unlisted.join()}); its first attach and task warm read through isBulk`, { ss, ssPlanted });
     const rsSrc = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8');
-    ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /result = await transcripts\.searchFull\(ref, fp, req\.query\.search\);/.test(rsSrc),
-      'the routes (pinned by text): the history route and the todos route tell the door when the asker hung up; the plain full search awaits its answer (ALSO CURED: it spread a Promise and replied no match)');
+    ok((rsSrc.match(/gone: \(\) => !!\(req\.socket && req\.socket\.destroyed\)/g) || []).length === 2 && /try \{ page = await transcripts\.searchPage\(ref, fp, String\(req\.query\.search\), /.test(rsSrc) && !/transcripts\.searchFull(?:Stream)?\(/.test(rsSrc),   // stale-pins: kept (a negative pin: the retired whole-file calls stay ABSENT from the routes)
+      'the routes (pinned by text): the history route and the todos route tell the door when the asker hung up; the page ask awaits its answer (ALSO CURED, B-cd4b r1093: an async search spread as a Promise replied no match; E5: the whole-file scan\'s asks retired)');
   }
 
   // r7403 (2) — THE FAST TWIN OF A HEAVY READ's SETUP: test-boot-resume-shape (SURVIVE, STAGE B) judges the transcript a hub parsed over
