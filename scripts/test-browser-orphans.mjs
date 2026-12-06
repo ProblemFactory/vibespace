@@ -22,7 +22,8 @@
 // person's Stop never says «stopped» while a daemon of it stands; never a mediated or an ephemeral profile's. A BOOT re-owns a daemon
 // restarted under the record only on PROOF (its namespace folder, its start), else REPORTS and leaves it. NOT ANSWERED IS NOT DEAD: the
 // recorded process whose session info ran out (a page's own dialog holds the driver ~27 s, measured) and whose pages answer stays live
-// at a hub start's adoption and at the boot's re-own. Each with its red (the release's copy).
+// at a hub start's adoption and at the boot's re-own, and an EPHEMERAL start that finds its recorded daemon silent never launches a second
+// under the same pairs (主开发 r9311). Each with its red (the release's copy).
 // LANE ENGINE-SPI-EGRESS L3 (CloakBrowser leaves the core): ⑧ WHAT THE OLD VERSION RAN IS ENDED, NEVER ADOPTED — a record a boot
 // migration marked `endAtBoot` is ended by identity at the keeper's first boot (the daemon by pid + starttime, its browser by its
 // directory) BEFORE adoption and before its proxy is re-bound; a pid that is another process now is never signalled (CONTROLS: the
@@ -621,6 +622,39 @@ async function bootScene(Kmod, tag, { scene = 'silent', foreign = false } = {}) 
   const KNp = keeperCopy('no-proof', [['    if (!recorded) {\n      const proven =', '    if (false) {\n      const proven =']]);
   const ir = KNp ? await bootScene(KNp, 'i-red', { scene: 'replaced', foreign: true }) : null;
   ok(gateOf(ir) && ir.state === 'ready' && ir.pid === ir.livePid, '⑨(f\') RED CONTROL (the release\'s boot): the unproven daemon is RE-OWNED on its page alone', ir);
+}
+
+
+/** (h) an EPHEMERAL start whose recorded daemon is silent (its session info runs out) while that daemon is still the recorded process */
+async function ephStart(Kmod, tag) {
+  const B = require('../src/browser-profiles.js');
+  const base = path.join(ROOT, 'eph9-' + tag), dataDir = path.join(base, 'data'); fs.mkdirSync(path.join(dataDir, 'browser-env'), { recursive: true });
+  const KEY = 'bk-000000c9', pairs = B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: 600000 });
+  const d = sleeper(); await pause(60); const dst = F.procStart(d.pid);
+  const pid0 = 'bp-000000c9';
+  (landedU5b(), fs).writeFileSync(path.join(dataDir, 'browser-profiles.json'), JSON.stringify({ version: 1,
+    profiles: [{ id: pid0, label: 'Ephemeral ' + tag, ephemeral: true, owner: { kind: 'conversation', id: KEY }, dir: null, createdAt: NOW - H }], leases: [],
+    browsers: { [pid0]: { profileId: pid0, ns: `vs-${pid0}`, pid: d.pid, starttime: dst, state: 'stopped', endedAt: Date.now() - MIN, ephemeral: true, envPairs: pairs, hostId: null, external: false } } }));
+  const launches = [];
+  const rt0 = F.createBrowserRuntime({ env: { PATH: path.join(ROOT, 'nobin') } });
+  const runtime = Object.assign(Object.create(rt0), {
+    info: async () => ({ ok: false, active: false, pid: null, raw: { code: 1, error: 'timeout' } }),
+    launch: async (...a) => { launches.push(a[0]); return { ok: false, code: 1, stdout: '', stderr: 'a stand-in launch', error: 'a stand-in launch' }; } });
+  const lines = [], log = { log: (l) => lines.push(l), warn: (l) => lines.push(l), error: (l) => lines.push(l) };
+  const kk = Kmod.create({ dataDir, homeDir: ROOT, env: () => ({ PATH: path.join(ROOT, 'nobin'), HOME: ROOT }), liveKeys: () => new Set([KEY]), install: false, log, tickMs: 3600e3, runtime, daemonTable: async () => [] });
+  let code = null; try { await kk.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-c9', envPairs: pairs, sessionName: 'c9' }); } catch (e) { code = (e && e.code) || String(e && e.message); }
+  const rec = kk._reg().browsers[pid0] || {};
+  const r = { code, launches: launches.length, stands: F.pidAlive(d.pid) && F.sameProcess(d.pid, dst), pid: rec.pid, recPid: d.pid, state: rec.state, said: lines.some((l) => /NOT started again — its recorded daemon \(pid \d+\) did not answer/.test(l)) };
+  kk.shutdown();
+  try { d.kill('SIGKILL'); } catch { }
+  return r;
+}
+{
+  const h = await ephStart(K, 'h');
+  ok(h.code === 'browser_not_answering' && h.launches === 0 && h.stands && h.pid === h.recPid && h.state === 'stopped' && h.said, '⑨(h) NOT ANSWERED IS NOT DEAD for a START: an ephemeral start whose recorded daemon is silent but still that process by pid and start launches NO second under its pairs — it answers «the browser is not answering yet» by name, the record kept as it was, the daemon standing', h);
+  const KNh = keeperCopy('eph-relaunch', [['      if (info && !info.ok && cliAsked(info) && prev && Number.isInteger(prev.pid)', '      if (false && info && !info.ok && cliAsked(info) && prev && Number.isInteger(prev.pid)']]);
+  const hr = KNh ? await ephStart(KNh, 'h-red') : null;
+  ok(gateOf(hr) && hr.launches >= 1, '⑨(h) RED CONTROL (the candidate\'s start): a SECOND launch under the same pairs over the silent daemon', hr);
 }
 
 console.log(`\n${fail ? '✗' : '✓'} test-browser-orphans: ${pass} passed, ${fail} failed`);

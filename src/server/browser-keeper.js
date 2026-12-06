@@ -4373,6 +4373,17 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } } // r2 M1: a dead daemon's browser is ended first
       let info = null;
       try { info = await rt.info(null, { extraEnv: env0 }); } catch { info = null; }
+      // B-346d (主开发 r9311) — NOT ANSWERED IS NOT DEAD, for a start too: its session-info ask ran out (no answer: a page's own dialog
+      // holds the driver for about thirty seconds, measured) while the RECORDED daemon is still that process by its pid and start ⇒
+      // NEVER a second launch under the same pairs (the driver's respawn over it and the lock door would end a live browser): the
+      // previous record is kept as it was and the start answers by a name of its own — the caller's next ask finds it; it starts
+      // anew only when the recorded process is PROVEN gone
+      if (info && !info.ok && cliAsked(info) && prev && Number.isInteger(prev.pid) && prev.pid > 1 && prev.starttime != null && String(prev.starttime) !== '' && F.pidAlive(prev.pid) && F.sameProcess(prev.pid, prev.starttime)) {
+        reg.browsers[profileId] = prev; commit();
+        noteDoor(profileId, 'an ephemeral start that found its recorded daemon silent: no second launch', prev.pid); // B-346d U1: named BEFORE it answers
+        log.warn?.(`[browser] ephemeral ${profileId} "${p.label}": NOT started again — its recorded daemon (pid ${prev.pid}) did not answer its session info in time and is still that process (a page's own dialog may be holding it): the next command finds it`);
+        throw namedError('browser_not_answering', 'the browser is not answering yet — a page\'s own dialog may be holding it; the next command finds it');
+      }
       let adopted = false;
       if (info && info.active && Number.isInteger(info.pid)) {
         adopted = true;
