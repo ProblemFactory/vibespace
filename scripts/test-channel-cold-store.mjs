@@ -158,7 +158,7 @@ try {
     const body = (src) => { const i = src.indexOf('  function swap(A, gen, seg) {'), j = src.indexOf('\n  }\n', i); return i < 0 ? '' : src.slice(i, j); };
     const oneTurn = (src) => { const b = body(src); return !!b && !/\bawait\b|\.then\(|setTimeout|setImmediate/.test(b) && b.indexOf('A.gen = gen;') >= 0 && b.indexOf('A.gen = gen;') < b.indexOf('A.tail = X.dropTail(A.tail, seg);'); };
     ok(oneTurn(STORE_SRC), '(b) the swap is ONE synchronous turn: the generation assigned first, its shadows set again, the tail dropped last');
-    const LATE = anchored(STORE_SRC, '    A.gen = gen;\n    for (const t of A.tail)', '    A.tail = X.dropTail(A.tail, seg);\n    A.gen = gen;\n    for (const t of A.tail)', 'the drop first');
+    const LATE = anchored(STORE_SRC, '  function swap(A, gen, seg) {\n    A.gen = gen;\n', '  function swap(A, gen, seg) {\n    A.tail = X.dropTail(A.tail, seg);\n    A.gen = gen;\n', 'the drop first');   // C5 unit C: the swap's counts come between
     ok(!oneTurn(LATE), 'RED (the tail dropped before the swap, in the text): named — a key between the two would be answered by neither');
     const api = Object.keys(storeAt('e').start());
     ok(!api.some((k) => /unshadow/i.test(k)) && !/A\.hot\.delete\(/.test(STORE_SRC) && (STORE_SRC.match(/hot = new Set\(\)/g) || []).length === 1 && /A\.hot = new Set\(\); A\.want = null;/.test(STORE_SRC),
