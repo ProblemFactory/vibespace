@@ -149,6 +149,7 @@ function convCut(kind) {   // each cut kind just past a range's end: 24 turns (e
   const c = maker(), tag = { cut: '1', leafnull: '2', twin: '3', tomb: '4', heal: '5' }[kind], h2 = (i) => i.toString(16).padStart(2, '0');
   for (let i = 0; i < 24; i++) {
     c.person(`${kind} ask ${i}`, `p${i}`);
+    if (kind === 'twin' && i === 23) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`), `r${i}`); c.result(tid, `${i}`); continue; }   // the twin's last turn: one call, answered — no card streams at its row (a streaming one keeps the range feeding past its end, to the row's flush)
     c.said(`msg_e4f${tag}0000${h2(i)}0`, text(`${kind} answer ${i} ${'.'.repeat(30)}`), `r${i}`);
     if (i % 3 === 0) { const tid = `toolu_e4f${tag}00000${h2(i)}`; c.said(`msg_e4f${tag}0000${h2(i)}1`, call(tid, `echo ${i}`)); c.result(tid, `${i}`); }
   }
@@ -908,7 +909,9 @@ const NodeModule = require('module');
 const copyOfSrc = (rel, src) => { const file = path.join(REPO, rel); const m = new NodeModule(file, null); m.filename = file; m.paths = NodeModule._nodeModulePaths(path.dirname(file)); m._compile(src, file); return m.exports; };
 const S1 = copyOfSrc('src/history-pass.js', anchored(anchored(read('src/history-pass.js'),
   'if (pass.marks && pass.marks.size) for (const m of minted) {', 'if (false) for (const m of minted) {', "§22 stage 1's copy (3)"),
-  'const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live ? structuredCloneRec(live) : m; });', 'const messages = minted;', "§23 stage 1's copy (4)"));
+  'const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live && Number.isFinite(m.__ord) && live.__ord === m.__ord ? structuredCloneRec(live) : m; });', 'const messages = minted;', "§23 stage 1's copy (4)"));
+// stage 1's pass on a HEAL whose leaf left as a row (the cure in this round): the rows' uuids resolved for the cut's own only
+const NOHEAL = copyOfSrc('src/history-pass.js', anchored(read('src/history-pass.js'), ' : aH && ledger.uH[i] === aH[0] && ledger.uL[i] === aH[1] ? al', '', "§22 the heal's leaf unread among the rows"));
 const passWith = (HP, L, win) => { const E = entriesOf(L); return { E, P: HP.createPass({ backend: 'claude', prefix: PREFIX, threadId: SID, every: 512, ...(win ? { window: win } : {}) }).feed(E.filter(Boolean)).finish() }; };
 const cardsOf = (HP, { E, P }, a, b) => HP.rangeAt(P, (k) => E[k] || null, a, b).messages.filter((m) => !HUB_ONLY.test(m.id));
 const turnRanges = (S, prefix, n, end) => { const out = []; for (let i = 0; i < n; i++) { const a = S.mark[`${prefix}${i}`], b = i + 1 < n ? S.mark[`${prefix}${i + 1}`] : end; if (Number.isInteger(a) && Number.isInteger(b) && a < b && b <= end) out.push([a, b]); } return out; };
@@ -928,8 +931,12 @@ console.log('§22 STAGE 2a — THE CUTS PAST A RANGE\'s END (主开发 r9280 (3)
     for (const win of [0, 16]) {
       const now = judge(S, win, PASS), old = judge(S, win, S1), oldMarks = old.diffs.filter((x) => x.kind === 'field' && x.field === 'rewound').length;
       const at = `${S.kind}, ${win ? `a window of ${win} cards (${now.rows} of them the ledger's rows)` : 'the window as shipped'}`;
-      if (S.kind === 'heal') ok(wm.length === 0 && now.recorded === 0 && now.n >= 10 && now.diffs.length === 0 && old.diffs.length === 0,
-        `${at}: a healed cut marks nothing in the whole (${wm.length}) and the pass records no mark (${now.recorded}) — its ${now.n} ranges equal the whole's (no red: nothing to carry)`, now.diffs.slice(0, 4));
+      if (S.kind === 'heal') {
+        // the heal names the uncut tip's ask-9 answer, INSIDE the cut: with a window of 16 it left as a row before the heal's row came
+        const nh = win ? judge(S, win, NOHEAL) : null;
+        ok(wm.length === 0 && now.recorded === 0 && now.n >= 10 && now.diffs.length === 0 && old.diffs.length === 0 && (!win || nh.recorded > 0),
+          `${at}: a healed cut marks nothing in the whole (${wm.length}) and the pass records no mark (${now.recorded}) — its ${now.n} ranges equal the whole's${win ? ` — RED (the heal's leaf unread among the rows, stage 1's pass): ${nh.recorded} mark(s) recorded, the cut made` : ' (nothing to carry)'}`, now.diffs.slice(0, 4));
+      }
       else ok(wm.length > 0 && now.n >= 10 && now.marks > 0 && now.diffs.length === 0 && oldMarks > 0,
         `${at}: the whole marks ${wm.length} card(s) before the cut's record (${[...new Set(wm.map((m) => m.rewound))].join(', ')}); its ${now.n} ranges ending before it carry them (${now.marks} marked cards drawn), every card the whole's — RED (stage 1's copy): ${oldMarks} card(s) drawn unmarked`, now.diffs.slice(0, 4));
     }
