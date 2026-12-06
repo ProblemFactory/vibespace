@@ -1447,7 +1447,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         }
         put({ type: 'user', message: { role: 'user', content: 'task question: the far helper' }, uuid: `e4h-u-${n++}`, timestamp: tsh() });
         put({ type: 'assistant', message: { id: `e4hmsg_${n}`, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_e4task_0001', name: 'Agent', input: { description: 'review the draft', prompt: 'Review the draft and report back.', run_in_background: true } }], usage: {} }, uuid: `e4h-t-${n++}`, timestamp: tsh() });
-        put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_e4task_0001', content: 'Async agent launched successfully.\nagentId: a4e4fa0001 (internal ID - do not mention to user.)' }] }, uuid: `e4h-r-${n++}`, timestamp: tsh() });
+        put({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_e4task_0001', content: [{ type: 'text', text: 'Async agent launched successfully.\nagentId: a4e4fa0001 (internal ID - do not mention to user.)' }] }] }, uuid: `e4h-r-${n++}`, timestamp: tsh() });
         const BIG = 'o'.repeat(256 * 1024);
         for (let i = 0; fs.fstatSync(fd).size < 34 * 1048576; i++) {
           const tid = `toolu_e4h_${i}`;
