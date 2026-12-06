@@ -76,7 +76,7 @@ try {
     for (const c of cursors) for (const n of [1, 3, 10, 60]) if (JSON.stringify(pageVia(X, c, n)) !== JSON.stringify(truth(c, n))) bad.push({ c, n });
     ok(!bad.length, `${cursors.length} cursors × 4 page sizes: every page equals the sorted truth (${bad.length} differ)`, bad.slice(0, 3));
     // RED: the cursor's own time not taken as candidates (a tie at the cursor ordered by ord) — a page loses or repeats a row
-    const NO_TIES = anchored(SRC, '    for (; i < ix.n && A[T[i]] === at; i++) if (live(ix, T[i])) out.push(T[i]);\n', '    while (i < ix.n && A[T[i]] === at) i++;\n', 'the cursor\'s own time');
+    const NO_TIES = anchored(SRC, '    for (i = next(i); i < ix.n && A[T[i]] === at; i = next(i + 1)) out.push(T[i]);\n', '    while (i < ix.n && A[T[i]] === at) i++;\n', 'the cursor\'s own time');   // C5 unit B: the loop by the live bitmap
     const red = copy(NO_TIES, 'no-ties'); let redBad = 0;
     for (const c of cursors) for (const n of [1, 3, 10]) if (JSON.stringify(pageVia(red, c, n)) !== JSON.stringify(truth(c, n))) redBad++;
     ok(NO_TIES !== SRC && redBad > 0, `RED (the cursor's own time skipped, in a copy): ${redBad} pages differ from the truth`);
@@ -174,7 +174,7 @@ try {
     const fixed = arrs(shared).every((a) => a.buffer instanceof SharedArrayBuffer && a.buffer.growable !== true && a.buffer.byteLength === a.length * a.BYTES_PER_ELEMENT && a.length === shared.n)
       && new Set(arrs(shared).map((a) => a.buffer)).size === 6 && arrs(plain).every((a) => !(a.buffer instanceof SharedArrayBuffer));
     ok(fixed, `six fixed shared buffers of ${shared.n} elements each, none growable; the plain default none shared`);
-    ok(X.bytesOf(shared) === X.BYTES_PER_THREAD * shared.n && X.BYTES_PER_THREAD === 29 && X.bytesOf(null) === 0, `the generation's bytes: ${X.bytesOf(shared)} = 29 × ${shared.n} (H 8, A 8, O 4, K 4, T 4, F 1)`);
+    ok(X.bytesOf(shared) === X.BYTES_PER_THREAD * shared.n + X.liveBytes(shared.n) && X.BYTES_PER_THREAD === 29 && X.bytesOf(null) === 0, `the generation's bytes: ${X.bytesOf(shared)} = 29 × ${shared.n} (H 8, A 8, O 4, K 4, T 4, F 1) + ${X.liveBytes(shared.n)} of C5 unit B's live bitmap`);
   }
 
   console.log('⑦ PURE: the module requires nothing, reads no clock, no random, no process, no file');

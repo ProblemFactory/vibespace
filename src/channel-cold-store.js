@@ -398,7 +398,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   }
   /** C4a (主开发 r8627): every ord of one segment DEAD in a generation (the main thread's own F; the merge derives DEAD again, so the
    *  swap sets it again from tornNow) */
-  function deadSeg(gen, seg) { const g = gen && gen.table.find((x) => x.seg === seg); if (!g) return; for (let o = g.first; o < g.first + g.rows; o++) gen.F[o] |= X.DEAD; }
+  function deadSeg(gen, seg) { const g = gen && gen.table.find((x) => x.seg === seg); if (!g) return; for (let o = g.first; o < g.first + g.rows; o++) X.dead(gen, o); }   // C5 unit B: each place leaves the live bitmap
   /** C4a (主开发 r8627): SEGMENTS A LIST PAGE FOUND TORN (its file missing or short, a line that does not prove) — marked as the build
    *  marks them: their threads out of every count and every page NOW (dead in this generation and every later one), the manifest says
    *  so (the next start's build skips them), the lists told. A read that FAILED (EIO, a deadline) marks nothing (C1b's law). */
