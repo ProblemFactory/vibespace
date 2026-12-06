@@ -311,7 +311,9 @@ try {
         if (between) await between(p, W, kind, last);
         const exp = setOf(W, kind, only).filter((x) => after(x, last));
         let r;
-        try { r = await pageOf(W, kind, cur, limit, only); } catch (e) { return { fail: `page ${p} threw: ${e && e.message}`, shown, unread }; }
+        let bound = null;
+        try { r = await Promise.race([pageOf(W, kind, cur, limit, only), new Promise((z) => { bound = setTimeout(() => z({ hung: true }), 60000); if (bound.unref) bound.unref(); })]); } catch (e) { return { fail: `page ${p} threw: ${e && e.message}`, shown, unread }; } finally { clearTimeout(bound); }
+        if (r.hung) return { fail: `page ${p} did not answer in 60 s (cursor ${JSON.stringify(cur)})`, shown, unread };
         if (r.refused) return { fail: `page ${p} refused: ${JSON.stringify(r.refused).slice(0, 160)}`, shown, unread };
         if (r.requestable) return { fail: `page ${p}: ${r.requestable} requestable rows (a withheld thread named)`, shown, unread };
         for (let i = 0; i < r.keys.length; i++) if (!exp[i] || r.keys[i] !== exp[i].key) return { fail: `page ${p} row ${i}: «${r.keys[i]}» where the plain order has «${exp[i] ? exp[i].key : 'nothing'}» (${shown.length} rows before it)`, shown, unread };
@@ -344,7 +346,9 @@ try {
       { name: 'L7 a cursor on a run\'s last key, and on a key no longer there', lists: ALL,
         A: () => ({ chunks: chunk([...run('u', at(5), 600, { ops: true }), ...span('o', 10, 15, { ops: true })], [300]) }), B: () => ({ chunks: [] }),
         // before page 2 the last row shown is born hot at a NEWER time (a promote that moved it up): the cursor's key is no longer in the run
-        between: async (p, W, kind, last) => { if (p !== 2 || !last) return; const c = W.accts[PA].cold.get(last.key.slice(PA.length + 1)); if (c) await born(W, PA, [{ ...c, lastAt: TA + 5000 }]); } },
+        // (the agents' list: born hot at its own time — an agent's cursor is a KEY, and a hot key's place is its hot row's: a thread that
+        // moved up restarts an agent's walk from it, the release's own class — repeated, never lost)
+        between: async (p, W, kind, last) => { if (p !== 2 || !last) return; const c = W.accts[PA].cold.get(last.key.slice(PA.length + 1)); if (c) await born(W, PA, [{ ...c, lastAt: kind === 'agent' ? c.lastAt : TA + 5000 }]); } },
       { name: 'L8 hot threads whose ids sort before, inside and after the run\'s', lists: ALL,
         A: () => ({ chunks: chunk([...run('v', at(10), 450, (i) => ({ ops: i % 4 === 0 })), ...span('o', 20, 23, { ops: true })], [250]),
           hot: [th('a_hot', at(10), { ops: true }), th('v200x', at(10), { ops: true }), th('v201y', at(10)), th('z_hot', at(10), { ops: true }), th('h_new', at(1), { ops: true })] }) },
@@ -372,7 +376,7 @@ try {
     ];
     const say = (L, kind, r) => {
       const needU = (L.need || []).includes(kind);
-      ok(!!r.ok && (!needU || r.unread > 0), `${L.name} — the ${kind === 'person' ? 'person\'s list' : kind === 'agent' ? 'agents\' list (part of the threads hidden)' : 'label search beside a scan of a second account'}: ${r.ok ? `${r.shown.length} rows in ${r.pages} pages (${r.empty} empty), every thread once, in order, to the end${needU ? `; ${r.unread} unread counted` : ''}` : r.fail}`,
+      ok(!!r.ok && (!needU || r.unread > 0), `${L.name} — the ${kind === 'person' ? 'person\'s list' : kind === 'agent' ? 'agents\' list (part of the threads hidden)' : 'label search beside a scan of a second account'}: ${r.ok ? `${r.shown.length} rows in ${r.pages} pages (${r.empty} empty), every thread once, in order, to the end${needU ? `; ${r.unread} unread counted` : ''} — ${r.ms} ms` : `${r.fail} — ${r.ms} ms`}`,
         r.ok && needU && !(r.unread > 0) ? { unread: r.unread, why: 'lines that could not be read went by without a count' } : r.ok ? undefined : { fail: r.fail, rows: (r.shown || []).length, unread: r.unread });
     };
     // each layout and list its own line, said as it ends (a walk that throws is its own red, never the suite's end)
@@ -381,12 +385,14 @@ try {
       let shared = null;
       for (const kind of L.lists) {
         let r;
+        const t0 = Date.now();
         try {
           const W = mut || !shared ? await world(`${li}-${kind}`, L) : shared;
           if (!mut) shared = W;
           r = await walk(W, kind, { between: L.between || null, only: L.only || null });
           if (W.sideFail) r = { fail: `the side walk over the second account's runs: ${W.sideFail}`, shown: r.shown || [], unread: r.unread };
         } catch (e) { r = { fail: `it threw: ${e && e.stack ? e.stack.split('\n').slice(0, 3).join(' · ') : e}`, shown: [], unread: 0 }; }
+        r.ms = Date.now() - t0;
         say(L, kind, r);
       }
     }
