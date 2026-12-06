@@ -2086,6 +2086,7 @@ router.post('/api/agent/browser/tab', async (req, res) => {
   const f = agentFacts(req, res); if (!f) return;
   try {
     if (typeof k.agentTabAct !== 'function') return res.json({ ok: true, passthrough: true, why: 'this server has no tab fence' });
+    { const tw = require('../browser-tabs.js').parseTabArgv((Array.isArray(req.body?.argv) ? req.body.argv : []).map(String).slice(0, 12)); if (!(tw && tw.ok && tw.act === 'close') && !heldActJudged(k, f, res, req.body?.handle)) return; }   // row B-a64a (r9197): list, new and switch judged; a close only lets go
     // B-21cc (r2849 (2)): a tab act on the server's road (any but a list — a refused or a failed one too) moves the tab the
     // conversation's driver is on: a mover at its start and at its end
     const movesR = tabArgvMoves(Array.isArray(req.body?.argv) ? req.body.argv : []) && ctx.dialogs && typeof ctx.dialogs.moveTab === 'function'; // r2992 (7): the one verdict
@@ -2622,6 +2623,7 @@ router.post('/api/agent/browser/permission', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
   const D = ctx.dialogs;
+  if (!heldActJudged(k, f, res, req.body?.profile)) return;   // row B-a64a (r9197): judged at once by the resolve's own facts
   if (!D || typeof D.setPermission !== 'function') return res.status(409).json({ error: 'VibeSpace does not decide page permissions on this server', code: 'not_watched' });
   const t0 = dialogTargetFor(k, f, req.body?.profile);
   if (!t0.ok) return failVerdict(res, t0);
@@ -2656,6 +2658,7 @@ const NOT_YOUR_WINDOW = 'an agent fixes the picture size of its OWN conversation
 router.post('/api/agent/browser/size', async (req, res) => {
   const f = agentFacts(req, res); if (!f) return;
   if (req.body && req.body.sessionId !== undefined && String(req.body.sessionId) !== String(f.sessionId)) return res.status(403).json({ error: NOT_YOUR_WINDOW, code: 'not_your_window' });
+  if (!(req.body && req.body.check === true) && ctx.keeper && !heldActJudged(ctx.keeper, f, res, req.body?.profile)) return;   // row B-a64a (r9197): the size drives the lease's page — judged (its check form reads nothing)
   try { await fixedSizeAct(res, f, req.body || {}, 'agent'); } catch (e) { fail(res, e); }
 });
 /** The USER's Pin size… in the live window's ⋯ — any conversation's browser. An agent's session or job token is refused
@@ -3057,7 +3060,7 @@ router.post('/api/agent/browser/takeover-request', (req, res) => {
 router.get('/api/agent/browser/takeover-request', (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = agentFacts(req, res); if (!f) return;
-  if (!heldActJudged(k, f, res, null)) return;   // row B-a64a (r9159 (a)): judged at once by the resolve's own facts
+  { let r0 = null; try { r0 = typeof k.takeoverRequest === 'function' ? k.takeoverRequest(String(req.query.id || '')) : null; } catch { r0 = null; } if (!heldActJudged(k, f, res, r0 && r0.profileId ? r0.profileId : null)) return; }   // row B-a64a (r9197 (6)): the request's OWN lease only
   const TQ = require('../browser-takeover-request.js');
   const id = String(req.query.id || '');
   const wait = Math.max(0, Math.min(TQ.POLL_MS, Math.floor(Number(req.query.wait) || 0)));

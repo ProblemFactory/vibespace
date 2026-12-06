@@ -2486,14 +2486,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!r.said) { r.said = true; audit({ sessionId, browserKey, profileId: p.id, verb: 'lease-unread-bound', ok: false }); }
     return B.unreadBoundRefusal({ label: p.label });
   }
+  /** row B-a64a (r9197 (7)): the unread part of a grant's pause, CHEAP (one map read, no profile find, no spread) — 0 none, 1 paused past
+   *  the bound, 2 paused while a viewer of the PERSON watches that lease (r9197 (2): its own view keeps its screencast) */
+  function unreadStateOf(profileId, browserKey) {
+    const r = unreadAt.get(unreadKeyOf(profileId, String(browserKey)));
+    if (!r || !B.pastUnreadBound(r.since, now())) return 0;
+    return (watchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;
+  }
   /** a readable judgement (or the lease's end): the mark goes; a lift after the bound is said with the events its channel did not forward */
   function clearUnread(profileId, browserKey, { readable = true } = {}) {
     const k = unreadKeyOf(profileId, String(browserKey)), r = unreadAt.get(k);
     if (!r) return false;
     unreadAt.delete(k);
     if (readable && r.said) {
-      let count = null; try { count = mediator && typeof mediator.takeUnreadDropped === 'function' ? mediator.takeUnreadDropped({ profileId, browserKey }) : null; } catch { count = null; }
-      audit({ browserKey, profileId, verb: 'lease-reads-again', ok: true, count });
+      let took = null; try { took = mediator && typeof mediator.takeUnreadDropped === 'function' ? mediator.takeUnreadDropped({ profileId, browserKey }) : null; } catch { took = null; }
+      audit({ browserKey, profileId, verb: 'lease-reads-again', ok: true, count: took ? took.dropped : null, shown: took ? took.shown : null });   // r9197 (2): the person's view's frames counted apart
     } else { try { if (mediator && typeof mediator.takeUnreadDropped === 'function') mediator.takeUnreadDropped({ profileId, browserKey }); } catch { /* none */ } }
     return true;
   }
@@ -2501,15 +2508,23 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  marked leases' profiles judged again (the store answers from memory; a deciding folder is read off the loop by the store
    *  itself), the held store's every lease a group can move (rejudgeAll); a mark whose lease is gone goes with it → profiles judged */
   function rereadUnread() {
-    let held = false; try { held = require('./groups-hold.js').held(); } catch { held = false; }
     for (const k of [...unreadAt.keys()]) { const i = k.indexOf('|'); if (!B.findLease(reg.leases, k.slice(0, i), k.slice(i + 1))) unreadAt.delete(k); }
-    if (!unreadAt.size && !held) return 0;
     const t = now();
     if (t - unreadReadAt < UNREAD_REREAD_MS) return 0;
     unreadReadAt = t;
-    if (held) return rejudgeAll('unread-reread').profiles;
-    let n = 0;
-    for (const pid of new Set([...unreadAt.keys()].map((k) => k.slice(0, k.indexOf('|'))))) { try { rejudgeLeases(pid, 'unread-reread', { quietUndecided: true }); n++; } catch (e) { log.warn?.(`[browser] ${pid}: the unread re-read failed — ${e && e.message}`); } }
+    // r9197 (4): THE CLOCK STARTS WITH NO ASK — EVERY lease a Task Group admits is judged (as the window lease's tick does): a holder that
+    // only uses its channel is marked by its own re-judge; a held store's the same road
+    const rj = rejudgeAll('unread-reread');
+    let n = rj.profiles;
+    const ended = new Set(rj.detached.map((d) => B.parentKeyOf(d.browserKey)));
+    // a marked lease on a profile rejudgeAll passes by (a legacy shared one keeps its clock until a hold lifts): its own re-judge
+    for (const pid of new Set([...unreadAt.keys()].map((k) => k.slice(0, k.indexOf('|'))))) {
+      const p = profile(pid); if (!p || !p.legacy) continue;
+      try { const r = rejudgeLeases(pid, 'unread-reread', { quietUndecided: true }); n++; for (const d of r.detached) ended.add(B.parentKeyOf(d.browserKey)); } catch (e) { log.warn?.(`[browser] ${pid}: the unread re-read failed — ${e && e.message}`); }
+    }
+    // r9197 (5): a lease the tick ENDS is told at its conversation's next browser COMMAND (layer ①: the one-time refusal; its channel
+    // closed 1008 lease_gone) — not at its next message, which is the store-change road's layer ② notice
+    for (const key of ended) { try { tell(key); } catch { /* the telling's own */ } }
     return n;
   }
   /** row B-a64a (主开发 r9159 (a)): THE JUDGE an act route asks at its head (src/routes/browser.js heldActJudged) — every lease THIS
@@ -2522,7 +2537,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const bk = String(browserKey || '');
     if (!bk) return null;
     let only = null;
-    if (profileId) { let p0 = profile(String(profileId)); if (!p0) { try { const r = profileByRef(String(profileId)); p0 = r && !r.ambiguous && r.id ? profile(r.id) : null; } catch { p0 = null; } } only = p0 ? p0.id : null; }
+    if (profileId) {
+      let p0 = profile(String(profileId));
+      if (!p0) { try { const r = profileByRef(String(profileId)); p0 = r && !r.ambiguous && r.id ? profile(r.id) : null; } catch { p0 = null; } }
+      if (!p0) { try { const a = setFor(bk).attachments.find((x) => x && (x.alias === String(profileId) || x.handle === String(profileId))); p0 = a ? profile(a.profileId) : null; } catch { p0 = null; } }   // an alias of its own set
+      only = p0 ? p0.id : null;
+    }
+    if (!only) return null;   // r9197 (6): it judges only what it can NAME — never every lease of the caller (a readable lease is never refused for another's unread groups)
     const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: !!groupsUnreadable };
     const keys = Array.isArray(conversationKeys) && conversationKeys.length ? conversationKeys : keysOfKey(bk);
     for (const l of B.leasesOf(reg.leases, bk).filter((x) => !only || x.profileId === only)) {
@@ -2562,7 +2583,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
         : mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow });
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
-      if (may.code === 'groups_unreadable' && g.unreadable) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts (a stopped holder's undecided is not a folder unread)
+      if (may.code === 'groups_unreadable' && (g.unreadable || lineOf(g.ids || []).unreadable)) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither
       if (may.code === 'groups_unreadable') { out.undecided.push(l.browserKey); if (!quietUndecided) log.log?.(`[browser] ${profileId} "${p.label}": ${l.browserKey} kept (${why}) — ${g.live === false && !g.unreadable ? 'no running session carries it, so its Task Groups are judged at its next command' : 'its Task Groups could not be read'}; whether the list still admits it is undecided`); continue; }
       try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null, ...(lp ? { peer: lp.link } : {}) }); closeLeaseSession(p, l.browserKey, why); }
       catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach ${lp ? 'the linked holder ' : ''}${l.browserKey} — ${e && e.message}`); }
@@ -6108,7 +6129,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // attach refuses `scope_unavailable` by name); it never hands the raw endpoint, where no fence and no window stands
     if (!B.findLease(reg.leases, p.id, String(browserKey))) return null;
     try {
-      const g = await mediator.grantFor({ profileId: p.id, browserKey: String(browserKey), upstream: raw, targetIds: holderTabs(p.id, browserKey), mode: M.SCOPE_MODE, paused: () => unreadBoundOf(profile(p.id) || p, String(browserKey)) || inputStateFor(String(browserKey), p.id).input === 'user', place: () => placeKindFor(p.id) });   // (the window refuses a set while the person drives — W1 on the scope road)
+      const g = await mediator.grantFor({ profileId: p.id, browserKey: String(browserKey), upstream: raw, targetIds: holderTabs(p.id, browserKey), mode: M.SCOPE_MODE, paused: () => unreadBoundOf(profile(p.id) || p, String(browserKey)) || inputStateFor(String(browserKey), p.id).input === 'user', unread: () => unreadStateOf(p.id, String(browserKey)), place: () => placeKindFor(p.id) });   // (the window refuses a set while the person drives — W1 on the scope road)
       return g && g.url ? g.url : null;
     } catch (e) { log.warn?.(`[browser] ${browserKey} on ${p.id}: no scoped url (${e && e.message}) — refused by name, never the raw endpoint`); return null; }
   }
@@ -6733,7 +6754,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (!mediationOn()) throw namedError('mediation_unavailable', `"${p.label}" is shared instance-wide and this instance has no mediating CDP proxy — it cannot be attached here`);
       if (!rec || !rec.cdpUrl) throw namedError('mediation_no_cdp', `"${p.label}" is shared instance-wide but its browser answered no CDP url — nothing to mediate; stop it and attach again`);
       sayRetiredSwitch();
-      const g = await mediator.grantFor({ profileId: p.id, browserKey, upstream: rec.cdpUrl, targetIds: d.lease.targetId ? [d.lease.targetId] : [], paused: () => unreadBoundOf(profile(p.id) || p, browserKey) || inputStateFor(browserKey, p.id).input === 'user', place: () => placeKindFor(p.id) });
+      const g = await mediator.grantFor({ profileId: p.id, browserKey, upstream: rec.cdpUrl, targetIds: d.lease.targetId ? [d.lease.targetId] : [], paused: () => unreadBoundOf(profile(p.id) || p, browserKey) || inputStateFor(browserKey, p.id).input === 'user', unread: () => unreadStateOf(p.id, browserKey), place: () => placeKindFor(p.id) });
       // verify r1 (H3): a mediated conversation whose tab went with a stopped browser (Quit the whole browser, the row's
       // Stop) binds a NEW tab before its first command — under ITS session in ITS namespace over ITS scoped url (the same
       // env its CLI runs with, so its daemon is not restarted), so the tab is created through the grant and is its own
@@ -8298,8 +8319,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** §3.7's audit: `{at, sessionId, browserKey, profileId, verb, ok}` and
    *  nothing else — never a `fill`'s content. Append-only, best-effort. */
-  function audit({ sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null } = {}) {
-    const line = B.auditLine({ at: now(), sessionId, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation, count });
+  function audit({ sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null, shown = null } = {}) {
+    const line = B.auditLine({ at: now(), sessionId, browserKey, profileId, verb: B.auditVerbOf(Array.isArray(verb) ? verb : [verb]), ok, peer, conversation, count, shown });
     // lane browser-resume (D2): the agent's own `close` of its conversation's browser is a DELIBERATE stop (the tick may
     // already have recorded the daemon gone — the store re-words that stop)
     if (ok && profileId && String(Array.isArray(verb) ? verb[0] : verb) === 'close') { const pe = profile(profileId); if (pe && isEph(pe) && B.isBrowserKey(pe.owner.id) && B.parentKeyOf(String(browserKey || '')) === pe.owner.id) { try { keptStore()?.noteDeliberate?.(pe.owner.id, 'agent'); } catch { /* the store says its own */ } } }
@@ -9721,9 +9742,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function tick() {
     ensureLoaded();
     if (heldReg) return;   // the B-f276 remainder: nothing is judged on a held registry
+    try { rereadUnread(); } catch (e) { log.warn?.(`[browser] the unread re-read failed: ${e && e.message}`); }   // row B-a64a: the hub reads again by itself (r9197 (4): every Task-Group-admitted lease, 30 s)
     warmCliVersions(); // verify r3 (Y1): the row's sync readers see a replaced binary's version within a tick
     const t = now();
-    try { rereadUnread(); } catch (e) { log.warn?.(`[browser] the unread re-read failed: ${e && e.message}`); }   // row B-a64a: the hub reads again by itself
     refreshOom(); forgetEndedRuns(); // B-346d's recorder (r1311): the counter's own flight (never awaited) + runs no longer live forgotten
     const r = reconcile({ graceMs: B.LEASE_DROP_GRACE_MS });
     if (r.dropped.length || r.stamped.length) dirty = true;
@@ -9921,7 +9942,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const rec = reg.browsers[p.id];
       if (!mediationOn() || !rec || !rec.cdpUrl) return { ok: false, port: null, code: 'stream_unavailable', error: `"${p.label}" is shared instance-wide and ${mediationOn() ? 'its browser answered no CDP url' : 'this instance has no mediating proxy'}` };
       sayRetiredSwitch();
-      const g = await mediator.grantFor({ profileId: p.id, browserKey: bk, upstream: rec.cdpUrl, paused: () => unreadBoundOf(profile(p.id) || p, bk) || inputStateFor(bk, p.id).input === 'user', place: () => placeKindFor(p.id) });
+      const g = await mediator.grantFor({ profileId: p.id, browserKey: bk, upstream: rec.cdpUrl, paused: () => unreadBoundOf(profile(p.id) || p, bk) || inputStateFor(bk, p.id).input === 'user', unread: () => unreadStateOf(p.id, bk), place: () => placeKindFor(p.id) });
       const r = await rt.streamPort(M.mediatedNamespace(p.id, bk), { session: target.sessionName, extraEnv: { AGENT_BROWSER_CDP: g.url, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(idleMs()) } });
       return r.ok ? { ok: true, port: r.port, error: null, code: null } : { ok: false, port: null, code: (r.code === 'browser_cli_gone' || r.code === 'browser_cli_unconfirmed') ? r.code : 'stream_unavailable', error: r.error };
     }
@@ -10314,7 +10335,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // writes the list, the keys a write may name, the Task Group seams (the routes' GET …/use reads them)
     // row B-a64a: a held lease's Task Groups unread past the bound → the closed refusal (the act routes' one judge), else null;
     // the re-read a tick runs (a suite's seam)
-    unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(), judgeHeldAct,
+    unreadBoundFor: ({ profileId, browserKey, sessionId = null } = {}) => { ensureLoaded(); return unreadBoundOf(profile(profileId), String(browserKey || ''), sessionId); }, _rereadUnread: () => rereadUnread(), judgeHeldAct, unreadStateFor: ({ profileId, browserKey } = {}) => unreadStateOf(String(profileId || ''), String(browserKey || '')),
     rejudgeLeases, rejudgeAll, addConversation, knownKeysOf, keyNamed, auditPeer, namedIds: () => { ensureLoaded(); return named().map((p) => p.id); },   // row B-98ea lane A (r7319 M1): the named profiles' ids, for the linked door
     taskIdsForKey: (bk) => groupsOfKey(bk), taskInfo: (id) => taskFacts(id), taskGroupReadFor,
     copyPin, notePinFailure, pinFailureOf, clearPinFailure, releaseAll, stopEphemeralOf,

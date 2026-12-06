@@ -147,6 +147,9 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     const g = p ? grants.get(p.token) : null;
     if (!p || !g) return answer(res, 404, { error: 'not found' });
     if (req.method !== 'GET') return answer(res, 405, { error: 'GET only' });
+    // row B-a64a (r9197 (1)): THE HTTP SIDE of the scoped address reads the unread pause FIRST — past the bound list and version alike
+    // answer its code (the lease's tabs, their url and title, are told no more)
+    if (unreadStateOf(g)) { const uf = unreadFactOf(g); return answer(res, 409, { error: uf.code, message: uf.error }); }
     if (!g.upstream) return answer(res, 503, { error: 'browser_stopped', message: 'this profile\'s browser is not running — the next attach starts it' });
     g.lastUsedAt = now();
     if (p.kind === 'version') {
@@ -312,11 +315,16 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       // row B-a64a (主开发 r9163): PAST THE LEASE's UNREAD BOUND the grant's pause fact is the keeper's closed refusal — EVERY call of the
       // holder is refused by it, reads too (an open lease never gets more than a new ask in the same state), in BOTH modes (the scope
       // mode reads only this part of the pause); the person's own input through a takeover (its credit) still passes
-      if (pauseFact && typeof pauseFact === 'object' && pauseFact.code && !credit) {
+      // r9197 (7): the unread part is ONE cheap fact of its own (0 none · 1 paused · 2 paused, a viewer of the person attached); r9197 (2):
+      // the person's own view keeps its screencast (the closed list of the PURE table, counted apart) — nothing else of the holder passes
+      const us = unreadStateOf(g), viewPass = us === 2 && M.UNREAD_VIEW_METHODS.has(msg.method);
+      if (us && !credit && !viewPass) {
+        const uf = pauseFact && typeof pauseFact === 'object' && pauseFact.code ? pauseFact : unreadFactOf(g);
         g.refusals = (g.refusals || 0) + 1; g.unreadRefused = (g.unreadRefused || 0) + 1;
-        if (msg.id != null) { try { sendOwn(JSON.stringify(M.refusal(msg.id, String(pauseFact.code), String(pauseFact.error || pauseFact.code), msg.sessionId == null ? null : String(msg.sessionId)))); } catch { /* gone */ } }
+        if (msg.id != null) { try { sendOwn(JSON.stringify(M.refusal(msg.id, String(uf.code), String(uf.error || uf.code), msg.sessionId == null ? null : String(msg.sessionId)))); } catch { /* gone */ } }
         return;
       }
+      if (viewPass) g.unreadShown = (g.unreadShown || 0) + 1;
       // the owner's ruling (2026-09-27): no switch — every class but read / session / harmless is refused while the user drives
       const v = g.mode === M.SCOPE_MODE ? M.judgeScope(msg, g.scope, { place: g.place || null }) : M.judge(msg, g.scope, { paused: credit ? false : paused, browser: conn.browser, place: g.place || null });   // (lane chrome-157: the browser's version names itself in an unclassified refusal; r2: this connection's) // lane browser-shared-profile-freeze: the scope road passes every call
       if (v.kind === 'refuse') {
@@ -545,7 +553,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
         // S3: heard ONCE per channel it asked on — a copy on a channel it never asked for (the window's own) is the mediator's alone
         const deliver = !!(guid && g.scope.downloads.has(guid) && conn.asked && conn.asked.get(msg.sessionId == null ? '' : String(msg.sessionId)) === true);
         const ended = msg.method === 'Browser.downloadProgress' && (p0.state === 'completed' || p0.state === 'canceled');
-        if (deliver && unreadPausedOf(g)) g.unreadDropped = (g.unreadDropped || 0) + 1; else if (deliver) { try { sendClient(String(data)); } catch { /* gone */ } } else g.dropped = (g.dropped || 0) + 1;   // (lane chrome-157, the vault-login rebase: a download's frames pass the scrub by value too, as every frame the agent receives)
+        if (deliver && unreadStateOf(g)) g.unreadDropped = (g.unreadDropped || 0) + 1; else if (deliver) { try { sendClient(String(data)); } catch { /* gone */ } } else g.dropped = (g.dropped || 0) + 1;   // (lane chrome-157, the vault-login rebase: a download's frames pass the scrub by value too, as every frame the agent receives)
         if (ended && guid) {
           if (mine) stepWindow(g.profileId, { kind: 'end', guid }, { g, conn });
           const rec = g.scope.downloads.get(guid);
@@ -603,7 +611,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
       }
       if (msg.id != null) return; // a reply to nothing we forwarded
       let ev = M.filterEvent(msg, g.scope);
-      if (ev && unreadPausedOf(g)) { g.unreadDropped = (g.unreadDropped || 0) + 1; return; }   // row B-a64a: past the lease's unread bound no event reaches its daemon (counted; said at the lift)
+      if (ev) { const us = unreadStateOf(g); if (us && !(us === 2 && M.UNREAD_VIEW_EVENTS.has(msg.method))) { g.unreadDropped = (g.unreadDropped || 0) + 1; return; } if (us === 2) g.unreadShown = (g.unreadShown || 0) + 1; }   // row B-a64a: past the lease's unread bound no event reaches its daemon (counted; said at the lift) — but the person's own view's frames (r9197 (2))
       M.withhold(conn.withheld, msg, { shown: !!ev });   // B-70af: what this connection was not shown is kept (replayed if the keeper admits it); shown or destroyed ends it
       if (!ev) { g.dropped = (g.dropped || 0) + 1; return; }
       deliverEvent(ev, ev === msg ? String(data) : null);
@@ -614,10 +622,15 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     up.on('error', () => closeBoth(1011, 'upstream error'));
   }
 
-  /** row B-a64a: is this grant's channel paused past its lease's unread bound (the pause fact a refusal object)? */
-  function unreadPausedOf(g) { try { const f = typeof g.paused === 'function' ? g.paused() : null; return !!(f && typeof f === 'object' && f.code); } catch { return false; } }
-  /** row B-a64a: the events a grant's channel did not forward while paused past the unread bound — read once at the lift (→ null: no grant) */
-  function takeUnreadDropped({ profileId, browserKey } = {}) { const g = grantOf(profileId, browserKey); if (!g) return null; const n = g.unreadDropped || 0; g.unreadDropped = 0; return n; }
+  /** row B-a64a (r9197 (7)): the unread part of a grant's pause — ONE cheap fact of its own a call or an event reads (the keeper's
+   *  `unread` predicate: 0 none · 1 paused past the bound · 2 paused with a viewer of the person attached), never the whole paused() */
+  function unreadStateOf(g) { try { return typeof g.unread === 'function' ? (Number(g.unread()) || 0) : 0; } catch { return 0; } }
+  const UNREAD_FALLBACK = Object.freeze({ code: 'groups_unread_bound', error: 'whether this lease is still yours through a Task Group could not be read for 60 s — nothing was done; your lease is kept and works again by itself once it reads' });
+  /** the refusal the pause says (the keeper's own words in its pause fact, else the code's own) */
+  function unreadFactOf(g) { let f = null; try { f = typeof g.paused === 'function' ? g.paused() : null; } catch { f = null; } return f && typeof f === 'object' && f.code ? f : UNREAD_FALLBACK; }
+  /** row B-a64a: what a grant's channel did while paused past the unread bound — read once at the lift (→ null: no grant): the events it
+   *  did not forward, and apart (r9197 (2)) the person's own view's calls and frames it let through */
+  function takeUnreadDropped({ profileId, browserKey } = {}) { const g = grantOf(profileId, browserKey); if (!g) return null; const out = { dropped: g.unreadDropped || 0, shown: g.unreadShown || 0 }; g.unreadDropped = 0; g.unreadShown = 0; return out; }
 
   // ── lifecycle ──
   function listen() {
@@ -636,7 +649,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   /** ONE grant per (profile, conversation): minted on first ask, re-used
    *  after (the upstream and the paused reader refreshed; the scope KEPT — a
    *  lease that re-attaches keeps its tabs; `targetIds` are ADDED). */
-  async function grantFor({ profileId, browserKey, upstream = null, targetIds = [], paused = null, place = null, mode = M.MEDIATED_MODE } = {}) {
+  async function grantFor({ profileId, browserKey, upstream = null, targetIds = [], paused = null, unread = null, place = null, mode = M.MEDIATED_MODE } = {}) {
     if (!profileId || !browserKey) throw Object.assign(new Error('a grant names a profile and a conversation'), { code: 'bad-request' });
     await listen();
     { const pend = adopting.get(String(profileId)); if (pend) await Promise.race([pend, new Promise((res) => { const t = setTimeout(res, ADOPT_WAIT_MS); if (t.unref) t.unref(); })]); }   // (lane chrome-157, W6: the adoption's put-back before the first grant)
@@ -650,6 +663,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     for (const t of targetIds || []) admitInto(g, t);
     g.mode = mode === M.SCOPE_MODE ? M.SCOPE_MODE : M.MEDIATED_MODE; // lane browser-shared-profile-freeze: the road the keeper judged (leaseRoadVerdict)
     if (typeof paused === 'function') g.paused = paused;
+    if (typeof unread === 'function') g.unread = unread;   // row B-a64a (r9197 (7)): the unread part, cheap
     if (typeof place === 'function') g.place = place;   // B-9584 (B), r2311 (3)(4): the profile's location kind, read live at a geolocation call
     if (upstream !== undefined && upstream !== g.upstream) repointGrant(g, upstream);
     return { token: g.token, url: M.mediatedBrowserUrl({ port, token: g.token }), httpBase: M.mediatedHttpBase({ port, token: g.token }), view: view(g) };
@@ -965,7 +979,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
   function admitInto(g, targetId) {
     const was = M.inScope(g.scope, targetId);
     M.admitTarget(g.scope, targetId);
-    for (const c of g.conns) { const ev = M.replayOnAdmit(c.withheld, targetId, { wasInScope: was }); if (ev && c.deliver) c.deliver(ev); }
+    for (const c of g.conns) { const ev = M.replayOnAdmit(c.withheld, targetId, { wasInScope: was }); if (ev && unreadStateOf(g)) { g.unreadDropped = (g.unreadDropped || 0) + 1; continue; } if (ev && c.deliver) c.deliver(ev); }   // row B-a64a (r9197 (3)): a replay is counted and skipped while paused
   }
   function grantOf(profileId, browserKey) { const t = byKey.get(M.grantKey(profileId, browserKey)); return t ? grants.get(t) : null; }
   function urlFor(profileId, browserKey) { const g = grantOf(profileId, browserKey); return g && port ? M.mediatedBrowserUrl({ port, token: g.token }) : null; }

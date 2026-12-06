@@ -3565,8 +3565,8 @@ function auditVerbOf(argv) {
   const a = (Array.isArray(argv) ? argv : []).map((x) => String(x)).filter((x) => !x.startsWith('-'));
   return (a[0] || '').slice(0, 32) || null;
 }
-function auditLine({ at = 0, sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null } = {}) {   // row B-a64a: + a count (the events a paused channel did not forward)
-  return JSON.stringify({ at: Number(at) || 0, sessionId: sessionId == null ? null : String(sessionId), browserKey: browserKey == null ? null : String(browserKey), profileId: profileId == null ? null : String(profileId), verb: verb == null ? null : String(verb).slice(0, 32), ok: !!ok, ...(peer ? { peer: String(peer).slice(0, 16), conversation: conversation == null ? null : String(conversation).slice(0, 200) } : {}), ...(Number.isSafeInteger(count) && count >= 0 ? { count } : {}) });   // row B-98ea lane A: a linked holder's line names its link and the key its VibeSpace states
+function auditLine({ at = 0, sessionId = null, browserKey = null, profileId = null, verb = null, ok = true, peer = null, conversation = null, count = null, shown = null } = {}) {   // row B-a64a: + a count (the events a paused channel did not forward) and apart what the person's own view let through
+  return JSON.stringify({ at: Number(at) || 0, sessionId: sessionId == null ? null : String(sessionId), browserKey: browserKey == null ? null : String(browserKey), profileId: profileId == null ? null : String(profileId), verb: verb == null ? null : String(verb).slice(0, 32), ok: !!ok, ...(peer ? { peer: String(peer).slice(0, 16), conversation: conversation == null ? null : String(conversation).slice(0, 200) } : {}), ...(Number.isSafeInteger(count) && count >= 0 ? { count } : {}), ...(Number.isSafeInteger(shown) && shown >= 0 ? { shown } : {}) });   // row B-98ea lane A: a linked holder's line names its link and the key its VibeSpace states
 }
 
 // ── §3.8 layer ① bookkeeping: what a session was LAST TOLD ────────────────
