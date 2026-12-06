@@ -1,9 +1,6 @@
 {
   "_": "B-1279 (主开发 r9818 (5) / r9983 (f)): THE SOCKET BASE's DEBT — every hub a suite starts OUTSIDE the one scrub and the shared starter is handed no run's own socket folder (VIBESPACE_BROWSER_SOCKET_BASE: the scrub hands it back, the starter hands it), so where its home is too long its keeper falls back to the machine's shared short folder (the end's judge then reds the row). One row a file, its count of such hub starts: the scrub debt table's hub column (scripts/fixtures/start-scrub-debt.json rows.<lane>.<file>.hub). test-pid-identity holds it: a hub start outside with no row, or above its row, is red; a row above the scrub's count stands, printed, until it is lowered; the ratchet [rows, starts] only falls.",
   "rows": {
-    "scripts/test-browser-live-ui.mjs": 1,
-    "scripts/test-browser-profiles-ui.mjs": 1,
-    "scripts/test-browser-propose-chrome.mjs": 1,
     "scripts/test-channel-threads-ui.mjs": 1,
     "scripts/test-channel-window-render.mjs": 1,
     "scripts/test-channels-aggregate-ui.mjs": 1,
@@ -97,6 +94,10 @@
     [
       91,
       95
+    ],
+    [
+      88,
+      92
     ]
   ]
 }
