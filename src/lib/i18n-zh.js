@@ -18182,7 +18182,7 @@ export default {
   "the archive has no room for more — nothing was dropped": "归档已没有空间——没有丢弃任何内容",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "this account no longer offers its earlier mail": "这个账号已不再提供更早的邮件",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "it could not go on": "无法继续",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
-  "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. Stop at any time — nothing is deleted.": "更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。随时可以停止——不会删除任何内容。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted.": "更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。它在后台持续进行，重启后也会继续，直到你停止它；不会删除任何内容。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "about {n} threads a day, at the {units} vendor units a minute this account gives the background": "每天约 {n} 个会话（按这个账号每分钟分给后台的 {units} 个平台额度单位）",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "{n} threads could not be read — a new fetch lists them again": "{n} 个会话没能读取——再次抓取时会重新列出它们",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "This account's earlier-mail record is of a kind this version does not read — it is kept as it is, and nothing is fetched.": "这个账号的更早邮件记录是本版本读不懂的类型——原样保留，不抓取任何内容。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
@@ -18197,5 +18197,8 @@ export default {
   "a new press goes on from where it stopped": "再按一次会从停下的地方继续",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first": "抓取全部更早的邮件：在后台读取每个更早会话的标题、参与人和日期，新邮件始终优先",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "Fetch all earlier mail": "抓取全部更早的邮件",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
-  "Its archive of older mail ({size}) stays on this server too — a removal never deletes it.": "它的更早邮件归档（{size}）也会留在这台服务器上——移除绝不会删除它。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Its archive of older mail ({size}) stays on this server — a removal never deletes it, and nothing shows it again, even if this mailbox is added back.": "它的更早邮件归档（{size}）会留在这台服务器上——移除绝不会删除它，但之后不会再显示，即使重新添加这个邮箱也一样。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "this account's id is too long for the archive — nothing of it can be kept": "这个账号的 ID 太长，归档存不下——它的内容都无法保存",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
+  "It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.": "它抓取这个账号「邮箱范围」设置所涵盖的邮件：{what}。要抓取更多，请在这个账号的设置里放宽该设置；改动从下一页起生效，已保存的内容不会被移除。",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
+  "{n} threads could not be read so far": "目前有 {n} 个会话没能读取",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
 };

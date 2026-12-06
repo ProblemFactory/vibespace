@@ -18181,7 +18181,7 @@ export default {
   "the archive has no room for more — nothing was dropped": "アーカイブにこれ以上の空きがありません。何も破棄していません",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "this account no longer offers its earlier mail": "このアカウントは以前のメールを提供しなくなりました",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "it could not go on": "続けられませんでした",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
-  "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. Stop at any time — nothing is deleted.": "以前のメールの一覧は各スレッドが始まった日時の順に並びます。スレッドのメッセージは開いたときに取得します。いつでも停止できます。何も削除しません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted.": "以前のメールの一覧は各スレッドが始まった日時の順に並びます。スレッドのメッセージは開いたときに取得します。バックグラウンドで続き、再起動の後も、停止するまで続きます。何も削除しません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "about {n} threads a day, at the {units} vendor units a minute this account gives the background": "1 日あたり約 {n} スレッド（このアカウントがバックグラウンドに割り当てる毎分 {units} ベンダー単位で）",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "{n} threads could not be read — a new fetch lists them again": "{n} 件のスレッドを読み込めませんでした。次の取得で改めて一覧に載せます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "This account's earlier-mail record is of a kind this version does not read — it is kept as it is, and nothing is fetched.": "このアカウントの以前のメールの記録は、このバージョンでは読めない種類です。そのまま残し、何も取得しません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
@@ -18196,5 +18196,8 @@ export default {
   "a new press goes on from where it stopped": "もう一度押すと止まったところから続けます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first": "以前のメールをすべて取得：以前の各スレッドの件名・参加者・日付をバックグラウンドで読み込みます。新着メールが常に優先されます",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
   "Fetch all earlier mail": "以前のメールをすべて取得",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
-  "Its archive of older mail ({size}) stays on this server too — a removal never deletes it.": "以前のメールのアーカイブ（{size}）もこのサーバーに残ります。削除しても消えることはありません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "Its archive of older mail ({size}) stays on this server — a removal never deletes it, and nothing shows it again, even if this mailbox is added back.": "以前のメールのアーカイブ（{size}）はこのサーバーに残ります。削除しても消えることはありませんが、このメールボックスを追加し直しても再び表示されることはありません。",   // B-5ab4 unit 3, C4c (lane lg-providers): the all-mail walk's card words
+  "this account's id is too long for the archive — nothing of it can be kept": "このアカウントの ID はアーカイブには長すぎます。その内容は保存できません",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
+  "It fetches what this account's Mailbox setting covers: {what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.": "このアカウントの「メールボックス」設定が対象とするメールを取得します：{what}。もっと取得するには、このアカウントの設定でその範囲を広げてください。変更は次のページから適用され、保存済みのものは削除されません。",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
+  "{n} threads could not be read so far": "これまでに {n} 件のスレッドを読み込めませんでした",   // B-5ab4 unit 3's follow (lane lg-providers, 主开发 r9469): the walk's card words
 };

@@ -6753,6 +6753,10 @@ function create(deps = {}) {
   const coldWalkTimers = new Map();
   /** account id → { threads (named, not landed), page ({at, ids, i, next} | null), nextToken, delta (counts not saved yet), whySaved } */
   const coldWalkMem = new Map();
+  /** r9469 (a): account id → the ids of threads landed in a segment whose manifest was owed (the store writes it later; it reads that
+   *  segment only at its next read) — kept for the life of the process, so no walk in it names or lands them again (at most 20 000) */
+  const coldPendingIds = new Map();
+  const coldPendingOf = (id) => { let p = coldPendingIds.get(id); if (!p) { p = new Set(); coldPendingIds.set(id, p); } return p; };
   const isAllMail = (rec) => { try { return registry.capsOf(rec.kind).walk === 'all-mail'; } catch { return false; } };
   const coldWalkOf = (rec) => ColdWalk.readColdWalk(rec && rec.coldWalk);
   const coldArchived = (rec) => { const a = rec && rec.archive; return !!(a && typeof a === 'object' && Number.isSafeInteger(a.next) && a.next > 0); };
@@ -6761,7 +6765,7 @@ function create(deps = {}) {
    *  null while the archive is not read (the walk HOLDS then: an archive not read is never taken for an empty one, so nothing that may
    *  stand there is named again; the doors' «listed» answers false there). */
   const coldLive = (acct, id) => { const c = store.cold; if (!c || !c.holds(acct)) return null; const pr = c.probe(acct, String(id)); return pr ? pr.live === true : null; };
-  const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1 }; coldWalkMem.set(id, m); } return m; };
+  const coldMemOf = (id) => { let m = coldWalkMem.get(id); if (!m) { m = { threads: [], page: null, nextToken: undefined, delta: {}, whySaved: null, seenSeg: -1, ended: false, listedBy: undefined, pending: { rows: 0, bytes: 0, landings: 0 }, tries: new Map() }; coldWalkMem.set(id, m); } return m; };
   /** r9356 (4): THE COLD STORE STARTS ONLY FOR A PERSON's ACT — a mail record a person switched on, or one whose archive exists. */
   function coldStartOwed() {
     const cold = store && store.cold;
@@ -6800,8 +6804,16 @@ function create(deps = {}) {
     if (!(Number.isSafeInteger(next) && next > n0) && !(bytes > 0)) return;
     r0.archive = { next: Math.max(n0, Number.isSafeInteger(next) ? next : 0), bytes: (Number(a && a.bytes) || 0) + Math.max(0, Number(bytes) || 0) };
   }
-  /** the counts judged since the last write, folded into the record's state; the check raised to a segment the walk met (r: the record) */
-  const coldFold = (m, w, r = null) => { const d = m.delta; m.delta = {}; if (r && m.seenSeg >= 0) coldCheckTo(r, m.seenSeg + 1); return ColdWalk.counted(w, d); };
+  /** the counts judged since the last write, folded into the record's state; the check raised to a segment the walk met (r: the record);
+   *  a batch landed with its manifest owed (r9469 (a)) counted here, at the next write of any kind — its rows, its bytes, the check raised
+   *  to at least 1 (the archive shown; its own number is the store's) */
+  const coldFold = (m, w, r = null) => {
+    const d = m.delta; m.delta = {};
+    let x = ColdWalk.counted(w, d);
+    if (r && m.seenSeg >= 0) coldCheckTo(r, m.seenSeg + 1);
+    if (r && m.pending.rows > 0) { coldCheckTo(r, 1, m.pending.bytes); x = ColdWalk.landed(x, { rows: m.pending.rows, cursor: x.cursor, landings: m.pending.landings }); m.pending = { rows: 0, bytes: 0, landings: 0 }; }
+    return x;
+  };
   async function coldWalkStart(rec, { by = null } = {}) {
     if (by !== 'owner') return { ok: false, code: 'forbidden', error: "fetching all earlier mail is the person's own act — only the owner's press starts it" };
     const no = coldWalkRefusal(rec);
@@ -6838,17 +6850,34 @@ function create(deps = {}) {
     const batch = m.threads.slice();
     let r;
     try { r = await store.cold.land(rec.id, batch.map(({ id, title, participants, lastAt }) => ({ id, title, participants, lastAt }))); }
-    catch (err) { return { ok: false, code: (err && err.code) || 'failed', error: String((err && err.message) || err).slice(0, 200) }; }
-    // the segment and its manifest are durable: the threads leave memory, then the record's check and the cursor are written
+    catch (err) {
+      const code = (err && err.code) || 'failed';
+      // r9469 (a): A BATCH NEVER LANDS TWICE. «The segment landed, the manifest that names it is not on disk yet»: the batch IS landed
+      // (the store writes that owed manifest FIRST at its next landing, naming the segment) — it leaves memory now and is never landed
+      // again; its ids are remembered (a listing again in this process never names them: the store reads that segment only at its next
+      // read), its rows and bytes ride the next landing's record write; the cursor and the check stay until a manifest is durable (a
+      // stop before then: the stray segment is burned, its page listed again, each thread landed once)
+      if (code === 'cold-manifest-unwritten') {
+        const pend = coldPendingOf(rec.id);
+        for (const t of batch) if (pend.size < 20000) pend.add(t.id);
+        m.pending.rows += batch.length; m.pending.bytes += ColdWalk.segmentBytes(batch); m.pending.landings += 1;
+        m.threads = m.threads.slice(batch.length);
+      }
+      return { ok: false, code, error: String((err && err.message) || err).slice(0, 200) };
+    }
+    // the segment and its manifest are durable: the threads leave memory, then the record's check and the cursor are written — the
+    // record is changed in memory first (the store writes the whole object), so a write that fails is carried by the next one: the
+    // landing stands either way (r9469 (c): nothing listed again for it)
     m.threads = m.threads.slice(batch.length);
     const cursor = m.page ? m.page.at : (m.nextToken === undefined ? null : m.nextToken);
+    const listedBy = m.listedBy;   // the account's own query that cursor belongs to (r9469; undefined = not listed in this process)
     const bytes = ColdWalk.segmentBytes(batch);   // r9356 (5): the archive's size, summed on the record (the removal's sentence)
-    const ok = await coldWalkSave(rec, (r0) => { coldCheckTo(r0, Number(r.seg) + 1, bytes); const w = coldWalkOf(r0); if (w && !w.foreign) r0.coldWalk = ColdWalk.landed(coldFold(m, w, r0), { rows: batch.length, cursor }); });
+    const saved = await coldWalkSave(rec, (r0) => { coldCheckTo(r0, Number(r.seg) + 1, bytes); const w = coldWalkOf(r0); if (w && !w.foreign) r0.coldWalk = ColdWalk.landed(coldFold(m, w, r0), { rows: batch.length, cursor, listedBy }); });
     notify([]);
-    return { ok, rows: batch.length, seg: r.seg };
+    return { ok: true, saved, rows: batch.length, seg: r.seg };
   }
   /** a landing's refusal → the walk's next state: a store that will answer later HOLDS (the threads stay held), anything else ENDS by name */
-  const coldLandEnd = (code) => ({ 'cold-owner-unknown': 'owner-unknown', 'cold-held': 'held', 'cold-adoptable': 'adoptable', 'manifest-full': 'manifest-full', 'cold-full': 'archive-full' }[code] || null);
+  const coldLandEnd = (code) => ({ 'cold-owner-unknown': 'owner-unknown', 'cold-held': 'held', 'cold-adoptable': 'adoptable', 'manifest-full': 'manifest-full', 'cold-full': 'archive-full', 'cold-account-id': 'account-id' }[code] || null);   // r9469 (b): an account id the segment's head cannot carry never clears — an END by name
   async function coldWalkHoldAndSay(rec, why, ms, facts = null) {
     const m = coldMemOf(rec.id);
     const pacing = ColdWalk.PACING.includes(why);
@@ -6897,7 +6926,7 @@ function create(deps = {}) {
     if (!ans) return coldWalkHoldAndSay(rec, 'archive-not-ready', 60e3);
     const owed = ans.listingOwed || (Array.isArray(ans.torn) && ans.torn.length) ? `${ans.listingOwed ? 'tail' : 'whole'}:${(ans.torn || []).map((x) => x && x.seg).join(',')}` : null;
     if (owed && w.relistFor !== owed) {
-      m.page = null; m.nextToken = null;
+      m.page = null; m.nextToken = null; m.ended = false;
       await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign && x.on) r.coldWalk = ColdWalk.relist(coldFold(m, x, r), owed); });
     }
     const e = adapterFor(rec);
@@ -6905,23 +6934,44 @@ function create(deps = {}) {
     if (h) return coldWalkHoldAndSay(rec, h.why, Number(h.ms) || 60e3, h.facts || null);
     if (m.whySaved) { const was = m.whySaved; m.whySaved = null; await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = ColdWalk.run(x); }, { land: !ColdWalk.PACING.includes(was) }); }
     try {
+      if (!m.page && m.ended) {   // r9469 (c): the listing's END was reached — never its first page again: what is held lands, then done
+        const l = await coldWalkLand(rec);
+        if (!l.ok) { const endWhy = coldLandEnd(l.code); return endWhy ? coldWalkEnd(rec, endWhy) : coldWalkHoldAndSay(rec, 'archive-busy', 60e3); }
+        await coldWalkSave(rec, (r) => { const x = coldWalkOf(r); if (x && !x.foreign) r.coldWalk = ColdWalk.done(coldFold(m, x, r), now()); });
+        coldWalkMem.delete(rec.id); notify([]); return;
+      }
       if (!m.page) {
         const tok = m.nextToken === undefined ? w.cursor : m.nextToken;
-        const pg = await spendAs('walk', () => vendor(rec, e, () => e.adapter.allMailPage({ cursor: tok, limit: ColdWalk.PAGE_MAX })), () => coldWalkWanted(rec));
-        m.page = { at: tok || null, ids: Array.isArray(pg && pg.ids) ? pg.ids : [], i: 0, next: pg && pg.next ? pg.next : null };
+        const listedBy = m.listedBy !== undefined ? m.listedBy : w.listedBy;   // the query that token was given for (r9469: never handed to another)
+        const pg = await spendAs('walk', () => vendor(rec, e, () => e.adapter.allMailPage({ cursor: tok, limit: ColdWalk.PAGE_MAX, listedBy })), () => coldWalkWanted(rec));
+        // THE ACCOUNT's OWN SETTING AS IT STANDS AT EACH PAGE (r9469): a changed setting lists from its own first page (`restarted`);
+        // what is kept stays (a narrowing removes nothing), what is held from the earlier pages lands
+        const restarted = !!(pg && pg.restarted);
+        m.listedBy = pg && typeof pg.query === 'string' ? pg.query : null;
+        m.page = { at: restarted ? null : (tok || null), ids: Array.isArray(pg && pg.ids) ? pg.ids : [], i: 0, next: pg && pg.next ? pg.next : null };
         m.delta.listed = (m.delta.listed || 0) + m.page.ids.length;
       } else {
         let asked = 0;
         while (m.page.i < m.page.ids.length && asked < ColdWalk.NAME_STEP) {
+          // r9469 (d): A PERSON's READ NEVER WAITS BEHIND A STEP's NAMING READS — the live work (a person's refresh, a pass, the queue)
+          // is looked at between two names: owed ⇒ the step ends here, the walk holds behind it
+          if (asked > 0 && walkLiveOwed(rec, e)) return coldWalkHoldAndSay(rec, 'live', WALK_HOLD_MS);
           const id = String(m.page.ids[m.page.i]);
           const live = coldLive(rec.id, id);
           if (live === null) return coldWalkHoldAndSay(rec, 'archive-not-ready', 60e3);   // the archive is being read again: nothing named meanwhile
           if (live) { const pl = store.cold.placeOf(rec.id, id); if (pl && Number.isSafeInteger(pl.seg) && pl.seg > m.seenSeg) m.seenSeg = pl.seg; }   // the check owed a segment it does not count (coldCheckTo)
-          if (store.index.has(`${rec.id}/${id}`) || live || m.threads.some((x) => x.id === id)) { m.delta.skipped = (m.delta.skipped || 0) + 1; m.page.i++; continue; }   // hot, live in the archive, or held: no naming read
+          if (store.index.has(`${rec.id}/${id}`) || live || coldPendingOf(rec.id).has(id) || m.threads.some((x) => x.id === id)) { m.delta.skipped = (m.delta.skipped || 0) + 1; m.page.i++; continue; }   // hot, live in the archive, landed with its manifest owed, or held: no naming read
           asked++;
           let t = null;
           try { t = await spendAs('walk', () => vendor(rec, e, () => e.adapter.nameThread(id)), () => coldWalkWanted(rec)); }
-          catch (err) { if (!(err && err.code === 'not-found')) throw err; }   // gone between its listing and its naming: not named, the walk goes on
+          catch (err) {
+            if (err && err.code === 'not-found') { /* gone between its listing and its naming: not named, the walk goes on */ }
+            else if (err && err.code === 'vendor-error') {   // the round's should: a thread the vendor keeps refusing is counted with those that could not be read after 3 tries — never a stall
+              const k = (m.tries.get(id) || 0) + 1;
+              if (k < 3) { if (m.tries.size >= 1000) m.tries.clear(); m.tries.set(id, k); throw err; }
+              m.tries.delete(id);
+            } else throw err;
+          }
           m.page.i++;
           const line = t ? { id, title: typeof t.title === 'string' ? t.title : '', participants: typeof t.participants === 'string' ? t.participants : '', lastAt: Number(t.lastAt) } : null;
           if (line && ColdWalk.fits(line)) { m.threads.push(line); m.delta.named = (m.delta.named || 0) + 1; }
@@ -6931,6 +6981,7 @@ function create(deps = {}) {
       if (m.page && m.page.i >= m.page.ids.length) {   // the page judged whole: the cursor may pass it once its threads landed
         const nextTok = m.page.next;
         m.page = null; m.nextToken = nextTok;
+        if (!nextTok) m.ended = true;   // r9469 (c)
         if (!nextTok || ColdWalk.landFirst(m.threads.length, ColdWalk.PAGE_MAX)) {
           const l = await coldWalkLand(rec);
           if (!l.ok) { const endWhy = coldLandEnd(l.code); return endWhy ? coldWalkEnd(rec, endWhy) : coldWalkHoldAndSay(rec, 'archive-busy', 60e3); }
@@ -6941,7 +6992,7 @@ function create(deps = {}) {
       const code = err && err.code;
       // a kept page token the vendor no longer honours: the listing goes again from the top — every id already cold or hot is
       // skipped before any naming read (the plan's law: a refused cursor names no archived thread again)
-      if (err && err.detail && err.detail.cursorRefused) { m.page = null; m.nextToken = null; coldWalkLater(rec.id, walkGapMs(rec)); return; }
+      if (err && err.detail && err.detail.cursorRefused) { m.page = null; m.nextToken = null; m.ended = false; coldWalkLater(rec.id, walkGapMs(rec)); return; }
       if (code === 'not-supported') return coldWalkEnd(rec, 'not-supported');   // the adapter no longer offers the walk's reads: ended by name
       if (code === 'auth-expired') return coldWalkHoldAndSay(rec, 'sign-in', WalkStep.BOUNDS.signInHoldMs);
       if (code === 'rate-limited') return coldWalkHoldAndSay(rec, 'backoff', Math.max(1000, (Number(err.retryAfterSec) || 60) * 1000));

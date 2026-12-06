@@ -14,7 +14,7 @@
  *   on, by ('owner'), at (the press), phase (running | hold | stopped | done | ended), why (a hold's or an end's word), until,
  *   cursor (the listing's page token where the walk goes on: the page the last landing did not finish, or the next one),
  *   counts { listed, skipped, named, unnamed, landed, landings }, facts (a disk hold's numbers), relistFor (the store's owed answer
- *   this walk listed again for), startedAt, endedAt
+ *   this walk listed again for), listedBy (the account's own query the cursor belongs to — r9469), startedAt, endedAt
  * A record of another shape is HELD in place (`foreign`): nothing is written over it, the doors refuse by name.
  */
 
@@ -34,7 +34,7 @@ const MANIFEST_BYTES_MAX = 1024 * 1024;
 const ENTRY_BYTES = 64;
 const SEGS_MAX = Math.floor(MANIFEST_BYTES_MAX / ENTRY_BYTES);
 /** The END words a walk can carry (said by the card; a new press is a new walk from the first page). */
-const END_WHYS = Object.freeze(['owner-unknown', 'held', 'adoptable', 'manifest-full', 'archive-full', 'not-supported', 'vendor-limit', 'failed']);
+const END_WHYS = Object.freeze(['owner-unknown', 'held', 'adoptable', 'manifest-full', 'archive-full', 'account-id', 'not-supported', 'vendor-limit', 'failed']);   // account-id: an id the archive's head cannot carry (r9469 (b): a refusal that never clears is an END)
 /** The HOLD words (no vendor call; looked at again by the pump). */
 const HOLD_WHYS = Object.freeze(['disabled', 'bounds', 'index-held', 'vault-locked', 'sign-in', 'backoff', 'budget', 'share', 'live', 'disk', 'archive-not-ready', 'archive-busy', 'failed']);
 /** The walk's OWN PACING — not a pause: the share's minute spent, the account's minute spent, the live work first. A pause (every other
@@ -57,6 +57,7 @@ function readColdWalk(w) {
     why: typeof w.why === 'string' ? w.why : null, until: w.until == null ? null : num(w.until),
     cursor: typeof w.cursor === 'string' && w.cursor ? w.cursor : null, counts, facts: factsOf(w.facts),
     relistFor: typeof w.relistFor === 'string' && w.relistFor.length <= 4096 ? w.relistFor : null,
+    listedBy: typeof w.listedBy === 'string' && w.listedBy.length <= 4096 ? w.listedBy : null,
     startedAt: num(w.startedAt), endedAt: w.endedAt == null ? null : num(w.endedAt),
   };
 }
@@ -73,7 +74,7 @@ function begin(s, now) {   // the person's press — named `begin`: the models d
   if (s && s.foreign) return { state: s, said: 'foreign' };
   if (s && s.on && LIVE.includes(s.phase)) return { state: s, said: 'already' };
   const goesOn = !!(s && s.phase === 'stopped');
-  const state = { v: V, on: true, by: 'owner', at: now, phase: 'running', why: null, until: null, cursor: goesOn ? s.cursor : null, counts: goesOn ? { ...s.counts } : zero(), facts: null, relistFor: goesOn ? s.relistFor : null, startedAt: goesOn ? s.startedAt : now, endedAt: null };
+  const state = { v: V, on: true, by: 'owner', at: now, phase: 'running', why: null, until: null, cursor: goesOn ? s.cursor : null, counts: goesOn ? { ...s.counts } : zero(), facts: null, relistFor: goesOn ? s.relistFor : null, listedBy: goesOn ? s.listedBy : null, startedAt: goesOn ? s.startedAt : now, endedAt: null };
   return { state, said: goesOn ? 'goes-on' : 'started' };
 }
 /** The PERSON's stop: nothing more is read; what landed stays; the cursor and the counts are kept (a later press goes on from it). */
@@ -97,11 +98,12 @@ function counted(s, { listed = 0, skipped = 0, named = 0, unnamed = 0 } = {}) {
   c.listed += Math.max(0, listed); c.skipped += Math.max(0, skipped); c.named += Math.max(0, named); c.unnamed += Math.max(0, unnamed);
   return { ...s, counts: c };
 }
-/** A landing whose manifest is durable: its rows counted, the cursor moved to where the walk goes on. */
-function landed(s, { rows, cursor }) {
+/** A landing whose manifest is durable: its rows counted, the cursor moved to where the walk goes on — with the query that cursor
+ *  belongs to (`listedBy`: the account's own setting as it stood at that page; r9469 — another query's token is never handed on). */
+function landed(s, { rows, cursor, listedBy = undefined, landings = 1 }) {
   const c = { ...s.counts };
-  c.landed += Math.max(0, rows); c.landings += 1;
-  return { ...s, counts: c, cursor: typeof cursor === 'string' && cursor ? cursor : null };
+  c.landed += Math.max(0, rows); c.landings += Math.max(0, landings);
+  return { ...s, counts: c, cursor: typeof cursor === 'string' && cursor ? cursor : null, ...(listedBy !== undefined ? { listedBy: typeof listedBy === 'string' && listedBy ? listedBy : null } : {}) };
 }
 /** May this named thread land? The segment format's own refusals, judged for ONE thread before it joins a batch (a landing is ONE
  *  build: a thread it would refuse would refuse the whole landing): a well-formed id and title, text people, a whole date, its line

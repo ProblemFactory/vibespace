@@ -65,8 +65,9 @@ const tid = (i) => (0x18c4a00000000000n + BigInt(i)).toString(16);
 /** THE STAND-IN MAILBOX: `n` threads, newest first (the listing's order), each BEGAN an hour before the next newer one; the first `hot`
  *  are the account's live list (born hot by the pass); pages of `page` ids, the vendor's next page token an offset */
 function mailWorld({ n = 260, hot = 3, page = 100 } = {}) {
-  const threads = Array.from({ length: n }, (_, i) => ({ id: tid(i), title: `Made-up thread ${i}`, from: i % 2 ? 'userW' : 'userN', began: T0 - 86400e3 - i * 3600e3 }));
-  return { threads, byId: new Map(threads.map((t) => [t.id, t])), hot, page, pages: [], named: [], spent: [], refuse: new Set(), gone: new Set(), failNext: [], nameFail: null, gate: null, atGate: 0, listed: 0, authState: null };
+  // labels: one thread in two the inbox's, one in four «Work», one in four «Personal» (the account's own Mailbox setting chooses)
+  const threads = Array.from({ length: n }, (_, i) => ({ id: tid(i), title: `Made-up thread ${i}`, from: i % 2 ? 'userW' : 'userN', began: T0 - 86400e3 - i * 3600e3, labels: i % 2 === 0 ? ['INBOX'] : i % 4 === 1 ? ['Work'] : ['Personal'] }));
+  return { threads, byId: new Map(threads.map((t) => [t.id, t])), hot, page, pages: [], queries: [], named: [], spent: [], refuse: new Set(), gone: new Set(), failNext: [], nameFail: null, gate: null, atGate: 0, listed: 0, authState: null, onName: null };
 }
 function mailMod(world) {
   return {
@@ -88,16 +89,25 @@ function mailMod(world) {
           return { records: [m], anchor: `${id}-m1`, reachedAnchor: true, complete: true };
         },
         // the all-mail walk's two reads (src/channels/gmail.js allMailPage / nameThread), metered in the vendor's own units
-        async allMailPage({ cursor = null, limit = 100 } = {}) {
-          meter(10); world.pages.push(cursor);
+        // THE ACCOUNT's OWN MAILBOX SETTING, as Gmail's allMailPage reads it (r9469): the record's options AS THEY STAND (inbox by default,
+        // all, these labels); a token given for another query is never handed on (`restarted`: its own first page)
+        async allMailPage({ cursor = null, limit = 100, listedBy = null } = {}) {
+          const o = record.options || {}, scope = o.scope || 'inbox';
+          const want = scope === 'all' ? null : scope === 'labels' ? String(o.labels || '').split(',').map((x) => x.trim()).filter(Boolean) : ['INBOX'];
+          const q = want ? `labels:${want.join(',')}` : 'all';
+          const restarted = !!(cursor && listedBy != null && String(listedBy) !== q);
+          const tok = restarted ? null : cursor;
+          meter(10); world.pages.push(tok); world.queries.push(q);
           const f = world.failNext.shift();
-          if (f) throw new CH.ChannelError(f.code, f.words || 'refused', { retryable: true, detail: f.detail || {} });
-          if (cursor && world.refuse.has(cursor)) throw new CH.ChannelError('vendor-error', 'Invalid pageToken', { retryable: false, detail: { status: 400, cursorRefused: true } });
-          const at = cursor ? Number(String(cursor).slice(4)) : 0, size = Math.min(world.page, Number(limit) || 100);
-          return { ids: world.threads.slice(at, at + size).map((t) => t.id), next: at + size < world.threads.length ? `tok-${at + size}` : null };
+          if (f) { const e = new CH.ChannelError(f.code, f.words || 'refused', { retryable: true, detail: f.detail || {} }); if (f.retryAfterSec) e.retryAfterSec = f.retryAfterSec; throw e; }
+          if (tok && world.refuse.has(tok)) { world.refuse.delete(tok); throw new CH.ChannelError('vendor-error', 'Invalid pageToken', { retryable: false, detail: { status: 400, cursorRefused: true } }); }
+          const list = want ? world.threads.filter((t) => t.labels.some((l) => want.includes(l))) : world.threads;
+          const at = tok ? Number(String(tok).slice(4)) : 0, size = Math.min(world.page, Number(limit) || 100);
+          return { ids: list.slice(at, at + size).map((t) => t.id), next: at + size < list.length ? `tok-${at + size}` : null, query: q, restarted };
         },
         async nameThread(id) {
           meter(20); world.named.push(id);
+          if (world.onName) world.onName(id, world.named.length);
           const f = world.nameFail && world.nameFail(id, world.named.length);
           if (f) throw f;
           if (world.gone.has(id)) throw new CH.ChannelError('not-found', 'that thread is gone');
@@ -110,7 +120,7 @@ function mailMod(world) {
 }
 const row = (id, kind, extra = {}) => ({ id, kind, label: id, enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] }, lastPass: null, consecutiveFailures: 0, push: { enabled: false, claimedExclusive: 'unknown', state: null, lastEventAt: null, missRate: 0, demotedAt: null, demotedWhy: null, samples: [] }, scan: null, ...extra });
 const OWN = { email: 'userl@example.invalid' };
-const mailRow = (id, extra = {}) => row(id, 'mfk', { identity: { ...OWN }, linkedAt: T0 - 400 * 86400e3, ...extra });
+const mailRow = (id, extra = {}) => row(id, 'mfk', { identity: { ...OWN }, linkedAt: T0 - 400 * 86400e3, options: { scope: 'all' }, ...extra });
 const coldDir = (dir, acct = ACCT) => path.join(dir, 'channels', safeSeg(acct), 'cold');
 /** every archive folder under a data folder (none on a dark hub) */
 const coldFolders = (dir) => { const base = path.join(dir, 'channels'); try { return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(base, e.name, 'cold'))).map((e) => e.name); } catch { return []; } };
@@ -159,7 +169,7 @@ async function mkWorld({ world = null, dataDir = null, rows = null, mod = ENG, S
 const mkCut = () => { const c = { hit: false }; c.promise = new Promise((z) => { c.fire = () => { c.hit = true; z(); }; }); return c; };
 /** Run the looks: each advances the clock by its wait and is awaited (a stop point `cut` ends the drive: its step never returns);
  *  `until` ends it early; ends when the walk is off and no look is owed. */
-async function drive(W, { max = 2500, until = null, cut = null } = {}) {
+async function drive(W, { max = 2500, until = null, cut = null, expectEnd = true } = {}) {
   let n = 0;
   for (; n < max; n++) {
     if (until && until()) break;
@@ -172,18 +182,18 @@ async function drive(W, { max = 2500, until = null, cut = null } = {}) {
     if (cut) await Promise.race([l.run(), cut.promise]); else await l.run();
     if (cut && cut.hit) break;
   }
-  if (n >= max) ok(false, `the suite drove ${max} looks and the walk did not end — a harness line; the walk: ${JSON.stringify(W.walk())}`);
+  if (n >= max && expectEnd) ok(false, `the suite drove ${max} looks and the walk did not end — a harness line; the walk: ${JSON.stringify(W.walk())}`);
   return n;
 }
 const engineCopy = (edits, tag) => { let e = ENGINE_SRC; for (const [a, b, what] of edits) e = anchored(e, a, b, what); return MUTE.load('src/server/channels-engine.js', e, `cw-${tag}`); };
 
 try {
 // ── ⓪ GMAIL's OWN TWO READS ────────────────────────────────────────────────────────────────────────────────────────────────────
-console.log('⓪ Gmail\'s two reads: the whole mailbox by its own query, ids only; a thread named from its FIRST message, never cached');
+console.log('⓪ Gmail\'s two reads: the threads THE ACCOUNT\'s OWN MAILBOX SETTING covers, ids only; a thread named from its FIRST message, never cached');
 {
   const jsonRes = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
   const hdr = (name, value) => ({ name, value });
-  const gm = (mod) => {
+  const gm = (mod, options = {}) => {
     const calls = [];
     const fetchFn = async (url) => {
       const u = new URL(String(url));
@@ -209,30 +219,39 @@ console.log('⓪ Gmail\'s two reads: the whole mailbox by its own query, ids onl
     };
     let st = {};
     const tok = { token: { access_token: 'ya', expiresAt: T0 + 3600e3, refresh_token: 'r', scopes: [mod.SCOPE], email: OWN.email } };
-    const a = mod.create({ id: 'gmail-cw', options: {} }, { now: () => T0, fetch: fetchFn, named: () => false, state: { read: () => st, write: async (x) => { st = { ...st, ...x }; } },
+    const a = mod.create({ id: 'gmail-cw', options }, { now: () => T0, fetch: fetchFn, named: () => false, state: { read: () => st, write: async (x) => { st = { ...st, ...x }; } },
       tokens: { read: () => ({ token: tok.token, why: null }), async write(t) { tok.token = t; }, async clear() {} }, resolveIntegration: () => ({ values: { clientId: 'c', clientSecret: 's' }, why: null }), log: { warn() {}, log() {} } });
     return { a, calls };
   };
   const run = async (mod) => {
     const { a, calls } = gm(mod);
     const page = await a.allMailPage({});
+    // the account's own Mailbox setting (r9469): «These labels: Work», then «All mail»; a token given for another query is never handed on
+    const W2 = gm(mod, { scope: 'labels', labels: 'Work' }), work = await W2.a.allMailPage({}), moved = await W2.a.allMailPage({ cursor: 'p2', listedBy: 'label:INBOX' });
+    const W3 = gm(mod, { scope: 'all' }), all = await W3.a.allMailPage({});
+    const scopes = { inbox: calls[0] && calls[0].q, work: W2.calls[0] && W2.calls[0].q, all: W3.calls[0] && W3.calls[0].q, workQuery: work.query, movedToken: W2.calls[1] && W2.calls[1].token, movedRestarted: moved.restarted };
     let stale = null; try { await a.allMailPage({ cursor: 'stale' }); } catch (e) { stale = { code: e.code, refused: !!(e.detail && e.detail.cursorRefused) }; }
     const n0 = calls.length;
     const first = await a.nameThread(tid(1)), again = await a.nameThread(tid(1));
     const reads1 = calls.slice(n0).filter((c) => c.p === `/messages/${tid(1)}`).length;
     const gone = await a.nameThread(tid(2));
-    return { page, stale, first, again, reads1, gone, list: calls[0], caps: mod.caps };
+    return { page, stale, first, again, reads1, gone, list: calls[0], caps: mod.caps, scopes, all };
   };
   const g = await run(gmail);
   ok(g.caps.walk === 'all-mail' && g.caps.walkWhy === undefined, 'the mail adapter declares its walk by its capability row (`walk: all-mail`) — U2\'s «not here yet» is gone', { walk: g.caps.walk, walkWhy: g.caps.walkWhy });
-  ok(g.list && g.list.p === '/threads' && g.list.q === 'in:anywhere -in:spam -in:trash' && g.list.max === '100' && JSON.stringify(g.page) === JSON.stringify({ ids: [tid(1), tid(2)], next: 'p2' }),
-    'a page: the WHOLE mailbox by its own query whatever the account\'s scope (an inbox account here), at most 100, ids only and the vendor\'s next page token', { list: g.list, page: g.page });
+  ok(g.list && g.list.p === '/threads' && g.list.q === 'label:INBOX' && g.list.max === '100' && JSON.stringify(g.page) === JSON.stringify({ ids: [tid(1), tid(2)], next: 'p2', query: 'label:INBOX', restarted: false }),
+    'a page: THE ACCOUNT\'s OWN MAILBOX SETTING\'s query — an account at its default lists its inbox (r9469: the walk fetches what the setting covers, no more), at most 100, ids only, the vendor\'s next page token and the query it was given for', { list: g.list, page: g.page });
+  ok(g.scopes.work === 'label:Work' && g.scopes.workQuery === 'label:Work' && g.scopes.all === 'in:anywhere -in:spam -in:trash' && g.scopes.movedToken === null && g.scopes.movedRestarted === true,
+    '«These labels: Work» lists that label; «All mail» the whole mailbox but spam and trash; a page token given for ANOTHER query (the setting changed) is never handed on — its own first page, said `restarted`', g.scopes);
   ok(!!(g.stale && g.stale.code === 'vendor-error' && g.stale.refused), 'a kept page token the vendor no longer honours is typed in its own word (cursorRefused) — the walk lists from the top again', g.stale);
   ok(g.first.title === 'Made-up first subject' && g.first.participants === 'userW' && g.first.lastAt === T0 - 9e6 && g.reads1 === 2,
     'a thread named from its FIRST message (subject, who began it, its date) — and asked again the second time: the walk\'s name is never cached (a whole mailbox would fill the cache)', { first: g.first, reads: g.reads1 });
   ok(g.gone.title === 'Re: made-up kept' && g.gone.participants === 'userN, userW' && g.gone.lastAt === T0 - 5e6,
     'its first message gone (404): the thread read names it under its EARLIEST remaining message\'s date — not its latest, never its draft (r9356 fork 2: when it began)', g.gone);
-  const red = await run(MUTE.load('src/channels/gmail.js', anchored(fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8'), 'const lastAt = keep ? lastMailAt(msgs) : firstMailAt(msgs);', 'const lastAt = lastMailAt(msgs);', 'the walk\'s thread read under its latest date'), 'cw-gmail-latest'));
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8');
+  const wide = await run(MUTE.load('src/channels/gmail.js', anchored(GSRC, '      const q = query();\n      const restarted', "      const q = queryOf({ scope: 'all' });\n      const restarted", 'the walk listing the whole mailbox whatever the setting'), 'cw-gmail-wide'));
+  ok(wide.scopes.work === 'in:anywhere -in:spam -in:trash', `RED (a copy whose walk lists the whole mailbox whatever the account's setting — the round's must, as lined): a «These labels: Work» account lists «${wide.scopes.work}» — mail the person left out lands; the leg above would go red`, wide.scopes);
+  const red = await run(MUTE.load('src/channels/gmail.js', anchored(GSRC, 'const lastAt = keep ? lastMailAt(msgs) : firstMailAt(msgs);', 'const lastAt = lastMailAt(msgs);', 'the walk\'s thread read under its latest date'), 'cw-gmail-latest'));
   ok(red.gone.lastAt === T0 - 1e6, `RED (a copy whose thread read dates the walk's thread by its LATEST message): ${red.gone.lastAt === T0 - 1e6 ? 'its latest message' : red.gone.lastAt} — the older mail's list would not be ordered by when each thread began`, red.gone);
 }
 
@@ -287,6 +306,19 @@ const darkScene = async (mod = ENG) => {
   const red = engineCopy([['    if (!adapterRecords().adapters.some((r) => isAllMail(r) && (coldArchived(r) || coldWalkOn(r)))) return false;', '    if (!adapterRecords().adapters.some((r) => isAllMail(r))) return false;', 'a start for any mail account']], 'start-any');
   const r = await darkScene(red);
   ok(r.started === true, `RED (a copy that starts the cold store for any mail account): started ${r.started} at a start nobody pressed — the leg above would go red`, r);
+  // the round's should (lens three): a walk the owner STOPPED, with an archive — at a start the store may start for the archive, no walk goes on
+  const stoppedScene = async (mod = ENG) => {
+    const rows = [mailRow(ACCT, { coldWalk: { v: 1, on: false, by: 'owner', at: T0, phase: 'stopped', cursor: 'tok-100', counts: { landed: 7 } }, archive: { next: 1, bytes: 900 } })];
+    const W = await mkWorld({ mod, rows, start: true, pass: false });
+    await turns(40);
+    const out = { coldLooks: W.looks.filter((l) => String(l.id).startsWith('cold:')).length, phase: W.walk().phase };
+    W.eng.stop();
+    return out;
+  };
+  const st = await stoppedScene();
+  ok(st.coldLooks === 0 && st.phase === 'stopped', 'a walk the owner STOPPED (its archive on the record): after a start no walk goes on — no look owed, still «stopped»', st);
+  const sr = await stoppedScene(engineCopy([["  const coldWalkOn = (rec) => { const w = coldWalkOf(rec); return !!(w && !w.foreign && w.on === true && w.by === 'owner'); };", "  const coldWalkOn = (rec) => { const w = coldWalkOf(rec); return !!(w && !w.foreign && w.by === 'owner'); };", 'a resume that reads no «on»']], 'resume-stopped'));
+  ok(sr.coldLooks > 0, `RED (a copy whose resume reads no «on»): ${sr.coldLooks} look(s) owed for a stopped walk at a start — the leg above would go red`, sr);
 }
 
 // ── ③ THE WALK ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -324,7 +356,7 @@ console.log('④ a second walk adds nothing: every listed thread is hot or in th
   ok(s.said === 'started' && W.walk().phase === 'done' && W.world.named.length === named0 && !!d.man && !!d0.man && d.man.segs.length === d0.man.segs.length && W.rec().archive.next === 2 && W.walk().counts.skipped === 2150 && W.walk().counts.landings === 0,
     `a press after DONE is a new walk from the first page: it lists all 2 150, names ${W.world.named.length - named0}, lands nothing — the archive and its check as they were`, { named: W.world.named.length - named0, segs: d.man && d.man.segs.length, walk: W.walk() });
 }
-const noArchiveSkip = () => engineCopy([['          if (store.index.has(`${rec.id}/${id}`) || live || m.threads.some', '          if (store.index.has(`${rec.id}/${id}`) || false || m.threads.some', 'a skip that never reads the archive']], `no-skip-${engines.length}`);
+const noArchiveSkip = () => engineCopy([['          if (store.index.has(`${rec.id}/${id}`) || live || coldPendingOf(rec.id).has(id)', '          if (store.index.has(`${rec.id}/${id}`) || false || coldPendingOf(rec.id).has(id)', 'a skip that never reads the archive']], `no-skip-${engines.length}`);
 {
   const world = mailWorld({ n: 260 });
   const R = await mkWorld({ world, mod: noArchiveSkip() });
@@ -427,9 +459,9 @@ const shareScene = async (mod = ENG) => {
 {
   const s = await shareScene();
   ok(s.why === 'share' && s.spent >= 300 && s.spent <= 300 + 10 * 20 + 10, `THE SHARE's CEILING: inside one minute the walk spends ${s.spent} units of its 300 (10 % of 3 000; at most one step of ten naming reads and a page past the line), then HOLDS «waiting for the vendor's budget»`, s);
-  ok(s.served, 'a PERSON\'s own pass inside that minute is served (the walk spent only its share)', s);
+  ok(s.served, 'a PERSON\'s own pass inside that minute is served (the drain judges a forced pass, not the walk\'s share — the copy with no share serves it too, printed below)', s);
   const r = await shareScene(engineCopy([["    if (sh) return { why: 'share', ms: sh.retryAfterSec * 1000 };", "    if (false) return { why: 'share', ms: sh.retryAfterSec * 1000 };", 'a walk with no share']], 'no-share'));
-  ok(r.spent > 1000, `RED (a copy with no share): ${r.spent} units in the minute — the leg would go red`, r);
+  ok(r.spent > 1000, `RED (a copy with no share): ${r.spent} units in the minute — the leg would go red; the person's pass in that copy: ${r.served ? 'served' : 'NOT served'} (printed, the round's should: the forced pass is the drain's to judge)`, r);
 }
 const liveScene = async (mod = ENG) => {
   const world = mailWorld({ n: 260 });
@@ -488,8 +520,8 @@ console.log('⑨ an account\'s removal keeps its archive of older mail: the file
   const rm = await W.eng.remove(ACCT);
   await turns(20);
   const after = snap();
-  ok(view.walk.archiveBytes > 0 && /^Its archive of older mail \(\d+ KB\) stays on this server too — a removal never deletes it\.$/.test(words),
-    `THE SENTENCE: «${words}» — its size read from the record (the bytes summed at each landing)`, { bytes: view.walk.archiveBytes });
+  ok(view.walk.archiveBytes > 0 && /^Its archive of older mail \(\d+ KB\) stays on this server — a removal never deletes it, and nothing shows it again, even if this mailbox is added back\.$/.test(words),
+    `THE SENTENCE: «${words}» — its size read from the record (the bytes summed at each landing), and TRUE today (r9469 (f)): nothing shows it again, even after the same mailbox is added back (the adoption is not built)`, { bytes: view.walk.archiveBytes });
   ok(!!(rm && rm.ok !== false) && !W.rec() && before.length > 0 && after === before, 'the account REMOVED: its archive\'s files stay, byte for byte (the kind\'s rule: nothing of it is deleted by a removal or a Stop)', { rm: rm && (rm.ok === false ? rm.code : 'ok') });
   ok(CC.archiveKeptText({ walk: { kind: 'all-mail', archiveBytes: 0 } }) === '' && CC.archiveKeptText({ walk: { kind: 'older-pager', archiveBytes: 5e6 } }) === '' && /\(2\.5 GB\)/.test(CC.archiveKeptText({ walk: { kind: 'all-mail', archiveBytes: 2.5 * GB } })),
     'an account with no archive says nothing more; a size is said in KB, MB or GB with a no-break space');
@@ -525,12 +557,24 @@ console.log('⑩ the card\'s words: the rate from held numbers and no total; «o
   const foreign = W({ foreign: true });
   const bounded = W({ on: false, phase: null, counts: null }, { walkBounded: true });
   const rate = 'about 53,731 threads a day, at the 750 vendor units a minute this account gives the background';
-  const order = "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. Stop at any time — nothing is deleted.";
-  ok(never.verb === 'start' && never.lines[0].text === `Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first — ${rate}` && never.lines[1].text === order,
-    'NEVER PRESSED: what the press does, its RATE at this share (no total, no made-up estimate), and «ordered by when each thread began» (r9356 fork 2) — the switch', never.lines.map((l) => l.text));
+  const order = "The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted.";
+  const covers = (what) => `It fetches what this account's Mailbox setting covers: ${what}. To fetch more, widen that setting in this account's settings; a change applies from the next page, and nothing already kept is removed.`;
+  ok(never.verb === 'start' && never.lines[0].text === `Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first — ${rate}` && never.lines[1].text === covers('Inbox') && never.lines[2].text === order,
+    'NEVER PRESSED: what the press does, its RATE at this share (no total, no made-up estimate), WHICH MAIL (the account\'s own Mailbox setting, how to fetch more, what a change does — r9469), «ordered by when each thread began» (r9356 fork 2) and that it goes on until stopped, also after a restart (r9469 (e)) — the switch', never.lines.map((l) => l.text));
+  ok(CC.coversText({ scope: 'all' }) === 'All mail (not spam or trash)' && CC.coversText({ scope: 'labels', labels: 'Work, Receipts' }) === 'These labels: Work, Receipts' && CC.coversText({ scope: 'query', query: 'from:userw' }) === 'A search query: from:userw' && CC.coversText({}) === 'Inbox' && CC.coversText(null) === 'Inbox',
+    'the setting in its OWN words, for each of its four choices (the adapter\'s option labels)');
+  const labelsCard = CC.walkLines({ ...base, options: { scope: 'labels', labels: 'Work' }, walk: { kind: 'all-mail', share: { pct: 25, unitsPerMin: 750, of: 3000 }, perDay: 53731, ownerKnown: true, on: false, phase: null, counts: null } });
+  ok(labelsCard.lines[1].text === covers('These labels: Work'), 'an account set to «These labels: Work» says so before the press', labelsCard.lines[1].text);
   ok(on.verb === 'stop' && on.lines[0].text === `Fetching earlier mail — 4,096 threads kept · ${rate}` && on.lines.some((l) => l.text === order), 'ON: the threads kept, the rate, the order line — and the Stop', on.lines.map((l) => l.text));
-  ok(share.lines[0].text === `Fetching earlier mail is paused — 10 threads kept · ${rate} — waiting for the vendor's budget` && share.lines[1].text === '2 threads could not be read — a new fetch lists them again' && share.lines[1].warn === true,
-    'PAUSED by its why; the threads that could not be read, and that a new fetch lists them again', share.lines.map((l) => l.text));
+  ok(share.lines[0].text === `Fetching earlier mail is paused — 10 threads kept · ${rate} — waiting for the vendor's budget` && share.lines[1].text === '2 threads could not be read so far' && share.lines[1].warn === true,
+    'PAUSED by its why; the threads that could not be read SO FAR (r9469 (b): no promise of the next press — a press after a Stop goes on from where it stopped)', share.lines.map((l) => l.text));
+  const doneUnread = W({ on: false, phase: 'done', counts: { landed: 9, unnamed: 2 } }), stoppedUnread = W({ on: false, phase: 'stopped', counts: { landed: 9, unnamed: 2 } });
+  ok(doneUnread.lines[1].text === '2 threads could not be read — a new fetch lists them again' && stoppedUnread.lines[1].text === '2 threads could not be read so far',
+    'after an END a new fetch lists them again (true: a new walk lists from the first page); after a Stop, «so far» (the next press goes on)', [doneUnread.lines[1].text, stoppedUnread.lines[1].text]);
+  const unknownEnd = W({ on: false, phase: 'ended', why: 'owner-unknown', counts: { landed: 0 }, ownerKnown: false }), knownEnd = W({ on: false, phase: 'ended', why: 'owner-unknown', counts: { landed: 0 }, ownerKnown: true });
+  const idEnd = W({ on: false, phase: 'ended', why: 'account-id', counts: { landed: 0 } });
+  ok(unknownEnd.verb === null && knownEnd.verb === 'start' && idEnd.verb === null && /^Fetching earlier mail ended: this account's id is too long for the archive — nothing of it can be kept — 0 threads kept$/.test(idEnd.lines[0].text),
+    'an end for the identity unknown gets its press back once the identity is known (r9469 (b)); an account id the archive cannot carry is an END by name, no press', { unknown: unknownEnd.verb, known: knownEnd.verb, id: idEnd.lines[0].text });
   ok(/the disk is nearly full — 1024 MB free, under the floor of 5120 MB$/.test(disk.lines[0].text) && /the archive of older mail is busy — it is tried again$/.test(busy.lines[0].text), 'the disk floor with both numbers; the archive busy', [disk.lines[0].text, busy.lines[0].text]);
   ok(stopped.verb === 'start' && stopped.lines[0].text === 'Fetching earlier mail stopped — 7 threads kept · a new press goes on from where it stopped' && done.lines[0].text === 'All earlier mail is listed — 2,147 threads kept' && done.verb === 'start',
     'STOPPED (a press goes on from where it stopped); DONE', [stopped.lines[0].text, done.lines[0].text]);
@@ -543,6 +587,187 @@ console.log('⑩ the card\'s words: the rate from held numbers and no total; «o
   ok(CC.walkMenuOf({ kind: 'all-mail', walk: null }, tid(5)) === null, 'a mail thread\'s own menu offers no walk (the account\'s card has it)');
   const PANEL = fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf8');
   ok(/a\.walkKind === 'all-mail' \? t\('Fetch all earlier mail'\) : t\('Fetch all earlier messages'\)/.test(PANEL), 'the card\'s switch reads «Fetch all earlier mail» on a mail account');
+}
+// ── ⑪ THE ACCOUNT's OWN MAILBOX SETTING (主开发 r9469, the round's must) ──────────────────────────────────────────────────────
+console.log('⑪ the walk fetches what the account\'s own Mailbox setting covers, no more — as it stands at each page; a narrowing removes nothing');
+const scopeScene = async (mod = ENG) => {
+  const world = mailWorld({ n: 600 });
+  const work = world.threads.filter((t) => t.labels.includes('Work')).map((t) => t.id);
+  // (1) «These labels: Work» — a walk over that setting alone
+  const W0 = await mkWorld({ world: mailWorld({ n: 600 }), mod, rows: [mailRow(ACCT, { options: { scope: 'labels', labels: 'Work' } })] });
+  await W0.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W0);
+  const d1 = archiveOnDisk(W0.dir), named1 = W0.world.named.slice();
+  W0.eng.stop();
+  // (2) WIDENED to All mail in the MIDDLE of one walk (the setting's own road: the record's options written in place, as setOptions
+  // writes them): the next page lists from the new setting's own first page; what is held lands; nothing kept is removed
+  const W = await mkWorld({ world, mod, rows: [mailRow(ACCT, { options: { scope: 'labels', labels: 'Work' } })] });
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' });
+  await drive(W, { until: () => world.pages.length >= 1 && world.named.length >= 20 });
+  const beforeChange = world.named.slice();
+  await W.eng.store.adapters.update(() => { W.rec().options = { scope: 'all' }; });
+  await drive(W);
+  const d2 = archiveOnDisk(W.dir);
+  // NARROWED back: a new walk names nothing new outside the setting, and removes nothing
+  await W.eng.store.adapters.update(() => { W.rec().options = { scope: 'labels', labels: 'Work' }; });
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+  const d3 = archiveOnDisk(W.dir);
+  const out = {
+    onlyWork: d1.ids.length > 0 && d1.ids.every((id) => work.includes(id)) && named1.every((id) => work.includes(id)) && beforeChange.every((id) => work.includes(id)),
+    workLanded: work.filter((id) => !world.threads.slice(0, 3).some((t) => t.id === id)).every((id) => d1.ids.includes(id)),
+    widenedAll: world.threads.slice(3).every((t) => d2.ids.includes(t.id)), widenedOnce: new Set(d2.ids).size === d2.ids.length,
+    narrowKept: d3.ids.length === d2.ids.length, queries: [...new Set(world.queries)],
+  };
+  W.eng.stop();
+  return out;
+};
+{
+  const sc = await scopeScene();
+  ok(sc.onlyWork && sc.workLanded, 'an account set to «These labels: Work»: ONLY its Work threads are listed, named and landed — a thread outside the setting never (r9469: no reach past what the person set)', sc);
+  ok(sc.widenedAll && sc.widenedOnce && sc.queries.includes('all'), 'the setting WIDENED to All mail while a walk ran: the next page lists from the new setting\'s own first page — every earlier thread lands, each once', sc);
+  ok(sc.narrowKept, 'NARROWED back to Work: a new walk lands nothing new outside it and REMOVES nothing already kept (r9469: a narrowing removes nothing, said on the card)', sc);
+  const r = await scopeScene(engineCopy([['e.adapter.allMailPage({ cursor: tok, limit: ColdWalk.PAGE_MAX, listedBy })', 'e.adapter.allMailPage({ cursor: tok, limit: ColdWalk.PAGE_MAX })', 'a page asked with no query of its token']], 'no-listed-by'));
+  ok(!r.widenedAll, `RED (a copy that hands the old setting's page token to the new one): after the widening, earlier threads never come (${r.widenedAll ? 'all landed' : 'some missing'}) — the leg above would go red`, r);
+}
+
+// ── ⑫ A BATCH NEVER LANDS TWICE (r9469 (a)) ───────────────────────────────────────────────────────────────────────────────
+console.log('⑫ a batch never lands twice: «the segment landed, its manifest is owed» — that batch counted once, never landed again');
+const owedScene = async (mod = ENG) => {
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world, mod });
+  const cold = W.eng.store.cold, real = cold.land; let once = true;
+  cold.land = async (a, t) => { const r = await real(a, t); if (once) { once = false; throw Object.assign(new Error('the segment landed but the manifest that names it is not on disk yet'), { code: 'cold-manifest-unwritten' }); } return r; };
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+  const d = archiveOnDisk(W.dir);
+  const out = { lines: d.ids.length, unique: new Set(d.ids).size, landed: W.walk().counts.landed, bytesRec: W.rec().archive && W.rec().archive.bytes, bytesDisk: d.bytes, next: W.rec().archive && W.rec().archive.next, phase: W.walk().phase };
+  W.eng.stop();
+  return out;
+};
+{
+  const o = await owedScene();
+  ok(o.lines === 257 && o.unique === 257 && o.landed === 257 && o.bytesRec === o.bytesDisk && o.next >= 1 && o.phase === 'done', `a manifest refusal after a durable segment, in a LIVING process: ${o.lines} lines for ${o.unique} threads, «${o.landed} kept», the record's bytes ${o.bytesRec} = the disk's ${o.bytesDisk} — the batch counted once, never landed again`, o);
+  const r = await owedScene(engineCopy([["      if (code === 'cold-manifest-unwritten') {", '      if (false) {', 'a walk that lands the held batch again']], 'owed-twice'));
+  ok(r.lines > r.unique, `RED (a copy that lands the held batch again, as lined): ${r.lines} lines for ${r.unique} threads, «${r.landed} kept» — the leg above would go red`, r);
+}
+
+// ── ⑬ AN END THAT NEVER CLEARS; A THREAD THE VENDOR KEEPS REFUSING (r9469 (b), the round's should) ─────────────────────────────
+console.log('⑬ a refusal that never clears is an END by name; a thread the vendor keeps refusing is counted after 3 tries, never a stall');
+{
+  const world = mailWorld({ n: 40 });
+  const W = await mkWorld({ world });
+  W.eng.store.cold.land = async () => { throw Object.assign(new Error('this account\'s id is too long for a segment\'s head'), { code: 'cold-account-id' }); };
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+  const words = CC.walkLines(W.row()).lines[0].text;
+  ok(W.walk().phase === 'ended' && W.walk().why === 'account-id' && /this account's id is too long for the archive/.test(words) && CC.walkLines(W.row()).verb === null, 'an account id the segment\'s head cannot carry: the walk ENDS «account-id», said by name, no press — never «tried again» for ever', { walk: W.walk(), words });
+  W.eng.stop();
+}
+const stuckScene = async (mod = ENG, expectEnd = true) => {
+  const world = mailWorld({ n: 60 });
+  const bad = world.threads[10].id;
+  world.nameFail = (id) => (id === bad ? new CH.ChannelError('vendor-error', 'the vendor answered 500') : null);
+  const W = await mkWorld({ world, mod });
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W, { max: expectEnd ? 2500 : 80, expectEnd });
+  const out = { phase: W.walk().phase, unnamed: W.walk().counts.unnamed, tries: world.named.filter((x) => x === bad).length };
+  W.eng.stop();
+  return out;
+};
+{
+  const k = await stuckScene();
+  ok(k.phase === 'done' && k.unnamed === 1 && k.tries === 3, `a thread the vendor keeps refusing (500): asked ${k.tries} times, then counted «could not be read» — the walk DONE, never stalled on it`, k);
+  const r = await stuckScene(engineCopy([['              if (k < 3) {', '              if (true) {', 'a thread asked for ever']], 'stuck'), false);
+  ok(r.phase !== 'done' && r.tries > 3, `RED (a copy that asks such a thread for ever): asked ${r.tries} times in 80 looks, the walk «${r.phase}» — the leg above would go red`, r);
+}
+
+// ── ⑭ THE LAST PAGE IS NOT LISTED AGAIN (r9469 (c)) ────────────────────────────────────────────────────────────────────────
+console.log('⑭ the last page is not listed again: a landing refused after the listing\'s end lands at the next look — the first page never again');
+const endScene = async (mod = ENG) => {
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world, mod });
+  const cold = W.eng.store.cold, real = cold.land; let once = true;
+  cold.land = async (a, t) => { if (once) { once = false; throw Object.assign(new Error('landed segments wait for their merge'), { code: 'cold-merge-behind' }); } return real(a, t); };
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+  const out = { pages: world.pages.length, firstPages: world.pages.filter((x) => x === null).length, phase: W.walk().phase, lines: archiveOnDisk(W.dir).ids.length };
+  W.eng.stop();
+  return out;
+};
+{
+  const e = await endScene();
+  ok(e.phase === 'done' && e.pages === 3 && e.firstPages === 1 && e.lines === 257, `a landing refused (a merge behind) after the listing's END: the next look lands what is held and the walk is DONE — ${e.pages} pages listed in all, the first page once`, e);
+  const r = await endScene(engineCopy([['        if (!nextTok) m.ended = true;   // r9469 (c)\n', '', 'a walk that forgets the listing ended']], 'no-ended'));
+  ok(r.firstPages > 1, `RED (a copy that forgets the listing's end): the first page listed ${r.firstPages} times — the whole listing again; the leg above would go red`, r);
+}
+
+// ── ⑮ A PERSON's READ NEVER WAITS BEHIND A STEP's NAMING READS (r9469 (d)) ───────────────────────────────────────────────────
+console.log('⑮ a person first, inside a step: the live work is looked at between two naming reads');
+const midScene = async (mod = ENG) => {
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world, mod });
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' });
+  let p = null, open = null, at = null;
+  world.onName = (id, k) => { if (k === 3 && !p) { world.gate = new Promise((z) => { open = z; }); at = k; p = W.eng.pass(ACCT, { force: true }); } };
+  // the first look lists, the second names — the person's pass begins at its third naming read
+  for (let i = 0; i < 2; i++) { const l = W.looks.shift(); W.clk.t += l.wait; await l.run(); }
+  const inStep = world.named.length, why = W.walk().why;
+  world.gate = null; if (open) open(); if (p) await p;
+  W.eng.stop();
+  return { inStep, why, at };
+};
+{
+  const m = await midScene();
+  ok(m.at === 3 && m.inStep === 3 && m.why === 'live', `a person's pass that begins at the step's third naming read: the step ENDS there (${m.inStep} named, not 10) and the walk holds «the live sync first»`, m);
+  const r = await midScene(engineCopy([["          if (asked > 0 && walkLiveOwed(rec, e)) return coldWalkHoldAndSay(rec, 'live', WALK_HOLD_MS);\n", '', 'a step that never looks between names']], 'no-mid-live'));
+  ok(r.inStep === 10, `RED (a copy that looks only between steps): ${r.inStep} named while the person's pass waited — the leg above would go red`, r);
+}
+
+// ── ⑯ WHAT IS HELD LANDS AT A STOP (r9356 fork 1; the round's should: its leg) ─────────────────────────────────────────────
+console.log('⑯ a Stop lands what is held: its segment written, the cursor on the page it stopped in');
+const stopScene = async (mod = ENG) => {
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world, mod });
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' });
+  await drive(W, { until: () => world.named.length >= 120 });
+  const held = world.named.length;
+  await W.eng.walkStop(ACCT, 'account', { by: 'owner' });
+  await drive(W, { max: 3, expectEnd: false });
+  const d = archiveOnDisk(W.dir);
+  const out = { held, segs: d.man ? d.man.segs.map((x) => x.rows) : [], cursor: W.rec().coldWalk.cursor, phase: W.walk().phase, landed: W.walk().counts.landed };
+  W.eng.stop();
+  return out;
+};
+{
+  const st = await stopScene();
+  ok(st.phase === 'stopped' && st.segs.length === 1 && st.segs[0] === st.held && st.landed === st.held && st.cursor === 'tok-100', `a Stop after ${st.held} named threads: ONE segment of ${st.segs[0]} lands, «${st.landed} kept», the cursor on the page it stopped in (tok-100) — a press goes on from there`, st);
+  const r = await stopScene(engineCopy([['      if (m.threads.length && store.cold && store.cold.stats().started) await coldWalkLand(rec);\n', '', 'a Stop that drops what is held']], 'stop-drops'));
+  ok(r.segs.length === 0, `RED (a copy whose Stop lands nothing): ${r.segs.length} segments after the Stop — what was named is lost; the leg above would go red`, r);
+}
+
+// ── ⑰ THE VENDOR's REFUSALS, EACH BY ITS BRANCH (the round's should: its legs) ──────────────────────────────────────────────
+console.log('⑰ the vendor\'s refusals: a rate limit\'s wait, an expired sign-in, a refused page token, a walk no longer offered');
+const refuseScene = async (plant, mod = ENG) => {
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world, mod });
+  plant(world);
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' });
+  { const l = W.looks.shift(); W.clk.t += l.wait; await l.run(); }   // the first look lists — and meets the planted refusal
+  const out = { phase: W.walk().phase, why: W.walk().why, wait: W.looks[0] ? W.looks[0].wait : null, pages: world.pages.slice(), named: world.named.length };
+  W.eng.stop();
+  return out;
+};
+{
+  const rl = await refuseScene((w) => w.failNext.push({ code: 'rate-limited', words: 'slow down', retryAfterSec: 120 }));
+  ok(rl.why === 'backoff' && rl.wait >= 120e3, `a rate limit with a wait of 120 s: the walk holds «the vendor asked to slow down», its next look ${rl.wait} ms away — never sooner`, rl);
+  const au = await refuseScene((w) => w.failNext.push({ code: 'auth-expired', words: 'the sign-in expired' }));
+  ok(au.why === 'sign-in', 'an expired sign-in: the walk holds «sign in again», no read meanwhile', au);
+  const ns = await refuseScene((w) => w.failNext.push({ code: 'not-supported', words: 'gone' }));
+  ok(ns.phase === 'ended' && ns.why === 'not-supported', 'a walk the adapter no longer offers: ENDED «not-supported», by name', ns);
+  const world = mailWorld({ n: 260 });
+  const W = await mkWorld({ world });
+  world.refuse.add('tok-100');
+  await W.eng.walkStart(ACCT, 'account', { by: 'owner' }); await drive(W);
+  const firsts = world.pages.filter((x) => x === null).length;
+  ok(W.walk().phase === 'done' && firsts === 2 && new Set(world.named).size === world.named.length && archiveOnDisk(W.dir).ids.length === 257, `a page token the vendor refuses: the listing goes again from the first page (listed ${firsts} times), no thread named twice, every thread landed once`, { firsts, named: world.named.length });
+  W.eng.stop();
+  const rr = await refuseScene((w) => w.failNext.push({ code: 'rate-limited', words: 'slow down', retryAfterSec: 120 }), engineCopy([["      if (code === 'rate-limited') return coldWalkHoldAndSay(rec, 'backoff',", "      if (false) return coldWalkHoldAndSay(rec, 'backoff',", 'a rate limit read as a failure']], 'no-ratelimit'));
+  ok(rr.why === 'failed' && rr.wait < 120e3, `RED (a copy that reads a rate limit as a failure): «${rr.why}», its next look ${rr.wait} ms away — sooner than the vendor asked; the leg above would go red`, rr);
 }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 5).join(' · ') : e}`); }
 finally {
