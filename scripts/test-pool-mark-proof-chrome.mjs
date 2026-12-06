@@ -25,6 +25,10 @@
 //   ⑨ 主开发 r8373 THE POOL's NOTICES IN THE PAGE's LANGUAGE — the blocked notice (with the guess) and a sign-in failure, each a REAL
 //      frame (account-pool-auto's said tree: its English beside its i18n) said by the page's own noticeWords as app.js says it, en and
 //      zh, a desk and a phone; zh says the WHOLE notice in Chinese, the vendor's words verbatim. Their reds: test-pool-auto (the census).
+//   ⑩ 主开发 r9268 (ii) (B-87fd (3), the pool stage's cure) A PIN THAT IS A CROSS MOVE SAYS THE RESTART BEFORE THE PRESS — the pin submenu
+//      as the billing switcher draws it (the REAL poolSubmenuModel rows and their words, the REAL showContextMenu) for a conversation a
+//      provider's member serves: each row onto a subscription member says «moves to Anthropic — the conversation restarts», en, zh and ja.
+//      Its red is in the fast suite (test-pool-placement-ui §4: the release's row says nothing)
 //   RED CONTROL (law 1: judged on a witness — a plant never in force is named in the closing line, never a quiet pass): Ⓐ the renderer
 //   WITHOUT the cards' page-language reader (chat-renderers' facts chain with its markProofCardFacts call anchored out, in an esbuild
 //   copy; the planted counter is the witness) ⇒ the zh card folds or stays English. Ⓑ has no red here: the fast suite holds the start
@@ -108,7 +112,8 @@ if (CREATED_LINES.length !== 1) { ok(false, `Ⓑ the created branch's start-proo
 const CREATED_LINE = CREATED_LINES[0].trim();
 const entry = `import { ChatStatusBar } from ${J(BAR)};
 import { refreshAnswerWords } from ${L('src/lib/account-wall-words.js')};
-import { showToast, usageDoorWords } from ${L('src/lib/utils.js')};
+import { showToast, usageDoorWords, showContextMenu } from ${L('src/lib/utils.js')};
+import { poolSubmenuModel, submenuNoteWords } from ${L('src/lib/pool-priority-model.js')};
 import { ChatRenderers } from ${L('src/lib/chat-renderers.js')};
 import { openSessionProps } from ${L('src/lib/session-props.js')};
 import { SettingsManager } from ${L('src/lib/settings.js')};
@@ -190,6 +195,12 @@ window.bootRefresh = (answer) => {   // the meter's own call: the route's answer
 };
 window.toastNow = () => { const els = [...document.querySelectorAll('#global-toasts .global-toast')], el = els[els.length - 1] || null, body = el ? el.querySelector('.global-toast-body') : null, r = el ? el.getBoundingClientRect() : null;
   return { text: body ? body.textContent.replace(/\\s+/g, ' ').trim() : '', cls: el ? el.className : '', whole: !!body && body.scrollWidth <= body.clientWidth + 1 && body.scrollHeight <= body.clientHeight + 1 && !!r && r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 }; };
+window.bootPinMenu = (f) => {   // ⑩ the pin submenu's rows as showBillingSwitcher builds them (its row words through submenuNoteWords)
+  const m = poolSubmenuModel({ pool: f.pool, auth: f.auth, pinId: null, live: true, applies: 'now', stateOf: () => null });
+  const items = m.rows.map((r) => { const note = submenuNoteWords(r, t); return { label: (r.checked ? '✓ ' : '') + (r.act === 'auto' ? t(r.name) : r.name) + (note ? ' · ' + note : ''), title: note || undefined, action: () => {} }; });
+  showContextMenu(24, 24, items); return true;
+};
+window.pinRows = () => [...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim());
 // LAW 2: a position is read PAINTED — after two animation frames
 window.painted = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(true))));
 // LAW 1's witness: the planted call's counter (the red copy's renderer)
@@ -214,7 +225,7 @@ web.get('/s1.css', (req, res) => res.type('css').send(CSS1));
 web.get('/:b.js', (req, res) => (/^(page|nofacts)$/.test(req.params.b) ? res.type('js').send(fs.readFileSync(path.join(ROOT, req.params.b + '.js'))) : res.status(404).end()));
 web.all(/^\/api\//, (req, res) => res.json({}));   // every read of the page: nothing known
 web.get('/', (req, res) => {
-  const lang = req.query.lang === 'zh' ? 'zh' : 'en', w = Number(req.query.w) || 1200, pad = req.query.phone === '1' ? 0 : 12, bundle = req.query.b === 'nofacts' ? 'nofacts' : 'page';
+  const lang = req.query.lang === 'zh' || req.query.lang === 'ja' ? req.query.lang : 'en', w = Number(req.query.w) || 1200, pad = req.query.phone === '1' ? 0 : 12, bundle = req.query.b === 'nofacts' ? 'nofacts' : 'page';
   res.type('html').send(`<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>try { localStorage.setItem('vibespace.lang', ${J(lang)}); } catch {}</script>
 <link rel="stylesheet" href="/s0.css"><link rel="stylesheet" href="/s1.css">
@@ -355,6 +366,21 @@ try {
     ok(!!tn && tn.whole && zhOk && vendorOk && guessOk && (lang !== 'en' || tag !== 'authfail' || tn.text === frame.text), `${at}: «${tn && tn.text.slice(0, 180)}» — one language, the guess said, the vendor's words verbatim, whole (an instant is the page's own words)`, tn);
     ok(await shot(`notice-${tag}-${lang}-${w}.png`, { x: 0, y: 0, width: S.vw, height: S.vh }), `${at}: pictured (notice-${tag}-${lang}-${w}.png)`);
   }
+  // ⑩ 主开发 r9268 (ii): THE PIN's CROSS MOVE SAID BEFORE THE PRESS — a conversation the provider Router serves, its pool's two subscription
+  // members: each row says the restart, in the page's language (en, zh, ja), pictured
+  { const ANTH = { id: 'anthropic', kind: 'anthropic', label: 'Anthropic' };
+    const F10 = { pool: { id: 'pool-x', name: 'Pool', current: 'acct-home', currentName: 'Home', memberOptions: [{ id: 'acct-home', name: 'Home', provider: ANTH }, { id: 'acct-work', name: 'Work', provider: ANTH }] },
+      auth: { source: 'pooled', name: 'Pool', poolTarget: 'Router', poolTargetId: 'pv-router', poolTargetProvider: { id: 'pv-router', kind: 'openai-chat', label: 'Router' }, placement: 'automatic', poolDefault: 'Home' } };
+    for (const lang of ['en', 'zh', 'ja']) {
+      const S = sizeOf(1200), at = `⑩ the pin submenu ${lang}`;
+      if (!ok(await open(lang, S) && (await ev(`window.bootPinMenu(${J(F10)})`)) === true, `${at}: the submenu drawn (the real model, the real menu)`)) continue;
+      const rows = await ev('window.painted().then(() => window.pinRows())');
+      const want = await T('moves to {provider} — the conversation restarts', { provider: 'Anthropic' });
+      const said = Array.isArray(rows) ? rows.filter((r) => r.includes(want)) : [];
+      ok(said.length === 2 && (lang === 'en' ? want === 'moves to Anthropic — the conversation restarts' : lang === 'zh' ? want === '移到 Anthropic——对话会重启' : want === 'Anthropic へ移す — 会話は再起動します'),
+        `${at}: both subscription rows say «${want}» before the press (${J(rows)})`, rows);
+      ok(await shot(`pin-cross-${lang}-1200.png`, await frameOf('.context-menu')), `${at}: pictured (pin-cross-${lang}-1200.png)`);
+    } }
   // RED CONTROL Ⓐ — the renderer without the cards' page-language reader: the zh «tries» card folds or stays English
   if (await open('zh', sizeOf(1200), { bundle: 'nofacts' }) && (await ev(`window.bootCard(${J(SC.cards.tries)}, 760)`)) === true) {
     const c = await ev('window.painted().then(() => window.card())'), pl = await ev('window.plants()');
