@@ -4193,10 +4193,26 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (!cliAsked(i)) return null;
     if (i && i.ok && Number.isInteger(i.pid) && i.pid !== d.pid) return null; // another daemon answers under that name: not this one's to re-own
     const url = endpointOfDaemon(d, rec);
-    const v = O.reownVerdict({ daemonAnswered: !!(i && i.ok), active: !!(i && i.active), ask: i && i.active && url ? await askPages({ cdpUrl: url }) : null });
+    // B-346d (主开发 r9290 / r9311): NOT ANSWERED IS NOT DEAD — the RECORDED process (its pid and start) whose session info ran out is
+    // asked through its pages too; ruling (i): a daemon RESTARTED under the record (the record names another process) is re-owned
+    // only on PROOF (it answers for this profile, its socket folder is the record's own namespace, it was born at or after the
+    // record's start) — where any of that is not proven it is REPORTED AND LEFT, the row says which pid holds the profile, never ended
+    const recorded = rec.pid === d.pid && String(rec.starttime) === String(d.starttime);
+    const answered = !!(i && i.ok);
+    const v = O.reownVerdict({ daemonAnswered: answered, active: !!(i && i.active), ask: url && ((i && i.active) || (!answered && recorded)) ? await askPages({ cdpUrl: url }) : null, recorded });
+    if (!recorded) {
+      const proven = answered && i.pid === d.pid && !!i.socketDir && !!rec.socketDir && String(i.socketDir) === String(rec.socketDir) && !(Number(d.starttime) < Number(rec.starttime));
+      if (!proven || v.act !== 're-own') {
+        const why = !answered ? 'it did not answer its session info within its bound' : !proven ? 'it is not proven this record\'s (its socket folder or its start)' : v.why;
+        rec.note = `a live browser daemon (pid ${d.pid}) still holds this profile — not the process the hub recorded, and ${why}: reported and left running, never ended`; dirty = true;
+        log.warn?.(`[browser] boot: the browser daemon pid ${d.pid} of ${p.id}${p.label ? ` "${p.label}"` : ''} REPORTED — ${rec.note}`);
+        return { act: 'report', why: rec.note };
+      }
+    }
     if (v.act === 're-own' && rec.egress) { const eg = await egressAdopt(rec); if (!eg.ok) { egressNotice(rec, p, eg); v.act = 'end'; v.why = eg.error; } } // lane engine-spi-egress r2: behind ITS proxy or ended
     if (v.act === 're-own') {
-      Object.assign(rec, { pid: d.pid, starttime: d.starttime, cdpUrl: url && /^wss?:/.test(url) ? url : rec.cdpUrl, state: 'ready', adoptedAt: now(), lastError: null, note: null, stoppedBy: null, endedAt: null });
+      Object.assign(rec, { pid: d.pid, starttime: d.starttime, cdpUrl: url && /^wss?:/.test(url) ? url : rec.cdpUrl, state: 'ready', adoptedAt: now(), lastError: null, note: v.silent ? v.why : null, stoppedBy: null, endedAt: null });
+      if (!recorded) { rec.notStartedByHub = true; noteDoor(p.id, "a hub start's re-own of a daemon that is not the process the hub recorded (proven: its namespace and its start)", d.pid); }   // r9284 ruling (i): said once, by the gone line's own mark
       recaptureBrowser(rec, 'boot'); dirty = true;
       log.log?.(`[browser] ${O.reownLine({ pid: d.pid, profileId: p.id, label: p.label, act: v.act, why: v.why })}`);
       return v;
@@ -4236,7 +4252,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // (its page answers) or ENDED with its Chrome — never left (the auto-update path is a plain restart: no special case)
         if (seenBy === 'boot' && unkept && browserAlive && p) {
           const r = await bootReown(d, rec, p);
-          if (r) { (r.act === 're-own' ? out.reowned : out.ended).push({ pid: d.pid, why: r.why, ...(r.result ? { result: r.result } : {}) }); orphanSeen.delete(id); continue; }
+          if (r) { (r.act === 're-own' ? out.reowned : r.act === 'report' ? out.reported : out.ended).push({ pid: d.pid, why: r.why, ...(r.result ? { result: r.result } : {}) }); orphanSeen.delete(id); continue; }   // B-346d r9284 (i): a restarted daemon not proven the record's is REPORTED and left
         }
         // …and THE OTHER HALF on every census: such a daemon's Chrome is asked (its endpoint, bounded) — silent since ⇒ ended past the bound
         if (unkept && browserAlive) { const url = endpointOfDaemon(d, rec); if (url) { const a = await probeCdp(url, { timeoutMs: answerAskMs || BS.ANSWER_ASK_MS }); if (a.ok || /^HTTP \d+/.test(String(a.error || ''))) seen.silentSince = null; else seen.silentSince = seen.silentSince || t; } }
@@ -6441,11 +6457,63 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const p = profile(String(profileId));
     return { wid, why: xw.why, ...PIC.xScopeOf(wid, await xRowsOf(xw.source.displaySession, { fresh: true }), { profileDir: p && p.dir }) };
   }
+  /** B-346d (主开发 r8989 / r9284): THE STOP's SWEEP OF ITS NAMESPACE, BY IDENTITY. Every session whose socket stands in the record's own
+   *  namespace folder (rec.socketDir) is asked the driver's launch-free word (session info, under that session, never a close-all: a
+   *  CLI call may START a daemon); one the answer proves (O.namespaceVerdict: its socket folder this namespace's, born at or after the
+   *  record's start) is ended by its pid and start — read again at each signal (endProcess) — its door noted FIRST; what is not
+   *  proven is LEFT and said with its pid (a table pid for one that did not answer: named, never signalled). Never a mediated or an
+   *  ephemeral profile's, never while a start runs → { asked, ended: [{session, pid, result}], left: [{session, pid, why}] } */
+  async function sweepNamespace(rec, p, why) {
+    const out = { asked: 0, ended: [], left: [] };
+    if (!rec || !isLocalRec(rec) || !rec.socketDir || !rec.ns || !p || isEph(p) || isMediated(p) || starting.has(rec.profileId)) return out;
+    let names = []; try { names = (await fs.promises.readdir(rec.socketDir)).filter((n) => n.endsWith('.sock')).map((n) => n.slice(0, -5)).filter(Boolean).slice(0, 64); } catch { names = []; }
+    if (!names.length) return out;
+    out.asked = names.length;
+    const answers = await Promise.all(names.map(async (session) => {
+      let i = null; try { i = await rt.info(rec.ns, { dir: p.dir || null, extraEnv: { AGENT_BROWSER_SESSION: session } }); } catch { i = null; }
+      const pid = i && Number.isInteger(i.pid) && i.pid > 1 ? i.pid : null;
+      return { session, answered: !!(i && i.ok), active: !!(i && i.active), pid, socketDir: i && i.socketDir ? String(i.socketDir) : null, starttime: pid ? await launchStart(pid) : null };
+    }));
+    if (answers.some((a) => !a.answered)) {   // named only: the process table's pid of a session that did not answer — never signalled
+      let ds = []; try { ds = O.daemonsFromRows(await (daemonTable || F.daemonRows)()); } catch { ds = []; }
+      for (const a of answers) if (!a.answered) { const d = ds.find((x) => x.env && x.env.AGENT_BROWSER_SESSION === a.session); if (d) a.tablePid = d.pid; }
+    }
+    const v = O.namespaceVerdict(answers, { runDir: rec.socketDir, recStart: rec.starttime });
+    for (const d of v.prove) {
+      noteDoor(rec.profileId, `the stop (${String(why).slice(0, 40)}): its namespace's session ${d.session}`, d.pid); // B-346d U1: named BEFORE it acts
+      const r = await endProcess(d.pid, d.starttime, { termMs: 1500, site: 'the keeper: its stop (its namespace)' });
+      if (r === 'ended' || r === 'gone') out.ended.push({ session: d.session, pid: d.pid, result: r });
+      else out.left.push({ session: d.session, pid: d.pid, why: r === 'survived' ? 'it survived SIGKILL' : 'it was not the same process at the signal: never signalled' });
+    }
+    out.left.push(...v.leave);
+    return out;
+  }
+  /** the sweep's words on the row and in the journal: what was ended, and what still stands (with its pid). A PERSON's Stop is attended
+   *  (主开发 r9284): its answer never says «stopped» while a daemon of that profile still stands — the row reads `failed` */
+  function saySweep(rec, sw, why) {
+    if (!sw || !sw.asked) return;
+    const p = profile(rec.profileId), label = p ? p.label : rec.profileId;
+    if (sw.ended.length) log.log?.(`[browser] ${rec.profileId} "${label}": the stop (${why}) ended ${sw.ended.length} daemon${sw.ended.length === 1 ? '' : 's'} of its namespace by identity: ${sw.ended.map((d) => `pid ${d.pid} (${d.session}, ${d.result})`).join(', ')}`);
+    if (!sw.left.length) return;
+    const t = `NOT stopped — a daemon of this profile still stands: ${sw.left.map((d) => `${d.pid ? `pid ${d.pid}` : 'a daemon'} (${d.session}: ${d.why})`).join('; ')}`;
+    rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${t}`;
+    if (why === 'user') rec.state = 'failed';
+    log.warn?.(`[browser] ${rec.profileId} "${label}": ${t}`);
+  }
   async function stop(profileId, { why = 'user' } = {}) {
     ensureLoaded();
     const rec = reg.browsers[profileId];
     if (!rec) throw namedError('not-found', `no browser record for ${profileId}`);
-    if (!B.isLiveBrowser(rec)) return browserView(rec);
+    if (!B.isLiveBrowser(rec)) {
+      // B-346d (主开发 r8989 / r9284): a record that is not live (its daemon gone, or stopped at a hub start) is no Stop's no-op while
+      // its namespace still runs a daemon — the sweep by identity; nothing of its namespace lives ⇒ the no-op it always was
+      if (stopping.has(profileId) || starting.has(profileId)) return browserView(rec);
+      const p0 = profile(profileId);
+      stopping.add(profileId);
+      try { const sw = await sweepNamespace(rec, p0, why); if (sw.asked && (sw.ended.length || sw.left.length)) { noteDoor(profileId, `the stop (${String(why).slice(0, 40)}) of a record that is not live`, null); saySweep(rec, sw, why); if (!sw.left.length && sw.ended.length) rec.note = `the stop ended ${sw.ended.length} daemon${sw.ended.length === 1 ? '' : 's'} of this profile that still ran (pid ${sw.ended.map((d) => d.pid).join(', ')})`; commit(); } }
+      finally { stopping.delete(profileId); }
+      return browserView(rec);
+    }
     if (stopping.has(profileId)) return browserView(rec);
     stopping.add(profileId);
     noteDoor(profileId, `the stop (${String(why).slice(0, 40)})`, Number.isInteger(rec.pid) ? rec.pid : null); // B-346d U1: named BEFORE it acts
@@ -6511,11 +6579,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const v = pidVerdictOf(rec);
         if (v === 'ours') {
           recaptureBrowser(rec, 'the stop'); // verify r3: again, right before our own signal
-          try { process.kill(rec.pid, 'SIGTERM'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGTERM', now(), rec.starttime); } catch { /* gone */ } // B-346d's recorder (c)
+          if (F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGTERM'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGTERM', now(), rec.starttime); } catch { /* gone */ } } // B-346d's recorder (c); r9284: its pid and start read again at the signal
           const t2 = now() + 1500;
           while (now() < t2 && F.pidAlive(rec.pid)) await sleep(100);
-          if (F.pidAlive(rec.pid)) { try { process.kill(rec.pid, 'SIGKILL'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGKILL', now(), rec.starttime); } catch { /* gone */ } await sleep(200); }
-          if (F.pidAlive(rec.pid)) left = `daemon pid ${rec.pid} survived SIGKILL`;
+          if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) { try { process.kill(rec.pid, 'SIGKILL'); SL.noteSignal(rec.pid, 'the keeper: its stop', 'SIGKILL', now(), rec.starttime); } catch { /* gone */ } await sleep(200); }
+          if (F.pidAlive(rec.pid) && F.sameProcess(rec.pid, rec.starttime)) left = `daemon pid ${rec.pid} survived SIGKILL`;
         } else left = `daemon pid ${rec.pid} is still alive but not provably ours (${v}) — left alone, never signalled`;
       }
       // VERIFY r2 M1: the daemon is gone (its own close, or the SIGKILL above) — its browser must be too: a moment to
@@ -6527,6 +6595,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         const rr = await reapOrphan(rec, 'the stop');
         if (rr === 'survived') left = `its browser pid ${rec.browser ? rec.browser.pid : '?'} survived SIGKILL`;
       }
+      // B-346d (主开发 r8989 / r9284): what its namespace still runs (a conversation's session daemon, a daemon restarted under the record)
+      // is ended by identity, or left and said with its pid
+      const sw = await sweepNamespace(rec, p, why);
       rec.state = why === 'failed' ? 'failed' : 'stopped';
       rec.endedAt = now(); rec.stoppedBy = why;
       if (why === 'idle') rec.lastError = `stopped after ${Math.round(idleMs() / 60000)} min with no lease (idle timeout)`;
@@ -6534,6 +6605,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       else if (why === 'turn-idle') { rec.lastError = null; rec.note = 'released after the turn ended — the next command starts it again'; }
       else if (why !== 'user') rec.lastError = why;
       if (left) rec.lastError = `${rec.lastError ? rec.lastError + '; ' : ''}${left}`;
+      if (left && why === 'user') rec.state = 'failed';   // r9284: a person's Stop never says «stopped» while its daemon still stands
+      saySweep(rec, sw, why);
       guard.delete(profileId); live.delete(profileId);
       if (mediator) mediator.repoint(profileId, null); // P6
       log.log?.(`[browser] ${profileId} "${p ? p.label : profileId}" stopped (${why})${left ? ' — NOT clean: ' + left : ''}`);
@@ -9773,7 +9846,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         // Chrome dead or wedged (measured 0.38.2) — else the daemon is ENDED by identity (its browser after it), never left
         // running unowned; a machine with no browser CLI to ask keeps the old reading (the record stops, nothing signalled)
         if (cliAsked(i)) {
-          own = O.reownVerdict({ daemonAnswered: !!(i && i.ok), active, ask: active ? await askPages(rec) : null });
+          // B-346d (主开发 r9290): NOT ANSWERED IS NOT DEAD — `ours` is the recorded process (its pid and start): its session info ran out
+          // (a page's own dialog may hold the daemon) ⇒ its pages are asked; reached ⇒ it stays LIVE and the row says so once
+          const answered = !!(i && i.ok);
+          own = O.reownVerdict({ daemonAnswered: answered, active, ask: active || !answered ? await askPages(rec) : null, recorded: true });
+          if (own.silent) { active = true; rec.note = own.why; }
           if (own.act === 'end') { noteDoor(rec.profileId, 'a hub start: its page did not answer', rec.pid); own.result = await endProcess(rec.pid, rec.starttime, { termMs: 5000 }); active = false; }
           log.log?.(`[browser] ${O.reownLine({ pid: rec.pid, profileId: rec.profileId, label: p ? p.label : '', act: own.act, why: own.why, result: own.result || null })}`);
         }
