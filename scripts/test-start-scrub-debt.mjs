@@ -7,11 +7,15 @@
 // through driverEnv (scripts/lib/keeper-record-ends.mjs, THE ONE SCRUB: the session's names never, with runnerNames: false the
 // runner's own VIBESPACE_* / AGENT_BROWSER_* dropped, a home under the run's own folder) — directly, or by a name EVERY
 // declaration of which is one or spreads one: test-pid-identity's judge for the box rows it holds at zero (r8722 / r8939), as it
-// stands. The table scripts/fixtures/start-scrub-debt.json holds ONE ROW A FILE {hub, chrome, lane}: lane bl-ci's kit-only suites,
-// lane bl-tests-a's box-run ones — both lanes lower rows of one table (r9296 (a)).
+// stands. The table scripts/fixtures/start-scrub-debt.json holds ONE ROW A FILE {hub, chrome}, in ONE BLOCK A LANE (r9477 (2b)): lane
+// bl-ci's block (its kit-only suites, and test-ci-gate.mjs), lane bl-tests-a's (its box-run ones) — a lane's slice touches only its
+// own block and its own ratchet line, so two lanes' slices pick in either order with nothing computed at the pick.
 // RED: a file above its row, or a file with a start outside and no row (a NEW start outside the scrub); a file below its row, a row
-// whose file has none or is gone (lower or remove the row in the commit that cures it); a row of another lane than the two; the
-// ratchet of the table's totals [rows, hub, chrome] that rises, or whose last entry is not the table's totals.
+// whose file has none or is gone (lower or remove the row in the commit that cures it); a block of another lane than the two, or
+// a file in two blocks; a lane's ratchet [rows, hub, chrome] that rises, or whose last entry is not that lane's totals, or a lane
+// with a block and no ratchet (or the reverse). THE TWO WAYS OUT of a start outside (主开发 r9481): a START goes through the one
+// scrub; a PLANT (a text a leg reads) is built at run time from pieces, so the file's text holds no start — the judge never skips a
+// literal (a child program written as a template and run is a real start).
 // Every rule has a PLANTED red below (the plants are built at run time, so this file's own text holds no start).
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (§113)
 import fs from 'node:fs';
@@ -25,7 +29,16 @@ const TABLE_REL = 'scripts/fixtures/start-scrub-debt.json';
 const LANES = Object.freeze(['bl-ci', 'bl-tests-a']);
 // THE RATCHET of the table's totals [rows, hub starts, Chrome starts], one entry appended at each lowering, NEVER rising (the over
 // ratchet's form, scripts/test-ci-gate.mjs)
-const SCRUB_DEBT_RATCHET = Object.freeze([Object.freeze([292, 219, 299])]);   // 2026-12-06, lane bl-ci, 主开发 r9296: the first form, read at 55dac7d18
+// ONE RATCHET A LANE (主开发 r9477 (2b)), an entry a line; each lane appends ONE lower entry in the commit that lowers its rows
+const SCRUB_DEBT_RATCHET = Object.freeze({
+  'bl-ci': Object.freeze([
+    [257, 147, 244],   // 2026-12-06, lane bl-ci, 主开发 r9477: the lane's first entry (record 3318's table read at the release; test-ci-gate.mjs's row moved in)
+  ]),
+  'bl-tests-a': Object.freeze([
+    [35, 72, 55],   // 2026-12-06, set by lane bl-ci for lane bl-tests-a, 主开发 r9477: the lane's first entry
+  ]),
+});
+const WAYS_OUT = 'two ways out: a START goes through the one scrub (driverEnv), a PLANT is built at run time from pieces so the file\'s text holds no start';
 
 // ── THE JUDGE (test-pid-identity's, ported as it stands) ──
 const SHARED = Object.freeze(['launchChrome', 'startChrome', 'doorLaunchChrome']);
@@ -81,26 +94,34 @@ const startsOutside = (s) => {
   }
   return out;
 };
-/** the census's verdict, pure: counted { file → {hub, chrome, at} }, rows { file → {hub, chrome, lane} }, exists(file), ratchet → lists */
-const findingsOf = (counted, rows, exists, ratchet) => {
-  const above = [], below = [], lanes = [];
+/** the census's verdict, pure: counted { file → {hub, chrome, at} }, blocks { lane → { file → {hub, chrome} } }, exists(file), ratchet
+ *  { lane → [[rows, hub, chrome], …] } → lists */
+const findingsOf = (counted, blocks, exists, ratchet) => {
+  const above = [], below = [], lanes = [], ratchetBad = [], rows = {}, totals = {};
+  for (const [lane, block] of Object.entries(blocks)) {
+    if (!LANES.includes(lane)) lanes.push(`a block of lane ${JSON.stringify(lane)} — no lane of the census (${LANES.join(', ')})`);
+    for (const [f, r] of Object.entries(block)) { if (rows[f]) lanes.push(`${f}: in two blocks (${rows[f].lane}, ${lane})`); rows[f] = { ...r, lane }; }
+    totals[lane] = [Object.keys(block).length, Object.values(block).reduce((a, r) => a + r.hub, 0), Object.values(block).reduce((a, r) => a + r.chrome, 0)];
+  }
   for (const [f, c] of Object.entries(counted)) {
     const r = rows[f];
-    if (!r) above.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome start(s) outside the scrub, NO ROW (${c.at.join(' ')})`);
-    else if (c.hub > r.hub || c.chrome > r.chrome) above.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome now, its row ${r.hub} + ${r.chrome} (${c.at.join(' ')})`);
+    if (!r) above.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome start(s) outside the scrub, NO ROW (${c.at.join(' ')}) — ${WAYS_OUT}`);
+    else if (c.hub > r.hub || c.chrome > r.chrome) above.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome now, its row (lane ${r.lane}) ${r.hub} + ${r.chrome} (${c.at.join(' ')}) — ${WAYS_OUT}`);
   }
   for (const [f, r] of Object.entries(rows)) {
     const c = counted[f] || { hub: 0, chrome: 0 };
-    if (!exists(f)) below.push(`${f}: GONE — remove its row`);
-    else if (c.hub < r.hub || c.chrome < r.chrome) below.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome now, its row ${r.hub} + ${r.chrome} — lower the row in the same commit`);
-    if (!LANES.includes(r.lane)) lanes.push(`${f}: lane ${JSON.stringify(r.lane)}`);
+    if (!exists(f)) below.push(`${f}: GONE — remove its row from lane ${r.lane}'s block`);
+    else if (c.hub < r.hub || c.chrome < r.chrome) below.push(`${f}: ${c.hub} hub + ${c.chrome} Chrome now, its row (lane ${r.lane}) ${r.hub} + ${r.chrome} — lower the row in the same commit, and append lane ${r.lane}'s lower ratchet entry`);
   }
-  const totals = [Object.keys(rows).length, Object.values(rows).reduce((a, r) => a + r.hub, 0), Object.values(rows).reduce((a, r) => a + r.chrome, 0)];
-  const ratchetBad = [];
-  for (let i = 1; i < ratchet.length; i++) if (ratchet[i].some((v, j) => v > ratchet[i - 1][j])) ratchetBad.push(`entry ${i} rises: ${ratchet[i - 1].join('/')} → ${ratchet[i].join('/')}`);
-  const last = ratchet[ratchet.length - 1] || [];
-  if (last.join('/') !== totals.join('/')) ratchetBad.push(`its last entry ${last.join('/')} is not the table's totals ${totals.join('/')} (rows / hub / Chrome)`);
-  return { above, below, lanes, ratchetBad, totals };
+  for (const lane of new Set([...Object.keys(blocks), ...Object.keys(ratchet)])) {
+    const R = ratchet[lane], T = totals[lane];
+    if (!R || !R.length) { ratchetBad.push(`lane ${lane}: a block and no ratchet`); continue; }
+    if (!T) { ratchetBad.push(`lane ${lane}: a ratchet and no block`); continue; }
+    for (let i = 1; i < R.length; i++) if (R[i].some((v, j) => v > R[i - 1][j])) ratchetBad.push(`lane ${lane}: entry ${i} rises: ${R[i - 1].join('/')} → ${R[i].join('/')}`);
+    const last = R[R.length - 1];
+    if (last.join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${last.join('/')} is not its block's totals ${T.join('/')} (rows / hub / Chrome)`);
+  }
+  return { above, below, lanes, ratchetBad, totals, rows };
 };
 
 // ── THE TREE ──
@@ -108,14 +129,14 @@ const FILES = fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.startsW
 const counted = {};
 for (const f of FILES) { const c = startsOutside(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (c.hub || c.chrome) counted[`scripts/${f}`] = c; }
 const TABLE = JSON.parse(fs.readFileSync(path.join(REPO, TABLE_REL), 'utf8'));
-const ROWS = TABLE.rows || {};
-const F = findingsOf(counted, ROWS, (f) => fs.existsSync(path.join(REPO, f)), SCRUB_DEBT_RATCHET);
-const byLane = (l) => Object.values(ROWS).filter((r) => r.lane === l).length;
-console.log(`B-1279 THE DEBT OF STARTS OUTSIDE THE ONE SCRUB: ${FILES.length} suite files read; ${Object.keys(counted).length} with a start outside (${Object.values(counted).reduce((a, c) => a + c.hub, 0)} hub, ${Object.values(counted).reduce((a, c) => a + c.chrome, 0)} Chrome); the table ${F.totals.join(' / ')} (rows / hub / Chrome) — lane bl-ci ${byLane('bl-ci')} rows, lane bl-tests-a ${byLane('bl-tests-a')}`);
+const BLOCKS = TABLE.rows || {};
+const F = findingsOf(counted, BLOCKS, (f) => fs.existsSync(path.join(REPO, f)), SCRUB_DEBT_RATCHET);
+const byLane = (l) => (F.totals[l] || [0, 0, 0]).join(' / ');
+console.log(`B-1279 THE DEBT OF STARTS OUTSIDE THE ONE SCRUB: ${FILES.length} suite files read; ${Object.keys(counted).length} with a start outside (${Object.values(counted).reduce((a, c) => a + c.hub, 0)} hub, ${Object.values(counted).reduce((a, c) => a + c.chrome, 0)} Chrome); the table by lane (rows / hub / Chrome): lane bl-ci ${byLane('bl-ci')}, lane bl-tests-a ${byLane('bl-tests-a')}`);
 ok(F.above.length === 0, `no NEW start outside the one scrub: every file at or under its row of ${TABLE_REL}, none without a row`, F.above);
 ok(F.below.length === 0, 'every row is its file\'s count: a cured file\'s row is lowered (or removed) in the commit that cures it', F.below);
-ok(F.lanes.length === 0, `every row names its lane (${LANES.join(', ')}): both lanes lower rows of ONE table`, F.lanes);
-ok(F.ratchetBad.length === 0, `the table's totals only FALL: SCRUB_DEBT_RATCHET ${SCRUB_DEBT_RATCHET.map((e) => e.join('/')).join(' → ')} ends at the table's ${F.totals.join('/')}`, F.ratchetBad);
+ok(F.lanes.length === 0, `every row stands in its lane's ONE block (${LANES.join(', ')}), no file in two: each lane lowers only its own lines`, F.lanes);
+ok(F.ratchetBad.length === 0, `each lane's totals only FALL: SCRUB_DEBT_RATCHET ${Object.entries(SCRUB_DEBT_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, F.ratchetBad);
 
 // ── THE PLANTS: each rule red by name (texts built here, never spelled in this file) ──
 const SP = ['sp', 'awn'].join(''), FK = ['fo', 'rk'].join(''), EF = ['execFile', 'Sync'].join(''), LC = ['launch', 'Chrome'].join(''), SV = ['server', 'js'].join('.');
@@ -138,20 +159,24 @@ ok(p.spread.hub === 1 && p.none.hub === 2 && p.halfNamed.hub === 1 && p.chromeBa
   'RED (planted): a hub handed { ...process.env }, a hub forked or spawned with no env at all, a hub handed a name declared twice — once through driverEnv, once from process.env (EVERY declaration must be one), a Chrome spawned with no env, the shared start handed { ...process.env } — each counted', p);
 ok(p.scrub.hub === 0 && p.named.hub === 0 && p.git.hub === 0 && p.chromeOwnHelper.chrome === 0 && p.commented.hub === 0,
   'GREEN (planted): a hub through driverEnv, through a name spread from driverEnv, a git command that only names the hub\'s file, a file\'s OWN launchChrome, a start in a comment — none counted', p);
-const plantRows = { 'scripts/test-a.mjs': { hub: 1, chrome: 0, lane: 'bl-ci' }, 'scripts/test-b.mjs': { hub: 0, chrome: 2, lane: 'bl-tests-a' } };
+const plantBlocks = { 'bl-ci': { 'scripts/test-a.mjs': { hub: 1, chrome: 0 } }, 'bl-tests-a': { 'scripts/test-b.mjs': { hub: 0, chrome: 2 } } };
 const plantCount = { 'scripts/test-a.mjs': { hub: 1, chrome: 0, at: ['hub:3'] }, 'scripts/test-b.mjs': { hub: 0, chrome: 2, at: ['chrome:4', 'chrome:9'] } };
-const there = () => true;
-const g0 = findingsOf(plantCount, plantRows, there, [[2, 1, 2]]);
-const gNew = findingsOf({ ...plantCount, 'scripts/test-c.mjs': { hub: 1, chrome: 0, at: ['hub:7'] } }, plantRows, there, [[2, 1, 2]]);
-const gUp = findingsOf({ ...plantCount, 'scripts/test-a.mjs': { hub: 2, chrome: 0, at: ['hub:3', 'hub:8'] } }, plantRows, there, [[2, 1, 2]]);
-const gCured = findingsOf({ 'scripts/test-b.mjs': plantCount['scripts/test-b.mjs'] }, plantRows, there, [[2, 1, 2]]);
-const gGone = findingsOf(plantCount, plantRows, (f) => f !== 'scripts/test-b.mjs', [[2, 1, 2]]);
-const gLane = findingsOf(plantCount, { ...plantRows, 'scripts/test-a.mjs': { hub: 1, chrome: 0, lane: 'someone' } }, there, [[2, 1, 2]]);
-const gRise = findingsOf(plantCount, plantRows, there, [[2, 1, 1], [2, 1, 2]]);   // it rises (Chrome 1 → 2) and ends at the totals: the rise rule alone
-const gStale = findingsOf(plantCount, plantRows, there, [[3, 2, 2]]);
-const gLowered = findingsOf({ 'scripts/test-b.mjs': plantCount['scripts/test-b.mjs'] }, { 'scripts/test-b.mjs': plantRows['scripts/test-b.mjs'] }, there, [[2, 1, 2], [1, 0, 2]]);
-ok(!g0.above.length && !g0.below.length && !g0.lanes.length && !g0.ratchetBad.length && gLowered.ratchetBad.length === 0 && !gLowered.below.length,
-  'GREEN (planted): a table at its files\' counts, and a cure that removes its row and appends a lower ratchet entry', { g0, gLowered });
-ok(gNew.above.length === 1 && gUp.above.length === 1 && gCured.below.length === 1 && gGone.below.length === 1 && gLane.lanes.length === 1 && gRise.ratchetBad.length === 1 && gStale.ratchetBad.length === 1,
-  'RED (planted): a new file with a start and no row, a file above its row, a cured file whose row stands, a row whose file is gone, a row of another lane, a ratchet that rises, a ratchet whose last entry is not the totals — each a finding', { gNew, gUp, gCured, gGone, gLane, gRise, gStale });
+const there = () => true, R0 = { 'bl-ci': [[1, 1, 0]], 'bl-tests-a': [[1, 0, 2]] };
+const g0 = findingsOf(plantCount, plantBlocks, there, R0);
+const gNew = findingsOf({ ...plantCount, 'scripts/test-c.mjs': { hub: 1, chrome: 0, at: ['hub:7'] } }, plantBlocks, there, R0);
+const gUp = findingsOf({ ...plantCount, 'scripts/test-a.mjs': { hub: 2, chrome: 0, at: ['hub:3', 'hub:8'] } }, plantBlocks, there, R0);
+const gCured = findingsOf({ 'scripts/test-b.mjs': plantCount['scripts/test-b.mjs'] }, plantBlocks, there, R0);
+const gGone = findingsOf(plantCount, plantBlocks, (f) => f !== 'scripts/test-b.mjs', R0);
+const gLane = findingsOf(plantCount, { ...plantBlocks, someone: { 'scripts/test-d.mjs': { hub: 0, chrome: 0 } } }, there, { ...R0, someone: [[1, 0, 0]] });
+const gTwice = findingsOf(plantCount, { 'bl-ci': { ...plantBlocks['bl-ci'], 'scripts/test-b.mjs': { hub: 0, chrome: 2 } }, 'bl-tests-a': plantBlocks['bl-tests-a'] }, there, { 'bl-ci': [[2, 1, 2]], 'bl-tests-a': [[1, 0, 2]] });
+const gRise = findingsOf(plantCount, plantBlocks, there, { 'bl-ci': [[1, 1, 0]], 'bl-tests-a': [[1, 0, 1], [1, 0, 2]] });   // lane bl-tests-a rises (Chrome 1 → 2) and ends at its totals: the rise rule alone
+const gStale = findingsOf(plantCount, plantBlocks, there, { 'bl-ci': [[2, 1, 0]], 'bl-tests-a': [[1, 0, 2]] });
+const gNoRatchet = findingsOf(plantCount, plantBlocks, there, { 'bl-ci': [[1, 1, 0]] });
+// one lane's cure: its row removed, ITS ratchet one entry lower — the other lane's lines untouched, green either order
+const gLowered = findingsOf({ 'scripts/test-b.mjs': plantCount['scripts/test-b.mjs'] }, { 'bl-ci': {}, 'bl-tests-a': plantBlocks['bl-tests-a'] }, there, { 'bl-ci': [[1, 1, 0], [0, 0, 0]], 'bl-tests-a': [[1, 0, 2]] });
+ok(!g0.above.length && !g0.below.length && !g0.lanes.length && !g0.ratchetBad.length && gLowered.ratchetBad.length === 0 && !gLowered.below.length && !gLowered.above.length,
+  'GREEN (planted): a table at its files\' counts, block by block, and ONE lane\'s cure that removes its row and appends ITS lower ratchet entry (the other lane\'s lines untouched)', { g0, gLowered });
+ok(gNew.above.length === 1 && gNew.above[0].includes('PLANT is built at run time from pieces') && gUp.above.length === 1 && gUp.above[0].includes('START goes through the one scrub') && gCured.below.length === 1 && gGone.below.length === 1
+  && gLane.lanes.length === 1 && gTwice.lanes.length === 1 && gRise.ratchetBad.length === 1 && gStale.ratchetBad.length === 1 && gNoRatchet.ratchetBad.length === 1,
+  'RED (planted): a new file with a start and no row, a file above its row (each red naming the two ways out), a cured file whose row stands, a row whose file is gone, a block of another lane, a file in two blocks, a lane\'s ratchet that rises, one whose last entry is not its block\'s totals, a lane with a block and no ratchet — each a finding', { gNew, gUp, gCured, gGone, gLane, gTwice, gRise, gStale, gNoRatchet });
 report();
