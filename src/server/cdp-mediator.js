@@ -173,7 +173,7 @@ function create({ clientQueueMaxBytes = CLIENT_QUEUE_MAX_BYTES /* r2445 law 6: a
     const upUrl = p.kind === 'browser' ? g.upstream : upstreamPageUrl(g, p.targetId);
     if (!upUrl) return rawRefuse(socket, 502, 'Bad Upstream');
     let up;
-    try { up = new WebSocket(upUrl, { maxPayload: MAX_PAYLOAD, perMessageDeflate: false, handshakeTimeout: UPSTREAM_OPEN_MS }); } catch { return rawRefuse(socket, 502, 'Bad Upstream'); }
+    try { const uo = { maxPayload: MAX_PAYLOAD, perMessageDeflate: false, handshakeTimeout: UPSTREAM_OPEN_MS }; up = p.kind === 'page' ? require('./browser-viewport.js').openPageSocket(upUrl, uo, WebSocket, 'the agent\'s own page socket') : new WebSocket(upUrl, uo); } catch { return rawRefuse(socket, 502, 'Bad Upstream'); } // B-8b15 stage 2 (r9270, small): the agent's own page socket is made by the viewport's ONE opener — its close tells the same listener (the door reads the tab back)
     let settled = false;
     // THE PARK IS THE GRANT'S (verify r3 M3): revoke / repoint / shutdown end it by name (closeConns) — a connection
     // opened for a grant that is gone would be in no grant's `conns`, so no revoke, repoint or shutdown could reach it

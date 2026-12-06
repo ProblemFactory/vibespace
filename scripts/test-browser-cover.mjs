@@ -476,8 +476,8 @@ console.log('— ⑥ B-8b15 stage 1 (主开发 r9026 / r9031 / r9050 / r9092 / r
     } finally { await X.done(); }
   };
   const [r, big, hardLate] = await Promise.all([press(D), press(D, { bigAttr: 5 * 1024 * 1024 }), press(D, { holdAx: 900, lateDropMs: 100 }, { boundMs: 300 })]);   // (each its own stand-in and watch: side by side, the fast tier's time)
-  ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 1 && !!r.rec && r.watchSame,
-    '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said once by its road — KNOWN when the press returns AND 600 ms later', J(r));
+  ok(r.sockets === 2 && r.atReturn && r.late && r.repaired && r.saidResolve === 1 && r.saidRead === 0 && !!r.rec && r.watchSame,
+    '⑥ (a) a press by a ref: the ref\'s resolution and the cover read each open their OWN short socket (N2\'s bound); each socket\'s close, SEEN, goes through the ONE door, which pairs the tab\'s authenticator again, said ONCE by the tab (r9270: the first road\'s words, the second says nothing more) — KNOWN when the press returns AND 600 ms later', J(r));
   ok(!!big.rec && big.rec.state === 'not_judged' && big.rec.why === 'too_large' && big.watchSame && big.atReturn && big.late,
     '⑥ (r9092\'s must) a press whose covering node carries a 5 MiB attribute: the cover read\'s own socket refuses it by its bound\'s name («not judged: too_large»), the watch\'s socket untouched — and the tab\'s authenticator KNOWN when the press returns', J(big));
   ok(!!hardLate.rec && hardLate.rec.state === 'not_judged' && hardLate.atReturn && hardLate.late,
@@ -571,7 +571,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
   const NOT_ENABLED = 'The Virtual Authenticator Environment has not been enabled for this session';
   // THE STAND-IN: the browser socket (flat sessions) AND the tab's own page socket (/devtools/page/<id>: an implicit session on it);
   // ANY session of the tab that goes — a detach, a browser socket holding it closing, a page socket closing — drops its environment
-  const standIn = () => {
+  const standIn = ({ refuse = [] } = {}) => {   // r9270 (3): `refuse` = methods the stand-in answers with an error (a refused place)
     const sessions = new Map(), env = new Set(), auths = new Map(), log = []; let n = 0, port = 0;
     const drop = (tid) => { if (!env.delete(tid)) return; for (const [a, t] of [...auths]) if (t === tid) auths.delete(a); log.push({ dropped: tid }); };
     const wss = new WS.WebSocketServer({ noServer: true });
@@ -584,18 +584,19 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     srv.on('upgrade', (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => wss.emit('connection', ws, req)));
     wss.on('connection', (ws, req) => {
       const pageOf = (/\/devtools\/page\/([^/?#]+)/.exec(req.url || '') || [])[1] || null, mine = new Set();
-      ws.on('close', () => { if (pageOf) drop(pageOf); for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) drop(t); } });
+      ws.on('close', () => { if (pageOf) { log.push({ pageClosed: pageOf }); drop(pageOf); } for (const sid of mine) { const t = sessions.get(sid); sessions.delete(sid); if (t) drop(t); } });
       ws.on('message', (d) => {
         const m = JSON.parse(String(d)), p = m.params || {}, tid = m.sessionId ? sessions.get(m.sessionId) || '' : (pageOf || '');
         log.push({ method: m.method, page: !!pageOf });
         const reply = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify({ id: m.id, ...o, ...(m.sessionId ? { sessionId: m.sessionId } : {}) })); };
+        if (refuse.includes(m.method)) return reply({ error: { message: `refused by the stand-in (${m.method})` } });
         switch (m.method) {
           case 'Target.getTargets': return reply({ result: { targetInfos: [{ targetId: TID, type: 'page', url: 'https://top.example/', title: 'top', attached: false, browserContextId: 'CTX1' }] } });
           case 'Target.attachToTarget': { const sid = `S-${p.targetId}-${++n}`; sessions.set(sid, String(p.targetId)); mine.add(sid); return reply({ result: { sessionId: sid } }); }
           case 'Target.detachFromTarget': { const sid = String(p.sessionId || ''), t = sessions.get(sid); sessions.delete(sid); mine.delete(sid); if (t) drop(t); return reply({ result: {} }); }
           case 'WebAuthn.enable': if (tid) env.add(tid); return reply({ result: {} });
           case 'WebAuthn.addVirtualAuthenticator': { if (!env.has(tid)) return reply({ error: { message: NOT_ENABLED } }); const a = `AUTH-${++n}`; auths.set(a, tid); return reply({ result: { authenticatorId: a } }); }
-          case 'WebAuthn.getCredentials': return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
+          case 'WebAuthn.getCredentials': log.push({ read: tid, lost: !env.has(tid) || !auths.has(p.authenticatorId) }); return !env.has(tid) ? reply({ error: { message: NOT_ENABLED } }) : auths.has(p.authenticatorId) ? reply({ result: { credentials: [] } }) : reply({ error: { message: 'Could not find a Virtual Authenticator matching the ID' } });
           case 'Page.getLayoutMetrics': return reply({ result: { cssLayoutViewport: { clientWidth: 1280, clientHeight: 800, pageX: 0, pageY: 0 }, cssVisualViewport: { scale: 1, offsetX: 0, offsetY: 0 } } });
           case 'Page.captureScreenshot': return reply({ result: { data: 'AAAA' } });
           default: return reply({ result: {} });
@@ -613,8 +614,8 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
   const passkeys = () => { let file = null; return { read: () => file, write: (o) => { file = JSON.parse(JSON.stringify(o)); }, cipher: PS.cipherOf(crypto, crypto.randomBytes(32)) }; };
   const authOf = (dl) => { const w = dl._watches.get(PID); const e = w && w.targets.get(TID); return e && e.pk ? e.pk.auth || null : null; };
   /** the watch over a fresh stand-in → { ch, dl, lines, warns, done } */
-  const world7 = async (Dm) => {
-    const ch = await standIn().listen(); const lines = [];
+  const world7 = async (Dm, opts = {}) => {
+    const ch = await standIn(opts).listen(); const lines = [];
     const dl = Dm.create({ keeper: { cdpEndpointFor: async () => ({ ok: true, url: ch.url }) }, log: { warn: (x) => lines.push(String(x)), error() { }, log: (x) => lines.push(String(x)) }, passkeys: passkeys() });
     await dl.arm(PID); await until7(() => ch.known(authOf(dl)), 3000);
     return { ch, dl, lines, done: async () => { dl.shutdown(); await ch.close(); } };
@@ -627,7 +628,7 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     return { road, ok: !!(r && (r.ok !== false)), lost: !X.ch.known(a0), back: !!back, pairs: X.ch.pairs() - p0, said: X.lines.filter((l) => l.includes(`was gone after ${road} — paired again`)).length };
   };
   const X = await world7(D);
-  const rows = [];
+  const rows = []; let saidRoads = -1;   // r9270: read after the world closes
   try {
     rows.push(await after(X, 'a page read', () => VP.captureTarget(X.ch.url, TID)));
     rows.push(await after(X, 'the live view', async () => { const h = await VP.watchTarget(X.ch.url, TID, { firstFrameMs: 50, pollMs: 50 }); await sleep7(30); if (h && h.close) h.close(); return h; }));
@@ -637,13 +638,14 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     const armed7 = await G.arm(PID, { url: X.ch.url, plan: GH.planOf({ kind: 'place', latitude: 48.85, longitude: 2.35, accuracy: 25, sites: [] }) }).catch((e) => ({ ok: false, error: String(e) }));
     rows.push({ ...(await after(X, 'the place hold\'s end', async () => { G.disarm(PID, 'the leg'); return { ok: true }; })), armed: !!(armed7 && armed7.ok) });
     G.dispose();
+    saidRoads = X.lines.filter((l) => / — paired again/.test(l)).length;   // r9270 (the MUST): said ONCE by the tab, whatever the road
     // THE FOUR WORDS (r9091)
     // (1) a listener that fails is said, and the picture is the picture
-    const throwing = VP.onTargetLetGo(() => { throw new Error('a planted listener failure'); });
+    let fails = 0; const throwing = VP.onTargetLetGo(() => { throw new Error(`a planted listener failure ${++fails}`); });   // r9270 (small): two failures, two messages — said ONCE (a fixed mark)
     const warns = []; const cw = console.warn; console.warn = (...a) => { warns.push(a.join(' ')); };
     let pic = null;
-    try { pic = await VP.captureTarget(X.ch.url, TID); await sleep7(50); } finally { console.warn = cw; throwing(); }
-    rows.push({ road: 'failing listener', ok: !!(pic && pic.ok && pic.data === 'AAAA'), said: warns.filter((w) => w.includes('a listener of a tab\'s let-go failed') && w.includes('a planted listener failure')).length });
+    try { pic = await VP.captureTarget(X.ch.url, TID); await sleep7(50); await until7(() => X.ch.known(authOf(X.dl)), 1500); await VP.captureTarget(X.ch.url, TID); await sleep7(50); } finally { console.warn = cw; throwing(); }
+    rows.push({ road: 'failing listener', ok: !!(pic && pic.ok && pic.data === 'AAAA'), said: warns.filter((w) => w.includes('a listener of a tab\'s let-go failed') && fails >= 2 && w.includes('a planted listener failure')).length });
     await until7(() => X.ch.known(authOf(X.dl)), 1500);
     // (2) nothing is paired for a target no watch holds, a watch in the person's own mode, a tab already gone
     const p0 = X.ch.pairs();
@@ -653,30 +655,115 @@ console.log('— ⑦ B-8b15 stage 2 (主开发 r9047 / r9091): every page socket
     const personLost = !X.ch.known(authOf(X.dl));
     const e7 = w7.targets.get(TID); w7.targets.delete(TID); VP.tellTargetLetGo(TID, { road: 'a gone tab' }); await sleep7(80); w7.targets.set(TID, e7);
     rows.push({ road: 'nothing paired', pairs: X.ch.pairs() - p0, personLost });
-    // (3) two sockets of the tab closing together pair ONCE
-    VP.tellTargetLetGo(TID, { road: 'the person\'s leg\'s end' });   // (the door pairs it again once the watch is the agent's again)
-    await until7(() => X.ch.known(authOf(X.dl)), 1500);
-    const p1 = X.ch.pairs(); const aTwo = authOf(X.dl);
-    await Promise.all([VP.captureTarget(X.ch.url, TID), VP.captureTarget(X.ch.url, TID)]);
-    const backTwo = await until7(() => { const a = authOf(X.dl); return a && a !== aTwo && X.ch.known(a) ? a : null; }, 1500); await sleep7(150);
-    rows.push({ road: 'two together', pairs: X.ch.pairs() - p1, back: !!backTwo });
+    // (the person's leg's end: the door pairs it again once the watch is the agent's again)
+    VP.tellTargetLetGo(TID, { road: 'the person\'s leg\'s end' }); await until7(() => X.ch.known(authOf(X.dl)), 1500);
   } finally { await X.done(); }
   const names = { 'a page read': 'a picture / a take-over read', 'the live view': 'a live view\'s end', 'a navigation': 'a navigation from the address bar', 'the place hold\'s end': 'the geo hold\'s end' };
   for (const r of rows.slice(0, 4)) ok(r.ok && r.lost && r.back && r.pairs === 1, `⑦ after ${names[r.road]} (${r.road}): the page socket's close took the tab's authenticator; the watch's door paired it again ONCE — KNOWN within the bound`, J(r));
-  ok(rows.slice(0, 4).every((r) => r.said >= 1), '⑦ …each said in the journal by its road and the tab', J(rows.map((r) => [r.road, r.said])));
+  ok(saidRoads === 1 && rows[0].said === 1, '⑦ (r9270, the MUST) …the five roads\' pairings said ONCE in the journal, by the tab (the first road\'s words)', J({ saidRoads, rows: rows.slice(0, 5).map((r) => [r.road, r.said]) }));
   const geo = rows[4];
   ok(geo.armed && geo.lost && geo.back && geo.pairs === 1, '⑦ after the geo hold\'s end: its socket held the tab flat; its close (SEEN) is told to the same listener — the door paired the authenticator again ONCE, KNOWN within the bound', J(geo));
-  const [fl, none, two] = [rows[5], rows[6], rows[7]];
-  ok(fl.ok && fl.said === 1, '⑦ (r9091) a listener that FAILS is said once and changes nothing: the picture is the picture', J(fl));
+  const [fl, none] = [rows[5], rows[6]];
+  ok(fl.ok && fl.said === 1, '⑦ (r9091; r9270 small) a listener that FAILS is said ONCE — twice failing with two messages, one fixed mark — and changes nothing: the picture is the picture', J(fl));
   ok(none.pairs === 0 && none.personLost === true, '⑦ (r9091) nothing is paired for a target no watch holds, for a watch in the person\'s own mode (its tab\'s authenticator stays gone: the belt\'s, before an agent verb), nor for a tab already gone', J(none));
-  ok(two.back && two.pairs === 1, '⑦ (r9091) two page sockets of one tab closing together: the door pairs ONCE (each read back inside the tab\'s drain)', J(two));
-  // RED: the opener without its listener call — after a picture the tab's authenticator stays GONE
+  // RED: the opener without its listener call — after a picture the tab's authenticator stays GONE. r9270 (2): a red is judged against a
+  // copy that CAN tell — each copy's own listener set is forwarded into the real one (the watch listens there), and a with-tell copy
+  // beside it (the same opener, unmutated) is the control: it pairs again
   const vsrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-viewport.js'), 'utf8');
-  const VPred = mutantCopies('b8b15-s2-no-tell', REPO).load('src/server/browser-viewport.js', anchored(vsrc7, "  ws.on('close', (code) => { tellTargetLetGo(tid, { hard: hard || code === 1006, road }); });", "  ws.on('close', () => { /* (no tell) */ });", 'stage 2: the opener without its listener'));
-  const X2 = await world7(D);
-  let red7 = null;
-  try { const a0 = authOf(X2.dl); await VPred.captureTarget(X2.ch.url, TID); await sleep7(350); red7 = { lost: !X2.ch.known(authOf(X2.dl)), same: authOf(X2.dl) === a0 }; } finally { await X2.done(); }
-  ok(!!red7 && red7.lost && red7.same, '⑦ RED «the opener tells no one»: a copy without the listener call — after a picture the tab\'s authenticator stays GONE', J(red7));
+  const M7 = mutantCopies('b8b15-s2-no-tell', REPO);
+  const VPred = M7.load('src/server/browser-viewport.js', anchored(vsrc7, "  ws.on('close', (code) => { tellTargetLetGo(tid, { hard: hard || code === 1006, road }); });", "  ws.on('close', () => { /* (no tell) */ });", 'stage 2: the opener without its listener'));
+  const VPctl = M7.load('src/server/browser-viewport.js', vsrc7, 'with-tell-control', { same: true });
+  const picOf = async (VPx) => {
+    const X2 = await world7(D);
+    const fwd = VPx.onTargetLetGo((tid, o) => VP.tellTargetLetGo(tid, o));
+    try { const a0 = authOf(X2.dl); await VPx.captureTarget(X2.ch.url, TID); const back = await until7(() => { const a = authOf(X2.dl); return a && a !== a0 && X2.ch.known(a) ? a : null; }, 300); return { lost: !X2.ch.known(a0), back: !!back, same: authOf(X2.dl) === a0 }; } finally { fwd(); await X2.done(); }
+  };
+  const ctl7 = await picOf(VPctl), red7 = await picOf(VPred);
+  ok(ctl7.lost && ctl7.back, '⑦ CONTROL (r9270 (2)) a copy of the opener WITH its tell, its set forwarded into the real one: after a picture the door pairs again — the forwarding can tell', J(ctl7));
+  ok(red7.lost && !red7.back && red7.same, '⑦ RED «the opener tells no one»: the same copy without the listener call — after a picture the tab\'s authenticator stays GONE', J(red7));
+  // THE MUST (r9270): THE TWICE-A-SECOND ROAD — three pictures in a row: three pairings, ONE line (the mark by the profile and the tab);
+  // the watch closing lets the mark go (one more line after it opens again). RED: the mark holding the dead id says a line each time
+  const dsrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+  const threePics = async (Dm, { reopen = false } = {}) => {
+    const X3 = await world7(Dm);
+    const pic = async () => { const a0 = authOf(X3.dl); await VP.captureTarget(X3.ch.url, TID); return !!(await until7(() => { const a = authOf(X3.dl); return a && a !== a0 && X3.ch.known(a) ? a : null; }, 1500)); };
+    const said = () => X3.lines.filter((l) => / — paired again/.test(l)).length;
+    try {
+      const p0 = X3.ch.pairs(); const backs = [await pic(), await pic(), await pic()];
+      const out = { backs, pairs: X3.ch.pairs() - p0, said: said() };
+      if (reopen) { X3.dl.disarm(PID, 'the leg closes the watch'); await X3.dl.arm(PID); await until7(() => X3.ch.known(authOf(X3.dl)), 3000); out.backAfter = await pic(); out.saidAfter = said(); }
+      return out;
+    } finally { await X3.done(); }
+  };
+  const t3 = await threePics(D, { reopen: true });
+  ok(t3.backs.every(Boolean) && t3.pairs === 3 && t3.said === 1 && t3.backAfter && t3.saidAfter === 2, '⑦ (r9270, THE MUST) three pictures in a row: three pairings, ONE line — and once the watch closed and opened again, one more', J(t3));
+  const t3red = await threePics(mutantCopies('b8b15-s2-dead-mark', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "    say(pkReviveKey(w, e), `${w.profileId}: the passkey authenticator of tab", "    say(`pk-revive:${w.profileId}:${e.targetId}:${dead}`, `${w.profileId}: the passkey authenticator of tab", 'the mark by the authenticator')));
+  ok(t3red.pairs === 3 && t3red.said === 3, '⑦ RED «the mark by the authenticator» (stage 2 as lined): three pictures say three lines', J(t3red));
+  // TWO TOGETHER (r9270 small + the round's SHOULD): two page sockets of the tab CLOSED IN ONE TURN pair ONCE — each door reads LOST
+  // outside the drain; the second's re-read inside the drain finds the first's pairing. FORMED when the second door's read was lost too:
+  // that many lost reads before the first pairing (3 with the in-drain re-read, 2 without), else read again (at most three tries).
+  // RED «pairs ONCE»: a pkRevive without its in-drain re-read pairs twice
+  const twoAt = async (Dm, need) => {
+    let last = null;
+    for (let k = 1; k <= 3; k++) {
+      const X4 = await world7(Dm);
+      try {
+        const pageUrl = X4.ch.url.replace(/\/devtools\/browser\/.*$/, `/devtools/page/${TID}`);
+        const s1 = VP.openPageSocket(pageUrl, {}, WS.WebSocket, 'a page read'), s2 = VP.openPageSocket(pageUrl, {}, WS.WebSocket, 'a page read');
+        const opened = (s) => new Promise((r) => { s.on('open', () => r(true)); s.on('error', () => r(false)); });
+        await Promise.all([opened(s1), opened(s2)]);
+        const n0 = X4.ch.log.length, p0 = X4.ch.pairs(), a0 = authOf(X4.dl);
+        s1.close(); s2.close();   // ONE turn
+        const back = await until7(() => { const a = authOf(X4.dl); return a && a !== a0 && X4.ch.known(a) ? a : null; }, 1500); await sleep7(100);
+        const log = X4.ch.log.slice(n0), firstAdd = log.findIndex((x) => x.method === 'WebAuthn.addVirtualAuthenticator');
+        const lostBefore = (firstAdd < 0 ? log : log.slice(0, firstAdd)).filter((x) => x.read === TID && x.lost).length;
+        last = { tries: k, formed: lostBefore >= need, lostBefore, back: !!back, pairs: X4.ch.pairs() - p0 };
+      } finally { await X4.done(); }
+      if (last.formed) return last;
+    }
+    return last;
+  };
+  const two = await twoAt(D, 3);
+  ok(two.formed && two.back && two.pairs === 1, '⑦ (r9091; r9270 small) two page sockets of one tab closed in ONE turn, each door\'s read LOST: the door pairs ONCE (each pairs inside the drain after a re-read)', J(two));
+  const twoRed = await twoAt(mutantCopies('b8b15-s2-pairs-twice', REPO).load('src/server/browser-dialogs.js', anchored(dsrc7, "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", '  const pkRevive = (w, e, why) => pkDrain(w, e, async () => pkReviveNow(w, e, why));', 'no re-read inside the drain')), 2);
+  ok(twoRed.formed && twoRed.pairs === 2, '⑦ RED «pairs ONCE» (the round\'s SHOULD): a pkRevive without its re-read inside the drain pairs twice for the two sockets', J(twoRed));
+  // THE GEO HOLD TELLS EVERY TAB ITS SOCKET ATTACHED (r9270 (3)): a tab whose place the browser REFUSED (no site list: released, not
+  // closed) is attached flat all the same — the hold's end tells it, the door pairs again. RED: a copy that tells only the tabs it
+  // placed. And RED «the geo hold tells no one» (r9270 small) on the placed tab
+  const gsrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-geo-hold.js'), 'utf8');
+  const GHm = mutantCopies('b8b15-s2-geo', REPO);
+  const geoAt = async (GHx, { refuse = [] } = {}) => {
+    const X5 = await world7(D, { refuse });
+    const G5 = GHx.create({ log: { log() { }, warn() { } } });
+    try {
+      const armed = await G5.arm(PID, { url: X5.ch.url, plan: GHx.planOf({ kind: 'place', latitude: 48.85, longitude: 2.35, accuracy: 25, sites: [] }) }).catch((e) => ({ ok: false, error: String(e) }));
+      const unplaced = (G5.factOf(PID) || {}).unplaced || 0;
+      const a0 = authOf(X5.dl); G5.disarm(PID, 'the leg');
+      const back = await until7(() => { const a = authOf(X5.dl); return a && a !== a0 && X5.ch.known(a) ? a : null; }, 300);   // the door pairs within ~50 ms here; a red waits its bound
+      return { armed: !!(armed && armed.ok), unplaced, lost: !X5.ch.known(a0), back: !!back };
+    } finally { G5.dispose(); await X5.done(); }
+  };
+  const REFUSED = ['Emulation.setGeolocationOverride'];
+  const g1 = await geoAt(GH, { refuse: REFUSED });
+  ok(g1.unplaced >= 1 && g1.lost && g1.back, '⑦ (r9270 (3)) the geo hold\'s socket held a tab whose place the browser REFUSED: at the hold\'s end that tab is told too — the door paired the authenticator again', J(g1));
+  const g1red = await geoAt(GHm.load('src/server/browser-geo-hold.js', anchored(gsrc7, "      ws.on('close', () => { for (const tid of new Set(attachedByThis.values())) {", "      ws.on('close', () => { for (const tid of new Set([...attachedByThis.keys()].filter((s) => h.tabs.has(s)).map((s) => attachedByThis.get(s)))) {", 'the placed tabs only')), { refuse: REFUSED });
+  ok(g1red.unplaced >= 1 && g1red.lost && !g1red.back, '⑦ RED «the hold tells only the tabs it placed» (stage 2 as lined): the refused tab\'s authenticator stays GONE', J(g1red));
+  const g2red = await geoAt(GHm.load('src/server/browser-geo-hold.js', anchored(gsrc7, "      ws.on('close', () => { for (const tid of new Set(attachedByThis.values())) {", "      ws.on('close', () => { for (const tid of new Set([])) {", 'the hold tells no one')));
+  ok(g2red.armed && g2red.lost && !g2red.back, '⑦ RED «the geo hold tells no one» (r9270 small): after the hold\'s end the placed tab\'s authenticator stays GONE', J(g2red));
+  // THE ARM CENSUS (r9270 small): every arm of the routes carries its conversation's target (the belt reads that verb's own tab — a
+  // route that went back to the profile alone would turn no leg red: the reds mutate the watch's arm). The site reset's clear
+  // (src/server/browser-propose.js siteResetClearer) is the NAMED arm without one: the person's approved act on the watch's own socket,
+  // pressing nothing on a page. And the agent's own mediated page socket (src/server/cdp-mediator.js) is made by the ONE opener
+  const armCensus = (src) => { const arms = src.split('\n').filter((l) => /\bD\.arm\(/.test(l)); return { arms: arms.length, bare: arms.filter((l) => !/\bD\.arm\(\s*\w+\.profileId\s*,\s*\{\s*target:\s*\w+\s*\}\s*\)/.test(l)).length }; };
+  const rsrc7 = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
+  const psrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-propose.js'), 'utf8');
+  const msrc7 = fs.readFileSync(path.join(REPO, 'src/server/cdp-mediator.js'), 'utf8');
+  const ac = armCensus(rsrc7), proposeArms = psrc7.split('\n').filter((l) => /\bdialogs\.arm\(/.test(l));
+  const clearNamed = proposeArms.length === 2 && /function siteResetClearer\(\{ dialogs, keeper \}\) \{[\s\S]*?dialogs\.arm\(profileId, \{ budgetMs: 3000 \}\)[\s\S]*?dialogs\.arm\(profileId, \{ budgetMs: 5000 \}\)/.test(psrc7);
+  const mediated = /p\.kind === 'page' \? require\('\.\/browser-viewport\.js'\)\.openPageSocket\(upUrl, uo, WebSocket, /.test(msrc7);
+  ok(ac.arms >= 8 && ac.bare === 0 && clearNamed && mediated, `⑦ (r9270 small) THE ARM CENSUS: all ${ac.arms} arms of src/routes/browser.js carry their conversation's target; the site reset's clear is the named arm without one (siteResetClearer, its two arms); the agent's mediated page socket is made by the ONE opener`, J({ ac, proposeArms: proposeArms.length, clearNamed, mediated }));
+  const acRed = armCensus(anchored(rsrc7, "  try { await D.arm(t.profileId, { target: t }); } catch { return false; }", "  try { await D.arm(t.profileId); } catch { return false; }", 'a route arm with the profile alone'));
+  ok(acRed.bare === 1, '⑦ RED (the census\'s control) a route arm with the profile alone is counted by name', J(acRed));
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

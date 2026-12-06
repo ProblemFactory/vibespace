@@ -183,13 +183,13 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
       const info = p.targetInfo || {}, sid = String(p.sessionId || '');
       if (!sid) return;
       if (!DOCUMENT_TYPES.includes(info.type)) { if (p.waitingForDebugger) call(h, 'Runtime.runIfWaitingForDebugger', {}, sid, closeMs); return; }   // a worker has no navigator.geolocation
-      if (info.targetId) h.seen.add(String(info.targetId));
+      if (info.targetId) { h.seen.add(String(info.targetId)); h.attached.set(sid, String(info.targetId)); }   // r9270 (3): every tab this socket ATTACHED — placed or not — is told at its end
       h.ctxs.add(String(info.browserContextId || ''));
       const job = hold(h, sid, info, !!p.waitingForDebugger);
       h.pending.add(job); job.finally(() => h.pending.delete(job));
       return;
     }
-    if (m.method === 'Target.detachedFromTarget') { h.tabs.delete(String(p.sessionId || '')); }
+    if (m.method === 'Target.detachedFromTarget') { h.tabs.delete(String(p.sessionId || '')); h.attached.delete(String(p.sessionId || '')); }
   }
 
   function connect(h) {
@@ -200,15 +200,15 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
       const url = typeof h.url === 'function' ? h.url() : h.url;   // the record's CURRENT address (a relaunch moves it)
       if (!LOOPBACK.test(String(url || ''))) return done({ ok: false, code: 'place_not_held', error: 'the browser answered no loopback debugging address' });
       try { ws = new WebSocketImpl(url, { perMessageDeflate: false, handshakeTimeout: Math.min(armMs, 5000), maxPayload: 4 * 1024 * 1024 }); } catch (e) { return done({ ok: false, code: 'place_not_held', error: String(e && e.message) }); }
-      h.ws = ws; h.id = 0; h.waiting = new Map(); h.tabs = new Map(); h.pending = new Set(); h.seen = new Set();
-      const heldByThis = h.tabs;   // B-8b15 stage 2 (主开发 r9047 / r9091): the tabs THIS socket holds flat (a new socket gets a map of its own)
+      h.ws = ws; h.id = 0; h.waiting = new Map(); h.tabs = new Map(); h.attached = new Map(); h.pending = new Set(); h.seen = new Set();
+      const attachedByThis = h.attached;   // B-8b15 stage 2 (主开发 r9047 / r9091; r9270 (3)): EVERY tab THIS socket attached flat, sid → tab — a tab whose place was refused or is still in flight too (a new socket gets a map of its own)
       h.ctxs = new Set(); h.granting = new Map(); h.granted = new Set(); h.dirty = new Set(); h.release = new Set();   // B-9584 (B): grants live on THIS socket only — a new one starts with none;
       // r2311 (2): NO '' seed — a grant with no context id IS the default context's, and the browser names that context by its id too, so
       // a seeded '' was granted even when the default context's own id was tainted; '' is now only a target that names no context
       const tArm = timer(() => { try { ws.terminate ? ws.terminate() : ws.close(); } catch { /* gone */ } done({ ok: false, code: 'place_not_held', error: `the browser did not take this profile's place within ${Math.round(armMs / 1000)} s` }); }, armMs);   // its socket goes with it: never a second auto-attach beside the next try
       ws.on('message', (d) => { try { onMessage(h, d); } catch (e) { say(`${h.profileId}: a place hold event was not handled — ${e && e.message}`); } });
       ws.on('error', () => { /* the close follows */ });
-      ws.on('close', () => { for (const tid of new Set(heldByThis.values())) { try { require('./browser-viewport.js').tellTargetLetGo(tid, { hard: true, road: 'the place hold\'s end' }); } catch { /* the hold goes on */ } } // B-8b15 stage 2: its socket went (its close SEEN) — every tab it held flat is told to the watch's ONE door; no detach was answered, so the browser may let go after: hard
+      ws.on('close', () => { for (const tid of new Set(attachedByThis.values())) { try { require('./browser-viewport.js').tellTargetLetGo(tid, { hard: true, road: 'the place hold\'s end' }); } catch { /* the hold goes on */ } } // B-8b15 stage 2: its socket went (its close SEEN) — every tab it held flat is told to the watch's ONE door; no detach was answered, so the browser may let go after: hard
       clearTimeout(tArm); for (const fn of h.waiting.values()) { try { fn({ error: { message: 'closed' } }); } catch { /* */ } } h.waiting.clear(); done({ ok: false, code: 'place_not_held', error: 'the browser closed the place hold' }); lost(h, ws); });
       ws.on('open', async () => {
         const a = await call(h, 'Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
@@ -220,7 +220,7 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
           if (!t || !DOCUMENT_TYPES.includes(t.type) || h.seen.has(String(t.targetId))) continue;
           h.seen.add(String(t.targetId)); h.ctxs.add(String(t.browserContextId || ''));
           const at = await call(h, 'Target.attachToTarget', { targetId: String(t.targetId), flatten: true });
-          if (fine(at) && at.result && at.result.sessionId) { const job = hold(h, String(at.result.sessionId), t, false); h.pending.add(job); job.finally(() => h.pending.delete(job)); }
+          if (fine(at) && at.result && at.result.sessionId) { h.attached.set(String(at.result.sessionId), String(t.targetId)); const job = hold(h, String(at.result.sessionId), t, false); h.pending.add(job); job.finally(() => h.pending.delete(job)); }
         }
         await Promise.allSettled([...h.pending]);
         clearTimeout(tArm);
