@@ -17863,4 +17863,5 @@ export default {
   "Ended by itself at {time}; how is not known (its wrapper left no record).": "{time} に自ら終了しました。終了の仕方は不明です（ラッパーが記録を残しませんでした）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "it ended by itself — resume it yourself": "自ら終了しました — 自分で再開してください",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Stopped at {time} while its wrapper was still running; whether its program ended is not known.": "{time} に停止しました。その時点でラッパーはまだ動いていました。プログラムが終了したかどうかは不明です。",   // B-882d's wider gap (lane bl-chat-c, 主开发 r9208 (5)): a wrapper still running at the bound — no end stated as fact
+  "Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads.": "一時停止中：この会話がまだこのブラウザを使えるかどうかを読み取れませんでした（そのタスクグループのフォルダーを読み取れません）。読み取れるようになると、画面は自動的に戻ります。",   // row B-a64a (r9250): the live view of a lease paused past its unread bound
 };

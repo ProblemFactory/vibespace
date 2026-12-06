@@ -611,18 +611,23 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  it is not "no groups" — the re-judge keeps such a lease undecided when a Task Group row could admit it). */
   // lane grants-unify: + the browser key ITSELF — a key no binding names stands for its conversation (the migration carried
   // such a row by the key; the key is that conversation's own browser, never another's)
-  const keysOfKey = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return own; try { const r = conversationKeysForKey(K) || {}; return [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...own])]; } catch { return own; } };
+  const keysOfKey = (browserKey) => keysReadOf(browserKey).keys;
+  /** row B-a64a (r9250 (5)): the keys read WITH its own fact — a read that THREW is `unread` (the own key alone is no answer: a tick's
+   *  re-judge on it would end a lease a conversation key admits) */
+  const keysReadOf = (browserKey) => { const K = B.parentKeyOf(String(browserKey || '')); const own = B.isBrowserKey(K) ? [K] : []; if (typeof conversationKeysForKey !== 'function') return { keys: own, unread: false }; try { const r = conversationKeysForKey(K) || {}; return { keys: [...new Set([...(Array.isArray(r.keys) ? r.keys.map(String) : []), ...own])], unread: false }; } catch { return { keys: own, unread: true }; } };
   const groupsOfKey = (browserKey) => {
     // lane grants-unify: + `keys` — the conversation keys the caller answers to (the ONE spelling the store names it by)
-    const keys = keysOfKey(browserKey);
-    if (typeof taskIdsForKey !== 'function') return { ids: [], unreadable: false, live: true, keys };
-    try { const r = taskIdsForKey(B.parentKeyOf(String(browserKey || ''))) || {}; return { ids: Array.isArray(r.ids) ? r.ids.map(String) : [], unreadable: !!r.unreadable, live: r.live !== false, keys }; }
-    catch (e) { log.warn?.(`[browser] the Task Group list could not be read for ${browserKey} — ${e && e.message}`); return { ids: [], unreadable: true, live: true, keys }; }
+    const kr = keysReadOf(browserKey), keys = kr.keys, keysUnread = kr.unread;   // row B-a64a (r9250 (5))
+    if (typeof taskIdsForKey !== 'function') return { ids: [], unreadable: false, live: true, keys, keysUnread };
+    try { const r = taskIdsForKey(B.parentKeyOf(String(browserKey || ''))) || {}; return { ids: Array.isArray(r.ids) ? r.ids.map(String) : [], unreadable: !!r.unreadable, live: r.live !== false, keys, keysUnread }; }
+    catch (e) { log.warn?.(`[browser] the Task Group list could not be read for ${browserKey} — ${e && e.message}`); return { ids: [], unreadable: true, live: true, keys, keysUnread }; }
   };
   // lane lg-group-parents U3b: THE BROWSER DOOR TAKES THE LINEAGE — every judgement of a caller's Task Groups here asks the ONE
   // reader for the ancestors of the ids it judges (a child uses what its parents may; a parent's «除了» leaves it out); a lineage
   // read that throws is UNREADABLE, never «no parents». ONE helper, so no judgement can skip it (test-grants-store ⑪ pins it)
+  let lineHint = null;   // row B-a64a (r9250): the re-judge's one lineage read, handed to the judge it asks for THE SAME ids (one read a lease a tick)
   const lineOf = (ids) => {
+    if (lineHint && lineHint.ids === ids) return lineHint.line;
     if (typeof groupLineageOf !== 'function') return { inherited: [], unreadable: false };
     try { return { inherited: (groupLineageOf((Array.isArray(ids) ? ids : []).map(String)) || []).map(String), unreadable: false }; }
     catch (e) { log.warn?.(`[browser] the Task Group lineage could not be read — ${e && e.message}`); return { inherited: [], unreadable: true }; }
@@ -691,6 +696,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // each (conversation, browser) pair right now (inputKey → n, the bridge says)
   const turnIdleSince = new Map();
   const watchers = new Map();
+  const personWatchers = new Map();   // row B-a64a (r9250 (4)): the viewers signed in as the person (never a conversation's or a job's own sign-in)
   let othersFn = typeof otherHolders === 'function' ? otherHolders : null;
   let displayKeeper = displaySessions && typeof displaySessions === 'object' ? displaySessions : null; // lane one-browser-b1
   const othersNow = () => { if (!othersFn) return []; try { const v = othersFn(); return Array.isArray(v) ? v : []; } catch (e) { log.warn?.(`[browser] the ceiling's count seam failed — ${e && e.message}`); return []; } };
@@ -2464,7 +2470,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // clears it, «not a member» detaches it (the one detach), the lease's end drops it. Past B.UNREAD_BOUND_MS the resolve answers the
   // closed groups_unread_bound, and the grant's pause fact turns to that refusal: the mediator refuses every call of the holder, reads
   // too, and forwards no event (src/server/cdp-mediator.js), the lease, its tab and its grant KEPT. THE HUB READS AGAIN BY ITSELF:
-  // every UNREAD_REREAD_MS from the tick while a lease is marked or the store is held (rereadUnread).
+  // every UNREAD_REREAD_MS from the tick, unconditionally (rereadUnread: rejudgeAll over every lease a Task Group can move — r9250).
   const UNREAD_REREAD_MS = 30 * 1000;
   const unreadAt = new Map();   // `${profileId}|${browserKey}` → { since, said, raw }
   let unreadReadAt = 0;
@@ -2492,7 +2498,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const r = unreadAt.get(unreadKeyOf(profileId, String(browserKey)));
     if (!r || !B.pastUnreadBound(r.since, now())) return 0;
     if (!r.said) { try { unreadBoundOf(profile(profileId), String(browserKey)); } catch { /* said at the next */ } }   // the bound said ONCE a spell, whoever reads it first (an event's drop too)
-    return (watchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;
+    return (personWatchers.get(inputKey(String(browserKey), profileId)) || 0) > 0 ? 2 : 1;
   }
   /** a readable judgement (or the lease's end): the mark goes; a lift after the bound is said with the events its channel did not forward */
   function clearUnread(profileId, browserKey, { readable = true } = {}) {
@@ -2505,7 +2511,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     } else { try { if (mediator && typeof mediator.takeUnreadDropped === 'function') mediator.takeUnreadDropped({ profileId, browserKey }); } catch { /* none */ } }
     return true;
   }
-  /** THE HUB READS AGAIN BY ITSELF (r9159 (d)): every UNREAD_REREAD_MS while a lease is marked or the Task Group store is held — the
+  /** THE HUB READS AGAIN BY ITSELF (r9159 (d), r9250): every UNREAD_REREAD_MS from the tick, UNCONDITIONALLY (rejudgeAll) — the
    *  marked leases' profiles judged again (the store answers from memory; a deciding folder is read off the loop by the store
    *  itself), the held store's every lease a group can move (rejudgeAll); a mark whose lease is gone goes with it → profiles judged */
   function rereadUnread() {
@@ -2533,7 +2539,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  null (its unread clock cleared); its Task Groups unread ⇒ groups_unreadable at once (its clock starts), groups_unread_bound past
    *  the bound; not admitted ⇒ the one re-judge detaches it (its tab closes) and the refusal says so. A conversation's own temporary
    *  browser is no grant, and a linked holder never asks here: neither is judged. → null | the refusal {ok:false, code, error, remedy?} */
-  function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = [], groupsUnreadable = false, conversationKeys = null } = {}) {
+  function judgeHeldAct({ profileId = null, browserKey = '', sessionId = null, taskIds = undefined, groupsUnreadable = false, conversationKeys = null } = {}) {   // r9250: NO taskIds = the keeper's own reader (never «a member of nothing»)
     ensureLoaded();
     const bk = String(browserKey || '');
     if (!bk) return null;
@@ -2545,8 +2551,9 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       only = p0 ? p0.id : null;
     }
     if (!only) return null;   // r9197 (6): it judges only what it can NAME — never every lease of the caller (a readable lease is never refused for another's unread groups)
-    const facts = { ids: (Array.isArray(taskIds) ? taskIds : []).map(String), unreadable: !!groupsUnreadable };
-    const keys = Array.isArray(conversationKeys) && conversationKeys.length ? conversationKeys : keysOfKey(bk);
+    const own = Array.isArray(taskIds) ? null : groupsOfKey(bk);   // r9250: a seam with no route facts (the tab act, the fixed size) reads the keeper's own — the same fact
+    const facts = own ? { ids: own.ids, unreadable: !!own.unreadable || !!own.keysUnread } : { ids: taskIds.map(String), unreadable: !!groupsUnreadable };
+    const keys = Array.isArray(conversationKeys) && conversationKeys.length ? conversationKeys : own ? own.keys : keysOfKey(bk);
     for (const l of B.leasesOf(reg.leases, bk).filter((x) => !only || x.profileId === only)) {
       const p = profile(l.profileId);
       if (!p || isEph(p) || l.peer) continue;
@@ -2581,10 +2588,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // its next command asks with live facts (verify 2026-09-28: "stopped" read as "in no group" let a WIDENING detach
       // a stopped member of the listed group — a tab closed for a change that kept it)
       const notNow = !!g.unreadable || g.live === false;
+      let lineRead = null;   // row B-a64a (r9250): the lineage read once, reused by the mark below
       const may = peerRoad ? (lp ? mayAttachL(p, { browserKey: l.browserKey, conversationKeys: [lp.key], peer: lp.link }) : { ok: false, code: 'not_granted' })   // THE one judge (mayAttachL), its link's entries only
-        : mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow });
+        : (() => { lineRead = lineOf(g.ids || []); lineHint = { ids: g.ids, line: lineRead }; try { return mayAttachL(p, { browserKey: l.browserKey, conversationKeys: g.keys || keysOfKey(l.browserKey), taskIds: g.ids, groupsUnreadable: notNow }); } finally { lineHint = null; } })();
       if (may.ok) { clearUnread(profileId, l.browserKey); continue; }   // row B-a64a: a readable judgement clears the lease's unread clock
-      if (may.code === 'groups_unreadable' && (g.unreadable || lineOf(g.ids || []).unreadable)) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither
+      // row B-a64a (r9250 (5)): A THROW IS «NOT READ», NEVER «NO» — a judgement whose keys read threw is marked and kept, never ended
+      if (g.keysUnread) { markUnread(p, l.browserKey, l.sessionId || null); out.undecided.push(l.browserKey); continue; }
+      if (may.code === 'groups_unreadable' && (g.unreadable || (lineRead && lineRead.unreadable))) markUnread(p, l.browserKey, l.sessionId || null);   // row B-a64a: its unread clock starts — a folder unread or a lineage read that threw (r9197 (4)); a stopped holder's undecided is neither
       if (may.code === 'groups_unreadable') { out.undecided.push(l.browserKey); if (!quietUndecided) log.log?.(`[browser] ${profileId} "${p.label}": ${l.browserKey} kept (${why}) — ${g.live === false && !g.unreadable ? 'no running session carries it, so its Task Groups are judged at its next command' : 'its Task Groups could not be read'}; whether the list still admits it is undecided`); continue; }
       try { detach({ profileId, browserKey: l.browserKey, by: 'user' }); out.detached.push({ browserKey: l.browserKey, sessionId: l.sessionId || null, ...(lp ? { peer: lp.link } : {}) }); closeLeaseSession(p, l.browserKey, why); }
       catch (e) { log.warn?.(`[browser] ${profileId}: ${why} could not detach ${lp ? 'the linked holder ' : ''}${l.browserKey} — ${e && e.message}`); }
@@ -5087,6 +5097,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (v.kind !== 'attachment') return { ok: true, passthrough: true, why: v.kind === 'child' ? 'a helper\'s own browser holds only its tabs' : 'this conversation\'s own browser holds only its tabs' };
     const p = profile(v.attachment.profileId);
     if (!p || isEph(p)) throw namedError('not-found', 'that browser is not one of this conversation\'s');
+    if (w.act !== 'close') { const jv = judgeHeldAct({ profileId: p.id, browserKey: bk }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }   // row B-a64a (r9250): THE SEAM — the lease it resolved, judged (a close only lets go)
     if (isMediated(p)) return { ok: true, passthrough: true, why: 'this browser keeps each conversation\'s tabs apart (its proxy lists and reaches only yours)' };
     const rec = reg.browsers[p.id];
     // B-19a9 (round wpdtugrv1 MUST 1): the pass-through follows the ROAD's verdict, never the machine — a paired machine's shared profile
@@ -7188,8 +7199,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   // ── MULTIVIEW B-325a: release an ephemeral browser a few minutes after its turn ended ──
   /** The live-view bridge says how many viewers watch a (conversation, browser) pair right now. */
-  function noteViewers(browserKey, profileId = null, n = 0) {
+  function noteViewers(browserKey, profileId = null, n = 0, persons = null) {
     const k = inputKey(browserKey, profileId);
+    // row B-a64a (r9250 (4)): a viewer of the PERSON is the person's — only viewers signed in as the person open the unread pause's screencast pass
+    { const pn = persons === null || persons === undefined ? 0 : Math.max(0, Number(persons) || 0); if (pn) personWatchers.set(k, pn); else personWatchers.delete(k); }
     const v = Math.max(0, Number(n) || 0);
     if (v) watchers.set(k, v); else watchers.delete(k);
     // lane browser-swiftshader-cpu: the viewer's last instant per browser (the idle-paint verdict) — a viewer arriving thaws now

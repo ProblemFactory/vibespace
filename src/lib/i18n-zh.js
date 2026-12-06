@@ -17864,4 +17864,5 @@ export default {
   "Ended by itself at {time}; how is not known (its wrapper left no record).": "已于 {time} 自行结束；结束方式未知（其包装进程未留下记录）。",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "it ended by itself — resume it yourself": "它已自行结束——请自己恢复它",   // B-882d's wider gap (lane bl-chat-c): how a process that ended by itself ended
   "Stopped at {time} while its wrapper was still running; whether its program ended is not known.": "已于 {time} 停止，当时其包装进程仍在运行；其程序是否已结束尚不可知。",   // B-882d's wider gap (lane bl-chat-c, 主开发 r9208 (5)): a wrapper still running at the bound — no end stated as fact
+  "Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads.": "已暂停：无法读取这个对话是否仍可使用此浏览器（其任务组的文件夹无法读取）。读取恢复后，画面会自行回来。",   // row B-a64a (r9250): the live view of a lease paused past its unread bound
 };

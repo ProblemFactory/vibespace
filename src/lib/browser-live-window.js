@@ -1445,7 +1445,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     send({ type: 'dialog-answer', id: st.dialog.id, accept: !!accept, ...(accept && text != null ? { text: String(text) } : {}) });
   }
   /** lane browser-ui-prompts-r2: PURE words only — a permission the agent decided (kind + origin), or the print preview closed. */
-  function pageNote(perm) { showToast(perm ? permissionWords(perm, t) : printWords(t), { duration: 5000 }); }
+  function pageNote(perm, paused = null) { if (paused) { showToast(t("Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads."), { duration: 8000 }); return; } showToast(perm ? permissionWords(perm, t) : printWords(t), { duration: 5000 }); }   // row B-a64a (r9250): a lease paused past its unread bound says so
   function onDialogRecord(m) {
     if (m.state === 'open' && m.dialog && typeof m.dialog === 'object') {
       if (!st.dialog || st.dialog.id !== m.dialog.id) { st.dialogText = null; st.dialogAnswering = false; }
@@ -2484,7 +2484,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
       } break;
       case 'confirmation-conflict': { const c = m.id && st.confirmations.get(m.id); if (c) { c.conflict = { action: (m.attempted && m.attempted.action) || '?', target: (m.attempted && m.attempted.target) || null }; renderConfirms(); } break; }
       case 'confirmation-resolved': if (m.id && st.confirmations.delete(m.id)) renderConfirms(); break;
-      case 'page-note': pageNote(m.permission || null); break; // lane browser-ui-prompts-r2: the bar's one line (a permission decided, a print closed)
+      case 'page-note': pageNote(m.permission || null, m.paused || null); break; // lane browser-ui-prompts-r2: the bar's one line (a permission decided, a print closed)
       case 'dialog': onDialogRecord(m); break; // lane browser-stuck: a page dialog opened / closed on the tab this view shows
       case 'prompt-fact': st.prRelay = m.fact && typeof m.fact === 'object' && m.fact.state === 'prompt' ? m.fact : null; st.prEnded = m.ended && typeof m.ended === 'object' ? m.ended : null; st.prHook = m.hook && typeof m.hook === 'object' ? m.hook : null; renderDialog(); break; // B-37a1: the person's window's native-prompt fact (the banner + the Desktop door)
       case 'passkey-retry-ack': st.pkRetrySaid = retryReplyWords(m, ((pkFactNow() || {}).passkey) || null, t, { clock: clockOf(st.pkRetryAt || Date.now()) }) || null; st.pkRetryWhy = m.ok === false && m.error ? String(m.error).slice(0, 200) : ''; renderDialog(); break; // B-346d r1505: the press's reply (the present fact came just before it)

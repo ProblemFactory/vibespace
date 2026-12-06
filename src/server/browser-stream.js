@@ -568,6 +568,9 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     armBg(relay); // lane browser-windows (U0b): a view of a tab that paints nothing is never silent
     noteViewers(relay);
     send(ws, { ...S.hello({ viewers: relay.viewers.size, target, mode: relay.mode, holder: relay.holder, platform }), you: viewer.id, mine: relay.holder === viewer.id, since: relay.modeSince || 0 });
+    // row B-a64a (r9250): a viewer of the PERSON joining a lease paused past its unread bound is told so — its picture may stay dark (the holder's
+    // daemon asks its targets afresh, which the pause refuses): the bar's one-line note, never a blank with no word
+    if (!credentialView(viewer)) { try { const us = keeper && typeof keeper.unreadStateFor === 'function' ? keeper.unreadStateFor({ profileId: relay.target.profileId, browserKey: relay.browserKey }) : 0; if (us) send(viewer.ws, { type: 'page-note', paused: 'groups_unread_bound' }); } catch { /* optional */ } }
     for (const t of S.REPLAYED_TYPES) if (relay.last[t]) send(ws, relay.last[t]);
     if (relay.lastFrame) { sendFrame(ws, relay.lastFrame); viewer.lastFrameAt = now(); viewer.sent++; viewer.sentSeq = relay.frameSeq; }
     if (relay.viewport) send(ws, relay.viewport); // lane J: the page's viewport reading, replayed like the last frame
@@ -660,7 +663,7 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
    *  its browserKey) name the SAME browser and share ONE relay — the session's own browser otherwise. */
   function relayKeyFor(sessionId, target) { if (target.holder) return `holder:${target.holderKey}|${target.profileId}`; if (target.kind === 'human') return 'human:' + target.key; return `${sessionId}|${target.kind === 'attachment' ? target.profileId : target.kind === 'child' ? 'child:' + target.handle : target.child ? 'child:' + target.browserKey : 'ephemeral'}`; }
   /** MULTIVIEW B-325a: the keeper releases no browser somebody is watching — tell it how many watch this pair. */
-  function noteViewers(relay) { try { keeper?.noteViewers?.(relay.browserKey, relay.target.profileId || null, relay.viewers.size); } catch { /* optional */ } if (isHuman(relay)) tellPersonWindows(relayProfileId(relay)); }
+  function noteViewers(relay) { try { keeper?.noteViewers?.(relay.browserKey, relay.target.profileId || null, relay.viewers.size, [...relay.viewers.values()].filter((v) => !credentialView(v)).length /* row B-a64a (r9250 (4)): + the PERSON's own viewers apart */); } catch { /* optional */ } if (isHuman(relay)) tellPersonWindows(relayProfileId(relay)); }
   /** B-b56d (the owner's ruling B, law 6): the person's own windows of a browser, counted over every relay of theirs on it — the watch
    *  hooks a sign-in on the person's browsing only while one is open */
   function tellPersonWindows(pid) {
@@ -1229,6 +1232,8 @@ function create({ keeper = null, activeSessions, requestAuthed, log = console, n
     if (keeper) { try { set = keeper.setFor(f.browserKey); profiles = keeper.list().profiles; } catch (e) { return { ok: false, code: 'unavailable', error: `the browser keeper is unreadable (${e && e.message})` }; } }
     const target = S.streamTargetFor({ browserKey: f.browserKey, set, profileRef: String(profileRef || ''), envPairs: f.envPairs, profiles });
     if (!target.ok) return { ok: false, code: target.code, error: target.error, handles: target.handles || [] };
+    // row B-a64a (r9250): THE SEAM of an agent's fixed size — the lease it picked (named, the default, the only or the first), judged by the keeper's one judge
+    if (by === 'agent' && target.profileId && keeper && typeof keeper.judgeHeldAct === 'function') { const jv = keeper.judgeHeldAct({ profileId: target.profileId, browserKey: f.browserKey, sessionId: sid }); if (jv) return { ok: false, code: jv.code, error: jv.error, ...(jv.remedy ? { remedy: jv.remedy } : {}) }; }
     const key = relayKeyFor(sid, target);
     const relay = relays.get(key) || null;
     const fs = fitStateFor(key, sid, target);
