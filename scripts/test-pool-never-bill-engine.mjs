@@ -822,9 +822,9 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
   // (a new store over the same folder) finds it and files none; a member that does not bill (credits allowed, not in use) files none;
   // its END by the pool's pass — moved, ended, stopped billing. REDs: the release's wait (no item); a bill read off the credits set
   { const { UserTodoManager } = require(path.join(REPO, 'src/user-todos.js'));
-    const td = { m: null, dir: null }; let tdN = 0;
+    const td = { m: null, dir: null, gen: 0 }; let tdN = 0;
     const freshTodos = () => { td.dir = path.join(scratchDir('pool-never-bill-engine'), 'todos-ca30-' + (++tdN)); fs.mkdirSync(td.dir, { recursive: true }); td.m = new UserTodoManager({ dataDir: td.dir, expirySweepMs: 0 }); };
-    const termWorld = (scene, E = engMod) => { freshTodos(); return cold(E, { scene, extra: { getUserTodos: () => td.m } }); };
+    const termWorld = (scene, E = engMod) => { freshTodos(); const gen = ++td.gen; return cold(E, { scene, extra: { getUserTodos: () => (td.gen === gen ? td.m : null) } }); };   // its OWN store only: an older world answers none
     const itemsOf = (sid) => td.m.openItems().filter((i) => i.sessionKey === 'claude:c-' + sid && typeof i.itemKey === 'string' && i.itemKey.startsWith('pool-terminal-paying:'));
     const waitOnce = (w, sid) => quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-pay'; conv(w, sid, { mode: 'terminal' });
@@ -895,8 +895,10 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-pass', sid2 = 'sess-term-pass2'; conv(w, sid, { mode: 'terminal' }); conv(w, sid2, { mode: 'terminal' });
       waitOnce(w, sid); waitOnce(w, sid2); const b = [itemsOf(sid).length, itemsOf(sid2).length];
       { const xs = w.am._state.accounts; xs.splice(xs.findIndex((x) => x.id === w.P), 1); } w.sessions.delete(sid);   // NO pool left: the pool record GONE, one conversation ended
+      const pools = (w.am.list().accounts || []).filter((a) => a.type === 'pooled' && a.auto).map((a) => a.id);   // what the pass will read
+      const closers = [], ss = td.m.setStatus.bind(td.m); td.m.setStatus = (id, st, by) => { if (by === 'pool') closers.push(((new Error().stack || '').split('\n').find((l) => /usage-pool-engine/.test(l)) || '?').replace(/^.*[\\/]/, '').slice(0, 90)); return ss(id, st, by); };
       await quiet(async () => { await w.eng._poolPass(); });
-      return { before: b, ended: itemsOf(sid).length, wordsChanged: itemsOf(sid2).length, why: (all(sid2)[0] || {}).resolvedBy };
+      return { before: b, ended: itemsOf(sid).length, wordsChanged: itemsOf(sid2).length, why: (all(sid2)[0] || {}).resolvedBy, pools, closers };
     };
     { const g = await passLeg(engMod);
       ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool (no pool at all): the ended conversation's notice closes, and the notice of a conversation whose pool is GONE closes (${JSON.stringify(g)})`,
