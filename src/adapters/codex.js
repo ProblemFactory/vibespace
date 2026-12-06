@@ -1871,7 +1871,8 @@ function jsonlGapInfo(fp, ceil = null, { always = false } = {}) {   // E7 step o
   const whole = stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
   if (whole && !always) return null;
   const { offsets, totalLines } = getJsonlLineIndex(fp);
-  if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true };   // E7: the resident is the whole file — its first line is line 0
+  const fid = { dev: stat.dev, ino: stat.ino };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on
+  if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true, fid };   // E7: the resident is the whole file — its first line is line 0
   const tailStartByte = stat.size - JSONL_TAIL_BYTES;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;
@@ -1883,7 +1884,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false } = {}) {   // E7 step o
   else while (tailStartLine < totalLines && offsets[tailStartLine] <= tailStartByte) tailStartLine++;
   let runCut = null;
   if (!stamped) { const snap = _snapUnstamped(fp, stat, offsets, totalLines, tailStartLine); tailStartLine = snap.line; runCut = snap.runCut; }   // r8097: the resident's run rule, on the file
-  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}) };
+  return { headEndLine: Math.min(headEndLine, tailStartLine), tailStartLine, totalLines, gapRecords: Math.max(0, tailStartLine - Math.min(headEndLine, tailStartLine)), ceiling: stamped ? 'stamp' : 'current', ...(runCut ? { runCut } : {}), fid };
 }
 
 // Full-file user-turn scan for a whole-conversation minimap. Streams the file

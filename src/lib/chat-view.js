@@ -3285,7 +3285,7 @@ class ChatView {
   // message list — an in-flow row would be picked up by _withViewportAnchor /
   // _trimTop / the ':scope > .chat-msg' insert reference and would shift the
   // very scroll position those paths exist to preserve.
-  _showHistoryStatus(text, { spinner = false, retry = null, kind = 'info', autoHideMs = 0 } = {}) {
+  _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0 } = {}) {   // E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
     let el = this._historyStatus;
     if (!el || !el.isConnected) {
@@ -3312,7 +3312,7 @@ class ChatView {
     pill.appendChild(document.createTextNode(text));
     if (retry) {
       const link = document.createElement('span');
-      link.textContent = t('Retry');
+      link.textContent = retryLabel || t('Retry');
       link.style.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';   // 主开发 r8097 (L2): the word stays whole (zh «重试» broke in two at 390)
       link.onclick = () => { this._hideHistoryStatus(); retry(); };
       pill.appendChild(link);
@@ -4335,6 +4335,7 @@ class ChatView {
       if (this._disposed || !(data?.fullTurns?.length || data?.unjudged?.lines?.length)) return;
       this._gapMinimapActive = true;
       this._gapBounds = { tailStartLine: data.tailStartLine, totalLines: data.totalLines };
+      this._gapMapFile = data.file || null;   // E7 step two (主开发 r9479 (4)): the map's lines are lines of THIS file — a jump carries its mark back
       this._convoLastTs = data.lastTs; // newest real turn ts — anything past it in a
                                        // seek-loaded slab is a Date.now() fallback
       this._chatMinimap.renderFullExtent({ fullTurns: data.fullTurns, firstTs: data.firstTs, lastTs: data.lastTs, unjudged: data.unjudged });   // E5 commit 3: the lines no road could judge (src/routes/sessions.js sends the fold's `unjudged`), drawn not known
