@@ -1848,7 +1848,6 @@ export default {
   "{count} layout(s), {desktops} desktop(s), custom grids": "{count} 个布局、{desktops} 个桌面、自定义网格",
   "{count} theme(s)": "{count} 个主题",
   "{done}/{total} done": "已完成 {done}/{total}",
-  "{idx}/{n}… searching": "{idx}/{n}… 搜索中",
   "{label}: config unreadable": "{label}：配置无法读取",
   "{label}: needs update": "{label}：需要更新",
   "{label}: not installed": "{label}：未安装",
@@ -18052,4 +18051,18 @@ export default {
   "The list of its sub-agents could not be read just now, so it was not moved. Try again in a minute.": "它的子代理列表此刻无法读取，所以没有移动。请一分钟后再试。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
   "The move that was cut stays unfinished; until it is finished it cannot be resumed.": "被打断的移动保持未完成；在完成之前无法恢复。",   // B-4373 second move follow (lane bl-accounts, r11322): the move a person presses
   "Paused: whether this conversation may still use this browser could not be read (its Task Group's folder could not be read). The picture comes back by itself once it reads.": "已暂停：无法读取这个对话是否仍可使用此浏览器（其任务组的文件夹无法读取）。读取恢复后，画面会自行回来。",   // row B-a64a (r9250): the live view of a lease paused past its unread bound
+  "too long to read": "太长，无法读取",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "its context is too far to read": "其上下文太远，无法读取",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "the file changed while it was searched": "搜索时文件发生了变化",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "past the first 500 found": "超出前 500 条结果的部分",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "past the {n} results this window keeps": "超出此窗口保留的 {n} 条结果的部分",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "notices and peer messages of this hub": "本 hub 自己的通知和来信",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "could not be read just now": "暂时无法读取",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "lines {from}–{to} ({why})": "第 {from}–{to} 行（{why}）",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "Not searched: {what}": "未搜索：{what}",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "searched the old way: quoted words, results past the first 500 and notices of this hub are left out": "按旧方式搜索：带引号的词、前 500 条之后的结果和本 hub 的通知未包含在内",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "searched the old way: only the messages this hub has loaded": "按旧方式搜索：仅限本 hub 已加载的消息",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "{idx}/{n} for «{q}» — searching older…": "「{q}」{idx}/{n} — 正在搜索更早的部分…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "{n} found for «{q}» — searching older…": "「{q}」找到 {n} 条 — 正在搜索更早的部分…",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
+  "No results in what was searched": "已搜索的部分中无结果",   // E5 unit 1 (lane bl-chat-c, 主开发 r9267): the page's one search, what it could not read, the old way
 };

@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
 import { anchorOf, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
+import { cardElOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -739,6 +740,7 @@ export function installChatSeek(ChatView) {
     }
     if (!el) return null;
     el.classList.add('chat-gap-msg');
+    if (msg.id != null) el.dataset.cardId = String(msg.id);   // E5: a search hit's landing compares it (never the window's data-msg-id: its trims count those)
     if (Number.isFinite(msg.srcLine)) el.dataset.line = msg.srcLine;
     if (msg.ts) el.dataset.ts = msg.ts;
     this._applyElementMarks(el, msg);
@@ -924,6 +926,9 @@ export function installChatSeek(ChatView) {
 
     async jumpToFileMatch(match) {
     const line = match.line;
+    // E5 (主开发 r9267 (9)): A HIT LANDS BY LINE AND AN ID COMPARE — the card whose id equals the hit's (its record part), never the card
+    // nearest in time; the release's ±2 s time neighbour stays only for a hit that names no card (the old way's, a paired machine's)
+    const byId = () => (match.id ? this._searchCardEl(match.id) : null);
     const settle = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     // Hold the programmatic-scroll guard across the jump + the caller's reveal so
     // scroll-driven auto-load can't yank a slab in under the target mid-reveal.
@@ -935,19 +940,20 @@ export function installChatSeek(ChatView) {
     // for something on screen was jarring. Tight ts tolerance: a rendered
     // element further off than ±2s means the actual record isn't rendered.
     if (!this._teleported) {
-      const near = this._nearestElByTs(match.ts);
-      const nts = near ? (Number(near.dataset.ts) || this._tsOfRenderedEl(near)) : 0;
-      if (near && Math.abs(nts - match.ts) < 2000) {
-        this._trace?.('jumpMatch', { line, path: 'near' });
+      const own = byId();
+      const near = own || (match.id ? null : this._nearestElByTs(match.ts));
+      const nts = near && !own ? (Number(near.dataset.ts) || this._tsOfRenderedEl(near)) : 0;
+      if (near && (own || Math.abs(nts - match.ts) < 2000)) {
+        this._trace?.('jumpMatch', { line, path: own ? 'own' : 'near' });
         this._scrollElStable(near);
         this._reportVisibleTsRange();
         return near;
       }
     }
-    let el = this._gapElForLine(line);          // fast path: already in the loaded slab
+    let el = byId() || this._gapElForLine(line);          // fast path: already in the loaded slab
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
-    if (!el) { await this._seekTeleport(line); await settle(); }
-    const target = this._nearestElByTs(match.ts) || this._gapElForLine(line);
+    if (!el) { await this._seekTeleport(line); await settle(); }   // E4's jump read: `startLine` 300 above the hit's line, whole=1
+    const target = byId() || (match.id ? null : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
     if (target) { this._scrollElStable(target); this._reportVisibleTsRange(); }
     return target;
   },
@@ -971,5 +977,8 @@ export function installChatSeek(ChatView) {
     }
     return false;
   },
+
+    /** E5 (主开发 r9267 (9)): the drawn card whose id equals a search hit's — a window card or a jump read's (chat-search.js cardElOf) */
+    _searchCardEl(id) { return cardElOf(this._messageList, id); },
   });
 }

@@ -13,7 +13,7 @@
 //   §5 THE PLACEHOLDER: a prompt the hub keyed by hash live (its stdout copy carried the placeholder uuid) is never re-read by a slab
 //      (red: the release's ceiling offers its file twin — the prompt twice)
 //   §6 THE EXIT: a message longer than a slab — no card dropped, none twice, the answer says `runCut`
-//   §7 A PAIRED MACHINE THAT DID NOT ANSWER is a cause on a slab, a search, a streamed search and the turn map — a code word, none of
+//   §7 A PAIRED MACHINE THAT DID NOT ANSWER is a cause on a slab, a search, the page ask (E5) and the turn map — a code word, none of
 //      the machine's raw words (red: the release's empty slab)
 //   §8 THE LANDING and THE PAGE: a file-mode match carries its record key; the landing compares it and takes hit 0; the probe at every
 //      size; «No earlier messages» only where the start is known; every cause sentence in zh and ja with no slot for raw words
@@ -247,10 +247,10 @@ console.log('§7 a paired machine that did not answer is a cause');
   const dsvc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: { deviceBounded: async () => { throw new Error(`connect ECONNREFUSED ${ADDR} (${HOST})`); } } });
   const ref = { ...REF, host: HOST }, handle = '\u0000device:' + HOST;
   const tryIt = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
-  const got = [await tryIt(() => dsvc.gapSlabAt(ref, handle, 0, 10)), await tryIt(() => dsvc.searchFull(ref, handle, 'x')), await tryIt(() => dsvc.searchFullStream(ref, handle, 'x', () => { })), await tryIt(() => dsvc.fullTurnmap(ref, handle))];
+  const got = [await tryIt(() => dsvc.gapSlabAt(ref, handle, 0, 10)), await tryIt(() => dsvc.searchFull(ref, handle, 'x')), await tryIt(() => dsvc.searchPage(ref, handle, 'x')), await tryIt(() => dsvc.fullTurnmap(ref, handle))];   // E5: the page ask's old way in the streamed search's place
   const rel = await dsvc.gapSlab(ref, handle, 0, 10);
   console.warn = quiet;
-  ok(got.every((e) => e && e.code === 'device-unreachable'), `a slab, a search, a streamed search and the turn map each answer the code word \`device-unreachable\` — never an empty answer (${got.map((e) => e && e.code).join(', ')})`);
+  ok(got.every((e) => e && e.code === 'device-unreachable'), `a slab, a search, the page ask (E5: its old way) and the turn map each answer the code word \`device-unreachable\` — never an empty answer (${got.map((e) => e && e.code).join(', ')})`);
   ok(got.every((e) => e && !String(e.message).includes(HOST) && !String(e.message).includes('10.9.8.7')), 'r7081 (b): none carries the machine\'s raw words (its name, its address) — they went to the journal only');
   ok(warned.some((w) => w.includes('10.9.8.7')), 'the journal said the raw words (tryDevice\'s warning)');
   ok(Array.isArray(rel) && rel.length === 0, 'RED (the release\'s slab road, kept for its callers): the same dead link answers an EMPTY slab — walked as history');
@@ -265,8 +265,9 @@ console.log('§8 the landing and the page');
   const a = await SMALL.searchJsonlFull(fp, 'claude', 'answer msg_land');
   ok((a.matches || [])[0] && a.matches[0].key === 'm:msg_land', 'an assistant line\'s key is its message id');
   const cs = read('src/lib/chat-search.js');
-  ok(/if \(i >= 0\) \{/.test(cs) && /res\.findIndex\(\(m\) => m && m\.key && \(m\.key === mid \|\| m\.key === base\)\)/.test(cs) && !/if \(i > 0\)/.test(cs), 'the landing compares the key in file mode and takes hit 0 (src/lib/chat-search.js seek)');
-  ok(/failed = obj\.code \|\| 'unknown'/.test(cs) && /searchFailedWords\(failed\)/.test(cs), 'a search that could not finish says its cause, never «No results»');
+  ok(/const want = !mid \? null : \(m\) => \{ const k = cardKeyOf\(m && m\.id\); return !!k && \(k === mid \|\| k === base/.test(cs) && /await this\._executeSearch\(query, \{ want \}\);/.test(cs) && /const i = want \? this\._serverSearchResults\.findIndex\(want\) : /.test(cs) && !/if \(i > 0\)/.test(cs),
+    'the landing compares the card id\'s record part (E5: every page ask\'s hit carries its card\'s id; E1: the key) on whichever page it comes, and takes hit 0 like any other (src/lib/chat-search.js seek)');
+  ok(/failed = \(body && typeof body\.code === 'string' && body\.code\) \|\| 'unknown'/.test(cs) && /searchFailedWords\(failed\)/.test(cs), 'a search that could not finish says its cause, never «No results»');
   const rs = read('src/routes/sessions.js');
   ok(/if \(!fp && hostFetchError\) \{ console\.warn\([^\n]*\n(?:\s+if \(hostFetchCause === '(?:unwritten|unreadable)'\) return res\.status\(503\)\.json\(\{ error: '[a-z-]+', code: '[a-z-]+' \}\);\n){2}\s+return res\.status\(503\)\.json\(\{ error: 'device-unreachable', code: 'device-unreachable' \}\); \}/.test(rs) && !/error: hostFetchError/.test(rs), 'a machine that did not answer (no local copy) is 503 `device-unreachable` — its raw words to the journal, never `{gap: null, error: <its words>}` (the release)');
   const cv = read('src/lib/chat-view.js');
@@ -447,7 +448,7 @@ console.log('§11 a conversation whose machine did not answer (主开发 r7942):
   const st = (CL.store || (CL.default && CL.default.store) || {});
   ok(st.noteUnanswered === SS.noteHostUnanswered && st.hostUnanswered === SS.hostUnansweredOf && st.forgetUnanswered === SS.forgetHostUnanswered, 'the claude harness hands the fetch its note, the gap family its read and the removal its forgetting (the descriptor\'s three hooks)');
   const RT = read('src/routes/sessions.js'), PG = read('src/lib/chat-view-seek.js'), SR = read('src/lib/chat-search.js'), CV = read('src/lib/chat-view.js');
-  ok(/press: req\.query\.press === '1'/.test(RT) && /&fullturnmap=1\$\{this\._gapSidQ\(\)\}\$\{this\._atQ\(\)\}\$\{press \? '&press=1' : ''\}/.test(CV) && /&info=1\$\{this\._gapSidQ\(\)\}\$\{auto \? '' : '&press=1'\}/.test(PG) && /\$\{where\}&count=2000\$\{this\._gapSidQ\(\)\}/.test(PG) && /: `&endLine=\$\{markerEl\._gapCursor\}\$\{whole\}`;/.test(PG) && /_gapSidQ\(\) \{ return this\.sessionId \? `&sid=\$\{encodeURIComponent\(this\.sessionId\)\}` : ''; \}/.test(CV) && /this\._initGapMinimap\(\{ press: true \}\)/.test(CV) && /\$\{auto \? '' : '&press=1'\}/.test(PG) && /&search=\$\{encodeURIComponent\(q\)\}&stream=1\$\{host \?/.test(SR) && !/press=1/.test(SR) && /if \(hostFetchCause === 'unwritten'\) return res\.status\(503\)\.json\(\{ error: 'copy-unwritten', code: 'copy-unwritten' \}\);/.test(RT),
+  ok(/press: req\.query\.press === '1'/.test(RT) && /&fullturnmap=1\$\{this\._gapSidQ\(\)\}\$\{this\._atQ\(\)\}\$\{press \? '&press=1' : ''\}/.test(CV) && /&info=1\$\{this\._gapSidQ\(\)\}\$\{auto \? '' : '&press=1'\}/.test(PG) && /\$\{where\}&count=2000\$\{this\._gapSidQ\(\)\}/.test(PG) && /: `&endLine=\$\{markerEl\._gapCursor\}\$\{whole\}`;/.test(PG) && /_gapSidQ\(\) \{ return this\.sessionId \? `&sid=\$\{encodeURIComponent\(this\.sessionId\)\}` : ''; \}/.test(CV) && /this\._initGapMinimap\(\{ press: true \}\)/.test(CV) && /\$\{auto \? '' : '&press=1'\}/.test(PG) && /base\.set\('search', q\);\n\s+base\.set\('page', '1'\);/.test(SR) && /if \(host\) base\.set\('host', host\);/.test(SR) && !/press=1/.test(SR) && /if \(hostFetchCause === 'unwritten'\) return res\.status\(503\)\.json\(\{ error: 'copy-unwritten', code: 'copy-unwritten' \}\);/.test(RT),
     'r8097 (A)(1)(2), r8119 (3): the page\'s id rides the probe, the «info» ask and every older page (the stamp from the first ask); its presses say so (the probe\'s Retry, an older page\'s Retry and its «info» ask) — a search, fired after typing pauses, keeps the throttle; the route takes the press and says the noted cause by its code');
 }
 

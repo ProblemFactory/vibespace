@@ -51,7 +51,7 @@ const { parseRunDir, journalAttemptsFromText, journalFold, journalAttemptsOf, tr
 const { list: listHarnesses } = require('../harnesses');
 const { findSessionJsonlPath } = require('../session-store');
 const { collectCodexThreadMetasAsync } = require('../codex-session-store');
-const { findCodexSessionJsonlPath, jsonlGapInfo, jsonlGapInfoAsync, readJsonlLineRange, readJsonlLineRangeAsync, scanJsonlUserTurns, scanJsonlUserTurnsAsync, searchJsonlFull, searchJsonlFullStream, readerRefusedAnswer } = require('../adapters/codex');
+const { findCodexSessionJsonlPath, jsonlGapInfo, jsonlGapInfoAsync, readJsonlLineRange, readJsonlLineRangeAsync, scanJsonlUserTurns, scanJsonlUserTurnsAsync, readerRefusedAnswer } = require('../adapters/codex');
 
 // B-360d / B-891e: the row key, the realpath'd cwd, the keyed row and the kept metas' read-back live in
 // src/sessions-assemble.js — ONE copy for this thread and the sweep's worker
@@ -103,7 +103,7 @@ function setup(ctx) {
   //   ?...&info=1               -> { gap:{ tailStartLine, totalLines } } or { gap:null }
   //   ?...&endLine=N&count=C    -> { messages, fromLine, toLine } (records [max(0,N-C), N))
   //   ?...&startLine=N&count=C  -> { messages, fromLine, toLine } (records [N, N+C))
-  //   ?...&search=q[&stream=1]  -> full-file matches (streamed NDJSON if stream=1)
+  //   ?...&search=q&page=1[&before=L] -> E5: a page of hits newest first (every file of the hub's own; a paired machine's the old way)
   //   ?...&fullturnmap=1        -> every user turn in TIME coordinates for the minimap
 
   router.get('/api/session-history-gap', async (req, res) => {
@@ -111,6 +111,11 @@ function setup(ctx) {
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, host: req.query.host, memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
+    // E5 unit 1 (lane bl-chat-c; 主开发 r9267): THE PAGE ASK — `search=<q>&page=1[&before=<line>]`. Asked of EVERY file of the hub's own
+    // conversations: it passes the `{gap:null}` gate below (this ask only — the range asks keep it: lane bl-chat-a's E7 opens those).
+    // The whole-file scan's asks (`search=` without `page=1`, `&stream=1`) are retired (ruling (2)): refused by name, nothing read
+    const pageAsk = typeof req.query.search === 'string' && req.query.search !== '' && req.query.page === '1';
+    if (req.query.search && !pageAsk) return res.status(400).json({ error: 'search-page-required', code: 'search-page-required' });
     // E1 (主开发 r7068 / r7081 (d)): `sid` = the page's hub session. Taken ONLY when it is an active session of THIS conversation —
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
@@ -137,7 +142,7 @@ function setup(ctx) {
       if (hostFetchCause === 'unwritten') return res.status(503).json({ error: 'copy-unwritten', code: 'copy-unwritten' });
       if (hostFetchCause === 'unreadable') return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' });
       return res.status(503).json({ error: 'device-unreachable', code: 'device-unreachable' }); }
-    if (!fp) return res.json({ gap: null });
+    if (!fp && !pageAsk) return res.json({ gap: null });   // E5: a conversation with no file here still has its cards (the page ask's old way)
     if (unreadable) return res.status(503).json({ error: unreadable.code, code: unreadable.code });   // E1: an unreadable transcript is not «no gap»
     // row B-422c (主开发 r1006): the transcript reader REFUSED (a pool failure) — said by name, never «no gap» (the page: a toast)
     const readerRefused = (e) => { const a = readerRefusedAnswer(e); return res.status(a.status).set('Retry-After', a.retryAfter).json(a.body); };
@@ -145,33 +150,22 @@ function setup(ctx) {
     const SEAM_CAUSES = new Set(['device-unreachable', 'transcript-unreadable']);
     const causeOf = (e) => (e && SEAM_CAUSES.has(e.code) ? e.code : null);   // r1243 / r1461: which door refused, when again (the pure answer below)
     if (refused) return readerRefused(refused);
+    if (pageAsk) {
+      // THE PAGE (src/transcript-service.js searchPage): { hits: [{ id, line, ts, role, preview, index?, hubOnly? }], covered, notSearched,
+      // more, before } — a paired machine's with `oldWay` (ruling (1)). WHO MAY ASK: exactly who may ask this route — the owner's cookie
+      // (src/auth.js middleware: a PAGE class, src/door.js), or every same-origin page of an instance nobody signs in to; nothing here
+      // reads a bearer. The query is NEVER in the reply, a log line or a broadcast (ruling (5)); the asker gone stops the ask
+      const ac = new AbortController();
+      res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+      const b = Number(req.query.before);
+      let page;
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal }); }
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
+      if (page && page.stopped) return res.end();   // nobody to answer
+      return res.json(page);   // E5: never the query (ruling (5))
+    }
     if (!gap) return res.json({ gap: null });
     if (req.query.info) return res.json({ gap });
-
-    if (req.query.search) {
-      if (req.query.stream) {
-        res.writeHead(200, {
-          'Content-Type': 'application/x-ndjson; charset=utf-8',
-          'Cache-Control': 'no-cache, no-transform',
-          'X-Accel-Buffering': 'no',
-        });
-        res.write(JSON.stringify({ ...gap }) + '\n');
-        const ac = new AbortController();
-        req.on('close', () => ac.abort());
-        try {
-          const { total, truncated } = await transcripts.searchFullStream(ref, fp, req.query.search,
-            (m) => { res.write(JSON.stringify(m) + '\n'); }, { signal: ac.signal });
-          if (!ac.signal.aborted) res.write(JSON.stringify({ done: true, total, truncated }) + '\n');
-        } catch (e) {
-          const code = causeOf(e);   // E1: the search names why it could not finish (the page: never «No results»)
-          if (!ac.signal.aborted) res.write(JSON.stringify({ done: true, total: 0, truncated: false, error: true, ...(code ? { code } : {}) }) + '\n');
-        }
-        return res.end();
-      }
-      let result = { matches: [], truncated: false };
-      try { result = await transcripts.searchFull(ref, fp, req.query.search); } catch (e) { const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); }   // ALSO CURED (B-cd4b r1093): an async search spread as a Promise replied no match at all
-      return res.json({ ...result, ...gap });
-    }
 
     if (req.query.fullturnmap) {
       let turns = [];

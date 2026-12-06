@@ -85,11 +85,12 @@ const deviceHosts = (behavior) => ({
   ok(verdictOf(calls.includes('searchFull')), 'search on a device handle uses the device search op');
   const ft = await svc.fullTurnmap(ref, gi.fp);
   ok(verdictOf(calls.includes('fullTurnmap')), 'full turnmap on a device handle uses the device op');
-  // streaming contract preserved (one batch, same NDJSON callback shape)
+  // E5 unit 1 (主开发 r9267 (1)): the PAGE ASK of a paired machine's conversation is today's device search — its one batch, newest
+  // first, said the old way (no new device op; the streamed replay is retired with the hub's own scan)
   calls.length = 0;
-  const got = [];
-  const r = await svc.searchFullStream(ref, gi.fp, 'q', (m) => got.push(m), {});
-  ok(gateOf(calls.includes('searchFull')) && typeof r.total === 'number', 'streaming search over the device replays matches through onMatch (contract kept)');
+  const pg = await svc.searchPage(ref, gi.fp, 'q', { gap: { totalLines: 1000 } });
+  ok(gateOf(calls.includes('searchFull')) && pg.oldWay === true && pg.oldRoad === 'file' && pg.hits.map((h) => h.line).join() === '77,42' && pg.more === false && verdictOf(!JSON.stringify(pg).includes('"q"')),
+    'the page ask over the device asks the device search op once and answers it the old way, newest first, `more` false (ruling (1))');
 }
 // 6b. E1 (主开发 r8119): an agent OLDER than E1 — it names 'transcript-op' but not 'gap-snap' — is never asked the gap's info or a
 //     slab: the hub takes its own road on its own copy, so the whole family reads ONE source (here no copy stands: no gap, no handle)
