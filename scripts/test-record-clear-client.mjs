@@ -207,7 +207,9 @@ async function connect(wsUrl) {
     if (m.method === 'Runtime.exceptionThrown') { try { errors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); } catch {} }
     if (m.method && on.has(m.method)) on.get(m.method)(m.params);
   });
+  const lost = { n: 0 };   // r9538's red: the next N evaluates go unanswered on purpose (rejected only at their own bound, as a read sent while a page leaves can be)
   const cdp = (method, params = {}, ms = 30000) => new Promise((res, rej) => {
+    if (method === 'Runtime.evaluate' && lost.n > 0) { lost.n--; setTimeout(() => rej(new Error(`CDP ${method} gave no answer in ${ms / 1000} s (a read lost on purpose: the red's stand-in)`)), ms); return; }
     const id = ++seq;
     const timer = setTimeout(() => { pend.delete(id); rej(new Error(`CDP ${method} gave no answer in ${ms / 1000} s`)); }, ms);
     pend.set(id, (m) => { clearTimeout(timer); if (m.error) rej(new Error(m.error.message)); else res(m.result); });
@@ -219,8 +221,17 @@ async function connect(wsUrl) {
     return r.result.value;
   };
   const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(150); } return evalJs(expr); };
-  const waitApp = () => evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
-  return { sock, cdp, evalJs, waitFor, waitApp, errors, on };
+  // r9538 (主开发; the same form as test-frontends-chrome's landing cure, record 3336): A READ ACROSS A PAGE THAT LEAVES (a navigation, a
+  // reload) IS BOUNDED SHORT AND ASKED AGAIN. The release's waitApp was ONE evaluate sent at once after Page.navigate / 500 ms after
+  // Page.reload — a read sent while the page leaves can go unanswered for the whole of cdp()'s 30 s, longer than its own 20 s wait (the
+  // hosted red of test-frontends-chrome ⑭b on 2.369.436). Now: `window.app` read in 2 s reads, asked again, the 20 s the outer guard; then
+  // app.ready read once on the loaded page
+  const READ_MS = 2000;
+  const evalQuick = async (expr) => { try { const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true }, READ_MS); return r.exceptionDetails ? null : r.result.value; } catch { return null; } };
+  const waitApp = async () => { const t0 = Date.now(); while (!(await evalQuick('!!window.app'))) { if (Date.now() - t0 > 20000) throw new Error('no app after 20s'); await sleep(200); } return evalJs('app.ready'); };
+  // the release's form, kept for the red alone: ONE read bounded `ms`
+  const waitAppOnce = (ms) => cdp('Runtime.evaluate', { expression: 'new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })', awaitPromise: true, returnByValue: true }, ms);
+  return { sock, cdp, evalJs, waitFor, waitApp, waitAppOnce, lost, errors, on };
 }
 let target = null;
 for (let i = 0; i < 120 && !target; i++) {
@@ -608,6 +619,20 @@ try {
   const patchedInPlace = await P2.waitFor(`(() => { const w = ${LOGW}; const r = w && w.element.querySelector('[data-pid="${ARC_PID}"]'); return !!r && r.textContent.includes(${J(ZH)}) && !w.element.textContent.includes(${J(ARC_WORD)}) && w.element.querySelectorAll('.task-log-act').length === 620; })()`, 15000);
   const disk = fs.readdirSync(path.join(DATA, 'task-groups-archive', W_ARC)).map((f) => fs.readFileSync(path.join(DATA, 'task-groups-archive', W_ARC, f), 'utf8')).join('');
   check('⑦ …the open zh window re-reads that archive row and patches it in place to the cleared sentence (620 rows kept); the archive file no longer holds the word', gateOf(patchedInPlace) && !disk.includes(ARC_WORD) && verdictOf(disk.includes(CT)), await P2.evalJs(`(() => { const w = ${LOGW}; const r = w && w.element.querySelector('[data-pid="${ARC_PID}"]'); return r ? r.textContent : null; })()`));
+  // r9538: THE CURE's waitApp and its RED across a reload — the FIRST read after the reload LOST on purpose (the helper's stand-in rejects it
+  // only at its bound). The release's form (one read, bounded longer than its wait: scaled here to 3 s) gives NO app; the cure's (reads of
+  // 2 s, asked again) has it
+  const afterReload = async (form) => {
+    await P2.cdp('Page.reload', { ignoreCache: true }); P2.lost.n = 1;
+    const t0 = Date.now(); let got = false, why = null;
+    try { if (form === 'cure') await P2.waitApp(); else await P2.waitAppOnce(3000); got = (await P2.evalJs('!!window.app')) === true; } catch (e) { why = String((e && e.message) || e).slice(0, 160); }
+    const spent = P2.lost.n === 0; P2.lost.n = 0;
+    return { form, got, why, spent, ms: Date.now() - t0 };
+  };
+  const raCure = await afterReload('cure'); await sleep(900);
+  const raRel = await afterReload('release'); await P2.waitApp(); await sleep(900);
+  check(`(r9538) THE CURE's waitApp across a reload, its first read LOST: the app read after ${raCure.ms} ms (the lost read asked again)`, raCure.spent === true && raCure.got === true, raCure);
+  check(`(r9538) RED «the release's waitApp» (one read, bounded longer than its wait): its first read lost, it gives NO app (${raRel.why})`, raRel.spent === true && raRel.got === false && !!raRel.why, raRel);
   for (const row of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 3, label: 'CONTROL: ' })) check(row.name, verdictOf(row.pass), row.detail);
   try { P2.sock.close(); await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t2.id}`, { method: 'PUT' }); } catch {}
 } catch (e) {
