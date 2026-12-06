@@ -491,6 +491,66 @@ console.log('⑧ B-54e3: a usage record past the line bound is passed over, neve
   try { const uh = new UsageHistory({ dataDir: path.join(tmp, 'ledger-lb'), homeDir: h }); uh.codexSessionsDir = cxDirOf(h); await uh.scan({ force: true }); } finally { console.warn = warn0; W._setWalkLineBoundForTest(null); }
   const own = said.filter((l) => /past the line bound/.test(l));
   ok(own.length === 1 && own[0].startsWith(`[usage] this machine: ${wantN} records of its agents' logs past the line bound`), `⑧ the hub's own in-process walk says it once («${own[0] || 'nothing said'}»)`);
+  // 主开发 r9291 (5): THE MIRROR's UNFINISHED LINE (its carry is a hand copy): three runs of the shipped scanner over a line past the bound
+  // still being written — its cursor held at the line's start, counted once when its end comes. RED: a copy of the scanner whose carry
+  // says an unfinished over line at the end of what it read (its cursor moved past a line not yet written)
+  const scanRuns = (scanner, tag) => {
+    const hs = homeOf('linebound-scan-' + tag), fs2 = path.join(projOf(hs, '-home-u-lbs'), SID3 + '.jsonl'), big = padClaude('req_sbig'), cfs = path.join(hs, 'scan-cursor.json');
+    put(fs2, rec('req_s1') + big.slice(0, 100 * 1024)); fs.writeFileSync(cfs, '{}');
+    const run = () => { const o = execFileSync(process.execPath, [scanner, '--line-bound-for-test', String(BOUND)], { encoding: 'utf8', env: { ...process.env, HOME: hs, CODEX_HOME: path.join(hs, '.codex'), VIBESPACE_USAGE_CURSOR: cfs }, timeout: 30000 }); return { nr: AC.notReadOf(o), off: (JSON.parse(fs.readFileSync(cfs, 'utf8'))[fs2] || {}).offset }; };
+    const s1 = run(); fs.appendFileSync(fs2, big.slice(100 * 1024, 130 * 1024));
+    const s2 = run(); fs.appendFileSync(fs2, big.slice(130 * 1024) + rec('req_s2'));
+    const s3 = run();
+    return { s1, s2, s3, size: fs.statSync(fs2).size, counted: [s1, s2, s3].reduce((n, x) => n + (x.nr ? x.nr.records : 0), 0) };
+  };
+  const MTAIL = "      if (nl === -1) { if (!over) { parts.push(Buffer.from(piece)); held += piece.length; } break; }\n";
+  const SCAN_SRC = fs.readFileSync(SCANNER, 'utf8');
+  ok(SCAN_SRC.split(MTAIL).length === 2, '⑧ control setup: the mirror carry\'s unfinished-line step is present ONCE in data/bin/vibespace-usage-scan');
+  const redScanner = path.join(tmp, 'vibespace-usage-scan-tail-said');
+  fs.writeFileSync(redScanner, anchored(SCAN_SRC, MTAIL, "      if (nl === -1) { if (!over) { parts.push(Buffer.from(piece)); held += piece.length; } else { out.push({ over: true, start, bytes: overBytes }); done(); } break; }\n", 'mirror tail said'));
+  const ms = scanRuns(SCANNER, 'ok'), msr = scanRuns(redScanner, 'red');
+  ok(ms.s1.off === Buffer.byteLength(rec('req_s1')) && ms.s2.off === ms.s1.off && ms.counted === 1 && ms.s3.nr && ms.s3.nr.records === 1 && ms.s3.off === ms.size && msr.counted >= 2,
+    `⑧ the shipped scanner, a line past the bound still being written: its cursor held at the line's start (${ms.s1.off}, ${ms.s2.off}), counted ONCE when its end comes (${ms.counted}) — RED (a copy saying the unfinished line at each run): ${msr.counted}`);
+  // 主开发 r9291 (5): THE PUSH ROAD THROUGH THE HUB's OWN HANDLER (src/hosts.js _armDirtyPush over a stand-in device): the not-read line
+  // said ONCE, at the batch's ACK; a held batch (not made durable) neither acked nor said; an older agent's batch (none) says nothing
+  {
+    const { HostManager } = require('../src/hosts.js');
+    let handler = null, ingested = true; const acks = [];
+    const self = { onUsageEvents: () => ingested, invalidateDiscovery() { }, onDeviceDirty() { }, onSessionEvents() { } };
+    const dmP = { watchDiscovery: () => Promise.resolve(), watchSessionEvents: () => Promise.resolve(), watchUsageEvents: (cb) => { handler = cb; return Promise.resolve(); }, ackUsageEvents: (q) => acks.push(q), _machineName: () => 'box-p' };
+    HostManager.prototype._armDirtyPush.call(self, 'host-p', dmP);
+    const saidP = [], warnP = console.warn; console.warn = (...a) => { saidP.push(a.join(' ')); };
+    let afterChunk = -1, afterHeld = -1;
+    try {
+      handler({ batch: [JSON.stringify({ rid: 'p1', ts: 1 })] });   // a chunk before the last: no seq, no ack
+      afterChunk = saidP.length;
+      ingested = false; handler({ batch: [], seq: 6, notRead: { records: 3, bytes: 900 } });   // held: not durable — unacked, unsaid
+      afterHeld = saidP.length; ingested = true;
+      handler({ batch: [], seq: 7, notRead: { records: 3, bytes: 900 } });   // sent again, made durable: acked and said
+      handler({ batch: [], seq: 8 });   // an older agent: nothing
+    } finally { console.warn = warnP; }
+    const lines = saidP.filter((l) => /past the line bound/.test(l));
+    ok(typeof handler === 'function' && afterChunk === 0 && afterHeld === 0 && JSON.stringify(acks) === '[7,8]' && lines.length === 1 && lines[0].startsWith('[usage] box-p: 3 records of its agents\' logs past the line bound'),
+      `⑧ the push road through the hub's own handler: said ONCE, at the ACK of the batch that carried it («${(lines[0] || 'nothing').slice(0, 90)}»); a held batch neither acked nor said; an older agent's says nothing`, { acks, said: saidP });
+  }
+  // 主开发 r9291 (5): THE AGENT's usage-scan CHILD under a small bound prints __notRead__ in its manifest (its walk the walker's)
+  const chN = child(h, ['--line-bound-for-test', String(BOUND)]), chOff = child(h, []);
+  ok(chN.code === 0 && JSON.stringify(chN.manifest.__notRead__) === JSON.stringify(r.notRead) && !('__notRead__' in chOff.manifest),
+    `⑧ the agent's walk child under a ${BOUND / 1024} KiB bound names __notRead__ (${JSON.stringify(chN.manifest && chN.manifest.__notRead__)}), the walker's own; at the real bound these records are read and it names none`);
+  // 主开发 r9291 (2): THE LOOP GIVEN BACK INSIDE A PASSED-OVER LINE — the in-process walk (onBudget hooked) over a 17 MiB record past the bound
+  // (on disk; the carry holds at most the bound): a budget point at each 8 MiB chunk, never only at the line's end. RED: a copy without it
+  const PCH = "        { const t = carry.tail(); if (t && t.over && (meter.spent += n) >= meter.budget) { meter.spent %= meter.budget; yield; } }\n";
+  ok(SRCW.split(PCH).length === 2, '⑧ control setup: the passed-over line\'s budget point is present ONCE in src/usage-walker.js');
+  const NoChunkPoint = M8.load('src/usage-walker.js', anchored(SRCW, PCH, '', 'no budget point while passing over'), 'no-chunk-point');
+  const hb = homeOf('linebound-budget');
+  put(path.join(projOf(hb, '-home-u-lbb'), SID4 + '.jsonl'), rec('req_b1') + JSON.stringify({ type: 'assistant', requestId: 'req_bhuge', timestamp: TS, message: { id: 'msg_bhuge', model: 'claude-fable-5', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: 'h'.repeat(17 * 1024 * 1024) }] } }) + '\n' + rec('req_b2'));
+  const yieldsOf = async (Lib) => {
+    let n = 0; Lib._setWalkLineBoundForTest(BOUND);
+    try { const w = await Lib.runUsageWalk({ home: hb, codexSessionsDir: cxDirOf(hb), cursors: {}, budgetBytes: 4 * 1024 * 1024, onBudget: () => { n++; return Promise.resolve(); } }); return { n, rids: w.events.map((l) => JSON.parse(l).rid).join(' '), nr: w.notRead }; } finally { Lib._setWalkLineBoundForTest(null); }
+  };
+  const yb = await yieldsOf(W), ybr = await yieldsOf(NoChunkPoint);
+  ok(yb.rids === 'req_b1 req_b2' && yb.nr && yb.nr.records === 1 && yb.n >= 3 && ybr.n < yb.n && ybr.rids === yb.rids,
+    `⑧ a 17 MiB record past the bound, walked in process with a 4 MiB budget: the loop given back ${yb.n} times (a budget point at each 8 MiB chunk while passing over), the records around it walked — RED (points only at a line's end): ${ybr.n}`);
   for (const x of copiesCensus(M8.files, M8.dir, REPO, { minCopies: 1, label: '' })) ok(x.pass, x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
