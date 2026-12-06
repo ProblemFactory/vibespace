@@ -2103,7 +2103,7 @@ class MountManager {
     // B-91aa: a probe that got NO ANSWER (the starter dead or slow) is no witness at all — the table is not asked, the
     // verdict stands as it was (a false «down» would strike, heal or remount a healthy mount)
     if (attr.state === 'unknown' || list.state === 'unknown') return { verdict: 'unknown', unknown: true, health: 'unknown', teardown: false };
-    let backend = st('skipped'), pacer = null, stacks = null;
+    let backend = st('skipped'), pacer = null, stacks = null, paced = null;
     if (list.state === 'hung' && row.rclone !== false) {
       // B-edbe «limited» (主开发 r7275 / r7276): FIRST the daemon's own profile — ONE request to its control socket, no provider
       // request. Not answered in its bound, or unreadable: no «limited», today's verdicts. While «limited» stands (the table's
@@ -2115,11 +2115,15 @@ class MountManager {
         const t0 = Date.now();
         const said = await this._probeBackendAccess(m);   // ok · denied (an answer: the vendor is reachable) · hung · unknown (inconclusive)
         backend = { state: said === 'ok' ? 'ok' : said === 'denied' ? 'error' : said === 'hung' ? 'hung' : 'skipped', ms: Date.now() - t0, held: false };
+        // 主开发 r9278 «paced»: the SAME profile counts the calls waiting in the daemon's own rate limit; the rate the daemon itself
+        // was given is asked only when the table's one rule holds for this sweep (the provider answered the fresh listing)
+        const waiting = stacks.ok ? LIVENESS.pacedWitness(stacks.out).waiting : 0;
+        if (waiting > 0) paced = { waiting, rate: LIVENESS.pacedNow(this._liveness?.get(m.id)?.state, { list, backend, paced: { waiting }, now: this._nowMs() }) ? await this._pacedRate(m) : null };
       }
     }
     const cpu1 = pid ? await this._cpuTicks(pid) : null;
     const T = this._startingT || MountManager.STARTING;
-    const w = { daemonAlive: true, attr, list, backend, pacer, stacks, cpuTicks: cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, progressTicks: T.progressTicks, now: this._nowMs(), gen0 };
+    const w = { daemonAlive: true, attr, list, backend, pacer, paced, stacks, cpuTicks: cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, progressTicks: T.progressTicks, now: this._nowMs(), gen0 };
     const v = await this._livenessApply(m, mp, w);
     return { ...v, health: list.state };
   }
@@ -2164,7 +2168,7 @@ class MountManager {
       if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');   // 主开发 r7317 (5) / r8170 (1): THE storage's back — its first answer, EVERY alive verdict after one that was not, and the first while a turn's mark stands (its read)
       return v;
     }
-    if (!(v.verdict === 'limited' && was === 'limited')) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» once an episode
+    if (!((v.verdict === 'limited' || v.verdict === 'paced') && was === v.verdict)) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» and «paced» once an episode (the row keeps the count)
     if (m.ladder && !m.parked) { m.ladder.backAt = this._nowMs(); this._save(); }   // the cure (r7301 S5): the probation is two hours of ALIVE sweeps — any other verdict starts it again
     try { global.__vsMetric?.('mount-probe-ms', Math.round((w.list?.state === 'hung' ? w.list.ms : w.attr?.ms) || 0), `mount=${m.id} verdict=${v.verdict}`); } catch {}
     if (v.blockMs) this.blockPath(mp, v.blockMs);
@@ -2677,6 +2681,20 @@ class MountManager {
     const ms = Date.now() - t0;
     if (!endedOk(r)) return { ok: false, error: r && r.timedOut ? `no answer in ${timeoutMs} ms` : noAnswer(r) ? 'no answer from the starter' : String((r && r.stderr) || failWords(r)).trim().split('\n').pop(), ms };
     return { ok: true, out: String(r.stdout || ''), ms };
+  }
+  /** 主开发 r9278 (3) «paced»: the rate the daemon was GIVEN (its --tpslimit, never typed here) — read through its control socket,
+   *  rc options/get of the main block (rclone's rc at v1.69.3: «Returns an object where keys are option block names and values are
+   *  an object with the current option values in», the block's options by their Go names: TPSLimit). It starts nothing in the daemon
+   *  (unlike core/stats) and is asked ONCE a daemon (its generation), at its first paced sweep; a failed read is asked again at the
+   *  next one. → a positive number, or null (the words then say no rate) */
+  async _pacedRate(m) {
+    const gen = this._mountGen?.get(m.id) ?? 0, kept = (this._rates = this._rates || new Map()).get(m.id);
+    if (kept && kept.gen === gen) return kept.rate;
+    const r = await this._rcAsk(m, 'options/get', ['blocks=main']);
+    let rate = null; try { rate = r.ok ? Number(JSON.parse(r.out).main.TPSLimit) : null; } catch { rate = null; }
+    if (!(Number.isFinite(rate) && rate > 0)) return null;
+    this._rates.set(m.id, { gen, rate });
+    return rate;
   }
   /** B-edbe (主开发 r7268, measured by the coordinator on real data: the control socket ANSWERED through the owner's hang):
    *  STRIKE ONE takes the runtime's stacks FIRST — the one moment sure to precede the teardown, and they cost the daemon nothing —

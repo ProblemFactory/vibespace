@@ -84,6 +84,53 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
   ok(B === 30 * 60e3 && long[0].verdict === 'limited' && long[1].verdict === 'limited' && long[2].verdict === 'slow' && long[2].strikes.n === 1,
     '① the bound: 30 min of one episode believed; past it the strikes count again', JSON.stringify(long.map((x) => x.verdict)));
 }
+{
+  // 主开发 r9278 «paced»: the root's listing hung, the provider ANSWERED a fresh listing, calls wait in the daemon's OWN rate limit ⇒
+  // paced — no strike, no teardown, the chain HELD, the row's words with the rate and the count; the provider giving no answer, a
+  // refusal, or no call waiting ⇒ today's verdicts; past the bound (limited's, ON ITS CLOCK) ⇒ today's. Each red (the candidate's
+  // judge, in a copy of the table) in ⑤
+  const PQ = (waiting, now, backend = 'ok', rate = 2) => ({ ...W('ok', 'hung', backend, 0, now), paced: { waiting, rate } });
+  const seq = run(L, [PQ(41, 1000), PQ(160, 61000), PQ(12, 121000)]);
+  ok(seq.every((x) => x.verdict === 'paced' && !x.teardown && !x.park && x.blockMs > 0 && x.strikes.n === 0 && x.state.wedged === 0) && seq[1].words.key === 'paced'
+    && seq[1].words.vars.r === 2 && seq[1].words.vars.m === 160 && seq[2].state.limitedSince === 1000 && seq[2].state.unreachableSince === 0,
+    `① paced: three sweeps, the listing hung, the provider answering, 41 · 160 · 12 calls waiting ⇒ ${seq.map((x) => x.verdict).join(' · ')} — no strike, no teardown, the path blocked as for slow, the episode dated at its first`, JSON.stringify(seq[1]));
+  const held = run(L, [W('ok', 'hung', 'ok', 0, 1000), PQ(41, 61000), PQ(41, 121000)]);
+  ok(held[0].verdict === 'slow' && held[1].verdict === 'paced' && held[2].verdict === 'paced' && held[2].strikes.n === 1 && held[2].state.wedged === 1,
+    `① a strike before it (no call waiting at that sweep): the chain HELD at 1 while paced — never advanced, never reset (${held.map((x) => `${x.verdict} ${x.strikes.n}`).join(' · ')})`);
+  const silent = run(L, [PQ(41, 1000, 'hung'), PQ(41, 61000, 'hung')]), refused = run(L, [PQ(41, 1000, 'error'), PQ(41, 61000, 'error')]), none = run(L, [PQ(0, 1000), PQ(0, 61000)]);
+  ok(silent.every((x) => x.verdict === 'unreachable') && refused[1].verdict === 'wedged' && refused[1].words.key === 'wedgedRetry' && none[0].verdict === 'slow' && none[1].verdict === 'wedged' && none[1].park === true,
+    `① today's verdicts stand: calls waiting but the fresh listing got NO ANSWER ⇒ ${silent.map((x) => x.verdict).join(' · ')} (a dead network is never called paced); a REFUSAL ⇒ ${refused.map((x) => x.verdict).join(' · ')}; NO call waiting ⇒ ${none.map((x) => x.verdict).join(' · ')} (parked)`);
+  const B = L.LIMITED.boundMs, long = run(L, [PQ(41, 1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + B), PQ(41, 1000 + B + 60e3)]);
+  ok(long.map((x) => x.verdict).join() === 'paced,paced,slow,wedged' && long[2].strikes.n === 1 && long[3].teardown === true && long[3].park === true,
+    `① the bound (LIMITED.boundMs, ${B / 60e3} min — ONE place for both): ${long.map((x) => x.verdict).join(' · ')} — past it the strikes count again, the teardown, the park's ladder`);
+  const PZ = (waiter, sleeper, now) => ({ ...W('ok', 'hung', 'skipped', 0, now), pacer: { waiter, sleeper } });
+  const both = run(L, [PZ(true, true, 1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + B)]);
+  ok(both.map((x) => x.verdict).join() === 'limited,paced,slow',
+    `① ONE episode, ONE clock: «limited» then «paced» are believed ${B / 60e3} min in all, never 30 + 30 (${both.map((x) => x.verdict).join(' · ')})`);
+  const [u] = run(L, [PQ(41, 1000, 'ok', null)]), line = L.verdictLine('od', seq[0], PQ(41, 1000));
+  ok(u.verdict === 'paced' && u.words.key === 'pacedQueue' && JSON.stringify(u.words.vars) === '{"m":41}' && /^\[mounts\] od paced: attr 4ms · list hung · backend 2000ms · cpu \+0 · strike 0\/2 — paced by its own request limit: 41 calls waiting in the daemon's rate limit \(2 a second\)/.test(line),
+    `① the rate NOT read ⇒ the words without it (${u.words.key}, never a typed rate); the journal line names the count and the rate: «${line}»`);
+  const en = L.wordsFor('paced', 'en', { r: 2, m: 41 }), zh = L.wordsFor('paced', 'zh', { r: 2, m: 41 }), ja = L.wordsFor('paced', 'ja', { r: 2, m: 41 });
+  ok(en.includes('paced at 2 a second, with 41 waiting their turn; it goes on by itself') && L.wordsFor('paced', 'en', { r: 2, m: 1 }).includes('with 1 waiting their turn') && zh.includes('每秒 2 个') && zh.includes('41 个') && ja.includes('毎秒 2 件') && ja.includes('41 件'),
+    `① the row says it in the person's language — «${en}» · «${zh}» · «${ja}»`);
+}
+{
+  // 主开发 r9278 (5): THE FRAMES' NAMES PINNED against the published source's own text, quoted in the kb WITH THE VERSION — each name in
+  // its entry (in backticks), its package's file, its declaration quoted («func (… *T) f(» / «func f(»), rclone at the manager's pin
+  // and golang.org/x/time at the version rclone's go.mod names. RED: a frame renamed in a copy of the names, not in the kb
+  const kb = fs.readFileSync(path.join(REPO, 'docs/kb-file-structure.md'), 'utf8'), entry = kb.split('\n').find((l) => l.startsWith('**主开发 r9275 / r9278 «PACED»')) || '';
+  const pinV = (/static RCLONE_PIN = '([^']+)'/.exec(fs.readFileSync(path.join(REPO, 'src/mounts.js'), 'utf8')) || [])[1] || '';   // the manager's pin (MOUNTS is declared below)
+  const unpinned = (frames) => frames.filter((f) => {
+    const m = /^(.*?)\.(?:\(\*(\w+)\)\.)?(\w+)$/.exec(f);
+    if (!m) return true;
+    const [, pkg, recv, fn] = m, file = pkg.startsWith('github.com/rclone/rclone/') ? pkg.slice('github.com/rclone/rclone/'.length) + '/' : pkg.startsWith('golang.org/x/time/') ? pkg.slice('golang.org/x/time/'.length) + '/' : null;
+    const decl = new RegExp(recv ? `«func \\(\\w+ \\*${recv}\\) ${fn}\\(` : `«func ${fn}\\(`);
+    return !(file && entry.includes('`' + f + '`') && entry.includes(file) && decl.test(entry));
+  });
+  const red = unpinned(L.PACED.frames.map((f) => f.replace(/\.wait$/, '.waitN')));
+  ok(entry.length > 0 && pinV === 'v1.69.3' && entry.includes(`rclone ${pinV}`) && entry.includes('«golang.org/x/time v0.8.0»') && L.PACED.frames.length === 3 && unpinned(L.PACED.frames).length === 0 && red.length === 1,
+    `① the frames (${L.PACED.frames.join(' · ')}) pinned against the source's own text in the kb, rclone ${pinV} and golang.org/x/time v0.8.0; RED (a frame renamed, not in the kb): ${red.join() || 'none caught'}`, unpinned(L.PACED.frames).join());
+}
 // ── ② cells ──
 console.log('② probe cells');
 {
@@ -168,6 +215,21 @@ const MC = mutantCopies('mount-liveness', REPO);
   ok(dd[0].verdict === 'limited' && dd[0].state.unreachableSince === 1000 && dd[2].verdict === 'unreachable' && dd[2].teardown === true
     && rd[2].verdict === 'unreachable' && !rd[2].teardown,
     '⑤ r7823 (b): a DEAD network behind both frames: the time «limited» stood counts toward the unreachable ceiling — past the bound it is torn down at once; RED (the clock reset while limited, in a copy): not torn down for another half hour', JSON.stringify({ dd: dd.map((x) => [x.verdict, !!x.teardown]), rd: rd.map((x) => [x.verdict, !!x.teardown]) }));
+}
+{
+  // 主开发 r9278 «paced»: EACH leg's red — the candidate's judge and three untrue rules, in copies of the table
+  const lsrcP = fs.readFileSync(path.join(REPO, 'src/mount-liveness.js'), 'utf8'), B = L.LIMITED.boundMs;
+  const PQ = (waiting, now, backend = 'ok') => ({ ...W('ok', 'hung', backend, 0, now), paced: { waiting, rate: 2 } });
+  const PZ = (now) => ({ ...W('ok', 'hung', 'skipped', 0, now), pacer: { waiter: true, sleeper: true } });
+  const copy = (from, to, tag) => require(MC.write('src/mount-liveness.js', editAnchor(lsrcP, from, to, 'src/mount-liveness.js'), tag));
+  const V = (seq) => seq.map((x) => x.verdict + (x.park ? ' (parked)' : '')).join(' · ');
+  const judge = run(copy('  if (pacedNow(s, w)) {', '  if (false) {', 'paced-judge'), [PQ(41, 1000), PQ(41, 61000)]);
+  const answer = run(copy("w.backend && w.backend.state === 'ok' && ", '', 'paced-answer'), [PQ(41, 1000, 'hung'), PQ(41, 61000, 'hung')]);
+  const waiter = run(copy('p.waiting >= 1', 'p.waiting >= 0', 'paced-waiter'), [PQ(0, 1000), PQ(0, 61000)]);
+  const bound = run(copy('boundMs: 30 * 60e3,', 'boundMs: Infinity,', 'paced-bound'), [PQ(41, 1000), PQ(41, 1000 + B), PQ(41, 1000 + B + 60e3)]);
+  const clock = run(copy('const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);', 'const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = 0;', 'paced-clock'), [PZ(1000), PQ(41, 1000 + B - 1), PQ(41, 1000 + 2 * B - 2)]);
+  ok(V(judge) === 'slow · wedged (parked)' && V(answer) === 'paced · paced' && V(waiter) === 'paced · paced' && V(bound) === 'paced · paced · paced' && V(clock) === 'limited · paced · paced',
+    `⑤ «paced»'s REDs, in copies of the table: the candidate's judge (no paced rule) ⇒ ${V(judge)} — a LIVE daemon struck, torn down and parked; the fresh listing's answer not asked ⇒ ${V(answer)} (a dead network called paced); no call waiting ⇒ ${V(waiter)}; no bound ⇒ ${V(bound)}; its own clock ⇒ ${V(clock)} (30 + 30)`);
 }
 {
   const src = fs.readFileSync(MOUNTS, 'utf8');

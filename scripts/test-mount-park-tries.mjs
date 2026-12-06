@@ -17,6 +17,9 @@
 //   «limited» (主开发 r7275 / r7276): (L0) the two frames by name; (L1) a throttle is no strike, no teardown, no park, said once;
 //   (L2) one frame alone is today's; (L3) the 30-min bound; (L4) no backend check, no new listing while limited; (L5) the episode's
 //   end (DEBUG back to NOTICE); (L6) an unknown profile is today's
+//   «paced» (主开发 r9278): (P0) the calls waiting by the frames' names, their order and each stack's count; (P1) a call waiting in the
+//   daemon's OWN rate limit while the provider answers is no strike, said on the row with the rate read through the socket; (P2) no
+//   reply to the fresh ask is today's; (P3) no call waiting is today's; (P4) limited's 30-min bound, on its clock; (P5) the rate unread
 // Each with its RED, a copy through anchored(). Run: node scripts/test-mount-park-tries.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -40,7 +43,7 @@ const ROOT = scratchDir('mount-park-tries');   // every scene's data dir lives u
 
 // THE RECORDING STARTER: every child a try asks for, with its deadline; none is started (the fusermount pair answers «not mounted»)
 // and the daemon's control socket (`rclone rc --unix-socket …`, B-edbe's evidence): its answers as the scene sets them
-const kids = [], rc = { order: [], answer: 'none', big: false, fuse: null, ls: null };
+const kids = [], rc = { order: [], answer: 'none', big: false, fuse: null, ls: null, options: null };
 CS.setChildStarter({ run: async (cmd, args, o = {}) => {
   const a = (args || []).map(String); kids.push({ cmd: String(cmd), args: a, timeoutMs: o.timeoutMs });
   if (/^fusermount/.test(String(cmd)) && rc.fuse) await rc.fuse();   // the cure's (S1): a person's press inside the clearing pair's window
@@ -49,6 +52,7 @@ CS.setChildStarter({ run: async (cmd, args, o = {}) => {
     rc.order.push(a[3] === 'options/set' ? `options/set ${a[5]}` : a[3]);
     if (rc.answer === 'silent') return { started: true, timedOut: true };
     if (rc.answer === 'none') return { started: true, code: 1, stderr: 'Failed to rc: connection failed' };
+    if (a[3] === 'options/get' && rc.options) return { started: true, code: 0, stdout: JSON.stringify(rc.options) };   // «paced»: the daemon's own options
     return { started: true, code: 0, stdout: a[3] === 'core/stats' && rc.big ? JSON.stringify({ lastError: 'x'.repeat(100 * 1024) }) : JSON.stringify({ asked: a[3] }) };
   }
   return { started: true, code: 1, stdout: '', stderr: 'not mounted' };
@@ -312,16 +316,17 @@ console.log('the wedge\'s evidence (r7243): strike one asks DEBUG; strike two, B
   const o1 = await once(MM, 'ev-once'), o2 = await once(copyMM(anchored(EVSRC, 'statsPerDaemon: 1,', 'statsPerDaemon: 99,', 'the law of the stats'), 'ev-twice'), 'ev-twice');
   ok(o1.stats === 1 && o1.stacks === 2 && o1.said && o2.stats === 2, `(ev7) the stats ONCE a daemon (${o1.stats} core/stats in two accounts, the stacks ${o1.stacks} times, the second said); RED (the law's number raised, in a copy): ${o2.stats}`);
   // (ev8) EVERY CALLER OF THE CONTROL SOCKET, pinned (r7251 (1)): the stats only at strike two before the teardown (and the release's stale
-  // daemon, right before its kill); no sweep, timer or status asks; no other src file speaks to rclone's rc
+  // daemon, right before its kill); no sweep, timer or status asks; no other src file speaks to rclone's rc. 主开发 r9278 «paced»: options/get
+  // (the daemon's own rate — it starts nothing in the daemon) ONCE a daemon, at a sweep the table's paced rule holds
   const census = (src) => {
     const count = (re) => (src.match(re) || []).length;
     const stale = /rcQueue = \(await this\._rcStats\(m\)\)\.queue[^\n]*\n[^\n]*\n\s*await this\._killMountDaemon\(mp\);/.test(src);
     const before = /const evidence = v\.verdict === 'wedged' \? await this\._wedgeEvidence\(m, v, w\.stacks\)[^\n]*\n[^\n]*\n\s*await this\.unmount\(m\.id, \{ internal: true \}\);/.test(src);
-    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), witness: count(/LIVENESS\.pacerWitness\(/g), rule: count(/LIVENESS\.limitedNow\(/g), stale, before };
+    return { socketArgs: count(/'--unix-socket'/g), socketPath: count(/socketPath: /g), rcStats: count(/this\._rcStats\(/g), evidence: count(/this\._wedgeEvidence\(/g), strikeOne: count(/this\._wedgeStrikeOne\(/g), rcAsk: count(/this\._rcAsk\(/g), stacks: count(/this\._rcStacks\(/g), level: count(/this\._wedgeLogLevel\(/g), witness: count(/LIVENESS\.pacerWitness\(/g), rule: count(/LIVENESS\.limitedNow\(/g), rate: count(/this\._pacedRate\(/g), pacedWitness: count(/LIVENESS\.pacedWitness\(/g), pacedRule: count(/LIVENESS\.pacedNow\(/g), stale, before };
   };
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.m?js$/.test(e.name) ? [path.join(d, e.name)] : []));
   const others = walk(path.join(REPO, 'src')).filter((f) => !f.endsWith(path.join('src', 'mounts.js')) && /\['rc', '--unix-socket'|rcloneBin\(\), \['rc'/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(REPO, f));
-  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 2, stacks: 3, level: 3, witness: 1, rule: 1, stale: true, before: true };
+  const C = census(EVSRC), want = { socketArgs: 2, socketPath: 1, rcStats: 1, evidence: 1, strikeOne: 1, rcAsk: 3, stacks: 3, level: 3, witness: 1, rule: 1, rate: 1, pacedWitness: 1, pacedRule: 1, stale: true, before: true };
   const planted = census(anchored(EVSRC, "  _evidenceFile(id) {", "  _rowStatus(m) { return this._rcStats(m); }\n  _evidenceFile(id) {", 'a status that asks the stats'));
   ok(JSON.stringify(C) === JSON.stringify(want) && others.length === 0 && planted.rcStats === 2,
     `(ev8) the callers of the control socket: ${JSON.stringify(C)}; no other src file asks rclone's rc (${others.join(', ') || 'none'}); RED (a status that asks the stats, planted): rcStats ${planted.rcStats}`);
@@ -526,8 +531,8 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
 
   // THE SCENE: the REAL manager and the REAL listing probe (its child through the stand-in starter: a hung listing is HELD — this very
   // process stands in for the held child, alive — and ends when the provider answers); the daemon's socket serves the profile
-  const scene = async (M, tag, steps) => quiet(async () => {
-    const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), page = { text: NONE, how: 'ok', asked: 0 };
+  const scene = async (M, tag, steps, { options = null } = {}) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), page = { text: NONE, how: 'ok', asked: 0, backend: 'ok' };
     const srv = http.createServer((req, res) => {
       page.asked++;
       if (page.how === 'closed') return req.socket.destroy();
@@ -543,15 +548,16 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
       if (R.st.hung) { late = o.onLateExit; if (o.onTimeout) o.onTimeout(process.pid); return { started: true, timedOut: true }; }
       return { started: true, code: 0, stdout: '' };
     };
-    R.mm._probeBackendAccess = async () => { n.lsf++; return 'ok'; };
+    R.mm._probeBackendAccess = async () => { n.lsf++; return page.backend; };   // the stand-in backend ask: ok, or a step's «hung»
     const un = R.mm.unmount; R.mm.unmount = async (id, o) => { n.teardowns++; return un(id, o); };
     const nt = R.mm._notify.bind(R.mm); R.mm._notify = () => { n.notifies++; return nt(); };
     const journal = [], seen = [];
-    rc.order = []; rc.answer = 'json'; kids.length = 0;
+    rc.order = []; rc.answer = 'json'; rc.options = options; kids.length = 0;
     try {
       for (const s of steps) {
         if (s.text) { page.text = s.text; page.how = 'ok'; }
         if (s.how) page.how = s.how;
+        if (s.backend) page.backend = s.backend;
         if (s.heal) { R.st.hung = false; const f = late; late = null; if (f) f(); }   // the provider answers: the held listing ends
         if (s.at) R.at(s.at);
         const cw = console.warn; console.warn = (...a) => journal.push(a.join(' '));
@@ -559,8 +565,8 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
         const row = R.mm.list().find((x) => x.id === 'od'), lv = R.mm._liveness.get('od') || {};
         seen.push({ verdict: lv.verdict, strikes: lv.strikes, code: (row && row.errorCode) || null, error: (row && row.error) || '', blocked: !!R.mm.pathBlocked(R.mm.pathOf(R.rec())), parked: !!R.rec().parked });
       }
-    } finally { srv.close(); rc.answer = 'none'; rc.ls = null; }
-    return { R, seen, n, said: journal.filter((l) => / limited: /.test(l)), asked: page.asked, order: rc.order.slice(), parks: R.st.parks.length, lists: kids.filter((k) => k.cmd === 'ls' && k.args[0] !== '-d').length };
+    } finally { srv.close(); rc.answer = 'none'; rc.ls = null; rc.options = null; }
+    return { R, seen, n, journal, said: journal.filter((l) => / limited: /.test(l)), asked: page.asked, order: rc.order.slice(), parks: R.st.parks.length, lists: kids.filter((k) => k.cmd === 'ls' && k.args[0] !== '-d').length };
   });
   const V = (S) => S.seen.map((x) => x.verdict).join(' · ');
   const FOUR = [{ text: BOTH }, { at: 1 }, { at: 1 }, { at: 1 }];
@@ -610,6 +616,64 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const U = [];   // one scene at a time: they share the stand-in starter
   for (const [t, s] of [['refused', { how: 'refused' }], ['closed', { how: 'closed' }], ['garbage', { text: '<html>no profile</html>' }]]) U.push(await scene(MM, 'lim-u-' + t, [s, { at: 1 }]));
   ok(U.every((S) => V(S) === 'slow · wedged' && S.n.lsf === 2), `(L6) the profile refused / cut off / no profile: ${U.map(V).join(' | ')} — today's verdicts`);
+
+  // «PACED» (主开发 r9275 / r9278): the root's listing hung, the provider ANSWERED the fresh ask (as in both of the owner's episodes on
+  // 2.369.430) and calls wait in the daemon's OWN request rate limit — ALIVE: never a strike, said on its row. THE STAND-INS, written from
+  // the function names at the pinned v1.69.3 and golang.org/x/time v0.8.0 (never a copy of a real dump): a listing's call and a file
+  // read's call, each waiting in the limiter's wait under LimitTPS under the transport's RoundTrip, under the pacer that runs it (its
+  // begin-call has RETURNED: «limited»'s frames do not stand); each stack's goroutines by its «<count> @»
+  console.log('«paced» (主开发 r9278): a mount waiting in its OWN request rate limit is alive — never a strike, said on its row');
+  const TPS = ['golang.org/x/time/rate.(*Limiter).wait', 'golang.org/x/time/rate.(*Limiter).WaitN', 'golang.org/x/time/rate.(*Limiter).Wait', 'github.com/rclone/rclone/fs/accounting.LimitTPS', 'github.com/rclone/rclone/fs/fshttp.(*Transport).RoundTrip'];
+  const HTTP = ['net/http.send', 'net/http.(*Client).send', 'net/http.(*Client).do', 'net/http.(*Client).Do', 'github.com/rclone/rclone/lib/rest.(*Client).Call'];
+  const LISTING = [...TPS, ...HTTP, 'github.com/rclone/rclone/backend/onedrive.(*Fs).listAll.func1', `${PACER}.call`, `${PACER}.Call`, 'github.com/rclone/rclone/backend/onedrive.(*Fs).listAll'];
+  const READING = [...TPS, ...HTTP, 'github.com/rclone/rclone/backend/onedrive.(*Object).open.func1', `${PACER}.call`, `${PACER}.Call`, 'github.com/rclone/rclone/backend/onedrive.(*Object).open'];
+  const counted = (...rows) => `goroutine profile: total ${rows.reduce((a, [k]) => a + k, 11)}\n` + rows.map(([k, st]) => `${k} @ 0x43a1e5 0x40b9cd\n${st.map(fr).join('\n')}\n`).join('\n');
+  const Q41 = counted([38, LISTING], [3, READING], [2, ON_LOCK]), Q0 = counted([2, ON_LOCK]), SWAP = counted([5, [TPS[0], TPS[1], TPS[2], TPS[4], TPS[3]]]);
+  const PQ = (t) => LIVENESS.pacedWitness(t).waiting;
+  ok(PQ(Q41) === 41 && PQ(counted([160, LISTING])) === 160 && PQ(Q0) === 0 && PQ(SWAP) === 0 && PQ(counted([5, TPS.filter((f) => !f.endsWith('.LimitTPS'))])) === 0 && PQ('<html>no profile</html>') === 0
+    && PQ(Q41.replace(/\.go:1$/gm, '.go:4242')) === 41 && PW(Q41) === '{"waiter":false,"sleeper":false}',
+    `(P0) the calls waiting, by the FUNCTION NAMES in their order and each stack's count: ${PQ(Q41)} (38 listings + 3 reads), 160 — none for a folder's lock alone, the order swapped, LimitTPS missing, a text that is no profile; a line number never read; «limited»'s frames do not stand (${PW(Q41)})`);
+  const ORDER = require(MC.write('src/mount-liveness.js', anchored(LIVSRC, '(at = fns.indexOf(f, at + 1)) >= 0', 'fns.includes(f)', 'the frames\' order'), 'paced-order'));
+  ok(ORDER.pacedWitness(SWAP).waiting === 5, `RED (the order not read, in a copy of the table): the transport's call ABOVE LimitTPS counted — ${ORDER.pacedWitness(SWAP).waiting} waiting`);
+
+  // (P1) PACED: four sweeps, the listing hung throughout, the provider answering, 41 calls waiting; the daemon's options through its socket
+  const OPTS = { main: { TPSLimit: 2, TPSLimitBurst: 20, LogLevel: 'NOTICE' } }, FOURQ = [{ text: Q41 }, { at: 1 }, { at: 1 }, { at: 1 }];
+  const P1 = await scene(MM, 'paced', FOURQ, { options: OPTS }), said1 = LIVENESS.wordsFor('paced', 'en', { r: 2, m: 41 });
+  ok(P1.seen.every((x) => x.verdict === 'paced' && x.strikes === 0 && !x.parked && x.blocked && x.code === 'liveness_paced') && P1.n.teardowns === 0 && P1.parks === 0 && P1.seen[3].error === said1,
+    `(P1) paced: ${V(P1)} — no strike, no teardown, no park, the path blocked as for slow; the row (no card, no notice): «${P1.seen[3].error}»`);
+  const gets = (S) => S.order.filter((x) => x === 'options/get').length, plines = P1.journal.filter((l) => / paced: /.test(l));
+  ok(gets(P1) === 1 && P1.n.lsf === 4 && plines.length === 1 && / — paced by its own request limit: 41 calls waiting in the daemon's rate limit \(2 a second\)/.test(plines[0]),
+    `(P1) the rate read through the daemon's control socket ONCE a daemon (options/get ${gets(P1)}), never typed; the provider asked each sweep (${P1.n.lsf} — the rule needs its answer); ONE journal line an episode: «${(plines[0] || '').slice(0, 170)}»`);
+  const RP1 = await scene(withTable(anchored(LIVSRC, '  if (pacedNow(s, w)) {', '  if (false) {', 'the paced rule'), 'paced-judge'), 'paced-judge', FOURQ, { options: OPTS });
+  ok(RP1.seen[1].verdict === 'wedged' && RP1.seen[1].parked && RP1.n.teardowns === 1,
+    `RED (the candidate's judge — no paced rule, in a copy of the table): ${V(RP1)} — strike two tore down a LIVE daemon (${RP1.n.teardowns} teardown) and parked it`);
+
+  // (P2) CALLS WAITING, NO REPLY to the fresh ask: today's verdicts — a dead network is never called paced
+  const SILENT = [{ text: Q41, backend: 'hung' }, { at: 1 }];
+  const P2 = await scene(MM, 'paced-silent', SILENT, { options: OPTS });
+  ok(V(P2) === 'unreachable · unreachable' && P2.n.lsf === 2 && gets(P2) === 0 && P2.seen.every((x) => !x.parked),
+    `(P2) calls waiting but the fresh ask got NO REPLY: today's verdicts — ${V(P2)} (torn down at its ceiling as today; the rate not even asked)`);
+  const RP2 = await scene(withTable(anchored(LIVSRC, "w.backend && w.backend.state === 'ok' && ", '', 'the provider\'s answer'), 'paced-silent-red'), 'paced-silent-red', SILENT, { options: OPTS });
+  ok(V(RP2) === 'paced · paced', `RED (the provider's answer not asked, in a copy of the table): ${V(RP2)} — a dead network called paced`);
+
+  // (P3) NO CALL WAITING (a folder's lock alone): today's verdicts — the strike, the teardown, the park
+  const P3 = await scene(MM, 'paced-none', [{ text: Q0 }, { at: 1 }], { options: OPTS });
+  ok(V(P3) === 'slow · wedged' && P3.seen[1].parked && P3.n.teardowns === 1, `(P3) NO call waiting: today's verdicts — ${V(P3)}, torn down and parked`);
+  const RP3 = await scene(withTable(anchored(LIVSRC, 'if (count > 0 && PACED.frames.every((f) => (at = fns.indexOf(f, at + 1)) >= 0)) waiting += count;', 'waiting += count;', 'the frames'), 'paced-none-red'), 'paced-none-red', [{ text: Q0 }, { at: 1 }], { options: OPTS });
+  ok(V(RP3) === 'paced · paced', `RED (any goroutine counted as a call waiting, in a copy of the table): ${V(RP3)} — a wedge called paced`);
+
+  // (P4) THE BOUND (主开发 r9278 (2)): «limited»'s, on its clock — past it the strikes count again and the ladder takes over
+  const TENQ = [{ text: Q41 }, { at: 10 }, { at: 10 }, { at: 10 }, { at: 10 }];
+  const P4 = await scene(MM, 'paced-bound', TENQ, { options: OPTS });
+  ok(V(P4) === 'paced · paced · paced · slow · wedged' && P4.seen[4].parked && P4.n.teardowns === 1,
+    `(P4) the bound (${LIVENESS.LIMITED.boundMs / MIN} min of one episode, ONE place for both): ${V(P4)} — past it the strikes count again, the teardown, the park's ladder`);
+  const RP4 = await scene(withTable(anchored(LIVSRC, 'boundMs: 30 * 60e3,', 'boundMs: Infinity,', 'the bound'), 'paced-bound-red'), 'paced-bound-red', TENQ, { options: OPTS });
+  ok(V(RP4) === 'paced · paced · paced · paced · paced' && !RP4.seen[4].parked, `RED (no bound, in a copy of the table): ${V(RP4)} — a true wedge with calls waiting kept for ever`);
+
+  // (P5) THE RATE NOT READ (the socket's answer holds no main block): the words without it — never a typed rate; asked again next sweep
+  const P5 = await scene(MM, 'paced-norate', [{ text: Q41 }, { at: 1 }]);
+  ok(V(P5) === 'paced · paced' && P5.seen[1].code === 'liveness_pacedQueue' && P5.seen[1].error === LIVENESS.wordsFor('pacedQueue', 'en', { m: 41 }) && gets(P5) === 2,
+    `(P5) the rate not read: «${P5.seen[1].error}» — asked again at the next sweep (${gets(P5)} asks in ${P5.seen.length} sweeps)`);
 }
 
 // B-edbe's start doors, its round's MUST (主开发 r8170 (1)): THE STORAGE's BACK SIGNAL AT EVERY TURN FROM NOT LIVE TO LIVE, whoever caused it —

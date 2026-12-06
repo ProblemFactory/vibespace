@@ -16,6 +16,8 @@
 //      reader's language, with «Show in Remote»; nothing runs in the bare folder
 //   ⑥ «limited»: its row and words — a PLANT in the page's own answer (no hub reaches «limited» without a real daemon's profile), its
 //      connected row with NO «Couldn't connect:» head; a control row that is not connected keeps it
+//   ⑥b «paced» (主开发 r9278 (3)): its row says it in the reader's language — the rate and the calls waiting, «it goes on by itself» — the
+//      same PLANT's form (no hub reaches «paced» without a real daemon's profile), drawn like «limited»
 // NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
 // the kit; test-mount-park-tries (c) and (M3) prove it on the real manager.
 // Run: node scripts/test-mount-park-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -114,9 +116,10 @@ const WORDS = {
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
   const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !window.__vsLimitedPlant) return r;
+  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant)) return r;
   const j = await r.clone().json(); j.rcloneAvailable = true;
-  j.mounts = [{ id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage waiting on its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
+  j.mounts = [window.__vsPacedPlant ? { id: 'vs-pace', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage slow because its requests to the provider are paced', errorCode: 'liveness_paced', errorParams: { r: 2, m: 41 }, probe: { verdict: 'paced', strikes: 0 } }
+    : { id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage waiting on its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
     { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_dead', errorParams: { N: 2 } }];
   return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: r.headers }); } catch { return r; } }; })();`;
 
@@ -217,6 +220,24 @@ try {
         `⑥ ${tag}: the CONNECTED row's words stand alone (no «${WORDS[lang].head}» head) — «${lim}»; the row not connected keeps its head — «${ctl}»`);
       ok(!!ink && !!ink.warn && ink.lim === ink.warn && ink.ctl === ink.red && ink.warn !== ink.red,
         `⑥ ${tag}: drawn in the theme's WARNING colour under the green dot (${ink && ink.lim} = --warn-text ${ink && ink.warn}); the row not connected keeps the error red (${ink && ink.ctl} = --red ${ink && ink.red})`, ink);
+    }
+  }
+  // ⑥b «paced» (主开发 r9278 (3)): the row SAYS it in the reader's language — the table's own words with the rate and the count (the page
+  // words the code from src/mount-liveness.js); drawn like «limited» (no head, the warning colour)
+  console.log('⑥b «paced»: its row says it — the rate and the calls waiting, it goes on by itself (the same PLANT\'s form)');
+  const LT = require(path.join(repo, 'src/mount-liveness.js'));
+  for (const lang of ['en', 'zh', 'ja']) {
+    for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
+      await size();
+      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__vsPacedPlant = true;' });
+      await load(lang); const tag = `${lang}.${form}`, want = LT.wordsFor('paced', lang, { r: 2, m: 41 });
+      ok(await openRemote(), `⑥b ${tag}: the Remote column opens with the planted rows`);
+      const pace = await rowLine('OneDrive');
+      const ink = await evalJs(`(() => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === 'OneDrive'); const e = r && r.querySelector('.mounts-errline');
+        const p = document.createElement('span'); p.style.color = 'var(--warn-text)'; document.body.appendChild(p); const warn = getComputedStyle(p).color; p.remove(); return { line: e ? getComputedStyle(e).color : null, warn }; })()`);
+      await shot(`6b-paced-row.${tag}.png`);
+      ok(typeof pace === 'string' && pace.startsWith(want) && !!ink && ink.line === ink.warn,
+        `⑥b ${tag}: the row says it, its words first (no «Couldn’t connect:» head) — «${pace}» (the table's «${want}»), in the warning colour (${ink && ink.line} = --warn-text ${ink && ink.warn})`, ink);
     }
   }
 } catch (e) {

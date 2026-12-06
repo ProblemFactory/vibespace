@@ -11,7 +11,9 @@
 // wedgedStrikes sweeps in a row while the backend answered each time) · unreachable (listing + backend both silent —
 // kept mounted, blocked, said; torn down only at unreachableCeilingMs) · dead (attr hung `strikes` sweeps in a row, no
 // CPU progress) · died (the daemon is gone) · limited (B-edbe: the listing hung while the daemon's own profile shows its
-// pacer waiting on the provider — a throttle, never a strike). A teardown always names its cause (`reason`) — no silent teardown.
+// pacer waiting on the provider — a throttle, never a strike) · paced (主开发 r9278: the listing hung while the provider answered a
+// fresh listing and calls wait in the daemon's OWN request rate limit — never a strike). A teardown always names its cause (`reason`)
+// — no silent teardown.
 'use strict';
 
 /** The table's defaults for a row that declares no `probe` cell (every cloud row). */
@@ -58,14 +60,22 @@ const LIMITED = Object.freeze({
 });
 /** The sleeper: begin-call's own closure (Go names it «<method>.func<n>»). */
 const isSleeperFn = (fn) => fn.startsWith(LIMITED.waiter + '.func') && /^\d+$/.test(fn.slice(LIMITED.waiter.length + 5));
-/** The profile's text (debug=1: a «<count> @ <pcs>» line, then «#\t0x<pc>\t<function>+0x<off>\t<file>:<line>» per frame) →
- *  { waiter, sleeper }: a stack holding the method's frame; a stack holding its closure's frame AND time.Sleep. Anything else
+/** The profile's text (debug=1: a «<count> @ <pcs>» line, then «#\t0x<pc>\t<function>+0x<off>\t<file>:<line>» per frame, the
+ *  innermost first) → its stacks: { count (the goroutines standing in it), fns (the function names, innermost first) }. */
+function stacksOf(text) {
+  const out = [];
+  for (const stack of String(text || '').split(/\n(?=\d+ @ )/)) {
+    const head = /^(\d+) @ /.exec(stack), fns = [];
+    for (const line of stack.split('\n')) { const m = /^#\s+0x[0-9a-f]+\s+(\S+?)\+0x[0-9a-f]+(?:\s|$)/.exec(line); if (m) fns.push(m[1]); }
+    out.push({ count: head ? Number(head[1]) : 0, fns });
+  }
+  return out;
+}
+/** → { waiter, sleeper }: a stack holding the method's frame; a stack holding its closure's frame AND time.Sleep. Anything else
  *  (no such frame, a text that is no profile) is false — never a guess. */
 function pacerWitness(text) {
   const out = { waiter: false, sleeper: false };
-  for (const stack of String(text || '').split(/\n(?=\d+ @ )/)) {
-    const fns = [];
-    for (const line of stack.split('\n')) { const m = /^#\s+0x[0-9a-f]+\s+(\S+?)\+0x[0-9a-f]+(?:\s|$)/.exec(line); if (m) fns.push(m[1]); }
+  for (const { fns } of stacksOf(text)) {
     if (fns.includes(LIMITED.waiter)) out.waiter = true;
     if (fns.some(isSleeperFn) && fns.includes(LIMITED.sleep)) out.sleeper = true;
   }
@@ -76,6 +86,45 @@ function pacerWitness(text) {
 function limitedNow(state, w) {
   const p = w && w.pacer, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);
   const witnessed = !!(w && w.list && w.list.state === 'hung' && p && p.waiter === true && p.sleeper === true);
+  return witnessed && !(since > 0 && now - since >= LIMITED.boundMs);
+}
+
+/** 主开发 r9275 / r9278 «PACED» — the owner's OneDrive on 2.369.430 (its root check ~5 ms, a fresh listing ~2 s, the root's listing
+ *  hung two sweeps in a row ⇒ wedged, torn down, parked): the wait is the daemon's OWN request rate limit (--tpslimit, its burst
+ *  --tpslimit-burst), not the provider's. At v1.69.3 EVERY HTTP request of the daemon passes ONE bucket — listings, file reads and
+ *  the change poll alike: fs/fshttp's (*Transport).RoundTrip calls fs/accounting's LimitTPS, which waits in the bucket of
+ *  golang.org/x/time v0.8.0 ((*Limiter).Wait → WaitN → wait). The bucket gives each call its moment in order, so under a walk the
+ *  k-th call waits about k / N s; the folder whose re-read waits holds its lock (vfs (*Dir).ReadDirAll and stat), so the probe's
+ *  root listing waits behind the queue. The pacer's begin-call has RETURNED by then (the call waits inside the function the pacer
+ *  runs): «limited»'s two frames do not stand. THE WITNESS (`frames`): a stack holding the limiter's wait UNDER LimitTPS UNDER the
+ *  transport's RoundTrip, matched by their FUNCTION NAMES at the pinned version, never a line number (docs/kb-file-structure.md
+ *  quotes the published source's own text); the profile's «<count> @» of each such stack = the calls waiting. */
+const PACED = Object.freeze({
+  frames: Object.freeze([   // innermost first: each one stands UNDER the one before it in the same stack
+    'golang.org/x/time/rate.(*Limiter).wait',
+    'github.com/rclone/rclone/fs/accounting.LimitTPS',
+    'github.com/rclone/rclone/fs/fshttp.(*Transport).RoundTrip',
+  ]),
+});
+/** The profile's text → { waiting }: the goroutines standing in a stack that holds PACED.frames in their order. 0 for anything
+ *  else (no such stack, a text that is no profile) — never a guess. */
+function pacedWitness(text) {
+  let waiting = 0;
+  for (const { count, fns } of stacksOf(text)) {
+    let at = -1;
+    if (count > 0 && PACED.frames.every((f) => (at = fns.indexOf(f, at + 1)) >= 0)) waiting += count;
+  }
+  return { waiting };
+}
+/** THE rule of «paced», in one place: the root's listing hung, a FRESH process's listing ANSWERED with the provider's listing
+ *  (`ok` — a dead network is never called paced; a refusal keeps today's words), at least one call waiting in the daemon's own
+ *  rate limit — and the episode younger than ITS bound. BOUNDED AS «limited» IS, ON ITS CLOCK (`limitedSince`, LIMITED.boundMs:
+ *  one episode of waiting is believed 30 min in all, whichever of the two it shows, never 30 + 30): the frames say calls wait for
+ *  the limiter, not that calls past it are answered — a daemon whose own connections hang while a fresh process gets fresh ones
+ *  shows the same frames — so past the bound the strikes count again and the park's ladder takes over. PURE. */
+function pacedNow(state, w) {
+  const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);
+  const witnessed = !!(w && w.list && w.list.state === 'hung' && w.backend && w.backend.state === 'ok' && p && Number.isInteger(p.waiting) && p.waiting >= 1);
   return witnessed && !(since > 0 && now - since >= LIMITED.boundMs);
 }
 
@@ -121,6 +170,19 @@ const WORDS = Object.freeze({
     en: 'storage waiting on its provider — the provider is slowing down or refusing its requests, so listings wait (this follows many folders listed in a short time, or the provider or the network failing); kept connected',
     zh: '存储在等待服务商 — 服务商正在放慢或拒绝它的请求，所以列目录在等待（短时间内列出大量文件夹之后，或服务商、网络出错时会这样）；保持连接',
     ja: 'ストレージがプロバイダーを待っています — プロバイダーがリクエストを遅らせているか拒否しているため、一覧は待っています（短時間に多くのフォルダーを一覧した後、またはプロバイダーやネットワークの障害時に起こります）。接続は維持しています',
+  },
+  // 主开发 r9278 (3) «paced»: the row says it (no card, no notice): slow because its requests are paced at {r} a second (the daemon's
+  // own option, read through its control socket) and {m} are waiting (the profile); it goes on by itself. `pacedQueue`: the
+  // option not read — the rate is never typed
+  paced: {
+    en: 'storage slow because its requests to the provider are paced at {r} a second, with {m} waiting their turn; it goes on by itself, kept connected',
+    zh: '存储较慢：它对服务商的请求限速为每秒 {r} 个，有 {m} 个在排队等候；会自行继续，保持连接',
+    ja: 'ストレージが遅いのは、プロバイダーへのリクエストが毎秒 {r} 件に制限され、{m} 件が順番を待っているためです。自動で続行し、接続は維持しています',
+  },
+  pacedQueue: {
+    en: 'storage slow because its requests to the provider are paced, with {m} waiting their turn; it goes on by itself, kept connected',
+    zh: '存储较慢：它对服务商的请求受到限速，有 {m} 个在排队等候；会自行继续，保持连接',
+    ja: 'ストレージが遅いのは、プロバイダーへのリクエストの速度が制限され、{m} 件が順番を待っているためです。自動で続行し、接続は維持しています',
   },
   unreachable: {
     en: 'storage unreachable — its listing and a fresh check both got no answer; kept connected, re-checked every minute (disconnected after {min} min)',
@@ -199,7 +261,8 @@ const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0
  * One sweep's verdict for one mount.
  *   state     — the previous step's `state` (or undefined): { silent, wedged, slow, unreachableSince, limitedSince }
  *   w         — witnesses: { daemonAlive, attr: {state, ms}, list: {state, ms}, backend: {state, ms}, cpuTicks (Δ|null), now,
- *               pacer: {waiter, sleeper} | null (B-edbe: the daemon's profile, read only when the listing hung) }
+ *               pacer: {waiter, sleeper} | null (B-edbe: the daemon's profile, read only when the listing hung),
+ *               paced: {waiting, rate} | null (主开发 r9278: the calls waiting in its own rate limit, its rate read through its socket) }
  *   row       — the record's EFFECTIVE provider row (its `probe` cell; a child reads its parent's row)
  * → { verdict, reason, teardown, park, blockMs, unblock, words: {key, vars}, strikes: {n, N}, state }
  *   park — B-5ce7: a teardown that must NOT be followed by an automatic reconnect (a wedge: the reconnect re-wedges); the
@@ -249,6 +312,15 @@ function livenessStep(state, w, row) {
       // a second half hour after the first)
       state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: s.unreachableSince || now, limitedSince: s.limitedSince || now } });
   }
+  // 主开发 r9278 «paced»: the listing hung, the provider ANSWERED a fresh process, calls wait in the daemon's own rate limit — ALIVE
+  // AND PACED: no strike, no teardown, no park; the wedged chain HELD; the path blocked as for slow; the provider answered, so
+  // the unreachable clock is cleared. Past LIMITED.boundMs of the episode (its clock shared with «limited»), today's verdicts
+  if (pacedNow(s, w)) {
+    const m = w.paced.waiting, r = Number.isFinite(w.paced.rate) && w.paced.rate > 0 ? w.paced.rate : null;
+    return out('paced', `paced by its own request limit: ${m} call${m === 1 ? '' : 's'} waiting in the daemon's rate limit (${r ? `${r} a second` : 'its rate not read'}), the provider answered a fresh listing — no strike counted`, {
+      blockMs: P.slowBlockMs, words: r ? { key: 'paced', vars: { r, m } } : { key: 'pacedQueue', vars: { m } }, strikes: { n: s.wedged, N: P.wedgedStrikes },
+      state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: 0, limitedSince: s.limitedSince || now } });
+  }
   if (backend === 'hung') {   // the listing AND a fresh process both got no answer: the storage is unreachable
     const since = s.unreachableSince || now;
     if (now - since >= P.unreachableCeilingMs) {
@@ -284,8 +356,8 @@ const fmt = (x) => (!x || x.state === 'skipped') ? 'skipped' : x.state === 'hung
 function verdictLine(name, v, w) {
   const b = !w.backend || w.backend.state === 'skipped' ? 'skipped' : w.backend.state === 'hung' ? 'silent' : fmt(w.backend);
   const cpu = w.cpuTicks == null ? '?' : `+${w.cpuTicks}`;
-  const tail = v.teardown ? ` — TEARDOWN: ${v.reason}` : v.verdict === 'limited' ? ` — ${v.reason}` : '';
+  const tail = v.teardown ? ` — TEARDOWN: ${v.reason}` : v.verdict === 'limited' || v.verdict === 'paced' ? ` — ${v.reason}` : '';
   return `[mounts] ${name} ${v.verdict}: attr ${fmt(w.attr)} · list ${fmt(w.list)} · backend ${b} · cpu ${cpu} · strike ${v.strikes.n}/${v.strikes.N}${tail}`;
 }
 
-module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow };
+module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow };
