@@ -191,6 +191,10 @@ const CODE_WORDS = Object.freeze({
   grant_ended: i18nKey('The use of that profile ended during the command — nothing came back'),
   tree_unreadable: i18nKey('That page\'s tree could not be read safely there — nothing of it was sent'),   // row B-98ea unit (3): the owning side's peerReply refused a reply of a shape it does not know
   tree_too_large: i18nKey('That page\'s tree is larger than a linked VibeSpace sends at once — ask «read» or «get text» for its text'),   // row B-98ea unit (3) (主开发 r8474 (b) / r8543): past the on-loop figure
+  // row B-98ea unit 2d (r9191 (6)): a picture refused — one at a time hub-wide, past its size, or its cover not proven for the capture
+  picture_busy: i18nKey('That linked VibeSpace is taking another picture — ask again in a moment'),
+  picture_too_large: i18nKey('That page\'s picture is larger than a linked VibeSpace sends at once'),
+  picture_unreadable: i18nKey('A picture of that page could not be taken safely there — nothing of it was sent'),
   peer_needs_owner: i18nKey('This step needs the owner of that VibeSpace; it cannot be asked for from here'),
   too_old: i18nKey('That VibeSpace is too old to link'),
   v_unknown: i18nKey('That VibeSpace speaks another version of the link'),

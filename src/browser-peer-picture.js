@@ -1,0 +1,152 @@
+'use strict';
+/**
+ * row B-98ea unit 2d — THE VIEWPORT PICTURE of a linked holder's page, its PURE half (主开发 r9077 / r9191; the measures F1–F3).
+ * THE LAW: nothing typed leaves the machine in a picture; where a cover cannot be proven for the state at the capture, NOT TAKEN by name.
+ *
+ *   · PICTURE_FIELDS — the closed DOM table of what holds a person's text or choice (every HTML input type named, textarea, select,
+ *     an editable region, a designMode document): each «cover» (its box painted over before the picture leaves) or «shown» with its
+ *     reason; a type the table does not name is refused (FIELD_UNKNOWN), never shown.
+ *   · pictureReadSource() — the ONE read, run in an isolated world of its own: the visual viewport, the device ratio, every field's box,
+ *     the focused field, an open list or picker (`:open`), a focused field the page marks invalid (its bubble paints inside the picture
+ *     and no read sees it — measure F2/F2b), the frames.
+ *   · ratioVerdict / bracketVerdict / sizeVerdict / readVerdict — the numbers a picture must hold before and after its capture.
+ * No I/O here: the capture, the cover on the bytes and the road are the keeper's and the door's (units C2–C4).
+ */
+
+/** THE HTML STANDARD's input types, every one (its `type` attribute's states) — the census holds PICTURE_FIELDS to exactly these */
+const INPUT_TYPES = Object.freeze(['hidden', 'text', 'search', 'tel', 'url', 'email', 'password', 'date', 'month', 'week', 'time',
+  'datetime-local', 'number', 'range', 'color', 'checkbox', 'radio', 'file', 'submit', 'image', 'reset', 'button']);
+
+/** what each kind shows in its own box: «cover» = a person's typed text or choice (painted over), «shown» = the page's own words or a
+ *  state with no text (left as painted), each with its reason */
+const PICTURE_FIELDS = Object.freeze({
+  input: Object.freeze({
+    hidden: { as: 'shown', why: 'it paints nothing' },
+    text: { as: 'cover', why: 'typed text' }, search: { as: 'cover', why: 'typed text' }, tel: { as: 'cover', why: 'typed text' },
+    url: { as: 'cover', why: 'typed text' }, email: { as: 'cover', why: 'typed text' }, password: { as: 'cover', why: 'a secret' },
+    date: { as: 'cover', why: 'a chosen date' }, month: { as: 'cover', why: 'a chosen month' }, week: { as: 'cover', why: 'a chosen week' },
+    time: { as: 'cover', why: 'a chosen time' }, 'datetime-local': { as: 'cover', why: 'a chosen date and time' },
+    number: { as: 'cover', why: 'typed digits' }, range: { as: 'cover', why: 'a chosen value' }, color: { as: 'cover', why: 'a chosen colour' },
+    file: { as: 'cover', why: 'a chosen file\'s name' },
+    checkbox: { as: 'shown', why: 'a state, no text' }, radio: { as: 'shown', why: 'a state, no text' },
+    submit: { as: 'shown', why: 'the page\'s own label' }, image: { as: 'shown', why: 'the page\'s own picture' },
+    reset: { as: 'shown', why: 'the page\'s own label' }, button: { as: 'shown', why: 'the page\'s own label' },
+  }),
+  textarea: { as: 'cover', why: 'typed text' },
+  select: { as: 'cover', why: 'a chosen option' },
+  editable: { as: 'cover', why: 'an editable region (contenteditable)' },
+  designMode: { as: 'cover', why: 'a document in design mode (the whole viewport)' },
+});
+
+/** the field a read names → its row; an input type the table does not name (a new one, a typo the page wrote) → FIELD_UNKNOWN */
+const FIELD_UNKNOWN = Object.freeze({ as: 'unknown', why: 'a kind of field this table does not name' });
+function fieldRow(kind, type = '') {
+  if (kind === 'input') { const t = String(type || 'text').toLowerCase(); return Object.prototype.hasOwnProperty.call(PICTURE_FIELDS.input, t) ? PICTURE_FIELDS.input[t] : FIELD_UNKNOWN; }
+  return Object.prototype.hasOwnProperty.call(PICTURE_FIELDS, kind) && kind !== 'input' ? PICTURE_FIELDS[kind] : FIELD_UNKNOWN;
+}
+
+/** THE BOUNDS (r9191 (3), (6)) */
+const PICTURE_BOUNDS = Object.freeze({
+  wholeMs: 5000,          // the bracket whole: reads, the capture, reads
+  readMs: 800,            // one read
+  maxPixels: 4194304,     // 2048² — the header read before any decode (the largest measured capture, 2560 × 1600 = 4 096 000, passes)
+  maxPngBytes: 12 * 1048576,   // before any inflate
+  maxCoveredBytes: 4 * 1048576, // the picture after its cover, as it leaves
+  ratioTolerance: 0.005,  // ±0.5 % — the image's height over the viewport's against dpr × scale (F1)
+  boxSlackPx: 1,          // a field's box between the two reads, CSS px
+});
+
+/** the codes a refused picture answers (the asking side words each from its own table, src/peer-link.js CODE_WORDS) */
+const PICTURE_CODES = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable']);
+/** why a picture was NOT TAKEN (picture_unreadable's closed reasons: logged and counted on the owning side, never page text) */
+const UNREADABLE_WHYS = Object.freeze({
+  ratio: 'the picture\'s pixels do not match the page\'s own scale',
+  moved: 'the page changed between the reads around the capture',
+  slow: 'a read or the bracket passed its bound',
+  open_field: 'a list or picker is open — it may paint outside its own box',
+  invalid_focus: 'a field the page marks invalid is focused — its bubble paints inside the picture and no read sees it',
+  unknown_field: 'a kind of field the table does not name is on the page',
+  design_mode: 'the page is a document in design mode',
+  read_failed: 'the page could not be read before the capture',
+  frame: 'a frame of the page could not be read',
+});
+
+/** the ratio of one capture (F1): the layout metrics' scale × the device ratio must equal the image's height over the visual viewport's */
+function ratioVerdict({ scale, dpr, viewportH, imageH } = {}) {
+  const s = Number(scale), d = Number(dpr), vh = Number(viewportH), ih = Number(imageH);
+  if (!(s > 0) || !(d > 0) || !(vh > 0) || !(ih > 0)) return { ok: false, why: 'ratio', error: 'a number of the capture was not read' };
+  const want = s * d, got = ih / vh;
+  const off = Math.abs(got - want) / want;
+  return off <= PICTURE_BOUNDS.ratioTolerance ? { ok: true, ratio: got, want } : { ok: false, why: 'ratio', ratio: got, want, off };
+}
+
+/** the size of a capture from its PNG header, BEFORE any decode; and of the covered picture as it leaves */
+function sizeVerdict({ width, height, bytes, covered = false } = {}) {
+  const w = Number(width), h = Number(height), b = Number(bytes);
+  if (!(w > 0) || !(h > 0) || !(b > 0)) return { ok: false, code: 'picture_unreadable', why: 'read_failed' };
+  if (!covered && (w * h > PICTURE_BOUNDS.maxPixels || b > PICTURE_BOUNDS.maxPngBytes)) return { ok: false, code: 'picture_too_large' };
+  if (covered && b > PICTURE_BOUNDS.maxCoveredBytes) return { ok: false, code: 'picture_too_large' };
+  return { ok: true };
+}
+
+/** ONE READ judged alone: a field the table does not name, an open list or picker, a focused field marked invalid, design mode —
+ *  each refuses (NOT TAKEN by name); else the boxes to cover */
+function readVerdict(read) {
+  const r = read && typeof read === 'object' ? read : null;
+  if (!r || !r.viewport || !(Number(r.dpr) > 0)) return { ok: false, why: 'read_failed' };
+  if (r.designMode) return { ok: false, why: 'design_mode' };
+  const fields = Array.isArray(r.fields) ? r.fields : [];
+  const cover = [];
+  for (const f of fields) {
+    const row = fieldRow(f && f.kind, f && f.type);
+    if (row === FIELD_UNKNOWN) return { ok: false, why: 'unknown_field' };
+    if (f.open === true) return { ok: false, why: 'open_field' };
+    if (f.focused === true && f.invalid === true) return { ok: false, why: 'invalid_focus' };
+    if (row.as === 'cover' && f.box && Number(f.box.w) > 0 && Number(f.box.h) > 0) cover.push({ x: Number(f.box.x), y: Number(f.box.y), w: Number(f.box.w), h: Number(f.box.h) });
+  }
+  return { ok: true, cover };
+}
+
+/** THE BRACKET (r9191 (3)): the two reads around the capture agree — the viewport, its scale, the device ratio, the focused field, every
+ *  field's box (within one CSS px), the frames — and kept to their bounds; else NOT TAKEN (moved / slow) */
+function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
+  if (!(Number(wholeMs) <= PICTURE_BOUNDS.wholeMs) || (Array.isArray(readsMs) ? readsMs : []).some((m) => !(Number(m) <= PICTURE_BOUNDS.readMs))) return { ok: false, why: 'slow' };
+  const a = before || {}, b = after || {};
+  const va = a.viewport || {}, vb = b.viewport || {};
+  if (va.w !== vb.w || va.h !== vb.h || va.scale !== vb.scale || a.dpr !== b.dpr) return { ok: false, why: 'moved' };
+  if ((a.focus || null) !== (b.focus || null)) return { ok: false, why: 'moved' };
+  const fa = Array.isArray(a.fields) ? a.fields : [], fb = Array.isArray(b.fields) ? b.fields : [];
+  if (fa.length !== fb.length) return { ok: false, why: 'moved' };
+  const near = (x, y) => Math.abs(Number(x) - Number(y)) <= PICTURE_BOUNDS.boxSlackPx;
+  for (let i = 0; i < fa.length; i++) {
+    const p = (fa[i] && fa[i].box) || {}, q = (fb[i] && fb[i].box) || {};
+    if (!near(p.x, q.x) || !near(p.y, q.y) || !near(p.w, q.w) || !near(p.h, q.h)) return { ok: false, why: 'moved' };
+  }
+  const fra = JSON.stringify(Array.isArray(a.frames) ? a.frames : []), frb = JSON.stringify(Array.isArray(b.frames) ? b.frames : []);
+  if (fra !== frb) return { ok: false, why: 'moved' };
+  return { ok: true };
+}
+
+/** THE ONE READ's source, for an isolated world of its own (returns a plain object by value): no page script runs it, none sees it */
+function pictureReadSource() {
+  return `(() => {
+  const vv = window.visualViewport;
+  const m = (el, s) => { try { return el.matches(s); } catch (e) { return false; } };
+  const out = { viewport: { w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight, scale: vv ? vv.scale : 1 }, dpr: devicePixelRatio, designMode: String(document.designMode).toLowerCase() === 'on', focus: null, fields: [], frames: [] };
+  const a = document.activeElement;
+  const kindOf = (el) => { const n = el.nodeName.toLowerCase(); if (n === 'input' || n === 'textarea' || n === 'select') return n; if (el.isContentEditable && (!el.parentElement || !el.parentElement.isContentEditable)) return 'editable'; return null; };
+  const all = document.querySelectorAll('input, textarea, select, [contenteditable]');
+  let i = 0;
+  for (const el of all) {
+    const kind = kindOf(el); if (!kind) continue;
+    const r = el.getBoundingClientRect();
+    const f = { kind, type: kind === 'input' ? String(el.type || 'text').toLowerCase() : null, box: { x: r.left, y: r.top, w: r.width, h: r.height }, open: m(el, ':open'), invalid: m(el, ':invalid'), focused: el === a };
+    if (f.focused) out.focus = 'f' + i;
+    out.fields.push(f); i++;
+  }
+  for (const fr of document.querySelectorAll('iframe, frame')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
+  return out;
+})()`;
+}
+
+module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, pictureReadSource };
