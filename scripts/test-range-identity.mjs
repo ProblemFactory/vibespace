@@ -858,9 +858,17 @@ console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): t
   const poolOld = new mOld.exports.SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
   let queuedOld = null;
   try { await held(poolOld.lane('convert')); try { await poolOld.lane('convert').call('__hold', { sab: new SharedArrayBuffer(4), ms: 10 }, { waitMs: 60 }); } catch (e) { queuedOld = e; } } finally { try { poolOld.close(); } catch { } clearInterval(keep); }
-  ok(!!queued && queued.message === 'waited 0.06 s for a worker that never took it — not started; try again in a moment' && !/storage/i.test(queued.message) && queued.status === 503 && queued.safeFsTimeout === true
+  ok(!!queued && queued.message === 'waited 0.06 s for a worker that never took it — not started; try again in a moment' && !/storage/i.test(queued.message) && queued.status === 503 && queued.safeFsTimeout === true && queued.notTaken === true
      && !!queuedOld && /Storage not responding/.test(queuedOld.message),
     `a call that waited in the lane's queue past its wait, no worker running a call: «${queued && queued.message}» (503, its flags kept) — RED (the release's words): «${queuedOld && queuedOld.message}»`);
+  // r9281: THE WRITE VERDICT reads that reply as NEVER STARTED (one condition, beside the mark that says so already): a write that waited
+  // for a worker that never took it is «not saved: it never started» — tried again at once with no risk of a double write. RED: the
+  // verdict without the condition (a copy of src/server/file-writes.js): «unknown». No write runs in a lane today: this keeps the day one does
+  const FW = require(path.join(REPO, 'src/server/file-writes.js')), fwFile = path.join(REPO, 'src/server/file-writes.js'), mFW = new Module(fwFile, null); mFW.filename = fwFile; mFW.paths = Module._nodeModulePaths(path.dirname(fwFile));
+  mFW._compile(anchored(read('src/server/file-writes.js'), "if (e.neverStarted || e.notTaken) return 'never';", "if (e.neverStarted) return 'never';", 'the write verdict before r9281'), fwFile);
+  const ansQ = queued && FW.answerOf(queued, 'this machine');
+  ok(!!queued && FW.outcomeOf(queued) === 'never' && !!ansQ && ansQ.body.code === 'write_never_started' && mFW.exports.outcomeOf(queued) === 'unknown' && FW.outcomeOf({ deadline: true, safeFsTimeout: true }) === 'unknown',
+    `the write verdict of a call no worker took: «${FW.outcomeOf(queued)}» (${ansQ && ansQ.body.code}: «${ansQ && ansQ.body.error}») — a call that ran past its deadline stays «unknown»; RED (the verdict without the condition): «${mFW.exports.outcomeOf(queued)}»`);
   ok(!!lane && lane.status === 503 && lane.message === 'the history read did not answer in 0.08 s' && !!main && main.message === 'Storage not responding (operation timed out).',
     `the convert lane's call past its deadline: «${lane && lane.message}»; the pool's own: «${main && main.message}»`);
 }

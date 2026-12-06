@@ -32,7 +32,7 @@ const savedOf = (text) => ({ length: String(text).length, digest: digestOf(text)
  *  machine's road marks its own (src/remote-fs.js `writeUnknown`). */
 function outcomeOf(e) {
   if (!e) return 'failed';
-  if (e.neverStarted) return 'never';
+  if (e.neverStarted || e.notTaken) return 'never';   // 主开发 r9281: a call no worker took never started (src/safe-fs.js _wait's notTaken) — no write runs in a lane today
   if (e.writeUnknown || e.mayHaveRun || e.deadline || e.safeFsTimeout) return 'unknown';
   return 'failed';
 }
