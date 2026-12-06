@@ -1807,6 +1807,43 @@ async function pr4Legs({ DM = RealDM, LM = RealLM, install = null, WSH = null, C
       leg(!!w && zOf(w) > top && P.app.wm.activeWindowId === 'v-r1', '§PR4 (z2) N3 CONTROL: the window the person is IN is theirs — the respawn of the dead window they read lands on top, focused', { z: w && zOf(w), top, active: P.app.wm.activeWindowId });
     }
   }
+  if (want('tm') && install) {
+    // (tm) B-ca30 unit 2 (主开发 r9427 (2) (4), r9382 (4)): THE TERMINAL NOTICE PRESS — the hub answers a person's «Move now» with ONE
+    // restart of a TERMINAL conversation (its sidebar row: webuiMode 'terminal'), and the PRESSING page runs it itself
+    // (src/lib/pool-terminal-move-dialog.js: app._poolColdRestart for each entry of the answered pool-auto-switched message).
+    // ① the pressing page: ONE create, mode terminal, under the row's own id (v-r1 — no new window id), and the resume asks NO message
+    //    (createSession's initialMessage undefined; no input frame sent): it comes back idle;
+    // ② a second page of the layout (a PHONE): after the pressing page's save is relayed, the hub's record holds ONE row of the
+    //    conversation and the phone ONE window of it, under the same id.
+    // The rig answers no create: the terminal view's own start is not driven here — the create's args, the window and the frames are.
+    await fastClock(async () => {
+      const H = hub(WSH || loadHandler(), DOC({ ...PR_RECS(), 'desk-v': [prRow('v-r1', 1, { type: 'terminal' }), files('v-f', 0)] }), { alive: [S, T] });
+      const P = prPage(H, install, { DM, LM, phone: false }), Q = prPage(H, install, { DM, LM, phone: true });
+      for (const X of [P, Q]) for (const [d, v] of Object.entries(H.layouts().desktops)) X.dm.noteStamp(d, v.autoSave.updatedAt);
+      const term = { webuiId: 'dead-1', webuiMode: 'terminal', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', status: 'stopped' };
+      for (const X of [P, Q]) { X.app.sidebar._allSessions = [term]; const w0 = X.wins.get('v-r1'); if (w0) Object.assign(w0, { type: 'terminal', _openSpec: { ...w0._openSpec, mode: 'terminal' } }); }
+      P.app.killSession = () => {};
+      const asked = [], cs = P.app.createSession; P.app.createSession = function (a) { asked.push(a); return cs.call(this, a); };   // the resume's own create, as it was asked
+      const ids0 = new Set(P.wins.keys()), from = P.sent.length;
+      const answer = { type: 'pool-auto-switched', poolId: 'pool-1', affected: [{ serverId: 'dead-1', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', host: null, to: 'acct-q', pressed: true }] };
+      for (const sess of answer.affected) PCR(MA).call(P.app, sess, answer.poolId);   // what the confirm runs on the press's answer
+      for (const h of [...P.handlers]) h({ type: 'exited', sessionId: 'dead-1' });
+      await tick(20);
+      const w = P.wins.get('v-r1'), fresh = [...P.wins.keys()].filter((k) => !ids0.has(k));
+      const frames = P.sent.slice(from).filter((m) => m && m.type !== 'layout-sync').map((m) => String(m.type));
+      leg(P.creates.length === 1 && P.creates[0].mode === 'terminal' && P.creates[0].resumeId === PRC(1) && asked.length === 1 && asked[0].mode === 'terminal' && asked[0].syncId === 'v-r1' && asked[0].initialMessage === undefined
+        && !!w && w.type === 'terminal' && !w._readOnly && !fresh.length && !frames.some((ty) => /input|send|message|prompt|steer|dispatch/i.test(ty)),
+        'B-ca30 unit 2 (page) ① THE PRESSING PAGE runs the press\'s restart of a TERMINAL conversation itself: ONE create, mode terminal, resuming it under its row\'s own id (v-r1 — no new window id), and the resume asks NO message (no initial message, no input frame): it comes back idle',
+        { creates: P.creates.map((c) => [c.mode, c.resumeId]), asked: asked.map((a) => [a.mode, a.syncId, a.initialMessage]), win: w && [w.id, w.type, !!w._readOnly], fresh, frames });
+      await saveNow(P); await tick(60);
+      const mine = (r) => !!r && (r.winId === 'v-r1' || r.backendSessionId === PRC(1) || (!!r.openSpec && r.openSpec.backendSessionId === PRC(1)));
+      const rows = (H.layouts().desktops['desk-v'].autoSave.windows || []).filter(mine);
+      const qWins = [...Q.wins.values()].filter((x) => x.id === 'v-r1' || (!!x._openSpec && x._openSpec.backendSessionId === PRC(1)));
+      leg(rows.length === 1 && rows[0].winId === 'v-r1' && qWins.length === 1 && qWins[0].id === 'v-r1',
+        'B-ca30 unit 2 (page) ② EVERY OTHER PAGE SEES ONE WINDOW: after the pressing page\'s save is relayed, the hub\'s record holds ONE row of the conversation (v-r1) and a PHONE page of the same layout ONE window of it, under the same id',
+        { rows: rows.map((r) => [r.winId, r.openSpec && r.openSpec.serverId]), phone: qWins.map((x) => x.id), saves: P.syncs('desk-v').length });
+    });
+  }
   if (want('n4r')) {
     // (n4r) N4 THE REFUSAL MEMORY SURVIVES A RECONNECT: an old page's write 1 (x-r2 replaced by a boxless newcomer) is refused; the page
     // comes back on a NEW socket (a phone woken) and on a RESTARTED hub (a new process over the same data/) — its re-send (the kept
@@ -2475,6 +2512,19 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
     if (ok(verdictOf(MAS.includes(a)), 'mutant pr4-pool-pressed: the patched line exists in manage-agents.js')) {
       const f = await pr4Legs({ install: installPR, MA: MAS.replace(a, 'excludeWebuiId: sess.serverId, '), quiet: true, legs: ['z2'] });
       ok(f.length === 1 && verdictOf(/THE POOL'S COLD RESTART/.test(f[0])), `mutant pr4-pool-pressed (5033f0a06's cold restart: a resume as a press — on top, focused): (z2) RED (${f.length})`);
+    }
+  }
+  // B-ca30 unit 2 (page): the press's restart judged — RED copies of manage-agents _poolColdRestart: the conversation's own mode
+  // ignored (a terminal comes back as a chat), and a message sent into the resumed conversation ⇒ (tm) ① RED, ② untouched
+  for (const [tag, a, b, why] of [
+    ['ca30-press-chat', "    const mode = live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat'],
+    ['ca30-press-says', 'excludeWebuiId: sess.serverId, unattended: true, ', "excludeWebuiId: sess.serverId, unattended: true, initialMessage: 'go on', ", 'a cold restart that sends a message into the resumed conversation'],
+  ]) {
+    lap(`  · mutant ${tag}`);
+    const MAS = read('src/lib/manage-agents.js');
+    if (ok(verdictOf(MAS.includes(a)), `mutant ${tag}: the patched line exists in manage-agents.js`)) {
+      const f = await pr4Legs({ install: installPR, MA: MAS.replace(a, b), quiet: true, legs: ['tm'] });
+      ok(f.length === 1 && verdictOf(/^B-ca30 unit 2 \(page\) ① /.test(f[0])), `mutant ${tag} (${why}): (tm) ① RED (${f.length})`, f);
     }
   }
   {
