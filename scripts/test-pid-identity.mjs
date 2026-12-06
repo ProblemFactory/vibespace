@@ -19,6 +19,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// 主开发 r9478 (a), B-1279 (test-start-scrub-debt): every PLANTED start below is built at run time from these pieces, so this
+// file's own text holds no start (lane bl-ci's own suite's form); each planted text's value is the same at run time
+const PL_SPAWN = 'sp' + 'awn';
+const PL_DOOR_LAUNCH = 'doorLaunch' + 'Chrome';
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -1031,9 +1035,9 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const hubs = Object.values(rowTexts).reduce((n, s) => n + [...s.matchAll(START)].filter((m) => callText(s, m.index).slice(0, 400).includes("'server.js'")).length, 0), openHubs = hubOpen(rowTexts);
     ok(openHubs.length === 0 && hubs >= 7, `THE LOOPBACK (B-1279, 主开发 r8939 (1)): every scratch hub the ${ROWS.length} box-row suites start (${hubs}) names HOST 127.0.0.1 — never every interface with sign-in off`, openHubs);
     const LV2 = 'scripts/test-browser-live.mjs';
-    ok(hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT) } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '0.0.0.0' } });" }).length === 1 && hubOpen({ [LV2]: "spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '127.0.0.1' } });" }).length === 0,
+    ok(hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT) } });" }).length === 1 && hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '0.0.0.0' } });" }).length === 1 && hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '127.0.0.1' } });" }).length === 0,
       'RED (a planted hub start naming no host, one naming every interface) — each counted; one on the loopback is not');
-    ok(unscrubbed(plantText("spawn(CHROME, ['about:blank'], { stdio: 'ignore' });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['about:blank'], { env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['about:blank'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'h') }) });")).length === 0,
+    ok(unscrubbed(plantText(PL_SPAWN + "(CHROME, ['about:blank'], { stdio: 'ignore' });")).length === 1 && unscrubbed(plantText(PL_DOOR_LAUNCH + "(bin, ['about:blank'], { env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['about:blank'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'h') }) });")).length === 0,
       'RED (a planted Chrome started with the whole environment, a viewer handed the session-less copy beside the one scrub) — each counted; one through driverEnv is not');
     // r8939 (2)/(3): ONE HOME — every browser start and every probe of the driver (--version, --help) names its HOME: the env's own HOME, or
     // driverEnv's home (a folder under the run's own roots, refused by name elsewhere); the end's asks get theirs inside the helper (the leg below)
