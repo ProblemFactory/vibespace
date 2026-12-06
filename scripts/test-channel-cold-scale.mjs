@@ -462,7 +462,7 @@ try {
     const leg = async (tag, eng) => {
       const w = await engineWorld(tag, 300, eng);
       for (const id of w.ids) { await w.e.setGrain(id, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] }); await w.e.coldDoors.coldReady(w.rec(id)); }
-      const m = w.e.coldAgent.meter, j0 = m.judged, t0 = m.judgeTurns;
+      const m = w.e.coldAgentMeter, j0 = m.judged, t0 = m.judgeTurns;
       const r = await w.e.listColdFor(AG, {});
       return { ok: r.ok, rows: r.conversations.length, judged: m.judged - j0, turns: m.judgeTurns - t0 };
     };
@@ -481,7 +481,7 @@ try {
     const leg = async (tag, eng) => {
       const w = await engineWorld(tag, 300, eng);
       for (const id of w.ids) { await w.e.setGrain(id, { kind: 'account' }, { access: [{ principal: SPEC, authority: 'draft' }] }); await w.e.coldDoors.coldReady(w.rec(id)); }
-      const m = w.e.coldAgent.meter;
+      const m = w.e.coldAgentMeter;
       let turns = m.judgeTurns, born = null;
       // the slice's own turn: the newest older line of the first account (judged in the first slice) is born hot by the index's product
       // door, its time the line's own — inside the turn the judge gives back, never after it
