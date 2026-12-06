@@ -1127,10 +1127,15 @@ const PRINTS = {
     // design 008 S6 (lane channels-followups): the bounded `list` — how many more it may see / request, the bound
     'r.more': `${V}:a count (only of what the caller may see)`, 'r.moreRequestable': `${V}:a count (directory titles it may request)`, 'r.max': `${V}:the list's bound (200)`,
     // row B-5ab4 unit one (主开发 r6561): the pages — how many older records are stored, and the boundaries the next page asks with
-    'r.older': `${V}:a count (records stored before the page — counted by newlines, never a record's text)`, 'r.nextBefore': 'judged:agentId — the page\'s oldest stored message id (readForAsync)', 'r.next': 'judged:agentId — the last listed conversation\'s key, as the list printed it (listFor)',
+    'r.older': `${V}:a count (records stored before the page — counted by newlines, never a record's text)`, 'r.nextBefore': 'judged:agentId — the page\'s oldest stored message id (readForAsync)', 'r.next': 'judged:agentId — the last listed conversation\'s key, as the list printed it (listFor); B-f37d C4d: or an older-mail place (account id, segment, line — listColdFor)',
     'more': `${V}:Number(r.more) — a count`, 'moreReq': `${V}:Number(r.moreRequestable) — a count`, 'max': `${V}:Number(r.max) || 200 — the bound`,
     // B-f37d C4a (lane hub-loop-stalls, 主开发 r8585): the list says the archive apart — numbers and flags, never a thread's text
-    'r.archive': `${V}:the list's archive note ({rows, listed, counted}: a count and two flags)`, 'a.rows': `${V}:a count (the live older threads of the accounts the caller sees whole)`, 'road': `${V}:the CLI's own sentence naming the roads to older mail (no field in it)`,
+    // B-f37d C4d (lane hub-loop-stalls, 主开发 r9231): the list over older mail — the next page's command, an older row's flag, the older
+    // search's closed code and the labels of the accounts not searched yet
+    'nx': 'judged:agentId — the next page\'s command: our words around r.next (a shown row\'s key or an older-mail place — listColdFor)',
+    'c.older': `${V}:a flag (an older thread, listed as any other)`, 'o.code': `${V}:the older search's closed code (older-search-busy)`,
+    'o.notSearched': `${V}:the account labels the user gave (their older mail still being read)`,
+    'r.archive': `${V}:the list's archive note ({rows, listed, counted, more, unread}: a count and flags)`, 'a.rows': `${V}:a count (the live older threads of the accounts the caller sees whole)`, 'road': `${V}:the CLI's own sentence naming the roads to older mail (no field in it)`,
     'r.appended': `${V}:a count`, 'r.pending': `${V}:a flag`, 'r.polledAt': `${V}:an instant`, 'r.retryAfterSec': `${V}:a wait`, 'f.remembered.ageSec': `${V}:a count of seconds — the remembered --full answer's age (lane vendor-search-memo)`, 'f.remembered.lifeSec': `${V}:a count of seconds — the remembered --full answer's life (B-5b32: SR.SEARCH_MEMO_LIFE_MS, counted from the account's answer)`, 'r.level': `${V}:the reach level`, 'r.via': `${V}:the reach via enum (lane everyone-principal: everyone ⇒ "already allowed")`,
     'r.conversation.key': 'judged:agentId — <adapter>/<conversation id> on the read head (readFor / readThreadFor; verify r3 F6)', 'r.conversation.polledAt': `${V}:an instant`, 'r.conversation.title': 'judged:agentTitle (readFor / readThreadFor)',
     'r.error': `${V}:the refresh refusal sentence`, 'r.note': `${V}:the route's note`, 'r.replaceCode': `${V}:a code`, 'r.replaceError': `${V}:the replace refusal sentence`, 'r.replaces': `${V}:a proposal id`, 'r.request.id': `${V}:a request id we mint`,
