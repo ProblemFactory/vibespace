@@ -19,7 +19,8 @@
   "ac4675f2d-20261130080018h-box (test-mount-store-writes-refused only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "1f6cd1e0a-20261202093907h-box (test-vault-job-wrapper only: the FIRST test machine's heavy read, lane bl-tests-a, B-7e49, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "5661d5ba3-20261205132212-box (test-browser-tabs-reds only: the FIRST test machine's ALONE read of the same whole file with every red — test-browser-tabs at 5661d5ba3, before its costly reds were guarded into this twin — lane bl-ci, B-7e49, 主开发 r9150 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)",
-  "5dbeee46f-20261206005650-box (test-exited-by-itself-roads only: the whole suite with the three sections its twin runs, a run of one on the SECOND test machine (lane bl-chat-c, B-882d's wider gap, 主开发 r9208) — not a runner time; the next refresh replaces it)"
+  "5dbeee46f-20261206005650-box (test-exited-by-itself-roads only: the whole suite with the three sections its twin runs, a run of one on the SECOND test machine (lane bl-chat-c, B-882d's wider gap, 主开发 r9208) — not a runner time; the next refresh replaces it)",
+  "9be78996e-20261206011808-both (test-stop-record-reds only: the FIRST test machine's ALONE read of the same whole file with every red, the box zone — test-stop-record at the probe 9be78996e, before its costly reds were guarded into this twin — lane bl-jobs, 主开发 r9007 (2) / r9236 in r4415 (a)'s form — not a runner time, nor this twin's own heavy read; the next refresh replaces it)"
  ],
  "ms": {
   "test-account-reset-door-controls": 13689,
@@ -386,6 +387,7 @@
   "test-stage-preview": 13353,
   "test-stash-strip": 67724,
   "test-stdout-registry": 25095,
+  "test-stop-record-reds": 14570,
   "test-store-write-census-scenes": 12723,
   "test-store-writer": 215442,
   "test-stream-leg-fallback": 20794,
