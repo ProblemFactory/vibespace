@@ -971,8 +971,8 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
   const MMs = read('src/message-manager.js');
   // stage 2a's tip (67747b417) as it was: no strike before the resident, the heal read through the cut's ids only
   const TIP = copyOfSrc('src/message-manager.js', anchored(anchored(MMs,
-    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && \(\(typeof targetUuid[^\n]*\n(?:[^\n]*\n){4}/m, '', "§24 the tip's cut (5)"),
-    /^ {4}if \(!c\.placed && this\.recordsFromStart === false\) return this\.messages\.some[^\n]*\n/m, '', "§24 the tip's heal read (5)"));
+    /^ {4}if \(!c\.placed && this\.recordsFromStart === false && unseen\) \{\n(?:[^\n]*\n){4}/m, '', "§24 the tip's cut (5)"),
+    /^ {4}if \(!c\.placed && this\.recordsFromStart === false\) return [^\n]*\n/m, '', "§24 the tip's heal read (5)"));
   const t0 = D.mark.deep10, cut = D.mark.cut, recs = (from, to) => D.L.slice(from, to).map((l) => JSON.parse(l)).filter((r) => !isSubagentMessage(r));
   // the hub's resident: D from ask 10 (its records do not reach the start: rebuildHistory's word), the cut's row back to ask 3, then the rest
   const resident = (Ctor, extra = null) => { const mm = new Ctor(PREFIX, { threadId: SID }); mm.recordsFromStart = false; mm.convertHistory([...recs(t0, cut + 1), ...(extra ? [extra] : []), ...recs(cut + 1, D.L.length)]); return mm; };
@@ -995,6 +995,25 @@ console.log('§24 STAGE 2a FOLLOW (主开发 r9364 (1), (5)): no live road makes
   const w1 = W1.messages.find((m) => m.noticeKind === 'rewound');
   ok(!!w1 && W1.messages.every((m) => !m.rewound) && w1.content[0].rewindData.placed === false && !w1.content[0].rewindData.before,
     'a whole conversion (its records from the start) with an anchor it does not hold: nothing struck, the notice «not in this view» as it stood');
+  // 主开发 r9410 (a MUST): AN ANCHOR IN THIS VIEW THAT MAKES NO CARD — a tool result's record — is never taken for one before the view.
+  // RED: the follow's tip (d8a138a2d), whose strike ran for any anchor it did not hold as a card, and whose heal read cards only
+  const FOLLOW = copyOfSrc('src/message-manager.js', anchored(anchored(MMs,
+    'const unseen = !!anchor && !!this._fedUuids && !this._fedUuids.has(anchor);', 'const unseen = !!anchor;', "§24 the follow's strike (r9410)"),
+    '(!!this._fedUuids && this._fedUuids.has(leafUuid)) || ', '', "§24 the follow's heal read (r9410)"));
+  let resultUuid = null; for (let k = t0; k < cut && !resultUuid; k++) { const r = JSON.parse(D.L[k]); if (r.type === 'user' && r.message && Array.isArray(r.message.content) && r.message.content[0] && r.message.content[0].type === 'tool_result') resultUuid = r.uuid; }
+  const withRow = (Ctor, row, extra = null) => { const mm = new Ctor(PREFIX, { threadId: SID }); mm.recordsFromStart = false; mm.convertHistory([...recs(t0, cut), row, ...(extra ? [extra] : []), ...recs(cut + 1, D.L.length)]); return mm; };
+  const struck = (mm) => mm.messages.filter((m) => m.rewound).length, noticeOf = (mm) => { const n = mm.messages.find((x) => x.noticeKind === 'rewound'); return n ? n.content[0].rewindData : null; };
+  const CUT_IN = { ...JSON.parse(D.L[cut]), cutUuid: resultUuid }, LEAF_IN = { type: 'last-prompt', lastPrompt: 'deep ask 3', explicit: true, rewound: true, sessionId: SID, leafUuid: resultUuid };
+  const a1 = withRow(MessageManager, CUT_IN), a0 = withRow(FOLLOW.MessageManager, CUT_IN), l1 = withRow(MessageManager, LEAF_IN), l0 = withRow(FOLLOW.MessageManager, LEAF_IN);
+  ok(!!resultUuid && struck(a1) === 0 && !!noticeOf(a1) && !noticeOf(a1).before && struck(a0) > 20,
+    `a cut naming a tool result's record IN this view strikes nothing — stage 1's notice «not in this view» (${J(noticeOf(a1))}) — RED (the follow's tip): ${struck(a0)} kept cards struck`);
+  ok(struck(l1) === 0 && struck(l0) > 20, `a leaf-only cut whose leaf is a tool result's record in this view strikes nothing — RED (the follow's tip): ${struck(l0)} kept cards struck`);
+  const HEAL2 = { type: 'last-prompt', lastPrompt: 'deep ask 3', explicit: true, sessionId: SID, leafUuid: resultUuid };
+  const h2 = resident(MessageManager, HEAL2), h20 = resident(FOLLOW.MessageManager, HEAL2);
+  ok(struck(h2) === 0 && !h2.messages.some((m) => m.noticeKind === 'rewound') && struck(h20) > 20,
+    `a heal whose leaf is a tool result's record this view was fed is a heal: nothing struck, no notice — RED (the follow's tip): ${struck(h20)} struck`);
+  const fedLeft = resident(MessageManager);
+  ok(fedLeft._fedUuids === null && rd.taken === now.held.length, `a cut truly before the view still strikes, its count the count struck (${rd.taken}); the fed records' ids are dropped at the conversion's end (${J(fedLeft._fedUuids)})`);
   // (1) THE FAR CUT's OP LEFT (no live road): the manager has no op without ids, the page no branch for one, no attribute for it
   const RO = read('src/rewind-ops.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js'), HCs = read('src/lib/history-causes.js');
   ok(!/targetUuid \}\)\);/.test(MMs) && !/targetUuid/.test(RO) && !/targetUuid/.test(CV) && !/_markOlderFrom|olderCutMarks|dataset\.uuid|rewindNotice/.test(SK) && !/olderCutMarks/.test(HCs),
