@@ -1106,8 +1106,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       if (!e.sid || !e.enabled) continue;
       armPrompts(w, e);
       await syncTabFetchMode(w, e);
-      if (pks && e.pk.armed && !e.pk.auth) e.pk.auth = await pairAuthenticator(w, e, e.sid);
-      else if (e.pk.once) e.pk.once = false; // a vault ceremony in flight keeps its authenticator — the agent's from now on
+      if (pks && e.pk.armed && !e.pk.auth && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, e.sid); // r9271 / r9274: a tab a person holds stays theirs — nothing paired there
+      else if (e.pk.once && !personTab(w, e)) e.pk.once = false; // a vault ceremony in flight keeps its authenticator — the agent's from now on
     }
   }
 
@@ -2219,7 +2219,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const r3 = rr && rr.result ? await call(w, 'Runtime.enable', {}, sid) : null; // the documents that go (a navigation ends its ceremonies) + the ones here
     e.pk.armed = !!(r3 && r3.result) && e.sid === sid;
     if (e.pk.armed) for (const ctx of [...e.pk.ctxs]) await pkReach(w, e, ctx, { arm: true });
-    if (e.pk.armed && pks && w.mode !== 'person') e.pk.auth = await pairAuthenticator(w, e, sid); // lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails his passkey in < 1 s, no Chrome window)
+    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid); // r9271 / r9274: never on a tab a person holds (personTab). lane passkey-store-core: the tab's EMPTY authenticator, re-paired on every attach — acceptance r1: never on the person's watch (an empty one fails his passkey in < 1 s, no Chrome window)
     if (e.pk.armed) pkPendingAgain(w, e); // acceptance r1: a ceremony this document was ALREADY waiting on (the watch reconnected; acceptance r2: the hub restarted — the hook's names are the browser's, see pkIdsFor) is recorded with its age
     if (!e.pk.armed) say('pk-arm:' + w.profileId, `${w.profileId}: the passkey hook did not arm on a tab — its passkey requests read as unknown (${(r1 && r1.error && r1.error.message) || (r2 && r2.error && r2.error.message) || (rr && rr.error && rr.error.message) || (r3 && r3.error && r3.error.message) || 'no answer'})`);
     if (w.readySeen && w.state === 'open') emit({ kind: 'passkey', profileId: w.profileId, targetId: e.targetId, state: e.pk.armed ? 'armed' : 'unarmed', hook: true }); // acceptance r1: a hook that armed (or failed) after the socket's first pass — a held tab, a new tab — moves the view's fact
@@ -2405,6 +2405,24 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const hit = hs.filter((h) => { try { return inScope(scopeFor({ profileId: w.profileId, browserKey: h.browserKey, ephemeral: !!h.ephemeral }), e.targetId); } catch { return false; } });
     return hit.length === 1 ? hit[0].browserKey : hs.length === 1 ? hs[0].browserKey : null;
   }
+  /** r9271 / r9274 (主开发's law): A TAB A PERSON HOLDS — every tab of a watch in the person's own mode; on an agent's watch, a tab the
+   *  keeper names to the person's own browsing (Browse yourself: their own tab, the tabs they adopted, their window's active tab — the
+   *  injected tabsOf over the person's holder row). THE WATCH'S MODE ALONE NEVER DECIDES A PAIRING: the tab's holder does. On such a tab
+   *  nothing of the product pairs, reads back into a pairing or answers a ceremony: the arm and the hand-back pair nothing, the belt,
+   *  the door and the sign-in's read-back read nothing back, the revive looks again inside the drain, and its ceremony goes the
+   *  person's road (Chrome's own window; the vault only where the person chose it). A take-over of an AGENT's own tab is not one: the
+   *  agent's authenticator and the owner's card, the release's road (r9274: named to the owner at the release). */
+  function personTab(w, e) {
+    if (!w || !e) return false;
+    if (w.mode === 'person') return true;
+    let hs = []; try { hs = holdersOf ? holdersOf(w.profileId) || [] : []; } catch { hs = []; }
+    for (const h of hs) {
+      if (!h || !h.human || !h.browserKey) continue;
+      let tabs = null; try { tabs = tabsFn ? tabsFn({ sessionId: h.sessionId || null, browserKey: h.browserKey, profileId: w.profileId }) : null; } catch { tabs = null; }
+      if (Array.isArray(tabs) && tabs.map(String).includes(String(e.targetId))) return true;
+    }
+    return false;
+  }
   /** The person operates this tab NOW (a takeover of its conversation's view, Browse yourself). */
   function pkTakeover(w, e) {
     if (typeof takeoverOf === 'function') { try { return !!takeoverOf(w.profileId, e.targetId, pkOwner(w, e)); } catch { return false; } }
@@ -2447,10 +2465,11 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   }
   async function pkGateOn(w, e, rec, h) {
     if (rec && rec.kernel) return pkKernelGate(w, e, rec); // lane passkey-sink: the kernel road (no authenticator, VibeSpace signs)
-    const person = w.mode === 'person'; // acceptance r1: HIS own ceremony — the vault only when he chose it, else Chrome's own window
+    const person = personTab(w, e); // r9271 / r9274: THE TAB's holder — every tab of the person's watch, the person's own tab on an agent's watch. acceptance r1: HIS own ceremony — the vault only when he chose it, else Chrome's own window
     const drained = async () => { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrained(w, e); return rec.outcome === 'pending'; }; // r7 (acceptance r6): the wait has NO cap — the page's hold is kept meanwhile (BREAK 6); over while it waited (its page's own hold ran out) ⇒ nothing passed, paired, loaded or released
     if (person && e.pk.once && e.pk.auth && !(e.pk.onceFor && e.pk.onceFor.outcome === 'pending')) { const stale = e.pk.onceFor; pkDrain(w, e, () => pkOnceGone(w, e, stale)).catch(() => {}); } // r5 belt: a once-authenticator whose ceremony is over never meets the next one (Chrome's own window for it) — r6: its remove is a drain like every other
     if (person && e.pk.draining && !(await drained())) return; // r6: his autofill too meets no clean-up in flight (a disable after its pass drops the environment Chrome holds it in)
+    if (person && e.pk.auth && !e.pk.once) { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrain(w, e, () => pkPersonFree(w, e)); if (rec.outcome !== 'pending') return; } // r9271 / r9274: an authenticator of the product on a tab a person holds (paired before the keeper named the tab the person's: the arm's race) is taken away INSIDE the tab's drain before the ceremony goes on — Chrome's own window answers it
     if (pks) pkRead();   // r3261: the store's first read happens HERE, before any verdict over its rows
     if (pkHeld()) { if (person) return pkCtl(w, e, rec, 'release'); /* the PERSON's own ceremony: Chrome's own window — the vault offers nothing it cannot read */ rec.refused = true; rec.why = 'passkeys_unread'; pkTrace(w, e, rec, 'refused', { why: rec.why }); await pkCtl(w, e, rec, 'refuse'); passkeyChanged(w, e); return { verdict: 'refuse', why: rec.why }; }   // r3261 (a)/(b): HELD — refused BEFORE the ceremony answers the site: nothing paired, nothing loaded, no key made; the agent told the hold
     if (person && rec.conditional) { rec.passed = true; return pkCtl(w, e, rec, 'pass'); } // acceptance r2: his AUTOFILL get (the page's, at load — a pick by nature, open as long as the page) goes to Chrome as is: no vault key, and it holds no queue — acceptance r3: Chrome takes ONE WebAuthn request per page (a modal one beside it is refused with OperationError — measured), so the hook ends it when his «Sign in with a passkey» starts (installHook's `supersede`)
@@ -2477,13 +2496,13 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       // B-d981 (4): only while the watch is STILL the person's — a window handed to an agent between the checks (toAgent keeps this
       // ceremony's authenticator as the agent's, e.pk.once off) never releases the person's «no»'d registration into it: the agent's
       // road below refuses it, and what went in leaves at its end (the marks stay for pkUnload)
-      if (person && w.mode === 'person') { e.pk.holds.delete(rec); rec.createdBy = null; rec.loaded = rec.uvSet = null; await pkOnceGone(w, e, rec); return pkCtl(w, e, rec, 'release'); } // the person's own ceremony: the authenticator paired for it goes, Chrome's own window — as with no grant (never refused for the vault's sake)
+      if (person && personTab(w, e)) { e.pk.holds.delete(rec); rec.createdBy = null; rec.loaded = rec.uvSet = null; await pkOnceGone(w, e, rec); return pkCtl(w, e, rec, 'release'); } // the person's own ceremony: the authenticator paired for it goes, Chrome's own window — as with no grant (never refused for the vault's sake)
       rec.refused = true; rec.why = why; pkTrace(w, e, rec, 'refused', { why: rec.why }); await pkCtl(w, e, rec, 'refuse'); passkeyChanged(w, e); // the page gets its own refusal — r11: what it loaded leaves at its end (rec.loaded / rec.uvSet were marked as the calls went out)
     };
     const back = () => { if (taken && latest()) pkGrants.set(gk, taken); }; // r8: a job that lets its ceremony go WITHOUT the vault (over before its turn, over while the authenticator paired, no authenticator) gives the grant back as it was — its own 10-min clock, never extended. r9 (acceptance r8 MAJOR): only while the owner's LATEST answer at that key is still this grant — a «no» or a newer «once» answered meanwhile (standing or already spent) outranks it, and it is dropped
     await pkDrain(w, e, async () => { // r7: the gate's touch of the authenticator is ONE drain — his pairing (r6: with the gate race's remove), the load, the release; an end that lands meanwhile unloads after it, what it loaded
       if (rec.outcome !== 'pending') return back(); // over before its turn: nothing paired, nothing loaded (r8: its grant back)
-      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in'); // B-8b15 stage 1 (主开发 r9031 (b)): the sign-in judges by the read-back, never by an id that may be dead — a person's chosen ceremony pairs its own only where none LIVES
+      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in'); // r9271 / r9274: never on a tab a person holds (it reads nothing back there). B-8b15 stage 1 (主开发 r9031 (b)): the sign-in judges by the read-back, never by an id that may be dead — a person's chosen ceremony pairs its own only where none LIVES
       let why = stands(); if (why) return outranked(why); // r10 (acceptance r9 MAJOR): the owner answered again while it waited its turn — before anything is paired or loaded (r11: or its grant ran out meanwhile)
       if (person && !e.pk.auth) { // the vault key he chose: an authenticator for THIS ceremony only, Chrome's UI on (acceptance r3: `onceFor` — only ITS end removes it; r5: an end that landed while it was paired found no authenticator in pkEnd — it goes here, no key loaded)
         e.pk.pairs = (e.pk.pairs || 0) + 1; e.pk.auth = await pairAuthenticator(w, e, e.sid, { ui: true }); e.pk.once = !!e.pk.auth; e.pk.onceFor = e.pk.auth ? rec : null;
@@ -2597,9 +2616,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     // r9092 (2): THE PAIRING LOOKS AGAIN BEFORE IT WRITES — a watch that went to the person's own mode meanwhile (a take-over: toPerson
     // took the authenticator away and dropped the environment), or a tab whose standing changed (its session, or the authenticator it
     // held), gets the new one taken away again and nothing written: a person's watch never holds an empty one with no prompt
-    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (w.mode === 'person' && !once0))) {
+    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (personTab(w, e) && !once0))) {
       await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, sid0);
-      if (w.mode === 'person' && !once0) await call(w, 'WebAuthn.disable', {}, sid0);
+      if (personTab(w, e) && !once0) await call(w, 'WebAuthn.disable', {}, sid0);
       return false;
     }
     e.pk.auth = id;
@@ -2623,7 +2642,19 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     say(`pk-revive:${w.profileId}:${e.targetId}:${dead}`, `${w.profileId}: the passkey authenticator of tab ${e.targetId} was gone ${why} — paired again${back ? `, ${back} key(s) of a sign-in in flight loaded back` : ''}`);
     return true;
   }
-  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false)); // (read again inside the drain: a job before it may have paired already)
+  // r9271 / r9274: THE REVIVE LOOKS AGAIN INSIDE THE DRAIN — a tab the keeper named the person's while the door's (or the belt's) read was out
+  // is read nothing more and paired nothing
+  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false)); // (read again inside the drain: a job before it may have paired already)
+  /** r9271 / r9274: a tab a person holds that still carries an authenticator of the product (paired before the keeper named the tab
+   *  the person's: the arm's race) — taken away inside the tab's drain before the person's ceremony goes on (remove + WebAuthn.disable,
+   *  as the hand-over to the person does), so Chrome's own window answers it. Said once by the profile. → true | false */
+  async function pkPersonFree(w, e) {
+    if (!e.pk.auth || e.pk.once || !e.sid) return false;
+    const id = e.pk.auth; e.pk.auth = null;
+    const x = await call(w, 'WebAuthn.removeVirtualAuthenticator', { authenticatorId: id }, e.sid), d = await call(w, 'WebAuthn.disable', {}, e.sid);
+    say('pk-person-free:' + w.profileId, `${w.profileId}: a passkey authenticator VibeSpace had paired on a tab the person browses themselves was taken away before their sign-in (${pkAnswer(w, e, x)} / ${pkAnswer(w, e, d)}) — Chrome's own window answers it`);
+    return true;
+  }
   /** THE BELT (r9092 (5) / r9094): the VERB's OWN tab — the one the conversation's remembered tab names (the tab the cover read judges);
    *  where it names none, the tabs of that conversation's own scope; never the whole profile's (a silent tab of another conversation
    *  never makes this verb wait). Each read back at once (bounded); a lost one paired again. */
@@ -2631,7 +2662,8 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!pks || w.state !== 'open' || w.mode === 'person' || !target) return;
     const tid = rememberedTabOf(target), scope = scopeFor(target);
     const tabs = (tid ? [w.targets.get(tid)] : [...w.targets.values()].filter((x) => inScope(scope, x.targetId))).filter((e) => e && e.sid && e.pk && e.pk.auth);
-    if (tabs.length) await Promise.all(tabs.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
+    const own = tabs.filter((e) => !personTab(w, e)); // r9271 / r9274: a tab a person holds is never read back
+    if (own.length) await Promise.all(own.map(async (e) => { if ((await pkReadBack(w, e)) === 'lost') await pkRevive(w, e, 'before a verb'); }));
   }
   // ── B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's OWN target has CLOSED, its close SEEN ──
   // The tab's authenticator is read back on the watch's own session and paired again when the browser no longer knows it, said once
@@ -2650,6 +2682,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     const w = watches.get(String(profileId || ''));
     const e = w && w.state === 'open' ? w.targets.get(String(targetId || '')) : null;
     if (!e || !e.pk || !e.pk.auth) return false;
+    if (personTab(w, e)) return false; // r9271 / r9274: a tab a person holds — the door reads nothing back there
     const why = `after ${road}`;
     // r9092 (1): the door READS FIRST, outside the tab's drain, and enters the pairing (the drain, which reads again) only when the read
     // says LOST — a press never waits behind a sign-in in flight when nothing was lost
@@ -2726,7 +2759,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
     if (!seen) pkLeftEnd(w, e, pkAnswer(w, e, null) === 'gone' ? 'detached' : 'clean');
   }
   async function pkOnceGone(w, e, rec, left = null) {
-    if (!(e.pk.once && e.pk.auth && w.mode === 'person' && e.pk.onceFor === rec)) return false;
+    if (!(e.pk.once && e.pk.auth && personTab(w, e) && e.pk.onceFor === rec)) return false; // r9271 / r9274: a tab a person holds (the person's own tab on an agent's watch too)
     const heir = [...e.pk.holds].find(([r, x]) => r !== rec && r.outcome === 'pending' && x.auth === e.pk.auth);
     if (heir) { e.pk.onceFor = heir[0]; return false; }
     const id = e.pk.auth, pairs = e.pk.pairs; e.pk.auth = null; e.pk.once = false; e.pk.onceFor = null;

@@ -114,7 +114,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     }
     return { FakeWS, log, push: (o) => cur.h.message(JSON.stringify(o)), sock: () => cur };
   }
-  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */ } = {}) {
+  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
     const world = { sockets: 0, refuse: false, pending: [], print, two, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
     const f = sock2(world);
     let clock = 1_000_000;
@@ -124,7 +124,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const holdersOf = () => [...(world.H.agent ? [{ browserKey: CK, sessionId: 's-c', ephemeral: false }] : []), ...(world.H.human ? [{ browserKey: HK, sessionId: null, ephemeral: false, human: true, input: 'user' }] : [])];
     const passkeys = store ? { read: () => store.file, write: (o) => { store.file = JSON.parse(JSON.stringify(o)); }, cipher: store.cipher } : null;
     const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
-      tabsOf: ({ browserKey }) => (browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
+      tabsOf: ({ browserKey }) => (names ? (names[browserKey] || []).slice() : browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
     let D = mkD();
     const lease = async (ev) => { const out = []; for (const fn of listeners) { const r = fn(ev); if (r && typeof r.then === 'function') out.push(r); } await Promise.allSettled(out); };
     const w = () => D._watches.get(PID) || null;
@@ -221,7 +221,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const p4 = await sceneD(null, { toAgentMid: true });
     ok(p4.once && p4.held && p4.mode === 'agent' && p4.rel === 0 && p4.ref === 1 && p4.why === 'answered-again' && p4.uvLeft === false,
       'B-d981 (4): the window handed to an agent while the person\'s registration loads, then «no» ⇒ refused answered-again — never released into the authenticator that is now the agent\'s', p4);
-    const modeCut = "      if (person && w.mode === 'person') { e.pk.holds.delete(rec);";
+    const modeCut = "      if (person && personTab(w, e)) { e.pk.holds.delete(rec);";
     ok(dsD.includes(modeCut), 'control setup (B-d981 (4)): the mode check is where the control cuts');
     const m4 = await sceneD(MWD.write('src/server/browser-dialogs.js', anchored(dsD, modeCut, "      if (person) { e.pk.holds.delete(rec);", 'person-branch-any-mode'), 'person-branch-any-mode'), { toAgentMid: true });   // stale-pins: kept — the base's line, written back by this RED control
     ok(m4.rel === 1 && m4.ref === 0, 'CONTROL (B-d981 (4)): the base\'s branch (any mode) RELEASES the «no»\'d registration into the agent\'s authenticator — the race is real (RED for the leg above)', m4);
@@ -350,7 +350,8 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
   const leftOf = (X, tid = 'T1') => (X.w() && X.w().targets.get(tid) ? X.w().targets.get(tid).pk.left : null) || null;
   const openFy = (X) => X.items.filter((i) => i.status === 'open');
   const lend97 = async (road, opts = {}) => {
-    const X = world2({ holders: road, store: VAULT5(), print: false, ...opts });
+    // r9274: on 'both' T1 is the CONVERSATION's tab (its lease names it; the person browses a tab of their own): a tab a person holds pairs nothing
+    const X = world2({ holders: road, store: VAULT5(), print: false, ...(road === 'both' ? { names: { [HK]: [], [CK]: ['T1'] } } : {}), ...opts });
     X.world.chrome = chrome6(); X.world.trace = [];
     if (road !== 'human') { await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5); } else await X.opened();
     const opening = X.world.said.slice();
@@ -603,6 +604,146 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     X.D.shutdown();
     ok(r.cn.ok && r.cn.n === 1 && rest && r.rec1 === 'cancelled' && r.rec2 === 'pending' && r.by2 === 'human' && r.released === 2 && !r.said.length,
       'B-97ae walk (c) the Cancel ends only what was pending when it was sent: a sign-in that started in the same socket read as its answer is gated and released as any other (never marked «cancelled» by the person)', r);
+  }
+  // ⑪ r9271 / r9274 (主开发's law): ON A TAB A PERSON HOLDS NOTHING OF THE PRODUCT EVER PAIRS, READS BACK INTO A PAIRING OR ANSWERS A
+  // CEREMONY. THE SCENE of box rows 2617 (test-browser-x-picture ⑥ «THE RAW FALLBACK») and 2618 (test-browser-human-ui (a2)): a
+  // conversation holds the profile (the watch is the AGENT's) and the person browses it themselves — T1 their own tab (Browse yourself
+  // names it), T2 the conversation's (its lease names it). Each road read on the person's tab: nothing of WebAuthn there (no read back,
+  // no pairing). Its RED: a copy without that road's look reads back (or pairs) on the person's tab — the candidate 55dac7d18's ways.
+  {
+    const dsL = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const ML = mutantCopies('browser-passkey-person-law', REPO);
+    const redL = (anchor, to, tag) => ML.write('src/server/browser-dialogs.js', anchored(dsL, anchor, to, tag), tag);
+    const onL = (X, sid, method = null) => X.f.log.filter((m) => m.sessionId === sid && (method ? m.method === method : /^WebAuthn\./.test(m.method))).length;
+    const authL = (X, tid = 'T1') => { const e = X.w() && X.w().targets.get(tid); return (e && e.pk.auth) || null; };
+    /** the agent's watch over T1 + T2; `named` = T1 is the person's from the start (else the leg names it later: the arm's race) */
+    const sceneL = async (modPath, { named = true, both = false, store = null } = {}) => {
+      const names = { [HK]: named ? ['T1'] : [], [CK]: both ? ['T1', 'T2'] : ['T2'] };
+      const X = world2({ holders: 'both', store: store || lentStore(), print: false, two: true, names, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6();
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      await until2(() => !!authL(X, 'T2'), 500); await sleep2(5);
+      return { X, names, A1: authL(X, 'T1'), A2: authL(X, 'T2'), n0: X.f.log.length };
+    };
+    const after = (X, n0, sid, method = null) => X.f.log.slice(n0).filter((m) => m.sessionId === sid && (method ? m.method === method : /^WebAuthn\./.test(m.method))).length;
+    // (1) THE ARM (human-ui (a2): the person's own tab carries nothing of the product before their page asks)
+    const arm = async (modPath) => { const S = await sceneL(modPath); const out = { mode: S.X.w().mode, t1: onL(S.X, 'S-T1'), t2: onL(S.X, 'S-T2', 'WebAuthn.addVirtualAuthenticator'), A1: S.A1 }; S.X.D.shutdown(); return out; };
+    const a = await arm(null);
+    ok(a.mode === 'agent' && a.t1 === 0 && !a.A1 && a.t2 === 1, '⑪ (r9274) THE ARM on an agent\'s watch: the person\'s own tab (T1) gets nothing of WebAuthn — the conversation\'s tab (T2) its empty authenticator', a);
+    const aRed = await arm(redL("    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid);", "    if (e.pk.armed && pks && w.mode !== 'person') e.pk.auth = await pairAuthenticator(w, e, sid);", 'law-arm-by-mode'));
+    ok(aRed.t1 >= 2 && !!aRed.A1, '⑪ RED «the arm by the watch\'s mode» (the release\'s and the candidate\'s): the person\'s own tab gets the agent\'s empty authenticator', aRed);
+    // (2) THE PERSON's CEREMONY after the arm's race (human-ui (a2): the person's page waits — Chrome's own window, the banner): T1 paired before
+    // the keeper named it the person's; their sign-in takes it away INSIDE the drain (remove, disable) BEFORE the release; nothing paired
+    const race = async (modPath) => {
+      const S = await sceneL(modPath, { named: false }), X = S.X;
+      S.names[HK] = ['T1'];
+      const n0 = X.f.log.length;
+      X.start(1, 'example.test'); await until2(() => released(X) > 0, 1000); await sleep2(5);
+      const log = X.f.log.slice(n0), idx = (f) => log.findIndex(f);
+      const rm = idx((m) => m.sessionId === 'S-T1' && m.method === 'WebAuthn.removeVirtualAuthenticator'), dis = idx((m) => m.sessionId === 'S-T1' && m.method === 'WebAuthn.disable'), rel = idx((m) => m.method === 'Runtime.callFunctionOn' && verbOf(m) === 'release');
+      const out = { A1: S.A1, rm, dis, rel, alive: !!S.A1 && X.world.chrome.auths.has(S.A1), auth: authL(X), adds: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator'), by: rec6(X, 1).by || null };
+      X.D.shutdown(); return out;
+    };
+    const r2 = await race(null);
+    ok(!!r2.A1 && r2.rm >= 0 && r2.dis > r2.rm && r2.rel > r2.dis && !r2.alive && !r2.auth && r2.adds === 0 && r2.by === 'human', '⑪ (r9274) the PERSON\'s sign-in on their own tab that the arm paired before the keeper named it: the authenticator taken away inside the drain (remove, then disable) BEFORE the release — Chrome\'s own window answers it, nothing paired', r2);
+    const r2a = await race(redL("    const person = personTab(w, e); //", "    const person = w.mode === 'person'; //", 'law-gate-by-mode'));
+    ok(r2a.rel >= 0 && (r2a.rm < 0 || r2a.rm > r2a.rel) && r2a.alive, '⑪ RED «the gate by the watch\'s mode» (the candidate\'s): the person\'s ceremony is released into the agent\'s live empty authenticator (Chrome refuses it at once: row 2618\'s «never pending»)', r2a);
+    const r2b = await race(redL("    if (person && e.pk.auth && !e.pk.once) { if (!h.stop) h.stop = pkHold(w, e, rec); await pkDrain(w, e, () => pkPersonFree(w, e)); if (rec.outcome !== 'pending') return; }", '    if (false) { /* (no take-away) */ }', 'law-no-take-away'));
+    ok(r2b.rel >= 0 && r2b.rm < 0 && r2b.alive, '⑪ RED «no take-away»: the person\'s road, but the arm\'s empty authenticator still there when the ceremony is released', r2b);
+    // (3) THE SIGN-IN's READ-BACK (x-picture ⑥: the arm's authenticator dropped by a product socket before their sign-in — row 2617's road):
+    // nothing read back on T1, nothing paired — Chrome's own window
+    const dropped = async (modPath) => {
+      const S = await sceneL(modPath, { named: false }), X = S.X;
+      S.names[HK] = ['T1']; X.world.chrome.auths.delete(S.A1);   // a session of the product detached from T1: its authenticator gone
+      const n0 = X.f.log.length;
+      X.start(1, 'example.test'); await until2(() => released(X) > 0, 1000); await sleep2(5);
+      const out = { A1: S.A1, reads: after(X, n0, 'S-T1', 'WebAuthn.getCredentials'), adds: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator'), released: released(X), auth: authL(X), said: X.world.said.filter((l) => /was gone at a sign-in — paired again/.test(l)).length };
+      X.D.shutdown(); return out;
+    };
+    const r3 = await dropped(null);
+    ok(!!r3.A1 && r3.reads === 0 && r3.adds === 0 && r3.released === 1 && !r3.auth && r3.said === 0, '⑪ (r9274) THE SIGN-IN\'s READ-BACK on the person\'s own tab whose authenticator a product socket took: nothing read back, nothing paired — Chrome\'s own window answers it', r3);
+    const r3a = await dropped(redL("    const person = personTab(w, e); //", "    const person = w.mode === 'person'; //", 'law-gate-by-mode-2'));
+    ok(r3a.reads >= 1 && r3a.adds >= 1, '⑪ RED «the gate by the watch\'s mode» (row 2617\'s road at the candidate): the sign-in reads T1 back and pairs a fresh empty authenticator there', r3a);
+    // the person's own watch: their ONCE-authenticator (a vault key they chose, in flight) taken by a detach — the next sign-in reads
+    // nothing back and pairs nothing (stage 1 paired it again: withdrawn by the law)
+    const onceLeg = async (modPath) => {
+      const X = world2({ holders: 'human', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      await X.opened(); X.world.chrome = chrome6();
+      X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
+      const on1 = authL(X); X.world.chrome.env = false; X.world.chrome.auths.clear(); X.world.chrome.creds.clear();
+      const n0 = X.f.log.length;
+      X.start(2, 'vercel.com'); await until2(() => released(X) > 1, 1500); await sleep2(5);
+      const out = { on1, once: !!X.w().targets.get('T1').pk.once, reads: after(X, n0, 'S-T1', 'WebAuthn.getCredentials'), adds: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator'), released: released(X) };
+      X.D.shutdown(); return out;
+    };
+    const o = await onceLeg(null);
+    ok(!!o.on1 && o.reads === 0 && o.adds === 0 && o.released === 2, '⑪ (r9274) the person\'s watch: their once-authenticator taken by a detach — the next sign-in reads nothing back and pairs nothing', o);
+    const oRed = await onceLeg(redL("      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", "      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", 'law-read-back-anywhere'));
+    ok(oRed.reads >= 1 && oRed.adds >= 1, '⑪ RED «the read-back on every tab» (stage 1\'s line): the person\'s tab read back and paired again', oRed);
+    // (4) THE BELT (an agent verb while the person browses; T1 inside the verb's scope — both rows name it): T1 read nothing, T2 read
+    const belt = async (modPath) => {
+      const S = await sceneL(modPath, { named: false, both: true }), X = S.X;
+      S.names[HK] = ['T1']; X.world.chrome.auths.delete(S.A1);
+      const n0 = X.f.log.length;
+      await X.D.arm(PID, { target: { profileId: PID, browserKey: CK } }); await sleep2(5);
+      const out = { A1: S.A1, t1: after(X, n0, 'S-T1'), t2reads: after(X, n0, 'S-T2', 'WebAuthn.getCredentials') };
+      X.D.shutdown(); return out;
+    };
+    const b = await belt(null);
+    ok(!!b.A1 && b.t1 === 0 && b.t2reads >= 1, '⑪ (r9274) THE BELT: an agent\'s verb reads its own tab (T2) back and the person\'s tab (T1, in its scope) not at all', b);
+    const bRed = await belt(redL('    const own = tabs.filter((e) => !personTab(w, e));', '    const own = tabs;', 'law-belt-every-tab'));
+    ok(bRed.t1 >= 1, '⑪ RED «the belt over every tab of the verb»: the person\'s tab read back', bRed);
+    // (5) THE DOOR (a product socket on the person's tab closed: x-picture's live view, human-ui's window): nothing read back on T1
+    const door = async (modPath, { racing = false } = {}) => {
+      const S = await sceneL(modPath, { named: false }), X = S.X;
+      if (!racing) S.names[HK] = ['T1'];
+      X.world.chrome.auths.delete(S.A1);
+      const n0 = X.f.log.length;
+      let held = null;
+      if (racing) { X.world.hold = new Set(['WebAuthn.getCredentials']); X.world.held = []; }
+      const p = X.D.tabLetGo(PID, 'T1', 'a cover read');
+      if (racing) { held = await until2(() => X.world.held.length === 1, 500); S.names[HK] = ['T1']; free7(X); }   // (6) THE RACE: named the person's while the door's read is out
+      const paired = await p; await sleep2(5);
+      const out = { A1: S.A1, held, paired, reads: after(X, n0, 'S-T1', 'WebAuthn.getCredentials'), adds: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator') };
+      X.D.shutdown(); return out;
+    };
+    const d = await door(null);
+    ok(!!d.A1 && d.paired === false && d.reads === 0 && d.adds === 0, '⑪ (r9274) THE DOOR after a product socket on the person\'s own tab: nothing read back, nothing paired', d);
+    const dRed = await door(redL('    if (personTab(w, e)) return false; // r9271 / r9274: a tab a person holds — the door reads nothing back there', '    // (no look)', 'law-door-every-tab'));
+    ok(dRed.reads >= 1, '⑪ RED «the door on every tab»: the person\'s tab read back', dRed);
+    // (6) THE RACE (r9274 (1)): the keeper names T1 the person's while the door's read is out — the revive looks again inside the drain
+    const rc = await door(null, { racing: true });
+    ok(!!rc.A1 && rc.held && rc.reads === 1 && rc.adds === 0 && rc.paired === false, '⑪ (r9274) THE RACE: T1 named the person\'s while the door\'s read was out — the revive looks again inside the drain: nothing read more, nothing paired', rc);
+    const rcRed = await door(redL("  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", 'law-revive-no-look'), { racing: true });
+    ok(rcRed.held && rcRed.adds >= 1, '⑪ RED «the revive that never looks again» (stage 1\'s): the person\'s tab paired', rcRed);
+    // (7) THE HAND-BACK TO THE AGENT (toAgent): the person's watch, then a conversation takes the browser — T1 (theirs) nothing, T2 paired
+    const back = async (modPath) => {
+      const X = world2({ holders: 'human', store: lentStore(), print: false, two: true, names: { [HK]: ['T1'], [CK]: ['T2'] }, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); await X.opened();
+      const n0 = X.f.log.length;
+      X.world.H.agent = true; await X.lease({ kind: 'attach', browserKey: CK, profileId: PID, sessionId: 's-c' }); await until2(() => X.w().mode === 'agent' && !!authL(X, 'T2'), 500);
+      const out = { mode: X.w().mode, t1: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator'), t2: after(X, n0, 'S-T2', 'WebAuthn.addVirtualAuthenticator') };
+      X.D.shutdown(); return out;
+    };
+    const k = await back(null);
+    ok(k.mode === 'agent' && k.t1 === 0 && k.t2 === 1, '⑪ (r9274) THE HAND-BACK to the agent (toAgent): the conversation\'s tab paired, the person\'s own tab nothing', k);
+    const kRed = await back(redL('      if (pks && e.pk.armed && !e.pk.auth && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, e.sid);', '      if (pks && e.pk.armed && !e.pk.auth) e.pk.auth = await pairAuthenticator(w, e, e.sid);', 'law-to-agent-every-tab'));
+    ok(kRed.t1 >= 1, '⑪ RED «the hand-back pairs every tab»: the person\'s own tab paired', kRed);
+    // (8) THE PERSON's ROAD on their own tab of an agent's watch: a vault key they set to always — its authenticator for THAT ceremony
+    // only (Chrome's UI on), removed and disabled at its end (pkOnceGone by the tab's holder, never the watch's mode)
+    const once8 = async (modPath) => {
+      const S = await sceneL(modPath, { store: VAULT5() }), X = S.X;
+      X.start(1, 'vercel.com'); await until2(() => released(X) > 0, 1000);
+      const ui = X.f.log.filter((m) => m.sessionId === 'S-T1' && m.method === 'WebAuthn.enable').map((m) => m.params.enableUI);
+      const on = authL(X);
+      X.end(1); await until2(() => rec6(X, 1).outcome !== 'pending' && !X.w().targets.get('T1').pk.draining, 500); await until2(() => !authL(X), 60); await sleep2(5);
+      const out = { ui, on, after: authL(X), rm: onL(X, 'S-T1', 'WebAuthn.removeVirtualAuthenticator'), dis: onL(X, 'S-T1', 'WebAuthn.disable') };
+      X.D.shutdown(); return out;
+    };
+    const p8 = await once8(null);
+    ok(JSON.stringify(p8.ui) === '[true]' && !!p8.on && !p8.after && p8.rm >= 1 && p8.dis >= 1, '⑪ (r9274) the person\'s road on their own tab of an agent\'s watch: a vault key they set to always gets an authenticator for that ceremony only (Chrome\'s UI on), gone at its end', p8);
+    const p8Red = await once8(redL("    if (!(e.pk.once && e.pk.auth && personTab(w, e) && e.pk.onceFor === rec)) return false;", "    if (!(e.pk.once && e.pk.auth && w.mode === 'person' && e.pk.onceFor === rec)) return false;", 'law-once-by-mode'));
+    ok(!!p8Red.after && p8Red.rm === 0, '⑪ RED «the once-authenticator\'s end by the watch\'s mode»: on the agent\'s watch it stays on the person\'s tab after the ceremony', p8Red);
   }
 }
 

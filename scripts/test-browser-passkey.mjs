@@ -920,7 +920,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
   }
   /** The person's world: holder rows by hand (`H.human` his row, `H.agent` a conversation's), the attach road's record, an optional
    *  passkey store, an optional paired machine. */
-  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */ } = {}) {
+  function world2({ modPath = null, holders = 'human', store = null, hostId = null, print = true, rearmMs = 20, url = 'ws://fake', ep = null, drainMs = null, beatMs = null, holdMaxMs = null, two = false /* ⑨r8: a second tab T2 */, callTimeoutMs = null, leftMax = null /* B-97ae round 2 */, names = null /* r9274: each holder's own tabs (browserKey → tab ids, read at each ask: a leg may name a tab the person's later) */ } = {}) {
     const world = { sockets: 0, refuse: false, pending: [], print, two, said: [], ended: [] /* ⑨r10: forYou.ended */, H: { human: holders !== 'agent', agent: holders !== 'human' } };
     const f = sock2(world);
     let clock = 1_000_000;
@@ -930,7 +930,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     const holdersOf = () => [...(world.H.agent ? [{ browserKey: CK, sessionId: 's-c', ephemeral: false }] : []), ...(world.H.human ? [{ browserKey: HK, sessionId: null, ephemeral: false, human: true, input: 'user' }] : [])];
     const passkeys = store ? { read: () => store.file, write: (o) => { store.file = JSON.parse(JSON.stringify(o)); }, cipher: store.cipher } : null;
     const mkD = () => { const d = require(modPath || path.join(REPO, 'src/server/browser-dialogs.js')).create({ keeper, WebSocketImpl: f.FakeWS, log: { warn: (l) => world.said.push(String(l)), log() {} }, now: () => clock, holdersOf, ...(drainMs != null ? { drainMs } : {}), ...(beatMs != null ? { holdBeatMs: beatMs } : {}), ...(holdMaxMs != null ? { holdMaxMs } : {}), ...(callTimeoutMs != null ? { callTimeoutMs } : {}), ...(leftMax != null ? { leftMax } : {}), leaseCountOf: () => holdersOf().length, passkeys,
-      tabsOf: ({ browserKey }) => (browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
+      tabsOf: ({ browserKey }) => (names ? (names[browserKey] || []).slice() : browserKey === HK || browserKey === CK ? (two ? ['T1', 'T2'] : ['T1']) : []), rearmMs, forYou: { add: (pid, it) => { const same = it.itemKey ? items.findIndex((x) => x.itemKey === it.itemKey) : -1; if (same >= 0) { items[same] = { ...it, status: 'open', id: items[same].id }; return items[same].id; } items.push({ ...it, status: 'open', id: 'todo-' + (items.length + 1) }); return 'todo-' + items.length; } /* B-97ae round 2: the store's identity — an itemKey re-file is the same item, reopened */, resolve: (id) => { (world.resolved = world.resolved || []).push(id); const x = items.find((i) => i.id === id); if (x) x.status = 'done'; }, sweep: (prefix) => { (world.swept = world.swept || []).push(prefix); return 0; }, ended: (id, fact) => world.ended.push({ id, fact }) } }); d.onChange((ev) => events.push(ev)); return d; };
     let D = mkD();
     const lease = async (ev) => { const out = []; for (const fn of listeners) { const r = fn(ev); if (r && typeof r.then === 'function') out.push(r); } await Promise.allSettled(out); };
     const w = () => D._watches.get(PID) || null;
@@ -944,9 +944,10 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     return { get D() { return D; }, restart: () => { D.shutdown(); D = mkD(); }, f, world, items, events, lease, w, calls, start, end, opened, armed, say, now: () => clock, step: (ms) => { clock += ms; } };
   }
   const released = (X) => X.calls('Runtime.callFunctionOn', (m) => verbOf(m) === 'release').length;
-  // MAJOR 1: his press alone ⇒ the PERSON's watch (observation only)
+  // MAJOR 1: his press alone ⇒ the PERSON's watch (observation only). r9274: two tabs — T1 the person's own (Browse yourself names it),
+  // T2 the conversation's (its lease names it): when the conversation takes the browser only T2 gets the agent's empty authenticator
   {
-    const X = world2({ holders: 'human', store: { file: null, cipher: PS2.cipherOf(crypto2, crypto2.randomBytes(32)) } });
+    const X = world2({ holders: 'human', store: { file: null, cipher: PS2.cipherOf(crypto2, crypto2.randomBytes(32)) }, two: true, names: { [HK]: ['T1'], [CK]: ['T2'] } });
     await X.opened();
     const pol = { mode: X.w() && X.w().mode, perms: X.calls('Browser.setPermission').length, print: X.calls('Target.attachToTarget', (m) => m.params.targetId === 'PR').length, fetch: X.calls('Fetch.enable').length, chooser: X.calls('Page.setInterceptFileChooserDialog', (m) => m.params.enabled === true).length, webauthn: X.calls('WebAuthn.enable').length, auth: X.calls('WebAuthn.addVirtualAuthenticator').length, hook: X.calls('Runtime.addBinding').length };
     X.start(1); await until2(() => released(X) > 0); X.step(PK.PENDING_SAID_MS);
@@ -957,12 +958,12 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     // a conversation takes the browser ⇒ the agent's policies; it lets go ⇒ the person's again, over the same socket
     X.world.H.agent = true;
     await X.lease({ kind: 'attach', browserKey: CK, profileId: PID, sessionId: 's-c' }); await sleep2(30);
-    const on = { mode: X.w().mode, perms: X.calls('Browser.setPermission').length, fetch: X.calls('Fetch.enable').length, chooser: X.calls('Page.setInterceptFileChooserDialog', (m) => m.params.enabled === true).length, auth: X.calls('WebAuthn.addVirtualAuthenticator').length, ui: X.calls('WebAuthn.enable').map((m) => m.params.enableUI) };
+    const on = { mode: X.w().mode, perms: X.calls('Browser.setPermission').length, fetch: X.calls('Fetch.enable').length, chooser: X.calls('Page.setInterceptFileChooserDialog', (m) => m.params.enabled === true).length, auth: X.calls('WebAuthn.addVirtualAuthenticator').length, onT1: X.calls('WebAuthn.addVirtualAuthenticator', (m) => m.sessionId === 'S-T1').length + X.calls('WebAuthn.enable', (m) => m.sessionId === 'S-T1').length, ui: X.calls('WebAuthn.enable').map((m) => m.params.enableUI) };
     X.world.H.agent = false;
     await X.lease({ kind: 'detach', browserKey: CK, profileId: PID, sessionId: 's-c' }); await until2(() => X.w().mode === 'person'); await sleep2(30);
     const off = { mode: X.w().mode, reset: X.calls('Browser.resetPermissions').length, fetchOff: X.calls('Fetch.disable').length, chooserOff: X.calls('Page.setInterceptFileChooserDialog', (m) => m.params.enabled === false).length, removed: X.calls('WebAuthn.removeVirtualAuthenticator').length, sockets: X.world.sockets };
-    ok(on.mode === 'agent' && on.perms > 0 && on.fetch >= 1 && on.chooser >= 1 && on.auth >= 1 && on.ui.length >= 1 && gateOf(on.ui.every((u) => u === false)) && off.mode === 'person' && off.reset >= 1 && off.fetchOff >= 1 && off.chooserOff >= 1 && off.removed >= 1 && off.sockets === 1,
-      '⑨r2 MAJOR 1: a conversation takes the browser (`attach`) ⇒ the agent\'s watch — its permission plan, Fetch + the file chooser hooked, the tab\'s empty authenticator (UI off); it lets go (`detach`) ⇒ the person\'s again over the SAME socket — the overrides reset, the hooks off, the authenticator removed', { on, off });
+    ok(on.mode === 'agent' && on.perms > 0 && on.fetch >= 1 && on.chooser >= 1 && on.auth === 1 && on.onT1 === 0 && on.ui.length >= 1 && gateOf(on.ui.every((u) => u === false)) && off.mode === 'person' && off.reset >= 1 && off.fetchOff >= 1 && off.chooserOff >= 1 && off.removed >= 1 && off.sockets === 1,
+      '⑨r2 MAJOR 1: a conversation takes the browser (`attach`) ⇒ the agent\'s watch — its permission plan, Fetch + the file chooser hooked, the CONVERSATION\'s tab\'s empty authenticator (UI off) and none on the person\'s own tab (r9274); it lets go (`detach`) ⇒ the person\'s again over the SAME socket — the overrides reset, the hooks off, the authenticator removed', { on, off });
     X.D.shutdown();
   }
   // MAJOR 1: a vault passkey he chose ⇒ an authenticator for that ceremony only (Chrome's UI on); nothing chosen ⇒ none
@@ -1998,16 +1999,17 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
       '⑨r6 MAJOR (a sign-in iframe\'s document goes, the top page\'s AUTOFILL starts in the same batch): his autofill is handed to Chrome only after the once-authenticator\'s remove and disable are answered — never into an environment being dropped under it', { ...c, tr: tr2.filter((s) => /WebAuthn|:pass/.test(s)).slice(0, 8) });
     X.D.shutdown();
   }
-  // ⑩ B-8b15 stage 1 (主开发 r9026 / r9031 (b)): THE PERSON's SIGN-IN JUDGES BY THE READ-BACK, never by an id that may be dead. The person's
-  // once-authenticator (a sign-in in flight, its key loaded) is taken by a second session's detach — Chromium drops the tab's whole
-  // environment (box row 2575, its words); the NEXT sign-in on the tab finds the dead id: the gate reads it back, pairs again (the UI
-  // kept), loads back what the first had loaded, then the key for the second — said once with the tab. RED: a copy without the gate's
-  // read-back loads into the dead id and pairs nothing.
+  // ⑩ B-8b15 stage 1 (主开发 r9026 / r9031 (b)): THE AGENT's SIGN-IN JUDGES BY THE READ-BACK, never by an id that may be dead. The agent's
+  // authenticator (a sign-in in flight, its key loaded) is taken by a second session's detach — Chromium drops the tab's whole
+  // environment (box row 2575, its words); the NEXT sign-in on the tab finds the dead id: the gate reads it back, pairs again (no UI),
+  // loads back what the first had loaded, then the key for the second — said once with the tab. RED: a copy without the gate's
+  // read-back loads into the dead id and pairs nothing. r9271 / r9274: on the AGENT's tab — on a tab a person holds the sign-in reads
+  // nothing back and pairs nothing (stage 1 paired the person's once-authenticator again here; the law's legs: test-browser-passkey-cleanup)
   {
     const gateLeg = async (modPath) => {
-      const X = world2({ holders: 'human', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
-      await X.opened();
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
       X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500); await sleep2(5);
       X.start(1, 'vercel.com'); await until2(() => released(X) > 0);
       const on1 = authOf5(X), c = X.world.chrome;
       c.env = false; c.auths.clear(); c.creds.clear(); c.uv.clear(); // a second session attached the tab and detached (the box's step)
@@ -2018,10 +2020,10 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
       return out;
     };
     const g = await gateLeg(null);
-    ok(!!g.on1 && !!g.on2 && g.on2 !== g.on1 && g.alive && g.env && JSON.stringify(g.creds) === '["Kvault005"]' && JSON.stringify(g.loaded2) === '["Kvault005"]' && g.released >= 2 && g.said === 1 && g.ui >= 2,
-      '⑩ B-8b15 stage 1 (r9031 (b)): the person\'s once-authenticator taken by a second session\'s detach — the NEXT sign-in on the tab reads it back, pairs again with the UI kept, loads back the key the first had loaded and the second\'s own, said once with the tab', g);
+    ok(!!g.on1 && !!g.on2 && g.on2 !== g.on1 && g.alive && g.env && JSON.stringify(g.creds) === '["Kvault005"]' && JSON.stringify(g.loaded2) === '["Kvault005"]' && g.released >= 2 && g.said === 1 && g.ui === 0,
+      '⑩ B-8b15 stage 1 (r9031 (b)): the agent\'s authenticator taken by a second session\'s detach — the NEXT sign-in on the tab reads it back, pairs again (no UI), loads back the key the first had loaded and the second\'s own, said once with the tab', g);
     const dsrc10 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const noRead = mutantCopies('browser-passkey-b8b15', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10, "      if (e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'stage 1: the gate without its read-back'), 'b8b15-gate-no-read-back');
+    const noRead = mutantCopies('browser-passkey-b8b15', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10, "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", '      if (false) await pkReviveNow(w, e, \'at a sign-in\');', 'stage 1: the gate without its read-back'), 'b8b15-gate-no-read-back');
     const red = await gateLeg(noRead);
     ok(red.on2 === red.on1 && !red.alive && red.said === 0,
       '⑩ RED «the gate judges by the id»: a copy without the read-back keeps the dead id — the second sign-in loads into nothing and nothing is paired', red);
@@ -2052,7 +2054,7 @@ console.log('⑨r2 acceptance r1: the person\'s watch observes; the view\'s fact
     ok(!!tk.on1 && tk.auth === null && tk.held === 0 && !!tk.removedLast && tk.removedLast !== tk.on1,
       '⑩b (r9092 (2)) a take-over between the pairing\'s two asks: the new authenticator is taken away again and nothing is written — the person\'s watch holds none', tk);
     const dsrc10b = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
-    const noLook = mutantCopies('browser-passkey-b8b15-look', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10b, "    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (w.mode === 'person' && !once0))) {", '    if (false) {', 'stage 1: the pairing that never looks again'), 'b8b15-no-look');
+    const noLook = mutantCopies('browser-passkey-b8b15-look', REPO).write('src/server/browser-dialogs.js', anchored(dsrc10b, "    if (id && (w.state !== 'open' || e.sid !== sid0 || e.pk.auth !== dead || (personTab(w, e) && !once0))) {", '    if (false) {', 'stage 1: the pairing that never looks again'), 'b8b15-no-look');
     const red = await takeOver(noLook);
     ok(!!red.auth && red.held === 1, '⑩b RED «the pairing never looks again»: the take-over\'s person watch is left holding an empty authenticator', red);
   }
