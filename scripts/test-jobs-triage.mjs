@@ -1305,7 +1305,8 @@ console.log('§17 B-8bd5: the job that filed a panel withdraws it once its cause
     const waiting = J.waitFor(J.ansWaiters, job.id, 60_000).then(() => 'woken');
     const asked = job.state;
     const w = J.withdrawAsk(job);
-    landedU4();   // the deferred-save census: the withdraw's steps (the mirror, the wait, the For-you item) ride its landing — landed here
+    landedU4();   // 主开发 r9287 (B-574d unit 1 (g)): the withdraw's LINE lands first (the run's answers queue on the store writer) — its record changes at that landing (finding 8's order)
+    landedU4();   // …and the record's own landing: the wait, the For-you item ride it
     const woke = await Promise.race([waiting, new Promise((r) => setImmediate(() => r('still waiting')))]);
     const again = J.withdrawAsk(job);
     let tail = ''; for (let k = 0; k < 50 && !tail; k++) { const none = !ap.n; try { tail = fs.readFileSync(path.join(ctl, 'answers.jsonl'), 'utf8'); } catch { } if (tail || none) break; await new Promise((r) => setTimeout(r, 10)); }   // the mirror appends OFF the loop (a read made with no append in flight is the last one)
@@ -1320,12 +1321,12 @@ console.log('§17 B-8bd5: the job that filed a panel withdraws it once its cause
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8');
   // the deferred-save census: the withdraw's resolve RIDES its landing (inside the step); its stdin mirror is written FIRST, at the act's
   // time (the census cure, finding 8: a file another process reads, the release's order) — the controls cut each, plants asserted by anchored()
-  const RES = "      this._resolveAns(job);\n      try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { }\n    });";
+  const RES = "        this._resolveAns(job);\n        try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { }\n      });";   // r9287: the step inside the record's change (take)
   const MJ8 = mutantCopies('jobs-withdraw-8bd5', ROOT);
-  const rx = await scene(MJ8.load('src/jobs.js', anchored(JSRC, RES, "      this._resolveAns(job);\n      /* MUTANT: no resolve — the item stays */\n    });", 'the withdraw\'s resolve'), 'no-resolve'), 'jobs-triage-withdraw-mut');
+  const rx = await scene(MJ8.load('src/jobs.js', anchored(JSRC, RES, "        this._resolveAns(job);\n        /* MUTANT: no resolve — the item stays */\n      });", 'the withdraw\'s resolve'), 'no-resolve'), 'jobs-triage-withdraw-mut');
   ok(rx.resolved.length === 0, 'B-8bd5 CONTROL (the withdraw without its resolve, in a copy): the For-you item STAYS open — what the row reported', rx.resolved);
-  const MIR = "    if (ctl) { try { fs.promises.appendFile(path.join(ctl, 'answers.jsonl'), JSON.stringify(wrec) + '\\n').catch(() => { }); } catch { } }";   // the census cure (finding 8): written FIRST, at the act's time (the release's order) — outside the riding step
-  const rm = await scene(MJ8.load('src/jobs.js', anchored(JSRC, MIR, '      /* MUTANT: no stdin mirror */', 'the stdin mirror of a withdraw'), 'no-mirror'), 'jobs-triage-withdraw-mut2');
+  const MIR = "    this._answersStore(af).queue(JSON.stringify(wrec) + '\\n', () => { delete p._answering; take(); });";   // r9287 (B-574d unit 1 (g)): the line handed to the run's answers queue, the record at its landing   // the census cure (finding 8): written FIRST, at the act's time (the release's order) — outside the riding step
+  const rm = await scene(MJ8.load('src/jobs.js', anchored(JSRC, MIR, '    take();   /* MUTANT: no stdin mirror — the record at once */', 'the stdin mirror of a withdraw'), 'no-mirror'), 'jobs-triage-withdraw-mut2');
   ok(rm.stdin === 0, 'B-8bd5 CONTROL (no mirror, in a copy): the stdin-open job never sees the withdraw', rm.stdin);
   for (const rr of copiesCensus(MJ8.files, MJ8.dir, ROOT, { minCopies: 1, label: 'B-8bd5 ' })) ok(verdictOf(rr.pass), rr.name + (rr.pass ? '' : ' — ' + rr.detail));
   const ar = fs.readFileSync(path.join(ROOT, 'src/agent-routes.js'), 'utf8'), cli = fs.readFileSync(path.join(ROOT, 'data/bin/vibespace-job'), 'utf8');

@@ -87,7 +87,6 @@ const { JobManager } = require(path.join(ROOT, 'src/jobs.js'));
 const MJ = mutantCopies('jobs-side-files', ROOT);
 const cut = (from, to, why) => MJ.load('src/jobs.js', anchored(JSRC, from, to, why), why.replace(/\W+/g, '-').slice(0, 40)).JobManager;
 // THE TIP's THREE READS, each placed back in a copy
-const TipHistory = cut("      const histA = SR.storeAnswer(read, { parse: (t) => t });", "      const histA = { state: 'data', value: read.text || '' };   /* MUTANT: the tip — a failed read is «no history» */", 'the history read as the tip');
 const TipLock = cut("    if (lockA.state === 'unreadable' || lockA.state === 'corrupt') return lockA;", "    /* MUTANT: the tip — a lock that could not be read is taken */", 'the lock taken as the tip');
 // r5680: the two lifts' owed words, each red as the release 6b620ab1f had it
 const TipNoFlush = cut("        this._flushAfterRead();   // r5680: what waited for the records (the boot's line of a VibeSpace started inside a job)\n", '', 'the lock lift that says no owed word (the release)');
@@ -102,36 +101,44 @@ const quiet = (jm) => { for (const t of jm._timers || []) { clearInterval(t); cl
 const end = (jm) => { try { quiet(jm); jm.shutdown(); } catch { } };
 
 // ① THE HISTORY ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-console.log('① the drained notifications\' history: a read that failed adds, never writes over');
+console.log('① the drained notifications\' history: never read on the drain — every block ADDED by the store writer, never written over (主开发 r9287)');
 {
+  // 主开发 r9287 (B-574d's jobs slice, unit 1 (f)): the drain runs inside the hook, on the turn of a person's typed prompt — it QUEUES its
+  // block and the store writer appends it (its ring: past 256 KB the live file moves to `.1`). B-f276's law («a read that failed is
+  // never "no history"») holds by construction now: nothing reads the history at all, so nothing can write over it
   const line = (k) => `- 2026-01-01T00:00:${String(k % 60).padStart(2, '0')}.000Z jb-0000${k % 10} made-up: an earlier notice ${k}\n`;
-  let prior = '\n## drained 2026-01-01T00:00:00.000Z\n'; for (let k = 0; prior.length < 262144 - 100; k++) prior += line(k);   // within 100 characters under the 256 KB bound: two new blocks pass it
+  let prior = '\n## drained 2026-01-01T00:00:00.000Z\n'; for (let k = 0; prior.length < 262144 - 300; k++) prior += line(k);   // within 300 characters under the 256 KB ring (a line is under 70): the first two blocks (107 + 108 bytes) fit under it, the third (114) passes it — the writer's ring moves the live file BEFORE an append that would pass it
   const items = (t) => [{ ts: Date.now(), jobId: 'jb-1a2b3c4d', jobName: 'made-up job', text: t }];
-  const scene = (JM) => {
-    const dir = world('hist'), { jm, logs } = engine(JM, dir), f = path.join(dir, 'job-notifications-read', 'conv-a.md');
+  const scene = async (JM) => {
+    const dir = world('hist'), { jm } = engine(JM, dir), f = path.join(dir, 'job-notifications-read', 'conv-a.md');
     fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, prior);
-    refused.add(f);
+    refused.add(f);   // its reads REFUSED: a drain that read it would be seen (hitsOf) — none may
     const r1 = jm.spillNotifs('conv-a', items('the first new one')), r2 = jm.spillNotifs('conv-a', items('the second new one'));
-    const during = bytes(f), said = logs.filter((l) => l.includes('conv-a.md') && l.includes('could not be read (EIO)')).length;
+    await jm._writer().durable(f);
+    const during = bytes(f), hit = hitsOf(f);
     refused.delete(f);
-    jm.spillNotifs('conv-a', items('the third, after the read came back'));
-    const after = realRead.call(fs, f, 'utf8');
-    return { f, r1, r2, during, said, after, logs, hit: hitsOf(f) };
+    jm.spillNotifs('conv-a', items('the third, past the ring'));
+    await jm._writer().durable(f);
+    const after = realRead.call(fs, f, 'utf8'), older = fs.existsSync(f + '.1') ? realRead.call(fs, f + '.1', 'utf8') : null;
+    end(jm);
+    return { f, r1, r2, during, hit, after, older };
   };
-  const s = scene(JobManager), t = scene(TipHistory);
+  const s = await scene(JobManager);
   const head = s.during && same(s.during.subarray(0, Buffer.byteLength(prior)), Buffer.from(prior));
   const tail = s.during ? s.during.toString('utf8').slice(Buffer.byteLength(prior)) : '';
-  ok(!!(prior.length < 262144 && s.r1 === s.f && s.r2 === s.f && head && /the first new one[\s\S]*the second new one/.test(tail) && s.during.length > 262144),
-    '① refused: the history\'s earlier bytes stand byte for byte at its head, each new block ADDED after them (nothing written over; the trim waits)', { head, tailLen: tail.length, len: s.during && s.during.length });
-  ok(s.said === 1, '① said ONCE an episode (two drains while refused, one journal line naming the file and the code)', s.logs);
-  ok(!!(s.after.length === 262144 && /the first new one[\s\S]*the second new one[\s\S]*the third, after the read came back/.test(s.after)),
-    '① the next good read: the whole history read back and trimmed to its bound again, every block in order', { len: s.after.length });
-  judged(t.hit > 0, !!(t.during && !t.during.toString('utf8').includes('an earlier notice 0') && t.during.length < 1000),
-    'RED — the tip\'s read (a copy): the refused read is «no history» — the newest block written OVER the conversation\'s whole history', { len: t.during && t.during.length });
+  ok(!!(prior.length < 262144 && s.r1 === s.f && s.r2 === s.f && head && /the first new one[\s\S]*the second new one/.test(tail) && s.hit === 0),
+    '① the drain never reads the history (its reads refused: none asked) — the earlier bytes stand byte for byte at its head, each new block ADDED after them, in order', { head, tailLen: tail.length, hit: s.hit });
+  ok(!!(s.older && s.older.startsWith(prior) && /the second new one/.test(s.older) && /^\n## drained [^\n]+\n- [^\n]+the third, past the ring\n$/.test(s.after)),
+    '① the ring: past 256 KB the live file moved to `.1` whole (the earlier history and both blocks), the next block starts the live file', { older: s.older && s.older.length, after: s.after.slice(0, 120) });
+  const OVER = cut("      const s = this._spillStore(file);\n      s.q.push(block);\n      if (!s.hold) s.ask();\n", "      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, block);   /* MUTANT: the block written over the history */\n", 'the history written over');
+  const t = await scene(OVER);
+  judged(true, !!(t.during && !t.during.toString('utf8').includes('an earlier notice 0') && t.during.length < 1000),
+    'RED — a copy that writes the drain\'s block OVER the file: the conversation\'s whole history is gone (the law above bites)', { len: t.during && t.during.length });
   const dir = world('hist-absent'), { jm } = engine(JobManager, dir), f = path.join(dir, 'job-notifications-read', 'conv-b.md');
-  fs.mkdirSync(path.dirname(f), { recursive: true });
   jm.spillNotifs('conv-b', items('the first ever'));
-  ok(/^\n## drained [^\n]+\n- [^\n]+the first ever\n$/.test(realRead.call(fs, f, 'utf8')), '① a file truly ABSENT is a first drain: it starts with the block (as before)');
+  await jm._writer().durable(f);
+  ok(/^\n## drained [^\n]+\n- [^\n]+the first ever\n$/.test(realRead.call(fs, f, 'utf8')), '① a file truly ABSENT is a first drain: it starts with the block (its folder made by the store writer)');
+  end(jm);
 }
 
 // ② THE LOCK ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
