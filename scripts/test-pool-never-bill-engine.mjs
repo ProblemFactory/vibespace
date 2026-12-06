@@ -883,24 +883,28 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 r9431 ② a FOLLOWER of the default (no own link): its notice says it stays until the person moves it, and how — never «the pool moves it» (${JSON.stringify(one.map((i) => i.detail))})`,
         one.length === 1 && /^It stays on acct-d until you move it: no pass of its pool moves it while it runs \(it follows the pool's default, or its pool does not place by itself\)\. To move it, open it \(Go to this session, on this item\), end it and resume it/.test(one[0].detail || '') && !/the pool moves it at its next pass/.test(one[0].detail || ''), one); }
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-manual'; conv(w, sid, { mode: 'terminal' }); w.am._state.accounts.find((x) => x.id === w.P).auto = false; waitOnce(w, sid); const one = itemsOf(sid);   // a legacy record: updatePool ignores auto:false (the whole-pool manual switch is retired)
-      ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail)); }
+      ck('B-ca30 r9431 ② its own link in a pool that does NOT place by itself (automatic off): the person-moves words too', one.length === 1 && /^It stays on acct-d until you move it/.test(one[0].detail || ''), one.map((i) => i.detail));
+      w.am._state.accounts.find((x) => x.id === w.P).auto = true; quietSync(() => w.eng.closeTerminalPayingItems());   // the pool places it by itself again: those words no longer hold
+      const it = td.m.itemsWithKeyPrefix('pool-terminal-paying:').find((i) => i.sessionKey === 'claude:c-' + sid);
+      ck(`B-ca30 r9431 ③ its WORDS no longer hold (the pool places it by itself again): the close ends the episode (${it && it.status}/${it && it.resolvedBy})`, itemsOf(sid).length === 0 && it && it.resolvedBy === 'pool', it); }
     // r9431 MUST 3 — THE END ON EVERY PASS: a leg that DRIVES THE PASS (w.eng._poolPass, the 30-second tick's own function) with NO automatic
-    // pool closes the notice of a conversation that ended; and the pool turned to manual is an end of the own-link words. RED: the release's
-    // order (the close after the «no automatic pool» return) leaves it open
+    // pool — no pool at all: a legacy manual record is turned automatic at load (src/accounts.js), so that return is met only with no pool —
+    // closes the notice of a conversation that ended and the notice of one whose pool is GONE. RED: the release's order (the close after
+    // the «no automatic pool» return) leaves them open
     const passLeg = async (E) => {
       const w = termWorld({ D: PAYING, Q: LIVE }, E), sid = 'sess-term-pass', sid2 = 'sess-term-pass2'; conv(w, sid, { mode: 'terminal' }); conv(w, sid2, { mode: 'terminal' });
       waitOnce(w, sid); waitOnce(w, sid2); const b = [itemsOf(sid).length, itemsOf(sid2).length];
-      w.am._state.accounts.find((x) => x.id === w.P).auto = false; w.sessions.delete(sid);   // no automatic pool left: a legacy record (updatePool ignores auto:false)
+      { const xs = w.am._state.accounts; xs.splice(xs.findIndex((x) => x.id === w.P), 1); } w.sessions.delete(sid);   // NO pool left: the pool record GONE, one conversation ended
       await quiet(async () => { await w.eng._poolPass(); });
       return { before: b, ended: itemsOf(sid).length, wordsChanged: itemsOf(sid2).length, why: (all(sid2)[0] || {}).resolvedBy };
     };
     { const g = await passLeg(engMod);
-      ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool: the ended conversation's notice closes, and the own-link notice whose pool no longer places by itself closes (its words no longer hold) (${JSON.stringify(g)})`,
+      ck(`B-ca30 r9431 ③ the 30-second PASS itself, with NO automatic pool (no pool at all): the ended conversation's notice closes, and the notice of a conversation whose pool is GONE closes (${JSON.stringify(g)})`,
         g.before[0] === 1 && g.before[1] === 1 && g.ended === 0 && g.wordsChanged === 0 && g.why === 'pool', g); }
     { const src0 = engText.split("    try { closeTerminalPayingItems(); } catch { }   // B-ca30 unit 1 (r9431 must 3): the terminal-paying notice's end on EVERY pass, before the «no automatic pool» return — its filing roads need no automatic pool\n").join('');
       const engLate = M.load(ENG_REL, anchored(src0, "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n", "    for (const a of pools) { try { maybePoolAutoSwitchForPool(a.id, { rosters }); } catch { } }\n    try { closeTerminalPayingItems(); } catch { }   /* RED: the release's order — after the return */\n", 'the close after the return'), 'terminal-paying-late-close');
       const r = await passLeg(engLate);
-      ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves the ended conversation's notice OPEN (${JSON.stringify(r)})`, r.ended === 1, r); }
+      ck(`B-ca30 RED r9431 ③ (the release's order: the close after the «no automatic pool» return): the pass leaves both notices OPEN (${JSON.stringify(r)})`, r.ended === 1 && r.wordsChanged === 1, r); }
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }
