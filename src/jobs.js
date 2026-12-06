@@ -213,7 +213,8 @@ const CLEAR_LATE_WALKS = 3;   // 主开发 r8475 (A): the late walks of a servic
 const URL_GRACE_MS = 2 * 60 * 1000, URL_CHECK_TRIES = 3, URL_CHECK_EVERY_MS = 30_000, URL_LOOK_MS = 5000, URL_RELOOK_MS = 15_000, URL_ROUNDS = 3; // B-74f5: a URL change is judged after a restart's grace (the hub's, the job's own, the vault unlock's re-publish) by looks at both addresses (≤ 3, 30 s apart, 5 s each); «the old one failed» needs two looks 15 s apart; a change not said is looked at again at the next publish read — ≤ 3 checks of one pair in a run (conclusive or not), then it leaves the record
 const REAP_READ_MS = 2000;
 const UNREAD_KILL_MS = 60000;
-const STOP_INTENT_MS = 2000;   // 主开发 r9287 (B-574d unit 1 (d)): a stop's intent on disk before its SIGTERM — at most this long; then the signal goes all the same, said   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
+const STOP_INTENT_MS = 2000;
+const SPILL_REWRITE_MS = 20000;   // 主开发 r9404: a clear's rewrite of one conversation's history ends by this bound (the clear's own reply's) — said, its queue let go   // 主开发 r9287 (B-574d unit 1 (d)): a stop's intent on disk before its SIGTERM — at most this long; then the signal goes all the same, said   // 主开发 r9134: an ENDED run's scope whose listing stays unread this long past its first unread pass is killed all the same
 const REAP_TRIES = 12;
 // THE LADDER's last rung (round 7): a wrapper still there WEDGE_MS after its scope was killed is killed with its group
 const WEDGE_MS = 3000;
@@ -452,14 +453,26 @@ class JobManager {
    *  SYNCHRONOUS road (the U4/U5 cure): called inside the writer's own settle, so an answer still waiting when the hub stops
    *  goes out inside the exit's flush (server.js leaves in that same run — a promise's .then never ran there, the CLI saw a
    *  reset and repeated the act). The promise resolves with the same value (record-clear). */
-  persisted(answer = null, { archiveSeq = 0 } = {}) {
+  persisted(answer = null, { archiveSeq = 0, spillSeq = 0 } = {}) {
     if (this.readOnly) { if (answer) { try { answer(true); } catch { } } return Promise.resolve(true); }
     // bounded 20 s: under the CLI's 30 s call budget (src/cli-call.js) — a stalled mount answers «notOnDisk» in time, never «no
     // answer» (an agent that retried a create would make a second job)
     // B-0248 step 3: the archive too — ONLY for the call that names its own clear's archive write (`archiveSeq`, record-clear's), never
     // a create's or a stop's answer, never every door after one clear (its second read's should)
-    try { return this._writer().whenDurable([this.file, this.notifsFile, ...(archiveSeq > this._archiveLandedSeq ? [this.archiveFile] : [])], { timeoutMs: 20000 }, answer); }
-    catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }
+    // 主开发 r9404: and the history's rewrite — ONLY for the call that names its own clear's (`spillSeq`, record-clear's): a clear answers ok
+    // only once its rewrite landed (it ends by its own bound, SPILL_REWRITE_MS); at the exit's flush a rewrite not settled answers «not on disk»
+    const files = [this.file, this.notifsFile, ...(archiveSeq > this._archiveLandedSeq ? [this.archiveFile] : [])];
+    const sp = spillSeq && this._spillBySeq ? this._spillBySeq.get(spillSeq) : null;
+    try {
+      const W = this._writer();
+      if (!sp) return W.whenDurable(files, { timeoutMs: 20000 }, answer);
+      return new Promise((resolve) => {
+        let fOk = null, sOk = sp.ok, said = false;
+        const end = () => { if (said || fOk === null || sOk === null) return; said = true; const ok = fOk && sOk; resolve(ok); if (answer) { try { answer(ok); } catch { } } };
+        if (sOk === null) sp.p.then((ok) => { if (sOk === null) sOk = !!ok; end(); });
+        W.whenDurable(files, { timeoutMs: 20000 }, (ok) => { fOk = !!ok; if (sOk === null && typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) sOk = false; end(); });
+      });
+    } catch { if (answer) { try { answer(false); } catch { } } return Promise.resolve(false); }
   }
   /** a store write's outcome (the writer's onWritten): a failure said once until one lands; the exit's lock released once landed */
   _storeWritten(ok, e) {
@@ -1374,7 +1387,7 @@ class JobManager {
         n.text = CLEARED_TEXT;
       }
     }
-    this._rewriteSpills(gone);
+    out.spillSeq = (this._rewriteSpills(gone) || {}).seq || 0;   // 主开发 r9404: its door (record-clear) waits for THIS rewrite too — persisted({ spillSeq }); a stand-in that answers nothing, nothing
     // the delivery ladder's own stash (data/msg-stash.json): a codex owner conversation's wrapper hands a
     // notification it could not queue back to the ladder, which stashes it WHOLE under the job's name
     // (verify r3) — every such entry filed under a cleared job's name loses its words
@@ -1448,39 +1461,73 @@ class JobManager {
    *  cleared job keeps its time and id, loses its words. 主开发 r9287 (B-574d's jobs slice, unit 1 (f)): read OFF the loop, the live
    *  file and its ring's `.1`, and handed whole through the store writer — never awaited by the clear (its words are gone from the
    *  records and the waiting notices already); a file that cannot be read is said, never written over */
+  /** 主开发 r9404 (THE LAW of a clear's rewrite): EVERY conversation's history the clear touches is HELD and what waits in its queue is
+   *  redacted AT ONCE — the files the folder lists AND the stores whose first block is still queued (no file yet); ONE REWRITE A
+   *  CONVERSATION AT A TIME (the later reads what the earlier left); a rewrite that cannot land ends by its bound, says so and lets its
+   *  queue go (A HOLD ALWAYS DROPS). → a promise of true when every rewrite landed (or had nothing to take), with its `seq` — the
+   *  clear's door waits for it (persisted({ spillSeq })): a clear that answers ok has left none of the cleared job's words in the live
+   *  file, the ring's `.1` or the queue */
   _rewriteSpills(gone) {
     const dir = path.join(this.d.dataDir, 'job-notifications-read'), busy = this._spillRewrites || (this._spillRewrites = new Set());
-    const p = fs.promises.readdir(dir).then((names) => Promise.all(names.filter((x) => x.endsWith('.md')).map((f) => this._spillRewrite(path.join(dir, f), gone).catch((e) => this.d.log('[jobs] spill rewrite failed for', f, '—', (e && e.message) || e)))),
-      (e) => { if (!(e && e.code === 'ENOENT')) this.d.log('[jobs] the spill folder could not be listed for a clear —', (e && e.code) || e); });
-    busy.add(p); p.finally(() => busy.delete(p));
+    const seq = this._spillSeq = (this._spillSeq || 0) + 1, held = new Map();
+    const hold = (f) => { if (held.has(f)) return; const s = this._spillStore(f); s.hold++; s.q = s.q.map((x) => spillRedact(x, gone)); held.set(f, s); };
+    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) hold(f);
+    const p = fs.promises.readdir(dir).then((names) => names.filter((x) => x.endsWith('.md')), (e) => { if (e && e.code === 'ENOENT') return []; this.d.log('[jobs] the spill folder could not be listed for a clear —', (e && e.code) || e); return null; })
+      .then((names) => { for (const x of names || []) hold(path.join(dir, x)); return Promise.all([...held].map(([f, st]) => this._spillRewrite(f, gone, st))).then((oks) => names !== null && oks.every(Boolean)); })
+      .catch((e) => { this.d.log('[jobs] a clear\'s rewrite of the drained history failed —', (e && e.message) || e); return false; });
+    const bySeq = this._spillBySeq || (this._spillBySeq = new Map()), rec = { p, ok: null };
+    bySeq.set(seq, rec);
+    busy.add(p); p.then((ok) => { rec.ok = !!ok; busy.delete(p); for (const [k, r] of bySeq) if (bySeq.size > 32 && r.ok !== null) bySeq.delete(k); });
+    p.seq = seq;
     return p;
   }
   /** a clear's rewrites of the drained notices' history still in flight — awaited by a reader of the files (a suite), as markWalksSettled */
   spillsSettled() { return Promise.all([...(this._spillRewrites || [])]).then(() => undefined); }
-  /** one conversation's history rewritten for a clear: its queue HELD (nothing appended meanwhile — nor rotated), the append in flight
-   *  landed first, what waits in the queue redacted in memory, then the ring's `.1` and the live file each read off the loop and handed
-   *  as one whole write (the live file through the writer's REWRITE door, in order with its appends); the queue let go after */
-  async _spillRewrite(file, gone) {
-    const s = this._spillStore(file);
-    s.hold++;
-    try {
-      while (s.fly) await new Promise((r) => s.idle.push(r));
-      s.q = s.q.map((b) => spillRedact(b, gone));
-      for (const [f, live] of [[file + '.1', false], [file, true]]) {
-        let text = null;
-        try { text = await fs.promises.readFile(f, 'utf-8'); } catch (e) { if (!(e && e.code === 'ENOENT')) this.d.log(`[jobs] ${path.basename(f)} could not be read for a clear (${(e && e.code) || e}) — not written over`); continue; }
-        const out = spillRedact(text, gone);
-        if (out === text) continue;
-        if (live) await new Promise((done) => { s.whole = { text: out, size: Buffer.byteLength(text), done }; s.ask(); });
-        else await new Promise((done) => this._spillWhole(f, out, done));
-      }
-    } finally { s.hold--; if (!s.hold && s.q.length) s.ask(); }
+  /** one conversation's rewrite, HELD by its caller (its hold dropped here, whatever happens): queued behind the store's earlier rewrite */
+  _spillRewrite(file, gone, s) {
+    const run = (s.rw || Promise.resolve()).then(() => this._spillRewrite0(file, gone, s));
+    s.rw = run.then(() => { }, () => { });
+    return run.catch((e) => { this.d.log('[jobs] spill rewrite failed for', path.basename(file), '—', (e && e.message) || e); return false; })
+      .finally(() => { s.hold--; if (!s.hold && s.q.length) s.ask(); this._spillPrune(file, s); });
   }
-  /** the ring's older half (`<conversation>.md.1`) written whole by the writer — its bytes kept only until they land */
-  _spillWhole(file, text, done) {
-    let bytes = text;
-    try { this._writer().dirty(file, { name: 'jobs-spill.write', produce: () => bytes, urgent: true, rank: 0, onWritten: (ok) => { if (ok) { bytes = null; done(true); } } }); } catch (e) { this.d.log('[jobs] spill rewrite failed for', path.basename(file), '—', (e && e.message) || e); done(false); }
+  /** the rewrite itself: the append in flight landed first, then the ring's `.1` and the live file each read off the loop and handed as
+   *  one whole write (the live file through the writer's REWRITE door, in order with its appends) — all inside ONE bound */
+  async _spillRewrite0(file, gone, s) {
+    const ms = this.d.spillRewriteMs ?? SPILL_REWRITE_MS, until = now() + ms, left = () => Math.max(0, until - now());
+    const over = (what) => { this.d.log(`[jobs] the drained history ${path.basename(file)} could not be rewritten for a clear in ${ms / 1000} s (${what}) — its queue is let go; the cleared words may stand in it`); return false; };
+    while (s.fly) if (!(await withinMs(new Promise((r) => s.idle.push(() => r(true))), left()))) return over('its append in flight did not land');
+    let ok = true;
+    for (const [f, live] of [[file + '.1', false], [file, true]]) {
+      const rd = await withinMs(fs.promises.readFile(f, 'utf-8').then((t) => ({ t }), (e) => ({ e })), left());
+      if (!rd) return over(`its read of ${path.basename(f)} did not answer`);
+      if (rd.e) { if (!(rd.e.code === 'ENOENT')) { this.d.log(`[jobs] ${path.basename(f)} could not be read for a clear (${rd.e.code || rd.e}) — not written over`); ok = false; } continue; }
+      const out = spillRedact(rd.t, gone);
+      if (out === rd.t) continue;
+      const landed = live ? await this._spillLiveWhole(s, out, Buffer.byteLength(rd.t), left()) : await this._spillWhole(f, out, left());
+      if (!landed) return over(`its write of ${path.basename(f)} did not land`);
+    }
+    return ok;
   }
+  /** the live file's whole, through the store's own rewrite door — answered once: landed, or past `ms` (then never written: its bytes go) */
+  _spillLiveWhole(s, text, size, ms) {
+    return new Promise((resolve) => {
+      const w = { text, size, over: false, done: (ok) => { if (w.over) return; w.over = true; clearTimeout(t); resolve(!!ok); } };
+      const t = setTimeout(() => { if (w.over) return; w.over = true; if (s.whole === w) s.whole = null; resolve(false); }, ms);
+      s.whole = w; s.ask();
+    });
+  }
+  /** the ring's older half (`<conversation>.md.1`) written whole by the writer — answered once: landed, or past `ms` (its bytes dropped:
+   *  a write it still owes is nothing to write) */
+  _spillWhole(file, text, ms) {
+    return new Promise((resolve) => {
+      let bytes = text, over = false;
+      const end = (ok) => { if (over) return; over = true; clearTimeout(t); if (!ok) bytes = null; resolve(ok); };
+      const t = setTimeout(() => end(false), ms);
+      try { this._writer().dirty(file, { name: 'jobs-spill.write', produce: () => bytes, urgent: true, rank: 0, onWritten: (ok) => { if (ok) { bytes = null; end(true); } } }); } catch (e) { this.d.log('[jobs] spill rewrite failed for', path.basename(file), '—', (e && e.message) || e); end(false); }
+    });
+  }
+  /** a store with nothing queued, held, owed or in flight leaves the map (主开发 r9404: one entry a conversation for the hub's life) */
+  _spillPrune(file, s) { if (!s.hold && !s.q.length && !s.whole && !s.fly && this._spills && this._spills.get(file) === s) this._spills.delete(file); }
   /** 主开发 r9287 (B-574d's jobs slice, unit 1 (g)): A RUN's ANSWERS MIRROR (job-logs/<run>/answers.jsonl, the wrapper's tail) — an APPEND
    *  STORE on the store writer, one a run: a person's panel answer QUEUES its line (no write on the turn of their typed words); one queue
    *  and one write in flight, so two answers land in the order they were given. The answer itself is the job's record (jobs.json, its
@@ -1490,13 +1537,20 @@ class JobManager {
     if (all.has(file)) return all.get(file);
     const s = { q: [], fly: null };
     const produce = () => { if (!s.q.length) return null; s.fly = { n: s.q.length }; return { append: s.q.map((x) => x.line).join('') }; };
-    const onWritten = (ok) => {
+    const onWritten = (ok, err) => {
       const f = s.fly; s.fly = null;
-      if (f && ok) for (const x of s.q.splice(0, f.n)) if (x.landed) { try { x.landed(); } catch (e) { this.d.log('[jobs] an answer\'s landing step failed:', (e && e.message) || e); } }   // the record's change, line by line, in order
+      if (f && ok) { for (const x of s.q.splice(0, f.n)) if (x.landed) { try { x.landed(); } catch (e) { this.d.log('[jobs] an answer\'s landing step failed:', (e && e.message) || e); } } }   // the record's change, line by line, in order
+      else if (!ok && err && err.code === 'ENOENT') {   // 主开发 r9404: its run's folder is GONE (the job removed while a line waited) — no reader: dropped and said, never retried for the hub's life
+        const lost = s.q.splice(0);
+        for (const x of lost) if (x.dropped) { try { x.dropped(); } catch { } }
+        all.delete(file);   // the writer's retry asks the producer again: nothing queued — nothing to write, settled
+        this.d.log(`[jobs] ${lost.length} answer line${lost.length === 1 ? '' : 's'} not written — the run's folder is gone (${path.basename(path.dirname(file))}): its panel stays as it stood`);
+        return;
+      }
       if (s.q.length) s.ask(); else if (ok) all.delete(file);
     };
     s.ask = () => { try { this._writer().dirty(file, { name: 'jobs-answers.write', produce, onWritten, memory: true, urgent: true }); } catch (e) { this.d.log('[jobs] answers mirror failed:', (e && e.message) || e); } };
-    s.queue = (line, landed = null) => { s.q.push({ line, landed }); s.ask(); };
+    s.queue = (line, landed = null, dropped = null) => { s.q.push({ line, landed, dropped }); s.ask(); };
     all.set(file, s);
     return s;
   }
@@ -1517,10 +1571,11 @@ class JobManager {
     };
     const onWritten = (ok) => {
       const f = s.fly; s.fly = null;
-      if (f && f.whole && ok) { s.whole = null; f.whole.done(true); }
+      if (f && f.whole && ok) { if (s.whole === f.whole) s.whole = null; f.whole.done(true); }   // r9404: only ITS whole — never one handed after it
       else if (f && f.n && ok) s.q.splice(0, f.n);
       for (const r of s.idle.splice(0)) r();
       if (s.whole || (!s.hold && s.q.length)) s.ask();
+      else this._spillPrune(file, s);
     };
     s.ask = () => { try { this._writer().dirty(file, { name: 'jobs-spill.write', produce, onWritten, memory: true, rotateAt: SPILL_RING, makeDir: true, urgent: true }); } catch (e) { this.d.log('[jobs] notif spill failed:', (e && e.message) || e); } };
     all.set(file, s);
@@ -3009,30 +3064,45 @@ class JobManager {
   _stopIntent(job, run, ctl, intent, send) {
     const file = path.join(ctl, 'stop.json'), W = this._writer();
     const rec = run._stopIntent = { landed: null, words: '', waiters: [] };
+    let handErr = null;
     // ITS `at` IS ITS WRITE's: the wrapper counts the stop's grace from the intent's own instant (its round 8) and the signal follows the
     // landing — stamped at the press, the landing's wait came off the job's grace (a job that ends on SIGTERM was killed at it)
-    try { W.dirty(file, { name: 'jobs-stop.write', produce: () => JSON.stringify({ ...intent, at: now() }), rank: 0, urgent: true, answers: true }); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's intent could not be handed — ${(e && e.message) || e}`); }
+    try { W.dirty(file, { name: 'jobs-stop.write', produce: () => JSON.stringify({ ...intent, at: now() }), rank: 0, urgent: true, answers: true }); } catch (e) { handErr = (e && e.message) || String(e); this.d.log(`[jobs] ${job.id}: its stop's intent could not be handed — ${handErr}`); }
     if (!send) return rec;
     run._termPending = true;
     const done = (ok) => {
       if (rec.landed !== null) return;
       rec.landed = !!ok;
       delete run._termPending;
-      if (!ok) { rec.words = `its stop's intent did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s — the wrapper stops by its own walk`; this._runLogLine(this._runLogFile(job), `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); }
+      const runLog = run.log || path.join(this._ctlDir(job, run.startedAt), 'current.log');   // THIS run's log, never a later run's
+      // r9404 (b): the words say what happened — the clock only when the bound ran out; a write refused at once, or never handed, says its cause
+      if (!ok) { let why = null; try { why = handErr ? null : W.whyNotDurable(file); } catch { why = null; } rec.words = `its stop's intent ${handErr ? `could not be handed (${handErr})` : why && why.why === 'failed' ? `could not be written (${why.code || 'a write error'})` : `did not reach the disk in ${(this.d.stopIntentMs ?? STOP_INTENT_MS) / 1000} s`} — the wrapper stops by its own walk`; this._runLogLine(runLog, `[jobs] stop: ${rec.words}`); this.d.log(`[jobs] ${job.id} ${rec.words}`); }
+      // r9404 (THE KILL LAW): the signal is BOUND TO ITS RUN — a run that ended while its intent waited (a restart's next run may be
+      // stamped by now: the job's latest stamp is not this run's) gets nothing, said in its own log
+      if (!this._runLive(job, run)) return this._stopNoRun(job, run, rec, runLog);
       try { send(); } catch (e) { this.d.log(`[jobs] ${job.id}: its stop's signal failed — ${(e && e.message) || e}`); }
       if (job._termAt) job._termAt = now();   // the stop's clock runs from its signal
       const owed = run._stepOwed; delete run._stepOwed;   // its kill step from the signal too: a second after the wrapper's grace, never inside it
       if (owed && this._runLive(job, run)) this._armKillStep(job, run, owed.scope);
       for (const w of rec.waiters.splice(0)) { try { w(); } catch { } }
     };
+    if (handErr) { done(false); return rec; }   // r9404: never handed — durable() would find no store and answer «landed»
     try { W.durable(file, { timeoutMs: this.d.stopIntentMs ?? STOP_INTENT_MS, answer: done }); } catch { done(false); }
     return rec;
+  }
+  /** 主开发 r9404 (THE KILL LAW): a stop whose run ended while its intent waited — nothing signalled (the job's latest stamp may be a
+   *  restart's next run), said in THAT run's log; its owed kill step dropped, its replies answered */
+  _stopNoRun(job, run, rec, runLog) {
+    const w = `its run ended before its stop's intent landed — nothing signalled`;
+    this._runLogLine(runLog, `[jobs] stop: ${w}`); this.d.log(`[jobs] ${job.id}: ${w}`);
+    delete run._stepOwed;
+    for (const x of rec.waiters.splice(0)) { try { x(); } catch { } }
   }
   /** 主开发 r9287 (d): THE PERSON's STOP IS ATTENDED — its reply waits for the stop's intent at most the intent's bound (on the writer's
    *  synchronous road: a reply waiting at a stop goes out inside the exit's flush) and SAYS IT where the intent did not land */
   stopIntentAnswer(job, r, cb) {
     const run = job && job.runs && job.runs[job.runs.length - 1], rec = run && run._stopIntent;
-    const go = () => { if (r && rec && rec.landed === false) r.intent = { onDisk: false, words: rec.words }; cb(); };
+    const go = () => { if (r && rec && rec.landed === false && !rec.told) r.intent = { onDisk: false, words: rec.words }; if (rec && rec.landed !== null) rec.told = true; cb(); };   // r9404: told once — a later Stop's reply never carries an earlier stop's words
     if (!rec || rec.landed !== null || !run._termPending) return go();
     rec.waiters.push(go);
   }
@@ -3444,7 +3514,7 @@ class JobManager {
   /** round 10: the doubt's door in words — the journal line, the For-you notice and a refused start's answer say the same */
   _ifGone(job, run) {
     const scope = this._runScope(job, run);
-    return scope ? `systemctl --user kill --signal=KILL ${scope.unit} (or vibespace-job stop ${job.id})` : `vibespace-job stop ${job.id}`;
+    return scope && scope.unit ? `systemctl --user kill --signal=KILL ${scope.unit} (or vibespace-job stop ${job.id})` : `vibespace-job stop ${job.id}`;   // r9404 (c): an unread bound record names no unit — the stop door alone
   }
   _doorWords(job, run, why) { return `cannot prove the previous run is gone (${why}) — not restarted; if it is gone: ${this._ifGone(job, run)}, then start it again; if it runs: it keeps running`; }
   _doubtBlocks(job, run, trigger) {
@@ -3519,7 +3589,7 @@ class JobManager {
         if (this._doubtBlocks(job, run, trigger)) return false; // round 8: never «did not answer» for a scope that answered
         if (kept) return false;
         const last = (run._reap && run._reap.last) || { why: 'unread' }; // round 8: the cause the last attempt met, worded
-        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : `its last run's scope did not answer a read`;
+        const why = last.why === 'refused' ? `its scope's kill was refused (${last.code})` : last.why === 'survived' ? `${last.n} process${last.n === 1 ? '' : 'es'} survived its scope's kill` : last.why === 'bound' ? `its last run's bound record could not be read (${last.code})` : `its last run's scope did not answer a read`;
         const what = `${why} in ${this._graceMs() / 1000} s — its next run starts anyway (the reap is retried)`;
         this.d.log(`[jobs] ${job.id} ${what}`); this._touch(job, { what });
         return true;
@@ -4568,7 +4638,7 @@ class JobManager {
    *  pressure» — the run ended with the instance (a fact), and whether memory ended it is NOT KNOWN, said, never judged «not memory» */
   _bootEndOf(job, run) {
     const pa = run && !run.endedAt ? this._ctlAnswer(job, run, 'pressure.json') : null;
-    if (pa && (pa.state === 'unreadable' || pa.state === 'corrupt')) return { cause: 'env-restart', why: `its memory sample could not be read (${pa.state === 'corrupt' ? 'torn' : pa.code || 'unreadable'}) — whether memory ended it is not known` };
+    if (pa && (pa.state === 'unreadable' || pa.state === 'corrupt')) return { cause: 'env-restart', unknown: true, why: `its memory sample could not be read (${pa.state === 'corrupt' ? 'torn' : pa.code || 'unreadable'}) — whether memory ended it is not known` };   // r9404: `unknown` — the park's count is neither counted nor reset
     const sample = pa && pa.state === 'data' ? pa.value : null;
     return M.bootEndCause(sample, sample ? this._cgroupNow() : null);
   }
@@ -4584,7 +4654,7 @@ class JobManager {
     // r1263 MUST 1: THE NEXT HUB'S BOOT reads the KEPT fact — a run whose main was the hub (its wrapper killed: no exit record) ended
     // with that hub; a SERVICE is not replayed (a second hub beside this one), nothing is counted toward a park
     if (this._hubMainOf(run, null)) { if (job.kind === 'service') this._hubMainDown(job, v.cause === 'oom' && ends ? M.memoryEndWhat(run) : null); else this._hubMainTaskEnd(job); return; }   // r1610: a TASK too, by its own words
-    const mp = ends ? this._countEnd(job, v.cause) : null;
+    const mp = ends && !v.unknown ? this._countEnd(job, v.cause) : null;   // r9404: an end whose memory is not known leaves the park's count as it stood
     if (v.cause === 'oom' && ends) {
       const said = `${M.memoryEndWhat(run)} — it held ${M.memoryWords(v.jobAnonMb)} of the instance's ${M.memoryWords(v.anonMb)} of anon memory (limit ${M.memoryWords(v.limitMb)})`;
       this.d.log(`[jobs] ${job.id} died with the instance out of memory — judged at boot, counted ${mp.count} of ${M.MEMORY.parkAfter}`);
@@ -6266,7 +6336,7 @@ class JobManager {
     if (this.readOnly) return { error: 'registry is read-only in this process' };
     const p = job.interaction && job.interaction.pending;
     if (!p) return { ok: true, already: 'no panel of this job is open' };
-    if (p._answering) return { ok: true, already: 'its answer is being saved — the panel closes when it lands' };   // r9287 (g): the person's answer came first
+    if (p._answering) return { ok: true, already: p._answering.withdrawn ? 'its withdraw is being saved — the panel closes when it lands' : 'its answer is being saved — the panel closes when it lands' };   // r9287 (g): the person's answer came first (r9404: or a withdraw — said by what is landing)
     // its adversarial read r1: the withdraw is a RECORD in the answers (as an expiry is) — a loop waiting on `answers --wait` learns
     // the panel is gone, whoever closed it
     const wrec = { withdrawn: true, version: p.version, ts: now() };
@@ -6280,17 +6350,18 @@ class JobManager {
       job.interaction.answers = job.interaction.answers || [];
       job.interaction.answers.push(wrec);
       if (job.interaction.answers.length > 50) job.interaction.answers.splice(0, job.interaction.answers.length - 50);   // its read r2: the same cap as an answer's
-      if (job.interaction.pending === p) { job.interaction.pending = null; if (job.state === 'awaiting-user') job.state = 'up'; }
+      const closed = job.interaction.pending === p;
+      if (closed) { job.interaction.pending = null; if (job.state === 'awaiting-user') job.state = 'up'; }
       this._touch(job, { what: `withdrew its panel #${p.version} (its cause is gone)`, verb: 'answers' });
       this._save();
       this._ride(this.file, 'the panel\'s withdraw', () => {
         this._resolveAns(job);
-        try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { }
+        if (closed) { try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { } }   // r9404 (d): never a newer panel's item
       });
     };
     if (!af) { take(); return { ok: true, version: p.version }; }
     p._answering = wrec;
-    this._answersStore(af).queue(JSON.stringify(wrec) + '\n', () => { delete p._answering; take(); });
+    this._answersStore(af).queue(JSON.stringify(wrec) + '\n', () => { delete p._answering; take(); }, () => { delete p._answering; take(); });   // r9404: a run folder gone — the withdraw stands (no process reads it)
     return { ok: true, version: p.version, landing: true };
   }
   answerPanel(job, answers) { // user-side (routes verify user auth)
@@ -6302,7 +6373,7 @@ class JobManager {
     if (!v.ok) return { error: v.error };
     // 主开发 r9287 (B-574d unit 1 (g)): one answer a panel while its line is on its way — a second press is refused by name (the first is
     // being saved), never a second line the job would read for the same panel
-    if (p._answering) return { error: 'its answer is being saved — the panel updates when it lands', code: 'answer-landing', version: p.version };
+    if (p._answering) return { error: p._answering.withdrawn ? 'the job withdrew this panel — it closes when that is saved' : 'its answer is being saved — the panel updates when it lands', code: 'answer-landing', version: p.version };   // r9404 (a): said by what is landing
     const rec = { ...answers, version: p.version, ts: now() }; // `version` = the panel's own (never the request's spelling)
     // THE RELEASE'S ORDER (the census cure's hunt, finding 7 — 主开发 19:44Z: a file ANOTHER PROCESS reads is written first, the record
     // after): the wrapper's answers file gets the answer BEFORE the record is changed — a kill between them leaves the answer with the
@@ -6317,8 +6388,8 @@ class JobManager {
       job.interaction.answers = job.interaction.answers || [];
       job.interaction.answers.push(rec);
       if (job.interaction.answers.length > 50) job.interaction.answers.splice(0, job.interaction.answers.length - 50);
-      job.interaction.pending = null;
-      if (job.state === 'awaiting-user') job.state = 'up';
+      const closed = job.interaction.pending === p;   // r9404 (d): the landing closes ONLY the panel it answered — a new panel posted meanwhile stays open
+      if (closed) { job.interaction.pending = null; if (job.state === 'awaiting-user') job.state = 'up'; }
       this._touch(job, { what: 'the user answered its panel', verb: 'answers' });
       this._save();
       // lane lg-store-writes (the moved2 cure 2 — THE STEP RIDES THE LANDING, no roll back): the record in MEMORY holds the answer at
@@ -6327,14 +6398,14 @@ class JobManager {
       // by themselves at the landing (the moved2 cure 3: the words made true)
       this._ride(this.file, 'the panel\'s answer', () => {
         this._resolveAns(job);
-        try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { } // clear the needs-your-input inbox entry (owner report: it lingered after submit)
+        if (closed) { try { this.d.resolveJobAsk && this.d.resolveJobAsk(job.id); } catch { } } // clear the needs-your-input inbox entry (owner report: it lingered after submit) — r9404 (d): never a newer panel's
         this._notifyOwner(job, { what: 'the user answered its panel — vibespace-job answers ' + job.id });
         this._save();
       });
     };
     if (!af) { take(); return { ok: true }; }
     if (p) p._answering = rec;
-    this._answersStore(af).queue(JSON.stringify(rec) + '\n', take);   // the wrapper's answers tail first — the record at its landing
+    this._answersStore(af).queue(JSON.stringify(rec) + '\n', take, () => { if (p) delete p._answering; });   // r9404: a run folder gone — the answer not taken, the panel open   // the wrapper's answers tail first — the record at its landing
     return { ok: true, landing: true };
   }
   _resolveAns(job) {
