@@ -1519,6 +1519,7 @@ class ChatView {
         this._refreshArtifacts({ open: true }); // lane artifacts-model: the Artifacts chip reads the server's registry (the whole conversation, not the loaded slab)
         this._paintOutboxChip(); // lane outbox-session-chip: the session's ids are known now — the chip re-asks the held Outbox rows
         if (msg.normEpoch) this._normEpoch = msg.normEpoch;
+        this._atStart = false; this._historyAt = msg.historyAt === true;   // E7 step one (主开发 r9141 (4)): the hub says the road on EVERY attach — the setting off, a harness without ids, a paired machine's: false
         if (msg.remoteState) this._statusBar?.setRemoteState(msg.remoteState);
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
@@ -3592,9 +3593,12 @@ class ChatView {
     return null;
   }
 
-  async _extendTop(count = 50) {
+  async _extendTop(count = 50, { index = false } = {}) {
     if (this._suspended) return; // hidden-desktop window: no paging (inc-mtd1d0ft)
     if (this._loading || this._windowStart <= 0) return;
+    // E7 STEP ONE (主开发 r9141): a view on the «history-at» road never pages OLDER by index — its older page names the window's first
+    // card by id (then by line) through the seek sentinel's loader; `index` = the one ask the hub sent back to the index road
+    if (!index && this._historyAtOn() && !this._teleported) { const s = this._installSeekSentinel(); return this._loadEarlierGap(s, null, { via: 'history-at' }); }
     this._loading = true;
     this._extendingTop = true; // the scroll handler never re-pins under an upward page (_repinVerdict)
     const endLoad = this._beginHistoryLoad(t('Loading earlier messages…'));
@@ -3922,6 +3926,9 @@ class ChatView {
    *  older page (the first ask too: the cursor starts at the stamp's line — a live window's, or a history window's own kept at its
    *  attach). A jump's whole-file read takes no ceiling and keeps the release's ids. */
   _gapSidQ() { return this.sessionId ? `&sid=${encodeURIComponent(this.sessionId)}` : ''; }
+  /** E7 STEP ONE (主开发 r9141 / r9254): is the «history-at» road open for this view (the hub said so on its last attach), and its query word */
+  _historyAtOn() { return this._historyAt === true && !!this._canPaginate && !this._readOnly; }
+  _atQ() { return this._historyAtOn() ? '&at=1' : ''; }
 
   // Gap fetch with an explicit ok/fail verdict. `.then(r=>r.json()).catch(()=>null)`
   // collapsed "server said there is no more history" and "the request failed"
@@ -4193,7 +4200,7 @@ class ChatView {
     try {
       const base = this._gapQueryBase();
       if (!base) return;
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${press ? '&press=1' : ''}`);
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? '&press=1' : ''}`);   // E7 (history-at): the turn map by line for every file
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
@@ -4429,7 +4436,7 @@ class ChatView {
       // drops the seek slab with the same removal — outside the zone by
       // construction (it sits above the cards this trim removes) and inside
       // the same anchored section, so the viewport does not move.
-      const leavesZero = !this._teleported && this._windowStart === 0;
+      const leavesZero = !this._teleported && (this._windowStart === 0 || this._historyAtOn());   // E7: under «history-at» the slab sits above the window's first card, wherever it starts
       anchored = this._withViewportAnchor(() => { for (let i = 0; i < n; i++) drop(els[i]); if (leavesZero) this._dropGapSlab('trimTop', zone); });
       this._windowStart += cut();
     }
@@ -4461,6 +4468,7 @@ class ChatView {
     for (const el of els) el.remove();
     const s = this._seekSentinel;
     if (s) { s._gapCursor = null; s._gapAnchor = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1; }
+    this._atStart = false;   // E7: the older pages are gone — the road asks again from the window's first card
     // the slab's stable-heights regime ends with it (see _loadEarlierGap) — no
     // jump-target replay: this runs inside the trim's own anchored section
     if (!this._teleported) this._setStableHeights?.(false, { recenter: false, why: 'gapDrop' });
@@ -4747,7 +4755,9 @@ class ChatView {
    *  this first: with nothing above, a wheel-up at the top pages nothing, unpins nothing and carries nothing
    *  (_noEarlier), and the scroll handler's pageUp does not fire. */
   _hasEarlier() {
-    if (this._teleported || this._windowStart > 0) return true;
+    if (this._teleported) return true;
+    if (this._historyAtOn() && this._atStart) return false;   // E7: the road read up to the file's first line (_finishSeek)
+    if (this._windowStart > 0) return true;
     if (!this._gapMinimapActive) return false;
     const s = this._seekSentinel;
     return !!(s && s.isConnected && (s._gapCursor == null || s._gapCursor > 0));

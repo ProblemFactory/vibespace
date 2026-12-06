@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { anchorOf } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -94,7 +95,7 @@ export function installChatSeek(ChatView) {
       const base = this._gapQueryBase();
       if (!base) return;
       this._trace?.('gapDown:req', { cursor: this._gapCursorDown });
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1`);
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=2000&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask
       if (this._disposed || !this._teleported) return;
       if (!r.ok) {
         this._trace?.('gapDown:fail', { cursor: this._gapCursorDown });
@@ -411,6 +412,7 @@ export function installChatSeek(ChatView) {
     this._clearWheelCarry?.('gapReset');   // a carried notch is stale after a full-window jump (verifier r1)
     this._teleported = false;   // a full-window jump exits teleport mode
     this._gapCursorDown = null;
+    this._atStart = false;   // E7: the window moved — the road asks again from its first card
     clearTimeout(this._cvRestoreTimer);
     // Restore content-visibility for the live tail (we forced it off to stabilize
     // a jumped-to slab's scroll — the tail can be long, so it wants the culling).
@@ -438,8 +440,9 @@ export function installChatSeek(ChatView) {
     // Tail mode: load the registered tail to completion first — the sentinel
     // loads history BELOW line tailStartLine, which must sit above a fully
     // rendered tail. Teleport mode has no registered tail, so skip this.
-    if (!this._teleported && this._windowStart > 0) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
-    if (!this._teleported && this._windowStart > 0) { await this._extendTop(); return; }
+    const atOn = this._historyAtOn() && !this._teleported;   // E7 STEP ONE (主开发 r9141): older pages by id, then by line — never the window's index pages
+    if (!this._teleported && this._windowStart > 0 && !atOn) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
+    if (!this._teleported && this._windowStart > 0 && !atOn) { await this._extendTop(); return; }
     markerEl._gapLoading = true;
     const origLabel = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = t('Loading…'); }
@@ -459,7 +462,18 @@ export function installChatSeek(ChatView) {
       const base = this._gapQueryBase();
       if (!base) return;
       // First fire: discover the boundary; cursor starts at the tail edge.
-      if (markerEl._gapCursor == null) {
+      // E7 (r9141 (6)): under «history-at» the first older page names the window's ANCHOR — its first card that carries an id — and the
+      // hub answers the lines up to and INCLUDING that card's line; a window with no such card asks that page by index
+      let atAnchor = null;
+      if (atOn && markerEl._gapCursor == null) {
+        if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }   // the window holds the file's first line
+        atAnchor = anchorOf(this._messages);
+        if (!atAnchor) { this._trace?.('atUp:index', { why: 'no-anchor' }); return this._extendTop(50, { index: true }); }   // (the finally below ends this load's span)
+        let gapA = markerEl.nextElementSibling;
+        while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
+        markerEl._gapAnchor = gapA;
+      }
+      if (!atOn && markerEl._gapCursor == null) {
         const b = this._gapBounds;
         let tailStartLine = b?.tailStartLine;
         if (!Number.isFinite(tailStartLine)) {
@@ -481,7 +495,7 @@ export function installChatSeek(ChatView) {
         while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
         markerEl._gapAnchor = gapA;
       }
-      if (markerEl._gapCursor <= 0) { this._finishSeek(markerEl, btn); return; }
+      if (!atAnchor && markerEl._gapCursor <= 0) { if (atOn) this._atStart = true; this._finishSeek(markerEl, btn); return; }
       // Teleport mode reads across the whole file (whole=1); tail mode stops at
       // tailStartLine (the registered tail lives below).
       const whole = this._teleported ? '&whole=1' : '';
@@ -493,7 +507,8 @@ export function installChatSeek(ChatView) {
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
       // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
       // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&endLine=${markerEl._gapCursor}&count=2000${whole}${this._gapSidQ()}${auto ? '' : '&press=1'}`);
+      const where = atAnchor ? `&at=1&before=${encodeURIComponent(atAnchor)}` : atOn ? `&at=1&endLine=${markerEl._gapCursor}` : `&endLine=${markerEl._gapCursor}${whole}`;   // E7: by id, then by line
+      const r = await this._gapFetch(`/api/session-history-gap?${base}${where}&count=2000${this._gapSidQ()}${auto ? '' : '&press=1'}`);
       if ((markerEl._gapEpoch || 0) !== epoch) { this._trace?.('gapUp:stale', { epoch, now: markerEl._gapEpoch }); return; }
       // THE incident this whole function was hardened for: `.catch(()=>null)`
       // made a transient failure (server restart mid-scroll, remote slab
@@ -504,6 +519,18 @@ export function installChatSeek(ChatView) {
       // leaves the cursor untouched and never reaches _finishSeek.
       if (!r.ok) { this._trace?.('gapUp:fail', { why: 'fetch', code: r.code || null }); failed(true, r.code || null); return; }
       const data = r.data;
+      // E7 (r9141 (4) (7)): the hub sent this page back by NAME — the road closed (the setting, the harness, a paired machine), an id it
+      // could not place, a range not ready inside the resident. The FIRST page (nothing drawn by the road yet) goes by index; a later one
+      // keeps what is drawn and says so (a window is never redrawn under a person)
+      if (atOn && data && (data.refused || data.anchor === 'unplaced')) {
+        const code = data.refused || 'anchor-unplaced';
+        this._trace?.('atUp:back', { code, cause: data.cause || data.why || null, first: atAnchor ? 1 : 0 });
+        // the ROAD CLOSED (the owner turned history.rangeCards off): this view goes back to the index road whole — the older pages the road
+        // drew are dropped (an index page above the window would draw their cards twice), the one place this step redraws: said in the kb
+        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); return this._extendTop(50, { index: true }); }
+        if (atAnchor) return this._extendTop(50, { index: true });   // the first page: by index (the finally below ends this load's span)
+        failed(true, code); return;   // a later page (an anchor is not asked again): the retry row, what is drawn kept
+      }
       const msgs = data?.messages || [];
       const scrollHeightBefore = this._messageList.scrollHeight;
       const scrollTopBefore = this._messageList.scrollTop;
@@ -780,7 +807,7 @@ export function installChatSeek(ChatView) {
     const start = Math.max(0, line - 300);
     this._trace?.('teleport:req', { line, start });
     const endLoad = this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
-    const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1`);
+    const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}`);   // E7 (r9141 (9)): the stamp's sid rides it
     endLoad();
     if (this._disposed) return null;
     if (!r.ok) {

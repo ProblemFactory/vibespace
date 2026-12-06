@@ -837,7 +837,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     H.store.warmTranscript = async () => { warms.n++; return true; };
     H.store.warmTaskState = async () => { warms.n++; return true; };
     const SHOW_CAPS = ['op-seq', 'history-on-show'];
-    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null } = {}) => {   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read
+    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null, setting = null } = {}) => {   // E7: `setting` = the hub's serverSetting   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read
       const sessions = new Map(), cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0, fullRaws: 0, fetches: 0 };
       const reader = (s0, id, opts) => {
         const ringOnly = !!(opts && opts.ringOnly === true);
@@ -847,7 +847,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       };
       const hosts = { fetchTranscript: async () => { cnt.fetches++; } };
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
-        broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader, ...(host ? { hosts } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+        broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader, ...(host ? { hosts } : {}), ...(setting ? { serverSetting: setting } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
       const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
       WSHx.registerWsHandler(wss, ctx);
       const sids = Array.from({ length: n }, (_, i) => `sb-${tag}-${i}`);
@@ -1220,6 +1220,24 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             `C3 SECOND FOLLOW (r9049 (1)) THE PACE: ${C3_PACE} — no turn past the law's 250 ms`, JSON.stringify({ rA: { done: rA.done, kind: rA.kind, why: rA.why }, ring: L.s._ringChars, rP, actMax, passMax }));
         }
         HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
+      }
+      // ── E7 STEP ONE (主开发 r9141 (4) (5)): THE ATTACH ANSWER SAYS THE ROAD — `historyAt` true only while the page said «history-at», the
+      // setting history.rangeCards is on (unset: its default, on), the harness's cards carry their record's uuid and the conversation is
+      // this machine's; the real attach, one fact taken away at a time ──
+      {
+        const AT_CAPS = [...SHOW_CAPS, 'history-at'];
+        const answerOf = async (tag, { caps = AT_CAPS, backend = 'claude', host = null, setting = null } = {}) => {
+          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+          const R = rigB(WSH, 1, tag, { backend, host, setting }), sid = R.sids[0], A = R.connect();
+          A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps, shown: false }));
+          const got = await until(() => R.attached(A, sid).length === 1, 4000);
+          const f = R.attached(A, sid)[0] || {};
+          return got ? f.historyAt : 'no-answer';
+        };
+        const AT = { open: await answerOf('e7-open'), noWord: await answerOf('e7-noword', { caps: SHOW_CAPS }), on: await answerOf('e7-on', { setting: (k) => (k === 'history.rangeCards' ? true : undefined) }),
+          off: await answerOf('e7-off', { setting: (k) => (k === 'history.rangeCards' ? false : undefined) }), codex: await answerOf('e7-codex', { backend: 'codex' }), paired: await answerOf('e7-paired', { host: 'machine-b' }) };
+        ok(AT.open === true && AT.on === true && AT.noWord === false && AT.off === false && AT.codex === false && AT.paired === false,
+          `E7 STEP ONE (主开发 r9141 (4) (5)): the attach answer says the road — open for a page that said «history-at» (the setting unset or on); closed without the word, with history.rangeCards OFF (the one rollback: index paging whole), for a codex conversation (its cards carry no uuid: never a guessed line) and for a paired machine's — ${JSON.stringify(AT)}`, JSON.stringify(AT));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
@@ -2136,7 +2154,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
   const letGoFn = (cvSrc.match(/\n  _onHistoryLetGo\(msg = null\) \{\n[\s\S]*?\n  \}\n/) || [''])[0];
   ok(/session\._historyLoaded = false;[^\n]*\n  session\._loadedAt = 0;\n  const done = deps\.rebuildHistory\(session, sid, sm\.raw\(\), \{[^\n]*notLoaded: 'not_shown'/.test(hrSrc) && !/drafts|uploads|saveDraft|stateSync|getSyncStore/i.test(hrSrc.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, ''))
     && /if \(hidden && !session\._historyNotLoaded\) \{/.test(wsSrc) && wsSrc.includes("require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });")
-    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('{ const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
+    && wsjs.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at'];") && wsjs.includes("(d.type === 'attach' || d.type === 'create') && !d.caps ? { ...d, caps: ATTACH_CAPS }") && fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8').includes('{ const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }') && /this\._seqPoisoned = true;\n    try \{ this\._reattach\(\); \} catch \{ \}/.test(letGoFn) && !/_chatInput|clearDraft|saveDraft|_upload/.test(letGoFn),
     'C3: ONE act (history-release.js clears «loaded» in the turn it rebuilds from the ring as not_shown) wired once by the ws-handler; it touches no page store (the typed words live in the drafts store and the box, an upload in the box); the page says the caps word on its attach AND its create (the creating page\'s client entry keeps it) and, at the frame, re-attaches by the reorder heal\'s road — its box untouched', JSON.stringify({ letGoFn: letGoFn.length }));
 }
 
