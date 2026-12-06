@@ -98,7 +98,7 @@ try {
       await s.land(ACCT, [th(3, { title: 'Made-up thread 3, again' }), ...range(10, 15)]); await s.settled(ACCT);
       return { c0, c: s.counts(ACCT), l3: await look(s, 'c3'), l12: await look(s, 'c12') };
     };
-    const NO_A = anchored(STORE_SRC, '    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) X.shadow(gen, t.print);\n', '', 'law (a)');
+    const NO_A = anchored(STORE_SRC, '    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) sh(t.print);\n', '', 'law (a)');   // C5 unit C: the swap's shadow moves the counts too
     const [g, r] = await Promise.all([lawA(storeAt('i-a').start()), lawA(storeAt('i-a-red', {}, storeCopy(NO_A, 'no-a')).start())]);
     ok(g.c0.rows === 10 && g.c0.live === 10 && g.c.rows === 16 && g.c.dead === 1 && g.c.shadowed === 1 && g.c.live === 14 && g.l3 === null && !!g.l12 && g.l12.title === 'Made-up thread 12',
       `the older copy dead, the newer one shadowed: ${JSON.stringify(g.c)}; c3 answers none (the hot index owns it), c12 «${g.l12 && g.l12.title}»`);
@@ -126,7 +126,7 @@ try {
     };
     // the green beside every red (each a copy, its own folder and reader): law (d) cut, the reader writing F, and r8142 (8)'s — law (c),
     // keyed first, the one-writer law for H, A, O, K, T
-    const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);\n', '', 'law (d)');
+    const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) sh(pr);\n', '', 'law (d)');   // C5 unit C: the swap's shadow moves the counts too
     const WRITES_F = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    m.gen.F.fill(0);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'the reader writing F');
     const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }',
       '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && A.kept && !A.gone)) return null; return { ...A.kept, rows: A.kept.rows + A.tail.length, live: A.kept.live + A.tail.length }; }', 'counts read the tail'),

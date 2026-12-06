@@ -60,7 +60,12 @@ function derive(ix, alloc = plainAlloc) {
     if (j - i > 1) { let top = -1; for (let k = i; k < j; k++) top = Math.max(top, segOf(K[k]).seg); for (let k = i; k < j; k++) if (segOf(K[k]).seg !== top) F[K[k]] |= DEAD; }
     i = j;
   }
-  return Object.freeze({ ...ix, K, T, L: liveBits(ix.F, T, n, alloc), meter: { hops: 0 } });
+  // C5 unit C (主开发 r9321): THE GENERATION's COUNTS AND ITS SEGMENTS' TIMES, computed HERE (the reader's) from the bits it was handed —
+  // the main thread never walks a generation: its swap and ready start from these and move them by each shadow's own answer
+  let dead = 0, shadowed = 0, liveN = 0;
+  for (let i = 0; i < n; i++) { const f = F[i]; if (f & DEAD) dead++; else if (f & SHADOWED) shadowed++; else liveN++; }
+  const segT = ix.table.map((g) => { let mx = -Infinity, mn = Infinity; for (let o = g.first; o < g.first + g.rows; o++) { const a = A[o]; if (a > mx) mx = a; if (a < mn) mn = a; } return { seg: g.seg, first: g.first, rows: g.rows, maxAt: mx, minAt: mn }; });
+  return Object.freeze({ ...ix, K, T, L: liveBits(ix.F, T, n, alloc), meter: { hops: 0 }, kept0: { rows: n, dead, shadowed, live: liveN }, segT });
 }
 /** C5 unit B (主开发 r9321): THE LIVE BITMAP of T's places — level 0: bit p set while T[p]'s ord is live; level k+1: bit w set while
  *  level k's word w holds any bit; up to a level of one word. Built whole here (the reader's, with the generation), from the bits this
@@ -132,7 +137,7 @@ function clearPlace(ix, p) {
   for (let k = 0; k < L.length; k++) { const w = p >>> 5; L[k][w] &= ~(1 << (p & 31)); if (L[k][w]) return; p = w; }
 }
 /** C5 unit B: a DEAD mark set by the main thread (a segment a page found torn) — its place leaves the bitmap too */
-function dead(ix, ord) { if (ix.F[ord] & DEAD) return; const was = live(ix, ord); ix.F[ord] |= DEAD; if (was) clearPlace(ix, posOf(ix, ord)); }
+function dead(ix, ord) { if (ix.F[ord] & DEAD) return 0; const was = live(ix, ord); ix.F[ord] |= DEAD; if (was) clearPlace(ix, posOf(ix, ord)); return was ? 1 : 2; }   // C5 unit C: 1 a live ord, 2 a shadowed one, 0 none
 /** The counts F10 keeps: rows, dead, shadowed, and the live (in the list's sums). */
 function counts(ix) {
   let dead = 0, shadowed = 0, liveN = 0;

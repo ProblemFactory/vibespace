@@ -224,7 +224,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
           A.verdict = { kind: 'lost', why: `its manifest was missing while the record had used ${checkNext} segment numbers: a new one starts at ${checkNext}` };
           sayOnce(`lost:${acct}`, `[channels] a cold archive's manifest was missing (the record had used ${checkNext} segment numbers): a new one starts there — no old segment is read or written over`);
         }
-        A.gen = X.empty(X.sharedAlloc); A.kept = X.counts(A.gen); A.readyDone = true;
+        A.gen = X.empty(X.sharedAlloc); A.kept = { ...A.gen.kept0 }; A.readyDone = true;
         return answerOf(A);
       }
       const why = heldWhy(r, acct);
@@ -257,9 +257,11 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         A.gen = b.gen; A.kept = null;   // C4a: counted once its shadows are set again (below)
       } finally { A.building = 0; }   // the build's reservation released only once its generation counts (the round's should: no window counted nowhere)
       // the first generation: every hot print the store holds, shadowed — IN SLICES (C3, r8393 must 1: a retried ready with a full set)
+      // C4a (主开发 r8567): THE COUNTS KEPT — C5 unit C: the reader's counts of the generation, moved by each shadow's own answer (the
+      // main thread never walks a generation); the hot set iterated, never spread (a print added meanwhile is shadowed too)
+      A.kept = { ...A.gen.kept0 };
       let k = 0;
-      for (const pr of [...A.hot]) { X.shadow(A.gen, pr); if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
-      A.kept = X.counts(A.gen);   // C4a (主开发 r8567): THE COUNTS KEPT — one walk a generation; a shadow moves them in the turn of its cause
+      for (const pr of A.hot) { const m = X.shadow(A.gen, pr); A.kept.live -= m; A.kept.shadowed += m; if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
       A.readyDone = true;
       return answerOf(A);
     })();
@@ -394,24 +396,28 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
    *  the NEW segment that is hot (a) and every print shadowed while the merge ran (d); then the tail's drop */
   function swap(A, gen, seg) {
     A.gen = gen;
-    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) X.shadow(gen, t.print);
-    if (A.sinceMerge) for (const pr of A.sinceMerge) X.shadow(gen, pr);
+    // C5 unit C (主开发 r9321): the new generation's counts come WITH it from the reader — moved here by each shadow and dead mark's own
+    // answer, never a walk of the generation on this thread (still this one turn)
+    const kept = { ...gen.kept0 }, sh = (pr) => { const m = X.shadow(gen, pr); kept.live -= m; kept.shadowed += m; };
+    for (const t of A.tail) if (t.seg === seg && A.hot.has(t.print)) sh(t.print);
+    if (A.sinceMerge) for (const pr of A.sinceMerge) sh(pr);
     A.sinceMerge = null;
     A.tail = X.dropTail(A.tail, seg);
-    for (const s of A.tornNow.keys()) deadSeg(gen, s);   // C4a (r8627): a segment a page found torn stays out of the new generation too
-    A.kept = X.counts(gen);   // C4a: the new generation counted once, its shadows set again (still this one turn)
+    for (const s of A.tornNow.keys()) moveDead(kept, deadSeg(gen, s));   // C4a (r8627): a segment a page found torn stays out of the new generation too
+    A.kept = kept;
   }
   /** C4a (主开发 r8627): every ord of one segment DEAD in a generation (the main thread's own F; the merge derives DEAD again, so the
    *  swap sets it again from tornNow) */
-  function deadSeg(gen, seg) { const g = gen && gen.table.find((x) => x.seg === seg); if (!g) return; for (let o = g.first; o < g.first + g.rows; o++) X.dead(gen, o); }   // C5 unit B: each place leaves the live bitmap
+  function deadSeg(gen, seg) { const d = { live: 0, shadowed: 0 }, g = gen && gen.table.find((x) => x.seg === seg); if (!g) return d; for (let o = g.first; o < g.first + g.rows; o++) { const w = X.dead(gen, o); if (w === 1) d.live++; else if (w === 2) d.shadowed++; } return d; }   // C5 unit B: each place leaves the live bitmap; unit C: how many of each
+  /** C5 unit C: kept counts moved by a segment's dead marks (deadSeg's answer) — never a recount */
+  const moveDead = (kept, d) => { if (!kept || !d) return; kept.live -= d.live; kept.shadowed -= d.shadowed; kept.dead += d.live + d.shadowed; };
   /** C4a (主开发 r8627): SEGMENTS A LIST PAGE FOUND TORN (its file missing or short, a line that does not prove) — marked as the build
    *  marks them: their threads out of every count and every page NOW (dead in this generation and every later one), the manifest says
    *  so (the next start's build skips them), the lists told. A read that FAILED (EIO, a deadline) marks nothing (C1b's law). */
   function tearAt(A, tears) {
     const fresh = [...tears].filter(([seg]) => !A.tornNow.has(seg) && !(A.manifest && A.manifest.torn.some((t) => t.seg === seg)));
     if (!fresh.length || !A.gen) return;
-    for (const [seg, reason] of fresh) { A.tornNow.set(seg, reason); deadSeg(A.gen, seg); }
-    A.kept = X.counts(A.gen);
+    for (const [seg, reason] of fresh) { A.tornNow.set(seg, reason); moveDead(A.kept, deadSeg(A.gen, seg)); }   // C5 unit C: the counts moved, never recounted
     sayOnce(`page-torn:${A.acct}`, `[channels] a cold archive's segment was found torn by a list page (${fresh.map(([s, r]) => `${s} ${r}`).join(', ')}): its threads are out of every count and page, and its manifest says so`);
     const p = A.landing.then(() => markTorn(A, fresh.map(([seg, reason]) => ({ seg, reason }))));
     A.landing = p.catch(() => { });
@@ -657,6 +663,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   // build marks it, skipped and counted; a failed read of one segment skips that segment, counted — never the whole scan.
   const SEG_TIMES = new WeakMap();   // gen → [{seg, first, rows, maxAt, minAt}]: every ord's time, live or not (a bound on the live ones)
   function segTimes(gen) {
+    if (gen.segT) return gen.segT;   // C5 unit C: the reader's, with the generation (the walk below only for a generation of before it)
     let t = SEG_TIMES.get(gen);
     if (t) return t;
     t = gen.table.map((g) => { let mx = -Infinity, mn = Infinity; for (let o = g.first; o < g.first + g.rows; o++) { const a = gen.A[o]; if (a > mx) mx = a; if (a < mn) mn = a; } return { seg: g.seg, first: g.first, rows: g.rows, maxAt: mx, minAt: mn }; });

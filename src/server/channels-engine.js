@@ -3644,7 +3644,7 @@ function create(deps = {}) {
     const by = rowFactsNow();
     const out = { all: 0, byAdapter: {} };
     const cd = coldOf();   // B-f37d C4a (主开发 r8567 line 7): a READY account's live older threads add to exactly ONE sum — its conversations
-    for (const rec of adapters) { let n = (by.get(rec.id) || {}).conversations || 0; if (cd && cd.has(rec) && coldListState(cd, rec).state === 'ready') { const k = store.cold.counts(rec.id); if (k) n += k.live; } out.byAdapter[rec.id] = n; if (listedAccount(rec)) out.all += n; }
+    for (const rec of adapters) { let n = (by.get(rec.id) || {}).conversations || 0; if (cd && cd.has(rec) && coldSeenState(cd, rec).state === 'ready') { const k = store.cold.counts(rec.id); if (k) n += k.live; } out.byAdapter[rec.id] = n; if (listedAccount(rec)) out.all += n; }
     return out;
   }
   /** The rail badge's two numbers, nothing else (`?scope=totals`). */
@@ -4026,6 +4026,15 @@ function create(deps = {}) {
     if (st.state === 'ready') { const k = st.verdict ? st.verdict.kind : null; if (k === 'held' || k === 'adoptable') return { state: 'held', code: k === 'held' ? 'cold-held' : 'cold-adoptable' }; }
     return st.state === 'ready' ? { state: 'ready' } : { state: 'pending' };
   }
+  /** C5 unit C (主开发 r9321): THE FIRST SCREEN's LOOK — an archive's state as coldListState answers it, but KICKING NOTHING: an archive
+   *  nobody asked for stays «unread» (the panel draws no note for it) until a page or a door asks; the start never builds every archive */
+  function coldSeenState(cd, rec) {
+    const st = cd.coldState(rec);
+    if (st.state === 'unread') return { state: 'unread' };
+    if (st.state === 'failed') return { state: 'failed', code: ChannelsColdDoors.WORDS[st.code] ? st.code : 'archive-unreadable' };
+    if (st.state === 'ready') { const k = st.verdict ? st.verdict.kind : null; if (k === 'held' || k === 'adoptable') return { state: 'held', code: k === 'held' ? 'cold-held' : 'cold-adoptable' }; }
+    return st.state === 'ready' ? { state: 'ready' } : { state: 'pending' };
+  }
   const coldCodeOf = (st) => (st.state === 'pending' ? 'archive-not-ready' : st.code || 'archive-unreadable');
   /** a cold row as the list draws it: the eight facts of the line through the same rowView, marked older */
   function coldView(rec, x, ctx) {
@@ -4042,14 +4051,14 @@ function create(deps = {}) {
   function coldAccountView(rec, view) {
     const cd = coldOf();
     if (!cd || !cd.has(rec)) return view;
-    const st = coldListState(cd, rec), k = st.state === 'ready' ? store.cold.counts(rec.id) : null;
+    const st = coldSeenState(cd, rec), k = st.state === 'ready' ? store.cold.counts(rec.id) : null;   // C5 unit C: the first screen kicks nothing
     return { ...view, archive: { state: st.state, ...(k ? { archived: k.live } : {}), ...(st.code ? { code: st.code } : {}) } };
   }
   /** C4a (line 8): an archived READY account's kept older heads as rows (each tested against the hot map: the hot row wins) — null for
    *  an account with none (the release's heads); kept rows fewer than the head while the account holds more ⇒ a refill (never awaited) */
   function coldHeadsOf(rec, ctx) {
     const cd = coldOf();
-    if (!rec || !cd || !cd.has(rec) || coldListState(cd, rec).state !== 'ready') return null;
+    if (!rec || !cd || !cd.has(rec) || coldSeenState(cd, rec).state !== 'ready') return null;   // C5 unit C: the first screen kicks nothing
     const kept = store.cold.heads(rec.id);
     if (!kept) return null;
     const live = kept.filter((x) => !store.index.has(x.key));
@@ -4209,6 +4218,7 @@ function create(deps = {}) {
   // B-f37d C4d (主开发 r9231 (3)): A PERSON's ASK IS NEVER HELD BY AGENTS — the agents' scans have a share of their own INSIDE the line
   // (at most AGENT_SCANS_MAX of the running, AGENT_WAIT_MAX of the waiting), a person's ask goes ahead of every waiting agent ask, and a
   // full line gives up its newest waiting agent ask (that agent is told busy) before it ever tells a person busy
+  const coldAgentMeter = { judged: 0, judgeTurns: 0 };   // C5 unit C: the agents' older lines judged and the turns given back between slices (the scale gate's seam)
   const AGENT_SCANS_MAX = 2;
   const AGENT_WAIT_MAX = 8;
   const AGENT_WAIT_ONE = 2;   // C4d's follow (r9321 F5): one conversation holds at most two of the agents' waiting places (an agent looping over words starves none)
@@ -12148,7 +12158,7 @@ function create(deps = {}) {
     get stopped() { return stopped; },
     get timer() { return timer; },
     get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
-    get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS, pageOrder: FO.pageOrder, afterCursor: FO.afterCursor }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
+    get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS, pageOrder: FO.pageOrder, afterCursor: FO.afterCursor, meter: coldAgentMeter }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
   };
   const {
     mayUseFor,   // unit what-it-may-use (channels-access)
