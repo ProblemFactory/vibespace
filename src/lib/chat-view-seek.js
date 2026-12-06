@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
 import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, rangeNoteWords, probeFailedWords } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
-import { anchorOf, backRoad } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
+import { anchorOf, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
 
 // THE CARD A PERSON IS READING STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT; every notch moves the view exactly
 // its own distance, once (主开发 r2251 / r2395; the block's hosted run, test-chat-paging gap-up-hold-1). Measured (three probes,
@@ -472,13 +472,11 @@ export function installChatSeek(ChatView) {
         markerEl._gapAnchor = gapA;
         atAnchor = anchorOf(this._messages);
         // 主开发 r9361 (NOT READ IS NEVER EMPTY AND NEVER THE END): a window with no anchor takes the road that CAN read — the hub's list
-        // above it by index, else the LINE road from the resident's start (this very ask), else the retry row by name
+        // above it by index, else the LINE road from the resident's start, else the retry row by name (_atGoBack)
         if (!atAnchor) {
-          const road = this._atBackRoad();
-          this._trace?.('atUp:back', { code: 'no-anchor', road, first: 1 });
-          if (road === 'index') return this._extendTop(50, { index: true });   // (the finally below ends this load's span)
-          if (road === 'say') { failed(true, 'anchor-unplaced'); return; }
-          markerEl._gapCursor = this._gapBounds.tailStartLine;   // 'line': asked below as `at=1&endLine=`
+          this._trace?.('atUp:back', { code: 'no-anchor', first: 1 });
+          await this._atGoBack(markerEl, btn, 'anchor-unplaced', null, failed, { auto });
+          return;
         }
       }
       if (!atOn && markerEl._gapCursor == null) {
@@ -536,18 +534,15 @@ export function installChatSeek(ChatView) {
         // the ROAD CLOSED (the owner turned history.rangeCards off): this view goes back to the index road whole — the older pages the road
         // drew are dropped (an index page above the window would draw their cards twice), the one place this step redraws: said in the kb
         // r9361: and at the window's top, where no index page can read, the release's road takes the ask again (the road is closed now)
-        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
-        // 主开发 r9361, THE MUST (NOT READ IS NEVER EMPTY AND NEVER THE END): the FIRST page sent back takes the road that CAN read — the hub's
-        // list above the window by index; at the hub's first card the LINE road from the resident's start (asked again at once: the hub
-        // answers the range or E1's slab with its note there, the release's road); else the retry row by name — never nothing
-        if (atAnchor) {
-          const road = this._atBackRoad();
-          this._trace?.('atUp:road', { code, road });
-          if (road === 'index') return this._extendTop(50, { index: true });   // (the finally below ends this load's span)
-          if (road === 'line') { markerEl._gapCursor = this._gapBounds.tailStartLine; setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-line' }), 0); return; }
-          failed(true, code); return;
-        }
-        failed(true, code); return;   // a later page (an anchor is not asked again): the retry row with its cause, what is drawn kept
+        // (r9421: the road's cursor goes with its pages even when none was left to drop — a trimmed slab's line is not the release's ask)
+        if (data.refused === 'history-at-off') { this._historyAt = false; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); markerEl._gapCursor = null; if (this._windowStart > 0) return this._extendTop(50, { index: true }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off' }), 0); return; }
+        // 主开发 r9421 (c): the hub says its PRESENT resident start with every answer — the road back reads from it, never from a start the
+        // page learned before the file was rewritten (a rewind, a compaction)
+        this._atAdoptStart(data);
+        // 主开发 r9361, THE MUST (NOT READ IS NEVER EMPTY AND NEVER THE END) + r9421 (a): the FIRST page sent back, and a LATER page sent back
+        // range-not-ready, take the road that CAN read (_atGoBack) — never nothing, never a promise that cannot come true
+        if (atAnchor || data.refused === 'range-not-ready') { await this._atGoBack(markerEl, btn, code, data, failed, { later: !atAnchor, auto }); return; }
+        failed(true, code); return;   // (a later page asks by line: only range-not-ready comes back for it)
       }
       const msgs = data?.messages || [];
       const scrollHeightBefore = this._messageList.scrollHeight;
@@ -682,8 +677,39 @@ export function installChatSeek(ChatView) {
     }
   },
 
-    /** 主开发 r9361: the road a first older page the hub sent back takes (src/history-at.js backRoad) — this view's window and resident */
-    _atBackRoad() { return backRoad({ windowStart: this._windowStart, tailStartLine: this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine) ? this._gapBounds.tailStartLine : null }); },
+    /** 主开发 r9361 / r9421: the road a page the hub sent back takes (src/history-at.js backRoad) — this view's window and resident */
+    _atBackRoad({ later = false, cursor = null } = {}) { return backRoad({ windowStart: this._windowStart, tailStartLine: this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine) ? this._gapBounds.tailStartLine : null, later, cursor }); },
+
+    /** 主开发 r9361 / r9421: a page the hub sent back takes the road that CAN read — the hub's list above the window by index (a first page);
+     *  the LINE road from the resident's start (asked again at once); (b) a page at the hub's first card that does not know that start asks
+     *  for it ONCE (the release's own info ask) before it speaks; else the retry row, its sentence true for its cause (rowCode) — or, when
+     *  the resident starts at line 0, the window holds the file's first line: that is the start, said as the start. */
+    async _atGoBack(markerEl, btn, code, data, failed, { later = false, auto = false } = {}) {
+      if (this._windowStart === 0 && !(this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine))) {
+        const learned = await this._atLearnStart(auto);
+        if (!learned.ok) { failed(true, learned.code || null); return; }   // the info ask's own cause, by name
+      }
+      const road = this._atBackRoad({ later, cursor: markerEl._gapCursor });
+      this._trace?.('atUp:road', { code, road, later: later ? 1 : 0 });
+      if (road === 'index') { this._extendTop(50, { index: true }); return; }   // (the caller's finally ends this load's span)
+      if (road === 'line') { markerEl._gapCursor = this._gapBounds.tailStartLine; setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-line' }), 0); return; }
+      if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._atStart = true; this._finishSeek(markerEl, btn); return; }
+      failed(true, this._atRowCode(code, data && data.why));
+    },
+    /** r9421 (b): the resident's start from the hub, ONCE (the release's info ask, under the road's word) → { ok, code? } */
+    async _atLearnStart(auto = false) {
+      const base = this._gapQueryBase();
+      if (!base) return { ok: false };
+      const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}${this._atQ()}${auto ? '' : '&press=1'}`);
+      if (!info.ok) return { ok: false, code: info.code || null };
+      const t = info.data && info.data.gap ? info.data.gap.tailStartLine : null;
+      if (Number.isInteger(t)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: t };
+      return { ok: true };
+    },
+    /** r9421 (c): the hub's present resident start, said with its answer, is the one the road back reads from */
+    _atAdoptStart(data) { if (data && Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: data.tailStartLine }; },
+    /** r9421 (a): the row's code word (src/history-at.js rowCode) */
+    _atRowCode(code, why) { return rowCode(code, why); },
 
     _finishSeek(markerEl, btn) {
     this._trace?.('seek:finish', { st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight });

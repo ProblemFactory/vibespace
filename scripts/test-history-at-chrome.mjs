@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // E7 STEP ONE «history-at» ON A REAL PAGE (memo 3 §E7 «one position on the wire»; 主开发 r9141 / r9254; lane bl-chat-a). A scratch hub
 // (hub-boot.mjs) with a stand-in `claude` (init for the resumed id, then idle — no vendor, VS_NO_REAL_CLI) and headless Chrome over raw
-// CDP; three conversations opened by the page's own resume road and attached by its own reconnect road (shown: loaded whole):
+// CDP; conversations opened by the page's own resume road and attached by its own reconnect road (shown: loaded whole):
 //   E — long (2600 records, real uuids): the attach answer says `historyAt: true`; REAL WHEEL GESTURES page it up to its first message —
 //       NO index ask on the wire (no /api/session-messages?offset=), the first older page names the window's anchor (`at=1&before=`),
 //       every later one a line (`at=1&endLine=`), each with the stamp's `sid`; every card drawn ONCE, the drawn ids the very ids the hub's
@@ -10,7 +10,12 @@
 //   F — opened with history.rangeCards OFF (the ONE rollback, r9141 (4)): its attach answer says `historyAt: false` and its older page is
 //       an index ask — the CONTROL that the wire's witness sees an index ask when one is made.
 //   G — its window's anchor rewritten in the page to a uuid no line holds: the hub says `anchor: 'unplaced'` and THAT page goes by index
-//       (r9141 (7)).
+//       (r9141 (7)); the hub's own word read by name.
+//   H — (主开发 r9361 / r9421) 40-record conversations wholly in their windows (the window at the hub's first card); PLANTED in the page:
+//       the hub's answers that send a page back by name. H1 the line road from the resident's start; H3 a start not known is asked
+//       once (info); H4 the hub's present start read over a stale one; H5 a later page sent back over-budget says the plain sentence.
+//       REDS: H2 today's rule (nothing loaded, nothing said), H3r no ask, H4r the stale line, H5r the promise «try again in a moment».
+//   Every scene of the road says history.rangeCards ON by name (its default is OFF in the release .436).
 // EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-at-chrome.mjs
 import { execSync } from 'node:child_process';
@@ -43,8 +48,8 @@ const NOW = Date.now(), DAY = 86400e3;
 const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
-const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003'), h1: fixtureSid('e7d001'), h2: fixtureSid('e7b002'), h3: fixtureSid('e7a003') };
-const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor', h1: 'Hotel sent back, by line', h2: 'Hotel sent back, today\'s page', h3: 'Hotel sent back, said' };
+const SIDS = { e: fixtureSid('e7e001'), f: fixtureSid('e7f002'), g: fixtureSid('e7c003'), h1: fixtureSid('e7d001'), h2: fixtureSid('e7b002'), h3: fixtureSid('e7a003'), h3r: fixtureSid('e7d004'), h4: fixtureSid('e7d005'), h4r: fixtureSid('e7d006'), h5: fixtureSid('e7d007'), h5r: fixtureSid('e7d008') };
+const TITLES = { e: 'Echo long plan', f: 'Foxtrot with the road closed', g: 'Golf with an unknown anchor', h1: 'Hotel sent back, by line', h2: 'Hotel sent back, today\'s page', h3: 'Hotel sent back, its start asked', h3r: 'Hotel sent back, its start not asked', h4: 'Hotel sent back, the hub\'s start', h4r: 'Hotel sent back, a stale start', h5: 'Hotel sent back twice, said plainly', h5r: 'Hotel sent back twice, a promise' };
 const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'history-at') : null;
 
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
@@ -73,7 +78,7 @@ exec sleep 900
 // THE HISTORIES: E long (2600 records), F and G shorter (240): every record with a REAL uuid (the id column reads «"uuid":"<36>"»)
 const CWD = path.join(fakeHome, 'work', 'planning'); fs.mkdirSync(CWD, { recursive: true });
 const projDir = path.join(fakeHome, '.claude', 'projects', CWD.replace(/[/._]/g, '-')); fs.mkdirSync(projDir, { recursive: true });
-const HEX = { e: 'e', f: 'f', g: 'c', h1: 'd', h2: 'b', h3: 'a' };   // each conversation's uuids in its own hex block
+const HEX = { e: 'e', f: 'f', g: 'c', h1: 'd', h2: 'b', h3: 'a', h3r: '1', h4: '2', h4r: '3', h5: '4', h5r: '5' };   // each conversation's uuids in its own hex block
 const uuidOf = (tag, i) => `e7${HEX[tag]}00000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 const rec = (sid, tag, i, role, text) => (role === 'user'
   ? { type: 'user', uuid: uuidOf(tag, i), timestamp: new Date(NOW - DAY + i * 60000).toISOString(), sessionId: sid, cwd: CWD, message: { role: 'user', content: [{ type: 'text', text }] } }
@@ -81,8 +86,8 @@ const rec = (sid, tag, i, role, text) => (role === 'user'
 const PARA = 'The outline keeps its sections in the order the team reads them, each with its owner, its open questions and the date it is due. ';
 const many = (sid, tag, n, paras) => Array.from({ length: n }, (_, k) => { const i = k + 1; return rec(sid, tag, i, i % 2 ? 'user' : 'assistant', `${i % 2 ? 'Question' : 'Answer'} ${i} of ${tag}: ${PARA.repeat(paras)}`); });
 // E past the page's 2000 lines an older page asks (its first page by the anchor's id, the next by line); F and G short
-// H1–H3: 40 records — the whole of each in its window (the window at the hub's first card)
-const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), h1: many(SIDS.h1, 'h1', 40, 8), h2: many(SIDS.h2, 'h2', 40, 8), h3: many(SIDS.h3, 'h3', 40, 8) };
+// H1–H5r: 40 records — the whole of each in its window (the window at the hub's first card)
+const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), ...Object.fromEntries(['h1', 'h2', 'h3', 'h3r', 'h4', 'h4r', 'h5', 'h5r'].map((k) => [k, many(SIDS[k], k, 40, 8)])) };
 for (const k of Object.keys(RECS)) fs.writeFileSync(path.join(projDir, SIDS[k] + '.jsonl'), RECS[k].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') } });
@@ -243,32 +248,53 @@ try {
   // cannot draw yet, as it says for as long as it cannot) — every other ask goes to the hub. H1: the page takes the LINE road
   // from the resident's start; H3: with no resident start known, the retry row says why; H2, the RED (today's rule planted: the
   // index road): nothing loaded, nothing said ──
-  const sentBack = async (key, plant) => {
+  const sentBack = async (key, plant, answer = REFUSE_ID) => {
     const H = await open(key, { whole: true });
     if (!H.S0 || !H.drawn) return { H, back: 0 };
     // the seek row at the window's top stands again as the probe left it (an earlier automatic read may have ended it at line 0)
-    await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; v._gapFetch = (u) => (/[?&]before=/.test(u) && ++window.__sentBack ? Promise.resolve({ ok: true, data: { refused: 'range-not-ready', why: 'slab', at: true } }) : real(u)); return true; })()`);
+    await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; window.__info = 0; const ans = (${answer}); v._gapFetch = (u) => { const a = ans(u); if (!a) return real(u); if (/[?&]before=/.test(u)) window.__sentBack++; if (/[?&]info=1/.test(u)) window.__info++; window.__fetches.push({ url: u, at: Date.now(), stub: 1 }); return Promise.resolve({ ok: true, data: a }); }; return true; })()`);
     const t = await P.ev('Date.now()'); const ptH = await listPoint(H.S0);
     let r = 0;
     for (; r < 30; r++) {
       const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return { back: window.__sentBack, row: el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null }; })()`);
       const asks = (await asksOf(t)) || [];
-      if (st && st.back > 0 && (st.row || asks.some((x) => /[?&]at=1&endLine=20(&|$)/.test(x)) || r >= 12)) break;
+      if (st && st.back > 0 && (st.row || asks.some((x) => /[?&]at=1&endLine=\d+/.test(x)) || r >= 12)) break;
       for (let n = 0; n < 6; n++) await P.S('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ptH.x, y: ptH.y, deltaX: 0, deltaY: -1200 });
       await sleep(400);
     }
     await sleep(1500);
     const asks = (await asksOf(t)) || [];
-    const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return { back: window.__sentBack, ws: v._windowStart, row: el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null }; })()`);
-    return { H, back: st && st.back, ws: st && st.ws, row: st && st.row, line: asks.find((x) => /[?&]at=1&endLine=20(&|$)/.test(x)) || null, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
+    const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; const el = v._historyStatus; return { back: window.__sentBack, info: window.__info, ws: v._windowStart, row: el && el.isConnected && el.dataset.kind !== 'loading' ? el.dataset.kind + ': ' + el.textContent.trim() : null }; })()`);
+    const lines = asks.map((x) => (/[?&]at=1&endLine=(\d+)/.exec(x) || [])[1]).filter(Boolean).map(Number);
+    return { H, back: st && st.back, info: st && st.info, ws: st && st.ws, row: st && st.row, lines, line: lines.includes(20) ? 'at=1&endLine=20' : null, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
   };
   const TAIL20 = 'v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: 20 }';
+  const REFUSE_ID = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : null)`;
   const H1 = await sentBack('h1', TAIL20);
   check(`H1 (r9361): the window at the hub's first card (at ${H1.ws}), its first older page SENT BACK by name (range-not-ready) — the page takes the LINE road from the resident's start (${H1.line ? 'at=1&endLine=20 asked' : 'NOT asked'}), the road that can read`, H1.back >= 1 && H1.ws === 0 && !!H1.line, H1);
-  const H3 = await sentBack('h3', 'v._gapBounds = null');
-  check(`H3 (r9361): the same, with NO resident start known — the page says why, with its retry («${H3.row}»), never nothing`, H3.back >= 1 && H3.ws === 0 && typeof H3.row === 'string' && /^error: .*still being read/.test(H3.row) && !H3.line, H3);
   const H2 = await sentBack('h2', `${TAIL20}; v._atBackRoad = () => 'index'`);
   check(`H2 — RED CONTROL (today's rule planted: a first page sent back goes to the index road, where the window at the hub's first card reads nothing): NOTHING loaded (${H2.line ? 'a line ask' : 'no line ask'}, ${H2.index} index ask), NOTHING said (${H2.row ? 'a row' : 'no row'})`, H2.back >= 1 && H2.ws === 0 && !H2.line && !H2.row, H2);
+  // 主开发 r9421, the readers' shoulds folded in, each a scene and its red:
+  // (b) NO resident start known: the page asks the hub for it ONCE (the release's info ask; PLANTED: the hub's answer says line 20) and
+  //     takes the line road from it — RED: today's leg, which never asks, can only speak
+  const PLAIN = /^error: Couldn't load earlier messages(Retry)?$/;
+  const H3 = await sentBack('h3', 'v._gapBounds = null', `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: { tailStartLine: 20, totalLines: 40 } } : null)`);
+  check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}) — never «could not be found» for a start not known yet`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && !H3.row, H3);
+  const H3r = await sentBack('h3r', 'v._gapBounds = null; v._atLearnStart = async () => ({ ok: true })');
+  check(`H3r — RED CONTROL (today's leg planted: the start never asked): nothing asked (${H3r.info} info ask, lines ${JSON.stringify(H3r.lines)}), only words («${H3r.row}»)`, H3r.back >= 1 && H3r.info === 0 && H3r.lines.length === 0 && typeof H3r.row === 'string', H3r);
+  // (c) the hub's PRESENT start (said with its answer: line 12, PLANTED) under a start the page learned before the file was rewritten (20)
+  //     — the line road reads from the hub's; RED: a page that keeps its own asks from the stale line
+  const H4 = await sentBack('h4', TAIL20, `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : null)`);
+  check(`H4 (r9421 (c)): the hub says its present resident start (12) under the page's stale one (20) — the line road reads from the hub's (asked: ${JSON.stringify(H4.lines)})`, H4.back >= 1 && H4.lines.includes(12) && !H4.lines.includes(20), H4);
+  const H4r = await sentBack('h4r', `${TAIL20}; v._atAdoptStart = () => {}`, `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : null)`);
+  check(`H4r — RED CONTROL (the hub's start not taken): the stale line asked (${JSON.stringify(H4r.lines)})`, H4r.back >= 1 && H4r.lines.includes(20) && !H4r.lines.includes(12), H4r);
+  // (a) a LATER page sent back range-not-ready for a range the hub will not draw (over-budget, PLANTED on the line ask), already at the
+  //     resident's start: the row says the plain sentence — never «try again in a moment»; RED: today's words, a promise that cannot come true
+  const TWICE = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]at=1&endLine=/.test(u) ? { refused: 'range-not-ready', why: 'over-budget', at: true, tailStartLine: 20 } : null)`;
+  const H5 = await sentBack('h5', TAIL20, TWICE);
+  check(`H5 (r9421 (a)): a later page sent back over-budget at the resident's start — the row is the plain sentence («${H5.row}»), no promise`, H5.back >= 1 && H5.lines.includes(20) && typeof H5.row === 'string' && PLAIN.test(H5.row), H5);
+  const H5r = await sentBack('h5r', `${TAIL20}; v._atRowCode = (c) => c`, TWICE);
+  check(`H5r — RED CONTROL (today's words planted): «${H5r.row}» — a promise that cannot come true`, H5r.back >= 1 && typeof H5r.row === 'string' && /in a moment/.test(H5r.row), H5r);
 
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──

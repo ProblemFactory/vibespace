@@ -56,6 +56,13 @@ console.log('§1 PURE (src/history-at.js)');
   const R = { index: HAT.backRoad({ windowStart: 12, tailStartLine: 40 }), line: HAT.backRoad({ windowStart: 0, tailStartLine: 40 }), sayNone: HAT.backRoad({ windowStart: 0, tailStartLine: null }), sayZero: HAT.backRoad({ windowStart: 0, tailStartLine: 0 }) };
   ok(R.index === 'index' && R.line === 'line' && R.sayNone === 'say' && R.sayZero === 'say',
     `a first page sent back (r9361): the hub's list above the window → by index; the window at the hub's first card with the resident past line 0 → the LINE road from the resident's start; nothing known → the retry row by name (${J(R)}) — the page's own scene and its red (today's rule: nothing drawn, nothing said) are test-history-at-chrome's H`);
+  // 主开发 r9421 (a): a LATER page sent back never goes by index (the road's pages above the window would be drawn twice) and takes the
+  // line road only from below where it stands; the row promises «try again in a moment» only for a range still being drawn
+  const RL = { laterDeep: HAT.backRoad({ windowStart: 12, tailStartLine: 40, later: true, cursor: 300 }), laterAbove: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 300 }),
+    laterAt: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 40 }), laterBelow: HAT.backRoad({ windowStart: 0, tailStartLine: 40, later: true, cursor: 12 }) };
+  const W2 = { late: HAT.rowCode('range-not-ready', 'late'), over: HAT.rowCode('range-not-ready', 'over-budget'), slab: HAT.rowCode('range-not-ready', 'slab'), none: HAT.rowCode('range-not-ready'), unplaced: HAT.rowCode('anchor-unplaced'), read: HAT.rowCode('transcript-unreadable') };
+  ok(RL.laterDeep === 'say' && RL.laterAbove === 'line' && RL.laterAt === 'say' && RL.laterBelow === 'say' && W2.late === 'range-not-ready' && W2.over === null && W2.slab === null && W2.none === null && W2.unplaced === 'anchor-unplaced' && W2.read === 'transcript-unreadable',
+    `a LATER page sent back (r9421 (a)): never by index; the line road only from below where it stands; «try again in a moment» only for a range still being drawn (late) — a range the hub will not draw (over-budget) gets the plain sentence (${J({ ...RL, ...W2 })}); the page's scenes and their reds are test-history-at-chrome's H`);
   // THE ONE READING of history.rangeCards: the road's (rangeCardsOn) is the route's own E4 rangeOn, value for value
   const RT0 = read('src/routes/sessions.js');
   const m = /const rangeOn = typeof serverSetting === 'function' && serverSetting\('history\.rangeCards'\) (!==|===) (true|false);/.exec(RT0);
