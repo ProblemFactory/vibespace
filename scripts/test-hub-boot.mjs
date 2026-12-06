@@ -38,6 +38,11 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HB_SRC = fs.readFileSync(path.join(REPO, 'scripts/hub-boot.mjs'), 'utf8');
 const HB_URL = pathToFileURL(path.join(REPO, 'scripts/hub-boot.mjs')).href;
+// B-7e49 (主开发 r9218, lane bl-ci): the RED CONTROLS whose RUNS cost seconds (a real child suite each, about 450 ms; r9166 (B)'s
+// graced end, about 1 s) run in the heavy twin scripts/test-hub-boot-reds.mjs (HUB_BOOT_REDS=1, this whole file), moved verbatim
+// (guarded, never re-indented): ⑧ the browser without the root's HOME; ⑫'s seven real-child controls; r9166 (B)'s red. Every law
+// keeps its GREEN leg here
+const REDS = process.env.HUB_BOOT_REDS === '1';
 let pass = 0, fail = 0;
 const ok = (c, msg, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (extra !== undefined ? ' — ' + JSON.stringify(extra).slice(0, 400) : '')); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -351,11 +356,14 @@ ok(verdictOf(throwsWith(() => HB.startHub({ root: A, tree: path.join(A, 't'), po
 ok(gateOf(exo) && gateOf(exo.browser.pid) && !alive(exo.browser.pid, exo.browser.starttime) && !fs.existsSync(exo.root),
   'RULE NINE: the stand-in browser the suite started itself (its profile in the root, the root\'s HOME) was ended by the helper BEFORE the root went — it watches a marker outside, so nothing but the helper ended it');
 if (exo && exo.outsider.pid) endKeeper(exo.outsider);   // the suite's own outsider, ended by its identity
+if (!REDS) console.log('  ⑧ CONTROL (a real child: the browser WITHOUT the root\'s HOME): run by the heavy twin test-hub-boot-reds (B-7e49)');
+if (REDS) {
 const exB = runChild(HB_URL, { HB_BHOME: 'out' });   // RED CONTROL (a real child, the real helper): the browser WITHOUT the root's HOME
 const exBo = report(exB.stdout);
 ok(gateOf(exBo) && gateOf(exBo.browser.pid) && gateOf(alive(exBo.browser.pid, exBo.browser.starttime)) && !fs.existsSync(exBo.root) && gateOf(exB.stderr.includes(`hub-boot: left pid ${exBo.browser.pid} (`)) && verdictOf(exB.stderr.includes(`its argv lies in ${exBo.root}`)),
   'CONTROL (a real child) the same browser WITHOUT the root\'s HOME — RED: it is only near (its profile argv), said and LEFT running while the root is removed under it', exB.stderr.slice(0, 300));
 if (exBo) { if (exBo.browser.pid) endKeeper(exBo.browser); if (exBo.outsider.pid) endKeeper(exBo.outsider); }
+}
 const exT = runChild(HB_URL, { HB_THROWER: '1', HB_MODE: 'throw' });   // the THROWN road (an uncaught throw after the boot), and a suite 'exit' listener registered BEFORE the mint throws too
 const exTo = report(exT.stdout);
 ok(gateOf(exTo) && exT.status === 1 && gateOf(exT.stderr.includes('a suite that throws after its boot')) && !fs.existsSync(exTo.root) && gateOf(await waitFor(() => exTo.pids.every((p) => !p || gone(p)))) && verdictOf(exT.stderr.includes("hub-boot: a suite 'exit' listener threw (a suite exit listener that throws, registered before the mint) — the helper's end runs anyway")),
@@ -521,6 +529,8 @@ ok(!/did not mint it/.test(eN) && verdictOf(/no server\.js in the tree/.test(eN)
 const PARENT = await mutant('inside-parent', patch('for (const [why, xs] of named.slice(1, 4)) {', 'for (const [why, xs] of named.slice(1, 5)) {'));
 ok(PARENT.refusalOf('/tt/vs-hb-a-h1', UNDER_TEMP) === 'inside the folder holding this checkout (the lanes folder) at /tt' && PARENT.refusalOf('/vt/lanes/other', L) !== null,
   'CONTROL (no /proc) «inside» the checkout\'s parent refused — RED: a checkout directly under the temp folder refuses every mint (the gate\'s isolated worktree)', PARENT.refusalOf('/tt/vs-hb-a-h1', UNDER_TEMP));
+if (!REDS) console.log('  ⑫ CONTROLS (a real child in its own fresh root, seven: no copy at the end, no worktree removal, the exit-code form, the exit listeners not wrapped, no wrap and no end after the emit, the exit event alone; and a clean at start): run by the heavy twin test-hub-boot-reds (B-7e49)');
+if (REDS) {
 const exK = runChild(pathToFileURL(mutantFile('no-keep', patch("    for (const h of m.hubs) if (h.keepLog) try { fs.appendFileSync(h.keepLog, h.log()); } catch (e) { say(`could not keep ${h.logFile} at ${h.keepLog} (${e && e.code})`); }   // the kept artifact, before the root goes\n", ''))).href);
 const exKo = report(exK.stdout);
 ok(gateOf(exKo) && !fs.existsSync(exKo.kept) && !fs.existsSync(exKo.root), 'CONTROL (a real child in its own fresh root) no copy at the end — RED: the kept log is missing, the root (and its log) gone');
@@ -568,6 +578,7 @@ const P2 = await keeper('in-s2-before-start', { cwd: OUT, env: { HOME: path.join
 const c1 = await boot(CLEAN, S2, 'c1');
 ok(gateOf(c1.ready) && verdictOf(await waitFor(() => !alive(P2.pid, P2.starttime))), 'CONTROL (the suite\'s own process, in the copy\'s own fresh root) a clean at start — RED: the process alive before startHub is ended by the start');
 c1.hub.stop(); endKeeper(P2);
+}
 
 // ── END ───────────────────────────────────────────────────────────────────────
 const rb = b1.hub.stop();
@@ -972,11 +983,14 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   ok(!!s1.ida && !!s1.idb && !names(l1, s1.a) && !e1.left.some((x) => x.pid === s1.a) && names(l1, s1.b) && e1.left.some((x) => x.pid === s1.b) && !stat9166(s1.a),
     'r9166 (B), hub-boot: a near process that left during the graced end\'s wait gets no «left alone» line and is not counted; one that stands past it is said and counted', { a: s1.a, b: s1.b, said: l1, left: e1.left });
   endB(s1);
+  if (!REDS) console.log('  r9166 (B) RED CONTROL (the release\'s form — reread: false): run by the heavy twin test-hub-boot-reds (B-7e49)');
+  if (REDS) {
   const RR = HB.mintRoot('hb-near-red'), s2 = await scene(RR);
   const { out: e2, said: l2 } = saidDuring(() => HB.endRooted(RR, { reread: false }));
   ok(!!s2.ida && names(l2, s2.a) && e2.left.some((x) => x.pid === s2.a),
     'RED CONTROL (hub-boot, the release\'s form — reread: false): the same stand-in, gone during the wait, is said «left alone» and counted', { a: s2.a, said: l2, left: e2.left });
   endB(s2);
+  }
 }
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);
