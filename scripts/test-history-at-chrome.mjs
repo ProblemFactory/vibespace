@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { freePorts, scratch, fixtureSid, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { startChrome } from './cdp-page-target.mjs';   // THE BROWSER DOOR (test-architecture §47h)
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9515): THE ONE SCRUB of the browser's start
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WebSocket = require(path.join(repo, 'node_modules', 'ws'));
@@ -42,6 +43,8 @@ const VNC_ENV = await vncEnv();
 const root = mintRoot('history-at'), wt = path.join(root, 't');
 const fakeHome = path.join(root, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });
+// the browser's own temp and runtime folders under the run (record 3246's form): its start never takes the session's (B-1279, r9515)
+const RUN_TMP = path.join(root, 'tmp'), RUN_XDG = path.join(root, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const chromeRoot = scratch('history-at-chrome');
 const RUNTIME = path.join(fakeHome, 'run'); fs.mkdirSync(RUNTIME, { recursive: true }); fs.chmodSync(RUNTIME, 0o700);
 const NOW = Date.now(), DAY = 86400e3;
@@ -151,7 +154,7 @@ try {
   const up = await hub.ready({ ms: 120000 });
   check('the scratch hub answers', !!up, String(hub.log() || '').slice(-600));
   if (!up) throw new Error('no hub');
-  const chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { suite: 'test-history-at-chrome', wait: 'browser', polls: 120, everyMs: 250, env: { ...process.env, HOME: chromeHome } });
+  const chrome = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1100,800', `--user-data-dir=${chromeRoot}`, 'about:blank'], { suite: 'test-history-at-chrome', wait: 'browser', polls: 120, everyMs: 250, env: driverEnv({ ...process.env }, { roots: [root], tmp: RUN_TMP, xdg: RUN_XDG, home: chromeHome, runnerNames: false }) });   // B-1279 (主开发 r9515): through the one scrub
   client = chrome.child;
   check('the browser door answered with the browser socket', !!chrome.target && typeof chrome.target.webSocketDebuggerUrl === 'string', chrome.target);
   if (!chrome.target || !chrome.target.webSocketDebuggerUrl) throw new Error('no browser');
