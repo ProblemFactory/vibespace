@@ -36,6 +36,11 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const AGENT = 'src/agentd/agentd.js';
 const MUT = mutantCopies('agent-lock', REPO);
+// B-7e49 (主开发 r9310 / r9355, lane bl-ci): the RED CONTROL whose RUN costs seconds — the block without its subshell, a hook that
+// never returns judged by its spawnSync timeout (4.0 s alone) — runs in the heavy twin scripts/test-agent-lock-reds.mjs
+// (AGENT_LOCK_REDS=1, this whole file), moved verbatim (guarded, never re-indented); its law keeps its GREEN leg here (a
+// person's hook ending in `wait` RETURNS while the agent runs on)
+const REDS = process.env.AGENT_LOCK_REDS === '1';
 const ANCHOR = (src, a, name) => { if (!src.includes(a)) { console.error(`  ✗ the anchor of the control «${name}» is not in the source`); process.exitCode = 1; return null; } return a; };
 const rootlessAgent = (() => {   // B-8475's RED control: the checkpoint's agent — no root test on a live pid
   const src = fs.readFileSync(path.join(REPO, AGENT), 'utf8');
@@ -323,10 +328,13 @@ console.log('§4 B-8475 the image\'s user boot hook: the installer registers the
   const bootWait = async (f) => { fs.writeFileSync(HOOK, waitHook); fs.rmSync(stayPid, { force: true }); reg(f, R4, 'device-d'); const t0 = Date.now(); const b = spawnSync('bash', [HOOK], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: H }, timeout: 4000 }); const ms = Date.now() - t0; const tR = Date.now(); let started = false; while (!started && Date.now() - tR < 10000) { let pid = 0; try { pid = Number(fs.readFileSync(stayPid, 'utf8').trim()) || 0; } catch { } try { started = pid > 1 && fs.readFileSync(`/proc/${pid}/comm`, 'utf8').trim() === 'sleep'; } catch { } if (!started) await sleep(50); } return { status: b.status, signal: b.signal, timedOut: !!(b.error && b.error.code === 'ETIMEDOUT'), ms, said: /own-after-wait/.test(b.stdout || ''), started, runningMs: Date.now() - tR, stopped: stopStay() }; };
   const w1 = await bootWait(F);
   ok(`a person's hook ending in \`wait\` RETURNS while the registered agent runs on (the block's subshell) — ${JSON.stringify(w1)}`, w1.status === 0 && !w1.timedOut && gateOf(w1.said) && gateOf(w1.started) && w1.stopped.comm === 'sleep', w1);   // returned by its status and no spawn timeout (an agent left holding the hook's stdout keeps the pipe open: status 0 with ETIMEDOUT) — no wall-clock bound (the ratchet is at 0)
+  if (!REDS) console.log('    RED CONTROL (the block without its subshell: the hook does not return): run by the heavy twin test-agent-lock-reds (B-7e49)');
+  if (REDS) {
   const AS1 = ANCHOR(FNS, '( R=$R\n', 'agent as the hook\'s child'), AS2 = ANCHOR(FNS, '  fi )\n# <<< vibespace-device $KEY <<<', 'agent as the hook\'s child');
   const FW = AS1 && AS2 ? fns(FNS.split(AS1).join('R=$R\n').split(AS2).join('  fi\n# <<< vibespace-device $KEY <<<')) : null;
   const w2 = FW ? await bootWait(FW) : null;
   ok(`RED CONTROL: the block without its subshell (the first two tips) — \`wait\` waits for the agent: the hook does not return — ${JSON.stringify(w2)}`, !!w2 && gateOf(w2.timedOut) && w2.signal === 'SIGTERM' && gateOf(w2.started) && !w2.said, w2);
+  }
   fs.writeFileSync(HOOK, handWritten);
   // same_root: one folder whatever its spelling (a symlinked root is that root), else as written
   const sr = (a, b) => bashIn(F, `same_root ${JSON.stringify(a)} ${JSON.stringify(b)}`).status;
