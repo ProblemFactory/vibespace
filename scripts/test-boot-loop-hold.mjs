@@ -59,6 +59,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { writeBootShape } from './boot-shape.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LAW_MS = 250, SESSIONS = Number(process.env.BOOT_SESSIONS) || 13, SCALE = Number(process.env.BOOT_SHAPE_SCALE) || 1;
@@ -192,7 +193,7 @@ const ctlStop = async (tag) => { const p = ctl; ctl = null; if (!p) return null;
 }
 const logFd = fs.openSync(path.join(OUT, 'server.log'), 'a');
 const boot = (tag, extra = {}, clock = true) => {
-  const env = { ...process.env, ...VNC, HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIX, BOOT_GATE_OUT: path.join(OUT, `clock-${tag}.json`), ...extra };
+  const env = driverEnv({ ...process.env, ...VNC, HOME, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', VIBESPACE_CHANGELOG_FIXTURE_DIR: FIX, BOOT_GATE_OUT: path.join(OUT, `clock-${tag}.json`), ...extra });
   fs.writeSync(logFd, `\n==== boot ${tag} ====\n`);
   srv = spawn(process.execPath, [...(clock ? ['-r', COUNTER, '-r', PRELOAD] : []), 'server.js'], { cwd: wt, env, stdio: ['ignore', logFd, logFd] });
   return srv;

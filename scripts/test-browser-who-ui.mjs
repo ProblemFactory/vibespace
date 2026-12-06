@@ -60,6 +60,7 @@ import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProc
 import { verdictOf as linkedVerdict } from './lib/check.mjs';   // the linked legs' conditions read as one verdict each (a value that is no boolean never throws)
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -279,7 +280,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   // (`home` defaults to HOME_DIR, the scratchHome the hub-home census follows; ⑪ hands a HOME under ROOT)
   async function bootServer({ cwd, port, home = HOME_DIR, password = '', extraEnv = {} }) {
     let journal = '';
-    const srv = spawn(process.execPath, ['server.js'], { cwd, env: { ...baseEnv, ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(port), HOME: home, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: password, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const srv = spawn(process.execPath, ['server.js'], { cwd, env: { ...driverEnv(baseEnv), ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(port), HOME: home, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: password, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(srv);
     srv.stdout.on('data', (d) => { journal = (journal + d).slice(-40000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-40000); });
     const ready = !!(await until(() => journal.includes('Ready.'), 60000, 200));
@@ -332,7 +333,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   ok(STUBS.length === 36 && REAL.length + STUBS.length === 40, `40 sessions in the roster (${REAL.length} live + ${STUBS.length} display-only): 3 under 运维管理, 4 under Studio大开发, 2 on other machines, 1 shell, the rest loose`);
 
   // ── chrome ──
-  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1', '--disable-background-timer-throttling', `--user-data-dir=${path.join(ROOT, 'chrome')}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', env: driverEnv({ ...process.env }, { runnerNames: false }) });
   procs.add(chrome);
   let first = null;
   for (let i = 0; i < 120 && !first; i++) { try { first = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!first) await sleep(250); }

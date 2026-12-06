@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { freePort, scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WA = require(path.join(repo, 'src/webhook-auth.js'));
@@ -57,7 +58,7 @@ async function boot(tag, ag) {
   fs.writeFileSync(path.join(META_DIR, AG.sockName + '.json'), JSON.stringify({ webuiSessionId: 'sess-pair-' + tag, sockName: AG.sockName, claudeSessionId: AG.cid, backendSessionId: AG.cid, name: AG.name, mode: 'chat', backend: 'claude', cwd: wt, createdAt: T0, agentToken: AG.token }));
   execFileSync('dtach', ['-n', path.join(SOCK_DIR, AG.sockName), '-E', '-z', process.execPath, STUB, AG.cid, AG.name, path.join(wt, 'inbox.sock'), path.join(wt, 'frames.ndjson')], { env: { ...process.env, HOME: home } });
   const PASSWORD = 'webhook-pair-' + tag + process.pid;
-  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore', env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD } });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: 'ignore', env: { ...driverEnv({ ...process.env }), ...VNC_ENV, PORT: String(PORT), HOME: home, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: PASSWORD } });
   cleanups.push(() => {
     try { srv.kill('SIGKILL'); } catch { }
     try { endRootedProcesses(wt); } catch { }

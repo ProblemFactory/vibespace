@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { freePort, scratch, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process by its pid AND its start time
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 
@@ -60,7 +61,7 @@ fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
 // r2203: the hub runs as if started inside ANOTHER VibeSpace — that hub's address in its env. ON, a start names this hub's own;
 // OFF, it hands on none (src/ws-create.js r6Base). The box's job env carried one (row 215's red), so it is planted, never inherited.
 const OUTER_API = 'http://127.0.0.1:9/outer-hub';
-const SRV_ENV = { ...process.env, ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_FORCE_AGENT_HOOKS: '1', VIBESPACE_API: OUTER_API };
+const SRV_ENV = driverEnv({ ...process.env, ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_FORCE_AGENT_HOOKS: '1', VIBESPACE_API: OUTER_API });
 let srv = null;
 // A stale listener on our port would silently absorb every assertion (real
 // debugging cost: yesterday's crashed smoke servers still held the port).
