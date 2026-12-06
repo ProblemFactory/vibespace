@@ -1022,20 +1022,23 @@ function transcriptSearch(fp, backend, q = {}) {
     return TS.searchStep({ backend: backend || 'claude', q: q || {}, ent, whole, lineBound, notRead: notReadRecord, name: path.basename(fp), file: was || { dev: st.dev, ino: st.ino, size: st.size }, read: (buf, off, n, pos) => readExactSync(fd, buf, off, n, pos) });
   } finally { fs.closeSync(fd); }
 }
-// ONE ASK A CONVERSATION (r9267 (7)): a conversation's file (its lane key: two spellings of one path are one) → its ask in flight
+// ONE ASK A CONVERSATION (r9267 (7)) AND AN ASKER (r9484 (b)): a conversation's file (its lane key: two spellings of one path are one)
+// and the asking page's own token (`opts.asker`, the route's checked shape; none = one key for every asker of that file) → its ask in
+// flight — two windows or devices searching one conversation each keep their own; a newer ask of the SAME asker supersedes its older
 const SEARCH_ASKS = new Map();
 /** why a step's failure leaves the rest not searched — a code word the page says (never «no match») */
 const searchWhyOf = (e) => (e && e.deadline === true ? 'deadline' : e && /_busy$/.test(String(e.code || '')) ? 'busy' : e && (e.code === 'no-worker' || e.noWorker === true) ? 'no-worker' : e && e.code === FOLDS.SHORT ? 'changed' : 'failed');
 /** THE HUB's SEARCH ASK (E5 unit 1, inert): the op's steps in the lane 'search', newest first from `opts.before` (else the file's end),
  *  until the ask's bounds (src/transcript-search.js: SEARCH_BYTES read, SEARCH_HITS hits, SEARCH_MS of time, SEARCH_HELD held) or the
  *  file's start → { hits: [{ id, line, ts, role, preview }], covered: [from, to) | null, notSearched: [{ from, to, why, bytes? }], more,
- *  before (the next ask's: the lowest line walked), bytes, held, ms } — NEVER the query. A NEWER ask of the same conversation SUPERSEDES
- *  this one: this one answers { superseded: true } at once and sends no further step (a step still queued leaves the lane's queue by
- *  its signal) — dropped, never queued. What could not be searched (a line past the bound, a lane's refusal or deadline, a file that
+ *  before (the next ask's: the lowest line walked), bytes, held, ms } — NEVER the query. A NEWER ask of the same conversation BY THE SAME
+ *  ASKER (`opts.asker`, r9484 (b)) SUPERSEDES this one: this one answers { superseded: true } at once and sends no further step (a step
+ *  still queued leaves the lane's queue by its signal) — dropped, never queued. A first ask that walked nothing before its time ran out
+ *  says the whole file not searched ('deadline') with `more` and no `before` (r9484 MUST 1). What could not be searched (a line past the bound, a lane's refusal or deadline, a file that
  *  changed) is named in `notSearched` with its span — never «no match». opts: before, prefix, threadId, sent, hideEmptyHooks, signal (the
  *  request gone: { stopped }), and — a caller may ask LESS, never more — ms, maxBytes, maxHits, chunk; step (one call's bytes / ms) */
 async function transcriptSearchAsync(fp, backend, query, opts = {}) {
-  const key = FOLDS.laneKeyOf(fp), older = SEARCH_ASKS.get(key);
+  const key = FOLDS.laneKeyOf(fp) + '|' + (opts && typeof opts.asker === 'string' ? opts.asker : ''), older = SEARCH_ASKS.get(key);
   if (older) older.supersede();
   const ac = new AbortController();
   let drop = null;
@@ -1084,6 +1087,7 @@ async function searchAsk(fp, backend, query, opts, signal) {
   }
   out.hits.sort((x, y) => y.line - x.line);   // newest first by the card's own line (a stable sort: one line's cards keep their order)
   if (fault) { out.notSearched.push({ from: 0, to: cursor, why: searchWhyOf(fault) }); out.more = false; out.before = null; }
+  else if (top == null && cursor == null && !signal.aborted) { out.notSearched.push({ from: 0, to: null, why: 'deadline' }); out.more = true; out.before = null; }   // MUST 1 (主开发 r9484): a FIRST ask whose time ran out before any step walked (the lane's own line index still being built: every answer `__foldMore`) searched NOTHING — said (the whole file not searched yet), `more` with no number: the page asks the first page again (the lane's worker keeps the index it built), never the end
   else { out.more = top == null || cursor > 0; out.before = out.more ? cursor : null; }
   out.covered = top == null ? null : [cursor, top];
   return done();
