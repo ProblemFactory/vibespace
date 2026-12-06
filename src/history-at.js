@@ -74,11 +74,19 @@ function olderLines({ anchorLine = null, endLine = null, count = 2000 } = {}) {
  *  'index' — the hub's own list holds cards above the window: an index page reads them;
  *  'line'  — the window starts at the hub's first card: the LINE road from the resident's start (`endLine` = that line), where the
  *            hub answers the range or E1's slab with its cards note by name — the release's road for that part of the file;
- *  'say'   — no road can read (the resident's start not known): the retry row with its cause, by name — never nothing */
-function backRoad({ windowStart = 0, tailStartLine = null } = {}) {
-  if (Number(windowStart) > 0) return 'index';
-  if (Number.isInteger(tailStartLine) && tailStartLine > 0) return 'line';
+ *  'say'   — no road can read (the resident's start not known, or a later page already at it): the retry row with its cause, by name
+ *            — never nothing. `later`: a page after the first (it asked by line); `cursor`: the line it asked from */
+function backRoad({ windowStart = 0, tailStartLine = null, later = false, cursor = null } = {}) {
+  // 主开发 r9421 (a): a LATER page never goes by index — the road's pages drawn above the window would be drawn twice; it takes the line
+  // road only from BELOW where it stands (at the hub's first card every line from the resident's start down is in the window)
+  if (Number(windowStart) > 0) return later ? 'say' : 'index';
+  if (Number.isInteger(tailStartLine) && tailStartLine > 0 && (cursor == null || cursor > tailStartLine)) return 'line';
   return 'say';
 }
 
-module.exports = { HISTORY_AT, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad };
+/** 主开发 r9421 (a): the retry row's code word for a page the hub sent back — «try again in a moment» only where it can come true: a range
+ *  still being drawn (`late`, past the hub's wait); a range the hub will not draw (`over-budget`, past the convert's bound; any other
+ *  why) gets the plain sentence (null), never a promise. Every other code is its own. */
+const rowCode = (code, why = null) => (code === 'range-not-ready' && why !== 'late' ? null : code);
+
+module.exports = { HISTORY_AT, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad, rowCode };
