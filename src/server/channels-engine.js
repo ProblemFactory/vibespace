@@ -4175,6 +4175,12 @@ function create(deps = {}) {
   // time searched down to) · unread (a segment torn or not read, counted in `parts` — never «empty») · busy (no turn).
   const SCANS_MAX = 4;            // scans running at once, hub-wide (one reader thread: they share its line segment by segment)
   const SCAN_WAIT_MAX = 16;       // scans waiting for a turn; past it «busy» at once
+  // B-f37d C4d (主开发 r9231 (3)): A PERSON's ASK IS NEVER HELD BY AGENTS — the agents' scans have a share of their own INSIDE the line
+  // (at most AGENT_SCANS_MAX of the running, AGENT_WAIT_MAX of the waiting), a person's ask goes ahead of every waiting agent ask, and a
+  // full line gives up its newest waiting agent ask (that agent is told busy) before it ever tells a person busy
+  const AGENT_SCANS_MAX = 2;
+  const AGENT_WAIT_MAX = 8;
+  let agentScansRunning = 0;
   const SCAN_KEEP_MS = 30000;     // an ended scan's answer kept for its awaited ask and a retry, then dropped
   const SCANS_KEPT_MAX = 64;      // scans kept at most (the oldest ended ones dropped first)
   const searches = new Map();     // key → the scan
@@ -4198,16 +4204,52 @@ function create(deps = {}) {
     if (S && S.readyKey !== readyNow) { if (!S.ended) { S.superseded = true; dropQueued(S); } searches.delete(key); S = null; }
     if (!S) {
       for (const [k2, o] of [...searches]) if (o.who === who && k2 !== key) { if (o.ended) searches.delete(k2); else { o.superseded = true; dropQueued(o); } }   // a NEWER ask of the same requester (r9038: one still waiting leaves the queue at once)
-      if (scansRunning >= SCANS_MAX && scanQueue.length >= SCAN_WAIT_MAX) return { answer: { ...hot, next: null, archive: { accounts, state: 'busy', open: true } } };
+      if (scansRunning >= SCANS_MAX && scanQueue.length >= SCAN_WAIT_MAX && !giveUpAgentWait()) return { answer: { ...hot, next: null, archive: { accounts, state: 'busy', open: true } } };   // C4d (r9231 (3)): a full line gives up a waiting agent ask first
       S = { key, who, s, n, args: { ...args, older: '' }, ids: ready.map((a) => a.rec.id), readyKey: readyNow, accounts, hotTimes: hot.rows.map((r) => Number(r.lastAt)), started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
       S.done = new Promise((z) => { S.finish = z; });
       searches.set(key, S);
       for (const [k0, o0] of [...searches]) { if (searches.size <= SCANS_KEPT_MAX) break; if (o0.ended) searches.delete(k0); }
       if (scansRunning < SCANS_MAX) runScan(S);
-      else { scanQueue.push(S); S.wait = setTimeout(() => { const i = scanQueue.indexOf(S); if (i >= 0) { scanQueue.splice(i, 1); endScan(S, null, 'busy'); } }, ChannelsColdDoors.PERSON_MS); if (S.wait.unref) S.wait.unref(); }
+      else waitTurn(S);
     }
     if (S.ended) return { answer: searchAnswer(S) };
     if (args.older !== 'wait') return { answer: { ...hot, next: null, archive: { accounts, state: S.started ? 'searching' : 'busy', open: true } } };
+    return { search: S };
+  }
+  /** C4d (r9231 (3)): a scan waits its turn — a person's ask AHEAD of every waiting agent ask (behind the persons already waiting), an
+   *  agent's at the end; each waits at most PERSON_MS, then ends «busy» */
+  function waitTurn(S) {
+    if (S.agent) scanQueue.push(S);
+    else { const i = scanQueue.findIndex((x) => x.agent); if (i < 0) scanQueue.push(S); else scanQueue.splice(i, 0, S); }
+    S.wait = setTimeout(() => { const i = scanQueue.indexOf(S); if (i >= 0) { scanQueue.splice(i, 1); endScan(S, null, 'busy'); } }, ChannelsColdDoors.PERSON_MS);
+    if (S.wait.unref) S.wait.unref();
+  }
+  /** C4d (r9231 (3)): the line full, a person asks — the NEWEST waiting agent ask leaves the line («busy»: its agent asks again) → true
+   *  when one left (the person's ask takes its place) */
+  function giveUpAgentWait() {
+    for (let i = scanQueue.length - 1; i >= 0; i--) if (scanQueue[i].agent) { const S = scanQueue[i]; scanQueue.splice(i, 1); endScan(S, null, 'busy'); return true; }
+    return false;
+  }
+  /** C4d (r9231 (3)): THE AGENTS' SCAN over older mail — the search's own scan with the agent's share of the line: no label road (every
+   *  account's segments judged), the judge read through the asker's reach (`seen(rec, en)` → true: listed, false: withheld — the hidden
+   *  yes set, NEVER a count, r9231 (1)). → {search: S} | {busy: true} (the agents' share full: its agent asks again) */
+  function searchColdAgent({ who, q, ids, n, seen }) {
+    const s = FO.queryOf(q);
+    if (!ids.length) return { none: true };
+    const key = JSON.stringify(['agent', String(who || '').slice(0, 64), s, [...ids].sort(), n]);
+    let S = searches.get(key);
+    if (S && (S.superseded || (S.ended && (now() - S.endedAt > SCAN_KEEP_MS || (S.result && S.result.never))))) { searches.delete(key); S = null; }
+    if (S && S.ended) { searches.delete(key); S = null; }   // an agent's ask is answered once: the next ask reads the archive again (reach anew, r9231 (5))
+    if (!S) {
+      const agentsWaiting = scanQueue.filter((x) => x.agent).length;
+      const runs = scansRunning < SCANS_MAX && agentScansRunning < AGENT_SCANS_MAX;
+      if (!runs && (agentsWaiting >= AGENT_WAIT_MAX || scanQueue.length >= SCAN_WAIT_MAX)) return { busy: true };
+      S = { key, who: `agent:${who}`, agent: true, seen, hiddenMatch: false, s, n, args: { before: null, older: '' }, ids: [...ids], readyKey: '', accounts: [], hotTimes: [], started: false, ended: false, superseded: false, result: null, endedAt: 0, wait: null };
+      S.done = new Promise((z) => { S.finish = z; });
+      searches.set(key, S);
+      for (const [k0, o0] of [...searches]) { if (searches.size <= SCANS_KEPT_MAX) break; if (o0.ended) searches.delete(k0); }
+      if (runs) runScan(S); else waitTurn(S);
+    }
     return { search: S };
   }
   /** r9156 (1): the accounts a scan covers and the states it says, as one key (the ready ids and every account's state, sorted) */
@@ -4235,24 +4277,30 @@ function create(deps = {}) {
     S.finish();
   }
   function nextScan() {
-    while (scanQueue.length && scansRunning < SCANS_MAX) { const S = scanQueue.shift(); if (S.superseded) endScan(S, null, 'over'); else runScan(S); }
+    // C4d (r9231 (3)): a person's ask first (the queue keeps persons ahead of agents); an agent's only within its share of the running
+    while (scanQueue.length && scansRunning < SCANS_MAX) {
+      const i = scanQueue.findIndex((x) => !x.agent || agentScansRunning < AGENT_SCANS_MAX);
+      if (i < 0) break;
+      const S = scanQueue.splice(i, 1)[0];
+      if (S.superseded) endScan(S, null, 'over'); else runScan(S);
+    }
   }
   function runScan(S) {
-    S.started = true; scansRunning++; clearTimeout(S.wait);
+    S.started = true; scansRunning++; if (S.agent) agentScansRunning++; clearTimeout(S.wait);
     const t0 = now(), bound = ChannelsColdDoors.PERSON_MS;
     (async () => {
       const byId = new Map(adapterRecords().adapters.map((r) => [r.id, r]));
       const recs = S.ids.map((id) => byId.get(id)).filter(Boolean);
       const { matches } = queryMatcher(S.s, byId);
-      const label = recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));
+      const label = S.agent ? [] : recs.filter((rec) => FO.textMatches([rec.label || rec.id], S.s)), scan = recs.filter((rec) => !label.includes(rec));   // C4d: an agent's scan takes no label road (each thread judged by its reach)
       const before = S.args.before || null;
       const lab = await labelRows(label, before, S.n, bound);
       const aboveOf = (cut) => { let c = 0; for (const at of S.hotTimes) if (at > cut) c++; for (const x of lab.rows) if (x.row.lastAt > cut) c++; return c; };
-      const judge = (row, acctId) => { const rec = byId.get(acctId); return !!rec && matches(rec, coldEntryOf(rec, row)); };
+      const judge = (row, acctId) => { const rec = byId.get(acctId); if (!rec) return false; const en = coldEntryOf(rec, row); if (!matches(rec, en)) return false; if (!S.agent) return true; if (S.seen(rec, en)) return true; S.hiddenMatch = true; return false; };   // C4d (r9231 (1)): a match the agent may not see sets the hidden yes — never counted
       const r = await store.cold.scanSteps(scan.map((rec) => rec.id), S.s, { before, n: S.n, judge, aboveOf, superseded: () => S.superseded, boundMs: Math.max(0, bound - (now() - t0)) });
       return { ...r, label: lab };
     })().then((r) => endScan(S, r), (e) => endScan(S, { rows: [], scanned: 0, unread: 0, torn: 0, of: 0, state: 'over', cut: -Infinity, failed: (e && e.code) || 'archive-unreadable', label: { rows: [], cut: -Infinity, unread: 0 } }))
-      .finally(() => { scansRunning--; nextScan(); });
+      .finally(() => { scansRunning--; if (S.agent) agentScansRunning--; nextScan(); });
   }
   /** the accounts whose label the query matches: every thread matches — the list's own keyed read of a page of candidates, and
    *  C4a's CUT (the newest live time this read did not prove: a candidate not read, or the first one beyond the list) */
@@ -4319,7 +4367,7 @@ function create(deps = {}) {
     return hot.ok ? { ...hot, next: null, archive: { accounts: S.accounts, state: S.started ? 'searching' : 'busy', open: true } } : hot;
   }
   /** C4b: the search's census (its suite's look): scans running, waiting, kept */
-  const searchStats = () => ({ running: scansRunning, waiting: scanQueue.length, kept: searches.size, SCANS_MAX, SCAN_WAIT_MAX });
+  const searchStats = () => ({ running: scansRunning, waiting: scanQueue.length, kept: searches.size, SCANS_MAX, SCAN_WAIT_MAX, agentsRunning: agentScansRunning, agentsWaiting: scanQueue.filter((x) => x.agent).length, AGENT_SCANS_MAX, AGENT_WAIT_MAX });
 
   /** conv= over the archive: a stored id with no hot row is asked of every archived account's probe (memory); a live copy is read
    *  ONE by id; an account not read answers its code — never the miss — and is kicked. null: the release's answer */
@@ -12037,6 +12085,7 @@ function create(deps = {}) {
     get stopped() { return stopped; },
     get timer() { return timer; },
     get coldDoors() { return coldDoorsLate; },   // B-f37d C3 (§79): a family (auth) reads the promote doors through a getter of the root
+    get coldAgent() { return { coldEntryOf, searchColdAgent, PERSON_MS: ChannelsColdDoors.PERSON_MS }; },   // B-f37d C4d: the agents' list and search over older mail read the one entry maker and the agents' scan through the root
   };
   const {
     mayUseFor,   // unit what-it-may-use (channels-access)
@@ -12044,7 +12093,7 @@ function create(deps = {}) {
     accountGrainOf, patternsOf, patternById, pkOf, legacyConvAssignment, convGrainOf, convFacts, effectiveFor, fanTargets, wakeEffOf,
     storedWatcherFor, itemIs, scopeKeyOf, watcherRef, accessRowView, watcherView, eligibleAboveView, grainView, reachFor, reachWalkOf, groupsOfSession, inheritedOfSession, liveGroupsOf, convFor,
     stillSees, effectiveForAccount, searchFor, readAroundFor, setPolicy, setReach, reachView, request, requestView, decideRequest, directoryLists,
-    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
+    setAgentDirectory, agentWatch, agentUnwatch, agentWatchesFor, listFor, listColdFor, reachCountFor, signinExpiredFor, readFor, readForAsync, readThreadFor, statusFor, proposalsListFor, setGrain, setAccess, setWatchers, removePattern,
     setAssignment, setScopeAssignment, accessFor, accessForStats, estimateScope, migrateAggregated, migrateGrants, setFilter, estimateFilter,
     previewRule, membersNow, wakeAdmitOf, expireWatchRequests, withdrawWatchRequest, reconcileAsks, completeGrainActs, healGrainRows, grainActsOwedNow, agentWatchCount, wakeHeldAt, grainReadAt, grainReadLive, heldRead, resurfacePointers, openAccessPointers, holdAside,
   } = Object.assign(engineCtx, ChannelsAccess.create(engineCtx));
@@ -12705,6 +12754,7 @@ function create(deps = {}) {
     rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
     rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the awaited ask of a search'],
     searchStats: ['allow', 'sync', 'B-f37d C4b: counters of the search over older mail (memory only, no index read)'],
+    listColdFor: ['refused', 'async', 'B-f37d C4d: the agents\' list over older mail — listFor\'s page (an index read; while paused refused by name), then a page of older lines on the reader thread'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
     digestStats: ['refused', 'sync', 'refused while paused (no allow row): view counters channels-engine.js:9628'],
     liveMemSizes: ['refused', 'sync', 'refused while paused (no allow row): counts the live entrys memories channels-engine.js:9630'],
@@ -13025,6 +13075,7 @@ function create(deps = {}) {
     onFresh,   // lane channel-agent-watch: the hit dispatch, driven by test-channel-agent-watch ⑤ with records the store already holds
     carryParked,   // lane stash-pending-live: a member's own turn (the hook's stash drain) carries what its watchers parked
     listFor, readFor, readForAsync, statusFor,
+    listColdFor,   // B-f37d C4d: the agents' list over older mail (listFor's page, then the older lines it may see, merged; its route awaits it)
     proposalsListFor, proposeRecall,   // lane channels-proposals-recall: the agent's own proposals as a list; a recall of the user's message, proposed
     reachCountFor,   // lane channels-teach: the hook teaches vibespace-channels on this (a count, never a render)
     mayUseFor,   // unit what-it-may-use: the channel doors for ONE conversation, off the prepared rows (Session Properties «What it may use»)

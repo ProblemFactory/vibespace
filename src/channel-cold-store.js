@@ -519,6 +519,28 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     A.headsFill = p;
     return p;
   }
+  /** B-f37d C4d (主开发 r9231 (5)): a key's PLACE in the account's generation, from memory → {seg, line, lastAt} | null — the agents'
+   *  list hands a place (a segment and a line), never a withheld thread's id or time; a copy shadowed since (promoted) keeps its place */
+  function placeOf(acct, convId) {
+    const A = accts.get(acct);
+    if (!A || A.gone || !A.gen || !A.readyDone) return null;
+    const gen = A.gen, pr = F.printOf(acct, String(convId));
+    for (const o of X.lookup(gen, pr)) {
+      if (gen.F[o] & X.DEAD) continue;
+      const g = gen.table.find((t) => o >= t.first && o < t.first + t.rows);
+      if (g) return { seg: g.seg, line: o - g.first, lastAt: gen.A[o] };
+    }
+    return null;
+  }
+  /** C4d: a PLACE back to its line, from memory → {gen, ord, lastAt} | null (its segment no longer in the live generation: null — the
+   *  caller says the place is gone, never guesses) */
+  function atPlace(acct, seg, line) {
+    const A = accts.get(acct);
+    if (!A || A.gone || !A.gen || !A.readyDone) return null;
+    const gen = A.gen, g = gen.table.find((t) => t.seg === Number(seg)), i = Number(line);
+    if (!g || !(Number.isInteger(i) && i >= 0 && i < g.rows)) return null;
+    return { gen, ord: g.first + i, lastAt: gen.A[g.first + i] };
+  }
   /** C4a: the kept heads from memory (the caller tests each against the hot map: the hot row wins) — null when none are kept */
   const heads = (acct) => { const A = accts.get(acct); return A && !A.gone && A.heads ? A.heads.rows : null; };
   /** C4a: a page's LINES BY ORD, from the generation the candidates named — the keyed road (it starts at once, a person's read is never
@@ -695,7 +717,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
-  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, forgetAccount, verdictOf, cacheCensus, stats, genOf,
+  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     scanPlan, scanSeg, scanSteps };   // + C4b's (the search)
