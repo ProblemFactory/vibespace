@@ -501,5 +501,41 @@ console.log('— ④ the manager\'s stop of a paired machine\'s browser: the out
 }
 
 console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);
+// ═══ 主开发 r9426 (row B-ae3c): THE PAIRED MACHINE's END decides its socket root ONCE, at install, as the hub's keeper does — a long
+// home with no runtime folder runs every op under the short per-user folder; with a runtime folder nothing is set (the release's
+// environment); a planted short folder refuses a start BY NAME before anything is made on the machine. Over a stand-in exec that
+// records each call's env; every path under one short scratch root of the run's own (removed in the finally). RED: the release's install ═══
+console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime folder runs its browser under the short socket folder');
+{
+  const SB6 = scratch('rpsae3c'), uid6 = typeof process.getuid === 'function' ? process.getuid() : null, SHORT6 = path.join(SB6, `vs-ab-${uid6}`);
+  const HOME6 = path.join(SB6, 'home-long-' + 'h'.repeat(30)), XDG6 = path.join(SB6, 'x');
+  try {
+    const seen = [];
+    const stub = (bin, args, opts, cb) => { seen.push({ verb: args.slice(0, 2).join(' '), sd: (opts && opts.env && opts.env.AGENT_BROWSER_SOCKET_DIR) || null }); cb(null, JSON.stringify({ success: true, data: { active: false } }) + '\n', ''); };
+    const installed = (Smod, env) => Smod.install({ env: { HOME: HOME6, PATH: PATH_ENV, ...env }, homeDir: HOME6, execFileImpl: stub, socketDirBase: SB6, platform: 'linux' });
+    const long6 = installed(S, {});
+    const n1 = seen.length; await long6.runtime.info('vs-bp-0000000e', {});
+    const ord6 = installed(S, { XDG_RUNTIME_DIR: XDG6 });
+    const n2 = seen.length; await ord6.runtime.info('vs-bp-0000000e', {});
+    ok(long6.socket.use === SHORT6 && seen.slice(n1, n2).length > 0 && seen.slice(n1, n2).every((x) => x.sd === SHORT6) && !ord6.socket.needed && seen.slice(n2).length > 0 && seen.slice(n2).every((x) => x.sd === null),
+      '⑥ B-ae3c: the paired machine decides ONCE at install — a long home with no runtime folder: its ops run under the short folder; with a runtime folder: no variable, the release\'s environment', { long: { needed: long6.socket.needed, use: long6.socket.use }, seen });
+    const SBP6 = path.join(SB6, 'p'), elsewhere6 = path.join(SB6, 'elsewhere'); for (const d of [SBP6, elsewhere6]) fs.mkdirSync(d, { recursive: true });
+    try {
+      fs.symlinkSync(elsewhere6, path.join(SBP6, `vs-ab-${uid6}`));
+      const m6 = machine('b-ae3c-planted');
+      const bsP = { ...m6.bs, socket: S.machineSocketRoot({ env: { HOME: HOME6 }, homeDir: HOME6, base: SBP6, platform: 'linux' }) };
+      const r6 = await S.runBrowserServeOp(bsP, 'start', { profileId: 'bp-0000000e' });
+      ok(!r6.ok && r6.code === 'socket_dir_unavailable' && /SYMLINK/.test(String(r6.error)) && /XDG_RUNTIME_DIR/.test(String(r6.error)) && m6.st.launches.length === 0,
+        '⑥ B-ae3c: a PLANTED short folder on the paired machine — its start refused BY NAME with the cause and the way out, nothing launched', r6);
+    } finally { for (const d of [SBP6, elsewhere6]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
+    // RED: the release's install (no decision) — the long home's ops carry no short folder
+    const sSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
+    const RelS = mutantCopies('rps-b-ae3c', REPO).load('src/browser-serve.js', anchored(sSrc6, "  if (String(platform) === 'win32') return { needed: false };\n  const uid = typeof", "  return { needed: false };   /* RED: the release — no decision */\n  const uid = typeof", 'the machine decides its socket root'), 'release');
+    const rel6 = installed(RelS, {});
+    const n3 = seen.length; await rel6.runtime.info('vs-bp-0000000e', {});
+    ok(!rel6.socket.use && seen.slice(n3).length > 0 && seen.slice(n3).every((x) => x.sd === null), 'RED (the release\'s install) — on the long home its ops carry no short folder (the real driver refuses the 104-byte socket); the first ⑥ leg is red on it', { seen: seen.slice(n3) });
+  } finally { try { fs.rmSync(SB6, { recursive: true, force: true }); } catch { } }
+}
+
 if (!fail) console.log(`ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

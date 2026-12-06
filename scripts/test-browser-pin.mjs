@@ -100,6 +100,15 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab');
 const pinTab = process.argv.includes('--pin-tab');
 const [a, b] = argv;
 if (a === '--version') { console.log('agent-browser 0.38.0'); process.exit(0); }
+// 主开发 r9426 (row B-ae3c): FAKE_SOCKET_BOUND — the driver's own 103-byte socket bound, judged BEFORE anything as the real CLI
+// does, over the root it is handed (AGENT_BROWSER_SOCKET_DIR, else $XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser);
+// every call's root and AGENT_BROWSER_* keys logged (socket.log) so the suite reads what each call was handed
+if (process.env.FAKE_SOCKET_BOUND === '1') {
+  const E = process.env, root = E.AGENT_BROWSER_SOCKET_DIR || (E.XDG_RUNTIME_DIR ? E.XDG_RUNTIME_DIR + '/agent-browser' : (E.HOME || '') + '/.agent-browser');
+  const sess = E.AGENT_BROWSER_SESSION || ns, sock = root + '/namespaces/' + ns + '/run/' + sess + '.sock', nb = Buffer.byteLength(sock);
+  fs.appendFileSync(path.join(st, 'socket.log'), JSON.stringify({ verb: a, ns, sess, socketDir: E.AGENT_BROWSER_SOCKET_DIR || null, keys: Object.keys(E).filter((k) => k.startsWith('AGENT_BROWSER_')).sort(), bytes: nb }) + '\\n');
+  if (nb > 103) { out({ success: false, error: "✗ Session name '" + sess + "' is too long. Socket path would be " + nb + " bytes (max 103). Use a shorter session name or set AGENT_BROWSER_SOCKET_DIR to a shorter path." }); process.exit(1); }
+}
 if (a === 'session' && b === 'info') { const s = read(); const act = !!(s && alive(s.pid)); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: process.env.AGENT_BROWSER_SESSION || null, socketDir: path.join(st, ns, 'run'), version: act ? '0.38.0' : null } }); process.exit(0); }
 // 主开发 r9227: FAKE_OPEN_SAYS refuses the launch — «json»: the driver's own JSON reply on STDOUT, nothing on stderr (the real CLI's
 // --json shape); «stderr»: its sentence on stderr, stdout empty. Exit 1 either way
@@ -881,6 +890,77 @@ console.log('— ⑥ r9227: a failed start says the driver\'s own words on the o
   const r6 = await failLeg(RelK, 'red', 'json');
   ok(r6.state === 'failed' && !String(r6.row || '').includes(SAYS) && /Command failed/.test(String(r6.row || '')),
     'RED (the release\'s order: stderr, else the runtime\'s message): the row says only «Command failed …» — the driver\'s sentence never read; the first ⑥ leg is red on it', r6);
+}
+
+// ═══ 主开发 r9426 (row B-ae3c): A NAMED PROFILE ON A LONG HOME WITH NO RUNTIME FOLDER STARTS — the keeper's socket root, decided
+// ONCE at its creation, set on every named call and the leases, and answered to the agent's CLI (socketRootOf); THE ORDINARY STATE
+// (a runtime folder, or a short home) hands the driver EXACTLY the release's environment; a planted short folder refuses by name.
+// On the stand-in driver with its 103-byte bound (FAKE_SOCKET_BOUND). Every path lives under one short scratch root of the run's own,
+// so the byte counts never depend on the suite's main scratch; removed in the finally. REDS: the release (no decision), and a copy that sets
+// the short folder always (the ordinary state's pin) ═══
+console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime folder starts under the short socket folder');
+{
+  const SW7 = require('../src/store-writer.js');
+  const SB = scratch('bae3c'); fs.mkdirSync(SB, { recursive: true });   // the run's own short temp root (scratch: /tmp/<prefix>bae3c-<pid>)
+  const uid7 = typeof process.getuid === 'function' ? process.getuid() : null;
+  const SHORT = path.join(SB, `vs-ab-${uid7}`);
+  const HOME_L = path.join(SB, 'home-long-' + 'h'.repeat(30)), HOME_S = path.join(SB, 'h'), XDG = path.join(SB, 'x');
+  for (const d of [HOME_L, HOME_S, XDG]) fs.mkdirSync(path.join(d, '.agent-browser'), { recursive: true });
+  const sockLog = () => { try { return fs.readFileSync(path.join(AB_STATE, 'socket.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const leg7 = async (Kmod, tag, { home = HOME_L, xdg = null, base = SB } = {}) => {
+    const D7 = path.join(ROOT, 'data-b-ae3c-' + tag); fs.mkdirSync(D7, { recursive: true });
+    const s0 = sockLog().length;
+    const k7 = Kmod.create({ dataDir: D7, homeDir: home, env: () => { const e = { ...keeperEnv(), HOME: home, FAKE_SOCKET_BOUND: '1' }; delete e.XDG_RUNTIME_DIR; if (xdg) e.XDG_RUNTIME_DIR = xdg; return e; }, socketDirBase: base,
+      broadcast: () => { }, serverSetting: (k) => settings[k], serverNotice: () => true, getTelemetry: () => ({ record: () => { } }), liveKeys: () => new Set([KEY_A]), limits: { ...LIMITS, CONCURRENT_CAP: 2 }, log, now, tickMs: 3600e3, install: false });
+    await k7._facts.probeVersion();
+    const p7 = k7.createProfile({ label: 'B-ae3c ' + tag }, { owner: { kind: 'instance', id: null } });
+    const ns7 = B.sessionNameFor(p7.id);
+    let st7 = null, thrown = null; try { st7 = await k7.start(p7.id); } catch (e) { thrown = { code: (e && e.code) || null, message: String((e && e.message) || e) }; }
+    const ready = !!(st7 && st7.state === 'ready');
+    let lease = null;
+    if (ready) {
+      try { await k7.attach({ profile: p7.label, browserKey: KEY_A, sessionId: 'sess-b-ae3c-' + tag }); lease = 'attached'; } catch (e) { lease = 'attach: ' + String(e && (e.code || e.message)); }
+      try { await k7.agentTabAct({ browserKey: KEY_A, argv: ['tab'] }); } catch { /* the stand-in has no tab verb: the call itself is what is read */ }
+    }
+    const calls = sockLog().slice(s0).filter((x) => x.ns === ns7);
+    const out7 = { ready, thrown, lease, root: k7.socketRootOf(null), calls: calls.map((x) => ({ verb: x.verb, sess: x.sess, socketDir: x.socketDir, bytes: x.bytes, keys: x.keys })), ns: ns7 };
+    try { if (ready) await k7.stop(p7.id); } catch { }
+    try { k7.shutdown(); } catch { }
+    SW7.storeWriter().flushSync();
+    return out7;
+  };
+  try {
+    const L7 = await leg7(K, 'long');
+    const leaseCalls = L7.calls.filter((x) => x.sess !== L7.ns);
+    ok(L7.ready && L7.calls.length > 0 && L7.calls.every((x) => x.socketDir === SHORT && x.bytes <= 103) && L7.root.socketDir === SHORT,
+      `⑦ B-ae3c: a LONG HOME (${Buffer.byteLength(HOME_L)} bytes) with NO runtime folder — the named profile STARTS; every named call ran under the short folder ${SHORT}; the agent's CLI is answered that root`, { ready: L7.ready, thrown: L7.thrown, root: L7.root, calls: L7.calls.length });
+    ok(leaseCalls.length > 0 && leaseCalls.every((x) => x.socketDir === SHORT),
+      '⑦ B-ae3c: …and a LEASE\'s tab command (its own session in the namespace) ran under the same short folder', { lease: L7.lease, leaseCalls });
+    const X7 = await leg7(K, 'xdg', { home: HOME_L, xdg: XDG });
+    const S7 = await leg7(K, 'short', { home: HOME_S });
+    const ordinary = (o, root) => o.ready && o.calls.length > 0 && o.calls.every((x) => x.socketDir === null && !x.keys.includes('AGENT_BROWSER_SOCKET_DIR')) && o.root.socketDir === root;
+    ok(ordinary(X7, path.join(XDG, 'agent-browser')) && ordinary(S7, path.join(HOME_S, '.agent-browser')),
+      '⑦ B-ae3c: THE ORDINARY STATE IS BYTE FOR BYTE — a runtime folder, or a short home: no call carries AGENT_BROWSER_SOCKET_DIR, and the agent\'s CLI is answered the release\'s root', { xdg: { root: X7.root, keys: X7.calls.map((x) => x.keys) }, short: { root: S7.root, keys: S7.calls.map((x) => x.keys) } });
+    // a planted short folder: a symlink in its place — refused BY NAME before the launch, the cause and the way out
+    const SBP = path.join(SB, 'p'), elsewhere = path.join(SB, 'elsewhere'); for (const d of [SBP, elsewhere]) fs.mkdirSync(d, { recursive: true });
+    try {
+      fs.symlinkSync(elsewhere, path.join(SBP, `vs-ab-${uid7}`));
+      const P7 = await leg7(K, 'planted', { home: HOME_L, base: SBP });
+      ok(!P7.ready && !!P7.thrown && P7.thrown.code === 'socket_dir_unavailable' && /SYMLINK/.test(P7.thrown.message) && /XDG_RUNTIME_DIR/.test(P7.thrown.message) && !P7.calls.some((x) => x.verb === 'open'),
+        '⑦ B-ae3c: a PLANTED short folder (a symlink) — the named start is refused BY NAME (socket_dir_unavailable) with the cause and the way out, and nothing is launched', P7.thrown);
+    } finally { for (const d of [SBP, elsewhere]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
+    // THE REDS on copies of the keeper
+    const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const M7 = mutantCopies('browser-pin-b-ae3c', REPO);
+    const relK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "    if (process.platform === 'win32') return { needed: false };\n    const uid0", "    return { needed: false };   /* RED: the release — no decision */\n    const uid0", 'the keeper decides its socket root'), 'release');
+    const R7 = await leg7(relK, 'red-release');
+    ok(!R7.ready && !!R7.thrown && R7.calls.some((x) => x.bytes > 103 && x.socketDir === null),
+      'RED (the release: no decision) — on the long home the driver refuses the 104-byte socket and the named profile does not start; the first ⑦ leg is red on it', { thrown: R7.thrown, bytes: R7.calls.map((x) => x.bytes) });
+    const alwaysK = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "    if (!d.needed) return d;\n    if (!d.fits) return { ...d, refused: `that folder itself", "    if (!d.fits) return { ...d, refused: `that folder itself", 'the short folder only when needed'), 'always');
+    const A7 = await leg7(alwaysK, 'red-always', { home: HOME_S });
+    ok(!ordinary(A7, path.join(HOME_S, '.agent-browser')) && A7.calls.some((x) => x.socketDir === SHORT),
+      'RED (a copy that sets the short folder always) — the ordinary state is no longer the release\'s environment; the byte-for-byte pin is red on it', { root: A7.root, socketDirs: A7.calls.map((x) => x.socketDir) });
+  } finally { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { } }
 }
 
 reapAll();

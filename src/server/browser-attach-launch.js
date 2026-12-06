@@ -28,20 +28,7 @@ function chromeExecutable(env) {
 }
 /** One directory a socket may live in: made 0700 when absent; refused when it is a symlink, not a directory, or another
  *  uid's (lstat BEFORE any mkdir / chmod — a chmod would follow a planted link). → `{ok}` | `{ok:false, why}`. */
-function ownedDir(dir) {
-  let st = null;
-  try { st = fs.lstatSync(dir); } catch (e) { if (e.code !== 'ENOENT') return { ok: false, why: `cannot stat it: ${e.message}` }; }
-  if (!st) {
-    try { fs.mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') return { ok: false, why: `mkdir failed: ${e.message}` }; }
-    try { st = fs.lstatSync(dir); } catch (e) { return { ok: false, why: `vanished after mkdir: ${e.message}` }; }
-  }
-  if (st.isSymbolicLink()) return { ok: false, why: 'it is a SYMLINK, not a directory' };
-  if (!st.isDirectory()) return { ok: false, why: 'it exists and is not a directory' };
-  const me = typeof process.getuid === 'function' ? process.getuid() : null;
-  if (me !== null && st.uid !== me) return { ok: false, why: `it is owned by uid ${st.uid}, not this user (${me})` };
-  if ((st.mode & 0o777) !== 0o700) { try { fs.chmodSync(dir, 0o700); } catch (e) { return { ok: false, why: `cannot make it 0700: ${e.message}` }; } }
-  return { ok: true };
-}
+function ownedDir(dir) { return require('../socket-dir.js').ownedSocketDir(dir, { recursive: false }); }   // 主开发 r9426 (B-ae3c): the ONE check, shared
 /** A config's socket dir (A.attachSocketDir's answer) made and verified, the per-uid root first. */
 function ensureSocketDir(sd) {
   if (!sd || !sd.dir) return { ok: false, code: 'socket_dir_unavailable', error: 'no socket directory could be named for this profile' };
