@@ -23,7 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, relayBroadcastJs, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, relayBroadcastJs, CHROME_QUIET, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -808,9 +809,16 @@ if (!CHROME) {
   // reports nothing at all (it did, once, on a slow boot).
   const srvLog = `${wt}-server.log`;
   const logFd = fs.openSync(srvLog, 'a');
-  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_PASSWORD: '' }, stdio: ['ignore', logFd, logFd] });
+  // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+  // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+  // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+  // B-1279 (主开发 r10130's form): the run's temp folders under a base MINTED here and declared ONCE — the scrub judge follows a folder to ONE declaration of its base
+  const PR_RUN = fs.mkdtempSync(path.join(fakeHome, 'r-'));
+  const RUN_TMP = path.join(PR_RUN, 'tmp'), RUN_XDG = path.join(PR_RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  const oneScrub = (own = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(own ? { home: own } : {}) });
+  const srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...oneScrub(), ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_PASSWORD: '' }, stdio: ['ignore', logFd, logFd] });
   const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
-    '--window-size=375,667', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${wt}-chrome`, 'about:blank'], { stdio: 'ignore' });
+    '--window-size=375,667', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${wt}-chrome`, 'about:blank'], { env: oneScrub(path.join(fakeHome, 'chrome-home')), stdio: 'ignore' });
   const cleanup = () => {
     try { chrome.kill('SIGKILL'); } catch { }
     try { srv.kill('SIGKILL'); } catch { }

@@ -6,7 +6,8 @@
 // Run: T_HOST=<ip> T_USER=<user> T_KEY=<keyfile> [T_PORT=22] node scripts/test-graduate-dial.mjs
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { freePort, vncEnv } from './scratch.mjs';
+import { freePort, vncEnv, withoutVendorKeys, CSP_REPORTS_ENV, scratch } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -24,9 +25,13 @@ for (const f of ['node_modules','public/bundle.js','data/bin/vibespace-agentd.js
 // the harness tests the previous release instead of the code under review
 for (const f of execFileSync('git',['diff','--name-only','HEAD'],{cwd:REPO}).toString().split('\n').filter(Boolean))
   { try { fs.mkdirSync(path.dirname(path.join(WT,f)),{recursive:true}); fs.copyFileSync(path.join(REPO,f), path.join(WT,f)); } catch {} }
-const env={...process.env}; delete env.VIBESPACE_PASSWORD; delete env.VIBESPACE_GENERATE_PASSWORD;
+// B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+// vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+// names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+const RUN = scratch('grad-run'); const RUN_TMP = path.join(RUN, 'tmp'), RUN_XDG = path.join(RUN, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const env={...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [WT, RUN], tmp: RUN_TMP, xdg: RUN_XDG })}; delete env.VIBESPACE_PASSWORD; delete env.VIBESPACE_GENERATE_PASSWORD;
 const PORT = await freePort(); // per-process (scripts/scratch.mjs)
-const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1',VIBESPACE_PUBLIC_URL:`http://127.0.0.1:${PORT}`},stdio:['ignore','pipe','pipe']});
+const srv=spawn('node',[path.join(WT,'server.js')],{cwd:WT,env:{...env, ...VNC_ENV,PORT:String(PORT),VIBESPACE_SKIP_AGENT_HOOKS:'1',VIBESPACE_PUBLIC_URL:`http://127.0.0.1:${PORT}`,HOST:'127.0.0.1',HOME:process.env.HOME},stdio:['ignore','pipe','pipe']});
 let log=''; srv.stdout.on('data',d=>{log+=d;}); srv.stderr.on('data',d=>{log+=d;});
 const req=(m,p,body)=>new Promise((res,rej)=>{const d=body?JSON.stringify(body):null;
   const r=http.request({host:'127.0.0.1',port:PORT,path:p,method:m,headers:d?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(d)}:{}},(s)=>{let b='';s.on('data',c=>b+=c);s.on('end',()=>{try{res({status:s.statusCode,json:JSON.parse(b||'{}')})}catch{res({status:s.statusCode,json:{raw:b.slice(0,200)}})}})});

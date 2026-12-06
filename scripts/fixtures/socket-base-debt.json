@@ -30,7 +30,6 @@
     "scripts/test-feedback-ui.mjs": 1,
     "scripts/test-fold-ux.mjs": 1,
     "scripts/test-global-search-ui.mjs": 1,
-    "scripts/test-graduate-dial.mjs": 1,
     "scripts/test-group-report-card.mjs": 1,
     "scripts/test-helper-ask-ui.mjs": 1,
     "scripts/test-https-hub-chrome.mjs": 1,
@@ -43,9 +42,7 @@
     "scripts/test-mobile-gaps.mjs": 1,
     "scripts/test-mobile-select.mjs": 1,
     "scripts/test-opencode-plugin.mjs": 2,
-    "scripts/test-opencode-s9.mjs": 2,
     "scripts/test-parked-ask-ui.mjs": 1,
-    "scripts/test-permission-rules.mjs": 1,
     "scripts/test-phone-desktop-sync.mjs": 1,
     "scripts/test-phone-refusal-wrap-chrome.mjs": 1,
     "scripts/test-phone-resume-keeps-layout-ui.mjs": 1,
@@ -98,6 +95,10 @@
     [
       84,
       88
+    ],
+    [
+      81,
+      84
     ]
   ]
 }

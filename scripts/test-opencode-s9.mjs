@@ -24,7 +24,8 @@ import { createRequire } from 'node:module';
 import { execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
-import { ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, anchored } from './scratch.mjs';
+import { ONBOARDED_SOURCE, withoutVendorKeys, vncEnv, CHROME_STORE, CHROME_QUIET, endRootedProcesses, anchored, CSP_REPORTS_ENV } from './scratch.mjs';
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { mutantCopies } from './mutant-copy.mjs';
 import { startMockServe, createMockState, QUESTION_PART, emit } from './dev/mock-opencode-serve.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -2198,14 +2199,20 @@ console.log('\n— A REAL BOOT WITH THE SERVICE OFF (nothing of ours runs or wat
     execFileSync('git', ['worktree', 'add', '--detach', wt, 'HEAD'], { cwd: REPO, stdio: 'ignore' });
     for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) execFileSync('bash', ['-c', `mkdir -p ${wt}/${path.dirname(f)} && rm -rf ${wt}/${f} && cp -r ${REPO}/${f} ${wt}/${f}`]);
     fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
-    const env = {
-      ...withoutVendorKeys(process.env), ...VNC_ENV, PORT: String(PORT), VIBESPACE_PASSWORD: '',
+    // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+    // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+    // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+    // B-1279 (主开发 r10130's form): the run's temp folders under a base MINTED here and declared ONCE — the scrub judge follows a folder to ONE declaration of its base
+    const S9A_RUN = fs.mkdtempSync(path.join(ocHome, 'r-'));
+    const S9A_TMP = path.join(S9A_RUN, 'tmp'), S9A_XDG = path.join(S9A_RUN, 'xr'); for (const d of [S9A_TMP, S9A_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    const hubEnvS9A = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, ocHome], tmp: S9A_TMP, xdg: S9A_XDG }),
+      ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_PASSWORD: '',
       VIBESPACE_OPENCODE_SERVE: '',                     // no ops override: the PLUGIN is the switch, exactly as a user has it
       HOME: ocHome, XDG_DATA_HOME: path.join(ocHome, '.local/share'), XDG_CONFIG_HOME: path.join(ocHome, '.config'),
       XDG_CACHE_HOME: path.join(ocHome, '.cache'), XDG_STATE_HOME: path.join(ocHome, '.local/state'),
     };
     const bootLog = [];
-    srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env });
+    srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: hubEnvS9A });
     srv.stdout.on('data', (d) => { bootLog.push(String(d)); if (bootLog.length > 200) bootLog.shift(); });
     srv.stderr.on('data', (d) => { bootLog.push(String(d)); if (bootLog.length > 200) bootLog.shift(); });
     let up = false;
@@ -2516,14 +2523,20 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
       execSync(`git worktree add --detach ${wt} HEAD`, { cwd: REPO, stdio: 'ignore' });
       for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) execSync(`mkdir -p ${wt}/${path.dirname(f)} && rm -rf ${wt}/${f} && cp -r ${REPO}/${f} ${wt}/${f}`);
       fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules'));
-      const env = {
-        ...withoutVendorKeys(process.env), ...VNC_ENV, PORT: String(PORT), VIBESPACE_PASSWORD: '',
+      // B-1279 (主开发 r9490, record 3246's form): THE HUB AND ITS CHROME THROUGH THE ONE SCRUB — keeper-record-ends driverEnv over the
+      // vendor-key scrub: the run's roots, its own TMPDIR and runtime folder, the session names, the vendor keys and the runner's own
+      // names dropped; a Chrome's HOME under the run's folder; the hub's loopback named
+      // B-1279 (主开发 r10130's form): the run's temp folders under a base MINTED here and declared ONCE — the scrub judge follows a folder to ONE declaration of its base
+      const S9B_RUN = fs.mkdtempSync(path.join(ocHome, 'r-'));
+      const S9B_TMP = path.join(S9B_RUN, 'tmp'), S9B_XDG = path.join(S9B_RUN, 'xr'); for (const d of [S9B_TMP, S9B_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+      const hubEnvS9B = { ...driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [wt, ocHome], tmp: S9B_TMP, xdg: S9B_XDG }),
+        ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_PASSWORD: '',
         VIBESPACE_OPENCODE_SERVE: '',                        // no ops override: the PLUGIN is the switch, exactly as a user has it
         HOME: ocHome, XDG_DATA_HOME: path.join(ocHome, '.local/share'), XDG_CONFIG_HOME: path.join(ocHome, '.config'),
         XDG_CACHE_HOME: path.join(ocHome, '.cache'), XDG_STATE_HOME: path.join(ocHome, '.local/state'),
       };
       const srvLog = [];
-      srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env });
+      srv = spawn(process.execPath, ['server.js'], { cwd: wt, stdio: ['ignore', 'pipe', 'pipe'], env: hubEnvS9B });
       srv.stdout.on('data', (d) => { srvLog.push(String(d)); if (srvLog.length > 400) srvLog.shift(); });
       srv.stderr.on('data', (d) => { srvLog.push(String(d)); if (srvLog.length > 400) srvLog.shift(); });
       globalThis.__srvLog = srvLog;
@@ -2549,7 +2562,7 @@ console.log('\n— IN A REAL BROWSER (the surfaces a user actually touches) —'
       }
       ok('…and the conversation reaches the session list the sidebar renders', !!listed, listed && { id: listed.backendSessionId, status: listed.status });
 
-      chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${udd}`, 'about:blank'], { stdio: 'ignore' });
+      chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${udd}`, 'about:blank'], { env: driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [ocHome], tmp: S9B_TMP, home: path.join(ocHome, 'chrome-home') }), stdio: 'ignore' });
       let target = null;
       for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find((x) => x.type === 'page'); } catch { } if (!target) await sleep(250); }
       if (!target) { ok('chrome exposed a CDP page target', false); }
