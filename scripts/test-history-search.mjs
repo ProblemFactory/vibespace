@@ -493,7 +493,7 @@ SECT.push(['⑧', Date.now()]);
   const ONCE = { maxBytes: 8 * 1048576, step: { bytes: 1048576, ms: 600000 } };
   const g1 = askWith(TS, BGF.fp, 'claude', 'zzqx-absent', ONCE);
   const MIDW = MUT.load(TS_REL, anchored(TS_SRC, '    if (now() - t0 >= step.ms || (spent >= step.bytes && !inside(W, j))) break;', '    if (now() - t0 >= step.ms || spent >= step.bytes) break;', 'a step ends mid-window'), 'mid-window');
-  const MIDL = MUT.load(TS_REL, anchored(TS_SRC, ': startFrom(Math.max(0, b - len), j), hi', ': Math.max(0, b - len), hi', 'a window begun mid-line'), 'mid-line');
+  const MIDL = MUT.load(TS_REL, anchored(TS_SRC, ': startFrom(Math.max(0, b - len), j), hi', ': Math.max(0, b - len), hi', 'a window begun mid-line'), 'mid-line');   // stale-pins: kept (the release's line: a red copy writes it)
   const r1 = askWith(MIDW, BGF.fp, 'claude', 'zzqx-absent', ONCE), r2 = askWith(MIDL, BGF.fp, 'claude', 'zzqx-absent', ONCE);
   ok(g1.steps > 1 && g1.cursor > 0 && g1.cursor < BGF.L.length && g1.bytes === g1.walked && g1.ids.length === 0 && r1.bytes > r1.walked && r2.bytes > r2.walked,
     `the walk reads each byte ONCE over its steps: ${g1.steps} steps read ${g1.bytes} bytes, the bytes of the lines walked (${g1.walked}, down to line ${g1.cursor}); RED (a step's bytes judged mid-window): ${r1.bytes} read for ${r1.walked} walked; RED (a window begun mid-line): ${r2.bytes} read for ${r2.walked} walked`);
