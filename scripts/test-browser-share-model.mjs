@@ -1171,11 +1171,15 @@ console.log('— the list\'s controls: each rule removed in a patched copy turns
   ok(gReal.status === 200 && !('owner' in gReal.json.profile) && !JSON.stringify(gReal.json.profile).includes(KA) && gReal.json.profile.use.you === false, 'the real route: an outsider asking `backend` of a profile kept to First chat gets the agent\'s view (no list, no key)');
   ok(gMut.status === 200 && gateOf(gMut.json.profile.owner) && verdictOf(JSON.stringify(gMut.json.profile.owner).includes(KA)), 'CONTROL (g): a route answering the raw record hands the outsider the list with First chat\'s key — the backend leg goes red');
   srvG.close();
-  // (h) a PATCH accepting a `key` row of a session on ANOTHER machine — 2026-09-28
+  // (h) a PATCH accepting a `key` row of a session on ANOTHER machine — 2026-09-28. 主开发 r9400: the refusal lives in the ONE
+  // resolver since B-98ea lane A (src/who-rows.js resolveWhoRows, the door's walk moved there): the control edits THAT line, and the
+  // route's copy reaches the edited resolver (its require rebased onto the resolver's copy); the real route beside it keeps the real one
   const tsrcH = fs.readFileSync(path.join(REPO, 'src/routes/browser-trace.js'), 'utf8');
-  const hNeedle = /          if \(rs\) return res\.status\(STATUS\.no_browser_key\)\.json\([^\n]*\n/;
-  ok(verdictOf(hNeedle.test(tsrcH)), 'control (h) setup: the remote-holder refusal is found');
-  const TRh = M.load('src/routes/browser-trace.js', editAnchor(tsrcH, hNeedle, '', "src/routes/browser-trace.js"), 'remote-key-row-accepted');
+  const wsrcH = fs.readFileSync(path.join(REPO, 'src/who-rows.js'), 'utf8');
+  const hNeedle = /      if \(rs\) return \{ ok: false, status: S\('no_browser_key', 409\)[^\n]*\n/;
+  ok(verdictOf(hNeedle.test(wsrcH)), 'control (h) setup: the remote-holder refusal is found (src/who-rows.js, the ONE resolver the door walks its rows through)');
+  const WRh = M.write('src/who-rows.js', editAnchor(wsrcH, hNeedle, '', "src/who-rows.js"), 'remote-key-row-accepted');
+  const TRh = M.load('src/routes/browser-trace.js', editAnchor(tsrcH, "require('../who-rows.js')", `require(${JSON.stringify(WRh)})`, "src/routes/browser-trace.js"), 'remote-key-row-accepted-door');   // the door's one require of the resolver, onto its copy
   // identity verify r2 (2026-09-28): the KEEPER now refuses a remote key too (knownKeysOf skips it) — a second layer,
   // peeled out of THIS control: the route-only mutant runs over a keeper that knows no remote key, so the route's own check
   // is what the control measures (the real route over the same keeper still refuses)
