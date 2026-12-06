@@ -842,8 +842,25 @@ console.log('§21 THE DEADLINE SAYS WHAT DID NOT ANSWER (主开发 r9142 (6)): t
   const { SafeFs } = require(path.join(REPO, 'src/safe-fs.js'));
   const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
   const held = async (L) => { const sab = new SharedArrayBuffer(4); let err = null; try { await L.call('__hold', { sab, ms: 3000 }); } catch (e) { err = e; } Atomics.store(new Int32Array(sab), 0, 1); Atomics.notify(new Int32Array(sab), 0); return err; };
-  let lane = null, main = null;
-  try { lane = await held(pool.lane('convert')); main = await held(pool); } finally { try { pool.close(); } catch { } }
+  let lane = null, main = null, queued = null;
+  try {
+    lane = await held(pool.lane('convert'));
+    // r9223 (a): A CALL THAT WAITED in the lane's queue past its wait while no worker ran a call (the deadline above ended the worker;
+    // it comes back at the first step, 500 ms) says it waited for a worker — never «storage»: no storage was asked
+    try { await pool.lane('convert').call('__hold', { sab: new SharedArrayBuffer(4), ms: 10 }, { waitMs: 60 }); } catch (e) { queued = e; }
+    main = await held(pool);
+  } finally { try { pool.close(); } catch { } }
+  // RED: the release's words for that queue — a copy of src/safe-fs.js with them back, the same scene
+  const SFs = read('src/safe-fs.js'), QW = 'new Error(`waited ${+((opts.waitMs || timeoutMs) / 1000).toFixed(2)} s for a worker that never took it — not started; try again in a moment`)';
+  if (SFs.split(QW).length !== 2) throw new Error('§21 the queue words red copy: its anchor is not there once');
+  const Module = require('module'), sfFile = path.join(REPO, 'src/safe-fs.js'), mOld = new Module(sfFile, null); mOld.filename = sfFile; mOld.paths = Module._nodeModulePaths(path.dirname(sfFile));
+  mOld._compile(SFs.replace(QW, "new Error('Storage not responding (operation timed out).')"), sfFile);
+  const poolOld = new mOld.exports.SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } }, timeouts: { default: 10000, __hold: 80 } });
+  let queuedOld = null;
+  try { await held(poolOld.lane('convert')); try { await poolOld.lane('convert').call('__hold', { sab: new SharedArrayBuffer(4), ms: 10 }, { waitMs: 60 }); } catch (e) { queuedOld = e; } } finally { try { poolOld.close(); } catch { } }
+  ok(!!queued && queued.message === 'waited 0.06 s for a worker that never took it — not started; try again in a moment' && !/storage/i.test(queued.message) && queued.status === 503 && queued.safeFsTimeout === true
+     && !!queuedOld && /Storage not responding/.test(queuedOld.message),
+    `a call that waited in the lane's queue past its wait, no worker running a call: «${queued && queued.message}» (503, its flags kept) — RED (the release's words): «${queuedOld && queuedOld.message}»`);
   ok(!!lane && lane.status === 503 && lane.message === 'the history read did not answer in 0.08 s' && !!main && main.message === 'Storage not responding (operation timed out).',
     `the convert lane's call past its deadline: «${lane && lane.message}»; the pool's own: «${main && main.message}»`);
 }
