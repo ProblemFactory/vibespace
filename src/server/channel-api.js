@@ -272,10 +272,22 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     for (const [k, x] of Object.entries(v)) o[toAgentText(k, { kind: 'line', max: 200 })] = TOKEN_KEYS.test(k) && typeof x === 'string' ? REDACTED : beltValue(x, depth + 1);
     return o;
   }
+  /** B-4f7e (主开发 r9509; feedback fb-071e2c0565: a spreadsheet saved with --out was written broken): THE BYTES A VENDOR SENT ARE NEVER
+   *  CHANGED ON THEIR WAY TO A FILE. An answer is TEXT by its media type's own structure only — the type before any «;», lower-cased:
+   *  text/*, a subtype json or ending +json, xml or ending +xml, javascript, x-www-form-urlencoded (no type at all reads as text, as
+   *  before) — never by a substring of the whole string (every Office Open XML type holds the letters «xml»: xlsx, docx and pptx were
+   *  decoded as text and written back broken). A body judged text whose bytes are not valid UTF-8 is handed as BYTES, never decoded
+   *  with losses (only a tail cut by the answer's own bound may end inside a character). */
+  function textAnswer(contentType, buf) {
+    const m = String(contentType || '').split(';')[0].trim().toLowerCase();
+    if (m) {
+      const i = m.indexOf('/'), type = i < 0 ? m : m.slice(0, i), sub = i < 0 ? '' : m.slice(i + 1);
+      if (!(type === 'text' || sub === 'json' || sub.endsWith('+json') || sub === 'xml' || sub.endsWith('+xml') || sub === 'javascript' || sub === 'x-www-form-urlencoded')) return false;
+    }
+    try { new TextDecoder('utf-8', { fatal: true }).decode(buf, { stream: true }); return true; } catch { return false; }
+  }
   function beltBody(buf, contentType) {
-    const ct = String(contentType || '');
-    const text = /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct) || !ct;
-    if (!text) return { bodyBase64: buf.toString('base64'), binary: true };
+    if (!textAnswer(contentType, buf)) return { bodyBase64: buf.toString('base64'), binary: true };
     const s = buf.toString('utf8');
     try { return { json: beltValue(JSON.parse(s)) }; } catch {}
     return { text: toAgentText(s.split('\n').map((l) => redactSecrets(l).text).join('\n'), { max: F.RESPONSE_MAX }) };
