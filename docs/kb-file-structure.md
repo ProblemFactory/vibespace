@@ -5837,6 +5837,14 @@ Constructed in `src/ws-create.js`'s factory (not server.js: that file is AT its
   browser-serve.js, browser-facts.js, browser-profiles.js and socket-dir.js are inputs of the device agent's bundle
   (src/agentd/agentd.js requires browser-serve). Legs: test-browser-pin ⑦, test-remote-profile-start ⑥; the real driver:
   test-browser-long-home (the box row).
+* **A PAIRED MACHINE's FAILED START SAYS THE DRIVER's OWN WORDS ON THE OWNER's ROW (主开发 r9227 / r9527, WAY A)**: record
+  3281's law, on the paired road too. src/browser-serve.js's `start` answers a failed launch with TODAY's words as its `error`
+  (what every reply carries) and `said` beside it: the driver's own words in record 3281's order (`B.driverFailText`, its JSON
+  reply first). src/server/browser-access.js carries `said` on its thrown refusal, and the keeper's remote start's catch (one
+  line, r9527) puts `<machine>: the browser did not start: <said>` on the record's lastError ONLY. The thrown reply keeps today's
+  words, so a paired machine never tells an agent more than the hub does. An older agent sends no `said`: its row keeps today's
+  words. Legs: test-remote-profile-start ⑦ (the machine's answer; the hub's row and reply; REDS: the release's machine, an
+  access layer that drops the words, a keeper that writes today's words on the row).
 * **Every file it writes is 0600 and every directory 0700** (`FILE_MODE`,
   `DIR_MODE`, `mkdirPrivate` — which also chmods a pre-existing directory, since
   `mkdirSync`'s mode applies only to what it creates) (r3). The generated config

@@ -263,7 +263,9 @@ async function runBrowserServeOp(bs, action, params = {}) {
     const r = await bs.runtime.launch(ns, { dir, idleMs: Number(p.idleMs) || 0, headed: plan.headed, extraEnv: { ...plan.env, ...buildEnv } });
     // lane remote-profile-start: the CLI's OWN verdict that it found no Chrome (never guessed from a list) ⇒ by name, with the step
     if (!r.ok && /No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
-    if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${(r.stderr || r.error || r.stdout || '').trim().slice(0, 300)}`, display: plan.fact };
+    // 主开发 r9527 (WAY A): `error` keeps today's words (every reply an agent reads); `said` = the driver's OWN words in record 3281's order
+    // (its JSON reply first) — the hub puts them on the OWNER's row only, as it does for a start on the hub
+    if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${(r.stderr || r.error || r.stdout || '').trim().slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
     const info = await bs.runtime.info(ns, { dir });
     if (!info.active) return { ok: false, code: 'launch_failed', error: 'the daemon did not report itself active after open', display: plan.fact };
     // …and this op's own cdp-url asks under the LAUNCH's view (the planned file, its idle, its HEADED) — a differing view
