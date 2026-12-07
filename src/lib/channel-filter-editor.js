@@ -654,17 +654,22 @@ function decisionBlock(rule, { principals, changed }) {
   function refresh() {
     const route = F.isRouteRule(rule);
     paintRoadChip(chip, judgedRoadOf(row, route ? 'routing' : 'rule'));
-    off.textContent = '';
-    const why = decisionOffWhy(row, route);
-    if (why) {
-      const line = noteEl(why, true);
-      line.classList.add('chan-dec-off');
-      if (!(row && row.missing)) {
-        const open = btn(t('Open Plugins'), null, 'chan-dec-open');
-        open.onclick = () => { const a = globalThis.app; if (a && typeof a.openPluginsDialog === 'function') a.openPluginsDialog(); };
-        line.append(' ', open);
+    // 主开发 r10034 (2): PATCH IN PLACE — this refresh runs at every estimate landing, and a person's press on the Open Plugins door
+    // must not be lost to a door rebuilt under it: the off line (and its door) is built again only when its words change
+    const why = decisionOffWhy(row, route), offKey = why ? why + (row && row.missing ? '' : '\n+door') : '';
+    if (off.dataset.offKey !== offKey) {
+      off.dataset.offKey = offKey;
+      off.textContent = '';
+      if (why) {
+        const line = noteEl(why, true);
+        line.classList.add('chan-dec-off');
+        if (!(row && row.missing)) {
+          const open = btn(t('Open Plugins'), null, 'chan-dec-open');
+          open.onclick = () => { const a = globalThis.app; if (a && typeof a.openPluginsDialog === 'function') a.openPluginsDialog(); };
+          line.append(' ', open);
+        }
+        off.appendChild(line);
       }
-      off.appendChild(line);
     }
     const perDay = est ? (est.decision ? est.decision.judgedPerDay : est.totalPerDay) : null;
     if (perDay === null || perDay === undefined) { cost.textContent = t('Cost: estimating…'); cost.classList.remove('chan-warn'); return; }
