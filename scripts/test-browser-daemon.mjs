@@ -28,6 +28,7 @@ import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { createHeld, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -51,8 +52,23 @@ console.log(`agent-browser: ${REAL_AB} (${ver})`);
 
 const ROOT = scratch('bdaemon');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
+// B-1279 (主开发 r9638; box rows 2713 and 2765 read green and each left 24 processes standing: four of the driver, one Chrome and its
+// children — a driver's daemon leaves its parent at once and carries no scratch path in its command line, so the rooted sweep below has no
+// tie to it): THE END HOLDS WHAT THE RUN STARTS (record 3340's form, scripts/lib/keeper-record-ends.mjs): each world's keeper records (every
+// <root>/<world>/data, the store writer flushed first), each driver daemon whose own socket stands under the run's root (the driver's own
+// answer), all with their children read now and ended by identity; then the verdict «stood after it: nought» as the suite's own last leg
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+let endDone = null;
+function theEnd() {
+  if (endDone) return endDone;
+  try { landedU5b(); const ds = []; for (const d of fs.readdirSync(ROOT, { withFileTypes: true })) if (d.isDirectory() && fs.existsSync(path.join(ROOT, d.name, 'data', 'browser-profiles.json'))) ds.push(path.join(ROOT, d.name, 'data')); if (ds.length) holdBrowserRecords(held, ROOT, ds); } catch (e) { console.error(`  the end's read of the keepers' records: ${e && e.message}`); }
+  try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT] }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+}
 let cleaned = false;
-const cleanup = () => { if (cleaned) return; cleaned = true; try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } };
+const cleanup = () => { if (cleaned) return; cleaned = true; try { theEnd(); } catch { /* said by its own lines */ } try { endRootedProcesses(ROOT); } catch { /* none */ } try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* next run */ } };
 process.on('exit', cleanup);
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => { cleanup(); process.exit(130); });
 
@@ -271,5 +287,12 @@ console.log('— Ⓓ a server restart on the scope road: the daemon outlives the
   try { m2 && m2.shutdown(); } catch { /* */ }
 }
 
+// THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: nought, judged
+{
+  const E = theEnd();
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: !!REAL_AB && !!ver });
+  if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+}
 pages.close();
 done();
