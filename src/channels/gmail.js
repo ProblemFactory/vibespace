@@ -693,7 +693,9 @@ function plainWithPictures(plain, read) {
   return `${plain.length > fits ? `${plain.slice(0, Math.max(0, fits - 80))}\n(the plain part is cut here: the pictures of the formatted mail follow)` : plain}\n\n${block}`;
 }
 /** B-dbe2 THE KEPT BODY (主开发 r9001 / r9003): a record whose text is the OLD kind — stored before this release's ingest, which
- *  marks every record raw.textForm 2 — and that has a formatted part (a body row). PURE. */
+ *  marks a record raw.textForm 2 when its text is readHtml's (or it has no formatted part) — and that has a formatted part (a body
+ *  row). r9873 U0: a mail whose formatted part the vendor served by attachment id is marked 1 (its text the snippet) or not at all
+ *  (its text the plain part): owed too. PURE. */
 function keptTextNeeded(rec) {
   return !!rec && !(rec.raw && rec.raw.textForm === 2) && Array.isArray(rec.attachments) && rec.attachments.some((a) => a && a.role === 'body');
 }
@@ -707,7 +709,7 @@ function textFromBody(html, rec) {
   for (const a of atts) if (a && a.cid && a.role !== 'body') cids.set(cidKey(a.cid), { id: a.id, name: a.name || 'image' });
   const read = readHtml(html, { cids, room: Math.max(0, MAX_ATTACHMENTS - atts.length), max: MAX_TEXT });
   const old = readHtml(html, { bare: true, max: MAX_TEXT }).text;
-  const wasHtml = stored === old || (stored.length > 0 && old.startsWith(stored));
+  const wasHtml = (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored));   // r9873 U0: the snippet that stood in for it is replaced
   const text = wasHtml ? read.text : (read.pictures.length || read.picturesOver ? plainWithPictures(stored, read) : stored);
   return { text, rows: read.inline.map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' })) };
 }
@@ -788,6 +790,12 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
     text = plainWithPictures(plain, read);
   }
   for (const x of read ? read.inline : []) parts.attachments.push({ id: x.id, name: x.name, bytes: x.bytes, mime: x.mime, role: 'inline' });
+  // 主开发 r9873 U0 (M8): THE MARK SAYS WHERE THE TEXT CAME FROM — 2: readHtml's read of the formatted part, or a mail with none (its
+  // text is whole); 1: the vendor's snippet standing in for a formatted part the vendor serves by attachment id (never read here: no
+  // vendor call because a mail arrived) — owed as the old kind, and its kept body's read REPLACES it; no mark: the sender's plain part
+  // beside such a part — owed, its kept body's read keeps it and adds the pictures' block after it
+  const unreadHtml = !!parts.htmlPart && parts.html == null;
+  const textForm = !unreadHtml ? 2 : plain ? null : 1;
   const subject = header(headers, 'Subject') || null;
   // lane gmail-draft-not-a-message (fb-9aa1d3bd1e): THE KIND IS READ OFF THE LABELS — a message Gmail labels DRAFT is the
   // account's unsent draft, never a message of the thread (in the Trash / Spam: `draftState: 'trashed'`)
@@ -806,7 +814,7 @@ function toRecord(adapterId, convId, m, { selfEmail = null, onBody = null, threa
     attachments: parts.attachments,
     replyTo: null,          // In-Reply-To names a Message-ID header, not a vendor id; the thread is the link
     threadKey: String(m.threadId || convId),
-    raw: { subject, labelIds: Array.isArray(m.labelIds) ? m.labelIds.slice(0, 20) : [], messageId: header(headers, 'Message-ID') || null, to: header(headers, 'To') || null, textForm: 2 },   // B-dbe2 r9003: this text is readHtml's (addresses, marks) — a record without it is the old kind
+    raw: { subject, labelIds: Array.isArray(m.labelIds) ? m.labelIds.slice(0, 20) : [], messageId: header(headers, 'Message-ID') || null, to: header(headers, 'To') || null, ...(textForm ? { textForm } : {}) },   // B-dbe2 r9003: this text is readHtml's (addresses, marks) — a record without it is the old kind
     blocks: Blocks.emailToBlocks(text, { subject, attachments: parts.attachments }),
     // lane message-facts (B-f066): the envelope — To / Cc / Bcc (own sent mail) / Reply-To / Sender / List-Id /
     // Delivered-To / Subject / Importance / Automated — from the headers `format=full` already carries (`raw.to` stays)
