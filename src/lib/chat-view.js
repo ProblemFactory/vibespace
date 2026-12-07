@@ -3287,9 +3287,16 @@ class ChatView {
   // very scroll position those paths exist to preserve.
   _showHistoryStatus(text, { spinner = false, retry = null, retryLabel = null, kind = 'info', autoHideMs = 0, final = false } = {}) {   // E7 step two (主开发 r9479 (3)): `retryLabel` — a row's press that is not a Retry (Open again)
     if (this._disposed || !this._container) return;
-    // E7 step two's follow (主开发 r9822 (d)): a row that STOPS the road for good (a cause final for this file, a file that moved) is never
-    // replaced by a passing status while the road stays stopped — only another error, its own press or a jump (_resetGapAfterJump) ends it
-    if (this._historyFinal && kind !== 'error' && this._historyStatus && this._historyStatus.isConnected) return;
+    // E7 step two's follow (主开发 r9822 (d)) + r10016 MUST B: a row that STOPS the road for good (a cause final for this file, a file
+    // that moved) is never ended by a PASSING status while the road stays stopped — standing, or waiting under a passing error: info and
+    // loading are not shown over it; a passing ERROR (one that hides itself) is shown and the row comes back when it hides; only a lasting
+    // error, its own press or a jump (_resetGapAfterJump, a landing teleport) ends it
+    const standing = !!this._historyFinalRow && (this._historyFinalWaits || !!(this._historyStatus && this._historyStatus.isConnected));
+    if (standing && !final && kind !== 'error') return;
+    const passing = standing && !final && kind === 'error' && autoHideMs > 0;
+    if (final) this._historyFinalRow = { text, opts: { spinner, retry, retryLabel, kind, autoHideMs, final } };
+    else if (!passing) this._historyFinalRow = null;
+    this._historyFinalWaits = passing;
     this._historyFinal = !!final;
     let el = this._historyStatus;
     if (!el || !el.isConnected) {
@@ -3318,7 +3325,7 @@ class ChatView {
       const link = document.createElement('span');
       link.textContent = retryLabel || t('Retry');
       link.style.cssText = 'cursor:pointer;text-decoration:underline;white-space:nowrap;flex:none;';   // 主开发 r8097 (L2): the word stays whole (zh «重试» broke in two at 390)
-      link.onclick = () => { this._hideHistoryStatus(); retry(); };
+      link.onclick = () => { if (!final && this._historyFinalRow) this._passHistoryStatus(); else this._hideHistoryStatus(); retry(); };   // r10016 MUST B: a passing row's press keeps the final row
       // r9822 (a): the press is reached WITHOUT A MOUSE — a tab stop, the button's role, Enter and Space (the one way on from its row)
       link.tabIndex = 0; link.setAttribute('role', 'button');
       link.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); link.onclick(); } };
@@ -3327,11 +3334,14 @@ class ChatView {
     el.appendChild(pill);
     this._seatHistoryStatus();   // E1 (r7885 / r7942): below a «not loaded» line standing at the list's top, never over its words
     this._container.classList.toggle('chat-history-row-on', !!retry);   // 主开发 r8035: while a RETRY row shows, the position pill behind it is not drawn
-    if (autoHideMs) this._historyStatusTimer = setTimeout(() => this._hideHistoryStatus(), autoHideMs);
+    if (autoHideMs) this._historyStatusTimer = setTimeout(() => (this._historyFinalWaits ? this._passHistoryStatus() : this._hideHistoryStatus()), autoHideMs);   // r10016 MUST B: the final row comes back
   }
 
+  /** 主开发 r10016 MUST B: a passing status leaves — the final row it covered comes back (its words and its press) */
+  _passHistoryStatus() { const back = this._historyFinalRow; this._hideHistoryStatus(); if (back) this._showHistoryStatus(back.text, back.opts); }
+
   _hideHistoryStatus() {
-    this._historyFinal = false;
+    this._historyFinal = false; this._historyFinalWaits = false; this._historyFinalRow = null;
     clearTimeout(this._historyStatusTimer);
     this._historyStatusTimer = null;
     if (this._historyStatus) { this._historyStatus.remove(); this._historyStatus = null; }
@@ -4285,6 +4295,7 @@ class ChatView {
       if (this._disposed) return true;
       if (msg.type !== 'attached') return false;
       if (msg.messages?.length) this._reloadViewSlab(msg);
+      this._reopenForce = false;   // r10016 R5: one press, one forced redraw
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { again: true, info: msg.historyNotLoadedInfo || null });
       else this._historyLoadedNow(msg);   // B-a60e (r2439 (2))
       return true;
@@ -4294,12 +4305,13 @@ class ChatView {
    *  loaded» again over the same total, or the tail it holds already (where a person paged or jumped to stays as it is) */
   _reloadViewSlab(msg) {
     const ms = msg.messages, cur = this._messages || [], off = cur.length - ms.length, total = msg.totalCount || ms.length;
-    if (msg.historyNotLoaded && this._total === total) return;
-    if (off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
+    const force = this._reopenForce === true; this._reopenForce = false;   // 主开发 r10016 R5: the row's press redraws even the slab drawn
+    if (!force && msg.historyNotLoaded && this._total === total) return;
+    if (!force && off >= 0 && this._total === total && ms.every((m, i) => cur[off + i]?.id === m?.id)) return;
     // the RESET's road (_fullViewReset): every row it drew goes — a record drawn as a system row too (a peer message, a hook note, a
     // compaction notice) — and the page's own lines are said again after the slab (the «not loaded» one by the caller)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
-    this._resetGapAfterJump(); this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;
+    this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); if (this._historyAt === true) this._forgetResident?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; R3 the forget behind the switch
     this.loadHistory(ms, msg.totalCount, false, { chatStatus: msg.chatStatus });
     if (this._rescueNoteSaid) this._renderers.appendSystem(t('The session is no longer running — showing saved history.'));
   }
@@ -4325,12 +4337,17 @@ class ChatView {
     // agent's own log — real parent records rendered as if the agent did
     // them. Same capability class as _canPaginate.
     if (!this._canPaginate) return;
-    if (this._gapMinimapActive || this._gapMinimapLoading) return;
-    this._gapMinimapLoading = true;
+    if (this._gapMinimapActive) return;
+    // 主开发 r10016 (a): a probe in flight blocks another only while its RECORD stands — a redraw's forget made it stale (its answer writes
+    // nothing: a gone window's start never seeds the new one); the switch off: the release's latch
+    if (this._gapMinimapLoading && this._askStill(this._gapMinimapLoading, { jumps: false })) return;
+    const rec = this._askRecord('probe');
+    this._gapMinimapLoading = rec;
     try {
       const base = this._gapQueryBase();
       if (!base) return;
       const r = await this._gapFetch(`/api/session-history-gap?${base}&fullturnmap=1${this._gapSidQ()}${this._atQ()}${press ? '&press=1' : ''}`);   // E7 (history-at): the turn map by line for every file
+      if (!this._askStill(rec, { jumps: false })) { this._trace?.('probe:stale', {}); return; }   // r10016 (a): a redraw / forget crossed it — nothing written
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
@@ -4353,7 +4370,7 @@ class ChatView {
       this._installSeekSentinel();
       this._reportVisibleTsRange();
     } finally {
-      this._gapMinimapLoading = false;
+      if (this._gapMinimapLoading === rec) this._gapMinimapLoading = false;
     }
   }
 
@@ -8001,8 +8018,9 @@ class ChatView {
     const overflow = !!this._resetOverflow;
     this._resetOverflow = false;
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => el.remove());
+    this._gapRedraws = (this._gapRedraws || 0) + 1;   // 主开发 r10016 (a): a redraw counted — a reply asked before it writes nothing
     this._resetGapAfterJump();
-    this._forgetResident?.();   // E7 step two's follow (主开发 r9822 MUST TWO): a start belongs to the window it was learned for
+    if (this._historyAt === true) this._forgetResident?.();   // E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for; r10016 R3: behind the switch (off, the release)
     this._elements.clear();
     this._renderedMsgIds.clear();
     this._messages = [];

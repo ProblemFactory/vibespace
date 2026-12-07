@@ -3766,6 +3766,7 @@ export default {
   "Couldn't load earlier messages: the place of these messages in the saved history could not be found": "无法加载更早的消息：找不到这些消息在已保存历史中的位置",
   "Couldn't load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap": "无法在此加载更早的消息：这个会话太长，无法在当前显示的消息上方绘制——请从小地图跳转过去",
   "Couldn't load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now": "无法继续加载这个会话：它保存的历史已移动（被分叉或替换）——重新打开即可按现在的样子阅读",
+  "Couldn't jump there: this conversation's saved history moved — the minimap is being drawn again": "无法跳转到那里：这个会话保存的历史已移动——正在重新绘制小地图",
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "无法跳转到那里：这个会话保存的历史已移动——小地图已重新绘制",
   "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "无法跳转到那里：这个会话保存的历史已移动，小地图也未能重新绘制",
   "Open again": "重新打开",
