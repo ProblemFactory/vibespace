@@ -1348,22 +1348,47 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   ok(m6.stateB === 'stopped' && gateOf(m6.humanAliveB2) && verdictOf(m6.saidB.some((l) => /left running/.test(l))), `⑥ r4 MAJOR 2 (B): the daemon SIGKILLed — the tick records it stopped and REPORTS the holder (left running, said once), never signals it`, m6);
   ok(m6.stateC === 'stopped' && verdictOf(m6.humanAliveC), `⑥ r4 MAJOR 2 (C): stop(idle) with the human's chrome on the directory — stopped, the human's chrome ALIVE`, m6);
   // (c3) the PRE-MARK fallback (the upgrade window): a chrome the browser CLI launched before the mark existed (its
-  //      --remote-debugging-port=0, no mark) orphaned on a minted directory is still the keeper's own — ended, the start
-  //      runs; a chrome carrying ANOTHER record's mark is VibeSpace's but not this record's — refused, never "the user's"
+  //      --remote-debugging-port=0, no mark) orphaned on a minted directory was the keeper's own — ended, the start ran.
+  //      主开发 r9826 law 4 / r9829 (row B-456e U1): a bare mark, and so this fallback, is the keeper's own ONLY beside a recorded
+  //      identity THIS hub proved — the minted directory is the user's (every hub of the user shares it, a copied hub has every
+  //      id): with no record of this hub, the chrome is refused by name and LEFT RUNNING. A chrome carrying ANOTHER record's
+  //      mark is VibeSpace's but not this record's — refused, never "the user's"
   {
     clear6();
     const kk = mk6(K, 'premark', new Set());
     const bank = kk.createProfile({ label: 'Premark' }, { owner: { kind: 'instance', id: null } });
     const pre = await human6(bank.dir, ['--remote-debugging-port=0']);
     let e1 = null; try { await kk.start(bank.id, { why: 'after a pre-mark orphan' }); } catch (e) { e1 = e; }
-    const preGone = await waitGone(pre.pid, 2500);
-    ok(!e1 && gateOf(preGone) && kk.browserOf(bank.id).state === 'ready' && verdictOf(logs6.some((l) => l.includes(String(pre.pid)) && /before the launch mark/.test(l))), `⑥ r4 MAJOR 2: a PRE-MARK launch (the CLI's --remote-debugging-port=0, no mark) orphaned on the minted directory is still the keeper's own — pid ${pre.pid} ended, the start runs`, e1 ? e1.message : kk.browserOf(bank.id).state);
+    const preGone = await waitGone(pre.pid, 1500);
+    ok(gateOf(e1) && e1.code === 'profile_locked' && gateOf(e1.message.includes(String(pre.pid))) && !preGone && verdictOf(alive(pre.pid)), `⑥ r4 MAJOR 2 under U1's law 4 (主开发 r9829): a PRE-MARK launch (the CLI's --remote-debugging-port=0, no mark) on the minted directory with NO record this hub proved is refused by name (its pid named) and LEFT RUNNING — pid ${pre.pid}`, e1 ? e1.message : 'no refusal');
+    try { pre.kill('SIGKILL'); } catch { } await waitGone(pre.pid);   // one chrome a directory: the next part's chrome must not hand off to this one
     await kk.stop(bank.id).catch(() => { });
     const other = await human6(bank.dir, ['--remote-debugging-port=0', B.keeperMarkArg('bp-0ther0ne')]);
     let e2 = null; try { await kk.start(bank.id, { why: 'another record\'s chrome' }); } catch (e) { e2 = e; }
     ok(gateOf(e2) && e2.code === 'profile_locked' && gateOf(e2.message.includes(String(other.pid))) && gateOf(/another VibeSpace browser/.test(e2.message)) && !/may be your own/.test(e2.message) && verdictOf(alive(other.pid)), `⑥ r4 MAJOR 2: a chrome carrying ANOTHER record's mark is refused naming it ("another VibeSpace browser") — never ended, never called the user's`, e2 ? e2.message : 'no refusal');
     try { pre.kill('SIGKILL'); other.kill('SIGKILL'); } catch { }
     kk.shutdown(); killAll6();
+  }
+  // ITS RED: a keeper copy with the release's lock door (a bare mark and the pre-mark fallback read as ours with no proved record)
+  {
+    const ksrcU1 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const kmutU1 = editAnchor(editAnchor(ksrcU1, 'const markHere = ownRec(prev) ? markOf(p) : null;', 'const markHere = markOf(p);   /* RED: the release */', "src/server/browser-keeper.js", 'all'),
+      'preMarkAllowed: ownRec(prev) && !(prev && prev.mark)', 'preMarkAllowed: !(prev && prev.mark)', "src/server/browser-keeper.js", 'all');
+    if (kmutU1 !== ksrcU1) {
+      clear6();
+      const MU = mutantCopies('browser-ephemeral-u1', REPO);
+      const KU = MU.load('src/server/browser-keeper.js', kmutU1, 'release-door');
+      const kr = mk6(KU, 'premark-red', new Set());
+      const bankR = kr.createProfile({ label: 'Premark red' }, { owner: { kind: 'instance', id: null } });
+      const preR = await human6(bankR.dir, ['--remote-debugging-port=0']);
+      let eR = null; try { await kr.start(bankR.id, { why: 'after a pre-mark orphan (the release door)' }); } catch (e) { eR = e; }
+      const goneR = await waitGone(preR.pid, 2500);
+      ok(!eR && goneR, `RED (the release's lock door, U1's law 4 undone): the pre-mark chrome with no record of this hub is ENDED as the keeper's own — the leg above is red on it (pid ${preR.pid})`, eR ? eR.message : 'ended');
+      try { preR.kill('SIGKILL'); } catch { }
+      try { await kr.stop(bankR.id).catch(() => { }); } catch { }
+      kr.shutdown(); killAll6();
+      for (const r of copiesCensus(MU.files, MU.dir, REPO, { minCopies: 1, label: '⑥ U1 law 4 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+    }
   }
   // (h) VERIFY r4 MAJOR 1 — after a named profile's chrome dies (the user closing a headed window, a crash) the daemon LIVES
   //     with no browser; agents run under their LEASE's session over AGENT_BROWSER_CDP (a CDP client cannot launch), so
