@@ -96,12 +96,12 @@ let seq = 0; const pend = new Map(), events = [], docs = [];   // docs (r9505): 
 // heard it — printed after ⑭b's press, never judged. Bounded at 2000 each
 const socks = [], homes = new Map();
 const sockNote = (m) => {
-  const p = m.params || {}, at = Date.now();
+  const p = m.params || {}, at = Date.now(), ts = p.timestamp;   // r9862 (3): the protocol's own instant
   if (m.method === 'Network.webSocketCreated') { if (/\/ws(\?|$)/.test(String(p.url || '')) && socks.length < 2000) socks.push({ at, id: p.requestId, ev: 'made' }); return; }
   if (!socks.some((x) => x.id === p.requestId) || socks.length >= 2000) return;
   if (m.method === 'Network.webSocketHandshakeResponseReceived') socks.push({ at, id: p.requestId, ev: 'handshake', status: p.response && p.response.status });
   else if (m.method === 'Network.webSocketFrameReceived' && p.response && p.response.opcode === 8) socks.push({ at, id: p.requestId, ev: 'close frame', said: String(p.response.payloadData || '').slice(0, 80) });
-  else if (m.method === 'Network.webSocketClosed') socks.push({ at, id: p.requestId, ev: 'closed' });
+  else if (m.method === 'Network.webSocketClosed') socks.push({ at, ts, id: p.requestId, ev: 'closed' });
   else if (m.method === 'Network.webSocketFrameError') socks.push({ at, id: p.requestId, ev: 'error', said: String(p.errorMessage || '').slice(0, 80) });
 };
 const homeNote = (m) => {
@@ -115,9 +115,9 @@ const homeNote = (m) => {
 // a dialog opening (its kind and words, cut to 80) and each navigation asked, scheduled, cleared, started or committed on a frame
 const pageHolds = [];
 const holdNote = (m) => {
-  const p = m.params || {}, at = Date.now();
+  const p = m.params || {}, at = Date.now(), ts = p.timestamp;   // r9862 (3): the protocol's own instant where the event has one
   if (pageHolds.length >= 2000) return;
-  if (m.method === 'Page.javascriptDialogOpening') pageHolds.push({ at, ev: 'dialog', kind: p.type, said: String(p.message || '').slice(0, 80) });
+  if (m.method === 'Page.javascriptDialogOpening') pageHolds.push({ at, ts, ev: 'dialog', kind: p.type, said: String(p.message || '').slice(0, 80) });
   else if (m.method === 'Page.frameRequestedNavigation') pageHolds.push({ at, ev: 'navigation asked', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, url: String(p.url || '').slice(-60) });
   else if (m.method === 'Page.frameScheduledNavigation') pageHolds.push({ at, ev: 'navigation scheduled', frame: String(p.frameId || '').slice(0, 8), reason: p.reason, delay: p.delay, url: String(p.url || '').slice(-60) });
   else if (m.method === 'Page.frameClearedScheduledNavigation') pageHolds.push({ at, ev: 'scheduled navigation cleared', frame: String(p.frameId || '').slice(0, 8) });
@@ -125,6 +125,13 @@ const holdNote = (m) => {
   else if (m.method === 'Page.frameNavigated' && p.frame && !p.frame.parentId) pageHolds.push({ at, ev: 'committed', url: String(p.frame.url || '').slice(-60) });
 };
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Page.')) holdNote(m); });   // r9861
+// 主开发 r9862 (3): a crash of the page's target and every exception thrown in the page, each with the suite's instant and the protocol's
+const pageFaults = [];
+ws.on('message', (d) => { const m = JSON.parse(d); const p = m.params || {}; if (pageFaults.length >= 400) return;
+  if (m.method === 'Inspector.targetCrashed') pageFaults.push({ at: Date.now(), ev: 'the target crashed' });
+  else if (m.method === 'Inspector.detached') pageFaults.push({ at: Date.now(), ev: 'the inspector detached', said: String(p.reason || '').slice(0, 80) });
+  else if (m.method === 'Runtime.exceptionThrown') { const x = p.exceptionDetails || {}; pageFaults.push({ at: Date.now(), ts: p.timestamp, ev: 'an exception in the page', said: String((x.exception && x.exception.description) || x.text || '').split('\n')[0].slice(0, 80) }); }
+});
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.method && m.method.startsWith('Network.webSocket')) sockNote(m); if (m.method === 'Network.requestWillBeSent' || m.method === 'Network.responseReceived' || m.method === 'Network.loadingFailed') homeNote(m); });   // r9855
 ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } else if (m.method && m.method.startsWith('Network.requestWillBeSent')) { if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m); if (events.length < 5000) events.push(m); } });
 // every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
@@ -524,12 +531,15 @@ try {
   // page makes after it, at every read of the wait below. It only listens; nothing of the page's own handling changes
   const WATCH_WS = "(() => { const s = window.app && app.ws && app.ws.ws; const log = (window.__vs14bWs = window.__vs14bWs || []); if (s && !s.__vs14b) { s.__vs14b = true; const r = { seen: Date.now(), state: s.readyState }; log.push(r); s.addEventListener('close', (e) => { r.closed = Date.now(); r.code = e.code; r.clean = e.wasClean; r.reason = String(e.reason || '').slice(0, 80); }); } return log.slice(-12).map((r) => ({ ...r })); })()";
   let pageWs = await evq(WATCH_WS); if (!Array.isArray(pageWs)) pageWs = [];
+  try { await cdp('Inspector.enable'); } catch { }   // r9862 (3): its crash event
+  const polls = [];   // r9862 (3): each read of the wait below — the page's path and ready state, or how the read ended
   const pressedAt = Date.now(), docMark = docs.length;
   await ev("document.querySelector('.vw-head .vault-do-lock').click(), true");
   let atPress = null, toastSeenMs = null, landedMs = null, docMs = null;
   while (Date.now() - pressedAt < 20000 && landedMs == null) {
     if (docMs == null) docMs = docAt(docMark, '/login', pressedAt);
     const x = await evq(`(() => ({ t: ${TOAST}, at: location.pathname, ready: document.readyState, ws: ${WATCH_WS} }))()`);
+    if (polls.length < 1500) polls.push({ ms: Date.now() - pressedAt, ...(x && !x.__err ? { path: x.at, ready: x.ready } : { read: x && x.__err ? String(x.__err).slice(0, 40) : 'no answer' }) });   // r9862 (3)
     if (x && !x.__err && Array.isArray(x.ws) && x.at !== '/login') pageWs = x.ws;   // r9857 (ii): the newest read of this document's sockets
     if (x && !x.__err) {
       if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; await shot('frontends-lock-signin-at-press-en.png'); }
@@ -544,6 +554,14 @@ try {
     const reads = [...homes.values()].filter((h) => h.at >= pressedAt).map((h) => ({ asked: h.at - pressedAt, answered: h.answeredAt != null ? h.answeredAt - pressedAt : null, ...(h.status != null ? { status: h.status } : {}), ...(h.failed ? { failed: h.failed } : {}) }));
     const own = pageWs.map((r) => ({ seen: r.seen - pressedAt, stateThen: r.state, ...(r.closed ? { closed: r.closed - pressedAt, code: r.code, clean: r.clean, reason: r.reason } : { closed: false }) }));
     const holds = pageHolds.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
+    {   // 主开发 r9862 (3): the wait's reads (equal neighbours collapsed: from / to ms, how many), every document request of any path after
+        // the press (its own wall time), the page's faults, the hub's own journal line of that lock
+      const runs = []; for (const q of polls) { const k = JSON.stringify({ path: q.path, ready: q.ready, read: q.read }); const last = runs[runs.length - 1]; if (last && last.k === k) { last.to = q.ms; last.n++; } else runs.push({ k, from: q.ms, to: q.ms, n: 1 }); }
+      const docsAfter = docs.slice(docMark).map((x) => { let path = '?'; try { path = new URL(x.params.request.url).pathname; } catch { } return { path, ms: Math.round(x.params.wallTime * 1000) - pressedAt, frame: String(x.params.frameId || '').slice(0, 8) }; });
+      const faults = pageFaults.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
+      const lockLine = String(hub2.log() || '').split('\n').filter((l) => l.includes('[vault] locked (')).slice(-1)[0] || 'none';
+      console.log(`  · ⑭b THE PRINT (主开发 r9862): the wait's reads ${JSON.stringify(runs.slice(0, 30).map(({ k, ...r }) => ({ ...JSON.parse(k), ...r })))}${runs.length > 30 ? ` (+${runs.length - 30})` : ''}; every document request after the press ${JSON.stringify(docsAfter.slice(0, 20))}; the page's faults ${JSON.stringify(faults.slice(0, 20))}; the hub's journal of that lock «${lockLine.slice(-160)}»`);
+    }
     console.log(`  · ⑭b THE PRINT (主开发 r9861): the page's dialogs and navigations asked, scheduled, cleared, started or committed after the press (ms) ${JSON.stringify(holds.slice(0, 40))}${holds.length > 40 ? ` (+${holds.length - 40})` : ''}`);
     console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
   }
@@ -565,6 +583,16 @@ try {
   check(`⑭b …SIGNED IN AGAIN (the vault still locked${unlockUp ? ', its unlock dialog up' : ''}): the carried toast «${after && after.text}» WITH its ONE press, and the press opens the Paired frontends list (on top: ${listS && listS.onTop}); said once (the carry gone: ${leftS === null})`,
     in2 === 200 && !!after && after.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && after.actions.filter((x) => x === 'Paired frontends…').length === 1 && !!listS && listS.onTop === true && leftS === null,
     { in2, after, unlockUp, listS, leftS });
+  {   // 主开发 r9862 (4): THE LANDING READER's POSITIVE CONTROL — the reader takes a landing only from a document request heard on this
+      // suite's socket; the legs that proved it navigated by the protocol's command, ⑭b's page navigates ITSELF (it sets its address, as
+      // the socket's close probe does). Here the page sets its own address to the sign-in: the reader must hear that document request
+    const cMark = docs.length, cT0 = Date.now();
+    await evq("(location.href = '/login', true)");
+    let cDoc = null; while (Date.now() - cT0 < 10000 && cDoc == null) { cDoc = docAt(cMark, '/login', cT0); if (cDoc == null) await sleep(20); }
+    const cAt = await until(() => evq("document.readyState === 'complete' ? location.pathname : null"), 10000);
+    const cDocs = docs.slice(cMark).map((x) => { try { return new URL(x.params.request.url).pathname; } catch { return '?'; } });
+    check(`⑭b CONTROL (主开发 r9862 (4)): a page that sets its OWN address to the sign-in — the landing reader hears its document request (${cDoc} ms after the act; every document request ${JSON.stringify(cDocs)}; the page then at ${cAt})`, cDoc != null, { cDoc, cDocs, cAt });
+  }
   // ⑭b RED of r9505's cure: the same road — a page that leaves for the sign-in — with the FIRST read after the act LOST on purpose (cdp()'s
   // stand-in answers it only at its own bound, as the hosted run's evaluate went unanswered). Scaled to a 5 s window: THE RELEASE's FORM
   // (each read bounded 7.5 s — longer than its window, as 30 s was against 20 s — and the landing a read alone) reads NO landing; THE
