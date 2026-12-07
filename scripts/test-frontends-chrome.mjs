@@ -38,8 +38,8 @@
 // frontends-standin-pending.png, frontends-request-{en,zh}.png, frontends-card-{en,zh}.png, frontends-card-pinned-en.png,
 // frontends-card-refused-zh.png, frontends-standin-pinned.png; U3: frontends-standin-reads.png (⑬ the read verbs after the pin),
 // frontends-lock-toast-{en,zh}.png (⑭ the Lock toast: how many keep working, one press to the list); the U3 follow (⑭b, a hub WITH a
-// sign-in): frontends-lock-signin-at-press-en.png, frontends-lock-signin-landed-en.png, frontends-lock-signin-after-en.png,
-// frontends-lock-signin-list-en.png
+// sign-in): frontends-lock-signin-landed-en.png, frontends-lock-signin-after-en.png, frontends-lock-signin-list-en.png (no picture AT the
+// press: r9991, a picture asked as the page leaves is never taken inside the landing's wait)
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -137,8 +137,10 @@ ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) {
 // every ask BOUNDED (U3 follow: a CDP socket that closed under an ask left the suite waiting 300 s, gate 67dcfe3e9) — an answer, or
 // the bound's own words; a closed socket answers every ask still out at once
 const lostReads = { n: 0 };   // r9505's red: the next N evaluates go unanswered on purpose (answered only at their own bound, as the hosted run's was)
+const lostShots = { n: 0 };   // r9991's red: the next N picture asks go unanswered on purpose (answered only at their own bound: a picture asked as the page leaves)
 const cdp = (method, params = {}, ms = 30000) => new Promise((res) => {
   if (method === 'Runtime.evaluate' && lostReads.n > 0) { lostReads.n--; setTimeout(() => res({ error: { message: `${method}: no answer in ${ms} ms (a read lost on purpose: the red's stand-in)` } }), ms); return; }
+  if (method === 'Page.captureScreenshot' && lostShots.n > 0) { lostShots.n--; setTimeout(() => res({ error: { message: `${method}: no answer in ${ms} ms (a picture lost on purpose: the red's stand-in)` } }), ms); return; }
   const id = ++seq; const t = setTimeout(() => { if (pend.delete(id)) res({ error: { message: `${method}: no answer in ${ms} ms` } }); }, ms);
   pend.set(id, (m) => { clearTimeout(t); res(m); });
   try { ws.send(JSON.stringify({ id, method, params })); } catch (e) { pend.delete(id); clearTimeout(t); res({ error: { message: `${method}: ${e && e.message}` } }); }
@@ -155,7 +157,8 @@ const evq = (expr) => evb(expr, EVQ_MS);
 /** the first Document request for `path` the page made since `mark` → its time after `t0` by the browser's own clock (ms), or null */
 const docAt = (mark, p, t0) => { const m = docs.slice(mark).find((x) => { try { return new URL(x.params.request.url).pathname === p; } catch { return false; } }); return m ? Math.round(m.params.wallTime * 1000) - t0 : null; };
 const until = async (fn, ms = 15000, step = 150) => { const t0 = Date.now(); for (;;) { let v = null; try { v = await fn(); } catch { } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } };
-const shot = async (name) => { if (!PNG_DIR) return; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); } catch { } };
+// r9991: a picture SAYS how it ended ('taken', 'no folder', or the ask's own words), bounded by its caller when the caller asks
+const shot = async (name, ms = 30000) => { if (!PNG_DIR) return 'no folder'; try { fs.mkdirSync(PNG_DIR, { recursive: true }); const r = await cdp('Page.captureScreenshot', { format: 'png' }, ms); if (!r.result || !r.result.data) return `no picture: ${(r.error && r.error.message) || 'no data'}`; fs.writeFileSync(path.join(PNG_DIR, name), Buffer.from(r.result.data, 'base64')); return 'taken'; } catch (e) { return `no picture: ${e && e.message}`; } };
 const hubList = async () => (await fetch(hub.url('/api/frontends'), { headers: { 'sec-fetch-site': 'same-origin' } })).text();
 let langScript = null, onboarded = false;
 async function openPage(lang) {
@@ -542,7 +545,10 @@ try {
     if (polls.length < 1500) polls.push({ ms: Date.now() - pressedAt, ...(x && !x.__err ? { path: x.at, ready: x.ready } : { read: x && x.__err ? String(x.__err).slice(0, 40) : 'no answer' }) });   // r9862 (3)
     if (x && !x.__err && Array.isArray(x.ws) && x.at !== '/login') pageWs = x.ws;   // r9857 (ii): the newest read of this document's sockets
     if (x && !x.__err) {
-      if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; await shot('frontends-lock-signin-at-press-en.png'); }
+      // 主开发 r9991 (the release's hosted red: the toast seen, then NO landing in 20 s, the carried words still standing): NO PICTURE INSIDE
+      // THIS WAIT. The toast's picture was asked here, as the page leaves for the sign-in; a picture ask the navigation leaves unanswered
+      // waits cdp()'s 30 s, past this wait's own 20 s, and the landing is never read. Every ask in this wait is a read bounded EVQ_MS
+      if (x.t && !atPress) { atPress = x.t; toastSeenMs = Date.now() - pressedAt; }
       if (docMs != null && x.at === '/login' && x.ready === 'complete') landedMs = Date.now() - pressedAt;
     }
     await sleep(20);
@@ -571,12 +577,13 @@ try {
     console.log(`  · ⑭b THE PRINT (主开发 r9861): the page's dialogs and navigations asked, scheduled, cleared, started or committed after the press (ms) ${JSON.stringify(holds.slice(0, 40))}${holds.length > 40 ? ` (+${holds.length - 40})` : ''}`);
     console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857 / r9887): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the close KEPT in the tab's storage, read after the wait ${JSON.stringify(keptClose === undefined ? null : keptClose)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
   }
-  await shot('frontends-lock-signin-landed-en.png');
+  const landedPic = await shot('frontends-lock-signin-landed-en.png', EVQ_MS);   // r9991: the picture AFTER the landing, bounded short, its end said
+  const unansweredReads = polls.filter((q) => q.read).length;   // r9991: the wait's reads the page did not answer (each asked again), SAID in the line
   const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
-  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: its sign-in document asked ${docMs} ms after the press (the browser's own clock), the page there ${landedMs} ms after it, the words carried in the tab for the next sign-in (${carriedS})`,
+  check(`⑭b A HUB WITH A SIGN-IN (r9143 must 2): the count read BEFORE the lock (${pinnedS}); at the press the page drew ${atPress ? `the toast «${atPress.text}» with ${atPress.actions.includes('Paired frontends…') ? 'its press' : 'NO press'} (seen ${toastSeenMs} ms after it)` : 'NO toast before it left'} — the lock signed it out: its sign-in document asked ${docMs != null ? `${docMs} ms after the press (the browser's own clock)` : 'NOT heard in the wait'}, the page there ${landedMs != null ? `${landedMs} ms after it` : `NOT read there in the wait (its last read: ${JSON.stringify(polls[polls.length - 1] || null)})`}, the words carried in the tab for the next sign-in (${carriedS}); the wait's reads with no page answer: ${unansweredReads} (each bounded ${EVQ_MS} ms and asked again); the picture after the landing: ${landedPic}`,
     in1 === 200 && unl === 200 && signedOn === true && Number.isInteger(pinnedS) && pinnedS >= 1 && unlockedS === true
     && (!atPress || (atPress.text.includes(`Vault locked. Paired frontends that keep working: ${pinnedS} — they read For you only.`) && !atPress.actions.includes('Paired frontends…')))
-    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, docMs, landedMs, carriedS });
+    && landed === true && !!carriedS && JSON.parse(carriedS).n === pinnedS, { in1, unl, signedOn, pinnedS, unlockedS, atPress, toastSeenMs, docMs, landedMs, carriedS, unansweredReads, landedPic });
   const in2 = await ev(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J(SIGN_IN)} }) }).then((r) => r.status)`);
   await openPage('en');
   const after = await until(() => ev(TOAST), 15000);
@@ -625,6 +632,34 @@ try {
     outS === 200 && lfCure.lostSpent === true && lfCure.doc != null && lfCure.landed != null, { outS, lfCure });
   check(`⑭b RED «the release's landing wait» (reads bounded longer than the window, the landing a read alone): its first read lost, it reads NO landing (${lfRel.landed}) in its window — the hosted run's red, reproduced`,
     lfRel.lostSpent === true && lfRel.landed == null, { lfRel });
+  // ⑭b RED of r9991's cure (主开发 r9991): the same road, a page that leaves for the sign-in, with a PICTURE asked as it leaves and LOST on
+  // purpose (cdp()'s stand-in answers it only at its own bound, as the release's hosted run's picture at the toast is held to have gone
+  // unanswered: PROBABLY, not measured). Scaled to a 5 s window: TODAY's FORM (the picture asked inside the wait at its first look, bounded
+  // 7.5 s, longer than the window as 30 s was against 20 s) reads NO landing; THE CURE's FORM (no picture inside the wait, the reads bounded
+  // 0.5 s and asked again, the picture after the landing, bounded short and its end said) sees it
+  const leaveShot = async (form) => {
+    await cdp('Page.navigate', { url: 'about:blank' });
+    await until(() => evq("location.href === 'about:blank' && document.readyState === 'complete' ? true : null"), 5000, 50);
+    const t0 = Date.now(), mark = docs.length;
+    await cdp('Page.navigate', { url: hub2.url('/login') });   // the act that makes the page leave: the browser's own answer, never the leaving page's
+    lostShots.n = 1;
+    let landed = null, doc = null, pic = null;
+    while (Date.now() - t0 < 5000 && landed == null) {
+      if (form === 'today' && pic == null) { const r = await cdp('Page.captureScreenshot', { format: 'png' }, 7500); pic = r.result && r.result.data ? 'answered' : (r.error && r.error.message) || 'no data'; continue; }   // the toast's picture, inside the wait
+      if (doc == null) doc = docAt(mark, '/login', t0);
+      const x = await evb("(() => ({ at: location.pathname, ready: document.readyState }))()", 500);
+      if (x && !x.__err && x.at === '/login' && x.ready === 'complete' && doc != null) landed = Date.now() - t0;
+      await sleep(20);
+    }
+    if (form === 'cure') { const r = await cdp('Page.captureScreenshot', { format: 'png' }, 500); pic = r.result && r.result.data ? 'answered' : (r.error && r.error.message) || 'no data'; }   // after the landing
+    const lostLeft = lostShots.n; lostShots.n = 0;
+    return { form, landed, doc, pic, lostSpent: lostLeft === 0, ms: Date.now() - t0 };
+  };
+  const lsCure = await leaveShot('cure'), lsToday = await leaveShot('today');
+  check(`⑭b (r9991) the cure's landing wait over a page that leaves for the sign-in, a picture of it LOST: the document asked ${lsCure.doc} ms after the act, the page read there ${lsCure.landed} ms after it; the picture, asked only after the landing, said its end («${lsCure.pic}»)`,
+    lsCure.lostSpent === true && lsCure.doc != null && lsCure.landed != null && /no answer in 500 ms/.test(String(lsCure.pic)), { lsCure });
+  check(`⑭b RED «today's landing wait» (the picture asked inside the wait as the page leaves, bounded longer than the window): that picture lost, it reads NO landing (${lsToday.landed}) in its window — the release's hosted red's condition, made at will`,
+    lsToday.lostSpent === true && lsToday.landed == null && /no answer in 7500 ms/.test(String(lsToday.pic)), { lsToday });
   await hub2.stop({ signal: 'SIGTERM' });
 } catch (e) {
   check('the suite ran to its end', false, e && e.stack);
