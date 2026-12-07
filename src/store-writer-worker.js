@@ -29,11 +29,12 @@ const { SYNC_UNSUPPORTED } = require('./fd-close.js');
 // another folder at the path is REFUSED (EFOLDER) — nothing renamed over, nothing appended, the temp removed by the caller
 const SF = require('./store-folder.js');
 const tableOf = (fs) => { try { return typeof fs.readMountinfo === 'function' ? fs.readMountinfo() : FS.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { return null; } };
-function folderCheck(fs, m, fd) {
+function folderCheck(fs, m, fd, devRead = null) {   // devRead: a device already read (a removal's folder — B-574d FEATURE TWO's law)
   const f = m && m.folder;
-  if (!f || fd == null) return;
+  if (!f || (fd == null && devRead == null)) return;
   let dev;
-  try { dev = String(fs.fstatSync(fd, { bigint: true }).dev); } catch { return; }   // no device read: the write's own error decides it
+  if (devRead != null) dev = String(devRead);
+  else try { dev = String(fs.fstatSync(fd, { bigint: true }).dev); } catch { return; }   // no device read: the write's own error decides it
   if (f.dev == null) {   // r5999 (f): a folder with NO fact yet (not there at its store's read, or made just now by this job): this job FINDS it
     let real = f.real || null; if (!real) { try { real = String(fs.realpathSync(f.dir)); } catch { real = f.dir; } }
     const text = tableOf(fs);
@@ -210,6 +211,19 @@ function folderMode(m, fs) {
   const dir = path.dirname(m.file), mode = Number(m.dirMode);
   makeFolderLevels(dir, mode, fs);
   setFolderMode(dir, mode, fs);
+}
+/** B-574d FEATURE TWO's STANDING LAWS (主开发 r9666): A REMOVAL NEVER ENTERS ANOTHER FILE SYSTEM AND NEVER TAKES A FOLDER. The name is
+ *  read by lstat (a link is removed as a link, never followed; ENOENT says absent); a folder is refused (EISDIR); a file whose device
+ *  is not its folder's (another file system mounted at its name) is refused (EXDEV); with the store writer's own reading of that
+ *  folder (`m.folder`, a store of it read it) the folder is judged as a write's is (folderCheck: another folder at the path ⇒ EFOLDER,
+ *  the same folder mounted again goes on). Nothing is removed when any says no */
+function removeJob(m, fs = FS) {
+  const st = fs.lstatSync(m.file, { bigint: true });
+  if (st.isDirectory()) throw Object.assign(new Error('a folder is never removed'), { code: 'EISDIR' });
+  const dirDev = String(fs.statSync(path.dirname(m.file), { bigint: true }).dev);
+  if (String(st.dev) !== dirDev) throw Object.assign(new Error("it is not on its folder's file system"), { code: 'EXDEV' });
+  if (m.folder && m.folder.dev != null) folderCheck(fs, m, null, dirDev);
+  fs.unlinkSync(m.file);
 }
 function writeJob(m, fs = FS) {
   // its round wp3niroz5 (3): A REWRITE NEVER RUNS UNDER THE OWN-FILE LAW — it copies its file by name, so a job that asks both is refused by
@@ -397,7 +411,7 @@ function serve(parentPort, S, fs = FS) {   // its port named as the thread's own
     let err = null;
     let res = null;
     const was = m.ownOnly && m.file ? OWN.get(m.file) : undefined;   // the thread's entry before the job (r2593 (1))
-    if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
+    if (m.ev === 'unlink') { try { if (m.removal) removeJob(m, fs); else fs.unlinkSync(m.file); } catch (e) { if (!e || e.code !== 'ENOENT' || m.removal) err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; } }   // B-574d FEATURE TWO: a removal says ABSENT (ENOENT); a forgotten store's unlink keeps ignoring it
     else { try { res = writeJob(m, fs); } catch (e) { err = { code: (e && e.code) || null, message: (e && e.message) || String(e) }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     const own = m.ev === 'unlink' ? null : ownNow(m, res && res.own, was);
@@ -411,4 +425,5 @@ if (parentPort && require.main === module) serve(parentPort, S);   // the thread
 
 module.exports = { writeJob, pieceJob, writeAll, sweepTemps, linkedHere, rewriteJob };
 module.exports.serve = serve;   // r5010: a suite's stand-in thread runs THIS answer over a placed fs
-module.exports.folderCheck = folderCheck;   // B-574d: a suite's own judge of the thread's check
+module.exports.folderCheck = folderCheck;
+module.exports.removeJob = removeJob;   // B-574d FEATURE TWO: a suite's own judge of the removal's laws   // B-574d: a suite's own judge of the thread's check

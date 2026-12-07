@@ -643,6 +643,35 @@ parentPort.on('message', (m) => {
       const plain = rows.filter((r) => r.file === 'plain.json'), asks = rows.filter((r) => r.file === 'spec.json');
       ok(plain.length >= 1 && plain.every((r) => !r.keys.includes('dirMode') && !r.keys.includes('removal')) && asks.length >= 1 && asks.every((r) => r.keys.includes('dirMode')), '⑩ A STORE THAT ASKS NEITHER IS UNTOUCHED: its jobs carry no dirMode and no removal field (the writer\'s road as before); a store that asks carries dirMode', { plain: plain.map((r) => r.keys.length), asks: asks.map((r) => r.keys.includes('dirMode')) });
     }
+    // THE REMOVAL's STANDING LAWS (主开发 r9666): never into another file system, never a folder, never a link followed — the thread's
+    // own removeJob over a storage that says each device (no mount made), then the real thread on a folder and a link
+    {
+      const SFm = require(path.join(REPO, 'src/store-folder.js'));
+      const calls = [];
+      const stubFs = (fileDev, dirDev, extra = {}) => ({ ...fs, lstatSync: () => ({ dev: BigInt(fileDev), isDirectory: () => false }), statSync: () => ({ dev: BigInt(dirDev), isDirectory: () => true }), unlinkSync: (f) => { calls.push(f); }, ...extra });
+      const rmOf = (WKm, m, f) => { calls.length = 0; let code = null; try { WKm.removeJob(m, f); } catch (e) { code = (e && e.code) || 'threw'; } return { code, unlinked: calls.length }; };
+      const xd = path.join(T10, 'xdev'), lockX = path.join(xd, 'jobs.lock');
+      const x1 = rmOf(WK, { file: lockX, removal: true }, stubFs(5, 6));
+      ok(x1.code === 'EXDEV' && x1.unlinked === 0, "⑩ THE REMOVAL's LAW: a file whose device is not its folder's (another file system mounted at its name) is never removed — EXDEV, no unlink", x1);
+      const noDev = copyOf('src/store-writer-worker.js', 'no-dev', [['  if (String(st.dev) !== dirDev) throw', '  if (false) throw']]);
+      const x1r = noDev ? rmOf(require(noDev), { file: lockX, removal: true }, stubFs(5, 6)) : null;
+      ok(gateOf(x1r) && x1r.unlinked === 1, "⑩ THE REMOVAL's LAW RED CONTROL (no device read): the unlink entered the other file system", x1r);
+      const MI = (src) => ['22 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw', `45 22 0:52 / ${xd} rw,relatime shared:45 - fuse.rclone ${src} rw`].join('\n') + '\n';
+      const mF = () => ({ file: lockX, removal: true, folder: { dir: xd, real: xd, dev: '7', id: SFm.identityOf(MI('gdrive:vs'), xd) } });
+      const x2 = rmOf(WK, mF(), stubFs(8, 8, { readMountinfo: () => MI('other:share') }));
+      const x2s = rmOf(WK, mF(), stubFs(8, 8, { readMountinfo: () => MI('gdrive:vs') }));
+      ok(x2.code === 'EFOLDER' && x2.unlinked === 0 && x2s.code === null && x2s.unlinked === 1, "⑩ THE REMOVAL's LAW: with the writer's reading of its folder, another share mounted there refuses the removal (EFOLDER, no unlink); the same folder mounted again goes on (removed)", { x2, x2s });
+      const noJudge = copyOf('src/store-writer-worker.js', 'no-judge', [['  if (m.folder && m.folder.dev != null) folderCheck(fs, m, null, dirDev);', '  /* no folder judged */']]);
+      const x2r = noJudge ? rmOf(require(noJudge), mF(), stubFs(8, 8, { readMountinfo: () => MI('other:share') })) : null;
+      ok(gateOf(x2r) && x2r.unlinked === 1, "⑩ THE REMOVAL's LAW RED CONTROL (its folder not judged): the unlink went into the share mounted over the folder", x2r);
+      const fo = path.join(T10, 'a-folder'); fs.mkdirSync(fo); fs.writeFileSync(path.join(fo, 'keep.txt'), 'k');
+      const el = path.join(T10, 'elsewhere'); fs.mkdirSync(el); const tgt = path.join(el, 'target.json'); fs.writeFileSync(tgt, '{}');
+      const ln = path.join(T10, 'link.lock'); fs.symlinkSync(tgt, ln);
+      const w = SW.create({ log: { warn() { } } });
+      const a1 = await w.removeAfter(fo), a2 = await w.removeAfter(ln);
+      try { w.stop(); } catch { }
+      ok(a1.removed === false && a1.why === 'a folder is never removed' && fs.existsSync(path.join(fo, 'keep.txt')) && a2.removed === true && !fs.existsSync(ln) && fs.existsSync(tgt), "⑩ THE REMOVAL's LAW on the real thread: a folder answers { removed: false, «a folder is never removed» } and stands with its file; a link is removed as a link — its target stands", { a1, a2 });
+    }
   } finally { try { fs.rmSync(T10, { recursive: true, force: true }); } catch { } }
 }
 
