@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -163,10 +164,10 @@ ok(gateOf(sp.includes(want)) && census(sp.replace(want, "const globalLabel = sbe
   // unit C 6/n (r7362): THE LINE AFTER A CREATE — five variants by the pick's basis, the toast and Billing › This run the same sentence
   const NOW = Date.parse('2026-12-02T12:00:00Z'), mk = (basis, more = {}) => AW.boundPickWords({ basis, ...more }, { member: 'Work', pool: 'Team', now: NOW, when: () => '14:10' });
   const five = { read: mk('read', { pct: 62.4, readAt: NOW - 3 * 3600e3, group: 'Gemini Models' }), unread: mk('unread'), tightest: mk('tightest', { pct: 40.2, readAt: NOW - 2 * 3600e3 }), lifted: mk('lifted-unread', { readAt: NOW - 5 * 3600e3 }), all: mk('all-at-limit', { liftsAt: Math.floor((NOW + 2 * 3600e3) / 1000), group: 'Gemini Models' }) };
-  ok(/^Started on Work: 62 % left for Gemini Models \(read 3 h ago\)\.$/.test(five.read) && /no usage reading for it yet/.test(five.unread) && /^Started on Work: 40 % left by its tightest limit \(read 2 h ago\)\.$/.test(five.tightest) && /^Started on Work: its limit has lifted since its last reading, 5 h ago \(not read since\)\.$/.test(five.lifted)
+  ok(/^Started on Work: 62 % left for Gemini Models \(read 3 h ago\)\.$/.test(five.read) && /no reading of its limit for this model yet/.test(five.unread) && /^Started on Work: 40 % left by its tightest limit \(read 2 h ago\)\.$/.test(five.tightest) && /^Started on Work: its limit has lifted since its last reading, 5 h ago \(not read since\)\.$/.test(five.lifted)
     && /^Every account of Team is at its limit for Gemini Models\. Started on Work: its limit lifts first, at 14:10\.$/.test(five.all) && new Set(Object.values(five)).size === 5 && AW.boundPickWords(null) === '' && AW.boundPickWords({ basis: 'other' }) === '', 'unit C: the line after a create says which account, on what reading and how old — five variants by the pick\'s basis (the all-at-limit one with its hour)', five);
-  const pickKeys = ['Started on {member}: {pct} % left for {group} (read {age} ago).', 'Started on {member}: {pct} % left (read {age} ago).', 'Started on {member}: no usage reading for it yet.', 'Started on {member}: {pct} % left by its tightest limit (read {age} ago).', 'Started on {member}: {pct} % left by its tightest limit (when it was read is not known).', 'Started on {member}: {pct} % left for {group} (when it was read is not known).', 'Started on {member}: {pct} % left (when it was read is not known).', 'Started on {member}: its limit has lifted since its last reading, {age} ago (not read since).', 'Every account of {pool} is at its limit for {group}. Started on {member}: when its limit lifts is not known.', 'Every account of {pool} is at its limit. Started on {member}: when its limit lifts is not known.', 'Started on {member}: its limit has lifted since its last reading (not read since).', 'Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.', 'Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.'];
-  ok(pickKeys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), 'unit C: the fourteen pick sentences have their zh and ja rows', pickKeys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))));
+  const pickKeys = ['Started on {member}: {pct} % left for {group} (read {age} ago).', 'Started on {member}: {pct} % left (read {age} ago).', 'Started on {member}: no reading of its limit for this model yet.', 'Started on {member}: {pct} % left by its tightest limit (read {age} ago).', 'Started on {member}: {pct} % left by its tightest limit (when it was read is not known).', 'Started on {member}: {pct} % left for {group} (when it was read is not known).', 'Started on {member}: {pct} % left (when it was read is not known).', 'Started on {member}: its limit has lifted since its last reading, {age} ago (not read since).', 'Every account of {pool} is at its limit for {group}. Started on {member}: when its limit lifts is not known.', 'Every account of {pool} is at its limit. Started on {member}: when its limit lifts is not known.', 'Started on {member}: its limit has lifted since its last reading (not read since).', 'Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.', 'Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.'];
+  ok(pickKeys.every((k) => ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':')), 'unit C: the thirteen pick sentences have their zh and ja rows', pickKeys.filter((k) => !(ZH.includes(JSON.stringify(k) + ':') && JA.includes(JSON.stringify(k) + ':'))));
   // 主开发 r9926: AT A PERSON's CREATE WITH EVERY READING UNREAD OR OLD the line says how old the reading is and NEVER claims room it did
   // not read — a reading with no hour says «when it was read is not known», a limit with no lift says «when its limit lifts is not known»,
   // an unread or lifted member names no percentage; never a hollow «(read  ago)», «, ago» or «at .»
@@ -189,13 +190,56 @@ ok(gateOf(sp.includes(want)) && census(sp.replace(want, "const globalLabel = sbe
   ok(!(await awRed('r9926-read-no-hour', "      if (!age) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).'", "      if (false) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).'")), 'r9926 RED: a reading of no known hour said as «read  ago» fails that leg');
   ok(!(await awRed('r9926-tightest-no-age', "    case 'tightest': return age ? ", "    case 'tightest': return false ? ")), 'r9926 RED: a tightest line that never says its reading\'s age (unit C\'s first cut said none) fails that leg');
   ok(!(await awRed('r9926-lift-unknown', "      if (!at) return group ? ", "      if (false) return group ? ")), 'r9926 RED: an all-at-limit line with no known lift said «at .» fails that leg');
+  const slSrc0 = read('src/lib/session-lifecycle.js');
+  // 主开发 r10031 (the full round's R1–R5): the pick's own pool, the lift's day, the refusal's instant, no bare gap, the select's memory
+  {
+    const require = createRequire(import.meta.url);
+    const wcSrcR = read('src/ws-create.js'), engSrcR = read('src/server/usage-pool-engine.js');
+    const agySrc = read('src/harnesses/antigravity.js');
+    const stubAccounts = { get: (id) => ({ 'acct-w': { id: 'acct-w', name: 'Work', type: 'subscription' }, 'pool-a': { id: 'pool-a', name: 'Team', type: 'pooled' }, 'pool-b': { id: 'pool-b', name: 'Team B', type: 'pooled' } })[id] || null };
+    const pickOf = (H, mark, pick) => (H.billingIdentity({ _accountId: 'acct-w', _poolMark: mark, _poolPick: pick }, { accounts: stubAccounts, withHost: (x) => x }) || {}).pick || null;
+    const pickCases = (H) => ({ same: pickOf(H, { pool: 'pool-a' }, { pool: 'pool-a', basis: 'all-at-limit', liftsAt: 1 }), moved: pickOf(H, { pool: 'pool-b' }, { pool: 'pool-a', basis: 'all-at-limit', liftsAt: 1 }), unowned: pickOf(H, { pool: 'pool-a' }, { basis: 'read', pct: 62 }) });
+    const pickHolds = (c) => !!c.same && c.moved === null && c.unowned === null;
+    const AGY = require(path.join(repo, 'src/harnesses/antigravity.js'));
+    const pc = pickCases(AGY);
+    ok(pickHolds(pc), 'R1: the billing identity sends the pick only while the conversation is in the pool the create picked in — moved to another pool (or a pick with no pool), no pick, so Billing never says a pool nobody read is full', pc);
+    const AGYold = MUT.load('src/harnesses/antigravity.js', editAnchor(agySrc, '...(s._poolPick && s._poolPick.pool === s._poolMark.pool ? { pick: s._poolPick } : {})', '...(s._poolPick ? { pick: s._poolPick } : {})', 'src/harnesses/antigravity.js'), 'r10031-pick-any-pool');   // stale-pins: kept — the red's copy rebuilds unit C's first cut (r10031)
+    ok(!pickHolds(pickCases(AGYold)), 'R1 RED: the identity of unit C\'s first cut (the pick sent whatever the pool) sends the old pool\'s pick after a move ⇒ that leg is red', pickCases(AGYold));
+    ok(/_poolPick: spawnAccount && spawnAccount\.pool && spawnAccount\.pool\.pick \? \{ pool: spawnAccount\.pool\.id, basis:/.test(wcSrcR) && engSrcR.includes("  if (!pool || !s._poolMark || s._poolMark.pool !== pool.id) s._poolPick = null;\n  s._poolMark = pool ? { pool: pool.id } : null;"), 'R1: the pick is born with its pool (ws-create) and a changed mark drops it (setConversationPoolMark)');
+    // R2: the lift's instant says its DAY when it is not today (the page's near-date words), the hour alone only for today
+    const PT = await import(pathToFileURL(path.join(repo, 'src/lib/page-time.js')).href);
+    const awSrc2 = read('src/lib/account-wall-words.js');
+    const dayCases = (W) => { const later = NOW + 3 * 86400e3 + 1800e3, today = NOW + 1800e3; return { later: W.boundPickWords({ basis: 'all-at-limit', liftsAt: Math.floor(later / 1000) }, { member: 'Work', pool: 'Team', now: NOW }), today: W.boundPickWords({ basis: 'all-at-limit', liftsAt: Math.floor(today / 1000) }, { member: 'Work', pool: 'Team', now: NOW }), laterWords: PT.stampAt(Math.floor(later / 1000) * 1000, { words: true, now: NOW }), laterClock: PT.clockOf(Math.floor(later / 1000) * 1000) }; };
+    const dayHolds = (c) => c.laterWords !== c.laterClock && c.later.endsWith('at ' + c.laterWords + '.') && !c.later.endsWith('at ' + c.laterClock + '.');
+    const dc = dayCases(AW);
+    ok(dayHolds(dc), 'R2: an all-at-limit line whose first lift is three days ahead says that day, not the hour alone', dc);
+    const AWhour = await import(pathToFileURL(MUT.write('src/lib/account-wall-words.js', editAnchor(awSrc2, "const whenOf = typeof when === 'function' ? when : (ms) => stampAt(ms, { words: true, now });", "const whenOf = typeof when === 'function' ? when : clockOf;", 'src/lib/account-wall-words.js'), 'r10031-hour-alone')).href);
+    ok(!dayHolds(dayCases(AWhour)), 'R2 RED: the hour alone (unit C\'s first cut) reads a lift three days ahead as today ⇒ that leg is red', dayCases(AWhour));
+    // R4: a missing pool name says the pool's id, never a bare gap
+    const gapOf = (W) => W.boundPickWords({ basis: 'all-at-limit', pool: 'pool-x1', liftsAt: Math.floor((NOW + 1800e3) / 1000) }, { member: 'Work', pool: '', now: NOW, when: () => '14:10' });
+    ok(/^Every account of pool-x1 is at its limit\./.test(gapOf(AW)) && !/of +is at/.test(gapOf(AW)), 'R4: with its name missing, the line names the pool by its id — never «Every account of  is at its limit»', gapOf(AW));
+    const AWgap = await import(pathToFileURL(MUT.write('src/lib/account-wall-words.js', editAnchor(awSrc2, "p = String(pool || pick.pool || '')", "p = String(pool || '')", 'src/lib/account-wall-words.js'), 'r10031-bare-gap')).href);   // stale-pins: kept — the red's copy rebuilds unit C's first cut (r10031)
+    ok(/of +is at/.test(gapOf(AWgap)), 'R4 RED: the words of unit C\'s first cut leave a bare gap where the name is missing ⇒ that leg is red', gapOf(AWgap));
+    ok(slSrc0.includes("pool: msg.billing.pool.name || msg.billing.pool.id || ''"), 'R4: the page\'s created line hands the pool\'s id when its name is missing');
+    // R3: the automation's refusal carries its lift as an INSTANT, worded by the page
+    const SW = await import(pathToFileURL(path.join(repo, 'src/lib/stopped-why.js')).href);
+    const at = NOW + 3 * 86400e3, swSrc = read('src/lib/stopped-why.js');
+    const instOf = (M) => M.i18nParams({ params: { pool: 'Team', time: at }, instants: ['time'] });
+    ok(wcSrcR.includes("params: { pool: spawnAccount.pool.name, time: liftsAt * 1000 }, instants: ['time'] }") && instOf(SW).time === PT.stampAt(at, { words: true }) && instOf(SW).pool === 'Team', 'R3: the refusal pool_all_at_limit sends its lift as an instant (ms) named in `instants`, and the page words it in its near-date words — never a raw time string', instOf(SW));
+    const SWraw = await import(pathToFileURL(MUT.write('src/lib/stopped-why.js', editAnchor(swSrc, "  for (const k of (i && Array.isArray(i.instants) ? i.instants : [])) if (Number(p[k]) > 0) p[k] = stampAt(Number(p[k]), { words: true });\n", '', 'src/lib/stopped-why.js'), 'r10031-raw-instant')).href);
+    ok(instOf(SWraw).time === at, 'R3 RED: params without the page\'s words hand the bare number into the sentence ⇒ that leg is red', instOf(SWraw));
+    // R5: the Pool select remembers the pool the last WORKING change made (a refused second change goes back to it)
+    const SEL = /let cur = \(a && a\.poolId\) \|\| '';[^\n]*\n[\s\S]*?if \(r && r\.ok\) \{ cur = sel\.value; showToast\(/;
+    ok(SEL.test(sp2), 'R5: the Pool select keeps the pool a change that worked made, so a refused change goes back to it');
+    ok(!SEL.test(sp2.replace('if (r && r.ok) { cur = sel.value; showToast(', 'if (r && r.ok) { showToast(')), 'R5 RED: the select of unit C\'s first cut (cur never moved) fails that pin');
+  }
   const slSrc = read('src/lib/session-lifecycle.js');
   ok(/if \(msg\.billing && msg\.billing\.pool && msg\.billing\.pick\) \{ try \{ const w = boundPickWords\(msg\.billing\.pick, /.test(slSrc) && /if \(a && a\.source === 'login-account' && a\.pool && a\.pick\) \{ const w = boundPickWords\(a\.pick, /.test(sp2), 'unit C: the created branch toasts the line and Billing › This run draws the same sentence (desktop and phone)');
   ok(!/boundPickWords\(a\.pick, /.test(sp2.replace(/    if \(a && a\.source === 'login-account' && a\.pool && a\.pick\)[^\n]*\n/, '')), 'unit C RED (r7362 (2)): the line on the toast alone (a phone has no hover) fails that pin');
   const engSrc = read('src/server/usage-pool-engine.js'), wcSrc = read('src/ws-create.js');
   ok(/let group = null; if \(limitId\) for \(const m of members\)/.test(engSrc) && /group: spawnAccount\.pool\.pick\.group \|\| null \} \}/.test(wcSrc) && /_poolPick: spawnAccount && spawnAccount\.pool && spawnAccount\.pool\.pick \?/.test(wcSrc), 'unit C: the pick names its model\'s group (the limit\'s own name), the created frame and the conversation keep it');
   const agy = read('src/harnesses/antigravity.js');
-  ok(/accountId: s\._accountId, \.\.\.\(pool \? \{ pool: pool\.name \|\| s\._poolMark\.pool, poolId: s\._poolMark\.pool, \.\.\.\(s\._poolPick \? \{ pick: s\._poolPick \} : \{\}\) \} : \{\}\)/.test(agy), 'unit C: the Antigravity billing identity carries the account\'s id and its pool\'s id (the Pool row\'s two facts)');
+  ok(/accountId: s\._accountId, \.\.\.\(pool \? \{ pool: pool\.name \|\| s\._poolMark\.pool, poolId: s\._poolMark\.pool, \.\.\.\(s\._poolPick && s\._poolPick\.pool === s\._poolMark\.pool \? \{ pick: s\._poolPick \} : \{\}\) \} : \{\}\)/.test(agy), 'unit C: the Antigravity billing identity carries the account\'s id and its pool\'s id (the Pool row\'s two facts)');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
