@@ -98,11 +98,6 @@ const walkInputs = (threadId) => ({ sent: require('./sent-provenance.js').rowsOf
 function rangeCardsOn(serverSetting) { return typeof serverSetting === 'function' && HAT.rangeCardsOn(serverSetting('history.rangeCards')); }   // THE ONE READING (src/history-at.js): unset = the schema's default, off (record 3299)
 /** law (a): the attach's own word, never inferred — `seen === true` only; the switch on; this hub's own file, of a harness with a pass */
 function wantsWalk({ seen, rangeOn, host, backend }) { return seen === true && rangeOn === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
-async function locateLocal(backend, conv, cwd) {
-  const h = harnessOf(backend || 'claude');
-  try { if (h.store && typeof h.store.locateAsync === 'function') return (await h.store.locateAsync(conv, cwd)) || null; if (h.store && typeof h.store.locate === 'function') return h.store.locate(conv, cwd) || null; } catch { }
-  return null;
-}
 function convertAsk(key, fp, backend, q, opts) {
   const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
   const off = () => { const m = (INFLIGHT.get(key) || 1) - 1; if (m > 0) INFLIGHT.set(key, m); else INFLIGHT.delete(key); };
@@ -115,8 +110,9 @@ function convertAsk(key, fp, backend, q, opts) {
  *  → { done } (this driver's answer) | { joined: true, late: true } (the wait ran out: the driver in flight goes on) */
 async function walkTurn(key, why, make, { attended = false, deadline = Infinity } = {}) {
   for (let w; (w = WALKING.get(key));) {
-    WALK_COUNT.joined++; if (attended) w.waiting++;   // a person's ask joins: the walk's pages go first WHILE it waits (law c; r9835 (c))
+    WALK_COUNT.joined++;
     const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };
+    if (attended) w.waiting++;   // a person's ask joins: the walk's pages go first WHILE it waits (law c; r9835 (c)) — counted once it waits (r9990: a join past its deadline never raises it)
     let t = null;
     const out = await Promise.race([w.done.then(() => 'done', () => 'done'), new Promise((res) => { t = setTimeout(() => res('late'), left); })]);
     clearTimeout(t); if (attended) w.waiting--;   // r9835 (c): A PERSON's PRIORITY ENDS WITH THE PERSON's WAIT (done or given up)
@@ -140,18 +136,31 @@ function walkPass(fp, backend, { prefix, threadId, why }) {
 }
 /** a promise raced against a bound → its value, or undefined when the bound came first */
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((res) => { t = setTimeout(() => res(undefined), Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
-/** 主开发 r9835 MUST TWO: the bytes the WORKER HOLDS NOW of this file's pass (its own 'status' — it creates nothing), asked inside
- *  STATUS_MS; a pass not held, or no answer inside the bound: 0 (nothing credited) */
-async function heldAt(fp, backend, prefix, threadId) {
+/** 主开发 r9835 MUST TWO, r9990 MUST A: the BYTES the WORKER HOLDS NOW of this file's pass — its own 'status' answers the pass's byte
+ *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
+ *  answer inside the bound: 0 (nothing credited) */
+async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) {
   let r;
-  try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), STATUS_MS); } catch { r = null; }
-  return r && r.held === true && Number.isFinite(r.at) ? r.at : 0;
+  try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), ms); } catch { r = null; }
+  return r && r.held === true && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
+}
+/** r9990 (a): THE ATTACH's PLACE, never a find on the loop — asked of the HARNESS's store, never of its name: its own place
+ *  (`placeAsync`; claude's: the path a find answered, else its folder's own path when a file is there, else none — one that moved and
+ *  was never found yet walks nothing, its first turn's route walk finds it), else its awaited locator (`locateAsync`; codex: the
+ *  rollout index), else none — never another harness's folder, never a synchronous find */
+async function attachPlace(backend, conv, cwd) {
+  try {
+    const S = harnessOf(backend || 'claude').store || {};
+    if (typeof S.placeAsync === 'function') return (await S.placeAsync(conv, cwd)) || null;
+    if (typeof S.locateAsync === 'function') return (await S.locateAsync(conv, cwd)) || null;
+  } catch { }
+  return null;
 }
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
 async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, fp: fpGiven = null }) {
   if (!conv || !wantsWalk({ seen, rangeOn, host, backend })) return { walk: false };
-  const fp = fpGiven || await locateLocal(backend, conv, cwd);
+  const fp = fpGiven || await attachPlace(backend, conv, cwd);
   if (!fp) return { walk: false, why: 'no-file' };
   const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
   if (t.done) t.done.catch(() => { });
@@ -171,15 +180,21 @@ async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, rangeOn
 async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, stamp, boundMs = SEED_BOUND_MS, fp: fpGiven = null }) {
   const t0 = Date.now();
   if (!conv || !wantsWalk({ seen, rangeOn, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null) return { seed: null, why: 'not-asked' };
-  const fp = fpGiven || await locateLocal(backend, conv, cwd);
-  if (!fp) return { seed: null, why: 'no-file' };
   const deadline = t0 + boundMs;
+  const fp = fpGiven || await within(attachPlace(backend, conv, cwd), deadline - Date.now());   // r9990: the place inside the bound too
+  if (fp === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
+  if (!fp) return { seed: null, why: 'no-file' };
   const st = await within(fs.promises.stat(fp).catch(() => null), deadline - Date.now());   // r9835 (a): the stat INSIDE the bound
   if (st === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }   // a hung mount holds no attach past it
   if (!st) return { seed: null, why: 'no-file' };
   const size = st.size, key = walkKey(fp, prefix, conv), w = WALKING.get(key);
-  // MUST TWO: what is HELD NOW — the walk in flight's own position, else the worker's status inside STATUS_MS; nothing else is credited
-  const walked = w ? Math.min(size, w.pos || 0) : Math.min(size, await heldAt(fp, backend, prefix, conv));
+  // MUST TWO, r9990 MUST A: what is HELD NOW, IN BYTES — the walk in flight's own byte position; none in flight, or one not paged yet
+  // (0): the worker's status (its pass's byte place) inside STATUS_MS and never past the bound's end; nothing else is credited
+  let walked = w ? Math.min(size, w.pos || 0) : 0;
+  if (!(walked > 0)) {
+    const left = deadline - Date.now(); if (!(left > 0)) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
+    walked = Math.min(size, await heldAt(fp, backend, prefix, conv, Math.min(STATUS_MS, left)));
+  }
   const toWalk = Math.max(0, size - walked);
   if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
   WALK_COUNT.seed.asked++;
@@ -1003,5 +1018,5 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

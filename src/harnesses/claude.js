@@ -289,6 +289,7 @@ module.exports = {
     discover: store.discoverClaudeSessions,        // async ({activeSessions, webuiPids, devSnap}) → session entries
     discoverInSweep: true,   // B-891e: the route runs this discover OFF the loop, in the sessions sweep's worker (src/sessions-sweep.js)
     locate: (id, cwd) => store.findSessionJsonlPath(id, cwd), // (sessionId, cwd) → path|null
+    placeAsync: (id, cwd) => store.placeOfAsync(id, cwd),   // r9990 (a): the place with no find on the loop (the E4 attach's) — a find's path, else its folder's own when a file is there, else null
     locateIsProof: true, // a null from locate PROVES no transcript is here (a conversation IS its .jsonl) — the transcript worker's `locate` op
     // lane chat-attachments-persist (the cut): WHERE A PICTURE SITS IN THIS HARNESS'S RECORD — src/transcript-picture.js reads
     // a picture back from the line it came in through these: the bytes a line holding one carries (a tool result's image
