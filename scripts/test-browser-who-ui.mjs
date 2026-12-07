@@ -284,7 +284,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
   // (`home` defaults to HOME_DIR, the scratchHome the hub-home census follows; ⑪ hands a HOME under ROOT)
   async function bootServer({ cwd, port, home = HOME_DIR, password = '', extraEnv = {} }) {
     let journal = '';
-    const srv = spawn(process.execPath, ['server.js'], { cwd, env: { ...driverEnv(baseEnv), TMPDIR: SCRUB_TMP, ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(port), HOME: home, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: password, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const srv = spawn(process.execPath, ['server.js'], { cwd, env: { ...driverEnv(baseEnv), ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: String(port), HOME: home, CLAUDE_CMD: STUB, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: password, ...extraEnv, TMPDIR: SCRUB_TMP }, stdio: ['ignore', 'pipe', 'pipe'] });
     procs.add(srv);
     srv.stdout.on('data', (d) => { journal = (journal + d).slice(-40000); }); srv.stderr.on('data', (d) => { journal = (journal + d).slice(-40000); });
     const ready = !!(await until(() => journal.includes('Ready.'), 60000, 200));
