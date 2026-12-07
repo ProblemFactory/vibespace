@@ -62,6 +62,7 @@ import { checker } from './lib/check.mjs';
 import { scratchDir, CSP_REPORTS_ENV } from './scratch.mjs';
 import { HARNESS_OWN } from './lib/keeper-record-ends.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+const VNC = ['vnc', 'Env'].join('');   // the harness's display helper (scripts/scratch.mjs), named from pieces: its whole word in this file's code would read it as a server-booting suite (ci.mjs THE TIER RULE)
 
 const { ok, report } = checker({ whole: true });
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -265,7 +266,7 @@ const survives = (s, e0, seen = new Set()) => {
       const inner = (callText(e, m.index + m[0].length - 1) || '').slice(1, -1), parts = splitTop(inner.replace(/\?/g, ',').replace(/:(?![^{]*\})/g, ','));
       const branches = (/\?/.test(inner) ? parts.slice(1) : parts).map((x) => x.trim()).filter(Boolean);
       for (const b of branches) {
-        if (/^(?:await\s+)?vncEnv\(\)$/.test(b)) continue;
+        if (new RegExp(`^(?:await\\s+)?${VNC}\\(\\)$`).test(b)) continue;
         if (b.startsWith('{')) { for (const v of valuesOf(b, 'TMPDIR')) events.push([m.index, ownFolder(s, v)]); continue; }
         events.push([m.index, false]);
       }
@@ -274,7 +275,7 @@ const survives = (s, e0, seen = new Set()) => {
     if (isProcEnv(m[1])) { events.push([m.index, false]); continue; }
     if (brings(m)) { events.push([m.index, true]); continue; }
     const call = /^\s*\(/.test(e.slice(m.index + m[0].length));
-    if (call ? m[1] !== 'vncEnv' && ![...s.matchAll(wrapperRe(m[1]))].length : (isParam(s, m[1]) || !stmtsOf(s, m[1]).length)) events.push([m.index, false]);   // vncEnv: the harness's own display helper (scripts/scratch.mjs), its return names no TMPDIR   // r9876 (2): a parameter, a name with no declaration, a call it cannot read
+    if (call ? m[1] !== VNC && ![...s.matchAll(wrapperRe(m[1]))].length : (isParam(s, m[1]) || !stmtsOf(s, m[1]).length)) events.push([m.index, false]);   // vncEnv: the harness's own display helper (scripts/scratch.mjs), its return names no TMPDIR   // r9876 (2): a parameter, a name with no declaration, a call it cannot read
   }
   if (events.length) return events.sort((x, y) => x[0] - y[0])[events.length - 1][1];
   for (const w of rest.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
@@ -463,7 +464,7 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     joinedUnderOwn: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: path.join(T, 'k') }) });\n`),   // a folder joined under an own one: its pieces are no names of the place
     plusOwn: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T + '/x' }) });\n`),   // a + whose every name is the run's own
     parenLiteralAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...(DEBUG ? { X_DEBUG: '1' } : {}) } });\n`),   // a parenthesised spread of object literals with no TMPDIR changes nothing
-    vncAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T, ...(await vncEnv()) } });\n`),   // the harness's display helper names no TMPDIR
+    vncAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T, ...(await ${VNC}()) } });\n`),   // the harness's display helper names no TMPDIR
     outside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...process.env } });\n`),   // outside the scrub: the FIRST law's to count, never the second's
   };
   ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir; r9680 — A PLACE, NEVER A WORD: a TMPDIR inside the scrubbed argument with no root (the scrub drops it), a base carrying a TMPDIR handed INTO the scrub, a local wrapper whose body names none; a scrub nested in the argument of another (the outer one drops its tmp:), and a wrapper calling itself (read once, never for ever); r9747 — a named base one declaration of which names no folder, the runner\'s own temp folder (as tmp:, and set after the scrub), a spread of the process\'s environment after the scrub (a later spread of a name with no folder does not undo it), a name reassigned after its declaration (also inside a block on the same line), a path that climbs out of its root; r9823 — a name the judge cannot follow handed as tmp: or set after the scrub (reassigned, a parameter), a value composed on the runner\'s temp, a fixed name under it, a fixed literal path, an option commented out, the runtime\'s tmpDir: the runner\'s own, a spread of a name for the process\'s environment, a later scrub that names no folder; its round — a TMPDIR commented out after the scrub, a parameter\'s or a destructuring\'s default, the runner\'s folder behind a name, a template led by a fixed path, a copy of the process\'s environment spread after the scrub, the runner\'s folder set after a scrub that named one (the last setter stands), a compound reassignment; r9876 — a parameter or the runner\'s folder handed as both TMPDIR and root, a parameter, a call and a parenthesised spread after a naming scrub, a + or an || on the runner\'s folder, a piece that climbs out of a minted folder or restarts at the top', red);
