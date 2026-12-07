@@ -738,8 +738,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       'laws 3 + 4: the browser keeper\'s records — a daemon tied by its socket folder under the root, the browser it recorded and that browser\'s own child are HELD; another start, no start, a folder outside or through a link, another machine, a number nobody holds, a browser with no start: NOT held');
     ok(/no longer the recorded process/.test(whyOf(h1, handed.pid)) && /no start: never signalled/.test(whyOf(h1, nostart.pid)) && (whyOf(h1, outside.pid).match(/is not under/g) || []).length === 2 && /another machine's \(dev-a\): not judged/.test(whyOf(h1, paired.pid)) && /no longer the recorded process/.test(whyOf(h1, n(1001))) && /its browser has no start: never signalled/.test(whyOf(h1, n(13))),
       'law 3 (r8285 (c)): EVERY refusal of the browser reader is said through the same «left» line — the browser with no start among them');
-    ok(acts.includes(`SIGTERM:${ended.pid}`) && !acts.includes(`SIGKILL:${ended.pid}`) && acts.includes(`SIGKILL:${deaf.pid}`) && r1.hard.some((x) => x.pid === deaf.pid) && v1.standing.length === 0 && /^the run named \d+; standing after its end: 0$/.test(v1.line),
-      `law 3: the soft signal first, the hard one only to what is still the process held after the grace; the verdict line reads «${v1.line}»`);
+    ok(acts.includes(`SIGTERM:${ended.pid}`) && !acts.includes(`SIGKILL:${ended.pid}`) && acts.includes(`SIGKILL:${deaf.pid}`) && r1.hard.some((x) => x.pid === deaf.pid) && v1.standing.length === 0 && v1.left === 2 && /^the run named \d+; standing after its end: 0; named and LEFT by the end \(its socket folder outside the run's roots\): 2 — gone since: 0; STILL STANDING: 2 — \d+, \d+$/.test(v1.line),
+      `law 3: the soft signal first, the hard one only to what is still the process held after the grace; the verdict line reads «${v1.line}» (r9727: the two daemons this world records outside the root, LEFT and still standing, are counted)`);
     // its identity no longer the one held at the hard signal's moment (the seam reads that moment): never given it, said
     reg({ late: rec(late.pid, late.starttime, path.join(SOCK, 'a')) });
     const hl = held(); K.holdBrowserRecords(hl, KR, [DATA], q);
@@ -904,9 +904,10 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     ok(plantedOut === 1, 'RED (planted copy, the root rule taken out): the stranger\'s Chrome on another folder IS read — the root rule is what keeps the reader to the run\'s own');
     // the verdict's count: a run that named nothing while a real driver ran is red, not said
     const vNone = K.verdict(held());
-    const j1 = K.verdictJudged(vNone, { ranDriver: true }), j2 = K.verdictJudged(vNone, { ranDriver: false }), j3 = K.verdictJudged(vimm), j4 = K.verdictJudged(v1);
-    ok(j1.judged && !j1.pass && /named NOTHING while a real driver ran/.test(j1.text) && !j2.judged && j3.judged && !j3.pass && j4.judged && j4.pass,
-      'r8537: verdictJudged — nothing named while a real driver ran is RED; nothing named with no driver is said; a standing process is red; nought standing passes');
+    const hClean = held(), clean = put(n(70), 108000); hClean.add(clean, 'a stand-in that ends', 'the leg'); K.endHeld(hClean, q); const vClean = K.verdict(hClean);   // named, ended, nothing left
+    const j1 = K.verdictJudged(vNone, { ranDriver: true }), j2 = K.verdictJudged(vNone, { ranDriver: false }), j3 = K.verdictJudged(vimm), j4 = K.verdictJudged(vClean), j5 = K.verdictJudged(v1);
+    ok(j1.judged && !j1.pass && /named NOTHING while a real driver ran/.test(j1.text) && !j2.judged && j3.judged && !j3.pass && j4.judged && j4.pass && j5.judged && !j5.pass && /r9727: a daemon it named and LEFT still stands/.test(j5.text),
+      'r8537 / r9727: verdictJudged — nothing named while a real driver ran is RED; nothing named with no driver is said; a standing process is red; a daemon named and LEFT that still stands is red; nought standing and nought left passes');
     // r8647 / r8655: THE ONE SINGLE-IDENTITY ENVIRONMENT READ — only the named parts of ONE process's environment, its start read
     // before and after the read; over the stand-in /proc of the run's own folder and the stand-in table
     const EP = n(70), eid = put(EP, 7070), eo = { proc: tab, procRoot: FP };
