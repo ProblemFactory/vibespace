@@ -3,12 +3,13 @@
 // the capture and the boxes, answered once, ended — with a deadline; the hub's loop never decodes a pixel (never block the event loop).
 // → {ok, png, painted, width, height} | {ok:false, code, why} (code picture_too_large / picture_unreadable; a silent worker: slow).
 const path = require('path');
+const P = require('../browser-peer-picture.js');   // its heap bound in ONE place (PICTURE_BOUNDS.workerHeapMb, r9750 (f))
 const COVER_MS = 3000;
 function coverPicture(png, boxes, ratio, { timeoutMs = COVER_MS, workerFile = null } = {}) {
   return new Promise((resolve) => {
     let w = null, done = false, timer = null;
     const end = (r) => { if (done) return; done = true; clearTimeout(timer); try { if (w) w.terminate(); } catch { /* ended */ } resolve(r); };
-    try { const { Worker } = require('worker_threads'); w = new Worker(workerFile || path.join(__dirname, 'browser-picture-cover-worker.js')); } catch { resolve({ ok: false, code: 'picture_unreadable', why: 'read_failed' }); return; }
+    try { const { Worker } = require('worker_threads'); w = new Worker(workerFile || path.join(__dirname, 'browser-picture-cover-worker.js'), { resourceLimits: { maxOldGenerationSizeMb: P.PICTURE_BOUNDS.workerHeapMb.cover } }); } catch { resolve({ ok: false, code: 'picture_unreadable', why: 'read_failed' }); return; }
     try { require('../worker-memory.js').trackWorker('picture-cover', w); } catch { /* the census's own */ }
     timer = setTimeout(() => end({ ok: false, code: 'picture_unreadable', why: 'slow' }), timeoutMs);
     w.on('message', (msg) => {

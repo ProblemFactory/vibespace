@@ -297,7 +297,7 @@ console.log('⑦b unit 2d C3: the picture\'s road in the REAL keeper — the gra
   const sh = await g.w.k.pictureForLease(g.w.shared.id, HOLDER), pa = await g.w.k.pictureForLease(g.w.paired.id, HOLDER);
   ok(sh.code === 'peer_profile_kind' && sh.why === 'mediated' && pa.code === 'peer_profile_kind' && pa.why === 'paired' && g.asked.length === 1, 'a mediated and a paired profile: refused by name, no taker asked', { sh, pa });
   g.w.k.shutdown();
-  const RAWP = anchored(KSRC, "        const url = raw ? await leaseUrlFor(p, bk, raw) : null;\n        if (!url || url === raw) return { ok: false, code: 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own\n", "        const url = raw;\n", 'the raw picture road');
+  const RAWP = anchored(KSRC, "        const url = raw ? await leaseUrlFor(p, bk, raw) : null;\n        if (!url || url === raw) return { ok: false, code: raw ? 'scope_unavailable' : 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own — the keeper's own refusal by its name (r9750 (f))\n", "        const url = raw;\n", 'the raw picture road');
   const rg = await pictureIn(M.load('src/server/browser-keeper.js', RAWP, 'raw-picture'), 'picture-raw');
   const rq = rg.asked[0] || null;
   ok(!!rq && rq.r.ok && rq.r.url !== GRANT && /^ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\//.test(String(rq.r.url)), 'RED (a road that hands the browser\'s own endpoint): the picture would be taken over the whole tab set, outside any view', rq);
