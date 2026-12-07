@@ -470,7 +470,8 @@ function unlinkedSpawns(records) {
     const u = r && r.kind === 'update' && r.update;
     if (!u || u.sessionUpdate !== 'tool_call' || u.title !== 'invoke_subagent' || carded.has(String(u.toolCallId))) continue;
     const m = /^([0-9a-f-]{36}):(\d{1,6})$/i.exec(String(u.toolCallId || ''));
-    if (m && isId(m[1]) && !out.some((x) => x.toolCallId === u.toolCallId)) out.push({ toolCallId: u.toolCallId, parentId: m[1], step: Number(m[2]), ts: r.ts || null });
+    const asked = u.rawInput && typeof u.rawInput.Prompt === 'string' ? u.rawInput.Prompt : null;   // B-2063 follow of 3437 (r9982): the start's prompt, on its own record
+    if (m && isId(m[1]) && !out.some((x) => x.toolCallId === u.toolCallId)) out.push({ toolCallId: u.toolCallId, parentId: m[1], step: Number(m[2]), ts: r.ts || null, ...(asked != null ? { prompt: asked } : {}) });
   }
   return out;
 }
@@ -490,7 +491,7 @@ function subIdForStep(read, parentId, step) {
  *  machine's gated reader (src/agy-store-fs.js: rows / allLines; a `dbRows` only where a db may be opened — never the
  *  hub's main thread, so the hub draws a sub with no transcript as its card alone); → {subId, card, subs, final} | null
  *  (no sub of `parentId` whose task names `step` — another login's store, an older agy). `subs` = the `sub` records' bodies. */
-function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, maxSteps = 4000, subId = null } = {}) {
+function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, maxSteps = 4000, subId = null, prompt = null } = {}) {
   const pp = read && storePaths(parentId);
   if (!pp || !Number.isFinite(Number(step))) return null;
   let row = null, task = null;
@@ -518,23 +519,33 @@ function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, max
   const terminated = !row.alive && /KILL|CANCEL|STOP|ABORT|FAIL|ERROR/i.test(String(row.state || '')); // lane agy-card-details gap 5: killed / stopped-with-parent / failed only — NOT an answered sub (agy leaves it ALIVE)
   if (terminated) for (const rec of closePendingRecords(st)) subs.push({ subId: row.id, toolCallId, rec }); // lane agy-card-details gap 5: an ended sub never leaves a tool card «运行中»
   const answers = final ? answersOf(read.rows(pp.messages, messageRowOf), { parentId, subId: row.id }) : [];
-  const card = cardOf({ toolCallId, row, task, prompt: task ? '' : spawnPromptOf(read, parentId, Number(step)), answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task ? task.at : null, steps: n, files, now });
+  // r9982 (2): the prompt the start's own record holds (the ask's) — the parent's transcript read only when there is none
+  const card = cardOf({ toolCallId, row, task, prompt: task ? '' : typeof prompt === 'string' ? prompt : spawnPromptOf(read, parentId, Number(step)), answer: answers[answers.length - 1] || null, lastStep: last, startedAt: task ? task.at : null, steps: n, files, now });
   return { subId: row.id, card, subs, final };
 }
 /** B-2063 (r9901 (4)): the Prompt the parent's planner gave the invoke_subagent call whose GENERIC step is `step` — the transcript's own
  *  pairing (each call → the next GENERIC, in the calls' order: 1.5.25's measured shape, as agy-backfill keptSpawns pairs them); '' when none
- *  (another shape, a call named otherwise, no transcript). Read only for a sub whose store holds no task. */
+ *  (another shape, a call named otherwise, no transcript). Read only for a sub whose store holds no task AND whose start's own record
+ *  names no prompt (r9982 (2)). It STOPS AT THE STEP: the gate's 512 KB reads one after another, scanned as they come, at most 16
+ *  (the 8 MB bound the whole read had) — a step past the one asked ends it too. */
 function spawnPromptOf(read, parentId, step) {
   const pp = read && storePaths(parentId);
   if (!pp || !Number.isFinite(step)) return '';
   const pending = [];
-  for (const line of read.allLines(pp.transcript) || []) {
-    const s = transcriptStepOf(line);
-    if (!s) continue;
-    if (s.type === 'PLANNER_RESPONSE') { pending.push(...s.toolCalls); continue; }
-    if (s.type !== 'GENERIC') continue;
-    const c = pending.shift();
-    if (s.idx === step) return c && c.name === 'invoke_subagent' && typeof c.args.Prompt === 'string' ? c.args.Prompt : '';
+  let off = 0;
+  for (let k = 0; k < 16; k++) {
+    const t = read.lines(pp.transcript, off);
+    if (!t || !t.lines.length || t.next <= off) return '';
+    for (const line of t.lines) {
+      const s = transcriptStepOf(line);
+      if (!s) continue;
+      if (s.type === 'PLANNER_RESPONSE') { pending.push(...s.toolCalls); continue; }
+      if (s.type !== 'GENERIC') continue;
+      const c = pending.shift();
+      if (s.idx === step) return c && c.name === 'invoke_subagent' && typeof c.args.Prompt === 'string' ? c.args.Prompt : '';
+      if (s.idx > step) return '';
+    }
+    off = t.next;
   }
   return '';
 }
