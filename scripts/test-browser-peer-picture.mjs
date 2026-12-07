@@ -19,7 +19,11 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //      the layout viewport's box.
 //   ⑨ (主开发 r9750) FRAMES OF EVERY KIND by the browser's own word (pierceFacts: frame owners and closed roots; the frame tree's
 //      children), the second read's field kind/type compared; THE READ RUN by a fast runner over a stand-in document — every field kind,
-//      an open shadow root's field, the focus followed into it, an object counted a frame. RED: a copy whose selector lost «textarea».
+//      an open shadow root's field, the focus followed into it, an object whose own window is set counted a frame (C6 fact D) and one
+//      without it not. RED: a copy whose selector lost «textarea»; a copy whose read never asks an object's window.
+//      C6 (主开发 r10078): an object or embed is a document only by the browser's facts — A, a frame id of its OWN in the pierce (never
+//      the top's; the top's not read ⇒ any counts); a picture (no fact) is no owner. REDS: a copy counting OBJECT and EMBED by name
+//      refuses a picture page; a copy without fact A takes another site's embed (A and C its only names, measured).
 //      r9999: a TEMPLATE's content is inert — a frame element inside it (in the light tree and in an open shadow root) is no owner, the
 //      picture TAKEN. RED: a copy that still walks a template's content.
 // Run: node scripts/test-browser-peer-picture.mjs
@@ -125,7 +129,7 @@ console.log('⑤b every reason a verdict refuses by has its words (UNREADABLE_WH
 console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\'s own words, zh and ja');
 {
   const s = P.pictureReadSource();
-  ok(/^\(\(\) => \{/.test(s.trim()) && ["':open'", "':invalid'", 'visualViewport', 'devicePixelRatio', 'designMode', 'getBoundingClientRect', "'iframe, frame, object, embed, fencedframe, portal'", "'input, textarea, select, [contenteditable]'"].every((w) => s.includes(w)), 'the ONE read (an expression for an isolated world) reads the viewport, the device ratio, design mode, each field\'s box, `:open`, `:invalid`, the focus and the frames');
+  ok(/^\(\(\) => \{/.test(s.trim()) && ["':open'", "':invalid'", 'visualViewport', 'devicePixelRatio', 'designMode', 'getBoundingClientRect', "'iframe, frame, fencedframe, portal'", "querySelectorAll('object')", 'ob.contentWindow', "'input, textarea, select, [contenteditable]'"].every((w) => s.includes(w)), 'the ONE read (an expression for an isolated world) reads the viewport, the device ratio, design mode, each field\'s box, `:open`, `:invalid`, the focus, the frames by their names and an object\'s own window (C6 fact D)');
   const PL = src('src/peer-link.js'), ZH = src('src/lib/i18n-zh.js'), JA = src('src/lib/i18n-ja.js');
   const keyOf = (code) => { const m = PL.match(new RegExp(`\\n  ${code}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`)); return m ? m[1].replace(/\\'/g, "'") : null; };
   const rows = P.PICTURE_CODES.map((c) => ({ c, key: keyOf(c) }));
@@ -164,16 +168,29 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   const doc = { nodeName: '#document', children: [
     { nodeName: 'DIV', children: [{ nodeName: 'IFRAME', frameId: 'C1' }] },
     { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'X-IN', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] } },
-    { nodeName: 'EMBED' }, { nodeName: 'FENCEDFRAME' }, { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } },
+    { nodeName: 'EMBED', frameId: 'C7' }, { nodeName: 'FENCEDFRAME' }, { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } },
+    { nodeName: 'OBJECT' }, { nodeName: 'EMBED' },   // C6: an object and an embed holding a picture — no fact names them
     { nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] },
   ] };
   const pf = P.pierceFacts(doc);
-  ok(pf.owners === 5 && pf.closed === 1 && [...pf.named].sort().join() === ['EMBED', 'FENCEDFRAME', 'IFRAME', 'OBJECT', 'X-VIEWER'].join() && JSON.stringify(P.pierceFacts(null)) === '{"closed":0,"owners":0,"named":[]}' && P.FRAME_OWNER_NAMES.includes('OBJECT') && P.FRAME_OWNER_NAMES.includes('EMBED') && P.FRAME_OWNER_NAMES.includes('FENCEDFRAME') && P.FRAME_OWNER_NAMES.includes('PORTAL'),
-    'the pierced document\'s FRAME OWNERS — an iframe, an object holding a document, an embed, a fenced frame, any element holding a document — and a closed root inside the object\'s document', pf);
+  ok(pf.owners === 5 && pf.closed === 1 && [...pf.named].sort().join() === ['EMBED', 'FENCEDFRAME', 'IFRAME', 'OBJECT', 'X-VIEWER'].join() && JSON.stringify(P.pierceFacts(null)) === '{"closed":0,"owners":0,"named":[]}' && P.FRAME_OWNER_NAMES.join() === 'IFRAME,FRAME,FENCEDFRAME,PORTAL' && P.DOC_HOLDER_NAMES.join() === 'OBJECT,EMBED',
+    'the pierced document\'s FRAME OWNERS — an iframe, an object holding a document, an embed with a frame id of its own, a fenced frame, any element holding a document — and a closed root inside the object\'s document; an object and an embed holding a picture are none', pf);
+  // 主开发 r10078 (C6): AN OBJECT OR EMBED IS A DOCUMENT ONLY BY THE BROWSER's OWN FACTS — A: a frame id of its OWN (the top's is no owner's;
+  // the top's not read ⇒ any frame id counts); measured at dd2d4f25a: a PNG has none, every document had one (another site's too)
+  const C6DOC = (kids) => ({ nodeName: '#document', frameId: 'TOP', children: [{ nodeName: 'HTML', frameId: 'TOP', children: [{ nodeName: 'BODY', children: kids }] }] });
+  const PICS = C6DOC([{ nodeName: 'OBJECT' }, { nodeName: 'EMBED' }, { nodeName: 'OBJECT', children: [{ nodeName: 'INPUT' }] }]), OTHER_EMBED = C6DOC([{ nodeName: 'EMBED', frameId: 'CHILD-OF-ANOTHER-SITE' }]);
+  const pics = P.pierceFacts(PICS, { top: 'TOP' }), other = P.pierceFacts(OTHER_EMBED, { top: 'TOP' }), topOwn = P.pierceFacts(C6DOC([{ nodeName: 'OBJECT', frameId: 'TOP' }]), { top: 'TOP' }), unread = P.pierceFacts(C6DOC([{ nodeName: 'OBJECT', frameId: 'TOP' }]));
+  ok(pics.owners === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], childFrames: 0, targets: 0, ...pics }).ok === true && other.owners === 1 && topOwn.owners === 0 && unread.owners === 1,
+    'C6: an object or an embed holding a picture (no frame id, its fallback field the page\'s) is no owner — the picture TAKEN; an embed with a frame id of its OWN is a document; the top\'s own id is no owner\'s; the top\'s id not read ⇒ any frame id counts', { pics, other, topOwn, unread });
+  const RED_NAMES = MC.load('src/browser-peer-picture.js', anchored(PSRC, "const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'FENCEDFRAME', 'PORTAL']);", "const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME', 'PORTAL']);", 'holders by name'), 'holders-by-name');
+  const RED_A = MC.load('src/browser-peer-picture.js', anchored(PSRC, '    const ownFrame = DOC_HOLDER_NAMES.includes(nm) && !!x.frameId && x.frameId !== top;', '    const ownFrame = false;', 'no fact A'), 'no-fact-a');
+  ok(RED_NAMES.pierceFacts(PICS, { top: 'TOP' }).owners === 3 && RED_A.pierceFacts(OTHER_EMBED, { top: 'TOP' }).owners === 0,
+    'REDS (a copy counting OBJECT and EMBED by their names: a picture page refused for good; a copy without fact A: another site\'s embed, in no frame tree of the top\'s, taken) — ⑨ reads them');
+  ok(P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], targets: 1 }).why === 'frame', 'C6 fact C: an attached frame target standing at the read (another site\'s document) — NOT TAKEN (frame)');
   // 主开发 r9834 — ITS OPPOSITE: A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. The real browser puts its frame's id on every document's own
   // root (a real Chrome refused every page as a frame while a frame id alone counted)
   const REAL = { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'HEAD', children: [] }, { nodeName: 'BODY', children: [{ nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] }] }] }] };
-  const RED_ID = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", "    if (x.frameId || FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", 'frame id counts'), 'frame-id-counts');
+  const RED_ID = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (FRAME_OWNER_NAMES.includes(nm) || ownFrame || (x.contentDocument && nm !== '#DOCUMENT')) {", "    if (x.frameId || FRAME_OWNER_NAMES.includes(nm) || ownFrame || (x.contentDocument && nm !== '#DOCUMENT')) {", 'frame id counts'), 'frame-id-counts');
   ok(P.pierceFacts(REAL).owners === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], ...P.pierceFacts(REAL) }).ok === true && RED_ID.pierceFacts(REAL).owners > 0,
     'r9834: a page whose document and root element carry its OWN frame\'s id (the real shape) holds NO frame owner — the picture is not refused; RED: a copy counting a frame id alone refuses every real page', { real: P.pierceFacts(REAL), red: RED_ID.pierceFacts(REAL) });
   // 主开发 r9999: A TEMPLATE's CONTENT IS INERT — never drawn, in no frame tree: a frame element kept there until a click (a shop's video,
@@ -197,13 +214,13 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   // THE READ RUN: the source executed over a stand-in document (no page library here: the few calls the read makes)
   const vm = require('node:vm');
   const runRead = (Pm) => {
-    const el = (tag, o = {}) => { const e = { nodeName: tag.toUpperCase(), tag, type: o.type, children: o.children || [], shadowRoot: null, isContentEditable: !!o.editable, parentElement: null, attrs: o.attrs || {}, open: !!o.open, invalid: !!o.invalid, src: o.src || '', box: o.box || { left: 1, top: 2, width: 30, height: 10 } };
+    const el = (tag, o = {}) => { const e = { nodeName: tag.toUpperCase(), tag, type: o.type, children: o.children || [], shadowRoot: null, isContentEditable: !!o.editable, parentElement: null, attrs: o.attrs || {}, open: !!o.open, invalid: !!o.invalid, src: o.src || '', contentWindow: o.cw === undefined ? null : o.cw, box: o.box || { left: 1, top: 2, width: 30, height: 10 } };
       e.getBoundingClientRect = () => e.box; e.matches = (q) => (q === ':open' ? e.open : q === ':invalid' ? e.invalid : false); return e; };
     const matchOne = (e, q) => q === '*' || (q === '[contenteditable]' ? Object.prototype.hasOwnProperty.call(e.attrs, 'contenteditable') : e.tag === q);
     const qsaOf = (root) => (sel) => { const parts = String(sel).split(',').map((x) => x.trim()); const out = []; const walk = (n) => { for (const c of n.children) { if (parts.some((q) => matchOne(c, q))) out.push(c); walk(c); } }; walk(root); return out; };
     const inner = el('input', { type: 'email', box: { left: 5, top: 70, width: 40, height: 10 } });
     const host = el('x-form'); host.shadowRoot = { children: [inner], activeElement: inner }; host.shadowRoot.querySelectorAll = qsaOf(host.shadowRoot);
-    const body = { children: [el('input', { type: 'text' }), el('input', { type: 'password' }), el('textarea'), el('select'), el('div', { editable: true, attrs: { contenteditable: 'true' } }), el('input', { type: 'checkbox' }), host, el('object', { src: 'http://x.test/form.html' })] };
+    const body = { children: [el('input', { type: 'text' }), el('input', { type: 'password' }), el('textarea'), el('select'), el('div', { editable: true, attrs: { contenteditable: 'true' } }), el('input', { type: 'checkbox' }), host, el('object', { src: 'http://x.test/form.html', cw: {} }), el('object', { src: 'http://x.test/pic.png' })] };   // C6 D: a document's object (its own window) and a picture's
     const document = { designMode: 'off', activeElement: host, children: body.children };
     document.querySelectorAll = qsaOf(document);
     return vm.runInNewContext(Pm.pictureReadSource(), { window: { visualViewport: { width: 800, height: 600, scale: 1, offsetLeft: 0, offsetTop: 0 } }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, document, location: { href: 'http://x.test/' }, URL });
@@ -211,10 +228,12 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   const got = runRead(P);
   const kinds = got.fields.map((f) => (f.kind === 'input' ? 'input:' + f.type : f.kind)).join(' ');
   ok(kinds === 'input:text input:password textarea select editable input:checkbox input:email' && got.focus === 'f6' && got.frames.length === 1 && got.viewport.w === 800 && got.dpr === 1,
-    `THE READ RUN: every field kind found (${kinds}) — the open shadow root's email among them, the focus followed into it (${got.focus}), the object counted a frame`, got);
+    `THE READ RUN: every field kind found (${kinds}) — the open shadow root's email among them, the focus followed into it (${got.focus}), the object holding a document counted a frame (its own window, C6 fact D) and the picture's not`, got);
   const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "querySelectorAll('input, textarea, select, [contenteditable]')", "querySelectorAll('input, select, [contenteditable]')", 'no textarea'), 'no-textarea');
   const redKinds = runRead(RED).fields.map((f) => f.kind);
   ok(!redKinds.includes('textarea'), 'RED (a copy whose selector lost «textarea»): the runner\'s read misses the typed text area — ⑨ reads it (the source pin alone would not)', redKinds);
+  const RED_D = MC.load('src/browser-peer-picture.js', anchored(PSRC, "for (const ob of root.querySelectorAll('object'))", 'for (const ob of [])', 'no fact D'), 'no-fact-d');
+  ok(runRead(RED_D).frames.length === 0, 'RED (a copy whose read never asks an object\'s own window): the object holding a document is not counted — ⑨ reads it');
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });

@@ -25,6 +25,11 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //      by DOM.getFrameOwner, C the attached targets by DOM.getFrameOwner, D the page world's contentWindow) with what was drawn under its
 //      box; an iframe of this site and of another as the CONTROLS (a fact that names neither a document is struck); THE LOADING OBJECT,
 //      its answer held — the facts and the pixels under its box while it loads, the browser's events, then after it came.
+//      C6's RULE JUDGED (主开发 r10078) beside the measure: three more kinds — an HTML document handed as a data address, one as a blob
+//      address the page made, a plain-text resource — each must be named by a fact; and THE PRODUCT's taker on every kind page: the PNG
+//      (typed and untyped), the unknown plugin, the missing resource and no data TAKEN (a fallback field covered, the suite's own
+//      loud-pixel judge); the SVG, the HTML of both sites, the PDF, the three new kinds, the iframe controls and the loading object
+//      NOT TAKEN (frame).
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
 //      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
@@ -98,6 +103,10 @@ RAW['/pic.png'] = ['image/png', PNG.encode({ width: 260, height: 120, channels: 
 RAW['/pic.svg'] = ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="120"><rect width="260" height="120" fill="#0000ff"/><foreignObject x="10" y="10" width="220" height="40"><input xmlns="http://www.w3.org/1999/xhtml" value="typed inside an svg" style="color:#e00;background:#ffe"/></foreignObject></svg>'];
 RAW['/doc.pdf'] = ['application/pdf', tinyPdf()];
 RAW['/plugin.bin'] = ['application/x-vs-unknown', Buffer.from('not a known plugin')];
+RAW['/note.txt'] = ['text/plain', 'a plain text resource the browser draws as a document — typed words in it'];
+// r10078: a document handed as a DATA address (an opaque origin of its own) and one as a BLOB address the page makes itself
+const C6_DOC_SRC = '<style>input{color:#e00;background:#ffe}</style><input value="typed in a handed document">';
+const C6_DATA = `data:text/html,${encodeURIComponent(C6_DOC_SRC)}`;
 const C6_BOX = 'width="260" height="120"';
 const C6_KINDS = [
   ['png', `<object id="o-png" data="/pic.png" type="image/png" ${C6_BOX}></object><embed id="e-png" src="/pic.png" type="image/png" ${C6_BOX}>`],
@@ -109,6 +118,9 @@ const C6_KINDS = [
   ['plugin', `<object id="o-plugin" data="/plugin.bin" type="application/x-vs-unknown" ${C6_BOX}><p>no plugin for it</p></object><embed id="e-plugin" src="/plugin.bin" type="application/x-vs-unknown" ${C6_BOX}>`],
   ['missing', `<object id="o-missing" data="/missing.png" type="image/png" ${C6_BOX}><input type="text" value="a fallback field"></object><embed id="e-missing" src="/missing.png" type="image/png" ${C6_BOX}>`],
   ['nodata', `<object id="o-nodata" ${C6_BOX}><input type="text" value="a fallback field"></object><embed id="e-nodata" ${C6_BOX}>`],
+  ['data', `<object id="o-data" data="${C6_DATA}" type="text/html" ${C6_BOX}></object><embed id="e-data" src="${C6_DATA}" type="text/html" ${C6_BOX}>`],
+  ['blob', `<object id="o-blob" type="text/html" ${C6_BOX}></object><embed id="e-blob" type="text/html" ${C6_BOX}><script>const u = URL.createObjectURL(new Blob([${JSON.stringify(C6_DOC_SRC)}], { type: 'text/html' })); document.getElementById('o-blob').data = u; document.getElementById('e-blob').src = u;</script>`],
+  ['text', `<object id="o-text" data="/note.txt" type="text/plain" ${C6_BOX}></object><embed id="e-text" src="/note.txt" type="text/plain" ${C6_BOX}>`],
   ['control', `<iframe id="c-same" src="/form" ${C6_BOX}></iframe><iframe id="c-other" src="http://localhost:${PORT}/form" ${C6_BOX}></iframe>`],
 ];
 for (const [k, body] of C6_KINDS) PAGES[`/c6-${k}`] = page(`<div id="m">${body}</div>`);
@@ -257,7 +269,7 @@ console.log('⑥ a page that keeps a frame inside a TEMPLATE until a click (r999
     const inside = (tc) => { const names = []; for (const st = [...kids(tc)]; st.length;) { const y = st.pop(); names.push(y.nodeName); for (const c of kids(y)) st.push(c); } return names; };
     const shape = tpls.map((x) => (x.templateContent ? `a template with its content ${x.templateContent.nodeName} (childNodeCount ${x.templateContent.childNodeCount}; nodes returned inside: ${inside(x.templateContent).join(', ') || 'none'})` : `a template WITHOUT its content (childNodeCount ${x.childNodeCount})`));
     // the walk the follow had — a template's content entered — on this real page
-    let entered = 0; for (const st = [root].filter(Boolean); st.length;) { const x = st.pop(); const nm = String(x.nodeName || '').toUpperCase(); if (PIC.FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) entered++; for (const c of [...kids(x), ...(x.templateContent ? [x.templateContent] : [])]) st.push(c); }
+    let entered = 0; for (const st = [root].filter(Boolean); st.length;) { const x = st.pop(); const nm = String(x.nodeName || '').toUpperCase(); if ([...PIC.FRAME_OWNER_NAMES, ...PIC.DOC_HOLDER_NAMES].includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) entered++; for (const c of [...kids(x), ...(x.templateContent ? [x.templateContent] : [])]) st.push(c); }
     const pf = PIC.pierceFacts(root);
     console.log(`  · ⑥ MEASURE (r9999): DOM.getDocument (depth -1, pierce) on this Chrome returned ${tpls.length} template node(s): ${shape.join(' · ') || 'none'}; the frame tree's children ${((ft.result && ft.result.frameTree && ft.result.frameTree.childFrames) || []).length}; the walk entering a template's content would count ${entered} frame owner(s); pierceFacts ${JSON.stringify(pf)}`);
     const b = await t.ev(BOXES);
@@ -332,6 +344,8 @@ const c6Say = (label, f) => {
   console.log(`    ${label}: the frame tree's children ${f.treeOwners.length} (${f.treeOwners.map((o) => `${o.mime || '?'} ${String(o.url).slice(0, 48)}`).join(' + ') || 'none'}); attached targets ${f.attached.length} (${f.attached.map((o) => `${o.type} ${String(o.url).slice(0, 48)}`).join(' + ') || 'none'}); a fact's call that failed: ${f.failed.join('; ') || 'none'}; the capture ${f.shot ? 'read' : 'NOT read'}`);
 };
 const c6Facts4 = (r) => ['A', 'B', 'C', 'D'].filter((F) => r && r[`${F.toLowerCase()}Doc`]);
+/** the kinds no fact named at dd2d4f25a — the page's, TAKEN (r10078); every other kind page is NOT TAKEN */
+const C6_TAKEN = ['png', 'png-untyped', 'plugin', 'missing', 'nodata'];
 
 console.log('⑦ C6 MEASURE (r10032 / r10049): an object and an embed of each kind, and the iframe controls — a document or a picture, by the browser\'s own facts');
 {
@@ -340,8 +354,24 @@ console.log('⑦ C6 MEASURE (r10032 / r10049): an object and an embed of each ki
     const ids = k === 'control' ? ['c-same', 'c-other'] : [`o-${k}`, `e-${k}`];
     const t = await tab(`/c6-${k}`, B1);
     let s = null;
-    try { s = await sessionOn(B1, t.id); await sleep(200); const f = await c6Facts(s, ids); c6Say(k, f); for (const r of f.rows) says[r.id] = r; } finally { if (s) s.close(); t.close(); }
+    try {
+      s = await sessionOn(B1, t.id); await sleep(200); const f = await c6Facts(s, ids); c6Say(k, f); for (const r of f.rows) says[r.id] = r;
+      s.close(); s = null;
+      // C6's RULE (r10078): THE PRODUCT's taker on the same page — a kind no fact names is the page's and TAKEN, any other NOT TAKEN
+      const b = await t.ev(BOXES);
+      const r = await take(t);
+      const img = r.ok ? PNG.decode(r.png) : null;
+      if (C6_TAKEN.includes(k)) {
+        const bad = img ? (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).map((x) => uncovered(img, x, r.ratio)).reduce((a, n) => a + n, 0) : -1;
+        ok(r.ok === true && bad === 0, `C6 ${k}: an object and an embed no fact names (${ids.map((id) => `${id} ${c6Facts4(says[id]).join('+') || 'no fact'}`).join(', ')}) — TAKEN (${said(r)}), every fallback field covered`, { r: r.ok ? 'taken' : r, bad });
+        await ownJudge(t, r, img, `⑦ C6 ${k}`);
+      } else ok(!r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && !r.png, `C6 ${k}: ${ids.map((id) => `${id} a document by ${c6Facts4(says[id]).join('+') || 'NO fact'}`).join(', ')} — NOT TAKEN (frame), no picture`, r);
+    } finally { if (s) s.close(); t.close(); }
   }
+  // r10078: the three more kinds — a data address, a blob address the page made, a plain-text resource — each must be NAMED by a fact
+  const more = ['o-data', 'e-data', 'o-blob', 'e-blob', 'o-text', 'e-text'].map((id) => [id, c6Facts4(says[id]), says[id] ? says[id].drawn : null]);
+  console.log(`  · C6 MEASURE THE THREE MORE KINDS (r10078): ${more.map(([id, f, d]) => `${id} a document by ${f.join('+') || 'NO fact'}, drawn ${JSON.stringify(d)}`).join(' · ')}`);
+  ok(more.every(([, f]) => f.length > 0), 'r10078: a document handed as a data address, one as a blob address the page made, and a plain-text resource — each as an object and an embed — is NAMED by at least one of the browser\'s facts (else the rule is not safe as stated)', more);
   const ctl = [says['c-same'], says['c-other']];
   const struck = ['A', 'B', 'C', 'D'].filter((F) => !ctl.some((r) => c6Facts4(r).includes(F)));
   console.log(`  · C6 MEASURE THE CONTROLS (r10049 (1)): this site's iframe a document by ${c6Facts4(ctl[0]).join(' ') || 'NO fact'}; another site's by ${c6Facts4(ctl[1]).join(' ') || 'NO fact'} — a fact that named NEITHER control a document is struck: ${struck.join(', ') || 'none'}`);
@@ -361,11 +391,13 @@ console.log('⑦ C6 MEASURE — THE LOADING OBJECT (r10049 (3)): its answer held
     await sleep(500);
     const waiting = HELD.length;
     const f1 = await c6Facts(s, ids); c6Say('loading (the answer held)', f1);
+    const held = await take(t);   // THE PRODUCT's taker while the answer is held
     const rel = s.now(); releaseHeld();
     await sleep(1000);
     const f2 = await c6Facts(s, ids); c6Say('after the answer came', f2);
     const ev = s.events.filter((e) => /^(Page\.frame(Attached|Navigated|Detached|StartedLoading)|Target\.(attachedToTarget|detachedFromTarget))$/.test(e.method)).map((e) => `${e.method} ${e.at < rel ? `+${e.at - ins} ms after the insert` : `+${e.at - rel} ms after the release`}`);
     const loud = (f) => f.rows.reduce((a, r) => a + (r.drawn ? r.drawn.loud : 0), 0);
+    ok(!held.ok && held.code === 'picture_unreadable' && held.why === 'frame' && !held.png, 'C6 (r10078): a page whose object is still LOADING (its answer held) — NOT TAKEN (frame): its frame stands from the insert', held);
     console.log(`  · C6 MEASURE the loading object: ${waiting} answer(s) held while it loaded; the browser's frame and attach events — ${ev.join('; ') || 'none'}; the late document's loud pixels under the three boxes at the capture WHILE it loaded ${loud(f1)}, after it came ${loud(f2)}`);
     ok(waiting >= 1 && loud(f2) > 0, 'C6 measure formed: an answer was held while the objects loaded, and the late document once it came drew its loud field under a box (the pixels read while it loaded have their control)', { waiting, before: loud(f1), after: loud(f2) });
   } finally { if (s) s.close(); t.close(); }
