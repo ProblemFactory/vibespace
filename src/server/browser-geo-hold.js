@@ -311,6 +311,7 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
         const h = holds.get(pid);
         if (!h) return done({ placed: null, why: 'no place held' });
         if (h.state === 'gone') return done({ placed: false, why: 'the hold went' });
+        if (h.state === 'down') return done({ placed: false, why: 'the hold is down' });   // r9875 (a): its re-arms are spent — nothing will place the tab; never waited for
         if ([...h.tabs.values()].some((x) => String(x).toUpperCase() === tid)) return done({ placed: true });
         if (now() - t0 >= bound) return done({ placed: false, why: 'the bound' });
         timer(look, 10);
