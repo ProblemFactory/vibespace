@@ -732,7 +732,7 @@ SECT.push(['⑭', Date.now()]);
   const teleWith = async (fn) => {
     const drawn = [], asks = [];
     const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null,
-      _gapQueryBase: () => 'q=1', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session, the road off
       _installSeekSentinel: () => ({}), _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
       _messageList: { querySelectorAll: () => [], appendChild: (e) => drawn.push(e), getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
       _gapElForLine: (line) => drawn.find((e) => Number(e.dataset.line) === line) || null,
@@ -823,7 +823,7 @@ SECT.push(['⑮', Date.now()]);
   const HEAD = '  async _initGapMinimap(', NEXT = "  // Report the visible viewport's time span to the minimap thumb.";
   const probeWith = async (init, data) => {
     const got = [];
-    const v = { _canPaginate: true, _gapMinimapActive: false, _gapMinimapLoading: false, _disposed: false, _gapProbeFailed: null, sentinel: 0, _gapQueryBase: () => 'backend=claude', _gapSidQ: () => '',
+    const v = { _canPaginate: true, _gapMinimapActive: false, _gapMinimapLoading: false, _disposed: false, _gapProbeFailed: null, sentinel: 0, _gapQueryBase: () => 'backend=claude', _gapSidQ: () => '', _atQ: () => '',   // the map's ask carries E7 step one's road word: off
       _gapFetch: async () => ({ ok: true, data }), _chatMinimap: { renderFullExtent: (ext) => { got.push(ext); } }, _installSeekSentinel() { v.sentinel++; }, _reportVisibleTsRange() { } };
     if (typeof init === 'function') await init.call(v, {});
     return { got, active: v._gapMinimapActive, sentinel: v.sentinel };
@@ -1143,7 +1143,7 @@ SECT.push(['㉒', Date.now()]);
     const pill = { textContent: '95–144 / 144', classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } };
     const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null, _teleported: false,
       _posIndicator: pill, _total: 144, _windowStart: 94, _windowEnd: 144, _pinned: false, _updatePosIndicator: upd,
-      _gapQueryBase: () => 'q=1', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session, the road off
       _installSeekSentinel: () => ({}), _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
       _messageList: { querySelectorAll: () => [], appendChild() { }, getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
       _gapElForLine: () => null, _renderGapMsg: (m) => ({ dataset: { cardId: 'gap:' + m.key, line: String(m.line) }, getBoundingClientRect: rect }),
