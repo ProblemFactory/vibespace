@@ -1383,6 +1383,38 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       'B-23e3 unit (a) (r9705): the watch\'s own «armed» answer — an armed tab answers armed; a profile with no watch answers «not watched» at once; a tab never attached answers false at the bound', { wa, wn, wb });
     X.D.shutdown();
   }
+  // B-23e3 unit (a), r9787's MUST (the design read wf_028d3a3b-939): THE DOOR WAITS ON THE ARM's END, never the «armed» flag. The flag is set
+  // before the reach, the agent's authenticator's pairing and the pending list. The store wired, the arm's addVirtualAuthenticator held open:
+  // whenArmed gives no answer while it is out; at its answer the door sends the tab and the page's first script asks AT ONCE. The ask meets
+  // the tab with its ONE authenticator and ends on the product's road (the site's key loaded, released into it). RED: the copy as lined (the
+  // flag alone) answers while the pairing is out, and the ask meets a tab with NO authenticator (the gate pairs a second one for it).
+  // Judged by ORDER (the pairing's answer, the door's send) and by counts; nothing against the clock
+  {
+    const doorAsk = async (modPath) => {
+      const X = world2({ holders: 'agent', store: VAULT5(), print: false, ...(modPath ? { modPath } : {}) });
+      X.world.chrome = chrome6(); X.world.chrome.envWords = true; X.world.rtt = 1;
+      X.world.hold = new Set(['WebAuthn.addVirtualAuthenticator']); X.world.held = [];
+      X.D.arm(PID); await until2(() => X.world.held.length > 0, 2000);   // the arm's pairing is out; its flag is set by now
+      const e = X.w().targets.get('T1'), flagAtHold = !!(e && e.pk.armed), order = [];
+      const wa = X.D.whenArmed(PID, 'T1', { ms: 60000 }).then((v) => { order.push('the door sends'); X.start(1, 'vercel.com'); return v; });   // the first script asks at the send
+      await until2(() => order.length > 0, 40);   // a few of whenArmed's looks while the pairing is out (or its answer, on the flag alone)
+      if (order.length) await until2(() => X.calls('WebAuthn.addVirtualAuthenticator').length >= 2, 1500);   // the ask the send let in, met with no authenticator
+      order.push('the pairing answers'); X.world.hold = null; for (const f of X.world.held.splice(0)) f();
+      const answer = await wa;
+      await until2(() => released(X) > 0, 1500); await sleep2(20);
+      const out = { flagAtHold, order, answer, adds: X.calls('WebAuthn.addVirtualAuthenticator').length, auth: !!authOf5(X), loaded: rec6(X, 1).loaded || null, released: released(X), outcome: rec6(X, 1).outcome || null };
+      X.D.shutdown();
+      return out;
+    };
+    const da = await doorAsk(null);
+    ok(da.flagAtHold && da.order[0] === 'the pairing answers' && da.answer.armed === true && da.answer.paired === true && da.adds === 1 && da.auth && JSON.stringify(da.loaded) === '["Kvault005"]' && da.released >= 1,
+      'B-23e3 unit (a) r9787 (the MUST): THE DOOR WAITS ON THE ARM\'s END — with the store wired and the arm\'s pairing out, «armed» (the flag) is set but whenArmed gives no answer; after the pairing it answers armed and paired, and an ask in the first script of the tab then sent ends on the product\'s road: ONE authenticator, the site\'s key loaded, released into it', da);
+    const dsA = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const flagOnly = mutantCopies('browser-passkey-arm-end', REPO).write('src/server/browser-dialogs.js', anchored(dsA, 'if (e && e.pk && e.pk.armed && !e.pk.arming) return done({ armed: true, paired: !!e.pk.auth });', 'if (e && e.pk && e.pk.armed) return done({ armed: true });', 'arm-end-the-flag-alone'), 'arm-end-the-flag-alone');
+    const daR = await doorAsk(flagOnly);
+    ok(daR.order[0] === 'the door sends' && daR.adds >= 2,
+      'B-23e3 unit (a) r9787 RED «the flag alone» (unit (a) as lined): whenArmed answers while the arm\'s pairing is out, and the ask in the first script of the tab then sent meets it with NO authenticator (the gate pairs a second one for it)', daR);
+  }
 }
 
 clearInterval(keepAlive);

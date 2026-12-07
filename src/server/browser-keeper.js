@@ -5065,7 +5065,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       if (!execFailed(b)) {
         let json = (b && b.json) || null, ready = null;
         if (url) {
-          // B-23e3 unit (a) (主开发 r9690 / r9705): THE TAB IS SENT TO ITS ADDRESS ONLY AFTER THE DIALOG WATCH HAS ARMED IT and, where the
+          // B-23e3 unit (a) (主开发 r9690 / r9705; r9787: THE ARM's END — after the reach, the authenticator's pairing and the pending
+          // list, never the «armed» flag alone): THE TAB IS SENT TO ITS ADDRESS ONLY AFTER THE DIALOG WATCH HAS ARMED IT and, where the
           // profile has a planned place, after the location hold has SET it — both under ONE bound (the hold's own); at the bound it is
           // sent all the same and SAID (never left unsent, never silently unwatched). The tab is the keeper's own empty one (made above),
           // so the address's document is born watched (row 2776: armed 13 / 34 ms after the birth, seen, one record). The watch is the one
@@ -5075,7 +5076,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
             paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(p.id, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
             g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(p.id, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
           ]);
-          ready = { armed: !!(arm && arm.armed), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}) };
+          ready = { armed: !!(arm && arm.armed), ...(arm && arm.armed && arm.paired != null ? { paired: !!arm.paired } : {}), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}) };
           if (!ready.armed) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before the passkey watch armed it (${ready.why}, after ${ready.ms} ms) — a passkey asked on its first page is not watched`);
           if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${place.why}, after ${ready.ms} ms) — its first page may read no place yet`);
           // lane site-reset-windows: the url is NAVIGATED, never waited for — as the binary's own `tab new <url>` did before this
