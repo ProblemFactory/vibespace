@@ -405,7 +405,11 @@ function installHook(G, cfg) {
   // for good, and that reporter forwards the event's detail to it.
   if (!G.CredentialsContainer || !G.AbortController || !G.CustomEvent || !G.document || !G.EventTarget) return false;
   const proto = G.CredentialsContainer.prototype;
-  const CE = G.CustomEvent, doc = G.document, dispatch = G.EventTarget.prototype.dispatchEvent, chan = String(cfg.chan || '');
+  const CE = G.CustomEvent, dispatch = G.EventTarget.prototype.dispatchEvent, chan = String(cfg.chan || '');
+  // B-23e3 shape A (主开发 r9945): THE ONE DISPATCH LINE's document. A window kept through a same-origin navigation (a popup's empty
+  // document → its page) keeps this realm and this wrapper, while the document it captured goes dead as a channel (row 2821): the
+  // watch re-points it with the «doc» verb. THE SEAM of a later window channel: this line and the reporter's one listen line
+  let doc = G.document, quiet = false;   // quiet: an INNER wrapper of the same arm passes straight through, saying nothing («quiet»)
   if (typeof dispatch !== 'function' || !chan) return false;
   const send = (payload) => { try { dispatch.call(doc, new CE(chan, { detail: payload, bubbles: false })); } catch (e) { /* the reporter's world went */ } };
   // taken here — in a new document before any page script — so `retake` and the reports never use what a page replaced later
@@ -480,6 +484,12 @@ function installHook(G, cfg) {
   const ctl = function (k, verb, a, b) {
     if (verb === 'rebind') { if (typeof b === 'string' && b) key = b; return retake(); } // lane passkey-binding-isolated: send is a stable CustomEvent dispatch; a re-arm only re-keys + retakes
     if (typeof k !== 'string' || !k || k !== key) return -2;
+    // B-23e3 shape A: «stale» — the document this wrapper speaks to is no longer its window's (a kept window moved on); «outer» — is THIS install's wrapper the one now standing on the prototype (a kept window holds one per empty
+    // document it had); «doc» — re-point the dispatch to the document now current; «quiet» — an inner wrapper says nothing again
+    if (verb === 'stale') { try { return doc !== G.document ? 1 : 0; } catch (e) { return 0; } }   // its document is no longer this window's: a kept window
+    if (verb === 'outer') { try { const d = gopd(proto, 'get'); return d && mine.get && d.value === mine.get.fn ? 1 : 0; } catch (e) { return 0; } }
+    if (verb === 'doc') { try { doc = G.document; return 1; } catch (e) { return 0; } }
+    if (verb === 'quiet') { quiet = true; return 1; }
     return control(String(verb), a);
   };
   const wrap = (kind) => {
@@ -487,6 +497,7 @@ function installHook(G, cfg) {
     if (!desc || typeof desc.value !== 'function') return;
     const native = desc.value;
     const hooked = { [kind](...args) {
+      if (quiet) return Reflect.apply(native, this, args);   // B-23e3 shape A: an inner wrapper of the same arm — the outer one says it
       const opts = args[0];
       let pk = null, mediation = null, callerSignal = null;
       try { pk = opts && typeof opts === 'object' ? opts.publicKey : null; mediation = opts && opts.mediation; callerSignal = opts && opts.signal ? opts.signal : null; } catch (e) { pk = null; }
