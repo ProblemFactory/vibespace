@@ -103,6 +103,10 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     f.refuseConnect = true; f.dropAll();
     await until(() => evs.some((e) => e.kind === 'down'), 2000);
     out.down = evs.some((e) => e.kind === 'down' && e.profileId === 'bp-00000001');
+    // B-23e3 unit (a)'s small follow (主开发 r9875 (a)): a hold that is DOWN is answered AT ONCE, said as not placed (no wait that cannot
+    // be won) — judged by ORDER against a profile with no hold, which answers at once by itself
+    { const order = [], pd = h.whenPlaced('bp-00000001', 'TNEW', { ms: 400 }).then((v) => { order.push('down'); return v; }), pn = h.whenPlaced('bp-0000ffff', 'TNEW', { ms: 400 }).then((v) => { order.push('no hold'); return v; });
+      const [vd] = await Promise.all([pd, pn]); out.downAnswered = { vd, order }; out.downAtOnce = order[0] === 'down' && vd.placed === false && vd.why === 'the hold is down'; }
     h.dispose(); await f.close();
   }
   // ③ THE BOUND: a place refused, or not answered inside it ⇒ the tab RELEASED unplaced (it runs denied by the stored setting) and SAID — never held for good
@@ -407,6 +411,8 @@ const early = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    cons
 ok(!(await legsOf(early, ['place'])).placeOrder, 'RED — released BEFORE its place: the order leg goes red (the tab\'s first script would run without the place)', null);
 const noBound = MUT.load('src/server/browser-geo-hold.js', anchored(src, '    const deadline = now() + boundMs;', '    const deadline = now() + 600000;', 'geo RED no bound'), 'no-bound');
 ok(!(await legsOf(noBound, ['bound'])).neverReleased, 'RED — no bound: a place never answered keeps the tab paused (not released inside the bound)', null);
+const noDown = MUT.load('src/server/browser-geo-hold.js', anchored(src, "if (h.state === 'down') return done({ placed: false, why: 'the hold is down' });", '', 'geo RED a down hold waited for'), 'down-waited');
+{ const rd = await legsOf(noDown, ['place']); ok(!rd.downAtOnce && !!rd.downAnswered && rd.downAnswered.vd.why === 'the bound', 'RED — a hold that is DOWN waited for (unit (a) as lined): «not placed» comes only at the bound, after a profile with no hold answered', rd.downAnswered || null); }
 const byState = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (h.state === 'gone' || h.ws !== ws0 || ws0.readyState !== 1) return false;", "    if (h.state === 'gone' || h.state === 'lost') return false;", 'geo RED re-arm by state'), 're-arm-by-state');
 ok(!(await legsOf(byState, ['place'])).rearmReleased, 'RED — a re-arm that judges «gone» by the hold\'s STATE (it reads «lost» until it holds): no tab it finds is released (a tab a dead hold left paused would hang)', null);
 const midSaid = MUT.load('src/server/browser-geo-hold.js', anchored(src, "    if (h.state === 'gone' || h.ws !== ws0 || ws0.readyState !== 1) return false;", "    if (h.state === 'gone' || h.ws !== ws0) return false;", 'geo RED mid-job said'), 'mid-job-said');

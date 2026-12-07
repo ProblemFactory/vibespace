@@ -2201,7 +2201,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── lane browser-passkey: the ceremony hook ──
   function armPasskey(w, e) {
     if (pkSinks(w) && w.mode !== 'person') return null; // acceptance r1: the person's watch on a kernel hooks like standard Chrome (no surfaces there) // lane passkey-sink: a kernel with `webauthn` — no hook, no virtual authenticator (both stay for standard Chrome)
-    if (!e.pk.armed && !e.pk.arming && e.sid) e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; });
+    if (!e.pk.armed && !e.pk.arming && e.sid) e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; e.pk.armDone = true; });   // r9875 (b): the arm ENDED (armed, failed or thrown)
     return e.pk.arming || null;
   }
   // lane passkey-prewrap-fix (passkey-verify lens ②): a binding + a key minted for THIS arm (never the profile's); new
@@ -2211,6 +2211,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   const pkReporter = (w, e) => PK.reporterSource({ binding: e.pk.binding, chan: w.pkChan }); // lane passkey-binding-isolated: the isolated-world forwarder (holds the binding)
   async function armHook(w, e, sid) {
     e.pk.binding = 'vs' + crypto.randomBytes(12).toString('hex'); e.pk.key = crypto.randomBytes(16).toString('hex'); e.pk.ctl.clear();
+    e.pk.armDone = false;   // r9875 (b): set when this arm ends, armed or not — whenArmed answers a FAILED arm at once (nothing re-arms the tab)
     // lane passkey-binding-isolated (B-7c9a): the binding is armed with `executionContextName` so it lands ONLY in the hook's
     // isolated world (never the page's main-world global); the main-world hook reports through the secret-named CustomEvent,
     // and the isolated-world reporter (a second script in the same world) holds the binding and forwards each report.
@@ -3205,6 +3206,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
    *  nothing of the arm changes. → Promise<{ armed: true, paired, ms } | { armed: false, why, ms }> */
   function whenArmed(profileId, targetId, { ms = 3000 } = {}) {
     const t0 = now(), pid = String(profileId || ''), tid = String(targetId || '').toUpperCase(), bound = Math.max(0, Number(ms) || 0);
+    let seen = false;   // r9875 (b): the tab's entry was seen during this wait (a tab closed meanwhile is answered at once, «gone»)
     return new Promise((resolve) => {
       const done = (v) => resolve({ ...v, ms: now() - t0 });
       const look = () => {
@@ -3213,7 +3215,9 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
         if (pkSinks(w) && w.mode !== 'person') return done({ armed: false, why: 'no hook here (its browser answers passkeys itself)' });
         let e = w.targets.get(tid) || null;
         if (!e) for (const x of w.targets.values()) if (String(x.targetId || '').toUpperCase() === tid) { e = x; break; }
+        if (e) seen = true; else if (seen) return done({ armed: false, why: 'the tab went (closed during the wait)' });   // r9875 (b)
         if (e && e.pk && e.pk.armed && !e.pk.arming) return done({ armed: true, paired: !!e.pk.auth });   // r9787: the arm's END, never the flag alone
+        if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming) return done({ armed: false, why: 'the arm failed (nothing arms this tab again until it attaches again)' });   // r9875 (b): no wait that cannot be won
         if (now() - t0 >= bound) return done({ armed: false, why: e && e.pk && e.pk.armed ? 'the bound (armed, its arm not ended: the pairing or the pending list still out)' : e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
         const t = setTimeout(look, 10); if (t.unref) t.unref();
       };
