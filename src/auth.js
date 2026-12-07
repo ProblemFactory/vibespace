@@ -745,11 +745,11 @@ class Auth {
 
   /** B-2c22 U1 (主开发 r9862 L1): a page road's RAW upgrade socket, kept under the login ITS OWN COOKIE names — called by the upgrade
    *  dispatcher (server.js) and by path-mounts' private judge, in the same turn as the road's judge: no second read of the login (a
-   *  socket that judge refuses is destroyed by it, and its close drops it here). Never kept (L5): sign-in off, a head that carries a
-   *  bearer (an agent's, a job's, a link's), a head with no sign-in cookie. → kept or not */
+   *  socket that judge refuses is destroyed by it, and its close drops it here). THE KEEP GOES BY WHAT ADMITTED THE SOCKET (主开发
+   *  r10036 (e)): every road that calls it admits by the cookie alone, so a cookie-admitted head is kept even when it also carries a
+   *  bearer's line. Never kept (L5): sign-in off, a head with no sign-in cookie (a bearer-only viewer, a device's dial). → kept or not */
   holdSocket(req, socket) {
     if (!this.enabled || this.shut || !req || !socket) return false;
-    if (/^Bearer\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;
     const t = Auth.cookieToken(req);
     return t ? this.sockets.keep(socket, tokenDigest(t)) : false;
   }
@@ -900,9 +900,13 @@ class Auth {
       // B-2c22 U1 (L3): every other login ends with its sockets; THE CHANGER's OWN PAGE STAYS — its sockets (every tab of this browser: one
       // cookie jar) are spared by the revoke and re-keyed to its fresh login in this same turn, so a later sign-out of that login ends them
       const was = Auth.cookieToken(req);
-      this.revokeAllTokens(null, { keepSocketsOf: was });
-      const token = this.issueToken(req.headers['user-agent']);
-      if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token));
+      let token = null;
+      try {
+        this.revokeAllTokens(null, { keepSocketsOf: was });
+        token = this.issueToken(req.headers['user-agent']);
+      } finally {   // 主开发 r10036 (f): the move happens whatever threw — moved to the fresh login, or (none made) ended with the old one
+        if (was) { if (token) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); else this.sockets.revokeOne(tokenDigest(was)); }
+      }
       res.setHeader('Set-Cookie', loginCookie(token, Math.floor(TOKEN_IDLE_MS / 1000), req.headers)); // Secure behind an https ingress only — the hub's own https shares the host with http (above)
       res.json({ success: true, enabled: true });
     });

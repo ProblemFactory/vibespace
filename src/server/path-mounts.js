@@ -88,6 +88,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
     });
     up.on('error', () => { try { socket.destroy(); } catch { } });
     socket.on('error', () => { try { up.destroy(); } catch { } });
+    socket.on('close', () => { try { up.destroy(); } catch { } });   // B-2c22 U1 (主开发 r10036 (b)): a revoke destroys the client socket, which emits neither end nor error — the service's side ends with it
   }
 
   return { handler, handleUpgrade, _parse: parse };
