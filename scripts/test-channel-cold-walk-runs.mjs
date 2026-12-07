@@ -89,13 +89,15 @@ try {
     await O.runLayouts(LAYOUTS);
     // L14a (主开发 r9765 (a)): AT THE HOP BOUND WITH A LASTING READ FAULT — the place the agent's page carries is the run's last LIVE
     // line: while the fault lasts the agent is told «not read now» (the not-read class: ask again), once it ends the walk goes on to its
-    // end; never «the place moved» for good. The fifth run in two segments — its first cannot be read (a name that is no file), its
-    // second torn; every other run torn. RED today's tail place (the run's last line at its time, torn or not), in a copy.
+    // end; never «the place moved» for good. The four runs before the bound and the fifth run's first segment cannot be read while the
+    // fault lasts (names that are no file: no verdict, the lines stay live — every restart meets the bound again); the fifth run's
+    // second segment torn, the sixth torn. RED today's tail place (the run's last line at its time, torn or not), in a copy: «the
+    // place moved» at every restart while the fault lasts.
     {
       const ST_REL = 'src/channel-cold-store.js', CH_REL = 'src/channel-store.js', EN_REL = 'src/server/channels-engine.js';
       const rd = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
       const TAIL_OLD = () => {
-        const st = MC.write(ST_REL, anchored(rd(ST_REL), "    const p = X.lastLiveAt(g, Number(at));   // r9765 (a): the run's last LIVE line — a torn one would send the agent back to the start\n    if (p < 0) return null;\n",
+        const st = MC.write(ST_REL, anchored(rd(ST_REL), "    let p = X.lastLiveAt(g, Number(at));\n    if (p < 0) { p = X.seekBelow(g, Number(at)) - 1; if (p < 0 || g.A[g.T[p]] !== Number(at)) return null; }\n",
           "    const p = X.seekBelow(g, Number(at)) - 1;\n    if (p < 0 || g.A[g.T[p]] !== Number(at)) return null;\n", "today's tail place"), 'tail-old');
         const ch = MC.write(CH_REL, anchored(rd(CH_REL), "require('./channel-cold-store.js')", `require(${JSON.stringify(st)})`, 'the cold store copy'), 'tail-old');
         let en = anchored(rd(EN_REL), "const { createChannelStore, pauseDoorsOf } = require('../channel-store.js');", `const { createChannelStore, pauseDoorsOf } = require(${JSON.stringify(ch)});`, 'the channel store copy');
@@ -106,11 +108,11 @@ try {
         const L = { A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 200, 201, 401]) }), B: () => ({ chunks: [] }), ...(eng ? { eng } : {}) };
         const W = await O.world(tag, L);
         tear(W, PA, 6); tear(W, PA, 5);   // the last first: a torn file leaves the list the next index reads
-        const back = block(W, PA, 4);
-        for (const k of [3, 2, 1, 0]) tear(W, PA, k);
+        const backs = [4, 3, 2, 1, 0].map((k) => block(W, PA, k));   // a blocked name stays in the list: the indexes below hold
+        const back = () => { for (const b of backs) b(); };
         const codes = [], shown = [];
         let cur = null, moved = 0, ended = false;
-        for (let p = 0; p < 12 && !ended; p++) {
+        for (let p = 0; p < 16 && !ended; p++) {
           if (p === 7) back();   // the fault ends
           const r = await O.pageOf(W, 'agent', cur, 100, null);
           if (r.refused) { const code = r.refused && r.refused.code; codes.push(code); if (code === 'older-place-moved') { moved++; cur = null; } continue; }
@@ -124,7 +126,7 @@ try {
       ok(g.moved === 0 && notRead >= 1 && g.ended && JSON.stringify(g.shown) === JSON.stringify(g.want),
         `L14a the hop bound over a lasting read fault: «not read now» ${notRead} time(s) while it lasted, «moved» ${g.moved}; once it ended the walk listed ${g.shown.length} of ${g.want.length} to its end (${g.codes.join(', ')})`, g);
       const r = await tailLeg('l14a-red', TAIL_OLD);
-      ok(r.moved >= 2, `RED (today's tail place, in a copy): the agent told «the place moved» ${r.moved} times — at every restart, after the fault ended too (${r.codes.join(', ')})`, r);
+      ok(r.moved >= 2 && r.codes.slice(0, 7).filter((c) => c === 'older-place-moved').length >= 2, `RED (today's tail place, in a copy): the agent told «the place moved» ${r.moved} times — at every restart while the fault lasted (${r.codes.join(', ')})`, r);
     }
   }
   console.log('W THE READER\'s RUN ORDERS (主开发 r9640): the unreadable list bounded, never kept short, a forget overtaking a build, two asks sharing one');
