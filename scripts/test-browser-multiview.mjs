@@ -35,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, endRootedProcesses, withoutVendorKeys } from './scratch.mjs';
+import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9160 (1): THE ONE SCRUB of every hub and Chrome this suite starts
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId } from './lib/ends-by-identity.mjs';   // B-1279 (主开发 r9074): a fake daemon by its pid AND start
@@ -126,7 +126,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   // runtime folder, the session names, the vendor keys and the runner's own names dropped; a Chrome's HOME under the run's folder;
   // the hub's loopback named): no hub of this suite names the user's own runtime folder, no Chrome starts with the process's whole env
   const RUN_TMP = path.join(ROOT, 'tmp'), RUN_XDG = path.join(ROOT, 'xr'); for (const d of [RUN_TMP, RUN_XDG]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-  const oneScrub = (home = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_') && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(home ? { home } : {}) });
+  const oneScrub = (home = null) => driverEnv(withoutVendorKeys(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && (!k.startsWith('VIBESPACE_') || k === CSP_REPORTS_ENV) && k !== 'WAYLAND_DISPLAY'))), { roots: [ROOT, fakeHome], tmp: RUN_TMP, xdg: RUN_XDG, ...(home ? { home } : {}) });
   const env = { ...oneScrub(), ...VNC_ENV, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), FAKE_AB_STATE: AB_STATE, PORT: String(PORT), HOST: '127.0.0.1', HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' };
   for (const k of Object.keys(env)) if (k.startsWith('AGENT_BROWSER_')) delete env[k];
   let journal = '';
