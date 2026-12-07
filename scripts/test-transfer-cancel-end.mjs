@@ -380,10 +380,11 @@ try {
     const said = (M) => [M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, move: true } }), M.fsErrorText({ code: 'merge_stopped', params: { landed: 2, total: 5, dest: '/d', file: 'big.bin', why: 'cancelled', bytes: 1048576, size: 4194304 } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9 } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin' } }), M.fsErrorText({ code: 'made_meanwhile', params: { name: 'big.bin' } }), M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device' }), 'big.bin'),
       M.fsErrorText({ code: 'cancel_in_file', params: { name: 'big.bin', bytes: 1048576, size: 4194304, replace: true } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', replace: true } }),
       M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'device-move' }), 'big.bin'),
-      M.fsErrorText({ code: 'move_source_left', params: { name: 'big.bin', from: '/far/big.bin' } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', move: true } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9, move: true } })];   // a move there (the follow)   // a Replace there (r9366 (1)): the file standing at its name said untouched
+      M.fsErrorText({ code: 'move_source_left', params: { name: 'big.bin', from: '/far/big.bin' } }), M.fsErrorText({ code: 'copy_unfinished', params: { name: 'big.bin', move: true } }), M.fsErrorText({ code: 'cancel_staged', params: { name: 'tree', landed: 3, total: 9, move: true } }),
+      M.cancelEndWords(M.cancelEndOf({ ok: true, pressed: true, uncarried: true, road: 'landed' }), 'big.bin')];   // a press after the name was taken (r9578)   // a move there (the follow)   // a Replace there (r9366 (1)): the file standing at its name said untouched
     const PW = await inLang(await bundle(anchored(anchored(PAGE, "  if (d && d.code === 'cancel_in_file') return ", '  if (false) return ', 'the in-file words'), "  if (uncarried && road === 'device') return 'uncarried-device';", "  if (false) return 'uncarried-device';", 'the device road\'s words')), 'en');
     const en = speak('en', () => said(P.en)), zh = speak('zh', () => said(P.zh)), ja = speak('ja', () => said(P.ja)), rel = speak('en', () => said(PW));
-    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && /1\.0 MB of 4\.0 MB.*standing at its name stays as it was/.test(en[6]) && /did not finish: the file standing at its name stays as it was/.test(en[7]) && /was moved by that machine's own agent/.test(en[8]) && /both stand .*\/far\/big\.bin/.test(en[9]) && /move of big\.bin .*source stands/.test(en[10]) && /source stands/.test(en[11]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
+    ok(en.every((x) => x && /big\.bin|tree/.test(x)) && /1\.0 MB of 4\.0 MB/.test(en[0]) && /source stands/.test(en[0]) && /cannot stop it from here|cannot stop from here/.test(en[5]) && /1\.0 MB of 4\.0 MB.*standing at its name stays as it was/.test(en[6]) && /did not finish: the file standing at its name stays as it was/.test(en[7]) && /was moved by that machine's own agent/.test(en[8]) && /both stand .*\/far\/big\.bin/.test(en[9]) && /move of big\.bin .*source stands/.test(en[10]) && /source stands/.test(en[11]) && /had taken its name/.test(en[12]) && zh.every((x, i) => x && x !== en[i]) && ja.every((x, i) => x && x !== en[i]) && rel[0] !== en[0] && rel[5] !== en[5],
       `(c) the page says each in three languages — «${en[0]}» · «${en[5]}» — RED (a copy without these words): «${rel[0]}» · «${rel[5]}»`, JSON.stringify({ en, zh: zh.map((x) => x.slice(0, 30)) }));
     // (d) THE DEVICE ROAD (a stand-in agent's copy): the Cancel HELD while it runs, ended uncarried with the road's name — RED: the release's
     const devRoad = async (R, tag) => {
@@ -639,7 +640,7 @@ try {
       for (const q of [path.join(from, 'ro'), path.join(to, 'ro')]) { try { fs.chmodSync(q, 0o755); } catch { } }   // the scene removable after
       return { r, m, stages };
     };
-    const MODELESS = routes(anchored(anchored(anchored(FILES, "    `  find . -depth ! -type l -exec sh -c '${MODES}' sh \"$S\" {} + || exit 1", "    `  :", 'the modes pass'), "mkdir -m 700 -- \"$S/\\${p#./}\"", "mkdir -- \"$S/\\${p#./}\"", 'the inner folders made private'), "    '  mkdir -m 700 -- \"$S\" || exit 1; own=1; : > \"$S.n\"',", "    '  mkdir -- \"$S\" || exit 1; own=1; : > \"$S.n\"',", 'the top folder made private'), 'modeless');   // stale-pins: kept — the RED restores the tip's text
+    const MODELESS = routes(anchored(anchored(anchored(anchored(FILES, "    'umask 077',   // 主开发 r9578 MUST 1: everything this script makes is PRIVATE until it is given its source's exact mode (the stage, its marks, a pipe made again)\n", '', 'the script\'s private umask (r9578)'), "    `  find . -depth ! -type l -exec sh -c '${MODES}' sh \"$S\" {} + || exit 1", "    `  :", 'the modes pass'), "mkdir -m 700 -- \"$S/\\${p#./}\"", "mkdir -- \"$S/\\${p#./}\"", 'the inner folders made private'), "    '  mkdir -m 700 -- \"$S\" || exit 1; own=1; : > \"$S.n\"',", "    '  mkdir -- \"$S\" || exit 1; own=1; : > \"$S.n\"',", 'the top folder made private'), 'modeless');   // stale-pins: kept — the RED restores the tip's text
     const mt = await modeTree(LIVE, '1'), mf = await modeTree(LIVE, '2', { makeAt: 4 }), mtr = await modeTree(MODELESS, '3');
     ok(mt.r.code === 0 && mt.m && mt.m.top === 0o700 && mt.m.sec === 0o700 && mt.m.ro === 0o555 && mt.m.a === 0o666 && mt.stages.length === 0
       && mf.r.code === 3 && mf.stages.length === 0 && mtr.r.code === 0 && !!mtr.m && (mtr.m.top !== 0o700 || mtr.m.sec !== 0o700),
@@ -657,6 +658,14 @@ try {
     const mh = await modeHere(null, 'mh', 4 * 1024 * 1024), jms = await modeHere(null, 'jms', 64 * 1024), mhr = await modeHere(NOFCHMOD, 'mhr', 4 * 1024 * 1024);
     ok(mh.mode === 0o666 && !!mh.res && mh.res.pieces === true && jms.mode === 0o666 && !!jms.res && !jms.res.pieces && mhr.mode !== null && mhr.mode !== 0o666,
       `(l) this machine: a file in pieces comes out ${mh.mode && mh.mode.toString(8)} as a smaller one (${jms.mode && jms.mode.toString(8)}), its answer «pieces» ${mh.res && mh.res.pieces} — RED (no fchmod, in a copy): ${mhr.mode && mhr.mode.toString(8)}`, JSON.stringify({ mh: mh.res, jms: jms.res }));
+    // (l2) 主开发 r9578 (the round's should): «written in pieces» is said of the ITEM only — a folder holding a large file written in pieces is not said so
+    // (its words would name the folder) — RED (any file of the op, in a copy): the folder said «pieces»
+    const folderPieced = async (workerPath, tag) => { const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
+      const d = scene(), src = path.join(d, 'tree'); big(path.join(src, 'big.bin')); fs.writeFileSync(path.join(src, 'small.txt'), 's\n');
+      return Pl.call('copy', { src, dest: path.join(d, 'tree-copy'), overwrite: false, tag: `t${tag}`, cancel: path.join(d, `mark-${tag}`), shown: path.join(d, 'tree-copy'), piece: PIECE }).then((x) => x, (e) => ({ failed: e && e.message })); };
+    const fp1 = await folderPieced(null, 'fp1'), fp1r = await folderPieced(MC.write(SFW_REL, anchored(SFW, "return PIECED && PIECED === payload.src && r && r.result ?", 'return PIECED && r && r.result ?', 'the item only'), 'w-anypiece'), 'fp1r');   // stale-pins: kept — the RED restores the earlier any-file rule
+    ok(!!fp1 && fp1.success === true && !fp1.pieces && !!fp1r && fp1r.pieces === true,
+      `(l2) a folder holding a file in pieces is not said «pieces» (${fp1 && fp1.pieces}) — RED (any file of the op, in a copy): ${fp1r && fp1r.pieces}`, JSON.stringify({ fp1, fp1r }));
     // (m) 主开发 r9453 (b): WHAT A PERSON IS TOLD IS TRUE — the ssh client's own end (255) with no closing line of the script: UNKNOWN, never «nothing
     // stands» (a closing «done» before it: landed); a file written in pieces that still landed after a press: «after its last piece», never «in one
     // piece» — on one ssh machine by the script's own line, on this machine by the worker's answer — RED (each cut, in a copy)
@@ -713,7 +722,7 @@ try {
       const kind = (q) => { try { const st = fs.lstatSync(q); return st.isFIFO() ? 'fifo' : st.isFile() ? 'file' : 'other'; } catch { return 'none'; } };
       return { rt, rp, rr: jrr, inner: kind(path.join(to, 'pipe')), top: kind(path.join(d, 'top-pipe-copy')), ms: Date.now() - t0, fed };
     };
-    const fc = await fifoCopy(LIVE, '1'), fcr = await fifoCopy(routes(anchored(FILES, "cp -RP${move ? 'p' : ''} -- \"$p\" \"$S/\\${p#./}\"", "cp -P${move ? 'p' : ''} -- \"$p\" \"$S/\\${p#./}\"", 'the folder\'s specials made again'), 'fifocut'), '2');   // stale-pins: kept — the RED restores the tip's text
+    const fc = await fifoCopy(LIVE, '1'), fcr = await fifoCopy(routes(anchored(FILES, "cp -RP -- \"$p\" \"$S/\\${p#./}\"", "cp -P -- \"$p\" \"$S/\\${p#./}\"", 'the folder\'s specials made again'), 'fifocut'), '2');   // stale-pins: kept — the RED restores the tip's text
     ok(fc.rt.code === 0 && fc.inner === 'fifo' && fc.rp.code === 0 && fc.top === 'fifo' && fc.rr.code === 1 && /not a regular file/.test(fc.rr.err) && fc.fed === 0 && fcr.inner === 'file' && fcr.fed > 0,
       `(o) pipes made again as pipes (in a folder: ${fc.inner}, at the top: ${fc.top}), never opened (${fc.ms} ms), a Replace from a pipe refused by name — RED (cp without -R, in a copy): ${fcr.inner}, opened (fed ${fcr.fed})`, JSON.stringify({ rt: [fc.rt.code, fc.rt.err.slice(-120)], jrr: fc.rr.err.slice(-120) }));
     // (p) a dot that cannot be written ends the script (the round's should): the far sh started with SIGPIPE IGNORED (a non-interactive shell cannot
@@ -925,6 +934,46 @@ try {
     const walked = [...(await walkAll(LIVE)), ...(await walkDev(LIVE))], breaches = walked.flatMap((c) => c.v);
     ok(walked.length === 60 && breaches.length === 0,
       `(u) the walk of cut points: ${walked.length} cuts (6 roads × their step edges × a Cancel and a lost link, + the device's own copy and move) — every one holds the four laws${breaches.length ? ` — ${breaches.length} BREACH(ES): ${breaches.slice(0, 12).join(' · ')}${breaches.length > 12 ? ' …' : ''}` : ''}`);
+    // (v) 主开发 r9578 (3): a MOVE INTO ITSELF on one ssh machine (across disks by the seam) is refused by name before anything is built — RED (the
+    // door cut, in a copy): the staged move is built inside its own source and never says why
+    const moveInto = async (R) => { const d = scene(), from = path.join(d, 'proj'); filesOf(from, 3); const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), '');
+      const op = running(path.join(from, 'inner')); op.farSeam = { xdev: true };
+      const res = answer(); await R.__doMove({ body: { src: from, dest: path.join(from, 'inner'), host: 'm1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, res);
+      return { res, kept: fs.readdirSync(from).sort().join(',') }; };
+    const mvi = await moveInto(LIVE), mvir = await moveInto(routes(anchored(FILES, "      { const no = sameHostDoor(remotePath(req.body.src), to, true); if (no) return res.status(no.status).json(no.body); }   // 主开发 r9578 (3): a move into itself refused by name before anything is built\n", '', 'the move\'s door'), 'mdoorcut'));
+    ok(mvi.res.code === 400 && /into itself/.test(String(mvi.res.body && mvi.res.body.error)) && mvi.kept === 'f00.txt,f01.txt,f02.txt' && !/into itself/.test(String(mvir.res.body && mvir.res.body.error)),
+      `(v) a move into itself: «${mvi.res.body && mvi.res.body.error}», nothing built — RED (the door cut, in a copy): «${mvir.res.body && mvir.res.body.error}»`);
+    // (w) 主开发 r9578 (4): a source named with a TRAILING SLASH that is a LINK to a folder («lnk/») is moved as the link — the slash cut before anything is
+    // built, the folder it names untouched — RED (the slash kept, in a copy): read as the folder, copied as a folder and its link's target walked by the move
+    const slashMove = async (R) => { const d = scene(), tdir = path.join(d, 'tdir'); filesOf(tdir, 2); fs.symlinkSync('tdir', path.join(d, 'lnk'));
+      const m = farMachine(path.join(d, 'gate')); fs.writeFileSync(path.join(d, 'gate'), ''); const op = running(path.join(d, 'moved')); op.farSeam = { xdev: true };
+      const res = answer(); await R.__doMove({ body: { src: `${path.join(d, 'lnk')}/`, dest: path.join(d, 'moved'), host: 'm1' }, query: {}, headers: {}, socket: {}, app: { locals: { getRemoteFs: () => m, safeFs: pool(W_LIVE) } }, _transferOp: op }, res);
+      return { res, target: fs.existsSync(tdir) ? fs.readdirSync(tdir).sort().join(',') : 'gone', movedLink: isLink(path.join(d, 'moved')) }; };
+    const slm = await slashMove(LIVE), slmr = await slashMove(routes(anchored(FILES, "  from = String(from).replace(/(.)\\/+$/, '$1'); to = String(to).replace(/(.)\\/+$/, '$1');   // 主开发 r9578 (4): «link/» read as its folder would let a move empty the link's target\n", '', 'the trailing slash cut'), 'slashcut'));
+    ok(slm.res.code === 200 && slm.movedLink && slm.target === 'f00.txt,f01.txt' && !slmr.movedLink,
+      `(w) «lnk/» moved as the link, its folder untouched (${slm.target}) — RED (the slash kept, in a copy): moved as a folder (its target now ${slmr.target})`, JSON.stringify({ res: slm.res.body, red: slmr.res.body }));
+    // (x) 主开发 r9578 (5): the cleanup's recursive chmod is never given a LINK — a link's copy whose link to the hub is lost at its first dot: its trap removes
+    // the link stage and asks no chmod of it (a chmod stand-in on PATH logs its arguments) — RED (the guard cut, in a copy): chmod -R is given the link
+    const chmodLog = path.join(ROOT, 'chmod.log'), chShim = path.join(ROOT, 'chmod-shim'), realChmod = ['/bin/chmod', '/usr/bin/chmod'].find((x) => fs.existsSync(x)) || 'chmod';
+    fs.mkdirSync(chShim, { recursive: true }); fs.writeFileSync(path.join(chShim, 'chmod'), `#!/bin/sh\necho "$*" >> ${Q(chmodLog)}\nexec ${realChmod} "$@"\n`, { mode: 0o755 });
+    const linkLost = async (R, tag) => { const d = scene(); fs.writeFileSync(path.join(d, 'target.txt'), 't\n'); fs.symlinkSync('target.txt', path.join(d, 'lsrc')); try { fs.unlinkSync(chmodLog); } catch { }
+      const r = await runFar(R.__scs({ from: path.join(d, 'lsrc'), to: path.join(d, 'lcopy'), rnd: `ee${tag}`, shqp: Q }), { env: { ...process.env, PATH: `${chShim}:${process.env.PATH || '/usr/bin:/bin'}` }, onStart: (c) => c.stdout.destroy() });
+      const log = fs.existsSync(chmodLog) ? fs.readFileSync(chmodLog, 'utf8') : '';
+      return { r, chmodded: /-R/.test(log), stages: stageOf(d, 'lcopy') }; };
+    const lkl = await linkLost(LIVE, '1'), lklr = await linkLost(routes(anchored(FILES, "'gone() { [ -z \"$own\" ] || { [ -L \"$S\" ] || chmod -R u+rwx -- \"$S\" 2>/dev/null || :;", "'gone() { [ -z \"$own\" ] || { chmod -R u+rwx -- \"$S\" 2>/dev/null || :;", 'the link guard'), 'chguardcut'), '2');   // stale-pins: kept — the RED restores the tip's cleanup
+    ok(lkl.r.code !== 0 && !lkl.chmodded && lkl.stages.length === 0 && lklr.chmodded,
+      `(x) a link stage removed by its trap with no chmod asked of it — RED (the guard cut, in a copy): chmod -R given the link`, JSON.stringify({ live: { code: lkl.r.code, chmodded: lkl.chmodded, stages: lkl.stages.map((q) => path.basename(q)), err: lkl.r.err.slice(-160) }, red: { code: lklr.r.code, chmodded: lklr.chmodded, err: lklr.r.err.slice(-160) } }));
+    // (y) 主开发 r9578 (6): A DISK THAT KEEPS NO MODES (a chmod stand-in that refuses every chmod in the stage, as FAT does): a folder copy and a single
+    // file still land, and say in one line that the disk keeps no permissions — RED (the tip's modes pass, in a copy): the folder copy fails for it alone
+    const noModeShim = path.join(ROOT, 'nomode-shim'); fs.mkdirSync(noModeShim, { recursive: true });
+    fs.writeFileSync(path.join(noModeShim, 'chmod'), `#!/bin/sh\ncase "$*" in *vs-partial*) echo "chmod: Operation not permitted" >&2; exit 1;; esac\nexec ${realChmod} "$@"\n`, { mode: 0o755 });
+    const noModes = async (R, tag) => { const d = scene(), tree0 = path.join(d, 'tree'), file0 = path.join(d, 'one.txt'); filesOf(tree0, 2); fs.writeFileSync(file0, 'one\n'); const env = { ...process.env, PATH: `${noModeShim}:${process.env.PATH || '/usr/bin:/bin'}` };
+      const rt = await runFar(R.__scs({ from: tree0, to: path.join(d, 'tree-copy'), rnd: `ef${tag}`, shqp: Q }), { env });
+      const rf = await runFar(R.__scs({ from: file0, to: path.join(d, 'one-copy.txt'), rnd: `ea${tag}`, shqp: Q }), { env });
+      return { rt, rf, tree: fs.existsSync(path.join(d, 'tree-copy', 'f01.txt')), file: fs.existsSync(path.join(d, 'one-copy.txt')) }; };
+    const nm = await noModes(LIVE, '1'), nmr = await noModes(routes(anchored(FILES, "2>/dev/null || : > \"$S.m\"; done`;", "|| exit 1; done`;", 'the modes said, not failed'), 'nomodecut'), '2');
+    ok(nm.rt.code === 0 && nm.tree && /VS-COPY-NOMODES/.test(nm.rt.out) && nm.rf.code === 0 && nm.file && /VS-COPY-NOMODES/.test(nm.rf.out) && nmr.rt.code !== 0 && !nmr.tree,
+      `(y) a disk that keeps no modes: the folder and the file land and say so — RED (the tip's modes pass, in a copy): the folder copy fails (exit ${nmr.rt.code})`, JSON.stringify({ rt: [nm.rt.code, nm.rt.err.slice(-120)], rf: [nm.rf.code, nm.rf.err.slice(-120)] }));
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
