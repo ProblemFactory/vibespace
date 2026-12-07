@@ -616,14 +616,14 @@ const EARLY = (tag) => `<!doctype html><title>PK ${tag}</title><script>${CALL}.t
 // B-23e3 SHAPE A (主开发 r9955): a same-origin popup that asks at a PLACED moment after its first script (0 = in it), aborts its own ask
 // 1.5 s later (Chrome's own bound is minutes) and closes itself; the opener is a page of the same origin
 const POPPER = '<!doctype html><title>PK popper</title><div id=out>popper</div>';
-const LATE = (tag, ms) => `<!doctype html><title>PK ${tag}</title><script>var ac=new AbortController();setTimeout(function(){ac.abort();},${ms}+1500);function ask(){fetch('/r?t=${tag}&k=asked&v='+Date.now());navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),rpId:'localhost',timeout:60000,userVerification:'preferred'},signal:ac.signal}).then(function(){fetch('/r?t=${tag}&k=pk&v=ok');},function(e){fetch('/r?t=${tag}&k=pk&v='+((e&&e.name)||'Error'));}).then(function(){setTimeout(function(){window.close();},50);});}${ms === 0 ? 'ask();' : `setTimeout(ask,${ms});`}</script><div id=out>${tag}</div>`;
+const LATE = (tag, ms, go = false) => `<!doctype html><title>PK ${tag}</title><script>var ac=new AbortController();function ask(){setTimeout(function(){ac.abort();},1500);fetch('/r?t=${tag}&k=asked&v='+Date.now());navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),rpId:'localhost',timeout:60000,userVerification:'preferred'},signal:ac.signal}).then(function(){fetch('/r?t=${tag}&k=pk&v=ok');},function(e){fetch('/r?t=${tag}&k=pk&v='+((e&&e.name)||'Error'));}).then(function(){setTimeout(function(){window.close();},50);});}${go ? 'var gt=setInterval(function(){if(window.__vsGo){clearInterval(gt);ask();}},20);' : ms === 0 ? 'ask();' : `setTimeout(ask,${ms});`}</script><div id=out>${tag}</div>`;
 const pages = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (u.pathname === '/r') { LOG.push({ at: Date.now(), t: u.searchParams.get('t'), k: u.searchParams.get('k'), v: u.searchParams.get('v') }); res.writeHead(204); return res.end(); }
   res.setHeader('content-type', 'text/html; charset=utf-8');
   if (u.pathname.startsWith('/early')) return res.end(EARLY(u.pathname.slice(1)));
   if (u.pathname === '/popper') return res.end(POPPER);   // B-23e3 shape A
-  if (u.pathname === '/late') { const ms = Math.max(0, Math.min(2000, Number(u.searchParams.get('ms')) || 0)); return res.end(LATE(String(u.searchParams.get('tag') || 'late').replace(/[^\w-]/g, ''), ms)); }
+  if (u.pathname === '/late') { const go = u.searchParams.get('ms') === 'go', ms = Math.max(0, Math.min(2000, Number(u.searchParams.get('ms')) || 0)); return res.end(LATE(String(u.searchParams.get('tag') || 'late').replace(/[^\w-]/g, ''), ms, go)); }   // r10006 (R3): ms=go asks only when the leg says so
   return res.end(PAGE(u.pathname.slice(1) || 'pk'));
 });
 const PORT = await freePort(); await new Promise((r) => pages.listen(PORT, '127.0.0.1', r));
@@ -658,8 +658,9 @@ async function world(tag, { Dmod = D } = {}) {
   const TOKEN = 'vsst_bpasskey_' + tag;
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);
   const events = [];
+  const keptLog = [];   // 主开发 r10006 (R3): the watch's own line when a kept window's reporter is put — the evidence a judged ask waits for
   const coverLog = [];   // B-1279 (主开发 r9008): the press guard's own line for each read (row B-8b15: its state and its time), kept for the telling leg
-  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
+  const dialogs = Dmod.create({ keeper: kk, log: { warn() { }, log: (m) => { if (/^\[browser-dialog\] .*: a kept window \(tab /.test(String(m))) keptLog.push({ at: Date.now(), m: String(m).slice(0, 200) }); if (/^\[browser-cover\]/.test(String(m))) coverLog.push({ at: Date.now(), m: String(m).slice(0, 300) }); } }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + tag });
   dialogs.onChange((e) => { if (e.kind === 'passkey') events.push({ at: Date.now(), state: e.state }); });
   kk.setStuckSource((bk) => dialogs.stuckForKey(bk));
   const R = require('../src/routes/browser.js');
@@ -703,7 +704,7 @@ async function world(tag, { Dmod = D } = {}) {
   };
   // 主开发 r9176 (c): a leg may hand the world's routes (and the keeper's stuck source) a dialogs of its own, then this one back
   const swapDialogs = (d) => { kk.setStuckSource((bk) => d.stuckForKey(bk)); R.setup({ keeper: kk, activeSessions: sessions, dialogs: d, tasksForSession: () => [] }); };
-  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, jsonList, chrome, close };
+  return { tag, kk, prof, KEY, cli, dialogs, swapDialogs, events, coverLog, keptLog, jsonList, chrome, close };
 }
 /** 主开发 r9176 (c): THE PRODUCT's OWN PAIRING on a world's tab — the world's dialogs wires no passkey store, so its watch pairs nothing
  *  and the door (src/server/browser-dialogs.js tabLetGo) has nothing to bring back. Here a dialogs of the leg's own wires a passkey FILE
@@ -721,7 +722,7 @@ async function productPairing(w, tgt, cdp = null) {
   const planted = typeof sealed === 'string';
   if (planted) store.write(PSx.normalizeStore({ v: 1, profiles: { [w.prof.id]: { agentsOff: false, rows: [{ credentialId: credId, rpId: 'localhost', userHandle: Buffer.from('vs-telling').toString('base64url'), userName: 'telling', displayName: 'Telling', keySealed: sealed, signCount: 0, createdBy: 'agent', createdAt: Date.now(), policy: 'yes' }] } } }));
   const journal = [];
-  const keep = (m) => { const x = String(m); if (/^\[browser-cover\]/.test(x)) w.coverLog.push({ at: Date.now(), m: x.slice(0, 300) }); if (/passkey|authenticator/i.test(x)) journal.push({ at: Date.now(), m: x.slice(0, 300) }); };
+  const keep = (m) => { const x = String(m); if (/^\[browser-dialog\] .*: a kept window \(tab /.test(x)) w.keptLog.push({ at: Date.now(), m: x.slice(0, 200) }); if (/^\[browser-cover\]/.test(x)) w.coverLog.push({ at: Date.now(), m: x.slice(0, 300) }); if (/passkey|authenticator/i.test(x)) journal.push({ at: Date.now(), m: x.slice(0, 300) }); };
   const d = D.create({ keeper: w.kk, passkeys: store, log: { warn: keep, log: keep, error: keep }, leaseCountOf: () => 1, holdersOf: () => [], forYou, labelOf: () => 'Mail ' + w.tag });
   d.onChange((e) => { if (e.kind === 'passkey') w.events.push({ at: Date.now(), state: e.state }); });
   w.dialogs.disarm(w.prof.id, 'r9176-leg');
@@ -1211,12 +1212,14 @@ try {
     // B-23e3 SHAPE A (主开发 r9945 / r9955): FROM WHICH MOMENT A SAME-ORIGIN POPUP's ASK IS SEEN, on this build. The agent's page opens a
     // same-origin popup (its window KEPT from its empty document to its page) that asks at a placed moment: in its first script, then 25,
     // 50, 100, 200 and 300 ms after it; each: SEEN (a start heard by the watch, with its count) or NOT, printed — the kb's words for the
-    // measured build come from this one reading. JUDGED: the 300 ms ask (r9705's positive) IS seen, with ONE start; the earlier ones are
-    // said, never judged (before the commit is heard an ask is under road (ii)'s words). Last of this world's legs: popups end its turn
+    // measured build come from this one reading — said, never judged (主开发 r10006 R3: a timed margin a loaded box misses with nothing
+    // wrong). JUDGED, BY ORDER: a popup that asks only once the watch's own line says the reporter stands on its current document IS
+    // seen, with ONE start. Before the reporter stands an ask is under road (ii)'s words. Last of this world's legs: popups end its turn
     {
       r = await w.cli(['open', U('/popper')]);
       const pop = await cdpPage(w, /\/popper$/);
       const moments = [];
+      let judged = null;   // 主开发 r10006 (R3): the one judged ask, by order
       if (!pop) say(`SHAPE A's moments: no /popper page target — open exit ${r.code}; nothing read`);
       else {
         for (const ms of [0, 25, 50, 100, 200, 300]) {
@@ -1228,11 +1231,25 @@ try {
           moments.push({ ms, asked: !!asked, seen: st.length > 0, starts: st.length, end: end ? end.v : null });
           await sleep(300);   // the popup closes itself after its end
         }
+        // 主开发 r10006 (R3): THE JUDGED ASK, BY ORDER — the popup asks only once the watch's OWN line says the reporter stands on that
+        // window's current document (the road's journal line); the six timed moments above stay said, never judged
+        {
+          const t0 = Date.now(), k0 = w.keptLog.length;
+          await pop.send('Runtime.evaluate', { expression: `window.open('/late?ms=go&tag=judged', '_blank'), 'opened'`, userGesture: true });
+          const evidence = await until(() => (w.keptLog.length > k0 ? w.keptLog[w.keptLog.length - 1] : null), 10000);
+          const jp = evidence ? await cdpPage(w, /\/late\?ms=go&tag=judged/) : null;
+          if (jp) await jp.send('Runtime.evaluate', { expression: 'window.__vsGo = 1, true' });
+          const end = jp ? await until(() => last('judged', 'pk', t0), 8000) : null;
+          const asked = last('judged', 'asked', t0);
+          const st = starts(t0).filter((x) => x.rpId === 'localhost' && (!end || x.at <= end.at + 50));
+          judged = { evidence: evidence ? evidence.m : null, go: !!jp, asked: !!asked, starts: st.length, end: end ? end.v : null };
+          if (jp) jp.close();
+          await sleep(300);   // the popup closes itself after its end
+        }
         pop.close();
       }
       say(`SHAPE A (r9955): a same-origin popup's ask, by its moment after the popup's first script — ${moments.map((m) => `${m.ms === 0 ? 'in its first script' : m.ms + ' ms'}: ${m.seen ? `SEEN (${m.starts} start${m.starts === 1 ? '' : 's'})` : 'NOT seen'}${m.asked ? '' : ' (the page never asked)'}`).join('; ')}`);
-      const m300 = moments.find((m) => m.ms === 300);
-      ok(!!m300 && m300.asked && m300.starts === 1, `SHAPE A (r9945): a same-origin popup's ask 300 ms after its first script IS seen, with ONE start (the window kept: the standing wrapper told its document, the reporter on it)`, moments);
+      ok(!!judged && !!judged.evidence && judged.go && judged.asked && judged.starts === 1, `SHAPE A (r9945 / r10006 R3): a same-origin popup's ask made AFTER the watch's own line says the reporter stands on its current document IS seen, with ONE start (judged by order; the six timed moments above are said only)`, { judged, moments });
     }
     await w.close();
   }
