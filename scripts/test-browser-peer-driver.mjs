@@ -222,7 +222,9 @@ try {
     if (name === 'keyboard type') console.log(`  · ① keyboard type: the page logged ${evs(t0).map((p) => `${p.get('t')} on #${p.get('id') || '(none)'}`).join(', ') || 'nothing'} (r7748 (c): the measure of what the driver's word does)`);
   }
   const rows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((s) => `${verb} ${s}`) : [verb]));
-  const untried = rows.filter((x) => !seen.has(x) && !/^dialog (?:accept|dismiss)$/.test(x));   // the two dialog rows: their own cases below
+  // row B-98ea unit 2d C4a: «screenshot» is never the DRIVER's verb for a linked asker — the owning door takes the picture on the holder's
+  // scoped road (src/server/browser-picture-take.js; its facts measured by F1–F3 on this suite's measure branch), so it has no driver case here
+  const untried = rows.filter((x) => !seen.has(x) && !/^dialog (?:accept|dismiss)$/.test(x) && x !== 'screenshot');   // the two dialog rows: their own cases below
   // the dialog rows: a confirm the page opens (#a under #ask), answered through the driver
   await ab(['open', `${ORIGIN}/page#ask`]);
   const dlg = await ab(['click', '#a']).then(() => ab(['dialog', 'accept']));

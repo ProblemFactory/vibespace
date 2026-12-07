@@ -28,6 +28,23 @@ function standingFence(a, verb = '', sub = null) {
   return null;
 }
 const FENCES = Object.freeze(['fill_fence', 'dialog_open', 'page_loop', 'page_busy', 'native_dialog']);
+/** row B-98ea unit 2d C4a (主开发 r9191 (5); the plan check r9066 (3), (5)): A PICTURE PASSES NO STANDING FACT — it is a way out of none:
+ *  a page dialog, a tab the watch cannot see into (or a dialog it cannot place), a navigation loop (screenshot is a loop's way out for
+ *  the person's own command line, NEVER for a linked asker), a page that answers nothing, Chrome's own window — each peer_needs_owner by
+ *  its why; and a profile whose vault secrets the text road scrubs is never pictured (a page may paint a filled name where no field's box
+ *  covers it: picture_unreadable, its why said on this side only). → null | {code, why} */
+function pictureFence(a) {
+  const d = (a && a.dialog) || {};
+  if (d.open) return { code: 'peer_needs_owner', why: 'dialog_open' };
+  if (d.blind || d.unattributed) return { code: 'peer_needs_owner', why: 'watch_blind' };
+  if (d.loop || d.loopShared) return { code: 'peer_needs_owner', why: 'page_loop' };
+  if (d.pageBusy) return { code: 'peer_needs_owner', why: 'page_busy' };
+  if (d.native) return { code: 'peer_needs_owner', why: 'native_dialog' };
+  if (a && a.scrubOutput) return { code: 'picture_unreadable', why: 'secret_on_page' };
+  return null;
+}
+/** the codes a picture's refusal crosses with (every other the keeper answers is picture_unreadable; its own code said on this side) */
+const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind']);
 /** 主开发 r7996 (1): THE VAULT's FILL FENCE BY THE PERSON's ROAD's OWN VERDICT (src/routes/browser.js liveFillRefusal): the re-check after a
  *  lift, then the live fill's verdict with the verb, its arguments and the fill's frame — reading verbs refused while a fill stands, acting
  *  verbs as the person's road has them (a wait for a text refused, a click inside a fill's frame refused). → true when it refuses */
@@ -125,6 +142,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     // r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken off the record only once an answer object stands, put back on a throw; the
     // answer carries the note's own record under TOLD (a symbol: never sent), so the route puts it back when the answer cannot be
     // sent and says on the link when its arrival cannot be known
+    if (told.picture) return ans;   // row B-98ea 2d C4a (r9077 (1)): a picture carries no person's words — the note waits for an answer with words
     if (!told.bk || !ans || typeof ans !== 'object' || typeof engine.takeNote !== 'function') return ans;
     let n = null;
     try {
@@ -154,6 +172,8 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
     told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists
+    const pictured = argv[0] === 'screenshot';   // row B-98ea 2d C4a: the viewport picture (the verb table judged it: no argument)
+    if (pictured) told.picture = true;
     if (busy.has(bk)) return no('busy');
     busy.add(bk);
     // 主开发 r7319 M4: THE LINK AND ITS HOLDER STILL STAND and the row admits NOW — asked after the attach (End link pressed while the
@@ -193,6 +213,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       // by the same pass rules — each refused by name (`why`), nothing run; its ways out run as they run there
       const fence = standingFence(dlg, argv[0], argv[1]);
       if (fence) return no('peer_needs_owner', { why: fence });
+      if (pictured) { const pf = pictureFence(dlg); if (pf) { log.warn?.(`[peer-link] ${bk} on ${profileId}: a picture NOT TAKEN — ${pf.why}`); return pf.code === 'peer_needs_owner' ? no(pf.code, { why: pf.why }) : no(pf.code); } }
       const ft = r.dialogTargetFor(k, f, profileId), fw = D();
       if (await fillFenced(ft, fw, verb, argv)) return no('peer_needs_owner', { why: 'fill_fence' });
       // 主开发 r7996 / r8103: a linked asker's `dialog accept|dismiss` ALWAYS goes the watch's road, as the person's command line does (the
@@ -213,6 +234,19 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       }
       // 主开发 r8103 (2): THE LINK AND ITS HOLDER READ AGAIN BEFORE THE DRIVER's RUN — the fences and the fill verdict above awaited
       if (!stands()) return ended();
+      // row B-98ea unit 2d C4a: THE PICTURE — the keeper's capture on the holder's scoped road (C3), never the driver's own screenshot (its
+      // file is the driver's, on this machine); the lease, the link and the row read again before the bytes leave; synchronous from there
+      if (pictured) {
+        let pic = null; try { pic = await k.pictureForLease(profileId, bk, { since: at }); } catch { pic = null; }
+        try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(pic && pic.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
+        try { if (typeof engine.noteCommand === 'function') engine.noteCommand(bk, { verb, at, ok: !!(pic && pic.ok) }); } catch { /* its row's last commands */ }
+        try { await r.dialogAnswerFor(k, f, profileId, { arm: false, outcome: 'ok', ended: true }); armed = false; } catch { /* the watch's own words */ }
+        // the lease, the link and the row read again (r7319 M4): an untick or an End link while the capture ran — no bytes leave
+        const after = !(k.leasesFor(bk) || []).some((l) => !!l && l.profileId === profileId) ? no('grant_ended') : !stands() ? ended() : null;
+        if (after) return after;
+        if (!pic || !pic.ok) { log.warn?.(`[peer-link] ${bk} on ${profileId}: a picture NOT TAKEN — ${(pic && pic.code) || 'no answer'}${pic && pic.why ? ` (${pic.why})` : ''}`); return no(PICTURE_ANSWERS.includes(pic && pic.code) ? pic.code : 'picture_unreadable'); }
+        return { ok: true, v: 1, picture: pic.png, line: { width: pic.width, height: pic.height, lease: h.created ? 'new' : 'kept', at } };
+      }
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });
       // 主开发 r7319 (should): the audit line of a linked command goes through THE STORE WRITER, off the loop (a stranger's door drives it)
       try { k.auditPeer({ browserKey: bk, profileId, verb, ok: !!(x && x.ok), peer: link.id, conversation: conversation.key }); } catch { /* the audit is said, never the answer */ }
@@ -253,4 +287,4 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   return { rate, profiles, run, cutAt, TOLD, _busy: busy, _useArmed: () => useArmed };
 }
 
-module.exports = { TOLD, create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS };
+module.exports = { TOLD, create, OUT_MAX, COMMAND_MS, ASKS_PER_MINUTE, BRACKET, standingFence, FENCES, READING_VERBS, pictureFence, PICTURE_ANSWERS };
