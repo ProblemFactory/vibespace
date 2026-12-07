@@ -188,7 +188,7 @@ const ROWS = Object.freeze([
   // B-ca30 unit 2 (主开发 r9427 fork (a), r9429): a TERMINAL conversation that keeps billing paid overage — its notice carries ONE press,
   // «Move now…», a person press only: the confirm says first (the hub plan), the hub judges it again, the PRESSING page restarts it in its
   // own terminal window. A terminal window has no chat card: the For-you row and window draw it. The person ✕ stays final for the episode
-  { type: 'pool-terminal-move', identity: null, producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'src/lib/user-todos-row.js — the For-you row and window draw its press (a terminal window has no chat card)', kind: 'check', scope: 'conversation',
+  { type: 'pool-terminal-move', identity: null, producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'src/lib/user-todos-row.js — the For-you row and window draw its press (a terminal window has no chat card)', on: 'the row of its For-you item (a terminal window draws no card) in this conversation', kind: 'check', scope: 'conversation',
     buttons: Object.freeze([
       Object.freeze({ answer: 'move', label: i18nKey('Move now…'), title: i18nKey('Move this conversation now: you see where it goes first'), door: 'terminal-move' }),
     ]) },
