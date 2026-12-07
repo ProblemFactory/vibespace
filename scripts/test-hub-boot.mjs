@@ -992,5 +992,52 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   endB(s2);
   }
 }
+// ── ⑬ THE ONE SCRUB AT THE STARTER (B-1279, 主开发 r9627 / r9629, lane bl-ci: this leg granted with the starter's one change) ──────
+console.log('⑬ the starter hands the hub the caller\'s env through the one scrub, with a temp and a runtime folder of the root\'s own');
+{
+  const reqS = createRequire(import.meta.url);
+  const SP = reqS('../src/sock-path.js'), { TMP_ROOTS: TR, FIXTURE_CWD_PREFIX: FP } = reqS('../src/fixture-guard.js');
+  // the folders' lengths against the bound a socket under them must keep (the kernel's sun_path, its NUL included)
+  const longestRoot = path.join(TR[0], `${FP}${'x'.repeat(40)}-h${'X'.repeat(6)}`), bound = SP.maxBytes('linux');
+  const longTmp = SP.utf8Bytes(path.join(longestRoot, 'tmp')), longXr = SP.utf8Bytes(path.join(longestRoot, 'xr'));
+  const rung = SP.utf8Bytes(path.join(longestRoot, 'xr', 'vibespace', `d-${SP.rootHash(longestRoot)}.sock`));
+  console.log(`  · the longest temp folder a hub now gets: ${longTmp} bytes, the longest runtime folder: ${longXr} bytes (a root's name at its 40-character bound); a socket under either keeps ${bound} bytes with its NUL — ${bound - longTmp} / ${bound - longXr} bytes left for its own name; the agent daemon's runtime rung under the longest runtime folder: ${rung} bytes`);
+  ok(longTmp < bound && longXr < bound && rung <= bound, `the two folders are named short (<root>/tmp, <root>/xr): at the longest root, ${longTmp} and ${longXr} bytes, the daemon's runtime rung ${rung} bytes — each under the bound of ${bound}`, { longTmp, longXr, rung, bound });
+  const ENV_STANDIN = "require('fs').writeFileSync(process.env.HB_ENV_OUT, JSON.stringify(process.env)); require('http').createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT)); setInterval(() => { if (!require('fs').existsSync(process.env.HB_ROOT)) process.exit(0); }, 200);\n";
+  // INHERITED session names, planted on this process as a session would hand them, then handed on unchanged; ONE name the caller SETS
+  const saved = Object.fromEntries(['DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY'].map((k) => [k, process.env[k]]));
+  process.env.DISPLAY = ':9071'; process.env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${path.join(OUT, 'no-bus')}`;
+  const SET_XAUTH = path.join(OUT, 'xauth-the-suite-sets');
+  const sceneOf = async (H, name, extra = {}) => {
+    const root = H.mintRoot(name); for (const d of ['t', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.writeFileSync(path.join(root, 't', 'server.js'), ENV_STANDIN);
+    const out = path.join(OUT, `${name}-env.json`);
+    const env = { ...envFor(root, name), DISPLAY: process.env.DISPLAY, DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, ...(process.env.TMPDIR ? { TMPDIR: process.env.TMPDIR } : {}), XAUTHORITY: SET_XAUTH, HB_ENV_OUT: out, ...extra(root) };
+    const hub = H.startHub({ root, tree: path.join(root, 't'), port: await freePortOf(), env });
+    const ready = await hub.ready({ ms: 30000 });
+    let got = null; try { got = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { got = null; }
+    const mode = (d) => { try { return (fs.statSync(d).mode & 0o777).toString(8); } catch { return null; } };
+    hub.stop();
+    return { root, ready, got, tmpMode: mode(path.join(root, 'tmp')), xrMode: mode(path.join(root, 'xr')), xrMade: fs.existsSync(path.join(root, 'xr')) };
+  };
+  try {
+    const s = await sceneOf(HB, 'hb-scrub', () => ({}));
+    const g = s.got || {};
+    console.log(`  · the hub read: DISPLAY ${JSON.stringify(g.DISPLAY)}, DBUS_SESSION_BUS_ADDRESS ${JSON.stringify(g.DBUS_SESSION_BUS_ADDRESS)}, XAUTHORITY ${JSON.stringify(g.XAUTHORITY)}, TMPDIR ${JSON.stringify(g.TMPDIR)}, XDG_RUNTIME_DIR ${JSON.stringify(g.XDG_RUNTIME_DIR)}`);
+    ok(s.ready && !!s.got && g.DISPLAY === undefined && g.DBUS_SESSION_BUS_ADDRESS === undefined,
+      'an INHERITED session name (equal to this process\'s own: the display, the bus) never reaches the hub', g);
+    ok(g.XAUTHORITY === SET_XAUTH, 'a name the caller SET (its value differs from this process\'s own) stands at the hub as set', { XAUTHORITY: g.XAUTHORITY });
+    ok(g.TMPDIR === path.join(s.root, 'tmp') && g.XDG_RUNTIME_DIR === path.join(s.root, 'xr') && s.tmpMode === '700' && s.xrMode === '700',
+      'the hub\'s temp and runtime folders are the root\'s own — <root>/tmp and <root>/xr, 0700 — never the run\'s (they go with the root)', { TMPDIR: g.TMPDIR, XDG_RUNTIME_DIR: g.XDG_RUNTIME_DIR, tmpMode: s.tmpMode, xrMode: s.xrMode });
+    const own = await sceneOf(HB, 'hb-scrub-own', (root) => { const x = path.join(root, 'home', 'run'); fs.mkdirSync(x, { recursive: true, mode: 0o700 }); return { XDG_RUNTIME_DIR: x }; });
+    ok(own.ready && !!own.got && own.got.XDG_RUNTIME_DIR === path.join(own.root, 'home', 'run') && !own.xrMade,
+      'a runtime folder the caller names under its root stands as named — the starter makes no <root>/xr for it (the three suites that hand one)', { XDG_RUNTIME_DIR: own.got && own.got.XDG_RUNTIME_DIR, xrMade: own.xrMade });
+    // RED: the release's starter, on a copy — the caller's env as it is
+    const REL = await mutant('scrub-release', patch('env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST,', 'env: { ...env, HOST: env.HOST || HUB_HOST,'));   // stale-pins: kept — the release's spawn planted back as the red control
+    const r = await sceneOf(REL, 'hb-scrub-red', () => ({}));
+    ok(r.ready && !!r.got && r.got.DISPLAY === ':9071' && r.got.TMPDIR !== path.join(r.root, 'tmp'),
+      `RED CONTROL (the release's starter on a copy): the inherited display reaches the hub (DISPLAY ${JSON.stringify(r.got && r.got.DISPLAY)}) and its TMPDIR is not the root's own — the legs above go red on it`, r.got && { DISPLAY: r.got.DISPLAY, TMPDIR: r.got.TMPDIR });
+  } finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+}
 console.log(`\n${fail ? 'FAIL' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
 process.exit(fail ? 1 : 0);

@@ -369,6 +369,19 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     'RED (planted): a new file with a start through the scrub naming no temp folder and no row, a file above its row (each red naming the way out), a row whose file is gone, a lane\'s noTemp ratchet that rises, one whose last entry is not its block\'s totals', { tNew, tUp, tGone, tRise, tStale });
 }
 
+// ── THE SHARED STARTER (主开发 r9627 / r9629, lane bl-ci): a hundred suites start their hubs through scripts/hub-boot.mjs startHub —
+// its spawn's env is the hub's env, so the census reads the starter's own text: the spawn hands the scrubbed env (hubEnv), built
+// through driverEnv with a temp and a runtime folder of the root's own; a fall back to the caller's env as it is reds by name ──
+{
+  const starterOf = (text) => { const i = text.indexOf('export function startHub('); if (i < 0) return null; const j = text.indexOf('\nexport ', i + 1); return text.slice(i, j < 0 ? text.length : j); };
+  const scrubbedStarter = (body) => !!body && /const hubEnv = \{[^\n]*\bdriverEnv\(env, \{ roots: \[r\], tmp: hubTmp, xdg: hubXr \}\)/.test(body) && /\benv: \{ \.\.\.hubEnv, HOST: hubEnv\.HOST \|\| HUB_HOST,/.test(body) && !/\benv: \{ \.\.\.env, HOST:/.test(body);   // stale-pins: kept — a deliberate absence check: the release's spawn form must not stand
+  const HB_TEXT = fs.readFileSync(path.join(REPO, 'scripts', 'hub-boot.mjs'), 'utf8'), body = starterOf(HB_TEXT);
+  ok(scrubbedStarter(body), 'the shared starter (scripts/hub-boot.mjs startHub) hands its hub the scrubbed env — driverEnv over the caller\'s env with <root>/tmp and <root>/xr — never the caller\'s env as it is', body ? body.slice(0, 200) : 'startHub not found');
+  const HE = ['hub', 'Env'].join(''), OLD = ['env: { ...', 'env, HOST: ', 'env.HOST || HUB_HOST,'].join('');   // built here: this file's text names no start form
+  const planted = body ? body.replace(`env: { ...${HE}, HOST: ${HE}.HOST || HUB_HOST,`, OLD) : '';
+  ok(!!body && planted !== body && !scrubbedStarter(planted), 'RED (planted): the release\'s starter — its spawn handed the caller\'s env as it is — is read as a fall back');
+}
+
 // ── THE PLANTS: each rule red by name (texts built here, never spelled in this file) ──
 const SP = ['sp', 'awn'].join(''), FK = ['fo', 'rk'].join(''), EF = ['execFile', 'Sync'].join(''), LC = ['launch', 'Chrome'].join(''), SV = ['server', 'js'].join('.');
 const one = (text) => startsOutside(text);
