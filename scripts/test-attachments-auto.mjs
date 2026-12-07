@@ -969,6 +969,10 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     STAGE.now = `pace ${tag}: the hold`;
     const held = await settle(() => { const v = R.eng.autoView('pics'); return R.W.calls.length > 0 || !!(v.waiting && v.waiting.code === 'pace'); }, 3000);
     await new Promise((r) => setTimeout(r, 120));   // nothing is asked while the clock stands (a late fetch would show here)
+    // 主开发 r9918 (the hotfix candidate's hosted heavy 7 of 7, try one: «1 fetched by themselves»): a copy that fetches by itself goes one
+    // file after another, each after the previous landing — its count is read once its THIRD call came (a fact, bounded), never after
+    // a fixed 120 ms (a slow runner's landings counted 1 of 3); a scene that fetched nothing keeps the 120 ms above as its own check
+    if (R.W.calls.length > 0) await settle(() => R.W.calls.length >= 3, 3000);
     const v1 = R.eng.autoView('pics');
     // its wait on the pace SEEN — a positive fact, never one instant's reading (at 40 a second each of its waits is a tenth of a second:
     // one instant can fall between a wait's end and the next — the heavy read of d346de805 read «waiting» null with every other fact
