@@ -906,7 +906,7 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
   let X = null;
   const runs = [];
   const fakeGeo = { whenPlaced: () => new Promise((r) => setTimeout(() => { runs[runs.length - 1].placeAt = Date.now(); runs[runs.length - 1].cmdsAtPlace = X.cmds(); r({ placed: true }); }, placeMs)), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => null, rearmNow() { }, regrant() { }, dispose() { } };
-  X = await world(Kmod, tag, { opts: { geoHold: () => fakeGeo } });
+  X = await world(Kmod, tag, { browse: false, opts: { geoHold: () => fakeGeo } });   // the person does not browse here: the door's legs need none (fewer driver runs)
   let arms = true;
   X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => { const r0 = runs[runs.length - 1]; r0.armAsk = Date.now(); return new Promise((r) => setTimeout(() => { r0.armAt = Date.now(); r0.cmdsAtArm = X.cmds(); r(arms ? { armed: true } : { armed: false, why: 'the bound (never attached)' }); }, arms ? armMs : 20)); } });
   X.winOf.set(X.aTab, 1); X.winOf.set(X.bTab, 2);   // B's window lives: its next tab opens IN it (the keeper's own create)
