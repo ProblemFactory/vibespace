@@ -474,6 +474,7 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
     const sock = dgram.createSocket('udp4');
     // B-2c87 (主开发 r9541): THE UPSTREAM GATE COUNTED — a write the device link refused (its window spent) drops EVERY datagram of the
     // browser for STALL_MS (its replies and key-frame requests among what it may drop): `stalls` = how often, `stalled` = the datagrams
+    // (one the direct leg carried on its trial is not counted — r9650; `dropped` keeps the release's meaning)
     const r = { h: null, sock, peers: new Set(), stallUntil: 0, rest: new Uint8Array(0), up: 0, down: 0, dropped: 0, stalled: 0, stalls: 0, port: 0, leg: null };
     if (udpLeg) {
       const key = crypto.randomBytes(32); // SM.LEG.keyBytes — memory only (test-key-file-law RANDOM32); it reaches the daemon over the device link
@@ -485,10 +486,11 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
       if (SM.isLegPacket(msg)) { onLeg(s, r, msg, rinfo); return; }
       const peer = `${rinfo.address}:${rinfo.port}`;
       if (!r.peers.has(peer)) { if (r.peers.size >= L.relayMaxPeers) { r.dropped++; return; } r.peers.add(peer); }
+      let legCarried = false; // B-2c87 (主开发 r9650): a datagram the direct leg carried (its trial: make before break) is no loss at the gate below
       if (legUsable(s, r)) {
         const pkt = SM.legData(rinfo.address, rinfo.port, msg);
         if (!pkt) { r.dropped++; return; }
-        try { sock.send(Buffer.from(pkt.buffer, pkt.byteOffset, pkt.length), r.leg.addr.port, r.leg.addr.ip); r.up++; r.leg.up++; } catch { r.dropped++; }
+        try { sock.send(Buffer.from(pkt.buffer, pkt.byteOffset, pkt.length), r.leg.addr.port, r.leg.addr.ip); r.up++; r.leg.up++; legCarried = true; } catch { r.dropped++; }
         const armed = !r.leg.askAt;
         vote(s, r.leg, 'ask'); // R1: the first datagram on a leg that carried nothing yet starts its clock
         if (armed && r.leg.askAt) { // …and the deadline is judged on time, never only at the browser's next datagram (a real ICE agent stops checking a dead pair within seconds)
@@ -498,7 +500,7 @@ function create({ access, log = console, now = Date.now, idleMs = L.idleMs, gone
         if (!r.leg.trial) return; // on trial the device link carries it too (make before break)
       }
       const h = r.h;
-      if (!h || now() < r.stallUntil) { r.dropped++; if (h) r.stalled++; return; }
+      if (!h || now() < r.stallUntil) { r.dropped++; if (h && !legCarried) r.stalled++; return; }
       const fr = SM.relayFrame(rinfo.address, rinfo.port, msg);
       if (!fr) { r.dropped++; return; }
       let more = true;

@@ -6117,12 +6117,16 @@ await section(async () => {
 // picture path's files (the desktop / device / stream-relay / browser-access server files and the whole daemon) is
 // followed within two lines by `.setNoDelay(true)` or carries `// nagle: ok — <reason>` on its line. Controls: a planted
 // bare connect, a bare accept and a reason-less ok are RED; the fixed shape and a commented-out connect are quiet.
+// B-2c87 (主开发 r9643): THE DEVICE LINK's DIAL is a row — src/agentd/ws-min.js, whose socket is the one an http(s) request's 'upgrade'
+// hands over (no net.connect shape): `<req>.on('upgrade', (res, socket` is a hop of its own, held to the same window. Controls: a bare
+// dial upgrade is RED, the dial's fixed shape quiet.
 await section(async () => {
   const files90 = [
     ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => /^(desktop-|device-|stream-relay-)[\w-]*\.js$|^browser-access\.js$/.test(f)).map((f) => `src/server/${f}`),
     'src/agentd/agentd.js',
+    'src/agentd/ws-min.js', // B-2c87: the device link's dial
   ];
-  const HOP = /\bnet\.(?:connect|createConnection|createServer)\(|(?<![\w.])createConnection\(/;
+  const HOP = /\bnet\.(?:connect|createConnection|createServer)\(|(?<![\w.])createConnection\(|\.on\('upgrade',\s*\(\s*\w+,\s*socket\b/;
   const hops90 = (text) => {
     const lines = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).split('\n');
     const code = (l) => l.replace(/(^|[^:\\'"`])\/\/.*$/, '$1');
@@ -6145,6 +6149,8 @@ await section(async () => {
     ['an ok without a reason', red("        up = net.connect({ host, port }); // nagle: ok\n"), true],
     ['the fixed shape', red("      sock = net.connect(port, '127.0.0.1');\n      sock.setNoDelay(true);\n"), false],
     ['a commented-out connect', red("  // const s = net.connect(port);\n"), false],
+    ['a bare dial upgrade', red("  req.on('upgrade', (res, socket, head) => {\n    upgraded = true;\n    sock = socket;\n"), true],
+    ['the dial\'s fixed shape', red("  req.on('upgrade', (res, socket, head) => {\n    try { socket.setNoDelay(true); } catch { }\n"), false],
   ];
   ok(verdictOf(c90.every(([, got, want]) => got === want)), `§90 CONTROLS: ${c90.map(([n, got, want]) => `${n} (${got === want ? (want ? 'RED' : 'quiet') : 'WRONG'})`).join(', ')}`);
 });
