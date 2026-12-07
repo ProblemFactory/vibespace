@@ -1293,6 +1293,19 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const r3 = await freshPerson(look("      if (personTab(w, e)) await call(w, 'WebAuthn.disable', {}, sid0);   // as the hand-over to the person: Chrome's own window answers it", "      if (w.mode === 'person') await call(w, 'WebAuthn.disable', {}, sid0);", 'fresh-look-3-by-mode'));
     ok(r3.held && !r3.auth && r3.removed >= 1 && r3.disabled === 0, '⑫b RED «the take-away\'s disable by the watch\'s mode» (stage 2 as lined): what was paired is removed, but WebAuthn stays enabled on the person\'s tab — Chrome\'s own window is not handed back', r3);
   }
+  // B-23e3 unit (a) (主开发 r9705): THE WATCH's OWN «ARMED» ANSWER, read where the keeper's door waits before it sends a new tab to its address —
+  // an armed tab answers armed; a profile with no watch answers at once (said by the door, never waited for); a tab never attached answers false
+  // at the bound. Read only: nothing of the arm changes
+  {
+    const X = world2({ holders: 'agent', print: false });
+    await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+    const wa = await X.D.whenArmed(PID, 'T1', { ms: 500 });
+    const order = [], pb = X.D.whenArmed(PID, 'TNEVER', { ms: 60 }).then((v) => { order.push('bound'); return v; }), pn = X.D.whenArmed('bp-0000ffff', 'T1', { ms: 500 }).then((v) => { order.push('unwatched'); return v; });
+    const [wb, wn] = await Promise.all([pb, pn]);   // by ORDER: the unwatched answer comes before the bounded ask's (never a span against a literal)
+    ok(wa.armed === true && wn.armed === false && wn.why === 'not watched' && order[0] === 'unwatched' && wb.armed === false && /the bound \(never attached\)/.test(String(wb.why)),
+      'B-23e3 unit (a) (r9705): the watch\'s own «armed» answer — an armed tab answers armed; a profile with no watch answers «not watched» at once; a tab never attached answers false at the bound', { wa, wn, wb });
+    X.D.shutdown();
+  }
 }
 
 clearInterval(keepAlive);

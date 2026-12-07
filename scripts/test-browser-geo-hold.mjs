@@ -90,6 +90,11 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     await until(() => idx(f, 'Runtime.runIfWaitingForDebugger', (c) => c.sessionId === sid) >= 0, 1000);
     const iO = idx(f, 'Emulation.setGeolocationOverride', (c) => c.sessionId === sid), iR = idx(f, 'Runtime.runIfWaitingForDebugger', (c) => c.sessionId === sid);
     out.placeOrder = iO >= 0 && iR > iO;
+    // B-23e3 unit (a) (主开发 r9705): THE HOLD's OWN «PLACE SET» ANSWER, read only — the new tab T1 placed; a profile with no hold: null at
+    // once (nothing to wait for); a tab never placed: false at the bound
+    { const wp = await h.whenPlaced('bp-00000001', 'T1', { ms: 400 }), order = [];
+      const [wb, wn] = await Promise.all([h.whenPlaced('bp-00000001', 'TNEVER', { ms: 60 }).then((v) => { order.push('bound'); return v; }), h.whenPlaced('bp-0000ffff', 'T1', { ms: 400 }).then((v) => { order.push('no hold'); return v; })]);   // by ORDER, never a span against a literal
+      out.whenPlaced = { wp, wn, wb, order }; out.placedAnswers = wp.placed === true && wn.placed === null && wn.why === 'no place held' && order[0] === 'no hold' && wb.placed === false && wb.why === 'the bound'; }
     out.noPermission = of(f, 'Browser.setPermission', (c) => c.params.setting === 'granted').length === 0 && of(f, 'Browser.setPermission', (c) => c.params.setting === 'denied' && !c.params.origin).length >= 1;   // B-9584 (B): no grant without a listed site; the every-origin denial on its own socket
     out.held = J(h.heldOf('bp-00000001')) === J({ ...PLACE, sites: [] }) && h.factOf('bp-00000001').state === 'held';
     // ⑤ lost ⇒ said, armed again on its own, every open tab placed again and THEN released
@@ -410,6 +415,7 @@ ok(J(GH.planOf({ ...PLACE, sites: ['https://B.example/x', 'https://a.example'] }
 const R = await legsOf(GH);
 ok(R.armOk && R.firstTabPlaced, '② the tab open at the arm (the start\'s first blank) has its place BEFORE the arm answers', R);
 ok(R.placeOrder, '① a new tab is paused, its place set, THEN released (Runtime.runIfWaitingForDebugger after the override)', R);
+ok(!!R.placedAnswers, 'B-23e3 unit (a) (r9705): the hold\'s own «place set» answer, read only — a placed tab answers placed; a profile with no hold answers null at once; a tab never placed answers false at the bound', R.whenPlaced);
 ok(R.noPermission && R.held, '① the hold gives NO grant without a listed site — only its every-origin denial on its own socket (the stored denial stands under the place); it names its plan', R);
 ok(R.neverReleased && R.neverNeverClosed && R.neverSaid, `③ THE BOUND: a place not answered within it ⇒ the tab RELEASED unplaced (${R.neverMs} ms for a 300 ms bound) — it runs denied by the stored setting, never closed — and said («not answered»)`, R);
 ok(R.refuseReleased && R.refuseNeverClosed && R.refuseSaid, `③ a place REFUSED by the browser ⇒ the tab released unplaced at once (${R.refuseMs} ms), said («refused»)`, R);

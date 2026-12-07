@@ -3188,6 +3188,27 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // second dialog_open, never a browser-surface card); the request carries the ceremony's data. UV = the owner decided THIS
   // ceremony (PS.kernelFlags — never auto); the sign count is written BEFORE the answer leaves; every signature and every new
   // key is a USE of the passkeys' key (the vault's writer: purpose + receipt, never the bytes).
+  /** B-23e3 unit (a) (主开发 r9690 / r9705): THE WATCH's OWN «ARMED» ANSWER for one tab, read where the keeper's door waits between its
+   *  empty tab's bind and its navigation. A profile with no watch, or a watch that hooks nothing there (a kernel answering passkeys itself),
+   *  answers at once — the caller says it, never waits for nothing. Else the tab's own entry is looked at every 10 ms until it is armed or
+   *  the bound runs out. Read only: nothing of the arm changes. → Promise<{ armed: true, ms } | { armed: false, why, ms }> */
+  function whenArmed(profileId, targetId, { ms = 3000 } = {}) {
+    const t0 = now(), pid = String(profileId || ''), tid = String(targetId || '').toUpperCase(), bound = Math.max(0, Number(ms) || 0);
+    return new Promise((resolve) => {
+      const done = (v) => resolve({ ...v, ms: now() - t0 });
+      const look = () => {
+        const w = watches.get(pid);
+        if (!w) return done({ armed: false, why: 'not watched' });
+        if (pkSinks(w) && w.mode !== 'person') return done({ armed: false, why: 'no hook here (its browser answers passkeys itself)' });
+        let e = w.targets.get(tid) || null;
+        if (!e) for (const x of w.targets.values()) if (String(x.targetId || '').toUpperCase() === tid) { e = x; break; }
+        if (e && e.pk && e.pk.armed) return done({ armed: true });
+        if (now() - t0 >= bound) return done({ armed: false, why: e ? 'the bound (attached, not armed)' : 'the bound (never attached)' });
+        const t = setTimeout(look, 10); if (t.unref) t.unref();
+      };
+      look();
+    });
+  }
   function pkSinks(w) { return !!(w && w.kernel && Array.isArray(w.kernel.features) && w.kernel.features.includes('webauthn')); }
   /** The record (and its tab) of a kernel ceremony by its surface id. */
   function pkRecOf(w, surfaceId) { for (const e of w.targets.values()) for (const r of e.pk.records) if (r.kernel && r.kernel.surfaceId === surfaceId) return { e, r }; return null; }
@@ -6536,6 +6557,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   try { keeper?.mediator?.()?.setLoginFence?.({ liveFillTarget: liveFillOnTarget, allowVerbInFlight, noteActiveTarget, scrubText, scrubCdpFrame, scrubCdpFrameAsync, fillEpochOf, isCredRequestId, bodyCarriesCred, hasActiveFillOnProfile, hasPostLiftGuard, recheckPostLift, navShowsValue, filledBoxLookDue, lookAtFilledBox: lookAtFilledBoxOn }); } catch { /* optional */ }
   return { arm, disarm, factFor, openOn, stuckForKey, pageStuckMap, waitForOpen, waitSettled /* int347: the alert race */, answer, noteOutcome, resetOutcomes, verbStarted, verbEnded, verbRunning, scopeFor, onChange, setTabsOf, stats, bindTab, orphansOf, // verify r4 #1: the `tab new` ack binds
     ownsTab, pickTab, stopTab, closeTab, captureTab, noteCut, busyFor, // lane site-reset: a looping tab never disables the browser
+    whenArmed, // B-23e3 unit (a) (主开发 r9705): the watch's own «armed» answer for one tab — the keeper's door waits on it before it sends a new tab to its address
     tabLetGo, // B-8b15 (主开发 r9047 / r9050): THE ONE DOOR — a connection of the product to a tab's own target closed (stage 2 adds callers)
     coverAt, noteFrameVerb, noteFrameVerbEnd, // row B-8b15 (主开发 r8038): the press's target read before the driver runs; the driver's frame scope
     pageAnswers, // lane browser-shared-profile-freeze: the verb's own tab asked first, bounded (a silent page answered page_busy by name)
