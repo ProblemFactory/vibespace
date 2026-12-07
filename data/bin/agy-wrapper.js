@@ -352,7 +352,7 @@ function startChild() {
     const afterError = !!turnErrorEnd && (!cur || !cur.heard) && !shuttingDown && !authFailed && !signal && code != null && code !== 0 && code !== 2;
     const said = afterError ? String(turnErrorEnd.error || 'an error').slice(0, 300) : null;
     if (cur) endPrompt(cur, 'error', { message: `Antigravity exited (${signal || code})` }, cur.opts || {});
-    if (cur && !cur.dispatched) peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`); // its handler never answers now
+    if (cur && !cur.dispatched) { leave(cur, 'exit-while-sending', { promptId: cur.id }); peerBack(cur, `Antigravity exited (${signal || code}) before it was delivered`); } // its handler never answers now
     if (afterError) {
       meta.endedAfterError = { error: said, code, at: Date.now() };
       notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue.`, 'agent-exited-after-error', { afterError: { error: said, code } });
@@ -989,6 +989,19 @@ function droppedRecordFor(rows, { dropId, turnId } = {}) {
 }
 let dropSeq = 0;                  // the put-back record's id: `${pid}-${n}` — the server's idempotency key
 
+// B-f3d9 W1 (主开发 r9903): WRITTEN AND NOT WRITTEN, BY NAME. «written» {queueId, msgId, promptId} is recorded at the ONE write to
+// agy's input — WRITTEN, not delivered: the write hands the line to a pipe; whether agy read it this wrapper cannot know. An entry
+// that leaves any other way — queued, or a prompt still in its waits — records «not_written» with its why from ONE CLOSED LIST.
+// It is THE leaving record; queue_op_result / queue_dropped / peer_result stay its companions. queueId null = it never waited in
+// the queue; msgId null = none was given (a peer frame, a nudge, a retry) — never ''.
+const NOT_WRITTEN = Object.freeze(['removed', 'stop', 'exit', 'exit-while-sending', 'steered-over', 'ended-before-written', 'not-signed-in', 'not-running']);
+/** The leaving record of a queue entry {id, opts} or a prompt {id, opts, …} (promptId = a prompt's own id), ONCE an entry. */
+function leave(entry, why, { promptId = null } = {}) {
+  if (!entry || entry.left) return;
+  if (!NOT_WRITTEN.includes(why)) { log(`BUG: not_written «${why}» is not in the closed list — said as it is`); }
+  entry.left = why;
+  record('not_written', { queueId: (promptId ? entry.opts?.qid : entry.id) || null, msgId: entry.opts?.msgId || null, promptId, why });
+}
 function publishQueue() {
   const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null }));
   meta.queue = items; scheduleMeta();
@@ -998,7 +1011,7 @@ function drainPromptQueue() {
   if (activePrompt || !promptQueue.length || restarting || !child) return;
   const next = promptQueue.shift();
   publishQueue();
-  runPrompt(next.text, next.opts).then((ran) => { if (!ran.mode) peerBack(next, ran.reason); }).catch((e) => { log('queued prompt failed: ' + e.message); peerBack(next, e.message); });
+  runPrompt(next.text, Object.assign(next.opts || {}, { qid: next.id }))   // W1: the prompt carries the id the listing held.then((ran) => { if (!ran.mode) peerBack(next, ran.reason); }).catch((e) => { log('queued prompt failed: ' + e.message); peerBack(next, e.message); });
 }
 /** A PEER message this wrapper took and will NOT deliver goes back to the delivery ladder with its words (lane
  *  agy-peer-wake: never a silent drop) — `peer_result {ok:false, text}` and NO mode: it is about an EARLIER frame, which
@@ -1016,7 +1029,7 @@ function peerBack(q, reason) {
 function stopRunningTurn(why) {
   const mine = activePrompt;
   if (!mine) { drainPromptQueue(); return false; }
-  mine.cancelled = true;
+  mine.cancelled = why || true;   // W1: 'steer' — an undispatched prompt leaves as steered-over (runPrompt says it)
   if (!mine.dispatched) return false;
   restartChild(why);
   endPrompt(mine, 'cancelled', null, mine.opts || {});
@@ -1049,7 +1062,7 @@ async function runPrompt(text, opts = {}) {
   const wantBypass = !!opts.retry && state.mode !== 'bypassPermissions';
   if (wantBypass !== childRetryBypass) {
     retryBypass = wantBypass;
-    promptQueue.unshift({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), text, opts });
+    promptQueue.unshift({ id: opts.qid || `q${++queueSeq}-${process.pid}`, ts: Date.now(), text, opts });   // W1: put back under the SAME queue id
     publishQueue();
     restartChild(wantBypass ? 'allow and retry' : 'the retry\'s bypass ends');
     return { mode: 'queued' };
@@ -1063,18 +1076,28 @@ async function runPrompt(text, opts = {}) {
   let carriedId = null;
   if (!opts.nudge && !opts.peer) { const ctx = await fetchContextPrefix(); carriedId = ctxDelivery; ctxDelivery = null; if (ctx) body = '<vibespace-context>\n' + ctx + '\n</vibespace-context>\n' + body; }
   const stopped = { mode: null, reason: 'stopped before it reached Antigravity' };
-  if (mine.cancelled) { endPrompt(mine, 'cancelled', null, opts); return stopped; }
+  // W1: after EACH wait the prompt checks it is still THE active one — a result (or an exit) may have ended it meanwhile: then it
+  // writes nothing (today's road wrote it after its own prompt_end, with no turn open)
+  const gone = () => { if (mine.left) return { mode: null, reason: `not written: ${mine.left}` }; if (activePrompt !== mine) { leave(mine, 'ended-before-written', { promptId }); return { mode: null, reason: 'ended before it was written' }; } return null; };
+  const cancelWhy = () => (mine.cancelled === 'steer' ? 'steered-over' : 'stop');
+  if (mine.cancelled) { endPrompt(mine, 'cancelled', null, opts); leave(mine, cancelWhy(), { promptId }); return stopped; }
+  { const g = gone(); if (g) return g; }
   if (!(await authGate()) || mine.cancelled) {
+    if (!mine.cancelled) { const g = gone(); if (g) return g; }
     const why = authFailed ? 'Antigravity is not signed in' : 'Antigravity is not running';
     endPrompt(mine, mine.cancelled ? 'cancelled' : 'error', mine.cancelled ? null : { message: why }, opts);
+    leave(mine, mine.cancelled ? cancelWhy() : authFailed ? 'not-signed-in' : 'not-running', { promptId });
     return mine.cancelled ? stopped : { mode: null, reason: why };
   }
-  if (!child?.stdin?.writable) { endPrompt(mine, 'error', { message: 'Antigravity is not running' }, opts); return { mode: null, reason: 'Antigravity is not running' }; }
-  record('prompt_start', { promptId, blocks: 1 });
+  { const g = gone(); if (g) return g; }
+  if (!child?.stdin?.writable) { endPrompt(mine, 'error', { message: 'Antigravity is not running' }, opts); leave(mine, 'not-running', { promptId }); return { mode: null, reason: 'Antigravity is not running' }; }
+  const ids = { queueId: opts.qid || null, msgId: opts.msgId || null, promptId };
+  record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId });
   mine.dispatched = true;
   mine.tools = new Map(); lastTurn = mine;
   turnOpenOn.add(child);
   child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\n');
+  record('written', ids);   // W1: WRITTEN — handed to agy's input pipe (never «delivered»: whether agy read it is not known here)
   if (carriedId) contextCarried(carriedId);   // lane report-mark-on-ack: the turn's text carries the context
   return { mode: 'turn' };
 }
@@ -1192,6 +1215,7 @@ async function handleInput(msg) {
       stopEpoch++;
       if (stopCheckAbort) { try { stopCheckAbort.abort(new Error('interrupted by Stop')); } catch { } }
       const dropped = promptQueue.splice(0, promptQueue.length);
+      for (const q of dropped) leave(q, 'stop');   // W1: THE leaving record first; the per-item results below are its companions
       for (const q of dropped) record('queue_op_result', { op: 'remove', id: q.id, ok: true, msg_id: q.opts?.msgId || '', reason: 'stopped' });
       // STOP PUTS THE DROPPED QUEUE BACK (owner 2026-10-24, lane stop-refills-composer — acp-wrapper's twin): ONE record of
       // the person's rows between the results and the emptied republish; an UNDISPATCHED active prompt (Stop inside the
@@ -1213,7 +1237,7 @@ async function handleInput(msg) {
         notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart');
         return;
       }
-      if (activePrompt) activePrompt.cancelled = true;   // not yet dispatched (a Stop inside its context-prefix / sign-in await): runPrompt ends it
+      if (activePrompt) activePrompt.cancelled = 'stop';   // not yet dispatched (a Stop inside its context-prefix / sign-in await): runPrompt ends it
       return;
     }
     case 'read-permission-rules':
@@ -1280,6 +1304,7 @@ function handleQueueOp(msg) {
     record('queue_op_result', { op, id, ok: true, msg_id: entry.opts?.msgId || '' }); publishQueue(); return;
   }
   const [dropped] = promptQueue.splice(idx, 1);
+  leave(dropped, 'removed');
   peerBack(dropped, 'removed from the queue before it was delivered');
   if (dropped.opts?.nudge) nudgeTurnActive = false;
   record('queue_op_result', { op, id, ok: true, msg_id: dropped.opts?.msgId || '' }); publishQueue();
@@ -1289,7 +1314,7 @@ let ownSignal = null;   // B-882d's wider gap (主开发 r9208 (1)): THIS wrappe
 function finalizeExit(code, childEnd = null) {   // childEnd: the CHILD's own exit {code, signal} (its 'exit' event) — B-882d's wider gap
   shuttingDown = true;
   const dying = promptQueue.splice(0, promptQueue.length);
-  for (const q of dying) peerBack(q, 'Antigravity ended before it was delivered'); // the queue dies with this process: its peers' words go back
+  for (const q of dying) { leave(q, 'exit'); peerBack(q, 'Antigravity ended before it was delivered'); } // the queue dies with this process: its peers' words go back
   // B-bba6 cure: a PERSON's line still queued (typed while agy's last words were read, after its exit) comes back into the box — the
   // put-back road Stop uses (src/server/queue-putback.js writes the draft), marked by: 'exit' so the toast says the conversation ended
   const theirs = dying.filter((q) => !q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && !q.opts?.silentQueue && typeof q.text === 'string');
