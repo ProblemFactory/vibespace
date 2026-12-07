@@ -1457,6 +1457,11 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
         }
       } finally { fs.closeSync(fd); }
     }
+    // (h) SAYS THE SWITCH ON IN ITS OWN SCENE, by name (主开发 r9653 / r9655: it ran at the default after (g) put it back — off on the
+    // train since record 3299 — and so read E1's slab and its own red); the default is put back at its end, on every path
+    const onH = await evaljs(SETTING(true));
+    check('§4i (h) the range cards said ON in its own scene (history.rangeCards — off by default in the release .436, 主开发 r9345)', onH === true, String(onH));
+    try {
     for (const [lang, no] of [['en', '25'], ['zh', '26']]) {
       if (!(await stage(lang, 1280, 800, false))) continue;
       const o = await open(SIDH, `far task ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (h) ${lang}: the view open and its probe answered`);
@@ -1468,6 +1473,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       await shoot(SIDH, `${no}-range-far-task-${lang}-1280.png`);
       await closeView(SIDH);
     }
+    } finally { await evaljs(SETTING(null)).catch(() => false); }   // (h)'s switch: the default back
   } finally {
     if (farHost) { try { await evaljs(`fetch('/api/hosts/' + encodeURIComponent(${JSON.stringify(farHost)}), { method: 'DELETE' }).then((r) => r.status).catch(() => 0)`); } catch {} }   // (c)'s plant removed
     for (const f of [FA, FB]) { try { fs.chmodSync(f, 0o600); } catch {} }
