@@ -11,7 +11,8 @@
  *   · `fenceFetch(url, opts)` — the name is resolved ONCE, EVERY answer judged, and the socket connects to exactly the
  *     address judged (a rebinding name cannot move it); a 3xx is an answer, never followed; one deadline (10 s); the
  *     response body is read to `maxBytes` (64 KiB) and no further — or, BY NAME, the `command` set (75 s, 512 KiB: one command a
- *     linked VibeSpace runs, row B-98ea); an option only lowers a set. `sent` says whether the request left: a timeout or a
+ *     linked VibeSpace runs, row B-98ea) or the `picture` set (75 s, 4 MiB + 64 KiB: one covered picture, row B-98ea unit 2d); an option
+ *     only lowers a set. `as: 'bytes'` (unit 2d) answers the body as its bytes, with the answer's headers — never decoded as text. `sent` says whether the request left: a timeout or a
  *     reset AFTER it did is `lost` (the receiver may have acted — the caller's outcome is unknown), BEFORE it a refusal.
  */
 const dns = require('dns');
@@ -52,7 +53,8 @@ const FENCE_BODY_MAX = 256 * 1024;
  *  VibeSpace runs for an agent here — the longest a turn can wait on one ask (75 s) and its answer's most bytes (512 KiB). Chosen BY NAME
  *  (`bounds: 'command'`); an option's timeoutMs / maxBytes only ever LOWERS the set's; an unknown name is refused, nothing sent. The
  *  hub's loop is never held by a wait: the request is a socket and a timer, never a synchronous call. */
-const FENCE_BOUNDS = Object.freeze({ reply: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES }), command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 }) });
+const FENCE_BOUNDS = Object.freeze({ reply: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES }), command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 }),
+  picture: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 4 * 1024 * 1024 + 64 * 1024 }) });   // row B-98ea unit 2d: the covered picture's 4 MiB as it leaves, and slack
 /** the bounds a request gets: its named set, lowered (never raised) by its own options — PURE */
 function boundsOf(o = {}) {
   const b = FENCE_BOUNDS[o.bounds === undefined ? 'reply' : o.bounds];
@@ -107,6 +109,10 @@ async function fenceFetch(raw, opts = {}) {
   const rv = await resolveOnce(u.hostname, { allowPrivate: ap, lookup: typeof o.lookup === 'function' ? o.lookup : null });
   if (!rv.ok) return { ...rv, sent: false };
   const max = bd.maxBytes, ms = bd.timeoutMs;
+  // row B-98ea unit 2d: BYTES MODE — the body as it came (a picture is no text) and the answer's headers; text otherwise, as before
+  const bytes = o.as === 'bytes';
+  const bodyOf = (b) => (bytes ? b : b.toString('utf-8'));
+  const headersOf = (res) => (bytes ? { headers: { ...(res.headers || {}) } } : {});
   const mod = u.protocol === 'https:' ? https : http;
   const pinned = (h, lo, cb) => (lo && lo.all ? cb(null, [{ address: rv.address, family: rv.family }]) : cb(null, rv.address, rv.family));
   return new Promise((resolve) => {
@@ -117,8 +123,8 @@ async function fenceFetch(raw, opts = {}) {
       const status = res.statusCode || 0;
       if (status >= 300 && status < 400) { res.resume(); return fin({ ok: false, code: 'redirect', status, error: `the address answered HTTP ${status} — a redirect is never followed` }); }
       const chunks = []; let n = 0, cut = false;
-      res.on('data', (d) => { if (cut) return; const room = max - n; if (d.length > room) { chunks.push(d.subarray(0, room)); n = max; cut = true; fin({ ok: status >= 200 && status < 300, status, body: Buffer.concat(chunks).toString('utf-8'), cut: true }); res.destroy(); return; } chunks.push(d); n += d.length; });
-      res.on('end', () => fin({ ok: status >= 200 && status < 300, status, body: Buffer.concat(chunks).toString('utf-8'), cut }));
+      res.on('data', (d) => { if (cut) return; const room = max - n; if (d.length > room) { chunks.push(d.subarray(0, room)); n = max; cut = true; fin({ ok: status >= 200 && status < 300, status, body: bodyOf(Buffer.concat(chunks)), ...headersOf(res), cut: true }); res.destroy(); return; } chunks.push(d); n += d.length; });
+      res.on('end', () => fin({ ok: status >= 200 && status < 300, status, body: bodyOf(Buffer.concat(chunks)), ...headersOf(res), cut }));
       res.on('error', () => fin({ ok: false, code: 'lost', error: 'the answer broke off' }));
       res.on('aborted', () => fin({ ok: false, code: 'lost', error: 'the answer broke off' }));
     });

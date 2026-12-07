@@ -1908,7 +1908,7 @@ function displayNoteOf(browser, since) {
 // VibeSpace did not state, a verb outside the PURE table) and sends nothing then; its answer reaches the agent through the belt.
 let peerClient = null;
 function setPeerClient(c) { peerClient = c || null; }
-const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_ask_unstated: 409, peer_verb_refused: 403, no_link_secret: 409, outcome_unknown: 502, unreachable: 502 });
+const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_ask_unstated: 409, peer_verb_refused: 403, no_link_secret: 409, outcome_unknown: 502, unreachable: 502, picture_unreadable: 502, picture_too_large: 413 });
 /** row B-98ea lane B: the asking conversation as the linked VibeSpace is told it — its key and its name (the other side cuts both) */
 const peerConversationOf = (f) => ({ key: String((f.conversationKeys || [])[0] || ''), name: String((f.session && (f.session.title || f.session.name)) || '') });
 router.post('/api/agent/browser/peer-run', async (req, res) => {
@@ -1921,6 +1921,9 @@ router.post('/api/agent/browser/peer-run', async (req, res) => {
   if (!h) return res.status(400).json({ ok: false, code: 'not_a_peer_handle', error: 'a linked profile is named peer:<link>/<profile>' });
   const argv = Array.isArray(req.body && req.body.argv) ? req.body.argv.map(String) : [];
   let a; try { a = await peerClient.ask(h.link, 'browser.run', { conversation: peerConversationOf(f), profile: h.profile, argv }); } catch (e) { a = { ok: false, code: 'unreachable', error: (e && e.message) || 'the ask broke off' }; }
+  // row B-98ea unit 2d C4b (主开发 r9191 (10)): A LINKED PICTURE reaches its CLI as its bytes OUTSIDE markOut (no text: no tab id to mark) — the
+  // CLI writes them at the path it judged
+  if (a && a.ok && Buffer.isBuffer(a.picture)) return res.status(200).type('application/json').send(JSON.stringify({ ok: true, code: 0, picture: a.picture.toString('base64'), width: a.width, height: a.height }));
   res.status(a && a.ok ? 200 : (PEER_STATUS[a && a.code] || 409)).json(a);
 });
 router.post('/api/agent/browser/resolve', async (req, res) => {

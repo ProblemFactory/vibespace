@@ -370,6 +370,49 @@ console.log('⑦c row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK, TOL
   ok(!/handed it back/.test(String(r.out)), 'RED (the client that drops the hand-back): the agent never learns the owner drove the browser — ⑦c reads it', r);
 }
 
+console.log('⑨ row B-98ea unit 2d C4b: A LINKED PICTURE — its own bound set in bytes mode; judged (image/png, its one header, the PNG matching it, the bounds) before an agent sees it');
+await (async () => {
+  const PNGm = require(path.join(REPO, 'src/browser-peer-png.js'));
+  const px = Buffer.alloc(4 * 3 * 4, 200);
+  const PNG4 = PNGm.encode({ width: 4, height: 3, channels: 4, pixels: px });
+  const PIC = (o = {}) => () => ({ ok: true, status: 200, sent: true, cut: false, body: PNG4, headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 4, height: 3, lease: 'kept', at: T }) }, ...o });
+  const R = await linked({ answer: PAIRED({ verbs: ['read', 'click', 'open', 'screenshot'] }) });
+  R.answer = PIC();
+  const a = await run(R, ['screenshot']);
+  const s = R.sent[0] || {};
+  ok(a.ok === true && Buffer.isBuffer(a.picture) && a.picture.equals(PNG4) && a.width === 4 && a.height === 3 && a.at === T && s.bounds === 'picture' && s.as === 'bytes' && J(JSON.parse(s.body).argv) === J(['screenshot']),
+    'ONE request by the picture set in bytes mode; the covered picture answered with its size — nothing of it read as text', { ok: a.ok, bounds: s.bounds, as: s.as });
+  const bad = [];
+  for (const [label, ans, want] of [
+    ['its header names another size', PIC({ headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 5, height: 3, lease: 'kept', at: T }) } }), 'picture_unreadable'],
+    ['no header', PIC({ headers: { 'content-type': 'image/png' } }), 'picture_unreadable'],
+    ['not a PNG\'s type', PIC({ headers: { 'content-type': 'text/html', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 4, height: 3 }) } }), 'picture_unreadable'],
+    ['not a PNG', PIC({ body: Buffer.from('<html>hello</html>') }), 'picture_unreadable'],
+    ['cut at this side\'s bound', PIC({ cut: true }), 'picture_too_large'],
+  ]) { R.answer = ans; const r = await run(R, ['screenshot']); if (r.ok || r.code !== want || r.picture) bad.push([label, r.code]); }
+  ok(bad.length === 0, 'a picture this side cannot prove — another size than its line, no line, not a PNG, cut at the bound — is refused by name, nothing handed on', bad);
+  R.answer = () => ({ ok: false, status: 409, sent: true, cut: false, body: Buffer.from(J({ ok: false, v: 1, code: 'picture_busy' })), headers: { 'content-type': 'application/json' } });
+  const busy = await run(R, ['screenshot']);
+  ok(!busy.ok && busy.code === 'picture_busy' && typeof busy.error === 'string' && busy.error.length > 0, 'the owning side\'s refusal (JSON, read from the bytes) reaches the agent by its code and this side\'s own words', busy);
+  const O = await linked();   // an older owning side states no «screenshot»
+  const older = await run(O, ['screenshot']);
+  ok(!older.ok && older.code === 'peer_verb_refused' && O.sent.length === 0, 'an owning side that did not state «screenshot» is never asked a picture — refused here, nothing sent', older);
+  const MUT = MC.load(CLIENT, anchored(CLIENT_SRC, ' || h.width !== line.width || h.height !== line.height', '', 'no size match'), 'c4b-no-size-match');
+  const M2 = await linked({ answer: PAIRED({ verbs: ['read', 'screenshot'] }), mod: MUT });
+  M2.answer = PIC({ headers: { 'content-type': 'image/png', [PL.PICTURE_HEADER]: PL.pictureHeader({ width: 9, height: 9, lease: 'kept', at: T }) } });
+  const m2 = await run(M2, ['screenshot']);
+  ok(m2.ok === true, 'RED (a client that does not hold the PNG to its line): a picture whose own header says another size is handed on — ⑨ reads it', { ok: m2.ok });
+  // the hub's door and the CLI (source): the bytes outside markOut; the path word judged, stripped before the ask, written there
+  const RB = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), CLI = fs.readFileSync(path.join(REPO, 'data/bin/vibespace-browser'), 'utf8');
+  const door = RB.slice(RB.indexOf("router.post('/api/agent/browser/peer-run'"), RB.indexOf("router.post('/api/agent/browser/resolve'"));
+  ok(door.includes("if (a && a.ok && Buffer.isBuffer(a.picture)) return res.status(200).type('application/json').send(JSON.stringify({ ok: true, code: 0, picture: a.picture.toString('base64'), width: a.width, height: a.height }));") && door.indexOf('Buffer.isBuffer(a.picture)') < door.indexOf('res.status(a && a.ok ? 200'),
+    'the hub\'s agent door hands a picture to its CLI as its bytes, outside markOut (never res.json: no text, no tab id to mark), before any text answer');
+  const V = require(path.join(REPO, 'src/browser-verbs.js'));
+  const slots = (w) => V.pathSlots(w).filter((x) => x.kind === 'write' && !x.prefix).map((x) => x.i);
+  ok(J(slots(['screenshot', 'shot.png'])) === '[1]' && J(slots(['screenshot'])) === '[]' && J(slots(['screenshot', '@e3'])) === '[]' && CLI.includes('peerArgv.splice(shot[0].i, 1);') && CLI.includes("fs.writeFileSync(out, Buffer.from(pr.picture, 'base64'))") && CLI.indexOf('peerArgv.splice(shot[0].i, 1);') < CLI.indexOf("call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }"),
+    'the CLI strips the path word it judged (the write frame) BEFORE the ask — `screenshot shot.png` asks `screenshot`; a ref stays and is refused by the table — and writes the bytes at that path');
+})().catch((e) => ok(false, '⑨ the picture threw', e && (e.stack || e.message)));
+
 console.log('⑧ THE SMALL FOLLOW (主开发 r7306)');
 {
   // (2) a write in flight is owed from its START: a press in that window sweeps nothing the disk may still name
