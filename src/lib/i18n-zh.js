@@ -17991,7 +17991,7 @@ export default {
   "{pool} — the account with the most room": "{pool} — 用量余量最多的账号",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
   "Started on {member}: {pct} % left for {group} (read {age} ago).": "从 {member} 开始：{group} 还剩 {pct}%（{age}前读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Started on {member}: {pct} % left (read {age} ago).": "从 {member} 开始：还剩 {pct}%（{age}前读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
-  "Started on {member}: no usage reading for it yet.": "从 {member} 开始：它还没有用量读数。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: no reading of its limit for this model yet.": "从 {member} 开始：它还没有这个模型的上限读数。",   // lane bl-accounts, B-4373 unit C: an unread member — no reading of THIS model's limit (主开发 r10031 R6)
   "Started on {member}: {pct} % left for {group} (when it was read is not known).": "从 {member} 开始：{group} 还剩 {pct}%（读取时间不明）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)
   "Started on {member}: {pct} % left (when it was read is not known).": "从 {member} 开始：还剩 {pct}%（读取时间不明）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)
   "Started on {member}: {pct} % left by its tightest limit (read {age} ago).": "从 {member} 开始：按它最紧的那个上限还剩 {pct}%（{age}前读取）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)

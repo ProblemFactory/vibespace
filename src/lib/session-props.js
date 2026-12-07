@@ -363,13 +363,13 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
         const pr = document.createElement('div'); pr.className = 'session-detail-row';
         pr.innerHTML = `<span class="session-detail-label">${escHtml(t('Pool'))}</span>`;
         const sel = document.createElement('select'); sel.className = 'session-config-select'; sel.style.flex = '1';
-        const cur = (a && a.poolId) || '';
+        let cur = (a && a.poolId) || '';   // r10031 R5: the pool the last change that WORKED made — a refused change goes back to it
         for (const p of pools) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name || p.id; if (p.id === cur) o.selected = true; sel.appendChild(o); }
         const stay = document.createElement('option'); stay.value = ''; stay.textContent = t('Stay on this account'); if (!cur) stay.selected = true; sel.appendChild(stay);
         sel.onchange = async () => {
           const pool = sel.value || null;
           let r = null; try { r = await fetchJson('/api/accounts/pool-mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, pool }) }); } catch (e) { r = { ok: false, code: 'failed', error: e && e.message }; }
-          if (r && r.ok) { showToast(pool ? t('Marked in pool «{pool}».', { pool: (pools.find((p) => p.id === pool) || {}).name || pool }) : t('Stays on {name}.', { name: (a && a.name) || '' })); return; }
+          if (r && r.ok) { cur = sel.value; showToast(pool ? t('Marked in pool «{pool}».', { pool: (pools.find((p) => p.id === pool) || {}).name || pool }) : t('Stays on {name}.', { name: (a && a.name) || '' })); return; }
           sel.value = cur; showToast(poolMarkRefusalWords(r, { t }), { type: 'error' });
         };
         pr.appendChild(sel); bilSec.appendChild(pr);

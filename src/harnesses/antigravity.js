@@ -211,7 +211,7 @@ function agyBillingIdentity(s, { accounts, withHost }) {
     // B-4373 unit B (the memo's unit 3): a conversation of a member-bound pool keeps source login-account (the account it is bound to)
     // and adds its pool's NAME — never a pool source, so the pool-pin controls are never drawn for it
     const pool = s._poolMark && s._poolMark.pool ? accounts.get(s._poolMark.pool) : null;
-    return withHost({ source: 'login-account', label: 'Google account', name: a?.name || 'Google', accountId: s._accountId, ...(pool ? { pool: pool.name || s._poolMark.pool, poolId: s._poolMark.pool, ...(s._poolPick ? { pick: s._poolPick } : {}) } : {}) });   // accountId / poolId: unit C's Pool row (Session Properties)
+    return withHost({ source: 'login-account', label: 'Google account', name: a?.name || 'Google', accountId: s._accountId, ...(pool ? { pool: pool.name || s._poolMark.pool, poolId: s._poolMark.pool, ...(s._poolPick && s._poolPick.pool === s._poolMark.pool ? { pick: s._poolPick } : {}) } : {}) });   // accountId / poolId: unit C's Pool row; the pick only while the conversation is in the pool it was made in (主开发 r10031 R1: a line never claims room it did not read, after a move too) (Session Properties)
   }
   return withHost({ source: 'login-cli', label: 'Google login' });
 }

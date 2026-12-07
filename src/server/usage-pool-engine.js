@@ -11270,6 +11270,9 @@ function setConversationPoolMark(sid, poolId) {
   if (!PM) return { ok: false, status: 503, code: 'store_unwired', error: 'the pool marks are not wired on this hub — nothing changed' };
   try { PM.setMark(be, conv, pool ? pool.id : null, { by: 'person' }); }
   catch (e) { return { ok: false, status: (e && e.status) || 503, code: (e && e.code) || 'store_unread', error: `the mark was not saved (${String((e && e.message) || 'refused').slice(0, 160)}) — nothing changed` }; }
+  // 主开发 r10031 R1: the line after the create rests on the pick of the pool the create picked in — a conversation put in another pool
+  // (or out of every pool) keeps no pick: nobody read the new pool for that sentence
+  if (!pool || !s._poolMark || s._poolMark.pool !== pool.id) s._poolPick = null;
   s._poolMark = pool ? { pool: pool.id } : null;
   try { const prev = sessionMetaStore.readSessionMeta?.(s.sockName); if (prev && typeof prev === 'object') sessionMetaStore.writeSessionMeta?.(s.sockName, { ...prev, poolMark: s._poolMark }); } catch (e) { console.warn('[pool] the mark\'s mirror was not persisted:', e.message); }
   console.log(`[pool] mark ${sid}: ${pool ? `in pool "${pool.name || pool.id}"` : 'stays on its account (no pool)'} — a person's press`);

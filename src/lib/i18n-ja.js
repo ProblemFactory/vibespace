@@ -17990,7 +17990,7 @@ export default {
   "{pool} — the account with the most room": "{pool} — 残りが最も多いアカウント",   // lane bl-accounts, B-4373 unit C: the New Session form's member-bound pool option (主开发 r7362)
   "Started on {member}: {pct} % left for {group} (read {age} ago).": "{member} で開始しました：{group} の残りは {pct}%（{age}前に読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
   "Started on {member}: {pct} % left (read {age} ago).": "{member} で開始しました：残りは {pct}%（{age}前に読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
-  "Started on {member}: no usage reading for it yet.": "{member} で開始しました：まだ使用量の読み取りがありません。",   // lane bl-accounts, B-4373 unit C: the line after a create on a member-bound pool (主开发 r7362)
+  "Started on {member}: no reading of its limit for this model yet.": "{member} で開始しました：このモデルの上限の読み取りがまだありません。",   // lane bl-accounts, B-4373 unit C: an unread member — no reading of THIS model's limit (主开发 r10031 R6)
   "Started on {member}: {pct} % left for {group} (when it was read is not known).": "{member} で開始しました：{group} の残りは {pct}%（読み取った時刻は不明）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)
   "Started on {member}: {pct} % left (when it was read is not known).": "{member} で開始しました：残りは {pct}%（読み取った時刻は不明）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)
   "Started on {member}: {pct} % left by its tightest limit (read {age} ago).": "{member} で開始しました：最も厳しい上限で残りは {pct}%（{age}前に読み取り）。",   // lane bl-accounts, B-4373 unit C: the line after a create never claims room it did not read (主开发 r9926)
