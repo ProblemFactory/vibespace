@@ -1128,7 +1128,7 @@ function create(deps = {}) {
   }
   /** THE PER-SECOND PACE (lane R5, drain rule 18): the adapter DECLARES it in
    *  `caps.pace` = `{unitsPerSec, settingKey, cost: {fetch, discover,
-   *  scanHost}}` (Gmail 40 quota units/s — one thread read a second; Lark 5
+   *  scanHost}}` (Gmail 40 quota units/s — one full thread read every 3 s, r9715; Lark 5
    *  requests/s) and the setting it names is read LIVE. The bucket it drives
    *  is COUPLED to the minute's budget: `unitsPerSec` = min(the setting,
    *  budget/60) and `burst` = min(the setting, budget/2) — so the pace never
@@ -7060,7 +7060,7 @@ function create(deps = {}) {
    *      3 s / 2 s, the bucket idle again 3 s / 2 s after it, never sooner). Once the fetch by itself has found
    *      the pace in use for AUTO_TURN_REFILLS refills (a refill = the burst over the rate) since its last spend, ONE fetch goes as a
    *      read goes: straight to the adapter's own pace, each ask of it at its own cost before it is sent (Slack: files.info, then the
-   *      download, 1 each; Lark: 1 a resource ask; Gmail: 20 an attachment get, and 20 more for a message part's read), in its ARRIVAL
+   *      download, 1 each; Lark: 1 a resource ask; Gmail: 20 an attachment get, and 60 more for a message part's read at format=full — r9715), in its ARRIVAL
    *      ORDER with every read (paceWait's line and reservation, lane R5 — a busy drain's reads take that same line), so the units are
    *      in the bucket when it goes, never a debt. It reads no level itself: a check «a unit is there now» loses every time to a
    *      drain that spends each unit the instant it is there (its timer armed first). Only the poll fake meters its fetch unpaced:
@@ -7072,7 +7072,7 @@ function create(deps = {}) {
    *      The vendor's own wait over, the file goes at once after it, in its arrival order with the reads, through the adapter's own
    *      pace line: never ahead of a read that waited there (r8204 (2)). EIGHT (主开发 r8006): a file waits at most eight refills behind a
    *      busy pace (24 s Slack, 40 s Lark, 8 s Gmail at their defaults), and the fetches by themselves take at most one fetch in eight
-   *      refills of it (Slack 2 of 16 units, an eighth; Lark 1 of 40; Gmail 20 of 320, a sixteenth, or 40 for a part, an eighth).
+   *      refills of it (Slack 2 of 16 units, an eighth; Lark 1 of 40; Gmail 20 of 320, a sixteenth, or 80 for a part, a quarter — r9715).
    *      The turn is never outside the ONE background share (the gate reads `walkShareRefusal` first; its fetch is charged `auto`), and
    *      never through the vendor's own wait (the door refuses `backoff` before it asks the gate: nothing spent, the count stands).
    *  0 = go (or no pace declared, or a bucket never charged: full), else the milliseconds to wait (at most a minute; asked again then).

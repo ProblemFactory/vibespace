@@ -971,7 +971,7 @@ no request (an unchanged Gmail thread) costs nothing.
 | vendor | unit | setting (default) | why |
 |---|---|---|---|
 | Lark | request | `channels.budgetLarkPerMin` 60 | 1000/min per API per app per tenant (one pool for a cluster app); 60 = 6 % |
-| Gmail | quota unit | `channels.budgetGmailPerMin` 3000 | 6000 units/min per user per project; history.list 2, threads.list 10, threads.get 40, attachments.get 20, drafts.send 100, watch 100 |
+| Gmail | quota unit | `channels.budgetGmailPerMin` 3000 | 6000 units/min per user per project; history.list 2, threads.list 10, threads.get 40 (120 at format=full), messages.get 20 (60 at full, raw or html), attachments.get 20, drafts.send 100, watch 100 |
 
 An exhausted budget stops the pass; the due conversations wait for the next
 window and the account card says "Vendor budget reached — {n} {unit}/min for this

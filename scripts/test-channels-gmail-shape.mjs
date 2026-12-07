@@ -696,6 +696,27 @@ let flowState = null;
   const TABLE = [['/profile', 'GET', 1], ['/history?startHistoryId=1', 'GET', 2], ['/threads?q=x', 'GET', 10], ['/threads/t1?format=full', 'GET', 120], ['/threads/t1?format=metadata', 'GET', 40], ['/threads/t1?format=minimal', 'GET', 40], ['/threads/t1', 'GET', 120], ['/messages/m1', 'GET', 60], ['/messages/m1?format=full', 'GET', 60], ['/messages/m1?format=raw', 'GET', 60], ['/messages/m1?format=html', 'GET', 60], ['/messages/m1?format=metadata&metadataHeaders=From', 'GET', 20], ['/messages/m1?format=minimal', 'GET', 20], ['/drafts/d1?format=minimal', 'GET', 20], ['/drafts/d1', 'GET', 60], ['/messages/m1/attachments/a1', 'GET', 20], ['/messages?q=x', 'GET', 5], ['/drafts', 'POST', 10], ['/drafts', 'GET', 5], ['/drafts/d1', 'DELETE', 10], ['/drafts/send', 'POST', 100], ['/watch', 'POST', 100], ['/stop', 'POST', 50], ['/labels', 'GET', 1], ['/somethingNew', 'GET', 10]];
   const off = TABLE.filter(([p, m, u]) => gmail.unitsFor(p, m) !== u).map(([p, m, u]) => `${m} ${p}: ${gmail.unitsFor(p, m)} ≠ ${u}`);
   ok(off.length === 0, `unitsFor matches the vendor's published table on every row (${TABLE.length} rows; an unknown path is priced 10)`, off.join('; '));
+  // 主开发 r9869 (a should): the cheap price only when EVERY format the query names is metadata or minimal — a format named twice is
+  // priced by its dearest value, an unknown one as the vendor's default (full): never under what the vendor charges
+  const TWICE = [['/threads/t1?format=metadata&format=full', 'GET', 120], ['/messages/m1?format=metadata&format=raw', 'GET', 60], ['/messages/m1?format=bogus', 'GET', 60], ['/threads/t1?format=bogus', 'GET', 120], ['/messages/m1?format=MINIMAL', 'GET', 20], ['/drafts/d1?format=metadata&format=minimal', 'GET', 20]];
+  const offTwice = TWICE.filter(([p, m, u]) => gmail.unitsFor(p, m) !== u).map(([p, m, u]) => `${m} ${p}: ${gmail.unitsFor(p, m)} ≠ ${u}`);
+  ok(offTwice.length === 0, `a format named twice is priced by its dearest value, an unknown format as full — never under the vendor's price (${TWICE.length} rows)`, offTwice.join('; '));
+  // 主开发 r9869 MUST 1's CLASS: every price the adapter builds from a PATH names the format its real request sends — a census over
+  // the adapter's own text (src/channels/gmail.js and the push lane's src/channels/live/gmail.js): each unitsFor('<literal>') of a
+  // thread, message or draft read, and each api() path of one (not its attachments, not a send, not a DELETE), names format=
+  const ADAPTER_TXT = ['src/channels/gmail.js', 'src/channels/live/gmail.js'].map((f) => fs.readFileSync(path.join(REPO, f), 'utf8')).join('\n');
+  const readsAll = (txt) => {
+    const out = [];
+    for (const m of txt.matchAll(/unitsFor\('([^']*)'/g)) out.push({ kind: 'price', p: m[1], opts: '' });
+    for (const m of txt.matchAll(/api\((?:`([^`]*)`|'([^']*)')(?:,\s*\{([^}]*)\})?/g)) out.push({ kind: 'request', p: m[1] || m[2], opts: m[3] || '' });
+    return out.filter((x) => /^\/(threads|messages|drafts)\/[^/?]+(\?|$)/.test(x.p) && !/^\/(messages|drafts)\/send(\?|$)/.test(x.p) && !/method:\s*'DELETE'/.test(x.opts));
+  };
+  const formatless = (txt) => readsAll(txt).filter((x) => !/[?&]format=/.test(x.p)).map((x) => `${x.kind} ${x.p}`);
+  const reads0 = readsAll(ADAPTER_TXT), nPrice = reads0.filter((x) => x.kind === 'price').length, nReq = reads0.filter((x) => x.kind === 'request').length;
+  ok(nPrice >= 3 && nReq >= 10 && formatless(ADAPTER_TXT).length === 0,
+    `EVERY PRICE NAMES ITS FORMAT (r9869): ${nPrice} prices built from a path and ${nReq} requests of a thread, message or draft read — each names the format it sends (a format-less spelling is priced full: 60 or 120)`, formatless(ADAPTER_TXT));
+  const flRed = formatless(ADAPTER_TXT.replace("unitsFor('/messages/id?format=metadata')", "unitsFor('/messages/id')"));
+  ok(flRed.length === 1 && flRed[0] === 'price /messages/id', `RED (the release's search row spelling — a format-less price): the census names it (${flRed.join(', ')}) — the leg above would go red`);
   ok(gateOf(gmail.caps.pace) && gmail.caps.pace.unitsPerSec === 40 && gmail.caps.pace.settingKey === 'channels.gmailUnitsPerSec' && gmail.caps.pace.cost.fetch === gmail.unitsFor('/threads/x?format=full') && gmail.caps.pace.cost.fetch === 120 && gmail.caps.pace.cost.discover === gmail.unitsFor('/threads') + gmail.META_PER_LIST * gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === gmail.unitsFor('/messages/x?format=metadata') && gmail.NAME_READ_UNITS === 20 && gmail.caps.vendorName === 'Google' && CH.validateCaps('gmail', gmail.caps) === true,
     'caps.pace: 40 quota units a second, a fetch priced as the ingest\'s FULL threads.get (120 — r9715: three seconds of the pace a thread) and a discovery page as threads.list + its metadata reads (20 each), the vendor named Google — and it validates');
   // the PRODUCTION refusal (2026-09-26 journal, verbatim shape): a 403 in the usageLimits domain naming the per-minute metric
@@ -769,7 +790,7 @@ let flowState = null;
   // the release's table: a copy of the adapter whose three priced rows are the release's (the format cut off)
   const GSRC_M = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8');
   let old = GSRC_M;
-  for (const [x, y] of [["  if (pth.startsWith('/threads/')) return fmt === 'full' ? 120 : 40;", "  if (pth.startsWith('/threads/')) return 40;"], ["  if (pth.startsWith('/messages/')) return wholeMessage ? 60 : 20;", "  if (pth.startsWith('/messages/')) return 20;"], ["  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : wholeMessage ? 60 : 20;", "  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : 20;"]]) old = editAnchor(old, x, y, 'src/channels/gmail.js');
+  for (const [x, y] of [["  if (pth.startsWith('/threads/')) return cheap ? 40 : 120;", "  if (pth.startsWith('/threads/')) return 40;"], ["  if (pth.startsWith('/messages/')) return cheap ? 20 : 60;", "  if (pth.startsWith('/messages/')) return 20;"], ["  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : cheap ? 20 : 60;", "  if (pth.startsWith('/drafts/')) return m === 'DELETE' ? 10 : 20;"]]) old = editAnchor(old, x, y, 'src/channels/gmail.js');
   const MRM = mutantCopies('chan-gmail-meter', REPO);
   const gOld = MRM.load('src/channels/gmail.js', old, 'meter-release');
   const sum = (list, g) => list.reduce((t, c) => t + g.unitsFor(c.pq, c.method), 0);
@@ -1312,7 +1333,15 @@ console.log('\n⑳ design 010 S6: Gmail\'s full search — messages.list?q=, a m
   const { carriesFrame } = require(path.join(REPO, 'src/channel-record.js'));
   const RLO = String.fromCharCode(0x202e);
   const row = gmail.caps.search;
-  ok(gateOf(row) && row.via === 'query' && row.context === 'thread' && row.match === 'tokens' && row.scope === null && row.pageSize === 10 && row.pagesPerPress === 2 && row.cost === gmail.unitsFor('/messages') + row.pageSize * gmail.unitsFor('/messages/x') && CH.validateCaps('gmail', gmail.caps) === true, 'the row: a query search over the whole mailbox, read in context by its thread, Gmail\'s word matching (`tokens` — the words say "may be related"), cost = the page\'s worst case in quota units', JSON.stringify(row));
+  ok(gateOf(row) && row.via === 'query' && row.context === 'thread' && row.match === 'tokens' && row.scope === null && row.pageSize === 10 && row.pagesPerPress === 2 && row.cost === 205 && row.cost === gmail.unitsFor('/messages') + row.pageSize * gmail.unitsFor('/messages/x?format=metadata') && CH.validateCaps('gmail', gmail.caps) === true, 'the row: a query search over the whole mailbox, read in context by its thread, Gmail\'s word matching (`tokens` — the words say "may be related"), cost = the page\'s worst case in quota units — 205: the list 5 + ten hit reads at 20, the metadata read each hit SENDS (r9869)', JSON.stringify(row));
+  // RED (主开发 r9869 MUST 1): a copy whose search row prices the hit read with NO format — 605 a page, a person's press refused at
+  // 2 400 of the default 3 000 spent (the release sent it: two pages)
+  {
+    const GS = fs.readFileSync(path.join(REPO, 'src/channels/gmail.js'), 'utf8');
+    const flCopy = mutantCopies('chan-gmail-search-cost', REPO).load('src/channels/gmail.js', editAnchor(GS, "SEARCH_PAGE * unitsFor('/messages/id?format=metadata')", "SEARCH_PAGE * unitsFor('/messages/id')", 'src/channels/gmail.js'), 'search-formatless');
+    const c = flCopy.caps.search.cost, left = 3000 - 2400;
+    ok(c === 605 && Math.floor(left / c) === 0 && Math.floor(left / row.cost) === 2, `RED (a copy pricing the hit read with no format): ${c} a page — at 2 400 of the default 3 000 spent a person's press gets ${Math.floor(left / c)} pages where the row gives ${Math.floor(left / row.cost)}; the pin above would go red`);
+  }
   // the world: thr_ops_0001 is stored (msg_ops_a/b/c); msg_ops_d is a hit there NOT stored; thr_archive_9 was never synced
   const AT = T0 - 400 * 86400e3;
   const metaOf = (id, thr, at, from, snippet) => ({ id, threadId: thr, internalDate: String(at), snippet, payload: { headers: [{ name: 'From', value: from }] } });
