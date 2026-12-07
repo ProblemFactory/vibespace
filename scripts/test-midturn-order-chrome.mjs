@@ -642,6 +642,18 @@ else {
   console.log(`  AFTER: ${tags(after10).join(' · ')}`);
   const g = at(after10, 'AGM');
   ok(g >= 0 && g === at(after10, 'said:AG1') + 1 && at(after10, 'said:AGM') > g && g > lastAt(after10, 'spawn') && !after10[g].chip, '⑩ AFTER THE LANDING: the message stands at the HEAD of its own turn — right below the first turn\'s answer, above its own answer, no chip (RED: today it stays between the first message and the subagent\'s row, far above its answer)', tags(after10));
+  // THE PICTURE SHOWS THE LANDING ITSELF: the fixture's answers are long (they echo the turn's whole prompt), so the list's
+  // bottom holds only the last answer — the message is brought into the list's view (the list is the scroller) and the leg
+  // judges it stands inside that view when the picture is taken (the heavy read at 18df4e3c3: the picture showed the end of
+  // the last answer only)
+  const AGM_EL = `(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes('AGM a message')).pop();
+    return (m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id)) || null; })()`;
+  await ev(`(() => { const el = ${AGM_EL}; if (el) el.scrollIntoView({ block: 'center' }); return !!el; })()`);
+  await sleep(300);
+  // measured when the picture is taken (a view that pinned itself back to the bottom meanwhile reads red here)
+  const inView10 = await ev(`(() => { const el = ${AGM_EL}; if (!el) return null; const a = el.getBoundingClientRect(), b = window.__mto._messageList.getBoundingClientRect();
+    return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom) }; })()`);
+  ok(!!inView10 && inView10.top >= 0 && inView10.bottom >= 0, '⑩ …the picture shows the landing: the message stands inside the list\'s view when it is taken', inView10);
   await shot('agy-after-landing');
   const live10 = S(tags(after10));
   await load('en');
