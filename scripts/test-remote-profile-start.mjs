@@ -546,10 +546,35 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
       const G6 = await serveStarts(S, 'gone', { base: SBG6, plant: false });
       ok(underShort(G6.first, G6.short6) && underShort(G6.second, G6.short6), '⑥ B-ae3c (r9635): the decided folder REMOVED while the machine runs — its next start makes it again before any call of the driver, and every call carries it', { first: G6.first.calls, second: G6.second.calls });
       const sSrcK6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
-      const KeptS = mutantCopies('rps-b-ae3c-kept', REPO).load('src/browser-serve.js', anchored(sSrcK6, "    if (bs.socket && bs.socket.needed) bs.socket = await require('./socket-dir.js').lookSocketRoot(bs.socket,", "    if (false) bs.socket = await require('./socket-dir.js').lookSocketRoot(bs.socket,   /* RED: never looked at again */", 'the look at each start'), 'kept');
+      const KeptS = mutantCopies('rps-b-ae3c-kept', REPO).load('src/browser-serve.js', anchored(sSrcK6, "    if (bs.socket && bs.socket.needed) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket,", "    if (false) { const looked = await require('./socket-dir.js').lookSocketRoot(bs.socket,   /* RED: never looked at again */", 'the look at each start'), 'kept');
       const PK6 = await serveStarts(KeptS, 'kept', { base: SBP6, plant: true });
       const GK6 = await serveStarts(KeptS, 'kept-gone', { base: SBG6, plant: false });
       ok(PK6.second.code === 'socket_dir_unavailable' && !underShort(GK6.second, GK6.short6), 'RED (a copy that never looks again) — the folder put right, its start is still refused; the folder gone, it is handed to the driver missing: both legs above are red on it', { planted: PK6.second, gone: GK6.second.calls });
+      // 主开发 r9966 (i): A LOOK THE TEMP FOLDER DID NOT ANSWER NEVER REPLACES THE MACHINE's HELD ROOT — browser A runs under the short
+      // folder; a start of B meets a look that never answers (refused by name); A's Stop still carries the short folder
+      const keepHeld = async (Smod, tag) => {
+        const base = path.join(SB6, 'k' + tag); fs.mkdirSync(base, { recursive: true });
+        const m6 = machine('b-ae3c-held-' + tag), carried = [], short6 = path.join(base, `vs-ab-${uid6}`);
+        const stub6 = (bin, args, opts, cb) => { const sd = (opts && opts.env && opts.env.AGENT_BROWSER_SOCKET_DIR) || null; carried.push({ verb: args.slice(0, 2).join(' '), sd }); cb(null, JSON.stringify({ success: true, data: { active: false } }) + '\n', ''); };   // the stand-in that serveStarts uses
+        const bsI = Smod.install({ env: { HOME: HOME6, PATH: PATH_ENV }, homeDir: HOME6, execFileImpl: stub6, socketDirBase: base, platform: 'linux', displayProbe: m6.bs.displayProbe });
+        bsI.facts = m6.bs.facts;
+        const out = { short6 };
+        try {
+          const na = carried.length; const a = await Smod.runBrowserServeOp(bsI, 'start', { profileId: 'bp-0000000e' }); out.a = { code: a.code || null, calls: carried.slice(na) };   // the stand-in's open answers no browser: judged by the calls, as serveStarts' legs are
+          bsI.lookCheck = () => new Promise(() => { }); bsI.lookBoundMs = 150;   // the temp folder stops answering
+          const b = await Smod.runBrowserServeOp(bsI, 'start', { profileId: 'bp-0000000f' }); out.b = { ok: !!b.ok, code: b.code || null, error: String(b.error || '') };
+          delete bsI.lookCheck; delete bsI.lookBoundMs;
+          const n0 = carried.length; await Smod.runBrowserServeOp(bsI, 'stop', { profileId: 'bp-0000000e' }); out.stop = carried.slice(n0);
+        } finally { try { fs.rmSync(base, { recursive: true, force: true }); } catch { } }
+        return out;
+      };
+      const heldOk = (o) => o.a.code !== 'socket_dir_unavailable' && o.a.calls.some((x) => x.verb.startsWith('open')) && o.a.calls.every((x) => x.sd === o.short6) && !o.b.ok && o.b.code === 'socket_dir_unavailable' && /did not answer in time/.test(o.b.error) && o.stop.length > 0 && o.stop.every((x) => x.sd === o.short6);
+      const held6 = async (pr) => { const keep = setInterval(() => { }, 1000); try { return await pr; } finally { clearInterval(keep); } };   // the look's bound is unref'd: the leg holds the loop
+      const KH6 = await held6(keepHeld(S, 'k'));
+      ok(heldOk(KH6), '⑥ B-ae3c (r9966 (i)): ON THE PAIRED MACHINE, a look the temp folder did not answer never replaces the held root — the start that met it is refused by name, and the running browser\'s Stop still carries the short folder', KH6);
+      const NoHoldS = mutantCopies('rps-r9966', REPO).load('src/browser-serve.js', anchored(sSrcK6, " if (looked.refusedKind === 'unanswered') return { ok: false, code: 'socket_dir_unavailable', error: B.socketRootRefusal(looked, looked.refused) };", "   /* RED: the unanswered look replaces the held root */", 'the held root\'s guard'), 'nohold');
+      const KHR6 = await held6(keepHeld(NoHoldS, 'r'));
+      ok(!heldOk(KHR6) && KHR6.stop.some((x) => x.sd !== KHR6.short6), 'RED (the unanswered look written over the held root, the follow\'s form) — the running browser\'s Stop runs under the long folder and misses it; the leg above is red on it', KHR6);
     } finally { for (const d of [SBP6, elsewhere6]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } }
     // RED: the release's install (no decision) — the long home's ops carry no short folder
     const sSrc6 = fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8');
@@ -598,7 +623,7 @@ console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s o
   const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: r.said.slice(0, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
   const HA7 = await hubStart(K, AR7, 'red-access');
   const kSrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-  const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${e.said}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
+  const KR7 = M7.load('src/server/browser-keeper.js', anchored(kSrc7, "const row = e && typeof e.said === 'string' && e.said ? `${p.host}: the browser did not start: ${B.maskSignIns(e.said)}` : null;", "const row = null;   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
   const HK7 = await hubStart(KR7, A, 'red-keeper');
   ok(!rowOk(HA7) && !!HA7.thrown && HA7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (an access layer that drops the words): the row says today\'s words — the hub leg above is red on it', HA7);
   ok(!rowOk(HK7) && !!HK7.thrown && HK7.lastError !== `dev-say: the browser did not start: ${WORDS}`, 'RED (a keeper whose remote catch writes today\'s words on the row): the hub leg above is red on it', HK7);
