@@ -19,8 +19,16 @@
 //   §8 the ops say where: every create above an afloat message carries {before, at}; replaying the live ops the way
 //      src/lib/chat-view.js applies them (insert before / moveVerdict) gives the server's order
 //   §9 nothing else moves: streaming text under an afloat message edits its card; the turn's meta reaches its cards; a
-//      codex / acp normalizer never floats; every card writer places through `_place`
+//      codex normalizer never floats, an ACP one only by its chip (restated by B-f3d9 U1 — it read «no harness but claude
+//      floats a message»); every card writer places through `_place`
 //   §10 the kept chip says what happens next — en / zh / ja
+//   §14 B-f3d9 U1 (主开发 r9904 — the owner, in Antigravity: the agent seemed to have a message the page still called queued):
+//      THE ACP ROAD, one rule with the harness a descriptor, over the records the agy wrapper writes TODAY (a `user`
+//      record, queue_changed, queued_input, prompt_start, agent message chunks, a subagent's cards, prompt_end): a message
+//      queued mid-turn waits below every card drawn since and after; it lands at the head of the turn that takes it, at
+//      the record that un-lists it; two keep the order sent; a reload in the middle draws the same; the running text card
+//      is not split by its arrival; the chip's press where the steer is a stop asks once and says so (U1b). RED on
+//      278f98778 by name: the bubble by its send time
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -220,10 +228,29 @@ await guard('§9', () => {
   mm.processLive({ type: 'system', subtype: 'turn_duration', duration_ms: 1234, message_count: 3 });
   const said = mm.messages.find((m) => m.role === 'assistant');
   ok(gateOf(said) && gateOf(said.meta) && gateOf(said.meta.turn) && said.meta.turn.durationMs === 1234, 'the result\'s turn meta reaches the turn\'s cards across an afloat message', said && said.meta);
-  // codex / acp keep their place rules: their normalizers never float a bubble
-  for (const h of ['codex', 'opencode']) {
+  // RESTATED (B-f3d9 U1, 主开发 r9904 — the pin read «no harness but claude floats a message»): the float is ONE rule read
+  // from the chip, never from a harness name. codex's normalizer still floats nothing (it has no `_placeByChip` caller — a
+  // row of its own); the ACP normalizer (opencode, antigravity) floats ONLY a message its wrapper LISTS (§14 holds the scene)
+  {
+    let m = null; try { m = createMessageManager('codex', 'mo-codex'); } catch { m = null; }
+    ok(gateOf(m) && gateOf(Array.isArray(m._afloat)) && m._afloat.length === 0 && typeof m._place === 'function', 'codex: the base placement exists and stays idle (its normalizer floats nothing — a row of its own)');
+  }
+  for (const h of ['opencode', 'antigravity']) {
     let m = null; try { m = createMessageManager(h, 'mo-' + h); } catch { m = null; }
-    ok(gateOf(m) && gateOf(Array.isArray(m._afloat)) && m._afloat.length === 0 && typeof m._place === 'function', `${h}: the base placement exists and stays idle (no harness but claude floats a message)`);
+    const idle = !!m && Array.isArray(m._afloat) && m._afloat.length === 0 && typeof m._place === 'function';
+    if (m) {
+      m.processLive({ type: 'acp', kind: 'user', msgId: 'm-x', content: [{ type: 'text', text: 'x' }], peer: null });
+      m.processLive({ type: 'acp', kind: 'user', msgId: 'm-y', content: [{ type: 'text', text: 'y' }], peer: null });
+    }
+    const before = m ? m.afloatIds().length : -1;
+    if (m) m.processLive({ type: 'acp', kind: 'queue_changed', items: [{ id: 'q-x', msgId: 'm-x', preview: 'x', kind: 'user' }], verbs: ['remove', 'reorder', 'edit'] });
+    const x = m ? m.messages.find((y) => y.webuiMsgId === 'm-x') : null;
+    ok(gateOf(idle) && before === 0 && gateOf(x) && S(m.afloatIds()) === S([x.id]) && m.messages[m.messages.length - 1] === x, `${h}: idle until its wrapper LISTS a message — then that one (only) is afloat at the tail (the chip's place, src/queue-chips.js; the ACP normalizer's \`_stampQueueChip\` reads it)`, m && { afloat: m.afloatIds(), order: m.messages.map((y) => y.webuiMsgId) });
+  }
+  {
+    const body = (/\n  _stampQueueChip\(msgId, state, emit\) \{[\s\S]*?\n  \}\n/.exec(read('src/acp-message-manager.js')) || [''])[0];
+    const code = body.replace(/\/\/[^\n]*/g, '');
+    ok(gateOf(/this\._placeByChip\(msg, state\);/.test(code)) && !/\b(?:antigravity|opencode|agy|gemini)\b|backend|harnessId/i.test(code), 'the ACP chip places its bubble through the base\'s ONE reader (`_placeByChip`), and the method names no harness — the harness is a descriptor (its records), never a branch', code.slice(0, 600));
   }
   // THE CENSUS: every card writer places through `_place` — no bare push below the afloat block
   const pushes = (f) => (read(f).match(/messages\.push\(/g) || []).length;
@@ -399,6 +426,124 @@ await guard('§13 m13', () => {
   for (let k = 0; k < 3; k++) { msgs.push({ id: 'new' + k, role: 'assistant', status: 'complete', content: [{ type: 'text', text: 'new ' + k }] }); flush(); }
   ok(S(walkedPerFlush) === S([12000, 1, 1, 1]) && S(indexed) === S(['new0', 'new1', 'new2']) && dropped === 12000, 'm13 after one capped (dropped) flush, each next flush walks only the card placed since — 3/3 new cards indexed; the dropped batch waits for the backfill, never re-walked and re-dropped at every flush', { walkedPerFlush, indexed, dropped });
   ok(gateOf(/cur\.walked\.add\(id\)/.test(read('src/server/search-index.js'))) && verdictOf(/walked: new Set\(\)/.test(read('src/server/search-index.js'))), '…and the hub\'s flushLive keeps that walked set (a dropped batch leaves `sent`, never `walked`)');
+});
+
+// ── §14 B-f3d9 U1 (主开发 r9904): THE ACP ROAD — the chat's order is the order the agent lived ──
+// The owner, in Antigravity: the agent kept running, a message was pushed in, the agent SEEMED to have it, yet the page said
+// queued. True records, an untrue story: the wrapper held it (agy takes no input mid-turn; a turn with subagents stays open
+// until each is done), but the bubble was drawn where it was SENT and every card the agent made afterwards was drawn below
+// it. The records below are the agy wrapper's TODAY (data/bin/agy-wrapper.js — untouched by this unit): the hub's preview +
+// the wrapper's `user` record, queue_changed (publishQueue: the whole queue at every change), queued_input, prompt_start,
+// agent message chunks keyed by step, an invoke_subagent row and its `subagent` card, prompt_end; the drain un-lists a
+// message right before its prompt_start. ONE rule, the harness a descriptor: the ACP normalizer places by the chip exactly as
+// the claude one does (src/message-window.js `_placeByChip` ← src/queue-chips.js `place`). RED on 278f98778: the bubble by its
+// send time (the ACP `_stampQueueChip` never placed; a bubble's arrival closed the running turn's text).
+console.log('§14 B-f3d9 U1: an ACP harness that queues — the order the agent lived (agy-shaped records, as the wrapper writes them today)');
+const ACID = '9c0f0000-0000-4000-8000-0000000000a1';
+const AGY_VERBS = ['remove', 'steer', 'reorder', 'edit'];
+const A = {
+  // the hub's preview (src/adapters/acp.js _buildUserPreview) and the wrapper's own `user` record: one bubble, joined by msgId
+  preview: (text, msgId) => ({ type: 'acp', kind: 'user', msgId, content: [{ type: 'text', text }], peer: null, _fromWebui: true }),
+  user: (text, msgId) => ({ type: 'acp', kind: 'user', msgId, content: [{ type: 'text', text }], peer: null }),
+  start: (n) => ({ type: 'acp', kind: 'prompt_start', promptId: `p${n}-4242`, blocks: 1 }),
+  end: (n, stopReason = 'end_turn') => ({ type: 'acp', kind: 'prompt_end', promptId: `p${n}-4242`, stopReason, error: null }),
+  chunk: (step, text) => ({ type: 'acp', kind: 'update', sessionId: ACID, update: { sessionUpdate: 'agent_message_chunk', messageId: `${ACID}:${step}`, content: { type: 'text', text } } }),
+  spawn: (step) => ({ type: 'acp', kind: 'update', sessionId: ACID, update: { sessionUpdate: 'tool_call', toolCallId: `${ACID}:${step}`, title: 'invoke_subagent', kind: 'other', status: 'in_progress', rawInput: { Role: 'reviewer', TypeName: 'self' } } }),
+  sub: (step, subId, status = 'running') => ({ type: 'acp', kind: 'subagent', subId, toolCallId: `${ACID}:${step}`, status, role: 'reviewer ' + subId, typeName: 'self', task: 'review part ' + subId, spawnStep: step, startedAt: 1, steps: 1 }),
+  queue: (...msgIds) => ({ type: 'acp', kind: 'queue_changed', items: msgIds.map((m) => ({ id: 'q-' + m, msgId: m, preview: m, text: m, ts: 1, kind: 'user', from: null })), turn_id: 'p1-4242', verbs: AGY_VERBS, fresh: true }),
+  queued: (msgId) => ({ type: 'acp', kind: 'queued_input', msg_id: msgId, turn_id: 'p1-4242' }),
+};
+const aLabel = (m) => {
+  const t = textOf(m);
+  if (m.role === 'user') return t.slice(0, 1) + (m.queueState ? `[${m.queueState}]` : '');
+  if (m.role === 'tool') return m.taskInfo && m.taskInfo.subId ? 'sub:' + m.taskInfo.subId : 'tool';
+  if (m.role === 'assistant') return 'said:' + t.slice(0, 10);
+  return /^Interrupted/.test(t) ? 'I' : 'sys:' + t.slice(0, 10);
+};
+const aOrder = (mm) => mm.messages.map(aLabel);
+const clone = (r) => JSON.parse(JSON.stringify(r));
+const idsOf = (mm) => mm.messages.map((m) => m.id);
+function liveA(records, id = 'mo-acp', harness = 'antigravity') {
+  const mm = createMessageManager(harness, id);
+  const ops = []; mm.onOp((o) => { if (o.op !== 'meta') ops.push(o); });
+  for (const r of records) mm.processLive(clone(r));
+  return { mm, ops };
+}
+/** The client's model of the live ops (src/lib/chat-view.js: a create with `before` goes before that card, a move by moveVerdict). */
+const replayA = (ops) => {
+  const list = [];
+  for (const op of ops) {
+    if (op.op === 'create') { if (list.some((m) => m.id === op.message.id)) continue; const i = op.before ? list.findIndex((m) => m.id === op.before) : -1; if (i >= 0) list.splice(i, 0, op.message); else list.push(op.message); }
+    else if (op.op === 'move') { const v = QC.moveVerdict({ from: op.from, to: op.to, start: 0, end: list.length }); if ((v && v.kind) !== 'in-place') return null; const i = list.findIndex((m) => m.id === op.id); const [m] = list.splice(i, 1); list.splice(op.to, 0, m); }
+  }
+  return list.map((m) => m.id);
+};
+// THE SCENE: a turn starts two subagents; M is sent while it runs (the wrapper queues it); the turn goes on; it ends; the
+// drain un-lists M (right before its prompt_start) and M's own turn answers it
+const HEAD = () => [A.preview('A start two reviewers', 'm-a'), A.user('A start two reviewers', 'm-a'), A.start(1), A.chunk(2, 'Starting two reviewers'), A.spawn(3), A.sub(3, 's1')];
+const SENT = (msgId = 'm-m', text = 'M the mid-turn message') => [A.preview(text, msgId), A.user(text, msgId), A.queue(msgId), A.queued(msgId)];
+const SINCE = () => [A.spawn(5), A.sub(5, 's2'), A.sub(3, 's1', 'completed'), A.chunk(7, 'Both reviewers reported')];
+const SCENE = () => [...HEAD(), ...SENT(), ...SINCE()];
+const LAND = () => [A.end(1), A.queue(), A.start(2), A.chunk(9, 'reply to M'), A.end(2)];
+const MID_ORDER = ['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M[queued]'];
+const END_ORDER = ['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M', 'said:reply to M'];
+
+await guard('§14 below', () => {
+  const { mm, ops } = liveA(SCENE());
+  const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
+  ok(S(aOrder(mm)) === S(MID_ORDER) && gateOf(m) && S(mm.afloatIds()) === S([m.id]), 'a message queued while a turn with a subagent runs is drawn BELOW the cards made since — the second subagent\'s card and the text after it stand above it; afloat at the tail, «queued» (RED: today it is drawn by its send time, between the two subagent cards)', aOrder(mm));
+  const n0 = ops.length;
+  for (const r of [A.spawn(8), A.sub(8, 's3'), A.sub(5, 's2', 'completed')]) mm.processLive(clone(r));
+  ok(aOrder(mm).slice(-2).join() === 'sub:s3,M[queued]' && mm.messages[mm.messages.length - 1] === m && !ops.slice(n0).some((o) => o.op === 'move'), '…and it STAYS below the cards made after it: a third subagent\'s card goes above it, an edit of a card above it moves nothing (no move op)', aOrder(mm));
+  ok(S(replayA(ops)) === S(idsOf(mm)), '…and the ops say where: a client replaying them (each create above it carries `before`) holds the server\'s order, card for card', { client: replayA(ops), server: idsOf(mm) });
+});
+await guard('§14 lands', () => {
+  const { mm, ops } = liveA(SCENE());
+  const m = mm.messages.find((x) => x.webuiMsgId === 'm-m');
+  mm.processLive(clone(A.end(1)));
+  const said = mm.messages.filter((x) => x.role === 'assistant');
+  ok(said.length === 2 && gateOf(said.every((x) => x.status === 'complete')) && aOrder(mm).slice(-1)[0] === 'M[queued]' && S(mm.afloatIds()) === S([m.id]), 'the turn\'s end closes EVERY text card of the turn — the finalize scan passes the afloat bubble below them — and the bubble still waits: the wrapper still lists it', { said: said.map((x) => x.status), order: aOrder(mm) });
+  mm.processLive(clone(A.queue()));
+  ok(m.queueState === null && mm.afloatIds().length === 0 && mm.messages[mm.messages.length - 1] === m && mm.messages[mm.messages.length - 2].role === 'assistant', 'the record that UN-LISTS it (the wrapper shifts it right before its prompt_start) lands it: no chip, nothing afloat, the last card — the head of the turn that takes it', aOrder(mm));
+  for (const r of [A.start(2), A.chunk(9, 'reply to M'), A.end(2)]) mm.processLive(clone(r));
+  ok(S(aOrder(mm)) === S(END_ORDER), 'the whole order is the order the agent lived: the first turn whole, then M, then its answer (RED: today M sits between the subagent cards, far above its answer)', aOrder(mm));
+  ok(S(userTurns(mm)) === S(['A', 'M']), '…and the minimap / table of contents open M\'s turn AT M (the cards drawn above it while it waited belong to the running turn)', userTurns(mm));
+  ok(S(replayA(ops)) === S(idsOf(mm)), '…and a client replaying the live ops holds the same order', { client: replayA(ops), server: idsOf(mm) });
+});
+await guard('§14 two', () => {
+  const recs = [...HEAD(), ...SENT('m-m', 'M first'), A.preview('N second', 'm-n'), A.user('N second', 'm-n'), A.queue('m-m', 'm-n'), A.queued('m-n'), ...SINCE()];
+  const { mm, ops } = liveA(recs);
+  ok(S(aOrder(mm)) === S(['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M[queued]', 'N[queued]']), 'two messages queued mid-turn wait at the tail in the order SENT, below every card the turn drew since (RED: today both are drawn by their send time, above the second subagent\'s card)', aOrder(mm));
+  for (const r of [A.end(1), A.queue('m-n'), A.start(2), A.chunk(9, 'reply to M'), A.end(2), A.queue(), A.start(3), A.chunk(11, 'reply to N'), A.end(3)]) mm.processLive(clone(r));
+  ok(S(aOrder(mm)) === S(['A', 'said:Starting t', 'sub:s1', 'sub:s2', 'said:Both revie', 'M', 'said:reply to M', 'N', 'said:reply to N']), 'each lands at the head of the turn that takes it, in the order sent — M, its answer, N, its answer (the drain takes the queue\'s head; N waits afloat below M\'s turn until its own un-listing)', aOrder(mm));
+  ok(S(replayA(ops)) === S(idsOf(mm)), '…and a client replaying the live ops (N\'s float below M is one move op) holds the same order', { client: replayA(ops), server: idsOf(mm) });
+});
+await guard('§14 reload', async () => {
+  const all = [...SCENE(), ...LAND()], cut = SCENE().length;
+  const { mm: lv } = liveA(all, 'mo-acp-r');
+  const half = createMessageManager('antigravity', 'mo-acp-r');
+  half.convertHistory(all.slice(0, cut).map(clone));
+  ok(S(aOrder(half)) === S(MID_ORDER) && half.afloatIds().length === 1, 'a reload in the middle (the hub rebuilds from the wrapper\'s buffer: the same records) draws what the live view drew at that instant — the message afloat at the tail, «queued», below both subagents\' cards (RED: today the rebuild draws it by its send time too)', aOrder(half));
+  for (const r of all.slice(cut)) half.processLive(clone(r));
+  ok(S(idsOf(half)) === S(idsOf(lv)) && S(aOrder(lv)) === S(END_ORDER), '…and the live records after it land it exactly where the live view did — card for card, by id', { rebuilt: aOrder(half), live: aOrder(lv) });
+  const whole = createMessageManager('antigravity', 'mo-acp-r'); whole.convertHistory(all.map(clone));
+  const sliced = createMessageManager('antigravity', 'mo-acp-r'); await sliced.convertHistoryAsync(all.map(clone), { budgetMs: 1e9 });
+  ok(S(idsOf(whole)) === S(idsOf(lv)) && S(idsOf(sliced)) === S(idsOf(lv)), 'the whole conversation rebuilt (convertHistory, and the time-sliced convertHistoryAsync) draws the live order', { whole: aOrder(whole), sliced: aOrder(sliced) });
+});
+await guard('§14 text', () => {
+  const { mm, ops } = liveA([A.preview('A read the diff', 'm-a'), A.user('A read the diff', 'm-a'), A.start(1), A.chunk(2, 'Reading the diff'), ...SENT(), A.chunk(2, ' and the tests')]);
+  const said = mm.messages.filter((x) => x.role === 'assistant');
+  const creates = ops.filter((o) => o.op === 'create' && o.message.role === 'assistant').length;
+  ok(said.length === 1 && textOf(said[0]) === 'Reading the diff and the tests' && said[0].status === 'streaming' && creates === 1 && S(aOrder(mm)) === S(['A', 'said:Reading th', 'M[queued]']), 'the running text card is NOT split by the bubble\'s arrival: its next chunk goes on in the SAME card, above the bubble, still streaming — one card, one create (RED: today the arrival closes the turn\'s text and the next chunk opens a second card below the bubble)', { said: said.map((x) => [textOf(x), x.status]), creates, order: aOrder(mm) });
+});
+await guard('§14 steer', () => {
+  // the chip's press on this harness (U1b): the wrapper moves the message to the queue's head, stops the running turn (a
+  // restart), says so, and the new process drains it first — data/bin/agy-wrapper.js handleQueueOp 'steer' + stopRunningTurn
+  const { mm } = liveA([...SCENE(), { type: 'acp', kind: 'queue_op_result', op: 'steer', id: 'q-m-m', ok: true, msg_id: 'm-m' }, A.queue('m-m'), A.end(1, 'cancelled'),
+    { type: 'acp', kind: 'notice', level: 'info', text: 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and your message runs now on the same conversation.', noticeKind: 'steer-restart' },
+    A.queue(), A.start(2), A.chunk(9, 'reply to M'), A.end(2)]);
+  const o = aOrder(mm), i = o.indexOf('I');
+  ok(i === 5 && gateOf(String(o[i + 1]).startsWith('sys:Steered')) && S(o.slice(i + 2)) === S(['M', 'said:reply to M']), 'a STEER where the steer is a stop: the bubble waits below the stop\'s «Interrupted» and the wrapper\'s notice, then lands at the head of the turn that takes it (RED: today it sits between the subagent cards, above the stop it caused)', o);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

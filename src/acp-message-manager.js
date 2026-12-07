@@ -29,8 +29,15 @@
  *                                 (ordered options with kinds) on the tool card
  *   permission_resolved         → allowed/denied on that card
  *   session/config              → init card + status (model/mode/modes/models)
+ *   prompt_start                → a turn is live (a bubble that arrives now
+ *                                 never closes its text)
  *   prompt_end                  → finalize streams; cancelled → Interrupted,
  *                                 refusal/max_* → notice, error → error card
+ *   queue_changed / queued_input → the chip on the bubble AND its place
+ *                                 (B-f3d9 U1: listed ⇒ afloat below every card
+ *                                 drawn since; un-listed ⇒ it lands at the head
+ *                                 of the turn that takes it — the base's ONE
+ *                                 rule, src/message-window.js `_placeByChip`)
  *   notice                      → system card (level error → error status)
  *
  * Also exports AcpSessionMessages — the store-side reader (raw/tail/slice/
@@ -189,6 +196,7 @@ class AcpMessageManager extends MessageWindow {
     this._seenInit = false;
     this._goalState = null;
     this._lastPromptText = null;
+    this._turnLive = false;               // B-f3d9 U1: between a prompt_start and its prompt_end
   }
 
   // Content-derived ids (R0): rebuild reproduces the same ids for the same
@@ -247,7 +255,8 @@ class AcpMessageManager extends MessageWindow {
   _finalizeStreaming(emit) {
     for (let i = this.messages.length - 1; i >= 0; i--) {
       const m = this.messages[i];
-      if (m.role === 'user' && m.originKind !== 'peer-message') break;
+      // B-f3d9 U1: never at an AFLOAT bubble — it sits below the turn's cards, not where the turn began (the claude twin's r2 M2)
+      if (m.role === 'user' && m.originKind !== 'peer-message' && !this._afloat.includes(m)) break;
       if (m.status === 'streaming') {
         m.status = 'complete';
         if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: 'complete' } });
@@ -277,7 +286,9 @@ class AcpMessageManager extends MessageWindow {
       case 'session': return this._processSession(record, emit);
       case 'config': return this._processConfig(record, emit);
       case 'user': return this._processUser(record, emit);
-      case 'prompt_start': return;
+      // B-f3d9 U1 (主开发 r9904): the turn is LIVE from its prompt_start to its prompt_end — a person's bubble that arrives in
+      // between never closes the running turn's text (`_processUser`)
+      case 'prompt_start': this._turnLive = true; return;
       case 'prompt_end': return this._processPromptEnd(record, emit);
       case 'update': return this._processUpdate(record.update || {}, emit, !!record.replay);
       case 'permission_request': return this._processPermissionRequest(record, emit);
@@ -317,6 +328,13 @@ class AcpMessageManager extends MessageWindow {
     const id = this.userMessageIds.get(String(msgId));
     const msg = id ? this.messageIndex.get(id) : null;
     if (!msg) return false;
+    // THE CHAT'S ORDER IS THE ORDER THE AGENT LIVED (B-f3d9 U1, 主开发 r9904 — the claude twin's rule, one rule for every
+    // harness): the chip's state says where the bubble is drawn (src/queue-chips.js `place`). A message the wrapper LISTS
+    // ('queued') is afloat below every card the running turn draws since; the listing that un-lists it (no state: the
+    // wrapper shifted it to run it, right before its prompt_start) lands it at the head of the turn that takes it. The
+    // harness says «I queue this way» only by its records — a wrapper that publishes its queue and names the msgId
+    // (queue_changed); one that never lists a message never floats one. No harness id is read.
+    this._placeByChip(msg, state);
     if (msg.queueState === state) return true;
     msg.queueState = state;
     if (state === 'queued') this._queuedMsgIds.add(String(msgId)); else this._queuedMsgIds.delete(String(msgId));
@@ -348,7 +366,9 @@ class AcpMessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'meta', subtype: 'queue-result', queueOp: rec.op, id: String(rec.id || ''), ok, reason: rec.reason || null, text: text || null });
     if (ok) {
       // 'reorder'/'edit' leave the bubble a queued message of yours — only a
-      // removal changes what it means. (ACP has no steer.)
+      // removal changes what it means. A steer (agy: the running turn is
+      // stopped and the message runs first) is said by the listing that
+      // un-lists it: it lands at the head of the turn that takes it.
       if (rec.op === 'remove') this._stampQueueChip(rec.msg_id || rec.msgId, 'removed', emit);
       return;
     }
@@ -410,6 +430,7 @@ class AcpMessageManager extends MessageWindow {
     if (Array.isArray(rec.models)) this._status.models = rec.models.map((m) => ({ id: String(m.id), label: m.label || String(m.id) }));
   }
   _processSession(rec, emit) {
+    this._turnLive = false;   // B-f3d9 U1: a new agent process runs no turn yet (a process that died mid-turn wrote no prompt_end)
     this._status.agentInfo = rec.agentInfo || null;
     this._status.sessionId = rec.sessionId || null;
     this._applyConfig(rec);
@@ -446,7 +467,9 @@ class AcpMessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
-    this._finalizeStreaming(emit);
+    // B-f3d9 U1: a bubble that arrives while a turn is LIVE (prompt_start … prompt_end) never closes that turn's text — the
+    // agent has not read it; its next chunk goes on in the same card, above the bubble (afloat once the wrapper lists it)
+    if (!this._turnLive) this._finalizeStreaming(emit);
     const msgId = rec.msgId ? String(rec.msgId) : null;
     if (msgId) {
       const existingId = this.userMessageIds.get(msgId);
@@ -470,6 +493,8 @@ class AcpMessageManager extends MessageWindow {
   }
 
   _processPromptEnd(rec, emit) {
+    this._turnLive = false;
+    this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
     this._finalizeStreaming(emit);
     const reason = rec.stopReason || 'end_turn';
     if (reason === 'cancelled') {
