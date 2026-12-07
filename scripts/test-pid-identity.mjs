@@ -1261,11 +1261,45 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       'r8789 / r9727: nameRoad — a road with no words throws; a daemon the end named and LEFT that STILL STANDS is counted and the verdict red, whether the named road ran or not; one GONE is said as ended and not counted', { b: vBefore.line, a: vAfter.line, g: vGone.line, jB, jA });
     // its two REDs: the lib as lined (no left count: «standing after its end: 0», a plain green over a daemon that stands) and a copy that counts
     // every left daemon, gone or not
-    const KN = await import(pathToFileURL(plant('left-none', "  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0),", "  if (v.named > 0) return { judged: true, pass: v.standing.length === 0,", "  const leftWords = leftNow.length ? ", "  const leftWords = false ? ")).href);
+    const KN = await import(pathToFileURL(plant('left-none', "  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0,", "  if (v.named > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && sh === 0,", "  const leftWords = leftNow.length ? ", "  const leftWords = false ? ")).href);
     const hN = KN.createHeld(q); hN.leave(OUT, { pid: lStand.pid, starttime: lStand.starttime }); const vN = KN.verdict(hN), jN = KN.verdictJudged(vN);
     const KE = await import(pathToFileURL(plant('left-every', "  const leftStanding = leftNow.filter((x) => x.stands), leftGone", "  const leftStanding = leftNow.filter(() => true), leftGone")).href);
     const hEvery = KE.createHeld(q); hEvery.leave(OUT, lGone); const vE = KE.verdict(hEvery);
     ok(jN.pass === true && !/LEFT/.test(vN.line) && vE.left === 1, 'r9727 REDs: the lib as lined lets a daemon it left STAND under «standing after its end: 0», a plain green; a copy that counts every left daemon counts the GONE one too', { n: vN.line, jN, e: vE.line });
+    // 主开发 r9806 (2) / r9809 (3) (B-1279): THE MACHINE's SHARED SHORT SOCKET FOLDER, JUDGED BY THE RUN's OWN PROFILE IDS. A start handed no
+    // place of its own falls back to it — the product's own two roads, driven here against a STAND-IN for the machine's base: socket-dir's
+    // decision with a home too long for the keeper's names (the driver road's short folder), and the attach road's per-config folder. The
+    // run's entries there (its profile's folder, its namespace) are each a CROSS; the owner's beside them (a browser the owner starts while a
+    // row runs) is never the run's; a start handed its own short runtime folder makes nothing there. Read by names; nothing removed or
+    // signalled; the machine's own folder is read only for the REAL process table (a stand-in table reads the folder its leg hands in)
+    const SDR = require(path.join(REPO, 'src/socket-dir.js')), BPR = require(path.join(REPO, 'src/browser-profiles.js'));
+    const ATT = require(path.join(REPO, 'src/browser-attach.js')), ATLc = require(path.join(REPO, 'src/server/browser-attach-launch.js'));
+    const UIDs = process.getuid(), SBs = path.join(KR, 's'), SHD = path.join(SBs, `vs-ab-${UIDs}`), LONGH = path.join(KR, 'h'.repeat(60));
+    fs.mkdirSync(SBs, { recursive: true, mode: 0o700 });
+    const fell = SDR.decideSocketRoot({ names: BPR.KEEPER_SOCKET_NAMES, env: { HOME: LONGH }, base: SBs, uid: UIDs });   // the driver road: no place of its own
+    const OWNA = 'bp-0000a0c1', OWNN = 'bp-0000a0c4', THEIRS = 'bp-0000a0c2';
+    const attd = ATLc.ensureSocketDir(ATT.attachSocketDir({ base: SBs, uid: UIDs, profileId: OWNA }));   // the attach road: the run's config
+    fs.mkdirSync(path.join(SHD, 'namespaces', `vs-${OWNN}`), { recursive: true, mode: 0o700 });   // the driver road's namespace of the run's profile
+    fs.mkdirSync(path.join(SHD, THEIRS), { mode: 0o700 });   // the OWNER's browser, started while the row runs
+    const shq = { ...q, shared: { dir: SHD } };
+    const hSh = K.createHeld(shq); hSh.ownName(OWNA); hSh.ownName(OWNN); const vSh = K.verdict(hSh), jSh = K.verdictJudged(vSh);
+    const hOk = K.createHeld(shq); hOk.ownName('bp-0000a0c3'); const vOk = K.verdict(hOk), jOk = K.verdictJudged(vOk);   // a run whose starts each had a place of its own
+    const keptS = SDR.decideSocketRoot({ names: BPR.KEEPER_SOCKET_NAMES, env: { HOME: LONGH, XDG_RUNTIME_DIR: '/x' }, base: path.join(KR, 's2'), uid: UIDs });   // its own short runtime folder
+    ok(fell.use === SHD && attd.ok === true && vSh.shared === 2 && jSh.pass === false && /MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER .*: 2 — bp-0000a0c1, namespaces\/vs-bp-0000a0c4$/.test(vSh.line) && !vSh.line.includes(THEIRS)
+      && vOk.shared === 0 && jOk.pass === true && !/shared short socket folder|SHARED SHORT SOCKET FOLDER/.test(vOk.line)   // nothing of the run's there: the line as it was
+      && keptS.needed === false && !fs.existsSync(path.join(KR, 's2'))
+      && K.createHeld(q).shared === null && K.createHeld({ say: () => {} }).shared !== null
+      && K.sharedSocketDir(UIDs) === BPR.socketDirDecision({ names: BPR.KEEPER_SOCKET_NAMES, home: '/', uid: UIDs }).dir && K.sharedSocketDir(UIDs) === ATT.attachSocketDir({ uid: UIDs, profileId: OWNA }).parent,
+      "主开发 r9806 / r9809 (B-1279): the machine's shared short socket folder, judged by the run's OWN profile ids — a start with no place of its own falls back to it (the driver road's short folder, the attach road's config folder): each entry of the run there is a CROSS, named; the owner's beside it never counted; a start handed its own short runtime folder makes nothing there; the folder's spelling is the product's (both roads)",
+      { fell, attd, sh: vSh.line, ok: vOk.line, kept: keptS.needed });
+    // its two REDs: a copy whose verdict never counts the shared folder (a plain green over the run's entry), and a copy that takes every
+    // entry there for the run's (the owner's own browser read as the run's — judged by time or presence alone)
+    const KSN = await import(pathToFileURL(plant('shared-none', "  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0,", "  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0),")).href);
+    const hSN = KSN.createHeld(shq); hSN.ownName(OWNA); const jSN = KSN.verdictJudged(KSN.verdict(hSN));
+    const KSA = await import(pathToFileURL(plant('shared-any', "mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3)));", "mine = () => true;")).href);
+    const hSA = KSA.createHeld(shq); const vSA = KSA.verdict(hSA);
+    ok(jSN.pass === true && vSA.shared >= 2 && vSA.line.includes(THEIRS),
+      "r9806 / r9809 REDs: a copy whose verdict never counts the shared folder passes over the run's entry (a plain green); a copy that takes every entry there for the run's counts the owner's own browser", { jSN, sa: vSA.line });
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
     const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index), s)); return !!first && first.index < m.index; }).map(([f]) => f);
