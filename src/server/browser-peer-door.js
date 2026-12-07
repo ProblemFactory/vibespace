@@ -43,6 +43,12 @@ function pictureFence(a) {
   if (a && a.scrubOutput) return { code: 'picture_unreadable', why: 'secret_on_page' };
   return null;
 }
+/** 主开发 r9999 (3): a refusal's NUMBERS (a ratio refusal's detail: the scales, the device ratio, the window, the image) on this side's own
+ *  warn line — numbers only, each by its name (never page text), at most 12; never on the answer */
+function pictureNumbers(d) {
+  if (!d || typeof d !== 'object') return '';
+  return Object.entries(d).filter(([k, v]) => /^[A-Za-z]{1,16}$/.test(k) && typeof v === 'number' && Number.isFinite(v)).slice(0, 12).map(([k, v]) => `${k} ${v}`).join(', ');
+}
 /** the codes a picture's refusal crosses with (every other the keeper answers is picture_unreadable; its own code said on this side) */
 const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind', 'scope_unavailable', 'grant_ended']);   // r9750 (f): the keeper's own refusal by its name
 /** 主开发 r7996 (1): THE VAULT's FILL FENCE BY THE PERSON's ROAD's OWN VERDICT (src/routes/browser.js liveFillRefusal): the re-check after a
@@ -244,7 +250,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
         // the lease, the link and the row read again (r7319 M4): an untick or an End link while the capture ran — no bytes leave
         const after = !(k.leasesFor(bk) || []).some((l) => !!l && l.profileId === profileId) ? no('grant_ended') : !stands() ? ended() : null;
         if (after) return after;
-        if (!pic || !pic.ok) { log.warn?.(`[peer-link] ${bk} on ${profileId}: a picture NOT TAKEN — ${(pic && pic.code) || 'no answer'}${pic && pic.why ? ` (${pic.why})` : ''}`); return no(PICTURE_ANSWERS.includes(pic && pic.code) ? pic.code : 'picture_unreadable'); }
+        if (!pic || !pic.ok) { const nums = pictureNumbers(pic && pic.detail); log.warn?.(`[peer-link] ${bk} on ${profileId}: a picture NOT TAKEN — ${(pic && pic.code) || 'no answer'}${pic && pic.why ? ` (${pic.why})` : ''}${nums ? ` — ${nums}` : ''}`); return no(PICTURE_ANSWERS.includes(pic && pic.code) ? pic.code : 'picture_unreadable'); }
         return { ok: true, v: 1, picture: pic.png, line: { width: pic.width, height: pic.height, lease: h.created ? 'new' : 'kept', at } };
       }
       const x = await k.execForLease(profileId, bk, argv, { timeout: COMMAND_MS });

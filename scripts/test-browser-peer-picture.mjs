@@ -5,7 +5,8 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //   ① THE FIELD TABLE's census: every input type of the HTML standard is a row (cover, or shown with its reason); a type the table
 //      does not name answers FIELD_UNKNOWN and REFUSES the picture (never shown). RED: a copy of the table missing «password».
 //   ② THE RATIO (F1): dpr × the visual viewport's scale against the image's height over the viewport's, ±0.5 % — the base and the
-//      pinch the measure read pass; a picture 1 % off, or a number not read, is NOT TAKEN (ratio).
+//      pinch the measure read pass; a picture 1 % off, or a number not read, is NOT TAKEN (ratio). r9999: the scale that places the
+//      cover (the layout metrics') against the read's own — two scales seen apart NOT TAKEN (ratio). RED: a copy without that check.
 //   ③ THE SIZE before any decode (2048² px, 12 MiB of PNG) and as it leaves (4 MiB after the cover) — picture_too_large past each.
 //   ④ ONE READ: a field to cover gives its box; an open list or picker (F2: `:open`), a focused field the page marks invalid (F2/F2b:
 //      its bubble paints inside the picture and no read sees it), a document in design mode, an unnamed field — each NOT TAKEN by name.
@@ -19,6 +20,8 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //   ⑨ (主开发 r9750) FRAMES OF EVERY KIND by the browser's own word (pierceFacts: frame owners and closed roots; the frame tree's
 //      children), the second read's field kind/type compared; THE READ RUN by a fast runner over a stand-in document — every field kind,
 //      an open shadow root's field, the focus followed into it, an object counted a frame. RED: a copy whose selector lost «textarea».
+//      r9999: a TEMPLATE's content is inert — a frame element inside it (in the light tree and in an open shadow root) is no owner, the
+//      picture TAKEN. RED: a copy that still walks a template's content.
 // Run: node scripts/test-browser-peer-picture.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,13 +62,21 @@ console.log('② the ratio (F1): dpr × scale against the image\'s height over t
   ok(!off.ok && off.why === 'ratio' && !none.ok && none.why === 'ratio', 'a picture 1 % off its scale, or a number not read, is NOT TAKEN (ratio)', { off, none });
   // 主开发 r9891: THE WINDOW, both axes — a scroll bar inside the window at each real ratio (the fourth real read: the visual viewport 798,
   // the window and the picture 813); a true mismatch (another session's emulation) still refused
-  const bar = [1, 2, 1.5].map((d) => P.ratioVerdict({ scale: 1, dpr: d, viewportH: 798, innerH: 813, innerW: 600, imageH: Math.round(813 * d), imageW: 600 * d }));
-  const side = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 600, innerH: 600, innerW: 800, imageH: 600, imageW: 800 });
-  const emu = P.ratioVerdict({ scale: 1, dpr: 2, viewportH: 900, innerH: 900, innerW: 600, imageH: 1200, imageW: 1600 }), wide = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 813, innerH: 813, innerW: 600, imageH: 813, imageW: 800 });
+  const bar = [1, 2, 1.5].map((d) => P.ratioVerdict({ scale: 1, readScale: 1, dpr: d, viewportH: 798, innerH: 813, innerW: 600, imageH: Math.round(813 * d), imageW: 600 * d }));
+  const side = P.ratioVerdict({ scale: 1, readScale: 1, dpr: 1, viewportH: 600, innerH: 600, innerW: 800, imageH: 600, imageW: 800 });
+  const emu = P.ratioVerdict({ scale: 1, readScale: 1, dpr: 2, viewportH: 900, innerH: 900, innerW: 600, imageH: 1200, imageW: 1600 }), wide = P.ratioVerdict({ scale: 1, readScale: 1, dpr: 1, viewportH: 813, innerH: 813, innerW: 600, imageH: 813, imageW: 800 });
   ok(bar.every((v) => v.ok) && bar.map((v) => v.ratio).join() === '1,2,1.5' && side.ok, 'a scroll bar INSIDE the window, on either axis, at ratio 1, 2 and 1.5: taken; each box mapped by the scale × the ratio', { bar, side });
   ok(!emu.ok && emu.why === 'ratio' && !wide.ok && wide.why === 'ratio', 'a true mismatch — a picture of another size than the window at its ratio (another session\'s emulation), or wider than the window — still NOT TAKEN (ratio)', { emu, wide });
   const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "  const winH = Number(innerH) > 0 ? Number(innerH) : Number(viewportH) * s;", "  const winH = Number(viewportH) * s;", 'the visual viewport'), 'ratio-visual-viewport');
-  ok(!RED.ratioVerdict({ scale: 1, dpr: 1, viewportH: 798, innerH: 813, innerW: 600, imageH: 813, imageW: 600 }).ok, 'RED (a copy judging the visual viewport, as the fourth real read had it): a page that scrolls sideways is refused — ② reads it');
+  ok(!RED.ratioVerdict({ scale: 1, readScale: 1, dpr: 1, viewportH: 798, innerH: 813, innerW: 600, imageH: 813, imageW: 600 }).ok, 'RED (a copy judging the visual viewport, as the fourth real read had it): a page that scrolls sideways is refused — ② reads it');
+  // 主开发 r9999: THE SCALE THAT PLACES THE COVER — the window holds the picture whatever the scale (a pinch ×2 keeps innerHeight 600 and
+  // the picture 600 px at ratio 1), so the layout metrics' scale, which maps every box, is judged against the read's own
+  const win = { dpr: 1, viewportH: 300, innerH: 600, innerW: 400, imageH: 600, imageW: 400 };
+  const same = P.ratioVerdict({ ...win, scale: 2, readScale: 2 }), apart = P.ratioVerdict({ ...win, scale: 2, readScale: 1 }), unread = P.ratioVerdict({ ...win, scale: 2 }), noWin = P.ratioVerdict({ scale: 2, readScale: 1, dpr: 1, viewportH: 300, imageH: 600 });
+  ok(same.ok && same.ratio === 2 && !apart.ok && apart.why === 'ratio' && apart.scale === 2 && apart.readScale === 1 && !unread.ok && unread.why === 'ratio' && !noWin.ok && noWin.why === 'ratio',
+    'the scale that places the cover is the read\'s own: the same scale taken (each box mapped by it); a pinch the metrics and the read saw apart, or a read\'s scale not handed while the window judges, NOT TAKEN (ratio) — never mapped', { same, apart, unread, noWin });
+  const NOSCALE = MC.load('src/browser-peer-picture.js', anchored(PSRC, "  if ((Number(innerH) > 0 || readScale !== undefined) && !(scaleOff <= PICTURE_BOUNDS.ratioTolerance)) return", "  if (false) return", 'no scale check'), 'ratio-no-scale');
+  ok(NOSCALE.ratioVerdict({ ...win, scale: 2, readScale: 1 }).ok === true, 'RED (a copy without the scale check, as the follow had it): two scales seen apart are mapped and the picture taken — ② reads it');
 }
 
 console.log('③ the size before any decode, and as it leaves');
@@ -165,6 +176,17 @@ console.log('⑨ r9750: frames of every kind by the browser\'s own word; the sec
   const RED_ID = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", "    if (x.frameId || FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) {", 'frame id counts'), 'frame-id-counts');
   ok(P.pierceFacts(REAL).owners === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], ...P.pierceFacts(REAL) }).ok === true && RED_ID.pierceFacts(REAL).owners > 0,
     'r9834: a page whose document and root element carry its OWN frame\'s id (the real shape) holds NO frame owner — the picture is not refused; RED: a copy counting a frame id alone refuses every real page', { real: P.pierceFacts(REAL), red: RED_ID.pierceFacts(REAL) });
+  // 主开发 r9999: A TEMPLATE's CONTENT IS INERT — never drawn, in no frame tree: a frame element kept there until a click (a shop's video,
+  // a consent embed) is no frame owner; the picture TAKEN (the light tree's template and one inside an open shadow root)
+  const TPL = { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'BODY', children: [
+    { nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] },
+    { nodeName: 'TEMPLATE', children: [], templateContent: { nodeName: '#document-fragment', children: [{ nodeName: 'IFRAME', attributes: ['src', 'https://video.example.test/embed/1'] }] } },
+    { nodeName: 'X-CARD', shadowRoots: [{ shadowRootType: 'open', children: [{ nodeName: 'TEMPLATE', children: [], templateContent: { nodeName: '#document-fragment', children: [{ nodeName: 'EMBED' }, { nodeName: 'X-IN', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] } }] }] },
+  ] }] }] };
+  const RED_TPL = MC.load('src/browser-peer-picture.js', anchored(PSRC, "    if (x.contentDocument) st.push(x.contentDocument);\n  }\n  return { closed, owners, named };", "    if (x.contentDocument) st.push(x.contentDocument);\n    if (x.templateContent) st.push(x.templateContent);\n  }\n  return { closed, owners, named };", 'template walked'), 'template-walked');
+  const tf = P.pierceFacts(TPL), tr = RED_TPL.pierceFacts(TPL);
+  ok(tf.owners === 0 && tf.closed === 0 && P.closedShadowRoots(TPL) === 0 && P.readVerdict({ viewport: { w: 1, h: 1, scale: 1 }, dpr: 1, fields: [], childFrames: 0, ...tf }).ok === true && tr.owners === 2 && tr.closed === 1,
+    'r9999: a frame element (and a closed root) inside a TEMPLATE\'s inert content — in the light tree and in an open shadow root — counts nothing: no owner, the picture TAKEN; RED: a copy that still walks a template\'s content refuses the page as a frame', { cured: tf, red: tr });
   const vp = { viewport: { w: 100, h: 60, scale: 1 }, dpr: 1, fields: [] };
   ok(P.readVerdict({ ...vp, childFrames: 1 }).why === 'frame' && P.readVerdict({ ...vp, owners: 1 }).why === 'frame' && P.readVerdict(vp).ok,
     'a child in the frame tree, or a frame owner in the pierced document: NOT TAKEN (frame) — whatever the read\'s elements named');

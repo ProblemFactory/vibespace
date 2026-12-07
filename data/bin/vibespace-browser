@@ -175,7 +175,8 @@ PAGE VERBS (your own browser, or the attachment you name):
   vibespace-browser get text|html|value|title|url @ref · is visible @ref · find role button click --name …
   vibespace-browser screenshot <path> [--annotate] · pdf <path> · eval "<js to READ the page>"
     (a linked VibeSpace's profile, --profile peer:<link>/<profile>: screenshot <file.png> — the viewport; every form field's box is
-     covered, what the page draws outside its fields is the page's; a frame of any kind, an open list, a page that moved: not taken)
+     covered, what the page draws outside its fields is the page's; a frame of any kind, an open list, a page that moved: not taken;
+     its limits: an editor that draws its own text, a page that echoes what was typed, a field that came and went during the take)
                                                   (files are written under the project, ${TEMP_DIR} or ~/Downloads only)
   vibespace-browser tab list|new [url]|close [id]|<id> · back · forward · reload · wait <ms|@ref> · scroll down 600
                                                   (YOUR tabs only: on a shared profile another conversation's or the
