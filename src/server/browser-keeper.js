@@ -5063,8 +5063,21 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       let b = null;
       try { b = await rt.exec(ns, [...pin, 'tab', id, '--json'], { ...opts, timeout }); } catch (e) { b = { ok: false, error: String(e && e.message) }; }
       if (!execFailed(b)) {
-        let json = (b && b.json) || null;
+        let json = (b && b.json) || null, ready = null;
         if (url) {
+          // B-23e3 unit (a) (主开发 r9690 / r9705): THE TAB IS SENT TO ITS ADDRESS ONLY AFTER THE DIALOG WATCH HAS ARMED IT and, where the
+          // profile has a planned place, after the location hold has SET it — both under ONE bound (the hold's own); at the bound it is
+          // sent all the same and SAID (never left unsent, never silently unwatched). The tab is the keeper's own empty one (made above),
+          // so the address's document is born watched (row 2776: armed 13 / 34 ms after the birth, seen, one record). The watch is the one
+          // the keeper already holds (setPaintWatch); the place is the keeper's own hold (geo()); both answers are read only
+          const t0 = now(), bound = GH.BOUND_MS, g = geo();
+          const [arm, place] = await Promise.all([
+            paintWatch && typeof paintWatch.whenArmed === 'function' ? Promise.resolve(paintWatch.whenArmed(p.id, id, { ms: bound })).catch((e) => ({ armed: false, why: `the watch did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ armed: false, why: 'not watched' }),
+            g && typeof g.whenPlaced === 'function' ? Promise.resolve(g.whenPlaced(p.id, id, { ms: bound })).catch((e) => ({ placed: false, why: `the hold did not answer (${String(e && e.message).slice(0, 80)})` })) : Promise.resolve({ placed: null, why: 'no place held' }),
+          ]);
+          ready = { armed: !!(arm && arm.armed), placed: place ? place.placed : null, ms: now() - t0, ...(arm && !arm.armed ? { why: arm.why } : {}) };
+          if (!ready.armed) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before the passkey watch armed it (${ready.why}, after ${ready.ms} ms) — a passkey asked on its first page is not watched`);
+          if (ready.placed === false) log.warn?.(`[browser] ${holderKey} on ${p.id}: its new tab ${id.slice(0, 8)} was sent to its address before its planned place was set (${place.why}, after ${ready.ms} ms) — its first page may read no place yet`);
           // lane site-reset-windows: the url is NAVIGATED, never waited for — as the binary's own `tab new <url>` did before this
           // lane (0.38.1 waits for nothing there). The binary's `open` waits for the page's load: a page that never settles (userW's
           // stale-login loop) sat its 25 s timeout and the agent's `tab new` failed tab_failed with its tab opened and bound, the
@@ -5079,7 +5092,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
             json = (o && o.json) || json;
           }
         }
-        return { ok: true, targetId: id, window: 'own', windowId: made.windowId, intoWindow: !made.remade && made.windowId != null && !!made.inWindow, remade: !!made.remade, rung: made.rung || null, strays: made.strays || null, json }; // verify r3: the RUNG that landed is named; the strays ride once
+        return { ok: true, targetId: id, window: 'own', windowId: made.windowId, ...(ready ? { ready } : {}) /* B-23e3 unit (a): what the door waited for, and how long */, intoWindow: !made.remade && made.windowId != null && !!made.inWindow, remade: !!made.remade, rung: made.rung || null, strays: made.strays || null, json }; // verify r3: the RUNG that landed is named; the strays ride once
       }
       // B-0cee (an agent's report, fb-61e4794124): the new tab itself GONE before its bind — the holder's window closed between the
       // create and the `tab <id>` (the browser's target list answers without it) ⇒ the keeper asks ONCE more itself, as its refusal
