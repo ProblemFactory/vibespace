@@ -1361,6 +1361,19 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
     let e1 = null; try { await kk.start(bank.id, { why: 'after a pre-mark orphan' }); } catch (e) { e1 = e; }
     const preGone = await waitGone(pre.pid, 1500);
     ok(gateOf(e1) && e1.code === 'profile_locked' && gateOf(e1.message.includes(String(pre.pid))) && !preGone && verdictOf(alive(pre.pid)), `⑥ r4 MAJOR 2 under U1's law 4 (主开发 r9829): a PRE-MARK launch (the CLI's --remote-debugging-port=0, no mark) on the minted directory with NO record this hub proved is refused by name (its pid named) and LEFT RUNNING — pid ${pre.pid}`, e1 ? e1.message : 'no refusal');
+    // 主开发 r10002 (1) / r10005: THE PERSON's WAY ON, in the same scene — the row's held view offers the kept holder's End (no number in
+    // any view); an End whose number's START CHANGED ends nothing (said by name); the start refused again keeps it again; the End ends
+    // exactly that process (its number and start read again) and the start then runs
+    const hv = ((kk.list().browsers || {})[bank.id] || {}).held;
+    ok(gateOf(hv) && hv.whose === 'program' && hv.endable === true && !Object.keys(hv).some((k) => /pid/i.test(k)) && verdictOf(/End it from its row/.test(e1 ? e1.message : '')), `⑥ r10002: the refused holder is KEPT — its row's held view offers the End (whose: another program, it carries no mark; no process number in the view) and the refusal says what to do there`, { hv, msg: e1 && e1.message });
+    const kept1 = kk._lockKept().get(bank.id); if (kept1) kept1.start = Number(kept1.start) + 1;   // the number's start CHANGED (a new process at that number)
+    const endChanged = await kk.endHeld(bank.id);
+    ok(gateOf(endChanged && endChanged.ok) && !!kept1 && endChanged.ended[0].result === 'unproven' && /its start changed/.test(String(endChanged.said)) && verdictOf(alive(pre.pid)), `⑥ r10002: an End whose number's start changed ends NOTHING — said by name, the process still running`, endChanged);
+    let e1b = null; try { await kk.start(bank.id, { why: 'again, after an End that ended nothing' }); } catch (e) { e1b = e; }
+    const endRight = await kk.endHeld(bank.id);
+    const preEnded = await waitGone(pre.pid, 2500);
+    let e1c = null; try { await kk.start(bank.id, { why: 'after the person\'s End' }); } catch (e) { e1c = e; }
+    ok(gateOf(e1b && e1b.code === 'profile_locked') && gateOf(endRight && endRight.ok) && endRight.ended[0].result === 'ended' && gateOf(preEnded) && !e1c && verdictOf(kk.browserOf(bank.id).state === 'ready'), `⑥ r10002: THE PERSON's WAY ON — the start refused again keeps the holder again; the row's End ends exactly that process and the start then runs`, { e1b: e1b && e1b.code, endRight, preEnded, e1c: e1c && e1c.message });
     try { pre.kill('SIGKILL'); } catch { } await waitGone(pre.pid);   // one chrome a directory: the next part's chrome must not hand off to this one
     await kk.stop(bank.id).catch(() => { });
     const other = await human6(bank.dir, ['--remote-debugging-port=0', B.keeperMarkArg('bp-0ther0ne')]);
@@ -1388,6 +1401,29 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       try { await kr.stop(bankR.id).catch(() => { }); } catch { }
       kr.shutdown(); killAll6();
       for (const r of copiesCensus(MU.files, MU.dir, REPO, { minCopies: 1, label: '⑥ U1 law 4 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+    }
+  }
+  // ITS RED (主开发 r10005): an End by the number ALONE — a keeper copy whose End takes the number's CURRENT start ends a process the person
+  // never saw; the start-changed leg above is red on it
+  {
+    const ksrcEnd = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const kmutEnd = editAnchor(ksrcEnd, "await endProcess(k.pid, k.start, { termMs: 5000, site: 'the person\\'s End of a folder\\'s holder' })", "await endProcess(k.pid, F.procStart(k.pid), { termMs: 5000, site: 'the person\\'s End of a folder\\'s holder' })   /* RED: by number alone */", "src/server/browser-keeper.js");
+    if (kmutEnd !== ksrcEnd) {
+      clear6();
+      const MUe = mutantCopies('browser-ephemeral-u1-end', REPO);
+      const KE = MUe.load('src/server/browser-keeper.js', kmutEnd, 'end-by-number');
+      const ke = mk6(KE, 'premark-end-red', new Set());
+      const bankE = ke.createProfile({ label: 'Premark end red' }, { owner: { kind: 'instance', id: null } });
+      const preE = await human6(bankE.dir, ['--remote-debugging-port=0']);
+      try { await ke.start(bankE.id, { why: 'a pre-mark holder (the End red)' }); } catch { /* refused: the holder kept */ }
+      const kE = ke._lockKept().get(bankE.id); if (kE) kE.start = Number(kE.start) + 1;
+      const rE = await ke.endHeld(bankE.id).catch((e) => ({ threw: String(e) }));
+      const goneE = await waitGone(preE.pid, 2500);
+      ok(!!kE && goneE, `RED (an End by the number alone): the process whose start no longer matches is ENDED — the start-changed leg above is red on it (pid ${preE.pid})`, rE);
+      try { preE.kill('SIGKILL'); } catch { }
+      try { await ke.stop(bankE.id).catch(() => { }); } catch { }
+      ke.shutdown(); killAll6();
+      for (const r of copiesCensus(MUe.files, MUe.dir, REPO, { minCopies: 1, label: '⑥ r10002 End ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
     }
   }
   // (h) VERIFY r4 MAJOR 1 — after a named profile's chrome dies (the user closing a headed window, a crash) the daemon LIVES

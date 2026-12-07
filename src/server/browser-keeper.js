@@ -1328,6 +1328,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     ensureLoaded();
     const browsers = {};
     for (const [id, r] of Object.entries(reg.browsers)) browsers[id] = browserView(r);
+    for (const id of lockKept.keys()) { const b = browsers[id]; if (!b) browsers[id] = { profileId: id, held: keptHolderView(id) }; else if (!b.held) browsers[id] = { ...b, held: keptHolderView(id) }; }   // r10002 (1)
     const running = Object.values(reg.browsers).filter(B.isLiveBrowser).length + othersNow().length;
     const ff = floorFacts(); // B-0b8c: the version, its verdict, the probe's state — one read
     return {
@@ -1562,6 +1563,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   }
   /** a record this hub may act on by its identity: stamped with this hub (a record set aside never) */
   const ownRec = (rec) => !!rec && !rec.held && !rec.foreign && (!hub.id || !rec.hub || rec.hub === hub.id);   // a record never judged (made after the load) is the hub's own, as the release had it
+  // 主开发 r10002 (1): THE PERSON's WAY ON at a refused lock — a holder alive and NOT proven this hub's (no mark of a record it proved,
+  // no pre-mark fallback: law 4) is KEPT, pid + start of the same lock read, per profile, in memory only; the row shows it set aside
+  // (whose 'holder', never its number to an agent) and the person's End ends exactly that process; any lock read judges it anew
+  const lockKept = new Map();
+  // guards (主开发 r10005): never looked after on a timer (read again only at a start's lock read or the person's End); its number in no
+  // agent's view (the held view carries none); a lock of ANOTHER machine is never kept; a hub restart forgets it (the next refusal keeps it)
+  const keptHolderView = (id) => { const k = lockKept.get(id); return k ? heldViewOf({ why: k.why, whose: k.whose, other: k.other, at: k.at, pid: k.pid }) : undefined; };
   /** THE OLD PLACE, read once off the loop at the boot (bounded): a move is proven, or the doubt stands, or it waits */
   async function settleAway() {
     if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
@@ -1599,6 +1607,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function endHeld(profileId) {
     ensureLoaded();
     const rec = reg.browsers[profileId];
+    if ((!rec || !rec.held) && lockKept.has(profileId)) return endKeptHolder(profileId);
     if (!rec || !rec.held) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
     const h = rec.held, ended = [];
     const ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
@@ -1608,6 +1617,19 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (ended.every((x) => x.result === 'ended' || x.result === 'gone')) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() }); }
     dirty = true; commit(); notify();
     return { ok: true, ended };
+  }
+  /** 主开发 r10002 (1): THE PERSON's END of a folder's refused holder — the lock read AGAIN: the same pid still holds this folder, then
+   *  exactly that process, its start read again (endProcess answers 'unproven' for a number whose start changed: nothing ended) */
+  async function endKeptHolder(profileId) {
+    const k = lockKept.get(profileId); lockKept.delete(profileId);
+    const p = profile(profileId);
+    let h = null; try { const f = p && p.dir ? F.lockHolderFacts(p.dir) : null; h = f && f.holder; } catch { h = null; }
+    // soft first, hard only on the same start (endProcess); each answer by name — 'gone' is a success said as such
+    const r = !h || !h.alive ? 'gone' : h.pid !== k.pid ? 'changed' : await endProcess(k.pid, k.start, { termMs: 5000, site: 'the person\'s End of a folder\'s holder' });
+    const said = r === 'ended' ? 'ended' : r === 'gone' ? 'it had already exited: nothing to end' : r === 'changed' ? 'not ended: the folder\'s lock now names another process' : r === 'unproven' ? 'not ended: that process number now belongs to another process (its start changed)' : 'not ended: it did not exit';
+    log.warn?.(`[browser] ${profileId}: the person's End of the holder of its folder (pid ${k.pid}, ${k.why || 'not proven this VibeSpace\'s'}): ${said}`);
+    notify();
+    return { ok: true, ended: [{ pid: k.pid, result: r }], said };
   }
   /** the held-pending records back to their identity, then proven again under «mine» */
   function releasePending() {
@@ -4200,6 +4222,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  its own is a refusal by name (`profile_locked`, the pid named). → `{ok}` | `{ok:false, code, error, holderPid}`. */
   async function clearProfileLock(p, ns, prev) {
     if (!p || !p.dir) return { ok: true };
+    lockKept.delete(p.id);   // r10002 (1): each lock read judges its holder anew
     const facts = F.lockHolderFacts(p.dir);
     // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
     // record names no browser, and a bare mark is ours only beside a record this hub proved
@@ -4238,7 +4261,16 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
         return { ok: false, ...rf2 };
       }
     }
-    const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: v });
+    // r10002 (1): a LIVE holder of this folder on this machine, refused as not this hub's (no daemon of it) — kept for the person's End
+    const fh = facts.holder;
+    const endable = v.kind === 'foreign' && !v.host && !!fh && fh.alive && fh.cmdline != null && !fh.parentIsDaemon && fh.pid === v.pid && fh.starttime != null;
+    if (endable) {
+      // whose it may be (U1 law 5): its own output file names another data folder (an attach-road Chrome) ⇒ that VibeSpace; no mark of
+      // VibeSpace ⇒ another program (it may be the person's own); else unproven — read once, here, from this process's own fact
+      let other = null; try { const F0 = hubFactsOf(), o = F0.outputOf(v.pid); other = o && !F0.ownOutput(o) ? HMK.dataFolderOfLineage({ output: o }) : null; } catch { other = null; }
+      lockKept.set(p.id, { pid: v.pid, start: fh.starttime, at: now(), why: String(v.why || ''), whose: other ? 'another' : v.user ? 'program' : 'unproven', other });
+    }
+    const rf = B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: { ...v, endable } });
     log.warn?.(`[browser] ${p.id} "${p.label}": NOT launched — ${rf.error}`);
     return { ok: false, ...rf };
   }
@@ -10962,7 +10994,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _lockKept: () => lockKept, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now

@@ -76,7 +76,7 @@ export function stateLines(r, x = {}) {
   }
   // row B-456e U1: a browser SET ASIDE (not this VibeSpace's, or not proven) — whose it may be, first; the server's why rides its title
   if (x.held && typeof x.held === 'object') out.push({ key: 'held', tone: 'warn', title: [x.held.other ? t('Its VibeSpace: {folder}', { folder: String(x.held.other) }) : '', String(x.held.why || '')].filter(Boolean).join(' — '),
-    text: x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? t('Set aside until you answer in For you') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
+    text: x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? t('Set aside until you answer in For you') : x.held.whose === 'program' ? t('Its folder is open in a browser VibeSpace did not start — it may be your own: close it, or End it here') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });

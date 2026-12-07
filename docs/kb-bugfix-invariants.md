@@ -11667,3 +11667,15 @@ INVARIANTS:
   a move and not a copy beside a live hub; a copy started while the original is stopped is THE DOUBT, answered by the person, never guessed.
 - **Its legs:** scripts/test-hub-mark.mjs (the verdict, the proof, the old place, and the scenes — distinct ids, a stamped copy, an unstamped copy, the
   doubt and its two answers, the move, one folder twice — each with its own red).
+- **The pre-mark fallback is gone (主开发 r10002 / r10005).** A Chrome with no launch mark (the driver's own `--remote-debugging-port=0` only) on a profile's
+  minted folder was the keeper's own when no record carried a mark: the upgrade window of release 2.369.180 (2026-09-21), the first to launch every browser
+  with `--vibespace-keeper=<profile>`. Such a browser of ours was started before that release and has run, never restarted, since. The minted folder is the
+  user's, shared by every hub of the user, and a copied hub has every profile id; so from U1 on the hub never ends such a browser by itself: like a bare
+  mark (law 4), it is ours only beside a recorded identity this hub proved. THE PERSON's WAY ON, in the same scene: the refusal names the process and
+  what to do there (close it, or End it from its row); the keeper KEEPS that holder (pid + start of the same lock read), one a profile, in memory only (a
+  hub restart forgets it; the next refused start keeps it again); the row shows it in the held view (whose it may be: another VibeSpace by its own output
+  file's folder, another program when it carries no mark, else unproven) with its End behind the one confirm; the End reads the lock again and ends
+  exactly that process by its start read again, soft first and hard only on the same start; the start then runs. Its answers are said by name: the
+  lock now names another process, the start changed, the process already exited (a success). Guards: never looked after on a timer (read again only at
+  a start's lock read or the End); its number reaches no agent's view (the held view carries none); a lock written under ANOTHER machine's name is never
+  kept (its number means nothing here). Legs: test-browser-ephemeral ⑥ (c3), with the reds of the release's lock door and of an End by number alone.
