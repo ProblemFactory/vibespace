@@ -112,7 +112,8 @@ function registerChatAttachmentRoutes(app, { store, transcripts, hostKnown = () 
     const rs = fh.createReadStream({ start: p.start, end: p.end - 1 });
     rs.on('error', () => res.destroy());
     res.once('close', () => rs.destroy());
-    rs.pipe(base64Decoder()).pipe(res);
+    const dec = base64Decoder(); dec.on('error', () => res.destroy());   // 主开发 r9801 (4): every stream of the answer holds its error
+    rs.pipe(dec).pipe(res);
   });
 
   // ── the files a person dropped ──

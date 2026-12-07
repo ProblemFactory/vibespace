@@ -73,6 +73,7 @@ function runOnce(spawnImpl, cmd, argv, { env, cwd, timeoutMs = TIMEOUT_MS }) {
     // maybeClose), and answers it with the error, as a failed start always did
     child.on('error', (e) => { error = e; });
     const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGKILL'); } catch { } }, timeoutMs);   // r5868 (2): the bound's own kill is named
+    if (child.stdin && typeof child.stdin.on === 'function') child.stdin.on('error', () => { });   // 主开发 r9801 (4): its stdin's error held (a child that ended at once); a stand-in child's stdin may hold no events
     try { child.stdin.end(); } catch { }
     if (child.stdout) child.stdout.on('data', (d) => { if (stdout.length < STDOUT_CAP) stdout += d; });
     if (child.stderr) child.stderr.on('data', (d) => { if (stderr.length < 65536) stderr += d; });

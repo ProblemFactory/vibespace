@@ -290,7 +290,7 @@ function create({ dataDir = null, reach = () => null, fresh = null, settleMs = S
       if (!/^HTTP\/1\.[01] 200\b/.test(head)) { const said0 = `${head.split('\r\n')[0]} ${rest.toString('utf8').slice(0, 300)}`; return fail(Object.assign(new Error(`the Tailscale HTTP proxy could not reach ${host}:${portN} (${said0.trim().slice(0, 160)})`), { code: sniffCode(said0) })); }
       s.removeListener('data', onData);
       done = true; clearTimeout(t);
-      s.removeListener('error', fail);
+      // 主开发 r10041 (c): the socket's error listener STAYS (fail is a no-op once done): the agent's own arrives a tick later, and between them an error was unheard
       if (rest.length) s.unshift(rest);
       if (!secure) return cb(null, s);
       cb(null, tls.connect({ ...options, socket: s, servername: options.servername || (net.isIP(host) ? undefined : host) }));

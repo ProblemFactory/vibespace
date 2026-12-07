@@ -7525,11 +7525,10 @@ await section(async () => {
     'src/agentd/stream-screen.js': [1, 'the device daemon: the screen encoder\'s frames'],
     'src/agentd/stream-window-source.js': [2, 'the device daemon: the window encoder\'s frames'],
     'src/codex-reset-helper.js': [2, 'a local codex helper (not a machine road)'],
-    'src/codex-thread-read.js': [2, 'a local codex reader (not a machine road)'],
+    'src/codex-thread-read.js': [1, 'a local codex reader (not a machine road) — 主开发 r10041: its stdin is listened from the child\'s creation; its request helper\'s write sits ABOVE the spawn line in the text, so this rule still counts that one'],
     'src/desktop-mic.js': [4, 'the local mic decoder / helper (not a machine road)'],
     'src/desktop-sound.js': [1, 'the local sound child (not a machine road)'],
     'src/input-inject.js': [1, 'the local input injector (not a machine road)'],
-    'src/server/cli-usage-door.js': [1, 'the local CLI usage child (not a machine road)'],
   };
   const sites101 = (t) => {
     // B-2c31: a site is `….stdin.write(` / `….stdin.end(` in the comment-stripped text, and stripping never makes a word — a

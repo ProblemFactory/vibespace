@@ -820,6 +820,7 @@ class RemoteFs {
   async _streamCmdToFile(id, cmd, outPath, cap, { timeoutMs = 120000, what = 'file', exitZero = false } = {}) {   // exitZero (r11079 (g)): a program whose ONLY clean end is 0 (cat)
     const h = this._host(id);
     const ws = fs.createWriteStream(outPath);
+    let wsFault = null; ws.on('error', (e) => { wsFault = wsFault || e; });   // 主开发 r9801 (4): the local file's write errors held from its creation (unheard, the hub's uncaughtException exit)
     let written = 0;
     if (h?.transport === 'dial') {
       const dm = await this._dev(id);
@@ -827,6 +828,7 @@ class RemoteFs {
       let over = false;
       const r = await dm.runStream('sh', ['-c', cmd], { onData: (b) => { written += b.length; if (written > cap) { over = true; return; } try { ws.write(b); } catch { } }, by: this._actBy });
       await new Promise((done) => ws.end(done));
+      if (wsFault) throw Object.assign(new Error(`${what} could not be written here (${wsFault.code || wsFault.message})`), { status: 500 });
       if (over) throw Object.assign(new Error(`${what} too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
       if (r.code !== 0 && written === 0) throw new Error(`${what} read failed (exit ${r.code})`);
       // B-a1c5 L7: a copy CUT after its first byte (the belt, a lost link, a short count) is never handed on as the file
@@ -840,7 +842,8 @@ class RemoteFs {
     const timer = setTimeout(() => { try { child.kill(); } catch { } }, timeoutMs);
     const code = await new Promise((resolve) => child.on('close', resolve));
     clearTimeout(timer);
-    await new Promise((done) => (ws.writableFinished ? done() : ws.on('finish', done)));
+    await new Promise((done) => (ws.writableFinished || wsFault ? done() : (ws.on('finish', done), ws.on('error', done))));   // a write that failed never finishes: its error ends the wait
+    if (wsFault) throw Object.assign(new Error(`${what} could not be written here (${wsFault.code || wsFault.message})`), { status: 500 });
     if (written > cap) throw Object.assign(new Error(`${what} too large (>${Math.round(cap / 1048576)}MB)`), { status: 413 });
     if (code !== 0 && written === 0) throw new Error(`${what} read failed (exit ${code})`);
     if (code === null || code === 255) throw new Error(`${what} was not read whole (${code === null ? 'its bound ended it' : 'the link dropped'}) — open it again`);   // B-a1c5 L7: the ssh road's cut

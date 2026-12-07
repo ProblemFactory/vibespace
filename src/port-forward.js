@@ -196,6 +196,7 @@ class PortForwardManager {
       write(chunk, enc, cb) { try { h.write(chunk); cb(); } catch (e) { cb(e); } },
       destroy(err, cb) { try { h.close(); } catch { } cb(err); },
     });
+    d.on('error', () => { });   // 主开发 r10041 (c): held from its creation — its caller's own listener (probeProto's, or tls.connect's) still hears every error
     h.onData = (b) => { try { d.push(b); } catch { } };
     h.onClose = () => { try { d.push(null); } catch { } };
     return d;

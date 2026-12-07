@@ -205,6 +205,7 @@ function readThreadViaAppServer(threadId, { codexCmd, extraArgs, timeoutMs = REA
       child = spawn(cmd, ['app-server', ...(Array.isArray(extraArgs) ? extraArgs : _cfg.extraArgs)], { stdio: ['pipe', 'pipe', 'pipe'], env: env || process.env, windowsHide: true }); // lane win-run-hide-console
     } catch (e) { return finish(e); }
     child.on('error', (e) => finish(e));
+    if (child.stdin) child.stdin.on('error', (e) => finish(e));   // 主开发 r9801 (4): a write to an app-server that died (EPIPE) is this read's failure, never the hub's exit
     child.on('exit', (code) => finish(new Error(`app-server exited (${code}) before thread/read answered`)));
     child.stderr.on('data', () => { });
     child.stdout.on('data', (chunk) => {
