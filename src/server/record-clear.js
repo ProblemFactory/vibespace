@@ -60,7 +60,7 @@ function create({ tasks = null, userTodos = null, sessionStatus = null, getJobs 
       st.persisted((ok) => {
         if (!ok) left.push(name === 'tasks' ? 'the Task Groups\' store' : 'the jobs store');
         if (--n) return;
-        if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — the store writer retries`);
+        if (left.length) log(`[clear] cleared in memory, ${left.join(' and ')} not on disk yet — written when the storage answers (the store writer retries its writes; the jobs' drained history refused to a read is read again), or clear it again`);   // 主开发 r9667 (2): what is said is what runs
         done(!left.length);
       }, name === 'jobs' && (touched.archiveSeq || touched.spillSeq) ? { archiveSeq: touched.archiveSeq || 0, spillSeq: touched.spillSeq || 0 } : undefined);   // B-0248 step 3: and the archive this clear wrote — 主开发 r9404: and its rewrite of the drained history
     }

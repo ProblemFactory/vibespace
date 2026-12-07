@@ -874,6 +874,11 @@ leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s forc
     const dir = tmp('vs-jobs-mem-'), root = tmp('vs-jobs-mem-cg-'), C = fakeScope(root, `r9178-clear-${tag}`), S = fakeScope(root, `r9178-stop-${tag}`);
     for (const x of [C, S]) Object.assign(FAULTS.get(x.unit), { readHang: true });
     const E = engine(dir, { reapReadMs: 5, reapConfirmMs: 10, reapTries: 3, cgroupRoot: root, hubCgroup: '/fake.slice/elsewhere.scope', memorySample: { stopMs: 500 } }, () => { }, JM);   // r9404's gate: a 300 ms grace left the minute's 150 ms discriminator 16 ms at load 23 (the first unread read at 172 / 190 ms, the force at 306 / 328) — 500 ms gives it room   // the hub's own cgroup named: no read of /proc/self/cgroup inside the writer's bound
+    // r9667's gate (load 35: the first read 1178 ms in, the force at 1216 ms — a clock margin is no judge): (3) judged by ORDER — whether
+    // the clear's scope already stood unread when its FORCE began (a read of the road stamped it) or the force's own read stamps it
+    let markAtForce = null;
+    const killScope = E._killScope.bind(E);
+    E._killScope = (scope, ...a) => { if (scope && scope.unit === C.unit && markAtForce === null) markAtForce = !!(E._unreadSince && E._unreadSince.has(C.unit)); return killScope(scope, ...a); };
     const ended = (j) => { j.state = 'done'; j.desiredUp = false; j.runs[0].endedAt = Date.now() - 30000; return j; };
     const c = ended(deadJob(dir, `jb-r9178c${tag}`, { scope: C, exit: { code: 0, signal: null, endedAt: Date.now() - 30000 } }));
     c.runs[0].left = { kept: true, n: 1, pids: [[DEAD + 1, 5]], boot: BOOT };
@@ -886,7 +891,7 @@ leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s forc
     const firstUnread = E._unreadSince && E._unreadSince.get(C.unit), tForce = Date.now();
     await E._stopDoubt(d, rd);
     const killFile = (x) => fs.readFileSync(path.join(x.dir, 'cgroup.kill'), 'utf8');
-    const at = { procs: [C.procs().length, S.procs().length], kill: [killFile(C), killFile(S)], queued: [E._reapLater.has(rc), E._reapLater.has(rd)], cut: rc.left.cut, cleared: rc.left.cleared, minute: firstUnread === undefined ? null : firstUnread - t0, force: tForce - t0 };
+    const at = { procs: [C.procs().length, S.procs().length], kill: [killFile(C), killFile(S)], queued: [E._reapLater.has(rc), E._reapLater.has(rd)], cut: rc.left.cut, cleared: rc.left.cleared, minute: firstUnread === undefined ? null : firstUnread - t0, force: tForce - t0, markAtForce };
     const clearSaid = E.events.filter((e) => e.jobId === c.id).map((e) => e.what), stopSaid = E.events.filter((e) => e.jobId === d.id).map((e) => e.what);
     for (let i = 0; i < 4; i++) await E._sweep();   // past their 3 tries, the bound ahead: uncounted
     const held = { procs: [C.procs().length, S.procs().length], queued: [E._reapLater.has(rc), E._reapLater.has(rd)] };
@@ -905,13 +910,13 @@ leg('§3 IN-PROCESS 主开发 r9178 THE TWO ONE-SHOT ROADS — the clear\'s forc
     `(1) A FORCE THAT WROTE NO KILL HANDS THE RUN OVER: at the clear's force and at the doubt's force the list never read — nothing written (both kill files untouched), both runs queued for the reap's passes; the clear's record held not proven («${t.at.cut && t.at.cut.why}»), never cleared`, t.at);
   ok(t.clearSaid.includes(`what its last run left running (1 process) was not stopped by force — ${NOW}`) && t.stopSaid.some((w) => w.startsWith(`stopped by its owner — the previous run was not proven gone: ${NOW}; 0 processes carrying its mark stopped`)) && ![...t.clearSaid, ...t.stopSaid].some((w) => /its scope killed|stopped what its last run/.test(w)),
     `(2) THE WORDS, both roads: «${t.clearSaid[0]}» · «${t.stopSaid[0]}» — never «its scope killed», never «stopped what its last run left running»`, { clear: t.clearSaid, stop: t.stopSaid });
-  ok(t.at.minute !== null && t.at.minute < t.at.force - 150, `(3) THE MINUTE STARTS AT THE FIRST UNREAD READ OF THE ROAD: the clear's first grace read stamped it ${t.at.minute} ms after the clear began — its force came at ${t.at.force} ms (a list unread through the whole grace gets no fresh minute at the force)`, t.at);
+  ok(t.at.minute !== null && t.at.markAtForce === true, `(3) THE MINUTE STARTS AT THE FIRST UNREAD READ OF THE ROAD: the clear's scope already stood unread when its force began — a read of the road stamped it (${t.at.minute} ms after the clear began; the force came at ${t.at.force} ms) — a list unread through the whole grace gets no fresh minute at the force (judged by order, never a clock margin)`, t.at);
   const BLIND_C = /^stopped by force: its wrapper was gone and its scope did not answer a read in 0\.005 s — its list could not be read for 6\d s: its scope was killed all the same \(whatever was in it ended — a VibeSpace hub the job started among it, if there was one\)$/;
   const BLIND_S = /^stopped by force: its owner stopped it \(its run not proven gone\) and its scope did not answer a read in 0\.005 s — its list could not be read for 6\d s: its scope was killed all the same \(/;
   ok(t.held.procs.join() === '1,1' && t.held.queued.join() === 'true,true' && t.landed && t.procs.join() === '0,0' && t.blindC.length === 1 && BLIND_C.test(t.blindC[0]) && t.blindS.length === 1 && BLIND_S.test(t.blindS[0]) && !t.left.cut && t.left.cleared && t.queued.join() === 'false,false',
     `THE REAP's PASSES REACH THE BOUND WITH NO SECOND PRESS: four ticks past the tries — both still held, unkilled; at the bound (a clock seam) both scopes killed, each said ONCE: «${t.blindC[0]}» · «${t.blindS[0]}»; the clear's record settled (cleared, its cut gone)`, t);
   ok(r.procs.join() === '1,1' && !r.blindC.length && !r.blindS.length && r.queued.join() === 'false,false', `RED (no hand-over — the one-shot roads as r9134 left them): past the bound both scopes still hold their process, nothing said, nothing queued — never killed without a second press (the law above bites)`, r);
-  ok(m.at.minute !== null && m.at.minute >= m.at.force - 150, `RED (the list's reads stamp nothing — only the writer's own): the minute starts at the clear's force, ${m.at.minute} ms after it began (the law above bites)`, m.at);
+  ok(m.at.minute !== null && m.at.markAtForce === false, `RED (the list's reads stamp nothing — only the writer's own): the scope not yet marked when the force began — the minute starts at the clear's force, ${m.at.minute} ms after it began (the law above bites)`, m.at);
 });
 
 leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B-574d\'s jobs slice, unit 1) — the drain\'s history queued, never written on the typed turn; a clear\'s rewrite whole; the answers mirror in order and the panel\'s record at its landing (finding 7); a stop\'s SIGTERM riding its intent\'s landing, at its bound all the same and said; three readers that never take «not read» for empty', async (ok) => {
@@ -948,10 +953,10 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     stopEngine(r.E);
   }
   // (f) / 主开发 r9488: THE DRAINED HISTORY IS ONE FILE — a clear's rewrite and a trim each a step of the conversation's ONE chain
-  const landAs = (W, file) => {   // the writer's landing applied to the file as its thread would (an append, a plain whole, the rewrite door); at an exit a rewrite is refused (the main thread runs none)
+  const landAs = (W, file) => {   // the writer's landing applied to the file as its thread would (an append, a plain whole, the rewrite door); at an exit, or with the writer fallen back to the main thread (W.mainThread), a rewrite is refused (the main thread runs none)
     const st = W.st.get(file); if (!st || !st.produce) return null;
     const b = st.produce(); if (b == null) return null;
-    if (b.rewrite && W.exitAt) { if (st.onWritten) st.onWritten(false, Object.assign(new Error('a rewrite is never written on the main thread'), { code: 'EREWRITEMAIN' })); return b; }
+    if (b.rewrite && (W.exitAt || W.mainThread)) { if (st.onWritten) st.onWritten(false, Object.assign(new Error('a rewrite is never written on the main thread'), { code: 'EREWRITEMAIN' })); return b; }
     if (typeof b === 'string') fs.writeFileSync(file, b);
     else if (b.rewrite) { const buf = fs.readFileSync(file), r = b.rewrite.ranges, kept = []; for (let i = 0; i < r.length; i += 2) kept.push(buf.subarray(r[i], r[i + 1])); fs.writeFileSync(file, Buffer.concat([...kept, buf.subarray(b.rewrite.size), Buffer.from(b.then || '')])); }
     else if (b.append) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, b.append); }
@@ -997,7 +1002,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     await handed(E, f, 'clear');   // the first clear's whole handed — the writer answers nothing yet
     const p2 = E._rewriteSpills(new Set(['jb-0000000e'])); p2.then((v) => { st.two = v; });
     E.persisted(null, { spillSeq: p2.seq }).then((v) => { door.two = v; });
-    await sleep(320);   // past both answers' bound (150 ms each from its own call): nothing landed
+    await until(() => door.one !== null && door.two !== null, 2000, 5);   // both answers in (150 ms each from its own call) — nothing landed meanwhile (r9667: an until, never a guessed sleep)
     const held = { one: st.one, two: st.two, doorOne: door.one, doorTwo: door.two };   // ORDER, not a clock: each answer came while the writer still held its whole
     const t0 = Date.now();
     while ((st.one === null || st.two === null) && Date.now() - t0 < 800) { landAs(W, f); await sleep(5); }
@@ -1025,7 +1030,7 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     while (Date.now() - t0 < 300) { const r = W.st.get(f); if (r && r.produce) { r.produce(); if (r.onWritten) r.onWritten(false, Object.assign(new Error('EIO'), { code: 'EIO' })); } await sleep(10); }   // the writer tries and fails, again and again
     const doorV = await door, mid = fs.readFileSync(f, 'utf8'), during = { settled, block: mid.includes('waiting block'), secret: mid.includes('the secret') };
     for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }   // the storage answers again
-    const disk = fs.readFileSync(f, 'utf8'), said = logs.slice(from).some((l) => l.includes("a clear's rewrite of the drained history is not on disk in 0.15 s — it stays the history's next write, written when the storage answers"));
+    const disk = fs.readFileSync(f, 'utf8'), said = logs.slice(from).some((l) => l.includes("a clear's rewrite of the drained history is not on disk in 0.15 s — it goes on (its whole the history's next write, a refused read read again) until the storage answers"));
     stopEngine(E);
     return { settled, doorV, during, disk, said };
   };
@@ -1092,25 +1097,136 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
     stopEngine(E);
     return { disk, kind: b == null ? null : typeof b === 'string' ? 'whole' : b.rewrite ? 'rewrite' : 'append' };
   };
+  // 主开发 r9667 THE LAW — A TRIM NEVER HOLDS AN APPEND OR A CLEAR: the writer fallen back to the main thread (every rewrite refused,
+  // EREWRITEMAIN) and a history past the bound — the trim is let go, said once; the next block lands and a clear lands; RED: the second
+  // follow's form (a refused trim stays the store's next write: nothing behind it ever lands)
+  const mainScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), from = logs.length;
+    W.mainThread = true;
+    fs.writeFileSync(f, recordsOf(524288 + 4000, 'older') + '- 2026-11-02T00:00:00.000Z jb-0000000c nightly: the main-thread secret\n');
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one')); landAs(W, f);   // it lands: the store asks its trim
+    const asked = await handed(E, f, 'trim');
+    landAs(W, f);   // the writer refuses the trim's rewrite
+    let settled = null;
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));
+    E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });
+    for (let i = 0; i < 80 && settled === null; i++) { landAs(W, f); await sleep(5); }
+    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }
+    const disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    const said = logs.slice(from).filter((l) => l.includes(`the drained history conv-${tag}.md could not be trimmed (EREWRITEMAIN)`)).length;
+    return { asked, settled, two: disk.includes('block two'), cleared: !disk.includes('main-thread secret'), big: Buffer.byteLength(disk) > 524288, said };
+  };
+  const TRIM_HOLDS = [["      } else if (f && f.whole && f.whole.rewrite) {", "      } else if (false) {"]];
+  // 主开发 r9667 (1) A CLEAR PINS THE STORE IT TAKES: between the clear's call and its folder listing's answer the store's append lands
+  // (nothing queued, nothing held) and a drain queues a new block — the clear steps on the ONE store, the block lands after its whole;
+  // RED: the second follow's take (the store pruned at that landing and made again beside it — two producers of one file: the clear's
+  // whole, read before the new block, written last, and the new block never asked again)
+  const pinScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the pinned secret\n');
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one'));
+    storeOf(E, f).size = 100;   // its size known and small: its landing asks no trim
+    let settled = null;
+    E._rewriteSpills(new Set(['jb-0000000c'])).then((v) => { settled = v; });
+    landAs(W, f);   // the append lands before the listing answers
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block two'));   // a drain in the same gap
+    const n = W.st.get(f).asked;
+    await until(() => W.st.get(f).asked > n, 2000, 5);   // the clear's whole handed (its ask) — nothing landed since the drain
+    for (let i = 0; i < 80 && settled === null; i++) { landAs(W, f); await sleep(5); }
+    for (let i = 0; i < 4; i++) { landAs(W, f); await sleep(5); }
+    const disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    return { settled, one: disk.includes('block one'), two: disk.includes('block two'), cleared: !disk.includes('pinned secret') };
+  };
+  const NO_PIN = [["const st = this._spillStore(f); st.steps++; st.q = st.q.map", "const st = this._spillStore(f); st.q = st.q.map"], ["return this._spillStep(f, st, 'clear', gone, rec, true); }", "return this._spillStep(f, st, 'clear', gone, rec); }"]];
+  // 主开发 r9667 (2) WHAT A PERSON IS TOLD IS TRUE: a clear whose read is refused (EIO) answers not on disk and says once that the file is
+  // read again until it answers (or the job cleared again) — and it IS read again: the read answers, the cleared words leave the file;
+  // RED: the second follow's form (said, never read again — the words stand)
+  const rereadScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), from = logs.length;
+    E.d.spillRereadMs = 20;
+    fs.writeFileSync(f, '\n## drained x\n- 2026-12-01T00:00:00.000Z jb-0000000c nightly: the unread secret\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n');
+    let refuse = 3, reads = 0;   // the storage refuses the first three reads
+    const read = E._spillRead.bind(E);
+    E._spillRead = (file) => { reads++; return refuse-- > 0 ? Promise.resolve({ e: Object.assign(new Error('EIO'), { code: 'EIO' }) }) : read(file); };
+    const p = E._rewriteSpills(new Set(['jb-0000000c'])), door = await E.persisted(null, { spillSeq: p.seq });
+    await until(() => reads >= 4, 1000, 5);
+    for (let i = 0; i < 80 && fs.readFileSync(f, 'utf8').includes('unread secret'); i++) { landAs(W, f); await sleep(5); }
+    const disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    const said = logs.slice(from).filter((l) => l.includes(`conv-${tag}.md could not be read for a clear (EIO) — not rewritten yet: read again every 0.02 s until it answers (or clear the job again)`)).length;
+    return { door, reads, cleared: !disk.includes('unread secret'), kept: disk.includes('kept words'), said };
+  };
+  const NO_REREAD = [["        const t = setTimeout(() => { if (!this._unreadStopped) this._spillStep(file, this._spillStore(file), 'clear', gone, rec); }, this.d.spillRereadMs ?? SPILL_REREAD_MS); t.unref?.();", "        const t = null;"]];
+  // r9667 (small): a FIRST LINE torn by the release's own head-trim (cut wherever 256 KB fell) holds a cleared job's words and names no
+  // job — a clear's rewrite drops it; RED: a copy that keeps it
+  const tornScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    fs.writeFileSync(f, '0:00.000Z jb-0000000c nightly: the torn secret\n\n## drained x\n- 2026-12-01T00:00:01.000Z jb-0000000d other: kept words\n');
+    let v = null;
+    E._rewriteSpills(new Set(['jb-0000000c'])).then((x) => { v = x; });
+    await until(() => v !== null || !!(storeOf(E, f) && storeOf(E, f).whole), 2000, 5);
+    if (v === null) landAs(W, f);
+    await until(() => v !== null, 2000, 5);
+    const disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    return { v, torn: disk.includes('torn secret'), kept: disk.includes('kept words') };
+  };
+  const KEEP_TORN = [["      const text = nl > 0 && !/^(## drained |- \\S+ jb-)/.test(read.slice(0, nl)) ? read.slice(nl) : read;", "      const text = read;"]];
+  // r9667 (small): ONE LINE longer than the kept half ends the history — never cut inside it: nothing trimmed, nothing lost, said once;
+  // RED: a cut wherever it falls
+  const longScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag), from = logs.length;
+    fs.writeFileSync(f, recordsOf(262144, 'older'));
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'L'.repeat(300000)));   // one notice longer than 256 KB
+    landAs(W, f);   // it lands: the store asks its trim
+    await until(() => { const st = storeOf(E, f); return st ? !!(st.whole && st.whole.rewrite) : !!(E._spillSizes && E._spillSizes.has(f)); }, 2000, 5);   // a rewrite handed, or the store let go with its size
+    const st = storeOf(E, f), rw = st && st.whole ? landAs(W, f) : null, disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    const said = logs.slice(from).filter((l) => l.includes(`the drained history conv-${tag}.md ends in one line longer than 256 KB`)).length;
+    return { rw: !!rw, size: E._spillSizes ? E._spillSizes.get(f) : null, whole: disk.split('\n').every((l) => RECORD.test(l)), bytes: Buffer.byteLength(disk), said };
+  };
+  // r9667 (lens three): A TRIM PENDING AT THE HUB's EXIT is dropped — the exit's ONE pass lands the queued block, the file not trimmed;
+  // RED: a copy without the exit's drop (that pass meets the rewrite, refused on the main thread — the block not written in it)
+  const exitTrimScene = async (JM, tag) => {
+    const { E, W, dir } = mk(JM), f = histFile(dir, tag);
+    fs.writeFileSync(f, recordsOf(524288 + 4000, 'older'));
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'block one')); landAs(W, f);
+    const asked = await handed(E, f, 'trim');
+    E.spillNotifs(`conv-${tag}`, blockOf('jb-0000000d', 'queued at the exit'));
+    W.exitAt = Date.now();
+    landAs(W, f);   // the exit's one pass
+    const disk = fs.readFileSync(f, 'utf8');
+    stopEngine(E);
+    return { asked, block: disk.includes('queued at the exit'), big: Buffer.byteLength(disk) > 524288 };
+  };
+  const NO_EXIT_DROP = [["      if (s.whole && s.whole.rewrite && exiting()) { const w = s.whole; s.whole = null; w.done(false); }\n", '']];
   const DOOR_CLEAR = [["      if (s.whole) { const n = exiting() ? s.q.length : 0; s.fly = { whole: s.whole, n }; return s.whole.bytes + (n ? s.q.join('') : ''); }", "      if (s.whole) { s.fly = { whole: s.whole }; return { rewrite: { ranges: new Float64Array(0), size: Buffer.byteLength(s.whole.bytes) }, then: s.whole.bytes, as: 'jobs-spill.write' }; }"]];
   const ABANDON = [["      for (const r of s.idle.splice(0)) r();\n      if (ok && f && f.n && !f.whole) this._spillTrimCheck(file, s);", "      if (f && f.whole && !ok) { if (s.whole === f.whole) s.whole = null; f.whole.done(false); }\n      for (const r of s.idle.splice(0)) r();\n      if (ok && f && f.n && !f.whole) this._spillTrimCheck(file, s);"]];
   const OWN_TIMER = [["          t = setTimeout(() => { if (sOk !== null) return;", "          if (false) setTimeout(() => { if (sOk !== null) return;"]];
   const MID_CUT = [["    const cut = spillCut(rd.buf, size - SPILL_KEEP);", "    const cut = size - SPILL_KEEP;"]];
   const NO_WALK = [["    for (const f of (this._spills ? [...this._spills.keys()] : [])) if (path.dirname(f) === dir) take(f);\n", '']];
-  const [cx, cxr, cxt, fx, fxr, fq, fqr, tr, trx, oa, oax, ob, obx, ex, exr] = await Promise.all([
+  const [cx, cxr, cxt, fx, fxr, fq, fqr, tr, trx, oa, oax, ob, obx, ex, exr, mn, mnr, pn, pnr, rr, rrr, tn, tnr, lg, lgr, et, etr] = await Promise.all([
     crossScene(JobManager, 'r9488-cross'), crossScene(copy2(NO_CHAIN, 'two rewrites of one history at once'), 'r9488-cross-red'), crossScene(copy2(OWN_TIMER, 'the answer waits the rewrite alone'), 'r9488-cross-timer-red'),
     failScene(JobManager, 'r9488-fail'), failScene(copy2(ABANDON, 'a failed whole abandoned'), 'r9488-fail-red'),
     firstScene(JobManager, 'r9404-first'), firstScene(copy2(NO_WALK, 'the queued stores not walked'), 'r9404-first-red'),
     trimScene(JobManager, 'r9488-trim'), trimScene(copy2(MID_CUT, 'a cut wherever it falls'), 'r9488-trim-red'),
     orderScene(JobManager, 'r9488-order-a', 'trim'), orderScene(copy2(NO_CHAIN, 'trims and clears at once'), 'r9488-order-a-red', 'trim'),
     orderScene(JobManager, 'r9488-order-b', 'clear'), orderScene(copy2(NO_CHAIN, 'trims and clears at once'), 'r9488-order-b-red', 'clear'),
-    exitScene(JobManager, 'r9488-exit'), exitScene(copy2(DOOR_CLEAR, 'a clear through the rewrite door'), 'r9488-exit-red')]);   // engines side by side
+    exitScene(JobManager, 'r9488-exit'), exitScene(copy2(DOOR_CLEAR, 'a clear through the rewrite door'), 'r9488-exit-red'),
+    mainScene(JobManager, 'r9667-main'), mainScene(copy2(TRIM_HOLDS, 'a refused trim stays the next write'), 'r9667-main-red'),
+    pinScene(JobManager, 'r9667-pin'), pinScene(copy2(NO_PIN, 'the take counts no step'), 'r9667-pin-red'),
+    rereadScene(JobManager, 'r9667-reread'), rereadScene(copy2(NO_REREAD, 'a refused read said, never read again'), 'r9667-reread-red'),
+    tornScene(JobManager, 'r9667-torn'), tornScene(copy2(KEEP_TORN, 'the torn first line kept'), 'r9667-torn-red'),
+    longScene(JobManager, 'r9667-long'), longScene(copy2(MID_CUT, 'a cut wherever it falls'), 'r9667-long-red'),
+    exitTrimScene(JobManager, 'r9667-exit-trim'), exitTrimScene(copy2(NO_EXIT_DROP, 'the exit keeps its trim'), 'r9667-exit-trim-red')]);   // engines side by side
   ok(cx.held.one === null && cx.held.two === null && cx.held.doorOne === false && cx.held.doorTwo === false && cx.one === true && cx.two === true && !words(cx.live) && cx.live.includes('kept words') && cx.live.includes('drained after the clears'),
     '(f) r9488 THE MUST — TWO CLEARS CROSSED ON ONE HISTORY, the first\'s whole held past both answers\' bound: each answers «not on disk» from ITS OWN call while the storage still holds the first whole (judged by order: both answers in before anything landed); neither is abandoned (both still owed then); the storage answers — both land in order, the later having read what the earlier left: NEITHER job\'s words stand, another\'s kept, a block drained after lands', { held: cx.held, door: cx.door, one: cx.one, two: cx.two, live: cx.live });
   ok(!(cxr.one === true && cxr.two === true && !words(cxr.live)), 'RED (two rewrites of one history at once): the second reads the text from before the first\'s write — one job\'s words stand, or a clear never settles (the law above bites)', { one: cxr.one, two: cxr.two, live: cxr.live });
   ok(cxt.held.doorTwo === null, 'RED (5) (the answer waiting for the rewrite alone): the second clear hears nothing while the storage holds the first — no answer inside its budget (the law above bites)', cxt.held);
   ok(fx.doorV === false && fx.during.settled === null && !fx.during.block && fx.during.secret && fx.settled === true && !fx.disk.includes('the secret') && /\[cleared[\s\S]*waiting block/.test(fx.disk) && fx.said,
-    '(f) r9488 (4) NEVER ABANDONED, NEVER SILENT: a clear whose whole keeps failing answers «not on disk» at its bound and says «it stays the history\'s next write, written when the storage answers»; its hold stays (the block behind it waits); the storage answers — the whole lands, then the block after it', { doorV: fx.doorV, during: fx.during, settled: fx.settled, said: fx.said });
+    '(f) r9488 (4) NEVER ABANDONED, NEVER SILENT: a clear whose whole keeps failing answers «not on disk» at its bound and says «it goes on (its whole the history\'s next write, a refused read read again) until the storage answers»; its hold stays (the block behind it waits); the storage answers — the whole lands, then the block after it', { doorV: fx.doorV, during: fx.during, settled: fx.settled, said: fx.said });
   ok(fxr.disk.includes('the secret'), 'RED (a failed whole abandoned — the r9404 form): the cleared job\'s words stand on disk after the storage answers again (the law above bites)', { disk: fxr.disk });
   ok(fq.v === true && !!fq.append && !fq.append.includes('first block secret') && fq.append.includes(CLEARED), '(f) r9404: A FIRST BLOCK STILL QUEUED (no file yet) is the clear\'s too — its words gone before it lands', fq);
   ok(!!fqr.append && fqr.append.includes('first block secret'), 'RED (a clear that walks the folder alone): a first block still queued lands with the cleared job\'s words (the law above bites)', fqr);
@@ -1122,6 +1238,19 @@ leg('§3 IN-PROCESS 主开发 r9287 THE JOBS\' OWN WRITES ON THE STORE WRITER (B
   ok(!(obx.settled === true && obx.cleared && obx.blocks && obx.bytes <= 262144 + 400 && !obx.stuck), 'RED (trims and clears at once): the trim takes the clear\'s place — the clear never lands, its words stand (the law above bites)', obx);
   ok(ex.kind === 'whole' && !ex.disk.includes('exit secret') && ex.disk.includes('kept') && ex.disk.includes('queued at the exit'), '(f) r9488 (C) ACROSS THE HUB\'s EXIT: a clear\'s whole handed and not landed is written by the exit\'s own flush (a plain whole, the block queued behind it with it) — after the stop no cleared word stands', ex);
   ok(exr.disk.includes('exit secret'), 'RED (a clear through the rewrite door): the exit\'s flush runs no rewrite — the cleared words stand after the stop (the law above bites)', exr);
+  ok(mn.asked && mn.settled === true && mn.two && mn.cleared && mn.big && mn.said === 1,
+    '(f) 主开发 r9667 THE LAW — A TRIM NEVER HOLDS AN APPEND OR A CLEAR: the writer fallen back to the main thread refuses the trim\'s rewrite (EREWRITEMAIN) — the trim is LET GO, said once; the block drained after it lands and a clear lands (its words gone); the file stays past the bound, its trim tried again after another 256 KB', mn);
+  ok(mnr.asked && !(mnr.settled === true && mnr.two), 'RED (the second follow\'s form — a refused trim stays the store\'s next write): the block behind it never lands, the clear never settles (the law above bites)', mnr);
+  ok(pn.settled === true && pn.one && pn.two && pn.cleared, '(f) 主开发 r9667 (1) A CLEAR PINS THE STORE IT TAKES: the store\'s append landing and a drain in the gap between the clear\'s call and its folder listing\'s answer — the clear steps on the ONE store; both blocks on disk, the cleared words gone', pn);
+  ok(!(pnr.settled === true && pnr.one && pnr.two && pnr.cleared), 'RED (the take counts no step — the second follow\'s): the store pruned at that landing and made again beside it; the clear\'s whole, read before the new block, written last — the new block never lands (the law above bites)', pnr);
+  ok(rr.door === false && rr.reads >= 4 && rr.cleared && rr.kept && rr.said === 1, '(f) 主开发 r9667 (2) WHAT A PERSON IS TOLD IS TRUE: a clear whose read is refused (EIO) answers not on disk and says ONCE «… read again every 0.02 s until it answers (or clear the job again)» — and it IS read again: the storage answers, the cleared words leave the file, another job\'s kept', rr);
+  ok(rrr.reads === 1 && !rrr.cleared, 'RED (said, never read again — the second follow\'s form): one read, the cleared words stand when the storage answers (the law above bites)', rrr);
+  ok(tn.v === true && !tn.torn && tn.kept, '(f) r9667 (small): A FIRST LINE TORN by the release\'s own head-trim, holding a cleared job\'s words and naming no job — a clear\'s rewrite drops it; whole records kept', tn);
+  ok(tnr.torn, 'RED (the torn first line kept): the cleared job\'s words stand after the clear (the law above bites)', tnr);
+  ok(!lg.rw && lg.size === 262144 && lg.whole && lg.bytes > 524288 && lg.said === 1, '(f) r9667 (small): ONE LINE LONGER THAN THE KEPT HALF ends the history — never cut inside it: no rewrite, nothing lost (every line a whole record), said once; looked at again after another 256 KB (its size taken as 256 KB)', lg);
+  ok(lgr.rw && !lgr.whole, 'RED (a cut wherever it falls): the trimmed file opens inside that line (the law above bites)', lgr);
+  ok(et.asked && et.block && et.big, '(f) r9667 (lens three): A TRIM PENDING AT THE HUB\'s EXIT is dropped — the exit\'s one pass lands the block queued behind it; the file not trimmed (the next start\'s first landing asks it again)', et);
+  ok(etr.asked && !etr.block, 'RED (the exit keeps its trim): that pass meets the rewrite, refused on the main thread — the block not written in it (the law above bites)', etr);
   ok(!/\bfs\./.test((JS.match(/\n {2}spillNotifs\(cid, items\) \{[\s\S]*?\n {2}\}\n/) || [''])[0]) && /_spillRead\(file\) \{ return fs\.promises\.readFile\(file\)/.test(JS) && !/readFileSync|statSync|writeFileSync/.test((JS.match(/\n {2}async _spillTrim\([\s\S]*?\n {2}\}\n/) || [''])[0]),
     '(f) r9488 (E) THE DRAIN\'s TURN TOUCHES NO FILE: spillNotifs calls no fs at all; the trim\'s read (its size, its cut) is fs.promises, off the loop');
   // (g) THE ANSWERS MIRROR: two answers land in the order given; the panel's record changes only at its line's landing (finding 7: never
