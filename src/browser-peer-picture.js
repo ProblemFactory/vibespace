@@ -1,16 +1,20 @@
 'use strict';
 /**
  * row B-98ea unit 2d — THE VIEWPORT PICTURE of a linked holder's page, its PURE half (主开发 r9077 / r9191; the measures F1–F3).
- * THE LAW: nothing typed leaves the machine in a picture; where a cover cannot be proven for the state at the capture, NOT TAKEN by name.
+ * THE LAW (the aim, not the claim — 主开发 r9750 (c)): nothing typed leaves the machine in a picture; where a cover cannot be proven for
+ * the state at the capture, NOT TAKEN by name. WHAT THE COVER DOES: every form field's box is covered; what a page draws outside its
+ * fields is the page's. Its named limits: an editor that draws its own text (a hidden field, lines painted in other elements, a
+ * canvas), a page that echoes what was typed (a preview, a greeting, suggestions), a field that came and went inside the bracket.
  *
  *   · PICTURE_FIELDS — the closed DOM table of what holds a person's text or choice (every HTML input type named, textarea, select,
  *     an editable region, a designMode document): each «cover» (its box painted over before the picture leaves) or «shown» with its
  *     reason; a type the table does not name is refused (FIELD_UNKNOWN), never shown.
  *   · pictureReadSource() — the ONE read, run in an isolated world of its own: the visual viewport, the device ratio, every field's box,
  *     the focused field, an open list or picker (`:open`), a focused field the page marks invalid (its bubble paints inside the picture
- *     and no read sees it — measure F2/F2b), the frames.
+ *     and no read sees it — measure F2/F2b), the frames of EVERY kind (iframe, frame, object, embed, fencedframe, portal).
  *   · ratioVerdict / bracketVerdict / sizeVerdict / readVerdict — the numbers a picture must hold before and after its capture.
- *   · closedShadowRoots — C3: the closed shadow roots of a pierced document (the owning side's count; a field there is out of reach).
+ *   · closedShadowRoots / pierceFacts — the pierced document's closed shadow roots and FRAME OWNERS (the browser's own word, r9750).
+ *   · PICTURE_BOUNDS.workerHeapMb — the two workers' memory bound, in ONE place (the take's socket, the cover).
  * No I/O here: the capture, the cover on the bytes and the road are the keeper's and the door's (units C2–C4).
  */
 
@@ -54,14 +58,18 @@ const PICTURE_BOUNDS = Object.freeze({
   maxPngBytes: 12 * 1048576,   // before any inflate
   maxCoveredBytes: 4 * 1048576, // the picture after its cover, as it leaves
   ratioTolerance: 0.005,  // ±0.5 % — the image's height over the viewport's against dpr × scale (F1)
-  boxSlackPx: 1,          // a field's box between the two reads, CSS px
+  boxSlackPx: 1,          // a field's box between the two reads, CSS px (and the pad of every cover box: both reads' boxes are painted)
+  // 主开发 r9750 (f): THE WORKERS' MEMORY BOUND, one place — the take's socket (a pierced document and the capture's base64 parsed
+  // there, never on the hub's loop: (d)) and the cover (≤ 2048² px decoded)
+  workerHeapMb: Object.freeze({ take: 256, cover: 128 }),
+  takeMs: 30000,          // the take's worker whole (the setup, two brackets, the socket's close) — past it: slow
 });
 
 /** the codes a refused picture answers (the asking side words each from its own table, src/peer-link.js CODE_WORDS) */
 const PICTURE_CODES = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable']);
 /** why a picture was NOT TAKEN (picture_unreadable's closed reasons: logged and counted on the owning side, never page text) */
 const UNREADABLE_WHYS = Object.freeze({
-  ratio: 'the picture\'s pixels do not match the page\'s own scale',
+  ratio: 'the picture\'s pixels do not match the page\'s own scale (a page with a scroll bar across its bottom is refused here: the picture holds the bar, the page\'s own viewport does not)',
   moved: 'the page changed between the reads around the capture',
   slow: 'a read or the bracket passed its bound',
   open_field: 'a list or picker is open — it may paint outside its own box',
@@ -69,7 +77,8 @@ const UNREADABLE_WHYS = Object.freeze({
   unknown_field: 'a kind of field the table does not name is on the page',
   design_mode: 'the page is a document in design mode',
   read_failed: 'the page could not be read before the capture',
-  frame: 'a frame of the page could not be read',
+  frame: 'the page holds a frame (an iframe, a frame, an object, an embed, a fenced frame or a portal — or the browser said one came or went inside the bracket): its fields are out of this read\'s reach until frames are read',
+  field_changed: 'a field changed its kind or type between the reads around the capture',
   shadow: 'a closed part of the page (a closed shadow root) holds what no read can see',
   secret_on_page: 'a secret the vault filled stands on this profile — the page may paint it where no field\'s box covers it',
 });
@@ -102,6 +111,8 @@ function readVerdict(read) {
   // hold a field no read reaches — NOT TAKEN by name; a frame is read by C6 (the top's pierce or its own session): until then NOT TAKEN
   if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };
   if (Array.isArray(r.frames) && r.frames.length) return { ok: false, why: 'frame' };
+  // 主开发 r9750: THE BROWSER's OWN WORD — the frame tree's children and every frame owner of the pierced document (the owning side's)
+  if (Number(r.childFrames) > 0 || Number(r.owners) > 0) return { ok: false, why: 'frame' };
   const fields = Array.isArray(r.fields) ? r.fields : [];
   // C3: a box is read in the LAYOUT viewport's space; the capture is of the VISUAL viewport (F1: a pinch ×2 pictured 525 × 346.5 CSS
   // px) — its offset is taken off, so the box lands where the picture shows it
@@ -126,6 +137,7 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   if (va.w !== vb.w || va.h !== vb.h || va.scale !== vb.scale || a.dpr !== b.dpr) return { ok: false, why: 'moved' };
   if ((Number(va.x) || 0) !== (Number(vb.x) || 0) || (Number(va.y) || 0) !== (Number(vb.y) || 0)) return { ok: false, why: 'moved' };   // C3: a pan of the visual viewport
   if ((Number(a.closed) || 0) !== (Number(b.closed) || 0)) return { ok: false, why: 'moved' };
+  if ((Number(a.childFrames) || 0) !== (Number(b.childFrames) || 0) || (Number(a.owners) || 0) !== (Number(b.owners) || 0)) return { ok: false, why: 'frame' };
   if ((a.focus || null) !== (b.focus || null)) return { ok: false, why: 'moved' };
   const fa = Array.isArray(a.fields) ? a.fields : [], fb = Array.isArray(b.fields) ? b.fields : [];
   if (fa.length !== fb.length) return { ok: false, why: 'moved' };
@@ -133,12 +145,30 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   for (let i = 0; i < fa.length; i++) {
     const p = (fa[i] && fa[i].box) || {}, q = (fb[i] && fb[i].box) || {};
     if (!near(p.x, q.x) || !near(p.y, q.y) || !near(p.w, q.w) || !near(p.h, q.h)) return { ok: false, why: 'moved' };
+    if ((fa[i] && fa[i].kind) !== (fb[i] && fb[i].kind) || ((fa[i] && fa[i].type) || null) !== ((fb[i] && fb[i].type) || null)) return { ok: false, why: 'field_changed' };   // r9750 (a)
   }
   const fra = JSON.stringify(Array.isArray(a.frames) ? a.frames : []), frb = JSON.stringify(Array.isArray(b.frames) ? b.frames : []);
   if (fra !== frb) return { ok: false, why: 'moved' };
   return { ok: true };
 }
 
+/** 主开发 r9750: ONE WALK of a pierced document → { closed, owners }: its CLOSED shadow roots and its FRAME OWNERS (a node the browser
+ *  names a frame for — frameId — or that holds a document, or of a frame element's name), counted through every shadow root and frame */
+const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME', 'PORTAL']);
+function pierceFacts(root) {
+  let closed = 0, owners = 0;
+  const st = root && typeof root === 'object' ? [root] : [];
+  while (st.length) {
+    const x = st.pop();
+    if (!x || typeof x !== 'object') continue;
+    if (x.frameId || x.contentDocument || FRAME_OWNER_NAMES.includes(String(x.nodeName || '').toUpperCase())) owners++;
+    for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
+    for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') closed++; st.push(sr); }
+    if (x.contentDocument) st.push(x.contentDocument);
+    if (x.templateContent) st.push(x.templateContent);
+  }
+  return { closed, owners };
+}
 /** C3: the CLOSED shadow roots of a document read with pierce (CDP DOM.getDocument depth -1) — the page world cannot see one; the
  *  user agent's own (a field's insides) are not counted. Walked with a stack (no depth limit of the call's own) */
 function closedShadowRoots(root) {
@@ -174,9 +204,9 @@ function pictureReadSource() {
     if (f.focused) out.focus = 'f' + i;
     out.fields.push(f); i++;
   }
-  for (const root of roots) for (const fr of root.querySelectorAll('iframe, frame')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
+  for (const root of roots) for (const fr of root.querySelectorAll('iframe, frame, object, embed, fencedframe, portal')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
   return out;
 })()`;
 }
 
-module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, closedShadowRoots, pictureReadSource };
+module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, closedShadowRoots, pierceFacts, FRAME_OWNER_NAMES, pictureReadSource };

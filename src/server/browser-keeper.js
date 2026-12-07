@@ -6258,11 +6258,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     return pictureTaker.take({
       road: async () => {
         const p = profile(pid);
-        if (!p || !leasesFor(bk).some((l) => l && l.profileId === pid)) return { ok: false, code: 'not_attached' };   // the holder's OWN lease, by the conversation reader (the HOLDER census)
+        if (!p || !leasesFor(bk).some((l) => l && l.profileId === pid)) return { ok: false, code: 'grant_ended' };   // the holder's OWN lease, by the conversation reader (the HOLDER census); gone ⇒ the door's own word
         if (!holderTabs(pid, bk).length) { log.warn?.(`[browser] ${bk} on ${pid}: no picture — the lease has no tab of its own yet`); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
         const raw = await leaseCdpUrl(pid);
         const url = raw ? await leaseUrlFor(p, bk, raw) : null;
-        if (!url || url === raw) return { ok: false, code: 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own
+        if (!url || url === raw) return { ok: false, code: raw ? 'scope_unavailable' : 'browser_no_cdp' };   // the scoped url, or no picture: never the browser's own — the keeper's own refusal by its name (r9750 (f))
         const cur = await currentTabOf({ profileId: pid, browserKey: bk });
         if (!cur.ok) { log.warn?.(`[browser] ${bk} on ${pid}: no picture — ${cur.error}`); return { ok: false, code: 'picture_unreadable', why: 'read_failed' }; }
         return { ok: true, url, targetId: cur.targetId };

@@ -16,6 +16,9 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the sc
 //   ⑧ C3: a box lands in the CAPTURE's space (the visual viewport's offset taken off — F1's pinch); a closed shadow root (the owning
 //      side's pierce counts it) and a frame (C6 reads them) are NOT TAKEN; a pan between the reads is moved. RED: a copy that keeps
 //      the layout viewport's box.
+//   ⑨ (主开发 r9750) FRAMES OF EVERY KIND by the browser's own word (pierceFacts: frame owners and closed roots; the frame tree's
+//      children), the second read's field kind/type compared; THE READ RUN by a fast runner over a stand-in document — every field kind,
+//      an open shadow root's field, the focus followed into it, an object counted a frame. RED: a copy whose selector lost «textarea».
 // Run: node scripts/test-browser-peer-picture.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -94,15 +97,15 @@ console.log('⑤b every reason a verdict refuses by has its words (UNREADABLE_WH
 {
   const seen = new Set();
   const vp = { viewport: { w: 1, h: 1, scale: 1 }, dpr: 1 };
-  for (const v of [P.ratioVerdict({}), P.readVerdict(null), P.readVerdict({ ...vp, designMode: true }), P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'zz' }] }), P.bracketVerdict({}, { viewport: { w: 2 } }, { wholeMs: 1, readsMs: [] }), P.bracketVerdict({}, {}, { wholeMs: 9999, readsMs: [] }), P.sizeVerdict({}), P.readVerdict({ ...vp, closed: 1 }), P.readVerdict({ ...vp, frames: [{}] })]) if (v && v.why) seen.add(v.why);
+  for (const v of [P.ratioVerdict({}), P.readVerdict(null), P.readVerdict({ ...vp, designMode: true }), P.readVerdict({ ...vp, fields: [{ kind: 'select', open: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'input', type: 'text', invalid: true, focused: true }] }), P.readVerdict({ ...vp, fields: [{ kind: 'zz' }] }), P.bracketVerdict({}, { viewport: { w: 2 } }, { wholeMs: 1, readsMs: [] }), P.bracketVerdict({}, {}, { wholeMs: 9999, readsMs: [] }), P.sizeVerdict({}), P.readVerdict({ ...vp, closed: 1 }), P.readVerdict({ ...vp, frames: [{}] }), P.bracketVerdict({ fields: [{ kind: 'input', type: 'text', box: { x: 0, y: 0, w: 1, h: 1 } }] }, { fields: [{ kind: 'input', type: 'email', box: { x: 0, y: 0, w: 1, h: 1 } }] }, { wholeMs: 1, readsMs: [] })]) if (v && v.why) seen.add(v.why);
   const missing = [...seen].filter((w) => !Object.prototype.hasOwnProperty.call(P.UNREADABLE_WHYS, w));
-  ok(seen.size >= 10 && missing.length === 0, `every reason the verdicts refuse by (${[...seen].join(', ')}) has its words in UNREADABLE_WHYS — the owning side logs and counts them, never page text`, { missing });
+  ok(seen.size >= 11 && missing.length === 0, `every reason the verdicts refuse by (${[...seen].join(', ')}) has its words in UNREADABLE_WHYS — the owning side logs and counts them, never page text`, { missing });
 }
 
 console.log('⑥ the one read\'s source; ⑦ the three codes in the asking side\'s own words, zh and ja');
 {
   const s = P.pictureReadSource();
-  ok(/^\(\(\) => \{/.test(s.trim()) && ["':open'", "':invalid'", 'visualViewport', 'devicePixelRatio', 'designMode', 'getBoundingClientRect', 'iframe, frame'].every((w) => s.includes(w)), 'the ONE read (an expression for an isolated world) reads the viewport, the device ratio, design mode, each field\'s box, `:open`, `:invalid`, the focus and the frames');
+  ok(/^\(\(\) => \{/.test(s.trim()) && ["':open'", "':invalid'", 'visualViewport', 'devicePixelRatio', 'designMode', 'getBoundingClientRect', "'iframe, frame, object, embed, fencedframe, portal'", "'input, textarea, select, [contenteditable]'"].every((w) => s.includes(w)), 'the ONE read (an expression for an isolated world) reads the viewport, the device ratio, design mode, each field\'s box, `:open`, `:invalid`, the focus and the frames');
   const PL = src('src/peer-link.js'), ZH = src('src/lib/i18n-zh.js'), JA = src('src/lib/i18n-ja.js');
   const keyOf = (code) => { const m = PL.match(new RegExp(`\\n  ${code}: i18nKey\\('((?:[^'\\\\]|\\\\.)*)'\\)`)); return m ? m[1].replace(/\\'/g, "'") : null; };
   const rows = P.PICTURE_CODES.map((c) => ({ c, key: keyOf(c) }));
@@ -134,6 +137,47 @@ console.log('⑧ C3: the box in the capture\'s space; a closed shadow root, a fr
   ok(P.closedShadowRoots(doc) === 2 && P.closedShadowRoots(null) === 0, 'the closed shadow roots of a pierced document are counted — inside an open one and inside a frame\'s document; a field\'s own (the user agent\'s) is not', P.closedShadowRoots(doc));
   const s = P.pictureReadSource();
   ok(['shadowRoot', 'offsetLeft', 'offsetTop', 'shadowRoot.activeElement'].every((w) => s.includes(w)), 'the ONE read walks every OPEN shadow root, follows the focus into them, and reads the visual viewport\'s offset');
+}
+
+console.log('⑨ r9750: frames of every kind by the browser\'s own word; the second read\'s fields compared; THE READ RUN over a stand-in document');
+{
+  const doc = { nodeName: '#document', children: [
+    { nodeName: 'DIV', children: [{ nodeName: 'IFRAME', frameId: 'C1' }] },
+    { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'X-IN', shadowRoots: [{ shadowRootType: 'closed', children: [] }] }] } },
+    { nodeName: 'EMBED' }, { nodeName: 'FENCEDFRAME' }, { nodeName: 'X-VIEWER', frameId: 'C2' },
+    { nodeName: 'INPUT', shadowRoots: [{ shadowRootType: 'user-agent', children: [] }] },
+  ] };
+  const pf = P.pierceFacts(doc);
+  ok(pf.owners === 5 && pf.closed === 1 && JSON.stringify(P.pierceFacts(null)) === '{"closed":0,"owners":0}' && P.FRAME_OWNER_NAMES.includes('OBJECT') && P.FRAME_OWNER_NAMES.includes('EMBED') && P.FRAME_OWNER_NAMES.includes('FENCEDFRAME') && P.FRAME_OWNER_NAMES.includes('PORTAL'),
+    'the pierced document\'s FRAME OWNERS — an iframe the browser names, an object holding a document, an embed, a fenced frame, any node with a frame id — and a closed root inside the object\'s document', pf);
+  const vp = { viewport: { w: 100, h: 60, scale: 1 }, dpr: 1, fields: [] };
+  ok(P.readVerdict({ ...vp, childFrames: 1 }).why === 'frame' && P.readVerdict({ ...vp, owners: 1 }).why === 'frame' && P.readVerdict(vp).ok,
+    'a child in the frame tree, or a frame owner in the pierced document: NOT TAKEN (frame) — whatever the read\'s elements named');
+  const r = (o = {}) => ({ viewport: { w: 100, h: 60, scale: 1 }, dpr: 1, focus: null, fields: [{ kind: 'input', type: 'text', box: { x: 1, y: 1, w: 10, h: 5 } }], frames: [], closed: 0, owners: 0, childFrames: 0, ...o });
+  const t = { wholeMs: 900, readsMs: [40, 40] };
+  const fc = P.bracketVerdict(r(), r({ fields: [{ kind: 'input', type: 'email', box: { x: 1, y: 1, w: 10, h: 5 } }] }), t), kc = P.bracketVerdict(r(), r({ fields: [{ kind: 'textarea', type: null, box: { x: 1, y: 1, w: 10, h: 5 } }] }), t), oc = P.bracketVerdict(r(), r({ owners: 1 }), t), cc = P.bracketVerdict(r(), r({ childFrames: 1 }), t);
+  ok(fc.why === 'field_changed' && kc.why === 'field_changed' && oc.why === 'frame' && cc.why === 'frame', 'between the reads: a field whose type or kind changed in the same box (field_changed); a frame owner or a frame tree child that came (frame)', { fc, kc, oc, cc });
+  // THE READ RUN: the source executed over a stand-in document (no page library here: the few calls the read makes)
+  const vm = require('node:vm');
+  const runRead = (Pm) => {
+    const el = (tag, o = {}) => { const e = { nodeName: tag.toUpperCase(), tag, type: o.type, children: o.children || [], shadowRoot: null, isContentEditable: !!o.editable, parentElement: null, attrs: o.attrs || {}, open: !!o.open, invalid: !!o.invalid, src: o.src || '', box: o.box || { left: 1, top: 2, width: 30, height: 10 } };
+      e.getBoundingClientRect = () => e.box; e.matches = (q) => (q === ':open' ? e.open : q === ':invalid' ? e.invalid : false); return e; };
+    const matchOne = (e, q) => q === '*' || (q === '[contenteditable]' ? Object.prototype.hasOwnProperty.call(e.attrs, 'contenteditable') : e.tag === q);
+    const qsaOf = (root) => (sel) => { const parts = String(sel).split(',').map((x) => x.trim()); const out = []; const walk = (n) => { for (const c of n.children) { if (parts.some((q) => matchOne(c, q))) out.push(c); walk(c); } }; walk(root); return out; };
+    const inner = el('input', { type: 'email', box: { left: 5, top: 70, width: 40, height: 10 } });
+    const host = el('x-form'); host.shadowRoot = { children: [inner], activeElement: inner }; host.shadowRoot.querySelectorAll = qsaOf(host.shadowRoot);
+    const body = { children: [el('input', { type: 'text' }), el('input', { type: 'password' }), el('textarea'), el('select'), el('div', { editable: true, attrs: { contenteditable: 'true' } }), el('input', { type: 'checkbox' }), host, el('object', { src: 'http://x.test/form.html' })] };
+    const document = { designMode: 'off', activeElement: host, children: body.children };
+    document.querySelectorAll = qsaOf(document);
+    return vm.runInNewContext(Pm.pictureReadSource(), { window: { visualViewport: { width: 800, height: 600, scale: 1, offsetLeft: 0, offsetTop: 0 } }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, document, location: { href: 'http://x.test/' }, URL });
+  };
+  const got = runRead(P);
+  const kinds = got.fields.map((f) => (f.kind === 'input' ? 'input:' + f.type : f.kind)).join(' ');
+  ok(kinds === 'input:text input:password textarea select editable input:checkbox input:email' && got.focus === 'f6' && got.frames.length === 1 && got.viewport.w === 800 && got.dpr === 1,
+    `THE READ RUN: every field kind found (${kinds}) — the open shadow root's email among them, the focus followed into it (${got.focus}), the object counted a frame`, got);
+  const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "querySelectorAll('input, textarea, select, [contenteditable]')", "querySelectorAll('input, select, [contenteditable]')", 'no textarea'), 'no-textarea');
+  const redKinds = runRead(RED).fields.map((f) => f.kind);
+  ok(!redKinds.includes('textarea'), 'RED (a copy whose selector lost «textarea»): the runner\'s read misses the typed text area — ⑨ reads it (the source pin alone would not)', redKinds);
 }
 
 fs.rmSync(DIR, { recursive: true, force: true });
