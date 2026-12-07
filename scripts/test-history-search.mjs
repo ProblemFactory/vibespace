@@ -52,6 +52,8 @@
 //   ⑰ NOT READ IS NEVER EMPTY ON THE FIRST ASK — a stand-in pool answering the line index's «more» until the ask's time is out: the hub
 //      names the whole file not searched ('deadline'), `more` true, `before` null; the real page asks the first page again (AGAIN_MAX in a
 //      row at most), says the span meanwhile, never «No results» — REDS: today's line (the hub), the page's rule at :265
+//      — the pick form (主开发 r9687 (b)): an OLDER page whose ask walks nothing (the hub gives its `before` back) shares AGAIN_MAX,
+//      then stops with the lines below it said and Enter offered — RED: today's unbounded re-ask
 //   ⑱ A HIT THAT DOES NOT LAND — a paired machine's file with no gap takes the card list (hits with their index); a hit whose jump draws
 //      no card is said in one sentence (its cause when known) and nothing is revealed; a landing where no card's id equals the hit's is
 //      said too — REDS: the file road for every device conversation, today's _revealNearest fallback, the silent id compare (d)
@@ -964,6 +966,31 @@ SECT.push(['⑰', Date.now()]);
     `a hub that never walks: the first ask and AGAIN_MAX (${CS.AGAIN_MAX}) more in a row, then it stops — «${a2.final}»`, { asks: a2.urls.length, final: a2.final });
   ok(a3.urls.length === 2 && a3.said[1] === going0 && a3.final === '1/2' && noBare(a3) && a3r.urls.length === 1 && a3r.final === 'No results',
     `a hub answer with \`more\` and no number and no span (the release's line): the page still asks again and says the whole file not searched meanwhile («${a3.said[1]}»); RED (the page rule at :265, \`more\` with no number read as the end): ${a3r.urls.length} ask, «${a3r.final}»`, { a3: a3.said, a3r: a3r.final });
+  // r9687 (b): AN OLDER PAGE THAT WALKS NOTHING — the hub's own answer to an older ask (`before` 40) whose every step answer was the line
+  // index's «more»: its `before` back, `more` true, nothing covered. The page asks it again SHARING AGAIN_MAX with the first ask, then
+  // stops with the lines below 40 said not searched, and Enter searches again
+  const olderAsk = async () => { const P = building(); CX._setTranscriptPoolForTest(P); try { return await ask(CX, CF.fp, 'claude', 'lantern', { ms: TS.STEP.ms, before: 40 }); } finally { CX._setTranscriptPoolForTest(standIn()); } };
+  const STILL = await olderAsk();
+  const FIRST40 = { hits: [hitP(5, 50)], covered: [40, 60], notSearched: [], more: true, before: 40 };
+  const END40 = { hits: [], covered: [0, 40], notSearched: [], more: false, before: null };   // the stand-in's own end: a red copy is never left asking here
+  const CAPB = 3 * CS.AGAIN_MAX;
+  const stillScene = async (CSm) => {
+    const cs = pageOf(CSm), urls = [], said = [];
+    await withFetch(async (u) => { const x = urlOf(u); urls.push(x); said.push(cs._searchStatus.textContent); return answer(x.searchParams.get('before') == null ? FIRST40 : urls.length > CAPB ? END40 : STILL); }, () => cs._executeSearch('lantern'));
+    return { cs, asks: urls.length, said, stalled: !!(cs._pages && cs._pages.stalled), final: cs._searchStatus.textContent, befores: urls.map((x) => x.searchParams.get('before')) };
+  };
+  const STILLR = await bundleSearch(anchored(CS_SRC, '        const still = !again && before != null && !!(data && data.more) && data.before === before;', '        const still = false;', "today's older page: asked again with no bound"));
+  const b1 = await stillScene(CS), b1r = await stillScene(STILLR);
+  const SPAN40 = 'Not searched: lines 1–40 (could not be read just now)';
+  const eUrls = [];   // Enter in the stopped state: a new search, from the first page
+  b1.cs._input.value = 'lantern';
+  await withFetch(async (u) => { eUrls.push(urlOf(u)); return answer(P2); }, async () => { b1.cs._enterPressed(1); await until(() => eUrls.length >= 1 && !!b1.cs._pages && !b1.cs._pages.going && !b1.cs._searching, 50); });
+  ok(STILL.more === true && STILL.before === 40 && STILL.covered === null && STILL.hits.length === 0
+     && b1.asks === 2 + CS.AGAIN_MAX && J(b1.befores) === J([null, ...Array(1 + CS.AGAIN_MAX).fill('40')]) && b1.said[2] === `1/1 for «lantern» — searching older… · ${SPAN40}`
+     && b1.stalled === true && b1.final === `1/1 · ${SPAN40} · Press Enter to search again` && eUrls.length === 1 && eUrls[0].searchParams.get('before') === null,
+    `(b) an older page that walks nothing (the hub's answer: \`before\` ${STILL.before} back, \`more\` ${STILL.more}): its ask and AGAIN_MAX (${CS.AGAIN_MAX}) more, then it stops — «${b1.final}»; Enter asks the first page again`, { asks: b1.asks, befores: b1.befores, final: b1.final, enter: eUrls.length });
+  ok(b1r.asks === CAPB + 1 && b1r.stalled === false && !/Press Enter/.test(b1r.final),
+    `RED (today's older page, no bound of its own): asked ${b1r.asks} times — only the stand-in's end stopped it («${b1r.final}»)`, { asks: b1r.asks, final: b1r.final });
 }
 
 console.log('§⑱ A HIT THAT DOES NOT LAND (主开发 r9484 MUST 2, (d)): the card list for a paired machine\'s file with no gap; a hit not shown is SAID, never a neighbour');

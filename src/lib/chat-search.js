@@ -291,12 +291,17 @@ class ChatSearch {
         // built). Its spans are said MEANWHILE, never kept once a page walks; at most AGAIN_MAX asks in a row, then they stay said and Enter
         // searches again — «No results» only when the last page answered `more` false and nothing was left not searched
         const again = !!(data && data.more) && !Number.isFinite(data && data.before);
+        // r9687 (b): AN OLDER PAGE THAT WALKED NOTHING gives back its own `before` (no step walked before its time ran out): it is asked
+        // again from that line and SHARES AGAIN_MAX with the first ask — at the bound it stops, the lines below it said not searched, and
+        // Enter searches again (never an older page asked with no bound while the bar is open)
+        const still = !again && before != null && !!(data && data.more) && data.before === before;
         const spans = Array.isArray(data && data.notSearched) ? data.notSearched : [];
         if (again) S.pending = spans.length ? spans.slice() : [{ from: 0, to: null, why: 'deadline' }];   // a hub that named no span: the whole file, not searched yet
+        else if (still) S.pending = spans.length ? spans.slice() : [{ from: 0, to: before, why: 'deadline' }];   // r9687 (b): the lines below the last page walked, not searched yet
         else { S.pending = []; S.again = 0; for (const x of spans) S.notSearched.push(x); }
         if (data && data.oldWay) S.oldRoad = data.oldRoad === 'file' ? 'file' : 'list';
         const more = !!(data && data.more) && Number.isFinite(data.before);
-        if (again) { if (S.again < AGAIN_MAX) S.again++; else { for (const x of S.pending) S.notSearched.push(x); S.pending = []; S.stalled = true; S.going = false; } }
+        if (again || still) { if (S.again < AGAIN_MAX) S.again++; else { for (const x of S.pending) S.notSearched.push(x); S.pending = []; S.stalled = true; S.going = false; } }
         else if (!more) S.going = false;
         else if (this._serverSearchResults.length >= PAGE_HITS_MAX) { S.notSearched.push({ from: 0, to: data.before, why: 'page-cap' }); S.going = false; }
         if (!landed) { const i = want ? this._serverSearchResults.findIndex(want) : this._serverSearchResults.length ? 0 : -1; if (i >= 0) land(i); }
