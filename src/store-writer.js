@@ -515,7 +515,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     if (r.answer) { try { r.answer(res); } catch (e) { answerThrew(path.basename(r.file), e); } }
     try { r.resolve(res); } catch { /* a promise resolves once */ }
   }
-  const removalOf = (err) => (err ? (err.code === 'ENOENT' ? { removed: false, why: 'absent' } : { removed: false, why: String(err.code || err.message || 'an error').slice(0, 80) }) : { removed: true, why: null });
+  const REMOVAL_WORDS = { ENOENT: 'absent', EISDIR: 'a folder is never removed', EXDEV: "it is not on its folder's file system — nothing removed", EFOLDER: 'its folder is another file system now — nothing removed' };
+  const removalOf = (err) => (err ? { removed: false, why: REMOVAL_WORDS[err.code] || String(err.code || err.message || 'an error').slice(0, 80) } : { removed: true, why: null });
   function removeAfter(file, { after = [], answer = null } = {}) {
     const r = { file: path.resolve(String(file || '')), after: [...new Set([].concat(after || []).map((x) => path.resolve(String(x))))], answer: typeof answer === 'function' ? answer : null, posted: false, done: false };
     const out = new Promise((resolve) => { r.resolve = resolve; });
@@ -539,7 +540,8 @@ function create({ log = console, now = mono, record = null, graceMs: graceIn = n
     r.posted = true;
     l.inflight = { id, name: r.file, since: null, startedAt: now(), size: 0, unlink: true, removal: r };
     l.posted++;
-    try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true }); }
+    const fm = folderMsg({ dir: path.dirname(r.file) });   // the writer's own reading of its folder, when a store of it read it: the thread judges it (r9666's law)
+    try { l.worker.postMessage({ ev: 'unlink', id, file: r.file, removal: true, ...(fm ? { folder: fm } : {}) }); }
     catch (e) { l.inflight = null; l.posted--; settleRemoval(r, { removed: false, why: String((e && (e.code || e.message)) || e).slice(0, 80) }); }
   }
   /** at the exit, in its own synchronous run: a removal handed to the thread is settled through the lane's shared cells (bounded) */
