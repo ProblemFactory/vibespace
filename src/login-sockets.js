@@ -5,7 +5,7 @@
 // its own judge): never a judge at the join, never a second read of the login. Ending a socket = destroying the raw socket, so the road
 // ends whatever library owns its upper layer (ws, the unblocker, a raw pipe, a desktop viewer parked on a forward: its join finds the
 // socket destroyed). Kept nowhere else: a device's dial, a bearer's viewer and a PUBLIC mount are never kept (L5).
-//   add(socket, digest)     keep it (dropped by its own close)
+//   keep(socket, digest)    keep it (dropped by its own close)
 //   revokeOne(digest)       end every socket of one login (a sign-out)                      → how many ended
 //   revokeAll(keepDigest)   end every kept socket but one login's (a lock, a changed word, a removal under single sign-on, an import)
 //   rebind(from, to)        re-key one login's sockets to another (the changer's own page: L3) → how many moved
@@ -21,7 +21,7 @@ function create() {
     const s = byDigest.get(d);
     if (s) { s.delete(socket); if (!s.size) byDigest.delete(d); }
   }
-  function add(socket, digest) {
+  function keep(socket, digest) {
     if (!socket || typeof socket.destroy !== 'function' || !digest || socket.destroyed) return false;
     if (digestOf.has(socket)) drop(socket);
     else if (typeof socket.once === 'function') socket.once('close', () => drop(socket));
@@ -59,6 +59,6 @@ function create() {
   }
   function forgetAll() { const n = digestOf.size; byDigest.clear(); digestOf.clear(); return n; }
   function count(digest) { if (digest === undefined) return digestOf.size; const s = byDigest.get(digest); return s ? s.size : 0; }
-  return { add, revokeOne, revokeAll, rebind, forgetAll, count };
+  return { keep, revokeOne, revokeAll, rebind, forgetAll, count };
 }
 module.exports = { create };
