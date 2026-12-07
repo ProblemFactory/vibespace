@@ -247,6 +247,115 @@ function merge(ix, g, alloc = plainAlloc) {
   return derive({ H, A, O, F, table: [...ix.table, { seg: g.seg, first: ix.n, rows: g.rows, end: g.ends[g.rows] }], n }, alloc);
 }
 
+/** C5 unit A1 (主开发 r9321): THE READER's SORTS IN SLICES — a generation built (fromSegmentsAsync) or merged (mergeAsync) gives the turn
+ *  back every SORT_SLICE moves, so a keyed read posted meanwhile (a person's page) is answered between two slices, never behind the whole
+ *  step. A merge never sorts the whole: the new segment's run (at most 2 048) sorted alone, then merged into the old K and T in ONE linear
+ *  pass; a build sorts by runs of RUN0 (natively) merged pairwise. `meter` (the scale gate's seam): {maxStep: the most moves between two
+ *  turns — at most SORT_SLICE + RUN0, a run sorted at once counting its length —, turns}. The results equal the synchronous forms'. */
+const SORT_SLICE = 16384, RUN0 = 1024;
+const sliceOf = (turn, meter) => {
+  const s = { moves: 0,
+    async flush() { if (meter) { if (s.moves > meter.maxStep) meter.maxStep = s.moves; meter.turns++; } s.moves = 0; await turn(); },
+    end() { if (meter && s.moves > meter.maxStep) meter.maxStep = s.moves; } };
+  return s;
+};
+async function sortSliced(a, cmp, s) {
+  const n = a.length;
+  for (let i = 0; i < n; i += RUN0) { const j = Math.min(n, i + RUN0); a.subarray(i, j).sort(cmp); s.moves += j - i; if (s.moves >= SORT_SLICE) await s.flush(); }
+  if (n <= RUN0) return;
+  let src = a, dst = new Uint32Array(n);
+  for (let w = RUN0; w < n; w *= 2) {
+    for (let lo = 0; lo < n; lo += 2 * w) {
+      const mid = Math.min(n, lo + w), hi = Math.min(n, lo + 2 * w);
+      let i = lo, j = mid, k = lo;
+      while (k < hi) {
+        if (j >= hi || (i < mid && cmp(src[i], src[j]) <= 0)) dst[k++] = src[i++]; else dst[k++] = src[j++];
+        if (++s.moves >= SORT_SLICE) await s.flush();
+      }
+    }
+    const x = src; src = dst; dst = x;
+  }
+  if (src !== a) a.set(src);
+}
+/** two sorted runs into `out`, linear, the turn given back at each slice */
+async function mergeRuns(a, b, out, cmp, s) {
+  let i = 0, j = 0, k = 0;
+  while (k < out.length) {
+    if (j >= b.length || (i < a.length && cmp(a[i], b[j]) <= 0)) out[k++] = a[i++]; else out[k++] = b[j++];
+    if (++s.moves >= SORT_SLICE) await s.flush();
+  }
+}
+/** derive's work in slices (K and T sorted here unless handed: a merge hands them merged) */
+async function deriveSliced(ix, alloc, s, sorted = null) {
+  const { H, A, F, n } = ix;
+  const byPrint = (a, b) => (H[a] - H[b]) || (a - b), byTime = (a, b) => (A[b] - A[a]) || (a - b);
+  let K, T;
+  if (sorted) { K = sorted.K; T = sorted.T; } else {
+    K = alloc(Uint32Array, n); T = alloc(Uint32Array, n);
+    for (let i = 0; i < n; i++) { K[i] = i; T[i] = i; if (++s.moves >= SORT_SLICE) await s.flush(); }
+    await sortSliced(K, byPrint, s); await sortSliced(T, byTime, s);
+  }
+  const segOf = segOfFn(ix.table);
+  for (let i = 0; i < n;) {   // the dead rule, as derive's
+    let j = i + 1; while (j < n && H[K[j]] === H[K[i]]) j++;
+    if (j - i > 1) { let top = -1; for (let k = i; k < j; k++) top = Math.max(top, segOf(K[k]).seg); for (let k = i; k < j; k++) if (segOf(K[k]).seg !== top) F[K[k]] |= DEAD; }
+    s.moves += j - i; i = j;
+    if (s.moves >= SORT_SLICE) await s.flush();
+  }
+  let dead = 0, shadowed = 0, liveN = 0;
+  for (let i = 0; i < n; i++) { const f = F[i]; if (f & DEAD) dead++; else if (f & SHADOWED) shadowed++; else liveN++; if (++s.moves >= SORT_SLICE) await s.flush(); }
+  const segT = sorted && sorted.segT ? sorted.segT : [];
+  for (let q = segT.length; q < ix.table.length; q++) {
+    const g = ix.table[q]; let mx = -Infinity, mn = Infinity;
+    for (let o = g.first; o < g.first + g.rows; o++) { const a = A[o]; if (a > mx) mx = a; if (a < mn) mn = a; if (++s.moves >= SORT_SLICE) await s.flush(); }
+    segT.push({ seg: g.seg, first: g.first, rows: g.rows, maxAt: mx, minAt: mn });
+  }
+  const L = [];
+  if (n > 0) {
+    let len = Math.ceil(n / 32), w0 = alloc(Uint32Array, len);
+    for (let p = 0; p < n; p++) { if (!(F[T[p]] & (DEAD | SHADOWED))) w0[p >>> 5] |= (1 << (p & 31)); if (++s.moves >= SORT_SLICE) await s.flush(); }
+    L.push(w0);
+    while (len > 1) { const below = L[L.length - 1], up = alloc(Uint32Array, Math.ceil(len / 32)); for (let w = 0; w < len; w++) if (below[w]) up[w >>> 5] |= (1 << (w & 31)); s.moves += len; L.push(up); len = up.length; if (s.moves >= SORT_SLICE) await s.flush(); }
+  }
+  s.end();
+  return Object.freeze({ ...ix, K, T, L, meter: { hops: 0 }, kept0: { rows: n, dead, shadowed, live: liveN }, segT });
+}
+/** fromSegments in slices (the reader's build) */
+async function fromSegmentsAsync(segs, alloc = plainAlloc, turn = () => Promise.resolve(), meter = null) {
+  const s = sliceOf(turn, meter);
+  const list = segs.slice().sort((a, b) => a.seg - b.seg);
+  for (let i = 1; i < list.length; i++) if (list[i].seg === list[i - 1].seg) throw new Error(`cold index: segment ${list[i].seg} twice`);
+  const n = list.reduce((m, g) => m + g.rows, 0);
+  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);
+  const table = [];
+  let ord = 0;
+  for (const g of list) {
+    if (g.prints.length !== g.rows || g.lastAts.length !== g.rows || g.ends.length !== g.rows + 1) throw new Error(`cold index: segment ${g.seg}'s columns do not match its rows`);
+    table.push({ seg: g.seg, first: ord, rows: g.rows, end: g.ends[g.rows] });
+    for (let i = 0; i < g.rows; i++, ord++) { H[ord] = g.prints[i]; A[ord] = g.lastAts[i]; O[ord] = g.ends[i]; }
+    s.moves += g.rows; if (s.moves >= SORT_SLICE) await s.flush();
+  }
+  return deriveSliced({ H, A, O, F, table, n }, alloc, s);
+}
+/** merge in slices (the reader's merge): the old K and T kept sorted, the new segment's run merged into each in one linear pass */
+async function mergeAsync(ix, g, alloc = plainAlloc, turn = () => Promise.resolve(), meter = null) {
+  if (ix.table.length && g.seg <= ix.table[ix.table.length - 1].seg) throw new Error(`cold index: segment ${g.seg} is not above ${ix.table[ix.table.length - 1].seg}`);
+  if (g.prints.length !== g.rows || g.lastAts.length !== g.rows || g.ends.length !== g.rows + 1) throw new Error(`cold index: segment ${g.seg}'s columns do not match its rows`);
+  const s = sliceOf(turn, meter), n0 = ix.n, n = n0 + g.rows;
+  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);
+  H.set(ix.H); A.set(ix.A); O.set(ix.O);
+  for (let i = 0; i < n0; i++) { F[i] = ix.F[i] & SHADOWED; if (++s.moves >= SORT_SLICE) await s.flush(); }   // DEAD is derived again
+  for (let i = 0; i < g.rows; i++) { H[n0 + i] = g.prints[i]; A[n0 + i] = g.lastAts[i]; O[n0 + i] = g.ends[i]; }
+  const byPrint = (a, b) => (H[a] - H[b]) || (a - b), byTime = (a, b) => (A[b] - A[a]) || (a - b);
+  const kn = new Uint32Array(g.rows), tn = new Uint32Array(g.rows);
+  for (let i = 0; i < g.rows; i++) { kn[i] = n0 + i; tn[i] = n0 + i; }
+  kn.sort(byPrint); tn.sort(byTime); s.moves += 2 * g.rows;
+  const K = alloc(Uint32Array, n), T = alloc(Uint32Array, n);
+  await mergeRuns(ix.K, kn, K, byPrint, s); await mergeRuns(ix.T, tn, T, byTime, s);
+  const table = [...ix.table, { seg: g.seg, first: n0, rows: g.rows, end: g.ends[g.rows] }];
+  return deriveSliced({ H, A, O, F, table, n }, alloc, s, { K, T, segT: ix.segT ? ix.segT.slice() : null });
+}
+
 /** THE TAIL: what landed since the arrays' generation (the landing buffer's prints and the segments not yet merged) — looked at before
  *  K. tail: [{print, seg, ...}]; dropped by segment number once a generation holds that segment. */
 const lookupWithTail = (ix, tail, print) => ({ tail: tail.filter((t) => t.print === print), ords: lookup(ix, print) });
@@ -263,4 +372,5 @@ function segmentOf(parsed, printOf) {
 const empty = (alloc) => fromSegments([], alloc);
 
 module.exports = { SHADOWED, DEAD, plainAlloc, sharedAlloc, bytesOf, bytesFor, BYTES_PER_THREAD, fromSegments, segmentOf, empty, lineAt, lookup, counts, shadow, seek, pageCandidates, floorCount, merge, lookupWithTail, dropTail,
-  liveBytes, nextLive, posOf, dead, seekBelow, prevLive, lastLiveAt };   // + C5 unit B's (the live bitmap; the long run)
+  liveBytes, nextLive, posOf, dead, seekBelow, prevLive, lastLiveAt,   // + C5 unit B's (the live bitmap; the long run) and unit C's follow (the live place)
+  fromSegmentsAsync, mergeAsync, SORT_SLICE, RUN0 };   // + C5 unit A1's (the reader's sorts in slices)

@@ -28,6 +28,9 @@ const segName = (n) => `seg-${String(n).padStart(6, '0')}.vsc`;
 const sum = (b) => crypto.createHash('sha1').update(b).digest('hex');
 // a test's hold AFTER a merge built its arrays and BEFORE it posts them (the store's suite: a shadow set in that window) — 0 in the product
 const HOLD_MS = Math.max(0, Math.min(5000, Number(workerData && workerData.holdMs) || 0));
+// C5 unit A1: a test's own slowness — each sorting slice's turn held this long (the scale gate judges the ORDER of answers, never a clock)
+const SLICE_MS = Math.max(0, Math.min(1000, Number(workerData && workerData.sliceMs) || 0));
+const sliceTurn = (m) => () => { beat(m); return SLICE_MS ? new Promise((z) => setTimeout(z, SLICE_MS)) : turn(); };
 const turn = () => new Promise((r) => setImmediate(r));
 
 const forgotAt = new Map();   // folder → the id of its forget: an op asked before it is answered «forgotten», never run
@@ -162,7 +165,8 @@ const OPS = {
       await turn();   // a keyed read goes ahead of the rest of the build
     }
     if (forgotten(m)) return { forgotten: true };
-    return { gen: X.fromSegments(good, X.sharedAlloc), torn, read };
+    // C5 unit A1 (主开发 r9321): the build's sorts IN SLICES — a keyed read goes ahead between two (each slice a progress beat)
+    return { gen: await X.fromSegmentsAsync(good, X.sharedAlloc, sliceTurn(m)), torn, read };
   },
   /** ONE landed segment into a NEW generation (C1a's merge never writes the arrays it is handed: m.gen stays whole) */
   async merge(m) {
@@ -170,7 +174,10 @@ const OPS = {
     if (forgotten(m)) return { forgotten: true };
     if (r.torn) return { torn: r.torn };
     beat(m);
-    const gen = X.merge(m.gen, r.g, X.sharedAlloc);
+    // C5 unit A1 (主开发 r9321): THE MERGE IN SLICES — the new run merged into the old K and T in one linear pass, a turn given back each
+    // slice (a keyed read posted during the merge is answered before it ends); the store is told the sorting began (its onStep)
+    parentPort.postMessage({ id: m.id, step: 'merge-sorting' });
+    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));
     if (HOLD_MS) { parentPort.postMessage({ id: m.id, step: 'merge-built' }); await new Promise((z) => setTimeout(z, HOLD_MS)); }
     return { gen };
   },
