@@ -25,6 +25,9 @@
 //      head says nothing of being read; one that FAILED says the cannot-be-read words, its count «N+». RED today's client in a copy
 //      («being read» for good). A failed card is not whole — its end asks again; the doors' clock placed: a second ask inside the retry
 //      time reads nothing, the first past it reads once. REDS: a failed card whole (today's client); the doors with no retry time.
+//      r10017: a failed archive that FAILS AGAIN while a whole digest said «pending» — the card keeps its end, the failure is pushed
+//      (RED today's door: nothing pushed, «being read» for good); (R1) an older page's reply after the whole digest writes nothing
+//      over it (RED today's page in a copy). ⑦c (R4) an own entry's key split in one place, the longest known account id.
 //   ⑧ THE FIRST SCREEN's HEADS: an archived account's newest older threads KEPT (64 or 64 KB, a census row) and merged — the heads
 //      equal the same threads all hot; a kept head promoted stands once, as its hot row. RED: the release's heads (none kept)
 //   ⑨ THE AGENTS' LIST STAYS HOT and says the archive apart: no reach — byte for byte the list with no archive; a rule only — a
@@ -275,7 +278,7 @@ try {
     const d0p = w.e.digest({ scope: 'first' });   // the first screen again while A is read: its card whole at its hot rows, «being read»
     // RED: today's client (the card whole at its hot rows) in a copy — its end is no sentinel, nothing asks, the archive is never read
     const RSRC = fs.readFileSync(path.join(REPO, 'src/lib/channel-rows.js'), 'utf8');
-    const WHOLE = anchored(anchored(RSRC, "      if (!l.next && ad && ad.archive && (ad.archive.state === 'unread' || ad.archive.state === 'failed')) l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };\n", '', 'the unread card'),
+    const WHOLE = anchored(anchored(RSRC, "      if (!l.next && ad && ad.archive && (ad.archive.state === 'unread' || ad.archive.state === 'failed' || ad.archive.state === 'pending')) l.next = last ? pageCursor(last) : { lastAt: Number.MAX_SAFE_INTEGER, key: '' };\n", '', 'the unread card'),
       "export const archiveNotReady = (archive) => !!(archive && archive.state && archive.state !== 'ready');\n", 'export const archiveNotReady = () => false;\n', 'the whole count');
     const RR = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', WHOLE, 'whole-card')).href);
     const storeR = RR.createRowStore(); RR.applyFirst(storeR, d0);
@@ -299,7 +302,10 @@ try {
     ok(whole.length === 1 && JSON.stringify(a1.archive) === JSON.stringify({ state: 'ready', archived: 50 }) && d1.counts.byAdapter[A] === 52 && d1.counts.all === 52 && d1.unreadTotal === d0.unreadTotal && d1.needsMe === d0.needsMe && l1.total === 52 && !!l1.next,
       `once read: ONE whole broadcast (${whole.length}); the account says ${JSON.stringify(a1 && a1.archive)}, its count ${d1 && d1.counts.byAdapter[A]} in ONE sum (unread ${d1 && d1.unreadTotal} and the badge unmoved); the card re-armed by its total — it pages on`);
     // RED: a counts-only push (a partial broadcast carrying the new counts) leaves the card at its hot end under the larger total
-    const store1 = R.createRowStore(); R.applyFirst(store1, d0p);
+    // the card whole at its hot rows before the read ended — r10017: a card told pending keeps its end, so the whole card is one whose
+    // digest named no archive state (the release's card); the counts-only push alone never re-arms it
+    const d0w = { ...d0p, adapters: d0p.adapters.map((a) => (a.id === A ? Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'archive')) : a)) };
+    const store1 = R.createRowStore(); R.applyFirst(store1, d0w);
     R.applyBroadcast(store1, w.e.digest({ keys: [] }));
     const l2 = store1.lists.get(R.accountList(A));
     ok(l2.total === 52 && l2.next === null, `RED (a counts-only push): the card's total says ${l2.total} over its 2 hot rows and no cursor — it never pages on until a reconnect`);
@@ -311,8 +317,9 @@ try {
     // the client as the follow's tip had it, in copies: a page's state kept over a whole digest (M); a failed card whole ((2))
     const KEPT = anchored(RSRC, "    if (ad && ad.archive) { l.coldCode = null; if (l.archive) l.archive = paged && Number(l.archive.unread) > 0 ? { unread: Number(l.archive.unread) } : null; }\n", '', "today's client: a page's state kept");
     const RK = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', KEPT, 'page-state-kept')).href);
-    const RW = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, "(ad.archive.state === 'unread' || ad.archive.state === 'failed')", "ad.archive.state === 'unread'", "today's client: a failed card whole"), 'failed-whole')).href);
-    const RP = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, '  l.next = page.next || (failedHere ? l.next : null);\n', '  l.next = page.next || null;\n', "today's page: a failed answer ends the card"), 'failed-page-ends')).href);
+    const RW = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, "(ad.archive.state === 'unread' || ad.archive.state === 'failed' || ad.archive.state === 'pending')", "(ad.archive.state === 'unread' || ad.archive.state === 'pending')", "today's client: a failed card whole"), 'failed-whole')).href);
+    const RP = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, '    l.next = page.next || (keepHere ? l.next : null);\n', '    l.next = page.next || null;\n', "today's page: a failed answer ends the card"), 'failed-page-ends')).href);
+    const RG = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, '  if (!(Number.isFinite(gen) && gen < (store.wholeGen || 0))) {\n', '  if (true) {\n', "today's page: the generation not read"), 'page-gen-unread')).href);
     const RC = await import(pathToFileURL(MC.write('src/lib/channel-rows.js', anchored(RSRC, "export const archiveNotReady = (archive) => !!(archive && archive.state && archive.state !== 'ready');", "export const archiveNotReady = (archive) => !!(archive && archive.state === 'unread');", "today's count: a plus for unread only"), 'plus-unread-only')).href);
     const acctOf = (d) => { const a = d.adapters.find((x) => x.id === A); return a && a.archive && a.archive.state !== 'ready' ? a.archive : null; };
     const noteOf = (Rm, st, d) => Rm.archiveNoteState(st.lists.get(Rm.accountList(A)), acctOf(d));
@@ -378,13 +385,62 @@ try {
       ok(g.nextG && g.afterAsk && g.r1 === 1 && g.r2 === 1 && g.r3 === 2,
         `the failed card is NOT whole — its end asks again (a cursor ${g.nextG}); the doors' clock placed: the first ask read ${g.r1}, a second ask 30 s later (inside the retry time) read ${g.r2 - g.r1} more, the first ask past it ${g.r3 - g.r2} more — never a read at the rate of the asks`, g);
       ok(g.nextW === null, `RED (today's client, in a copy): a failed card is whole (cursor ${JSON.stringify(g.nextW)}) — its older mail waits for a search, an agent or a restart`, g);
-      if (g.pg2Shape.status !== 200) console.log(`  ⊘ SKIPPED: RED (today's page, in a copy) — the scene did not form: the second ask was refused, not answered (${JSON.stringify(g.pg2Shape)})`);
-      else ok(g.nextP === null, `RED (today's page, in a copy — the answer the second ask got, ${JSON.stringify(g.pg2Shape)}): the card whole again after one ask (cursor ${JSON.stringify(g.nextP)}) — no push re-arms it (failed again is no change of state)`, g);
+      // r10017 (R2): a red never degrades to a skip — the second ask is answered 200 by the hub's own road, or this red fails
+      ok(g.pg2Shape.status === 200 && g.nextP === null, `RED (today's page, in a copy — the answer the second ask got, ${JSON.stringify(g.pg2Shape)}): the card whole again after one ask (cursor ${JSON.stringify(g.nextP)}) — no push re-arms it (failed again is no change of state)`, g);
       const CDSRC = fs.readFileSync(path.join(REPO, 'src/server/channels-cold-doors.js'), 'utf8');
       const NORETRY = MC.write('src/server/channels-cold-doors.js', anchored(CDSRC, "    if (a && same && a.state === 'failed' && !retry && clock() - a.at < RETRY_MS) return a.p;\n", '', 'the retry time'), 'no-retry-time');
       const r = await leg('retry-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsColdDoors = require('./channels-cold-doors.js');", `const ChannelsColdDoors = require(${JSON.stringify(NORETRY)});`, 'the doors copy'), 'no-retry-eng'));
       ok(r.r2 - r.r1 >= 1, `RED (the doors without their retry time, in a copy): the ask 30 s later read ${r.r2 - r.r1} more — a failed archive read again at every ask`, r);
     }
+    { // r10017 THE MUST: a failed archive that FAILS AGAIN while a client was told «pending» — and (R1) an older page's reply
+      const leg = async (tag, eng) => {
+        let clock = T0, reads = 0, failNow = null;
+        const sent = [];
+        const w = await world(tag, { archive: Array.from({ length: 5 }, (_, i) => arch(i)), hot: [hotT(0, T0 - 1000)], now: () => clock, eng, broadcast: (m) => sent.push(m) });
+        const cold = w.e.store.cold;
+        cold.ready = async () => { reads++; await new Promise((z) => { failNow = z; }); throw Object.assign(new Error('a made-up read fault'), { code: 'archive-unreadable' }); };
+        await cold.forgetMemory(A);
+        const call = await serve(w.e), name = R.accountList(A);
+        const st = R.createRowStore(), sG = RG.createRowStore();
+        for (const [Rm, s] of [[R, st], [RG, sG]]) Rm.applyFirst(s, w.e.digest({ scope: 'first' }));
+        // (R1): the first page asked at this generation — answered «pending» — reaches the store only AFTER the whole digest of the failure
+        const g0 = st.gen, pg0 = await call(`/api/channels/rows?${new URLSearchParams(R.pageQueryOf(st, name))}`);
+        failNow(); await settledFrom(w, 'pending');
+        const dF = w.e.digest({ scope: 'first' });
+        for (const [Rm, s] of [[R, st], [RG, sG]]) { Rm.applyFirst(s, dF); if (pg0.status === 200) Rm.applyPage(s, name, pg0.body, { gen: g0 }); }
+        const r1 = { page: pg0.status === 200 ? (pg0.body.archive || {}).accounts : pg0.status, note: noteOf(R, st, dF), noteRG: noteOf(RG, sG, dF) };
+        clock = T0 + 61e3; await askAs(call, R, st);   // past the retry time: the failed card's end asks, a second read runs
+        const dP = w.e.digest({ scope: 'first' }); R.applyFirst(st, dP);   // a whole digest built while it runs: it says «pending»
+        const l = st.lists.get(name), during = { state: (dP.adapters.find((x) => x.id === A) || {}).archive, note: noteOf(R, st, dP), next: !!l.next };
+        sent.length = 0; failNow(); await settledFrom(w, 'pending');
+        for (let k = 0; k < 6; k++) await new Promise((z) => setImmediate(z));   // the doors' push rides one turn (its wave)
+        const whole = sent.filter((m) => m && m.type === 'channels-updated' && m.partial === false);
+        const last = whole.length ? whole[whole.length - 1].digest : dP;
+        if (whole.length) R.applyFirst(st, last);
+        const after = { pushes: whole.length, note: noteOf(R, st, last), next: !!l.next };
+        const ra = reads; clock = T0 + 122e3; await askAs(call, R, st); const rb = reads; if (failNow) failNow();
+        return { r1, during, after, later: rb - ra };
+      };
+      const g = await leg('told');
+      ok(g.during.state && g.during.state.state === 'pending' && g.during.note === 'reading' && g.during.next && g.after.pushes === 1 && g.after.note === 'cannot' && g.after.next && g.later === 1,
+        `a failed archive that FAILS AGAIN while a whole digest said «pending»: the card told pending keeps its end (a cursor ${g.during.next}); the failure is pushed ${g.after.pushes} time — the card says «${g.after.note}» with its cursor (${g.after.next}), and a later ask reads ${g.later} more`, g);
+      const CDSRC2 = fs.readFileSync(path.join(REPO, 'src/server/channels-cold-doors.js'), 'utf8');
+      const UNTOLD = MC.write('src/server/channels-cold-doors.js', anchored(CDSRC2, "        if (!prev || prev.state !== 'failed' || mine.told) pushWhole();", "        if (!prev || prev.state !== 'failed') pushWhole();", "today's door: failed again is no push"), 'no-told-push');
+      const r = await leg('told-red', MC.load(ENG_REL, anchored(ENG_SRC, "const ChannelsColdDoors = require('./channels-cold-doors.js');", `const ChannelsColdDoors = require(${JSON.stringify(UNTOLD)});`, 'the doors copy'), 'no-told-push-eng'));
+      ok(r.after.pushes === 0 && r.after.note === 'reading', `RED (today's door, in a copy — «failed again» pushes nothing): ${r.after.pushes} pushes; the card says «${r.after.note}» for good`, r);
+      ok(Array.isArray(g.r1.page) && g.r1.page.some((x) => x && x.state === 'pending') && g.r1.note === 'cannot' && g.r1.noteRG === 'reading',
+        `(R1) a page asked before the whole digest of the failure, its reply ${JSON.stringify(g.r1.page)} applied after it: the card still says «${g.r1.note}» — RED (today's page, in a copy — the generation not read): «${g.r1.noteRG}», the older page wrote over the digest`, g.r1);
+    }
+  }
+  console.log('⑦c AN OWN ENTRY\'s KEY SPLIT IN ONE PLACE (r10017 (R4)): the longest known account id — the grouping and the keys reader both through it');
+  {
+    const CA = require(path.join(REPO, 'src/server/channels-access.js'));
+    const ids = new Set(['a', 'a/x', A]);
+    const got = [CA.accountOfKey('a/x/1', ids), CA.accountOfKey('a/1', ids), CA.accountOfKey(`${A}/hot_0`, ids), CA.accountOfKey('zz/1', ids), CA.accountOfKey('a', ids)];
+    const ACC_TXT2 = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
+    const callers = [ENG_SRC.includes('ChannelsAccess.accountOfKey(k, byId)'), ACC_TXT2.includes('const acct = accountOfKey(key, ids);')];
+    ok(JSON.stringify(got) === JSON.stringify(['a/x', 'a', A, null, null]) && callers.every(Boolean),
+      `the longest known id: ${JSON.stringify(got)}; the engine's keys reader and the own keys' grouping both split through it (${callers.join(', ')})`);
   }
   console.log('⑧ THE FIRST SCREEN\'s HEADS: the newest older threads kept and merged — the heads equal the same threads all hot');
   {

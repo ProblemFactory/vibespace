@@ -90,7 +90,8 @@ const srv = http.createServer((req, res) => {
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname === '/api/channels') return json(digestNow());
   if (u.pathname === '/api/channels/rows' && HELD_ROWS.has(u.searchParams.get('adapter') || '')) { heldRes.push(res); return; }   // ④: the page asked, held — the card read before any answer
-  if (u.pathname === '/api/channels/rows' && (u.searchParams.get('adapter') || '') === 'mail:failed') return json({ ok: false, code: 'archive-unreadable', error: 'The older mail of this account cannot be read now' }, 503);
+  // r10017 (R3): the hub's own road for a failed account's page — 200 with its rows and the account's state «failed» (never a 503)
+  if (u.pathname === '/api/channels/rows' && (u.searchParams.get('adapter') || '') === 'mail:failed') return json({ rows: [], next: null, total: 2, archive: { accounts: [{ id: 'mail:failed', state: 'failed', code: 'archive-unreadable' }] } });
   if (u.pathname === '/api/channels/rows') { const ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || ''; const rows = convs.filter((c) => !ad || c.adapterId === ad); return json({ rows, next: null, total: rows.length }); }
   if (u.pathname === '/api/channel-groups') return json({ groups: [] });
   if (u.pathname === '/api/user-state') { if (req.method === 'GET') return json({}); req.on('data', () => {}); req.on('end', () => json({ ok: true })); return; }
@@ -249,7 +250,7 @@ console.log('§4 B-f37d C5 unit C\'s second follow (主开发 r9879 (5), (3)): t
 {
   // three accounts with an older-mail archive (the digest's own shapes): one not read (2 hot rows), one whose read failed (2 hot rows),
   // one whose mail is ALL in its archive (no hot row). The not-read cards' pages are HELD by the stub (the card is read before any
-  // answer: by order, never a race); the failed card's page is refused by its own code, as the hub refuses it
+  // answer: by order, never a race); the failed card's page is answered as the hub answers it (r10017 (R3): 200, the state «failed»)
   const ARCH = [
     acct('mail:unread', 'gmail', 'Mail not read', { walkKind: null, walkWhy: 'all-mail-later', archive: { state: 'unread' } }),
     acct('mail:failed', 'gmail', 'Mail failed', { walkKind: null, walkWhy: 'all-mail-later', archive: { state: 'failed', code: 'archive-unreadable' } }),

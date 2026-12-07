@@ -38,6 +38,14 @@ function signinNoteOf(labels) {
   return { signinNote: `note: ${names}: sign-in expired — the owner must re-authorize ${labels.length > 1 ? 'them' : 'it'} in Channels (rail → Channels → the account's Reconnect); nothing new arrives from ${labels.length > 1 ? 'them' : 'it'} until then — what you read is what was stored before` };
 }
 const signinDead = (rec) => !!(rec && rec.signinDead && rec.enabled !== false);
+/** B-f37d C5 unit C's third follow (主开发 r10017 (R4)): A CONVERSATION KEY's ACCOUNT, SPLIT IN ONE PLACE — the LONGEST known account id
+ *  that prefixes `key` before a slash (an id may hold a slash); null when none does. `ids`: anything with has(id) (a Set, a Map). */
+function accountOfKey(key, ids) {
+  const k = String(key);
+  let at = -1;
+  for (let j = k.indexOf('/'); j > 0; j = k.indexOf('/', j + 1)) if (ids.has(k.slice(0, j))) at = j;
+  return at > 0 ? k.slice(0, at) : null;
+}
 function create(engineCtx) {
   const {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
@@ -2486,7 +2494,7 @@ function create(engineCtx) {
     const by = new Map();
     // r9765 (b), r9879 (4): grouped by the LONGEST known account id that prefixes the key (an id may hold a slash), never by the first
     const ids = new Set(adapterRecords().adapters.map((r) => String(r.id)));
-    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; let i = -1; for (let j = key.indexOf('/'); j > 0; j = key.indexOf('/', j + 1)) if (ids.has(key.slice(0, j))) i = j; if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
+    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; const acct = accountOfKey(key, ids); if (!acct) continue; const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
     return by;
   }
   function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {
@@ -4231,4 +4239,4 @@ function create(engineCtx) {
   };
 }
 
-module.exports = { create };
+module.exports = { create, accountOfKey };
