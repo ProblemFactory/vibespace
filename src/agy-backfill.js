@@ -174,6 +174,13 @@ function spawnsOf(session) {
     const ringLines = buf ? buf.split('\n').filter((l) => l.includes(conv) || l.includes('"kind":"user"')).join('\n') : '';
     const cut = AS.spliceCut(ringLines ? parseAcpBufferRecords(ringLines) : [], e.steps, conv);
     for (const sp of kept) if (sp.step < cut && !out.has(sp.toolCallId) && !carded.has(sp.toolCallId)) out.set(sp.toolCallId, sp);
+    // B-2063 (r9720 law 3): a 1.5.25 start the RING drew (at or past the cut) under a wrapper older than B-2063 has NO row there — only
+    // the release's doubled line; its card is read too, and the history places it after that line (withCards)
+    if (buf.includes('"noticeKind":"subagents"')) {
+      const lines = parseAcpBufferRecords(buf.split('\n').filter((l) => l.includes('"noticeKind":"subagents"')).join('\n'));
+      const rowless = kept.filter((sp) => sp.step >= cut && !out.has(sp.toolCallId) && !carded.has(sp.toolCallId) && !buf.includes(`"toolCallId":"${sp.toolCallId}"`));
+      for (const sp of AS.noticeSpawnsOf(lines, rowless).anchors.values()) out.set(sp.toolCallId, sp);
+    }
   }
   return [...out.values()].sort((a, b) => a.step - b.step);
 }
@@ -186,7 +193,8 @@ function keptSpawns(e, conv) {
     if (st.type === 'PLANNER_RESPONSE') { for (const c of st.toolCalls || []) s.pending.push(c); continue; }
     if (st.type !== 'GENERIC') continue;
     const c = s.pending.shift() || { name: st.verb || 'tool' };
-    if (c.name === 'invoke_subagent') s.list.push({ toolCallId: `${conv}:${st.idx}`, parentId: conv, step: st.idx, ts: st.at ? new Date(st.at).toISOString() : null });
+    if (c.name === 'invoke_subagent') s.list.push({ toolCallId: `${conv}:${st.idx}`, parentId: conv, step: st.idx, ts: st.at ? new Date(st.at).toISOString() : null,
+      typeName: String((c.args && c.args.TypeName) || ''), role: String((c.args && c.args.Role) || '') });   // B-2063: what the release's line names
   }
   return s.list;
 }
@@ -235,12 +243,26 @@ function seedSubs(session, e) {
 /** THE HISTORY: the journal's records with each card-less invoke_subagent row's KEPT card placed right after it. */
 function withCards(session, records) {
   const spawns = AS.unlinkedSpawns(records);
-  if (!spawns.length) return records;
-  const got = new Map(refresh(session, spawns).map((e) => [e.toolCallId, e]));
-  if (!got.size) return records;
+  // B-2063 (主开发 r9720 law 3, r9724): THE RELEASE's DOUBLED LINE — the kept transcript's starts that no row of these records names,
+  // read back by agy-store noticeSpawnsOf: the card right after each start's first line, its second line folded (the journal untouched)
+  const e0 = historyOf(session), conv0 = convIdOf(session);
+  const named = new Set(); for (const r of records) { const id = r && ((r.kind === 'update' && r.update && r.update.toolCallId) || ((r.kind === 'subagent' || r.kind === 'sub') && r.toolCallId)); if (id) named.add(String(id)); }
+  const rowless = e0 && conv0 ? keptSpawns(e0, conv0).filter((sp) => !named.has(sp.toolCallId)) : [];
+  const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };
+  if (!spawns.length && !byLine.anchors.size && !byLine.folded.size) return records;
+  const got = new Map(refresh(session, [...spawns, ...byLine.anchors.values()]).map((e) => [e.toolCallId, e]));
+  if (!got.size && !byLine.folded.size) return records;
   const out = [], seen = seenOf(session);
-  for (const r of records) {
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (byLine.folded.has(i)) continue;   // a start's second line: never drawn
     out.push(r);
+    const byNotice = byLine.anchors.get(i), en = byNotice && got.get(byNotice.toolCallId);
+    if (en) {
+      out.push({ ...en.card, ts: r.ts || en.card.ts }); seedSubs(session, en); got.delete(byNotice.toolCallId);
+      const was = seen.get(en.toolCallId); seen.set(en.toolCallId, { sig: sigOf(en), fed: Math.max((was && was.fed) || 0, en.subs.length) });
+      continue;
+    }
     const u = r && r.kind === 'update' && r.update;
     const e = u && u.sessionUpdate === 'tool_call' && got.get(u.toolCallId);
     if (e) {

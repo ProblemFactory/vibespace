@@ -414,6 +414,15 @@ function restartChild(why, now = false) {
 // The link from the row to the sub: the stream's own output / subagent_info when they name it, else the store — the
 // parent's TASK in the sub's messages names the parent's spawning step (unique per sub; spawnStepIndex is not).
 // An agy whose store shows no subagent (an older build, another HOME) ⇒ no card and no error: the row stays a row.
+// B-2063 (主开发 r9720 / r9724 — the owner: «gemini启动的这些subagent能点进去看细节吗»): agy 1.5.25 sends a start as ONE step of
+// step_type «subagent» that names invoke_subagent (subagent_info at ACTIVE: type_name, role, initial_prompt; at DONE also the
+// sub's conversation_id, log_uri, workspace_uris) and NO «tool» step (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson,
+// one measured turn). That step IS the spawn row, as the tool step is in the older shape: one row a start, opened at its first
+// update, closed at DONE, its sub linked by the id the stream names (kept on the spawn, so a later tick adopts it when the store's
+// row lands late), else by the store as before. A step naming SEVERAL subagents is not measured: one row a step, its first named
+// id. THE LINE «Antigravity started …» is said ONCE a start and only where no card can be made: a subagent step that names no
+// invoke_subagent (at its first update), or a 1.5.25 start whose look ended with no sub linked (marked `once`: the hub's history
+// folds only the release's doubled line — src/agy-backfill.js).
 const AS = require(path.join(__dirname, '..', '..', 'src', 'agy-store.js'));
 const SUB_TAIL_MS = Math.max(200, Number(process.env.AGY_WEBUI_SUB_TAIL_MS) || 2000);
 const SPAWN_LOOK_MS = Math.max(1000, Number(process.env.AGY_WEBUI_SUB_LOOK_MS) || 60000);
@@ -422,7 +431,14 @@ const SPAWN_LOOK_MS = Math.max(1000, Number(process.env.AGY_WEBUI_SUB_LOOK_MS) |
 const SUB_ANSWER_WAIT_MS = Math.max(200, Number(process.env.AGY_WEBUI_SUB_ANSWER_WAIT_MS) || 30000);
 const SUB_MAX = 4000;          // a timeline text's clip in the journal (the full text stays in the store)
 const subs = new Map();        // subId → {toolCallId, row, task, answer, startedAt, offset, lastIdx, st, steps, last, files, done, card}
-const spawns = new Map();      // the invoke_subagent row's toolCallId → {step, at, subId}
+const spawns = new Map();      // the invoke_subagent row's toolCallId → {step, at, subId, named?, said?, lineSaid?}
+/** B-2063: the line of a start no card carries — the subagents a subagent_info names, by type and role (the release's words). */
+const startedLine = (started) => `Antigravity started ${started.length} subagent${started.length === 1 ? '' : 's'}: ${started.map((x) => `${(x && x.type_name) || 'agent'}${x && x.role ? ' (' + x.role + ')' : ''}`).join(', ').slice(0, 400)}`;
+// B-2063 (r9724 (6)): THE STEP TYPES the handler draws nothing for, MEASURED (1.5.25, the fixture above): user_input (the person's
+// own line echoed, no text), system_message (a sub's completion reaching the parent: the card says it), error_message (it carried
+// no text) — silent. Any OTHER type the handler does not name is said ONCE a process in this log (its type, its step), never on the page
+const SILENT_STEPS = new Set(['user_input', 'system_message', 'error_message']);
+const unseenSteps = new Set();
 let subTimer = null;
 /** THE ONE GATE every store read passes (the token law): src/agy-store-fs.js — agy-store's verdict on the RELATIVE path,
  *  then no link anywhere past the store root and O_NOFOLLOW (the hub's reader of a sub that already ran opens files
@@ -488,6 +504,7 @@ function linkSpawns() {
   // subagent: {id}», AS.subIdForStep over the parent transcript). The stream sends NO tool_call_update for an
   // invoke_subagent row (measured on the owner's journal), so this, not the step number, is the sure link, and the
   // stream-vs-transcript index drift cannot break it; the step-match below stays as the fallback.
+  for (const [key, s] of open) { if (!s.subId && s.named && !subs.has(s.named)) adoptSub(key, s.named); }   // B-2063: the id the stream itself named, its store row landed late
   for (const [key, s] of open) { if (s.subId) continue; const id = AS.subIdForStep(store(), parent, s.step); if (id && !subs.has(id)) adoptSub(key, id); }
   for (const row of storeRows(AS.storePaths(parent).subagents, AS.subagentRowOf)) {
     if (subs.has(row.id)) continue;
@@ -526,7 +543,9 @@ function subTick() {
     let msgs = null; const parentMessages = () => msgs || (msgs = storeRows(AS.storePaths(meta.sessionId).messages, AS.messageRowOf));
     for (const sub of subs.values()) if (!sub.done) tailSub(sub, parentMessages);
   } catch (e) { log(`subagent tail: ${e.message}`); }
-  const looking = [...spawns.values()].some((s) => !s.subId && Date.now() - s.at < SPAWN_LOOK_MS);
+  // B-2063 (r9724 (3)): a 1.5.25 start whose look ENDED with no sub linked carries no card: its line, ONCE (the «tool» shape: as before)
+  for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid && Date.now() - sp.at >= SPAWN_LOOK_MS) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }
+  const looking = [...spawns.values()].some((s) => (!s.subId && Date.now() - s.at < SPAWN_LOOK_MS) || (s.said && !s.subId && !s.lineSaid));   // B-2063: a line still owed keeps the tick
   if (!looking && ![...subs.values()].some((s) => !s.done)) stopSubTail();
 }
 function armSubTail() {
@@ -539,6 +558,8 @@ function stopSubTail() { if (subTimer) { clearInterval(subTimer); subTimer = nul
 /** agy ended (not a restart): one last read; a sub still working is said as stopped with its conversation's process. */
 function subsAtExit() {
   stopSubTail();
+  // B-2063: a 1.5.25 start agy left with no sub linked carries no card — its line, once, before the process is gone
+  for (const sp of spawns.values()) if (sp.said && !sp.subId && !sp.lineSaid) { sp.lineSaid = true; notice('info', sp.said, 'subagents', { once: true }); }
   if (!subs.size) return;
   try { for (const sub of subs.values()) if (!sub.done) tailSub(sub); } catch { }
   // B-0f7b: a sub already ENDED and only waiting for its answer is completed, as it was — never re-stamped stopped with agy
@@ -647,17 +668,34 @@ function handleEvent(line, from = null) {
       }
     } else if (Array.isArray(s.subagent_info?.subagents) || Array.isArray(s.subagent_info)) {
       const started = asArray(s.subagent_info?.subagents || s.subagent_info);
-      if (s.state === 'DONE' || !toolSeen.has(key)) {
+      // B-2063 (r9720 (1)): a step that NAMES invoke_subagent (1.5.25: step_type «subagent», no «tool» step) IS the spawn row — one a
+      // step (several entries in one step: not measured; its first named id links it), opened here, closed at DONE below
+      if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {
+        const first = started[0] || {};
+        if (!stoppedChild(from) && lastTurn && !lastTurn.tools.has(key)) lastTurn.tools.set(key, false);
         toolSeen.set(key, true);
-        // the line stays only where no invoke_subagent row will carry the card (its role rides the card)
-        if (!spawns.has(key)) notice('info', `Antigravity started ${started.length} subagent${started.length === 1 ? '' : 's'}: ${started.map((x) => `${x.type_name || 'agent'}${x.role ? ' (' + x.role + ')' : ''}`).join(', ').slice(0, 400)}`, 'subagents');
+        record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: key, title: 'invoke_subagent', kind: kindOfTool('invoke_subagent'), status: 'in_progress', rawInput: AS.normalizeAgyToolArgs({ TypeName: first.type_name || '', Role: first.role || '' }) } });
+        noteSpawn(key, s.step_index, null);
+        spawns.get(key).said = startedLine(started);   // said ONCE if its look ends with no sub linked (subTick)
+      }
+      // r9720 (2): THE LINE only where no row will carry a card, ONCE a start — at its first update (the release said it again at DONE)
+      if (!toolSeen.has(key)) {
+        toolSeen.set(key, true);
+        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents', { once: true });
       }
       // the row's own end: the stream's DONE for an invoke_subagent step rides THIS update, never a tool step (measured:
       // the owner's journal had no tool_call_update for either row — they spun for ever); the card says the rest
       if (s.state === 'DONE' && lastTurn && lastTurn.tools.has(key)) lastTurn.tools.set(key, true);
       if (s.state === 'DONE' && spawns.has(key) && !spawns.get(key).closed) { spawns.get(key).closed = true; record('update', { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: key, status: 'completed' } }); }
-      for (const subId of AS.subagentInfoIds(s.subagent_info)) { const k = spawns.has(key) ? key : [...spawns.keys()].reverse().find((x) => !spawns.get(x).subId); if (k) adoptSub(k, subId); }
+      for (const subId of AS.subagentInfoIds(s.subagent_info)) {
+        const k = spawns.has(key) ? key : [...spawns.keys()].reverse().find((x) => !spawns.get(x).subId);
+        if (!k) continue;
+        if (!adoptSub(k, subId) && !spawns.get(k).subId && !spawns.get(k).named) spawns.get(k).named = subId;   // B-2063: its store row may land after this update — the tail adopts it by this id
+      }
       if (spawns.size) armSubTail();
+    } else if (!SILENT_STEPS.has(String(s.step_type)) && !unseenSteps.has(String(s.step_type))) {
+      unseenSteps.add(String(s.step_type));
+      log(`agy step type not drawn: ${clip(String(s.step_type), 60)} (step ${s.step_index}, state ${clip(String(s.state || ''), 20)}) — said once a process`);   // B-2063 (r9724 (6)): never silent, never on the page
     }
     if (s.usage && typeof s.usage === 'object') { meta.usage = { ...s.usage, at: Date.now() }; scheduleMeta(); }
     return;

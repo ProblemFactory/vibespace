@@ -554,6 +554,66 @@ console.log('— ⑪b B-299b A1: the cards off the hub\'s loop');
 // 都缺少细节») ── the owner's store SHAPES, MADE UP here (placeholder ids — the owner's never ride a test): agy's tool
 // args are JSON-ENCODED STRINGS in the store ("Path":"\"/x\"", "StartLine":"1"); two subs spawned in ONE planner step
 // (the stream gave each its own step 24/25, the sub rows' spawnStepIndex BOTH say 27 — the drift); one sub KILLED mid-read.
+console.log('— ⑪c B-2063 (主开发 r9720 law 3, r9724): a 1.5.25 start the release journaled only as its doubled line — the card read back, the line once');
+{
+  // PURE: the release's line read back — a start's first line anchors the first start of its type and role, its second is folded;
+  // a line B-2063's wrapper marked `once` is neither; a line naming several subagents is kept as it is (not measured)
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const n = (role, extra = {}) => ({ kind: 'notice', noticeKind: 'subagents', text: `Antigravity started 1 subagent: self (${role})`, ...extra });
+  const sp = (k, role) => ({ toolCallId: k, typeName: 'self', role });
+  const pr = AS.noticeSpawnsOf([n('a'), n('a'), n('b'), { kind: 'notice', noticeKind: 'subagents', text: 'Antigravity started 2 subagents: self (c), self (d)' }, n('b'), n('a', { once: true }), n('a'), n('a')], [sp('x:2', 'a'), sp('x:3', 'b'), sp('x:9', 'a')]);
+  ok(same([...pr.anchors].map(([i, v]) => [i, v.toolCallId]), [[0, 'x:2'], [2, 'x:3'], [6, 'x:9']]) && same([...pr.folded], [1, 4, 7]), 'noticeSpawnsOf (PURE): each start\'s FIRST line anchors the next start of its type and role, its SECOND is folded; a «once» line and a several-subagents line are neither', { anchors: [...pr.anchors].map(([i, v]) => [i, v.toolCallId]), folded: [...pr.folded] });
+  const BF = require(path.join(REPO, 'src/agy-backfill.js'));
+  const { AcpMessageManager } = require(path.join(REPO, 'src/acp-message-manager.js'));
+  const ACCT = 'agy-0000000000c3', DATA = path.join(ROOT, 'data11c'), BUFS = path.join(DATA, 'session-buffers');
+  const store = path.join(DATA, 'agy-subs', ACCT, '.gemini', 'antigravity-cli');
+  fs.mkdirSync(BUFS, { recursive: true }); fs.mkdirSync(store, { recursive: true });
+  fs.cpSync(path.join(FIX, 'brain'), path.join(store, 'brain'), { recursive: true });   // the two subs' rows, tasks and transcripts
+  // the parent's transcript in 1.5.25's MEASURED shape (the coordinator's store read, int359/board/agy-subagent-cards/agy-1.5.25-store-shape.txt):
+  // two invoke_subagent calls in ONE planner step, then one GENERIC step a start, in the calls' order (values made up)
+  const at = (k) => `2026-12-07T06:00:0${k}.000Z`, made = (id) => `Created the following subagent: {\n  "conversationId": "${id}"\n}`;
+  const TX = [
+    { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: at(0), content: 'start two reviewers' },
+    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(1), tool_calls: [{ name: 'invoke_subagent', args: { Prompt: 'review it', Role: '示例评审专家', TypeName: 'self', Workspace: '/w' } }, { name: 'invoke_subagent', args: { Prompt: 'review it again', Role: 'Second reviewer', TypeName: 'self', Workspace: '/w' } }] },
+    { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(2), content: made(S) },
+    { step_index: 3, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(3), content: made(S2) },
+    { step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(4), content: 'both started' },
+  ];
+  fs.mkdirSync(path.join(store, 'brain', P, SG, 'logs'), { recursive: true });
+  fs.writeFileSync(path.join(store, 'brain', P, SG, 'logs', 'transcript.jsonl'), TX.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  // THE JOURNAL a wrapper older than B-2063 wrote for that turn: the person's line, the release's line TWICE a start (its first update,
+  // its DONE), and NO row (the owner's twenty)
+  const line = (role, t) => ({ ts: t, type: 'acp', kind: 'notice', level: 'info', text: `Antigravity started 1 subagent: self (${role})`, noticeKind: 'subagents' });
+  const J = [
+    { ts: at(0), type: 'acp', kind: 'session', sessionId: P, cwd: '/w', how: 'load' },
+    { ts: at(0), type: 'acp', kind: 'user', msgId: 'm1', content: [{ type: 'text', text: 'start two reviewers' }], peer: null },
+    { ts: at(0), type: 'acp', kind: 'prompt_start', promptId: 'p1', blocks: 1 },
+    line('示例评审专家', at(2)), line('示例评审专家', at(2)), line('Second reviewer', at(3)), line('Second reviewer', at(3)),
+    { ts: at(4), type: 'acp', kind: 'update', sessionId: P, update: { sessionUpdate: 'agent_message_chunk', messageId: `${P}:4`, content: { type: 'text', text: 'both started' } } },
+    { ts: at(4), type: 'acp', kind: 'prompt_end', promptId: 'p1', stopReason: 'end_turn' },
+  ];
+  const JOURNAL = J.map((r) => JSON.stringify(r)).join('\n') + '\n';
+  const read = async (B) => {
+    const s1 = { backend: 'antigravity', buffer: JOURNAL, _accountId: ACCT, backendSessionId: P };
+    await B.warmHistory(P, { session: s1, dataDir: DATA });
+    await B.warmCards(s1, { dataDir: DATA });
+    const raw = new B.AgySessionMessages(s1, 'p', { buffersDir: BUFS }).raw();
+    const mm = new AcpMessageManager('p'); mm.convertHistory(raw);
+    return { raw, buffer: s1.buffer, cards: mm.messages.filter((m) => m.taskInfo?.subId).map((m) => [m.taskInfo.subId, m.taskInfo.agentRole]), lines: mm.messages.filter((m) => /Antigravity started/.test(JSON.stringify(m.content || ''))).length };
+  };
+  const now = await read(BF);
+  const after = (role) => { const i = now.raw.findIndex((r) => r.kind === 'notice' && r.text.endsWith(`(${role})`)); return now.raw[i + 1]; };
+  ok(now.cards.length === 2 && now.cards.some(([id, role]) => id === S && role === '示例评审专家') && now.cards.some(([id, role]) => id === S2 && role === 'Second reviewer') && now.lines === 2, 'the history of a conversation whose 1.5.25 starts ran under the RELEASE\'s wrapper: TWO cards (each linked to its sub) and TWO lines — one a start', now.cards);
+  ok(after('示例评审专家')?.kind === 'subagent' && after('示例评审专家').toolCallId === `${P}:2` && after('Second reviewer')?.kind === 'subagent' && after('Second reviewer').toolCallId === `${P}:3`, '…each card right after its start\'s FIRST line, keyed by the step the transcript paired with its call (2, 3)', now.raw.map((r) => r.kind));
+  ok(now.buffer === JOURNAL && fs.readdirSync(BUFS).length === 0, '…and NOTHING written: the journal holds its doubled lines as it did (a read-time fold), no buffer file made', { same: now.buffer === JOURNAL, bufs: fs.readdirSync(BUFS) });
+  const src = fs.readFileSync(path.join(REPO, 'src/agy-backfill.js'), 'utf8');
+  const rel = MUTH.load('src/agy-backfill.js', editAnchor(editAnchor(src,
+    '  const byLine = rowless.length ? AS.noticeSpawnsOf(records, rowless) : { anchors: new Map(), folded: new Set() };\n', '  const byLine = { anchors: new Map(), folded: new Set() };\n', 'src/agy-backfill.js'),
+    '      for (const sp of AS.noticeSpawnsOf(lines, rowless).anchors.values()) out.set(sp.toolCallId, sp);\n', '', 'src/agy-backfill.js'), 'b2063-release-reader');
+  const was = await read(rel);
+  ok(was.cards.length === 0 && was.lines === 4, 'RED CONTROL — the release\'s reader over the same journal and store: NO card, the line FOUR times (twice a start)', was);
+}
+
 console.log('— ⑫ card details (the arg normalizer, link-by-id, a killed sub closed)');
 {
   const { storeReader } = require(path.join(REPO, 'src/agy-store-fs.js'));
