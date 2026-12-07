@@ -19,7 +19,14 @@
 //   K5 CONTROL: the same page on the PRE-LANE normalizer (its `subagent` case removed in the scratch worktree, the
 //      server restarted): no card, no timeline button — the row is a plain tool row (the owner's state); the legs above
 //      can go red
-// Requires google-chrome + dtach (SKIP without). Run: node scripts/test-agy-subagent-chrome.mjs
+//   K6 B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subagent in a step of its own — the MEASURED turn (scripts/fixtures/
+//      antigravity-stream-1.5.25-subagents.ndjson, spoken verbatim by the fake agy): two CARDS, no «Antigravity started» line; a
+//      REAL click opens the first one's timeline                                                  agy-1525-cards.png, agy-1525-card-opened.png
+//   K7 B-2063 law 3: the SAME turn under the RELEASE's wrapper branch (the owner's twenty: the line twice a start, no card), then
+//      the update (the new wrapper file on disk, the server restarted, the chat re-attached while its running wrapper keeps the
+//      old code): the rebuilt history draws the two cards where the lines were, one line a start   agy-1525-release-lines.png,
+//                                                                                                   agy-1525-history-cards.png
+// Requires google-chrome + dtach (SKIP without). Run: node scripts/test-agy-subagent-chrome.mjs   (pictures: $VS_UI_SHOTS_DIR/test-agy-subagent-chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,11 +70,31 @@ fs.copyFileSync(path.join(FIXS, 'answer.json'), path.join(store, 'brain', P, SG,
 const ROLE = '示例评审专家 <b>bold</b>';
 const subJson = path.join(store, 'brain', P, SG, 'subagents', `${S}.json`);
 fs.writeFileSync(subJson, fs.readFileSync(subJson, 'utf8').replace('"role": "示例评审专家"', `"role": ${JSON.stringify(ROLE)}`));
+// B-2063: THE MEASURED 1.5.25 CONVERSATION's store (ids made up as in the fixture): the parent's two subagents rows, each sub's own
+// folder (the fixture sub's, for its timeline), and the parent's transcript in the measured shape (two invoke_subagent calls in ONE
+// planner step, then one GENERIC step a start — int359/board/agy-subagent-cards/agy-1.5.25-store-shape.txt, values made up)
+const P0 = '00000001-0000-4000-8000-000000000001', S1 = '00000002-0000-4000-8000-000000000002', S2 = '00000003-0000-4000-8000-000000000003';
+const ROLES0 = { [S1]: 'Probe part00', [S2]: 'Probe part01' };
+fs.mkdirSync(path.join(store, 'brain', P0, SG, 'subagents'), { recursive: true }); fs.mkdirSync(path.join(store, 'brain', P0, SG, 'logs'), { recursive: true });
+for (const [id, role] of Object.entries(ROLES0)) {
+  fs.writeFileSync(path.join(store, 'brain', P0, SG, 'subagents', `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
+  fs.cpSync(path.join(store, 'brain', S), path.join(store, 'brain', id), { recursive: true });
+}
+{
+  const at = (k) => `2026-12-07T06:00:0${k}.000Z`, made = (id) => `Created the following subagent: {\n  "conversationId": "${id}"\n}`;
+  fs.writeFileSync(path.join(store, 'brain', P0, SG, 'logs', 'transcript.jsonl'), [
+    { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: at(0), content: 'measured1525' },
+    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(1), tool_calls: [{ name: 'invoke_subagent', args: { Prompt: 'part00', Role: 'Probe part00', TypeName: 'self', Workspace: '/work/probe' } }, { name: 'invoke_subagent', args: { Prompt: 'part01', Role: 'Probe part01', TypeName: 'self', Workspace: '/work/probe' } }] },
+    { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(2), content: made(S1) },
+    { step_index: 3, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(3), content: made(S2) },
+  ].map((r) => JSON.stringify(r)).join('\n') + '\n');
+}
+const SHOTS = process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-agy-subagent-chrome') : path.join(stubDir, 'shots');
 
 // ── the stub agy: the fixture's fake agy on THIS conversation (its store), the spawn at the task's step ──
 const stubPath = path.join(stubDir, 'agy');
 fs.writeFileSync(stubPath, `#!${process.execPath}
-process.env.AGY_STUB_CID = ${JSON.stringify(P)}; process.env.AGY_STUB_SPAWN_STEP = '6'; process.env.AGY_STUB_SUB_ROLE = ${JSON.stringify(ROLE)};
+process.env.AGY_STUB_CID = (() => { try { return require('fs').readFileSync(${JSON.stringify(path.join(stubDir, 'cid'))}, 'utf8').trim() || ${JSON.stringify(P)}; } catch { return ${JSON.stringify(P)}; } })(); process.env.AGY_STUB_SPAWN_STEP = '6'; process.env.AGY_STUB_SUB_ROLE = ${JSON.stringify(ROLE)};
 require(${JSON.stringify(path.join(repo, 'scripts/fixtures/antigravity-agy'))});
 `, { mode: 0o755 });
 
@@ -243,6 +270,59 @@ try {
   check('…and its card names report.md', !!card && verdictOf(/report\.md/.test(card.name)), card);
   check('no page error on the way', pageErrors.length === 0, pageErrors);
 
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const shot = async (name) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64')); };
+  const CARDOF = (s0, id) => `(${LIST(s0)})?.querySelector('.chat-sub-card[data-sub-id="${id}"]')`;
+  const linesIn = (s0) => evalJs(`(((${LIST(s0)})?.innerText || '').match(/Antigravity started 1 subagent/g) || []).length`);
+  const openRuns = async (s0) => { for (let i = 0; i < 3; i++) { const h = await evalJs(`[...((${LIST(s0)})?.querySelectorAll('.chat-run-header') || [])].filter((x) => x.nextElementSibling && x.nextElementSibling.classList.contains('chat-run-collapsed')).length`); if (!h) return; await realClickEl(`[...(${LIST(s0)}).querySelectorAll('.chat-run-header')].find((x) => x.nextElementSibling && x.nextElementSibling.classList.contains('chat-run-collapsed'))`); await sleep(300); } };
+
+  console.log('K6 B-2063: agy 1.5.25 starts a subagent in a step of its own — the measured turn draws CARDS, no line');
+  fs.writeFileSync(path.join(stubDir, 'cid'), P0);   // this chat's agy speaks the measured conversation
+  const sid6 = await create('agy-sub-6');
+  check('a second Antigravity chat on the measured conversation is created and attached', !!sid6 && verdictOf(await attach(sid6, 'agy 1.5.25')));
+  liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid6, text: 'measured1525' }));
+  check('the measured turn draws TWO cards — one a start, linked to its sub by the id the stream names', verdictOf(await waitFor(`!!(${CARDOF(sid6, S1)}) && !!(${CARDOF(sid6, S2)})`, 25000)), await evalJs(`(${LIST(sid6)})?.innerText?.slice(-600)`));
+  await sleep(800);
+  check('…and NO «Antigravity started» line (the release said it twice a start)', (await linesIn(sid6)) === 0, await linesIn(sid6));
+  await openRuns(sid6);
+  await evalJs(`(() => { const c = ${CARDOF(sid6, S1)}; c && c.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
+  await shot('agy-1525-cards.png');
+  const SUBWIN1 = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.virtualId === 'sub-${S1}')`;
+  check('a REAL click on the first card\'s «Open timeline» lands on it', verdictOf(await realClickEl(`(${CARDOF(sid6, S1)}).querySelector('.chat-agent-view-btn')`)));
+  check('…and opens THAT sub\'s timeline (the card, opened)', verdictOf(await waitFor(`!!(${SUBWIN1}) && (${SUBWIN1}).content.querySelectorAll('.chat-msg').length >= 1`, 15000)), await evalJs(`[...app.wm.windows.values()].map((w) => w.title)`));
+  await sleep(500); await shot('agy-1525-card-opened.png');
+  await evalJs(`(() => { const w = ${SUBWIN1}; if (w) { app.wm.closeWindow ? app.wm.closeWindow(w.id) : w.onClose?.(); } return true; })()`);
+  try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid6 })); } catch {}
+  await sleep(1500);
+
+  console.log('K7 B-2063 law 3: the same turn under the RELEASE\'s wrapper branch, then the update — cards where there were lines');
+  const WRAPPER7 = path.join(wt, 'data/bin/agy-wrapper.js'), wsrc = fs.readFileSync(WRAP, 'utf8');
+  const OPEN = "      if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {\n";
+  const ONCE = "      if (!toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents', { once: true });\n";
+  check('the release-branch needles are present (the copy changes exactly them)', wsrc.split(OPEN).length === 2 && wsrc.split(ONCE).length === 2);
+  fs.writeFileSync(WRAPPER7, wsrc.replace(OPEN, "      if (false) {\n").replace(ONCE, "      if (s.state === 'DONE' || !toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents');\n"));
+  const sid7 = await create('agy-sub-7');
+  check('a chat whose wrapper is the RELEASE\'s branch is created and attached', !!sid7 && verdictOf(await attach(sid7, 'agy 1.5.25 old')));
+  liveWs.send(JSON.stringify({ type: 'chat-input', sessionId: sid7, text: 'measured1525' }));
+  check('under the release\'s branch: the line TWICE a start and no card — the owner\'s state', verdictOf(await waitFor(`(((${LIST(sid7)})?.innerText || '').match(/Antigravity started 1 subagent/g) || []).length === 4`, 20000)) && !(await evalJs(`!!(${CARDOF(sid7, S1)}) || !!(${CARDOF(sid7, S2)})`)), await linesIn(sid7));
+  await shot('agy-1525-release-lines.png');
+  fs.writeFileSync(WRAPPER7, wsrc);   // THE UPDATE: the new wrapper on disk — the conversation's running wrapper keeps the old code (dtach)
+  try { srv.kill('SIGKILL'); } catch {}
+  await sleep(500);
+  startServer(); await waitServer();
+  await cdp('Page.reload', { ignoreCache: true }); await waitApp(); await sleep(500);
+  try { liveWs.close(); } catch {}
+  await openWs();
+  check('the chat re-attaches on the updated server (its running wrapper is still the release\'s)', verdictOf(await attach(sid7, 'agy 1.5.25 old')));
+  check('after the update the rebuilt history draws the TWO cards where the lines were', verdictOf(await waitFor(`!!(${CARDOF(sid7, S1)}) && !!(${CARDOF(sid7, S2)})`, 25000)), await evalJs(`(${LIST(sid7)})?.innerText?.slice(-600)`));
+  check('…and ONE line a start (the second, the release\'s DONE line, is folded in the reading — the journal keeps it)', (await linesIn(sid7)) === 2, await linesIn(sid7));
+  await openRuns(sid7);
+  await evalJs(`(() => { const c = ${CARDOF(sid7, S1)}; c && c.scrollIntoView({ block: 'center' }); return true; })()`); await sleep(300);
+  await shot('agy-1525-history-cards.png');
+  try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid7 })); } catch {}
+  await sleep(500);
+  check('no page error in K6 / K7', pageErrors.length === 0, pageErrors);
+
   console.log('K5 CONTROL: the pre-lane normalizer (no `subagent` case) — the owner\'s state');
   const NORM = path.join(wt, 'src/acp-message-manager.js');
   const ns = fs.readFileSync(NORM, 'utf8'), CASE = "      case 'subagent': return this._processSubagent(record, emit);\n";
@@ -263,6 +343,7 @@ try {
   failed++;
   console.error('✗ suite threw: ' + (e && e.stack || e));
 }
+console.log(`  pictures in ${SHOTS}`);
 console.log(`\n${failed ? `${failed} FAILED (${passed} passed)` : `ALL PASS (${passed})`}`);
 cleanup();
 process.exit(failed ? 1 : 0);

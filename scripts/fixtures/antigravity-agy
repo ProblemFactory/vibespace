@@ -58,6 +58,8 @@
 //       text naming `crash`       → no result, no stderr: the process exits 1 once the file $AGY_STUB_RESULT_GATE exists (B-bba6:
 //                                   a crash mid-turn while a switch waits for the turn's end)
 //       text naming `stuck`       → a run_command step ACTIVE, then nothing: no DONE, no result, the process alive (lane queued-is-not-woke)
+//       text naming `measured1525` → B-2063: the MEASURED 1.5.25 turn that started two subagents, its lines verbatim (the
+//                                   fixture antigravity-stream-1.5.25-subagents.ndjson), its init excepted
 //       text naming `subagent`    → an invoke_subagent tool step (ACTIVE, parameters {Role, TypeName} — what the owner's
 //                                   journal recorded, lane agy-subagent-cards) at step $AGY_STUB_SPAWN_STEP (the fixture
 //                                   store's task names it), then the subagent_info update DONE on the same step (shape:
@@ -154,6 +156,14 @@ const running = () => ({ input_tokens: run.input, output_tokens: run.output, thi
 const fail = (error, code) => { out({ event: 'result', result: { conversation_id: cid, status: 'ERROR', response: '', error, duration_seconds: 0, num_turns: turns, usage: usage(turns) } }); process.exit(code); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function turn(text) {
+  if (/\bmeasured1525\b/.test(text)) {   // B-2063 (主开发 r9720): the MEASURED turn of agy 1.5.25 that started two subagents — its stream
+    // lines VERBATIM (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson: ids and paths made up, the reply as filler), its init
+    // excepted (this process said its own at its start); a suite runs it with --conversation the fixture's parent id. Nothing invented
+    turns++;
+    const lines = fs.readFileSync(path.join(__dirname, 'antigravity-stream-1.5.25-subagents.ndjson'), 'utf8').split('\n').filter(Boolean).slice(1);
+    for (const l of lines) { process.stdout.write(l + '\n'); await sleep(5); }
+    return;
+  }
   turns++;
   tx({ step_index: step, source: 'USER_EXPLICIT', type: 'USER_INPUT' });
   out({ event: 'step_update', step_update: { conversation_id: cid, step_index: step++, state: 'DONE', step_type: 'user_input' } });
