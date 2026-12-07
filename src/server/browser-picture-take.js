@@ -121,8 +121,8 @@ async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, 
   if (!sv.ok) return sv.code === 'picture_too_large' ? no('picture_too_large') : unreadable(sv.why || 'read_failed');
   const vv = (m.result && (m.result.cssVisualViewport || m.result.visualViewport)) || {};
   const av = a.read.viewport || {};
-  const rv = P.ratioVerdict({ scale: vv.scale, dpr: a.read.dpr, viewportH: av.h, innerH: av.ih, innerW: av.iw, imageH: h.height, imageW: h.width });   // r9891: the WINDOW, both axes
-  if (!rv.ok) return { ...unreadable('ratio'), detail: { scale: Number(vv.scale) || null, dpr: Number(a.read.dpr) || null, viewportH: Number(av.h) || null, innerW: Number(av.iw) || null, innerH: Number(av.ih) || null, imageW: h.width, imageH: h.height } };   // r9854: its numbers, said on the owning side only (the door answers the code)
+  const rv = P.ratioVerdict({ scale: vv.scale, readScale: av.scale, dpr: a.read.dpr, viewportH: av.h, innerH: av.ih, innerW: av.iw, imageH: h.height, imageW: h.width });   // r9891: the WINDOW, both axes; r9999: the metrics' scale against the read's own
+  if (!rv.ok) return { ...unreadable('ratio'), detail: { scale: Number(vv.scale) || null, readScale: Number(av.scale) || null, dpr: Number(a.read.dpr) || null, viewportH: Number(av.h) || null, innerW: Number(av.iw) || null, innerH: Number(av.ih) || null, imageW: h.width, imageH: h.height } };   // r9854: its numbers, said on the owning side only (the door answers the code)
   const b = await readPage(cdp, sid, contextId, clock);
   if (!b.ok) return unreadable(b.why);
   const vb = P.readVerdict(b.read);   // r9750 (a): THE SECOND READ JUDGED — a list that opened, a field turned invalid, a frame, design mode
