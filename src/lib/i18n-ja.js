@@ -11522,6 +11522,8 @@ export default {
   "WebRTC from the machine’s agent: {w}×{h}, sent {sent} fps at {kbps} kbps": "マシンのエージェントからの WebRTC：{w}×{h}、送信 {sent} fps・{kbps} kbps",
   "On the relay the machine dropped {n} of its packets to this viewer ({full} because the device link was full)": "中継の途中でマシンがこのビューアー宛てのパケットを {n} 個破棄しました（うち {full} 個はデバイスリンクが満杯だったため）", // B-2c87
   "On the relay the machine dropped {n} of this viewer’s packets before they reached its stream": "中継の途中でマシンがこのビューアーからのパケットを {n} 個破棄しました。ストリームに届く前でした", // B-2c87
+  "On the relay the machine dropped {n} of its packets to this viewer": "中継の途中でマシンがこのビューアー宛てのパケットを {n} 個破棄しました", // B-2c87 (r9706: no nought in a parenthesis)
+  "On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests": "中継の途中で hub がこのビューアーからマシンへのパケットを {n} 個破棄しました。キーフレーム要求が含まれることがあります", // B-2c87 (r9706)
   "On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests ({k} times the device link was full)": "中継の途中で hub がこのビューアーからマシンへのパケットを {n} 個破棄しました。キーフレーム要求が含まれることがあります（デバイスリンクが満杯になった回数：{k}）", // B-2c87
   "Windows keeps input away from an administrator window — click another window on the machine first": "Windows は管理者ウィンドウへの入力を通しません — 先にマシン上の別のウィンドウをクリックしてください",
   "This machine cannot take input over the stream yet": "このマシンはまだストリーム経由の入力を受け付けられません",

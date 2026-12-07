@@ -16,11 +16,12 @@
 //   §7 THE CORNERS: the nearest corner of a drop; the memory per machine (≤ 32, the newest last, junk ignored)
 //   §8 THE PILL: shown 3 s after a move, held by hover / drag / a popup / a notice; a mouse move wakes it, a touch only in
 //      its corner's third (swallowed while it was away)
-//   §10 B-2c87 (主开发 r9650 (3)): the relay's drops in the chip's title — each part its own line, none when nothing was dropped;
-//       both chips carry it — RED CONTROLS: a part folded under another's sentence, the line taken out of either chip
 //   §9 THE ONE COMPONENT: both windows mount src/lib/stream-stats.js with their chip as the summary and their picture box as
 //      the pin's frame; the numbers element left the strip (the chip's title carries the sentence); the details are a
 //      createPopover; the drags go through the ONE drag feed; the pill decides by class; no chart library
+//   §10 B-2c87 (主开发 r9650 (3), r9706 (2)): the relay's drops in the chip's title — each part its own line, none when nothing was
+//       dropped, no nought in a parenthesis; the words' function CALLED with each part (src/lib/stream-drops-words.js, a stand-in t);
+//       both chips carry it — RED CONTROLS: the viewer's line handed the machine's count, the line taken out of either chip
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -176,10 +177,22 @@ console.log('§10 B-2c87 THE RELAY\'S DROPS IN THE CHIP\'S TITLE (主开发 r965
   const parts = (a, h) => { const d = SM.relayDropsOf(a, h); return d ? ['toViewer', 'fromViewer', 'hub'].filter((k) => d[k]) : []; };
   ok(same(parts(null, null), []) && same(parts({ drops: { full: 0, noForward: 0, oversize: 0, noShim: 0 } }, { stalled: 0, stalls: 0 }), []), 'nothing dropped (or nothing counted) ⇒ no part, so the title has no drops line');
   ok(same(parts({ drops: { full: 3 } }, null), ['toViewer']) && same(parts({ drops: { noShim: 2 } }, null), ['fromViewer']) && same(parts(null, { stalled: 4, stalls: 1 }), ['hub']) && same(parts({ drops: { full: 1, noShim: 1 } }, { stalled: 1, stalls: 1 }), ['toViewer', 'fromViewer', 'hub']), 'each half its own part: the machine\'s packets toward the viewer, the viewer\'s it could not hand on, the hub\'s gate — in that order');
-  // the words (src/lib/stream-stats.js relayDropsText): each part worded by its OWN sentence, keyed on its own part; nothing ⇒ ''
+  // the words (src/lib/stream-drops-words.js relayDropsText — r9706 (2)): the function CALLED with each part and a stand-in t that
+  // fills the placeholders; the sentence and its number read back. The module imports nothing: loaded from its own text
+  const WORDS_SRC = read('src/lib/stream-drops-words.js');
+  const wordsOf = async (src) => (await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'))).relayDropsText;
+  const tr = (k, p) => k.replace(/\{(\w+)\}/g, (m, x) => (p && p[x] != null ? String(p[x]) : m));
+  const said = (fn, a, h) => fn(SM.relayDropsOf(a, h), tr);
+  const W0 = await wordsOf(WORDS_SRC);
+  const all = { drops: { full: 5, noForward: 1, noShim: 7 } }, allHub = { stalled: 3, stalls: 1 };
+  const want = ['On the relay the machine dropped 6 of its packets to this viewer (5 because the device link was full)', 'On the relay the machine dropped 7 of this viewer’s packets before they reached its stream', 'On the relay the hub dropped 3 of this viewer’s packets to the machine, which can include its key-frame requests (1 times the device link was full)'];
+  ok(said(W0, null, null) === '' && said(W0, { drops: { full: 0, noShim: 0 } }, { stalled: 0, stalls: 0 }) === '', 'the words, CALLED: nothing dropped (or nothing counted) ⇒ \'\' — no line in the title');
+  ok(said(W0, all, allHub) === want.join('\n') && said(W0, { drops: { noShim: 7 } }, null) === want[1] && said(W0, null, allHub) === want[2], 'the words, CALLED with each part: each its own sentence with its own number, in order (the machine\'s toward the viewer, the viewer\'s it could not hand on, the hub\'s gate)', said(W0, all, allHub));
+  ok(said(W0, { drops: { noForward: 2, oversize: 1 } }, null) === 'On the relay the machine dropped 3 of its packets to this viewer' && said(W0, null, { stalled: 2, stalls: 0 }) === 'On the relay the hub dropped 2 of this viewer’s packets to the machine, which can include its key-frame requests', 'no nought in a parenthesis (r9706 (1)): a machine part with no full-backlog drop, a hub part with no stall, says its count alone');
+  const W1 = await wordsOf(editAnchor(WORDS_SRC, '{ n: d.fromViewer.n }', '{ n: d.toViewer ? d.toViewer.n : d.fromViewer.n }', 'src/lib/stream-drops-words.js'));
+  ok(said(W1, all, allHub) !== want.join('\n') && said(W1, all, allHub).split('\n')[1] === 'On the relay the machine dropped 6 of this viewer’s packets before they reached its stream', 'RED CONTROL: a copy that hands the viewer\'s line the machine\'s count reads 6 where the viewer lost 7 — the leg above catches it', said(W1, all, allHub));
+  ok(gateOf(/relayDropsText\(stream && typeof stream\.drops === 'function' \? stream\.drops\(\) : null, t\)/.test(read('src/lib/stream-stats.js'))), 'the page hands its own t to the words (src/lib/stream-stats.js dropsText)');
   const st = read('src/lib/stream-stats.js');
-  const words = (txt) => /if \(!d\) return '';/.test(txt) && /\.\.\.\(d\.toViewer \? \[t\('On the relay the machine dropped \{n\} of its packets to this viewer/.test(txt) && /\.\.\.\(d\.fromViewer \? \[t\('On the relay the machine dropped \{n\} of this viewer’s packets before they reached its stream'/.test(txt) && /\.\.\.\(d\.hub \? \[t\('On the relay the hub dropped \{n\} of this viewer’s packets to the machine/.test(txt);
-  ok(gateOf(words(st)) && !words(editAnchor(st, "    ...(d.fromViewer ? [t(", "    ...(d.toViewer ? [t(", 'src/lib/stream-stats.js')), 'relayDropsText: nothing ⇒ \'\'; each part under its own sentence — RED CONTROL: the viewer\'s part folded under the machine\'s sentence is caught');
   // both chips carry the line in their titles, only when relayDropsText said something
   const md = read('src/lib/machine-desktop.js'), ma = read('src/lib/machine-app.js');
   const chip = (txt, v) => txt.includes(`    const drops = stats.dropsText(${v}); // B-2c87`) && txt.includes("kbps: ms(a && a.kbps) }), ...(drops ? [drops] : []),");

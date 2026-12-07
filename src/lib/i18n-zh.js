@@ -11523,6 +11523,8 @@ export default {
   "WebRTC from the machine’s agent: {w}×{h}, sent {sent} fps at {kbps} kbps": "来自机器 agent 的 WebRTC：{w}×{h}，发出 {sent} fps、{kbps} kbps",
   "On the relay the machine dropped {n} of its packets to this viewer ({full} because the device link was full)": "中转途中机器丢弃了 {n} 个发往本查看端的数据包（其中 {full} 个是因为设备链路已满）", // B-2c87
   "On the relay the machine dropped {n} of this viewer’s packets before they reached its stream": "中转途中机器丢弃了本查看端发来的 {n} 个数据包，它们没能送到串流", // B-2c87
+  "On the relay the machine dropped {n} of its packets to this viewer": "中转途中机器丢弃了 {n} 个发往本查看端的数据包", // B-2c87 (r9706: no nought in a parenthesis)
+  "On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests": "中转途中 hub 丢弃了本查看端发往机器的 {n} 个数据包，其中可能有它的关键帧请求", // B-2c87 (r9706)
   "On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests ({k} times the device link was full)": "中转途中 hub 丢弃了本查看端发往机器的 {n} 个数据包，其中可能有它的关键帧请求（设备链路已满 {k} 次）", // B-2c87
   "Windows keeps input away from an administrator window — click another window on the machine first": "Windows 不让输入进管理员窗口——先点一下机器上的别的窗口",
   "This machine cannot take input over the stream yet": "这台机器还不能经串流接收输入",
