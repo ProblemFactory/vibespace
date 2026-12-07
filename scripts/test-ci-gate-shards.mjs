@@ -83,7 +83,9 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
 {
   const C = await import('./ci.mjs');
   const heavy = SUITES.filter((s) => s.tier === 'heavy');
-  const srcOf = (name) => { try { return fs.readFileSync(path.join(REPO, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } };
+  const srcMemo = new Map();   // THE SHARD LAW's plans read the hosted set's sources several times: each file is read ONCE (the row's 10 s rule)
+  const srcOf = (name) => { if (!srcMemo.has(name)) { let x = ''; try { x = fs.readFileSync(path.join(REPO, 'scripts', name + '.mjs'), 'utf-8'); } catch { } srcMemo.set(name, x); } return srcMemo.get(name); };
+  const fxMemo = new Map(), fxOf = (src) => { if (!fxMemo.has(src)) fxMemo.set(src, machineGlobalFixtures(src)); return fxMemo.get(src); };   // …and each one's fixtures are judged once
   const readR = (f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf-8'); } catch { return ''; } };
   const names = (l) => l.map((s) => s.name);
   const plan = C.hostPlan(heavy, { sourceOf: srcOf });
@@ -215,7 +217,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   ok(C.workflowHeavyBoundAt(WF.replace(/(\n  heavy-shards:\n[\s\S]*?\n    timeout-minutes: )60\n/, '$175\n')) === 75 && C.workflowHeavyBoundAt('jobs:\n  fast:\n    timeout-minutes: 25\n    steps:\n') === null,
     'CONTROL: the reader reads a raised bound (75), so the statement above goes red on it; a workflow with no heavy-shards job states none');
   ok(!!tm && hosted.every((s) => C.shardTimeOf(s, tm) !== null), `every hosted suite has a time on the runner — the file's, or its row's «· N s» (${tm ? hosted.filter((s) => s.name in tm).length : 0} of ${hosted.length} in the file)`);
-  const lp = C.heavyShardPlan(hosted, N, { sourceOf: srcOf, timings: tm || {} });
+  const lp = C.heavyShardPlan(hosted, N, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} });
   const law = C.shardLawFindings(lp, BOUND * 60000);
   for (const l of law.table) console.log('    ' + l);
   if (law.long.length) console.log(`    split candidates (over ${C.HEAVY_LONG_SUITE_MS / 60000} min on the runner — printed, never red): ${law.long.join(', ')}`);
@@ -226,15 +228,15 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   ok(needMax(lp) / Math.min(...lp.needs.map((x) => x.ms)) < 1.1, `the packing balances the needs: ${lp.needs.map((x) => minOf(x.ms)).join(' / ')} min (max/min < 1.1)`);
   const judged = (p) => ({ ...p, needs: p.shards.map((list) => C.shardNeedOf(list, { serial: p.serial, timeOf: lp.timeOf })), untimed: [], timeOf: lp.timeOf });
   // RED (r9742's leg): TONIGHT's PLAN — the packing as it ran (LPT by the file's sums, seven shards), under the times as refreshed
-  const tonight = judged(C.shardPlan(hosted, 7, { sourceOf: srcOf, timings: tm || {} })), tonightBad = C.shardLawFindings(tonight, BOUND * 60000).bad;
+  const tonight = judged(C.shardPlan(hosted, 7, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} })), tonightBad = C.shardLawFindings(tonight, BOUND * 60000).bad;
   ok(tonightBad.length >= 1, `RED: tonight's plan (LPT by the file's sums, 7 shards) under the refreshed times breaks the law — ${tonightBad.length} shard(s) over ${BOUND} min, the worst ${minOf(needMax(tonight))} min`);
-  const eight = C.heavyShardPlan(hosted, 8, { sourceOf: srcOf, timings: tm || {} });
+  const eight = C.heavyShardPlan(hosted, 8, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} });
   ok(!C.shardLawFindings(eight, BOUND * 60000).bad.length, `GREEN: eight shards packed by need hold it — the worst ${minOf(needMax(eight))} min`);
-  const fnv = judged(C.shardPlan(hosted, N, { sourceOf: srcOf }));
+  const fnv = judged(C.shardPlan(hosted, N, { sourceOf: srcOf, fixtures: fxOf }));
   ok(needMax(fnv) > needMax(lp), `CONTROL: the name-hash split of the same set needs more (the worst ${minOf(needMax(fnv))} min vs ${minOf(needMax(lp))})`);
   const sp = (p) => p.shards.map((x) => x.map((y) => y.name).sort().join()).join('|');
-  ok(sp(C.heavyShardPlan([...hosted].reverse(), N, { sourceOf: srcOf, timings: tm || {} })) === sp(lp), 'the SAME table and times give the SAME split (every matrix job agrees) — not a function of the table order');
-  const grown = C.heavyShardPlan([...hosted, { name: 'test-zz-added-suite', tier: 'heavy' }], N, { sourceOf: srcOf, timings: tm || {} });
+  ok(sp(C.heavyShardPlan([...hosted].reverse(), N, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} })) === sp(lp), 'the SAME table and times give the SAME split (every matrix job agrees) — not a function of the table order');
+  const grown = C.heavyShardPlan([...hosted, { name: 'test-zz-added-suite', tier: 'heavy' }], N, { sourceOf: srcOf, fixtures: fxOf, timings: tm || {} });
   ok(grown.shards.every((x, k) => lp.shards[k].every((y) => x.some((z) => z.name === y.name))), 'a suite with NO time takes its name-hash slot and moves no timed one…');
   ok(C.shardLawFindings(grown, BOUND * 60000).bad.some((x) => x.startsWith('test-zz-added-suite: no runner time')), '…and is RED by name: no runner time and no «· N s», it would count 0 s (never nought)');
   // a suite's time: the file's, or its row's STATEMENT when larger — never statedMsOf's fallback to a why's first number
@@ -260,7 +262,7 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
       'a suite\'s own marker time wins; statedMsOf reads a why\'s «· N s» statement, else its first «N ms | s | min» (a version number is no time)');
     const lead = lp.shards.map((sh) => {
       const statedSh = Object.fromEntries(sh.map((s) => [s.name, has ? C.statedMsOf(s) : null]).filter(([, ms]) => ms !== null));
-      const par = C.scheduleLanes(sh, { timings: OT({}, tm || {}, statedSh), sourceOf: srcOf }).parallel;
+      const par = C.scheduleLanes(sh, { timings: OT({}, tm || {}, statedSh), sourceOf: srcOf, fixtures: fxOf }).parallel;
       const t = (s) => ((tm || {})[s.name] ?? statedSh[s.name] ?? 0);
       const want = [...par].sort((x, y) => t(y) - t(x)).slice(0, 2).map((s) => s.name).sort().join(), got = par.slice(0, 2).map((s) => s.name).sort().join();
       return { want, got };
