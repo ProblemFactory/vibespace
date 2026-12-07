@@ -859,7 +859,9 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       const outside = (h) => h.left.some((x) => /is not under .* by its own path — another agent's: nothing of it is read or held/.test(x.why));
       ok(pinned && !!ig && ig.pid === ours.pid && hg.ids.has(ours.pid) && idv === null && hdv.ids.size === 0 && outside(hdv) && iag === null && hag.ids.size === 0 && outside(hag),
         'law 8b (r9693): a hub\'s device agent by its own birth record, the root by the agent\'s own rule (pinned to lock-holder\'s rootOfEnviron), held under the run\'s own root; either root name planted to a folder outside the run: nothing read or held, said', { pinned, ig, hg: [...hg.ids.keys()], hdv: hdv.left.map((x) => x.why), hag: hag.left.map((x) => x.why) });
-      const KA = await import(pathToFileURL(plant('agent-root', "  if (!rs.some((r) => tiedUnder(root, r, { lstat: o.lstat }))) { held.leave(", "  if (false) { held.leave(")).href);
+      // the held end as lined read the birth record wherever the root was: the copy cuts BOTH the root law and the record's own walk from the
+      // root (each alone refuses a record outside the run: the second law catches the first's cut — row 5275a4cfa-20261207055414-both read so)
+      const KA = await import(pathToFileURL(plant('agent-root', "  if (!rs.some((r) => tiedUnder(root, r, { lstat: o.lstat }))) { held.leave(", "  if (false) { held.leave(", "  if (throughNoLink(held, bf, rs, o, `${what}'s birth record`) !== true) return null;", "  if (!fs.existsSync(bf)) return null;   // PLANTED: read wherever its root was")).href);
       const hr = KA.createHeld(q), ir = KA.holdAgentBirth(hr, { env: { HOME: HOMEA, VIBESPACE_DEVICE_ROOT: OUTROOT }, roots: KR, ...q });
       ok(!!ir && hr.ids.has(other.pid), 'law 8b RED (the held end as lined at 4d58f2e0b, no root law): a root name planted to a folder outside the run — ANOTHER agent\'s birth is read and that agent HELD (the end would signal it)', { ir, held: [...hr.ids.keys()] });
       try { fs.rmSync(OUT, { recursive: true, force: true }); } catch { }
