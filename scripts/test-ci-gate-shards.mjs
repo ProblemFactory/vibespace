@@ -273,8 +273,8 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   const together = [...lp.shards.flat().map((s) => s.name), ...names(plan.self)];
   ok(together.length === heavy.length && new Set(together).size === heavy.length, `the ${N} hosted shards + the desktop batch run ${together.length} = the ${heavy.length} heavy suites, each exactly once`);
   const wf = readR('.github/workflows/ci.yml');
-  const hostedRun = /node scripts\/ci\.mjs --heavy --dirty-ok --host=hosted --shard \$\{\{ matrix\.shard \}\}\/7/;
-  ok(hostedRun.test(wf) && /shard:\s*\[1, 2, 3, 4, 5, 6, 7\]/.test(wf) && /branches: \[master, 'ci\/\*\*'\]/.test(wf), 'ci.yml runs the HOSTED half as 7 shards (and a ci/** push gets the same mirror)');
+  const hostedRun = /node scripts\/ci\.mjs --heavy --dirty-ok --host=hosted --shard \$\{\{ matrix\.shard \}\}\/8/;
+  ok(hostedRun.test(wf) && /shard:\s*\[1, 2, 3, 4, 5, 6, 7, 8\]/.test(wf) && /branches: \[master, 'ci\/\*\*'\]/.test(wf), 'ci.yml runs the HOSTED half as 8 shards — THE SHARD LAW\'s eight (r9742) — and a ci/** push gets the same mirror');
   ok(!hostedRun.test(wf.replace('--host=hosted ', '')), 'CONTROL: a workflow without --host=hosted fails that census (it would rerun the self-hosted suites as skips)');
   // the hub's LOAD RULE: 4 lanes, forced or not; only a second machine's run goes past it
   ok(C.HUB_MAX_LANES === 4 && C.laneCount({ cpus: 32, env: { VIBESPACE_CI_LANES: '8' } }) === 4 && C.laneCount({ cpus: 128, env: {} }) === 4
