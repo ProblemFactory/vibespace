@@ -83,7 +83,8 @@ const BULK = require('./bulk-read');
 // stamp inside it — judged BEFORE the wait from what is already walked and how far the file's end lies (a seed ask walks the file's
 // whole lines first); farther, the attach is answered at once, unseeded, as before
 const WALKING = new Map();   // the pass's key → { attended, why, at, pos, size, done }: the ONE driver in flight
-const WALKED = new Map();    // the pass's key → { at, size }: a driver that reached the file's end (what the next judgement holds)
+const STATUS_MS = 40;        // 主开发 r9835 MUST TWO: reach is judged from what the WORKER HOLDS NOW — its 'status', asked inside this short
+                             // bound; not answered in it, nothing is credited (past reach is honestly unseeded). No map of what was walked
 const INFLIGHT = new Map();  // the pass's key → convert asks in flight (law b's own count: never two)
 const WALK_COUNT = { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } };
 const SEED_BOUND_MS = 250;   // 主开发 r9600 (2): the ceiling of the attach's wait for its seed
@@ -114,28 +115,37 @@ function convertAsk(key, fp, backend, q, opts) {
  *  → { done } (this driver's answer) | { joined: true, late: true } (the wait ran out: the driver in flight goes on) */
 async function walkTurn(key, why, make, { attended = false, deadline = Infinity } = {}) {
   for (let w; (w = WALKING.get(key));) {
-    WALK_COUNT.joined++; if (attended) w.attended = true;   // a person's ask joins: the walk's pages go first from here (law c)
+    WALK_COUNT.joined++; if (attended) w.waiting++;   // a person's ask joins: the walk's pages go first WHILE it waits (law c; r9835 (c))
     const left = deadline - Date.now(); if (!(left > 0)) return { joined: true, late: true };
     let t = null;
     const out = await Promise.race([w.done.then(() => 'done', () => 'done'), new Promise((res) => { t = setTimeout(() => res('late'), left); })]);
-    clearTimeout(t);
+    clearTimeout(t); if (attended) w.waiting--;   // r9835 (c): A PERSON's PRIORITY ENDS WITH THE PERSON's WAIT (done or given up)
     if (out === 'late') return { joined: true, late: true };
   }
-  const w = { attended: !!attended, why, at: Date.now(), pos: 0, size: 0, done: null };
+  const w = { attended: !!attended, waiting: 0, why, at: Date.now(), pos: 0, size: 0, done: null };
   WALK_COUNT.drives++; WALK_COUNT.why[why] = (WALK_COUNT.why[why] || 0) + 1;
   WALKING.set(key, w);
   w.done = Promise.resolve().then(() => make(w));
-  const end = (r) => { if (WALKING.get(key) === w) WALKING.delete(key); if (r && !r.overBudget && !r.noPass && !r.failed) WALKED.set(key, { at: Date.now(), size: w.size || null }); };
-  w.done.then(end, () => end({ failed: true }));
+  const end = () => { if (WALKING.get(key) === w) WALKING.delete(key); };   // r9835 MUST TWO: nothing remembered of a walk that ended
+  w.done.then(end, end);
   return { done: w.done };
 }
 /** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
 function walkPass(fp, backend, { prefix, threadId, why }) {
   const key = walkKey(fp, prefix, threadId);
   return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, ...walkInputs(threadId) }, {
-    pageOf: () => !w.attended,
+    pageOf: () => !(w.waiting > 0),
     onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },
   }), { attended: false, deadline: Date.now() });
+}
+/** a promise raced against a bound → its value, or undefined when the bound came first */
+const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((res) => { t = setTimeout(() => res(undefined), Math.max(0, ms)); })]).finally(() => clearTimeout(t)); };
+/** 主开发 r9835 MUST TWO: the bytes the WORKER HOLDS NOW of this file's pass (its own 'status' — it creates nothing), asked inside
+ *  STATUS_MS; a pass not held, or no answer inside the bound: 0 (nothing credited) */
+async function heldAt(fp, backend, prefix, threadId) {
+  let r;
+  try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), STATUS_MS); } catch { r = null; }
+  return r && r.held === true && Number.isFinite(r.at) ? r.at : 0;
 }
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
@@ -163,14 +173,16 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   if (!conv || !wantsWalk({ seen, rangeOn, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null) return { seed: null, why: 'not-asked' };
   const fp = fpGiven || await locateLocal(backend, conv, cwd);
   if (!fp) return { seed: null, why: 'no-file' };
-  let size = 0;
-  try { size = (await fs.promises.stat(fp)).size; } catch { return { seed: null, why: 'no-file' }; }
-  const key = walkKey(fp, prefix, conv), w = WALKING.get(key), held = WALKED.get(key);
-  const walked = w ? Math.min(size, w.pos || 0) : held ? Math.min(size, held.size || size) : 0;
+  const deadline = t0 + boundMs;
+  const st = await within(fs.promises.stat(fp).catch(() => null), deadline - Date.now());   // r9835 (a): the stat INSIDE the bound
+  if (st === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }   // a hung mount holds no attach past it
+  if (!st) return { seed: null, why: 'no-file' };
+  const size = st.size, key = walkKey(fp, prefix, conv), w = WALKING.get(key);
+  // MUST TWO: what is HELD NOW — the walk in flight's own position, else the worker's status inside STATUS_MS; nothing else is credited
+  const walked = w ? Math.min(size, w.pos || 0) : Math.min(size, await heldAt(fp, backend, prefix, conv));
   const toWalk = Math.max(0, size - walked);
   if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
   WALK_COUNT.seed.asked++;
-  const deadline = t0 + boundMs;
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res(null), Math.max(0, deadline - Date.now())); });
   const ask = walkTurn(key, 'seed', () => convertAsk(key, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, ...walkInputs(conv) }), { attended: true, deadline })
@@ -182,6 +194,18 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   WALK_COUNT.seed.seeded++;
   return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino }, why: 'seeded', toWalk };
 }   // B-cd4b r1062: the bulk mark's ONE place
+/** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range only while the switch is on and
+ *  the resident is seeded (or holds no stamp: a tail from the file's start); an unseeded resident takes E1's slab, said «unseeded» */
+function rangeRoad({ rangeOn, stamp, ceilLine }) {
+  const unseeded = !!(stamp && !stamp.seeded);
+  return { opts: rangeOn === true && !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine } : {}, cards: rangeOn === true && unseeded ? 'unseeded' : null };
+}
+/** a VIEW's seed (0250c2e09; r9835 (g) by behaviour): taken only for its own stamp's byte and file, before the conversion's first
+ *  record → the stamp the view keeps («seeded», or as it was) */
+function seedView(mm, seed, start) {
+  if (!(seed && start && mm && typeof mm.applySeed === 'function' && Number(seed.byte) === start.byte && String(seed.ino) === String(start.ino))) return start || null;
+  mm.applySeed(seed); return { ...start, seeded: true };
+}
 function createTranscriptService({ activeSessions, createSessionMessages, hosts, loadLine = null }) {
   // STAGE B (主开发 r7043, its ten lines 4 — memo 1 law 6): THE PER-REQUEST ROAD PASSES THE LOAD LINE. A view of a conversation whose
   // history is not loaded reads its whole tail into the main heap: it enters the hub's ONE line (`loadLine`, src/server/load-line.js —
@@ -977,6 +1001,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
 // the route reads these through the service's own import (its require line is pinned): one name, no second require of this module
 createTranscriptService.rangeCardsOn = rangeCardsOn;
+createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
-  _walksForTest: { WALKING, WALKED, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); WALKED.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };
+module.exports = { createTranscriptService, gatedRead, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+  _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

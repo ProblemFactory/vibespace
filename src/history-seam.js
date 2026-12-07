@@ -82,12 +82,15 @@ function leadCut(records, { complete = true } = {}) {
  *  copy); an active session of THIS conversation mints in its own form; a history window of THIS conversation keeps the release's
  *  ids with its own stamp; anything else is the release's (never an error). The ceiling of a reader with no stamp keeps the
  *  resident's run rule on the file (codex.js jsonlGapInfo). */
+/** 主开发 r9835 MUST ONE: ONE NAME FOR A VIEW's WALK — the prefix a history view's older pages and first turn are asked under; its attach
+ *  walk and its seed take the same (src/ws-handler.js, the attach's view branch): one pass key, one walk a conversation (law b) */
+const VIEW_PREFIX = 'gap';
 function seamOfAsk({ sid = '', host = '', conv = '', active = null, view = null } = {}) {
   const stampOf = (st) => (st && Number.isFinite(st.byte) && st.ino != null ? st : null);
   if (host) return { prefix: 'gap', stamp: null, by: 'host' };
   if (sid && active && (active.claudeSessionId === conv || active.backendSessionId === conv)) return { prefix: sid, stamp: stampOf(active._residentStart), by: 'live' };
-  if (sid && view && view.conv === conv) return { prefix: 'gap', stamp: stampOf(view.stamp), by: 'view' };
+  if (sid && view && view.conv === conv) return { prefix: VIEW_PREFIX, stamp: stampOf(view.stamp), by: 'view' };
   return { prefix: 'gap', stamp: null, by: 'none' };
 }
 
-module.exports = { runKeyOf, leadingRun, trailingRun, exitId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };
+module.exports = { VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };

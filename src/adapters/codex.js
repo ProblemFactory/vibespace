@@ -895,6 +895,7 @@ function passTrim(keep) {
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
     if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
+    if (keep && !keep.person && e.person) continue;   // r9835 (e): a walk nobody waits on never pushes out a pass a person asked
     all -= passBytes(e); PASSES.delete(k);
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
@@ -929,10 +930,13 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head))) { PASSES.delete(key); e = null; }
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
+    if (!e && kind === 'status') return { held: false, at: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing — what is held, or nothing
     if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
-  e.at = Date.now(); e.size = Math.max(e.size, st.size);
-  if (kind === 'status') return { at: e.pos, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
+  if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
+  e.size = Math.max(e.size, st.size);
+  if (kind === 'status') return { held: true, at: e.pos, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
+  if (kind === 'range' || kind === 'seed') e.person = Date.now();   // r9835 (e): a person's ask (an older page, a shown open's seed) marks its pass
   const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');

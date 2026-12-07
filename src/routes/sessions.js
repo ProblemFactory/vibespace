@@ -123,6 +123,9 @@ function setup(ctx) {
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
       const view = sid && !active ? require('../session-store').viewStampOf(sid) : null;
       return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
+    // 主开发 r9835 (f): WITH THE SWITCH OFF NOTHING LEAVES THE PAGE THAT DID NOT BEFORE — the first turn's walk ask (and a paired machine's)
+    // is refused before any read (no seam, no gap facts)
+    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });
     const seam = seamOf();
     // E7 STEP ONE (主开发 r9141 / r9254, src/history-at.js): `at=1` — a page that said «history-at» asks its older pages by id, then by
     // line, for EVERY file. The road is open only while its three facts hold (the setting, a harness whose cards carry their record's
@@ -216,10 +219,10 @@ function setup(ctx) {
     const rangeOn = createTranscriptService.rangeCardsOn(serverSetting);
     // E4 line 8 (主开发 r9600): NO MIXING — a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (the range's
     // seeded cards never stand beside an unseeded resident); the answer says why (`cards: 'unseeded'`); its next, seeded load takes the range
-    const unseeded = !!(seam.stamp && !seam.stamp.seeded);
-    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...(rangeOn && !unseeded ? { ranges: true, seeded: !!(seam.stamp && seam.stamp.seeded), ceilLine: gap.tailStartLine } : {}) }); }
+    const road = createTranscriptService.rangeRoad({ rangeOn, stamp: seam.stamp, ceilLine: gap.tailStartLine });   // line 8: ONE decision (r9835 (g))
+    try { slab = await transcripts.gapSlabAt(ref, fp, fromLine, toLine, { prefix: seam.prefix, snapEnd: Number.isFinite(startLine), totalLines: gap.totalLines, cutKey, ...road.opts }); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
-    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : rangeOn && unseeded ? { cards: 'unseeded' } : {}) });
+    res.json({ messages: slab.messages, fromLine: slab.fromLine, toLine: slab.toLine, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through
