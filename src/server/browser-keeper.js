@@ -397,7 +397,12 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   kept = null,
   // verify r1 (F8, lane browser-admin): the wall clock of ONE step of THE install slot (default 15 min; injectable for the gate)
   installTimeoutMs = null,
-  podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */ } = {}) {
+  podStartMs: podStartOpt = undefined /* B-079b N5b: this pod's own start (ms) — a suite's seam; undefined ⇒ read once from /proc on a pod, null elsewhere */,
+  hubFacts = null /* row B-456e U1: a suite's process facts for the proof of a record (src/hub-mark.js recordProof) */,
+  hubClaim = true /* row B-456e U1: false = a PRIVATE keeper (the legacy-adopt migration's) — not a hub: it writes no claim, whatever home it is handed */ } = {}) {
+  // row B-456e U1 (主开发 r9829 (1)): THE CLAIM's HOME is the one this keeper is HANDED — never a home read inside it (the default
+  // above): a keeper made with no home makes no claim (its reason said once), so a suite's keeper never writes under a real home
+  const handedHome = (() => { const o = arguments[0]; return o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, 'homeDir') && typeof o.homeDir === 'string' && o.homeDir ? o.homeDir : null; })();
   // B-079b N5b (lane bl-tests-a, 主开发 r6798 / r6800): THIS POD's OWN START, read ONCE a hub run — process 1's start in wall time
   // (btime + /proc/1/stat's starttime / HZ, as src/left-behind.js reads it), only where the instance is a POD (hub-act-policy
   // instanceKindOf 'cluster', the hub's own test); null on every other machine (no verdict changes there). A suite hands it.
@@ -980,9 +985,15 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  empty, writable registry: an empty registry here DELETES folders — the kept sweep, Housekeeping, a build's removal) */
   function loadFrom(read) {
     let rawDoc = null;
+    // row B-456e U1: the hub's verdict FIRST — one data folder started twice holds its registry unread, by name (r9829 (7))
+    if (!hub.kind || hub.kind === 'twice') {
+      judgeHub();
+      if (hub.kind === 'twice') { reg = B.normalizeRegistry(null); holdRegistry({ code: 'store_in_use', why: hub.why, state: 'in-use' }); return; }
+    }
     const a = SR.storeAnswer(read, { valid: REG_VALID });
     if (a.state === 'data') { rawDoc = a.value; reg = B.normalizeRegistry(rawDoc); }
     else { reg = B.normalizeRegistry(null); if (a.state !== 'missing') holdRegistry(a); }
+    if (a.state === 'data') proveRecords();   // row B-456e U1: THE PROOF at the registry's read — before the witness pass, the reconcile, every door
     // verify r7 (T1): one token ⇒ one entry — what the load's dedupe dropped is said (once) and in the ledger (each)
     { const dd = rawDoc && rawDoc.dirHosts ? B.dirHostsDeduped(rawDoc.dirHosts) : []; if (dd.length) { dirty = true; for (const x of dd) lineageLedger('deduped-at-load', { dir: x.key, keptAs: x.keptAs }); log.warn?.(`[browser] the launch-host lineage of ${dd.length === 1 ? dd[0].key : dd.length + ' directories'} dropped at load — the same marker token under another path (kept under ${dd.length === 1 ? dd[0].keptAs : 'the newest'})${dd.length === 1 ? '' : ' — each of: ' + dd.slice(0, 3).map((x) => x.key).join(', ') + (dd.length > 3 ? `, … +${dd.length - 3} more` : '')}`); } }
     // lane profile-lock-roll (L1): the hostname that WROTE the file (its last save, by whichever pod) — captured BEFORE this
@@ -1153,10 +1164,13 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const r = B.socketRootFor({ home: rtEnv.HOME || homeDir, xdgRuntimeDir: runtimeDir, socketDir: typeof own === 'string' && own ? own : (kept !== undefined ? kept : (keeperSocket.use || null)) });   // B-ae3c: the keeper's own root, decided once (the CLI meets the daemon the keeper started)
     return { socketDir: r.root, runtimeDir, via: r.via };
   }
+  /** row B-456e U1: what a view shows of a record set aside — its words and whose, never a process number (r9829 (5)) */
+  const heldViewOf = (h) => (h && typeof h === 'object' ? { why: String(h.why || ''), whose: h.whose || 'unproven', other: h.other || null, at: Number(h.at) || 0,
+    endable: Number.isInteger(h.pid) || !!(h.browser && Number.isInteger(h.browser.pid)), ...(h.ended ? { ended: { at: Number(h.ended.at) || 0, result: String(h.ended.result || '') } } : {}) } : undefined);
   function browserView(rec) {
     if (!rec) return null;
     const l = live.get(rec.profileId) || null;
-    return { ...rec, cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
+    return { ...rec, held: heldViewOf(rec.held), cdpUrl: undefined, remoteCdpUrl: undefined, envPairs: undefined, tailnet: require('../tailnet-reach.js').stampView(rec.tailnet), live: l ? { ...l } : null, runningBuild: BB.runningBuildOf(rec.cdpBrowser), // lane browser-admin 2a: the build the browser itself reports; lane tailnet-names r4: the tailnet stamp's {on, mode, why} — never its arg (the PAC token)
       cli: rec.cli ? { ...rec.cli, ...(cliFactOf(rec) || {}) } : null, paint: paintOf(rec.profileId) /* B-bcf8 (r4256): the still tabs, codes and ids only */, framed: framedOf(rec.profileId) /* B-5f2e (r5720 line 6): a frame's sign-in filled — the PERSON's line (never the agent's view) */ }; // verify r2 (H1): the CLI it runs (+ `gone` words when that version left this machine)
   }
   /** verify r1 (F5): a browser record for an AGENT — never its launch view (`launchEnv` carries the executable's path) and
@@ -1165,7 +1179,8 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     const v = browserView(rec);
     if (!v) return null;
     const { launchEnv, paint, framed, ...rest } = v; // eslint-disable-line no-unused-vars — B-5f2e (r5723 MUST 2): `framed` (a frame's sign-in: its sites) is the PERSON's line, never an agent's view; — r4297 (B-bcf8): `paint` is the PAGE's (the live view's still line), never the agent's: a code that comes and goes would tell an agent a person watches
-    return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}) }; // verify r2 (H1): the CLI by VERSION only
+    const held = rest.held; delete rest.held;   // row B-456e U1: a set-aside record reaches an agent by its words only
+    return { ...rest, cli: cliFactOf(rec), ...(v.browserChoice ? { browserChoice: BB.agentChoiceView(v.browserChoice) } : {}), ...(held ? { held: { words: B.HELD_AGENT_WORDS } } : {}) }; // verify r2 (H1): the CLI by VERSION only — row B-456e U1: a set-aside record, by its words only
   }
   function leaseView(l) {
     const p = l ? profile(l.profileId) : null;
@@ -1476,6 +1491,150 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   // takeover r3: the keeper's own config files (see `configured`) — written 0600 under data/browser-env/,
   // re-written only when their content changes (the user edited the file / the headed setting moved)
   const CONFIG_DIR = path.join(dataDir, 'browser-env');
+  // ── row B-456e U1 (主开发 r9826 / r9829): THE HUB's OWN MARK — a stored id made true by a claim (src/hub-mark.js) ──────────────
+  // ONE verdict at the load, before any record is used; then THE PROOF of each local record at the registry's read, before the
+  // reconcile, the adoption, the census and every door: a record that is another hub's, or not proven this hub's, is made a STOPPED
+  // record there, its process identity set aside (`held`: the words and the person's End read it, no door does)
+  const HMK = require('../hub-mark.js'), PIH = require('../proc-identity.js');
+  const hub = { kind: null, id: null, why: '', oldPath: null, here: null, claimFile: null, loadedAt: 0, said: new Set() };
+  const hubSay = (k, line) => { if (hub.said.has(k)) return; hub.said.add(k); log.warn?.(`[browser] ${line}`); };
+  const PROCLESS = (() => { try { return !fs.existsSync('/proc/self/stat'); } catch { return true; } })();   // the machine has no process facts at all
+  const hubFactsOf = () => hubFacts || {
+    procless: PROCLESS,
+    alive: (pid, starttime) => { const v = PIH.aliveIdentity({ pid, starttime }); return v === true ? true : v === false ? false : null; },
+    configOf: (pid) => { const e = F.procEnvOf(pid, ['AGENT_BROWSER_CONFIG']); return e ? (e.AGENT_BROWSER_CONFIG || '') : null; },
+    outputOf: (pid) => { try { return fs.readlinkSync(`/proc/${pid}/fd/1`); } catch { return null; } },
+    ownConfig: (f) => orphanDirs().some((d) => String(f).startsWith(d + path.sep)),
+    ownOutput: (f) => orphanDirs().some((d) => String(f).startsWith(d + path.sep)),
+  };
+  function writeIdDoc(doc) {
+    try { HMK.writeIdFile(CONFIG_DIR, { ...doc, at: now() }); return true; }
+    catch (e) { hubSay('id-write', `the hub mark could not be written (${e && e.message}) — this run keeps its id in memory; the next start mints again`); return false; }
+  }
+  /** the claim in the HANDED home: made, or retaken when its holder is gone (never a refusal to start a browser: r9829 (1)) */
+  function makeClaim() {
+    hub.claimFile = null;
+    if (!handedHome || hubClaim === false) { hubSay('no-home', hubClaim === false ? 'a private keeper (not a hub): no claim is made' : 'no home was handed to this keeper: no claim is made (its browsers work as the release; a copy of this data folder is not told apart)'); return false; }
+    const doc = { path: hub.here, pid: process.pid, start: PIH.starttimeOf(process.pid), at: now() };
+    try {
+      hub.claimFile = HMK.writeClaim(handedHome, hub.id, doc); return true;   // made exclusively (two starts at once, one claim); retaken when its holder is gone
+    } catch (e) { hubSay('claim-write', `the hub's claim could not be written under ${handedHome} (${e && e.message}) — its browsers work as the release; a copy of this data folder is not told apart`); return false; }
+  }
+  /** THE VERDICT, synchronous at the load (the load reads the registry synchronously today): the id file and the claim, two small
+   *  local files (≤ 4 KB each, src/hub-mark.js readSmallSync) — the census rows carry that reason */
+  function judgeHub() {
+    let here = dataDir; try { here = fs.realpathSync(dataDir); } catch { /* the path as handed */ }
+    hub.here = here; hub.loadedAt = now();
+    const idRead = HMK.readSmallSync(HMK.idFileOf(CONFIG_DIR));
+    const idDoc = HMK.idDocOf(idRead);
+    if (!idDoc && idRead.state === 'unreadable') {   // never mint over an id this folder may hold: every live record waits, said
+      Object.assign(hub, { kind: 'away', id: null, oldPath: null, why: `its hub mark could not be read (${idRead.why})` });
+      hubSay('id-not-read', `${hub.why} — every running browser of this data folder is held (nothing adopted, nothing ended) until it reads`);
+      return;
+    }
+    const claimRead = handedHome && hubClaim !== false && idDoc ? HMK.readSmallSync(HMK.claimFileOf(handedHome, idDoc.id)) : null;
+    const claim = !handedHome || hubClaim === false || (claimRead && claimRead.state === 'unreadable') ? false : HMK.claimDocOf(claimRead);
+    const holder = claim ? hubFactsOf().alive(claim.pid, claim.start) : null;
+    const v = HMK.hubVerdict({ here, idDoc, claim, holder, self: !!claim && claim.pid === process.pid });
+    let id = v.id;
+    if (v.kind === 'new' || v.kind === 'copy') { id = HMK.mintHubId(); writeIdDoc({ id, path: here }); }
+    Object.assign(hub, { kind: v.kind === 'new' ? 'mine' : v.kind, id, why: v.why, oldPath: v.oldPath || null, copiedFrom: v.kind === 'copy' ? v.oldPath : null });
+    if (hub.kind === 'mine' || hub.kind === 'copy') makeClaim();
+    if (hub.kind === 'copy') hubSay('copy', `this data folder is a COPY of the VibeSpace at ${v.oldPath}, which runs: it takes its own mark (${id}) — none of that VibeSpace's browsers is adopted, signalled or closed here`);
+    if (hub.kind === 'away') hubSay('away', `this data folder ${v.why}: its running browsers are held until the old place is read (nothing adopted, nothing ended)`);
+  }
+  /** THE PROOF at the registry's read (law (1)): each local record is this hub's by its stamp, or by a fact its process carries (law
+   *  (2)); else it is set aside, stopped (its leases stay: a held browser is never started for them). Run again after a move is proven (the held-pending records). */
+  function proveRecords() {
+    if (!hub.kind) return;
+    const facts = hubFactsOf(), heldNow = [];
+    for (const rec of Object.values(reg.browsers)) {
+      if (!rec || typeof rec !== 'object' || !isLocalRec(rec) || rec.held) continue;
+      const v = HMK.recordProof(rec, { myId: hub.id, kind: hub.kind, facts });
+      if (v.own) { if (v.stamp && hub.id && rec.hub !== hub.id) rec.hub = hub.id; if (v.foreign) rec.foreign = v.foreign; else delete rec.foreign; continue; }   // foreign: nothing alive, never this hub's to act on by identity   // r5919: a start writes nothing it only read — the stamp rides the next real write (the next start proves the same)
+      const other = v.whose === 'another' ? (HMK.dataFolderOfLineage(v.lineage) || hub.copiedFrom || null) : (hub.kind === 'copy' ? hub.copiedFrom : null);
+      HMK.holdRecord(rec, { why: v.why, whose: v.whose, other, at: now() });
+      heldNow.push(rec.profileId);   // r5919: no write for it — the next start sets it aside again by the same facts
+    }
+    if (heldNow.length) {   // its leases stay as read: a held browser is never started for them (browser_held, by name) — the conversation reads where the person decides
+      hubSay('held:' + heldNow.join(','), `${heldNow.length} browser record(s) set aside at the load (not this VibeSpace's, or not proven): ${heldNow.join(', ')} — never adopted, signalled or closed here; the person decides on each row`);
+    }
+  }
+  /** a record this hub may act on by its identity: stamped with this hub (a record set aside never) */
+  const ownRec = (rec) => !!rec && !rec.held && !rec.foreign && (!hub.id || !rec.hub || rec.hub === hub.id);   // a record never judged (made after the load) is the hub's own, as the release had it
+  /** THE OLD PLACE, read once off the loop at the boot (bounded): a move is proven, or the doubt stands, or it waits */
+  async function settleAway() {
+    if (hub.kind !== 'away' || !hub.oldPath || !hub.id) return hub.kind;
+    const r = await HMK.oldPlace(hub.oldPath, hub.id);
+    if (r.answer === 'gone') { hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}, and its held browsers are proven again`); moveHere(); }
+    else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
+    else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
+    return hub.kind;
+  }
+  /** THE DOUBT's ONE door for the person's word (r9826 U1): ONE For-you item, filed once (its key), standing across restarts */
+  function fileDoubt() {
+    if (!userTodos || typeof userTodos.add !== 'function') { hubSay('doubt-no-tray', 'the doubt could not be filed in For you (no tray in this process) — its browsers stay held'); return; }
+    const itemKey = `browser-hub-doubt:${hub.id}`;
+    try { if (typeof userTodos.filedEver === 'function' && userTodos.filedEver('browser', itemKey)) return; } catch { /* file it */ }
+    const w = B.hubDoubtItem({ oldPath: hub.oldPath, here: hub.here });
+    try { userTodos.add('browser', { origin: 'browser', kind: 'notice', urgency: 'high', by: 'agent', itemKey, text: w.text, detail: w.detail, i18n: w.i18n, action: { type: 'browser-hub-doubt', hub: hub.id } }); }
+    catch (e) { hubSay('doubt-file', `the doubt could not be filed in For you (${e && e.message}) — its browsers stay held`); }
+  }
+  /** the person's answer to the doubt (the owner's door only): 'move' | 'copy' → {ok, kind, released?} */
+  async function answerHubDoubt(answer) {
+    ensureLoaded();
+    if (hub.kind !== 'doubt') return { ok: false, code: 'no_doubt', error: 'there is no question standing about this data folder' };
+    if (answer === 'move') {
+      const ids = Object.values(reg.browsers).filter((r) => r && r.held && r.held.whose === 'pending').map((r) => r.profileId);
+      hubSay('answer-move', `the person answered «a move»: this data folder keeps its mark ${hub.id}; ${ids.length} held browser(s) proven again`);
+      moveHere(); commit();
+      try { await adoptAll(new Set(ids)); } finally { commit(); notify(); }
+      return { ok: true, kind: hub.kind, released: ids.length };
+    }
+    if (answer === 'copy') { hubSay('answer-copy', `the person answered «a copy»: this data folder takes its own mark; what it held stays the VibeSpace's at ${hub.oldPath}`); becomeCopy(); commit(); notify(); return { ok: true, kind: hub.kind, id: hub.id }; }
+    return { ok: false, code: 'bad_answer', error: 'the answer is «move» or «copy»' };
+  }
+  /** THE PERSON's END of a record set aside (r9826 (4): a person can always end their own browser) — the owner's press only, behind its
+   *  confirm: what the held field names, each by pid + start checked again; nothing else. → {ok, ended: [{pid, result}]} */
+  async function endHeld(profileId) {
+    ensureLoaded();
+    const rec = reg.browsers[profileId];
+    if (!rec || !rec.held) return { ok: false, code: 'not_held', error: 'this browser is not set aside' };
+    const h = rec.held, ended = [];
+    const ids = [Number.isInteger(h.pid) ? { pid: h.pid, start: h.starttime } : null, h.browser && Number.isInteger(h.browser.pid) ? { pid: h.browser.pid, start: h.browser.starttime } : null].filter(Boolean);
+    for (const x of ids) { const r = x.start != null ? await endProcess(x.pid, x.start, { termMs: 5000, site: 'the person\'s End of a browser set aside' }) : 'unproven'; ended.push({ pid: x.pid, result: r }); }
+    h.ended = { at: now(), result: ended.map((x) => `${x.pid}: ${x.result}`).join(', ') };
+    log.warn?.(`[browser] ${profileId}: the person ENDED a browser set aside (${h.whose}${h.other ? `, ${h.other}` : ''}): ${h.ended.result}`);
+    if (ended.every((x) => x.result === 'ended' || x.result === 'gone')) { delete rec.held; rec.state = 'stopped'; rec.endedAt = rec.endedAt || now(); rec.note = O.endedNote({ why: 'the person ended it (it was set aside)', at: now() }); }
+    dirty = true; commit(); notify();
+    return { ok: true, ended };
+  }
+  /** the held-pending records back to their identity, then proven again under «mine» */
+  function releasePending() {
+    for (const rec of Object.values(reg.browsers)) {
+      if (rec && rec.foreign === 'away') { delete rec.foreign; continue; }   // nothing alive and unsure while away: this hub's again once the move is proven
+      if (!rec || !rec.held || rec.held.whose !== 'pending') continue;
+      const h = rec.held; delete rec.held;
+      for (const k of HMK.HELD_FIELDS) if (h[k] !== undefined) rec[k] = h[k];
+      if (h.state !== undefined) rec.state = h.state;
+      if (h.endedAt !== undefined) rec.endedAt = h.endedAt; else delete rec.endedAt;
+    }
+    dirty = true;
+    proveRecords();
+  }
+  function moveHere() { hub.kind = 'mine'; hub.oldPath = null; writeIdDoc({ id: hub.id, path: hub.here }); makeClaim(); releasePending(); }
+  /** «a copy»: this folder takes its own mark; what it held stays another VibeSpace's; what it started meanwhile is restamped */
+  function becomeCopy() {
+    const old = hub.id, from = hub.oldPath;
+    hub.id = HMK.mintHubId(); hub.kind = 'mine'; hub.copiedFrom = from; hub.oldPath = null;
+    writeIdDoc({ id: hub.id, path: hub.here }); makeClaim();
+    for (const rec of Object.values(reg.browsers)) {
+      if (!rec) continue;
+      if (rec.held && rec.held.whose === 'pending') { rec.held.whose = 'another'; rec.held.other = from; rec.held.why = `a copy of the VibeSpace at ${from} (the person's answer)`; continue; }
+      if (rec.hub === old && (Number(rec.startedAt) || 0) >= hub.loadedAt) rec.hub = hub.id;   // started during the doubt: this hub's own
+    }
+    dirty = true;
+  }
   /** lane engine-args-string: line `n` of a config the keeper wrote (under CONFIG_DIR only) — the driver's refusal names its file + line */
   const ownConfigLine = (f, n) => { const r = path.resolve(String(f)); if (!r.startsWith(CONFIG_DIR + path.sep)) return null; try { return fs.readFileSync(r, 'utf8').split('\n')[n - 1] || null; } catch { return null; } };
   const configMemo = new Map();
@@ -3984,7 +4143,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
    *  wherever it runs — every Chrome carrying its mark with no live daemon above it (a relaunch in a NEW temp dir). */
   const saidForeign = new Map(); // `${profileId}|${pid}` → said once (a foreign holder is reported, not re-logged each tick)
   function reapOrphan(rec, seenBy) {
-    if (!rec || !isLocalRec(rec)) return Promise.resolve(null);
+    if (!rec || !isLocalRec(rec) || !ownRec(rec)) return Promise.resolve(null);   // row B-456e U1: only a record this hub proved
     const b = rec.browser && Number.isInteger(rec.browser.pid) ? rec.browser : null;
     const p = profile(rec.profileId);
     const dirs = [...new Set([b && b.dir, p && p.dir].filter(Boolean).map(String))].filter((d) => mintedDirOf(p, d, b));
@@ -4042,7 +4201,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   async function clearProfileLock(p, ns, prev) {
     if (!p || !p.dir) return { ok: true };
     const facts = F.lockHolderFacts(p.dir);
-    const recorded = prev && prev.browser ? prev.browser : null;
+    // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
+    // record names no browser, and a bare mark is ours only beside a record this hub proved
+    const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
+    const markHere = ownRec(prev) ? markOf(p) : null;
     // verify r3: the holder is the keeper's own when it is the browser recorded (re-captured) for it OR the directory is
     // one the keeper minted (never "its environment names our namespace": the real binary scrubs its Chrome's env)
     // r4 MAJOR 2: …and a holder on a minted directory is the keeper's own only when it carries THIS record's launch mark (or
@@ -4054,7 +4216,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // lets the clock decide against a live holder of this folder
     const ps0 = podStartMs();
     const holder0 = ps0 != null && facts.holder && facts.holder.alive && facts.holder.cmdline != null ? { ...facts.holder, namesDir: (facts.holder.dirs || []).some((d) => B.sameDir(d, p.dir) || !String(d).startsWith('/') || F.sameRealDir(d, p.dir) !== false) } : facts.holder;
-    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    const v = B.profileLockVerdict({ podStartMs: ps0, lock: facts.lock, holder: holder0, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: ownRec(prev) && !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
     if (v.kind === 'free') return { ok: true, verdict: v };
     if (v.kind === 'stale-previous-start') { const t = clearPreviousStartLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, removed: t.removed }; }   // B-079b N5b: files only, no signal
     if (v.kind === 'stale-previous-host') { const t = takeOverStaleLock(p, p.dir, v); if (!t.ok) return { ok: false, ...t.refusal }; return { ok: true, verdict: v, tookOver: v.host, removed: t.removed }; } // verify r1 (F5): a lock still there is a refusal, never a launch
@@ -4118,8 +4280,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
   function lockRefusalAfterLaunch(p, prev) {
     if (!p || !p.dir) return null;
     const facts = F.lockHolderFacts(p.dir);
-    const recorded = prev && prev.browser ? prev.browser : null;
-    const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markOf(p), preMarkAllowed: !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
+    // row B-456e U1 (law 4): the identity door and the launch mark's door are handed THIS hub's own record only — a copied or unproven
+    // record names no browser, and a bare mark is ours only beside a record this hub proved
+    const recorded = prev && prev.browser && ownRec(prev) ? prev.browser : null;
+    const markHere = ownRec(prev) ? markOf(p) : null;
+    const a = B.lockVerdict({ phase: 'after-launch', lock: facts.lock, holder: facts.holder, hostname: os.hostname(), dir: p.dir, minted: mintedDirOf(p, p.dir, recorded), recorded, mark: markHere, preMarkAllowed: ownRec(prev) && !(prev && prev.mark), launchHosts: launchHostsFor(prev, p.dir) });
     if (a.kind === 'refuse') return B.profileLockedRefusal({ label: p.label, dir: p.dir, verdict: a.verdict });
     if (a.kind === 'take-over') {
       const t = takeOverStaleLock(p, p.dir, a.verdict);
@@ -4244,7 +4409,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       const daemons = O.daemonsFromRows(rows); // lane ledger-dedup-law r12: once a pass (the forget below re-derived it per daemon seen)
       for (const d of daemons) {
         const id = `${d.pid}:${d.starttime}`; const seen = orphanSeen.get(id) || {}; orphanSeen.set(id, seen);
-        const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;
+        const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && ownRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;   // row B-456e U1
         if (rec && (starting.has(rec.profileId) || stopping.has(rec.profileId))) continue;
         const mark = O.daemonMark(d.env, dirs);
         const p = rec ? profile(rec.profileId) : mark ? (mark.kind === 'ephemeral' ? reg.profiles.find((x) => isEph(x) && x.owner.id === mark.mark) : profile(mark.mark)) || null : null;
@@ -4476,6 +4641,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       rec.egress = engineLaunch && engineLaunch.egress ? egressRecordOf(profileId) : null; // lane engine-spi-egress r2: the port the launch view names
       if (engineLaunch) { const ew = engineProgramOf(p, engineLaunch); rec.engineView = { executablePath: ew.program, args: ew.args, ...(engineLaunch.egress ? { wrapped: true } : {}) }; rec.browserChoice = recordedChoice(p, engineLaunch); if (engineLaunch.environment) rec.environment = engineLaunch.environment; } // B-9584 U2a: what this start says of the profile's environment · lane engine-args-string r2: the program = the keeper's wrapper (the engine's switches ride it whole); lane engine-spi-egress r2: a WRAPPED launch's proxy switches ride it too, last — `wrapped` = its config keeps no proxy switch of the base file
       reg.browsers[profileId] = rec;
+      if (hub.id) rec.hub = hub.id;   // row B-456e U1: the stamp of the hub that launched it
       rec.socketRoot = startRootE;   // r9757 (2): its calls carry the root this start's look decided (its pairs' own root still wins)
       commit();
       if (reaping.has(profileId)) { try { await reaping.get(profileId); } catch { /* its own log */ } } // r2 M1: a dead daemon's browser is ended first
@@ -4614,6 +4780,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     // 'agent' (`vibespace-browser resume`: a command that asks for its kept tabs) | null (a page verb's start)
     ensureLoaded();
     const bk = String(browserKey || '');
+    { const pe = reg.profiles.find((x) => isEph(x) && x.owner && x.owner.id === bk); const hr = pe ? reg.browsers[pe.id] : null; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText('')); }   // row B-456e U1
     if (!B.isBrowserKey(bk) && !B.isChildKey(bk)) throw namedError('bad-request', 'a managed ephemeral browser needs a browser key');
     const v = B.ephemeralPairsVerdict(envPairs, bk);
     if (!v.ok) throw namedError('not_managed', v.why);
@@ -5847,6 +6014,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       // record): a record whose daemon is SEEN gone (its recorded pid is not there, or is another process now) has nothing for the CLI to close. It
       // is recorded stopped and the browser its dead daemon left is ended by identity — the tick's own act for a gone daemon
       // (markEphemeralGone, then its reap awaited) — with no CLI start. A daemon that runs is still closed by the CLI.
+      if (reg.browsers[profileId] && reg.browsers[profileId].held) return { removed: false, kept: true, why: 'set aside: another VibeSpace\'s, or not proven (the person decides on its row)' };   // row B-456e U1
       { const rec0 = reg.browsers[profileId];
         if (B.isLiveBrowser(rec0) && isLocalRec(rec0) && !starting.has(profileId) && !stopping.has(profileId) && daemonSeenGone(rec0)) {
           markEphemeralGone(rec0, 'its retire');
@@ -5918,6 +6086,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     ensureLoaded();
     const p = profile(profileId);
     if (!p) throw namedError('not-found', `no profile ${profileId}`);
+    { const hr = reg.browsers[profileId]; if (hr && hr.held) throw namedError('browser_held', B.heldRefusalText(p.label)); }   // row B-456e U1
     { const pr = placeRefusalOf(p); if (pr) throw pr; }   // r2172 (a): never started «not applied» — it would read the machine's real position
     // the moved2 cure 3 (its read's should): an ADOPTED profile whose folder has not moved yet (its record's landing is owed) is never
     // started — a browser launched on the empty target would make the move fail under it
@@ -6028,6 +6197,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
       { const lh = launchHostsFor(prevRec, p.dir || null); if (lh.length) { rec.hosts = lh; rec.host = prevRec && prevRec.host ? prevRec.host : lh[lh.length - 1]; } }
       rec.egress = !p.host && (buildEnv.egress || rec.proxyRoad) ? egressRecordOf(profileId) : null;   // B-8b87: + a profile proxy's forwarder (the boot re-binds THAT port) // lane engine-spi-egress r2: the port this launch view names (a wrapped engine's)
       reg.browsers[profileId] = rec;
+      if (hub.id) rec.hub = hub.id;   // row B-456e U1: the stamp of the hub that launched it
       if (startRoot !== undefined) rec.socketRoot = startRoot;   // r9757 (2)
       commit();
       const failed = (code, msg, row = null) => { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = row || msg; commit(); return namedError(code, msg); };   // 主开发 r9767: `row` = the record's words when they differ from the thrown reply's (written ONCE)
@@ -10054,9 +10224,10 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (e && typeof e === 'object' && !(typeof e.engine === 'string' && e.engine) && !proxyOfRecord(e.proxy)) return 'its site-list proxy is a shape this version does not read (no engine names it)';
     return null;
   }
-  async function adoptAll() {
+  async function adoptAll(only = null) {   // row B-456e U1: `only` = the profile ids a proven move released (null: every record)
     ensureLoaded();
     for (const rec of Object.values(reg.browsers)) {
+      if (only && !(rec && only.has(rec.profileId))) continue;
       if (!B.isLiveBrowser(rec)) { if (rec && rec.endAtBoot) { delete rec.endAtBoot; dirty = true; } continue; } // a mark on a stopped record has nothing to end
       const p = profile(rec.profileId);
       // lane engine-spi-egress L3: a marked record is never adopted, never re-bound (a paired machine's is never signalled from here)
@@ -10122,6 +10293,7 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     if (heldReg) { bootOwed = true; log.warn?.(`[browser] the boot's reconcile, adoption and orphan census wait for ${STORE_FILE} to read`); return { held: true, droppedLeases: 0, browsers: 0, humans: 0 }; }
     // its read r3 (S7): what restored conversations owe is judged FIRST — before the reconcile and the adoption
     if (owedPins.size) { try { judgeOwedPins(); } catch (e) { log.warn?.(`[browser] the pins restored conversations owed: ${e && e.message}`); } }
+    if (hub.kind === 'away') { try { await settleAway(); } catch (e) { log.warn?.(`[browser] the old place's read failed: ${e && e.message}`); } }   // row B-456e U1: before the reconcile
     const r = reconcile({ graceMs: 0 });
     await r.retired;
     await adoptAll();
@@ -10677,6 +10849,11 @@ function create({ unreadRetry = null /* the B-f276 remainder: {firstMs, maxMs} o
     return { ...r, tabWatch: tabWatchSaid(h), close: () => { if (closed) return; closed = true; try { if (typeof close0 === 'function') close0(); } finally { leave(); } } };
   }
   const api = {
+    hubMark: () => ({ kind: hub.kind, id: hub.id, why: hub.why, oldPath: hub.oldPath, claimed: !!hub.claimFile }), answerHubDoubt, endHeld,   // row B-456e U1
+    // row B-456e U1 (r9829 (8)): a folder's lineage for the orphan door — marked at all, and by THIS registry's own token
+    // row B-456e U1 (r9829 (8)): does a live process hold this folder (its SingletonLock's holder alive and naming it)? — the orphan door's question
+    folderHeld: (dir) => { let h = null; try { const lk = F.lockHolderFacts(dir); h = lk && lk.holder; } catch { h = null; } return h && h.alive && (h.dirs || []).some((d) => B.sameDir(d, dir)) ? { pid: h.pid } : null; },
+    lineageOfDir: (dir) => { const tok = dir ? dirTokOf(dir) : null; return { marked: !!tok, ours: !!tok && Object.values(reg.dirHosts || {}).some((e) => e && e.tok === tok) }; },
     /** lane hub-loop-stalls «loop-day-report» M6: the browsers this keeper holds READY (a live record) and how many had no command for
      *  over an hour (their profile's last verb) — counts only, read in memory; null before the registry was loaded (never a load) */
     /** loop-day-report (cure r2, S3): the main pids of the live browsers this keeper runs — every engine, whatever its program is

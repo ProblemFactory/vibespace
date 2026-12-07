@@ -58,7 +58,7 @@ const PRODUCERS = {
   'src/server/browser-handback.js': { origin: 'browser', scope: 'conversation', types: ['browser-takeover'] },
   'src/server/browser-builds-keeper.js': { origin: 'browser', scope: 'group', types: [] },
   'src/server/browser-disk-run.js': { origin: 'browser', scope: 'group', types: [] },
-  'src/server/browser-keeper.js': { origin: 'browser', scope: 'group', types: ['browser-floor-check', 'browser-restart'] },
+  'src/server/browser-keeper.js': { origin: 'browser', scope: 'group', types: ['browser-floor-check', 'browser-restart', 'browser-hub-doubt' /* row B-456e U1: the doubt's ONE item */] },
   'src/server/mounts-plugins-wiring.js': { origin: 'browser', scope: 'mixed', types: ['browser-proposal', 'browser-surface'], why: 'int360 seam: the browser\'s forYou adapters — browser-dialogs\' kernel prompt (browser-surface) and passkey lines are filed through them' },
   'src/server/browser-logins.js': { origin: 'browser', scope: 'group', types: ['save-login'], why: 'int360 seam (lane browser-login): the save-login / pending-confirm card + its notices, under the browser\'s group key' },
   'src/server/browser-dialogs.js': { origin: 'browser', scope: 'group', types: [], why: 'lane vault-login r22: live-fill ceiling notice under the browser\'s group key' },

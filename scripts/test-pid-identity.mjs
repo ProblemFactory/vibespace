@@ -964,7 +964,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     // r8537 / r8647 / r8655: THE CENSUS of B-1279's thirteen box suites, read off each suite's own text — three numbers
     const BOX = ['scripts/test-browser-ephemeral-life.mjs', 'scripts/test-browser-ephemeral-wired.mjs', 'scripts/test-browser-bind-stall.mjs', 'scripts/test-browser-share.mjs', 'scripts/test-browser-dialog-chrome.mjs', 'scripts/test-tailnet-reach-chrome.mjs', 'scripts/test-browser-live-fit.mjs', 'scripts/test-browser-paired-scope.mjs', 'scripts/test-browser-x-picture.mjs', 'scripts/test-browser-human-ui.mjs', 'scripts/test-browser-live.mjs', 'scripts/test-browser-mediation-chrome.mjs', 'scripts/test-browser-live-input.mjs',
       'scripts/test-browser-long-home.mjs',   // row B-ae3c (主开发 r9521 (a)): the box row of a keeper on a long home — its keepers census the run's own table
-      'scripts/test-browser-failed-launch.mjs'];   // row B-d62d (主开发 r9685): the box row of a start that fails — its first leg, the fact
+      'scripts/test-browser-failed-launch.mjs',   // row B-d62d (主开发 r9685): the box row of a start that fails — its first leg, the fact
+      'scripts/test-hub-mark-box.mjs'];   // row B-456e U1 (主开发 r9829 (3)): the box row of the proof's facts — the attach road's output witness, a daemon's launch config
     // THE RULED single-identity reads, by the name each call gives (主开发 r8647: live 4b and mediation's leg 4; r8655: live 9 the third)
     const SINGLE = Object.freeze({
       'scripts/test-browser-live.mjs': ['⑨: the display the keeper handed its own attach Chrome', '④b: the idle the launch handed to the one daemon the driver names'],
@@ -972,6 +973,8 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       // r8939 (4): the launch environment of the daemon the run holds, read at its verb (the product's listing of every driver retired)
       'scripts/test-browser-ephemeral-life.mjs': ['the launch env of the held daemon, read at its verb'],
       'scripts/test-browser-ephemeral-wired.mjs': ['the launch env of the held daemon, read at its verb'],
+      // 主开发 r9837 (row B-456e U1, its fence read of the box row): the launch config of the daemon the run started, and of that daemon's own children
+      'scripts/test-hub-mark-box.mjs': ['the hub mark\'s daemon witness (r9829 (3))', 'the hub mark\'s Chrome witness (r9829 (3))'],
     });
     const WALK = /readdir(?:Sync)?\(\s*['"`]\/proc\/?['"`]|\bprocIds\(|\bdaemonRows\(/g, ENVR = /\/environ\b|\bprocEnvOf\(/g, CALL = /\bownEnvOf\(/g, NAMED = /\bownEnvOf\([^;]*?\bwhat: '((?:[^'\\]|\\.)*)'/g, READER = /\bownProcesses\(/g;
     const codeOf = (t) => t.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');

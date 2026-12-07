@@ -642,7 +642,12 @@ export function inboxModel(app) {
     // conversation, its only door
     { const btn = rec && rec.action ? (buttonsOf(rec.action.type) || []).find((b) => b.answer === answer) : null;
       if (btn && btn.door === 'jump') { jump(rec.sessionKey || null, rec); return true; }
-      if (btn && btn.door === 'job-secrets') return answerJobSecrets(answer);   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
+      if (btn && btn.door === 'job-secrets') return answerJobSecrets(answer);
+      if (btn && btn.door === 'hub-mark') {   // row B-456e U1: the person's word on this data folder (cookie route; an agent's bearer is refused)
+        const r = await fetchJson('/api/browser/hub-doubt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) });
+        if (r && r.ok) { showToast(answer === 'move' ? t('This VibeSpace takes its browsers back') : t('This VibeSpace keeps its own mark')); return true; }
+        showToast((r && r.error) || t('The answer was not taken'), { type: 'error' }); return false;
+      }   // B-ef1b: the retired job-secrets notice's two buttons (move into the vault / delete the file)
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }

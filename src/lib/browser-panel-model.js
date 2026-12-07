@@ -19,7 +19,7 @@ export const GRID = Object.freeze({ mins: Object.freeze([140, 100, 170, 120]), g
 export function gridNeed(actsPx) { return GRID.mins.reduce((s, n) => s + n, 0) + Math.max(0, Number(actsPx) || 0) + GRID.gap * GRID.mins.length; }
 
 /** Every act a profile row offers, once: the primary, the ⋯ menu's items, the who cell's Change… (the ACT CENSUS). */
-export const ROW_ACTS = Object.freeze(['browse', 'record', 'record-mine', 'replay', 'build', 'proxy-move', 'proxy', 'exit-check', 'environment', 'rename', 'stop', 'restart', 'restart-hold', 'passkeys', 'delete', 'who']); // + B-8b87: Proxy… and «Move the password to the vault» // lane passkey-ui: + Passkeys (n)…
+export const ROW_ACTS = Object.freeze(['browse', 'record', 'record-mine', 'replay', 'build', 'proxy-move', 'proxy', 'exit-check', 'environment', 'rename', 'stop', 'restart', 'restart-hold', 'end-held', 'passkeys', 'delete', 'who']); // + B-8b87: Proxy… and «Move the password to the vault» // lane passkey-ui: + Passkeys (n)…
 
 const T = (x) => (x && x.w && typeof x.w.t === 'function' ? x.w.t : (s) => s);
 const W = (x, k, d) => (x && x.w && typeof x.w[k] === 'function' ? x.w[k] : d);
@@ -74,6 +74,9 @@ export function stateLines(r, x = {}) {
           : w === 'unread' ? (conv ? t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — left; it ends by itself when idle, or this conversation\'s next start takes it over') : t('VibeSpace could not read when this start began, so nothing proves a driver process it may have opened was its own — if one stands, it was left'))   /* r10382 (1): nothing was asked, so no process is said to run */ : '';
     if (text) out.push({ key: 'open-left', text, tone: w === 'ended' ? 'info' : 'warn' });
   }
+  // row B-456e U1: a browser SET ASIDE (not this VibeSpace's, or not proven) — whose it may be, first; the server's why rides its title
+  if (x.held && typeof x.held === 'object') out.push({ key: 'held', tone: 'warn', title: [x.held.other ? t('Its VibeSpace: {folder}', { folder: String(x.held.other) }) : '', String(x.held.why || '')].filter(Boolean).join(' — '),
+    text: x.held.whose === 'another' ? t('Another VibeSpace\'s browser — set aside here; stop it there, or End it here when that VibeSpace is gone') : x.held.whose === 'pending' ? t('Set aside until you answer in For you') : t('Set aside — VibeSpace could not prove it started this browser; End it here if it is yours') });
   if (x.stuck && x.stuck.line) out.push({ key: 'stuck', text: String(x.stuck.line), tone: x.stuck.tone === 'info' ? 'info' : 'warn' }); // lane browser-held-not-hung: a blind watch is info
   if (r.browserClosed && why) out.push({ key: 'closed', text: why, tone: 'warn' });
   if (x.autoDialogs && x.autoText) out.push({ key: 'auto-dialogs', text: String(x.autoText), tone: 'warn' });
@@ -140,6 +143,8 @@ export function rowMenu(r, x = {}) {
   // B-9584 U3: the profile's environment (time zone, language, location and the sites that may read it) — the person's, at the next start
   if (!notOurs(r)) out.push({ id: 'environment', label: t('Environment…'), title: t('This profile\'s time zone, language and location — what its browser tells the sites it opens; applied at its next start') });
   out.push({ id: 'rename', label: t('Rename…') });
+  // row B-456e U1 (r9826 (4)): A PERSON CAN ALWAYS END THEIR OWN BROWSER — a browser set aside is ended only by this press, behind its confirm
+  if (x.held && x.held.endable && !x.held.ended) out.push({ id: 'end-held', label: t('End it…'), warn: true, title: t('End this browser by its identity — VibeSpace asks first whose it may be') });
   if (r.live) out.push({ id: 'stop', label: t('Stop'), title: t('Stop this profile\'s browser now — its logins stay in the profile; the next command starts it again (this also resets a browser that keeps closing)') });
   if (hung(r, x)) { /* Restart is the row's primary (never twice) */ } else if (x.stuck && x.stuck.action && r.live && !r.host) out.push({ id: 'restart', label: String(x.stuck.action), title: String(x.stuck.tooltip || '') });
   else if (x.autoDialogs) out.push({ id: 'restart-hold', label: t('Restart to hold dialogs'), title: t('Restart this browser so VibeSpace holds leave-page dialogs for a decision instead of the browser accepting them — its tabs close, logins stay') });

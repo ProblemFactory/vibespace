@@ -11652,3 +11652,18 @@ INVARIANTS:
   «silent» and the row says a driver process this start MAY have opened did not answer — hedged words where none can exist. The
   release's behaviour; nothing built for it.
 
+
+## TWO HUBS OF ONE USER WERE KEPT APART BY RANDOM IDS, AND A COPY BY NOTHING (row B-456e, 主开发 r9807 / r9810 / r9826, lane bl-vault, 2026-12-07)
+- **The fact (read by the code at the release and the train's tip):** the browser keeper's per-USER places — the short socket folder, the attach road's
+  folder, the home's driver root, every profile's Chrome folder, the launch mark — were told apart between two hubs of one user on one machine only by
+  the random profile ids and browser keys. The census (the launch config's folder, per data folder) and the identity ends held by construction; every
+  driver call by namespace, Stop's close of the namespace, the lock check and the reaper did not. A hub started from a COPY of another's data folder shared
+  every id AND every record: its boot retired the first hub's conversation browsers, re-owned its named ones by their copied pids, its Stop closed them, and
+  its lock check ended the first hub's attach-road Chrome as «its own orphan».
+- **The invariant (U1):** a record is this hub's ONLY by proof, and the proof comes before every door — at the registry's read, before the reconcile, the
+  adoption, the census and the lock check: its stamp (the hub's own mark, src/hub-mark.js), or a fact its PROCESS carries (a daemon's launch config in this
+  data folder; an attach-road Chrome's output file there). Anything else is set aside as a stopped record whose identity no door reads; the person decides
+  on its row (a confirm that says whose it may be, then an End by identity). The mark is a stored id made true by a claim in the HANDED home, so it survives
+  a move and not a copy beside a live hub; a copy started while the original is stopped is THE DOUBT, answered by the person, never guessed.
+- **Its legs:** scripts/test-hub-mark.mjs (the verdict, the proof, the old place, and the scenes — distinct ids, a stamped copy, an unstamped copy, the
+  doubt and its two answers, the move, one folder twice — each with its own red).
