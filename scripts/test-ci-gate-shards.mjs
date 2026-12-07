@@ -314,56 +314,9 @@ console.log('\n§8c hosts — the self-hosted desktop batch + the hosted shards 
   const listed4 = d4.status === 0 ? d4.stdout.split('\n').filter((l) => /^  test-/.test(l)).map((l) => l.trim()) : [];
   ok(listed4.length > 20 && listed4.slice().sort().join() === names(lp.shards[3]).sort().join() && /\(--host=hosted\) — the shard law: need \d+\.\d min/.test(d4.stdout),
     `--heavy --host=hosted --shard 4/${N} --dry-run lists exactly slice 4 of the need-packing (${listed4.length} suites), its need said — the matrix job and this gate cut the same split`);
-  { // THE REFRESH's CLI (--dry-run reads the tree's file and writes nothing): two readings below a suite's time lower it, said with both; one is kept
-    const tmd = mktmp('shard-refresh'), pick = hosted.map((s) => s.name).find((n) => tm && tm[n] >= 60000);
-    const lg = (k, ms) => { const f = path.join(tmd, `run${k}.log`); fs.writeFileSync(f, `2026-12-07T08:00:00.0000000Z   ✓ ${pick} (${ms}ms) [lane 1] — ALL PASS (3)\n`); return f; };
-    const before = readR('scripts/fixtures/ci-shard-timings.json'), half = Math.round(tm[pick] / 2);
-    const two = cli(['--shard-timings', lg(1, half), lg(2, half + 1000), '--dry-run']), one = cli(['--shard-timings', lg(3, half), '--dry-run']);
-    ok(new RegExp(`lowered ${pick}: \\d+ s → \\d+ s on the readings \\d+ s, \\d+ s`).test(two.stdout) && new RegExp(`kept ${pick} at \\d+ s: 1 reading lower`).test(one.stdout)
-      && /the hosted shards under these times/.test(two.stdout) && readR('scripts/fixtures/ci-shard-timings.json') === before,
-      `--shard-timings <logs> --dry-run: two readings below ${pick}'s time lower it, said with both; one is kept; each shard's need said; the file is not written`, { two: two.stdout.slice(0, 600), one: one.stdout.slice(0, 600) });
-  }
+  // the refresh's CLI (--shard-timings --dry-run) and THE JOB's DEADLINE end to end: scripts/test-ci-shard-deadline.mjs (its child runs at once)
 }
 
-// ── §8e THE JOB's DEADLINE (主开发 r9739 / r9742 (10), lane bl-ci, 2026-12-07): a hosted shard ends INSIDE its bound, by its own word ──
-console.log('\n§8e the job\'s deadline — the step stops before the runner cuts it: no new suite past the stop, no second try without room, OUT OF TIME is red');
-{
-  const C = await import('./ci.mjs');
-  // PURE, the clock handed in (never a real wait)
-  const dl = C.jobDeadlineOf({ t0: 1000, boundMin: 60 }), at = (min) => 1000e3 + min * 60000;
-  ok(!!dl && dl.stopAtMs === at(60) - C.HEAVY_DEADLINE_ROOM_MS && C.jobDeadlineOf({ t0: '', boundMin: 60 }) === null && C.jobDeadlineOf({ t0: 1000, boundMin: null }) === null,
-    `the deadline: the job's start (VS_CI_JOB_T0) + its bound − ${C.HEAVY_DEADLINE_ROOM_MS / 60000} min for the upload; no start or no bound ⇒ none (a run off the runner)`);
-  const a = C.deadlineSays(dl, at(30), 10 * 60000), b = C.deadlineSays(dl, at(50), 10 * 60000), c = C.deadlineSays(dl, at(57));
-  ok(a.start && a.again && b.start && !b.again && !c.start && C.deadlineSays(null, at(99), 1e9).again,
-    'at 30 min a red of 10 min is tried again; at 50 min it is not (7 min left); at 57 min no suite starts; with no deadline, always');
-  const line = C.shardReadingLine({ job: 'heavy 4/8', nowMs: at(41), t0Ms: 1000e3, total: 69, done: [{ name: 'test-a', ms: 12000, tries: 1, ok: true }, { name: 'test-c', ms: 850000, tries: 2, ok: false }], running: [{ name: 'test-b', at: at(39) }] });
-  ok(line === 'heavy 4/8 at 41 min of its job: 2 of 69 read (1 red); running test-b since 120 s; not started 66 — test-a 12 s, test-c 850 s×2 ✗',
-    'the running reading: what ran (each suite\'s seconds, its try, a red), what runs since when, what has not started', line);
-  // THE STEP, end to end on a stub repository (the real ci.mjs, a `node -e 0` build): a ci.yml stating the bound, a PLACED slow suite
-  // (its runner time in the stub's own timings file) and the job's start handed in — never a real wait
-  const stubRun = (tag, { t0Ago = null, red = false, place = null } = {}) => {
-    const stub = stubGateRepo('deadline-' + tag);
-    fs.mkdirSync(path.join(stub.root, '.github', 'workflows'), { recursive: true });
-    fs.writeFileSync(path.join(stub.root, '.github', 'workflows', 'ci.yml'), 'jobs:\n  heavy-shards:\n    timeout-minutes: 60\n    steps:\n      - run: true\n');
-    if (place) { fs.mkdirSync(path.join(stub.root, 'scripts', 'fixtures'), { recursive: true }); fs.writeFileSync(path.join(stub.root, 'scripts', 'fixtures', 'ci-shard-timings.json'), JSON.stringify({ ms: { [STUB_SLICE]: place } }) + '\n'); }
-    if (red) fs.writeFileSync(path.join(stub.root, 'scripts', STUB_SLICE + '.mjs'), "console.log('  ✗ a planted red'); process.exit(1);\n");
-    git(stub.root, ['add', '-A']); git(stub.root, ['commit', '-q', '-m', 'the deadline stub']);
-    const mdir = mktmp('deadline-' + tag + '-m');
-    const r = spawnSync(process.execPath, [path.join(stub.root, 'scripts', 'ci.mjs'), '--heavy', '--dirty-ok', '--markers=' + mdir, '--only=' + STUB_SLICE, '--lock=' + path.join(mdir, 'lock')],
-      { cwd: stub.root, encoding: 'utf-8', env: { ...GIT_ENV, VS_CI_JOB_T0: t0Ago === null ? '' : String(Math.floor(Date.now() / 1000) - t0Ago * 60) } });
-    return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
-  };
-  const late = stubRun('late', { t0Ago: 58 });
-  ok(late.status === 1 && /HEAVY TIER OUT OF TIME/.test(late.out) && new RegExp(`not reached: ${STUB_SLICE}`).test(late.out) && !/npm run build/.test(late.out) && !new RegExp(`[✓✗] ${STUB_SLICE} `).test(late.out) && !/HEAVY (GATE|TIER) GREEN/.test(late.out),
-    'past the stop (the job 58 min old, 3 min of room): no build, no suite — OUT OF TIME, exit 1 (red, never green), the suite named «not reached»', late.out.slice(-1500));
-  const tight = stubRun('tight', { t0Ago: 10, red: true, place: 3600000 });
-  ok(tight.status === 1 && new RegExp(`✗ ${STUB_SLICE}: no room for its second try`).test(tight.out) && !/retrying once/.test(tight.out) && new RegExp(`HEAVY (GATE|TIER) RED for \\w+ in \\d+s — failed: ${STUB_SLICE}`).test(tight.out),
-    'a red whose runner time (placed: 60 min) passes the room left (47 min) is NOT tried again — red by name «no room for its second try»', tight.out.slice(-1500));
-  const roomy = stubRun('roomy', { t0Ago: 10, red: true, place: 1000 });
-  ok(/retrying once before calling it red/.test(roomy.out) && !/no room for its second try/.test(roomy.out), 'CONTROL: the same red with room (placed: 1 s) is tried again, as before', roomy.out.slice(-1500));
-  const off = stubRun('off');
-  ok(off.status === 0 && /HEAVY (GATE|TIER) GREEN/.test(off.out) && !/OUT OF TIME|the job's deadline/.test(off.out), 'CONTROL: a run with no job start handed in (off the runner) has no deadline and runs as before', off.out.slice(-1500));
-}
 } finally {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch {} }
 }
