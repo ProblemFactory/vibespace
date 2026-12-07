@@ -414,6 +414,7 @@ function installHook(G, cfg) {
   const send = (payload) => { try { dispatch.call(doc, new CE(chan, { detail: payload, bubbles: false })); } catch (e) { /* the reporter's world went */ } };
   // taken here — in a new document before any page script — so `retake` and the reports never use what a page replaced later
   const gopd = G.Object.getOwnPropertyDescriptor, defp = G.Object.defineProperty, enc = G.JSON.stringify;
+  const passApply = G.Reflect.apply;   // r10006 small (5): the quiet pass-through's apply, taken here like every native above
   const AC = G.AbortController, AS = G.AbortSignal;
   const nowMs = G.Date && typeof G.Date.now === 'function' ? G.Date.now.bind(G.Date) : () => 0; // acceptance r1: a pending ceremony's age (`pending`)
   const reg = new Map();
@@ -497,7 +498,7 @@ function installHook(G, cfg) {
     if (!desc || typeof desc.value !== 'function') return;
     const native = desc.value;
     const hooked = { [kind](...args) {
-      if (quiet) return Reflect.apply(native, this, args);   // B-23e3 shape A: an inner wrapper of the same arm — the outer one says it
+      if (quiet) return passApply(native, this, args);   // B-23e3 shape A: an inner wrapper of the same arm — the outer one says it
       const opts = args[0];
       let pk = null, mediation = null, callerSignal = null;
       try { pk = opts && typeof opts === 'object' ? opts.publicKey : null; mediation = opts && opts.mediation; callerSignal = opts && opts.signal ? opts.signal : null; } catch (e) { pk = null; }

@@ -671,7 +671,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
       // lane site-reset: the renderer's OWN request (script / meta refresh / reload / a click's link or form) — measured on
       // 0.38.1: it precedes frameStartedNavigating by ≤ 2 ms; a browser-initiated navigation (the agent's open) has none
       case 'Page.frameRequestedNavigation': { const e = tabOf(w, m); if (e && String(p.frameId || '') === e.targetId) { e.req = { reason: String(p.reason || 'other').slice(0, 40), at: now() }; if (e.activeFill && p.url) { const reqOrigin = BL().originOf(String(p.url)); if (!reqOrigin || (e.activeFill.wantOrigin && reqOrigin !== e.activeFill.wantOrigin)) { e.activeFill.crossNav = reqOrigin || 'an unverified page'; e.activeFill.abort?.(); } } } return; }
-      case 'Page.frameNavigated': { const e = tabOf(w, m); if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && e.pk && e.pk.armed) pkKeptWindow(w, e, e.targetId, String(p.frame.url || '') + String(p.frame.urlFragment || '')).catch(() => {}); /* B-23e3 shape A (r9945): a window kept through the navigation */ if (e && p.frame && String(p.frame.id || '') !== e.targetId) frameDocWent(w, e, String(p.frame.id || ''), 'frame-navigated', { url: String(p.frame.url || '') + String(p.frame.urlFragment || '') }); /* B-5f2e (r5720): a filled frame's document went — its submit */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
+      case 'Page.frameNavigated': { const e = tabOf(w, m); if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && e.pk && (e.pk.armed || e.pk.arming)) pkKeptWindow(w, e, e.targetId, String(p.frame.url || '') + String(p.frame.urlFragment || '')).catch(() => {}); /* B-23e3 shape A (r9945): a window kept through the navigation; r10006: heard while the arm is still out, it is remembered */ if (e && p.frame && String(p.frame.id || '') !== e.targetId) frameDocWent(w, e, String(p.frame.id || ''), 'frame-navigated', { url: String(p.frame.url || '') + String(p.frame.urlFragment || '') }); /* B-5f2e (r5720): a filled frame's document went — its submit */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) dropTabFrames(w, e); /* B-5f2e: a new document ⇒ the old one's frames are not said */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.type === 'file') dropPrompt(w, w.prompts.get(e.targetId), 'navigated');
         if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId && w.prompts.get(e.targetId)?.native && !NATIVE_SHEET_PAGE_RE.test(String(p.frame.url || ''))) settleNative(w, w.prompts.get(e.targetId)); { const hr = e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId ? w.prompts.get(e.targetId) : null; if (hr && hr.type === 'http-auth' && !hr.native && w.authReq.has(hr.id)) dropHeldAuth(w, e, hr); } /* B-b56d (its read, S1): the person's tab committed another page — its held sign-in was abandoned (Chrome dropped that request): dropped, its hook read again, never said as «cancelled»; B-1327: a conversation's tab too (it was held to its bound, its For-you item open, then noted «expired») */ /* lane browser-x-in-window: Chrome's own sheet answered (or cancelled) — the tab committed a real page (MEASURED: the sheet itself stands over a `chrome-error://chromewebdata/` commit) */ if (e && p.frame && String(p.frame.id || '') === e.targetId && !p.frame.parentId) { const navUrl = String(p.frame.url || '') + String(p.frame.urlFragment || ''); /* lane chrome-157 (the real-browser claim, scene 16): Chrome sends the fragment APART (frame.urlFragment) — the address the page shows, and the one check reads, is both */ if (navUrl) e.loginNavUrl = navUrl; e.navTextsStale = true; /* lane chrome-157 (the cure of 2026-11-15, 主开发's GO 18:22Z): the tab's url and title stay the browser's own target info for every reader (a busy verdict, site-reset, a takeover card name the tab as the browser names it); the old document's url and title are only marked STALE for the fence's one check, which reads the navigation's own address until the next target info clears the mark (tabCheckTexts) */ e.navSeq = (e.navSeq || 0) + 1; e.navAt = clockNow(); /* B-21cc r2992 (3): its instant, on the /resolve's clock */ e.docId = String(p.frame.loaderId || '') || ('nav:' + (++docSeq)); if (e.activeFill) { const navOrigin = BL().originOf(navUrl); if (!navOrigin || (e.activeFill.wantOrigin && navOrigin !== e.activeFill.wantOrigin)) e.activeFill.crossNav = navOrigin || 'an unverified page'; else e.activeFill.contextGone = true; e.activeFill.abort?.(); } if (e.snapshotRefs) e.snapshotExpiredByNav = true; e.snapshotRefs = null; if (e.inflightCredReqs) e.inflightCredReqs.clear(); clearPostLiftOnTab(e, w); endNav(e); hop(w, e, { url: navUrl }); if (e.liveFill) clearLiveFillOnTab(w, e, 'navigated'); } return; }
       // B-5f2e (line 2): the tab's OWN child frames as its page attaches them — a frame later moved to a process of its own keeps its
       // id (its `iframe` target's id), so the tab knows it even where Chrome gives the target no parentFrameId; 'swap' = moved, kept
@@ -2201,7 +2201,7 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   // ── lane browser-passkey: the ceremony hook ──
   function armPasskey(w, e) {
     if (pkSinks(w) && w.mode !== 'person') return null; // acceptance r1: the person's watch on a kernel hooks like standard Chrome (no surfaces there) // lane passkey-sink: a kernel with `webauthn` — no hook, no virtual authenticator (both stay for standard Chrome)
-    if (!e.pk.armed && !e.pk.arming && e.sid) e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; e.pk.armDone = true; });   // r9875 (b): the arm ENDED (armed, failed or thrown)
+    if (!e.pk.armed && !e.pk.arming && e.sid) e.pk.arming = armHook(w, e, e.sid).finally(() => { e.pk.arming = null; e.pk.armDone = true; pkKeptOwed(w, e); });   // r9875 (b): the arm ENDED (armed, failed or thrown); r10006: a commit heard meanwhile runs its road now
     return e.pk.arming || null;
   }
   // lane passkey-prewrap-fix (passkey-verify lens ②): a binding + a key minted for THIS arm (never the profile's); new
@@ -2355,32 +2355,43 @@ function create({ keeper = null, WebSocketImpl = WS, log = console, now = Date.n
   }
   /** B-23e3 SHAPE A (主开发 r9945): A WINDOW KEPT THROUGH A NAVIGATION. A same-origin navigation from a popup's empty document keeps the
    *  window, its realm, its contexts and the wrapper(s) the new-document script put there, while the document those captured is dead as a
-   *  channel (rows 2789, 2814, 2821). Told by the main context ITSELF (it now reads the navigated address) and by the wrappers THEMSELVES
-   *  («stale»: the document a wrapper speaks to is no longer its window's): a new window's own wrapper is never stale, and then nothing
-   *  is done (no second reporter on a document that has one). Then every stamp of THIS arm is asked
-   *  «outer»: the one standing is told «doc» (the current document), the others «quiet» (one ask, one record); the binding is added again
+   *  channel (rows 2789, 2814, 2821). At every main-frame commit of an armed tab (one heard while the arm is out is run at the arm's end)
+   *  every stamp of THIS arm is asked «outer», and the road is decided by THE OUTER WRAPPER ITSELF («stale»: the document it speaks to is
+   *  no longer its window's; a new window's own wrapper never is, and then nothing is done: no second reporter on a document that has
+   *  one). The outer is told «doc» (the current document), every other stamp «quiet» (one ask, one record); the binding is added again
    *  with the world's name (the first reporter took its name) and the reporter put on the current document in the live world. No new
-   *  wrapper, no new stamp. The first ask of that page (its first script) is not reached: it ran before the commit was heard. */
+   *  wrapper, no new stamp. An ask is seen once the reporter stands there; the page's first script runs before the commit is heard. */
+  // 主开发 r10006 (the full round's MUST): A COMMIT HEARD WHILE THIS TAB's OWN ARM IS STILL OUT is REMEMBERED (the popup runs while the
+  // arm works: armed is set before the reach, the pairing and the pending read, and the arm ends only after them) and its road is run
+  // ONCE when the arm ends armed — the road's own «stale» read keeps a late run harmless on a window that is not kept
+  function pkKeptOwed(w, e) {
+    const owed = e.pk && e.pk.keptOwed;
+    if (!owed) return;
+    e.pk.keptOwed = null;
+    if (e.pk.armed && !e.pk.arming) pkKeptWindow(w, e, owed.fid, owed.url).catch(() => { });
+  }
   async function pkKeptWindow(w, e, fid, url) {
+    if (e.pk.arming) { e.pk.keptOwed = { fid, url }; return { owed: true }; }   // r10006: remembered — the arm's end runs it
     const sid = e.sid, ctx = e.pk.mainCtxOf.get(fid);
-    if (!sid || ctx == null || !e.pk.armed || e.pk.arming) return null;
-    const r = await call(w, 'Runtime.evaluate', { expression: 'String(document.URL)', contextId: Number(ctx), returnByValue: true }, sid);
-    const at = r && r.result && r.result.result ? r.result.result.value : null;
-    if (typeof at !== 'string' || at !== url || e.sid !== sid) return null;   // not kept: a new window arms its own document
+    if (!sid || ctx == null || !e.pk.armed) return null;
+    // r10006 (R2): the address is never compared (a page whose first script rewrites its own address is still the kept window): the
+    // wrappers' own «stale» read tells a kept window from a new one, and a dead context finds no stamp
     const all = await pkFindAll(w, sid, Number(ctx));
     const ask = async (id, verb) => { const q = await call(w, 'Runtime.callFunctionOn', { objectId: id, functionDeclaration: PK.CTL_FN, arguments: [{ value: e.pk.key }, { value: verb }, { value: 0 }], returnByValue: true }, sid); return q && q.result && q.result.result ? q.result.result.value : null; };
-    let stale = 0; for (const id of all) if ((await ask(id, 'stale')) === 1) stale++;
-    if (!stale) return { stamps: all.length, stale: 0 };   // every wrapper speaks to this window's document: a new window, armed by itself (never a second reporter)
-    let outer = 0;
-    for (const id of all) {
-      const isOuter = (await ask(id, 'outer')) === 1 && outer === 0;
-      await ask(id, isOuter ? 'doc' : 'quiet');
-      if (isOuter) { outer++; e.pk.ctl.set(Number(ctx), id); }
-    }
-    if (!outer) return { stamps: all.length, stale, outer: 0 };   // nothing of this arm stands there: nothing to point
+    // r10006 (R1 + small (1)): THE OUTER FIRST — the one wrapper standing on the prototype. The road runs on ITS staleness alone (an
+    // inner told «quiet» stays stale for the life of its realm), and the others are quieted only when an outer was found
+    let outer = null;
+    for (const id of all) if ((await ask(id, 'outer')) === 1) { outer = id; break; }
+    if (!outer) return { stamps: all.length, outer: 0 };   // nothing of this arm stands there: nothing to point, nothing quieted
+    if ((await ask(outer, 'stale')) !== 1) return { stamps: all.length, stale: 0 };   // its document is this window's: a new window, or this road already ran (never a second reporter)
+    await ask(outer, 'doc');   // the standing wrapper speaks to the current document
+    for (const id of all) if (id !== outer) await ask(id, 'quiet');   // every inner one passes straight through: one ask, one record
+    e.pk.ctl.set(Number(ctx), outer);
+    if (!e.pk.armed || e.pk.arming || e.sid !== sid) return { stamps: all.length, outer: 1, left: true };   // r10006 small (2): the arm moved meanwhile — its own road owns this tab now
     await call(w, 'Runtime.addBinding', { name: e.pk.binding, executionContextName: w.pkWorld }, sid);
     await pkArmReporter(w, e, Number(ctx), sid);
-    return { stamps: all.length, stale, outer };
+    try { log.log?.(`[browser-dialog] ${w.profileId}: a kept window (tab ${String(e.targetId).slice(0, 12)}): its standing wrapper told the current document, the reporter put on it`); } catch { /* a journal that throws changes nothing */ }   // r10006 (R3): the watch's own evidence, read by test-browser-passkey-chrome
+    return { stamps: all.length, stale: 1, outer: 1 };
   }
   async function pkArmReporter(w, e, ctx, sid) {
     const fid = e.pk.frameOf.get(Number(ctx));
