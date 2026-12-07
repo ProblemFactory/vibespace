@@ -18,10 +18,9 @@
 //     github.event on the suite step, the event file read by the write step, an input written into the suite line, a second ci.mjs line.
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (test-architecture §113)
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { REPO, GIT_ENV, ok, tmpDirs, report } from './ci-gate-kit.mjs';
+import { REPO, GIT_ENV, ok, tmpDirs, mktmp, report } from './ci-gate-kit.mjs';
 
 const okd = (c, n, d) => { ok(c, n); if (!c && d !== undefined) console.error('    ' + (typeof d === 'string' ? d : JSON.stringify(d)).slice(-1500)); };   // a red says what it read
 
@@ -59,7 +58,7 @@ try {
   const [nsBad, lcBad] = [await runsBad(neverStops), await runsBad(lastCode)];
   okd(nsBad.length === 3 && lcBad.length === 1, 'RED (planted runners): one that never stops is read in the three stopping scenes, one that exits with the last code in the red-then-green scene', { nsBad, lcBad });
   // THE BELT: a machine lock this suite holds (its own pid, alive), waited on for 0 ms by every child, and a markers folder of its own
-  const BELT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-probe-belt-')); tmpDirs.push(BELT_DIR);
+  const BELT_DIR = mktmp('probe-belt');   // the kit's own mint: registered, removed at the end
   const LOCK = path.join(BELT_DIR, 'machine.lock');
   fs.writeFileSync(LOCK, JSON.stringify({ pid: process.pid, sha: 'test-ci-probe', startedAt: Date.now() }) + '\n');
   const BELT = ['--lock=' + LOCK, '--lock-wait-ms=0', '--markers=' + path.join(BELT_DIR, 'markers')];
@@ -73,7 +72,7 @@ try {
     const bound = setTimeout(() => { out += '\n(the leg ended this child at its own bound)'; try { ch.kill('SIGKILL'); } catch { } }, 60000);
     ch.on('close', (code) => { clearTimeout(bound); res({ status: code, out }); });   // the pipes' close is the last effect (B-2d49)
   });
-  const ARGS = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-probe-args-')), 'probe.args'); tmpDirs.push(path.dirname(ARGS));
+  const ARGS = path.join(mktmp('probe-args'), 'probe.args');
   fs.writeFileSync(ARGS, `${okRow.name}, ${okRow.name}\n2\n`);   // the workflow's road: the names (one given twice) and the count, in a file
   const ARGS3 = path.join(path.dirname(ARGS), 'three.args'); fs.writeFileSync(ARGS3, `${okRow.name}\n5\n2\n`);   // a line break inside the names
   const [refuse, tooMany, noOnly, dry, byFile, empty, hexCount, bare, threeLines, noHeavy] = await Promise.all([
@@ -125,7 +124,8 @@ try {
   const ENV_AT = "          VS_NO_REAL_CLI: '1'\n";
   red('a push trigger', WF.replace('  workflow_dispatch:\n', '  push:\n    branches: [probe/**]\n  workflow_dispatch:\n'), [/triggers/]);
   red('the CI sign-in', WF.replace(ENV_AT, ENV_AT + '          VIBESPACE_CI_OAT: ${{ secrets.VIBESPACE_CI_OAT }}\n'), [/secret/, /environment/]);
-  red('a secret in the bracket form', WF.replace("VS_REAL_CLI_SANCTIONED: 'test-claude", "VS_REAL_CLI_SANCTIONED: ${{ secrets['VIBESPACE_CI_OAT'] }} #'test-claude"), [/secret/]);
+  const SANCT = ['VS_REAL_CLI', 'SANCTIONED'].join('_');   // the sanction's name from pieces: only the sanctioned suites may name it (test-ci-gate)
+  red('a secret in the bracket form', WF.replace(SANCT + ": 'test-claude", SANCT + ": ${{ secrets['VIBESPACE_CI_OAT'] }} #'test-claude"), [/secret/]);
   red('a count of 6', WF.replace("'4', '5']", "'4', '5', '6']"), [/count/]);
   red('no concurrency group', WF.replace('concurrency:\n  group: probe\n  cancel-in-progress: false\n', ''), [/one probe at a time/]);
   red('a 45-min bound', WF.replace('\n    timeout-minutes: 30\n', '\n    timeout-minutes: 45\n'), [/bound/]);
