@@ -621,8 +621,16 @@ else {
   console.log(`  BEFORE: ${tags(before).join(' · ')}`);
   const m10 = before[at(before, 'AGM')] || {};
   ok(at(before, 'AGM') === before.length - 1 && at(before, 'AGM') > lastAt(before, 'spawn') && at(before, 'AG1') < at(before, 'spawn') && at(before, 'said:AG1') < 0, '⑩ BEFORE THE LANDING: the message the agent has not been handed is drawn BELOW the subagent\'s row the turn made after it was sent — the last row (RED: today it is drawn by its send time, above that row)', tags(before));
-  ok(m10.chipText === 'Queued', '⑩ …its chip says «Queued»', m10);
+  ok(m10.chipText === 'Queued' && m10.chipTitle === 'Waiting for the running turn to end — pressing it stops that turn and sends this now', '⑩ …its chip says «Queued», and its title the TRUE thing on this harness: pressing it stops the running turn (RED: «steering it injects it now»)', m10);
   await shot('agy-before-landing');
+  // U1b in the page: the chip's press ASKS before it stops the running turn — Cancel, and nothing is sent
+  const DIALOG = `[...document.querySelectorAll('.dialog')].find((d) => (d.textContent || '').includes('Stop the running turn and send this now?'))`;
+  await realClick('[data-mto="1"] .chat-queue-chip[data-queue-state="queued"]');
+  ok(verdictOf(await until(() => ev(`!!(${DIALOG})`), 5000)), '⑩ U1b: pressing the chip ASKS ONCE «Stop the running turn and send this now?» before anything is sent (RED: today the press steers at once, unasked)', await ev(`(${DIALOG})?.textContent || null`));
+  await shot('agy-chip-asks');
+  await realClick('.dialog-footer .btn-cancel');
+  const closed = await until(() => ev(`!(${DIALOG})`), 5000);
+  ok(gateOf(closed) && (await chipOf('AGM a message')) === 'queued', '⑩ …Cancel: the question closes and the message still waits, «Queued» (nothing was sent)', await chipOf('AGM a message'));
   // the turn ends (the fixture's hold), the drain un-lists the message right before its prompt_start, its own turn answers it
   ok(verdictOf(await until(async () => at(await agyRows(), 'said:AGM') >= 0 && !(await streaming()), 60000)), '⑩ the first turn ended and the message ran as the next turn', tags(await agyRows()));
   await sleep(400);
