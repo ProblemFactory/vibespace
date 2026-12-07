@@ -609,6 +609,9 @@ class ChatView {
       if (this._disposed || !this._search?._bar) return;
       this._searchBarObserver = new MutationObserver(() => { this._updateRuns(); this._keptHeight?.(); });   // r9484 (e): the open bar's height too (below)
       this._searchBarObserver.observe(this._search._bar, { attributes: true, attributeFilter: ['class'] });
+      // r9687 (d): the bar's OWN height — a status that wraps to a second line (a long «Not searched: …» on a narrow window) moves the
+      // position chip and the history pill below it too, as the helper's head line does (_headRo); the class watcher above stays
+      if (typeof ResizeObserver === 'function') { try { this._searchBarRo = new ResizeObserver(() => this._keptHeight?.()); this._searchBarRo.observe(this._search._bar); } catch { } }
     });
 
     // Always-on scroll tracer ring (v2, B-21bc): every scroll-affecting path
@@ -9393,6 +9396,7 @@ class ChatView {
     if (this._autoFillT2) { clearTimeout(this._autoFillT2); this._autoFillT2 = null; }
     if (this._runsObserver) { this._runsObserver.disconnect(); this._runsObserver = null; }
     if (this._searchBarObserver) { this._searchBarObserver.disconnect(); this._searchBarObserver = null; }
+    if (this._searchBarRo) { try { this._searchBarRo.disconnect(); } catch { } this._searchBarRo = null; }   // r9687 (d)
     if (this._runsTimer) { clearTimeout(this._runsTimer); this._runsTimer = null; }
     if (this._runBarRaf) { cancelAnimationFrame(this._runBarRaf); this._runBarRaf = null; }
     if (this._axSyncTimer) { clearTimeout(this._axSyncTimer); this._axSyncTimer = null; } // teardown removes no attribute — the list is gone with the view
