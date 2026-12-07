@@ -758,7 +758,8 @@ app.post('/api/accounts/pool-terminal/move', (req, res) => {
     if (typeof engine.pressTerminalMove !== 'function') return res.status(503).json({ ok: false, error: 'pool engine unavailable', code: 'no_engine' });
     const b = req.body || {};
     if (typeof b.key !== 'string' || !/^[\w.:-]{1,200}$/.test(b.key) || typeof b.expectTo !== 'string' || !b.expectTo) return res.status(400).json({ ok: false, code: 'bad_args', error: 'name the conversation (key) and the target the confirm showed (expectTo)' });
-    const r = engine.pressTerminalMove(b.key, { expectTo: b.expectTo });
+    if (Object.prototype.hasOwnProperty.call(b, 'expectPays') && !(b.expectPays === null || ['overage', 'credits', 'unknown'].includes(b.expectPays))) return res.status(400).json({ ok: false, code: 'bad_args', error: 'expectPays: the money the confirm showed (overage, credits, unknown or null)' });
+    const r = engine.pressTerminalMove(b.key, { expectTo: b.expectTo, ...(Object.prototype.hasOwnProperty.call(b, 'expectPays') ? { expectPays: b.expectPays } : {}) });   // r9776 (1)
     if (!r || !r.ok) return res.status((r && r.status) || 409).json({ ...(r || {}), ok: false, code: (r && r.code) || 'failed' });
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, code: 'failed', error: e.message }); }
