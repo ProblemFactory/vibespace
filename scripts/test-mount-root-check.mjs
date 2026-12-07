@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// test-mount-root-check — 主开发 r9711 / r9714 / r9718 / r9782 (lane nl-mounts): A HUNG ROOT CHECK WHOSE DAEMON's DOOR ANSWERS IS
-// NOT DEAD. Split from test-mount-park-tries by 主开发 r9882 (2) for the fast bound (on the hotfix chain by r10764) — its legs unchanged. FAST, in-process: the REAL
+// test-mount-root-check — 主开发 r9711 / r9714 / r9718 / r9782 / r9865 (lane nl-mounts): A HUNG ROOT CHECK WHOSE DAEMON's DOOR ANSWERS IS
+// NOT DEAD. Split from test-mount-park-tries by 主开发 r9882 (2) for the fast bound — its legs unchanged. FAST, in-process: the REAL
 // MountManager over stand-ins (the REAL root check through a recording child starter, a stand-in control socket serving profiles written
 // from the function names at the pin; no mount of any kind), a clock the suite HANDS IN (mm._clockNow — never a sleep).
 //   (R1) the owner's scene — limited, the path blocked before the
 //   door is asked, one ask a sweep, the stacks kept; (R2) unanswered, its bound, the teardown's cause, the notice; (R3) a silent door is
 //   dead as today; (R4) a held check is one check; (R5) its CPU over the interval; (R6) the remount at the next sweep; (R7) never over a
-//   daemon not yet gone (R7b the real kill's record; R7c the park's own try; R7d a person's Connect — B-a391, r10633; R7e «held» no success on an automatic road, r10669); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
+//   daemon not yet gone (R7b the real kill's record); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
 //   (R10) every outcome of the fresh ask; (R11) the block has no gap; (R12) no pool thread on the hung road; (R13) the evidence's own keep;
-//   (R14) one writer a file; (R15) the hold ends with the mount down (R15b out of the table); (R16) a dropped verdict lifts only its own
-//   hold (R16b a newer one stands); (R17) the evidence cap by kind, in the product's own layout; (R18) the CPU window's same process
+//   (R14) one writer a file; (R15) the hold ends with the mount down (R15b out of the table; R15c a Connect's own hold stands; R15d a
+//   Disconnect's failed unmount still ends it); (R16) a dropped verdict lifts only its own hold (R16b a newer one stands; R16c no entry
+//   outlives its probe or its record); (R17) the evidence cap by kind, in the product's own layout; (R18) the CPU window's same process
 // Each with its RED, a copy through anchored(). Run: node scripts/test-mount-root-check.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -211,8 +212,7 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   const ended = (R) => { R.mm._killedAt = new Map([[mpOf(R), [{ pid: process.pid, starttime: -1 }]]]); };
   const HOLD = [{ how: 'refused' }, { at: 0.9 }, { at: 1, heal: true, plant: standing }, { at: 1 }, { at: 1, plant: ended }];
   const R7 = await rootScene(MM, 'root-hold', HOLD);
-  // the hold out = the release's roads: no hold on the remount roads, and (B-a391, r10633) none on the connect a remount road asks either
-  const NOHOLD = copyMM(anchored(anchored(MOUNTS_SRC, '    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }', '    { this._heldSaid?.delete(mp); return false; }', 'the hold'), "    { const hm = this._state.mounts.find((x) => x.id === id); if (hm && !this.isMounted(hm) && this._connectHeld(hm)) return 'held'; }\n", '', "the Connect's hold"), 'r9711-nohold');
+  const NOHOLD = copyMM(anchored(MOUNTS_SRC, '    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }', '    { this._heldSaid?.delete(mp); return false; }', 'the hold'), 'r9711-nohold');
   const R7r = await rootScene(NOHOLD, 'root-hold-rel', HOLD.slice(0, 3));
   const deadWords = LIVENESS.wordsFor('dead', 'en', { N: 2 });
   const KEEPLESS = copyMM(anchored(MOUNTS_SRC, 'const vars = LIVENESS.HELD_CAUSES.includes(key) ? { ...(c.params || {}), cause: key } : {};', 'const vars = {};', 'the cause kept'), 'r9782-causeless');
@@ -234,40 +234,6 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   const PH = await parkHold(MM, 'root-parkhold'), PHr = await parkHold(NOHOLD, 'root-parkhold-rel');
   ok(PH.held === 0 && PH.code === 'liveness_remountHeld' && PH.after === 1 && PHr.held === 1,
     `(R7c) the park's own try, due, a killed daemon standing ⇒ ${PH.held} tries (the row: ${PH.code}); ended ⇒ ${PH.after}; RED (the hold out, a copy): ${PHr.held} — the try over the standing daemon`);
-  // (R7d) B-a391 (主开发 r9782 (1) / r10633): …and A PERSON's CONNECT — NEVER A SECOND DAEMON BESIDE ONE THAT STANDS, whoever asks. The
-  // storage disconnected (the person's word), a daemon this hub killed at its mount point still standing (this very process's identity):
-  // the press starts nothing and is answered at once ('held', the row's wait words, the record wanted again); the For-you Reconnect door
-  // the same (the row's own words, never «checking»); once that process has ended, the sweep's first check connects. RED (today's road,
-  // a copy without the Connect's hold): the press starts a second daemon over the standing one
-  const pressHold = (M, tag) => quiet(async () => {
-    const R = rig(M, tag); R.st.mounted = false; R.st.hung = false; R.rec().desired = 'unmounted';
-    standing(R);
-    const said = await R.mm.mount('od');
-    const row = R.mm.list().find((x) => x.id === 'od') || {}, held = R.st.mounts, desired = R.rec().desired;
-    const door = await R.mm.reconnect('od');
-    const heldAfterDoor = R.st.mounts;
-    ended(R); R.at(1); await R.sweep();
-    return { said, held, code: row.errorCode, error: String(row.error || ''), desired, door, heldAfterDoor, after: R.st.mounts };
-  });
-  const PRESS_FREE = copyMM(anchored(MOUNTS_SRC, "    { const hm = this._state.mounts.find((x) => x.id === id); if (hm && !this.isMounted(hm) && this._connectHeld(hm)) return 'held'; }\n", '', "the Connect's hold"), 'a391-pressfree');
-  const PR = await pressHold(MM, 'root-presshold'), PRr = await pressHold(PRESS_FREE, 'root-presshold-rel');
-  ok(PR.said === 'held' && PR.held === 0 && PR.code === 'liveness_remountHeld' && PR.error === LIVENESS.wordsFor('remountHeld', 'en', {}) && PR.desired === 'mounted'
-    && PR.door && PR.door.ok === false && PR.door.code === 'liveness_remountHeld' && PR.heldAfterDoor === 0 && PR.after === 1 && PRr.held === 1,
-    `(R7d) a person's Connect, a killed daemon standing ⇒ «${PR.said}», ${PR.held} starts, answered with the row's wait («${PR.error.slice(0, 70)}…», ${PR.code}), the record wanted (${PR.desired}); the For-you Reconnect the same (${PR.door && PR.door.code}, ${PR.heldAfterDoor} starts); ended ⇒ the sweep connects (${PR.after}); RED (today's road, a copy): ${PRr.held} start — a second daemon over the standing one`);
-  // (R7e) r10669: «held» IS NO SUCCESS ON AN AUTOMATIC ROAD — a kill that lands between the sweep reconnect's own hold check and its
-  // connect (here: inside the clearing pair's window, the stand-in starter's fusermount) makes the connect answer 'held'; the reconnect's
-  // count of tries stays (it is cleared only on a connect). RED (24908b75b's line, a copy: any truthy reply clears it)
-  const autoHeld = (M, tag) => quiet(async () => {
-    const R = rig(M, tag); R.st.mounted = false; R.st.hung = false;
-    rc.fuse = async () => { standing(R); };
-    try { await R.sweep(); } finally { rc.fuse = null; }
-    const st = R.mm._reconnects?.get('od');
-    return { starts: R.st.mounts, kept: !!st, attempts: st ? st.attempts : 0, code: (R.mm.list().find((x) => x.id === 'od') || {}).errorCode };
-  });
-  const CLEARS = copyMM(anchored(MOUNTS_SRC, "    if (ok && ok !== 'held') this._reconnects.delete(m.id);", '    if (ok) this._reconnects.delete(m.id);', 'the count cleared only on a connect'), 'r10669-clears');   // stale-pins: kept (the copy restores 24908b75b's line, as the RED)
-  const AH = await autoHeld(MM, 'root-autoheld'), AHr = await autoHeld(CLEARS, 'root-autoheld-rel');
-  ok(AH.starts === 0 && AH.kept && AH.attempts === 1 && AH.code === 'liveness_remountHeld' && AHr.starts === 0 && !AHr.kept,
-    `(R7e) the sweep's reconnect, a kill landing in the clearing pair's window: ${AH.starts} starts, the reply «held» (the row ${AH.code}), the count of tries KEPT (${AH.attempts}); RED (24908b75b's line, a copy): the count cleared for nothing (${AHr.kept ? 'kept' : 'cleared'})`);
 
   // (R7b) the RECORD the hold reads is written by the REAL kill: _killMountDaemon over a stand-in /proc (the scene's own folder) and a
   // stand-in kill — the identity it signalled is kept by its mount point, standing while its stat line says so, forgotten at a zombie.
@@ -337,9 +303,8 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
     `(R11) the hold's block reaches ${late(R11)} s ahead (no late sweep outruns it); the alive verdict lifts it (blocked ${R11.seen[2].blocked}); RED (the release's 65 s, a copy): ${late(R11r)} s — a sweep 70 s late finds it open`);
 
   // (R12) r9718 M4 — THE HUNG ROOT's ROAD WAITS ON NO POOL THREAD: readers inside the mount hold every pool thread (here: every file read
-  // and stat never answers) and an OLDER release's DEBUG mark stands on the record (r10014 (A): its one ask back goes beside the road,
-  // after the verdict) — the sweep still gives its verdict and its block. REDs (copies): the kept stacks awaited by the road; the older
-  // mark's ask back awaited on the road — the sweep never ends
+  // and stat never answers) and a wedge's DEBUG mark stands — the sweep still gives its verdict and its block. REDs (copies): the kept
+  // stacks awaited by the road; the DEBUG mark's log bound read on the hung road — the sweep never ends
   const turns = (k) => new Promise((r) => { const step = (j) => (j ? setImmediate(() => step(j - 1)) : r()); step(k); });
   // r9782 (f): judged on a MARKER, never a count of loop turns — at the FIRST pool call, has the sweep already given its verdict (its
   // words on the row)? A road that awaits the pool gives it only after; the stalled calls are then let go so every copy ends
@@ -367,10 +332,10 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   });
   const S12 = await stalled(MM, 'root-pool');
   const AWAITED = copyMM(anchored(MOUNTS_SRC, ') this._rootEvidence(m, v, w);', ') await this._rootEvidence(m, v, w);', 'the kept stacks beside the road'), 'r9711-awaited');
-  const BOUNDED = copyMM(anchored(MOUNTS_SRC, 'Promise.resolve().then(() => this._levelBack(m)).catch(() => false); }', 'await this._levelBack(m); }', 'the older mark\'s ask back beside the road'), 'r10014-levelawait');
+  const BOUNDED = copyMM(anchored(MOUNTS_SRC, "m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);", 'm.wedgeDebug) await this._wedgeDebugBound(m, dkey);', 'the DEBUG bound off the hung road'), 'r9711-bounded');   // stale-pins: kept — the red rebuilds the release's line
   const S12a = await stalled(AWAITED, 'root-pool-awaited'), S12b = await stalled(BOUNDED, 'root-pool-bounded');
   ok(S12.r === 'done' && S12.verdict === 'unanswered' && S12.blocked && S12.calls >= 1 && S12a.r === 'stuck' && S12b.r === 'stuck',
-    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), an older release's DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the older mark's ask back awaited on the road ⇒ ${S12b.r}`);
+    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), a DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the DEBUG bound on the hung road ⇒ ${S12b.r}`);
 
   // (R13) the evidence file's OWN KEEP for hung-root sections (r9718): routine runs never push a wedge's account out — five root sections
   // written after one wedge's account: the account stands, at most EVIDENCE.rootKeep root sections stay
@@ -406,7 +371,7 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   const pass65 = (R) => { for (const [k, v] of R.mm._blockedPaths || []) if (v - Date.now() <= 65e3) R.mm._blockedPaths.set(k, Date.now() - 1); };   // a minute of wall time, for the short blocks only
   const DIE = [{ text: QUIET }, { at: 1, plant: (R) => { R.mm._daemonAlive = async () => false; } }, { at: 1, heal: true, plant: (R) => { R.mm._daemonAlive = async () => R.st.mounted; pass65(R); } }];
   const R15 = await rootScene(MM, 'root-died', DIE);
-  const NOEND = copyMM(anchored(MOUNTS_SRC, '  _endHold(m, lastAt) {\n    const mp = this.pathOf(m);', '  _endHold(m, lastAt) {\n    return;\n    const mp = this.pathOf(m);', 'the hold\'s end'), 'r9782-noend');
+  const NOEND = copyMM(anchored(MOUNTS_SRC, '  _endHold(m, lastAt, at = null) {\n    const mp = this.pathOf(m);', '  _endHold(m, lastAt, at = null) {\n    return;\n    const mp = this.pathOf(m);', 'the hold\'s end'), 'r9782-noend');
   const R15r = await rootScene(NOEND, 'root-died-rel', DIE);
   const ahead = (S, i) => Math.round((S.seen[i].until - Date.now()) / 1000);
   // (R15b) its read: the NOT-MOUNTED road too — a mount that leaves the table (a kernel mount; here the stand-in's mount gone) after a
@@ -419,6 +384,37 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
     `(R15b) a hung root, then the mount out of the table: the hold cut to ${ahead(R15b, 1)} s, the reconnect after it (${R15b.seen[2].mounts}); RED (that road's end out, a copy): blocked ${ahead(R15br, 1)} s, ${R15br.seen[2].mounts} mounts`);
   ok(R15.seen[0].verdict === 'unanswered' && R15.seen[1].verdict === 'died' && ahead(R15, 1) <= 65 && R15.seen[2].mounts === 1 && R15r.seen[2].mounts === 0 && ahead(R15r, 1) > 30 * 60,
     `(R15) a hung root, then the daemon died by itself: the hold cut to ${ahead(R15, 1)} s (the release's short block), the reconnect at the sweep after it (${R15.seen[2].mounts} mount); RED (the tip, a copy): blocked ${ahead(R15r, 1)} s, ${R15r.seen[2].mounts} mounts`);
+  // (R15c) r9865 (its read): the died road ends the hold of ITS generation only — a person's Connect that lands inside the internal
+  // unmount's await, its own root check hung (its own hold set), keeps that hold. RED (e036ade7d's end, any standing hold, a copy): the
+  // new mount's hold cut to the short block
+  const connectIn = (R) => {
+    R.mm._daemonAlive = async () => false;
+    const un = R.mm.unmount;
+    R.mm.unmount = async (id, o) => {
+      const r = await un(id, o);
+      if (o && o.internal) {   // the Connect, inside the await: a new generation, its root check hung, its hold
+        const mp = mpOf(R), before = R.mm._blockedPaths.get(mp); R.mm._bumpGen('od'); R.mm._holdNow(R.rec(), mp, R.mm._mountGen.get('od'));
+        if (R.mm._blockedPaths.get(mp) === before) { const v = before + 1; R.mm._blockedPaths.set(mp, v); R.mm._holds.set(mp, v); }   // the same millisecond (see R16b)
+      }
+      return r;
+    };
+  };
+  const CONNECTIN = [{ text: QUIET }, { at: 1, plant: connectIn }];
+  const R15c = await rootScene(MM, 'root-died-connect', CONNECTIN);
+  const GENLESS = copyMM(anchored(MOUNTS_SRC, '    if (!this._holdStands(mp) || (at && this._blockedPaths?.get(mp) !== at.hold)) return;', '    if (!this._holdStands(mp)) return;', 'the end of its own hold'), 'r9865-genless');   // stale-pins: kept (the red rebuilds e036ade7d's line)
+  const R15cr = await rootScene(GENLESS, 'root-died-connect-rel', CONNECTIN);
+  ok(R15c.seen[1].verdict === 'died' && ahead(R15c, 1) > 30 * 60 && ahead(R15cr, 1) <= 65,
+    `(R15c) the daemon died, a Connect inside the internal unmount (its root hung, its own hold): that hold stands (${ahead(R15c, 1)} s); RED (e036ade7d's end, a copy): cut to ${ahead(R15cr, 1)} s`);
+  // (R15d) its read: a person's Disconnect inside the internal unmount's await (the generation moved, no new hold; its own unmount road
+  // failed) — the hold that stood still ends (the short block), never 40 min on a disconnected path. RED (95a2d3f82's generation
+  // compare, a copy): blocked 40 min
+  const disconnectIn = (R) => { R.mm._daemonAlive = async () => false; const un = R.mm.unmount; R.mm.unmount = async (id, o) => { const r = await un(id, o); if (o && o.internal) R.mm._bumpGen('od'); return r; }; };
+  const DISCIN = [{ text: QUIET }, { at: 1, plant: disconnectIn }];
+  const R15d = await rootScene(MM, 'root-died-disconnect', DISCIN);
+  const BYGEN = copyMM(anchored(MOUNTS_SRC, '(at && this._blockedPaths?.get(mp) !== at.hold)', '(at && this._mountGen?.get(m.id) !== at.gen)', 'the end by the hold\'s value'), 'r9865-bygen');
+  const R15dr = await rootScene(BYGEN, 'root-died-disconnect-rel', DISCIN);
+  ok(R15d.seen[1].verdict === 'died' && ahead(R15d, 1) <= 65 && ahead(R15dr, 1) > 30 * 60,
+    `(R15d) the daemon died, a person's Disconnect inside the internal unmount (no new hold): the hold still ends (${ahead(R15d, 1)} s); RED (95a2d3f82's generation compare, a copy): blocked ${ahead(R15dr, 1)} s`);
 
   // (R16) the race two readers found: a person's Disconnect and Connect inside the root check's bound (the new mount's own unblock
   // before this sweep's hold) — the verdict is dropped (the mount moved) and the hold this sweep set is lifted: the new mount is not
@@ -434,32 +430,78 @@ const copyMM = (text, tag) => require(MC.write('src/mounts.js', text, tag)).Moun
   // too) sets its own hold while the old sweep asks the door: that hold stands. RED (any standing hold lifted, the first follow's rule,
   // a copy): the new hung mount's path opened
   let once16b = false;
+  // the nudge in `newer` (r9865, its read): two holds set in the same millisecond share one value, and identity by value cannot tell them
+  // apart — the product cannot reach it (a newer mount's hold comes after its own 6 s root check); a scene can, so it gives the newer
+  // hold a value of its own
   const newer = (R) => { if (once16b) return; once16b = true; const mp = mpOf(R), before = R.mm._blockedPaths.get(mp); R.mm._holdNow(R.rec(), mp, R.mm._mountGen.get('od')); if (R.mm._blockedPaths.get(mp) === before) { const v = before + 1; R.mm._blockedPaths.set(mp, v); R.mm._holds.set(mp, v); R.mm._holdSet.set(`od:${R.mm._mountGen.get('od')}`, v); } };
   const ANYHOLD = copyMM(anchored(MOUNTS_SRC, MOVED_LINE, "    if (w && w.attr && w.attr.state === 'hung' && this._holdStands(mp) && (!this._state.mounts.some((x) => x.id === m.id) || this._mountGen?.get(m.id) !== w.gen0)) this.unblockPath(mp);", 'any hold'), 'r9782-anyhold');
   once16 = false; const R16b = await rootScene(MM, 'root-newer', [{ text: QUIET }], { onRoot: onRoot16, onAsk: newer });
   once16 = false; once16b = false; const R16br = await rootScene(ANYHOLD, 'root-newer-rel', [{ text: QUIET }], { onRoot: onRoot16, onAsk: newer });
   ok(R16b.seen[0].blocked && ahead(R16b, 0) > 30 * 60 && !R16br.seen[0].blocked, `(R16b) a newer mount's own hold set inside the old sweep stands (blocked ${ahead(R16b, 0)} s); RED (any standing hold lifted, a copy): blocked ${R16br.seen[0].blocked}`);
+  // (R16c) r9865 (its read): a hold's entry never outlives its probe or its record — a probe that throws after its hold was set leaves no
+  // entry; two generations of one record keep one; a removed record keeps none. RED (e036ade7d: nothing forgets, a copy): they stay
+  const entries = (M, tag) => quiet(async () => {
+    const R = rig(M, tag), mp = mpOf(R), real = R.mm._probeLiveness;
+    R.mm._probeLiveness = async (m, p) => { R.mm._holdNow(m, p, R.mm._mountGen?.get(m.id)); throw new Error('the probe threw'); };
+    let threw = false; try { await R.sweep(); } catch { threw = true; }
+    const thrown = R.mm._holdSet ? R.mm._holdSet.size : 0;
+    let threwC = false; try { await R.mm._afterMounted(R.rec(), mp); } catch { threwC = true; }   // its read: the connect road's own catch
+    const thrownC = R.mm._holdSet ? R.mm._holdSet.size : 0;
+    R.mm._probeLiveness = real;
+    R.mm._holdNow(R.rec(), mp, 1); R.mm._holdNow(R.rec(), mp, 2);
+    const twoGens = R.mm._holdSet.size;
+    R.st.mounted = false; await R.mm.remove('od');
+    return { threw: threw && threwC, thrown, thrownC, twoGens, removed: R.mm._holdSet.size };
+  });
+  const FORGETLESS = copyMM(anchored(MOUNTS_SRC, '  _holdForget(id, ...gen) {\n    const hs = this._holdSet; if (!hs) return;', '  _holdForget(id, ...gen) {\n    return;\n    const hs = this._holdSet; if (!hs) return;', 'the entries forgotten'), 'r9865-forgetless');
+  const H16 = await entries(MM, 'root-entries'), H16r = await entries(FORGETLESS, 'root-entries-rel');
+  ok(H16.threw && H16.thrown === 0 && H16.thrownC === 0 && H16.twoGens === 1 && H16.removed === 0 && H16r.thrown === 1 && H16r.thrownC === 1 && H16r.twoGens === 3 && H16r.removed === 3,
+    `(R16c) a probe that threw after its hold, in the sweep ⇒ ${H16.thrown} entries, at a connect ⇒ ${H16.thrownC}; two generations of one record ⇒ ${H16.twoGens}; the record removed ⇒ ${H16.removed}; RED (nothing forgets, a copy): ${H16r.thrown} · ${H16r.thrownC} · ${H16r.twoGens} · ${H16r.removed}`);
 
-  // (R17) r9782 (e) + its read: THE EVIDENCE KEEP UNDER ITS BYTE BOUND, at real sizes — three wedges, each its strike one's stacks
-  // (128 KiB) then its account (stacks 128 KiB and three answers of 32 KiB), five healed strike ones (128 KiB) and two hung roots
-  // (127 KiB): past the 1.5 MiB cap the cut is BY KIND — the healed ones go, every wedge stays WHOLE (its strike one with it). REDs:
-  // the cut by age alone (the oldest account gone); a strike one counted as no wedge's (the first follow: the wedges' own strike ones go)
-  const byKind = (M, tag) => quiet(async () => {
-    const R = rig(M, tag), E = R.mm.constructor.EVIDENCE, big = (n, ch) => (ch.repeat(1023) + '\n').repeat(n);
-    const one = (k, h) => `=== 2026-12-07T0${k}:${h}:00.000Z strike 1/2: the listing hung while the provider answered — its goroutine stacks\n${big(128, 'x')}`;
-    const wedge = (k) => `=== 2026-12-07T0${k}:30:00.000Z strike 2/2, before the teardown — the daemon's own account of itself\n--- its goroutine stacks\n${big(128, 'w')}--- core/stats\n${big(32, 's')}--- vfs/queue\n${big(32, 'q')}--- core/memstats\n${big(32, 'm')}--- end of this wedge's account\n`;
-    for (let k = 1; k <= 3; k++) { await R.mm._evidenceWrite(R.rec(), one(k, '00'), {}); await R.mm._evidenceWrite(R.rec(), wedge(k), { wedge: true }); }
-    for (let k = 4; k <= 8; k++) await R.mm._evidenceWrite(R.rec(), one(k, '45'), {});
-    for (let k = 0; k < 2; k++) await R.mm._rootEvidence(R.rec(), { verdict: 'unanswered', reason: `run ${k}`, teardown: false }, { attr: { held: false }, stacks: { ok: true, ms: 3, out: big(127, 'r') } });
+  // (R17) r9782 (e) + its read + r9865 (its short round): THE EVIDENCE KEEP UNDER ITS BYTE BOUND, at real sizes, in the layout the PRODUCT
+  // writes — through its own writers over a stand-in door: three wedges, each its strike one (its stacks, 128 KiB, then its own DEBUG
+  // section), the second with the DEBUG log's bound (NOTICE) before its account (stacks 128 KiB and three answers of 32 KiB); three healed
+  // strike ones (stacks, DEBUG, the chain broken) — built once below the cap; then, in each copy, two hung roots (127 KiB) through its own
+  // writer: past the 1.5 MiB cap the cut is BY KIND — the healed ones
+  // go, every wedge stays WHOLE (its strike one with it). REDs: the cut by age alone (the oldest account gone); a strike one counted as no
+  // wedge's; e036ade7d's walk (only roots skipped: the DEBUG section ends it); the walk skipping the DEBUG section but not the bound's
+  const big17 = (n, ch) => (ch.repeat(1023) + '\n').repeat(n);
+  const layout17 = await quiet(async () => {   // r9865: the layout ONCE, by the product's own writers over a stand-in door, below the cap
+    const R = rig(MM, 'root-bykind-layout'), E = R.mm.constructor.EVIDENCE, big = big17;
+    R.mm._rcAsk = async (m, cmd) => ({ ok: true, out: cmd === 'options/set' ? '{}' : big(32, 's'), ms: 1 });   // every ask answered, the stats at real sizes
+    const stacks = (ch) => ({ ok: true, out: big(128, ch), ms: 3 }), ONE = { strikes: { n: 1, N: 2 } }, TWO = { strikes: { n: 2, N: 2 } };
+    R.mm._mountGen = new Map();
+    for (let k = 1; k <= 3; k++) {   // a wedge as the product writes it; each its own daemon (its account asks its stats: once a daemon)
+      R.mm._mountGen.set('od', k);
+      await R.mm._wedgeStrikeOne(R.rec(), ONE, stacks('xyz'[k - 1]));
+      if (k === 2) { R.rec().wedgeDebug = { at: 0, size0: 0 }; R.mm._mountLogSize = async () => E.debugLogBytes + 1; await R.mm._wedgeDebugBound(R.rec(), 'od:2'); }   // the DEBUG log's bound, by the product's own writer
+      await R.mm._wedgeEvidence(R.rec(), TWO, stacks('XYZ'[k - 1]));
+    }
+    for (let k = 4; k <= 6; k++) {   // a healed strike one as the product writes it
+      R.mm._mountGen.set('od', k);
+      await R.mm._wedgeStrikeOne(R.rec(), ONE, stacks('h'));
+      await R.mm._wedgeLogLevel(R.rec(), 'NOTICE', 'the chain broken: the listing answered');
+    }
     const text = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8');
-    return { wedges: text.split("--- end of this wedge's account").length - 1, ones: [1, 2, 3].every((k) => text.includes(`=== 2026-12-07T0${k}:00:00.000Z strike 1/2`)), first: text.includes('=== 2026-12-07T01:30:00.000Z strike 2/2'), kib: Math.round(Buffer.byteLength(text) / 1024), cap: E.capBytes / 1024 };
+    return { text, kib: Math.round(Buffer.byteLength(text) / 1024), cap: E.capBytes / 1024 };
+  });
+  const byKind = (M, tag) => quiet(async () => {   // each copy: the product's layout planted, then two hung roots' sections through ITS OWN writer cross the cap
+    const R = rig(M, tag), E = R.mm.constructor.EVIDENCE, f = R.mm._evidenceFile('od');
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, layout17.text, { mode: 0o600 });
+    for (let k = 0; k < 2; k++) await R.mm._rootEvidence(R.rec(), { verdict: 'unanswered', reason: `run ${k}`, teardown: false }, { attr: { held: false }, stacks: { ok: true, ms: 3, out: big17(127, 'r') } });
+    const text = fs.readFileSync(f, 'utf8'), has = (ch) => text.includes(ch.repeat(1023));
+    return { wedges: text.split("--- end of this wedge's account").length - 1, ones: ['x', 'y', 'z'].filter(has).join(''), first: has('X'),
+      debug: text.split('\n').filter((l) => / — the daemon asked to log at DEBUG /.test(l)).length, kib: Math.round(Buffer.byteLength(text) / 1024), cap: E.capBytes / 1024 };
   });
   const BK = await byKind(MM, 'root-bykind');
   const BYAGE = copyMM(anchored(MOUNTS_SRC, `isWedge = (x) => x.includes("--- end of this wedge's account");`, 'isWedge = () => true;', 'the cut by kind'), 'r9782-byage');
   const NOTOWNED = copyMM(anchored(MOUNTS_SRC, 'owned[i] = j < parts.length && isWedge(parts[j]);', 'owned[i] = false;', 'a strike one owned by its wedge'), 'r9782-notowned');
-  const BKr = await byKind(BYAGE, 'root-bykind-rel'), BKo = await byKind(NOTOWNED, 'root-bykind-owned');
-  ok(BK.wedges === 3 && BK.first && BK.ones && BK.kib <= BK.cap && BKr.wedges === 2 && !BKr.first && BKo.wedges === 3 && !BKo.ones,
-    `(R17) real sizes past the ${BK.cap} KiB cap: ${BK.wedges} wedges kept whole, each with its strike one (${BK.kib} KiB); REDs (copies): by age alone ${BKr.wedges} kept, the oldest gone; a strike one no wedge's ⇒ the wedges' own strike ones cut first (${BKo.ones})`);
+  const OLDWALK = copyMM(anchored(MOUNTS_SRC, 'while (j < parts.length && between(parts[j])) j++;', 'while (j < parts.length && isRoot(parts[j])) j++;', 'the walk over the sections between'), 'r9865-oldwalk');   // stale-pins: kept (the red rebuilds e036ade7d's walk)
+  const NOBOUND = copyMM(anchored(MOUNTS_SRC, '|its log at DEBUG grew past )', ')', 'the bound\'s section between'), 'r9865-nobound');
+  const BKr = await byKind(BYAGE, 'root-bykind-rel'), BKo = await byKind(NOTOWNED, 'root-bykind-owned'), BKw = await byKind(OLDWALK, 'root-bykind-walk'), BKn = await byKind(NOBOUND, 'root-bykind-bound');
+  ok(layout17.kib < layout17.cap && BK.wedges === 3 && BK.first && BK.ones === 'xyz' && BK.debug >= 3 && BK.kib <= BK.cap && BKr.wedges === 2 && !BKr.first && BKo.wedges === 3 && BKo.ones !== 'xyz'
+    && BKw.wedges === 3 && BKw.ones !== 'xyz' && BKn.wedges === 3 && !BKn.ones.includes('y'),
+    `(R17) the product's own layout, real sizes past the ${BK.cap} KiB cap: ${BK.wedges} wedges kept whole, each with its strike one (${BK.ones}; ${BK.kib} KiB); REDs (copies): by age alone ${BKr.wedges} kept, the oldest gone; a strike one no wedge's ⇒ ${BKo.ones || 'none'} kept; e036ade7d's walk ⇒ ${BKw.ones || 'none'}; the bound's section not skipped ⇒ ${BKn.ones || 'none'}`);
 
   // (R18) r9782 (f) + its read — THE CPU WINDOW's SAME-PROCESS LAW, both halves: a daemon restarted between two sweeps — another pid, or
   // the SAME pid with another start time (a stand-in /proc of the scene's own) — falls back to the instant window: «cpu +0» of the new

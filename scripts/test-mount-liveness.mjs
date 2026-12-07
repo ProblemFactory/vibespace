@@ -836,7 +836,7 @@ console.log('⑧ r9711 / r9718: a hung root check whose door answered is not dea
   // eight sweeps by turns, never torn down, the row promising a restart within a minute at every other one
   const turnsSeq = [...[0, 5, 10, 15, 20, 25].map((k) => RH(T0 + k * M, { held: k > 0, pacer: BOTH })),
     ...seqOf(8, (k) => (k % 2 === 0 ? RH(T0 + (31 + k) * M, { held: true, backend: 'ok', pacer: NONE8 }) : { ...W('ok', 'hung', 'ok', 0, T0 + (31 + k) * M) }))];
-  const t1 = run(L, turnsSeq), tr = run(tableCopyN([['const chain = pastB && s.strikeDoor === 1 && Math.max(s.silent, s.wedged) > 0;', 'const chain = false;'], ['const prevN = pastEpisode ? Math.max(s.silent, s.wedged) : s.silent;', 'const prevN = s.silent;']], 'r9782-twochains'), turnsSeq);
+  const t1 = run(L, turnsSeq), tr = run(tableCopyN([['const chain = pastB && s.strikeDoor === 1 && Math.max(s.silent, s.wedged) > 0;', 'const chain = false;'], ['const prevN = pastEpisode && s.strikeList === 1 ? Math.max(s.silent, s.wedged) : s.silent;', 'const prevN = s.silent;']], 'r9782-twochains'), turnsSeq);
   ok(t1[6].verdict === 'dead' && t1[6].strikes.n === 1 && t1[7].teardown === true && t1[7].words.key === 'waitedProvider' && t1[7].words.vars.min === 32,
     `⑧ (t) past the bound, the root check then the listing ⇒ ${vs(t1.slice(6, 8))} — «${L.wordsFor('waitedProvider', 'en', t1[7].words.vars)}»`);
   ok(!tr.some((x) => x.teardown) && tr.filter((x) => x.words.key === 'unansweredNext').length >= 4, `⑧ (t) RED (two chains past the bound, the tip, a copy): ${vs(tr.slice(6))} — never torn down`);
@@ -845,16 +845,24 @@ console.log('⑧ r9711 / r9718: a hung root check whose door answered is not dea
   const limited6 = [0, 5, 10, 15, 20, 25].map((k) => RH(T0 + k * M, { held: k > 0, pacer: BOTH }));
   const LS = (t) => ({ ...W('ok', 'hung', 'ok', 0, t) }), RS = (t) => RH(t, { held: true, backend: 'ok', pacer: NONE8 });
   const listFirst = [...limited6, LS(T0 + 31 * M), RS(T0 + 32 * M)];
-  const lf = run(L, listFirst), lfr = run(tableCopy('const prevN = pastEpisode ? Math.max(s.silent, s.wedged) : s.silent;', 'const prevN = s.silent;', 'r9782-roothalf'), listFirst);
+  const lf = run(L, listFirst), lfr = run(tableCopy('const prevN = pastEpisode && s.strikeList === 1 ? Math.max(s.silent, s.wedged) : s.silent;', 'const prevN = s.silent;', 'r9782-roothalf'), listFirst);
   const gapA = run(L, [...limited6, RS(T0 + 31 * M), LS(T0 + 31 * M + 10e3), LS(T0 + 32 * M)]), gapB = run(L, [...limited6, LS(T0 + 31 * M), RS(T0 + 31 * M + 10e3), RS(T0 + 32 * M)]);
   const gapR = run(tableCopy('const STRIKE_GAP_MS = 50e3;', 'const STRIKE_GAP_MS = 0;', 'r9782-chaingap'), [...limited6, RS(T0 + 31 * M), LS(T0 + 31 * M + 10e3)]);
   ok(lf[6].verdict === 'slow' && lf[7].teardown === true && !lfr[7].teardown && !gapA[7].teardown && gapA[8].teardown === true && !gapB[7].teardown && gapB[8].teardown === true && gapR[7].teardown === true,
     `⑧ (t2) a listing's strike then the root check's ⇒ ${vs(lf.slice(6))} (RED, the root road's half out, a copy: ${vs(lfr.slice(6))}); 10 s apart either way ⇒ no teardown (${vs(gapA.slice(6))} · ${vs(gapB.slice(6))}); RED (no gap, a copy): ${vs(gapR.slice(6))}`);
+  // (t3) r9865 (a), the short round's scene: a listing's strike made BEFORE the episode's bound never joins the chain past it — limited
+  // from minute 0, the root check hung with the door answering at 28 («unanswered»), the listing hung at 29 (a strike inside the bound),
+  // the root check again at 30 and 31: strike one at 30 (the first sweep past the bound), the teardown at 31, «2 sweeps past it» true.
+  // RED (e036ade7d, a copy): torn down at 30, the first sweep past the bound, its journal saying «2 sweeps past it» after one
+  const preBound = [...limited6, RS(T0 + 28 * M), LS(T0 + 29 * M), RH(T0 + 30 * M, { held: false, backend: 'ok', pacer: NONE8 }), RS(T0 + 31 * M)];
+  const pb = run(L, preBound), pbr = run(tableCopy('const prevN = pastEpisode && s.strikeList === 1 ? Math.max(s.silent, s.wedged) : s.silent;', 'const prevN = pastEpisode ? Math.max(s.silent, s.wedged) : s.silent;', 'r9865-prebound'), preBound);   // stale-pins: kept (the red rebuilds e036ade7d's line)
+  ok(pb[6].verdict === 'unanswered' && pb[7].verdict === 'slow' && pb[8].verdict === 'dead' && pb[8].strikes.n === 1 && !pb[8].teardown && pb[9].teardown === true && /, 2 sweeps past it$/.test(pb[9].reason) && pbr[8].teardown === true,
+    `⑧ (t3) a listing's strike inside the bound, then the root check past it ⇒ ${vs(pb.slice(6))} — torn down at minute 31 (…${pb[9].reason.slice(-46)}); RED (e036ade7d, a copy): ${vs(pbr.slice(6))}`);
   // (u) r9782 (c): a HELD remount keeps the teardown's cause on the row — the cause's own sentence first, the wait beside it, in the
   // reader's language; with no teardown cause, the wait alone (the row still draws it under its failure head: a named limit)
   const heldOf = (cause, vars) => ['en', 'zh', 'ja'].map((lang) => [L.wordsFor('remountHeld', lang, { ...vars, cause }), L.wordsFor(cause, lang, vars), L.wordsFor('heldAfter', lang, {})]);
   const causes = { waitedOut: { min: 16 }, waitedProvider: { min: 31 }, gone: { min: 30 }, dead: { N: 2 }, wedgedRetry: { N: 2 }, parked: { N: 2, n: 3, at: Date.UTC(2026, 11, 7, 10, 42) } };
-  const keeps = Object.entries(causes).every(([k, v]) => heldOf(k, v).every(([h, c, a]) => h.startsWith(c) && h.endsWith(a)) && L.wordsFor('remountHeld', 'en', { ...v, cause: k }).length <= 300);
+  const keeps = Object.entries(causes).every(([k, v]) => heldOf(k, v).every(([h, c, a]) => h.startsWith(c) && h.endsWith(a)) && ['en', 'zh', 'ja'].every((lang) => L.wordsFor('remountHeld', lang, { ...v, cause: k }).length <= 300));   // r9865: the bound in every language
   ok(keeps && L.wordsFor('remountHeld', 'en', {}) === L.WORDS.remountHeld.en && L.HELD_CAUSES.length === 6,
     `⑧ (u) a held remount says its teardown's cause first and the wait beside it, en / zh / ja, whole on the row — «${L.wordsFor('remountHeld', 'en', { min: 16, cause: 'waitedOut' })}»`);
 }
