@@ -527,7 +527,7 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   // users' namespace is this one (the stand-in's `usersNs`), its presets Secret planted there
   const KNS = 'fleet-test', FROM = 'fleet-users/';
   const kitStanding = () => { const st = STANDING(); st.standing.secrets = Object.fromEntries(Object.entries(st.standing.secrets).map(([k, v]) => [k.startsWith(FROM) ? `${KNS}/${k.slice(FROM.length)}` : k, v])); return st; };
-  const kitWorld = (extra = {}, mutate = null, rels = { 'u-ada': REL('ada'), 'u-bo': REL('bo') }) => world(rels, { extra: { ...kitStanding(), usersNs: KNS, pods: { ada: [pod('ada', '2026-11-a')], bo: [pod('bo', '2026-11-a')], cy: [pod('cy', '2026-11-a')] }, propagateMs: 1500, ownerToken: OWNER_TOKEN, ...extra }, mutate });
+  const kitWorld = (extra = {}, mutate = null, rels = { 'u-ada': REL('ada'), 'u-bo': REL('bo') }) => world(rels, { extra: { ...kitStanding(), usersNs: KNS, pods: { ada: [pod('ada', '2026-11-a')], bo: [pod('bo', '2026-11-a')], cy: [pod('cy', '2026-11-a')] }, propagateReads: 1, ownerToken: OWNER_TOKEN, ...extra }, mutate });
   const KIT = (W2, ns = KNS) => ['--report', path.join(W2.w, 'k7-report.md'), '--namespace', ns, '--id', K_ID, '--watch-minutes', '2'];
   const kit = (W2, step, { input = '', args = [], ns = KNS } = {}) => { const r = spawnSync(process.execPath, [path.join(W2.tree, 'deploy/fleet-release/accept.mjs'), step, ...KIT(W2, ns), ...args], { cwd: W2.w, env: envOf(W2), input, encoding: 'utf8', timeout: 240000 }); return { code: r.status, out: String(r.stdout || '') + String(r.stderr || '') }; };
   const reportOf = (W2) => { try { return fs.readFileSync(path.join(W2.w, 'k7-report.md'), 'utf8'); } catch { return ''; } };
@@ -558,7 +558,13 @@ console.log('§11 the acceptance kit: one command a step, the read-first list, t
   const op = kit(KW, 'open', { input: 'yes\n' });
   scene('the kit\'s «open» and the measure (a)', op);
   const orr = section(KW, 'open');
-  ok(op.code === 0 && ['the open.mjs writes', 'the record and the code', 'the access rule and its binding', 'the service up', 'the target, as the pods read it'].every((n) => verdictOf(orr, n) === A_.AS_EXPECTED) && verdictOf(orr, '(a) a changed target reaching the pod') === 'measured' && /^\| \(a\) a changed target reaching the pod \| measured \| 0\.[0-9] min /m.test(reportOf(KW)) && acts(KW).some((a) => a.argv[0] === 'exec' && a.argv[a.argv.length - 1] === `${TREE.presetsMount}/fleet.json`), 'open: the writes on the plan read; what stands judged; (a) MEASURED by reading the pod\'s own mounted fleet file (the stand-in shows the target a moment late)', orr);
+  // 主开发 r9736: every condition of this leg PRINTED by name — the hosted run's red showed every cell «as expected» and «0 min», and
+  // the cross was the report's measure read against «0.N min»: the stand-in's lag (1.5 s) was outlasted by the runner's own reads
+  // before the kit's first pod read. The lag is now ONE READ (the first read after the write serves the old bytes, on any runner)
+  const OPEN_ROWS = ['the open.mjs writes', 'the record and the code', 'the access rule and its binding', 'the service up', 'the target, as the pods read it'];
+  const aLine = (reportOf(KW).match(/^\| \(a\) a changed target reaching the pod \| .*$/m) || [''])[0], aMin = (/^\| \(a\) a changed target reaching the pod \| measured \| (\d+(?:\.\d)?) min /.exec(aLine) || [])[1];
+  const openC = { code: op.code, notAsExpected: OPEN_ROWS.filter((n) => verdictOf(orr, n) !== A_.AS_EXPECTED).map((n) => `${n}: ${verdictOf(orr, n)}`), measured: verdictOf(orr, '(a) a changed target reaching the pod'), minutes: aMin === undefined ? null : Number(aMin), lateReads: stateOf(KW).lateServed || 0, podRead: acts(KW).some((a) => a.argv[0] === 'exec' && a.argv[a.argv.length - 1] === `${TREE.presetsMount}/fleet.json`), line: aLine.slice(0, 160) };
+  ok(openC.code === 0 && openC.notAsExpected.length === 0 && openC.measured === 'measured' && openC.minutes > 0 && openC.lateReads === 1 && openC.podRead, 'open: the writes on the plan read; what stands judged; (a) MEASURED by reading the pod\'s own mounted fleet file — the stand-in shows the target ONE READ late, so the kit\'s first read sees the old target and the measure waits for the read that shows it (above 0 min); each condition printed by name', openC);
   // proofs — every answer's WORDS, the fence's own message among them
   const pf = kit(KW, 'proofs');
   scene('the kit\'s «proofs»: P1–P7 with their words', pf);
