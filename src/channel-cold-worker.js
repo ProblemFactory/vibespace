@@ -102,6 +102,15 @@ async function linesOf(dir, g, ords, yieldSegs) {
 const RUNS = new Map();   // C5 unit B (ii): `${dir}|${stamp}|${at}` → a long run's order {ids, ords, bytes}, kept by insertion
 let runBytes = 0;
 const BUILDING = new Map();   // C5's follow (主开发 r9483): `${dir}|${stamp}|${at}` → the ONE build of that run now (two asks share it)
+/** C5's second follow (主开发 r9640 (1)): A RUN's UNREADABLE LINES HANDED AS A COUNT AND AT MOST ONE PAGE OF THEM — one a segment first
+ *  (each segment's own verdict: its read's code, or a text that does not parse), then the rest up to the page's count; the count itself
+ *  stays exact (badCount). A read that lasts without tearing never posts the whole run's list to the main thread on every page. */
+function boundBad(g, bad, count) {
+  const out = [], picked = new Set(), segs = new Set();
+  for (const b of bad) { if (out.length >= count) break; const s = X.lineAt(g, b.ord).seg; if (!segs.has(s)) { segs.add(s); picked.add(b.ord); out.push(b); } }
+  for (const b of bad) { if (out.length >= count) break; if (!picked.has(b.ord)) { picked.add(b.ord); out.push(b); } }
+  return out;
+}
 /** a long run's ORDER BY KEY, built from its live ords' lines ONE SEGMENT AT A TIME (never every text at once: the peak is the run's ids
  *  and one segment's lines) — a line that cannot be read or proves no id is NOT dropped: it comes back in `bad` with its code, and an
  *  order with such lines is never kept (the next page tries them again: a passing read error never leaves a short order behind) */
@@ -123,7 +132,7 @@ async function buildRun(m, g, key) {
   const run = { ids: pairs.map((p) => p[0]), ords: Uint32Array.from(pairs.map((p) => p[1])), bytes: 0 };
   for (const id of run.ids) run.bytes += 2 * id.length + 24 + 8;   // its string and its slot in the ids array (r9483 should)
   run.bytes += run.ords.byteLength;
-  if (!bad.length && run.bytes <= m.keepBytes) {
+  if (!bad.length && run.bytes <= m.keepBytes && !forgotten(m)) {   // r9640: a build its account's forget overtook keeps nothing
     const old = RUNS.get(key);
     if (old) { RUNS.delete(key); runBytes -= old.bytes; }   // never counted twice
     RUNS.set(key, run); runBytes += run.bytes;
@@ -234,7 +243,7 @@ const OPS = {
     }
     const to = Math.min(run.ids.length, from + m.count), take = Array.from(run.ords.subarray(from, to));
     const got = await linesOf(m.dir, g, take, false);
-    return { items: take.map((ord, k) => ({ ord, text: got.texts[k], code: got.codes[k] })), ...(bad && bad.length ? { bad } : {}), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
+    return { items: take.map((ord, k) => ({ ord, text: got.texts[k], code: got.codes[k] })), ...(bad && bad.length ? { bad: boundBad(g, bad, m.count), badCount: bad.length } : {}), lastKey: to > from ? pre + run.ids[to - 1] : (m.after == null ? null : String(m.after)), more: to < run.ids.length, kept: { runs: RUNS.size, bytes: runBytes } };
   },
   /** C5's follow (主开发 r9483 required 7): an ord's id in the order KEPT for its run (null: not kept, or not in it) */
   async runKey(m) { const run = RUNS.get(`${m.dir}|${m.stamp}|${m.at}`); if (!run) return { runId: null }; const k = run.ords.indexOf(m.ord); return { runId: k >= 0 ? run.ids[k] : null }; },   // never «id»: the answer's own field (an answer spreads over its call's id)

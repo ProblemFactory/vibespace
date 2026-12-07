@@ -4172,6 +4172,9 @@ function create(deps = {}) {
       for (const k of kcuts) safe.push({ lastAt: k.at, key: k.key });
       if (cut > -Infinity) safe.push({ lastAt: cut, key: '' });
       for (const s of safe) if (!next || FO.pageOrder(s, next) < 0) next = s;
+      // THE STAND-STILL (r9640 (4)): unreachable for a READY account whose reads answered — every candidate at the cursor's own time is
+      // read (tie-complete, above any run), a key cut's key lies after the cursor's, a tried time sorts after it with '\uffff' — so the clamp
+      // only keeps a cursor a later change would have moved back; the page that stands still for a read that did not answer is stuckPage's
       if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };
     }
     return { ok: true, rows: page, next, total, archive: { accounts: plan.accounts, ...(unread ? { unread } : {}) } };
@@ -4190,7 +4193,8 @@ function create(deps = {}) {
     const last = page.length ? page[page.length - 1] : null;
     let next = last ? (cut > -Infinity || hotNow.next != null || page.length < hotNow.rows.length ? FO.pageCursor(last) : null) : cut > -Infinity ? { lastAt: cut, key: '' } : null;
     // C5's follow (主开发 r9483 required 8): a late page whose cursor stands inside a long run never hands {its time, ''} — that would read
-    // the run again from its first key: the cursor stays where it stood (the next ask asks the same page)
+    // the run again from its first key: the cursor stays where it stood (the next ask asks the same page). THE STAND-STILL's ONE STATE
+    // (r9640 (4)): an account whose read did not answer — «pending» (late) or «failed» — said on the page; a ready one never stands here
     const b0 = plan.args.before || null;
     if (!last && next && b0 && FO.pageOrder(next, b0) < 0) next = { lastAt: Number(b0.lastAt), key: String(b0.key) };
     let total = hotNow.total;
@@ -4401,6 +4405,8 @@ function create(deps = {}) {
       // the search page is EMPTY — C5's follow (主开发 r9483 must 3): the EARLIEST of the key cuts (in pageOrder) and the top of what was not read
       // ({cut, ''}: every key at that time after the cursor); never past a thread not tried, never back before the request's own cursor
       for (const s of [...kcuts.map((k) => ({ lastAt: k.at, key: k.key })), ...(cut > -Infinity ? [{ lastAt: cut, key: '' }] : [])]) if (!next || FO.pageOrder(s, next) < 0) next = s;
+      // THE STAND-STILL (r9640 (4)): reached only by a scan that stopped ABOVE the cursor's time — its bound («over») or a segment not read
+      // («unread») whose top is newer than the cursor — said in the page's state; the panel's re-ask paces itself (SEARCH_REASK_MS, doubled)
       if (next && before && FO.pageOrder(next, before) < 0) next = { lastAt: Number(before.lastAt), key: String(before.key) };
     }
     const parts = (r.unread || 0) + (r.label.unread || 0);
