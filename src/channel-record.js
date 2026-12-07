@@ -1010,7 +1010,18 @@ function makeConversation(input) {
   };
 }
 
+/** B-f37d C5 unit C's third follow (主开发 r10017 (R4)): A CONVERSATION KEY's ACCOUNT, SPLIT IN ONE PLACE — the LONGEST known account id
+ *  that prefixes `key` before a slash (an id may hold a slash); null when none does. `ids`: anything with has(id) (a Set, a Map). PURE —
+ *  the own keys' grouping (src/server/channels-access.js) and the engine's keys reader both split through it. */
+function accountOfKey(key, ids) {
+  const k = String(key);
+  let at = -1;
+  for (let j = k.indexOf('/'); j > 0; j = k.indexOf('/', j + 1)) if (ids.has(k.slice(0, j))) at = j;
+  return at > 0 ? k.slice(0, at) : null;
+}
+
 module.exports = {
+  accountOfKey,   // r10017 (R4): a key's account, split in one place
   RECORD_KINDS, SYSTEM_KINDS, isSystemRecord, asSystemRecord,   // lane lark-system-records
   DRAFT_STATES, isDraftRecord, draftStateOf, asDraftRecord, draftsOf,   // lane gmail-draft-not-a-message
   isFileRow,   // B-dbe2: what counts as a file a message carries

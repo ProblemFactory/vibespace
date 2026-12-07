@@ -434,11 +434,11 @@ try {
   }
   console.log('⑦c AN OWN ENTRY\'s KEY SPLIT IN ONE PLACE (r10017 (R4)): the longest known account id — the grouping and the keys reader both through it');
   {
-    const CA = require(path.join(REPO, 'src/server/channels-access.js'));
+    const CA = require(path.join(REPO, 'src/channel-record.js'));   // the pure record module both families require
     const ids = new Set(['a', 'a/x', A]);
     const got = [CA.accountOfKey('a/x/1', ids), CA.accountOfKey('a/1', ids), CA.accountOfKey(`${A}/hot_0`, ids), CA.accountOfKey('zz/1', ids), CA.accountOfKey('a', ids)];
     const ACC_TXT2 = fs.readFileSync(path.join(REPO, 'src/server/channels-access.js'), 'utf8');
-    const callers = [ENG_SRC.includes('ChannelsAccess.accountOfKey(k, byId)'), ACC_TXT2.includes('const acct = accountOfKey(key, ids);')];
+    const callers = [ENG_SRC.includes('const acct = accountOfKey(k, byId)'), ACC_TXT2.includes('const acct = accountOfKey(key, ids);')];
     ok(JSON.stringify(got) === JSON.stringify(['a/x', 'a', A, null, null]) && callers.every(Boolean),
       `the longest known id: ${JSON.stringify(got)}; the engine's keys reader and the own keys' grouping both split through it (${callers.join(', ')})`);
   }
