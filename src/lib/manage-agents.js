@@ -1881,7 +1881,6 @@ export function installManageAgents(App, ctx = {}) {
   // holds tokens in memory — P3 experiment), so the row SAYS so instead of
   // offering a switch the engine ignores.
   _poolMenuItems(id, a, refresh) {
-    const codex = a.backend === 'codex';
     const members = a.memberOptions || [];
     const hotOk = a.hotSupported !== false;
     const patchPool = async (body) => {
@@ -1955,7 +1954,9 @@ export function installManageAgents(App, ctx = {}) {
     if (this._accounts?.held) showToast(t('The accounts still could not be read — nothing was changed'), { type: 'warning' });
   },
   async _createPoolDialog(backend, refresh) {
-    const codex = backend === 'codex';
+    // B-4373 unit C (主开发 r9926): the words by the same DECLARED row as «Members & placement…» (a pool that lists no pay-as-you-go
+    // keys is a ChatGPT login's pool), never the harness's name; a member-bound pool says its own line first (boundPoolLine)
+    const codex = !billingRow(backend).apiKeys;
     const name = await showInputDialog({
       title: t('Pooled account'),
       label: boundPoolLine(backend) || (codex
