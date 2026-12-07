@@ -147,9 +147,11 @@ if (!target) { console.error('✗ chrome never exposed a CDP page target'); proc
 const sock = new WebSocket(target.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
 await new Promise((r) => sock.on('open', r));
 let seq = 0; const pend = new Map(); const pageErrors = [];
+const docs = [];   // 主开发 r9561 (record 3336's form): every Document request the page made — a landing is judged by its own request
 sock.on('message', (d) => {
   const m = JSON.parse(d);
   if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); }
+  if (m.method === 'Network.requestWillBeSent' && m.params && m.params.type === 'Document') docs.push(m);
   if (m.method === 'Runtime.exceptionThrown') { try { pageErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'unknown'); } catch {} }
 });
 // BOUNDED (ci358-reds): a call the browser never answers is a named failure, never a hang
@@ -159,8 +161,23 @@ const evalJs = async (expr) => {
   if (r.exceptionDetails) throw new Error('page threw: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text));
   return r.result.value;
 };
-const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await evalJs(expr)) return true; await sleep(150); } return evalJs(expr); };
-const waitApp = () => evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })');
+// 主开发 r9561 (lane bl-tests-chrome's hosted first-try red, record 3336's cure): A READ ACROSS A PAGE THAT RELOADS IS BOUNDED SHORT AND ASKED
+// AGAIN — an evaluate sent as the page leaves can go unanswered for cdp()'s whole 30 s, longer than a wait's window, and the leg then read
+// «not there». Every poll reads through evq (2 s, then asked again by its loop, whose own window is the outer guard); a page that throws is
+// a read that says no, never a crash
+const lostReads = { n: 0 };   // the red's stand-in: the next N reads go unanswered on purpose (answered only at their own bound)
+const evb = async (expr, ms = 30000) => {
+  if (lostReads.n > 0) { lostReads.n--; await sleep(ms); return null; }
+  try { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, ms); if (r.exceptionDetails) return { __err: String(r.exceptionDetails.exception?.description || r.exceptionDetails.text).slice(0, 300) }; return r.result.value; } catch { return null; }
+};
+const EVQ_MS = 2000;
+const evq = (expr) => evb(expr, EVQ_MS);
+const waitFor = async (expr, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await evq(expr); if (v && !v.__err) return true; await sleep(150); } const v = await evq(expr); return v && !v.__err ? v : false; };
+const waitApp = async () => { const t0 = Date.now(); while (Date.now() - t0 < 30000) { if (await evq('window.app && app.ready ? Promise.resolve(app.ready).then(() => true) : null') === true) return true; await sleep(200); } throw new Error('no app after 30 s (each read bounded 2 s and asked again)'); };
+/** the first Document request for `p` the page made since `mark` → its time after `t0` by the browser's own clock (ms), or null */
+const docAt = (mark, p, t0) => { const m = docs.slice(mark).find((x) => { try { return new URL(x.params.request.url).pathname === p; } catch { return false; } }); return m ? Math.round(m.params.wallTime * 1000) - t0 : null; };
+/** a reload LANDS by its own Document request, then the page is read (each read bounded short) */
+const reloadLanded = async () => { const t0 = Date.now(), mark = docs.length; await cdp('Page.reload', {}); while (Date.now() - t0 < 20000 && docAt(mark, '/', t0) == null) await sleep(50); await reattach(); };
 const VIEW = `([...(window.app.sessions?.values?.() || [])].find((v) => v && v._messageList && v.sessionId === window.__sid))`;
 const CARDS = `[...((${VIEW})?._messageList?.querySelectorAll('.chat-artifact-card') || [])]`;
 const cardsNow = () => evalJs(`(${CARDS}).map((e) => ({ key: e.dataset.key, kind: e.dataset.kind, name: e.querySelector('.chat-artifact-name')?.textContent, meta: e.querySelector('.chat-artifact-meta')?.textContent }))`);
@@ -179,7 +196,7 @@ const reattach = async () => {
   await waitFor(`!!(${VIEW})?._messageList`, 20000);
 };
 try {
-  await cdp('Runtime.enable'); await cdp('Page.enable');
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable');   // r9561: the Document requests (a landing's own)
   const THROTTLE = Number(process.env.VS_CPU_THROTTLE) || 0;
   if (THROTTLE > 1) { await cdp('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); console.log(`  (the page's CPU throttled ×${THROTTLE} — VS_CPU_THROTTLE)`); }
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false });
@@ -216,7 +233,7 @@ try {
   const c1 = await cardsNow();
   check('ONE card for notes.md, saying "By subagent Draft the notes"', c1.length === 1 && c1[0].key === ':' + NOTES && verdictOf(/By subagent Draft the notes/.test(c1[0].meta || '')), c1);
   check('the chip reads "Artifacts · 1"', verdictOf(/Artifacts · 1/.test(await evalJs(CHIP))), await evalJs(CHIP));
-  await cdp('Page.reload', {}); await reattach();
+  await reloadLanded();   // r9561: the landing by its own request, every read across it bounded short
   await waitFor(`(${CARDS}).length >= 1`, 15000); await sleep(600);
   const c1r = await cardsNow();
   check('a reload shows the same card ONCE, still "By subagent Draft the notes"', c1r.length === 1 && c1r[0].key === ':' + NOTES && verdictOf(/By subagent Draft the notes/.test(c1r[0].meta || '')), c1r);
@@ -274,7 +291,7 @@ try {
   console.log('⑤ zh at 390 px: the cards say 移交自 / 子代理; the chip and the cards inside the viewport, no word clipped');
   await evalJs(`localStorage.setItem('vibespace.lang', 'zh'); true`);
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await cdp('Page.reload', {}); await reattach();
+  await reloadLanded();   // r9561: the landing by its own request, every read across it bounded short
   await waitFor(`(${CARDS}).length >= 4`, 20000); await sleep(600);
   const z = await cardsNow();
   check('zh: the hand-over cards say "移交自 helper", the subagent card "子代理 Draft the notes"', z.filter((c) => /移交自 helper/.test(c.meta || '')).length === 3 && gateOf(/子代理 Draft the notes/.test(z.find((c) => c.key === ':' + NOTES)?.meta || '')) && !z.some((c) => /Handed over|By subagent/.test(c.meta || '')), z);
@@ -317,6 +334,27 @@ try {
     check(`CONTROL (${FONT}): the strip has no fold (no ⋯, no folded chip); the Artifacts chip planted hidden leaves the row (${!hiddenShown}) and is back when taken off (${backShown})`, noFold === true && hiddenShown === false && backShown === true, { noFold, hiddenShown, backShown });
   }
   await evalJs(`localStorage.removeItem('vibespace.lang'); true`);
+  // r9561 RED (record 3336's form, scaled to a 5 s window): the same reload with its FIRST read LOST on purpose — THE CURE's FORM (each read
+  // bounded 0.5 s and asked again; the landing the Document's own request, then a read) sees it; THE RELEASE's FORM (each read bounded 7.5 s
+  // — longer than its window, as 30 s was against 15–20 s — the landing a read alone) reads NO landing
+  const reloadFor = async (form) => {
+    const t0 = Date.now(), mark = docs.length;
+    await cdp('Page.reload', {});
+    lostReads.n = 1;
+    let landed = null, doc = null;
+    while (Date.now() - t0 < 5000 && landed == null) {
+      if (form === 'cure' && doc == null) doc = docAt(mark, '/', t0);
+      const x = await evb('(() => ({ ready: document.readyState, app: !!window.app }))()', form === 'cure' ? 500 : 7500);
+      if (x && !x.__err && x.ready === 'complete' && x.app && (form !== 'cure' || doc != null)) landed = Date.now() - t0;
+      await sleep(20);
+    }
+    const lostSpent = lostReads.n === 0; lostReads.n = 0;
+    return { form, landed, doc, lostSpent, ms: Date.now() - t0 };
+  };
+  const rfCure = await reloadFor('cure'); await reattach();
+  const rfRel = await reloadFor('release'); await reattach();
+  check(`(r9561) the cure's wait over a page that reloads, its first read LOST: the document asked ${rfCure.doc} ms after the reload, the page read there ${rfCure.landed} ms after it — the lost read asked again`, rfCure.lostSpent === true && rfCure.doc != null && rfCure.landed != null, rfCure);
+  check(`RED «the release's wait» (a read bounded longer than its window, the landing a read alone): its first read lost, it reads NO landing (${rfRel.landed}) in its window — the hosted run's shape, reproduced`, rfRel.lostSpent === true && rfRel.landed == null, rfRel);
   check('no page error', pageErrors.length === 0, pageErrors.slice(0, 3));
 } catch (e) {
   failed++; console.error('✗ threw:', e && e.stack || e);
