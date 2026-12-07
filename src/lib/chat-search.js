@@ -82,7 +82,7 @@ export function searchStatusWords({ n = 0, idx = 0, q = '', going = false, notSe
   const end = [stalled ? t('Press Enter to search again') : '', miss ? landMissWords(miss) : ''];   // r9484: past AGAIN_MAX (Enter searches again); a hit not shown on its own card
   if (going) return [idx ? t('{idx}/{n} for «{q}» — searching older…', { idx, n, q }) : t('{n} found for «{q}» — searching older…', { n, q }), old, ns, ...end].filter(Boolean).join(' · ');
   if (!n && failed) return [searchFailedWords(failed), old, ns, ...end].filter(Boolean).join(' · ');
-  if (!n && !searched) return [t('Nothing searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»
+  if (!n && !searched) return [t('No line of the file searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»
   if (!n) return [ns ? t('No results in what was searched') : t('No results'), old, ns, ...end].filter(Boolean).join(' · ');
   return [`${idx}/${n}`, old, ns, failed ? searchFailedWords(failed) : '', ...end].filter(Boolean).join(' · ');
 }
