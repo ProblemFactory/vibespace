@@ -64,7 +64,7 @@ PAGES['/iframe-other'] = page(`<p>a frame of another site</p><iframe src="http:/
 // not govern the capture: the first reading refused every page by the ratio)
 const browsers = [];
 async function launch(dpr) {
-  const port = await freePort(), dir = scratch(`picture-real-chrome-${String(dpr).replace('.', '_')}`);
+  const port = await freePort(), dir = scratch(`picture-real-chrome-${String(dpr).replace('.', 'p')}`);   // the scratch helper's own alphabet: lower-case letters, digits, hyphens (1.5 ⇒ 1p5)
   const { child } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none', '--window-size=600,900', `--force-device-scale-factor=${dpr}`, `--user-data-dir=${dir}`, 'about:blank'], { suite: 'test-browser-picture-real' });
   const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const b = { dpr, port, dir, child, ws: version.webSocketDebuggerUrl };
