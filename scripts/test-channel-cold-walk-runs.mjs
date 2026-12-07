@@ -6,8 +6,11 @@
 //      copy) · L15 a run segment unreadable for one page, then back (never kept short) · L16 a late page with the cursor inside a run (the
 //      cursor never goes back; RED the page sent back to the run's first key, in a copy) · L17 a line that does not parse inside a run ·
 //      L18 two accounts with a run at the same time · L7b the agents' cursor whose thread moves up (C4d's class: a repeat, never a gap).
+//      主开发 r9765: L14p the same torn runs on the person's list (RED an empty page handing back the ask's own cursor — the stand-still's
+//      own red) · L14a the hop bound over a lasting read fault: «not read now» while it lasts, never «moved» (RED today's tail place) ·
+//      every layout's red FORMED only by its own failure words (a copy that threw proves nothing).
 //   W THE READER's RUN ORDERS: W1 the unreadable list bounded (RED the whole list) · W2 never kept short (RED the old keep) · W3 a forget
-//      overtaking a build (RED kept after the forget) · W4 two asks sharing one build.
+//      overtaking a build — the reader says the build was in flight (RED kept after the forget) · W4 two asks sharing one build.
 // Run: node scripts/test-channel-cold-walk-runs.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -53,14 +56,18 @@ try {
   console.log('B6 THE WALK\'s ORACLE, ITS SECOND FOLLOW (主开发 r9640): six runs left out, a segment back after a page, a late page, a line that does not parse, two accounts\' runs at one time, the agents\' moved cursor');
   {
     const O = coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchored });
-    const { at, th, run, span, chunk, ALL, PA, PB, TA, block, tear, born, spoil, CDo, PERSON0, ENG_HOPEND, ENG_LATEBACK } = O;
+    const { at, th, run, span, chunk, ALL, PA, PB, TA, block, tear, born, spoil, CDo, PERSON0, ENG_HOPEND, ENG_LATEBACK, ENG_STILL } = O;
     const LAYOUTS = [
       { name: 'L14 six long runs back to back, each read to its end with nothing to show (r9640 (2): a hop bound is never an end)', lists: ['agent'],
         // each run its own segment, every one torn before the first page (a page reads its lines, none read: torn, counted) — so each run is
         // NAMED while still live and read to its end with no row; the bound is met at the fifth
         A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 401, 401]) }), B: () => ({ chunks: [] }), need: ['agent'],
         between: (p, W) => { if (p === 0) for (let k = 5; k >= 0; k--) tear(W, PA, k); },   // the last first: a torn file leaves the list the next index reads
-        red: { name: 'the hop bound an end', lists: ['agent'], eng: ENG_HOPEND } },
+        red: { name: 'the hop bound an end', lists: ['agent'], eng: ENG_HOPEND, words: 'the walk ENDED' } },
+      { name: 'L14p the same six torn runs on the person\'s list — empty pages that move on (r9765 (c): the stand-still\'s own red)', lists: ['person'], need: ['person'],
+        A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 401, 401]) }), B: () => ({ chunks: [] }),
+        between: (p, W) => { if (p === 0) for (let k = 5; k >= 0; k--) tear(W, PA, k); },
+        red: { name: 'an empty page handing back the ask\'s own cursor', lists: ['person'], eng: ENG_STILL, words: 'stood still' } },
       { name: 'L15 a run\'s segment that cannot be read for one page, then back — its threads come in order (r9640 (3): never kept short)', lists: ALL, need: ALL,
         A: () => ({ chunks: chunk([...run('r', at(20), 450, (i) => ({ ops: i % 5 === 0 })), ...span('o', 30, 40, (i) => ({ ops: i % 2 === 0 }))], [200, 150]) }),
         between: (() => { const back = new Map(); return (p, W) => { if (p === 0) back.set(W, block(W, PA, 1)); if (p === 1 && back.get(W)) { back.get(W)(); back.delete(W); } }; })() },
@@ -68,7 +75,7 @@ try {
         A: () => ({ chunks: chunk([...run('r', at(20), 600, { ops: true }), ...span('o', 30, 34)], [300]) }), B: () => ({ chunks: [] }),
         // page 2's run read HELD past the person's wait (the store's runPage answered 300 ms late, the wait 50 ms) — a late page for sure
         between: (p, W) => { const c = W.e.store.cold; if (p === 2) { W.realRunPage = c.runPage; c.runPage = (...a) => new Promise((z) => setTimeout(() => z(W.realRunPage(...a)), 300)); CDo.PERSON_MS = 50; } if (p === 3) { c.runPage = W.realRunPage; CDo.PERSON_MS = PERSON0; } },
-        red: { name: 'the late page sent back to the run\'s first key', lists: ['person'], eng: ENG_LATEBACK } },
+        red: { name: 'the late page sent back to the run\'s first key', lists: ['person'], eng: ENG_LATEBACK, words: ' where the plain order has ' } },
       { name: 'L17 a line that does not parse inside a run, before its first order (the line\'s own verdict tears its segment)', lists: ALL, need: ALL,
         A: () => ({ chunks: chunk([...run('r', at(20), 450, (i) => ({ ops: i % 5 === 0 })), ...span('o', 30, 40, (i) => ({ ops: i % 2 === 0 }))], [200, 150]) }),
         between: (p, W) => { if (p === 0) spoil(W, PA, 1, 'r200'); } },
@@ -80,6 +87,45 @@ try {
         between: async (p, W, kind, last) => { if (p !== 2) return; const k = W.lastShown; if (!k) return; const c = W.accts[PA].cold.get(k.slice(PA.length + 1)); if (c) await born(W, PA, [{ ...c, lastAt: TA + 5000 }]); } },
     ];
     await O.runLayouts(LAYOUTS);
+    // L14a (主开发 r9765 (a)): AT THE HOP BOUND WITH A LASTING READ FAULT — the place the agent's page carries is the run's last LIVE
+    // line: while the fault lasts the agent is told «not read now» (the not-read class: ask again), once it ends the walk goes on to its
+    // end; never «the place moved» for good. The fifth run in two segments — its first cannot be read (a name that is no file), its
+    // second torn; every other run torn. RED today's tail place (the run's last line at its time, torn or not), in a copy.
+    {
+      const ST_REL = 'src/channel-cold-store.js', CH_REL = 'src/channel-store.js', EN_REL = 'src/server/channels-engine.js';
+      const rd = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+      const TAIL_OLD = () => {
+        const st = MC.write(ST_REL, anchored(rd(ST_REL), "    const p = X.lastLiveAt(g, Number(at));   // r9765 (a): the run's last LIVE line — a torn one would send the agent back to the start\n    if (p < 0) return null;\n",
+          "    const p = X.seekBelow(g, Number(at)) - 1;\n    if (p < 0 || g.A[g.T[p]] !== Number(at)) return null;\n", "today's tail place"), 'tail-old');
+        const ch = MC.write(CH_REL, anchored(rd(CH_REL), "require('./channel-cold-store.js')", `require(${JSON.stringify(st)})`, 'the cold store copy'), 'tail-old');
+        let en = anchored(rd(EN_REL), "const { createChannelStore, pauseDoorsOf } = require('../channel-store.js');", `const { createChannelStore, pauseDoorsOf } = require(${JSON.stringify(ch)});`, 'the channel store copy');
+        en = anchored(en, "const { walkSliced, WALK_SYNC_ROWS, WALK_SLICE_MS } = require('../channel-store.js');", `const { walkSliced, WALK_SYNC_ROWS, WALK_SLICE_MS } = require(${JSON.stringify(ch)});`, 'the channel store copy (its walk)');
+        return MC.load(EN_REL, en, 'tail-old');
+      };
+      const tailLeg = async (tag, eng) => {
+        const L = { A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 200, 201, 401]) }), B: () => ({ chunks: [] }), ...(eng ? { eng } : {}) };
+        const W = await O.world(tag, L);
+        tear(W, PA, 6); tear(W, PA, 5);   // the last first: a torn file leaves the list the next index reads
+        const back = block(W, PA, 4);
+        for (const k of [3, 2, 1, 0]) tear(W, PA, k);
+        const codes = [], shown = [];
+        let cur = null, moved = 0, ended = false;
+        for (let p = 0; p < 12 && !ended; p++) {
+          if (p === 7) back();   // the fault ends
+          const r = await O.pageOf(W, 'agent', cur, 100, null);
+          if (r.refused) { const code = r.refused && r.refused.code; codes.push(code); if (code === 'older-place-moved') { moved++; cur = null; } continue; }
+          codes.push(`page ${r.keys.length}`); shown.push(...r.keys);
+          if (!r.next) ended = true; else cur = r.next;
+        }
+        return { codes, moved, ended, shown, want: O.setOf(W, 'agent', null).map((x) => x.key) };
+      };
+      const g = await tailLeg('l14a');
+      const notRead = g.codes.filter((c) => c === 'archive-unreadable').length;
+      ok(g.moved === 0 && notRead >= 1 && g.ended && JSON.stringify(g.shown) === JSON.stringify(g.want),
+        `L14a the hop bound over a lasting read fault: «not read now» ${notRead} time(s) while it lasted, «moved» ${g.moved}; once it ended the walk listed ${g.shown.length} of ${g.want.length} to its end (${g.codes.join(', ')})`, g);
+      const r = await tailLeg('l14a-red', TAIL_OLD);
+      ok(r.moved >= 2, `RED (today's tail place, in a copy): the agent told «the place moved» ${r.moved} times — at every restart, after the fault ended too (${r.codes.join(', ')})`, r);
+    }
   }
   console.log('W THE READER\'s RUN ORDERS (主开发 r9640): the unreadable list bounded, never kept short, a forget overtaking a build, two asks sharing one');
   {
@@ -116,16 +162,16 @@ try {
       await s.runPage(ACCT, s.genOf(ACCT), TR, null, 400);   // one kept
       const p = s.runPage('acct-made-up-b', s.genOf('acct-made-up-b'), TR, null, 400).catch(() => null);   // a build in flight
       await new Promise((z) => setImmediate(z));   // the run's ask posted first (its slot takes a turn), then the forget overtakes its build
-      await s.forgetMemory('acct-made-up-b'); await p;
+      const fr = await s.forgetMemory('acct-made-up-b'); await p;
       await s.runPage(ACCT, s.genOf(ACCT), TR, null, 400);   // the reader's word on what it keeps now
       const row = s.cacheCensus().find((x) => x.name === 'channel cold run orders');
-      return { runs: row ? row.count : null };
+      return { runs: row ? row.count : null, inFlight: fr ? fr.buildsInFlight : null };
     };
     const g3 = await w3('w3');
-    ok(g3.runs === 1, `W3 a build its account's forget overtook: the reader keeps ${g3.runs} run order (the live account's only)`, g3);
+    ok(g3.runs === 1 && g3.inFlight >= 1, `W3 a build its account's forget overtook (the reader says ${g3.inFlight} build(s) of that account in flight at the forget): it keeps ${g3.runs} run order (the live account's only)`, g3);
     const LATEKEEP = MC.write(WK_REL, anchored(WK_TXT, '  if (!bad.length && run.bytes <= m.keepBytes && !forgotten(m)) {', '  if (!bad.length && run.bytes <= m.keepBytes) {', 'kept after the forget'), 'keep-forgotten');
     const r3 = await w3('w3-red', LATEKEEP);
-    ok(r3.runs === 2, `RED (kept after the forget, in a copy): ${r3.runs} run orders kept, the forgotten account's among them`, r3);
+    ok(r3.runs === 2 && r3.inFlight >= 1, `RED (kept after the forget, in a copy; ${r3.inFlight} build(s) in flight at the forget): ${r3.runs} run orders kept, the forgotten account's among them`, r3);
     // W4 (smaller): two asks of one run at once share ONE build — the kept bytes are one order's
     const { s: s4a } = await storeOf('w4-one', [450]); await s4a.runPage(ACCT, s4a.genOf(ACCT), TR, null, 400);
     const one = s4a.cacheCensus().find((x) => x.name === 'channel cold run orders');

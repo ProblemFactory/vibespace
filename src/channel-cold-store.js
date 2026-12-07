@@ -646,8 +646,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function runTailPlace(acct, at) {
     const A = accts.get(acct), g = A && !A.gone ? A.gen : null;
     if (!g) return null;
-    const p = X.seekBelow(g, Number(at)) - 1;
-    if (p < 0 || g.A[g.T[p]] !== Number(at)) return null;
+    const p = X.lastLiveAt(g, Number(at));   // r9765 (a): the run's last LIVE line — a torn one would send the agent back to the start
+    if (p < 0) return null;
     const o = g.T[p], t = g.table.find((x) => o >= x.first && o < x.first + x.rows);
     return t ? { seg: t.seg, line: o - t.first, lastAt: g.A[o] } : null;
   }
@@ -774,7 +774,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     accts.delete(acct);
     if (A) dropMemory(A);
     if (!worker) return Promise.resolve({ forgotten: true, open: 0, memory: true });   // the memory only: nothing of the disk was asked
-    return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open, memory: true }), (e) => ({ forgotten: false, code: e.code }));
+    return call('forget', { dir: folder }).then((r) => ({ forgotten: true, open: r.open, memory: true, buildsInFlight: r.buildsInFlight || 0 }), (e) => ({ forgotten: false, code: e.code }));
   }
   /** C3: the births over a live cold copy by a road that did not read it, this process (THE NET's count) */
   const bornOverCold = (acct) => { const A = accts.get(acct); return A ? A.bornOverCold : 0; };

@@ -17781,6 +17781,8 @@ export default {
   "older mail": "以前のメール",
   "older mail — checked for new mail once it is opened": "以前のメール —— 開いたときに新着を確認します",
   "Older mail is being read…": "以前のメールを読み込み中…",
+  "Older mail is not read yet — it is read when this list reaches its end": "以前のメールはまだ読み込まれていません — 一覧の最後まで進むと読み込みます",   // B-f37d C5 unit C's follow (主开发 r9765 (1))
+  "{n} conversations here · older mail not read yet": "ここに {n} 件の会話 · 以前のメールはまだ読み込まれていません",
   "The older mail of this account cannot be read now": "このアカウントの以前のメールは今は読めません",
   // B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 line 8): the search over older mail — its states and its open count
   "Searching older mail…": "以前のメールを検索しています…",

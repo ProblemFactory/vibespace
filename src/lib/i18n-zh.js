@@ -17782,6 +17782,8 @@ export default {
   "older mail": "更早邮件",
   "older mail — checked for new mail once it is opened": "更早邮件 —— 打开后才检查新邮件",
   "Older mail is being read…": "正在读取更早的邮件…",
+  "Older mail is not read yet — it is read when this list reaches its end": "更早的邮件还没有读取 —— 列表滚到底时读取",   // B-f37d C5 unit C's follow (主开发 r9765 (1))
+  "{n} conversations here · older mail not read yet": "此处 {n} 个会话 · 更早的邮件还没有读取",
   "The older mail of this account cannot be read now": "这个账号的更早邮件现在读不到",
   // B-f37d C4b (lane hub-loop-stalls, 主开发 r8892 line 8): the search over older mail — its states and its open count
   "Searching older mail…": "正在搜索更早的邮件…",

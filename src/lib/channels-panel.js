@@ -72,7 +72,7 @@ import { routeErrorText, groupErrorText, statusTagParts, viewSwitchText } from '
 import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
 import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou } from './channel-groups-view.js';   // lane channels-fold-default
 // design 008 (B-3cf8): the rows this panel HOLDS — the first read + every page read, keyed (PURE)
-import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList } from './channel-rows.js';
+import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount } from './channel-rows.js';
 import { afterCursor, PAGE_MAX, listRowModel, attentionPolicy, ATTENTION_RULES, firstScreenSplit } from '../channel-focus.js';
 // lane attention-predicate-shared (design q-044 decision 7): the first screen's 「需要我」 is the attention list's (PURE: the
 // bands, the cap, the folds by band, the owner's switches — the For-you tray's own functions)
@@ -1650,6 +1650,7 @@ export function renderChannelsPanel(app, c) {
     const code = l ? l.coldCode : null, words = [];
     if (code === 'archive-not-ready' || code === 'cold-not-ready' || states.includes('pending')) words.push(t('Older mail is being read…'));
     else if (code || states.includes('failed') || states.includes('held')) words.push(t('The older mail of this account cannot be read now'));
+    else if (states.includes('unread')) words.push(t('Older mail is not read yet — it is read when this list reaches its end'));   // B-f37d C5 unit C's follow (主开发 r9765 (1)): not read is never empty
     // B-f37d C4b (主开发 r8892 lines 1 and 8): THE SEARCH's STATE in words — searching, a part not searched (counted, never «empty»),
     //  further down as one scrolls, many searches running; «No conversation matches» is drawn only at «done»
     const ss = a && typeof a.state === 'string' ? a.state : null;
@@ -2252,9 +2253,10 @@ export function renderChannelsPanel(app, c) {
     // design 008: the account's numbers are the kept facts (its rows are the head + the pages read)
     const total = accountCount(a, listed.length);
     const unreadN = a.scheduler && Number.isFinite(a.scheduler.unread) ? a.scheduler.unread : listed.reduce((n, x) => n + (Number(x.unread) || 0), 0);
-    const cntText = String(total);
+    const archiveUnread = !!(a.archive && a.archive.state === 'unread');   // B-f37d C5 unit C's follow (r9765 (1)): never drawn as the whole
+    const cntText = cardCount(total, a.archive);
     if (cnt.textContent !== cntText) cnt.textContent = cntText;
-    const cntTitle = unreadN ? t('{n} conversations · {k} unread', { n: total, k: unreadN }) : t('{n} conversations', { n: total });
+    const cntTitle = archiveUnread ? t('{n} conversations here · older mail not read yet', { n: total }) : unreadN ? t('{n} conversations · {k} unread', { n: total, k: unreadN }) : t('{n} conversations', { n: total });
     if (cnt.title !== cntTitle) cnt.title = cntTitle;
     foldBits(fold, unreadN, fo.needN);
     edit.title = t('Edit the account (client, filters, push)');
