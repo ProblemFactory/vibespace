@@ -139,7 +139,6 @@ const HANDED = {   // the row's site hands something other than the live convers
   'linkMemberOf|src/server/usage-pool-engine.js|sendColdRestart': 'the restart\'s landing: the move\'s own target, else the link a cold restart reads (a restarted process reads its link)',
   'wallKeyFor|src/server/usage-pool-engine.js|sendColdRestart': 'asked of a stand-in session naming where the restart lands: the identity the guard judges the restart under',
   'linkMemberOf|src/server/usage-pool-engine.js|hubStart': 'the hub road\'s landing, as the page road\'s: the move\'s target, else the link a cold restart reads',
-  'linkMemberOf|src/server/usage-pool-engine.js|terminalMovePlan': 'B-ca30 unit 2: the press\'s landing when its wait wanted none — the link a cold restart reads, as the restart door\'s; the same member as the one answer is «no target» (nothing moved)',
   'wallKeyFor|src/server/usage-pool-engine.js|hubStart': 'asked of a stand-in session naming where the hub\'s restart lands',
   'spendGuard.authorize|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s own login, handed as the identity (no conversation)',
   'writeCodexReading|src/server/usage-pool-engine.js|writeResetCreditViaHelper': 'the reset helper\'s reading, filed under the login it ran on (no conversation)',
@@ -1064,6 +1063,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     'poolCurrentFor|sweepNonMemberLinks': 'a link to a member no longer in the pool, swept',
     'linkMemberOf|requestHeldRestart': 'where a held restart LANDS: the new process reads the link (the held member is the one it leaves)',
     'linkMemberOf|restartLine': 'the restart\'s line: «to» the link the new process reads (its «from» is the held member)',
+    'linkMemberOf|terminalMovePlan': 'B-ca30 unit 2: where the press LANDS when its wait wanted no target — the link the new process reads (the member it stays on is the one answer; the same member is «no target», nothing moved)',
     'poolCurrentFor|notePoolAuthFailure': 'the link a sign-in failure\'s eviction re-points (its own road); the member that failed is the one answer (servedMemberOf, its own row) — the pool stage\'s cure (r9268)',
   };
   const DERIVED_P = {   // resolver|fn → the site asks sessionBillingMember first (the hold, then the link); the link only where that says nobody
