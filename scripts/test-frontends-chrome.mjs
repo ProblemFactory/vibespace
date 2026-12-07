@@ -529,7 +529,7 @@ try {
   // 主开发 r9857 (ii): the protocol's frame event may carry data frames only, so THE CLOSE's CODE is read in the page itself: a listener on
   // the app's own socket (app.ws.ws) records its close event (code, clean, reason); attached before the press and to each socket the
   // page makes after it, at every read of the wait below. It only listens; nothing of the page's own handling changes
-  const WATCH_WS = "(() => { const s = window.app && app.ws && app.ws.ws; const log = (window.__vs14bWs = window.__vs14bWs || []); if (s && !s.__vs14b) { s.__vs14b = true; const r = { seen: Date.now(), state: s.readyState }; log.push(r); s.addEventListener('close', (e) => { r.closed = Date.now(); r.code = e.code; r.clean = e.wasClean; r.reason = String(e.reason || '').slice(0, 80); }); } return log.slice(-12).map((r) => ({ ...r })); })()";
+  const WATCH_WS = "(() => { const s = window.app && app.ws && app.ws.ws; const log = (window.__vs14bWs = window.__vs14bWs || []); if (s && !s.__vs14b) { s.__vs14b = true; const r = { seen: Date.now(), state: s.readyState }; log.push(r); s.addEventListener('close', (e) => { r.closed = Date.now(); r.code = e.code; r.clean = e.wasClean; r.reason = String(e.reason || '').slice(0, 80); try { sessionStorage.setItem('vs-suite-14b-close', JSON.stringify({ closed: r.closed, code: r.code, clean: r.clean, reason: r.reason })); } catch (x) { } }); } return log.slice(-12).map((r) => ({ ...r })); })()";
   let pageWs = await evq(WATCH_WS); if (!Array.isArray(pageWs)) pageWs = [];
   try { await cdp('Inspector.enable'); } catch { }   // r9862 (3): its crash event
   const polls = [];   // r9862 (3): each read of the wait below — the page's path and ready state, or how the read ended
@@ -553,6 +553,12 @@ try {
     const after = socks.filter((x) => x.at >= pressedAt).map((x) => ({ ev: x.ev, sock: openAtPress.includes(x.id) ? 'open at the press' : 'made after it', ms: x.at - pressedAt, ...(x.status != null ? { status: x.status } : {}), ...(x.said ? { said: x.said } : {}) }));
     const reads = [...homes.values()].filter((h) => h.at >= pressedAt).map((h) => ({ asked: h.at - pressedAt, answered: h.answeredAt != null ? h.answeredAt - pressedAt : null, ...(h.status != null ? { status: h.status } : {}), ...(h.failed ? { failed: h.failed } : {}) }));
     const own = pageWs.map((r) => ({ seen: r.seen - pressedAt, stateThen: r.state, ...(r.closed ? { closed: r.closed - pressedAt, code: r.code, clean: r.clean, reason: r.reason } : { closed: false }) }));
+    // 主开发 r9887: the page's close record KEPT in the tab's own storage (it survives the page's own navigation, same origin), read after
+    // the wait wherever the page is — on green the page leaves a few ms after the close, before the next read of its document
+    let keptClose = await evq("sessionStorage.getItem('vs-suite-14b-close')");
+    try { keptClose = keptClose && typeof keptClose === 'string' ? JSON.parse(keptClose) : keptClose; } catch { }
+    if (keptClose && typeof keptClose === 'object' && Number.isFinite(keptClose.closed)) keptClose = { ...keptClose, closed: keptClose.closed - pressedAt };
+    try { await evq("(sessionStorage.removeItem('vs-suite-14b-close'), true)"); } catch { }
     const holds = pageHolds.filter((x) => x.at >= pressedAt).map(({ at, ...x }) => ({ ...x, ms: at - pressedAt }));
     {   // 主开发 r9862 (3): the wait's reads (equal neighbours collapsed: from / to ms, how many), every document request of any path after
         // the press (its own wall time), the page's faults, the hub's own journal line of that lock
@@ -563,7 +569,7 @@ try {
       console.log(`  · ⑭b THE PRINT (主开发 r9862): the wait's reads ${JSON.stringify(runs.slice(0, 30).map(({ k, ...r }) => ({ ...JSON.parse(k), ...r })))}${runs.length > 30 ? ` (+${runs.length - 30})` : ''}; every document request after the press ${JSON.stringify(docsAfter.slice(0, 20))}; the page's faults ${JSON.stringify(faults.slice(0, 20))}; the hub's journal of that lock «${lockLine.slice(-160)}»`);
     }
     console.log(`  · ⑭b THE PRINT (主开发 r9861): the page's dialogs and navigations asked, scheduled, cleared, started or committed after the press (ms) ${JSON.stringify(holds.slice(0, 40))}${holds.length > 40 ? ` (+${holds.length - 40})` : ''}`);
-    console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
+    console.log(`  · ⑭b THE PRINT (主开发 r9855 / r9857 / r9887): THE PAGE's OWN SOCKETS, from their close events (ms after the press; seen = when the listener went on) ${JSON.stringify(own)}; the close KEPT in the tab's storage, read after the wait ${JSON.stringify(keptClose === undefined ? null : keptClose)}; the browser's /ws events (connections open at the press ${openAtPress.length}) ${JSON.stringify(after.slice(0, 40))}${after.length > 40 ? ` (+${after.length - 40})` : ''}; every read of the home route after the press (ms) ${JSON.stringify(reads.slice(0, 40))}${reads.length > 40 ? ` (+${reads.length - 40})` : ''}`);
   }
   await shot('frontends-lock-signin-landed-en.png');
   const carriedS = await ev("sessionStorage.getItem('vibespace.lockedFrontends')");
