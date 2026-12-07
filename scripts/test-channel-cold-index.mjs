@@ -91,7 +91,8 @@ try {
     ok(k2.length === 1 && X.lineAt(ix, k2[0]).seg === 9 && c.rows === 5 && c.dead === 1 && c.live === 4, `k2 in segments 5 and 9: only segment 9's copy answers; counts ${JSON.stringify(c)}`);
     const pageKeys = X.pageCandidates(ix, null, 10).map((o) => keys[o]);
     ok(pageKeys.length === 4 && new Set(pageKeys).size === 4, `the page holds each key once (${pageKeys.join(', ')})`);
-    const NO_DEAD = anchored(SRC, 'if (segOf(K[k]).seg !== top) F[K[k]] |= DEAD;', 'if (false) F[K[k]] |= DEAD;', 'the dead rule');
+    // C5 unit A1: the build's sliced twin (fromSegmentsAsync) carries the same rule — the copy cuts both roads
+    const NO_DEAD = anchored(SRC, 'if (segOf(K[k]).seg !== top) F[K[k]] |= DEAD;', 'if (false) F[K[k]] |= DEAD;', 'the dead rule (both roads)', { count: 2 });
     const red = copy(NO_DEAD, 'no-dead'), rix = red.fromSegments(segs.map((g) => g.seg)), rc = red.counts(rix);
     ok(rc.live === 5 && red.lookup(rix, FMT.printOf(ACCT, 'k2')).length === 2, `RED (the dead rule cut, in a copy): the lower copy kept — counted twice (${JSON.stringify(rc)})`);
   }
@@ -117,7 +118,8 @@ try {
       `the old index byte for byte; the new one: ${JSON.stringify(c)} (m2's older copy dead, m1's shadow carried)`);
     let refusedLower = false; try { X.merge(nx, segs[0].seg); } catch { refusedLower = true; }
     ok(refusedLower, 'a segment number not above the last one is refused (a segment is written once; numbers only rise)');
-    const IN_PLACE = anchored(SRC, '  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);\n  H.set(ix.H);', '  const H = ix.H, A = ix.A, O = ix.O, F = ix.F;\n  if (false) H.set(ix.H);', 'new arrays for a merge');
+    // C5 unit A1: the merge's sliced twin (mergeAsync) makes its arrays the same way — the copy writes in place on both roads
+    const IN_PLACE = anchored(SRC, '  const H = alloc(Float64Array, n), A = alloc(Float64Array, n), O = alloc(Uint32Array, n), F = alloc(Uint8Array, n);\n  H.set(ix.H);', '  const H = ix.H, A = ix.A, O = ix.O, F = ix.F;\n  if (false) H.set(ix.H);', 'new arrays for a merge (both roads)', { count: 2 });
     let shared = false; try { const red = copy(IN_PLACE, 'in-place'), rix = red.fromSegments([segs[0].seg]), rnx = red.merge(rix, segs[1].seg); shared = rnx.H === rix.H && rnx.F === rix.F; } catch { shared = true; }
     ok(IN_PLACE !== SRC && shared, 'RED (the merge writing into the arrays it was handed, in a copy): the new generation shares the old one\'s arrays — a reader of the old index reads them change');
     // THE TAIL (the ten lines' 5): what landed since this generation is looked at BEFORE the arrays; once a generation holds its
