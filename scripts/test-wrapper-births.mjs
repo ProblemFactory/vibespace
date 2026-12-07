@@ -165,7 +165,7 @@ try {
         "restartChild(wantBypass ? 'allow and retry' : 'the retry\\'s bypass ends');": 'a retry\'s bypass',
         "else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }": 'a setting applied',
         "if (retryBypass && !activePrompt?.opts?.retry) { retryBypass = false; restartChild('stop: the dropped retry\\'s bypass ends'); }": 'the Stop (a dropped retry\'s bypass) — restartChild: its spawn waits for the old child\'s exit',
-        "if (fwd) { fwd.cancelled = true; restartChild('stop', true); }": 'the Stop, FIRST (law 6) — restartChild closes the old child\'s stdin at once; its spawn waits for that child\'s exit',
+        "if (fwd) { markCancelled(fwd, 'stop'); restartChild('stop', true); }": 'the Stop, FIRST (law 6) — restartChild closes the old child\'s stdin at once; its spawn waits for that child\'s exit',
       } },
     };
     const sitesOf = (src, fns) => {
