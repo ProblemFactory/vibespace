@@ -41,6 +41,11 @@
 //      real line name a ref (the function's own reader, PV.refLine), does the table hold exactly those refs, the NAME the table holds
 //      for each kind (an editable region with the role combobox or searchbox, a button input and a select with no label added), the
 //      state words the driver prints; JUDGED: what crosses; PRINTED: what an asker loses by the refused forms, measured.
+//   ⑧ row B-98ea unit 2d's follow (主开发 r9750 (b), the offer accepted) — A REAL PICTURE on the keeper's HEADED launch: the driver types a
+//      name and a secret into the suite's own page; a REAL mediator (src/server/cdp-mediator.js) mints the scope grant for that tab; the
+//      PRODUCT's taker (its worker, a real socket, the real cover worker) takes it through that grant; this suite's own read of the
+//      fields' boxes on the browser's own endpoint (never the taker's) and the picture's pixels: every pixel of each field's box is the
+//      cover's; the calls the scope road let through are said. A picture not taken is RED with its reason (a scene that cannot form).
 // With no named driver it prints DRIVER.skip's sentence (the runner's NO READING), never a green; a scene that cannot form with a
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
@@ -142,6 +147,7 @@ const srv = http.createServer((q, r) => {
   if (q.url.startsWith('/soon-url')) { r.end('<!doctype html><title>soon</title><p id="s">soon</p><script>setTimeout(()=>{location.replace(\'/page\');},3000);</script>'); return; }
   if (q.url.startsWith('/soon-load')) { r.end('<!doctype html><title>soon</title><script>setTimeout(()=>{location.replace(\'/slow\');},800);</script>'); return; }
   if (q.url.startsWith('/fields')) { r.end(FIELDS); return; }   // ⑤
+  if (q.url.startsWith('/picture')) { r.end('<!doctype html><title>picture</title><style>input,textarea,select{margin:8px;color:#e00;background:#ffe;font:18px sans-serif}</style><p id="pw">The page\'s own words</p><input id="pname"><input id="ppw" type="password"><textarea id="pnote"></textarea><select id="psel"><option>one choice</option></select>'); return; }   // ⑧ (unit 2d's follow)
   if (q.url.startsWith('/frame-field')) { r.end(FRAME_FIELD); return; }   // ⑤ r8239 (iv)
   if (q.url.startsWith('/reads')) { r.end(READS); return; }   // ⑥ r8474
   if (q.url.startsWith('/slow')) { r.setHeader('cache-control', 'no-store'); r.end('<!doctype html><title>slow</title><p id="slow">slow</p><img src="/slow-img" alt="">'); return; }
@@ -573,6 +579,42 @@ try {
     }
     const formed = measured.filter((m) => m.formed), pasting = formed.filter((m) => m.pasted).map((m) => m.chord);
     ok(formed.length > 0 && pasting.every((c) => named.includes(c)), `③ every chord the driver pasted with (${pasting.join(', ') || 'none'}) is one the table refuses by name — the table's refusal is the one thing between a linked asker and that clipboard (${formed.length} of ${CHORDS.length} measures formed)`, measured);
+  }
+  // ── ⑧ row B-98ea unit 2d's follow (主开发 r9750 (b)): A REAL PICTURE through a REAL mediator's scope grant, by the product's taker ──
+  console.log('⑧ the picture: fields the driver typed into, pictured through a REAL scope grant by the product\'s taker — every pixel of each field\'s box the cover\'s');
+  {
+    const WS = require('ws').WebSocket, PNGm = require('../src/browser-peer-png.js'), PTm = require('../src/server/browser-picture-take.js');
+    const MEDm = require('../src/server/cdp-mediator.js'), Mm = require('../src/browser-mediation.js');
+    await ab(['open', `${ORIGIN}/picture`]);
+    for (const [sel, v] of [['#pname', 'Typed Person Name'], ['#ppw', 'a-secret-typed'], ['#pnote', 'a typed note']]) await ab(['fill', sel, v]);
+    const tl = await ab(['tab', 'list', '--json']);
+    const tabs = (tl.json && tl.json.data && Array.isArray(tl.json.data.tabs)) ? tl.json.data.tabs : [];
+    const tid = String((tabs.find((t) => t && t.active) || {}).targetId || '');
+    ok(!!tid && !!(rec && rec.cdpUrl), `⑧ the premise: the driver's own tab list names the tab it typed in (${tid || 'none'}) and the keeper's record its browser's endpoint`, { tabs: tabs.length });
+    const med = MEDm.create({ log: quiet });
+    try {
+      const g = await med.grantFor({ profileId: prof.id, browserKey: 'bk-0000p1c7', upstream: rec.cdpUrl, targetIds: [tid], mode: Mm.SCOPE_MODE });
+      const r = await PTm.createTaker({ log: quiet, noteCapture: () => () => {} }).take({ road: async () => ({ ok: true, url: g.url, targetId: tid }) });
+      // this suite's OWN read of the boxes, on the browser's own endpoint (a session of its own, let go after)
+      const raw = new WS(rec.cdpUrl, { maxPayload: 64 * 1024 * 1024 }); await new Promise((res, rej) => { raw.once('open', res); raw.once('error', rej); });
+      let n = 0; const pend = new Map();
+      raw.on('message', (d) => { const m = JSON.parse(String(d)); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } });
+      const call = (method, params = {}, sessionId) => new Promise((res) => { const id = ++n; pend.set(id, res); raw.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params })); });
+      const sid = ((await call('Target.attachToTarget', { targetId: tid, flatten: true })).result || {}).sessionId;
+      const bx = await call('Runtime.evaluate', { expression: `(() => [...document.querySelectorAll('input, textarea, select')].map((e) => { const q = e.getBoundingClientRect(); return { id: e.id, x: q.left, y: q.top, w: q.width, h: q.height }; }).concat((() => { const q = document.getElementById('pw').getBoundingClientRect(); return [{ id: 'words', x: q.left, y: q.top, w: q.width, h: q.height }]; })()))()`, returnByValue: true }, sid);
+      const boxes = (bx.result && bx.result.result && bx.result.result.value) || [];
+      try { await call('Target.detachFromTarget', { sessionId: sid }); } catch { /* let go */ } raw.close();
+      const img = r.ok ? PNGm.decode(r.png) : null;
+      const grey = [...PNGm.COVER_RGBA];
+      const notGrey = (b) => { let bad = 0, all = 0; const x0 = Math.ceil(b.x * r.ratio), y0 = Math.ceil(b.y * r.ratio), x1 = Math.floor((b.x + b.w) * r.ratio), y1 = Math.floor((b.y + b.h) * r.ratio); for (let y = Math.max(0, y0); y < Math.min(img.height, y1); y++) for (let x = Math.max(0, x0); x < Math.min(img.width, x1); x++) { const o = (y * img.width + x) * img.channels; all++; for (let k = 0; k < Math.min(3, img.channels); k++) if (img.pixels[o + k] !== grey[k]) { bad++; break; } } return { bad, all }; };
+      console.log(`  · ⑧ MEASURE on the keeper's headed launch (display ${DISP}): the scope grant let the taker through — ${r.ok ? `TAKEN ${r.width}×${r.height}, ratio ${r.ratio}, ${r.painted} pixels painted` : `NOT TAKEN: ${r.code}${r.why ? ' (' + r.why + ')' : ''}`}; ${boxes.length - 1} fields read on the browser's own endpoint`);
+      ok(r.ok === true, `⑧ the picture TAKEN through the real scope grant (the attach, the domains and auto-attach, the isolated world, the pierced document, the capture all passed the proxy)`, r.ok ? null : r);
+      const fields = boxes.filter((b) => b.id !== 'words'), words = boxes.find((b) => b.id === 'words');
+      const rows = img ? fields.map((b) => [b.id, notGrey(b)]) : [];
+      ok(!!img && fields.length === 4 && rows.every(([, v]) => v.all > 0 && v.bad === 0), `⑧ every pixel of the four fields' boxes (a typed name, a typed secret, a typed note, a chosen option) is the cover's grey`, rows);
+      const wv = img && words ? notGrey(words) : { bad: 0, all: 0 };
+      ok(wv.all > 0 && wv.bad > wv.all / 2, `⑧ the page's own words beside them are NOT covered (${wv.bad} of ${wv.all} pixels not grey)`, wv);
+    } finally { try { med.revoke({ profileId: prof.id, browserKey: 'bk-0000p1c7' }); } catch { /* gone */ } }
   }
 } catch (e) {
   ok(false, 'the run did not throw', String((e && e.stack) || e));
