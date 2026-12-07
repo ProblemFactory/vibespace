@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs, driverHome } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
+import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, endHeld, holdSocketDaemons, verdict, tiedUnder, sameProcess, withoutSession, boundedStop, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
@@ -134,7 +134,7 @@ async function world(tag, { Kmod = Kk, ephemeral = false, second = false } = {})
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : tag === 'eph' ? 'bk-0000e7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
-  const kk = Kmod.create({ daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...(second ? { driveHoldMs: 1500 } : {}) }); // verify r2 #3: one driver at a time (owner ruling A) — the claim lapses after 1.5 s quiet here, 90 s in the product
+  const kk = Kmod.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...(second ? { driveHoldMs: 1500 } : {}) }); // verify r2 #3: one driver at a time (owner ruling A) — the claim lapses after 1.5 s quiet here, 90 s in the product
   const Bp = require('../src/browser-profiles.js');
   const prof = ephemeral ? null : kk.createProfile({ label: 'Mail ' + tag }, { owner: { kind: 'instance', id: null } });
   const TOKEN = 'vsst_bstuck_' + tag;

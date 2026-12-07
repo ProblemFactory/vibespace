@@ -34,7 +34,7 @@ import { scratch, endRootedProcesses, freeDisplay, driverArgs } from './scratch.
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9440): the end holds what the run's keepers start
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop, sameProcess , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9440): the end holds what the run's keepers start
 import { endIdsGraced, idOf, signalRoad } from './lib/ends-by-identity.mjs';   // r7620 K6 (lane bl-windows — the dead display sockets): its X server ends SIGTERM first
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
@@ -206,7 +206,7 @@ const settings = { 'browser.idleTimeoutMs': 600000 };
 const live = new Set();
 const journal = [];
 const jlog = { log(m) { journal.push(String(m)); }, warn(m) { journal.push(String(m)); }, error(m) { journal.push(String(m)); } };
-const mkKeeper = (KM, dataDir = DATA) => KM.create({ daemonTable: heldTable(held), dataDir, homeDir: HOME, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+const mkKeeper = (KM, dataDir = DATA) => KM.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir, homeDir: HOME, env: () => rtEnv, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
   liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false });
 const sessions = new Map();
 const TOKEN = (n) => 'vsst_' + String(n).repeat(24).slice(0, 24);
@@ -321,7 +321,7 @@ console.log('— ③ a display this machine HAS (a private Xvfb) under a config 
     else {
       const D = `:${num}`;
       const rtEnv2 = { ...rtEnv, DISPLAY: D };
-      const k2 = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd2'), homeDir: HOME, env: () => rtEnv2, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+      const k2 = K.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd2'), homeDir: HOME, env: () => rtEnv2, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
         liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnv2, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnv2 }), log: jlog, install: false });
       setupRoutes(k2);
       const s = mkSession('sess-x', KEY_X, 'x');
@@ -347,7 +347,7 @@ console.log('— ⑤ Xvfb installed (a private dir on the PATH), a stale DISPLAY
   else {
     const stale = `:${freeDisplay(process.pid % 7919)}`; // a display number with no socket and no lock (never claimed)
     const rtEnvH = { ...rtEnv, PATH: `${XV}:${NOX}`, DISPLAY: stale, XDG_SESSION_TYPE: 'wayland' };
-    const kH = K.create({ daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd4'), homeDir: HOME, env: () => rtEnvH, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
+    const kH = K.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(ROOT, 'd4'), homeDir: HOME, env: () => rtEnvH, broadcast: null, serverSetting: (x) => settings[x], serverNotice: () => 1, getTelemetry: () => null,
       liveKeys: () => live, runtime: F.createBrowserRuntime({ env: rtEnvH, daemonCwd: () => ({ ok: true, dir: DCWD }) }), facts: F.createBrowserFacts({ env: rtEnvH }), log: jlog, install: false });
     setupRoutes(kH);
     const s = mkSession('sess-h', 'bk-0000e0a4', 'h');

@@ -257,11 +257,11 @@ export const HOME_ROWS = Object.freeze({
     "holdSessions = () => { for (const w of [SA, SB, A, Bw]) { try { askDriverDaemon(held, { bin: REAL_AB, env: { ...BASE_ENV, HOME: w.home, TMPDIR: w.tmp, XDG_RUNTI",
   ], why: 'the driver\'s ONE launch-free question (keeper-record-ends askDriverDaemon: `session info --json`, a session with no daemon answers active:false and none is started) asked at the end for each world\'s own session — no launch (B-1279: its every other driver run attaches by --cdp)' },
   'scripts/test-browser-ephemeral-life.mjs': { sites: [
-    "const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), fac",
-    "const kk = K.create({ dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, install: false,",
+    "const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.",
+    "const kk = K.create({ ...socketPlaces(), dataDir: w.dataDir, homeDir: w.KH, env: () => w.env, serverSetting: w.setting, liveKeys: () => LIVE, log: w.log, instal",
   ], why: 'the world\'s keeper home `w.KH` (a function\'s returned object, which the census does not follow): its config.json is written through driverArgs(...CHROME_QUIET) where the world is made (the pin)', pin: /fs\.writeFileSync\(path\.join\(KH, '\.agent-browser', 'config\.json'\), JSON\.stringify\(\{ args: driverArgs\(\.\.\.CHROME_QUIET\) \}\)/ },
   'scripts/test-browser-ephemeral-wired.mjs': { sites: [
-    "const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), fac",
+    "const composer = (w) => BE.create({ ...socketPlaces(), dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.",
   ], why: 'the world\'s keeper home `w.KH`: its config.json is written through driverArgs(...CHROME_QUIET) where the world is made (the pin)', pin: /fs\.writeFileSync\(path\.join\(KH, '\.agent-browser', 'config\.json'\), JSON\.stringify\(\{ args: driverArgs\(\.\.\.CHROME_QUIET\) \}\)/ },
   'scripts/test-browser-live.mjs': { sites: [
     "const srv = spawn('node', ['server.js'], { cwd: wt, env: { ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPAC",
@@ -271,17 +271,17 @@ export const HOME_ROWS = Object.freeze({
     "const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };",
     "const shell4 = { ...BASE_ENV, HOME: H4, VIBESPACE_API: `http://127.0.0.1:${stub.address().port}`, VIBESPACE_SESSION_TOKEN: 'vsst_stub' };",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
-    "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(), runtime: Ff.crea",
+    "const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
-    "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? 'plugin:' + EID : un",
+    "const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.defaultEngine' ? '",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
-    "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY9]), runtime: F",
+    "const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(",
     "const env9 = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${port9}`, VIBESPACE_SESSION_TOKEN: TOKEN9, VIBESPACE_SESSION_CWD: ",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
-    "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => settings[k], liveKeys: () => new Set([KEYG]), runtime",
+    "const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => settings[k], liveKeys: () => new S",
     "const envG = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${portG}`, VIBESPACE_SESSION_TOKEN: TOKENG, VIBESPACE_SESSION_CWD: ",
     "const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };",
-    "const kk = Kk.create({ dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY10]), runtime: ",
+    "const kk = Kk.create({ ...socketPlaces(), dataDir: path.join(KR, 'data'), homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set(",
     "const env10 = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, VIBESPACE_API: `http://127.0.0.1:${port10}`, VIBESPACE_SESSION_TOKEN: TOKEN10, VIBESPACE_SESSION_CW",
   ], why: '③ r4\'s shell, whose CLI the stub answers with config = NAVCFG (built by driverArgs: §47e), and ⑧ to ⑩\'s thirteen keeper homes, whose browser is the FAKE kernel (an engine fixture\'s executablePath) — no real Chrome there; and the driver\'s ONE launch-free question (`session info --json`) asked for each session found under the run\'s own socket folders (B-1279 driverDaemonsUnder) — no launch' },
   'scripts/test-browser-paired-scope.mjs': { sites: [
@@ -291,8 +291,8 @@ export const HOME_ROWS = Object.freeze({
   ], why: 'the PATH and HOME saved before the device\'s first dial and put back after it — a copy of the environment and its restore, no run; and the driver\'s ONE launch-free question (keeper-record-ends askDriverDaemon: `session info --json`, a session with no daemon answers active:false and none is started) asked at the end for each world\'s own session — no launch (B-1279)' },
   'scripts/test-browser-profiles.mjs': { sites: [
     "const r = spawnSync(argv[0], argv[1], { cwd, env: { PATH: process.env.PATH, HOME: home, ...extraEnv }, encoding: 'utf8', timeout: 20000 });",
-    "const k = K.create({ dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } } });",
-    "const k = K.create({ dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } } });",
+    "const k = K.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() ",
+    "const k = K.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() ",
   ], why: 'a shell fragment driven under sh (no driver), and a pure keeper whose admission is judged as data (no launch)' },
   'scripts/test-browser-profiles-ui.mjs': { sites: [
     "const srv = spawn(process.execPath, ['server.js'], { cwd: WT, env: { ...baseEnv, ...VNC_ENV, PATH: `${FAKE_BIN}:${baseEnv.PATH || '/usr/bin:/bin'}`, PORT: Strin",
@@ -301,7 +301,7 @@ export const HOME_ROWS = Object.freeze({
     "const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_'))), HOME: RH, XDG_RUNTIME_DIR: XDG, PATH: `${path",
   ], why: '① to ④\'s FAKE driver home; the build list read from the process\'s home (a read); ⑦\'s keeper that reads the account\'s newest build and its run home, whose launches take the keeper\'s explicit config built from b5-home (written there)' },
   'scripts/test-browser-resources.mjs': { sites: [
-    "const mkR = (home) => BE.create({ dataDir: path.join(ROOT, 'data-i-' + home.length), homeDir: home, env: {}, socketDirBase: base, log: { warn() { }, log() { } }",
+    "const mkR = (home) => BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-i-' + home.length), homeDir: home, env: {}, socketDirBase: base, log: { warn",
     "const env = { PATH: process.env.PATH, HOME: home, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) };",
     "const bare = await tabList({ PATH: process.env.PATH, HOME: H39, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) });",
   ], why: 'ⓘ\'s two homes of 38 and 39 bytes: their config.json is written through driverArgs in ONE loop over both (a loop name the census does not tie to them: the pin)', pin: /for \(const h of \[H38, H39\]\) \{ fs\.mkdirSync\(path\.join\(h, '\.agent-browser'\), \{ recursive: true \}\); fs\.writeFileSync\(path\.join\(h, '\.agent-browser', 'config\.json'\), JSON\.stringify\(\{ args: driverArgs\(/ },

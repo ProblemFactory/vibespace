@@ -33,6 +33,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -2062,7 +2063,7 @@ console.log('⑤ the keeper: noAutoDialog from a launch on, the stuck fact');
   const B = require('../src/browser-profiles.js');
   const BF = require('../src/browser-fact.js');
   const KH = path.join(ROOT, 'khome'); fs.mkdirSync(path.join(KH, '.agent-browser'), { recursive: true });
-  const k = K.create({ dataDir: path.join(ROOT, 'kdata'), homeDir: KH, env: () => ({ HOME: KH }), runtime: { info: async () => null }, facts: { lastVersion: () => undefined, version: async () => null }, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+  const k = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'kdata'), homeDir: KH, env: () => ({ HOME: KH }), runtime: { info: async () => null }, facts: { lastVersion: () => undefined, version: async () => null }, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
   const p = k.createProfile({ label: 'Work' }, { owner: { kind: 'instance', id: null } });
   const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   const lease = k.machineConfigFile('machine');

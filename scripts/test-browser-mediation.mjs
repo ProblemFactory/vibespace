@@ -69,6 +69,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import net from 'node:net';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1199,7 +1200,7 @@ console.log('— ⑦ the owner\'s ruling ("直接打断所有脚本和agent操�
   const logs7 = [];
   const set7 = { 'browser.idleTimeoutMs': 600000, 'browser.takeoverIdleMs': 30000, 'browser.fenceScriptsWhileDriven': false };
   const KEY7 = 'bk-0000007a', KEY7C = 'bk-0000007c';
-  const mk7 = (medImpl, dataDir, env = rtEnv7) => { fs.mkdirSync(dataDir, { recursive: true }); return K.create({ dataDir, homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: (k) => set7[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set([KEY7, KEY7C]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log: (l) => logs7.push(String(l)), warn: (l) => logs7.push('W ' + String(l)), error() { } }, install: false, mediator: medImpl }); };
+  const mk7 = (medImpl, dataDir, env = rtEnv7) => { fs.mkdirSync(dataDir, { recursive: true }); return K.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: (k) => set7[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set([KEY7, KEY7C]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log: (l) => logs7.push(String(l)), warn: (l) => logs7.push('W ' + String(l)), error() { } }, install: false, mediator: medImpl }); };
   const med7 = MED.create({ log: { log: (l) => logs7.push(String(l)), warn: (l) => logs7.push('W ' + String(l)) } });
   const k7 = mk7(med7, path.join(ROOT, 'data7'));
   ok(logs7.filter((l) => /browser\.fenceScriptsWhileDriven \(stored: false\) is retired/.test(l) && /ignored/.test(l)).length === 1, '⑦ the retired `browser.fenceScriptsWhileDriven` stored as false is said ONCE at the keeper\'s birth — and ignored (below: scripts are interrupted anyway)', JSON.stringify(logs7.filter((l) => /retired/.test(l))));
@@ -1369,7 +1370,7 @@ console.log('— ⑧ the scope road: a cooperative agent lease discovers only it
   const rtEnv8 = { FAKE_AB_STATE: AB_STATE, FAKE_CDP_URL: fake2.url, PATH: PATH_ENV, HOME };
   const calls8 = [];
   const spy = (bin, args, opts, cb) => { calls8.push({ args: args.slice(0, 4).join(' '), cdp: (opts.env && opts.env.AGENT_BROWSER_CDP) || (args.includes('--cdp') ? args[args.indexOf('--cdp') + 1] : null), session: opts.env && opts.env.AGENT_BROWSER_SESSION }); return require('node:child_process').execFile(bin, args, opts, cb); };
-  const k8 = K.create({ dataDir: path.join(ROOT, 'data-scope'), homeDir: HOME, env: () => rtEnv8, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set(['bk-000000e2', 'bk-000000e3']), runtime: F.createBrowserRuntime({ env: rtEnv8, cmd: path.join(BIN, 'agent-browser'), execFileImpl: spy }), facts: F.createBrowserFacts({ env: rtEnv8 }), log: { log() { }, warn() { }, error() { } }, install: false, mediator: med2 });
+  const k8 = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-scope'), homeDir: HOME, env: () => rtEnv8, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set(['bk-000000e2', 'bk-000000e3']), runtime: F.createBrowserRuntime({ env: rtEnv8, cmd: path.join(BIN, 'agent-browser'), execFileImpl: spy }), facts: F.createBrowserFacts({ env: rtEnv8 }), log: { log() { }, warn() { }, error() { } }, install: false, mediator: med2 });
   const p8 = k8.createProfile({ label: 'Shared8' }, { owner: { kind: 'instance', id: null } });
   const a8 = await k8.attach({ profileId: p8.id, browserKey: 'bk-000000e2', sessionId: 'sess-e2' });
   const b8 = await k8.attach({ profileId: p8.id, browserKey: 'bk-000000e3', sessionId: 'sess-e3' });
@@ -1407,7 +1408,7 @@ console.log('— ⑤ the one door: raw CDP refused before any server call; the t
   const DATA5 = path.join(ROOT, 'data5'); fs.mkdirSync(DATA5, { recursive: true });
   const KEY_E = 'bk-000000ee', KEY_T = 'bk-000000ef';
   const rtEnv5 = { FAKE_AB_STATE: AB_STATE, PATH: PATH_ENV, HOME };
-  const k5 = K.create({ dataDir: DATA5, homeDir: HOME, env: () => rtEnv5, serverSetting: (k) => ({ 'browser.idleTimeoutMs': 600000 })[k], liveKeys: () => new Set([KEY_E, KEY_T]), runtime: F.createBrowserRuntime({ env: rtEnv5 }), facts: F.createBrowserFacts({ env: rtEnv5 }), log: { log() { }, warn() { }, error() { } }, install: false });
+  const k5 = K.create({ ...socketPlaces(), dataDir: DATA5, homeDir: HOME, env: () => rtEnv5, serverSetting: (k) => ({ 'browser.idleTimeoutMs': 600000 })[k], liveKeys: () => new Set([KEY_E, KEY_T]), runtime: F.createBrowserRuntime({ env: rtEnv5 }), facts: F.createBrowserFacts({ env: rtEnv5 }), log: { log() { }, warn() { }, error() { } }, install: false });
   const pairsE = B.browserEnvFor({ browserKey: KEY_E, variant: B.VARIANTS.N, idleMs: 600000 });
   const eph = await k5.ensureEphemeral({ browserKey: KEY_E, sessionId: 'sess-e', envPairs: pairsE, sessionName: 'e' });
   ok(gateOf(eph.created) && eph.browser.state === 'ready' && eph.profile.ephemeral === true && eph.profile.mediated === false, 'a managed ephemeral browser (sharing owner — not CDP-mediated, one conversation)');

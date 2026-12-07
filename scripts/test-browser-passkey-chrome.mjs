@@ -34,7 +34,7 @@ import { endChild, idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980:
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
+import { driverEnv, createHeld, heldTable, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, boundedStop , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)/(4)): the one scrub; the run's own table
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const express = require('express');
@@ -647,7 +647,7 @@ async function world(tag, { Dmod = D } = {}) {
   const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
   const KEY = tag === 'ctl' ? 'bk-0000c7a1' : 'bk-0000d7a1';
   const live = new Set([KEY]);
-  const kk = Kk.create({ daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.headed' ? true : undefined), liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+  const kk = Kk.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir: path.join(W, 'data'), homeDir: KH, env: () => kenv, serverSetting: (k) => (k === 'browser.headed' ? true : undefined), liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
   const prof = kk.createProfile({ label: 'Mail ' + tag }, { owner: { kind: 'instance', id: null } });
   const TOKEN = 'vsst_bpasskey_' + tag;
   const sessions = new Map([['sess-' + tag, { agentToken: TOKEN, _browserKey: KEY, _browserVariant: 'D', _browserEnv: null, name: 'Chat ' + tag, cwd: W }]]);

@@ -15,6 +15,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const BS = require('../src/browser-stuck.js');
@@ -169,7 +170,7 @@ const todos = [], statuses = [];
 const userTodos = { add: (k, it) => { const x = { id: 'ut-' + (todos.length + 1), status: 'open', ...it }; todos.push(x); return x; }, get: (id) => todos.find((x) => x.id === id) || null, setStatus: (id, st, by) => { statuses.push({ id, st, by }); const x = todos.find((y) => y.id === id); if (x) x.status = st; } };
 const rtEnv = { FAKE_AB_STATE: AB_STATE, FAKE_CDP_PORT: String(PORT), PATH: PATH_ENV, HOME };
 const KEY_A = 'bk-0000000a', KEY_B = 'bk-0000000b';
-keeper = K.create({ dataDir: path.join(ROOT, 'data'), homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+keeper = K.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data'), homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
   liveKeys: () => new Set([KEY_A, KEY_B]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: quiet, now, install: false, tickMs: 100, answerAskMs: 250, userTodos,
   stderrPipeProbe: async (pid) => { probed.push(pid); return { pid, fd2: 'pipe:[351497172]', wchans: ['anon_pipe_write', 'anon_pipe_write'] }; } }); // lane browser-stderr-pipe: the measured base facts
 const relaunch = []; keeper.onRelaunch((ev) => relaunch.push(ev));
@@ -259,7 +260,7 @@ async function closerLeg(Kmod, tag, ticks = 14, { killBy = 'running', lagAt = -1
   let c = Date.now(); const items = [], jl = [];
   const store = { add: (k, it) => { const x = { id: 'uc-' + (items.length + 1), status: 'open', ...it }; items.push(x); return x; }, get: (id) => items.find((x) => x.id === id) || null, setStatus() { } };
   const jlog = (m) => jl.push(String(m));
-  const kk = Kmod.create({ dataDir: path.join(st, 'data'), homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+  const kk = Kmod.create({ ...socketPlaces(), dataDir: path.join(st, 'data'), homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
     liveKeys: () => new Set([KEY_C]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log: jlog, warn: jlog, error: jlog }, now: () => c, install: false, tickMs: 3600e3, answerAskMs: 250, userTodos: store });
   const r = { tag, killBy, verdicts: 0, skips: 0, judged: 0, lag: null };
   // r5231: the end of a chrome — only a running child of this leg's own live daemon, at the signal; then waited until gone and reaped
@@ -348,7 +349,7 @@ console.log('— ⑦ a restart judges the page\'s answers (a stub browser: its e
     const env = { ...rtEnv, FAKE_AB_STATE: st, FAKE_CDP_PORT: String(STUB) };
     answering.clear(); for (const id of answer) answering.add(id);
     const jl = []; const jlog = (m) => jl.push(String(m));
-    const kk = Kmod.create({ dataDir: path.join(st, 'data'), homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
+    const kk = Kmod.create({ ...socketPlaces(), dataDir: path.join(st, 'data'), homeDir: HOME, env: () => env, broadcast: () => { }, serverSetting: () => undefined, serverNotice: null, getTelemetry: () => null,
       liveKeys: () => new Set([KEY_A, KEY_B]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: { log: jlog, warn: jlog, error: jlog }, install: false, tickMs: 3600e3, answerAskMs: 250, pageAnswerMs: 400 });
     const r = { tag };
     try {

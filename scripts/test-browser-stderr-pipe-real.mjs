@@ -18,6 +18,7 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -146,7 +147,7 @@ try {
     // its readers: Ⓐ–Ⓒ pass --no-sandbox through AGENT_BROWSER_ARGS — this child launches on its config ALONE, so the person's
     // own file (the env's home) names it: a root runner or a user-namespace limit then fails on the leg, never on the sandbox
     const EH = path.join(S, 'env-home'); fs.mkdirSync(path.join(EH, '.agent-browser'), { recursive: true }); fs.writeFileSync(path.join(EH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox') }));
-    const be = ENVM.create({ dataDir: path.join(S, 'env-data'), homeDir: EH, serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } }, env: {}, socketDirBase: path.join(S, 'env-sock'), facts: { floor: async () => ({ state: 'ok' }) } });
+    const be = ENVM.create({ ...socketPlaces(), dataDir: path.join(S, 'env-data'), homeDir: EH, serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } }, env: {}, socketDirBase: path.join(S, 'env-sock'), facts: { floor: async () => ({ state: 'ok' }) } });
     const PK = 'bk-0000b789';
     be.envFor({ browserKey: PK }); // the conversation's own spawn file (the parent the child's copies)
     const cc = be.childConfigFor(PK + '.1');

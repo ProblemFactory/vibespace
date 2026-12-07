@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import { scratch, CHROME_QUIET, driverArgs, endRootedProcesses, anchored } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies } from './mutant-copy.mjs';
-import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, driverSocketRoot } from './lib/keeper-record-ends.mjs';
+import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, driverSocketRoot , socketPlaces } from './lib/keeper-record-ends.mjs';
 import { checker } from './lib/check.mjs';
 
 const require = createRequire(import.meta.url);
@@ -56,7 +56,7 @@ process.on('exit', () => { try { holdAll(); holdSocketDaemons(held, { bin: REAL_
 for (const sg of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sg, () => process.exit(130));
 const ab = (args, extra = {}, ms = 20000) => new Promise((res) => execFile(REAL_AB, args, { env: { ...ENV, ...extra }, timeout: ms, encoding: 'utf8' }, (err, stdout, stderr) => res({ code: err ? (err.code || 1) : 0, out: String(stdout || ''), err: String(stderr || '') })));
 // r9521 (a): BOTH keepers (the real one and the red copy) census the RUN's OWN table, never the machine's (its other driver processes' environments stay unopened)
-const mk = (Kmod, dataDir, own = {}) => Kmod.create({ daemonTable: heldTable(held), dataDir, homeDir: HOME_L, env: () => ENV, socketDirBase: ROOT, serverSetting: () => undefined, liveKeys: () => LIVE, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...own });
+const mk = (Kmod, dataDir, own = {}) => Kmod.create({ ...socketPlaces(), daemonTable: heldTable(held), dataDir, homeDir: HOME_L, env: () => ENV, socketDirBase: ROOT, serverSetting: () => undefined, liveKeys: () => LIVE, log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, ...own });
 
 if (!fitsHere) {
   ok(false, `B-ae3c NOT FORMED: this run's scratch root is ${Buffer.byteLength(ROOT)} bytes, so its short folder ${SHORT} cannot hold the socket (the box row needs a scratch root of at most ${B.SOCKET_PATH_MAX - B.socketTailFor(B.KEEPER_SOCKET_NAMES) - (Buffer.byteLength(SHORT) - Buffer.byteLength(ROOT))} bytes)`);

@@ -62,6 +62,7 @@ import path from 'node:path';
 import { spawnSync, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, vncEnv, driverArgs, DRIVER_NAMES } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 / r9827 (B-1279): every keeper and browser environment of this suite on the run's own short socket folder
 import { idOf, endId, endChild, PI, graceOnRoad } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
@@ -1141,7 +1142,7 @@ console.log('\nⓖ a fenced session whose generated config cannot be written (r4
     await closeSession(env, `ⓖ's ${register(env).label}`);
     return r.stdout + r.stderr;
   };
-  const mkG = (mod, name) => mod.create({ dataDir: path.join(ROOT, name), homeDir: HOME_G, env: {}, socketDirBase: path.join(HB, 'sb'), writeJson: injected, log: { warn() { }, log() { } } });
+  const mkG = (mod, name) => mod.create({ ...socketPlaces(), dataDir: path.join(ROOT, name), homeDir: HOME_G, env: {}, socketDirBase: path.join(HB, 'sb'), writeJson: injected, log: { warn() { }, log() { } } });
   const rg = mkG(BE, 'data-g').envFor({ browserKey: 'bk-e0e0e0f1', integrationOn: true });
   ok(rg.variant === 'N' && !rg.pairs.some((p) => p.startsWith('AGENT_BROWSER_PROFILE=')), `THE FIX: generated config unwritable + a FENCED config ⇒ variant N, no PROFILE pair (got ${rg.variant})`);
   const g = await openWith(envOf(rg.pairs));
@@ -1171,7 +1172,7 @@ console.log('\nⓗ a mid-task pin: the next command relaunches the browser (r4)'
   const HOME_H = path.join(HB, 'p');
   fs.mkdirSync(path.join(HOME_H, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(HOME_H, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs('--no-sandbox'), headed: false }));
-  const resH = BE.create({ dataDir: path.join(ROOT, 'data-h'), homeDir: HOME_H, env: {}, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
+  const resH = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-h'), homeDir: HOME_H, env: {}, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });
   const arm = async (key, pinTo) => {
     const r = resH.envFor({ browserKey: key, integrationOn: true });
     const env = { PATH: process.env.PATH, HOME: HOME_H, TMPDIR: TMP_OWN };
@@ -1222,7 +1223,7 @@ console.log('\nⓘ HOME 38 vs 39: the fifth variable launches where round 3 was 
   ok(H38.length === 38 && H39.length === 39, `setup: HOME lengths ${H38.length} and ${H39.length}`);
   const base = path.join(HB, 'sb');
   const sdir = path.join(base, `vs-ab-${uid}`);
-  const mkR = (home) => BE.create({ dataDir: path.join(ROOT, 'data-i-' + home.length), homeDir: home, env: {}, socketDirBase: base, log: { warn() { }, log() { } } });
+  const mkR = (home) => BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-i-' + home.length), homeDir: home, env: {}, socketDirBase: base, log: { warn() { }, log() { } } });
   const envOf = (home, pairs, drop = []) => {
     const env = { PATH: process.env.PATH, HOME: home, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(B.DEFAULT_IDLE_TIMEOUT_MS) };
     for (const p of pairs) { const i = p.indexOf('='); env[p.slice(0, i)] = p.slice(i + 1); }

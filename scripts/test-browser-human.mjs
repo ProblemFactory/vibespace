@@ -38,6 +38,7 @@ import net from 'node:net';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -380,7 +381,7 @@ const settings = {};
 let clock = 1_900_000_000_000;
 const live = new Set([KA, KB]);
 const names = { [KA]: 'Fix login', [KB]: 'Report' };
-const mkKeeper = (Kmod, extra = {}) => Kmod.create({ dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: (k) => settings[k], liveKeys: () => live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, now: () => clock, conversationFacts: (bk) => ({ turn: 'idle', name: names[bk] || null }), ...extra });
+const mkKeeper = (Kmod, extra = {}) => Kmod.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => env, serverSetting: (k) => settings[k], liveKeys: () => live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, now: () => clock, conversationFacts: (bk) => ({ turn: 'idle', name: names[bk] || null }), ...extra });
 // verify r1 (H6): the browser's page targets with their OPENER (the real keeper reads CDP Target.getTargets; the fake has
 // no CDP) — the legs set what the browser holds: HIS tab (the fake's first `tab new` answer), a popup it opened, an agent's
 const OWN_TAB = 'AB0001CCCCCCCCCCCCCCCCCCCCCCCCCC', POP_TAB = 'D0D0000000000000000000000000000A', AGENT_TAB = 'E0E0000000000000000000000000000B';

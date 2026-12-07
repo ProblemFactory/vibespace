@@ -54,6 +54,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -567,7 +568,7 @@ const cdpTargets = new Map(); // cdp url → targets (the injected Target.getTar
   beK = BE.create({ dataDir: K_DATA, homeDir: HOME, serverSetting: (k) => settings[k], log: quiet, socketDirBase: path.join(ROOT, 'sock') });
   const rtEnv = { PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB_STATE };
   kept = KS.create({ dataDir: K_DATA, keeper: () => keeper, liveKeys: () => kLive, serverSetting: (k) => settings[k], log: klog, sweepEveryMs: 0 });
-  keeper = K.create({ dataDir: K_DATA, homeDir: HOME, env: () => rtEnv, serverSetting: (k) => settings[k], liveKeys: () => kLive, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }),
+  keeper = K.create({ ...socketPlaces(), dataDir: K_DATA, homeDir: HOME, env: () => rtEnv, serverSetting: (k) => settings[k], liveKeys: () => kLive, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }),
     limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: klog, tickMs: 3600e3, install: false, kept,
     readTargets: async (url) => (cdpTargets.has(url) ? { ok: true, targets: cdpTargets.get(url) } : { ok: false, error: 'no fake target list for ' + url }) });
   keepers.push(keeper);
@@ -630,7 +631,7 @@ const cdpTargets = new Map(); // cdp url → targets (the injected Target.getTar
   process.kill(pidB, 'SIGKILL');
   await until(() => !F.pidAlive(pidB), 3000);
   const kept2 = KS.create({ dataDir: K_DATA, keeper: () => keeper2, liveKeys: () => kLive, log: quiet, sweepEveryMs: 0 });
-  const keeper2 = K.create({ dataDir: K_DATA, homeDir: HOME, env: () => rtEnv, liveKeys: () => kLive, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: kept2 });
+  const keeper2 = K.create({ ...socketPlaces(), dataDir: K_DATA, homeDir: HOME, env: () => rtEnv, liveKeys: () => kLive, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: kept2 });
   keepers.push(keeper2);
   await keeper2.boot();
   ok(gateOf(kept2.get(KEY_B)) && kept2.get(KEY_B).stoppedWhy === 'restart' && kept2.get(KEY_B).tabs[0].url === 'https://before-crash.test/' && gateOf(kept2.get(KEY_B).restore) && kept2.get(KEY_B).restore.mode === 'auto', 'a browser that died while VibeSpace was down: its last PERSISTED tabs are kept (the shutdown flushed them), reopened at its next start', kept2.get(KEY_B));
@@ -784,7 +785,7 @@ let announcer = null;
   // B-7a30: a stall PLACED in the store's folder check (never load): while `stallB` is on, a check waits until released
   keptB = KS.create({ dataDir: K2, keeper: () => keeperB, liveKeys: () => liveB, serverSetting: (k) => settings[k], log: quiet, sweepEveryMs: 0, thereActMs: STALL_ACT_MS,
     checkDir: (p) => (stallB ? new Promise((r) => { stalledB.push(() => r(fs.existsSync(p))); }) : fs.promises.stat(p).then((st) => st.isDirectory(), () => false)) });
-  keeperB = K.create({ dataDir: K2, homeDir: HOME, env: () => rtEnv, serverSetting: (k) => settings[k], liveKeys: () => liveB, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }),
+  keeperB = K.create({ ...socketPlaces(), dataDir: K2, homeDir: HOME, env: () => rtEnv, serverSetting: (k) => settings[k], liveKeys: () => liveB, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }),
     limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: keptB, readTargets: readTargetsB });
   keepers.push(keeperB);
   envR = beB.envFor({ browserKey: KR, cwd: HOME });
@@ -1029,7 +1030,7 @@ console.log('— ⑪ controls (lane B): each leg catches its broken copy');
   const be3 = BE.create({ dataDir: K3, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 'sock3') });
   let km = null;
   const ks3 = KS.create({ dataDir: K3, keeper: () => km, liveKeys: () => new Set([KC]), log: quiet, sweepEveryMs: 0 });
-  km = Km.create({ dataDir: K3, homeDir: HOME, env: () => rtEnv3, liveKeys: () => new Set([KC]), runtime: F.createBrowserRuntime({ env: rtEnv3 }), facts: F.createBrowserFacts({ env: rtEnv3 }), limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: ks3 });
+  km = Km.create({ ...socketPlaces(), dataDir: K3, homeDir: HOME, env: () => rtEnv3, liveKeys: () => new Set([KC]), runtime: F.createBrowserRuntime({ env: rtEnv3 }), facts: F.createBrowserFacts({ env: rtEnv3 }), limits: { ...LIMITS, CONCURRENT_CAP: 6 }, log: quiet, tickMs: 3600e3, install: false, kept: ks3 });
   keepers.push(km);
   const envC = be3.envFor({ browserKey: KC, cwd: HOME });
   const ensC = () => km.ensureEphemeral({ browserKey: KC, sessionId: 'sess-c', envPairs: envC.pairs, sessionName: 'Race', variant: envC.variant });
@@ -1065,7 +1066,7 @@ async function adoptRouteLeg(Rmod, tag) {
   const rtE = { PATH: PATH_ENV, HOME: H, FAKE_AB_STATE: AB_STATE };
   let kp = null;
   const ks = KS.create({ dataDir: D, keeper: () => kp, liveKeys: () => new Set([F1_A, F1_B]), log: quiet, sweepEveryMs: 0 });
-  kp = K.create({ dataDir: D, homeDir: H, env: () => rtE, liveKeys: () => new Set([F1_A, F1_B]), runtime: F.createBrowserRuntime({ env: rtE }), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: quiet, tickMs: 3600e3, install: false, kept: ks });
+  kp = K.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => rtE, liveKeys: () => new Set([F1_A, F1_B]), runtime: F.createBrowserRuntime({ env: rtE }), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: quiet, tickMs: 3600e3, install: false, kept: ks });
   keepers.push(kp);
   const be = BE.create({ dataDir: D, homeDir: H, log: quiet, socketDirBase: path.join(W, 'sock') });
   const dirA = ks.dirOf(F1_A), dirB = ks.dirOf(F1_B);
@@ -1102,7 +1103,7 @@ async function keeperIdentityLeg(Kmod, tag) {
   const rtE = { PATH: PATH_ENV, HOME: H, FAKE_AB_STATE: AB_STATE };
   let kp = null;
   const ks = KS.create({ dataDir: D, keeper: () => kp, liveKeys: () => new Set(), log: quiet, sweepEveryMs: 0 });
-  kp = Kmod.create({ dataDir: D, homeDir: H, env: () => rtE, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtE }), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: quiet, tickMs: 3600e3, install: false, kept: ks });
+  kp = Kmod.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => rtE, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtE }), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: quiet, tickMs: 3600e3, install: false, kept: ks });
   keepers.push(kp);
   const own = ks.dirOf(F1_A); fs.mkdirSync(path.join(own, 'Default'), { recursive: true }); fs.writeFileSync(path.join(own, 'Default/Cookies'), 'A-login');
   ks.noteStop(F1_A, { why: 'user', hasDir: true, tabs: [{ url: 'https://bank.test/' }] });
@@ -1276,7 +1277,7 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
   const lines14 = [];
   const klog14 = { log: (...a) => lines14.push(a.join(' ')), warn: (...a) => lines14.push('WARN ' + a.join(' ')), error() { } };
   const live14 = new Set([KEY_A, KEY_B]);
-  const mk14 = (Kmod, dataDir, readTargetsFn = readT, wrapRuntime = (r) => r) => { const kk = Kmod.create({ dataDir, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: wrapRuntime(F.createBrowserRuntime({ env: rtE })), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readTargetsFn }); keepers.push(kk); return kk; };
+  const mk14 = (Kmod, dataDir, readTargetsFn = readT, wrapRuntime = (r) => r) => { const kk = Kmod.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: wrapRuntime(F.createBrowserRuntime({ env: rtE })), facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readTargetsFn }); keepers.push(kk); return kk; };
   const sleep14 = (ms) => new Promise((r) => setTimeout(r, ms));
   const killDaemon = async (kk, id) => { const rec = kk._reg().browsers[id]; try { process.kill(rec.pid, 'SIGKILL'); } catch { } for (let i = 0; i < 30; i++) { try { process.kill(rec.pid, 0); await sleep14(50); } catch { break; } } };
   // r4839 (the second hosted proof of .420, line 962's road — B-0e4a): a lease's NEW tab is born at its OWN marked blank. EXACTLY one
@@ -1447,7 +1448,7 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
       const holdFor = new Map(); // session name → { entered, go }
       const realRt = F.createBrowserRuntime({ env: rtE });
       const slowRt = new Proxy(realRt, { get(t, k) { if (k !== 'exec') return t[k]; return async (ns, argv, o) => { const h = argv.includes('tab') && o && o.session ? holdFor.get(o.session) : null; if (h) { holdFor.delete(o.session); h.entered(); h.released = await Promise.race([h.go.then(() => true), sleep14(10000).then(() => false)]); } return t.exec(ns, argv, o); }; } });
-      const mkE = (Kmod, dd) => { const kk = Kmod.create({ dataDir: dd, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: slowRt, facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readT }); keepers.push(kk); return kk; };
+      const mkE = (Kmod, dd) => { const kk = Kmod.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: slowRt, facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readT }); keepers.push(kk); return kk; };
       const runE = async (Kmod, tag, { queuedBy = 'journal' } = {}) => {
         const dd = path.join(D14e, tag); fs.mkdirSync(dd, { recursive: true });
         const kk = mkE(Kmod, dd); const p = kk.createProfile({ label: 'Queue ' + tag }); const ns = 'vs-' + p.id;
@@ -1501,7 +1502,7 @@ console.log('— ⑭ lane profile-lock-roll L2: the first command after a replac
         const dd = path.join(D14f, tag); fs.mkdirSync(dd, { recursive: true });
         const slowFor = new Set(); const realRt = F.createBrowserRuntime({ env: rtE });
         const slowRt = new Proxy(realRt, { get(t, k) { if (k !== 'exec') return t[k]; return async (ns, argv, o) => { if (argv.includes('tab') && o && o.session && slowFor.has(o.session)) await sleep14(1200); return t.exec(ns, argv, o); }; } });
-        const kk = K.create({ dataDir: dd, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: slowRt, facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readT }); keepers.push(kk);
+        const kk = K.create({ ...socketPlaces(), dataDir: dd, homeDir: HOME, env: () => rtE, liveKeys: () => live14, runtime: slowRt, facts: F.createBrowserFacts({ env: rtE }), limits: { ...LIMITS }, log: klog14, tickMs: 3600e3, install: false, readTargets: readT }); keepers.push(kk);
         const act = new Map([['sess-fa', { _browserKey: KEY_A, name: 'A', agentToken: 'vsst_' + 'a'.repeat(32) }], ['sess-fb', { _browserKey: KEY_B, name: 'B', agentToken: 'vsst_' + 'b'.repeat(32) }]]);
         Rmod.setup({ keeper: kk, activeSessions: act, browserEnv: () => beB, notice: () => { }, persistPin: () => { }, tasksForSession: () => [], continueHandBack: () => { } });
         const app = express(); app.use(express.json()); app.use(Rmod.router);
