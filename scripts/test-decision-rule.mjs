@@ -20,13 +20,16 @@
 //     condition, the route options, the threshold, the cost line from the server's estimate, Save carries the moved
 //     threshold and the routes; the plugin OFF is said ON the row with Open Plugins (no greyed control); desk 1100 (en)
 //     + phone 390 (zh); PNGs → DECISION_RULE_PNG_DIR (editor.png, phone.png).
+//     主开发 r9987: every press goes through the still door (scripts/scratch.mjs stillPresser); the phone row is pressed only after its
+//     last draw (the estimate landed); a RED places the hosted first try's condition at will (the estimate landing between a press
+//     and its release: the row's door is rebuilt under it) and the cure's road is read on the same held estimate.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -328,7 +331,8 @@ web.get('/dlg.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(w
 web.get('/style.css', (req, res) => res.type('css').send(fs.readFileSync(path.join(repo, 'public/style.css'))));
 web.get('/api/plugins', (req, res) => res.json({ plugins: D.pm.list() }));
 web.get('/api/channels/dr/ops', (req, res) => res.json({ conversation: conv(), adapter: { id: 'dr', auth: { user: 'me' } } }));
-web.post('/api/channels/dr/ops/estimate', (req, res) => res.json({ ok: true, estimate: F.estimate(req.body.filter, HIST, { now: Date.now() }) }));
+let estHold = null;   // 主开发 r9987's red: while an array, the stub's estimate answers are HELD here until the red lets them go
+web.post('/api/channels/dr/ops/estimate', (req, res) => { const answer = () => res.json({ ok: true, estimate: F.estimate(req.body.filter, HIST, { now: Date.now() }) }); if (estHold) estHold.push(answer); else answer(); });
 web.post('/api/channels/dr/ops/rules/preview', (req, res) => res.json({ ok: true, matches: [], total: 0 }));
 web.put('/api/channels/dr/ops/watchers', (req, res) => { saved.push(req.body); res.json({ ok: true, watchers: req.body.watchers }); });
 web.use((req, res) => res.status(404).json({ error: 'not in this harness' }));
@@ -356,10 +360,18 @@ async function page(w, h, lang, ready = `document.querySelectorAll('.chan-af-dec
   const until = async (expr, n = 80) => { for (let i = 0; i < n; i++) { await sleep(150); if (await ev(expr).catch(() => false)) return true; } return false; };
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=${lang}` });
   await until(ready);
-  const press = async (sel) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`); if (!r) return false; for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: r[0], y: r[1], button: 'left', clickCount: 1 }); return true; };
+  // 主开发 r9987 (the release 2.369.437's hosted first try: «Open Plugins on the row» opened nothing): EVERY PRESS GOES THROUGH THE ONE
+  // DOOR — the still press (scripts/scratch.mjs: the still look, the aim, the landing checked and a miss named), the target first
+  // scrolled to the middle. The release's own press (one look, its centre, the mouse there) is kept for the red only: aimOf + mouse
+  const still = stillPresser({ evalJs: ev, cdp });
+  const press = async (sel, opts) => { const there = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.scrollIntoView({ block: 'center' }); return true; })()`); return there ? still(sel, opts) : false; };
+  const aimOf = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+  const mouse = (type, at) => cdp('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
   const shot = async (file, sel) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await ev(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'start' })`); await sleep(200); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, file), Buffer.from(r.result.data, 'base64')); };
-  return { ev, until, press, shot, close: () => { try { ws.close(); } catch {} } };
+  return { ev, until, press, still, aimOf, mouse, shot, close: () => { try { ws.close(); } catch {} } };
 }
+// 主开发 r9987: both decision rows' cost lines LANDED (the estimate's answer drawn: «≈ …», never «estimating…») — the row's last draw
+const LANDED = `(() => { const c = [...document.querySelectorAll('.chan-dec-cost')]; return c.length === 2 && c.every((x) => /≈/.test(x.textContent)); })()`;
 const ROW = `(() => {
   const rows = [...document.querySelectorAll('.chan-af-decision')];
   return rows.map((b) => ({ cond: b.querySelector('.chan-dec-cond')?.value, q: b.querySelector('.chan-dec-q')?.value, th: b.querySelector('.chan-dec-thv')?.textContent, ph: b.querySelector('.chan-dec-ph')?.value,
@@ -402,14 +414,45 @@ const ROW = `(() => {
   D.pm.setEnabled('llm', false);
   const ph = await page(390, 844, 'zh');
   await ph.until(`!!document.querySelector('.chan-dec-off')`);
+  // 主开发 r9987: THE ROW's LAST DRAW before any look or press. Each estimate landing REBUILDS a decision row's off line (its Open Plugins
+  // door: a new node) under a cost line that grows from «estimating…» to its whole sentence (channel-filter-editor.js, the row's
+  // refresh); the estimate is asked 250 ms after the draw. The desk scene waited for that line; this one did not, and on the hosted
+  // runner its press met the landing
+  const landedPh = await ph.until(LANDED);
   const Z = await ph.ev(ROW);
   const fit = Z[Z.length - 1];
   ok(gateOf(Z[0].off) && gateOf(/LLM 插件已关闭/.test(Z[0].off)) && gateOf(Z[1].off) && !Z[0].disabled && !Z[1].disabled, `phone (zh): the plugin OFF is said on the row ("${Z[0].off}") — the controls stay live, never greyed`, Z);
   ok(fit.sw <= fit.vw + 1, `phone 390: the dialog fits (scrollWidth ${fit.sw} ≤ ${fit.vw})`, fit);
   ok(gateOf(Z[0].chip) && Z[0].chip[0] === 'plugin-off' && Z[0].chip[1] === '未生效：LLM 插件没开', `phone (zh): the chip says the plugin is off in Chinese ("${Z[0].chip && Z[0].chip[1]}")`, Z[0].chip);
-  ok(gateOf(await ph.press('.chan-dec-open')) && verdictOf(await ph.until(`window.__plugins === 1`, 10)), 'phone: Open Plugins on the row opens the Plugins card (app.openPluginsDialog)');
+  const pressedPh = await ph.press('.chan-dec-open'), openedPh = await ph.until(`window.__plugins === 1`, 10);
+  ok(landedPh === true && gateOf(pressedPh) && verdictOf(openedPh), 'phone: Open Plugins on the row opens the Plugins card (app.openPluginsDialog) — pressed after the row\'s last draw, through the still door', { landedPh, press: ph.still.last, plugins: await ph.ev('window.__plugins || 0') });
   await ph.shot('phone.png', '.chan-af-decision');
   ph.close();
+  {   // 主开发 r9987 THE RED, AT WILL: the hosted first try's condition placed — the stub HOLDS the estimate's answer (the row stands drawn,
+      // its door under «estimating…»), and the answer lands while a press is out
+    const heldPage = async () => { estHold = []; const pg = await page(390, 844, 'zh'); await pg.until(`!!document.querySelector('.chan-dec-off')`); for (let i = 0; i < 80 && !estHold.length; i++) await sleep(150); return { pg, held: estHold.length > 0 }; };
+    const letGo = () => { const n = estHold ? estHold.length : 0; for (const f of (estHold || []).splice(0)) f(); return n; };
+    // TODAY's PRESS (the release's: one look, its centre, the mouse there): the answer lands between its press and its release
+    const T = await heldPage();
+    const aim = await T.pg.aimOf('.chan-dec-open');
+    if (aim) await T.pg.mouse('mousePressed', aim);
+    const letT = letGo(); estHold = null;
+    const landedT = await T.pg.until(LANDED);
+    if (aim) await T.pg.mouse('mouseReleased', aim);
+    const openedT = await T.pg.until(`window.__plugins >= 1`, 10);
+    const pluginsT = await T.pg.ev('window.__plugins || 0');
+    T.pg.close();
+    ok(T.held && gateOf(aim) && letT >= 1 && landedT === true && openedT === false, `phone RED «today's press» (one look, its centre, no landing check), the row's estimate landing between its press and its release (the stub held it, then let it go): the door was rebuilt under the press and the card did NOT open (${pluginsT} opens) — the hosted first try's condition, made at will`, { held: T.held, aim, letT, landedT, pluginsT });
+    // THE CURE's ROAD on the same condition: it waits for the row's last draw, so nothing is pressed while the answer is held; once it
+    // lands, the still door presses and the card opens, once
+    const C = await heldPage();
+    const road = (async () => { const l = await C.pg.until(LANDED); return { landed: l, pressed: l ? await C.pg.press('.chan-dec-open') : false }; })();
+    const early = await C.pg.until(`window.__plugins >= 1`, 4);
+    const letC = letGo(); estHold = null;
+    const cured = await road, openedC = await C.pg.until(`window.__plugins === 1`, 10);
+    ok(C.held && early === false && letC >= 1 && cured.landed === true && cured.pressed === true && openedC === true, 'phone (r9987) THE CURE\'s ROAD on the same held estimate: nothing pressed while the answer was held; after the row\'s last draw the still door pressed and the card opened, once', { held: C.held, early, letC, cured, press: C.pg.still.last });
+    C.pg.close();
+  }
   D.pm.setEnabled('llm', true);
 }
 // ── F lane dm-reply-infers (B-6b4b): the reply rule's «Also judge plain replies» box — opt-in, saved as `infer`, the plugin
