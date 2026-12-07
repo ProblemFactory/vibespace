@@ -324,17 +324,21 @@ await esbuild.build(DLG_OPTS);
 // 主开发 r10034 (2): the RED's page — the same bundle with the editor's row refresh as it was (its off line and door rebuilt at every
 // landing), swapped in memory for that one file; nothing is written into the tree
 const EDITOR = path.join(repo, 'src/lib/channel-filter-editor.js');
-const EDITOR_RED = editAnchor(fs.readFileSync(EDITOR, 'utf8'), '    if (off.dataset.offKey !== offKey) {', '    if (true) {   // RED: the refresh as it was, the off line and its door built again at every landing', 'src/lib/channel-filter-editor.js');
-await esbuild.build({ ...DLG_OPTS, outfile: path.join(web0, 'dlg-red.js'), plugins: [...DLG_OPTS.plugins, { name: 'editor-red', setup(b) { b.onLoad({ filter: /channel-filter-editor\.js$/ }, () => ({ contents: EDITOR_RED, loader: 'js', resolveDir: path.dirname(EDITOR) })); } }] });
+const EDITOR_TEXT = fs.readFileSync(EDITOR, 'utf8');
+const EDITOR_REDS = {
+  refresh: editAnchor(EDITOR_TEXT, '    if (off.dataset.offKey !== offKey) {', '    if (true) {   // RED: the refresh as it was, the off line and its door built again at every landing', 'src/lib/channel-filter-editor.js'),
+  order: editAnchor(EDITOR_TEXT, '  box.append(off, cost);', '  box.append(cost, off);   // RED (r10036 (3)): the cost line above the door, as it was', 'src/lib/channel-filter-editor.js'),
+};
+for (const [name, text] of Object.entries(EDITOR_REDS)) await esbuild.build({ ...DLG_OPTS, outfile: path.join(web0, `dlg-${name}.js`), plugins: [...DLG_OPTS.plugins, { name: 'editor-red', setup(b) { b.onLoad({ filter: /channel-filter-editor\.js$/ }, () => ({ contents: text, loader: 'js', resolveDir: path.dirname(EDITOR) })); } }] });
 const HIST = Array.from({ length: 140 }, (_, i) => makeRecord({ adapterId: 'dr', convId: 'ops', vendorId: `h${i}`, at: Date.now() - i * 1.2 * 3600e3, author: { id: 'u-ada', name: 'Ada', isSelf: false, isBot: false }, text: `message ${i}`, mentions: [], attachments: [], replyTo: null, threadKey: 'ops', raw: {} }));
 const saved = [];
 let convRules = null;   // lane dm-reply-infers (F): the reply rule's row instead of the two decision rules
 const conv = () => ({ id: 'ops', adapterId: 'dr', title: 'Ops room', own: { access: [{ principal: AG3, authority: 'draft' }, { principal: GA, authority: 'draft' }, { principal: GB, authority: 'draft' }], watchers: [{ ...W(AG3, convRules || [PRED, ROUTE]), dailyWakeCap: 40, digestMinutes: 30 }] }, eligibleAbove: [], authorityCaps: { offersSend: false, sendWhy: 'read-only-adapter', policyRequiresReview: true }, stats: { msgs7d: 140 } });
 const web = express();
 web.use(express.json());
-web.get('/', (req, res) => res.type('html').send(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)}</style></head><body><script>${req.query.lang ? `localStorage.setItem('vibespace.lang', ${JSON.stringify(String(req.query.lang))});` : ''}</script><script src="${req.query.red ? '/dlg-red.js' : '/dlg.js'}"></script></body></html>`));
+web.get('/', (req, res) => res.type('html').send(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><style>body{margin:0;background:var(--bg-root)}</style></head><body><script>${req.query.lang ? `localStorage.setItem('vibespace.lang', ${JSON.stringify(String(req.query.lang))});` : ''}</script><script src="${EDITOR_REDS[String(req.query.red || '')] ? `/dlg-${req.query.red}.js` : '/dlg.js'}"></script></body></html>`));
 web.get('/dlg.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(web0, 'dlg.js'))));
-web.get('/dlg-red.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(web0, 'dlg-red.js'))));   // 主开发 r10034 (2): the red's page
+web.get(/^\/dlg-(refresh|order)\.js$/, (req, res) => res.type('js').send(fs.readFileSync(path.join(web0, `dlg-${req.params[0]}.js`))));   // 主开发 r10034 (2) / r10036 (3): the reds' pages
 web.get('/style.css', (req, res) => res.type('css').send(fs.readFileSync(path.join(repo, 'public/style.css'))));
 web.get('/api/plugins', (req, res) => res.json({ plugins: D.pm.list() }));
 web.get('/api/channels/dr/ops', (req, res) => res.json({ conversation: conv(), adapter: { id: 'dr', auth: { user: 'me' } } }));
@@ -365,7 +369,7 @@ async function page(w, h, lang, ready = `document.querySelectorAll('.chan-af-dec
   await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result?.result?.value; };
   const until = async (expr, n = 80) => { for (let i = 0; i < n; i++) { await sleep(150); if (await ev(expr).catch(() => false)) return true; } return false; };
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=${lang}${red ? '&red=1' : ''}` });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?lang=${lang}${red ? `&red=${red}` : ''}` });
   await until(ready);
   // 主开发 r9987 (the release 2.369.437's hosted first try: «Open Plugins on the row» opened nothing): EVERY PRESS GOES THROUGH THE ONE
   // DOOR — the still press (scripts/scratch.mjs: the still look, the aim, the landing checked and a miss named), the target first
@@ -459,9 +463,11 @@ const ROW = `(() => {
       return { held: T.held, aim, lets, landed, before, after, plugins };
     };
     const K = await pressDuringLanding();
-    ok(K.held && gateOf(K.aim) && K.lets >= 1 && K.landed === true && gateOf(K.after) && K.after.same === true && K.plugins === 1, `phone (r10034) a person's press is not lost to the estimate's landing: the release's own press, the answer landing between its press and its release — the door's node kept (the same node, ${K.before && K.after ? `its top ${K.before.top} → ${K.after.top} px` : 'not read'}) and the card opened ONCE (${K.plugins} opens)`, K);
-    const KR = await pressDuringLanding({ red: true });
+    ok(K.held && gateOf(K.aim) && K.lets >= 1 && K.landed === true && gateOf(K.before) && gateOf(K.after) && K.after.same === true && K.after.top === K.before.top && K.plugins === 1, `phone (r10034 / r10036) a person's press is not lost to the estimate's landing: the release's own press, the answer landing between its press and its release — the door's node kept and its place still (${K.before && K.after ? `its top ${K.before.top} → ${K.after.top} px` : 'not read'}: drawn before the cost line) and the card opened ONCE (${K.plugins} opens)`, K);
+    const KR = await pressDuringLanding({ red: 'refresh' });
     ok(KR.held && gateOf(KR.aim) && KR.lets >= 1 && KR.landed === true && gateOf(KR.after) && KR.after.same === false && KR.plugins === 0, `phone RED «the refresh as it was» (r9987's condition, made at will): the door built again under the press — ${KR.before && KR.after ? `its top ${KR.before.top} → ${KR.after.top} px, a NEW node` : 'not read'} — and the card did NOT open (${KR.plugins} opens)`, KR);
+    const KO = await pressDuringLanding({ red: 'order' });
+    ok(KO.held && gateOf(KO.aim) && KO.lets >= 1 && KO.landed === true && gateOf(KO.before) && gateOf(KO.after) && KO.after.same === true && KO.after.top !== KO.before.top && KO.plugins === 0, `phone RED «the node kept, the door moved» (r10036 (3): the cost line above the door, as it was): the same node, but the landing cost line wrapped and moved the door (${KO.before && KO.after ? `its top ${KO.before.top} → ${KO.after.top} px` : 'not read'}) — the release came off it and the card did NOT open (${KO.plugins} opens)`, KO);
     // THE CURE's ROAD on the same condition: it waits for the row's last draw, so nothing is pressed while the answer is held; once it
     // lands, the still door presses and the card opens, once
     const C = await heldPage();
