@@ -17966,5 +17966,5 @@ export default {
   "This result could not be shown: the conversation history could not be read": "无法显示此结果：对话历史无法读取",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
   "This result could not be shown: this window cannot open that part of the conversation": "无法显示此结果：此窗口无法打开对话的那一部分",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
   "The message of this result was not found where the jump landed, so the nearest match is shown": "跳转到的位置没有找到此结果所在的消息，因此显示的是最近的匹配",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
-  "Nothing searched yet": "尚未搜索任何内容",   // E5 pick form (lane bl-chat-c, 主开发 r9687 (c)): the search stopped before one line was walked
+  "No line of the file searched yet": "尚未搜索文件中的任何一行",   // E5 pick form (lane bl-chat-c, 主开发 r9687 (c)): the search stopped before one line was walked
 };

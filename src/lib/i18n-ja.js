@@ -17965,5 +17965,5 @@ export default {
   "This result could not be shown: the conversation history could not be read": "この結果を表示できませんでした：会話の履歴を読み込めませんでした",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
   "This result could not be shown: this window cannot open that part of the conversation": "この結果を表示できませんでした：このウィンドウでは会話のその部分を開けません",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
   "The message of this result was not found where the jump landed, so the nearest match is shown": "ジャンプ先でこの結果のメッセージが見つからなかったため、最も近い一致を表示しています",   // E5 unit 1 follow (lane bl-chat-c, 主开发 r9484): a first search asked again, Enter tries again, a result that could not be shown
-  "Nothing searched yet": "まだ何も検索していません",   // E5 pick form (lane bl-chat-c, 主开发 r9687 (c)): the search stopped before one line was walked
+  "No line of the file searched yet": "ファイルの行はまだ1行も検索していません",   // E5 pick form (lane bl-chat-c, 主开发 r9687 (c)): the search stopped before one line was walked
 };

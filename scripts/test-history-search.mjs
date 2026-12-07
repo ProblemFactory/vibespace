@@ -54,7 +54,7 @@
 //      row at most), says the span meanwhile, never «No results» — REDS: today's line (the hub), the page's rule at :265
 //      — the pick form (主开发 r9687 (b)): an OLDER page whose ask walks nothing (the hub gives its `before` back) shares AGAIN_MAX,
 //      then stops with the lines below it said and Enter offered — RED: today's unbounded re-ask; (c) stopped with not one line
-//      walked it says «Nothing searched yet», the span and Enter — RED: «No results in what was searched»
+//      walked it says «No line of the file searched yet», the span and Enter — RED: «No results in what was searched»
 //   ⑱ A HIT THAT DOES NOT LAND — a paired machine's file with no gap takes the card list (hits with their index); a hit whose jump draws
 //      no card is said in one sentence (its cause when known) and nothing is revealed; a landing where no card's id equals the hit's is
 //      said too — REDS: the file road for every device conversation, today's _revealNearest fallback, the silent id compare (d)
@@ -968,7 +968,7 @@ SECT.push(['⑰', Date.now()]);
   const going0 = `0 found for «lantern» — searching older… · ${SPAN_WORDS}`;
   ok(a1.urls.length === 3 && a1.befores.every((b) => b === null) && a1.said[1] === going0 && a1.said[2] === going0 && a1.final === '1/2' && noBare(a1),
     `the page asks the FIRST page again while the hub has walked nothing (${a1.urls.length} asks, every one with no \`before\`), saying meanwhile «${a1.said[1]}»; the walk's answer then: «${a1.final}» — never «No results»`, { said: a1.said, final: a1.final });
-  ok(CS.AGAIN_MAX === 6 && a2.urls.length === 1 + CS.AGAIN_MAX && a2.befores.every((b) => b === null) && a2.cs._pages.stalled === true && a2.final === `Nothing searched yet · ${SPAN_WORDS} · Press Enter to search again` && noBare(a2),
+  ok(CS.AGAIN_MAX === 6 && a2.urls.length === 1 + CS.AGAIN_MAX && a2.befores.every((b) => b === null) && a2.cs._pages.stalled === true && a2.final === `No line of the file searched yet · ${SPAN_WORDS} · Press Enter to search again` && noBare(a2),
     `a hub that never walks: the first ask and AGAIN_MAX (${CS.AGAIN_MAX}) more in a row, then it stops — «${a2.final}»`, { asks: a2.urls.length, final: a2.final });
   ok(a3.urls.length === 2 && a3.said[1] === going0 && a3.final === '1/2' && noBare(a3) && a3r.urls.length === 1 && a3r.final === 'No results',
     `a hub answer with \`more\` and no number and no span (the release's line): the page still asks again and says the whole file not searched meanwhile («${a3.said[1]}»); RED (the page rule at :265, \`more\` with no number read as the end): ${a3r.urls.length} ask, «${a3r.final}»`, { a3: a3.said, a3r: a3r.final });
@@ -997,11 +997,11 @@ SECT.push(['⑰', Date.now()]);
     `(b) an older page that walks nothing (the hub's answer: \`before\` ${STILL.before} back, \`more\` ${STILL.more}): its ask and AGAIN_MAX (${CS.AGAIN_MAX}) more, then it stops — «${b1.final}»; Enter asks the first page again`, { asks: b1.asks, befores: b1.befores, final: b1.final, enter: eUrls.length });
   ok(b1r.asks === CAPB + 1 && b1r.stalled === false && !/Press Enter/.test(b1r.final),
     `RED (today's older page, no bound of its own): asked ${b1r.asks} times — only the stand-in's end stopped it («${b1r.final}»)`, { asks: b1r.asks, final: b1r.final });
-  // r9687 (c): THE WORDS AFTER THE LAST RE-ASK when not one line was walked (⑰'s hub that never walks): «Nothing searched yet», the span
+  // r9687 (c): THE WORDS AFTER THE LAST RE-ASK when not one line was walked (⑰'s hub that never walks): «No line of the file searched yet», the span
   // and Enter — never «No results in what was searched»; a page that walked and found nothing keeps those words (⑬)
-  const NOWORDS = await bundleSearch(anchored(CS_SRC, "  if (!n && !searched) return [t('Nothing searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»\n", '', 'the words as they were'));
+  const NOWORDS = await bundleSearch(anchored(CS_SRC, "  if (!n && !searched) return [t('No line of the file searched yet'), old, ns, ...end].filter(Boolean).join(' · ');   // r9687 (c): not one line walked (every answer «ask again»): never «No results in what was searched»\n", '', 'the words as they were'));
   const c1r = await pageScene(NOWORDS, [AGAIN_ANSWER]);
-  const NSY = 'Nothing searched yet', zhC = read('src/lib/i18n-zh.js'), jaC = read('src/lib/i18n-ja.js');
+  const NSY = 'No line of the file searched yet', zhC = read('src/lib/i18n-zh.js'), jaC = read('src/lib/i18n-ja.js');
   ok(a2.final.startsWith(`${NSY} · `) && !a2.final.includes('No results') && zhC.includes(J(NSY) + ':') && jaC.includes(J(NSY) + ':'),
     `(c) stopped past AGAIN_MAX with not one line walked: «${a2.final}» (its zh and ja rows)`, a2.final);
   ok(c1r.final === `No results in what was searched · ${SPAN_WORDS} · Press Enter to search again`, `RED (the words as they were): «${c1r.final}» — when nothing was searched`, c1r.final);
