@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-shards judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "78b62f176-20261207153039-box (test-browser-picture-real only: the FIRST test machine's heavy read, green ALL PASS 16 in 7702 ms, lane lg-vault-file, row B-98ea unit 2d's follow, 主开发 r9750 in r4415 (a)'s form — not a runner time; the next refresh replaces it)",
   "68c1b6f42-20261203182930h-box (test-agy-pool-pages-chrome only: the FIRST test machine's heavy read of the same suite bytes, lane bl-accounts, B-4373 unit C, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
   "refreshed by --shard-timings (the two-readings law, r9742): run47738701217-heavy-3of7.log, run47738701217-heavy-7of7.log, run47773300761-heavy-1of7.log, run47773300761-heavy-2of7.log, run47773300761-heavy-3of7.log, run47773300761-heavy-4of7.log, run47773300761-heavy-5of7.log, run47773300761-heavy-6of7.log",
   "f43f47bc1-20261206194206h-box (test-history-search-chrome only: the FIRST test machine's heavy read, lane bl-chat-c, E5 unit 1, 主开发 r4415 (a) — not a runner time; the next refresh replaces it)",
@@ -90,6 +91,7 @@
   "test-browser-mediation": 120329,
   "test-browser-multiview": 35305,
   "test-browser-paired-scope": 351,
+  "test-browser-picture-real": 7702,
   "test-browser-profile-commands-chrome": 2631,
   "test-browser-profiles": 7637,
   "test-browser-profiles-ui": 54616,
