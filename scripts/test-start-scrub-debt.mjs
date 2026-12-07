@@ -16,6 +16,13 @@
 // with a block and no ratchet (or the reverse). THE TWO WAYS OUT of a start outside (主开发 r9481): a START goes through the one
 // scrub; a PLANT (a text a leg reads) is built at run time from pieces, so the file's text holds no start — the judge never skips a
 // literal (a child program written as a template and run is a real start).
+// THE SECOND LAW (主开发 r9620 / r9623, lane bl-ci): EVERY START THROUGH THE ONE SCRUB NAMES A TEMP FOLDER OF ITS RUN'S OWN. The scrub
+// keeps a TMPDIR only under a root the start names, so a start that names none hands its children the shared /tmp (S1's find: a hub's
+// «cc-socks» left there under a fixed name of ours, where the run's private folder held it before). A start THROUGH the scrub (a hub,
+// a browser, the driver's binary or runtime, its env built through driverEnv — directly, by a name every declaration of which is one,
+// or by a local wrapper whose body is driverEnv) NAMES ONE when driverEnv is handed `tmp:`, a TMPDIR is set beside the scrub (a named
+// base followed to EVERY declaration, a local wrapper's body), or a runtime is handed `tmpDir:`. The table's second part, noTemp, holds
+// ONE ROW A FILE {n} in ONE BLOCK A LANE, and SCRUB_TEMP_RATCHET [rows, starts] a lane only falls — the first law's reds, word for word.
 // Every rule has a PLANTED red below (the plants are built at run time, so this file's own text holds no start).
 import './scratch.mjs';   // FIRST (B-ba47): a NEW suite takes the re-home before any of its code (§113)
 import fs from 'node:fs';
@@ -42,12 +49,23 @@ const SCRUB_DEBT_RATCHET = Object.freeze({
     [28, 20, 27],   // 2026-12-06, lane bl-tests-a, 主开发 r9478 / r9490: box slice desktop-app (a) (notify, rung-chrome, window, fixed, snap)
   ]),
 });
+// THE SECOND LAW's RATCHET [rows, starts with no temp folder of their own], ONE A LANE, an entry a line, NEVER rising
+const SCRUB_TEMP_RATCHET = Object.freeze({
+  'bl-ci': Object.freeze([
+    [0, 0],   // 2026-12-07, lane bl-ci, 主开发 r9623: the lane's first entry — every start of its suites names its own folder (S1's follow; test-boot-keeps-version and test-update-road cured with the census)
+  ]),
+  'bl-tests-a': Object.freeze([
+    [12, 64],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry (the census's own judge at this tree and at the train's tip 517a52bd7 alike)
+  ]),
+});
+const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the run\'s root, 0700, removed with the suite)';
 const WAYS_OUT = 'two ways out: a START goes through the one scrub (driverEnv), a PLANT is built at run time from pieces so the file\'s text holds no start';
 
 // ── THE JUDGE (test-pid-identity's, ported as it stands) ──
 const SHARED = Object.freeze(['launchChrome', 'startChrome', 'doorLaunchChrome']);
 const SPAWNERS = Object.freeze(['spawn', 'execFile', 'execFileSync', 'spawnSync']);
-const START = new RegExp(`\\b(${['execFileSync', 'execFile', 'spawnSync', 'spawn', 'fork', ...SHARED].join('|')})\\(`, 'g');
+const START = new RegExp(`\\b(${['execFileSync', 'execFile', 'spawnSync', 'spawn', 'fork', ...SHARED, 'createBrowserRuntime', 'createBrowserFacts'].join('|')})\\(`, 'g');
+const DRIVER_ARG = /^\s*(REAL_AB|realBin|ab|REAL9|REALg|REAL10|rb|abBin|AB_BIN|'agent-browser'|bin)\b/;   // the driver's binary (test-pid-identity's names)
 const CHROME_ARG = /^\s*(CHROME|INNER_CHROME|HUMAN|chromeBin|CHROME_BIN|CHROME_PATH|chromePath|chromeExe|CHROME_EXE|chrome)\b\s*,/;
 const callText = (s, i) => {
   let k = s.indexOf('(', i), depth = 0; const st = [];
@@ -98,6 +116,81 @@ const startsOutside = (s) => {
   }
   return out;
 };
+// ── THE SECOND LAW's JUDGE: the starts THROUGH the scrub, each with whether it names a temp folder of its own ──
+/** a name's declarations, each to the end of its statement (strings skipped, brackets balanced) */
+const stmtsOf = (s, nm) => [...s.matchAll(new RegExp(`\\b(?:const|let|var)\\s+${nm.replace(/\$/g, '\\$')}\\s*=\\s*`, 'g'))].map((m) => {
+  let k = m.index + m[0].length, d = 0, q = null; const a = k;
+  for (; k < s.length; k++) { const c = s[k]; if (q) { if (c === '\\') k++; else if (c === q) q = null; continue; } if (c === "'" || c === '"' || c === '`') q = c; else if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (d <= 0 && (c === ';' || c === '\n')) break; }
+  return s.slice(a, k);
+});
+const TEMP = /\btmp\s*:|\bTMPDIR\b/;
+/** does an env text name a temp folder of its own — directly, through a local wrapper's body (called or spread), or through a named
+ *  base EVERY declaration of which names one */
+const tempText = (s, e, seen = new Set()) => {
+  if (TEMP.test(e)) return true;
+  for (const w of e.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
+    for (const m of s.matchAll(new RegExp(`\\b(?:const|let)\\s+${w[1].replace(/\$/g, '\\$')}\\s*=\\s*(?:async\\s*)?(?:\\([^()]*\\)|[A-Za-z_$][\\w$]*)\\s*=>\\s*`, 'g'))) if (TEMP.test(s.slice(m.index + m[0].length).split('\n')[0])) return true;
+  }
+  const names = new Set([...e.matchAll(/(?:\.\.\.\s*|driverEnv\(\s*)([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)].map((m) => m[1]));
+  if (/^\s*[A-Za-z_$][\w$]*\s*$/.test(e)) names.add(e.trim());
+  for (const nm of names) {
+    if (nm === 'process' || seen.has(nm)) continue;
+    const ds = stmtsOf(s, nm);
+    if (ds.length && ds.every((d) => tempText(s, d, new Set([...seen, nm])))) return true;
+  }
+  return false;
+};
+/** a file's text → its starts THROUGH the one scrub that name NO temp folder of their own: { n, at: ['hub:L', 'chrome:L', 'driver:L'] } */
+const startsNoTemp = (s) => {
+  const out = { n: 0, at: [] };
+  for (const m of s.matchAll(START)) {
+    const fn = m[1], ls = s.lastIndexOf('\n', m.index - 1) + 1;
+    if (s.slice(ls, m.index).trimStart().startsWith('//')) continue;
+    if (new RegExp(`(async\\s+)?function\\s+${fn}\\b`).test(s.slice(Math.max(0, m.index - 20), m.index + fn.length))) continue;
+    const t = callText(s, m.index), args = t.slice(t.indexOf('(') + 1);
+    const hub = (fn === 'fork' || SPAWNERS.includes(fn)) && args.slice(0, 300).includes("'server.js'") && !/^\s*'git'/.test(args);
+    const ownHelper = SHARED.includes(fn) && new RegExp(`(?:async\\s+)?function\\s+${fn}\\b|const\\s+${fn}\\s*=`).test(s);
+    const chrome = (SHARED.includes(fn) && !ownHelper) || (SPAWNERS.includes(fn) && CHROME_ARG.test(args));
+    const driver = fn === 'createBrowserRuntime' || fn === 'createBrowserFacts' || (SPAWNERS.includes(fn) && (DRIVER_ARG.test(args) || args.slice(0, 400).includes('vibespace-browser')));
+    if (!hub && !chrome && !driver) continue;
+    const e = envOf(t) || '';
+    const wrap = /^\s*(\w+)\(/.exec(e) || /^\{\s*\.\.\.\s*(\w+)\(/.exec(e);
+    const viaWrapper = !!wrap && new RegExp(`\\b(?:const|let)\\s+${wrap[1]}\\s*=\\s*(?:\\([^()]*\\)|\\w+)\\s*=>\\s*driverEnv\\(`).test(s);   // the first law's own wrapper form, word for word: a start is never counted by both laws
+    if (!viaWrapper && !okEnv(s, e)) continue;   // not through the scrub: the first law's to count
+    if (/\btmpDir\s*:/.test(t) || tempText(s, e)) continue;
+    const line = s.slice(0, m.index).split('\n').length;
+    out.n++; out.at.push(`${hub ? 'hub' : chrome ? 'chrome' : 'driver'}:${line}`);
+  }
+  return out;
+};
+/** the second law's verdict, pure: counted { file → {n, at} }, blocks { lane → { file → {n} } }, exists(file), ratchet { lane → [[rows, n], …] } */
+const findingsTemp = (counted, blocks, exists, ratchet) => {
+  const above = [], below = [], standing = [], lanes = [], ratchetBad = [], rows = {}, totals = {};
+  for (const [lane, block] of Object.entries(blocks)) {
+    if (!LANES.includes(lane)) lanes.push(`a block of lane ${JSON.stringify(lane)} — no lane of the census (${LANES.join(', ')})`);
+    for (const [f, r] of Object.entries(block)) { if (rows[f]) lanes.push(`${f}: in two blocks (${rows[f].lane}, ${lane})`); rows[f] = { ...r, lane }; }
+    totals[lane] = [Object.keys(block).length, Object.values(block).reduce((a, r) => a + r.n, 0)];
+  }
+  for (const [f, c] of Object.entries(counted)) {
+    const r = rows[f];
+    if (!r) above.push(`${f}: ${c.n} start(s) through the scrub naming NO temp folder of their own, NO ROW (${c.at.join(' ')}) — ${TEMP_OUT}`);
+    else if (c.n > r.n) above.push(`${f}: ${c.n} now, its row (lane ${r.lane}) ${r.n} (${c.at.join(' ')}) — ${TEMP_OUT}`);
+  }
+  for (const [f, r] of Object.entries(rows)) {
+    const c = counted[f] || { n: 0 };
+    if (!exists(f)) below.push(`${f}: GONE — remove its row from lane ${r.lane}'s block`);
+    else if (c.n < r.n) standing.push(`${f}: ${c.n} now, its row (lane ${r.lane}) ${r.n} — lane ${r.lane} lowers it at its next slice, with its lower SCRUB_TEMP_RATCHET entry`);
+  }
+  for (const lane of new Set([...Object.keys(blocks), ...Object.keys(ratchet)])) {
+    const R = ratchet[lane], T = totals[lane];
+    if (!R || !R.length) { ratchetBad.push(`lane ${lane}: a block and no ratchet`); continue; }
+    if (!T) { ratchetBad.push(`lane ${lane}: a ratchet and no block`); continue; }
+    for (let i = 1; i < R.length; i++) if (R[i].some((v, j) => v > R[i - 1][j])) ratchetBad.push(`lane ${lane}: entry ${i} rises: ${R[i - 1].join('/')} → ${R[i].join('/')}`);
+    const last = R[R.length - 1];
+    if (last.join('/') !== T.join('/')) ratchetBad.push(`lane ${lane}: its last entry ${last.join('/')} is not its block's totals ${T.join('/')} (rows / starts)`);
+  }
+  return { above, below, standing, lanes, ratchetBad, totals };
+};
 /** the census's verdict, pure: counted { file → {hub, chrome, at} }, blocks { lane → { file → {hub, chrome} } }, exists(file), ratchet
  *  { lane → [[rows, hub, chrome], …] } → lists */
 const findingsOf = (counted, blocks, exists, ratchet) => {
@@ -141,6 +234,47 @@ ok(F.above.length === 0, `no NEW start outside the one scrub: every file at or u
 ok(F.below.length === 0, 'every row is its file\'s count: a cured file\'s row is lowered (or removed) in the commit that cures it', F.below);
 ok(F.lanes.length === 0, `every row stands in its lane's ONE block (${LANES.join(', ')}), no file in two: each lane lowers only its own lines`, F.lanes);
 ok(F.ratchetBad.length === 0, `each lane's totals only FALL: SCRUB_DEBT_RATCHET ${Object.entries(SCRUB_DEBT_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, F.ratchetBad);
+
+// ── THE SECOND LAW AT THIS TREE ──
+const noTemp = {};
+for (const f of FILES) { const c = startsNoTemp(fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8')); if (c.n) noTemp[`scripts/${f}`] = c; }
+const TBLOCKS = TABLE.noTemp || {};
+const FT = findingsTemp(noTemp, TBLOCKS, (f) => fs.existsSync(path.join(REPO, f)), SCRUB_TEMP_RATCHET);
+console.log(`B-1279 THE SECOND LAW — every start through the one scrub names a temp folder of its run's own: ${Object.keys(noTemp).length} files hold ${Object.values(noTemp).reduce((a, c) => a + c.n, 0)} start(s) through the scrub naming none (${LANES.map((l) => `lane ${l} ${(FT.totals[l] || [0, 0]).join(' / ')}`).join(', ')} — rows / starts)`);
+for (const x of FT.standing) console.log(`  · a row above its count (not red, r9627 (4)): ${x}`);
+ok(FT.above.length === 0, `no NEW start through the scrub without a temp folder of its own: every file at or under its row of ${TABLE_REL}'s noTemp part, none without a row`, FT.above);
+ok(FT.below.length === 0 && FT.lanes.length === 0, `every noTemp row's file stands, in its lane's ONE block (${LANES.join(', ')})`, [...FT.below, ...FT.lanes]);
+ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_RATCHET ${Object.entries(SCRUB_TEMP_RATCHET).map(([l, R]) => `${l} ${R.map((e) => e.join('/')).join(' → ')}`).join('; ')} — each ends at its block's totals`, FT.ratchetBad);
+{ // THE SECOND LAW's PLANTS (built here from pieces, like the first law's)
+  const SP2 = ['sp', 'awn'].join(''), SV2 = ['server', 'js'].join('.'), CR2 = ['CHR', 'OME'].join(''), RT2 = ['createBrowser', 'Runtime'].join('');
+  const nt = (text) => startsNoTemp(text).n;
+  const red = {
+    hubNone: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), PORT: '1' } });\n`),
+    chromeNone: nt(`${SP2}(${CR2}, ['about:blank'], { env: driverEnv(process.env, { runnerNames: false }) });\n`),
+    halfDeclared: nt(`{ const E3 = { ...driverEnv(process.env), TMPDIR: T }; }\n{ const E3 = driverEnv(process.env);\n  ${SP2}(process.execPath, ['${SV2}'], { env: E3 }); }\n`),
+    param: nt(`const go = (e) => ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(e, { roots: [R] }) });\n`),
+    runtimeNone: nt(`const rt = F.${RT2}({ env: driverEnv(process.env, { roots: [R] }) });\n`),
+  };
+  const green = {
+    tmpOption: nt(`${SP2}(${CR2}, ['about:blank'], { env: driverEnv(process.env, { runnerNames: false, tmp: T }) });\n`),
+    afterScrub: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T, PORT: '1' } });\n`),
+    declared: nt(`const E4 = { ...driverEnv({ ...process.env, HOME: H }), TMPDIR: T };\n${SP2}(process.execPath, ['${SV2}'], { env: E4 });\n`),
+    wrapper: nt(`const oneScrub = (h = null) => driverEnv(process.env, { roots: [R], tmp: T });\nconst E5 = { ...oneScrub(), PORT: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: E5 });\n`),
+    runtimeTmp: nt(`const rt = F.${RT2}({ env: driverEnv(process.env, { roots: [R] }), tmpDir: T });\n`),
+    outside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...process.env } });\n`),   // outside the scrub: the FIRST law's to count, never the second's
+  };
+  ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir', red);
+  ok(Object.values(green).every((n) => n === 0), 'GREEN (planted, the second law): driverEnv\'s tmp:, a TMPDIR set after the scrub, a declaration that names one, a local wrapper whose body names one (spread), a runtime handed tmpDir:; and a start OUTSIDE the scrub is left to the first law', green);
+  const B = { 'bl-ci': {}, 'bl-tests-a': { 'scripts/test-b.mjs': { n: 2 } } }, C = { 'scripts/test-b.mjs': { n: 2, at: ['driver:4', 'chrome:9'] } }, R1 = { 'bl-ci': [[0, 0]], 'bl-tests-a': [[1, 2]] };
+  const t0 = findingsTemp(C, B, () => true, R1), tNew = findingsTemp({ ...C, 'scripts/test-c.mjs': { n: 1, at: ['hub:3'] } }, B, () => true, R1);
+  const tUp = findingsTemp({ 'scripts/test-b.mjs': { n: 3, at: ['driver:4', 'chrome:9', 'hub:12'] } }, B, () => true, R1);
+  const tLow = findingsTemp({ 'scripts/test-b.mjs': { n: 1, at: ['driver:4'] } }, B, () => true, R1), tGone = findingsTemp(C, B, () => false, R1);
+  const tRise = findingsTemp(C, B, () => true, { 'bl-ci': [[0, 0]], 'bl-tests-a': [[1, 1], [1, 2]] }), tStale = findingsTemp(C, B, () => true, { 'bl-ci': [[0, 0]], 'bl-tests-a': [[1, 3]] });
+  ok(!t0.above.length && !t0.below.length && !t0.ratchetBad.length && !tLow.above.length && !tLow.below.length && tLow.standing.length === 1,
+    'GREEN (planted): a noTemp table at its files\' counts, and a row ABOVE its count after a lane\'s slice — printed, not red (another lane lowers its own rows at its next slice, r9627 (4))', { t0, tLow });
+  ok(tNew.above.length === 1 && tNew.above[0].includes('the way out') && tUp.above.length === 1 && tGone.below.length === 1 && tRise.ratchetBad.length === 1 && tStale.ratchetBad.length === 1,
+    'RED (planted): a new file with a start through the scrub naming no temp folder and no row, a file above its row (each red naming the way out), a row whose file is gone, a lane\'s noTemp ratchet that rises, one whose last entry is not its block\'s totals', { tNew, tUp, tGone, tRise, tStale });
+}
 
 // ── THE PLANTS: each rule red by name (texts built here, never spelled in this file) ──
 const SP = ['sp', 'awn'].join(''), FK = ['fo', 'rk'].join(''), EF = ['execFile', 'Sync'].join(''), LC = ['launch', 'Chrome'].join(''), SV = ['server', 'js'].join('.');

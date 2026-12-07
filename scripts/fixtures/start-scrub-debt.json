@@ -1,5 +1,23 @@
 {
  "why": "B-1279 (主开发 r9295 / r9296 / r9477 / r9481): THE DEBT OF STARTS OUTSIDE THE ONE SCRUB — one row a suite file: its hub starts (a node binary whose script is server.js; a git command never) and its Chrome starts whose environment is not built through driverEnv (scripts/lib/keeper-record-ends.mjs), read as text by scripts/test-start-scrub-debt.mjs. ONE BLOCK A LANE (r9477 (2b)): a lane's slice touches only its own block and its own ratchet line, so two lanes' slices pick in either order with nothing computed at the pick; each lane LOWERS (or removes) its own rows in the commit that cures them. Read at 55dac7d18 and again at the release 7a58503bd (the same 292 rows, 219 hub starts, 299 Chrome starts); test-ci-gate.mjs's row in lane bl-ci's block (r9477 (2c)).",
+ "noTempWhy": "B-1279's SECOND LAW (主开发 r9620 / r9623, lane bl-ci): every start THROUGH the one scrub names a temp folder of its run's own (driverEnv's tmp:, a TMPDIR set after the scrub, a runtime's tmpDir:) — a start that names none hands its children the shared /tmp. ONE ROW A FILE {n}, ONE BLOCK A LANE, read by scripts/test-start-scrub-debt.mjs; a count above its row, or a start with no row, is red; a row above its count is printed until its lane lowers it (r9627 (4)). Read at the tree of lane bl-ci's census unit and at the train's tip 517a52bd7 alike.",
+ "noTemp": {
+  "bl-ci": {},
+  "bl-tests-a": {
+   "scripts/test-browser-dialog-chrome.mjs": {"n": 5},
+   "scripts/test-browser-ephemeral-life.mjs": {"n": 2},
+   "scripts/test-browser-ephemeral-wired.mjs": {"n": 2},
+   "scripts/test-browser-human-ui.mjs": {"n": 1},
+   "scripts/test-browser-live-fit.mjs": {"n": 1},
+   "scripts/test-browser-live-input.mjs": {"n": 1},
+   "scripts/test-browser-live.mjs": {"n": 12},
+   "scripts/test-browser-mediation-chrome.mjs": {"n": 22},
+   "scripts/test-browser-share.mjs": {"n": 6},
+   "scripts/test-browser-x-picture.mjs": {"n": 2},
+   "scripts/test-pid-identity.mjs": {"n": 9},
+   "scripts/test-tailnet-reach-chrome.mjs": {"n": 1}
+  }
+ },
  "rows": {
   "bl-ci": {
    "scripts/test-accounts-models.mjs": {"hub": 0, "chrome": 1},

@@ -16,6 +16,10 @@ import { fileURLToPath } from 'node:url';
 import { freePort, vncEnv, scratch, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 (主开发 r9620 / r9623, lane bl-ci): EVERY START THROUGH THE ONE SCRUB NAMES A TEMP FOLDER OF ITS RUN'S OWN — this suite's
+// own folder (0700, removed with it), set after the scrub of the hub's env it builds from scratch (no run TMPDIR before either)
+const SCRUB_TMP = scrubTmpOf('stmp-boot-keeps-version'); fs.chmodSync(SCRUB_TMP, 0o700);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VNC_ENV = await vncEnv();
 const PORT = await freePort();
@@ -58,7 +62,7 @@ for (const name of ['git', 'npm']) {
 // the canonical package.json the notice reads (VIBESPACE_CHANGELOG_FIXTURE_DIR, test-only): the newer version
 const CANON = path.join(BASE, 'canonical'); fs.mkdirSync(CANON);
 fs.writeFileSync(path.join(CANON, 'package.json'), JSON.stringify({ name: 'vibespace', version: newer }));
-const env = driverEnv({ PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: GENV.HOME, LANG: 'C.UTF-8', ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' });
+const env = { ...driverEnv({ PATH: `${BIN}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: GENV.HOME, LANG: 'C.UTF-8', ...VNC_ENV, PORT: String(PORT), HOST: '127.0.0.1', VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_CHANGELOG_FIXTURE_DIR: CANON, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }), TMPDIR: SCRUB_TMP };
 // the update switch ON: no NO_AUTO_UPDATE (the owner's unit sets none)
 srv = spawn(process.execPath, ['server.js'], { cwd: WORK, env, stdio: ['ignore', 'pipe', 'pipe'] });
 let bootLog = ''; srv.stdout.on('data', (d) => { bootLog += d; }); srv.stderr.on('data', (d) => { bootLog += d; });
