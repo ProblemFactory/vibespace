@@ -37,7 +37,15 @@
 //     parameter anywhere is never read as a copy of the process's environment: toward GREEN;
 //   · a call's or a member's value (tmp: mk(), tmp: opts.dir) is taken as the run's own, and one mkdtemp in a value's chain
 //     whitelists it (x || mkdtemp(…)): toward GREEN;
-//   · a declaration inside a comment is read as one: either way;
+//   · a declaration inside a comment is read as one: either way (the second law reads the file with its comments out; a regex literal
+//     in the text can still be taken for a comment or a string: either way);
+//   · TMPDIR written AFTER an env is built — a member write (env.TMPDIR = …), Object.assign, env[k] in a loop: as a setter it reads red
+//     (the live suites that do it hold rows), as an overwrite of an own folder it is not seen: toward GREEN; so is a quoted key
+//     ('TMPDIR': …) after the scrub, a member's spread (...w.env) after it, and a name shadowed in a for (const T of …) or a catch (T);
+//   · path.resolve(R, X) with X a name holding an absolute folder: X is not judged: toward GREEN;
+//   · a declarator read across lines with no semicolon (ASI): two declarations: toward RED;
+//   · the harness's display helper vncEnv() (scripts/scratch.mjs) is read as naming no TMPDIR, by name — its return is the display's
+//     two names; a spread of any other call the judge cannot read fails toward RED (r9876 (2));
 //   · a reassignment after a comma or a colon is not seen, so the name is followed to its declaration: toward GREEN;
 //   · Object.assign(…, process.env) after the scrub is not read as a spread: toward GREEN;
 //   · a path piece that climbs out, read from another file (path.join(R, SUB)): toward GREEN;
@@ -82,7 +90,7 @@ const SCRUB_TEMP_RATCHET = Object.freeze({
     [0, 0],   // 2026-12-07, lane bl-ci, 主开发 r9623: the lane's first entry — every start of its suites names its own folder (S1's follow; test-boot-keeps-version and test-update-road cured with the census)
   ]),
   'bl-tests-a': Object.freeze([
-    [14, 66],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry, RESTATED IN PLACE by two NAMED judge changes (the census cannot see a rise made in place; the judge change is named in the commit that makes it): r9680 (a place, never a word) [12, 64] → [14, 64] — +2 Chrome starts the word-judge passed (test-browser-bind-stall, test-browser-paired-scope: «TMPDIR» stood only in an exclusion list), −2 driver starts of test-browser-live; r9747 (1) (a named base followed into the scrub counts only when EVERY declaration of it does) [14, 64] → [14, 66] — those two test-browser-live driver starts (its local run() helpers) count again: they hand driverEnv a PARAMETER, `e`, which the r9680 judge looked up file-wide and took through ANY declaration of the name
+    [14, 68],   // 2026-12-07, set by lane bl-ci for lane bl-tests-a, 主开发 r9623: the lane's first entry, RESTATED IN PLACE by two NAMED judge changes (the census cannot see a rise made in place; the judge change is named in the commit that makes it): r9680 (a place, never a word) [12, 64] → [14, 64] — +2 Chrome starts the word-judge passed (test-browser-bind-stall, test-browser-paired-scope: «TMPDIR» stood only in an exclusion list), −2 driver starts of test-browser-live; r9747 (1) (a named base followed into the scrub counts only when EVERY declaration of it does) [14, 64] → [14, 66] — those two test-browser-live driver starts (its local run() helpers) count again: they hand driverEnv a PARAMETER, `e`, which the r9680 judge looked up file-wide and took through ANY declaration of the name ; r9876 (2) (a spread after the scrub the judge cannot follow — a parameter — sets the runner's TMPDIR back) [14, 66] → [14, 68]: test-browser-live's abRun (`...pairsEnv`) and test-browser-ephemeral-wired's driver start (`...extra`), each a parameter spread after the run's own folder
   ]),
 });
 const TEMP_OUT = 'the way out: the start names a temp folder of its run\'s own — driverEnv\'s tmp:, a TMPDIR set after the scrub, or a runtime\'s tmpDir: (a folder under the scratch root — the suite\'s own minted folder — 0700, removed with the suite)';
@@ -194,10 +202,18 @@ const ownFolder = (s, v, n = 0) => {
   if (/^['"`]/.test(last) && !last.includes('${')) return false;
   if (ch.some((x) => RUNNER_TMP.test(x)) && !ch.some((x) => /\bmkdtemp(?:Sync)?\(/.test(x))) return false;
   if (/^`\//.test(last)) return false;   // a template led by a fixed absolute path
+  if (n >= 3) return false;   // r9876 (3): a chain the judge does not finish names no folder it can say is the run's own
+  if (/^path\.(?:join|resolve)\(/.test(last) && CLIMBS.test(last)) return false;   // r9876: a piece that climbs out of the base (or restarts at the top) — on every leg
+  // r9876 (3): an expression with a top-level ||, ??, ?: or + is the run's own only when EVERY name in it is (strings and brackets out)
+  const flat = (() => { let x = last.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''"); for (let k = 0; k < 6 && /[([{][^()[\]{}]*[)\]}]/.test(x); k++) x = x.replace(/[([{][^()[\]{}]*[)\]}]/g, '()'); return x; })();
+  if (/\|\||\?\?|\?|(?<!\+)\+(?!\+)/.test(flat)) {
+    const ids = [...flat.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\b(?!\s*[.(\w$])/g)].map((m) => m[1]).filter((x) => !/^(?:path|os|fs|process|new|typeof|await)$/.test(x));
+    return ids.length > 0 && ids.every((x) => ownFolder(s, x, n + 1));
+  }
   // a folder JOINED under a base, or a template led by one: that base judged the same way (r9823's round: S1's scene behind a name —
   // path.join(BASE, 'fixed') with BASE the runner's folder). The pieces after the base are not names of the place (CLIMBS reads them).
   const base = /^path\.(?:join|resolve)\(/.test(last) ? splitTop(last.slice(last.indexOf('(') + 1, -1))[0] : (/^`\$\{([^}]*)\}/.exec(last) || [])[1];
-  return n >= 3 || base == null || ownFolder(s, base.trim(), n + 1);
+  return base == null || ownFolder(s, base.trim(), n + 1);
 };
 /** a piece that climbs out of the root it is joined to ('..') — out of the root (主开发 r9747 (3d)); a piece that starts at the top
  *  ('/…') restarts only path.resolve, yet is read as out for path.join too (a false red, toward red) */
@@ -220,14 +236,13 @@ const carriesRooted = (s, text, roots, seen = new Set()) => {
  *  runner's own temp folder, never undone by a spread of the process's environment after it (主开发 r9747 (3a) / (3b)). */
 const survives = (s, e0, seen = new Set()) => {
   const e = uncomment(e0);   // r9823's round: a TMPDIR commented out after the scrub is no TMPDIR
-  let rest = e, named = false; const spans = [];
+  let rest = e; const spans = [];
   for (let i = e.indexOf('driverEnv('); i >= 0; i = e.indexOf('driverEnv(', i + 1)) {
     if (spans.some(([a0, a1]) => a0 <= i && i < a1)) continue;   // a scrub nested in another's argument: the outer one drops its tmp: — read only as a value under the outer roots
     const c = callText(e, i), cc = uncomment(c), [input = '', opts = ''] = splitTop(cc.slice(cc.indexOf('(') + 1, -1));
-    const roots = [...opts.matchAll(/\broots\s*:\s*\[([^\]]*)\]/g)].flatMap((m) => splitTop(m[1]).map((x) => x.trim())).filter(Boolean);
+    const roots = [...opts.matchAll(/\broots\s*:\s*\[([^\]]*)\]/g)].flatMap((m) => splitTop(m[1]).map((x) => x.trim())).filter(Boolean).filter((r) => ownFolder(s, r));   // r9876 (1): a root is judged too — a parameter, the runner's folder, is no root of the run's own
     const names1 = valuesOf(opts, 'tmp').some((v) => ownFolder(s, v)) || (roots.length > 0 && carriesRooted(s, input, roots));
     spans.push([i, i + c.length, names1]);
-    if (names1) named = true;
     rest = rest.replace(c, ' ');   // the scrubbed argument is never read as «after the scrub»
   }
   const outside = (k) => !spans.some(([a0, a1]) => a0 <= k && k < a1);
@@ -244,9 +259,22 @@ const survives = (s, e0, seen = new Set()) => {
   };
   const events = spans.filter((x) => x[2]).map(([a0]) => [a0, true]);
   for (const m of e.matchAll(/\bTMPDIR\s*:\s*/g)) if (outside(m.index)) events.push([m.index, ownFolder(s, exprAt(e, m.index + m[0].length))]);
-  for (const m of e.matchAll(/\.\.\.\s*(process\.env|[A-Za-z_$][\w$]*)\b(?!\s*[.[])/g)) {
+  for (const m of e.matchAll(/\.\.\.\s*(?:(process\.env|[A-Za-z_$][\w$]*)\b(?!\s*[.[])|\()/g)) {
     if (!outside(m.index) || m[1] === 'process' || m[1] === 'driverEnv') continue;
-    if (isProcEnv(m[1])) events.push([m.index, false]); else if (brings(m)) events.push([m.index, true]);
+    if (m[1] === undefined) {   // r9876 (2): a parenthesised spread, read by its branches — an object literal by its TMPDIR, the harness's display helper as none; anything else fails toward red
+      const inner = (callText(e, m.index + m[0].length - 1) || '').slice(1, -1), parts = splitTop(inner.replace(/\?/g, ',').replace(/:(?![^{]*\})/g, ','));
+      const branches = (/\?/.test(inner) ? parts.slice(1) : parts).map((x) => x.trim()).filter(Boolean);
+      for (const b of branches) {
+        if (/^(?:await\s+)?vncEnv\(\)$/.test(b)) continue;
+        if (b.startsWith('{')) { for (const v of valuesOf(b, 'TMPDIR')) events.push([m.index, ownFolder(s, v)]); continue; }
+        events.push([m.index, false]);
+      }
+      continue;
+    }
+    if (isProcEnv(m[1])) { events.push([m.index, false]); continue; }
+    if (brings(m)) { events.push([m.index, true]); continue; }
+    const call = /^\s*\(/.test(e.slice(m.index + m[0].length));
+    if (call ? m[1] !== 'vncEnv' && ![...s.matchAll(wrapperRe(m[1]))].length : (isParam(s, m[1]) || !stmtsOf(s, m[1]).length)) events.push([m.index, false]);   // vncEnv: the harness's own display helper (scripts/scratch.mjs), its return names no TMPDIR   // r9876 (2): a parameter, a name with no declaration, a call it cannot read
   }
   if (events.length) return events.sort((x, y) => x[0] - y[0])[events.length - 1][1];
   for (const w of rest.matchAll(/(?:^\s*|\.\.\.\s*)([A-Za-z_$][\w$]*)\(/g)) {
@@ -264,7 +292,7 @@ const survives = (s, e0, seen = new Set()) => {
 };
 /** a file's text → its starts THROUGH the one scrub that name NO temp folder of their own: { n, at: ['hub:L', 'chrome:L', 'driver:L'] } */
 const startsNoTemp = (s) => {
-  const out = { n: 0, at: [] };
+  const out = { n: 0, at: [] }; let su0 = null; const su = () => (su0 ??= uncomment(s));   // the second law reads declarations and values with the file's comments out (r9876: an apostrophe in a comment opened a fake string) — made once, only for a file with a start to judge
   for (const m of s.matchAll(START)) {
     const fn = m[1], ls = s.lastIndexOf('\n', m.index - 1) + 1;
     if (s.slice(ls, m.index).trimStart().startsWith('//')) continue;
@@ -279,7 +307,7 @@ const startsNoTemp = (s) => {
     const wrap = /^\s*(\w+)\(/.exec(e) || /^\{\s*\.\.\.\s*(\w+)\(/.exec(e);
     const viaWrapper = !!wrap && new RegExp(`\\b(?:const|let)\\s+${wrap[1]}\\s*=\\s*(?:\\([^()]*\\)|\\w+)\\s*=>\\s*driverEnv\\(`).test(s);   // the first law's own wrapper form, word for word: a start is never counted by both laws
     if (!viaWrapper && !okEnv(s, e)) continue;   // not through the scrub: the first law's to count
-    if (valuesOf(uncomment(t), 'tmpDir').some((v) => ownFolder(s, v)) || survives(s, e)) continue;   // the runtime's door by its VALUE, never the word (r9823 (3))
+    if (valuesOf(uncomment(t), 'tmpDir').some((v) => ownFolder(su(), v)) || survives(su(), e)) continue;   // the runtime's door by its VALUE, never the word (r9823 (3))
     const line = s.slice(0, m.index).split('\n').length;
     out.n++; out.at.push(`${hub ? 'hub' : chrome ? 'chrome' : 'driver'}:${line}`);
   }
@@ -390,8 +418,8 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     spreadAfterName: nt(`${DT}const X3 = { A: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...process.env, ...X3 } });\n`),   // a later spread of a name with no folder does not undo the process's
     climbsOut: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: path.join(R, '..', 'x') }, { roots: [R] }) });\n`),   // r9747 (3d): a path that climbs out of its root
     nestedNone: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(driverEnv(process.env, { tmp: T })) });\n`),   // the inner scrub's own folder, dropped by the outer one (no root)
-    tmpReassigned: nt(`let T8b = path.join(R, 't');\nT8b = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T8b }) });\n`),   // r9823 (1): a name the judge cannot follow, handed as tmp:
-    afterReassigned: nt(`let T8c = path.join(R, 't');\nT8c = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T8c } });\n`),   // r9823 (1): … and set after the scrub
+    tmpReassigned: nt(`const R = scratchDir('t');\nlet T8b = path.join(R, 't');\nT8b = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T8b }) });\n`),   // r9823 (1): a name the judge cannot follow, handed as tmp:
+    afterReassigned: nt(`const R = scratchDir('t');\nlet T8c = path.join(R, 't');\nT8c = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T8c } });\n`),   // r9823 (1): … and set after the scrub
     tmpParam: nt(`const go = (t) => ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: t }) });\n`),   // a parameter is no folder the judge can name
     tmpComposed: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: ${ENVTMP} || ${OSTMP} }) });\n`),   // r9823 (3): a value composed on the runner's temp
     tmpFixedUnder: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: path.join(${OSTMP}, 'fixed') }) });\n`),   // a FIXED name under the runner's temp (S1's own scene), nothing minted
@@ -407,7 +435,16 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     templateFixed: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: \`/var/tmp/\${n}\` }) });\n`),   // a template led by a fixed absolute path
     copySpread: nt(`${DT}const base3 = { ...process.env, A: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...base3 } });\n`),   // a COPY of the process's environment spread after the scrub
     runnerAfterNamed: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), TMPDIR: ${OSTMP} } });\n`),   // the LAST setter stands: the runner's folder set after a scrub that named one
-    compoundReassigned: nt(`let T6 = path.join(R, 't');\nT6 ??= ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T6 }) });\n`),   // ||= ??= += ++ are reassignments too
+    compoundReassigned: nt(`const R = scratchDir('t');\nlet T6 = path.join(R, 't');\nT6 ??= ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T6 }) });\n`),   // ||= ??= += ++ are reassignments too
+    rootParam: nt(`const boot = (dir) => ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: dir }, { roots: [dir] }) });\n`),   // r9876 (1): a root is judged too — a parameter is none
+    rootRunner: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: ${OSTMP} }, { roots: [${OSTMP}] }) });\n`),   // … nor the runner's own folder
+    paramSpreadAfter: nt(`${DT}const go = (x) => ${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...x } });\n`),   // r9876 (2): a parameter spread after a naming scrub
+    callSpreadAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...withoutVendorKeys(process.env) } });\n`),   // … a call it cannot read
+    parenSpreadAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...(KEEP ? process.env : {}) } });\n`),   // … a parenthesised spread with the process's environment in a branch
+    plusOnRunner: nt(`const BASE3 = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: BASE3 + '/fixed' }) });\n`),   // r9876 (3): a + on a name for the runner's folder
+    orRunner: nt(`${DT}const BASE4 = ${OSTMP};\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T || BASE4 }) });\n`),   // … an || with one operand the runner's
+    climbsMinted: nt(`const T7b = fs.mkdtempSync(path.join(${OSTMP}, 'x-'));\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: path.join(T7b, '..') }) });\n`),   // r9876's should: '..' out of a minted folder is the runner's
+    resolveAbsAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: path.resolve(T, '/tmp') } });\n`),   // … a piece that restarts at the top, set after the scrub
     selfWrapper: nt(`const selfWrap = (h = null) => ({ ...selfWrap(h), PORT: '1' });\n${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), ...selfWrap() } });\n`),   // read once, never followed for ever
   };
   const green = {
@@ -416,18 +453,21 @@ ok(FT.ratchetBad.length === 0, `each lane's noTemp totals only FALL: SCRUB_TEMP_
     declared: nt(`${DT}const E4 = { ...driverEnv({ ...process.env, HOME: H }), TMPDIR: T };\n${SP2}(process.execPath, ['${SV2}'], { env: E4 });\n`),
     wrapper: nt(`${DT}const oneScrub = (h = null) => driverEnv(process.env, { roots: [R], tmp: T });\nconst E5 = { ...oneScrub(), PORT: '1' };\n${SP2}(process.execPath, ['${SV2}'], { env: E5 });\n`),
     runtimeTmp: nt(`${DT}const rt = F.${RT2}({ env: driverEnv(process.env, { roots: [R] }), tmpDir: T });\n`),
-    rootedInside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: T }, { roots: [T] }) });\n`),   // the TMPDIR IS a root it is handed: it survives
+    rootedInside: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv({ ...process.env, TMPDIR: T }, { roots: [T] }) });\n`),   // the TMPDIR IS a root it is handed: it survives
     mintedUnder: nt(`const T7 = fs.mkdtempSync(path.join(${OSTMP}, 'x-'));\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T7 }) });\n`),   // a folder MINTED under the runner's temp is the run's own
     spreadBefore: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...process.env, ...driverEnv(process.env, { tmp: T }) } });\n`),   // the process's environment spread BEFORE the scrub: the scrub's folder stands
-    everyDeclBoth: nt(`{ const B9 = { ...process.env, TMPDIR: path.join(R, 't') }; }\n{ const B9 = { ...process.env, TMPDIR: path.join(R, 'u') };\n  ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(B9, { roots: [R] }) }); }\n`),   // every declaration under the root
+    everyDeclBoth: nt(`const R = scratchDir('t');\n{ const B9 = { ...process.env, TMPDIR: path.join(R, 't') }; }\n{ const B9 = { ...process.env, TMPDIR: path.join(R, 'u') };\n  ${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(B9, { roots: [R] }) }); }\n`),   // every declaration under the root
     nestedRooted: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(driverEnv(process.env, { tmp: T }), { roots: [T] }) });\n`),   // the inner folder IS a root the outer scrub is handed
     laterDeclarator: nt(`const R = scratchDir('t');\nconst A1 = path.join(R, 'a'), T5 = path.join(R, 't');\n${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T5 }) });\n`),   // a later declarator (`const A = …, T = …`) is read to its value
     lastSetterOwn: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), ...process.env, TMPDIR: T } });\n`),   // a folder set AFTER the process's spread stands
     joinedUnderOwn: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: path.join(T, 'k') }) });\n`),   // a folder joined under an own one: its pieces are no names of the place
+    plusOwn: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: driverEnv(process.env, { tmp: T + '/x' }) });\n`),   // a + whose every name is the run's own
+    parenLiteralAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env, { tmp: T }), ...(DEBUG ? { X_DEBUG: '1' } : {}) } });\n`),   // a parenthesised spread of object literals with no TMPDIR changes nothing
+    vncAfter: nt(`${DT}${SP2}(process.execPath, ['${SV2}'], { env: { ...driverEnv(process.env), TMPDIR: T, ...(await vncEnv()) } });\n`),   // the harness's display helper names no TMPDIR
     outside: nt(`${SP2}(process.execPath, ['${SV2}'], { env: { ...process.env } });\n`),   // outside the scrub: the FIRST law's to count, never the second's
   };
-  ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir; r9680 — A PLACE, NEVER A WORD: a TMPDIR inside the scrubbed argument with no root (the scrub drops it), a base carrying a TMPDIR handed INTO the scrub, a local wrapper whose body names none; a scrub nested in the argument of another (the outer one drops its tmp:), and a wrapper calling itself (read once, never for ever); r9747 — a named base one declaration of which names no folder, the runner\'s own temp folder (as tmp:, and set after the scrub), a spread of the process\'s environment after the scrub (a later spread of a name with no folder does not undo it), a name reassigned after its declaration (also inside a block on the same line), a path that climbs out of its root; r9823 — a name the judge cannot follow handed as tmp: or set after the scrub (reassigned, a parameter), a value composed on the runner\'s temp, a fixed name under it, a fixed literal path, an option commented out, the runtime\'s tmpDir: the runner\'s own, a spread of a name for the process\'s environment, a later scrub that names no folder; its round — a TMPDIR commented out after the scrub, a parameter\'s or a destructuring\'s default, the runner\'s folder behind a name, a template led by a fixed path, a copy of the process\'s environment spread after the scrub, the runner\'s folder set after a scrub that named one (the last setter stands), a compound reassignment', red);
-  ok(Object.values(green).every((n) => n === 0), 'GREEN (planted, the second law): driverEnv\'s tmp:, a TMPDIR set after the scrub, a declaration that names one, a local wrapper whose body names one (spread), a runtime handed tmpDir:, a TMPDIR inside the scrubbed argument that IS a root it is handed, a nested scrub whose tmp: IS a root the outer one is handed, the process\'s environment spread BEFORE the scrub, a named base EVERY declaration of which is under the root, a folder MINTED under the runner\'s temp, a later declarator read to its value, a folder set after the process\'s spread (the last setter stands), a folder joined under an own one; and a start OUTSIDE the scrub is left to the first law', green);
+  ok(Object.values(red).every((n) => n === 1), 'RED (planted, the second law): a hub through driverEnv naming no temp folder, a browser with runnerNames only, a name declared twice — once with a TMPDIR after the scrub, once without (EVERY declaration must name one), a parameter handed to driverEnv (it names none), a runtime handed a scrubbed env and no tmpDir; r9680 — A PLACE, NEVER A WORD: a TMPDIR inside the scrubbed argument with no root (the scrub drops it), a base carrying a TMPDIR handed INTO the scrub, a local wrapper whose body names none; a scrub nested in the argument of another (the outer one drops its tmp:), and a wrapper calling itself (read once, never for ever); r9747 — a named base one declaration of which names no folder, the runner\'s own temp folder (as tmp:, and set after the scrub), a spread of the process\'s environment after the scrub (a later spread of a name with no folder does not undo it), a name reassigned after its declaration (also inside a block on the same line), a path that climbs out of its root; r9823 — a name the judge cannot follow handed as tmp: or set after the scrub (reassigned, a parameter), a value composed on the runner\'s temp, a fixed name under it, a fixed literal path, an option commented out, the runtime\'s tmpDir: the runner\'s own, a spread of a name for the process\'s environment, a later scrub that names no folder; its round — a TMPDIR commented out after the scrub, a parameter\'s or a destructuring\'s default, the runner\'s folder behind a name, a template led by a fixed path, a copy of the process\'s environment spread after the scrub, the runner\'s folder set after a scrub that named one (the last setter stands), a compound reassignment; r9876 — a parameter or the runner\'s folder handed as both TMPDIR and root, a parameter, a call and a parenthesised spread after a naming scrub, a + or an || on the runner\'s folder, a piece that climbs out of a minted folder or restarts at the top', red);
+  ok(Object.values(green).every((n) => n === 0), 'GREEN (planted, the second law): driverEnv\'s tmp:, a TMPDIR set after the scrub, a declaration that names one, a local wrapper whose body names one (spread), a runtime handed tmpDir:, a TMPDIR inside the scrubbed argument that IS a root it is handed, a nested scrub whose tmp: IS a root the outer one is handed, the process\'s environment spread BEFORE the scrub, a named base EVERY declaration of which is under the root, a folder MINTED under the runner\'s temp, a later declarator read to its value, a folder set after the process\'s spread (the last setter stands), a folder joined under an own one, a + whose names are all own, a parenthesised spread of literals, the harness\'s display helper after the scrub; and a start OUTSIDE the scrub is left to the first law', green);
   const B = { 'bl-ci': {}, 'bl-tests-a': { 'scripts/test-b.mjs': { n: 2 } } }, C = { 'scripts/test-b.mjs': { n: 2, at: ['driver:4', 'chrome:9'] } }, R1 = { 'bl-ci': [[0, 0]], 'bl-tests-a': [[1, 2]] };
   const t0 = findingsTemp(C, B, () => true, R1), tNew = findingsTemp({ ...C, 'scripts/test-c.mjs': { n: 1, at: ['hub:3'] } }, B, () => true, R1);
   const tUp = findingsTemp({ 'scripts/test-b.mjs': { n: 3, at: ['driver:4', 'chrome:9', 'hub:12'] } }, B, () => true, R1);
