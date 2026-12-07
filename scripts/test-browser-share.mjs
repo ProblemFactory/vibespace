@@ -44,9 +44,6 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { createHeld, holdBrowserRecords, askDriverDaemon, driverSocketRoot, holdSocketDaemons, endHeld, verdict, sameProcess, withoutSession, boundedStop, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad, heldTable } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
-// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
-// private, removed with the suite (never the machine's shared temp folder)
-const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname;
@@ -67,12 +64,12 @@ const J = (x) => JSON.stringify(x);
 const CMDLINE_RE = /`?vibespace-browser (new|use|pin|detach)\b/;
 // a VibeSpace session shell exports its own spawn pairs (AGENT_BROWSER_CONFIG replaces the binary's config search) — never inherited
 const ROOT = scratch('browser-share');
-const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ownTmp(ROOT) });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders
 const KXD = scratch('bsx'); // a SHORT socket root (the 103-byte socket path limit)
 fs.rmSync(ROOT, { recursive: true, force: true });
 const KH = path.join(ROOT, 'h'), DATA = path.join(ROOT, 'data'), CWD = path.join(ROOT, 'cwd');
 for (const d of [path.join(KH, '.agent-browser'), DATA, CWD, KXD]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
+const ROOT_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(ROOT_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's — the scrub on the next line sets it as TMPDIR (driverEnv's tmp), the shipped CLI's run directory included
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ROOT_TMP });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays
 fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }), { mode: 0o600 });   // B-8695: the driver's own Chrome resolves no name off the box (scratch.mjs DRIVER_NAMES; the product carries a person's config `args`)
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD };
 const quiet = { log() { }, warn() { }, error() { } };

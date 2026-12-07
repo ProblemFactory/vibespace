@@ -112,7 +112,8 @@ const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'te
 await new Promise((r) => srv.listen(PAGE_PORT, '127.0.0.1', r));
 const PAGE = (n) => `http://127.0.0.1:${PAGE_PORT}/p${n}`;
 const CDP_PORT = await freePort();
-chromeProc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...BASE_ENV, HOME: path.join(ROOT, 'chrome-home') } });
+const CHROME_TMP = path.join(ROOT, 'chrome-tmp'); fs.mkdirSync(CHROME_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r9624): its Chrome's temp folder is the run's own, never the machine's shared one
+chromeProc = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--user-data-dir=${path.join(ROOT, 'chrome')}`, 'about:blank'], { stdio: 'ignore', env: { ...BASE_ENV, HOME: path.join(ROOT, 'chrome-home'), TMPDIR: CHROME_TMP } });
 let BROWSER_WS = null;
 for (let i = 0; i < 100 && !BROWSER_WS; i++) { try { BROWSER_WS = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json()).webSocketDebuggerUrl || null; } catch { await sleep(150); } }
 if (!ok(!!BROWSER_WS, 'the suite\'s ONE Chrome answers its DevTools endpoint on the "machine" (headless, CHROME_QUIET + CHROME_STORE, its own profile dir)', String(BROWSER_WS))) report();
