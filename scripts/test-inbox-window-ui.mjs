@@ -299,9 +299,9 @@ const shot = async (P, name, sel) => {
 // NEAREST edge, aimed 40 px in from the row's left (a row's centre may hold its own buttons), a toast over it cleared once
 // (never the toast that holds the target — ⑲'s Undo presses are inside one).
 const doors = new WeakMap();
-const realClick = async (P, sel) => {
+const realClick = async (P, sel, more = {}) => {   // more: the door's own options for one press (r9931: ⑳'s probe makes one paint at the press, beforePress)
   if (!doors.has(P)) doors.set(P, realClicker({ evalJs: P.evalJs, cdp: P.cdp }));
-  const ok = await doors.get(P)(sel, { scroll: 'nearest', aimLeft: 40, uncover: () => P.evalJs(`document.querySelectorAll('#global-toasts > .global-toast').forEach((el) => { if (!el.contains(window.__vsRealClickEl)) el.remove(); }); true`) });   // a toast that HOLDS the target (its Undo) stays
+  const ok = await doors.get(P)(sel, { scroll: 'nearest', aimLeft: 40, ...more, uncover: () => P.evalJs(`document.querySelectorAll('#global-toasts > .global-toast').forEach((el) => { if (!el.contains(window.__vsRealClickEl)) el.remove(); }); true`) });   // a toast that HOLDS the target (its Undo) stays
   if (ok) await sleep(120);
   return ok;
 };
@@ -775,11 +775,26 @@ try {
     await P2.cdp('Input.insertText', { text: 'lost' });
     const cr = await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); return { focused: document.activeElement === ta, value: ta ? ta.value : null, active: document.activeElement && document.activeElement.className }; })()`);
     check(`RED CONTROL: the page served the PATCHED bundle (${served}×) shows the ended conversation's box DISABLED, and the same real press lands on it without focusing it — document.activeElement never the box, the typing lost (the incident's ten presses)`, served >= 1 && gateOf(shown) && gateOf(cDisabled) && cr.focused === false && cr.value === '', { served, shown, cDisabled, cr });
-    // the probe is not vacuous on this page: the same box enabled by hand, the same real press focuses it
-    await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); ta.disabled = false; return true; })()`);
-    await realClick(P2, cTa);
-    check('…and on that SAME control page the same press focuses the box once it is enabled (the probe can read green there)', verdictOf(await P2.waitFor(`document.activeElement === document.querySelector(${JSON.stringify(cTa)})`, 2000)));
-    await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); ta.value = ''; ta.blur(); return true; })()`);
+    // the probe is not vacuous on this page: the same box enabled by hand, the same real press focuses it.
+    // 主开发 r9931 (red on its first try on the hosted runner, 2.369.432 and the 437 hotfix; never on the kit): the PATCHED page's
+    // own pane paint (renderPane → patchLivePane: every render and every «live» broadcast — user-todos-actions.js 'todos' / 'live')
+    // writes the pre-lane disabled = !v.reply.enabled AGAIN; one paint between the hand's write and the press put the press on a
+    // disabled box, and the door reads a press on a disabled box as landed (the RED CONTROL's own press above). The premise is HELD,
+    // never timed: an observer on the box puts it back enabled at the paint's own microtask (before any input task) and counts each
+    // such paint; ONE paint of the page's own (its model's redraw — the road a settings change takes) is made at the press
+    const probeOf = async (hold) => {
+      await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); if (window.__vsProbeHold) window.__vsProbeHold.disconnect(); window.__vsProbePaints = 0; ta.disabled = false; window.__vsProbeHold = new MutationObserver(() => { if (ta.disabled) { window.__vsProbePaints++; if (${hold}) ta.disabled = false; } }); window.__vsProbeHold.observe(ta, { attributes: true, attributeFilter: ['disabled'] }); return true; })()`);
+      const pressed = await realClick(P2, cTa, { beforePress: () => P2.evalJs('(app._inboxModel.redraw(), true)') });
+      const focused = await P2.waitFor(`document.activeElement === document.querySelector(${JSON.stringify(cTa)})`, 2000);
+      const seen = await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); const a = document.activeElement; if (window.__vsProbeHold) window.__vsProbeHold.disconnect(); window.__vsProbeHold = null; return { disabled: !!(ta && ta.disabled), paints: window.__vsProbePaints, active: a ? a.tagName.toLowerCase() + (typeof a.className === 'string' && a.className.trim() ? '.' + a.className.trim().split(/\\s+/).join('.') : '') : null }; })()`);
+      await P2.evalJs(`(() => { const ta = document.querySelector(${JSON.stringify(cTa)}); ta.disabled = false; ta.value = ''; ta.blur(); return true; })()`);
+      return { pressed, focused: focused === true, ...seen, miss: (doors.get(P2) || {}).lastMiss || null };
+    };
+    const old = await probeOf(false);
+    check('RED CONTROL (r9931): the old probe — the box enabled by ONE hand write — with ONE paint of the page\'s own made at the press: the patched paint disables it again, the press lands on a disabled box and focuses nothing (the hosted first-try red, made at will)', gateOf(old.pressed) && old.paints >= 1 && old.disabled === true && old.focused === false, old);
+    const held = await probeOf(true);
+    console.log(`  · the probe held: the page's own paint disabled the box again ${held.paints} time(s) between the hand's write and the read (one made at the press), each put back at its own microtask`);
+    check('…and on that SAME control page the same press focuses the box once it is enabled (the probe can read green there)', gateOf(held.pressed) && held.paints >= 1 && verdictOf(held.focused && !held.disabled), held);
     try { P2.sock.close(); } catch { }
     try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t2.id}`); } catch { }
     try { await fetch(`http://127.0.0.1:${CDP_PORT}/json/activate/${target.id}`); } catch { }
