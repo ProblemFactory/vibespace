@@ -340,6 +340,22 @@ function coverageText(cov, { t = defaultT } = {}) {
  *  percentage: while it runs «Searching… N of M conversations read»; at its end the release's «Searched the N conversations saved here»; ended at
  *  the hits' bound (r9583 (c): nothing further read) the release's «the N most recently active of M»; and the logs that could not be
  *  read, COUNTED and said — never passed over in silence, never read as empty. `s` = {read, total, unread, running, bounded}. */
+/** 主开发 r10021 (the fault cured at 8718f4173 — section two built its dedup from a name the slices had removed): THE KEY of a search
+ *  hit in BOTH sections, the saved copy's and the vendor's — one form, made here only. PURE. */
+function searchHitKey(adapterId, convId, vendorId) { return `${String(adapterId)}\u0000${String(convId)}\u0000${vendorId == null ? '' : String(vendorId)}`; }
+/** r10021: SECTION TWO's ROWS (PURE) — the vendor's hits of one account to draw, in its order: scoped to one conversation when the
+ *  dialog is, never a hit section one holds (`savedKeys`: every slice's saved hits so far) and never one drawn already (`shown`) nor
+ *  twice in this answer → [{h, key}] (the caller adds each key to `shown` as it draws the row) */
+function vendorRowsToDraw(hits, { accId, scopeConv = null, savedKeys = new Set(), shown = new Set() } = {}) {
+  const out = [], here = new Set();
+  for (const h of Array.isArray(hits) ? hits : []) {
+    if (!h || (scopeConv && String(h.convId) !== String(scopeConv))) continue;
+    const key = searchHitKey(accId, h.convId, h.vendorId);
+    if (shown.has(key) || savedKeys.has(key) || here.has(key)) continue;
+    here.add(key); out.push({ h, key });
+  }
+  return out;
+}
 function sliceText(s, { t = defaultT } = {}) {
   const v = s && typeof s === 'object' ? s : {};
   const num = (x) => Math.max(0, Math.floor(Number(x) || 0));
@@ -460,14 +476,15 @@ const STORE_MATCH = 'every-word';
  * can never ride back in an answer (test-record-clear-walk). The CLI words the key with its OWN `q` (searchSaid). The
  * facts are exactly the old `searchAnswer`'s inputs, minus `q` (the words live CLI-side now).
  */
-function searchSaidKind({ hitsSeen = 0, hiddenMatch = false, adds = null, saved = null, capped = false, accounts = 1 } = {}) {
+function searchSaidKind({ hitsSeen = 0, hiddenMatch = false, adds = null, saved = null, capped = false, accounts = 1, more = false } = {}) {
   const seen = Math.max(0, Math.floor(Number(hitsSeen) || 0));
   if (SEARCH_ADDS.includes(adds)) {
     if (seen) return 'hits';
     const n = saved === null || saved === undefined || saved === '' ? null : Math.max(0, Math.floor(Number(saved) || 0));
     return n === null ? 'full-added-unknown' : n > 0 ? 'full-added-beyond' : 'full-none-either';
   }
-  if (seen) return 'hits';
+  // 主开发 r10021 (M2): a slice with no hit while MORE REMAINS says nothing of absence — the «hits» kind words only a hidden match
+  if (seen || more === true) return 'hits';
   if (!(Number(accounts) > 0)) return 'none-not-shared';
   if (hiddenMatch === true || capped) return 'none-readable';
   return 'none';
@@ -480,7 +497,7 @@ function searchAnswer(facts = {}) { return CT.searchSaid(searchSaidKind(facts), 
 module.exports = {
   matchParts,
   SNIPPET_MAX, SNIPPET_READ_MAX, SNIPPET_KEYS, SEARCH_VIA, SEARCH_CONTEXT, SEARCH_MATCH, SEARCH_ADDS, OWNER_FLOOR_MS, AGENT_FLOOR_MS, AROUND_MAX, QUERY_MAX,
-  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, sliceText, statusText, sectionHead,   // sliceText: B-5ab4 step 4
+  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, sliceText, statusText, sectionHead, searchHitKey, vendorRowsToDraw,   // sliceText: B-5ab4 step 4
   SEARCH_MEMO_MAX, SEARCH_MEMO_BYTES, SEARCH_MEMO_FAN, SEARCH_MEMO_LIFE_MS, MEMO_ALL, memoQuery, memoScope, memoConv, isMemoScope, searchMemo, memoToDisk, memoFromDisk,
   memoWhen, memoText, forgottenText,
   searchAnswer, searchSaidKind, SHARE_DOOR, HIDDEN_TEXT, STORE_MATCH, unshownOf,

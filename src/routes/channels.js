@@ -898,8 +898,9 @@ router.get('/api/channels/search', async (req, res) => {
   try {
     forHost(req);
     // B-5ab4 step 4 (lane lg-providers, 主开发 r9583): `slice=1` = ONE SLICE of the scan (the dialog asks on by itself with `from` = the
-    // previous answer's `next`); `who` = the page's own id — one scan a requester and an account, a newer ask supersedes it
-    const sl = req.query.slice === '1' ? { slice: true, from: req.query.from ? String(req.query.from) : null, who: String(req.query.who || '').slice(0, 64) } : {};
+    // previous answer's `next`); `who` = the DIALOG's own id (r10021: one per dialog, never per page) — one scan a requester and an
+    // account, a newer ask supersedes it; `press` = the press that asked (a retry of the same press joins; a new press never does)
+    const sl = req.query.slice === '1' ? { slice: true, from: req.query.from ? String(req.query.from) : null, who: String(req.query.who || '').slice(0, 64), press: req.query.press ? String(req.query.press).slice(0, 64) : null } : {};
     const r = await engine().search(String(req.query.adapter || ''), String(req.query.q || ''), { ...sl, limit: Number(req.query.limit) || 100, convId: req.query.conv ? String(req.query.conv) : null });   // .212: `conv` = one conversation (an agent's search row)
     if (!r.ok) return res.status(r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code });
     res.json(r);

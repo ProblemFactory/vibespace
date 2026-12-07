@@ -10262,7 +10262,7 @@ function create(deps = {}) {
   /** the cursor → the opaque `next` (base64url of its numbers and the log's own file name — never a word of the query) */
   function nextOf(cur, acct = null) {
     if (!cur || typeof cur !== 'object') return acct ? Buffer.from(JSON.stringify({ v: 1, a: String(acct), n: '' }), 'utf8').toString('base64url') : null;   // an account from its first log
-    return Buffer.from(JSON.stringify({ v: 1, ...(acct ? { a: String(acct) } : {}), h: cur.has ? 1 : 0, t: Number(cur.at) || 0, n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.end) || 0)), s: Number(cur.t) || 0 }), 'utf8').toString('base64url');
+    return Buffer.from(JSON.stringify({ v: 1, ...(acct ? { a: String(acct) } : {}), h: cur.has ? 1 : 0, t: Number(cur.at) || 0, n: String(cur.n || ''), e: Math.max(0, Math.floor(Number(cur.end) || 0)), s: Number(cur.t) || 0, ...(cur.ak && typeof cur.ak.n === 'string' ? { k: [cur.ak.has ? 1 : 0, Number(cur.ak.at) || 0, String(cur.ak.n)], u: Number(cur.ta) || 0 } : {}) }), 'utf8').toString('base64url');
   }
   /** the opaque `next` → {acct, cur} | null (a cursor this release did not write is no cursor: the caller refuses it by name) */
   function cursorOf(s) {
@@ -10270,7 +10270,8 @@ function create(deps = {}) {
     let o = null; try { o = JSON.parse(Buffer.from(s, 'base64url').toString('utf8')); } catch { return null; }
     if (o && o.v === 1 && o.n === '' && typeof o.a === 'string' && o.a) return { acct: o.a, cur: null };
     if (!o || o.v !== 1 || typeof o.n !== 'string' || !o.n || o.n.length > 512) return null;
-    return { acct: typeof o.a === 'string' ? o.a : null, cur: { has: o.h ? 1 : 0, at: Number(o.t) || 0, n: o.n, end: Math.max(0, Math.floor(Number(o.e) || 0)), t: Number(o.s) || 0 } };
+    const ak = Array.isArray(o.k) && o.k.length === 3 && typeof o.k[2] === 'string' && o.k[2] && o.k[2].length <= 512 ? { has: o.k[0] ? 1 : 0, at: Number(o.k[1]) || 0, n: o.k[2] } : null;
+    return { acct: typeof o.a === 'string' ? o.a : null, cur: { has: o.h ? 1 : 0, at: Number(o.t) || 0, n: o.n, end: Math.max(0, Math.floor(Number(o.e) || 0)), t: Number(o.s) || 0, ...(ak ? { ak, ta: Number(o.u) || 0 } : {}) } };
   }
   function agentRelease() { agentRunning = Math.max(0, agentRunning - 1); const nx = agentLine.shift(); if (nx) nx.go(); }
   /** THE AGENTS' LANE: a slot when the lane is free → its release (once) | null (waited past AGENT_WAIT_MS — out of the line, nothing read) */
@@ -10286,17 +10287,20 @@ function create(deps = {}) {
     return () => { if (!given) { given = true; agentRelease(); } };
   }
   /** THE PERSON's LANE: one slice of one account's scan for one requester (`from` = the previous answer's `next`) */
-  function personSlice(rec, query, { limit, from, who, convId }) {
+  function personSlice(rec, query, { limit, from, who, convId, press = null }) {
     const c = from ? cursorOf(from) : null;
     if (from && (!c || (c.acct && c.acct !== rec.id))) return Promise.resolve({ ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again' });
-    const k = `${who || ''}\u0000${rec.id}`, fk = from || '';
+    const k = `${who || ''}\u0000${rec.id}`, fk = from || '', scope = convId ? String(convId) : '', pr = press == null ? '' : String(press).slice(0, 64);
     const was = personScans.get(k);
-    if (was && was.words === query && was.fk === fk) {
+    // 主开发 r10021 (M1, R6): a scan is ONE press's — its words, its place, its SCOPE (one conversation or all) and the press that asked
+    // it: a retry of that same ask joins the slice in flight or takes its answer again; a new press (another scope, or the same words
+    // pressed again) never does — it supersedes
+    if (was && was.words === query && was.fk === fk && was.scope === scope && was.press === pr) {
       if (was.p) return was.p;   // a retry joins the slice in flight
       if (was.answer && Date.now() - was.endedAt < ENDED_KEEP_MS) return Promise.resolve(was.answer);
     }
     if (was) was.stopped = true;   // a newer ask of this requester on this account supersedes it
-    const S = { words: query, fk, stopped: false, p: null, answer: null, endedAt: 0 };
+    const S = { words: query, fk, scope, press: pr, stopped: false, p: null, answer: null, endedAt: 0 };
     personScans.delete(k); personScans.set(k, S);
     while (personScans.size > PERSON_SCANS_MAX) { const [k0, s0] = personScans.entries().next().value; s0.stopped = true; personScans.delete(k0); }
     S.p = (async () => {
@@ -10307,9 +10311,9 @@ function create(deps = {}) {
       const sd = searchRowOf(sc);
       const ans = { ok: true, results, truncated: r.truncated, scannedBytes: r.scannedBytes, files: r.files, unread: r.unread, total: r.total, next: r.next ? nextOf(r.next) : null, nextAt: r.nextAt, stopped: r.stopped,
         slice: { read: r.files, total: r.total, unread: r.unread, oldestAt: r.oldestAt }, vendorSearch: !from && sd ? { match: sd.match, adds: sd.adds, context: sd.context || null } : null };
-      S.answer = ans; S.endedAt = Date.now(); S.p = null;
+      if (!ans.stopped) { S.answer = ans; S.endedAt = Date.now(); }   // r10021 R6: a stopped (partial) answer is never served again
       return ans;
-    })();
+    })().finally(() => { S.p = null; });   // r10021 R5: a slice that threw is never joined again (the next ask reads anew)
     return S.p;
   }
   /** Stop (the dialog's button, its close): every scan of that requester ends between two windows */
@@ -10319,12 +10323,12 @@ function create(deps = {}) {
     for (const [k, S] of personScans) if (k.startsWith(pre) && !S.stopped) { S.stopped = true; n++; }
     return { ok: true, stopped: n };
   }
-  async function search(adapterId, q, { limit = 100, convId = null, from = null, who = null, slice = false } = {}) {
+  async function search(adapterId, q, { limit = 100, convId = null, from = null, who = null, slice = false, press = null } = {}) {
     const rec = adapterRecords().adapters.find((r) => r.id === adapterId);
     if (!rec) return { ok: false, code: 'not-found', error: `no such account '${adapterId}'` };
     const query = String(q || '').trim();
     if (query.length < 2) return { ok: false, code: 'bad-request', error: 'a search needs at least 2 characters' };
-    if (slice) return personSlice(rec, query, { limit, from, who, convId });   // B-5ab4 step 4: the dialog's slice
+    if (slice) return personSlice(rec, query, { limit, from, who, convId, press });   // B-5ab4 step 4: the dialog's slice
     const r = await store.search(adapterId, query, { limit: Math.min(200, Math.max(1, Number(limit) || 100)), ...(convId ? { convIds: [convId] } : {}) });   // .212: scoped to ONE conversation (the agent's search row)
     const liveIx = store.index.live();
     const sc = registry.capsOf(rec.kind);
