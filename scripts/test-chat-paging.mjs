@@ -1411,14 +1411,17 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     for (const [lang, nos] of [['en', ['21', '23']], ['zh', ['22', '24']]]) {
       if (!(await stage(lang, 1280, 800, false))) continue;
       try {
-        const off = await evaljs(SETTING(false));
+        // E4 (c) line 8 (主开发 r9600): an UNSEEDED resident takes E1 for every older page of its load — so the view opens with the switch
+        // ON by name (its shown attach walks and seeds it), and the switch goes OFF only for the slab's ask, after the open
+        const onAtOpen = await evaljs(SETTING(true));
         await evaljs(PLANT_G);
         const o = await open(SIDG, `slab then range ${lang}`, (x) => x.cards > 0 && x.armed, `§4i (g) ${lang}: the view open and its probe answered`);
+        const off = o ? await evaljs(SETTING(false)) : false;
         const f = o ? await wheelUntil(SIDG, (x) => !!x.farTool, 150000, `§4i (g) ${lang}: the far call's card drawn by E1's slab`) : null;
         const noted = f ? await evaljs(G_NOTE) : null;
         await sleep(300);
-        check(`§4i (g) ${lang}: the slab first — with history.rangeCards OFF (set: ${off}) the older page is E1's slab and draws the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
-          !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first, sayRow(f));
+        check(`§4i (g) ${lang}: the slab first — the view opened with history.rangeCards ON (set: ${onAtOpen}: seeded at its shown attach), then OFF (set: ${off}): the older page is E1's slab and draws the far call «running…» (${f && f.farTool ? (f.farTool.pending ? 'running…' : 'not pending') : 'not drawn'}); its Input part opened (${JSON.stringify(noted)})`,
+          !!onAtOpen && !!off && !!f && !!f.farTool && f.farTool.pending === true && f.farTool.gap === true && !!noted && noted.input && noted.prev && noted.first, sayRow(f));
         await shoot(SIDG, `${nos[0]}-slab-first-${lang}-1280.png`);
         const on = await evaljs(SETTING(true));   // ON again by name (off by default in the release .436)
         const g = noted ? await gWheel(SIDG, (x) => x.replaced === true || x.asked >= 3, 150000, `§4i (g) ${lang}: the next older page, the range's copy replacing the slab's`) : null;
