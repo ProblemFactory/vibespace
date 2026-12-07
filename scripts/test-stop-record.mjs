@@ -144,7 +144,7 @@ else toTwin("the record without the stop's keep-out");
   const w = witness(), keep = fs.readFileSync(TABLE, 'utf8');
   fs.rmSync(TABLE); await sleep(60);   // past the stand-in's 40 ms cache: the next read walks again, with no table
   const hidden = endId(w, 'SIGKILL');
-  fs.writeFileSync(TABLE, keep); await sleep(60);
+  { const tmp = `${TABLE}.${process.pid}.tmp`; fs.writeFileSync(tmp, keep); fs.renameSync(tmp, TABLE); } await sleep(60);   // r9932: written whole (a reader never meets it half written)
   const stillUp = PI.aliveIdentity(w) === true;
   ok(hidden.ok === false && stillUp, 'RED (the release\'s exit order — the scratch folder, the stand-in\'s table in it, removed FIRST): the set-free witness is hidden, its end reads it gone and nothing is signalled — it outlives the suite', { hidden, stillUp });
   const held = ours.length;
@@ -378,7 +378,10 @@ const holdScene = async (form, src) => {
   fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
   const TBL = f('table.json'), LOG = f('reads.log'), SF = f('s.pid'), GF = f('g.pid'), READY = f('ready'), HELD = f('held.json'), GO = f('go'), GONE = f('gone.json'), NOTE = f('walk.json'), SIG = f('signals.log');
   const own = new Set(); let phase = { strangers: [] };
-  const put = (p) => { if (p) phase = p; fs.writeFileSync(TBL, JSON.stringify({ own: [...own], ...phase })); };
+  // 主开发 r9932: THE SCENE's TABLE WRITTEN WHOLE (its temp, then a rename — as addOwn's since r8947): a record walk that read it in the
+  // middle of a plain write met an empty table, saw every made-up process gone and its prune dropped H1's and Y's doubts — the hosted
+  // first-try red at dadae2f71 (reach null, nothing said), the product judging rightly what it read
+  const put = (p) => { if (p) phase = p; const tmp = `${TBL}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ own: [...own], ...phase })); fs.renameSync(tmp, TBL); };
   put();
   const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN)});   /* this scene's own table */\n`;
   let t = anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + head, 'the scene\'s table at the copy\'s head');
@@ -469,7 +472,7 @@ console.log('§6 B-25a2 (主开发 r8905 / r8908): the stop judges each row by t
     fs.mkdirSync(path.join(dd, 'bin'), { recursive: true });
     const TBL = f('table.json'), LOG = f('reads.log'), SF = f('s.pid'), HELD = f('held.json'), GO = f('go'), GONE = f('gone.json'), SIG = f('signals.log');
     let phase = { strangers: [] };
-    const put = (x) => { if (x) phase = x; fs.writeFileSync(TBL, JSON.stringify({ own: [], ...phase })); };
+    const put = (x) => { if (x) phase = x; const tmp = `${TBL}.${process.pid}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ own: [], ...phase })); fs.renameSync(tmp, TBL); };   // r9932: written whole, as the scene above
     put();
     const head = `process.env.VS_STANDIN_TABLE = ${q(TBL)}; process.env.VS_STANDIN_ROOT = ${q(String(process.pid))} + ',' + process.pid; process.env.VS_STANDIN_LOG = ${q(LOG)}; require(${q(STANDIN6)});   /* this scene's own table, read FRESH at every read (STANDIN6) */\n`;
     let t = anchored(src, "const fs = require('fs');\n", "const fs = require('fs');\n" + head, 'the scene\'s table at the copy\'s head');
