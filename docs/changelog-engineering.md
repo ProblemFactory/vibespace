@@ -4,6 +4,44 @@ This file is the engineers' record of every release: the lanes, the verification
 
 `CHANGELOG.md` (with `CHANGELOG.zh.md` and `CHANGELOG.ja.md`) is the user's: what changed for the person using VibeSpace, one plain line per change, in the interface's language — the rules are in docs/changelog-style.md. From 2.369.199 on, every release also writes its section here, under the same `## <version> — <date>` heading as its user entry and in the same commit, newest first above the verbatim record.
 
+## 2.369.437 — 2026-12-07
+
+### The hotfix: six records on 2.369.436, cut twice (主开发 r9863, r9880, r9889, r9922)
+- THE RECORDS, picked onto the release 7a58503bd commit by commit (rerere off), in this order. Record 3347 (lane bl-ci, one
+  commit, tests only): test-ledger-dedup-law's fixture time is the run's clock less five days — its constant 2026-10-22 fell
+  out of the ledger's 45-day hot window (src/cache-bounds.js LEDGER_WINDOW_DAYS) on 2026-12-06 23:00 UTC, and leg six read 0
+  rows on every tree in both zones; a guard at the suite's head goes red by name when a fixture keeps under seven days inside a
+  window, with two red controls. Record 3351 (its follow, one commit): the guard's numbers stand as one named constant (days
+  inside a window), which the wall-clock census of test-ci-gate-scripts no longer reads as a time bound. Records 3407 and 3408
+  (lane nl-mounts, one commit each): a hung root check whose daemon's control socket answers is not dead — src/mount-liveness.js
+  and src/mounts.js ask the daemon's door once a sweep, read «limited», «paced», «unreachable» or the new «unanswered» (no
+  strike, teardown or park), and judge every hung root on the episode's one 30-minute clock («unanswered» 15 minutes across
+  consecutive sweeps); the follow ends the hold with the mount down, whoever took it down, and a teardown names its true cause
+  and its minutes. Record 3416 (lane bl-scratch, one commit): a Rescue's temp writer holds its errors from its creation
+  (src/transcript-service.js), so a write the disk refuses, or one in flight when a failed read ends the stream, no longer
+  takes the hub down; the rescue stops and says so, the transcript untouched. Record 3417 (lane nl-mounts, one commit, tests
+  only): test-mount-park-tries's root scene waits until the product's own pending state holds no section. The records' own
+  notes stand in their commit messages and in the kb files they touched; this block is the hotfix's own.
+- NO MEETING. The six picked commits met nothing git did not merge; every picked commit has the patch id of its own commit.
+- THE CAP: the release's fast-tier cap, 3066 s, restated to 3072 s from test-ci-gate's printed sum at the picked tip
+  9ba30209d (1112 of 1112 fast rows, 3071473 ms, both zones): the cap line in scripts/ci.mjs and its pin in
+  scripts/test-ci-gate.mjs, one commit (dadae2f71).
+- CUT TWICE. The first candidate f2bb1ebe0 held records 3347, 3407 and 3408: the coordinator's pick list missed record 3351,
+  and the release's cap was not restated, so test-ci-gate and test-ci-gate-deep read red on the cap line alone, on the kit and
+  on the hosted run 47841238105. THE SECOND CANDIDATE dadae2f71 adds record 3351, records 3416 and 3417 and the cap commit:
+  the company scan clean commit by commit and over the whole range; the hosted run 47855053612 on ci/hotfix437-1207b. Its
+  first attempt read the four fast jobs and five of the seven heavy shards green and two shards red, each on one suite red on
+  both tries (test-fleet-stage in heavy 4 of 7, test-attachments-auto-form in heavy 7 of 7): both legs judged by a margin of
+  time on the release's own bytes, their cures standing on the train (records 3389 and 3375), neither suite nor a file it
+  reads in the candidate's change. The failed jobs alone were run once more on the coordinator's word and both read green with
+  no first-try red; the verdict tool of the candidate's own tree reads the run green (attempt 2, 480 heavy suites). The four
+  first-try reds of the first attempt were routed to their lanes, three of them placed as their suites' own. Nothing is waived
+  at this cut.
+- THE DEVICE BUNDLE MOVED BY MORE THAN ITS VERSION: 5570135 bytes, 731 more than 2.369.436's 5569404. Of its 689 inputs two
+  changed: src/agentd/version.js (the version step) and src/transcript-service.js (record 3416: twenty lines inside the
+  rescue, a road only the hub calls). A device's behaviour does not change. Signed for 2.369.437 (sha256 95259fa7…, key
+  634fa9b38a807bd4); section 107's base is restated to 5570135.
+
 ## 2.369.436 — 2026-12-06
 
 ### The train: 2.369.435's release onward, cut once at its candidate (主开发 r9350, r9367, r9368, r9369)

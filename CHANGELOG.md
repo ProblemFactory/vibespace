@@ -2,6 +2,12 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.437 — 2026-12-07
+
+### Fixed
+- A connected storage whose folder stops answering while its process runs is no longer disconnected within a minute: it gets 15 minutes or more; its row says so.
+- Rescue transcript… no longer brings VibeSpace down when the disk is full or failing: the rescue stops, says so, and leaves the transcript as it was.
+
 ## 2.369.436 — 2026-12-06
 
 ### Added
