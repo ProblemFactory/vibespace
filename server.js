@@ -1212,7 +1212,7 @@ app.post('/api/port-forward/:id/path', (req, res) => {
 app.delete('/api/port-forward/:id/path', (req, res) => {
   try { res.json(portForwards.setPathMount(String(req.params.id), null, { now: true })); } catch (e) { res.status(e.status || 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
 });
-const pathMounts = require('./src/server/path-mounts.js').create({ getPortForwards: () => portForwards, requestAuthed: (req) => auth.requestAuthed(req) });
+const pathMounts = require('./src/server/path-mounts.js').create({ getPortForwards: () => portForwards, requestAuthed: (req) => auth.requestAuthed(req), holdSocket: (req, socket) => auth.holdSocket(req, socket) });   // B-2c22 U1: a private mount's socket kept under its login
 app.use('/svc', pathMounts.handler);
 const publishedPages = require('./src/server/published-pages.js').create({ // 2.364.0 接管artifact: /p/<id> auth-exempt, gated PER PAGE in the module (CSP sandbox = the XSS guard); onPublished = the ONE notify point (dialog + agent publishes)
   dataDir: path.join(__dirname, 'data'), requestAuthed: (req) => auth.requestAuthed(req), log: (...a) => console.log(...a), publicUrl: () => instanceUrl.url(),
@@ -1476,16 +1476,22 @@ hub.attachToServers('upgrade', (req, socket, head) => { // BOTH servers (http + 
   const pathname = (req.url || '').split('?')[0];
   const deny = () => { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); };
   if (auth.upgradeHeld(pathname)) return auth.refuseHeldUpgrade(socket);   // B-dc3f: a HELD sign-in file shuts every upgrade, a public /svc socket too — but a paired machine's dial-in (its own dial token)
+  // B-2c22 U1 (主开发 r9862 L1): every PAGE road's raw socket is kept under the login its cookie names (auth.holdSocket), in the same
+  // turn as that road's judge — a revoke of the login ends it on every road (src/login-sockets.js). Never a device's dial (L5)
   if (pathname === '/ws') {
     if (!auth.requestAuthed(req)) return deny();
+    auth.holdSocket(req, socket);
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   } else if (pathname.startsWith('/proxy/')) {
     if (!auth.requestAuthed(req)) return deny();
+    auth.holdSocket(req, socket);
     unblocker.onUpgrade(req, socket, head);
   } else if (desktopStream.upgradeId(pathname)) {
     // /api/vnc (the singleton desktop) + /api/desktop/<id>/stream: ONE bridge, cookie auth checked inside
+    // B-2c22 U1: kept BEFORE its judge, in the same turn (a refusal destroys it); a viewer parked on a forward joins only a socket not destroyed
+    auth.holdSocket(req, socket);
     desktopStream.handleUpgrade(req, socket, head, desktopStream.upgradeId(pathname));
-  } else if (pathname === '/api/browser/stream' && browserStream) { browserStream.handleUpgrade(req, socket, head); // agent browser P2 (§4.2): cookie auth INSIDE (401) — the live view's bridge to a session's loopback stream server
+  } else if (pathname === '/api/browser/stream' && browserStream) { auth.holdSocket(req, socket); browserStream.handleUpgrade(req, socket, head); // agent browser P2 (§4.2): cookie auth INSIDE (401) — the live view's bridge to a session's loopback stream server
   } else if (pathname.startsWith('/svc/')) {
     // path-mounted service WebSockets — auth is PER MOUNT inside path-mounts
     // (2.359.0 public mounts; private ones 401 there)
