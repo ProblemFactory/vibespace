@@ -240,6 +240,9 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   ok(rX.ok && cX.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'an event of another session is not this tab\'s: the picture stands', { ok: rX.ok });
   // r9834 — ITS OPPOSITE: a page with no frame is never refused as one — the real shape (the document's root carries its own frame's
   // id) taken; a page's WORKER attached and let go inside the bracket is no frame's event
+  // r9891: a scroll bar inside the window — the visual viewport 45 high, the window 60, the picture 60: taken
+  const cS = chrome({ reads: [READ({ viewport: { w: 100, h: 45, scale: 1, x: 0, y: 0, iw: 100, ih: 60 } })] }); const rS = await taker(cS).t.take({ road: road() });
+  ok(rS.ok === true && rS.ratio === 1, 'r9891: a page with a scroll bar inside its window (the visual viewport 45 high, the window and the picture 60) is taken', rS.ok ? null : rS);
   const cR = chrome({ doc: { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'BODY', children: [{ nodeName: 'INPUT' }] }] }] } }); const rR = await taker(cR).t.take({ road: road() });
   ok(rR.ok === true, 'r9834: the real shape — the document and its root carrying the page\'s OWN frame id — is no frame: the picture taken', rR.ok ? null : rR);
   const cW = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: [{ method: 'Target.attachedToTarget', params: { sessionId: 'SW', targetInfo: { type: 'worker', targetId: 'W1' } }, sessionId: 'S1' }, { method: 'Target.detachedFromTarget', params: { sessionId: 'SW' }, sessionId: 'S1' }] }) } }); const rW = await taker(cW).t.take({ road: road() });
