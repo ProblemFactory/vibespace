@@ -649,7 +649,7 @@ function decisionBlock(rule, { principals, changed }) {
   const cost = noteEl(t('Cost: estimating…'));
   cost.classList.add('chan-dec-cost');
   const off = el('div', 'chan-dec-plugin');
-  box.append(cost, off);
+  box.append(off, cost);   // 主开发 r10036 (3): the door's line BEFORE the cost line — a cost sentence that lands and wraps moves nothing above the door
   let row = null, est = null;
   function refresh() {
     const route = F.isRouteRule(rule);
