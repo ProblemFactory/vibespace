@@ -4080,6 +4080,13 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     if (lruCache.has(adapterId)) return lruCache.get(adapterId);   // a synchronous first read won meanwhile
     return lruAnswer(adapterId, read);   // r3188: rebuilt from the folder when it cannot be taken as it is
   }
+  /** r9873 U1 (M1): is a cached part KNOWN for this message — the account's LRU ledger alone (read off the loop once, then in memory): no
+   *  file of the part is opened, so a read can ask it of every old mail it shows. A ledger being rebuilt answers what it holds (a miss is
+   *  asked again at the next read). → boolean */
+  async function attachmentKnownAsync(adapterId, convId, attId, msg = null) {
+    const l = await lruOfAsync(adapterId);
+    return !!(l && l.items && l.items[`${safeSeg(convId)}/${attSlot(attId, msg)}`]);
+  }
   async function attachmentGetAsync(adapterId, convId, attId, msg = null) {
     const ep = purgeSeq.get(adapterId) || 0;
     const file = path.join(attDir(adapterId, convId), attSlot(attId, msg));
@@ -4103,7 +4110,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
    *  atomic writes. The temp name is unique per call, so two concurrent
    *  fetches of the same attachment never write into one temp file. */
   let attSeq = 0;
-  async function attachmentPut(adapterId, convId, attId, { data, name = null, mime = null, msg = null } = {}, { budgetBytes = 5120 * 1024 * 1024 } = {}) {
+  async function attachmentPut(adapterId, convId, attId, { data, name = null, mime = null, msg = null, textFrom = null } = {}, { budgetBytes = 5120 * 1024 * 1024 } = {}) {
     // 主开发 r2819 (line 510's small): A PURGED ACCOUNT's write refuses — at its start and after each wait (a purge that lands
     // inside it): what it made is taken away again, and it answers null (ingest's held-bodies road reads «nothing» as «not
     // kept yet» and asks this write next: it writes nothing back)
@@ -4122,7 +4129,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     try { await FC.renameSyncedAsync(tmp, file, buf, { mode: 0o600, where: '[channels] an attachment', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
     try { await fs.promises.chmod(file, 0o600); } catch {}
     if (await gone()) return null;
-    const meta = { id: String(attId), ...(msg ? { msg: String(msg).slice(0, 512) } : {}), name: name ? String(name).slice(0, 256) : null, mime: mime ? String(mime).slice(0, 128) : null, bytes: buf.length, at: now() };
+    const meta = { id: String(attId), ...(msg ? { msg: String(msg).slice(0, 512) } : {}), ...(textFrom === 'plain' || textFrom === 'html' ? { textFrom } : {}), name: name ? String(name).slice(0, 256) : null, mime: mime ? String(mime).slice(0, 128) : null, bytes: buf.length, at: now() };
     try { await FC.renameSyncedAsync(`${file}.json.tmp-${process.pid}-${++attSeq}`, file + '.json', JSON.stringify(meta, RUNTIME_KEYS, 1), { mode: 0o600, where: '[channels] an attachment\'s record', say: saySync }); } catch (e) { if (await gone()) return null; throw e; }
     if (await gone()) return null;
     const l = lruOf(adapterId);
@@ -4989,7 +4996,7 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     keptTextGet, keptTextSet, keptTextCensus, readHeadAsync,   // B-dbe2 r9003: the kept-body texts' memo, its census row (server.js's owners' line), a kept file's head
     // 2026-09-26 (the aggregated IM): backfill, search, attachments
     searchStats: () => ({ ...searchStats }),   // B-360d found holder 3: the search's own counts (files, rows read, fallbacks, rows passed over)
-    prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
+    prependRecords, oldestRecord, oldestRecordAsync, search, attachmentGet, attachmentGetAsync, attachmentKnownAsync, attachmentPut, attachmentUsage, attachmentLedgerSettled, avatarGet, avatarPut, avatarRefuse, peopleRead, peopleWrite, peopleHeld, peopleUpdate, onPeopleLift,
     searchMemoRead, searchMemoWrite, searchMemoDrop,
     feedMissRead, feedMissWrite, feedMissDrop,
     // R3 (§23): one record by its vendorId (the attachment's owner), the LRU ledger's coalesced flush
