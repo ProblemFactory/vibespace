@@ -5553,6 +5553,20 @@ console.log('\n§10r the For-you spend notice, rendered in en / zh / ja: every f
     const seenClock = (await import(pathToFileURL(path.join(REPO, 'src/lib/page-time.js')).href)).stampAt(nowR - 7 * 60e3, { now: nowR });
     ok('§10r r3 THE OVERAGE EVIDENCE: «last reported 7 min ago» is rendered as the instant — «Paid overage was last reported at ' + seenClock + '.» (the viewer\'s zone; ja too)',
       !!ov && gateOf(/last reported 7 min ago/.test(ov.text)) && gateOf(oo.lines.includes(`Paid overage was last reported at ${seenClock}.`)) && verdictOf(has(ooj, /有料の超過利用が最後に報告されたのは/)), ov && oo.lines.join(' | '));
+    // (b2) 主开发 r9833 — THE INSTANT IS THE READING's OWN, the two clocks PLACED across a minute's edge: the reading taken 2 ms after a
+    // minute's edge; the state's clock 5 ms after the call's. overageState takes its own clock (`now`), but the guard's seam hands it none
+    // (spend-guard overageFor), so the leg forms the two clocks at the authorizer's own door: the overage answer measured on the state's
+    // clock, the refusal on the call's. The cure carries the reading's own instant; RED: today's line (the call's now minus that age)
+    { const edge = Math.floor((now - 3600e3) / 60e3) * 60e3, asOf = edge + 2, tCall = asOf + 7 * 60e3, tState = tCall + 5;
+      const ovs = A.overageState({ overage: { inUse: true, asOf, status: 'allowed' } }, { now: tState });
+      const seenOf = (Auth) => { const v = Auth.authorizeUnattendedSpend({ reason: 'job-notification', identity: id, state: Auth.emptyBudget(), overage: ovs, overagePolicy: 'refuse', now: tCall }); return { why: v && v.why, at: v && v.overageSeenAt }; };
+      const cure = seenOf(A);
+      const TODAY = require(MUT.write('src/spend-authorizer.js', anchored(read('src/spend-authorizer.js'), '{ overageSeenAt: Number(overage.asOf) > 0 ? Number(overage.asOf) : now - Number(overage.ageMs) }', '{ overageSeenAt: now - Number(overage.ageMs) }', 'today\'s line: the instant made of the call\'s now minus the age')));
+      const was = seenOf(TODAY), minute = (ms) => Math.floor(Number(ms) / 60e3);
+      ok(`§10r r9833 THE INSTANT IS THE READING's OWN: the reading 2 ms after a minute's edge, the state's clock 5 ms after the call's — the notice carries the reading's own instant (${cure.why}: ${cure.at} = ${asOf}, its minute)`,
+        cure.why === 'overage-in-use' && cure.at === asOf && minute(cure.at) === minute(edge), { cure, asOf, edge });
+      ok(`§10r r9833 RED (today's line: the call's now minus an age on the state's clock): the notice shows the minute BEFORE the reading's (${was.at}: minute ${minute(was.at)} vs ${minute(asOf)})`,
+        was.why === 'overage-in-use' && minute(was.at) === minute(edge) - 1, { was, edge }); }
     // (c) identity-unknown: the English said «(instance 7/800)» — the instance's count is rendered with no account
     const iu = fileWith((g) => { for (let i = 0; i < 7; i++) g.note({ reason: 'peer-message', identity: id, now: now - 60e3 + i }); }, { reason: 'job-notification', identity: null, sessionName: 'nightly' });
     const ou = render('en', iu);
