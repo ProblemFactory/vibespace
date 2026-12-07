@@ -11,6 +11,9 @@
 # what the heavy shards' suite step carries (VS_UI_SHOTS_DIR, VS_NO_REAL_CLI '1', VS_REAL_CLI_SANCTIONED), never the CI sign-in, plus
 # nothing else: the two inputs are written to a file by a step of their own and read by ci.mjs from it — never into a command line,
 # never into the suite step's environment.
+# THE BOUNDS (r10057 (i)): the job 30 min; its suite step 22 of them (the setup measured 5.1 to 6.7 min in the heavy shards' logs, the
+# upload under 0.1 min), so a probe cut by time still uploads what it has. Each run keeps its pictures in a folder of its own
+# (<VS_UI_SHOTS_DIR>/probe-<k>, ci.mjs probeShotsDir): a later green run never writes over a red run's.
 name: probe
 on:
   workflow_dispatch:
@@ -142,6 +145,7 @@ jobs:
           VS_UI_SHOTS_DIR: /tmp/ci-ui-shots
           VS_NO_REAL_CLI: '1'
           VS_REAL_CLI_SANCTIONED: 'test-claude-steer-chrome §A; test-claude-wrapper-queue §A'
+        timeout-minutes: 22
       - name: Upload the probe's fail and skip logs + chrome-suite screenshots (every run, green or red)
         if: always()
         uses: actions/upload-artifact@v4
