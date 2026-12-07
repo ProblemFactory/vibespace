@@ -34,7 +34,7 @@ export async function openTerminalMoveDialog(app, rec) {
       const go = document.createElement('button'); go.className = 'btn-create pool-terminal-move-confirm'; go.textContent = t('Move now');
       go.onclick = async () => {
         go.remove();   // ONE press: the button leaves (never a greyed control)
-        const r = await fetchJson('/api/accounts/pool-terminal/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, expectTo: p.to }) });
+        const r = await fetchJson('/api/accounts/pool-terminal/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, expectTo: p.to, expectPays: Object.prototype.hasOwnProperty.call(p, 'toPays') ? p.toPays : 'unknown' }) });
         if (r && r.ok === true && r.restart && Array.isArray(r.restart.affected)) {
           for (const sess of r.restart.affected) { try { app._poolColdRestart(sess, r.restart.poolId); } catch { } }
           showToast(t('Moving "{title}" onto {target}: its terminal window restarts on this page', { title: String(p.title || ''), target: String(p.toName || p.to || '') }));

@@ -49,10 +49,11 @@ function refusalLine(code, p = {}, { fmtTime = (ms) => new Date(ms).toISOString(
     case 'cannot-serve': return { key: i18nKey('{target} cannot take a turn now, so nothing is moved. The pool asks again on its next pass.'), params: { target } };
     case 'in-flight': return Number(p && p.until) > 0
       ? { key: i18nKey('A restart of it was asked a moment ago: nothing more is asked until {when}. If it has not restarted by then, press again.'), params: { when: fmtTime(Number(p.until)) } }
-      : { key: i18nKey('A restart of it is already on its way: nothing more is asked.'), params: {} };
+      : { key: i18nKey('Nothing more is asked for it now.'), params: {} };   // r9776 (6): no time known — nothing more is said than what is true
+    case 'pays-changed': return { key: i18nKey('What {target} bills changed since this was shown: nothing was moved. Open it again to see what it bills now.'), params: { target } };   // r9776 (1)
     case 'no-id': return { key: i18nKey('It has no conversation id to resume it by, so nothing can move it: end it and start it again on the account you want.'), params: {} };
     case 'overage-in-use': return { key: i18nKey('{target} bills paid overage, and «Allow unattended turns while an account bills paid overage» is off: nothing is moved.'), params: { target } };
-    case 'no-answer': return { key: i18nKey('No answer came from the hub, so it is not known whether the move was asked. If it was, the conversation restarts on this page; if it does not, a press again may be refused for up to ten minutes as on its way.'), params: {} };
+    case 'no-answer': return { key: i18nKey('No answer came from the hub, so it is not known whether the move was asked. If it was, nothing restarts from here: the conversation stays where it is, and a press again is refused for up to ten minutes; press again after that.'), params: {} };   // r9776 (d): the restart rode the lost answer: nothing restarts from here
     case 'target-changed': return { key: i18nKey('The pool chose another account since this was shown: nothing was moved. Open it again to see where it goes now.'), params: {} };
     case 'human_only': case 'cross_site': return { key: i18nKey('Only a person on this VibeSpace page can move it.'), params: {} };
     default: return { key: i18nKey('Not moved: the hub refused it ({code}). The item stays.'), params: { code: String(code || '?') } };

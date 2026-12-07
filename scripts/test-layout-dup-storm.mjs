@@ -1842,6 +1842,12 @@ async function pr4Legs({ DM = RealDM, LM = RealLM, install = null, WSH = null, C
       leg(rows.length === 1 && rows[0].winId === 'v-r1' && qWins.length === 1 && qWins[0].id === 'v-r1',
         'B-ca30 unit 2 (page) ② EVERY OTHER PAGE SEES ONE WINDOW: after the pressing page\'s save is relayed, the hub\'s record holds ONE row of the conversation (v-r1) and a PHONE page of the same layout ONE window of it, under the same id',
         { rows: rows.map((r) => [r.winId, r.openSpec && r.openSpec.serverId]), phone: qWins.map((x) => x.id), saves: P.syncs('desk-v').length });
+      // ③ r9776 (4): a restart the POOL's own pass sends carries NO mode — a page whose list HAS drawn the conversation resumes it as a TERMINAL
+      const asked2 = [], cs2 = Q.app.createSession; Q.app.createSession = function (a) { asked2.push(a); return cs2.call(this, a); }; Q.app.killSession = () => {};
+      PCR(MA).call(Q.app, { serverId: 'dead-1', backend: 'claude', backendSessionId: PRC(1), cwd: '/srv/p1', name: 'Conv 1', host: null }, 'pool-1');
+      for (const h of [...Q.handlers]) h({ type: 'exited', sessionId: 'dead-1' });
+      await tick(20);
+      leg(asked2.length === 1 && asked2[0].mode === 'terminal', 'B-ca30 unit 2 (page) ③ a restart with NO mode in it (the pool\'s own pass): a page whose list has drawn the conversation resumes it as a TERMINAL, the list\'s own mode', { asked: asked2.map((x) => [x.mode, x.syncId]) });
     });
   }
   if (want('n4r')) {
@@ -2516,16 +2522,17 @@ await section('§6 PR MUTANTS (lane phone-resume-keeps-layout) — each fix remo
   }
   // B-ca30 unit 2 (page): the press's restart judged — RED copies of manage-agents _poolColdRestart: the conversation's own mode
   // ignored (a terminal comes back as a chat), and a message sent into the resumed conversation ⇒ (tm) ① RED, ② untouched
-  for (const [tag, a, b, why] of [
+  for (const [tag, a, b, why, legNo = '①'] of [
     ['ca30-press-chat', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = 'chat';", 'a cold restart that ignores the conversation\'s own mode: a terminal comes back as a chat'],
     ['ca30-press-listmode', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = live?.webuiMode || 'chat';", 'the release: the mode from the page list alone (a list not drawn yet resumes a terminal as chat)'],
+    ['ca30-press-nolist', "    const mode = sess.mode || live?.webuiMode || 'chat';", "    const mode = sess.mode || 'chat';", 'the list fallback dropped: a restart with no mode (the pool\'s pass) resumes a terminal as chat', '③'],
     ['ca30-press-says', 'excludeWebuiId: sess.serverId, unattended: true, ', "excludeWebuiId: sess.serverId, unattended: true, initialMessage: 'go on', ", 'a cold restart that sends a message into the resumed conversation'],
   ]) {
     lap(`  · mutant ${tag}`);
     const MAS = read('src/lib/manage-agents.js');
     if (ok(verdictOf(MAS.includes(a)), `mutant ${tag}: the patched line exists in manage-agents.js`)) {
       const f = await pr4Legs({ install: installPR, MA: MAS.replace(a, b), quiet: true, legs: ['tm'] });
-      ok(f.length === 1 && verdictOf(/^B-ca30 unit 2 \(page\) ① /.test(f[0])), `mutant ${tag} (${why}): (tm) ① RED (${f.length})`, f);
+      ok(f.length === 1 && verdictOf(new RegExp('^B-ca30 unit 2 \\(page\\) ' + legNo + ' ').test(f[0])), `mutant ${tag} (${why}): (tm) ${legNo} RED (${f.length})`, f);
     }
   }
   {
