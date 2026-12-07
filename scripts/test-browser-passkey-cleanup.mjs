@@ -71,6 +71,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
   const STORE = () => ({ file: null, cipher: PS2.cipherOf(crypto2, crypto2.randomBytes(32)) });   // ⑨r4's (the same as test-browser-passkey's ⑨r3, which stays there)
   const crypto2 = require('crypto'), PS2 = require(path.join(REPO, 'src/browser-passkey-store.js'));
   const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  // r9709 (1): THE LOOK IN THE ACT — the two lines a copy of the code BEFORE it cuts: a red that stands for an older form takes them out too,
+  // or the look in the act catches its own cut (defense in depth; row 759cde53c-20261207064654-box read seven reds so)
+  const ACT1 = "    if (!ui && personTab(w, e)) return null;   // r9709 (1): the look, in the act", ACT2 = "    if (!ui && personTab(w, e)) return pkNoPair(w, sid);   // r9709 (1): the look, in the act (named the person's while the enable was out)";
+  const noAct = (src) => anchored(anchored(src, ACT1, '    // (no look in the act: the form before r9709)', 'no-act-1'), ACT2, '    // (no look in the act)', 'no-act-2');
   const until2 = async (pred, ms = 2000) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await sleep2(2); return pred(); }; // r8: every 2 ms (was 5) — the waits end nearer their facts
   const verbOf = (m) => (m.params && m.params.arguments && m.params.arguments[1] ? m.params.arguments[1].value : null);
   function sock2(world) {
@@ -967,10 +971,11 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const dsL = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
     const ML = mutantCopies('browser-passkey-person-law', REPO);
     const redL = (anchor, to, tag) => ML.write('src/server/browser-dialogs.js', anchored(dsL, anchor, to, tag), tag);
+    const redLA = (anchor, to, tag) => ML.write('src/server/browser-dialogs.js', anchored(noAct(dsL), anchor, to, tag), tag + '-noact');   // a red of a form before r9709
     // r9638 (4): pkPersonFree's two lines — the person's own sign-in, and the AGENT's let go on a tab named the person's (its own once-mark)
     const AGENT_W = /an agent's sign-in on a tab the person now browses themselves was let go/, PERSON_W = /was taken away before their sign-in/;
     const wordsOf = (X) => ({ agentWords: X.world.said.filter((l) => AGENT_W.test(l)).length, personWords: X.world.said.filter((l) => PERSON_W.test(l)).length });
-    const LOOK1 = "      if (!person && personTab(w, e) && (await pkPersonFree(w, e, { agent: true }))) { back(); e.pk.holds.delete(rec); rec.createdBy = null; rec.loaded = rec.uvSet = null; return pkCtl(w, e, rec, 'release'); } // r9638 (1)";   // r9638 (1): the look at the release (its anchor)
+    const LOOK1 = "      if (!person && personTab(w, e)) { if (await pkPersonFree(w, e, { agent: true })) { back(); e.pk.holds.delete(rec); rec.createdBy = null; rec.loaded = rec.uvSet = null; return pkCtl(w, e, rec, 'release'); } why = stands(); if (why) return outranked(why); pkSpend(taken); return pkCtl(w, e, rec, 'release'); } // r9638 (1)";   // r9638 (1) / r9709: the look at the release (its anchor)
     const onL = (X, sid, method = null) => X.f.log.filter((m) => m.sessionId === sid && (method ? m.method === method : /^WebAuthn\./.test(m.method))).length;
     const authL = (X, tid = 'T1') => { const e = X.w() && X.w().targets.get(tid); return (e && e.pk.auth) || null; };
     /** the agent's watch over T1 + T2; `named` = T1 is the person's from the start (else the leg names it later: the arm's race) */
@@ -987,7 +992,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const arm = async (modPath) => { const S = await sceneL(modPath); const out = { mode: S.X.w().mode, t1: onL(S.X, 'S-T1'), t2: onL(S.X, 'S-T2', 'WebAuthn.addVirtualAuthenticator'), A1: S.A1 }; S.X.D.shutdown(); return out; };
     const a = await arm(null);
     ok(a.mode === 'agent' && a.t1 === 0 && !a.A1 && a.t2 === 1, '⑪ (r9274) THE ARM on an agent\'s watch: the person\'s own tab (T1) gets nothing of WebAuthn — the conversation\'s tab (T2) its empty authenticator', a);
-    const aRed = await arm(redL("    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid);", "    if (e.pk.armed && pks && w.mode !== 'person') e.pk.auth = await pairAuthenticator(w, e, sid);", 'law-arm-by-mode'));
+    const aRed = await arm(redLA("    if (e.pk.armed && pks && w.mode !== 'person' && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, sid);", "    if (e.pk.armed && pks && w.mode !== 'person') e.pk.auth = await pairAuthenticator(w, e, sid);", 'law-arm-by-mode'));
     ok(aRed.t1 >= 2 && !!aRed.A1, '⑪ RED «the arm by the watch\'s mode» (the release\'s and the candidate\'s): the person\'s own tab gets the agent\'s empty authenticator', aRed);
     // (2) THE PERSON's CEREMONY after the arm's race (human-ui (a2): the person's page waits — Chrome's own window, the banner): T1 paired before
     // the keeper named it the person's; their sign-in takes it away INSIDE the drain (remove, disable) BEFORE the release; nothing paired
@@ -1027,7 +1032,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     ok(!!r3.A1 && r3.reads === 0 && r3.adds === 0 && r3.released === 1 && !r3.auth && r3.said === 0, '⑪ (r9274) THE SIGN-IN\'s READ-BACK on the person\'s own tab whose authenticator a product socket took: nothing read back, nothing paired — Chrome\'s own window answers it', r3);
     // r9638 (2): the candidate's read-back had no holder in its condition either (that read alone now keeps the mode's mistake from reading
     // back: defense in depth, judged by ⑪ (13)) — its copy is both
-    const r3a = await dropped(ML.write('src/server/browser-dialogs.js', anchored(anchored(dsL, "    const person = personTab(w, e); //", "    const person = w.mode === 'person'; //", 'law-gate-by-mode-2'), "      if (!person && e.pk.auth && !personTab(w, e) && (await pkReadBack(w, e)) === 'lost')", "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost')", 'law-gate-by-mode-2-no-holder'), 'law-gate-by-mode-2'));
+    const r3a = await dropped(ML.write('src/server/browser-dialogs.js', anchored(anchored(noAct(dsL), "    const person = personTab(w, e); //", "    const person = w.mode === 'person'; //", 'law-gate-by-mode-2'), "      if (!person && e.pk.auth && !personTab(w, e) && (await pkReadBack(w, e)) === 'lost')", "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost')", 'law-gate-by-mode-2-no-holder'), 'law-gate-by-mode-2'));
     ok(r3a.reads >= 1 && r3a.adds >= 1, '⑪ RED «the gate by the watch\'s mode» (row 2617\'s road at the candidate): the sign-in reads T1 back and pairs a fresh empty authenticator there', r3a);
     // the person's own watch: their ONCE-authenticator (a vault key they chose, in flight) taken by a detach — the next sign-in reads
     // nothing back and pairs nothing (stage 1 paired it again: withdrawn by the law)
@@ -1079,7 +1084,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     // (6) THE RACE (r9274 (1)): the keeper names T1 the person's while the door's read is out — the revive looks again inside the drain
     const rc = await door(null, { racing: true });
     ok(!!rc.A1 && rc.held && rc.reads === 1 && rc.adds === 0 && rc.paired === false, '⑪ (r9274) THE RACE: T1 named the person\'s while the door\'s read was out — the revive looks again inside the drain: nothing read more, nothing paired', rc);
-    const rcRed = await door(redL("  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", 'law-revive-no-look'), { racing: true });
+    const rcRed = await door(redLA("  const pkRevive = (w, e, why) => pkDrain(w, e, async () => (personTab(w, e) ? false : (await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", "  const pkRevive = (w, e, why) => pkDrain(w, e, async () => ((await pkReadBack(w, e)) === 'lost' ? pkReviveNow(w, e, why) : false));", 'law-revive-no-look'), { racing: true });
     ok(rcRed.held && rcRed.adds >= 1, '⑪ RED «the revive that never looks again» (stage 1\'s): the person\'s tab paired', rcRed);
     // (7) THE HAND-BACK TO THE AGENT (toAgent): the person's watch, then a conversation takes the browser — T1 (theirs) nothing, T2 paired
     const back = async (modPath) => {
@@ -1092,7 +1097,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     };
     const k = await back(null);
     ok(k.mode === 'agent' && k.t1 === 0 && k.t2 === 1, '⑪ (r9274) THE HAND-BACK to the agent (toAgent): the conversation\'s tab paired, the person\'s own tab nothing', k);
-    const kRed = await back(redL('      if (pks && e.pk.armed && !e.pk.auth && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, e.sid);', '      if (pks && e.pk.armed && !e.pk.auth) e.pk.auth = await pairAuthenticator(w, e, e.sid);', 'law-to-agent-every-tab'));
+    const kRed = await back(redLA('      if (pks && e.pk.armed && !e.pk.auth && !personTab(w, e)) e.pk.auth = await pairAuthenticator(w, e, e.sid);', '      if (pks && e.pk.armed && !e.pk.auth) e.pk.auth = await pairAuthenticator(w, e, e.sid);', 'law-to-agent-every-tab'));
     ok(kRed.t1 >= 1, '⑪ RED «the hand-back pairs every tab»: the person\'s own tab paired', kRed);
     // (8) THE PERSON's ROAD on their own tab of an agent's watch: a vault key they set to always — its authenticator for THAT ceremony
     // only (Chrome's UI on), removed and disabled at its end (pkOnceGone by the tab's holder, never the watch's mode)
@@ -1187,7 +1192,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.D.shutdown(); return out;
     };
     const ar = await atRelease(null);
-    ok(ar.held && ar.rm >= 0 && ar.rel > ar.rm && ar.disabled >= 1 && !ar.alive && !ar.auth && ar.released === 1 && ar.by === 'agent' && ar.agentWords === 1, '⑪ (r9638 (1)) THE LOOK AT THE RELEASE: the agent\'s sign-in named the person\'s while its key\'s load was out — the authenticator removed with the key in it and WebAuthn disabled BEFORE the release, the sign-in to Chrome\'s own window, said in the agent\'s words', ar);
+    ok(ar.held && ar.rm >= 0 && ar.rel > ar.rm && ar.disabled >= 1 && !ar.alive && !ar.auth && ar.released === 1 && ar.by === 'agent' && ar.agentWords === 1 && ar.personWords === 0, '⑪ (r9638 (1)) THE LOOK AT THE RELEASE: the agent\'s sign-in named the person\'s while its key\'s load was out — the authenticator removed with the key in it and WebAuthn disabled BEFORE the release, the sign-in to Chrome\'s own window, said in the agent\'s words (and never the person\'s, r9709 (3))', ar);
     const arRed = await atRelease(redL(LOOK1, '      // (no look at the release: the tip as lined)', 'law-no-look-at-release'));
     ok(arRed.held && arRed.rel >= 0 && arRed.rm < 0 && arRed.alive && arRed.keys >= 1, '⑪ RED «no look at the release» (the tip as lined): the sign-in released into the agent\'s authenticator, its key in it, on the tab the person now holds', arRed);
     // (13) r9638 (2): BEFORE THE LOOK. The agent's sign-in waits its turn behind the tab's drain (the last sign-in's unload, held open); the
@@ -1210,8 +1215,79 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     };
     const wt = await waitedTurn(null);
     ok(wt.held && !!wt.A1 && wt.pairs === 0 && wt.released === 2 && wt.by === 'agent', '⑪ (r9638 (2)) BEFORE THE LOOK: the agent\'s sign-in named the person\'s while it waited its turn, its authenticator gone — nothing read back, NO pairing at all, the sign-in to Chrome\'s own window', wt);
-    const wtRed = await waitedTurn(redL("      if (!person && e.pk.auth && !personTab(w, e) && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", 'law-read-back-no-holder'));
+    const wtRed = await waitedTurn(redLA("      if (!person && e.pk.auth && !personTab(w, e) && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", "      if (!person && e.pk.auth && (await pkReadBack(w, e)) === 'lost') await pkReviveNow(w, e, 'at a sign-in');", 'law-read-back-no-holder'));
     ok(wtRed.held && wtRed.pairs >= 1, '⑪ RED «the read-back without the holder» (the tip as lined): a pairing made on the tab the person now holds (and taken away at once)', wtRed);
+    // (14) r9709 (1) (主开发, the round on record 3377): THE LOOK LIVES IN THE ACT. The agent's sign-in's read-back is OUT (held) when the
+    // keeper names T1 the person's; its authenticator went (the read-back answers «lost») — the revive's pairing looks at the holder in the
+    // same synchronous step as its command: NO pairing at all, nothing enabled. RED (the tip as lined: the look only before the read-back
+    // and after the pairing): a pairing made and taken away again
+    const readBackOut = async (modPath) => {
+      const S = await sceneL(modPath, { named: false, store: VAULT5() }), X = S.X;
+      if (S.A1) X.world.chrome.auths.delete(S.A1);   // a product socket took the authenticator: the read-back will answer «lost»
+      X.world.hold = new Set(['WebAuthn.getCredentials']); X.world.held = [];
+      X.start(1, 'vercel.com');
+      const held = !!(await until2(() => X.world.held.length >= 1, 500));
+      S.names[HK] = ['T1'];   // named the person's while the read-back is out
+      const n0 = X.f.log.length;
+      free7(X); await until2(() => released(X) > 0, 1000); await sleep2(10);
+      const out = { held, A1: S.A1, pairs: after(X, n0, 'S-T1', 'WebAuthn.addVirtualAuthenticator'), enables: after(X, n0, 'S-T1', 'WebAuthn.enable'), released: released(X), by: rec6(X, 1).by || null };
+      X.D.shutdown(); return out;
+    };
+    const rbo = await readBackOut(null);
+    ok(rbo.held && !!rbo.A1 && rbo.pairs === 0 && rbo.enables === 0 && rbo.released === 1 && rbo.by === 'agent', '⑪ (r9709 (1)) THE LOOK IN THE ACT: the tab named the person\'s while the sign-in\'s read-back is out — the revive pairs NOTHING (no enable, no authenticator), the sign-in to Chrome\'s own window', rbo);
+    const rboRed = await readBackOut(ML.write('src/server/browser-dialogs.js', noAct(dsL), 'act-look'));
+    ok(rboRed.held && rboRed.pairs >= 1, '⑪ RED «the look only around the pairing» (the tip as lined): the revive pairs on the tab the person now holds (and takes it away again)', rboRed);
+    // r9709 (1): THE CENSUS OVER THE WATCH's SOURCE — every command that PAIRS (WebAuthn.addVirtualAuthenticator) and the RELEASE into a loaded
+    // authenticator (the one after its spend) stands with the tab's holder looked at in its own synchronous block: walking up from the command's
+    // line, every code line passed awaits nothing until a line that looks (personTab) and returns. RED: a pairing planted without its look
+    const lookCensus = (src) => {
+      const lines = src.split('\n'), code = (l) => l.replace(/\/\/.*$/, '').trim(), sites = [], bad = [];
+      for (let i = 0; i < lines.length; i++) {
+        const c = code(lines[i]);
+        const pairs = c.includes("call(w, 'WebAuthn.addVirtualAuthenticator'");
+        let prev = i - 1; while (prev >= 0 && !code(lines[prev])) prev--;
+        const releases = /^await pkCtl\(w, e, rec, 'release'\);$/.test(c) && prev >= 0 && /pkSpend\(/.test(code(lines[prev]));
+        if (!pairs && !releases) continue;
+        sites.push(i + 1);
+        let ok1 = false;
+        for (let k = i - 1, n = 0; k >= 0 && n < 6; k--) {
+          const t = code(lines[k]); if (!t) continue; n++;
+          if (/personTab\(w, e\)/.test(t) && /\breturn\b/.test(t)) { ok1 = true; break; }
+          if (/\bawait\b/.test(t) || /\bfunction\b/.test(t)) break;
+        }
+        if (!ok1) bad.push(i + 1);
+      }
+      return { sites, bad };
+    };
+    const lc = lookCensus(dsL);
+    const planted = anchored(dsL, "    const sid0 = e.sid;\n    const id = await pairAuthenticator(w, e, sid0);\n", "    const sid0 = e.sid;\n    const id = await pairAuthenticator(w, e, sid0);\n    const planted = await call(w, 'WebAuthn.addVirtualAuthenticator', {}, sid0);\n", 'a pairing without its look (after an await)');
+    const lcRed = lookCensus(planted);
+    ok(lc.sites.length >= 2 && lc.bad.length === 0, `⑪ (r9709 (1)) THE CENSUS: every pairing command and the release into a loaded authenticator stand with the holder's look in their own synchronous block (${lc.sites.length} sites, lines ${lc.sites.join(', ')})`, lc);
+    ok(lcRed.bad.length === 1, '⑪ RED (the census): a pairing planted without its look is named by its line', lcRed);
+    // (15) r9709 (2): THE PERSON's LOOK BEFORE THE OUTRANKED ANSWER — the agent's registration with the owner's «once» loads (its verified
+    // mark held open); in that one wait the owner answers «no» AND the keeper names T1 the person's: the tab goes the hand-over way (released
+    // to Chrome's own window, the authenticator removed), the page is NOT answered by the product. RED (the tip as lined: the outranked
+    // answer first): refused
+    const outranked2 = async (modPath) => {
+      const S = await sceneL(modPath, { named: false, store: VAULT5() }), X = S.X;
+      const answer = async (choice) => { const reg = await X.D.passkeyRegister({ profileId: PID, browserKey: CK, rpId: 'example.test', user: 'me' }); return !!(reg.ok && X.D.answerPasskey(reg.proposal.id, { choice, shown: reg.proposal.shown }).ok); };
+      const vO = (id, verb) => X.calls('Runtime.callFunctionOn', (m) => verbOf(m) === verb && m.params.arguments[2] && m.params.arguments[2].value === id).length;
+      const once = await answer('once');
+      X.world.hold = new Set(['WebAuthn.setUserVerified']); X.world.held = [];
+      X.say({ ev: 'start', id: 9, kind: 'create', rpId: 'example.test', origin: 'https://example.test' });
+      const held = !!(await until2(() => X.world.held.length >= 1, 1000));
+      const no = await answer('no'); S.names[HK] = ['T1'];   // the owner's newer answer AND the naming, in one wait
+      const n0 = X.f.log.length;
+      free7(X); await until2(() => vO(9, 'release') + vO(9, 'refuse') > 0, 1000); await sleep2(10);
+      const out = { once, held, no, rel: vO(9, 'release'), ref: vO(9, 'refuse'), removed: after(X, n0, 'S-T1', 'WebAuthn.removeVirtualAuthenticator'), why: rec6(X, 9).why || null };
+      X.D.shutdown(); return out;
+    };
+    const o2 = await outranked2(null);
+    ok(o2.once && o2.held && o2.no && o2.rel === 1 && o2.ref === 0 && o2.removed >= 1, '⑪ (r9709 (2)) THE PERSON\'s LOOK BEFORE THE OUTRANKED ANSWER: the owner\'s «no» and the naming land in one wait — the tab goes the hand-over way (released to Chrome\'s own window, the authenticator removed), the page never answered by the product', o2);
+    const i0 = dsL.indexOf(LOOK1), j0 = i0 < 0 ? -1 : dsL.indexOf('\n', dsL.indexOf('\n', i0) + 1);
+    const asLined = i0 < 0 || j0 < 0 ? null : (() => { const two = dsL.slice(i0, j0 + 1), [lk, wy] = two.split('\n'); return anchored(dsL, two, wy + '\n' + "      if (!person && personTab(w, e) && (await pkPersonFree(w, e, { agent: true }))) { back(); e.pk.holds.delete(rec); rec.createdBy = null; rec.loaded = rec.uvSet = null; return pkCtl(w, e, rec, 'release'); }\n", 'the outranked answer first'); })();
+    if (!asLined) ok(false, 'CONTROL setup (r9709 (2)): the look at the release is where the control cuts', { i0, j0 });
+    else { const o2Red = await outranked2(ML.write('src/server/browser-dialogs.js', asLined, 'outranked-first')); ok(o2Red.held && o2Red.ref === 1 && o2Red.rel === 0, '⑪ RED «the outranked answer first» (the tip as lined): the page on the tab the person now holds is REFUSED by the product', o2Red); }
     ok(llRed.held && llRed.adds >= 1, '⑪ RED «the gate reads the tab\'s holder once, at its start» (the release\'s and the candidate\'s): the agent\'s stored passkey loaded on the tab the person now holds', llRed);
   }
   // ⑫ B-8b15 stage 2's follow (主开发 r9270 (4)): A TAB IS NEVER LEFT WITHOUT FOR GOOD — the arm's pairing answered nothing (the tab's
@@ -1253,12 +1329,12 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       const n0 = X.f.log.length;
       free7(X); await until2(() => released(X) > 0, 1000); await sleep2(10);
       const a = authOf5(X);
-      const out = { atArm, held, auth: a, alive: !!a && X.world.chrome.auths.has(a), adds: after5(X, n0, 'WebAuthn.addVirtualAuthenticator'), removed: after5(X, n0, 'WebAuthn.removeVirtualAuthenticator'), disabled: after5(X, n0, 'WebAuthn.disable'), released: released(X), freed: X.world.said.filter((l) => /an agent's sign-in on a tab the person now browses themselves was let go/.test(l)).length };   // freed: the gate's last look too (r9638 (4): in the agent's words)k away what was paired (r9524 (b))
+      const out = { atArm, held, auth: a, alive: !!a && X.world.chrome.auths.has(a), adds: after5(X, n0, 'WebAuthn.addVirtualAuthenticator'), removed: after5(X, n0, 'WebAuthn.removeVirtualAuthenticator'), disabled: after5(X, n0, 'WebAuthn.disable'), released: released(X), freed: X.world.said.filter((l) => /an agent's sign-in on a tab the person now browses themselves was let go/.test(l)).length };   // freed: the gate's last look took away what was paired (r9524 (b)), said in the agent's words (r9638 (4))
       X.D.shutdown(); return out;
     };
     const after5 = (X, n0, method) => X.f.log.slice(n0).filter((m) => m.sessionId === 'S-T1' && m.method === method).length;
     const fp = await freshPerson(null);
-    ok(fp.atArm === null && fp.held && !fp.auth && fp.adds >= 1 && fp.removed === fp.adds && fp.disabled >= 1 && fp.released === 1, '⑫b (the pick form, r9388) the agent\'s fresh pairing on T1 LOOKS AGAIN by the tab\'s holder: T1 named the person\'s while it was out — what it paired taken away (removed, WebAuthn disabled), nothing written, the sign-in to Chrome\'s own window', fp);
+    ok(fp.atArm === null && fp.held && !fp.auth && fp.adds === 0 && fp.disabled >= 1 && fp.released === 1, '⑫b (the pick form, r9388; r9709 (1)) the agent\'s fresh pairing on T1, named the person\'s while its enable was out, LOOKS IN ITS ACT: NOTHING paired at all, the enable taken back (WebAuthn disabled), nothing written, the sign-in to Chrome\'s own window', fp);
     // r9524 (the pick form's short round): ONE MUTANT A LOOK — each of pkPairFresh's three looks by the tab's holder alone turned back to the
     // watch's mode, each red on the scene that reaches it. The first look needs its own scene: a SECOND sign-in whose gate began before
     // T1 was named the person's, its fresh pairing queued in the drain behind the first's — when its turn comes T1 is the person's: it
@@ -1281,10 +1357,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.D.shutdown(); return out;
     };
     const fp2 = await freshPerson2(null);
-    ok(fp2.atArm === null && fp2.held && !fp2.auth && fp2.adds === 1 && fp2.removed === 1 && fp2.released >= 2, '⑫b (r9524) THE FIRST LOOK: a second sign-in whose gate began before T1 was named the person\'s reaches its fresh pairing when T1 is theirs — it pairs NOTHING (one add in all: the first sign-in\'s, taken away by the look-again); both sign-ins to Chrome\'s own window', fp2);
+    ok(fp2.atArm === null && fp2.held && !fp2.auth && fp2.adds === 0 && fp2.released >= 2, '⑫b (r9524; r9709 (1)) THE FIRST LOOK: a second sign-in whose gate began before T1 was named the person\'s reaches its fresh pairing when T1 is theirs — it pairs NOTHING (no add in all: the look in the act refuses the first sign-in\'s too); both sign-ins to Chrome\'s own window', fp2);
     const dsP = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
     const MP = mutantCopies('browser-passkey-fresh-person', REPO);
-    const look = (from, to, tag) => MP.write('src/server/browser-dialogs.js', anchored(dsP, from, to, tag), tag);
+    const look = (from, to, tag) => MP.write('src/server/browser-dialogs.js', anchored(noAct(dsP), from, to, tag), tag);   // stage 2 as lined: before r9709's look in the act
     const r1 = await freshPerson2(look("    if (!pks || w.state !== 'open' || personTab(w, e) || !e.sid || !e.pk.armed || e.pk.auth) return false;   // the pick form (r9388): a tab a person holds", "    if (!pks || w.state !== 'open' || w.mode === 'person' || !e.sid || !e.pk.armed || e.pk.auth) return false;", 'fresh-look-1-by-mode'));
     ok(r1.adds >= 2, '⑫b RED «the first look by the watch\'s mode» (stage 2 as lined): the second sign-in pairs the agent\'s fresh authenticator on the tab the person now holds (the look-again then takes it away — two adds where the cure makes one)', r1);
     const r2 = await freshPerson(look("    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || personTab(w, e)) {   // it LOOKS AGAIN by the tab's holder: named the person's while the pairing was out", "    if (w.state !== 'open' || e.sid !== sid0 || e.pk.auth || w.mode === 'person') {", 'fresh-look-2-by-mode'));
@@ -1301,6 +1377,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
     const wa = await X.D.whenArmed(PID, 'T1', { ms: 500 });
     const order = [], pb = X.D.whenArmed(PID, 'TNEVER', { ms: 60 }).then((v) => { order.push('bound'); return v; }), pn = X.D.whenArmed('bp-0000ffff', 'T1', { ms: 500 }).then((v) => { order.push('unwatched'); return v; });
+    X.step(100);   // the watch reads this world's own clock (X.step): moved past the bounded ask's 60 ms
     const [wb, wn] = await Promise.all([pb, pn]);   // by ORDER: the unwatched answer comes before the bounded ask's (never a span against a literal)
     ok(wa.armed === true && wn.armed === false && wn.why === 'not watched' && order[0] === 'unwatched' && wb.armed === false && /the bound \(never attached\)/.test(String(wb.why)),
       'B-23e3 unit (a) (r9705): the watch\'s own «armed» answer — an armed tab answers armed; a profile with no watch answers «not watched» at once; a tab never attached answers false at the bound', { wa, wn, wb });
