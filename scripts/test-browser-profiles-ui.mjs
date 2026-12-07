@@ -45,6 +45,7 @@ import { scratch, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME
 import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { createHeld, endHeld, verdict, verdictJudged, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -73,7 +74,26 @@ console.log(`artifacts: ${SHOTS}`);
 
 const procs = new Set();
 const servers = new Set();
+// B-1279 (主开发 r9638; box rows 2714 and 2767 read green and each left ONE process standing: the stand-in driver's own daemon, a `sleep 900`
+// its daemon() starts detached, which nothing ended): THE END HOLDS WHAT THE RUN STARTS (record 3340's form, scripts/lib/keeper-record-ends.mjs):
+// each stand-in daemon by the pid AND start time written at its launch, each process of the suite's own not yet reaped with its children
+// read now, all ended by identity; then the verdict «stood after it: nought» as the suite's own last leg
+const held = createHeld({ say: (m) => console.error(`  ${m}`) });
+let STANDIN_LAUNCHES = null;   // the stand-in's launches log (set where the stand-in is written)
+let endDone = null;
+function theEnd() {
+  if (endDone) return endDone;
+  try {
+    const lines = STANDIN_LAUNCHES && fs.existsSync(STANDIN_LAUNCHES) ? fs.readFileSync(STANDIN_LAUNCHES, 'utf8').split('\n').filter(Boolean) : [];
+    for (const l of lines) { let x = null; try { x = JSON.parse(l); } catch { continue; } if (x && Number(x.pid) > 1 && x.start != null) held.add({ pid: Number(x.pid), starttime: x.start }, 'the stand-in driver\'s daemon (a detached sleep)', `its launches log (${x.ns})`); }
+  } catch (e) { console.error(`  the end's read of the stand-in's launches: ${e && e.message}`); }
+  for (const p of procs) { if (!p || !(Number(p.pid) > 1) || p.exitCode !== null || p.signalCode !== null) continue; const id = REAL_PROC.idOf(Number(p.pid)); if (id && held.add(id, 'a process the suite started', 'its own spawn')) held.addTree(id, 'a process the suite started', 'its own spawn'); }   // not yet reaped: the pid is still the suite's child
+  let ended = { signalled: [], hard: [] }; try { ended = endHeld(held); } catch (e) { console.error(`  the held end: ${e && e.message}`); }
+  endDone = { ended, v: verdict(held) };
+  return endDone;
+}
 function cleanup() {
+  try { theEnd(); } catch { /* said by its own lines */ }   // B-1279: what the run held, ended by identity, before the rest
   for (const p of procs) { try { p.kill('SIGKILL'); } catch { } }
   for (const s of servers) { try { s.close(); } catch { } }
   try { endRootedProcesses(ROOT); } catch { }
@@ -215,6 +235,7 @@ process.stdin.on('data', () => {}); process.stdin.on('end', () => process.exit(0
   const FAKE_BIN = path.join(ROOT, 'fakebin'), FAKE_ST = path.join(ROOT, 'fakeab');
   fs.mkdirSync(FAKE_BIN, { recursive: true }); fs.mkdirSync(FAKE_ST, { recursive: true });
   const callsLog = path.join(FAKE_ST, 'calls.log'), launchesLog = path.join(FAKE_ST, 'launches.log');
+  STANDIN_LAUNCHES = launchesLog;   // B-1279: the end holds each daemon the stand-in launched
   const readLog = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const verSrv = http.createServer((req, res) => { const l = readLog(launchesLog).at(-1); const m = l && l.exe && /chrome-(\d+\.\d+\.\d+\.\d+)/.exec(l.exe); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(J({ Browser: 'Chrome/' + (m ? m[1] : '149.0.1.1') })); });
   servers.add(verSrv);
@@ -231,7 +252,7 @@ const argv = process.argv.slice(2).filter((x) => x !== '--pin-tab' && x !== '--j
 const [a, b] = argv;
 const exe = process.env.AGENT_BROWSER_EXECUTABLE_PATH || null;
 fs.appendFileSync(${J(callsLog)}, JSON.stringify({ ns, sess, argv, exe }) + '\\n');
-const daemon = () => { let s = read(); if (alive(s)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: PI.starttimeOf(c.pid) }; fs.writeFileSync(f, JSON.stringify(s)); fs.appendFileSync(${J(launchesLog)}, JSON.stringify({ ns, sess, exe, pid: c.pid }) + '\\n'); return s; };
+const daemon = () => { let s = read(); if (alive(s)) return s; const c = spawn('sleep', ['900'], { detached: true, stdio: 'ignore' }); c.unref(); s = { pid: c.pid, start: PI.starttimeOf(c.pid) }; fs.writeFileSync(f, JSON.stringify(s)); fs.appendFileSync(${J(launchesLog)}, JSON.stringify({ ns, sess, exe, pid: c.pid, start: s.start }) + '\\n'); return s; };
 if (a === '--version') { console.log('agent-browser 0.38.1'); process.exit(0); }
 if (a === 'session' && b === 'info') { const s = read(); const act = alive(s); out({ success: true, data: { active: act, namespace: ns, pid: act ? s.pid : null, session: sess } }); process.exit(0); }
 if (a === 'get' && b === 'cdp-url') { const s = read(); if (!alive(s)) { out({ success: false, error: 'fake: no browser' }); process.exit(1); } out({ success: true, data: { cdpUrl: 'ws://127.0.0.1:${VPORT}/devtools/browser/fake-' + ns } }); process.exit(0); }
@@ -810,5 +831,12 @@ await (async () => {
   finally { try { if (p) await k.stop(p.id, { why: 'user' }); } catch { } try { k.shutdown?.(); } catch { } }
 })();
 
+// THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: nought, judged
+{
+  const E = theEnd();
+  console.log(`the end: ${E.ended.signalled.length} process(es) the run held ended by pid + start time (${E.ended.hard.length} by the hard signal) — ${E.v.line}`);
+  const vj = verdictJudged(E.v, { ranDriver: false });
+  if (vj.judged) ok(!!vj.pass, vj.text, E.v.standing.map((x) => `${x.pid} (${x.kind}, from ${x.from})`)); else console.log(vj.text);
+}
 console.log(fail ? `FAIL (${fail})${skipped ? ` · ${skipped} skipped` : ''}` : `ALL PASS (${pass})${skipped ? ` · ${skipped} skipped` : ''}`);
 process.exit(fail ? 1 : 0);
