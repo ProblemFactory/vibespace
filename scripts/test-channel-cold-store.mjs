@@ -127,12 +127,12 @@ try {
     // the green beside every red (each a copy, its own folder and reader): law (d) cut, the reader writing F, and r8142 (8)'s — law (c),
     // keyed first, the one-writer law for H, A, O, K, T
     const NO_D = anchored(STORE_SRC, '    if (A.sinceMerge) for (const pr of A.sinceMerge) sh(pr);\n', '', 'law (d)');   // C5 unit C: the swap's shadow moves the counts too
-    const WRITES_F = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    m.gen.F.fill(0);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'the reader writing F');
+    const WRITES_F = anchored(WORKER_SRC, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', '    m.gen.F.fill(0);\n    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', 'the reader writing F');
     const TAILC = anchored(anchored(STORE_SRC, '  function counts(acct) { const A = accts.get(acct); return A && A.gen && A.kept && !A.gone ? { ...A.kept } : null; }',
       '  function counts(acct) { const A = accts.get(acct); if (!(A && A.gen && A.kept && !A.gone)) return null; return { ...A.kept, rows: A.kept.rows + A.tail.length, live: A.kept.live + A.tail.length }; }', 'counts read the tail'),
       '    return { rows };\n  }\n  /** the counts F10 keeps', '    for (const t of A.tail) rows.push({ key: `${acct}/${t.line.id}`, ...F.coldRow(t.line, { linkedAt: A.linkedAt }) });\n    return { rows };\n  }\n  /** the counts F10 keeps', 'pages read the tail');
     const NOKEY = anchored(WORKER_SRC, "const KEYED = new Set(['manifest', 'rows', 'runPage', 'runKey']);", "const KEYED = new Set(['manifest', 'runPage', 'runKey']);", 'keyed first');   // C5 unit B (ii): + a long run's page
-    const WRITES_HAOKT = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "    for (const k of ['H', 'A', 'O', 'K', 'T']) m.gen[k][0] = m.gen[k][0] + 1;\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n", 'the reader writing H, A, O, K, T');
+    const WRITES_HAOKT = anchored(WORKER_SRC, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', "    for (const k of ['H', 'A', 'O', 'K', 'T']) m.gen[k][0] = m.gen[k][0] + 1;\n    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n", 'the reader writing H, A, O, K, T');
     const [g, rd, rf, rcR, rkR, rwR] = await Promise.all([lawD('i-d'), lawD('i-d-red', storeCopy(NO_D, 'no-d')), lawD('i-f-red', CS, workerCopy(WRITES_F, 'writes-f')),
       lawD('i-c-red', storeCopy(TAILC, 'tail-read')), lawD('i-k-red', CS, workerCopy(NOKEY, 'no-keyed')), lawD('i-w-red', CS, workerCopy(WRITES_HAOKT, 'writes-haokt'))]);
     const d = g.during;
@@ -363,7 +363,7 @@ try {
     const s = storeAt('r1', { holdMs: 3000 }).start(); await s.ready(ACCT, KNOWN); await s.land(ACCT, range(0, 3)); await sleep(50);
     const n1 = said0(), t0 = Date.now(); await s.stop(); const ms = Date.now() - t0; await s.settled(ACCT);
     ok(!s.stats().reader && said.slice(n1).some((l) => /merge did not finish \(cold-reader-ended\)/.test(l)), `a stop while a merge holds for 3 s ends the reader through its own handle (${ms} ms): the merge is ended by the stop, never waited for`);
-    const DIES = anchored(WORKER_SRC, '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', '    if (m.seg.seg === 1) process.exit(3);\n    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', 'a reader that dies in a merge');
+    const DIES = anchored(WORKER_SRC, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', '    if (m.seg.seg === 1) process.exit(3);\n    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', 'a reader that dies in a merge');
     const s2 = storeAt('r2', { workerPath: workerCopy(DIES, 'dies') }).start(); await s2.ready(ACCT, KNOWN);
     await s2.land(ACCT, range(0, 4)); await s2.settled(ACCT);
     const n0 = said0();

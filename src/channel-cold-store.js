@@ -79,7 +79,7 @@ function heldWhy(r, acct) {
 }
 
 function createColdStore({ dir, writer = null, now = () => Date.now(), log = console, segOf = null, workerPath = WORKER_FILE, deadlineMs = DEADLINE_MS,
-  arraysMaxBytes = ARRAYS_MAX_BYTES, holdMs = 0, onStep = null } = {}) {
+  arraysMaxBytes = ARRAYS_MAX_BYTES, holdMs = 0, sliceMs = 0, onStep = null } = {}) {
   if (!dir) throw new Error('channel-cold-store: dir is required');
   const W = () => (typeof writer === 'function' ? writer() : writer) || require('./store-writer.js').storeWriter();
   const folderOf = (acct) => path.join(dir, (segOf || ((a) => require('./channel-store.js').safeSeg(a)))(acct), COLD);
@@ -105,7 +105,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   function ensureWorker() {
     if (worker || !started || stopped) return worker;
     const { Worker } = require('worker_threads');
-    const w = new Worker(workerPath, { workerData: { holdMs } });
+    const w = new Worker(workerPath, { workerData: { holdMs, sliceMs } });   // sliceMs: a test's own slowness of each sorting slice's turn (C5 unit A1)
     require('./worker-memory.js').trackWorker('channel-cold-reader', w);   // the memory census (src/worker-memory.js)
     w.unref();   // a hub that stops while a merge runs never waits on this thread
     // r8359 (2): THE THREAD's OWN START IS NOT A STEP — its keyed calls are bound from its «up», the start itself by BOOT_MS
