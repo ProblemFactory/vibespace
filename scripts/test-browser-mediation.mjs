@@ -1117,13 +1117,14 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { reapA
   keeper.updateProfile(solo.id, { sharing: 'owner' });
   keeper.setPin(KEY_C, null);
   // ─ lane chrome-157 (the .401 read, W6 — «the fourth door is DRIVEN, not spelled»): a HUB START adopts the running browser of the
-  //   mediated profile — a second keeper over a copy of this one's data dir, with a NEW mediator (a new hub holds no window): its boot
-  //   puts the profile's download folder back over a connection of its own, and says so
+  //   mediated profile — a second keeper over this one's data dir, with a NEW mediator (a new hub holds no window): its boot
+  //   puts the profile's download folder back over a connection of its own, and says so. Row B-456e U1 (主开发 r9826 / r10005): the hub
+  //   start is read as what it is, the SAME data folder loaded again (in this process the claim's holder is this process: «mine») —
+  //   a COPY beside its live original is a copy since U1, and adopts nothing (test-hub-mark's own scenes)
   {
-    const DATA3 = path.join(ROOT, 'data3'); fs.rmSync(DATA3, { recursive: true, force: true }); fs.cpSync(DATA, DATA3, { recursive: true });
     const logs2 = [];
     const med2 = MED.create({ log: { log: (l) => logs2.push(String(l)), warn: (l) => logs2.push('W ' + String(l)) } });
-    const keeper2 = mkKeeper(DATA3, med2);
+    const keeper2 = mkKeeper(DATA, med2);
     const defaults = () => fake.seen.filter((x) => x.method === 'Browser.setDownloadBehavior' && !x.sessionId && x.params && x.params.behavior === 'default').length;
     const d0 = defaults();
     await keeper2.boot();
@@ -1153,11 +1154,10 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { reapA
     ok(keeper3.list().profiles.find((x) => x.id === team.id).agentRoad === 'unavailable' && keeper3.agentRoadFor(team.id).why === 'unavailable' && keeper.list().profiles.find((x) => x.id === team.id).agentRoad === 'mediated',
       '④ L2b a hub with NO proxy words the mediated profile «unavailable» (its row, /use) — the same profile on a hub with the proxy says «mediated»');
     keeper3.shutdown();
-    const DATA5 = path.join(ROOT, 'data5'); fs.rmSync(DATA5, { recursive: true, force: true }); fs.cpSync(DATA, DATA5, { recursive: true });
     const med5 = MED.create({ log: { log() { }, warn() { } } });
     const failing = { ...med5, grantFor: async (o) => { if (o && o.mode === M.SCOPE_MODE) throw new Error('the proxy could not mint a url'); return med5.grantFor(o); } };
-    const keeper5 = mkKeeper(DATA5, failing);
-    let refused5 = null, at5 = null; try { at5 = await keeper5.attach({ profileId: solo.id, browserKey: KEY_C, sessionId: 'sess-c' }); } catch (e) { refused5 = e; }   // (C holds Solo; in this copied world its scope grant cannot be made)
+    const keeper5 = mkKeeper(DATA, failing);   // the same data folder loaded again, as W6 (a copy beside its live original holds Solo aside since U1)
+    let refused5 = null, at5 = null; try { at5 = await keeper5.attach({ profileId: solo.id, browserKey: KEY_C, sessionId: 'sess-c' }); } catch (e) { refused5 = e; }   // (C holds Solo; under this keeper its scope grant cannot be made)
     ok(!at5 && gateOf(refused5) && refused5.code === 'scope_unavailable' && gateOf(/never handed out/.test(refused5.message)) && !String(refused5.message).includes(fake.url),
       '④ L2b the SCOPE road fails CLOSED: a url of its own that cannot be made refuses the attach by name (scope_unavailable) — never the raw endpoint, where no fence and no window stand', refused5 ? refused5.code + ': ' + refused5.message : JSON.stringify(at5 && at5.env));
     keeper5.shutdown(); med5.shutdown();
