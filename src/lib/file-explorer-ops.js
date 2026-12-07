@@ -51,6 +51,7 @@ export const stillSavingWords = (name) => t('{name}: still saving…', { name })
  *  by one that stopped: never removed by its look), one inside the copy, not copied, and a move that therefore kept its source */
 export function fsNoteText(n) {
   if (n && n.code === 'modes_not_kept') return t("{name} landed, but the disk at «{dest}» keeps no permissions: it stands with that disk's own", { dest: n.dest || '', name: n.name || '' });   // 主开发 r9578 (6)
+  if (n && n.code === 'source_changed') return t('{name} landed, but its source changed while it was copied — a file was gone before its permissions were read: that copy stands readable by its owner only', { name: n.name || '' });   // 主开发 r9689 (d)
   if (n && n.code === 'stage_left') return t('another copy\'s unfinished stage stands in «{dest}»: {name} — not part of this copy (a copy still running, or one that stopped)', { dest: n.dest || '', name: n.name || '' });
   if (n && n.code === 'stage_skipped') return t('not copied: {name} — an earlier copy\'s unfinished stage inside the copied folder', { name: n.name || '' });
   if (n && n.code === 'source_kept') return t('the move kept its source «{name}»: it holds what was not copied', { name: n.name || '' });
@@ -71,6 +72,8 @@ export function fsErrorText(d) {
   if (d && d.code === 'merge_stopped' && p.why === 'cancelled' && Number.isInteger(p.bytes) && Number.isInteger(p.size)) return t('landed {landed} of {total} in {dest} — stopped inside {file} at {bytes} of {size}: its unfinished copy was removed', { landed: String(p.landed), total: String(p.total), dest: String(p.dest || ''), file: String(p.file || ''), bytes: formatSize(p.bytes), size: formatSize(p.size) });
   if (d && d.code === 'link_lost') return t("the link to that machine was lost: the copy of {name} there may still finish or be removed by itself", { name: String(p.name || '') });   // 主开发 r9453 (b): unknown, never «nothing stands»
   // follow (主开发 r9366 (2)): a MOVE on one ssh machine — its source said at every end; BOTH standing said by name when its removal failed
+  // 主开发 r9689 (a): the link ended while the name was being taken — NOT KNOWN whether it landed, never «nothing stands» or «cancelled»
+  if (d && d.code === 'landing_unknown') return p.move ? t('the link to that machine ended while {name} was taking its new name there: whether it was moved is not known — look in «{dest}» and at its source', { name: String(p.name || ''), dest: String(p.dest || '') }) : t('the link to that machine ended while {name} was taking its name there: whether it landed is not known — look in «{dest}»', { name: String(p.name || ''), dest: String(p.dest || '') });
   if (d && d.code === 'move_source_unknown') return t("{name} stands at its new place, but the link was lost before its source's removal was heard: the source may still stand", { name: String(p.name || '') });
   if (d && d.code === 'move_source_left') return t('{name} was copied to its new place, but its source could not be removed whole: both stand — what is left of it stays at {from}', { name: String(p.name || ''), from: String(p.from || '') });
   if (d && p.move && d.code === 'cancel_staged') return t('cancelled after {landed} of {total} files: the unfinished copy of {name} was removed, nothing stands at its name (a file is copied whole between two looks at the Cancel)', { landed: String(p.landed), total: String(p.total), name: String(p.name || '') }) + ' — ' + t('the source stands as it was');
@@ -163,6 +166,7 @@ export function cancelEndOf({ ok, pressed, uncarried = false, road = null, reply
   if (uncarried && road === 'device') return 'uncarried-device';   // row B-420a (c): a device's own copy, said by name
   if (uncarried && road === 'device-move') return 'uncarried-device-move';   // and its own move
   if (uncarried && road === 'landed') return 'uncarried-landed';   // 主开发 r9578: the press came after the name was taken
+  if (uncarried && road === 'folder') return 'uncarried-folder';   // 主开发 r9689 (c): a folder that landed after a press — never «in one piece»
   if (uncarried && road === 'pieces') return 'uncarried-pieces';   // 主开发 r9453 (b): a file written in pieces landed after its last look — never «in one piece»
   if (uncarried) return 'uncarried';
   return reply && reply.ended ? 'ended' : 'unknown';
@@ -177,6 +181,7 @@ export function cancelEndWords(how, name) {
   if (how === 'uncarried') return t('the Cancel came while {name} was being written in one piece and could not stop it — it has landed', { name });
   if (how === 'uncarried-device') return t("{name} was copied by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
   if (how === 'uncarried-landed') return t("the Cancel came after {name} had taken its name — it has landed whole", { name });
+  if (how === 'uncarried-folder') return t('the Cancel came after every file of {name} had been carried — it has landed whole', { name });
   if (how === 'uncarried-pieces') return t("the Cancel came after {name}'s last piece had been read — it has landed whole", { name });
   if (how === 'uncarried-device-move') return t("{name} was moved by that machine's own agent, which a Cancel cannot stop from here — it ran to its end", { name });
   if (how === 'unknown') return t('{name} landed whole — the Cancel did not stop it', { name });
