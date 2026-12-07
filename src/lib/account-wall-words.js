@@ -375,16 +375,19 @@ export function poolMarkRefusalWords(r, { t = id } = {}) {
 export function boundPickWords(pick, { t = id, when = clockOf, member = '', pool = '', now = Date.now() } = {}) {
   if (!pick || typeof pick !== 'object') return '';
   const m = String(member || '').slice(0, 80), p = String(pool || '').slice(0, 80), group = pick.group ? String(pick.group).slice(0, 60) : '';
+  // 主开发 r9926: the line NEVER claims room it did not read — every reading it rests on says how old it is (a page-time span, in
+  // words), and a reading whose hour is not known, or a limit whose lift is not known, is said so (never «read  ago», never «at .»)
+  const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? span(Math.max(0, now - Number(pick.readAt))) : '';
   switch (pick.basis) {
-    case 'read': {
-      const pct = Math.max(0, Math.round(Number(pick.pct) || 0)), age = Number(pick.readAt) > 0 ? span(Math.max(0, now - Number(pick.readAt))) : '';   // a sentence says its units in words (page-time span), never a mark
+    case 'read':
+      if (!age) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).', { member: m, pct, group }) : t('Started on {member}: {pct} % left (when it was read is not known).', { member: m, pct });
       return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).', { member: m, pct, group, age }) : t('Started on {member}: {pct} % left (read {age} ago).', { member: m, pct, age });
-    }
     case 'unread': return t('Started on {member}: no usage reading for it yet.', { member: m });
-    case 'tightest': return t('Started on {member}: judged by its tightest limit.', { member: m });
-    case 'lifted-unread': return t('Started on {member}: its limit has lifted since its last reading (not read since).', { member: m });
+    case 'tightest': return age ? t('Started on {member}: {pct} % left by its tightest limit (read {age} ago).', { member: m, pct, age }) : t('Started on {member}: {pct} % left by its tightest limit (when it was read is not known).', { member: m, pct });
+    case 'lifted-unread': return age ? t('Started on {member}: its limit has lifted since its last reading, {age} ago (not read since).', { member: m, age }) : t('Started on {member}: its limit has lifted since its last reading (not read since).', { member: m });
     case 'all-at-limit': {
       const at = Number(pick.liftsAt) > 0 ? when(Number(pick.liftsAt) * (Number(pick.liftsAt) < 1e12 ? 1000 : 1)) : '';
+      if (!at) return group ? t('Every account of {pool} is at its limit for {group}. Started on {member}: when its limit lifts is not known.', { pool: p, group, member: m }) : t('Every account of {pool} is at its limit. Started on {member}: when its limit lifts is not known.', { pool: p, member: m });
       return group ? t('Every account of {pool} is at its limit for {group}. Started on {member}: its limit lifts first, at {time}.', { pool: p, group, member: m, time: at })
         : t('Every account of {pool} is at its limit. Started on {member}: its limit lifts first, at {time}.', { pool: p, member: m, time: at });
     }
