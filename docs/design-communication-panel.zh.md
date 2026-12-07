@@ -815,7 +815,7 @@ poll 与 scan 灌进去, 必须得到**同一批记录、同一个唤醒次数�
 | vendor | 单位 | 设置 (默认) | 依据 |
 |---|---|---|---|
 | Lark | 请求 | `channels.budgetLarkPerMin` 60 | 每个 API 每应用每租户 1000 次/分 (集群共用一个池), 60 = 6 % |
-| Gmail | 配额单位 | `channels.budgetGmailPerMin` 3000 | 每用户每项目 6000 单位/分; history.list 2, threads.list 10, threads.get 40, attachments.get 20, drafts.send 100, watch 100 |
+| Gmail | 配额单位 | `channels.budgetGmailPerMin` 3000 | 每用户每项目 6000 单位/分; history.list 2, threads.list 10, threads.get 40（format=full 时 120）, messages.get 20（full、raw、html 时 60）, attachments.get 20, drafts.send 100, watch 100 |
 
 预算用尽 = 这一趟停下、到期的会话等下一窗, 账号卡片上说
 "已到 {n} {单位}/分钟 的预算 —— {k} 个会话在排队, 下一次刷新在 {s} 秒后"。lane R5 (§6.2b) 起
