@@ -298,7 +298,27 @@ function create({ WebSocketImpl = WS, now = Date.now, log = console, boundMs = B
     return true;
   }
   function dispose() { for (const pid of [...holds.keys()]) disarm(pid, 'disposed'); }
-  return { arm, disarm, heldOf, factOf, rearmNow, regrant, dispose, _holds: holds };
+  /** B-23e3 unit (a) (主开发 r9690 / r9705): THE HOLD's OWN «PLACE SET» ANSWER for one tab, read where the keeper's door waits before it
+   *  sends a new tab to its address. READ ONLY: nothing of the hold's timing changes — a tab is placed when one of its sessions is in
+   *  `h.tabs` (written only after its Emulation.setGeolocationOverride answered). No hold for the profile ⇒ `placed: null` at once (no
+   *  planned place: nothing to wait for); the hold gone ⇒ false at once; else looked at every 10 ms until placed or the bound.
+   *  → Promise<{ placed: true|false|null, why?, ms }> */
+  function whenPlaced(profileId, targetId, { ms = boundMs } = {}) {
+    const t0 = now(), pid = String(profileId || ''), tid = String(targetId || '').toUpperCase(), bound = Math.max(0, Number(ms) || 0);
+    return new Promise((resolve) => {
+      const done = (v) => resolve({ ...v, ms: now() - t0 });
+      const look = () => {
+        const h = holds.get(pid);
+        if (!h) return done({ placed: null, why: 'no place held' });
+        if (h.state === 'gone') return done({ placed: false, why: 'the hold went' });
+        if ([...h.tabs.values()].some((x) => String(x).toUpperCase() === tid)) return done({ placed: true });
+        if (now() - t0 >= bound) return done({ placed: false, why: 'the bound' });
+        timer(look, 10);
+      };
+      look();
+    });
+  }
+  return { arm, disarm, heldOf, factOf, rearmNow, regrant, dispose, whenPlaced, _holds: holds };
 }
 
 module.exports = { create, overrideOf, planOf, DOCUMENT_TYPES, BOUND_MS, CLOSE_MS, ARM_MS, REARM_MS, GRANT_MS };
