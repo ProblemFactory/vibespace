@@ -1027,7 +1027,7 @@ const PRINTS = {
     'JSON.stringify(r.creds, null, 2)': 'user:the credentials the user granted (account labels + ids + tiers)', 'sub': `${O}:the api sub-verb the caller named`,
     'JSON.stringify(r.lines, null, 2)': `${O}:the caller's own audit lines (its method, path, query keys, status)`, 'r.lines': `${O}:the caller's own audit lines`,
     'JSON.stringify(r, null, 2)': `${V}:the docs answer (the vendor table: reference URLs, hosts, the fence)`, 'r': `${V}:the docs answer`,
-    'r.code': `${V}:the refusal code`, 'r.bytes': `${V}:a byte count`, 'r.status': `${V}:the vendor's HTTP status`, 'r.truncated': `${V}:a flag`,
+    'r.code': `${V}:the refusal code`, 'r.bytes': `${V}:a byte count`, 'r.status': `${V}:the vendor's HTTP status`, 'r.truncated': `${V}:a flag`, 'r.notUtf8': `${V}:a flag (B-4f7e's follow, lane lg-providers: the type said text over bytes that are not UTF-8)`,
     'r.headers': 'judged:apiAnswer — the allow-listed response headers, belted', 'r.json': 'judged:apiAnswer — the vendor\'s JSON answer, belted',
     // B-3774 (b), lane lg-providers: the streamed read's saved line — the kept file's name and type are the vendor's words, belted at the door (streamOut: beltValue), the id ours
     'r.kept.id': `${V}:the kept api file's id (the door's own hex)`, 'r.kept.name': 'judged:apiAnswer — the kept file\'s name (the vendor\'s, sanitized), belted at the door', 'r.kept.mime': 'judged:apiAnswer — the vendor\'s type of the kept file, belted at the door',

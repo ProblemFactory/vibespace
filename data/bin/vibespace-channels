@@ -1113,9 +1113,10 @@ const policyWords = (p) => `${p && p.mode === 'direct' ? 'direct' : 'review'}${p
       return;
     }
     // B-4f7e (主开发 r9509): a call that WAITED for a person's approval keeps its outcome, not a binary body — said by name, and no file
-    // is opened (an empty one was left behind, the write throwing on the missing bytes)
-    if (r.binary && typeof r.bodyBase64 !== 'string') { console.error(`the answer is binary (${r.bytes} bytes), and a call that waited for a person's approval keeps no binary body — nothing was saved; ask the call again to keep its bytes [api_binary_not_kept]`); process.exit(1); }
-    if (r.binary && !out) { console.error(`the answer is binary (${r.bytes} bytes) — give --out <file> to keep it`); process.exit(1); }
+    // is opened (an empty one was left behind, the write throwing on the missing bytes). Its follow (r9584, the round's must): the words
+    // teach the road that works — never «ask again» as it is (the same call files another card; a write would run twice)
+    if (r.binary && typeof r.bodyBase64 !== 'string') { console.error(`the answer is binary (${r.bytes} bytes); a call that waited for a person's approval keeps its outcome, not its bytes — it ran once and nothing was saved. The bytes come back only on a call that runs without a card: the user approves this call's shape with «Always», opens the hour window, or raises your tier. The same call again as it is files another card, and a write would run again [api_binary_not_kept]`); process.exit(1); }
+    if (r.binary && !out) { console.error(r.notUtf8 ? `the answer's type says text, but its bytes are not UTF-8 (${r.bytes} bytes) — give --out <file> to keep them as the vendor sent them` : `the answer is binary (${r.bytes} bytes) — give --out <file> to keep it`); process.exit(1); }   // r9584 (3)
     if (out) {
       const fs = require('fs'), path = require('path');
       const dest = path.resolve(out);

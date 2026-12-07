@@ -171,7 +171,10 @@ let tokenHits = 0, tokenFail = false;
 const SENS_PATH = '/open-apis/drive/v1/permissions/doc_1/members';
 const REDIRECTS = { '/r/307-sensitive': [307, SENS_PATH], '/r/308-off': [308, 'https://evil.example/steal'], '/r/307-same': [307, '/open-apis/docx/v2/documents'], '/r/303': [303, '/open-apis/docx/v1/documents/doc_1'], '/r/cycle-a': [307, '/r/cycle-b'], '/r/cycle-b': [307, '/r/cycle-a'] };
 // B-4f7e: made-up bodies an answer of a chosen type carries (a zip-like body that is not UTF-8, an svg, a json, a Latin-1 csv)
-const TYPED = { zip: Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 131 + 7) & 0xff))]), svg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>a made-up picture</title></svg>'), json: Buffer.from('{"made":"up","n":1}'), latin1: Buffer.from('caf\xe9 au lait, a made-up line', 'latin1') };
+const TYPED = { zip: Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 131 + 7) & 0xff))]), svg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>a made-up picture</title></svg>'), json: Buffer.from('{"made":"up","n":1}'), latin1: Buffer.from('caf\xe9 au lait, a made-up line', 'latin1'),
+  // B-4f7e's follow (r9584): text-by-use bodies (the closed list), a body whose ONLY bad byte is its last, a body the 4 MiB bound cuts inside a character
+  ndjson: Buffer.from('{"made":"up"}\n{"n":2}\n'), yaml: Buffer.from('made: up\nn: 1\n'), csv: Buffer.from('made,up\n1,2\n'), lastbyte: Buffer.from('a made-up line that ends caf\xe9', 'latin1'),
+  cut: Buffer.concat([Buffer.alloc(4 * 1024 * 1024 - 1, 0x61), Buffer.from('\u20ac and a made-up tail', 'utf8')]) };
 const vendor = http.createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
@@ -408,7 +411,7 @@ const B = { kind: 'agent', id: 'conv-B', name: 'Agent B', groups: [] };
   ok(codes.join(',') === 'ok,ok,ok,api_budget', 'the grant\'s per-day cap (settable on the grant) is a wall (api_budget)', codes);
   // ORCH mutants: the answer without the belt, a call without its audit row
   await api.setTiers('lark-1', [{ principal: { kind: 'agent', id: 'conv-A' }, tier: 'read' }]);
-  const MB = MUT.load('src/server/channel-api.js', mutate(OSRC, `...beltBody(scrubToken(b.body, token), res.headers.get('content-type'))`, `json: JSON.parse(b.body.toString())`), 'nobelt');
+  const MB = MUT.load('src/server/channel-api.js', mutate(OSRC, `...beltBody(scrubToken(b.body, token), res.headers.get('content-type'), b.truncated)`, `json: JSON.parse(b.body.toString())`), 'nobelt');
   const rb = await mkOrch(MB, eng, fs.mkdtempSync(path.join(tmpRoot, 'd-'))).call(A, { cred: 'lark-1', method: 'GET', path: '/open-apis/x' });
   ok(gateOf(rb.ok) && verdictOf(JSON.stringify(rb.json).includes('<system-reminder>')), 'CONTROL: the answer without the belt — the frame tag and the token reach the agent (the belt row above is what catches it)');
   const MA = MUT.load('src/server/channel-api.js', mutate(OSRC, `    line(req, { verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`, `    void ({ verdict: r.ok ? 'ok' : r.withheld ? 'withheld' : 'refused'`), 'noaudit');
@@ -1431,19 +1434,41 @@ console.log('⑩ B-4f7e: an answer is text by its media type\'s own structure; b
     out.svg = { text: typeof svg.text === 'string' && /a made-up picture/.test(svg.text), binary: !!svg.binary };
     out.json = { json: !!(json.json && json.json.made === 'up'), binary: !!json.binary };
     out.xmlish = { binary: !!xmlish.binary, same: same(xmlish, 'zip') };
-    out.latin = { binary: !!latin.binary, same: same(latin, 'latin1') };
+    out.latin = { binary: !!latin.binary, same: same(latin, 'latin1'), notUtf8: latin.notUtf8 === true };
+    // B-4f7e's follow (r9584): THE BELT's REACH by the closed list; a vendor type off it stays bytes; THE LAST BYTE; a body cut at the bound
+    out.reach = {};
+    for (const [ct, b] of [['application/x-ndjson', 'ndjson'], ['application/yaml', 'yaml'], ['application/csv', 'csv'], ['application/sql', 'csv'], ['application/graphql', 'csv'], ['application/x-javascript', 'csv'], ['application/ecmascript', 'csv']]) { const x = await get(ct, b); out.reach[ct] = typeof x.text === 'string' && !x.binary; }
+    const offList = await get('application/vnd.madeup.v1.text', 'csv');
+    out.offList = { binary: !!offList.binary, same: same(offList, 'csv') };
+    const last = await get('text/csv', 'lastbyte'), cut = await get('text/plain', 'cut');
+    out.last = { binary: !!last.binary, same: same(last, 'lastbyte'), notUtf8: last.notUtf8 === true };
+    out.cut = { text: typeof cut.text === 'string' && !cut.binary, truncated: cut.truncated === true };
+    const upper = await get(OFFICE[0].toUpperCase() + '; charset=binary', 'zip'), none = await get('', 'zip'), slashlessText = await get('text', 'csv'), slashlessJson = await get('json', 'json');
+    out.shapes = { upper: same(upper, 'zip') && !upper.notUtf8, none: same(none, 'zip') && !none.notUtf8, slashlessText: typeof slashlessText.text === 'string', slashlessJson: same(slashlessJson, 'json') };
+    out.officeNotSaid = !(await get(OFFICE[1], 'zip')).notUtf8;
     return out;
   };
   const g = await ask(ORCH);
   ok(g.office.every((x) => x.ok && x.binary && x.same), 'the three Office Open XML types (xlsx, docx, pptx): BYTES — the bytes out equal the bytes the vendor sent, by hash', g.office);
   ok(g.svg.text && !g.svg.binary && g.json.json && !g.json.binary, 'image/svg+xml (a subtype ending +xml) and application/json with a charset: still text, still through the belt', { svg: g.svg, json: g.json });
   ok(g.xmlish.binary && g.xmlish.same, 'a made-up type whose name merely holds the letters xml (application/x-madeupxmlpack): bytes, unchanged', g.xmlish);
-  ok(g.latin.binary && g.latin.same, 'a text type carrying bytes that are not UTF-8 (text/csv in Latin-1): bytes, unchanged — never decoded with losses', g.latin);
+  ok(g.latin.binary && g.latin.same && g.latin.notUtf8, 'a text type carrying bytes that are not UTF-8 (text/csv in Latin-1): bytes, unchanged — never decoded with losses; the answer says its type said text over bytes that are not UTF-8 (r9584 (3))', g.latin);
+  ok(Object.values(g.reach).every(Boolean) && g.offList.binary && g.offList.same, 'THE BELT\'s REACH (r9584 (2)): ndjson, yaml, csv, sql, graphql and the two old javascript names stay TEXT by the closed list — a vendor type off it (application/vnd.madeup.v1.text) stays bytes, the list is closed', { reach: g.reach, offList: g.offList });
+  ok(g.last.binary && g.last.same && g.last.notUtf8, 'THE LAST BYTE (r9584 (1)): a whole text/csv whose ONLY bad byte is its last stays bytes, unchanged — the streaming form is not used for a body the bound did not cut', g.last);
+  ok(g.cut.text && g.cut.truncated, 'a text body the 4 MiB bound CUT inside a character stays text, said truncated (the streaming form, for it alone)', g.cut);
+  ok(g.shapes.upper && g.shapes.none && g.shapes.slashlessText && g.shapes.slashlessJson && g.officeNotSaid, 'the shapes the round named: an upper-case parameterised Office type and a body with NO type that is not UTF-8 stay bytes (never said «type says text»); a type of one word reads by its structure — «text» text, «json» bytes', g.shapes);
   const OSRC10 = textOf('src/server/channel-api.js');
-  const NEWJ = "    if (!textAnswer(contentType, buf)) return { bodyBase64: buf.toString('base64'), binary: true };";
-  const OLDJ = "    const ct = String(contentType || '');\n    const text = /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct) || !ct;\n    if (!text) return { bodyBase64: buf.toString('base64'), binary: true };";
+  const NEWJ = "    if (!textAnswer(contentType, buf, truncated)) return";
+  const OLDJ = "    const ct = String(contentType || '');\n    const text = /json|text|xml|javascript|x-www-form-urlencoded/i.test(ct) || !ct;\n    if (!text) return";
   const r = await ask(MUT.load('src/server/channel-api.js', mutate(OSRC10, NEWJ, OLDJ), 'b4f7e-substring'));
-  ok(r.office.every((x) => !x.binary) && !r.xmlish.binary && !r.latin.binary, `RED (today's line, as shipped in 2.369.436): the Office types, the made-up «xml» type and the Latin-1 csv decoded as text (${r.office.filter((x) => !x.binary).length} of 3 Office files) — the legs above would go red`, r);
+  ok(r.office.every((x) => !x.binary) && !r.xmlish.binary && !r.latin.binary, `RED (the line as released, before this row): the Office types, the made-up «xml» type and the Latin-1 csv decoded as text (${r.office.filter((x) => !x.binary).length} of 3 Office files) — the legs above would go red`, r);
+
+  const rl = await ask(MUT.load('src/server/channel-api.js', mutate(OSRC10, "'x-ndjson', 'ndjson', 'jsonl', 'json-seq', 'x-json', 'json5', 'yaml', 'x-yaml', 'csv', 'sql', 'graphql', 'x-javascript', 'ecmascript'", '', 'the closed list emptied'), 'b4f7e-no-list'));
+  ok(!Object.values(rl.reach).some(Boolean), `RED (a copy with no closed list): ${Object.values(rl.reach).filter((x) => !x).length} of 7 text-by-use types left as bytes — the reach leg above would go red`, rl.reach);
+  const rs = await ask(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    if (!truncated) return isUtf8(buf);\n', '', 'the streaming form for every body'), 'b4f7e-stream-all'));
+  ok(!rs.last.binary, `RED (a copy whose UTF-8 test is the streaming form for EVERY body, as lined): the last-byte csv judged ${rs.last.binary ? 'bytes' : 'TEXT — its last byte decoded with a loss'}; the leg above would go red`, rs.last);
+  const rw = await ask(MUT.load('src/server/channel-api.js', mutate(OSRC10, '    if (!truncated) return isUtf8(buf);\n', '    return isUtf8(buf);\n', 'the whole form for a cut body too'), 'b4f7e-whole-cut'));
+  ok(!rw.cut.text, `RED (a copy whose test is the whole form for a body the bound cut too): the cut body judged ${rw.cut.text ? 'text' : 'BYTES'}; the leg above would go red`, rw.cut);
 
   // --wait (r9509 «verify and say»): a call that waited for a person's approval keeps its outcome, not a binary body — the CLI says so by
   // name and opens no file (today: the write threw on the missing bytes and left an EMPTY file behind)
@@ -1471,15 +1496,25 @@ console.log('⑩ B-4f7e: an answer is text by its media type\'s own structure; b
     await api.approve(pid, { digest: filed.proposal.digest });
     const dest = path.join(tmpRoot, `waited-${tag}.xlsx`);
     const c = await runCli(cli, ['api', 'wait', pid, '--out', dest, '--timeout', '10']);
-    return { pid, code: c.code, err: c.err.slice(0, 300), file: fs.existsSync(dest), size: fs.existsSync(dest) ? fs.statSync(dest).size : null };
+    return { pid, code: c.code, err: c.err.slice(0, 1200), file: fs.existsSync(dest), size: fs.existsSync(dest) ? fs.statSync(dest).size : null };   // r9584: the whole sentence (it runs past 300 characters)
   };
   const CLI10 = path.join(REPO, 'data/bin/vibespace-channels');
   const w = await waited(CLI10, 'tree');
-  ok(!!w.pid && w.code === 1 && /api_binary_not_kept/.test(w.err) && /keeps no binary body — nothing was saved/.test(w.err) && !w.file, 'a WAITED call whose answer is binary: the CLI says by name that a waited call keeps no binary body — nothing saved, NO file left', w);
+  // r9584 (the round's must): the words TEACH THE ROAD THAT WORKS — the bytes come only on a call that runs without a card — and never
+  // tell the agent to ask again as it is (the same call files another card; a write would run twice)
+  const teaches = (e) => /api_binary_not_kept/.test(e) && /keeps its outcome, not its bytes — it ran once and nothing was saved/.test(e) && /only on a call that runs without a card/.test(e) && /«Always»/.test(e) && /hour window/.test(e) && /raises your tier/.test(e) && /files another card, and a write would run again/.test(e) && !/\bask (it|the call|the same call)? ?again\b|\btry again\b/i.test(e);
+  ok(!!w.pid && w.code === 1 && teaches(w.err) && !w.file, 'a WAITED call whose answer is binary: the CLI says by name that it keeps its outcome, not its bytes (nothing saved, NO file left), that the bytes come only on a call that runs without a card (Always, the hour window, the tier) — and never to ask again as it is', w);
   const CSRC = textOf('data/bin/vibespace-channels');
   const GUARD = "    if (r.binary && typeof r.bodyBase64 !== 'string') {";
   const wr = await waited(MUT.write('data/bin/vibespace-channels', mutate(CSRC, GUARD, '    if (false) {'), 'b4f7e-cli-no-guard'), 'red');
   ok(!!wr.pid && wr.code !== 0 && wr.file && wr.size === 0, `RED (today's CLI): the write throws on the missing bytes — exit ${wr.code}, an EMPTY file left (${wr.size} bytes); the leg above would go red`, wr);
+  const NEWS = "a call that waited for a person's approval keeps its outcome, not its bytes — it ran once and nothing was saved. The bytes come back only on a call that runs without a card: the user approves this call's shape with «Always», opens the hour window, or raises your tier. The same call again as it is files another card, and a write would run again [api_binary_not_kept]";
+  const OLDS = "and a call that waited for a person's approval keeps no binary body — nothing was saved; ask the call again to keep its bytes [api_binary_not_kept]";
+  const ws = await waited(MUT.write('data/bin/vibespace-channels', mutate(CSRC, `binary (${'$'}{r.bytes} bytes); ${NEWS}`, `binary (${'$'}{r.bytes} bytes), ${OLDS}`, 'the sentence as lined'), 'b4f7e-cli-ask-again'), 'red-words');
+  ok(!!ws.pid && /ask the call again/.test(ws.err) && !teaches(ws.err), 'RED (the sentence as lined at a19344e69: «ask the call again to keep its bytes»): the leg above would go red', ws);
+  // r9584 (3): WHAT THE AGENT READS when a type says text over bytes that are not UTF-8 — that, in those words, not only «binary»
+  const nu = await runCli(CLI10, ['api', 'lark-1', 'GET', typed('text/csv', 'latin1')]), ob = await runCli(CLI10, ['api', 'lark-1', 'GET', typed(OFFICE[0], 'zip')]);
+  ok(nu.code === 1 && /the answer's type says text, but its bytes are not UTF-8 \(\d+ bytes\) — give --out <file> to keep them as the vendor sent them/.test(nu.err) && /the answer is binary \(\d+ bytes\) — give --out/.test(ob.err) && !/type says text/.test(ob.err), 'a text type over bytes that are not UTF-8: the CLI says so in those words; an Office file is still «binary»', { nu: nu.err.slice(0, 200), ob: ob.err.slice(0, 200) });
   hub.close();
 }
 

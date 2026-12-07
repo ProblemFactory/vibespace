@@ -18,6 +18,7 @@ const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content stores): channels/api-proposals.json under the store-read law
 const path = require('path');
 const crypto = require('crypto');
+const { isUtf8 } = require('buffer');   // B-4f7e's follow (主开发 r9584 (1)): a whole body's UTF-8 test, no string built
 const F = require('../channel-api.js');
 const G = require('../channel-api-group.js');
 const WIN = require('../channel-api-window.js');
@@ -278,16 +279,26 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  before) — never by a substring of the whole string (every Office Open XML type holds the letters «xml»: xlsx, docx and pptx were
    *  decoded as text and written back broken). A body judged text whose bytes are not valid UTF-8 is handed as BYTES, never decoded
    *  with losses (only a tail cut by the answer's own bound may end inside a character). */
-  function textAnswer(contentType, buf) {
+  // B-4f7e's follow (主开发 r9584 (2)): THE BELT's REACH — subtypes text by long use that the structural rule does not name, kept text by
+  // a CLOSED list (the kb's, kb-features beside the door): never by letting the UTF-8 test decide an unknown type (a small binary that
+  // happens to be valid text would be changed on its way to a file)
+  const TEXT_SUBTYPES = new Set(['x-ndjson', 'ndjson', 'jsonl', 'json-seq', 'x-json', 'json5', 'yaml', 'x-yaml', 'csv', 'sql', 'graphql', 'x-javascript', 'ecmascript']);
+  /** What the type itself says: true (text by its structure or the closed list), false (bytes), null (no type at all). */
+  function typedText(contentType) {
     const m = String(contentType || '').split(';')[0].trim().toLowerCase();
-    if (m) {
-      const i = m.indexOf('/'), type = i < 0 ? m : m.slice(0, i), sub = i < 0 ? '' : m.slice(i + 1);
-      if (!(type === 'text' || sub === 'json' || sub.endsWith('+json') || sub === 'xml' || sub.endsWith('+xml') || sub === 'javascript' || sub === 'x-www-form-urlencoded')) return false;
-    }
+    if (!m) return null;
+    const i = m.indexOf('/'), type = i < 0 ? m : m.slice(0, i), sub = i < 0 ? '' : m.slice(i + 1);
+    return type === 'text' || sub === 'json' || sub.endsWith('+json') || sub === 'xml' || sub.endsWith('+xml') || sub === 'javascript' || sub === 'x-www-form-urlencoded' || TEXT_SUBTYPES.has(sub);
+  }
+  /** r9584 (1): THE LAST BYTE — a whole body is UTF-8 or not, to its last byte; only a body the answer's own bound cut may end inside a
+   *  character (the streaming form, for it alone). */
+  function utf8Body(buf, truncated) {
+    if (!truncated) return isUtf8(buf);
     try { new TextDecoder('utf-8', { fatal: true }).decode(buf, { stream: true }); return true; } catch { return false; }
   }
-  function beltBody(buf, contentType) {
-    if (!textAnswer(contentType, buf)) return { bodyBase64: buf.toString('base64'), binary: true };
+  function textAnswer(contentType, buf, truncated = false) { return typedText(contentType) !== false && utf8Body(buf, truncated); }
+  function beltBody(buf, contentType, truncated = false) {
+    if (!textAnswer(contentType, buf, truncated)) return { bodyBase64: buf.toString('base64'), binary: true, ...(typedText(contentType) === true ? { notUtf8: true } : {}) };   // r9584 (3): a type that says text over bytes that are not UTF-8 is said so
     const s = buf.toString('utf8');
     try { return { json: beltValue(JSON.parse(s)) }; } catch {}
     return { text: toAgentText(s.split('\n').map((l) => redactSecrets(l).text).join('\n'), { max: F.RESPONSE_MAX }) };
@@ -338,7 +349,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // B-4e97: a 403 for a missing scope said, never silent; cure: the challenge line gets the SAME scrub as the answer's headers
     // (the bearer never rides an answer — not even inside a vendor's echo of it in scope=)
     const scopeSays = res.status === 403 ? scopeRefusalOf(c, cur, String(res.headers.get('www-authenticate') || '').split(token).join(REDACTED)) : null;
-    return { ok: true, status: res.status, headers: beltValue(hdrs), ...beltBody(scrubToken(b.body, token), res.headers.get('content-type')), bytes: b.bytes, truncated: b.truncated, ms: now() - t0, ...(scopeSays ? { scopeSays } : {}) };
+    return { ok: true, status: res.status, headers: beltValue(hdrs), ...beltBody(scrubToken(b.body, token), res.headers.get('content-type'), b.truncated), bytes: b.bytes, truncated: b.truncated, ms: now() - t0, ...(scopeSays ? { scopeSays } : {}) };
     } finally { if (headT) clearTimeout(headT); }   // r8348 (b): the head's timer never outlives its call
   }
   // ── B-3774 (b), lane lg-providers (主开发 r7855 / r8076): THE STREAMED READ's body — piped into the files door (never whole in
