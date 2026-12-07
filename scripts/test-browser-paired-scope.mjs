@@ -137,6 +137,17 @@ driverHome(DEVICE_HOME);   // B-8695 follow (r4974 (1)): the driver's line in th
 const DEVICE_XDG = path.join(SOCKETS, 'dx'); fs.mkdirSync(DEVICE_XDG, { recursive: true, mode: 0o700 });
 const withDeviceEnv = async (fn) => { const keep = { PATH: process.env.PATH, HOME: process.env.HOME }; process.env.PATH = `${path.dirname(REAL_AB)}:${keep.PATH || ''}`; process.env.HOME = DEVICE_HOME; const keepS = Object.fromEntries(SESSION_NAMES.map((k) => [k, process.env[k]])); for (const k of SESSION_NAMES) delete process.env[k]; process.env.XDG_RUNTIME_DIR = DEVICE_XDG; try { return await fn(); } finally { process.env.PATH = keep.PATH; process.env.HOME = keep.HOME; for (const [k, v] of Object.entries(keepS)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
 const dial = async () => { const dm = new DeviceManager({ dataDir, bundlePath: bundle, version, log: () => { } }); dm.installLocal(); await dm.connect(); return dm; };
+// 主开发 r10071 (B-1279): THE DEVICE's OWN SOCKET ROOT, ASKED BEFORE IT STARTS — the device agent's browser-serve is handed no socket
+// place (a hub's path never reaches a paired machine: src/agentd/agentd.js installs it with the daemon's own environment), so its
+// driver's sockets stay out of the machine's shared short folder only while its own root is short. The product's OWN decision
+// (src/browser-profiles.js socketDirDecision — what src/socket-dir.js decideSocketRoot asks first; pure, no folder made) over the
+// device's home and runtime folder (what withDeviceEnv hands its daemon): a short folder needed ⇒ this suite ENDS RED BY NAME here, the
+// device agent not started. RED: a long runtime root planted for the device — the same decision needs one, and the guard refuses it
+const deviceRoot = ({ home, xdg }) => Bp.socketDirDecision({ names: Bp.KEEPER_SOCKET_NAMES, home, xdgRuntimeDir: xdg, socketDir: null, uid: process.getuid(), base: Bp.SOCKET_DIR_BASE });
+const deviceRefusal = (d) => (d.needed ? `the device's driver root ${d.root} would put a socket at ${d.bytes} bytes (the driver allows ${d.max}): it would fall to the machine's shared short folder ${d.dir} — refused, the device agent not started` : null);
+const devRoot = deviceRoot({ home: DEVICE_HOME, xdg: DEVICE_XDG }), devRootLong = deviceRoot({ home: DEVICE_HOME, xdg: path.join(ROOT, `device-xdg-${'x'.repeat(64)}`) });
+ok(devRootLong.needed === true && !!deviceRefusal(devRootLong), "r10071 RED (a long runtime root planted for the device): the product's own decision needs a short folder there — the guard below refuses it by name", { needed: devRootLong.needed, bytes: devRootLong.bytes });
+if (!ok(devRoot.needed === false && deviceRefusal(devRoot) === null, `r10071: the device agent's own socket root needs no short folder by the product's own decision (${devRoot.root}: ${devRoot.bytes} bytes, the driver allows ${devRoot.max}) — the device agent may start`, deviceRefusal(devRoot))) report();
 current = await withDeviceEnv(dial);
 const HOST_A = 'h-paired-a', HOST_B = 'h-paired-b';   // two names of the same stand-in machine: two forward listeners (the url change)
 const hosts = { isLocal: () => false, get: (h) => (h === HOST_A || h === HOST_B ? { id: h } : null), deviceBounded: async () => { if (!current) throw new Error('the machine is offline'); return current; } };
