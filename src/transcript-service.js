@@ -72,7 +72,7 @@ const deviceRefusal = () => Object.assign(new Error('the paired machine did not 
 /** E1: a local read of the transcript that failed is a cause too (a slab is never answered empty in its place); its words → the journal. */
 const readRefusal = (e) => { console.warn(`[transcript] an older range could not be read: ${(e && (e.code || e.message)) || e}`); return Object.assign(new Error('the transcript could not be read'), { code: 'transcript-unreadable' }); };
 
-const BULK = require('./bulk-read');
+const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
 // ── E4 (c) LINES 6–10 (主开发 r9514 / r9600): WHEN A CONVERSATION's PASS IS WALKED, AND THE SEED AT A SHOWN ATTACH ──
 // THE WALK starts at a SHOWN window's attach (the page's own word, law a) and at a person's first turn toward older history (the page
 // asks once a load, the view within two viewports of its first card). ONE WALK A CONVERSATION (law b): every driver of a pass — an
@@ -144,23 +144,30 @@ async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) {
   try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), ms); } catch { r = null; }
   return r && r.held === true && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
 }
-/** r9990 (a): THE ATTACH's PLACE, never a find on the loop — asked of the HARNESS's store, never of its name: its own place
- *  (`placeAsync`; claude's: the path a find answered, else its folder's own path when a file is there, else none — one that moved and
- *  was never found yet walks nothing, its first turn's route walk finds it), else its awaited locator (`locateAsync`; codex: the
- *  rollout index), else none — never another harness's folder, never a synchronous find */
+/** r9990 (a), r10056 (ii) (v): THE ATTACH's PLACE — asked of the HARNESS's store, never of its name, and READING NOTHING: its own
+ *  place (`placeOf`; claude's: the path a find answered, else its folder's own path, computed — never statted: a path with no file
+ *  fails its walk inside the transcript worker, behind the pool's door, and the seed's one stat says «no-file»), else its awaited
+ *  locator (`locateAsync`; codex: the rollout index), else none. A store that THROWS rejects: the caller says «no-place», never «no-file» */
 async function attachPlace(backend, conv, cwd) {
-  try {
-    const S = harnessOf(backend || 'claude').store || {};
-    if (typeof S.placeAsync === 'function') return (await S.placeAsync(conv, cwd)) || null;
-    if (typeof S.locateAsync === 'function') return (await S.locateAsync(conv, cwd)) || null;
-  } catch { }
+  const S = harnessOf(backend || 'claude').store || {};
+  if (typeof S.placeOf === 'function') return S.placeOf(conv, cwd) || null;
+  if (typeof S.locateAsync === 'function') return (await S.locateAsync(conv, cwd)) || null;
   return null;
+}
+/** r10056 (ii): ONE STAT A FILE IN FLIGHT — a shown attach's seed joins the stat of its file that has not answered yet; a hung mount
+ *  holds ONE threadpool stat a file however many attaches come (the place reads nothing; the walk's stat is the transcript worker's) */
+const STATS = new Map();
+function statOnce(fp) {
+  let p = STATS.get(fp);
+  if (!p) { p = fs.promises.stat(fp).catch(() => null); STATS.set(fp, p); p.then(() => { if (STATS.get(fp) === p) STATS.delete(fp); }); }
+  return p;
 }
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
 async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, fp: fpGiven = null }) {
   if (!conv || !wantsWalk({ seen, rangeOn, host, backend })) return { walk: false };
-  const fp = fpGiven || await attachPlace(backend, conv, cwd);
+  let fp = fpGiven;
+  if (!fp) { try { fp = await attachPlace(backend, conv, cwd); } catch { return { walk: false, why: 'no-place' }; } }   // r10056 (v): a locator that threw is no «no-file»
   if (!fp) return { walk: false, why: 'no-file' };
   const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
   if (t.done) t.done.catch(() => { });
@@ -181,10 +188,15 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   const t0 = Date.now();
   if (!conv || !wantsWalk({ seen, rangeOn, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null) return { seed: null, why: 'not-asked' };
   const deadline = t0 + boundMs;
-  const fp = fpGiven || await within(attachPlace(backend, conv, cwd), deadline - Date.now());   // r9990: the place inside the bound too
-  if (fp === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
+  let fp = fpGiven;
+  if (!fp) {   // r9990: the place inside the bound too; r10056 (v): a locator that threw is said as its own reason
+    const pl = await within(attachPlace(backend, conv, cwd).then((x) => ({ fp: x }), () => ({ threw: true })), deadline - Date.now());
+    if (pl === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
+    if (pl.threw) return { seed: null, why: 'no-place' };
+    fp = pl.fp;
+  }
   if (!fp) return { seed: null, why: 'no-file' };
-  const st = await within(fs.promises.stat(fp).catch(() => null), deadline - Date.now());   // r9835 (a): the stat INSIDE the bound
+  const st = await within(statOnce(fp), deadline - Date.now());   // r9835 (a): the stat INSIDE the bound; r10056 (ii): one a file in flight
   if (st === undefined) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }   // a hung mount holds no attach past it
   if (!st) return { seed: null, why: 'no-file' };
   const size = st.size, key = walkKey(fp, prefix, conv), w = WALKING.get(key);
@@ -208,7 +220,7 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   if (!r || !r.seed) { if (!r) WALK_COUNT.seed.late++; return { seed: null, why: r ? (r.notALine ? 'not-a-line' : r.notThisFile ? 'not-this-file' : r.overBudget ? 'over-budget' : 'no-seed') : 'late', toWalk }; }
   WALK_COUNT.seed.seeded++;
   return { seed: { ...r.seed, byte: stamp.byte, ino: stamp.ino }, why: 'seeded', toWalk };
-}   // B-cd4b r1062: the bulk mark's ONE place
+}
 /** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range only while the switch is on and
  *  the resident is seeded (or holds no stamp: a tail from the file's start); an unseeded resident takes E1's slab, said «unseeded» */
 function rangeRoad({ rangeOn, stamp, ceilLine }) {

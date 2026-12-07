@@ -1415,29 +1415,111 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     ok(lj.late && lj.waiting === 0 && ljRed.late && ljRed.waiting === 1,
       `(c) A LATE JOIN COUNTS NO WAITER (r9990): a person's join past its deadline is «late» at once and the walk counts ${lj.waiting} waiting — RED (counted before the check): ${ljRed.waiting}`, { lj, ljRed });
 
-    // r9990 (a): THE ATTACH's PLACE, never a find on the loop and every harness its own — a claude conversation in its folder: that path;
-    // one that moved (no file there, never found): none, the store's find never asked, its attach walks nothing; a codex thread: its
-    // store's own locator, never the claude folder's path — RED (the follow's hint, the session store's guess for every harness): the
-    // codex thread handed a claude path
+    // r9990 (a), r10056 (ii): THE ATTACH's PLACE, never a find on the loop, READING NOTHING, every harness its own — a claude
+    // conversation: the path a find answered, else its folder's own path, computed (no stat: one that moved gets that path, and its
+    // walk is the transcript worker's to fail behind the pool's door); a codex thread: its store's own locator, never the claude
+    // folder's path — RED (the follow's hint, the session store's guess for every harness): the codex thread handed a claude path
     const HR = require(path.join(REPO, 'src/harnesses/index.js')), hC = HR.get('claude'), hX = HR.get('codex');
     const keepLocate = hC.store.locate, keepX = hX.store.locateAsync; let finds = 0;
     const ownDir = path.join(HOME, 'proj-own'), ownConv = 'a-place-own', ownFp = SS.transcriptPathOf(ownConv, ownDir), movedDir = path.join(HOME, 'proj-moved');
     fs.mkdirSync(path.dirname(ownFp), { recursive: true }); fs.writeFileSync(ownFp, A.L.join('\n') + '\n');
     const placeOf = async (T) => {
-      T._walksForTest.reset(); const calls = stubLane();
-      const out = { own: await T.attachPlace('claude', ownConv, ownDir), moved: await T.attachPlace('claude', 'a-place-moved', movedDir), codex: await T.attachPlace('codex', 'th-place', ownDir) };
+      T._walksForTest.reset(); const calls = stubLane(), realStat = fs.promises.stat; let stats = 0;
+      fs.promises.stat = (...x) => { stats++; return realStat(...x); };
+      let out;
+      try { out = { own: await T.attachPlace('claude', ownConv, ownDir), moved: await T.attachPlace('claude', 'a-place-moved', movedDir), codex: await T.attachPlace('codex', 'th-place', ownDir) }; out.stats = stats; }
+      finally { fs.promises.stat = realStat; }
       out.movedWalk = await T.attachWalk({ conv: 'a-place-moved', cwd: movedDir, prefix: PREFIX, seen: true, rangeOn: true });
-      out.asks = calls.length; return out;
+      out.asks = calls.filter((x) => x.kind === 'pass').length; for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); return out;
     };
     let pl = null, plRed = null, plFinds = null;
     try {
       hC.store.locate = (...x) => { finds++; return keepLocate(...x); }; hX.store.locateAsync = async (id) => `/rollouts/${id}.jsonl`;
       pl = await placeOf(TSM); plFinds = finds;
-      plRed = await placeOf(copyOf([["    const S = harnessOf(backend || 'claude').store || {};\n    if (typeof S.placeAsync === 'function')", "    return require('./session-store').knownPathOf(conv, cwd);   // the follow's hint, for every harness\n    const S = {};\n    if (typeof S.placeAsync === 'function')"]]));
+      plRed = await placeOf(copyOf([["  if (typeof S.placeOf === 'function') return S.placeOf(conv, cwd) || null;\n", "  return require('./session-store').knownPathOf(conv, cwd);   // the follow's hint, for every harness\n"]]));
     } finally { hC.store.locate = keepLocate; hX.store.locateAsync = keepX; CX.transcriptConvertAsync = real; }
-    ok(pl.own === ownFp && pl.moved === null && pl.codex === '/rollouts/th-place.jsonl' && plFinds === 0 && pl.movedWalk.walk === false && pl.movedWalk.why === 'no-file' && pl.asks === 0
+    ok(pl.own === ownFp && pl.moved === SS.transcriptPathOf('a-place-moved', movedDir) && pl.codex === '/rollouts/th-place.jsonl' && plFinds === 0 && pl.stats === 0 && pl.movedWalk.walk === true && pl.asks === 1
       && plRed.codex === SS.transcriptPathOf('th-place', ownDir) && !/knownPathOf\(/.test(read('src/ws-handler.js')),
-      `(a) THE ATTACH's PLACE (r9990): a conversation in its folder → its path; one that moved → ${J(pl.moved)} (the store's find asked ${plFinds} times; its attach walks nothing: «${pl.movedWalk.why}», ${pl.asks} asks); a codex thread → its store's own («${pl.codex}»); no call site hands the session store's guess — RED (that guess for every harness): the codex thread handed «${plRed.codex}»`, { pl, plRed });
+      `(a) THE ATTACH's PLACE (r9990, r10056 (ii)): a conversation in its folder → its path; one that moved → its folder's own path, computed (${J(pl.moved)}; the store's find asked ${plFinds} times, the place's stats ${pl.stats}; its walk asked of the worker: ${pl.asks}, where a path with no file fails behind the pool's door); a codex thread → its store's own («${pl.codex}»); no call site hands the session store's guess — RED (that guess for every harness): the codex thread handed «${plRed.codex}»`, { pl, plRed });
+
+    // 主开发 r10056 (i): THE ROAD NO LEG DROVE — a walk in flight that has NOT PAGED yet (its position 0), on a pass the worker holds at
+    // its end: the seed asks the byte status anyway and is seeded (the walk joined, then the seed); RED: a copy that trusts the walk in
+    // flight alone (no status while a walk is in flight) — «beyond-reach»
+    const unpaged = async (T) => {
+      T._walksForTest.reset(); const asks = [], size = fs.statSync(LONG).size; let relPass = null, walkingAtStatus = null;
+      CX.transcriptConvertAsync = (fp, b, q) => {
+        const k = q && q.kind; asks.push(k);
+        if (k === 'pass') return new Promise((r) => { relPass = r; });
+        if (k === 'status') { walkingAtStatus = T._walksForTest.WALKING.size; setImmediate(() => relPass && relPass({ done: true })); return Promise.resolve({ held: true, at: 300000, byte: size }); }
+        if (k === 'seed') return Promise.resolve({ seed: { turnIndex: 1 } });
+        return Promise.resolve({ ok: true });
+      };
+      await T.attachWalk({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true });
+      const r = await T.attachSeed({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      if (relPass) relPass({ done: true }); await tick();
+      CX.transcriptConvertAsync = real; T._walksForTest.reset();
+      return { why: r.why, seeded: !!r.seed, toWalk: r.toWalk, asks, walkingAtStatus };
+    };
+    const iu = await unpaged(TSM), iuRed = await unpaged(copyOf([['  if (!(walked > 0)) {\n', '  if (!w && !(walked > 0)) {\n']]));
+    ok(iu.why === 'seeded' && iu.seeded && iu.toWalk === 0 && iu.walkingAtStatus === 1 && J(iu.asks) === J(['pass', 'status', 'seed']) && iuRed.why === 'beyond-reach' && !iuRed.asks.includes('status'),
+      `(i) A WALK IN FLIGHT NOT YET PAGED, ON A PASS HELD AT ITS END (r10056): the seed asks the byte status while the walk is in flight (walks then: ${iu.walkingAtStatus}), joins it, and is «${iu.why}» (${iu.toWalk} bytes to walk; asks ${J(iu.asks)}) — RED (the walk in flight trusted alone): «${iuRed.why}», asks ${J(iuRed.asks)}`, { iu, iuRed });
+
+    // 主开发 r10056 (ii): A HUNG MOUNT HOLDS ONE THREADPOOL STAT A FILE — two shown attaches (each its walk and its seed) of a file whose
+    // stat never answers: the place reads nothing, both seeds join ONE stat and are answered «late» at the bound; RED: a copy whose
+    // seed stats for itself (one more stuck thread an attach)
+    const hungAttach = async (T) => {
+      T._walksForTest.reset(); const calls = stubLane(), realStat = fs.promises.stat, HUNG = path.join(HOME, `hung-${T === TSM ? 'n' : 'r'}.jsonl`); let stuck = 0;
+      fs.writeFileSync(HUNG, A.L.join('\n') + '\n'); const stamp = stampOf(HUNG);
+      fs.promises.stat = (p, ...x) => (String(p) === HUNG ? (stuck++, new Promise(() => { })) : realStat(p, ...x));
+      const whys = [];
+      try {
+        for (let i = 0; i < 2; i++) {
+          await T.attachWalk({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true, rangeOn: true });
+          whys.push((await T.attachSeed({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true, rangeOn: true, stamp, boundMs: 60 })).why);
+        }
+      } finally { fs.promises.stat = realStat; }
+      for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); CX.transcriptConvertAsync = real; T._walksForTest.reset();
+      return { stuck, whys };
+    };
+    const h2 = await hungAttach(TSM), h2Red = await hungAttach(copyOf([['  const st = await within(statOnce(fp), deadline - Date.now());', '  const st = await within(fs.promises.stat(fp).catch(() => null), deadline - Date.now());']]));
+    ok(h2.stuck === 1 && J(h2.whys) === J(['late', 'late']) && h2Red.stuck === 2,
+      `(ii) A HUNG MOUNT HOLDS ONE THREADPOOL STAT A FILE (r10056): two shown attaches of a file whose stat never answers hold ${h2.stuck} stuck stat (each seed «late» at its bound: ${J(h2.whys)}; the place reads nothing) — RED (each seed its own stat): ${h2Red.stuck}`, { h2, h2Red });
+
+    // 主开发 r10056 (iii): A PERSON's OWN ASK STILL TRIMS AS BEFORE — a person's range ask of A past a budget of one pass pushes out B,
+    // which a person paged a moment ago (persons compete by age, as before); RED: a copy whose guard ignores the asking ask's nature
+    const PERSONLESS = copyOfSrc('src/adapters/codex.js', anchored(read('src/adapters/codex.js'), '    if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;', '    if (e.person && Date.now() - e.person < PASS_HELD_MS) continue;', "§26 (iii): the guard blind to the ask"));
+    const personTrims = (M) => {
+      const P = M._passesForTest(null); P.clear(); M._overForTest().clear();
+      const ask = (f, kind, extra = {}) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(f, 'claude', { prefix: PREFIX, threadId: path.basename(f), kind, ...extra }); if (!(x && x.__foldMore)) break; } return x; };
+      const entry = (f) => { for (const [k, e] of P) if (k.startsWith(f + '\n')) return e; return null; };
+      const fA = fpCopy('iii-a'), fB = fpCopy('iii-b');
+      ask(fB, 'range', { a: 0, b: 4 });                                // B: a person paged it a moment ago (at its end)
+      const one = M.transcriptConvert(fB, 'claude', { prefix: PREFIX, threadId: path.basename(fB), kind: 'status' }).bytes;
+      M._passesForTest(one + Math.floor(one / 2));                    // the budget holds one pass, not two
+      ask(fA, 'range', { a: 0, b: 4 });                                // A person's own ask of A
+      const bStays = !!entry(fB), aStays = !!entry(fA);
+      P.clear(); M._passesForTest(null); M._overForTest().clear();
+      return { bStays, aStays };
+    };
+    const p3 = personTrims(CX), p3Red = personTrims(PERSONLESS);
+    ok(!p3.bStays && p3.aStays && p3Red.bStays,
+      `(iii) A PERSON's OWN ASK STILL TRIMS AS BEFORE (r10056): a person's range of A past a budget of one pass pushes out B, paged by a person a moment ago (B kept: ${p3.bStays}; A kept: ${p3.aStays}) — RED (the guard blind to the asking ask): B kept ${p3Red.bStays}`, { p3, p3Red });
+
+    // 主开发 r10056 (v): A LOCATOR THAT THREW IS SAID AS ITS OWN REASON — a store whose place throws: the walk and the seed both say
+    // «no-place», never «no-file»; RED: a copy that takes the throw for no file
+    const threwPlace = async (T) => {
+      T._walksForTest.reset(); const calls = stubLane(), keep = hC.store.placeOf;
+      hC.store.placeOf = () => { throw new Error('the store could not be read'); };
+      let w = null, s = null;
+      try {
+        w = await T.attachWalk({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true, rangeOn: true });
+        s = await T.attachSeed({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte: 0, ino: 1 } });
+      } finally { hC.store.placeOf = keep; CX.transcriptConvertAsync = real; }
+      return { walk: w && w.why, seed: s && s.why, asks: calls.length };
+    };
+    const tv = await threwPlace(TSM), tvRed = await threwPlace(copyOf([["  if (typeof S.placeOf === 'function') return S.placeOf(conv, cwd) || null;\n", "  if (typeof S.placeOf === 'function') { try { return S.placeOf(conv, cwd) || null; } catch { return null; } }\n"]]));
+    ok(tv.walk === 'no-place' && tv.seed === 'no-place' && tv.asks === 0 && tvRed.walk === 'no-file' && tvRed.seed === 'no-file',
+      `(v) A LOCATOR THAT THREW (r10056): the walk says «${tv.walk}», the seed «${tv.seed}», the lane asked nothing (${tv.asks}) — RED (the throw taken for no file): «${tvRed.walk}» / «${tvRed.seed}»`, { tv, tvRed });
 
     // r9990 (f) AT THE ROUTE, BY BEHAVIOUR: a first turn's walk ask (walk=1) with the switch OFF, or for a paired machine's conversation,
     // is answered «no walk» before any read — the gap facts never asked; CONTROL: the switch on, the facts read; RED: a copy of the route
