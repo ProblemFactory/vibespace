@@ -84,6 +84,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   const W = () => (typeof writer === 'function' ? writer() : writer) || require('./store-writer.js').storeWriter();
   const folderOf = (acct) => path.join(dir, (segOf || ((a) => require('./channel-store.js').safeSeg(a)))(acct), COLD);
   const warn = (line) => { try { (log.warn || log.log || console.warn).call(log, line); } catch { } };
+  /** C5 unit D (主开发 r9321): the hub's own words at an account's ready and at a merge — DARK until the switch (a store never started
+   *  readies nothing and merges nothing); never a count of a real hub in a committed file, only the hub's own journal */
+  const note = (line) => { try { (log.info || log.log || console.log).call(log, line); } catch { } };
+  const mbOf = (b) => (b / 1048576).toFixed(1);
   const said = new Set();
   const sayOnce = (key, line) => { if (said.has(key)) return; said.add(key); warn(line); };
   // a test's seam (the suite's kill legs and its shadow-during-a-merge leg): called at each marked step — nothing in the product hands it
@@ -249,7 +253,9 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       }
       A.building = need;
       try {
+        const tb = now();
         const b = await call('build', { dir: A.folder, acct, owner: m.owner, segs: listed(A) });
+        A.buildMs = now() - tb;
         if (A.gone || b.forgotten) throw goneErr();
         A.read = Number(b.read) || 0;   // the bytes the build read (r8142 (6): a segment not at its listed size is never read)
         await markTorn(A, b.torn);
@@ -261,7 +267,10 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       // main thread never walks a generation); the hot set iterated, never spread (a print added meanwhile is shadowed too)
       A.kept = { ...A.gen.kept0 };
       let k = 0;
+      const ts = now();
       for (const pr of A.hot) { const m = X.shadow(A.gen, pr); A.kept.live -= m; A.kept.shadowed += m; if (++k % SLICE === 0) { await turn(); if (A.gone) throw goneErr(); } }
+      // C5 unit D: THE READY LINE — what the owner's hub will read after the switch (the build's size and time, the shadow pass, the sum)
+      note(`[channels] a cold archive is ready: ${acct} — ${A.gen.n} threads in ${A.gen.table.length} segments, ${A.read} bytes read, built in ${A.buildMs} ms; ${k} hot keys shadowed in ${now() - ts} ms; the arrays' sum ${mbOf(arraysBytes())} of ${ceilingMb()} MB`);
       A.readyDone = true;
       return answerOf(A);
     })();
@@ -372,6 +381,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     A.full = false;
     A.merging = s; A.sinceMerge = new Set();
     const gen0 = A.gen;
+    const tm = now();
     call('merge', { dir: A.folder, acct: A.acct, owner: A.manifest.owner, seg: s, gen: gen0 }, { onStep: (st) => step(st, A.acct) }).then((r) => {
       A.merging = null;
       if (A.gone || r.forgotten) return;
@@ -384,6 +394,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         return;
       }
       swap(A, r.gen, s.seg);
+      note(`[channels] a cold archive merged a landing: ${A.acct} — ${s.rows} threads in ${now() - tm} ms; its generation now ${A.gen.n} threads in ${A.gen.table.length} segments`);   // C5 unit D: THE MERGE LINE
       A.owedMerge.shift();
       changed(A.acct);   // C4a: the live set grew under the account's lists
       mergeNext(A);
@@ -800,7 +811,13 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
       // C5 unit B (ii) (主开发 r9406): THE LONG RUNS' ORDERS — kept on the reader thread (never whole on the main thread), as its last answer said
       CB.cacheRow('channel cold run orders', { bytes: runKept.bytes, count: runKept.runs, unit: `long runs of one time (over ${RUN_CAP} threads), their order by key`, ceiling: RUN_KEEP_BYTES, kind: 'heap',
         basis: `on the reader thread: at most ${RUN_KEEP} runs or ${RUN_KEEP_BYTES / 1048576} MiB kept (each id's string, its slot and its ord), the oldest dropped first; a run past it, or one with lines that could not be read, is ordered again for each page (a slower page, never a wrong one); ONE build a run at a time, holding the run's ids and ONE segment's lines at once (at most ${SEG_BYTES_MAX} bytes) beside what is kept; the main thread holds one page of ${RUN_CAP} lines at most — the run's lines the reader could not read come back as a count and at most one page of them`,
-        enforced: { by: ['src/channel-cold-worker.js#runPage'], when: 'at each run ordered: past the count or the bytes the oldest kept run is dropped; a run alone past the bytes is not kept' } })];
+        enforced: { by: ['src/channel-cold-worker.js#runPage'], when: 'at each run ordered: past the count or the bytes the oldest kept run is dropped; a run alone past the bytes is not kept' } }),
+      // C5 unit D (主开发 r9321, ten lines' line 7): THE READER's SEGMENT — one walk at a time reads one segment whole and parses it
+      (() => { let big = 0, segs = 0; for (const A of accts.values()) { if (A.gone || !A.manifest) continue; for (const s of listed(A)) { segs++; if (s.bytes > big) big = s.bytes; } } return CB.cacheRow('channel cold reader segment', { bytes: big, count: segs, unit: 'segments listed (one read whole at a time, on the reader thread)', ceiling: SEG_BYTES_MAX, kind: 'heap',
+        basis: `the largest listed segment, read whole and parsed by one walk at a time on the reader thread (its parse about as much again); the format's maxima the worst case: ${SEG_BYTES_MAX} bytes (${F.MAX_ROWS} lines of up to ${F.MAX_LINE} bytes with their entries)`, enforced: { by: ['src/channel-cold-store.js#heldWhy'], when: 'at each manifest read: a listed segment past the format maximum makes the manifest another shape, held and never read' } }); })(),
+      // THE TAIL — a landing's lines parsed on the main heap until their merge, at most OWED_MERGE_MAX segments an account
+      (() => { let n = 0, b = 0, holding = 0; for (const A of accts.values()) { if (A.gone) continue; if (A.tail.length) holding++; n += A.tail.length; for (const s of A.owedMerge) b += Number(s.bytes) || 0; } return CB.cacheRow('channel cold tail', { bytes: b, count: n, unit: 'landed threads waiting for their merge (parsed lines on the main heap, about their bytes)', ceiling: Math.max(1, holding) * OWED_MERGE_MAX * SEG_BYTES_MAX, kind: 'heap',
+        basis: `an account holds at most ${OWED_MERGE_MAX} landed segments owed a merge, their lines parsed (about their bytes, estimated): at the format's maxima ${OWED_MERGE_MAX * SEG_BYTES_MAX} bytes an account holding a tail, at C0's 160 B line ${OWED_MERGE_MAX * F.MAX_ROWS * 160}`, enforced: { by: ['src/channel-cold-store.js#land'], when: `at each landing: past ${OWED_MERGE_MAX} segments owed a merge the landing waits for one (cold-merge-behind)` } }); })()];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
   const stats = () => ({ started, stopped, reader: !!worker, accounts: accts.size, calls: calls.size });

@@ -4436,6 +4436,22 @@ function create(deps = {}) {
     return hot.ok ? { ...hot, next: null, archive: { accounts: S.accounts, state: S.started ? 'searching' : 'busy', open: true } } : hot;
   }
   /** C4b: the search's census (its suite's look): scans running, waiting, kept */
+  /** C5 unit D (主开发 r9321, ten lines' line 7): THE OLDER MAIL's MEMORY ROWS — the cold store's (its arrays, heads, run orders, the
+   *  reader's segment, the tail) and the engine's own two (the kept searches, an agent's pages), each with its bound — the format's maxima
+   *  the worst case a gate counts; the hub's memory census asks it each tick (server.js caches) */
+  function coldCensus() {
+    const CBm = require('../cache-bounds.js'), FF = require('../channel-cold-format.js');
+    const rows = store.cold && typeof store.cold.cacheCensus === 'function' ? store.cold.cacheCensus() : [];
+    let kept = 0, keptRows = 0;
+    for (const S of searches.values()) { kept++; keptRows += S.result && S.result.rows ? S.result.rows.length : 0; }
+    rows.push(CBm.cacheRow('channel cold kept scans', { bytes: keptRows * 512, count: kept, unit: `searches over older mail kept (${keptRows} rows; 512 bytes a row, estimated)`, ceiling: SCANS_KEPT_MAX * (200 + FF.MAX_ROWS) * FF.MAX_LINE, kind: 'heap',
+      basis: `at most ${SCANS_KEPT_MAX} searches kept, each dropped ${SCAN_KEEP_MS / 1000} s after its end; one holds its page and at most a segment's matches beyond it — at the format's maxima ${SCANS_KEPT_MAX} x (200 + ${FF.MAX_ROWS}) rows of ${FF.MAX_LINE} bytes`,
+      enforced: { by: ['src/server/channels-engine.js#searchCold'], when: `at each search asked: past ${SCANS_KEPT_MAX} kept the oldest ended ones are dropped, an ended one past ${SCAN_KEEP_MS / 1000} s when asked again` } }));
+    rows.push(CBm.cacheRow('channel cold agent pages', { bytes: 0, count: 0, unit: 'an agent list over older mail, per known account an ask (held only while it is answered)', ceiling: (200 + 2 * 400) * FF.MAX_LINE, kind: 'heap',
+      basis: `an agent ask reads, per archived account it may know, at most a page of 200 candidates and two long runs' pages of 400 (the cursor's tie, the edge's) — at the format's maxima ${200 + 2 * 400} lines of ${FF.MAX_LINE} bytes an account, held only while the ask is answered`,
+      enforced: { by: ['src/channel-cold-index.js#pageCandidates'], when: 'at each ask: an account candidates are at most n + 2 x the run cap, a long run never listed whole' } }));
+    return rows;
+  }
   const searchStats = () => ({ running: scansRunning, waiting: scanQueue.length, kept: searches.size, SCANS_MAX, SCAN_WAIT_MAX, agentsRunning: agentScansRunning, agentsWaiting: scanQueue.filter((x) => x.agent).length, AGENT_SCANS_MAX, AGENT_WAIT_MAX });
 
   /** conv= over the archive: a stored id with no hot row is asked of every archived account's probe (memory); a live copy is read
@@ -12836,6 +12852,7 @@ function create(deps = {}) {
     rowsCold: ['refused', 'sync', 'B-f37d C4a: the list over older mail, its one synchronous question after rows() (index and archive memory read; while paused rows() refused first)'],
     rowsMerged: ['refused', 'async', 'B-f37d C4a: the list over older mail, its awaited merge (the hot page taken again: an index read; while paused refused by name); C4b: and the awaited ask of a search'],
     searchStats: ['allow', 'sync', 'B-f37d C4b: counters of the search over older mail (memory only, no index read)'],
+    coldCensus: ['allow', 'sync', 'B-f37d C5 unit D: the older mail memory rows of the cold store and the engine (memory counters only, no index read)'],
     coldAgentMeter: ['allow', 'const', 'B-f37d C5 unit C: the older lines the agents judged and the turns given back between slices (memory counters only, no index read)'],
     listColdFor: ['refused', 'async', 'B-f37d C4d: the list of an agent over older mail — the page of listFor (an index read; while paused refused by name), then a page of older lines on the reader thread'],
     rows: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (rowsWalk pages an index read channels-engine.js:3269; held ⇒ an empty page)'],
@@ -13109,6 +13126,7 @@ function create(deps = {}) {
     // design 008: the paged read + the first read's view counter (the scale suite's bound)
     rows, digestStats: () => ({ ...viewStats }),
     // B-f37d C4a: the list over older mail — the route's ONE synchronous question after rows(), and its awaited merges
+    coldCensus,   // C5 unit D: the older mail memory rows (the hub's memory census asks it, server.js)
     coldAgentMeter,   // C5 unit C: the agents' older lines judged and the turns given back between slices (the scale gate's seam)
     rowsCold: (args, hot) => rowsCold(args, hot) || convCold(args, hot) || keysCold(args, hot), rowsMerged: (plan, opts) => (plan && plan.conv ? convMerged(plan.conv) : plan && plan.search ? rowsSearch(plan.search, opts) : rowsMerged(plan)),
     searchStats,   // B-f37d C4b: the search over older mail's census
