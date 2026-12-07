@@ -50,6 +50,9 @@ const KINDS = Object.freeze({
 });
 /** r9522: a kind by an OWN property only — never Object.prototype's (a body naming «constructor» or «__proto__» is no kind) */
 const kindOf = (kind) => (typeof kind === 'string' && Object.prototype.hasOwnProperty.call(KINDS, kind) ? KINDS[kind] : null);
+/** U3b: the page's NAME of a store's «Always» row — the store's own words (KINDS store; ssh: SSH), never its id; an id this hub does
+ *  not know is said as it stands, bounded. PURE */
+const storeNameOf = (kind) => (kind === 'ssh' ? 'SSH' : kindOf(kind) ? kindOf(kind).store : String(kind == null ? '' : kind).slice(0, 40));
 /** U3a: the hook's file word fits its kind — an ssh key under ~/.ssh/; a store's path (~/…, /…, a variable as written, a drive), or,
  *  for a printing command, that store's own program's words (from the matcher's table) */
 function fileFits(kind, file, act) {
@@ -321,4 +324,4 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
   return { verdict, answer, revoke, ACTION_TYPE, DOOR, _open: () => [...open.values()].map((r) => ({ ...r })) };
 }
 
-module.exports = { create, denyWords, cardText, cardTextOf, fileFits, kindOf, STORE_CARD, SEEN_STORE, SEEN_KUBE, SEEN_PRINT, SEEN_SELF, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };
+module.exports = { create, denyWords, cardText, cardTextOf, fileFits, kindOf, storeNameOf, STORE_CARD, SEEN_STORE, SEEN_KUBE, SEEN_PRINT, SEEN_SELF, landedOf, thereOf, localsOf, registerBounded, machineNameOf, INTEGRATION_OFF_WHY, REGISTER_BOUND_MS, ACTION_TYPE, DOOR, KINDS, SAID_NO_MS, CARD_TTL_MS, ACTS, SEEN, SEEN_PAIRED, PAIRED_ANY };

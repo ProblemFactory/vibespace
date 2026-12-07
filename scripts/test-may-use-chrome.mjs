@@ -5,7 +5,7 @@
 // channel accounts (VIBESPACE_CHANNELS_FAKE=1). The fast twin is scripts/test-may-use.mjs (the doors, the cost, the route).
 //   ① the conversation's card menu has «What it may use…»; it opens Session Properties AT that section (scrolled into view)
 //   ② the section in THE OWNER'S ORDER (sessions, channels first among the resources, browser, vault, keys, exits, windows, the
-//      sign-in notice's «Always» (SSH keys — B-1bdf unit 1; drawn because this live Claude conversation on the hub's own machine
+//      sign-in notice's «Always» (Sign-in credentials — B-1bdf unit 1; drawn because this live Claude conversation on the hub's own machine
 //      can meet the notice — B-5b8a: a conversation that cannot draws no such card, proved by the fast twin's ㉒), the built-ins last); its Task Group named; an account the group grants ticked and LOCKED, «through Task Group …»
 //   ③ the channel tick is the form's own: ticking an account writes THIS conversation's access row (the same PUT the New
 //      Session form writes — read back from the hub), unticking takes it back
@@ -14,9 +14,11 @@
 //      section never overflows its window; no greyed control except the locked ticks a Task Group gives
 //   ⑥ every name escaped: a Task Group titled with markup is drawn as text
 //   ⑦ the route refuses an agent's own session token (human_only) — the real hub, the stub's own vsst_
-//   ㉒ B-5b8a: the «SSH keys» card of THIS conversation (it can meet the notice), drawn with its empty words — en, then zh (the
+//   ㉒ B-5b8a: the «Sign-in credentials» card of THIS conversation (it can meet the notice), drawn with its empty words — en, then zh (the
 //      page loaded again in zh); pictures may-use-signin-en.png / -zh.png (MU_SHOTS, or the kit's --shots: VS_UI_SHOTS_DIR)
-//   ㉓ B-1bdf unit 2a (lane card-door-in-chat, 主开发 r9179): A PAIRED MACHINE's conversation — its «SSH keys» card by its machine's
+//   ㉔ B-1bdf U3b (lane card-door-in-chat, 主开发 r9458): another store's «Always» (AWS) drawn by its store's name, en and zh, then
+//      taken back on the page — the next call naming the file is held again
+//   ㉓ B-1bdf unit 2a (lane card-door-in-chat, 主开发 r9179): A PAIRED MACHINE's conversation — its «Sign-in credentials» card by its machine's
 //      register receipt (on / «Not on there» / «Not known there»: never drawn as guarded without it) and its sign-in card naming the
 //      machine, en and zh. NO PAIRED MACHINE IN THE KIT: the page draws, with its own code, what the REAL src/server/may-use.js answers
 //      for a paired session as the dial road leaves it (its host, the register's receipt) and the card the REAL
@@ -148,7 +150,7 @@ const SHAPE = `(() => { const s = document.querySelector(${JSON.stringify(SEC)})
 const sizeTo = async (W) => { const id = await evalJs(`(() => { for (const [id, w] of app.wm.windows) if (w._sessionPropsKey) return id; return null; })()`); await evalJs(`(() => { const w = app.wm.windows.get(${JSON.stringify(id)}); w.element.style.width = '${W}px'; return true; })()`); return until(`(() => { const m = ${SHAPE}; return !!m && (m.w < 400 ? m.acc && !m.cards : m.cards && !m.acc) ? m : null; })()`, 5000); };
 const wide = await sizeTo(900);
 const order = await evalJs(`[...document.querySelectorAll(${JSON.stringify(SEC + ' .ns-card[data-card="vibespace"] > [data-row], ' + SEC + ' .ns-card[data-card="vibespace"] > [data-fact], ' + SEC + ' .ns-builtin')})].map((e) => e.classList.contains('ns-builtin') ? 'builtins' : (e.dataset.row || e.dataset.fact))`);
-check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (SSH keys — drawn because THIS conversation can meet the notice: a Claude Code conversation on the hub\'s own machine, B-5b8a; where it cannot, the kind is not in the view: the fast twin\'s ㉒) — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), { order, shape: wide });
+check('the kinds in THE OWNER\'S ORDER: sessions, channels, browser, vault, keys, exits, windows, the sign-in notice\'s «Always» (Sign-in credentials — drawn because THIS conversation can meet the notice: a Claude Code conversation on the hub\'s own machine, B-5b8a; where it cannot, the kind is not in the view: the fast twin\'s ㉒) — the built-ins last (read on the cards, the window 900 px)', !!wide && wide.cards && JSON.stringify(order) === JSON.stringify(['sessions', 'chan', 'bprof', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins']), { order, shape: wide });
 await sizeTo(440);
 const g1row = await until(`(() => { const r = document.querySelector(${JSON.stringify(SEC + ' .ns-acc.granted[data-acc-row="' + A1.id + '"]')}); if (!r) return null; const i = r.querySelector('input'); return { checked: i && i.checked, disabled: i && i.disabled, text: r.textContent }; })()`, 15000);
 check(`«${A1.label}»: ticked and locked, «through Task Group …» naming the group, can send`, g1row && g1row.checked && g1row.disabled && g1row.text.includes('Through Task Group') && g1row.text.includes(TITLE) && g1row.text.includes('can send'), g1row);
@@ -243,7 +245,7 @@ const page = await evalJs(`fetch('/api/may-use?key=' + encodeURIComponent(${JSON
 check('the same read from the page itself (the cookie): 200', page === 200, page);
 
 // ── ㉒ B-5b8a (主开发 r7479 / r7558): THE «SSH KEYS» CARD OF THIS conversation (it can meet the notice), drawn — en, then zh ──
-console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claude Code conversation on the hub\'s own machine), en and zh');
+console.log('— ㉒ B-5b8a: the «Sign-in credentials» card of this conversation (a Claude Code conversation on the hub\'s own machine), en and zh');
 {
   const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`;
   const cardOf = async () => { await sizeTo(900); return until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); return { text: (r.textContent || '').replace(/\\s+/g, ' ').trim() }; })()`, 10000); };   // \\s inside the template: a bare \s is a plain «s» there (the first read lost every lowercase s)
@@ -251,7 +253,7 @@ console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claud
   // away on 2.369.429, every shot of the suite showed it) and an earlier leg's toast
   const clearView = () => evalJs(`(() => { const s = document.getElementById('ob-skip'); if (s && s.offsetParent) s.click(); document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
   const en = await cardOf();
-  check('㉒ en: the «SSH keys» card is drawn for this conversation, its empty words its own (nothing allowed yet)', !!en && en.text.includes('SSH keys') && en.text.includes('Nothing allowed'), en);
+  check('㉒ en: the «Sign-in credentials» card is drawn for this conversation, its empty words its own (nothing allowed yet)', !!en && en.text.includes('Sign-in credentials') && en.text.includes('Nothing allowed'), en);
   await clearView(); await sleep(300);
   await shot('may-use-signin-en.png');
   // zh: the page's own language word (localStorage vibespace.lang, read at boot), the page loaded again, Properties opened at the
@@ -261,14 +263,50 @@ console.log('— ㉒ B-5b8a: the «SSH keys» card of this conversation (a Claud
   const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
   const opened = back && (await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
   const zh = opened ? await cardOf() : null;
-  check('㉒ zh: the same card in Chinese (「SSH 密钥」), the page loaded again in zh and the section opened by the menu\'s own command', !!zh && zh.text.includes('SSH 密钥'), { back, opened, zh });
+  check('㉒ zh: the same card in Chinese (「登录凭据」), the page loaded again in zh and the section opened by the menu\'s own command', !!zh && zh.text.includes('登录凭据'), { back, opened, zh });
   await clearView(); await sleep(300);
   await shot('may-use-signin-zh.png');
   await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
 }
 
-// ── ㉓ B-1bdf unit 2a (主开发 r9179): A PAIRED MACHINE's conversation — «SSH keys» by its receipt, its card naming the machine ──
-console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH keys» by its receipt (on / not on there / not known there) and its sign-in card naming the machine, en and zh');
+// ── ㉔ B-1bdf U3b (主开发 r9458): ANOTHER STORE's «ALWAYS», DRAWN BY ITS STORE's NAME — the hook's door holds this conversation's own
+// call naming ~/.aws/credentials, the person answers «Always» on its card, the row reads «AWS» (never «aws») with its Take back, en
+// and zh (a store's name is never translated), and the Take back on the page ends it ──
+console.log('— ㉔ B-1bdf U3b: another store\'s «Always» drawn by its store\'s name, en and zh, then taken back on the page');
+{
+  const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`, AWSROW = `${ROW} [data-mu-row="sign-in-place|aws"]`;
+  const pf = (method, p, body) => evalJs(`fetch(${JSON.stringify(p)}, { method: ${JSON.stringify(method)}, headers: { 'Content-Type': 'application/json' }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }))`);
+  const clearView = () => evalJs(`(() => { const s = document.getElementById('ob-skip'); if (s && s.offsetParent) s.click(); document.querySelectorAll('#global-toasts .global-toast').forEach((x) => x.remove()); return true; })()`);
+  const reopen = async (lang) => {
+    await evalJs(lang ? `(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()` : `(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+    await cdp('Page.navigate', { url: `${BASE}/` });
+    const back = !!(await until(`!!(window.app && window.app.ready)`, 30000)) && (await evalJs('app.ready.then(() => true)')) && !!(await until(`!document.getElementById('loading-screen')`, 30000));
+    return back && !!(await until(`(() => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === ${JSON.stringify(wid)}); if (!s) return null; app.openSessionProps(s, { section: 'may-use' }); return true; })()`, 20000));
+  };
+  const rowOf = async () => { await sizeTo(900); return until(`(() => { const r = document.querySelector(${JSON.stringify(AWSROW)}); if (!r) return null; r.scrollIntoView({ block: 'center' }); const b = r.querySelector('b'); const k = document.querySelector(${JSON.stringify(ROW)}); return { name: b ? b.textContent : null, back: !!r.querySelector('[data-kind="aws"]'), card: k ? (k.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 300) : '' }; })()`, 10000); };
+  const held = await j('POST', '/api/agent/sign-in-notice', { tool: 'Bash', kind: 'aws', file: '~/.aws/credentials', act: 'name' }, { Authorization: `Bearer ${token}` });
+  const td = await pf('GET', '/api/user-todos');
+  const ask = (((td.json || {}).todos || {}).open || []).find((x) => x && x.action && x.action.type === 'sign-in-ask' && x.action.kind === 'aws');
+  const always = ask ? await pf('POST', `/api/sign-in-notices/asks/${ask.action.askId}`, { answer: 'always' }) : null;
+  check('㉔ an «Always» for AWS: the hook\'s door held this conversation\'s own call (one card, kind aws), the person answered «Always» on it', held.status === 200 && !!held.json && held.json.decision === 'deny' && !!ask && !!always && always.status === 200, { held: held.json && held.json.decision, ask: !!ask, always });
+  const en = (await reopen(null)) ? await rowOf() : null;
+  check('㉔ en: the row reads «Reads your AWS credentials without asking», the store\'s own word (never the id «aws»), with its Take back, under «Sign-in credentials»', !!en && en.name === 'Reads your AWS credentials without asking' && en.back && en.card.includes('Sign-in credentials'), en);
+  await clearView(); await sleep(300);
+  await shot('may-use-signin-aws-en.png');
+  const zh = (await reopen('zh')) ? await rowOf() : null;
+  check('㉔ zh: the same row in Chinese, «不经询问读取你的 AWS 凭据» (the store\'s name never translated), under 「登录凭据」', !!zh && zh.name === '不经询问读取你的 AWS 凭据' && zh.back && zh.card.includes('登录凭据'), zh);
+  await clearView(); await sleep(300);
+  await shot('may-use-signin-aws-zh.png');
+  // the Take back on the page (the person's press): the row leaves; the next call naming the file is asked again
+  await evalJs(`(() => { const b = document.querySelector(${JSON.stringify(AWSROW + ' [data-kind="aws"]')}); if (b) b.click(); return !!b; })()`);
+  const gone = await until(`!document.querySelector(${JSON.stringify(AWSROW)})`, 10000);
+  const again = await j('POST', '/api/agent/sign-in-notice', { tool: 'Bash', kind: 'aws', file: '~/.aws/credentials', act: 'name' }, { Authorization: `Bearer ${token}` });
+  check('㉔ taken back on the page: the row leaves and the next call naming ~/.aws/credentials is held again', !!gone && again.status === 200 && !!again.json && again.json.decision === 'deny', { gone, again: again.json && again.json.decision });
+  await evalJs(`(() => { localStorage.removeItem('vibespace.lang'); return true; })()`);
+}
+
+// ── ㉓ B-1bdf unit 2a (主开发 r9179): A PAIRED MACHINE's conversation — «Sign-in credentials» by its receipt, its card naming the machine ──
+console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «Sign-in credentials» by its receipt (on / not on there / not known there) and its sign-in card naming the machine, en and zh');
 {
   const ROW = `${SEC} .ns-card[data-card="vibespace"] > [data-row="signin"]`;
   const MU = require(path.join(repo, 'src/server/may-use.js')), SIN = require(path.join(repo, 'src/server/sign-in-notice.js'));
@@ -283,7 +321,7 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH 
   };
   const V = { on: await viewOf({ on: true, why: null }), off: await viewOf({ on: false, why: 'could not read ~/.claude/settings.json' }), unknown: await viewOf(null) };
   const thereOf = (v) => { const k = v && v.ok && v.view.kinds.find((x) => x.kind === 'signin'); return k ? k.there || null : null; };
-  check('㉓ the REAL may-use.js over a paired session: the «SSH keys» kind is there for all three receipts, each by its word (on / off / unknown)', thereOf(V.on) === 'on' && thereOf(V.off) === 'off' && thereOf(V.unknown) === 'unknown', { on: thereOf(V.on), off: thereOf(V.off), unknown: thereOf(V.unknown) });
+  check('㉓ the REAL may-use.js over a paired session: the «Sign-in credentials» kind is there for all three receipts, each by its word (on / off / unknown)', thereOf(V.on) === 'on' && thereOf(V.off) === 'off' && thereOf(V.unknown) === 'unknown', { on: thereOf(V.on), off: thereOf(V.off), unknown: thereOf(V.unknown) });
   // the card: the REAL engine, a remote caller, a real For-you store in this suite's own scratch
   const utDir = path.join(root, 'ut23'); fs.mkdirSync(utDir, { recursive: true });
   const store = new UT.UserTodoManager({ dataDir: utDir, onChange: () => { } });
@@ -328,7 +366,7 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «SSH 
     if (lang === 'zh') await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
     for (const st of ['on', 'off', 'unknown']) {
       const got = await openAt(V[st]);
-      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «SSH keys» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»${st === 'off' ? ', and «Not on there» says its reason (r9243 (5))' : ''}`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上') && (st !== 'off' || got.text.includes('(could not read ~/.claude/settings.json)')), got);
+      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «Sign-in credentials» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»${st === 'off' ? ', and «Not on there» says its reason (r9243 (5))' : ''}`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上') && (st !== 'off' || got.text.includes('(could not read ~/.claude/settings.json)')), got);
       await clearView(); await sleep(300);
       await shot(`may-use-signin-paired-${st}-${lang}.png`);
     }

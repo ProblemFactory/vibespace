@@ -32,7 +32,7 @@
 //      ㉑ the asked scroll lands after the answer is drawn — the flag held until then, the section's paint asks again (RED each)
 //   ⑭ THE RESTACK ONTO 2.369.410: the key lister reads the door's LIVE grants (a once-grant from before a restart is not
 //      listed; RED: a lister over the raw store) — the release's B-3190 follow-up made the key door read them
-//   ㉒ B-5b8a (主开发 r7479 / r7558): the sign-in notice's «SSH keys» kind is in the view ONLY where the notice applies (the facts'
+//   ㉒ B-5b8a (主开发 r7479 / r7558): the sign-in notice's «Sign-in credentials» kind is in the view ONLY where the notice applies (the facts'
 //      signInNotice: the backend's harness declares the notice's PreToolUse local hook — the REAL harness registry — on this machine,
 //      or, B-1bdf unit 2a (主开发 r9179), on a PAIRED machine ONLY from that machine's register receipt) or a sign-in row stands for
 //      the conversation: a Codex conversation and a Terminal draw none; a local Claude one draws it (its empty words); a paired
@@ -616,7 +616,7 @@ console.log('— ㉑ the asked scroll lands AFTER the answer is drawn: the flag 
 }
 
 // ── ㉒ B-5b8a (主开发 r7479 / r7558): THE «SSH KEYS» KIND ONLY WHERE THE SIGN-IN NOTICE APPLIES, OR A ROW OF IT STANDS ──
-console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where the notice applies (this machine, a harness carrying its hook) or a row of it stands');
+console.log('— ㉒ B-5b8a: the sign-in notice\'s «Sign-in credentials» kind only where the notice applies (this machine, a harness carrying its hook) or a row of it stands');
 {
   const ORDER_ALL = ['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'signin', 'builtins'];
   const ORDER_NONE = ['sessions', 'channels', 'browser', 'vault', 'keys', 'exits', 'windows', 'builtins'];   // the same list, 'signin' taken out BY NAME
@@ -627,7 +627,7 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
     granted: kindsOf(Mod, { live: true }, [SIGNED]), excepted: kindsOf(Mod, { live: true }, [EXCEPTED]) });
   const m = model(M);
   ok(JSON.stringify(m.none) === JSON.stringify(ORDER_NONE) && JSON.stringify(m.applies) === JSON.stringify(ORDER_ALL),
-    '㉒ the model: a conversation that cannot meet the notice, no row of it: NO «SSH keys» kind (the order otherwise the owner\'s); one that can: the kind in its place, before the built-ins', m);
+    '㉒ the model: a conversation that cannot meet the notice, no row of it: NO «Sign-in credentials» kind (the order otherwise the owner\'s); one that can: the kind in its place, before the built-ins', m);
   ok(JSON.stringify(m.granted) === JSON.stringify(ORDER_ALL) && JSON.stringify(m.excepted) === JSON.stringify(ORDER_ALL),
     '㉒ the model: a sign-in row that stands for it (granted, or one a 「除了」 takes out — said) draws the kind where the notice does not apply', m);
   // the REAL harness registry decides «can meet the notice»: the facts through the real may-use.js, the backends by their own ids
@@ -659,7 +659,7 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
   const MC22 = mutantCopies('may-use-signin', REPO);
   const always = MC22.load('src/may-use-model.js', editAnchor(MSRC, "    if (kind === 'signin' && !f.signInNotice && !f.signInNoticeThere && !of('signin').length) continue;\n", '', 'src/may-use-model.js'), 'signin-always');
   const ra = model(always);
-  ok(JSON.stringify(ra.none) === JSON.stringify(ORDER_ALL), '㉒ RED CONTROL (the kind always pushed — the release\'s form): a conversation that cannot meet the notice draws the «SSH keys» card with its empty words — red', ra);
+  ok(JSON.stringify(ra.none) === JSON.stringify(ORDER_ALL), '㉒ RED CONTROL (the kind always pushed — the release\'s form): a conversation that cannot meet the notice draws the «Sign-in credentials» card with its empty words — red', ra);
   const noGrant = MC22.load('src/may-use-model.js', editAnchor(MSRC, "&& !f.signInNotice && !f.signInNoticeThere && !of('signin').length) continue;", '&& !f.signInNotice && !f.signInNoticeThere) continue;', 'src/may-use-model.js'), 'signin-no-grant');
   const rg = model(noGrant);
   ok(JSON.stringify(rg.granted) === JSON.stringify(ORDER_NONE), '㉒ RED CONTROL (the row clause cut): a standing «Always» on a conversation the notice cannot reach is hidden — nothing to take it back by — red', rg);
@@ -669,6 +669,17 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «SSH keys» kind only where 
   const noWhy = MC22.load('src/server/may-use.js', editAnchor(USRC, "  return r.on === true ? { signInNotice: true,", "  return true ? { signInNotice: true,", 'src/server/may-use.js'), 'signin-receipt-ignored');
   const rw = await served(noWhy);
   ok(rw.off.notice === true && rw.off.kindThere === 'on', '㉒ RED CONTROL (a receipt that says no read as on): the paired conversation whose hook did not land is drawn as guarded — red', rw.off);
+  // U3b: a store's «Always» is drawn by its store's own words (src/server/sign-in-notice.js storeNameOf), never its id
+  const named = async (mod) => {
+    const R = rig({ sessions: S22, noAgent: (b) => b === 'shell', mod, grants: () => ({ rowsOfDoor: (d) => (d === 'sign-in-place' ? [ROW22, { ...ROW22, resource: 'aws' }, { ...ROW22, resource: 'netrc' }, { ...ROW22, resource: 'gpg' }] : []) }) });
+    const sk = (await R.mu.viewFor('codex:cx22')).view.kinds.find((x) => x.kind === 'signin');
+    return sk ? sk.rows.map((r) => `${r.resource}:${r.name}`).sort() : null;
+  };
+  const nm = await named(MU);
+  ok(JSON.stringify(nm) === JSON.stringify(['aws:AWS', 'gpg:GnuPG', 'netrc:.netrc', 'ssh:SSH']), '㉒ U3b: each store\'s «Always» is drawn by its store\'s own words (SSH, AWS, .netrc, GnuPG), never its id', nm);
+  const idName = MC22.load('src/server/may-use.js', editAnchor(USRC, 'name: SIN.storeNameOf(str(row.resource)) };', 'name: str(row.resource) };', 'src/server/may-use.js'), 'signin-id-name');
+  const ni = await named(idName);
+  ok(JSON.stringify(ni) === JSON.stringify(['aws:aws', 'gpg:gpg', 'netrc:netrc', 'ssh:ssh']), '㉒ RED CONTROL (the row named by its id — U3a\'s form): «aws», «netrc», «gpg» on the page — red', ni);
   for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 4, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
 }
 
