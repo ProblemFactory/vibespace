@@ -339,10 +339,10 @@ setInterval(() => {}, 1e3);
   // 主开发 r9291 — the follow: (1) THE THRESHOLD KEEPS ITS OLD MEANING (characters, as readline counted), (4) no temp left by a read that
   // throws mid-stream, (5) a CR LF transcript and one with no final newline; each with its RED (a copy of the product, cut at a named anchor)
   const TSRC = fs.readFileSync(REPO + '/src/transcript-service.js', 'utf8'), MR = mutantCopies('rescue-follow', REPO);
-  const CJK_RULE = "      if (f.line.length <= 3 * maxLineBytes && line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }\n", CLEANUP = "      try { out.destroy(); } catch { }\n      await fs.promises.unlink(tmp).catch(() => { });\n      throw e;\n";
+  const CJK_RULE = "      if (f.line.length <= 3 * maxLineBytes && line.length <= maxLineBytes) { await put(Buffer.concat([f.line, NL])); return; }\n", CLEANUP = "      try { out.destroy(); } catch { }\n      await fs.promises.unlink(tmp).catch(() => { });\n";
   ok(verdictOf(TSRC.split(CJK_RULE).length === 2 && TSRC.split(CLEANUP).length === 2), 'B-54e3 follow control setup: the characters rule and the temp\'s removal are present ONCE each in src/transcript-service.js');
   const BytesOnly = MR.load('src/transcript-service.js', anchored(TSRC, CJK_RULE, '', 'bytes-only threshold'), 'bytes-only-threshold');
-  const NoCleanup = MR.load('src/transcript-service.js', anchored(TSRC, CLEANUP, '      throw e;\n', 'temp left on a throw'), 'temp-left-on-throw');
+  const NoCleanup = MR.load('src/transcript-service.js', anchored(TSRC, CLEANUP, '', 'temp left on a throw'), 'temp-left-on-throw');
   const rescueWith = async (mod, id, body) => {
     const f = path.join(proj, id + '.jsonl'); fs.writeFileSync(f, body);
     const s2 = mod.createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });
@@ -387,6 +387,31 @@ setInterval(() => {}, 1e3);
   const t8 = await throwing(TSM, '11111111-2222-3333-4444-55555555555b'), t8r = await throwing(NoCleanup, '11111111-2222-3333-4444-55555555555c');
   ok(!!t8.err && /mid-read/.test(String(t8.err.message)) && !t8.tmpLeft && t8.same && !!t8r.err && t8r.tmpLeft,
     `B-54e3 follow (4): a read that throws mid-stream is said (${t8.err && t8.err.code}), leaves no temp and the transcript as it was — RED (no removal): the temp stays (${t8r.tmpLeft})`);
+  // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
+  // Judged in a CHILD, so its red can die: (a) the first write HELD IN FLIGHT by a placed stall (its completion kept) until the read has
+  // thrown mid-stream (EIO) and the rescue has ended the stream — then it completes into the ended stream; (b) the held write completes
+  // with the disk's refusal (ENOSPC). Each: the rescue says it, the temp is removed, the transcript stands as it was, the child lives.
+  // RED: the listener cut — the child dies on the error no one hears
+  const MRW = mutantCopies('rescue-writer', REPO);   // the writer's and the reader's reds (TSRC: the file read above)
+  const LISTENER = " out.on('error', (e) => { outFault = outFault || e; });";   // the listener alone: its fault's holder stays declared
+  const DEAF = MRW.write('src/transcript-service.js', anchored(TSRC, LISTENER, '', 'the writer\'s errors held'), 'writer-deaf');
+  const CHILD = path.join(home, 'stall-child.cjs');
+  fs.writeFileSync(CHILD, "'use strict';\n// the stall leg's child (test-chat-frame-guard, 主开发 r9801): THE PLACED STALL holds every fs.write's COMPLETION (the write itself is done)\n// until the leg releases it — the order is formed by the stall, never by the machine's load\nconst fs = require('fs'), path = require('path'), { Readable } = require('stream');\nconst [mod, home, id, how] = process.argv.slice(2);\nprocess.env.HOME = home;\nconst f = path.join(home, '.claude', 'projects', '-tmp-x', id + '.jsonl');\nconst realWrite = fs.write, realCRS = fs.createReadStream, held = [];\nlet holding = true;\nfs.write = function (...a) { const cb = a[a.length - 1]; if (holding && typeof cb === 'function') a[a.length - 1] = (...r) => held.push((fault) => (fault ? cb(fault) : cb(...r))); return realWrite.apply(this, a); };\nconst tick = () => new Promise((r) => setImmediate(r));\nlet settled = false; const mark = (s) => { try { fs.writeSync(2, `[stall] ${s}\\n`); } catch { } };\nconst heldOne = async () => { while (!held.length && !settled) await tick(); return held.length > 0; };\nif (how === 'read') fs.createReadStream = (q, o) => { if (q !== f) return realCRS(q, o); const rs = new Readable({ read() {} }); rs.bytesRead = 0; (async () => { rs.push(Buffer.from(fs.readFileSync(f, 'utf8').split('\\n')[0] + '\\n')); await heldOne(); rs.destroy(Object.assign(new Error('the disk stopped mid-read (the stall leg)'), { code: 'EIO' })); })(); return rs; };\n(async () => {\n  const { createTranscriptService } = require(mod);\n  const s = createTranscriptService({ activeSessions: new Map(), createSessionMessages: () => null, hosts: null });\n  mark('loaded');\n  const p = s.rescue({ sessionId: id, cwd: path.join('/tmp', 'x'), backend: 'claude' }).then((r) => ({ ok: true, replaced: r.replaced }), (e) => ({ err: String(e && e.message), code: (e && e.code) || null })).finally(() => { settled = true; mark('settled'); });\n  let out;\n  // (a) the write held in flight is still in flight when the rescue ends its stream; it then completes with the disk's own fault (EIO) —\n  // an 'error' on every runtime (one whose write completes WHOLE into an ended stream raised it on Node 22: the tier's first try)\n  if (how === 'read') { out = await p; const n = held.length; holding = false; const failed = Object.assign(new Error('EIO: i/o error, write'), { code: 'EIO' }); for (const go of held.splice(0)) go(failed); mark(`released ${n}`); }\n  else { const had = await heldOne(); mark(had ? 'held' : 'no write held'); holding = false; const refused = Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); for (const go of held.splice(0)) go(refused); out = await p; }\n  for (let i = 0; i < 20; i++) await tick();\n  process.stdout.write(JSON.stringify(out) + '\\n');\n})();\n");
+  let stallSeq = 0;
+  const stalled = (mod, how) => new Promise((resolve) => {
+    const id = `11111111-2222-3333-4444-5555555556${String(++stallSeq).padStart(2, '0')}`, f = path.join(proj, id + '.jsonl'), body = [rec('s1', null), rec('s2', 's1', 'S'.repeat(2 * 1024 * 1024)), rec('s3', 's2')].join('\n') + '\n';
+    fs.writeFileSync(f, body);
+    const c = spawn(process.execPath, [CHILD, mod, home, id, how], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let so = '', se = ''; c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { se += d; });
+    let hung = false; const kill = setTimeout(() => { hung = true; try { c.kill('SIGKILL'); } catch { } }, 20000);
+    c.on('close', (code) => { clearTimeout(kill); let v = null; try { v = JSON.parse(so.trim().split('\n').pop()); } catch { } resolve({ code, hung, v, why: (se.match(/ERR_STREAM_DESTROYED|EIO: i\/o error, write|ENOSPC/) || [''])[0], marks: (se.match(/\[stall\] [^\n]*/g) || []).join(' · '), tail: se.slice(-240), tmpLeft: fs.existsSync(f + '.rescue-tmp'), same: fs.readFileSync(f, 'utf8') === body }); });
+  });
+  const sa = await stalled(REPO + '/src/transcript-service.js', 'read'), sb = await stalled(REPO + '/src/transcript-service.js', 'write'), sar = await stalled(DEAF, 'read'), sbr = await stalled(DEAF, 'write');
+  ok(sa.code === 0 && !!sa.v && /could not be read to its end/.test(sa.v.err || '') && /nothing was replaced/.test(sa.v.err || '') && !sa.tmpLeft && sa.same
+    && sb.code === 0 && !!sb.v && /could not be written \(ENOSPC/.test(sb.v.err || '') && !sb.tmpLeft && sb.same
+    && !sar.hung && sar.code !== 0 && !!sar.why && !sbr.hung && sbr.code !== 0 && sbr.why === 'ENOSPC',
+    `r9801: the rescue's temp writer holds its errors — a write held in flight while the read throws (${sa.code === 0 ? 'said' : 'the child DIED'}), a write the disk refuses (${sb.code === 0 ? 'said' : 'the child DIED'}): the temp removed, the transcript as it was — RED (the listener cut): the child dies (${sar.hung ? 'HUNG' : sar.why || sar.code}; ${sbr.hung ? 'HUNG' : sbr.why || sbr.code})`, JSON.stringify({ sar: { code: sar.code, hung: sar.hung, marks: sar.marks, tail: sar.tail }, sbr: { code: sbr.code, hung: sbr.hung, marks: sbr.marks, tail: sbr.tail }, sa: { code: sa.code, marks: sa.marks }, sb: { code: sb.code, marks: sb.marks } }).slice(0, 1200));
+  for (const x of copiesCensus(MRW.files, MRW.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(MR.files, MR.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
 }
 
