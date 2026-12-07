@@ -296,7 +296,7 @@ try {
   await sleep(1500);
 
   console.log('K7 B-2063 law 3: the same turn under the RELEASE\'s wrapper branch, then the update — cards where there were lines');
-  const WRAPPER7 = path.join(wt, 'data/bin/agy-wrapper.js'), wsrc = fs.readFileSync(WRAP, 'utf8');
+  const WRAPPER7 = path.join(wt, 'data/bin/agy-wrapper.js'), wsrc = fs.readFileSync(WRAPPER7, 'utf8');
   const OPEN = "      if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {\n";
   const ONCE = "      if (!toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents', { once: true });\n";
   check('the release-branch needles are present (the copy changes exactly them)', wsrc.split(OPEN).length === 2 && wsrc.split(ONCE).length === 2);
