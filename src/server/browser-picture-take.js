@@ -93,7 +93,7 @@ async function readPage(cdp, sid, contextId, clock) {
   const kids = Array.isArray(ft.result.frameTree.childFrames) ? ft.result.frameTree.childFrames.length : 0;
   const doc = await cdp.call('DOM.getDocument', { depth: -1, pierce: true }, sid, left());
   if (!doc.ok || !doc.result || !doc.result.root) return { ok: false, why: doc.why === 'slow' ? 'slow' : 'read_failed' };
-  const pf = P.pierceFacts(doc.result.root);
+  const pf = P.pierceFacts(doc.result.root, { top: ft.result.frameTree.frame ? ft.result.frameTree.frame.id : null });   // C6 fact A: a frame id of its OWN (r10078)
   return { ok: true, read: { ...value, childFrames: kids, closed: pf.closed, owners: pf.owners }, ms: clock() - t0 };
 }
 
@@ -101,11 +101,12 @@ async function readPage(cdp, sid, contextId, clock) {
 const padded = (boxes) => boxes.map((b) => { const s = P.PICTURE_BOUNDS.boxSlackPx; return { x: b.x - s, y: b.y - s, w: b.w + 2 * s, h: b.h + 2 * s }; });
 
 /** ONE BRACKET: read, capture, read. → {ok:true, png, header, ratio, cover} | {ok:false, code?, why?, again?} */
-async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events }) {
+async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing = () => 0 }) {
   const t0 = clock(), left = () => Math.max(1, P.PICTURE_BOUNDS.wholeMs - (clock() - t0));
   const mark = events.length;   // the browser's frame and target events from read 1's start
   const a = await readPage(cdp, sid, contextId, clock);
   if (!a.ok) return unreadable(a.why);
+  a.read.targets = standing();   // C6 fact C (r10078): the frame targets attached and standing — another site's document is in no frame tree
   const v = P.readVerdict(a.read);
   if (!v.ok) return unreadable(v.why);
   const m = await cdp.call('Page.getLayoutMetrics', {}, sid, left());
@@ -137,10 +138,10 @@ async function bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, 
  *  process (a suite's stand-in socket). → {ok:true, png, ratio, cover} | {ok:false, code, why?} */
 async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now(), noteCapture = () => () => {} } = {}) {
   let cdp = null, sid = null;
-  const events = [], frameSessions = new Set();   // a target's detach counts only when its attach did (a worker's detach carries no kind)
+  const events = [], frameSessions = new Set();   // the frame targets attached and STANDING (C6 fact C); a detach counts only when its attach did (a worker's carries no kind)
   const onEvent = (m) => {
     if (!sid || m.sessionId !== sid) return;
-    if (m.method === 'Target.detachedFromTarget') { if (frameSessions.has(m.params && m.params.sessionId)) events.push(m.method); return; }
+    if (m.method === 'Target.detachedFromTarget') { const gone = m.params && m.params.sessionId; if (frameSessions.has(gone)) { frameSessions.delete(gone); events.push(m.method); } return; }
     if (!frameEventOf(m)) return;
     if (m.method === 'Target.attachedToTarget' && m.params && m.params.sessionId) frameSessions.add(m.params.sessionId);
     events.push(m.method);
@@ -165,7 +166,7 @@ async function bracketRun({ url, targetId, WebSocketImpl, clock = () => Date.now
     if (!contextId) return unreadable('read_failed');
     let r = null;
     for (let i = 0; i < ATTEMPTS; i++) {
-      r = await bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events });
+      r = await bracketOnce(cdp, sid, contextId, { clock, noteCapture, targetId, events, standing: () => frameSessions.size });
       if (r.ok || !r.again) break;
     }
     if (!r.ok) { const { again, ...out } = r; return out; }

@@ -11,11 +11,14 @@
  *     reason; a type the table does not name is refused (FIELD_UNKNOWN), never shown.
  *   · pictureReadSource() — the ONE read, run in an isolated world of its own: the visual viewport, the device ratio, every field's box,
  *     the focused field, an open list or picker (`:open`), a focused field the page marks invalid (its bubble paints inside the picture
- *     and no read sees it — measure F2/F2b), the frames of EVERY kind (iframe, frame, object, embed, fencedframe, portal).
+ *     and no read sees it — measure F2/F2b), the frames by their names (iframe, frame, fencedframe, portal) and every object whose own
+ *     window is set (C6 fact D — read in the page's world, so it only ever ADDS a refusal).
  *   · ratioVerdict / bracketVerdict / sizeVerdict / readVerdict — the numbers a picture must hold before and after its capture.
  *   · closedShadowRoots / pierceFacts — the pierced document's closed shadow roots and FRAME OWNERS (the browser's own word, r9750);
- *     a TEMPLATE's content is inert (never drawn, in no frame tree): nothing inside it counts (r9999). EVERY object and embed element
- *     is a frame by its name, whatever it holds (a picture, a plugin, nothing), until C6 tells a document from a picture.
+ *     a TEMPLATE's content is inert (never drawn, in no frame tree): nothing inside it counts (r9999). C6 (主开发 r10078): an object or
+ *     an embed is a DOCUMENT when ANY of the browser's facts says so — A a frame id of its OWN in the pierce (never the top's), B a child
+ *     in the top's frame tree, C an attached frame target standing, D (the page's world) an object's own window; one no fact names (a
+ *     picture, a plugin with nothing, its fallback) is the page's and is taken, its fallback fields covered as any field.
  *   · PICTURE_BOUNDS.workerHeapMb — the two workers' memory bound, in ONE place (the take's socket, the cover).
  * No I/O here: the capture, the cover on the bytes and the road are the keeper's and the door's (units C2–C4).
  */
@@ -79,7 +82,7 @@ const UNREADABLE_WHYS = Object.freeze({
   unknown_field: 'a kind of field the table does not name is on the page',
   design_mode: 'the page is a document in design mode',
   read_failed: 'the page could not be read before the capture',
-  frame: 'the page holds a frame (an iframe, a frame, an object, an embed, a fenced frame or a portal — or the browser said one came or went inside the bracket): its fields are out of this read\'s reach until frames are read',
+  frame: 'the page holds a frame (an iframe, a frame, a fenced frame or a portal; an object or an embed the browser says holds a document — a frame id of its own, a child frame, a frame target, an object\'s own window — or the browser said one came or went inside the bracket): its fields are out of this read\'s reach until frames are read',
   field_changed: 'a field changed its kind or type between the reads around the capture',
   shadow: 'a closed part of the page (a closed shadow root) holds what no read can see',
   secret_on_page: 'a secret the vault filled stands on this profile — the page may paint it where no field\'s box covers it',
@@ -125,8 +128,9 @@ function readVerdict(read) {
   // hold a field no read reaches — NOT TAKEN by name; a frame is read by C6 (the top's pierce or its own session): until then NOT TAKEN
   if (Number(r.closed) > 0) return { ok: false, why: 'shadow' };
   if (Array.isArray(r.frames) && r.frames.length) return { ok: false, why: 'frame' };
-  // 主开发 r9750: THE BROWSER's OWN WORD — the frame tree's children and every frame owner of the pierced document (the owning side's)
-  if (Number(r.childFrames) > 0 || Number(r.owners) > 0) return { ok: false, why: 'frame' };
+  // 主开发 r9750: THE BROWSER's OWN WORD — the frame tree's children and every frame owner of the pierced document (the owning side's);
+  // C6 (r10078): an attached frame target STANDING at the read (another site's document lives in its own process, in no frame tree)
+  if (Number(r.childFrames) > 0 || Number(r.owners) > 0 || Number(r.targets) > 0) return { ok: false, why: 'frame' };
   const fields = Array.isArray(r.fields) ? r.fields : [];
   // C3: a box is read in the LAYOUT viewport's space; the capture is of the VISUAL viewport (F1: a pinch ×2 pictured 525 × 346.5 CSS
   // px) — its offset is taken off, so the box lands where the picture shows it
@@ -171,16 +175,20 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
  *  no owner: the real browser puts its frame's id on every document's own root element (r9834: on a real Chrome every page was refused
  *  as a frame) — A PAGE WITH NO FRAME IS NEVER REFUSED AS ONE. 主开发 r9999: a TEMPLATE's content is inert — never drawn, in no frame
  *  tree, nothing typed shows from it — so it is never walked: an iframe kept in a template until a click (a shop's video, a consent
- *  embed) is no frame owner. `named`: the owners' names (≤ 8), said on the owning side only */
-const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME', 'PORTAL']);
-function pierceFacts(root) {
+ *  embed) is no frame owner. C6 (主开发 r10078, measured on Chrome 158 at dd2d4f25a): an OBJECT or EMBED is an owner only by FACT A —
+ *  a frame id of its OWN on the element (the top's is `top`; not read ⇒ any frame id counts) — or a document it holds; never by its
+ *  name (a picture draws with no frame). `named`: the owners' names (≤ 8), said on the owning side only */
+const FRAME_OWNER_NAMES = Object.freeze(['IFRAME', 'FRAME', 'FENCEDFRAME', 'PORTAL']);   // frames by their names
+const DOC_HOLDER_NAMES = Object.freeze(['OBJECT', 'EMBED']);   // C6: a document or a picture, by the browser's own facts
+function pierceFacts(root, { top = null } = {}) {
   let closed = 0, owners = 0; const named = [];
   const st = root && typeof root === 'object' ? [root] : [];
   while (st.length) {
     const x = st.pop();
     if (!x || typeof x !== 'object') continue;
     const nm = String(x.nodeName || '').toUpperCase();
-    if (FRAME_OWNER_NAMES.includes(nm) || (x.contentDocument && nm !== '#DOCUMENT')) { owners++; if (named.length < 8) named.push(nm); }
+    const ownFrame = DOC_HOLDER_NAMES.includes(nm) && !!x.frameId && x.frameId !== top;   // C6 fact A (r10078)
+    if (FRAME_OWNER_NAMES.includes(nm) || ownFrame || (x.contentDocument && nm !== '#DOCUMENT')) { owners++; if (named.length < 8) named.push(nm); }
     for (const c of (Array.isArray(x.children) ? x.children : [])) st.push(c);
     for (const sr of (Array.isArray(x.shadowRoots) ? x.shadowRoots : [])) { if (sr && sr.shadowRootType === 'closed') closed++; st.push(sr); }
     if (x.contentDocument) st.push(x.contentDocument);
@@ -221,9 +229,10 @@ function pictureReadSource() {
     if (f.focused) out.focus = 'f' + i;
     out.fields.push(f); i++;
   }
-  for (const root of roots) for (const fr of root.querySelectorAll('iframe, frame, object, embed, fencedframe, portal')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
+  for (const root of roots) for (const fr of root.querySelectorAll('iframe, frame, fencedframe, portal')) { const r = fr.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(fr.src, location.href).origin; } catch (e) { return null; } })() }); }
+  for (const root of roots) for (const ob of root.querySelectorAll('object')) { let w = true; try { w = ob.contentWindow; } catch (e) { w = true; } if (w !== null && w !== undefined) { const r = ob.getBoundingClientRect(); out.frames.push({ x: r.left, y: r.top, w: r.width, h: r.height, src: (() => { try { return new URL(ob.data, location.href).origin; } catch (e) { return null; } })() }); } }   // C6 fact D: only ever ADDS a refusal
   return out;
 })()`;
 }
 
-module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, closedShadowRoots, pierceFacts, FRAME_OWNER_NAMES, pictureReadSource };
+module.exports = { INPUT_TYPES, PICTURE_FIELDS, FIELD_UNKNOWN, fieldRow, PICTURE_BOUNDS, PICTURE_CODES, UNREADABLE_WHYS, ratioVerdict, sizeVerdict, readVerdict, bracketVerdict, closedShadowRoots, pierceFacts, FRAME_OWNER_NAMES, DOC_HOLDER_NAMES, pictureReadSource };

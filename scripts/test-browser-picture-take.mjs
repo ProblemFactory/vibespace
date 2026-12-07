@@ -21,6 +21,9 @@ import { anchored, deadUrl } from './scratch.mjs';   // FIRST (§113): the scrat
 //      embed), the read's own element list — each NOT TAKEN (frame) before any capture; A FRAME THE BROWSER SAID CAME inside the bracket
 //      (its frame or target event on the session — F3's scene: both reads «no frame») ⇒ taken again once, then NOT TAKEN; an event of
 //      another session is not ours; no events to be had ⇒ read_failed. REDS: no frame tree count; no owners; no events.
+//      C6 (主开发 r10078): an object or embed holding a picture is TAKEN; one with a frame id of its own (fact A) is not; an attached
+//      frame target STANDING at the read (fact C — another site's document, in no frame tree) is not, nor one that came and stays; a
+//      pierce that failed is never «no document». REDS: a taker without the standing targets; a taker without the top's frame id.
 //   ⑩ (r9750 (a)) THE SECOND READ JUDGED: a list that opened, a field turned invalid, a field whose type changed, design mode — each by
 //      its name (red: a copy that only compares the second read); the cover paints BOTH reads' boxes, padded by the slack.
 //   ⑪ (r9750 (d)) THE HUB's ROAD: the socket's work in ONE worker (a local socket server as the stand-in Chrome): the picture, the frame
@@ -231,12 +234,12 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   const none = (r, seen, c) => !r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && seen.covers.length === 0 && !c.methods().includes('Page.captureScreenshot');
   const cT = chrome({ childFrames: [{ frame: { id: 'C1', parentId: 'F1' } }] }); const tT = taker(cT); const rT = await tT.t.take({ road: road() });
   ok(none(rT, tT.seen, cT), 'the frame tree holds a child (a frame the read\'s elements did not name): NOT TAKEN (frame), no capture made', rT);
-  for (const [label, kid] of [['an EMBED owner in the pierced document', { nodeName: 'EMBED' }], ['an OBJECT holding a document', { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'INPUT' }] } }], ['an element holding a document', { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } }]]) {
+  for (const [label, kid] of [['an EMBED with a frame id of its own (C6 fact A)', { nodeName: 'EMBED', frameId: 'C2' }], ['an OBJECT holding a document', { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'INPUT' }] } }], ['an element holding a document', { nodeName: 'X-VIEWER', contentDocument: { nodeName: '#document', children: [] } }]]) {
     const c = chrome({ doc: { nodeName: '#document', children: [kid] } }); const t = taker(c); const r = await t.t.take({ road: road() });
     ok(none(r, t.seen, c), `${label}: NOT TAKEN (frame) by the browser's own word, no capture made`, r);
   }
   const cE = chrome({ reads: [READ({ frames: [{ x: 0, y: 0, w: 300, h: 200, src: 'http://x.test' }] })] }); const tE = taker(cE); const rE = await tE.t.take({ road: road() });
-  ok(none(rE, tE.seen, cE), 'an object, an embed, a fenced frame or a portal the read names by its element: NOT TAKEN (frame)', rE);
+  ok(none(rE, tE.seen, cE), 'a frame the read names (an iframe, a frame, a fenced frame, a portal, an object whose own window is set): NOT TAKEN (frame)', rE);
   // F3's scene as a stand-in: both reads «no frame», the browser says a frame came between them (its event on our session)
   const came = (n) => { let k = 0; return { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: k++ < n ? [{ method: 'Page.frameAttached', params: { frameId: 'C9', parentFrameId: 'F1' }, sessionId: 'S1' }] : [] }) }; };
   const cA = chrome({ on: came(9) }); const tA = taker(cA); const rA = await tA.t.take({ road: road() });
@@ -244,7 +247,7 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   const cB = chrome({ on: came(1) }); const rB = await taker(cB).t.take({ road: road() });
   ok(rB.ok && cB.methods().filter((x) => x === 'Page.captureScreenshot').length === 2, 'the event in the first bracket only: the picture taken again, the second taken', { ok: rB.ok });
   let k2 = 0; const cO = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: k2++ < 1 ? [{ method: 'Target.attachedToTarget', params: { sessionId: 'S7', targetInfo: { type: 'iframe', targetId: 'T7' } }, sessionId: 'S1' }] : [] }) } }); const rO = await taker(cO).t.take({ road: road() });
-  ok(rO.ok && cO.methods().filter((x) => x === 'Page.captureScreenshot').length === 2, 'a frame of another site (the browser\'s target event for it) is a move as well: taken again', { ok: rO.ok });
+  ok(!rO.ok && rO.why === 'frame' && cO.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'a frame of another site that CAME inside the bracket (its target event) and STAYS: taken again, and at the retake its target stands — NOT TAKEN (frame, C6 fact C)', { ok: rO.ok, why: rO.why });
   const cX = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: [{ method: 'Page.frameAttached', params: { frameId: 'Z', parentFrameId: 'Q' }, sessionId: 'S-OTHER' }] }) } }); const rX = await taker(cX).t.take({ road: road() });
   ok(rX.ok && cX.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'an event of another session is not this tab\'s: the picture stands', { ok: rX.ok });
   // r9834 — ITS OPPOSITE: a page with no frame is never refused as one — the real shape (the document's root carries its own frame's
@@ -258,14 +261,30 @@ console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said 
   ok(rW.ok === true && cW.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'a page\'s worker attached and let go inside the bracket is no frame: the picture stands (r9834)', { ok: rW.ok });
   const cN = chrome({ on: { 'Target.setAutoAttach': () => ({ error: 'not allowed' }) } }); const tN = taker(cN); const rN = await tN.t.take({ road: road() });
   ok(!rN.ok && rN.why === 'read_failed' && !cN.methods().includes('Page.captureScreenshot'), 'no events to be had (the auto-attach refused): no frame can be witnessed — NOT TAKEN, nothing captured', rN);
+  // 主开发 r10078 (C6): THE BROWSER's FACTS, NEVER A NAME — a picture's object and embed taken; another site's document standing as an
+  // attached target (in no frame tree, no element the read names) refused; a worker attached at the setup is no frame; a failed pierce
+  const PIC_DOC = { nodeName: '#document', frameId: 'F1', children: [{ nodeName: 'HTML', frameId: 'F1', children: [{ nodeName: 'BODY', children: [{ nodeName: 'OBJECT' }, { nodeName: 'EMBED' }] }] }] };
+  const cP = chrome({ doc: PIC_DOC }); const rP = await taker(cP).t.take({ road: road() });
+  ok(rP.ok === true, 'C6: a page whose object and embed hold a picture (no frame id, no child frame, no target, no window of their own) — TAKEN', rP.ok ? null : rP);
+  const atSetup = (type) => ({ 'Target.setAutoAttach': () => ({ __events: [{ method: 'Target.attachedToTarget', params: { sessionId: 'SC', targetInfo: { type, targetId: 'TC' } }, sessionId: 'S1' }] }) });
+  const cC = chrome({ on: atSetup('iframe') }); const tC = taker(cC); const rC = await tC.t.take({ road: road() });
+  const cCw = chrome({ on: atSetup('service_worker') }); const rCw = await taker(cCw).t.take({ road: road() });
+  ok(none(rC, tC.seen, cC) && rCw.ok === true, 'C6 fact C: a frame target attached at the setup and STANDING (another site\'s document: in no frame tree, no element named) — NOT TAKEN (frame), no capture; a worker attached at the setup is no frame — taken', { rC, worker: rCw.ok });
+  const cF = chrome({ on: { 'DOM.getDocument': () => ({ error: 'the document went' }) } }); const tF = taker(cF); const rF = await tF.t.take({ road: road() });
+  ok(!rF.ok && rF.why === 'read_failed' && !cF.methods().includes('Page.captureScreenshot'), 'C6: a pierce that failed is never «no document» — NOT TAKEN (read_failed), nothing captured', rF);
   const red = (at, to, tag) => MC.load('src/server/browser-picture-take.js', anchored(TSRC, at, to, tag), tag);
   const R1 = red("  const kids = Array.isArray(ft.result.frameTree.childFrames) ? ft.result.frameTree.childFrames.length : 0;\n", "  const kids = 0;\n", 'no-tree-count');
   const R2 = red("  return { ok: true, read: { ...value, childFrames: kids, closed: pf.closed, owners: pf.owners }, ms: clock() - t0 };\n", "  return { ok: true, read: { ...value, childFrames: kids, closed: pf.closed, owners: 0 }, ms: clock() - t0 };\n", 'no-owners');
   const R3 = red("  if (events.length > mark) return { ...unreadable('frame'), again: true };   // the browser's own word: a frame came, went or navigated\n", '', 'no-events');
   const r1 = await taker(chrome({ childFrames: [{ frame: { id: 'C1' } }] }), { Mod: R1 }).t.take({ road: road() });
-  const r2 = await taker(chrome({ doc: { nodeName: '#document', children: [{ nodeName: 'EMBED' }] } }), { Mod: R2 }).t.take({ road: road() });
+  const r2 = await taker(chrome({ doc: { nodeName: '#document', children: [{ nodeName: 'EMBED', frameId: 'C2' }] } }), { Mod: R2 }).t.take({ road: road() });
   const r3 = await taker(chrome({ on: came(9) }), { Mod: R3 }).t.take({ road: road() });
   ok(r1.ok === true && r2.ok === true && r3.ok === true, 'REDS (a copy without the frame tree\'s count; without the owners; without the browser\'s events): each pictures a page whose frame holds what the cover cannot reach — ⑨ reads them', { r1: r1.ok, r2: r2.ok, r3: r3.ok });
+  const R4 = red('  a.read.targets = standing();   // C6 fact C (r10078): the frame targets attached and standing — another site\'s document is in no frame tree\n', '', 'no-standing-targets');
+  const R5 = red('  const pf = P.pierceFacts(doc.result.root, { top: ft.result.frameTree.frame ? ft.result.frameTree.frame.id : null });', '  const pf = P.pierceFacts(doc.result.root, { top: \'C2\' });', 'a wrong top');
+  const r4 = await taker(chrome({ on: atSetup('iframe') }), { Mod: R4 }).t.take({ road: road() });
+  const r5 = await taker(chrome({ doc: { nodeName: '#document', children: [{ nodeName: 'EMBED', frameId: 'C2' }] } }), { Mod: R5 }).t.take({ road: road() });
+  ok(r4.ok === true && r5.ok === true, 'REDS (C6: a taker without the standing frame targets pictures another site\'s document; a taker judging fact A against another frame\'s id than the top\'s takes an embed holding a document) — ⑨ reads them', { r4: r4.ok, r5: r5.ok });
 }
 
 console.log('⑩ r9750 (a): the second read JUDGED, not only compared');
