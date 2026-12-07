@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980 / r6091 (a): a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const V = require('../src/browser-verbs.js');
@@ -155,7 +155,11 @@ process.stdin.on('end', () => process.exit(0));
 
 let srv = null;
 const LOG = path.join(stubDir, 'server.log');
-const startServer = () => { const fd = fs.openSync(LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...process.env, ...VNC_ENV, PATH: HUB_PATH, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); };
+// r9693: the hub is never handed ANOTHER agent's root — the two names the device agent reads before its home are dropped from the hub's
+// environment, so its agent's root is <the suite's own home>/.vibespace/agentd; the end reads the same environment
+const AGENT_ROOT_NAMES = ['VIBESPACE_DEVICE_ROOT', 'VIBESPACE_AGENTD_ROOT'];
+const HUB_BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT_ROOT_NAMES.includes(k)));
+const startServer = () => { const fd = fs.openSync(LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...HUB_BASE_ENV, ...VNC_ENV, PATH: HUB_PATH, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); };
 const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
 startServer();
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu',
@@ -163,21 +167,15 @@ const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new'
 // B-1279 (主开发 r9638; box rows 2715 and 2768 read green and each left TWO processes standing: the hub's own device agent and one driver
 // daemon — neither carries a scratch path in its command line, which the pattern end below reads): THE END HOLDS WHAT THE RUN STARTS
 // (record 3340's form, scripts/lib/keeper-record-ends.mjs): the hub's device agent by its OWN birth record (<root>/state/agentd.birth, the
-// root by the agent's own rule), the hub keeper's records (the worktree's data folder), each driver daemon whose own socket stands under the
+// root by the agent's own rule, held only under the run's own roots: holdAgentBirth, r9693), the hub keeper's records (the worktree's data folder), each driver daemon whose own socket stands under the
 // run's roots (the driver's own answer), the suite's own hub and Chrome with their children read now — all ended by identity; then the
 // verdict «stood after it: nought» as the suite's own last leg
-const LH = require('../src/agentd/lock-holder.js'), PI = require('../src/proc-identity.js');
 const held = createHeld({ say: (m) => console.error(`  ${m}`) });
 const END_ROOTS = [wt, fakeHome, stubDir];
 let endDone = null;
 function theEnd() {
   if (endDone) return endDone;
-  try {
-    const root = LH.rootOfEnviron(Object.entries({ ...process.env, HOME: fakeHome }).map(([k, v]) => `${k}=${v}`).join('\0'));   // the hub's env names the agent's root as the agent reads it
-    const b = root && fs.existsSync(path.join(root, 'state', 'agentd.birth')) ? JSON.parse(fs.readFileSync(path.join(root, 'state', 'agentd.birth'), 'utf8')) : null;
-    const id = b && Number(b.pid) > 1 && b.start ? PI.identityFromToken(Number(b.pid), String(b.start), String(b.boot || '')) : null;
-    if (id && id.starttime != null && held.add(id, 'the hub\'s device agent', 'its birth record')) held.addTree(id, 'the hub\'s device agent', 'its birth record');
-  } catch (e) { console.error(`  the end's read of the device agent's birth: ${e && e.message}`); }
+  try { holdAgentBirth(held, { env: { ...HUB_BASE_ENV, HOME: fakeHome }, roots: END_ROOTS.filter((r) => fs.existsSync(r)) }); } catch (e) { console.error(`  the end's read of the device agent's birth: ${e && e.message}`); }   // r9693: held only where its root lies under the run's own roots
   try { const dd = path.join(wt, 'data'); if (fs.existsSync(path.join(dd, 'browser-profiles.json'))) holdBrowserRecords(held, END_ROOTS, [dd]); } catch (e) { console.error(`  the end's read of the keeper's records: ${e && e.message}`); }
   try { if (realAb.ok) holdSocketDaemons(held, { bin: realAb.path, env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: fakeHome }, roots: END_ROOTS.filter((r) => fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }
   for (const c of [srv, chrome]) { if (!c || !(Number(c.pid) > 1) || c.exitCode !== null || c.signalCode !== null) continue; const id = REAL_PROC.idOf(Number(c.pid)); if (id && held.add(id, 'a process the suite started', 'its own spawn')) held.addTree(id, 'a process the suite started', 'its own spawn'); }   // not yet reaped: the pid is still the suite's child
