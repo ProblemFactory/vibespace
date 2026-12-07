@@ -33,16 +33,19 @@ console.log('① every allowed row of the first unit is TAKEN');
   const ALLOWED = ['open https://shop.example.test/orders', 'tab new https://shop.example.test/', 'tab list', 'snapshot -i', 'snapshot --interactive',
     'read', 'get text @e3', 'get attr @e3 href', 'get title', 'get url', 'get count li', 'is visible @e2', 'is checked #agree', 'click @e7', 'dblclick @e7', 'hover @e7', 'focus @e7', 'check @e7', 'uncheck @e7',
     'scrollintoview @e7', 'select #size M', 'scroll down 400', 'scroll', 'type @e4 hello', 'fill @e4 a.person@example.test', 'press Enter', 'press a', 'keyboard type hello', 'back', 'forward', 'reload',
-    'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load'];
+    'dialog accept', 'dialog accept yes', 'dialog dismiss', 'wait 1500', 'wait #done', 'wait --text Ready', 'wait --url https://shop.example.test/done', 'wait --load networkidle', 'wait --load load', 'screenshot'];
   const bad = ALLOWED.filter((c) => !takes(W(c)));
   ok(bad.length === 0, `${ALLOWED.length} allowed commands are taken`, bad.map((c) => [c, PV.peerVerdict(W(c)).why]));
-  ok(Object.keys(PV.ROWS).length === 24 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs), the list a side states (offeredVerbs)`);
+  ok(Object.keys(PV.ROWS).length === 25 && JSON.stringify(PV.offeredVerbs()) === JSON.stringify(Object.keys(PV.ROWS)), `the table holds ${Object.keys(PV.ROWS).length} verbs (the first unit's text verbs and unit 2d's viewport picture), the list a side states (offeredVerbs)`);
+  // row B-98ea unit 2d C4a: the viewport picture takes NO word — a path, a ref (unit 2e), a flag: each refused
+  const shots = ['screenshot out.png', 'screenshot /tmp/x.png', 'screenshot @e3', 'screenshot --full', 'screenshot --annotate'].map((c) => [c, PV.peerVerdict(W(c))]);
+  ok(shots.every(([, v]) => !v.ok) && !Object.prototype.hasOwnProperty.call(PV.NEVER, 'screenshot'), 'screenshot is a row (the viewport, no argument): a path word, a ref and every flag refused; it left NEVER', shots.map(([c, v]) => [c, v.why]));
 }
 
 console.log('② every NEVER verb is refused by name');
 {
   const NEVER = ['eval document.cookie', 'cookies', 'storage local', 'state save x', 'network requests', 'clipboard read', 'set viewport 1 1', 'upload @e1 x.txt', 'download @e1 x', 'pdf out.pdf',
-    'screenshot', 'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors'];
+    'batch', 'passkey status', 'permission geolocation allow', 'answer 1 2', 'surfaces', 'site-reset shop.example.test', 'mouse move 1 1', 'drag @e1 @e2', 'console', 'errors'];
   const wrong = NEVER.map((c) => [c, PV.peerVerdict(W(c))]).filter(([c, v]) => v.ok || v.code !== 'peer_verb_refused' || !v.why.includes(PV.NEVER[W(c)[0]]));
   ok(wrong.length === 0, `${NEVER.length} never-verbs are refused, each with its own reason`, wrong);
   const unknown = ['connect 9222', 'session list', 'profiles', 'install', 'chat hello', 'webmcp', 'login x', 'frame main', 'window new', 'find text x', 'highlight @e1', 'close', 'a11y'];
@@ -288,9 +291,9 @@ console.log('⑧ row B-98ea unit (3) — the reply that may cross: every row by 
   const tableRows = Object.entries(PV.ROWS).flatMap(([verb, row]) => (row.sub ? Object.keys(row.sub).map((x) => `${verb} ${x}`) : [verb]));
   const noRule = tableRows.filter((r) => !Object.prototype.hasOwnProperty.call(PV.REPLY_RULES, r)), dead = Object.keys(PV.REPLY_RULES).filter((r) => !tableRows.includes(r));
   const kinds = new Set(Object.values(PV.REPLY_RULES)), passRead = PV.peerReply(['get', 'title'], 'Shop'), refused = PV.peerReply(['eval', '1'], 'x');
-  ok(noRule.length === 0 && dead.length === 0 && [...kinds].sort().join() === 'act,read,tree' && Object.entries(PV.REPLY_RULES).filter(([, k]) => k === 'tree').map(([r]) => r).join() === 'snapshot'
+  ok(noRule.length === 0 && dead.length === 0 && [...kinds].sort().join() === 'act,picture,read,tree' && Object.entries(PV.REPLY_RULES).filter(([, k]) => k === 'picture').map(([r]) => r).join() === 'screenshot' && !PV.peerReply(['screenshot'], 'x').ok && PV.peerReply(['screenshot'], 'x').why === PV.PICTURE_TEXT_WHY && Object.entries(PV.REPLY_RULES).filter(([, k]) => k === 'tree').map(([r]) => r).join() === 'snapshot'
     && passRead.ok && passRead.out === 'Shop' && !refused.ok && refused.code === 'peer_verb_refused',
-    `(f) every row of the table (${tableRows.length}) names its rule — read, act or tree — and no rule names a row the table lacks; only «snapshot» is a tree; a command the table refuses crosses nothing`, { noRule, dead });
+    `(f) every row of the table (${tableRows.length}) names its rule — read, act, tree or picture — and no rule names a row the table lacks; only «snapshot» is a tree; only «screenshot» a picture, whose reply never crosses as text; a command the table refuses crosses nothing`, { noRule, dead });
   // r8518 R1 / R2: the two rows that carried a form field's value left
   const gh = PV.peerVerdict(W('get html #f')), gav = PV.peerVerdict(W('get attr #f value')), gaV = PV.peerVerdict(W('get attr #f VALUE')), gah = PV.peerVerdict(W('get attr @e3 href'));
   ok(!gh.ok && gh.why === PV.HTML_WHY && !Object.prototype.hasOwnProperty.call(PV.ROWS.get.sub, 'html') && !gav.ok && gav.why === PV.FIELD_WHY && !gaV.ok && gaV.why === PV.FIELD_WHY && gah.ok,

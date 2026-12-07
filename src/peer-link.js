@@ -173,6 +173,25 @@ function readStatusLine(j) {
   return { ok: o.ok === true, v: o.v, asks: lineList(o.asks).filter((a) => ASKS.includes(a)), verbs: lineList(o.verbs), limits: lineLimits(o.limits) };
 }
 
+/** row B-98ea unit 2d C4a (主开发 r9191 (10)): A PICTURE's ANSWER is its PNG as the body and ONE ASCII header — its small line (its size,
+ *  the lease, this side's clock), base64url of its JSON: never a person's words (r9077 (1): a waiting hand-back note rides the holder's
+ *  next answer WITH words). The maker writes exactly PICTURE_LINE_FIELDS; the reader (the asking side) reads exactly them, bounded */
+const PICTURE_HEADER = 'x-vibespace-picture';
+const PICTURE_LINE_FIELDS = Object.freeze(['v', 'width', 'height', 'lease', 'at']);
+const PICTURE_HEADER_MAX = 512;
+const wholeOf = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
+function pictureHeader({ width, height, lease, at } = {}) {
+  return b64urlOf(JSON.stringify({ v: V, width: wholeOf(width), height: wholeOf(height), lease: lease === 'new' ? 'new' : 'kept', at: wholeOf(at) }));
+}
+/** → exactly PICTURE_LINE_FIELDS | null (absent, past its bound, not base64url JSON of an object) */
+function readPictureHeader(h) {
+  const s = typeof h === 'string' ? h : '';
+  if (!s || s.length > PICTURE_HEADER_MAX || !/^[A-Za-z0-9_-]+$/.test(s)) return null;
+  let o = null; try { o = JSON.parse(textOfB64url(s)); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  return { v: o.v, width: wholeOf(o.width), height: wholeOf(o.height), lease: o.lease === 'new' ? 'new' : 'kept', at: wholeOf(o.at) };
+}
+
 /** THE CODES the asking side (B) speaks from — its OWN words, never the other side's text (an English key each, worded by t()). */
 const CODE_WORDS = Object.freeze({
   link_ended: i18nKey('That linked VibeSpace ended the link'),
@@ -237,4 +256,5 @@ function wordsOf(code) {
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
   addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, LINE_LIST_MAX, LINE_WORD_MAX, LIMIT_NAMES, lineList, lineLimits, pairLine, statusLine, readPairLine, readStatusLine,
+  PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
 };

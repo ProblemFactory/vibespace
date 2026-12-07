@@ -12,7 +12,7 @@
  *     ANYWHERE in the argv»), so EVERY word that is a flag — before the verb, between verb and noun, after the noun, an `=` form —
  *     is judged as one: only the row's own flags pass, each with its own arity; every other flag (a launch, identity, script,
  *     output or unknown one) is refused, wherever it stands.
- *   · NEVER: a script (eval, wait --fn), cookies, storage, state, network, clipboard, set, upload, download, pdf, screenshot (unit 2),
+ *   · NEVER: a script (eval, wait --fn), cookies, storage, state, network, clipboard, set, upload, download, pdf,
  *     batch, `fill --vault`, passkey, permission, answer, surfaces, site-reset, mouse, drag, console, errors, a path-shaped word.
  *
  *   · 主开发 r7818 (row B-98ea commit 3): a FORM FIELD's VALUE never crosses (`get value` left the table — a browser may have
@@ -58,6 +58,9 @@ const ROWS = Object.freeze({
   back: { args: [] }, forward: { args: [] }, reload: { args: [] },
   dialog: { sub: { accept: { args: [`${TEXT}?`] }, dismiss: { args: [] } } },
   wait: { args: [`${TEXT}?`], flags: { '--text': 1, '--url': 1, '--load': 1 } },
+  // row B-98ea unit 2d C4a (主开发 r9191): THE VIEWPORT PICTURE, no argument (unit 2e adds one part by its ref); never the driver's own
+  // screenshot — the owning door takes it on the holder's scoped road, covers every field and sends its bytes by their own road
+  screenshot: { args: [] },
 });
 /** Verbs refused BY NAME with their reason (every other unknown verb: «not offered to a linked VibeSpace»). */
 const NEVER = Object.freeze({
@@ -66,7 +69,7 @@ const NEVER = Object.freeze({
   state: 'a site\'s sign-in data never crosses to a linked VibeSpace', network: 'the browser\'s network is not offered through a linked VibeSpace',
   clipboard: 'a machine\'s clipboard never crosses to a linked VibeSpace', set: 'the browser\'s settings are the owner\'s',
   upload: 'a file never crosses to a linked VibeSpace', download: 'a file never crosses to a linked VibeSpace', pdf: 'a file never crosses to a linked VibeSpace',
-  screenshot: 'a picture is not sent through a linked VibeSpace yet', batch: 'one command at a time through a linked VibeSpace',
+  batch: 'one command at a time through a linked VibeSpace',
   passkey: 'a passkey prompt is answered by the profile\'s owner', permission: 'a permission prompt is answered by the profile\'s owner',
   answer: 'a prompt is answered by the profile\'s owner', surfaces: 'a prompt is answered by the profile\'s owner', 'site-reset': 'a site\'s stored login is the owner\'s',
   keydown: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)', keyup: 'a held key is not sent through a linked VibeSpace (held with another key it is a chord, and a chord can paste)',   // 主开发 r7748 (a)
@@ -242,6 +245,8 @@ const TREE_STATES = Object.freeze(['checked=true', 'checked=false', 'checked=mix
 /** EVERY ROW's RULE: «read» — measured (box row 2374, section six): it carries no FORM FIELD's value, mirrored or not (a rich editor's
  *  text is page text to it, r8518 R3); «act» — the act's own answer (section one prints each); «tree» — the page's tree, through
  *  treeOf. The fast suite is red on a row of ROWS with no rule, and on a rule no row has. */
+/** row B-98ea unit 2d C4a: why a picture's reply never crosses as text (the owning door sends its bytes by their own road) */
+const PICTURE_TEXT_WHY = 'a picture crosses as its bytes by the owning side\'s own road, never as text';
 const REPLY_RULES = Object.freeze({
   open: 'act', 'tab new': 'act', 'tab list': 'read', snapshot: 'tree', read: 'read',
   'get text': 'read', 'get attr': 'read', 'get title': 'read', 'get url': 'read', 'get count': 'read',
@@ -249,6 +254,7 @@ const REPLY_RULES = Object.freeze({
   click: 'act', dblclick: 'act', hover: 'act', focus: 'act', check: 'act', uncheck: 'act', scrollintoview: 'act', select: 'act', scroll: 'act',
   type: 'act', fill: 'act', press: 'act', 'keyboard type': 'act', back: 'act', forward: 'act', reload: 'act',
   'dialog accept': 'act', 'dialog dismiss': 'act', wait: 'act',
+  screenshot: 'picture',   // row B-98ea 2d C4a: its bytes cross by the owning door's own road — never as text (peerReply refuses it)
 });
 /** The tree reply's closed shape, as measured (box rows 2367 / 2374): its top-level keys, its `data` keys, a refs entry's keys. */
 const TREE_TOP_KEYS = Object.freeze(['success', 'data', 'error']);
@@ -318,6 +324,7 @@ function peerReply(argv, out) {
   const name = v.sub ? `${v.verb} ${v.sub}` : v.verb;
   const rule = Object.prototype.hasOwnProperty.call(REPLY_RULES, name) ? REPLY_RULES[name] : null;
   if (!rule) return { ok: false, code: 'peer_verb_refused', why: `\`${name}\` has no reply rule — nothing of its reply crosses` };
+  if (rule === 'picture') return { ok: false, code: 'peer_verb_refused', why: PICTURE_TEXT_WHY };   // row B-98ea 2d C4a: a picture is its bytes, never text
   if (rule !== 'tree') return { ok: true, out: String(out == null ? '' : out) };
   if (!interactive(argv)) return { ok: false, code: 'peer_verb_refused', why: TREE_FORM_WHY };   // the table refuses it first; held here too
   const text = String(out == null ? '' : out).trim();
@@ -342,4 +349,4 @@ function peerReply(argv, out) {
   return { ok: true, out: JSON.stringify({ ...j, data: { ...d, snapshot: t.listing, ...(d.refs == null ? {} : { refs: t.refs }) } }) };
 }
 
-module.exports = { ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, treeOf, refLine, VALUE_MARK, FIELD_ROLES, TREE_STATES, TREE_FORM_WHY, REPLY_RULES, TREE_ON_LOOP_MAX, HTML_WHY, offeredVerbs, isFlag };
+module.exports = { PICTURE_TEXT_WHY, ROWS, NEVER, ARGV_MAX, WORD_MAX, LOAD_STATES, PASTE_WHY, pastes, FIELD_WHY, LOCAL_WHY, UNPARSED_WHY, hostOf, localHost, peerVerdict, peerReply, treeOf, refLine, VALUE_MARK, FIELD_ROLES, TREE_STATES, TREE_FORM_WHY, REPLY_RULES, TREE_ON_LOOP_MAX, HTML_WHY, offeredVerbs, isFlag };
