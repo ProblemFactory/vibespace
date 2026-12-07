@@ -1602,27 +1602,27 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.D.shutdown();
       return out;
     };
-    const reachThenOwed = async (modPath) => {
+    const sameDocAgain = async (modPath) => {
+      // the order the readers named, by its effect: a road reaches a document that ALREADY holds this arm's reporter (the arm's own reach
+      // put it, or an earlier road did) — the outer still reads stale (the stand-in never flips it), so only the mark can refuse the put
       const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
-      X.world.hold = new Set(['Runtime.enable']); X.world.held = [];
-      const w0 = X.calls('Page.createIsolatedWorld').length;   // EVERY reporter this scene puts, counted from before the arm (never a count taken mid-scene)
-      X.D.arm(PID); await until2(() => X.world.held.length > 0, 2000);   // the arm is out, before its reach
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
       const e = X.w().targets.get('T1'), slot = X.w().pkSlot;
-      X.world.docSlots = [slot];   // a kept realm that shows ONE stamp
-      X.world.hook = (args, id) => { const [k, v] = args; if (k !== e.pk.key) return -2; if (v === 'pending') return []; if (v === 'stale') return 1; if (v === 'outer') return 1; return 1; };
-      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
-      await until2(() => !!e.pk.keptOwed, 1000);   // the commit remembered while the arm is out
-      const beforeRelease = X.calls('Page.createIsolatedWorld').length - w0;
-      X.world.hold = null; for (const f of X.world.held.splice(0)) f();   // the arm goes on: its reach meets the kept realm's one stamp
-      const ended = await until2(() => (!e.pk.arming && e.pk.armDone ? true : null), 5000); await (e.pk.keptRun || null);
-      const out = { owed: true, armed: !!e.pk.armed, ended: ended === true, beforeRelease, reporters: X.calls('Page.createIsolatedWorld').length - w0, marks: [...(e.pk.reporterAt || new Map()).entries()].map(([f, m]) => `${f}: ${String(m).split('|')[0]}`), docs: [...(e.pk.loaderOf || new Map()).entries()].map(([f, d]) => `${f}: ${d}`) };
+      X.world.docSlots = [slot, slot];
+      X.world.hook = (args, id) => { const [k, v] = args; if (k !== e.pk.key) return -2; if (v === 'stale') return 1; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };
+      const w0 = X.calls('Page.createIsolatedWorld').length;
+      const commit = () => X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      commit(); await until2(() => !!e.pk.keptRun, 1000); const r1 = e.pk.keptRun; await r1;
+      const first = X.calls('Page.createIsolatedWorld').length - w0;
+      commit(); await until2(() => e.pk.keptRun !== r1, 1000); await e.pk.keptRun;   // the same document's road again
+      const out = { first, reporters: X.calls('Page.createIsolatedWorld').length - w0, marks: [...(e.pk.reporterAt || new Map()).values()].map((m) => String(m).split('|')[0]) };
       X.D.shutdown();
       return out;
     };
-    const tr = await twoRoads(null), ro = await reachThenOwed(null);
-    ok(tr.roads && tr.reporters === 1 && ro.armed && ro.ended && ro.beforeRelease === 0 && ro.reporters === 1, 'B-23e3 SHAPE A (r10036 (2)) ONE REPORTER A DOCUMENT, BY CONSTRUCTION: two roads at once on one tab, and the arm\'s own reach on a one-stamp kept realm followed by the remembered commit\'s road — each ends with ONE reporter on the current document (the second put refused by the document\'s mark)', { tr, ro });
+    const tr = await twoRoads(null), ro = await sameDocAgain(null);
+    ok(tr.roads && tr.reporters === 1 && ro.first === 1 && ro.reporters === 1, 'B-23e3 SHAPE A (r10036 (2)) ONE REPORTER A DOCUMENT, BY CONSTRUCTION: two roads at once on one tab, and a road reaching a document that already holds this arm\'s reporter (the arm\'s own reach, or an earlier road) — each ends with ONE reporter on the current document (the second put refused by the document\'s mark)', { tr, ro });
     const noMark = MK.write(DS_FILE, anchored(dsK, '    if (mark && at.get(String(fid)) === mark) return;\n', '', 'kept: no mark at the put'), 'kept-no-mark');
-    const trR = await twoRoads(noMark), roR = await reachThenOwed(noMark);
+    const trR = await twoRoads(noMark), roR = await sameDocAgain(noMark);
     ok(trR.reporters === 2 && roR.reporters === 2, 'B-23e3 SHAPE A RED «no mark at the put» (r10036 (2)): each order puts a SECOND reporter on the same document — two records, two prompts for one ask', { trR, roR });
   }
 }
