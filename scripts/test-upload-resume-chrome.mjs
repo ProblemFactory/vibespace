@@ -44,7 +44,7 @@ const finishReq = (q) => { try { return q.method === 'POST' && new URL(q.url).pa
 const heldNow = async (ms = 40000) => { const t0 = Date.now(); while (!held.length && Date.now() - t0 < ms) await sleep(50); return held.length > 0; };
 // the hub's own staging folder (src/server/hub-tmp.js, purpose «resume»), found by the scene's own ids only — never another hub's
 const HT = require(path.join(repo, 'src/server/hub-tmp.js'));
-const resumeDirOf = (id) => [path.join(wt, 'data'), path.join(repo, 'data')].map((d) => path.join(HT.hubTmpRoot({ dataDir: d }), 'resume')).find((r) => fs.existsSync(path.join(r, `${id}.part`))) || null;
+const resumeDirOf = (id) => (hub.tmp ? [path.join(wt, 'data'), path.join(repo, 'data')].map((d) => path.join(HT.hubTmpRoot({ dataDir: d, tmpRoot: hub.tmp }), 'resume')).find((r) => fs.existsSync(path.join(r, `${id}.part`))) : null) || null;   // 主开发 r9859: the hub's OWN temp place — the folder the starter handed it (hub.tmp); a hub that names none is NOT FORMED, never the suite's own os.tmpdir()
 const J = JSON.stringify;
 const MB = 1048576, RATE = 2 * MB;   // the throttled upload: 2 MB a second (the browser's own network conditions)
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };

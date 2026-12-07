@@ -601,6 +601,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
     return true;
   };
   const hub = {
+    tmp: hubEnv.TMPDIR || null,   // the temp folder the starter handed the hub (主开发 r9859): a reader of the hub's temp places (src/server/hub-tmp.js) asks THIS, never its own os.tmpdir()
     pid: child.pid, starttime: child.pid ? starttimeOf(child.pid) : null, port: Number(port), root: r, tree: t, logFile, keepLog: keep, child, stopped: false, reboots: 0, notReady: null,
     url: (p = '') => `http://127.0.0.1:${port}${p}`,
     // READY = the hub's OWN listening line in its own log (r7331), and then an answer on `path` — an answer alone is never ready: a
