@@ -1,5 +1,6 @@
 import { startFileDownload } from './file-download.js';
 import { createPopover, showContextMenu, showToast, uiScale } from './utils.js';
+import { pathLine } from './taskbar-line.js'; // PURE (B-eece): a tile's second line that is a path → its head and its last folder
 import { stripHidden, wheelScroll, stripKeys } from './taskbar-fit.js'; // PURE (lane desktop-small P2-2): the tiles the strip cuts, the wheel's sideways scroll; B-6cf9: the strip's two names
 import { menuPlace } from './menu-place.js'; // PURE: THE ONE placement — the «+N» list beside its chip (lane desktop-small r2 ②)
 import { groupClickVerdict, hoverVerdict, hoverStep, groupKeyVerdict, inFrontOf, GROUP_HOVER_INTENT_MS, GROUP_HOVER_LEAVE_MS } from './taskbar-group.js';
@@ -349,6 +350,16 @@ function _paintTextInPlace(app, container, entries) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   for (const el of container.children) { const e = byId.get(el.dataset.winId); if (e && paintTaskbarText(app, el, e)) paintTile(app, el); } // a refilled icon takes its warmth ring again
 }
+/** B-eece (主开发 r10085): a tile's second line that is a PATH (PURE taskbar-line.js pathLine) is drawn as TWO spans — its head (a
+ *  machine's label, the folders before the last) and its tail (the last folder) — and style.css cuts the head first: the last folder
+ *  whole while the tile has room, the «…» right before it. No width is read by script. Every string is text (textContent). A line
+ *  that is no path stays the one text the line above wrote. */
+function pathSpans(el, home) {
+  const p = pathLine(el.textContent, { home });
+  el.classList.toggle('tb-path', !!p);
+  if (!p) return;
+  el.replaceChildren(...[['head', p.head], ['tail', p.tail]].filter((x) => x[1]).map(([k, s]) => { const x = document.createElement('span'); x.className = `tb-path-${k}`; x.textContent = s; return x; }));
+}
 function paintTaskbarText(app, item, { win, starPrefix, group }) {
   const title = item.querySelector(':scope > .taskbar-text > .taskbar-title');
   const subtitle = item.querySelector(':scope > .taskbar-text > .taskbar-subtitle');
@@ -378,6 +389,7 @@ function paintTaskbarText(app, item, { win, starPrefix, group }) {
   title.textContent = starPrefix + windowWords(win);
   const kindWords = windowKindWords(win.type);
   subtitle.textContent = parts[1] || (kindWords !== windowWords(win) ? kindWords : '');
+  pathSpans(subtitle, app._localHome); // B-eece: a PATH keeps its END — its head and its last folder, the layout cuts (style.css .tb-path)
   const icon = item.querySelector(':scope > .taskbar-icon');
   const key = _tileIconKey(win);
   if (icon && icon._iconKey !== key) {

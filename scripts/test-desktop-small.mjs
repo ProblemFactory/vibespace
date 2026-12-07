@@ -317,6 +317,43 @@ console.log('§3b the strip\'s two names (taskbar-fit.js stripKeys — B-6cf9)')
   ok(gateOf(same(TF.stripKeys([]), { structure: '[]', text: '[]' })) && verdictOf(same(TF.stripKeys(null), { structure: '[]', text: '[]' })), 'stripKeys: an empty strip has two empty names (and a non-list reads as none)');
 }
 
+console.log('§3c a tile\'s second line — a PATH keeps its END (taskbar-line.js pathLine — B-eece, 主开发 r10085)');
+// the pure split the painter asks (src/lib/taskbar.js pathSpans): head (a machine's label, the folders before the last) and tail (the last
+// folder with its separator); style.css cuts the head first. Its browser legs and the release's RED: heavy scripts/test-taskbar-tiles-chrome.mjs
+const lineTable = (fn) => { const H = '/home/ana'; return [
+  ['a deep folder under this machine\'s home: the head «~/…», the last folder its own', fn('/home/ana/work/clients/northwind/ledger-sync', { home: H }), { head: '~/work/clients/northwind', tail: '/ledger-sync' }],
+  ['the home itself: «~»', fn('/home/ana', { home: H }), { head: '', tail: '~' }],
+  ['a trailing separator dropped (the folder\'s own name is its end)', fn('/srv/app/', { home: H }), { head: '/srv', tail: '/app' }],
+  ['a folder at the root: no head', fn('/tmp', { home: H }), { head: '', tail: '/tmp' }],
+  ['the root itself', fn('/', { home: H }), { head: '', tail: '/' }],
+  ['«~/…» as the title gave it', fn('~/notes', { home: H }), { head: '~', tail: '/notes' }],
+  ['another person\'s home on this machine is NOT written «~» (this machine\'s home is read exactly)', fn('/home/bo/x', { home: H }), { head: '/home/bo', tail: '/x' }],
+  ['this machine\'s home not read yet: the product\'s home form', fn('/home/ana/proj', { home: '' }), { head: '~', tail: '/proj' }],
+  ['a paired machine\'s folder: its label at the start, its home by the product\'s home form', fn('build-box: /home/dev/src/payments-api', { home: H }), { head: 'build-box: ~/src', tail: '/payments-api' }],
+  ['a paired machine\'s folder at its root', fn('build-box: /tmp', { home: H }), { head: 'build-box: ', tail: '/tmp' }],
+  ['a drive\'s path', fn('C:\\Users\\ana\\proj', { home: H }), { head: 'C:\\Users\\ana', tail: '\\proj' }],
+  ['a drive\'s root stays whole', fn('C:\\', { home: H }), { head: '', tail: 'C:\\' }],
+  ['a markup-shaped folder stays its characters (the painter writes text)', fn('/tmp/<img src=x>', { home: H }), { head: '/tmp', tail: '/<img src=x>' }],
+  ['a kind\'s words: no path', fn('Machine app', { home: H }), null],
+  ['a group\'s count: no path', fn('2 windows grouped', { home: H }), null],
+  ['words that name a machine: no path', fn('on build-box', { home: H }), null],
+  ['words with a colon: no path', fn('Exited: code 1', { home: H }), null],
+  ['an empty line: no path', fn('', { home: H }), null],
+]; };
+{
+  const { pathLine } = await import('../src/lib/taskbar-line.js');
+  const rows = lineTable(pathLine), bad = rows.filter(([, g, w]) => !same(g, w));
+  ok(rows.length === 18 && bad.length === 0, `pathLine: a path's head and its last folder (the home «~», a machine's label at the start, a drive's path), every other line no path (${rows.length} rows)`, bad.map(([n, g]) => `${n}: ${JSON.stringify(g)}`));
+  const TB = strip(read('src/lib/taskbar.js')), SC = read('public/style.css');
+  ok(gateOf(TB.includes("subtitle.textContent = parts[1] || (kindWords !== windowWords(win) ? kindWords : '');\n  pathSpans(subtitle, app._localHome);")) && verdictOf(/function pathSpans\(el, home\) \{\n  const p = pathLine\(el\.textContent, \{ home \}\);[^]*?x\.textContent = s; return x; \}\)\);\n\}/.test(TB) && !/function pathSpans[^]*?innerHTML[^]*?\nfunction paintTaskbarText/.test(TB)),
+    'the painter: the line as before, then a PATH redrawn as its two spans — each string by textContent, never markup');
+  ok(gateOf(/\.taskbar-item \{[^}]*max-width: 200px; min-width: 90px;[^}]*flex: 1 1 0;/.test(SC)) && verdictOf(/\.tb-path > \.tb-path-head \{ flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}\n\.tb-path > \.tb-path-tail \{ flex: 0 0 auto; max-width: 100%;/.test(SC)),
+    'the stylesheet: ONE width for every tile (an equal share, the cap 200, the floor 90 kept) and a path\'s head that gives way before its last folder');
+  const plOne = await patched('src/lib/taskbar-line.js', [['  return at > 0 && !(drive && at < 3) ? { head: lead + p.slice(0, at), tail: p.slice(at) } : { head: lead, tail: p };', '  return { head: \'\', tail: s };']], 'line-one-text');
+  { const red = lineTable(plOne.pathLine).filter(([, g, w]) => !same(g, w)).map(([n]) => n);
+    ok(red.length >= 10 && red.includes('a deep folder under this machine\'s home: the head «~/…», the last folder its own'), `CONTROL the release's one text (the line whole, cut at its end; the home long): RED by name on ${red.length} rows`, red); }
+}
+
 // ── §4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 console.log('§4 the cascade that buries nothing (window-min-size.js cascadeBox)');
 const cascadeRun = (cb, ws, size, n = 3, start = 0) => {
