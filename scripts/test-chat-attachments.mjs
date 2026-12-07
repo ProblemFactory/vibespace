@@ -290,7 +290,7 @@ console.log('⑥ many at once');
   const dec2 = ROUTES.base64Decoder(), o2 = []; dec2.on('data', (b) => o2.push(b)); for (const p of parts) dec2.write(Buffer.from(p)); dec2.end(); await new Promise((r) => dec2.on('end', r));
   ok(verdictOf(Buffer.concat(o2).equals(PNG(12, 777))), 'the decode is block by block: any split of the base64 into reads gives the same bytes');
   const rt = read('src/routes/chat-attachments.js');
-  ok(gateOf(/fh\.createReadStream\(\{ start: p\.start, end: p\.end - 1 \}\)/.test(rt)) && gateOf(/rs\.pipe\(base64Decoder\(\)\)\.pipe\(res\)/.test(rt)) && !/readFile/.test(rt.replace(/\/\*[\s\S]*?\*\//g, '')), 'the hub streams the picture\'s byte range of the file through the decoder — never the transcript line held twice');
+  ok(gateOf(/fh\.createReadStream\(\{ start: p\.start, end: p\.end - 1 \}\)/.test(rt)) && gateOf(/const dec = base64Decoder\(\); dec\.on\('error'/.test(rt) && /rs\.pipe\(dec\)\.pipe\(res\)/.test(rt)) && !/readFile/.test(rt.replace(/\/\*[\s\S]*?\*\//g, '')), 'the hub streams the picture\'s byte range of the file through the decoder — never the transcript line held twice');
 }
 
 console.log('⑦ files a person dropped');
