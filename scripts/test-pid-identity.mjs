@@ -841,6 +841,29 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const idx = K.askDriverDaemon(ha, { bin: '/stand-in', roots: KR, what: 'session s-out', ...q, run: answer({ active: true, pid: da.pid, socketDir: os.tmpdir() }) });
     ok(!!ida && ida.pid === da.pid && ha.ids.has(da.pid) && idd === null && idn === null && ido === null && idx === null && ha.left.some((x) => /session s-deaf: the driver did not answer \(ETIMEDOUT\)/.test(x.why)) && ha.left.some((x) => /session s-old: the pid the driver named was not born since this run/.test(x.why)) && ha.left.some((x) => /session s-out: its daemon's socket folder .* is not under/.test(x.why)),
       'law 8: the driver ASKED — its answer naming a daemon (socket folder under the root, born since the run) is held; a driver that does not answer, a daemon older than the run, a socket folder outside: left and said; no daemon: nothing');
+    // ── LAW 8b (主开发 r9693, the held ends' follow): A HUB's DEVICE AGENT by its OWN birth record, the root by the agent's own rule (pinned to
+    // src/agentd/lock-holder.js rootOfEnviron), held ONLY under the run's own roots; either root name planted to a folder outside the run:
+    // nothing read or held, said. RED: the copy without the root law reads that other agent's birth and holds it
+    {
+      const LH = require(path.join(REPO, 'src/agentd/lock-holder.js'));
+      const envText = (e) => Object.entries(e).map(([k, v]) => `${k}=${v}`).join('\0');
+      const ENVS = [{ HOME: '/h1' }, { HOME: '/h1', VIBESPACE_AGENTD_ROOT: '/a' }, { HOME: '/h1', VIBESPACE_DEVICE_ROOT: '/d', VIBESPACE_AGENTD_ROOT: '/a' }, { PATH: '/bin' }];
+      const pinned = ENVS.every((e) => K.agentRootOf(e) === LH.rootOfEnviron(envText(e)));
+      const OUT = scratch('keeper-tab-agent-out'), HOMEA = path.join(KR, 'agent-home'), OUTROOT = path.join(OUT, 'agentd');
+      const birth = (root, id) => { fs.mkdirSync(path.join(root, 'state'), { recursive: true }); fs.writeFileSync(path.join(root, 'state', 'agentd.birth'), JSON.stringify({ pid: id.pid, start: 'l' + id.starttime, boot: 'boot-this' })); };
+      const ours = put(n(60), 106000), other = put(n(61), 106100);
+      birth(path.join(HOMEA, '.vibespace', 'agentd'), ours); birth(OUTROOT, other);
+      const hg = held(), ig = K.holdAgentBirth(hg, { env: { HOME: HOMEA }, roots: KR, ...q });
+      const hdv = held(), idv = K.holdAgentBirth(hdv, { env: { HOME: HOMEA, VIBESPACE_DEVICE_ROOT: OUTROOT }, roots: KR, ...q });
+      const hag = held(), iag = K.holdAgentBirth(hag, { env: { HOME: HOMEA, VIBESPACE_AGENTD_ROOT: OUTROOT }, roots: KR, ...q });
+      const outside = (h) => h.left.some((x) => /is not under .* by its own path — another agent's: nothing of it is read or held/.test(x.why));
+      ok(pinned && !!ig && ig.pid === ours.pid && hg.ids.has(ours.pid) && idv === null && hdv.ids.size === 0 && outside(hdv) && iag === null && hag.ids.size === 0 && outside(hag),
+        'law 8b (r9693): a hub\'s device agent by its own birth record, the root by the agent\'s own rule (pinned to lock-holder\'s rootOfEnviron), held under the run\'s own root; either root name planted to a folder outside the run: nothing read or held, said', { pinned, ig, hg: [...hg.ids.keys()], hdv: hdv.left.map((x) => x.why), hag: hag.left.map((x) => x.why) });
+      const KA = await import(pathToFileURL(plant('agent-root', "  if (!rs.some((r) => tiedUnder(root, r, { lstat: o.lstat }))) { held.leave(", "  if (false) { held.leave(")).href);
+      const hr = KA.createHeld(q), ir = KA.holdAgentBirth(hr, { env: { HOME: HOMEA, VIBESPACE_DEVICE_ROOT: OUTROOT }, roots: KR, ...q });
+      ok(!!ir && hr.ids.has(other.pid), 'law 8b RED (the held end as lined at 4d58f2e0b, no root law): a root name planted to a folder outside the run — ANOTHER agent\'s birth is read and that agent HELD (the end would signal it)', { ir, held: [...hr.ids.keys()] });
+      try { fs.rmSync(OUT, { recursive: true, force: true }); } catch { }
+    }
     // ── THE FENCE's FAMILIES (主开发 r8537), one line of the helper each, judged in-process
     // F4: the seven session names a program is never handed
     const sess = K.withoutSession({ PATH: '/bin', HOME: '/h', DISPLAY: ':0', WAYLAND_DISPLAY: 'w', XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'unix:x', XAUTHORITY: '/a', TMPDIR: '/t', XDG_RUNTIME_DIR: '/r' });
