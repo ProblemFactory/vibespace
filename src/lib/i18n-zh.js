@@ -6432,6 +6432,7 @@ export default {
   "session {id}": "会话 {id}",
   "started {ago}": "{ago}启动",
   "Not running": "未运行",
+  "Its browser is not answering — Stop ends it, and the conversation's next command starts a new one": "它的浏览器没有响应 —— 按停止会结束它，这个对话的下一条命令会启动一个新的",
   "Could not stop the browser": "无法停止浏览器",
   "Stopped {label}": "已停止 {label}",
   "Stop this browser now — the conversation's next command starts it again (a login in it is gone)": "立即停止这个浏览器 — 该对话的下一条命令会重新启动它（其中的登录会丢失）",

@@ -651,7 +651,7 @@ export function verdictJudged(v, { ranDriver = false } = {}) {
 }
 
 /** The keeper census's own environment names (src/browser-facts.js DAEMON_ENV; test-pid-identity pins the two equal) */
-export const DAEMON_ENV_NAMES = Object.freeze(['AGENT_BROWSER_DAEMON', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SESSION', 'AGENT_BROWSER_CDP', 'XAUTHORITY']);
+export const DAEMON_ENV_NAMES = Object.freeze(['AGENT_BROWSER_DAEMON', 'AGENT_BROWSER_CONFIG', 'AGENT_BROWSER_SESSION', 'AGENT_BROWSER_NAMESPACE', 'AGENT_BROWSER_CDP', 'XAUTHORITY']);   // B-346d r9766 (a): the namespace with the session, as the product's
 /** THE RUN's OWN PROCESS TABLE (主开发 r8939 (4)): handed as a keeper's daemonTable seam, or read as a leg's census rows — never the
  *  machine's listing. One row for each process the held set holds that is still that identity (its start read before and after its
  *  command line): its argv, its parent and start, when it started; and, for a driver's own process only, the named entries of its

@@ -75,6 +75,16 @@ const FLUSH_MS = 150;
 const APPEND_DEBOUNCE_MS = 600;
 
 /** takeover C3: an ephemeral browser's state in the device's words. */
+/** B-346d (主开发 r9766): THE PRESS IS REAL — a conversation's browser's Stop: offered while it runs, AND while its own daemon still
+ *  stands though the record is not live (`e.silent`: the keeper's mark — its start found that daemon still the same process and not
+ *  answering, and told the person to press Stop here); never a greyed control under a hint → { enabled, title } */
+export function ephemeralStopOf(e) {
+  if (!e) return { enabled: false, title: t('Not running') };
+  if (!e.live && e.silent) return { enabled: true, title: t('Its browser is not answering — Stop ends it, and the conversation\'s next command starts a new one') };
+  if (!e.live) return { enabled: false, title: t('Not running') };
+  // lane browser-resume (§3.9): what a stop keeps is said from the kept fact (its logins + tabs, tabs only, or nothing)
+  return { enabled: true, title: e.kept && e.kept.kind === 'checking' ? t('Stop this browser now — the conversation\'s next command starts it again (what it keeps is still being checked)') /* B-7a30: its folder not checked yet — never a claim either way */ : (e.kept && e.kept.kind === 'full' ? t('Stop this browser now — its logins and tabs are kept; the conversation\'s next command starts it again') : (e.kept ? t('Stop this browser now — its tabs are kept, a login in it is not; the conversation\'s next command starts it again') : t('Stop this browser now — the conversation\'s next command starts it again (a login in it is gone)'))) };
+}
 export function ephemeralStateText(e) {
   if (!e) return '';
   if (e.state === 'ready') return e.adopted ? t('running (adopted)') : t('running');
@@ -1202,9 +1212,9 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     displayLine(st, e.display);
     cell(row, 'bprof-age', e.startedAt ? t('started {ago}', { ago: agoText(Date.now() - Number(e.startedAt)) }) : '');
     const stop = el('button', 'file-tool-btn bprof-btn bprof-stop', t('Stop'));
-    stop.disabled = !e.live;
-    // lane browser-resume (§3.9): what a stop keeps is said from the kept fact (its logins + tabs, tabs only, or nothing)
-    stop.title = !e.live ? t('Not running') : e.kept && e.kept.kind === 'checking' ? t('Stop this browser now — the conversation\'s next command starts it again (what it keeps is still being checked)') /* B-7a30: its folder not checked yet — never a claim either way */ : (e.kept && e.kept.kind === 'full' ? t('Stop this browser now — its logins and tabs are kept; the conversation\'s next command starts it again') : (e.kept ? t('Stop this browser now — its tabs are kept, a login in it is not; the conversation\'s next command starts it again') : t('Stop this browser now — the conversation\'s next command starts it again (a login in it is gone)')));
+    const so = ephemeralStopOf(e);   // B-346d r9766: offered while it runs, and while its own silent daemon still stands (never greyed under a hint)
+    stop.disabled = !so.enabled;
+    stop.title = so.title;
     stop.onclick = async () => { stop.disabled = true; const r = await act(`/api/browser/profiles/${encodeURIComponent(String(e.profileId || ''))}/stop`, jsonInit('POST'), t('Could not stop the browser')); if (r) showToast(t('Stopped {label}', { label: String(e.label || '') }), { duration: 4000 }); load(); };
     row.appendChild(stop);
     return row;
