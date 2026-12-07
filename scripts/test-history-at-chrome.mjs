@@ -285,23 +285,29 @@ try {
     const st = await P.ev(`(() => { const v = ${VIEW(H.S0)}; return { back: window.__sentBack, info: window.__info, moved: window.__moved, ws: v._windowStart, row: ${rowOf} }; })()`);
     const lines = asks.map((x) => (/[?&]at=1&endLine=(\d+)/.exec(x) || [])[1]).filter(Boolean).map(Number);
     const realIds = await P.ev(`window.__fetches.filter((x) => x.at >= ${t} && !x.stub && /[?&]before=/.test(x.url)).length`);
-    // r9479 (6): a road that drew nothing must have said the true end — two more wheels at the top, then its cards above the window or its row
-    await wheel(); await wheel(); await sleep(600);
-    const end = await P.ev(`(() => { const v = ${VIEW(H.S0)}; return { gapCards: v._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]').length, endRow: ${rowOf} }; })()`);
-    return { H, back: st && st.back, info: st && st.info, moved: st && st.moved, ws: st && st.ws, row: st && st.row, lines, line: lines.includes(20) ? 'at=1&endLine=20' : null, realIds, gapCards: end && end.gapCards, endRow: end && end.endRow, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
+    // r9479 (6): a road that drew nothing must have READ TO THE TRUE END — the page's own state (the road reached the file's first line:
+    // nothing earlier), never only its «No earlier messages» row, which says itself once and hides after 2.5 s; wheels at the top until
+    // the road's cards stand above the window or its end is reached (each wheel is the person's own ask)
+    let end = null;
+    for (let k = 0; k < 8; k++) {
+      end = await P.ev(`(() => { const v = ${VIEW(H.S0)}; return { gapCards: v._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]').length, atStart: v._atStart === true, hasEarlier: v._hasEarlier(), endRow: ${rowOf} }; })()`);
+      if (!end || end.gapCards > 0 || end.atStart) break;
+      await wheel();
+    }
+    return { H, back: st && st.back, info: st && st.info, moved: st && st.moved, ws: st && st.ws, row: st && st.row, lines, line: lines.includes(20) ? 'at=1&endLine=20' : null, realIds, gapCards: end && end.gapCards, atStart: end && end.atStart, hasEarlier: end && end.hasEarlier, endRow: end && end.endRow, index: asks.filter((x) => x.includes('/api/session-messages') && /[?&]offset=/.test(x)).length, rounds: r };
   };
-  // a road that read: cards above the window, or the true end said (the line road reached the file's first line) — never nothing
-  const readOrEnd = (H) => (H.gapCards > 0 || /^info: No earlier messages/.test(H.endRow || ''));
+  // a road that read: cards above the window, or the true end reached (the line road read to the file's first line: nothing earlier)
+  const readOrEnd = (H) => (H.gapCards > 0 || (H.atStart === true && H.hasEarlier === false));
   const TAIL20 = 'v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: 20 }';
   const REFUSE_ID = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : null)`;
   const H1 = await sentBack('h1', TAIL20);
-  check(`H1 (r9361): the window at the hub's first card (at ${H1.ws}), its first older page SENT BACK by name (range-not-ready) — the page takes the LINE road from the resident's start (${H1.line ? 'at=1&endLine=20 asked' : 'NOT asked'}), the road that can read, and it read: ${H1.gapCards} cards above the window or the true end («${H1.endRow}»)`, H1.back >= 1 && H1.ws === 0 && !!H1.line && readOrEnd(H1), H1);
+  check(`H1 (r9361): the window at the hub's first card (at ${H1.ws}), its first older page SENT BACK by name (range-not-ready) — the page takes the LINE road from the resident's start (${H1.line ? 'at=1&endLine=20 asked' : 'NOT asked'}), the road that can read, and it read: ${H1.gapCards} cards above the window or the true end (${H1.atStart ? 'read to the file\'s first line' : 'NOT reached'})`, H1.back >= 1 && H1.ws === 0 && !!H1.line && readOrEnd(H1), H1);
   const H2 = await sentBack('h2', `${TAIL20}; v._atBackRoad = () => 'index'`);
   check(`H2 — RED CONTROL (today's rule planted: a first page sent back goes to the index road, where the window at the hub's first card reads nothing): NOTHING loaded (${H2.line ? 'a line ask' : 'no line ask'}, ${H2.index} index ask), NOTHING said (${H2.row ? 'a row' : 'no row'})`, H2.back >= 1 && H2.ws === 0 && !H2.line && !H2.row, H2);
   // 主开发 r9421 (b): NO resident start known — the page asks the hub for it ONCE (the release's info ask; PLANTED: the hub's answer says
   // line 20) and takes the line road from it; RED: today's leg, which never asks, can only speak
   const H3 = await sentBack('h3', 'v._gapBounds = null', `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { gap: { tailStartLine: 20, totalLines: 40 } } : null)`);
-  check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}), and it read: ${H3.gapCards} cards or the true end («${H3.endRow}»); no error row`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && readOrEnd(H3) && !(H3.row && /^error:/.test(H3.row)), H3);
+  check(`H3 (r9421 (b)): with NO resident start known the page ASKS the hub for it once (${H3.info} info ask) and takes the line road from what it says (asked: ${JSON.stringify(H3.lines)}), and it read: ${H3.gapCards} cards or the true end (${H3.atStart ? 'read to the file\'s first line' : 'NOT reached'}); no error row`, H3.back >= 1 && H3.ws === 0 && H3.info === 1 && H3.lines.includes(20) && readOrEnd(H3) && !(H3.row && /^error:/.test(H3.row)), H3);
   const H3r = await sentBack('h3r', 'v._gapBounds = null; v._atLearnStart = async () => ({ ok: true })');
   check(`H3r — RED CONTROL (today's leg planted: the start never asked): nothing asked (${H3r.info} info ask, lines ${JSON.stringify(H3r.lines)}), only words («${H3r.row}»)`, H3r.back >= 1 && H3r.info === 0 && H3r.lines.length === 0 && typeof H3r.row === 'string', H3r);
   // 主开发 r9479 (2), THE BAND — A MUST: the hub's PRESENT start (12, said with its answer, PLANTED) BELOW the first line the window was drawn
@@ -310,7 +316,7 @@ try {
   // and nothing says so
   const LOWER = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true, tailStartLine: 12 } : null)`;
   const H4 = await sentBack('h4', TAIL20, LOWER);
-  check(`H4 — THE BAND (r9479 (2)): the hub's present start (12) below the window's own first line (20) — the line road reads up to the window's line (asked: ${JSON.stringify(H4.lines)}), so the band is in the range it reads; and it read: ${H4.gapCards} cards or the true end («${H4.endRow}»)`, H4.back >= 1 && H4.lines.includes(20) && !H4.lines.includes(12) && readOrEnd(H4) && !(H4.row && /^error:/.test(H4.row)), H4);
+  check(`H4 — THE BAND (r9479 (2)): the hub's present start (12) below the window's own first line (20) — the line road reads up to the window's line (asked: ${JSON.stringify(H4.lines)}), so the band is in the range it reads; and it read: ${H4.gapCards} cards or the true end (${H4.atStart ? 'read to the file\'s first line' : 'NOT reached'})`, H4.back >= 1 && H4.lines.includes(20) && !H4.lines.includes(12) && readOrEnd(H4) && !(H4.row && /^error:/.test(H4.row)), H4);
   const H4r = await sentBack('h4r', `${TAIL20}; v._atAdoptStart = (d) => { if (d && Number.isInteger(d.tailStartLine)) v._gapBounds = { ...(v._gapBounds || {}), tailStartLine: d.tailStartLine }; }`, LOWER);
   check(`H4r — RED CONTROL (the pick form's rule planted: the hub's lower start taken): the line road reads up to 12 (asked: ${JSON.stringify(H4r.lines)}) — the band 12–19 read by no road, and nothing said (${H4r.row ? '«' + H4r.row + '»' : 'no row'})`, H4r.back >= 1 && H4r.lines.includes(12) && !H4r.lines.includes(20) && !(H4r.row && /^error:/.test(H4r.row)), H4r);
   // 主开发 r9479 (2) «or the row says so» + (3): the band's range refused for a cause FINAL for this file (over-budget, PLANTED on the line
@@ -338,7 +344,7 @@ try {
   const ONCE_ID = `(u) => (/[?&]before=/.test(u) && !window.__once ? (window.__once = 1, { refused: 'range-not-ready', why: 'slab', at: true }) : null)`;
   const STALE = `s._gapFile = 'x0x0x0x0x0x0x0x0'`;
   const K1 = await sentBack('k1', `${TAIL20}; ${STALE}`, ONCE_ID);
-  check(`K1 (law 1): the line asked with another file's mark is refused BY THE HUB (${K1.moved} file-moved) — the road goes on BY ID in the present file (${K1.realIds} ask by id after it) and reads: ${K1.gapCards} cards or the true end («${K1.endRow}»); no error row`, K1.moved >= 1 && K1.realIds >= 1 && readOrEnd(K1) && !(K1.row && /^error:/.test(K1.row)), K1);
+  check(`K1 (law 1): the line asked with another file's mark is refused BY THE HUB (${K1.moved} file-moved) — the road goes on BY ID in the present file (${K1.realIds} ask by id after it) and reads: ${K1.gapCards} cards or the true end (${K1.atStart ? 'read to the file\'s first line' : 'NOT reached'}); no error row`, K1.moved >= 1 && K1.realIds >= 1 && readOrEnd(K1) && !(K1.row && /^error:/.test(K1.row)), K1);
   const UNKNOWN = `const m = (v._messages || []).find((x) => x && typeof x.uuid === 'string' && !/-0{11,}1?$/.test(x.uuid)); if (m) m.uuid = 'e7fff000-0000-4000-8000-000000000998'`;
   const K2 = await sentBack('k2', `${TAIL20}; ${STALE}; ${UNKNOWN}`, ONCE_ID);
   const k2Row = K2.H.S0 ? await P.ev(`(() => { const v = ${VIEW(K2.H.S0)}; const el = v._historyStatus; const link = el && el.querySelector('span'); return { press: link ? link.textContent : null, first: (v._messages || [])[0] && v._messages[0].id }; })()`) : null;
