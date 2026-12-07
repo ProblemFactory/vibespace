@@ -1494,7 +1494,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
   // address check as it was (R2); every stamp quieted with no outer found (small (1))
   {
     const DS_FILE = 'src/server/browser-dialogs.js', DOC_LINE = "    await ask(outer, 'doc');   // the standing wrapper speaks to the current document", QUIET_LINE = "    for (const id of all) if (id !== outer) await ask(id, 'quiet');   // every inner one passes straight through: one ask, one record";
-    const keptLeg = async (modPath, { stale = true, outerId = 'CTL-2', commitUrl = 'https://site.example/page', doneWhen = null } = {}) => {
+    const keptLeg = async (modPath, { stale = true, outerId = 'CTL-2', commitUrl = 'https://site.example/page' } = {}) => {
       const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
       await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
       const e = X.w().targets.get('T1'), slot = X.w().pkSlot, verbs = [];
@@ -1503,7 +1503,7 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.world.urlOf = () => 'https://site.example/page';   // the context's own address NOW (a first script may have rewritten it since the commit: R2)
       const b0 = X.calls('Runtime.addBinding').length, w0 = X.calls('Page.createIsolatedWorld').length, i0 = X.world.installs || 0;
       X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: commitUrl, loaderId: 'L2' } } });
-      await until2(() => (doneWhen ? doneWhen(verbs) : X.calls('Page.createIsolatedWorld').length > w0), 1000); await sleep2(20);
+      await until2(() => !!e.pk.keptRun, 1000); await e.pk.keptRun;   // 主开发 r10036 (2): the road's OWN end, by order — never a bound sat out
       const out = { verbs, binding: X.calls('Runtime.addBinding').length - b0, worlds: X.calls('Page.createIsolatedWorld').length - w0, newHooks: (X.world.installs || 0) - i0, ctl: e.pk.ctl.get(7) || null };
       X.D.shutdown();
       return out;
@@ -1511,11 +1511,11 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const told = (o) => o.verbs.filter((x) => x.v === 'doc' || x.v === 'quiet').map((x) => `${x.id}:${x.v}`).sort().join(',');
     const kg = await keptLeg(null);
     ok(told(kg) === 'CTL-1:quiet,CTL-2:doc' && kg.binding === 1 && kg.worlds === 1 && kg.newHooks === 0 && kg.ctl === 'CTL-2', 'B-23e3 SHAPE A (r9945 / r10006), the watch: a commit that KEPT the window — the stamps asked «outer», the OUTER asked «stale»; the outer told «doc», the inner «quiet»; the binding added again with the world\'s name; the reporter put in the live world; NO new hook (no new stamp)', kg);
-    const kn = await keptLeg(null, { stale: false, doneWhen: (v) => v.some((x) => x.v === 'stale') });
+    const kn = await keptLeg(null, { stale: false });
     ok(told(kn) === '' && kn.binding === 0 && kn.worlds === 0 && kn.newHooks === 0, 'B-23e3 SHAPE A: a commit whose outer wrapper is NOT stale (a new window, armed by itself) gets nothing more than the asks — no binding again, no second reporter', kn);
     const ka = await keptLeg(null, { commitUrl: 'https://site.example/page?state=s1' });
     ok(told(ka) === 'CTL-1:quiet,CTL-2:doc' && ka.worlds === 1, 'B-23e3 SHAPE A (r10006 R2): a page whose first script rewrote its own address before the watch looked (the commit said ?state=…, the page now says no query) is still the kept window — re-pointed, its reporter put', ka);
-    const kq = await keptLeg(null, { outerId: 'none', doneWhen: (v) => v.filter((x) => x.v === 'outer').length >= 2 });
+    const kq = await keptLeg(null, { outerId: 'none' });
     ok(told(kq) === '' && kq.worlds === 0, 'B-23e3 SHAPE A (r10006 small (1)): no stamp of the arm stands on the prototype (the page replaced the function) — nothing told, nobody quieted', kq);
     const dsK = fs.readFileSync(path.join(REPO, DS_FILE), 'utf8');
     const MK = mutantCopies('browser-passkey-kept-window', REPO);
@@ -1529,10 +1529,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const kr3 = await keptLeg(docEvery);
     ok(told(kr3) === 'CTL-1:doc,CTL-2:doc', 'B-23e3 SHAPE A RED «the document told to every stamp, no quiet» (r10006 small (4)): both wrappers speak to the current document — the outer calls the inner, TWO reports for one ask (the pure leg reads the two starts)', kr3);
     const addrAsWas = MK.write(DS_FILE, anchored(dsK, '    const all = await pkFindAll(w, sid, Number(ctx));', "    const r = await call(w, 'Runtime.evaluate', { expression: 'String(document.URL)', contextId: Number(ctx), returnByValue: true }, sid);\n    const at = r && r.result && r.result.result ? r.result.result.value : null;\n    if (typeof at !== 'string' || at !== url || e.sid !== sid) return null;\n    const all = await pkFindAll(w, sid, Number(ctx));", 'kept: the address check as it was'), 'kept-address-check');
-    const kr4 = await keptLeg(addrAsWas, { commitUrl: 'https://site.example/page?state=s1', doneWhen: () => false });
+    const kr4 = await keptLeg(addrAsWas, { commitUrl: 'https://site.example/page?state=s1' });
     ok(told(kr4) === '' && kr4.worlds === 0, 'B-23e3 SHAPE A RED «the address check as it was» (R2): the page that rewrote its address is skipped — its asks lost for good while the kb said they are seen', kr4);
     const quietAll = MK.write(DS_FILE, anchored(dsK, '    if (!outer) return { stamps: all.length, outer: 0 };   // nothing of this arm stands there: nothing to point, nothing quieted', "    if (!outer) { for (const id of all) await ask(id, 'quiet'); return { stamps: all.length, outer: 0 }; }", 'kept: quiet with no outer'), 'kept-quiet-all');
-    const kr5 = await keptLeg(quietAll, { outerId: 'none', doneWhen: (v) => v.filter((x) => x.v === 'quiet').length >= 2 });
+    const kr5 = await keptLeg(quietAll, { outerId: 'none' });
     ok(told(kr5) === 'CTL-1:quiet,CTL-2:quiet', 'B-23e3 SHAPE A RED «quieted with no outer» (small (1)): a page that replaced the function gets every wrapper of the arm silenced by a road that then tells no one', kr5);
     // 主开发 r10006 R1: ONE ASK, ONE RECORD AT A SECOND COMMIT — the inner, told «quiet», stays stale for the life of its realm; the outer,
     // told «doc», is not. A second main-frame commit on the same realm: no second reporter. RED: the road on ANY stamp's «stale»
@@ -1544,10 +1544,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return st[id]; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; if (v === 'doc') st[id] = 0; return 1; };
       const w0 = X.calls('Page.createIsolatedWorld').length;
       X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
-      await until2(() => X.calls('Page.createIsolatedWorld').length > w0, 1000); await sleep2(20);
+      await until2(() => !!e.pk.keptRun, 1000); const run1 = e.pk.keptRun; await run1;
       const w1 = X.calls('Page.createIsolatedWorld').length, v1 = verbs.length;
       X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page#two', loaderId: 'L3' } } });
-      await until2(() => verbs.length >= v1 + 3, 1000); await until2(() => X.calls('Page.createIsolatedWorld').length > w1, 300);
+      await until2(() => e.pk.keptRun !== run1, 1000); await e.pk.keptRun;   // r10036 (2): the second road's own end, by order
       const out = { first: w1 - w0, second: X.calls('Page.createIsolatedWorld').length - w1, asked: verbs.slice(v1).map((x) => `${x.id}:${x.v}`) };
       X.D.shutdown();
       return out;
@@ -1570,10 +1570,10 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
       X.world.hook = (args, id) => { const [k, v] = args; verbs.push({ id, v }); if (k !== e.pk.key) return -2; if (v === 'stale') return 1; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };
       const w0 = X.calls('Page.createIsolatedWorld').length;
       X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
-      await until2(() => verbs.length > 0, 40);   // a few looks while the arm is out: nothing is asked of a commit it cannot act on yet
+      await until2(() => !!e.pk.keptOwed, 1000);   // r10036 (2): the commit REMEMBERED — while the pairing is held nothing is asked of it
       const askedWhileOut = verbs.length;
       X.world.hold = null; for (const f of X.world.held.splice(0)) f();   // the pairing answers: the arm ends
-      await until2(() => X.calls('Page.createIsolatedWorld').length > w0, 1000); await sleep2(20);
+      await until2(() => !e.pk.arming && e.pk.armDone, 1000); await (e.pk.keptRun || null);   // the arm's end, then the remembered road's own end (none, in the red)
       const out = { outAtCommit, askedWhileOut, told: told({ verbs }), worlds: X.calls('Page.createIsolatedWorld').length - w0, ended: !e.pk.arming && !!e.pk.armed };
       X.D.shutdown();
       return out;
@@ -1583,6 +1583,46 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     const asWas = MK.write(DS_FILE, anchored(dsK, "    if (e.pk.arming) { e.pk.keptOwed = { fid, url }; return { owed: true }; }   // r10006: remembered — the arm's end runs it", '    if (e.pk.arming) return null;', 'kept: the guard as it was'), 'kept-guard-as-was');
     const kor = await owedLeg(asWas);
     ok(kor.outAtCommit && kor.ended && kor.told === '', 'B-23e3 SHAPE A RED «the guard as it was» (r10006 THE MUST): the commit heard during the pairing is dropped for good — the standing wrapper keeps the dead document, every later ask of that window reaches no one', kor);
+    // 主开发 r10036 (2): ONE REPORTER A DOCUMENT, BY CONSTRUCTION — not by the order of commits. (i) TWO ROADS AT ONCE on one tab, both
+    // reading the outer «stale» before either tells it; (ii) THE ARM's OWN REACH on a kept realm that shows ONE stamp puts a reporter, then
+    // the remembered commit's road puts another. Each ends with ONE reporter on the current document. RED: the put's mark cut
+    const twoRoads = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      await X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open'); await until2(X.armed, 500);
+      const e = X.w().targets.get('T1'), slot = X.w().pkSlot;
+      X.world.docSlots = [slot, slot];
+      X.world.hook = (args, id) => { const [k, v] = args; if (k !== e.pk.key) return -2; if (v === 'stale') return 1; if (v === 'outer') return id === 'CTL-2' ? 1 : 0; return 1; };   // stale until the end: both roads go all the way
+      const w0 = X.calls('Page.createIsolatedWorld').length;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => !!e.pk.keptRun, 1000); const r1 = e.pk.keptRun;
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page#again', loaderId: 'L3' } } });
+      await until2(() => e.pk.keptRun !== r1, 1000); const r2 = e.pk.keptRun;
+      await Promise.all([r1, r2]);
+      const out = { roads: r1 !== r2, reporters: X.calls('Page.createIsolatedWorld').length - w0 };
+      X.D.shutdown();
+      return out;
+    };
+    const reachThenOwed = async (modPath) => {
+      const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+      X.world.hold = new Set(['Runtime.enable']); X.world.held = [];
+      X.D.arm(PID); await until2(() => X.world.held.length > 0, 2000);   // the arm is out, before its reach
+      const e = X.w().targets.get('T1'), slot = X.w().pkSlot;
+      X.world.docSlots = [slot];   // a kept realm that shows ONE stamp
+      X.world.hook = (args, id) => { const [k, v] = args; if (k !== e.pk.key) return -2; if (v === 'pending') return []; if (v === 'stale') return 1; if (v === 'outer') return 1; return 1; };
+      X.f.push({ method: 'Page.frameNavigated', sessionId: 'S-T1', params: { frame: { id: 'T1', url: 'https://site.example/page', loaderId: 'L2' } } });
+      await until2(() => !!e.pk.keptOwed, 1000);   // the commit remembered while the arm is out
+      const w0 = X.calls('Page.createIsolatedWorld').length;
+      X.world.hold = null; for (const f of X.world.held.splice(0)) f();   // the arm goes on: its reach meets the kept realm's one stamp
+      await until2(() => !e.pk.arming && e.pk.armDone, 2000); await (e.pk.keptRun || null);
+      const out = { owed: true, armed: !!e.pk.armed, reporters: X.calls('Page.createIsolatedWorld').length - w0 };
+      X.D.shutdown();
+      return out;
+    };
+    const tr = await twoRoads(null), ro = await reachThenOwed(null);
+    ok(tr.roads && tr.reporters === 1 && ro.armed && ro.reporters === 1, 'B-23e3 SHAPE A (r10036 (2)) ONE REPORTER A DOCUMENT, BY CONSTRUCTION: two roads at once on one tab, and the arm\'s own reach on a one-stamp kept realm followed by the remembered commit\'s road — each ends with ONE reporter on the current document (the second put refused by the document\'s mark)', { tr, ro });
+    const noMark = MK.write(DS_FILE, anchored(dsK, '    if (mark && at.get(String(fid)) === mark) return;\n', '', 'kept: no mark at the put'), 'kept-no-mark');
+    const trR = await twoRoads(noMark), roR = await reachThenOwed(noMark);
+    ok(trR.reporters === 2 && roR.reporters === 2, 'B-23e3 SHAPE A RED «no mark at the put» (r10036 (2)): each order puts a SECOND reporter on the same document — two records, two prompts for one ask', { trR, roR });
   }
 }
 
