@@ -55,6 +55,8 @@
 //   ⑱ A HIT THAT DOES NOT LAND — a paired machine's file with no gap takes the card list (hits with their index); a hit whose jump draws
 //      no card is said in one sentence (its cause when known) and nothing is revealed; a landing where no card's id equals the hit's is
 //      said too — REDS: the file road for every device conversation, today's _revealNearest fallback, the silent id compare (d)
+//      — the pick form (主开发 r9687 (a)): a late jump's sentence judged by its PRESS — two presses, the first's jump slow and empty, the
+//      second landed on a drawn hit: no miss sentence — RED: today's guard (the search only)
 //   ⑲ ENTER TRIES AGAIN — in the failed state, and stopped past AGAIN_MAX, the box's Enter asks the first page again — RED: today's Enter
 //   ⑳ ONE ASK AN ASKER AND A FILE — two askers of one file both answer; the same asker's newer ask supersedes; the route hands the
 //      checked token down (another shape ignored); the page sends one token a bar — RED: the file-only key
@@ -1010,6 +1012,28 @@ SECT.push(['⑱', Date.now()]);
   const d1r = await landScene(SILENT, { jump: other, drawnAfter: [other] });
   ok(J(d1.seen) === J([['near', 'gap:m:msg_e5h000000a']]) && d1.status === '1/1 · The message of this result was not found where the jump landed, so the nearest match is shown' && J(d1r.seen) === J(d1.seen) && saysNone(d1r),
     `(d) the jump landed where no drawn card's id equals the hit's: the nearest match shown AND said — «${d1.status}»; RED (the release of this unit): the same card shown, «${d1r.status}» — nothing said`, { d1, d1r });
+  // r9687 (a): A LATE JUMP's SENTENCE IS JUDGED BY ITS PRESS — the first press goes to a hit past the window (its jump read slow, then
+  // empty); before it comes back the second press lands on a hit that IS drawn: the bar keeps that landing's words, nothing «could not be shown»
+  const DRAWN = { id: `${SIDKEY}:m:msg_e5h000000b`, index: 3, line: 120, ts: T0 + 120, role: 'assistant', preview: 'lantern' };
+  const drawnEl = { dataset: { msgId: DRAWN.id }, isConnected: true };
+  const lateScene = async (CSm) => {
+    let release = null; const slow = new Promise((r) => { release = r; });
+    const seen = [];
+    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => [drawnEl] }, _serverSearchResults: [HITX, DRAWN], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
+      _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e]),
+      _jumpToFileMatch: async () => { await slow; return null; }, _jumpMissOf: () => 'empty' });
+    const first = cs._jumpToSearchResult(0);   // the first press: its jump read still out
+    cs._searchNav(1);                          // the second press: hit 2, drawn — landed at once
+    const landed = cs._searchStatus.textContent;
+    release(); await first;                    // the first press's jump comes back with no card, after the second landed
+    return { seen, landed, status: cs._searchStatus.textContent };
+  };
+  const LATE = await bundleSearch(anchored(CS_SRC, '      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out — its words stand\n', '', "today's guard: the search only"));
+  const a1 = await lateScene(CS), a1r = await lateScene(LATE);
+  ok(a1.landed === '2/2' && a1.status === '2/2' && J(a1.seen) === J([['in', DRAWN.id]]),
+    `(a) a late jump writes nothing: the second press landed on its drawn hit («${a1.landed}»), the first press's jump came back empty after it — the bar still says «${a1.status}», nothing more revealed`, a1);
+  ok(a1r.landed === '2/2' && a1r.status === `2/2 · ${W1}: this window cannot open that part of the conversation`,
+    `RED (today's guard, the search only): the first press's empty jump writes «${a1r.status}» beside a hit that IS shown`, a1r);
 }
 
 console.log('§⑲ ENTER TRIES AGAIN (主开发 r9484 (a)): «press Enter to try again» is true — in the failed state, and stopped past AGAIN_MAX, Enter searches again');

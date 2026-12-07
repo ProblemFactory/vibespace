@@ -537,6 +537,9 @@ class ChatSearch {
     // reader off the hit. The reveal still writes its own _lastRevealAt (chat-view-seek's c-v restore reads its arm by it)
     this._onNav?.('search');
     this._landMiss = null;   // r9484: an earlier hit's «could not be shown» goes with the next landing
+    // r9687 (a): A LANDING IS JUDGED BY ITS PRESS, never by its search alone — each landing takes its own token; a jump that comes back
+    // after a newer press has landed writes nothing (no «could not be shown» beside a hit that IS shown, no reveal of the older hit)
+    const press = (this._landPress = (this._landPress || 0) + 1);
 
     // E5 (主开发 r9267 (9)): THE LANDING. A hit names its card's id: the card already DRAWN whose id equals it (its record part — never
     // a time neighbour) is revealed at once. Else a hit the hub's own list holds (`index`: the window's own index space) pages that index
@@ -554,6 +557,7 @@ class ChatSearch {
       // NOTHING is revealed in its place: never a neighbour shown as the hit (a hit with no line to go to; a jump that drew no card)
       if (!this._jumpToFileMatch || !Number.isFinite(hit.line)) { this._sayLandMiss('place'); return; }
       const el = await this._jumpToFileMatch(hit);
+      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out — its words stand
       if (!el) { if (results === this._serverSearchResults) this._sayLandMiss((typeof this._jumpMissOf === 'function' && this._jumpMissOf()) || 'none'); return; }   // its search still the bar's
       // Expand the anchor and its neighbours so a match in an adjacent
       // (collapsed) tool card can still be highlighted + scrolled to.
