@@ -2484,9 +2484,9 @@ function create(engineCtx) {
   /** C5 unit C (主开发 r9321): the asker's own conversation keys BY ACCOUNT, built once an ask (each account then reads its own only) */
   function ownKeysGrouped() {
     const by = new Map();
-    // r9765 (b): grouped by an ACCOUNT's own id as the prefix (as every other reader), never by the first slash
+    // r9765 (b), r9879 (4): grouped by the LONGEST known account id that prefixes the key (an id may hold a slash), never by the first
     const ids = new Set(adapterRecords().adapters.map((r) => String(r.id)));
-    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; let i = key.indexOf('/'); while (i > 0 && !ids.has(key.slice(0, i))) i = key.indexOf('/', i + 1); if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
+    for (const key of CG.ownConversationKeys()) { if (typeof key !== 'string') continue; let i = -1; for (let j = key.indexOf('/'); j > 0; j = key.indexOf('/', j + 1)) if (ids.has(key.slice(0, j))) i = j; if (i <= 0) continue; const acct = key.slice(0, i); const l = by.get(acct); if (l) l.push(key); else by.set(acct, [key]); }
     return by;
   }
   function knowsOlder(ctx, rec, view, reachOf, ownBy, ruleMay, { all = true, ownOf = null } = {}) {
