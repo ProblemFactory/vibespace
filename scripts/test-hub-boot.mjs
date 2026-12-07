@@ -1018,7 +1018,7 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
     let got = null; try { got = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { got = null; }
     const mode = (d) => { try { return (fs.statSync(d).mode & 0o777).toString(8); } catch { return null; } };
     hub.stop();
-    return { root, ready, got, tmpMode: mode(path.join(root, 'tmp')), xrMode: mode(path.join(root, 'xr')), xrMade: fs.existsSync(path.join(root, 'xr')) };
+    return { root, ready, got, hubTmp: hub.tmp, tmpMode: mode(path.join(root, 'tmp')), xrMode: mode(path.join(root, 'xr')), xrMade: fs.existsSync(path.join(root, 'xr')) };
   };
   try {
     const s = await sceneOf(HB, 'hb-scrub', () => ({}));
@@ -1029,13 +1029,16 @@ console.log('⑬ the starter hands the hub the caller\'s env through the one scr
     ok(g.XAUTHORITY === SET_XAUTH, 'a name the caller SET (its value differs from this process\'s own) stands at the hub as set', { XAUTHORITY: g.XAUTHORITY });
     ok(g.TMPDIR === path.join(s.root, 'tmp') && g.XDG_RUNTIME_DIR === path.join(s.root, 'xr') && s.tmpMode === '700' && s.xrMode === '700',
       'the hub\'s temp and runtime folders are the root\'s own — <root>/tmp and <root>/xr, 0700 — never the run\'s (they go with the root)', { TMPDIR: g.TMPDIR, XDG_RUNTIME_DIR: g.XDG_RUNTIME_DIR, tmpMode: s.tmpMode, xrMode: s.xrMode });
+    ok(s.hubTmp === g.TMPDIR && s.hubTmp === path.join(s.root, 'tmp'),
+      'the hub object SAYS the temp folder the starter handed it (hub.tmp = <root>/tmp, the TMPDIR the hub read): a reader of the hub\'s temp places asks it (主开发 r9859), never its own os.tmpdir()', { hubTmp: s.hubTmp, TMPDIR: g.TMPDIR });
     const own = await sceneOf(HB, 'hb-scrub-own', (root) => { const x = path.join(root, 'home', 'run'); fs.mkdirSync(x, { recursive: true, mode: 0o700 }); return { XDG_RUNTIME_DIR: x }; });
     ok(own.ready && !!own.got && own.got.XDG_RUNTIME_DIR === path.join(own.root, 'home', 'run') && !own.xrMade,
       'a runtime folder the caller names under its root stands as named — the starter makes no <root>/xr for it (the three suites that hand one)', { XDG_RUNTIME_DIR: own.got && own.got.XDG_RUNTIME_DIR, xrMade: own.xrMade });
     // RED: the release's starter, on a copy — the caller's env as it is
-    const REL = await mutant('scrub-release', patch('env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST,', 'env: { ...env, HOST: env.HOST || HUB_HOST,'));   // stale-pins: kept — the release's spawn planted back as the red control
+    const TMPLINE = HB_SRC.split('\n').find((l) => l.startsWith('    tmp: hubEnv.TMPDIR || null,')) || '', noTmp = (src) => { if (!TMPLINE) throw new Error('control patch no longer applies: the hub object\'s tmp line'); return src.replace(TMPLINE + '\n', ''); };
+    const REL = await mutant('scrub-release', noTmp(patch('env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST,', 'env: { ...env, HOST: env.HOST || HUB_HOST,')));   // stale-pins: kept — the release's spawn planted back as the red control
     const r = await sceneOf(REL, 'hb-scrub-red', () => ({}));
-    ok(r.ready && !!r.got && r.got.DISPLAY === ':9071' && r.got.TMPDIR !== path.join(r.root, 'tmp'),
+    ok(r.ready && !!r.got && r.got.DISPLAY === ':9071' && r.got.TMPDIR !== path.join(r.root, 'tmp') && r.hubTmp === undefined,
       `RED CONTROL (the release's starter on a copy): the inherited display reaches the hub (DISPLAY ${JSON.stringify(r.got && r.got.DISPLAY)}) and its TMPDIR is not the root's own — the legs above go red on it`, r.got && { DISPLAY: r.got.DISPLAY, TMPDIR: r.got.TMPDIR });
   } finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 }
