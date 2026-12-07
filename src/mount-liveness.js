@@ -239,6 +239,11 @@ const WORDS = Object.freeze({
   },
   // 主开发 r9714 (8) (its read 2): a remount HELD because a process this hub ended at the mount point has not ended yet — said on the row
   // (never a silent «will retry»), the code's own act named, no promise beyond it
+  heldAfter: {   // r9782 (c): the wait said beside a teardown's cause
+    en: 'the retry waits: the process it ran on has not ended yet; it is connected again at the first check after that process ends',
+    zh: '重试在等待：它原来运行的进程尚未结束；该进程结束后的第一次检查时会重新连接',
+    ja: '再試行は待機中です：実行していたプロセスがまだ終了していません。そのプロセスが終了した後の最初の確認で再接続します',
+  },
   remountHeld: {
     en: 'storage disconnected — the process it ran on has not ended yet; it is connected again at the first check after that process ends',
     zh: '存储已断开 — 它原来运行的进程尚未结束；该进程结束后的第一次检查时会重新连接',
@@ -316,7 +321,11 @@ function clockOf(ms, lang) {
 }
 /** `clock`: the PAGE hands its own formatter (src/lib/page-time.js stampAt: the page's zone, named when the device's differs — the one
  *  every other time on the page is said in: the item, the door, the start; B-edbe's pictures, r7419); the hub's own sentence keeps clockOf */
+/** 主开发 r9782 (c): the causes a held remount is said beside — a teardown's own sentences. */
+const HELD_CAUSES = Object.freeze(['dead', 'gone', 'waitedOut', 'waitedProvider', 'wedgedRetry', 'parked']);
 function wordsFor(key, lang, vars, { clock = null } = {}) {
+  // r9782 (c): «remountHeld» carrying its teardown's cause (`vars.cause`): the cause's own sentence first, the wait beside it
+  if (key === 'remountHeld' && vars && HELD_CAUSES.includes(vars.cause)) return `${wordsFor(vars.cause, lang, vars, { clock })} — ${wordsFor('heldAfter', lang, {}, { clock })}`;
   const w = WORDS[key];
   if (!w) return '';
   const s = w[lang] || w.en;
@@ -325,7 +334,7 @@ function wordsFor(key, lang, vars, { clock = null } = {}) {
 
 const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
 const answered = (b) => b === 'ok' || b === 'error';   // an auth error is an ANSWER: the vendor is reachable
-const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0 });
+const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0, strikeDoor: 0 });
 
 /**
  * One sweep's verdict for one mount.
@@ -422,19 +431,28 @@ function livenessStep(state, w, row) {
       // PAST A BOUND: today's verdicts — the strike road; the door's answer is no witness of silence, so each strike stands on the bound:
       // never a teardown at the first sweep past it (strikes ≥ 2), never at once on a clock the listing alone kept; no CPU patience (M2);
       // its read 2: two strikes never closer than one sweep (STRIKE_GAP_MS — an extra sweep, the fs canary's, never counts one sooner)
+      // r9782 (a): past the EPISODE's bound ONE chain — a listing's strike and a root check's count together (before it each road resets
+      // the other's kind, as the release did), so a root and a listing hanging by turns are torn down, never promised a restart for ever
       const bound = pastEpisode ? `the episode's ${mins(LIMITED.boundMs)} min bound` : `«unanswered»'s ${mins(UNANSWERED.boundMs)} min bound`;
-      const soon = s.silent >= 1 && now - (s.strikeAt || 0) < STRIKE_GAP_MS, n = soon ? s.silent : s.silent + 1;
+      // its read: two strikes of the chain never closer than one sweep, whichever road struck last (`strikeAt`, the listing's too past the bound)
+      const prevN = pastEpisode ? Math.max(s.silent, s.wedged) : s.silent;
+      const soon = prevN >= 1 && now - (s.strikeAt || 0) < STRIKE_GAP_MS, n = soon ? prevN : prevN + 1;
+      // r9782 MUST TWO (M5, M7; its read): the provider's SILENCE is the cause when the state COUNTED it (`unreachableSince`) and this
+      // check is still silent — «gone», that silence's own minutes; otherwise the cause the run showed. The strike says THIS sweep's
+      // witness ((b)): a silent check ⇒ the unreachable road's sentence, and the teardown after it says «gone» while the silence holds
+      const from = Math.min(episode, rootSince), counted = backend === 'hung' && s.unreachableSince > 0;
       if (n >= P.strikes && !soon) {
-        // M7: the cause the witnesses showed — the provider silent to the fresh check («gone»), calls waiting on its provider in the run
-        // («waitedProvider»), else its process ran («waitedOut»); the minutes from the episode's first sweep (the folder's whole trouble)
-        const from = Math.min(episode, rootSince), min = Math.max(1, mins(now - from));
-        const why = backend === 'hung' ? ' and a fresh check got no answer' : s.rootWaited ? ' and calls waited on its provider' : '';
-        return out('dead', `the root check hung while the daemon's own door answered${why} — the folder not answering ${min} min, past ${bound}, ${n} sweeps past it`, {
-          teardown: true, blockMs: 90000, words: backend === 'hung' ? { key: 'gone', vars: { min } } : { key: s.rootWaited ? 'waitedProvider' : 'waitedOut', vars: { min } }, strikes: { n, N: P.strikes }, state: { ...EMPTY } });
+        // M7: the cause the witnesses showed — the provider's silence the state counted («gone», its own minutes), calls waiting on its
+        // provider in the run («waitedProvider»), else its process ran («waitedOut»); the run's minutes from the episode's first sweep
+        const min = Math.max(1, mins(now - from)), quiet = counted ? Math.max(1, mins(now - s.unreachableSince)) : 0;
+        const why = !counted && s.rootWaited ? ' and calls waited on its provider' : '';
+        const tail = backend !== 'hung' ? '' : counted ? `; the fresh checks silent ${quiet} min` : '; its last fresh check got no answer';
+        return out('dead', `the root check hung while the daemon's own door answered${why} — the folder not answering ${min} min${tail}, past ${bound}, ${n} sweeps past it`, {
+          teardown: true, blockMs: 90000, words: counted ? { key: 'gone', vars: { min: quiet } } : { key: s.rootWaited ? 'waitedProvider' : 'waitedOut', vars: { min } }, strikes: { n, N: P.strikes }, state: { ...EMPTY } });
       }
       return out('dead', `the root check hung${still} past ${bound} while the daemon's own door answered (strike ${n} of ${P.strikes})`, {
-        blockMs: hold, words: { key: 'unansweredNext', vars: {} }, strikes: { n, N: P.strikes }, keepQuiet: true,
-        state: { ...s, silent: n, wedged: 0, strikeAt: soon ? s.strikeAt : now, ...run() } });
+        blockMs: hold, words: { key: backend === 'hung' ? 'unreachableRootNext' : 'unansweredNext', vars: {} }, strikes: { n, N: P.strikes }, keepQuiet: true,
+        state: { ...s, silent: n, wedged: 0, strikeDoor: 1, strikeAt: soon ? s.strikeAt : now, unreachableSince: backend === 'hung' ? (s.unreachableSince || now) : answered(backend) ? 0 : s.unreachableSince, ...run() } });
     }
     // the door SILENT in its bound, or no profile (r9711 (3): «dead» as today — its silence is this sweep's own witness, so a HELD check's
     // second strike stands on it) — or NO DOOR: a row with no control socket at all (CephFS's kernel mount), or an rclone daemon whose
@@ -454,7 +472,7 @@ function livenessStep(state, w, row) {
     }
     return out('dead', `the mount's own process did not answer a root check (strike ${n} of ${P.strikes})${door}`, {
       blockMs: hold, words: { key: 'silent', vars: { n, N: P.strikes } }, strikes: { n, N: P.strikes },
-      state: { ...s, silent: n, wedged: 0, ...run() } });
+      state: { ...s, silent: n, wedged: 0, strikeDoor: 0, ...run() } });
   }
   // the process answers its root check (ok, or an error the kernel returned — responsive either way)
   if (list !== 'hung') {
@@ -491,8 +509,20 @@ function livenessStep(state, w, row) {
       state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: since } });   // an outage breaks the chain (r1 #12)
   }
   if (answered(backend)) {   // the vendor answers a fresh process but the daemon's listing hangs
-    const n = s.wedged + 1;
-    if (n >= P.wedgedStrikes) {
+    // r9782 (a): past the episode's bound ONE chain — a root check's strike counts with the listing's; such a teardown names the folder's
+    // cause (never «its listing hung N times in a row», one of them was the root check)
+    // its read: only a strike of the DOOR-ANSWERED root road joins the chain (`strikeDoor` — a silent door's strike is the release's own),
+    // and past the bound two strikes of the chain are never closer than one sweep (STRIKE_GAP_MS, `strikeAt`)
+    const pastB = s.limitedSince > 0 && now - s.limitedSince >= LIMITED.boundMs;
+    const chain = pastB && s.strikeDoor === 1 && Math.max(s.silent, s.wedged) > 0;   // a door-answered root strike stands in this run's chain
+    const base = chain ? Math.max(s.wedged, s.silent) : s.wedged, heldC = pastB && base >= 1 && now - (s.strikeAt || 0) < STRIKE_GAP_MS;
+    const n = heldC ? base : base + 1;
+    if (!heldC && n >= P.wedgedStrikes && chain) {
+      const min = Math.max(1, mins(now - (s.rootSince ? Math.min(s.limitedSince, s.rootSince) : s.limitedSince)));
+      return out('dead', `the listing hung while the provider answered, after the root check hung, past the episode's ${mins(LIMITED.boundMs)} min bound — the folder not answering ${min} min, ${n} sweeps past it`, {
+        teardown: true, blockMs: 90000, words: { key: s.rootWaited ? 'waitedProvider' : 'waitedOut', vars: { min } }, strikes: { n, N: P.wedgedStrikes }, state: { ...EMPTY } });
+    }
+    if (!heldC && n >= P.wedgedStrikes) {
       return out('wedged', `the listing hung ${n} sweeps in a row while the backend answered each time — the daemon is not serving what the vendor serves`, {
         // PARKED only when the provider answered with its listing (`ok`): a refusal (`error` — a dead token) is no wedge a
         // person can lift by reconnecting; the reconnect meets the refusal and says its re-authorize words
@@ -500,7 +530,7 @@ function livenessStep(state, w, row) {
     }
     return out('slow', `the listing took over ${secs(P.listMs)} s; the backend answered (strike ${n} of ${P.wedgedStrikes})`, {
       blockMs: P.slowBlockMs, words: { key: 'slow', vars: { s: secs(P.listMs) } }, strikes: { n, N: P.wedgedStrikes },
-      state: { ...s, silent: 0, wedged: n, slow: s.slow + 1, unreachableSince: 0 } });
+      state: { ...s, silent: 0, wedged: n, slow: s.slow + 1, unreachableSince: 0, ...(pastB ? { strikeAt: heldC ? s.strikeAt : now } : {}) } });
   }
   // backend unknown (no fresh-process probe for this row, or an inconclusive answer): slow, and the wedged chain breaks —
   // UNLESS the listing is the SAME hung probe as before (`held`: «hung (still)»): one listing hung across sweeps is no slow
@@ -519,4 +549,4 @@ function verdictLine(name, v, w) {
   return `[mounts] ${name} ${v.verdict}: attr ${fmt(w.attr)} · list ${fmt(w.list)} · backend ${b} · cpu ${cpu} · strike ${v.strikes.n}/${v.strikes.N}${tail}`;
 }
 
-module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow, UNANSWERED, ROOT_HOLD, STRIKE_GAP_MS, isProfile };
+module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow, UNANSWERED, ROOT_HOLD, STRIKE_GAP_MS, HELD_CAUSES, isProfile };

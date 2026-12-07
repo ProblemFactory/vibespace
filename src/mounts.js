@@ -1142,8 +1142,8 @@ class MountManager {
     try { this.onRemoved?.(m); } catch { }   // its stranded-files notice too (the cap counts live records)
     this._unmountWhy?.delete(id);   // its follow: a press's reason leaves with the record
     this._unmountNotOnDisk?.delete(id);   // B-574d (r4853): …and its «not on disk yet» mark
-    this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);
-    this.unblockPath(mpRemoved);   // r9718 M3: the sweep's block (a hung root's hold) leaves with its record   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
+    this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
+    this.unblockPath(mpRemoved);   // r9718 M3: the sweep's block (a hung root's hold) leaves with its record
     this._rates?.delete(id);   // 主开发 r9302 (4): its daemon's kept rate («paced») leaves with it
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
@@ -1684,8 +1684,31 @@ class MountManager {
   // threadpool — an open file-explorer window pointed at a dead mountpoint
   // stuffed the pool during the 6s probe window and degraded the whole server
   // for minutes even with the watchdog (real outage tail).
-  blockPath(mp, ms) { (this._blockedPaths = this._blockedPaths || new Map()).set(mp, Date.now() + (this._parkHolds(mp) ? Math.max(ms, MountManager.PARK_BLOCK_MS) : ms)); }
-  unblockPath(mp) { if (this._parkHolds(mp)) return; this._blockedPaths?.delete(mp); }   // B-edbe: only _unpark lifts a parked path (it ends the park first)
+  blockPath(mp, ms) {
+    (this._blockedPaths = this._blockedPaths || new Map()).set(mp, Date.now() + (this._parkHolds(mp) ? Math.max(ms, MountManager.PARK_BLOCK_MS) : ms));
+    // r9782: a hung root's HOLD is known by its own value — any other block a road sets since (a mount's start, a teardown's own) is not one
+    if (ms === LIVENESS.ROOT_HOLD.blockMs) (this._holds = this._holds || new Map()).set(mp, this._blockedPaths.get(mp)); else this._holds?.delete(mp);
+  }
+  unblockPath(mp) { if (this._parkHolds(mp)) return; this._blockedPaths?.delete(mp); this._holds?.delete(mp); }   // B-edbe: only _unpark lifts a parked path (it ends the park first)
+  /** r9782: is the block standing on `mp` a hung root's hold (and no other road's since)? */
+  _holdStands(mp) { return !!this._holds?.has(mp) && this._holds.get(mp) === this._blockedPaths?.get(mp); }
+  /** 主开发 r9782 MUST ONE (M3's other half): THE HOLD ENDS WITH THE MOUNT DOWN, WHOEVER TOOK IT DOWN — a daemon that died by itself, a
+   *  kernel mount that left the table: the hold gives way to the release's own short block (the last verdict's slowBlockMs, counted from
+   *  it), so the reconnect is tried as the release tried it; a block another road set since (a mount's start, a teardown's own, a park)
+   *  stands. `lastAt`: the last verdict's time before the mount went down */
+  _endHold(m, lastAt) {
+    const mp = this.pathOf(m);
+    if (!this._holdStands(mp)) return;
+    this.unblockPath(mp);
+    const left = (Number(lastAt) || 0) + LIVENESS.probeCell(rowFor(this, m)).slowBlockMs - Date.now();
+    if (left > 0) this.blockPath(mp, left);
+  }
+  /** r9718 M3 / r9782 (its read): THIS sweep's hold — set at once on a root check known hung, keyed by the record and the generation the
+   *  sweep began with, so a dropped verdict lifts only its own hold, never one a newer mount's check set since. */
+  _holdNow(m, mp, gen0) {
+    this.blockPath(mp, LIVENESS.ROOT_HOLD.blockMs);
+    (this._holdSet = this._holdSet || new Map()).set(`${m.id}:${gen0}`, this._blockedPaths.get(mp));
+  }
   /** B-edbe: is `mp` the path a PARKED record blocked? (an array walk, no fs) */
   _parkHolds(mp) { for (const m of this._state?.mounts || []) { if (!m.parked) continue; let pmp = m.parked.mp || ''; if (!pmp) { try { pmp = this.pathOf(m); } catch { continue; } } if (pmp === mp) return true; } return false; }
   /** B-edbe: the manager's clock for the park's ladder (a suite hands one in; the hub reads its own) */
@@ -2116,7 +2139,7 @@ class MountManager {
     // B-91aa: a probe that got NO ANSWER (the starter dead or slow) is no witness at all — the table is not asked, the
     // verdict stands as it was (a false «down» would strike, heal or remount a healthy mount)
     if (attr.state === 'unknown' || list.state === 'unknown') return { verdict: 'unknown', unknown: true, health: 'unknown', teardown: false };
-    if (attr.state === 'hung') this.blockPath(mp, LIVENESS.ROOT_HOLD.blockMs);   // r9718 M3 (_doorOf)
+    if (attr.state === 'hung') this._holdNow(m, mp, gen0);   // r9718 M3 (_doorOf)
     let backend = st('skipped'), pacer = null, stacks = null, paced = null, door = null;
     const rootHung = attr.state === 'hung' && row.rclone !== false;
     if ((list.state === 'hung' || rootHung) && row.rclone !== false) {
@@ -2175,8 +2198,10 @@ class MountManager {
     this._liveness = this._liveness || new Map();
     const prev = this._liveness.get(m.id), was = prev?.verdict;   // B-edbe: «limited» is said ONCE an episode (r9302 (2): a new daemon's state is empty — a new one)
     const v = LIVENESS.livenessStep(this._liveness.get(m.id)?.state, w, rowFor(this, m));
-    // r9718 M3: the hold's block, set before the witnesses, ends with a mount the person removed or disconnected meanwhile
-    { const live0 = this._state.mounts.find((x) => x.id === m.id); if (w && w.attr && w.attr.state === 'hung' && !(live0 && live0.desired === 'mounted')) this.unblockPath(mp); }
+    // r9718 M3 / r9782: the hold this sweep set before the witnesses ends with a verdict DROPPED because the mount moved meanwhile (a
+    // removal, the person's Disconnect, or a Disconnect and Connect inside the check's bound) — a block another road set since stands
+    const own = w && 'gen0' in w ? `${m.id}:${w.gen0}` : null, ownHold = own && this._holdSet?.get(own); if (own) this._holdSet?.delete(own);
+    if (w && w.attr && w.attr.state === 'hung' && ownHold && ownHold === this._blockedPaths?.get(mp) && (!this._state.mounts.some((x) => x.id === m.id) || this._mountGen?.get(m.id) !== w.gen0)) this.unblockPath(mp);
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
     this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, door: (w && w.door) || null, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
     // B-edbe (主开发 r7243 (a)): THE WEDGE's EVIDENCE, strike one — the listing hung once while the provider answered: the daemon is asked
@@ -2357,6 +2382,7 @@ class MountManager {
           // Self-heal: desired-but-dead (daemon crashed/OOM-killed, kernel
           // mount evicted, or a prior hang teardown) — auto-remount with
           // backoff. Auth/revoke errors wait for the USER instead of looping.
+          this._endHold(m, this._liveness?.get(m.id)?.at);   // r9782 MUST ONE: a mount out of the table — the hold ends with it, whatever is wanted of it
           if (m.desired === 'mounted') { this._markDown(m); await this._maybeAutoRemount(m); }   // r8170 (1), its read: a turn to live begins (its signal: the remount's end, or the sweep's first alive verdict)
           continue;
         }
@@ -2371,8 +2397,10 @@ class MountManager {
           // B-e783: the walk was awaited — a mount that began STARTING or CONNECTING meanwhile, that the person unmounted or
           // connected again (its generation moved), is not dead
           if (this._starting?.has(m.id) || this._connecting?.has(m.id) || !this.isMounted(m) || this._mountGen?.get(m.id) !== gen0) continue;
+          const lastAt = this._liveness?.get(m.id)?.at;   // r9782: the last verdict before this one — the release's short block counts from it
           this._livenessApply(m, mp, { daemonAlive: false, now: Date.now() });
           await this.unmount(m.id, { internal: true }); // clears the zombie entry
+          this._endHold(m, lastAt);   // r9782 MUST ONE: the daemon died by itself — the hold ends with the mount down
           if (m.desired === 'mounted') await this._maybeAutoRemount(m);
           this._notify();
           continue;
@@ -2585,7 +2613,10 @@ class MountManager {
     if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }
     if (!(this._heldSaid = this._heldSaid || new Set()).has(mp)) {
       this._heldSaid.add(mp); console.warn(`[mounts] ${m.id} remount held: the daemon this hub killed at its mount point has not ended yet — tried again at the next sweep`);
-      this._errors.set(m.id, this._sayCoded(m.id, LIVENESS.wordsFor('remountHeld', 'en', {}), MW.LIVE + 'remountHeld', {})); this._notify();   // its read 2: said on the row
+      // r9782 (c): the row KEEPS the teardown's cause — its own sentence first, the wait beside it (`cause` + the cause's own vars)
+      const c = this._errorCodes?.get(m.id), key = c && c.words === this._errors.get(m.id) && String(c.code || '').startsWith(MW.LIVE) ? String(c.code).slice(MW.LIVE.length) : '';
+      const vars = LIVENESS.HELD_CAUSES.includes(key) ? { ...(c.params || {}), cause: key } : {};
+      this._errors.set(m.id, this._sayCoded(m.id, LIVENESS.wordsFor('remountHeld', 'en', vars), MW.LIVE + 'remountHeld', vars)); this._notify();   // its read 2: said on the row
     }
     return true;
   }
@@ -2887,7 +2918,18 @@ class MountManager {
       if (ends.length > E.keep) next = next.slice(ends[ends.length - E.keep - 1]);
     }
     // and never past capBytes: the oldest sections go first, cut at a section's start
-    if (Buffer.byteLength(next) > E.capBytes) { const from = Buffer.from(next).subarray(Buffer.byteLength(next) - E.capBytes).toString(); const k = from.indexOf('\n=== '); next = k >= 0 ? from.slice(k + 1) : ''; }
+    // r9782 (e): BY KIND before age — the oldest sections that are no wedge's account (a hung root's, a strike one's) go first; a wedge's
+    // account (it cannot be asked of that daemon again) goes only when nothing else is left to cut; each cut at a section's start
+    if (Buffer.byteLength(next) > E.capBytes) {
+      const parts = next.split(/(?=^=== )/m), isWedge = (x) => x.includes("--- end of this wedge's account");
+      // its read: a strike one's stacks are part of the wedge's account that follows it (hung roots' sections between them aside)
+      const isRoot = (x) => /^=== \S+ the root check hung/.test(x), owned = parts.map(() => false);
+      for (let i = 0; i < parts.length; i++) if (/^=== \S+ strike 1\//.test(parts[i])) { let j = i + 1; while (j < parts.length && isRoot(parts[j])) j++; owned[i] = j < parts.length && isWedge(parts[j]); }
+      let size = Buffer.byteLength(next);
+      for (let i = 0; i < parts.length && size > E.capBytes; i++) if (!isWedge(parts[i]) && !owned[i]) { size -= Buffer.byteLength(parts[i]); parts[i] = ''; }
+      for (let i = 0; i < parts.length && size > E.capBytes; i++) if (parts[i]) { size -= Buffer.byteLength(parts[i]); parts[i] = ''; }
+      next = parts.join('');
+    }
     await fs.promises.mkdir(this._logDir, { recursive: true });
     const tmp = `${f}.${process.pid}.${(this._evidenceSeq = (this._evidenceSeq || 0) + 1)}.tmp`;   // unique a write (r7301 S6): two writes at once never share a temp
     const fh = await fs.promises.open(tmp, 'w', 0o600);
