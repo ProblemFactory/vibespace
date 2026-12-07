@@ -65,6 +65,8 @@ const parsePageSources = (sources, when) => {
 };
 parsePageSources({ PLANT_MARKS: PLANT_MARKS(false), PLANT_MARKS_control: PLANT_MARKS(true), PLANT_MARKS_wheel: PLANT_MARKS(false, { px: 300, x: 400, y: 300 }), UNPLANT_LANDING, PLANT_STATE_SRC, PAGE_NOW_SRC, JUMP_TOP_SRC, MARK_SRC,
   RING_OF: RING_OF(7, 'wheelTop|gapUp'), WHEEL_RECORD_SRC, SAMPLE_AT: SAMPLE_AT(36), WHEELS_SRC }, 'at the suite\'s top');
+const LONG = process.env.VS_FIRST_HOLD_LONG === '1';   // 主开发 r9740 (2): TWO HEAVY ROWS — this file alone is the SHORT row (every short hold of §4h);
+// scripts/test-chat-first-hold-long.mjs sets the switch for the LONG row (the long holds, the search scenes and §4i). Every leg is in one row
 const LN_COUNT = { formed: 0, notFormed: 0 };   // §4i: the rows formed and not formed, said in the closing line (r7844)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (test-architecture §57 — startHub refuses an env without them)
 const require = createRequire(import.meta.url);
@@ -178,6 +180,18 @@ await sleep(1500);
 // ── THE GESTURE DRIVER (test-chat-paging §4c's: its constants, the view's open, the trim witness and runGestures — copied verbatim, §4h's hooks in it) ──
 const LIST_H = 650;   // A CEILING the window is shrunk to (OPEN_HUGE shrinks only a taller list; a shorter one stays and the geometry check names it). THE SECTION's OWN GEOMETRY (主开发 r4847): the list stands 650 px tall on every machine — the hosted runner's own height, below the kit's (706) and the box's — so no leg reads a distance its machine happens to give (test-chat-paging's §4c keeps the owner's 790)
 const CADENCE = { slow: { notches: 1, deltaY: 120, gap: 0, settle: 1500 }, mid: { notches: 6, deltaY: 120, gap: 70, settle: 1500 }, fast: { notches: 4, deltaY: 700, gap: 30, settle: 2000 }, hold: { notches: 40, deltaY: 300, gap: 100, settle: 2400 }, shortHold: { notches: 10, deltaY: 300, gap: 100, settle: 700 }, tail1: { notches: 1, deltaY: 300, gap: 0, settle: 900 }, tail2: { notches: 2, deltaY: 300, gap: 150, settle: 900 }, tail3: { notches: 3, deltaY: 300, gap: 150, settle: 900 } };
+// 主开发 r9740 (1): THE VIEW's OWN QUIET, under the bound the fixed sleep was (2.5 s): the view's trace (its ring's counter), the list's
+// height and scroll, its gap bounds and the pictures in view unchanged for VIEW_QUIET_MS over painted frames → the ms it waited; the
+// bound reached → -1, and the caller SAYS it (it waited the bound, as the sleep did: never a silent pass)
+const VIEW_QUIET_MS = 400, VIEW_QUIET_BOUND_MS = 2500;
+const VIEW_QUIET = `async (v, list, bound) => { const t0 = performance.now(); let last = null, since = t0;
+  for (;;) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const L = list.getBoundingClientRect(); let pend = 0;
+    for (const i of list.querySelectorAll('img')) { if (i.complete) continue; const r = i.getBoundingClientRect(); if (r.bottom > L.top && r.top < L.bottom) pend++; }
+    const sig = (v._traceSeq || 0) + ':' + list.scrollHeight + ':' + Math.round(list.scrollTop) + ':' + JSON.stringify(v._gapBounds || null) + ':' + pend, now = performance.now();
+    if (sig !== last) { last = sig; since = now; } else if (!pend && now - since >= ${VIEW_QUIET_MS}) return Math.round(now - t0);
+    if (now - t0 >= bound) return -1; } }`;
+const quietSaid = (where, ms) => { if (ms === -1) console.log(`  ⓘ ${where}: the view was not quiet within ${VIEW_QUIET_BOUND_MS} ms — it waited the bound, as the fixed sleep did`); return ms; };
 const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!window.app || typeof window.app.viewSession !== 'function') return { ok: false, why: 'no app on this page (see the boot check)' };
@@ -206,10 +220,10 @@ const OPEN_HUGE = (sid, cwd, title) => `(async () => {
   // the LIVE window's content-visibility (a read-only viewer runs with it off)
   v._readOnly = false; v._container.classList.remove('chat-no-content-visibility');
   try { await document.fonts.ready; } catch {} // the self-hosted mono faces (fonts.css, font-display: swap) are in before anything is measured
-  await sleep(2500); // initial render + fold + attach fill settle
+  const quietMs = await (${VIEW_QUIET})(v, list, ${VIEW_QUIET_BOUND_MS}); // initial render + fold + attach fill settle: the view's own quiet (r9740 (1))
   window.__v = v; window.__list = list;
   const r = list.getBoundingClientRect();
-  return { ok: true, armed, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+  return { ok: true, armed, quietMs, n: list.querySelectorAll('.chat-msg').length, ch: list.clientHeight, sh: list.scrollHeight, st: list.scrollTop, ws: v._windowStart, we: v._windowEnd, total: v._total, gap: v._gapBounds, cv: !v._container.classList.contains('chat-no-content-visibility'), compact: v._container.classList.contains('chat-compact'), rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
 })()`;
 const TRIM_WITNESS_SOURCE = `(() => {
   const v = window.__v; if (!v || v.__trimWitnessed) return 0;
@@ -236,6 +250,7 @@ const TRIM_WITNESS_SOURCE = `(() => {
 })()`;
 const runGestures = async (plan, label) => {
   const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test ' + label));
+  if (opened?.ok) quietSaid(`[${label}] the open`, opened.quietMs);
   console.log(`  [${label}] opened:`, JSON.stringify(opened));
   if (!opened?.ok) return { opened, rows: [] };
   const rect = opened.rect;
@@ -258,7 +273,7 @@ const runGestures = async (plan, label) => {
       // message index — used to reach the start of the registered tail cheaply
       const before = await snap(); const mark = before.ringSeq;
       await evaljs(`(async () => { await window.__v.jumpToIndex(${Number(speed) || 0}); return true; })()`);
-      await sleep(2500);
+      quietSaid(`[${label}] the jump`, await evaljs(`(${VIEW_QUIET})(window.__v, window.__list, ${VIEW_QUIET_BOUND_MS})`));   // r9740 (1): the view's own quiet
       const after = await snap(); const ring = await ringSince(mark);
       console.log(`    ${name.padEnd(14)} jump → idx ${speed}: st ${before.st}→${after.st} ws ${before.ws}→${after.ws} we ${before.we}→${after.we} pin ${before.pin}→${after.pin} gapAbove=${after.gapAbove} gapCursor=${after.gapCursor} ring=${ring.length}`);
       continue;
@@ -1044,11 +1059,13 @@ const searchScene = async (tail) => {
 };
 {
   console.log(`§4h the first hold up into unloaded history, per notch: the card at the reading line moves exactly each notch (± ${NOTCH_TOL_PX} px), the carried ones exactly once at the landing (a fresh page); a control a part`);
+  if (LONG) {   // THE LONG ROW (r9740 (2)): the fix and its law
   const fix = await firstHold('fix');
   check(`§4h THE SECTION's OWN GEOMETRY (r4847): the list stands ${LIST_H} px tall (it stood ${fix.ch} px) — every distance of the section read at one height on every machine`, fix.ch === LIST_H, JSON.stringify({ ch: fix.ch }));
   check(`§4h the fresh page's first hold reached the seek gap (a slab landed: gapUp:done) and its notches at scrollTop 0 were carried into it (≥ 1 carried landing, at most one a slab: ${fix.carries} over ${fix.slabs})`, fix.slabs >= 1 && fix.carries >= 1 && fix.carries <= fix.slabs, JSON.stringify({ slabs: fix.slabs, carries: fix.carries }));
   check(`§4h THE CARD AT THE READING LINE STAYS WHERE IT IS WHEN HISTORY ARRIVES OR SETTLES ABOVE IT: every notch moved the card read before it exactly its ${CADENCE.hold.deltaY} px, and every settle after a notch left standing what the person had on the screen before it (inside the product's window) or the card at the top (after it) — worst ${fix.law.worst} px, settles ${JSON.stringify(fix.law.labels)} — the carried notches exactly once at the landing (${fix.law.carried} px over ${fix.law.L + 1})`, fix.law.ok, JSON.stringify(fix.law));
   check(`§4h the hold's end inside ①'s slack (${JUMP_SLACK_VIEWPORTS} viewports): the original card ${fix.dev} px past the wheel`, !!fix.row && !fix.row.verdict.reasons.length, fix.row ? fix.row.verdict.reasons.join('; ') : 'no row');
+  }
   const heldOn = async (label, blind, until, after) => { globalThis.__firstNotchUntil = until; try { return await firstHold(label, blind, { after }); } finally { globalThis.__firstNotchUntil = null; } };
   const PAIRF = '(() => { const R = window.__ral; return R ? { landed: R.landed, pair: R.pair || null } : null; })()';
   // THE LATE ROW IN A GAP (主开发 r4540 — the kit's −258 px, placed on the product as it is): during the hold, a notch's own scroll arms it;
@@ -1056,14 +1073,20 @@ const searchScene = async (tail) => {
   // height (258 px, one picture row). The card at the top is read on the screen before the row grows, after it grew, after the next
   // notch: with no input in the gap, what a person reads at the top does not move
   const LATE = '(() => { const K = window.__lateRow; return K ? { armed: !!K.armed, why: K.why || null, g: K.g ?? null, dt: K.dt ?? null, p0: K.p0 ?? null, p1: K.p1 ?? null, p2: K.p2 ?? null, q0: K.q0 ?? null, q1: K.q1 ?? null, q2: K.q2 ?? null, answered: K.answered || null } : null; })()';
+  if (LONG) {   // THE LONG ROW: the late row in a gap
   const lr = await firstHold('a row taking its height late in a gap', 'late row', { after: LATE });
   const lrScene = !!lr.after && lr.after.p0 != null && lr.after.p1 != null && lr.after.g >= 200 && lr.after.dt != null && lr.after.dt <= WINDOW_MS - WINDOW_MARGIN_MS;
   check(`§4h A ROW THE NOTCH BROUGHT IN TAKES ITS HEIGHT INSIDE THE WINDOW, ON THE WHEEL (r4599, the first case): ${lrScene ? '' : 'PRECONDITION NOT MET (' + (lr.after?.why || 'one painted frame after a notch, ' + (lr.after?.dt ?? '?') + ' ms, a row between the card at the top and the card read before the notch grew') + ') — '}what the person had on the screen before the notch stands — the card read before it: before the row grew ${lr.after?.p0} px, after it grew ${lr.after?.p1} px (the watch answered ${JSON.stringify(lr.after?.answered)}), after the next notch ${lr.after?.p2} px; the card a frame old at the top ${lr.after?.q0} / ${lr.after?.q1} / ${lr.after?.q2} px (± ${NOTCH_TOL_PX})`,
     lrScene && Math.abs(lr.after.p1 - lr.after.p0) <= NOTCH_TOL_PX, JSON.stringify({ after: lr.after, law: lr.law }));
+  }
   // THE WINDOW's TWO SIDES, PLACED (r4599 (1)): once the slab landed (the first notch held), a scroll up of 300 px; then a row it brought
   // in (between the card now at the top and the card read before the scroll) grows 258 px — ONE PAINTED FRAME after it (inside the
   // product's window: the card read before the scroll stands) or 400 ms after it (after the window: the card at the top stands). Each
   // with its control: the answer handed the OTHER card's line (the view's top inside; the line before the scroll after) — it goes red
+  if (!LONG) {   // THE SHORT ROW (r9740 (2)): the window, the owed pictures, the placed runs rebuilds, line 960's legs, the second mover, the zoom units
+  // its first placed scene stood third on a fresh hub in the whole suite (the fix and the late row had opened the fixture and read its
+  // gap): one short hold first, NOT JUDGED, keeps that footing (the hub's first open and first gap read of the 48 MB fixture)
+  await firstHold('the short row\'s first hold (not judged: the hub\'s first open and gap read)', null, { cadence: 'shortHold' });
   const WIN = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, skip: !!R.skip, owedAtGrowth: R.owedAtGrowth ?? null, why: R.why || null, dt: R.dt ?? null, g: R.g ?? null, hMoved: R.hMoved ?? null, tMoved: R.tMoved ?? null, hInFrame: R.hInFrame ?? null, heldLive: R.heldLive ?? null, between: R.between ?? null, lateAt: R.lateAt ?? null, answered: R.answered || null, alive: !!R.alive, inForce: R.inForce ?? null, plantReads: R.plantReads ?? null, readsAfterGrowth: R.readsAtGrowth != null ? R.plantReads - R.readsAtGrowth : null } : null; })()';
   const winHold = async (label, kind, control) => { globalThis.__firstNotchUntil = WINDOW_UNTIL(kind); try { return await firstHold(label, control ? 'window placed, control' : 'window placed', { after: WIN, cadence: 'shortHold' }); } finally { globalThis.__firstNotchUntil = null; } };
   const wI = await winHold('a row the scroll brought in grows inside the window', 'inside', false), wIc = await winHold('a row the scroll brought in grows inside the window, control', 'inside', true);
@@ -1141,6 +1164,8 @@ const searchScene = async (tail) => {
   owed2Judge(oDc, 'down', 'CONTROL', `the answer handed the line from before the first scroll ⇒ the card at the top where the person is moves by the picture (${oDc.after?.dMoved} px; more than ${NOTCH_TOL_PX}) — the leg can go red (the plant read ${oDc.after?.readsAfterFact ?? '?'} time(s) from the fact on)`, (a) => a.inForce === true && Math.abs(a.dMoved) > NOTCH_TOL_PX, 'THE MOVE DOWN');
   owed2Judge(oY, 'paysame', 'A PICTURE PAID WITH NO SIZE CHANGE (B-bc22, r5413: the pay road two frames after the fact)', `its box reserved, loaded at ${oY.after?.factAt} ms with ${oY.after?.gLoad} px of change; the product owing before the growth: ${oY.after?.owingBefore}; then the card at the top grew 258 px at ${oY.after?.padAt} ms: answered by the clock, it stands (${oY.after?.tMoved} px as painted; the watch answered ${JSON.stringify(oY.after?.answered)}; ± ${NOTCH_TOL_PX})`, (a) => a.owingBefore === false && Math.abs(a.tMoved) <= NOTCH_TOL_PX, 'THE PAY ROAD');
   owed2Judge(oYc, 'paysame', 'CONTROL', `the owed set held (owing → true: the pay never came) ⇒ the card at the top moves by its growth (${oYc.after?.tMoved} px; more than ${NOTCH_TOL_PX}) — the leg can go red (the plant read ${oYc.after?.readsAfterFact ?? '?'} time(s) from the fact on)`, (a) => a.inForce === true && Math.abs(a.tMoved) > NOTCH_TOL_PX, 'THE PAY ROAD');
+  }
+  if (LONG) {   // THE LONG ROW: the controls (1') and (2), the font and scale reads, the search scenes, the carry
   const c1 = await heldOn("control (1')", "(1')", LANDED_UNTIL, PAIRF);
   const c1Scene = c1.slabs >= 1 && c1.carries >= 1 && c1.reader.length === 0 && !!c1.after && c1.after.landed === 1;
   check(`§4h CONTROL (1'): ${c1Scene ? '' : 'PRECONDITION NOT MET (the first notch held until the slab landed, carried into it, no reader read: slabs ' + c1.slabs + ', carried landings ' + c1.carries + ', reader traces ' + c1.reader.length + ') — '}with no reader read at the insert the carried notch lands whole and the card misses at the landing by more than ${NOTCH_TOL_PX} px (${c1.law.carried} px)`, c1Scene && Math.abs(c1.law.carried ?? 0) > NOTCH_TOL_PX, JSON.stringify({ law: c1.law, after: c1.after }));
@@ -1182,6 +1207,7 @@ const searchScene = async (tail) => {
   // (c): a carry in the task of a pending change, and its control (the watch's flush blinded for that carry)
   const ct = await firstHold('a carry with a pending change', null, { after: CARRY_SAME_TASK(false) }), cc = await firstHold('a carry with a pending change, control', null, { after: CARRY_SAME_TASK(true) });
   check(`§4h ONE AUTHORITY, A CARRY IN THE TASK OF A PENDING CHANGE: ${ct.after?.ok && cc.after?.ok ? '' : 'PRECONDITION NOT MET (' + (ct.after?.why || cc.after?.why || 'no page') + ') — '}a row above the reading line grew 150 px and a ${ct.after?.carry} px carry landed in the same task — the card at the reading line moved exactly the carry (${ct.after?.moved} px; ± ${NOTCH_TOL_PX}); CONTROL, the watch's flush blinded for that carry: it moved ${cc.after?.moved} px (the growth answered by no one)`, !!ct.after?.ok && Math.abs(ct.after.moved - ct.after.carry) <= NOTCH_TOL_PX && !!cc.after?.ok && Math.abs(cc.after.moved - cc.after.carry) > NOTCH_TOL_PX, JSON.stringify({ leg: ct.after, control: cc.after }));
+  }
   // MUST 2 (b): a card above the reading line replaced by a newer, taller version of itself while the watch lives
   // B-3e8b's REMAINDER (主开发 r3822, measured by probe 8: the landing is exact; 267 ms later a runs rebuild put ITS anchor, the
   // topmost element, back, and the card being read moved by what the rebuild changed between them — 27 px on the box, 38 px on
@@ -1189,6 +1215,7 @@ const searchScene = async (tail) => {
   // rebuild keeps THE CARD BEING READ still; outside a slab's life the older rule stands (a fold never moves a scrolled reader:
   // the topmost element keeps its place). THE RACE PLACED: the first notch is held until the slab has landed AND a runs rebuild
   // has run after it; three fresh pages; the control the same with the rebuild's anchor forced to the topmost element.
+  if (!LONG) {   // THE SHORT ROW: the placed runs rebuilds, line 960's legs, the second mover, the zoom units
   const RAL = '(() => { const R = window.__ral; return R ? { landed: R.landed, natural: R.natural, step: R.step, cardMoved: R.cardMoved ?? null, topMoved: R.topMoved ?? null, alive: !!R.alive, read: R.read ?? null, anchorIs: R.anchorIs ?? null } : null; })()';
   const placedHold = async (label, control, after = RAL) => {
     globalThis.__firstNotchUntil = RUNS_UNTIL;
@@ -1340,8 +1367,11 @@ const searchScene = async (tail) => {
     leg("THE NEEDS CARDS' KEPT READER (one write)", a.keepWhy || (a.keepD < 100 ? `the change above moved the reader line only ${a.keepD} px` : ''), `moved ${a.keepD} px by a change above it, the reader line stands where it was read (${a.keep1} px; ± ${NOTCH_TOL_PX})`,
       Math.abs(a.keep1) <= NOTCH_TOL_PX);
   }
+  }
+  if (LONG) {   // THE LONG ROW: a card replaced above the reading line
   const sw = await firstHold('a card above replaced', null, { after: SWAP_ABOVE });
   check(`§4h ONE AUTHORITY, A CARD REPLACED ABOVE THE READING LINE: the scene held (the watch alive ${sw.after?.alive}, the card ${sw.after?.grew} px taller) and the card at the reading line stayed (${sw.after?.moved} px; ± ${NOTCH_TOL_PX})`, !!sw.after?.ok && sw.after.alive && sw.after.grew >= 150 && Math.abs(sw.after.moved) <= NOTCH_TOL_PX, JSON.stringify(sw.after));
+  }
 }
 
 // ── 4i. THE NOTCH AND THE LANDING, THE ORDER PLACED (主开发 r7518 (c) / r7523 — the 2.369.429 candidate's hosted proof, Node 22: the
@@ -1365,7 +1395,8 @@ const landingOrder = async (order, { aimMs = null } = {}) => {
   try {
     const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test landing ' + order));
     if (!opened?.ok) return { order, ok: false, why: 'the page did not open' };
-    await evaljs(JUMP_TOP_SRC); await sleep(2500);   // the registered tail's start: the gap above it
+    quietSaid(`[landing ${order}] the open`, opened.quietMs);
+    await evaljs(JUMP_TOP_SRC); quietSaid(`[landing ${order}] the jump`, await evaljs(`(${VIEW_QUIET})(window.__v, window.__list, ${VIEW_QUIET_BOUND_MS})`));   // the registered tail's start: the gap above it (r9740 (1): the view's own quiet)
     const rect = opened.rect, NOTCH = CADENCE.hold.deltaY;
     const pt = (await evaljs(WHEEL_POINT_SOURCE('up', 2 * NOTCH))) || { x: Math.round(rect.x + rect.w / 2), y: Math.round(rect.y + rect.h / 2) };
     const mark = await evaljs(MARK_SRC);
@@ -1416,7 +1447,7 @@ const landingOrder = async (order, { aimMs = null } = {}) => {
     await cdp('Fetch.disable');
   }
 };
-{
+if (LONG) {   // THE LONG ROW (r9740 (2)): §4i
   console.log('§4i the notch and the landing (主开发 r7844, on the probe\'s table): the card read before the first notch ends exactly two notches from it, a row judged only when its moment FORMED (the second wheel\'s phase against the landing\'s own marks)');
   const ROWS = [
     ['M0', 'before-write', 'the second notch taken while the slab\'s answer was held — carried at the top'],
@@ -1470,5 +1501,6 @@ const landingOrder = async (order, { aimMs = null } = {}) => {
 }
 
 ws.close();
-console.log(failed === 0 ? `ALL PASS (${passed}; §4i formed ${LN_COUNT.formed}, not formed ${LN_COUNT.notFormed})` : `${failed} FAILED (§4i formed ${LN_COUNT.formed}, not formed ${LN_COUNT.notFormed})`);
+const ROW_WORDS = LONG ? `the long row; §4i formed ${LN_COUNT.formed}, not formed ${LN_COUNT.notFormed}` : 'the short row; §4i is the long row\'s';
+console.log(failed === 0 ? `ALL PASS (${passed}; ${ROW_WORDS})` : `${failed} FAILED (${ROW_WORDS})`);
 process.exit(failed ? 1 : 0);
