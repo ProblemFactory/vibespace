@@ -4537,6 +4537,12 @@ export default {
   "Inject every queued message into the running turn, in order": "キュー内のすべてのメッセージを順番に現在のターンへ投入します",
   "{n} queued — runs after this turn": "{n} 件キュー待ち —— このターンの後に実行",
   "Waiting behind the running turn — steering it injects it now, at the agent’s next reply": "実行中のターンの後ろで待機中 —— 投入するとエージェントは次の返信時に読みます",
+  // B-f3d9 U1b (主开发 r9904): where the steer is a stop (agy) — the chip, the strip's ⚡ and the one question
+  "Waiting for the running turn to end — pressing it stops that turn and sends this now": "実行中のターンの終了を待機中 —— 押すとそのターンを停止し、今すぐ送信します",
+  "Stop the running turn and send this now": "実行中のターンを停止して今すぐ送信",
+  "Stop the running turn and send this now?": "実行中のターンを停止して、このメッセージを今すぐ送信しますか？",
+  "This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.": "このエージェントはターンの途中で新しいメッセージを受け取りません。今送信すると実行中のターンを停止し（すでに行った作業は残ります）、このメッセージを先に実行します。",
+  "Stop and send": "停止して送信",
   "Injected into the running turn": "実行中のターンに投入済み",
   "Removed from the queue — it will not run": "キューから削除 —— 実行されません",
   "Started, then stopped": "開始後に停止",

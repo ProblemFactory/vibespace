@@ -893,8 +893,9 @@ impossible rather than a review promise.
   opens — the person's next message is drawn right below it (the CLI sends them
   together). A reload and a hub restart draw the same order. A rebuild from the
   transcript alone (the wrapper's buffer ring rotated past the stop) shows the
-  CLI's own order without the chip. Claude only (Codex / OpenCode / Antigravity
-  keep today's place). Round 2 (.388): a message that rode a tool result the CLI
+  CLI's own order without the chip. Claude, and since B-f3d9 U1 the ACP harnesses
+  (OpenCode / Antigravity) by the same chip rule (below); Codex keeps today's
+  place. Round 2 (.388): a message that rode a tool result the CLI
   still held stays below the stop too; the minimap / table of contents keep the
   message as its own turn, live and after a reload; a new card never moves the
   reader's place; Stop's toast says what the chip says («N message(s) unread when
@@ -902,6 +903,24 @@ impossible rather than a review promise.
   bubble instead of squeezing the words (.388 r4: on a phone every chip sits under its
   bubble in bubble mode). A message the agent never read stays «Unread when stopped»
   even when Claude splits what it held into several follow-ups after Stop.
+  **An ACP harness that queues (B-f3d9 U1, 主开发 r9904 — the owner, in
+  Antigravity: the agent seemed to have a message the page still called
+  queued):** the same law, one rule with the harness a descriptor. Antigravity
+  takes no input during a turn, and a turn whose subagents work stays open until
+  each is done: a message sent meanwhile is HELD by the wrapper. While the
+  wrapper lists it («Queued») its bubble stays below every card the turn draws —
+  the subagents' rows, the text after them; the listing that un-lists it (the
+  wrapper takes it right before its turn starts) lands it at the head of the turn
+  that takes it, right below the answer it never saw. Its arrival never splits
+  the running turn's text into two cards. A reload or a hub restart draws the
+  same. On a harness whose steer is a STOP (Antigravity ends the running turn,
+  starts its process again on the conversation and runs the message first — its
+  row's `inputModes.steerJoinsTurn: false`) the «Queued» chip's title says so
+  («pressing it stops that turn and sends this now»), the strip's ⚡ reads «Stop
+  the running turn and send this now», and every steer press — the chip, the ⚡,
+  row Enter, the composer's steer — asks once: «Stop the running turn and send
+  this now?»; Cancel sends nothing. Claude and Codex keep their inject words and
+  their unasked steer.
   **Acceptance r4 (the same .363):** the Stop window and a turn the CLI owes
   wait for the CLI's own words — the follow-up's init (interrupted) or its idle —
   through the prompt hook the CLI runs first (the product's own waits on the hub

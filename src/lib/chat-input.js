@@ -1870,7 +1870,7 @@ export class ChatInput {
 
   setQueue(items, caps) {
     this._queue = Array.isArray(items) ? items : [];
-    if (caps) this._queueCaps = { queue: !!caps.queue, steer: !!caps.steer, queueOps: !!caps.queueOps, queueVerbs: Array.isArray(caps.queueVerbs) ? caps.queueVerbs.slice() : [], notifSteerMissing: !!caps.notifSteerMissing, ...(caps.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}) };
+    if (caps) this._queueCaps = { queue: !!caps.queue, steer: !!caps.steer, queueOps: !!caps.queueOps, queueVerbs: Array.isArray(caps.queueVerbs) ? caps.queueVerbs.slice() : [], notifSteerMissing: !!caps.notifSteerMissing, ...(caps.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(caps.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}) };   // B-f3d9 U1b: «its steer is a stop» rides
     if (caps && this._stashArgs) this.setStash(...this._stashArgs);   // B-02a3: the door changed — the strip's group press follows it
     // A row that left the queue cannot still be pending/refused/edited — the
     // republish IS the outcome (a spinner outliving its row is a lie).
@@ -2391,7 +2391,9 @@ export class ChatInput {
           : btn('edit', it.id, UI_ICONS.pencil, t('Edit this queued message')))
         : '';
       const runNow = has('run-now') ? btn('run-now', it.id, UI_ICONS.play, t('Run this one now')) : '';
-      const steer = has('steer') && it.steerable !== false ? btn('steer', it.id, UI_ICONS.bolt, t('Steer now — the agent sees it at its next reply')) : '';
+      // B-f3d9 U1b: a control's words name what it does on THIS harness — where the steer is a stop (`steerJoinsTurn: false`)
+      // the ⚡ says so (the press asks once: chat-view `_sendQueueOp`)
+      const steer = has('steer') && it.steerable !== false ? btn('steer', it.id, UI_ICONS.bolt, caps.steerJoinsTurn === false ? t('Stop the running turn and send this now') : t('Steer now — the agent sees it at its next reply')) : '';
       const remove = has('remove')
         ? (notif
           ? btn('remove', it.id, UI_ICONS.close, t('Remove — it is delivered with the next prompt instead, without a billed turn'), 'chat-queue-btn-remove chat-queue-btn-suggest')

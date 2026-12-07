@@ -4537,6 +4537,12 @@ export default {
   "Inject every queued message into the running turn, in order": "按顺序把队列中的每条消息插入正在进行的这一轮",
   "{n} queued — runs after this turn": "{n} 条排队中 —— 本轮结束后运行",
   "Waiting behind the running turn — steering it injects it now, at the agent’s next reply": "正在等待当前这一轮结束 —— 插入后 agent 在下一次回复时就会看到",
+  // B-f3d9 U1b (主开发 r9904): where the steer is a stop (agy) — the chip, the strip's ⚡ and the one question
+  "Waiting for the running turn to end — pressing it stops that turn and sends this now": "正在等待当前这一轮结束 —— 点击会停止这一轮，并立即发送这条消息",
+  "Stop the running turn and send this now": "停止当前这一轮，立即发送",
+  "Stop the running turn and send this now?": "停止当前这一轮，立即发送这条消息？",
+  "This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.": "这个 agent 在一轮进行中不接收新消息：现在发送会停止当前这一轮（已经完成的部分保留），并先运行这条消息。",
+  "Stop and send": "停止并发送",
   "Injected into the running turn": "已插入正在进行的这一轮",
   "Removed from the queue — it will not run": "已从队列移除 —— 不会运行",
   "Started, then stopped": "已开始，被停止",
