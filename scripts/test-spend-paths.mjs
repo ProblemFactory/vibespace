@@ -95,6 +95,13 @@ const cleanup = [];
 process.on('exit', () => { for (const d of cleanup) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } });
 const tmpdir = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); cleanup.push(d); return d; };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+// THE TIER RULE (B-7e49's form; 主开发 r9911 (2): every PURE decision leg stays in the fast row, only a leg that starts a hub or
+// waits on real time moves): VS_SPEND_PATHS_REAL is set by the heavy twin test-spend-paths-real (this file with VS_SPEND_PATHS_REAL=1). Its legs are guarded
+// in place, moved verbatim, never re-indented — §3h (a)–(d), (f)–(h) and (r) (a process of this suite's own: a stand-in keeper of
+// the lock, a hub-like process that exits) and the RED of (p) (its poll runs to its bound); §4 and §4b whole (every fire of the real
+// auto-resume waits a fixed real sleep, then the fire's own state); §10c (2) and (3) (the real channels engine stopped and started
+// again — its boot — and driven over the real store writer's thread). The twin runs every leg of this file; the fast row says each.
+const VS_SPEND_PATHS_REAL = process.env.VS_SPEND_PATHS_REAL === '1';
 
 const A = require(path.join(REPO, 'src/spend-authorizer.js'));
 const guardMod = require(path.join(REPO, 'src/server/spend-guard.js'));
@@ -2139,6 +2146,7 @@ console.log('\n§3g B-23c3: a first start is silent; a removed ledger or an olde
 // reset is said only when a turn that still counts was lost — never for a crash between the boot's two writes, a downgrade to an
 // older build and back, or a marker repaired by hand — and its notice ENDS when the last lost turn stops counting.
 console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice only for a real loss, and it ends');
+if (!VS_SPEND_PATHS_REAL) console.log('  · §3h (a)–(d), (f)–(h), (r) and the RED of (p) run in the heavy twin test-spend-paths-real (a process of this suite\'s own; a poll that runs to its bound)');
 {
   const LF = path.join;
   const ID = { key: 'sub-a', name: 'A' };
@@ -2160,6 +2168,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
   const SG = read('src/server/spend-guard.js');
   const copyOf = (from, to, why) => { try { return require(MUT.write('src/server/spend-guard.js', anchored(SG, from, to, why))); } catch (e) { return { err: e.message }; } };
   try {
+    if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): (a)–(d) start a live process of this suite's own (the keeper of the lock) and wait for its end
     // (a) A LIVE HOLDER: another process's lock (its pid answers with the identity it wrote) — refused by name, never written
     const dA = tmpdir('vs-spend-3h-held-');
     { const g0 = mk(guardMod, dA, [], []); g0.note({ reason: 'auto-resume', identity: ID, now: t3h }); g0.flush(); }
@@ -2207,6 +2216,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
     fs.writeFileSync(LF(dD, 'spend-budget.lock'), lockOf(kidD.pid, identD));
     const gD = mk(guardMod, dD, [], []);
     ok('§3h a lock whose process is GONE: taken over at once', gD.snapshot().ledgerHeldBy === null && JSON.parse(fs.readFileSync(LF(dD, 'spend-budget.lock'), 'utf8')).pid === process.pid);
+    }   // VS_SPEND_PATHS_REAL
     // (e) ANOTHER MACHINE on a shared folder: live while its heartbeat (the lock's mtime) is fresh; gone past LOCK_STALE_MS of silence
     const dE = tmpdir('vs-spend-3h-host-');
     fs.writeFileSync(LF(dE, 'spend-budget.lock'), lockOf(4242, null, { host: 'another-machine.example', ns: 'pid:[1]' }));
@@ -2219,6 +2229,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
     const tookE = gE.lockAgain(t0E + 2 * guardMod.LOCK_STALE_MS + 10000);   // silent past LOCK_STALE_MS of THIS clock since its last beat
     ok('§3h a lock of ANOTHER MACHINE is judged by its heartbeat on THIS clock: held while its mtime changes (an old timestamp from a slow clock still beats), taken over once it has not changed for LOCK_STALE_MS',
       gateOf(heldE) && soonE === false && beatE === false && tookE === true && gE.snapshot().ledgerHeldBy === null, JSON.stringify([heldE, soonE, beatE, tookE]));
+    if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): (f) and (g) start a live process of this suite's own; (h) a hub-like process that keeps the ledger and exits
     // (f) THE KEEPER'S OWN HEARTBEAT finds a lock that no longer names it — it stops writing at once
     const dF = tmpdir('vs-spend-3h-lost-');
     const tF = [];
@@ -2247,6 +2258,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
     const dH = tmpdir('vs-spend-3h-exit-');
     cp.execFileSync(process.execPath, ['-e', `const g = require(${JSON.stringify(path.join(REPO, 'src/server/spend-guard.js'))}).create({ dataDir: ${JSON.stringify(dH)} }); if (!require('fs').existsSync(${JSON.stringify(LF(dH, 'spend-budget.lock'))})) process.exit(3); process.exit(0);`], { stdio: 'ignore', timeout: 20000 });
     ok('§3h a process that kept the ledger and EXITED leaves no lock (released at its exit)', !fs.existsSync(LF(dH, 'spend-budget.lock')));
+    }   // VS_SPEND_PATHS_REAL
     // (i) A LOCK THAT IS THERE AND CANNOT BE READ (another user's, mode 000): HELD — never judged gone
     if (typeof process.getuid === 'function' && process.getuid() === 0) console.log('  · §3h (i) SKIP: root reads a mode-000 file');
     else {
@@ -2528,6 +2540,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
       } finally { undo(); }
     }
     // r2047 (3): RED controls for the earlier run's item closed at the first beat (p) and for the snapshot's cause
+    if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): the RED of (p) polls to its bound (its copy never closes the item)
     const redCloseOwed = copyOf("      unlockedCloseOwed = true;   // r1801 (4): an earlier run's «kept without the lock» item closes (the store answers later in boot)\n", '', "B-ef83 r2047 (3): the boot's owed close taken out"); // stale-pins: kept — the RED takes the owed close out
     ok('§3h CONTROL: the anchored copy (no owed close at a boot that took the lock) is built', !redCloseOwed.err, redCloseOwed.err || '');
     if (!redCloseOwed.err) {
@@ -2539,9 +2552,11 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
       for (let i = 0; i < 40 && inPr[0].status === 'open'; i++) await new Promise((r) => setTimeout(r, 25));
       ok('§3h CONTROL: in that copy the earlier run\'s untrue item STAYS OPEN at the beat (RED: the (p) leg sees it)', inPr[0].status === 'open', inPr[0].status);
     }
+    }   // VS_SPEND_PATHS_REAL
     const redCause = copyOf("cause: heldBy.lockUnwritable ? 'lock-unwritable' : heldBy.lockUnreadable ? 'lock-unreadable' : 'another-process' }", "cause: 'another-process' }", "B-ef83 r2047 (3): the snapshot's cause flattened"); // stale-pins: kept — the RED flattens the cause
     ok('§3h CONTROL: the anchored copy (the snapshot\'s cause always «another-process») is built', !redCause.err, redCause.err || '');
     if (!redCause.err) { const rc2 = await removedRefused(redCause); ok('§3h CONTROL: in that copy the lock-unwritable hold reads as another process\'s in the snapshot (RED: the (n) leg\'s cause sees it)', rc2.cause === 'another-process', String(rc2.cause)); }
+    if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): (r) and its RED start and end a process of this suite's own (the lock of a process that ended)
     // (r) r1801 (1): AT BOOT the folder refuses the temp write AND a lock is THERE but cannot be read: HELD (it may be a live keeper's) —
     // by THAT reason, never «another process (pid ?)»; healed by the retry once it reads
     const unreadableBehindRefused = async (mod) => {
@@ -2568,6 +2583,7 @@ console.log('\n§3h B-ef83: one hub process keeps the ledger; a reset notice onl
     const redUnread = copyOf(", ...(cannot ? { lockUnreadable: String(e2.code || 'unreadable') } : {}) } }; }", ' } }; }', "B-ef83 r1801 (1): the unreadable lock with no cause of its own"); // stale-pins: kept — the RED plants the tip's unnamed hold
     ok('§3h CONTROL: the anchored copy (no cause for the unreadable lock) is built', !redUnread.err, redUnread.err || '');
     if (!redUnread.err) { const uu = await unreadableBehindRefused(redUnread); ok('§3h CONTROL: in that copy the hold is said in the name of ANOTHER PROCESS (pid ?) (RED: the false name)', uu.v.ok === false && uu.v.why === 'ledger-held-elsewhere' && verdictOf(uu.named), JSON.stringify({ why: uu.v.why, named: uu.named })); }
+    }   // VS_SPEND_PATHS_REAL
 
     // ── THE LAW: A RESET NOTICE ONLY FOR A REAL LOSS ──
     // (1) A CRASH BETWEEN THE BOOT'S TWO WRITES, both orders. A: the marker (the reset said, the count restarted) landed, the
@@ -2730,6 +2746,8 @@ if (!probe) {
   console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass})`);
   process.exit(fail ? 1 : 0);
 }
+if (!VS_SPEND_PATHS_REAL) console.log('  · §4 runs in the heavy twin test-spend-paths-real (each fire of the real auto-resume waits a fixed real sleep, then the fire\'s own state)');
+if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): every leg of §4 is a fire of the real auto-resume on the real clock
 {
   const w = mkWorld({ settings: { 'spend.unattendedPerIdentityHour': 1 } });
   const s = w.mkSession('sess-1-1');
@@ -2780,6 +2798,7 @@ if (!probe) {
   const led2 = JSON.parse(fs.readFileSync(path.join(w.dataDir, 'spend-budget.json'), 'utf8'));
   ok('§4 an OWNER-TYPED prompt (and the turn end it produces) charges nothing (D6)', (led2.budget.instance || []).length === before);
 }
+}   // VS_SPEND_PATHS_REAL
 
 // ── §4b THE HOLD IS GIVEN BACK ON EVERY EXIT THAT DOES NOT DELIVER (B-59b8) ─
 // deliver() authorizes WITH a hold (the slot is reserved from the ceiling's
@@ -2795,6 +2814,8 @@ if (!probe) {
 // census (`holdsOpen`). NEGATIVE CONTROL: a patched copy of auto-resume.js with
 // that exit's `giveBack();` removed must FAIL its leg.
 console.log('\n§4b a continue that is not delivered gives its hold back (failed send / no verb)');
+if (!VS_SPEND_PATHS_REAL) console.log('  · §4b runs in the heavy twin test-spend-paths-real (each of its six scenes fires twice, a fixed real sleep each, and two patched copies)');
+if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): every leg of §4b is a fire of the real auto-resume on the real clock
 {
   const harnessReg = require(path.join(REPO, 'src/harnesses/index.js'));
   const HOUR1 = { 'spend.unattendedPerIdentityHour': 1 };
@@ -2863,6 +2884,7 @@ console.log('\n§4b a continue that is not delivered gives its hold back (failed
     ok('§4b CONTROL: …and that patch leaves the failed-send leg green', !legFails(other), JSON.stringify(other));
   }
 }
+}   // VS_SPEND_PATHS_REAL
 
 // ── §5 THE REAL DELIVERY LADDER ─────────────────────────────────────────────
 console.log('\n§5 the delivery ladder: a refusal stashes, an allowed delivery is charged once');
@@ -5702,6 +5724,8 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
   ok('§10c the carry\'s road anchor is present once', esrc.split(CARRY_ROAD).length === 2);
   red(esrc.replace(CARRY_ROAD, '    return pend;'), /in parkedNextTurn\(\) .* no road check/, 'the carry reading parked hits without its road check');
 
+  if (!VS_SPEND_PATHS_REAL) console.log('  · §10c (2) and (3) run in the heavy twin test-spend-paths-real (the real channels engine stopped and started again — its boot — and driven over the real store writer\'s thread)');
+  if (VS_SPEND_PATHS_REAL) {   // the heavy twin test-spend-paths-real (moved verbatim, never re-indented): (2) restarts the real channels engine (its boot); (3) and the member's turn drive it over the real store writer's thread — one block: (3) reads (2)'s definitions
   // (2) THE PROBE, as legs over the real engine (lane channel-recall-ledger's probe/group-next-turn.mjs, copied)
   const FAKE = require(path.join(REPO, 'src/channels/fake.js'));
   const CH = require(path.join(REPO, 'src/channels/index.js'));
@@ -5889,6 +5913,7 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
   const noAsk = mutantModule('src/agent-routes.js', [['        carryParkedFor(caller2.conversationId);\n', '']]);
   const k4 = noAsk.mod ? await turnLeg(noAsk.mod) : null;
   ok('§10c CONTROL: the hook routes without the ask ⇒ the member\'s turns carry nothing and the hit stays parked (the d035f7cfa behaviour: it waits for a boot)', gateOf(k4) && J(k4.inCtx) === '[0,0,0]' && k4.pending === 1, noAsk.err || J(k4));
+  }   // VS_SPEND_PATHS_REAL
 }
 
 // ── §11 THE TREE IS NEVER WRITTEN (B-59b8 r1 / B-0220) ──────────────────────
