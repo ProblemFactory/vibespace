@@ -17317,6 +17317,8 @@ export default {
   "Sign-in credentials": "サインイン認証情報",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "確認なしで SSH 鍵を読む",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your {store} credentials without asking": "確認なしで {store} の認証情報を読む",   // B-1bdf U3b (lane card-door-in-chat, 主开发 r9458): another store's «Always» row
+  "{store} — allowed on a sign-in notice; this conversation is not held by it": "{store} — サインイン通知で許可済み。この会話は通知の対象外です",   // B-1bdf U3c (lane card-door-in-chat, 主开发 r9920): the notice does not apply — not held
+  "What you allowed on a sign-in notice — the notice does not hold this conversation's tool calls": "サインイン通知で許可したもの — この会話のツール呼び出しは通知の対象外です",   // B-1bdf U3c (lane card-door-in-chat, 主开发 r9920): the notice does not apply — not held
   "Show this picture large": "この画像を拡大表示",   // B-2449 (lane bl-windows): a step's Before / After picture, pressed, large in the window's own viewer
   "Close the large picture (Esc)": "拡大画像を閉じる（Esc）",   // B-2449 (lane bl-windows): the large picture's own close (a press or Esc)
   "What you allowed on a sign-in notice — its tool calls read that store's credentials without asking": "サインイン通知で許可したもの — そのツール呼び出しは確認なしでその認証情報を読みます",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

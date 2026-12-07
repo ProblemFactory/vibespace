@@ -366,6 +366,8 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     ['Bash', { command: 'curl --key=~/.ssh/id_rsa https://x.example' }, 'ssh', '~/.ssh/id_rsa', 'name'], ['PowerShell', { command: 'Get-Content -Path:$HOME\\.ssh\\id_rsa' }, 'ssh', '~/.ssh/id_rsa', 'name', HW],
     ['Bash', { command: 'cat test/fixtures/.netrc' }, 'netrc', '~/proj/test/fixtures/.netrc', 'name', H, '/home/u/proj'],   // the hook always hands its call's folder
     ['PowerShell', { command: '$k=& "C:\\Users\\userW\\.ssh\\id_rsa"' }, 'ssh', '~/.ssh/id_rsa', 'name', HW],
+    // r9867 (i): --output «-» is standard output — a print, in the long and the short form
+    ['Bash', { command: 'gpg --output - --export-secret-keys 0A1B2C' }, 'gpg', 'gpg --export-secret-keys', 'print'], ['Bash', { command: 'gpg -o - --export-secret-keys 0A1B2C' }, 'gpg', 'gpg --export-secret-keys', 'print'],
   ];
   // the ordinary work near each store that must NOT card (r9454 (c)), the captured printers (r9458 (1)), the search's pattern
   const SMISSES = [
@@ -426,6 +428,11 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
     // (2) written to a file by --output's short form; (4) the variables SET are the tool's use; the helper's print captured
     ['Bash', { command: 'gpg --out key.asc --export-secret-key 0A1B2C' }], ['Bash', { command: 'NPM_CONFIG_USERCONFIG=~/.npmrc npm publish' }], ['Bash', { command: 'export TF_CLI_CONFIG_FILE=~/.terraformrc' }],
     ['Bash', { command: 'X=$(git credential-store get)' }],
+    // r9867 (i) a short cluster holding o with a file: written, not printed; (ii) git's own one-time setup line (gitcredentials: the
+    // helper set to the store with its file) writes a setting and reads no store; (iii) the valued options the table lacked
+    ['Bash', { command: 'gpg -ao key.asc --export-secret-keys 0A1B2C' }], ['Bash', { command: 'gpg -okey.asc --export-secret-keys 0A1B2C' }],
+    ['Bash', { command: "git config --global credential.helper 'store --file ~/.git-credentials'" }],
+    ['Bash', { command: 'cd ~/.kube && kubectl --kuberc ~/.kube/kuberc config view' }], ['Bash', { command: 'cd ~/.kube && kubectl --as-uid 1001 config view' }], ['Bash', { command: 'cd ~/.azure && az --subscription prod account show' }],
   ];
   const sHit = SHITS.map(([t, i, kind, file, act, home, cwd]) => ({ t, i, kind, file, act, got: MS.sshKeyNoticeOf(t, i, home || H, cwd || null) }));
   const sMiss = SMISSES.map(([t, i, home]) => ({ t, i, got: MS.sshKeyNoticeOf(t, i, home || H, null) }));
@@ -495,6 +502,13 @@ console.log('§1c THE OTHER STORES (U3a, 主开发 r9454 / r9458): one law over 
   // (2) the singular form not read: gpg --export-secret-key prints a private key with no card
   const NOSING = M.load(MATCH_REL, anchored(SSRC, "x.startsWith('--export-secret-k') && '--export-secret-keys'.startsWith(x)", "x === '--export-secret-keys'", 'gpg-singular'), 'gpg-singular');
   ok(NOSING.sshKeyNoticeOf('Bash', { command: 'gpg --export-secret-key 0A1B2C' }, H) === null, 'RED (r9751 (2): only the full spelling read): gpg --export-secret-key prints with no card');
+  // r9867 (i)'s reds: the dash read as a file (gpg -o - prints with no card); the old test (-o alone) — a cluster with o cards
+  const DASHFILE = M.load(MATCH_REL, anchored(SSRC, "(gout === null || gout === '-')", '(gout === null)', 'gpg-dash'), 'gpg-dash');
+  ok(DASHFILE.sshKeyNoticeOf('Bash', { command: 'gpg -o - --export-secret-keys 0A1B2C' }, H) === null, 'RED (r9867 (i): --output «-» read as a file): gpg -o - --export-secret-keys prints a private key with no card');
+  const OLDOUT = M.load(MATCH_REL, anchored(SSRC, "if (!x.startsWith('--') && (m = /^-[a-zA-Z]*?o([\\s\\S]*)$/.exec(x)))", "if (x === '-o' && (m = /^-o([\\s\\S]*)$/.exec(x)))", 'gpg-cluster'), 'gpg-cluster');
+  ok(OLDOUT.sshKeyNoticeOf('Bash', { command: 'gpg -ao key.asc --export-secret-keys 0A1B2C' }, H) !== null, 'RED (r9867 (i): only a bare -o read): a cluster writing the export to a file cards');
+  const NOKUBERC = M.load(MATCH_REL, anchored(SSRC, '|as-uid|kuberc|', '|', 'kuberc'), 'kuberc');
+  ok(NOKUBERC.sshKeyNoticeOf('Bash', { command: 'cd ~/.kube && kubectl --as-uid 1001 config view' }, H) !== null, 'RED (r9867 (iii): the as-uid option missing from the table): its value takes the subcommand\'s place and the kube line cards');
   // U3b's reds: the rows cut, the two printers cut, the three tools' own options cut
   const NOU3B = M.load(MATCH_REL, anchored(SSRC, /    \/\/ ── U3b, the rest of the table[\s\S]*?\n  \];\n/, '  ]; /* the plant: no U3b row */\n', 'no-u3b-rows'), 'no-u3b-rows');
   const u3bHit = ['cat ~/.netrc', 'cat ~/.git-credentials', 'cat ~/.npmrc', 'cat ~/.pypirc', 'cat ~/.gnupg/secring.gpg', 'cat ~/.cargo/credentials.toml', 'cat ~/.terraformrc'];

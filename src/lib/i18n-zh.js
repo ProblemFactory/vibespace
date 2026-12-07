@@ -17318,6 +17318,8 @@ export default {
   "Sign-in credentials": "登录凭据",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your SSH keys without asking": "不经询问读取你的 SSH 密钥",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back
   "Reads your {store} credentials without asking": "不经询问读取你的 {store} 凭据",   // B-1bdf U3b (lane card-door-in-chat, 主开发 r9458): another store's «Always» row
+  "{store} — allowed on a sign-in notice; this conversation is not held by it": "{store}——曾在登录提醒上允许；这个会话不受登录提醒约束",   // B-1bdf U3c (lane card-door-in-chat, 主开发 r9920): the notice does not apply — not held
+  "What you allowed on a sign-in notice — the notice does not hold this conversation's tool calls": "你在登录提醒上允许的——登录提醒不约束这个会话的工具调用",   // B-1bdf U3c (lane card-door-in-chat, 主开发 r9920): the notice does not apply — not held
   "Show this picture large": "放大查看这张图片",   // B-2449 (lane bl-windows): a step's Before / After picture, pressed, large in the window's own viewer
   "Close the large picture (Esc)": "关闭大图（Esc）",   // B-2449 (lane bl-windows): the large picture's own close (a press or Esc)
   "What you allowed on a sign-in notice — its tool calls read that store's credentials without asking": "你在登录提醒上允许的——它的工具调用读取这类凭据时不再询问",   // B-1bdf unit 1 (lane bl-windows, cure r6943): What it may use — the sign-in notice's «Always», taken back

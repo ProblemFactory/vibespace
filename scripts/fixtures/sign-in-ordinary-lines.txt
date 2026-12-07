@@ -409,3 +409,5 @@ npm view lodash version
 export PATH="$HOME/.cargo/bin:$PATH"
 ~/.cargo/bin/cargo build
 cd ~/.kube && kubectl --context prod config view
+# r9867 (v)
+gpg --encrypt --recipient team@example.com notes.txt

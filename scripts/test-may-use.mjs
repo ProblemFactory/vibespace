@@ -680,6 +680,12 @@ console.log('— ㉒ B-5b8a: the sign-in notice\'s «Sign-in credentials» kind 
   const idName = MC22.load('src/server/may-use.js', editAnchor(USRC, 'name: SIN.storeNameOf(str(row.resource)) };', 'name: str(row.resource) };', 'src/server/may-use.js'), 'signin-id-name');
   const ni = await named(idName);
   ok(JSON.stringify(ni) === JSON.stringify(['aws:aws', 'gpg:gpg', 'netrc:netrc', 'ssh:ssh']), '㉒ RED CONTROL (the row named by its id — U3a\'s form): «aws», «netrc», «gpg» on the page — red', ni);
+  // r9920: where the facts say the notice does NOT apply (f.signInNotice false), the kind's words and rows say «not held» — never
+  // that a call would otherwise be asked; turned on the FACT, never on a harness's name. RED: today's words (U3b's form)
+  const SECW = fs.readFileSync(path.join(REPO, 'src/lib/may-use-section.js'), 'utf8');
+  const notHeldOf = (src) => { const at = src.indexOf('const signinHeld = !!f.signInNotice;'); const near = at < 0 ? '' : src.slice(at, at + 1400); return at > 0 && near.includes("t('{store} — allowed on a sign-in notice; this conversation is not held by it'") && near.includes("t(\"What you allowed on a sign-in notice — the notice does not hold this conversation's tool calls\")") && /r\.name = !signinHeld \?/.test(near) && /signinHeld \? t\("What you allowed/.test(near) && !/codex|claude/i.test(near.replace(/a Claude Code conversation[^']*/g, '')); };
+  const TODAYW = SECW.replace(/    \/\/ r9920:[\s\S]*?const signinHeld = !!f\.signInNotice;\n/, '').replace(/r\.name = !signinHeld \? t\('\{store\} — allowed on a sign-in notice; this conversation is not held by it', \{ store: r\.name \|\| r\.resource \}\) : /, 'r.name = ').replace(/signinHeld \? (t\("What you allowed on a sign-in notice — its tool calls read that store's credentials without asking"\)) : t\("What you allowed on a sign-in notice — the notice does not hold this conversation's tool calls"\)/, '$1');
+  ok(notHeldOf(SECW) && !notHeldOf(TODAYW) && TODAYW !== SECW, '㉒ r9920: where the notice does not apply to the conversation\'s agent (the facts\' signInNotice false), the sign-in kind says «the notice does not hold this conversation\'s tool calls» and each row «… allowed on a sign-in notice; this conversation is not held by it» — turned on the fact, no harness named; RED: today\'s words (a row «Reads your … without asking») fail the pin');
   for (const r of copiesCensus(MC22.files, MC22.dir, REPO, { minCopies: 4, label: '㉒ ' })) ok(r.pass, r.name, r.detail);
 }
 
