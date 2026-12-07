@@ -59,14 +59,15 @@ try {
         // each run its own segment, every one torn before the first page (a page reads its lines, none read: torn, counted) — so each run is
         // NAMED while still live and read to its end with no row; the bound is met at the fifth
         A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 401, 401]) }), B: () => ({ chunks: [] }), need: ['agent'],
-        between: (p, W) => { if (p === 0) for (let k = 0; k < 6; k++) tear(W, PA, k); },
+        between: (p, W) => { if (p === 0) for (let k = 5; k >= 0; k--) tear(W, PA, k); },   // the last first: a torn file leaves the list the next index reads
         red: { name: 'the hop bound an end', lists: ['agent'], eng: ENG_HOPEND } },
       { name: 'L15 a run\'s segment that cannot be read for one page, then back — its threads come in order (r9640 (3): never kept short)', lists: ALL, need: ALL,
         A: () => ({ chunks: chunk([...run('r', at(20), 450, (i) => ({ ops: i % 5 === 0 })), ...span('o', 30, 40, (i) => ({ ops: i % 2 === 0 }))], [200, 150]) }),
         between: (() => { const back = new Map(); return (p, W) => { if (p === 0) back.set(W, block(W, PA, 1)); if (p === 1 && back.get(W)) { back.get(W)(); back.delete(W); } }; })() },
       { name: 'L16 a late page with the cursor inside a long run — the cursor never goes back (r9640 (3))', lists: ['person'], allowStill: 1,
         A: () => ({ chunks: chunk([...run('r', at(20), 600, { ops: true }), ...span('o', 30, 34)], [300]) }), B: () => ({ chunks: [] }),
-        between: (p) => { if (p === 2) CDo.PERSON_MS = 0; if (p === 3) CDo.PERSON_MS = PERSON0; },
+        // page 2's run read HELD past the person's wait (the store's runPage answered 300 ms late, the wait 50 ms) — a late page for sure
+        between: (p, W) => { const c = W.e.store.cold; if (p === 2) { W.realRunPage = c.runPage; c.runPage = (...a) => new Promise((z) => setTimeout(() => z(W.realRunPage(...a)), 300)); CDo.PERSON_MS = 50; } if (p === 3) { c.runPage = W.realRunPage; CDo.PERSON_MS = PERSON0; } },
         red: { name: 'the late page sent back to the run\'s first key', lists: ['person'], eng: ENG_LATEBACK } },
       { name: 'L17 a line that does not parse inside a run, before its first order (the line\'s own verdict tears its segment)', lists: ALL, need: ALL,
         A: () => ({ chunks: chunk([...run('r', at(20), 450, (i) => ({ ops: i % 5 === 0 })), ...span('o', 30, 40, (i) => ({ ops: i % 2 === 0 }))], [200, 150]) }),
