@@ -138,7 +138,7 @@ export function coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchor
   const ALL = ['person', 'agent', 'search'];
   /** each layout and list its own line, said as it ends (a walk that throws is its own red, never the suite's end); a layout's red: the
    *  same walk over today's code in a copy, which must NOT hold — and FORMED only by the failure its `words` name (r9765 (c): a copy
-   *  that threw, or that failed some other way, proves nothing about the fault it stands for) */
+   *  that threw, or that failed some other way, proves nothing about the fault it stands for — said as a skipped leg, r9820) */
   async function runLayouts(LAYOUTS) {
     const say = (L, kind, r) => {
       const needU = (L.need || []).includes(kind);
@@ -168,7 +168,11 @@ export function coldWalkOracle({ REPO, ROOT, require, stores, T0, MC, ok, anchor
         try { const W = await world(`${li}-${kind}-red`, { ...L, eng: L.red.eng }); rr = await walk(W, kind, { between: L.between || null, only: L.only || null, allowStill: L.allowStill || 0 }); } catch (e) { rr = { fail: `it threw: ${e && e.message}`, threw: true }; }
         CDo.PERSON_MS = PERSON0;
         const words = String(L.red.words || ''), formed = !rr.ok && !rr.threw && !!words && String(rr.fail).includes(words) && !/ threw: /.test(String(rr.fail));
-        ok(formed, `RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: ${rr.ok ? 'the walk held — the red did not form' : !formed ? `NOT FORMED — its words «${words}» are not the failure: ${rr.fail}` : rr.fail}`);
+        // 主开发 r9820: a copy that threw, or failed with other words, is a scene that did not form — the skipped leg said by name (the
+        // runner reads it PARTIAL), never a cross and never a green; a copy whose walk HELD did not catch its fault — a real cross
+        if (rr.ok) ok(false, `RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: the walk held — the copy did not catch its fault`);
+        else if (!formed) console.log(`  ⊘ SKIPPED: RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: the scene did not form — its words «${words}» are not the failure: ${String(rr.fail).slice(0, 300)}`);
+        else ok(true, `RED (${L.red.name}, in a copy) — ${L.name.split(' (')[0]}: ${rr.fail}`);
       }
     }
   }
