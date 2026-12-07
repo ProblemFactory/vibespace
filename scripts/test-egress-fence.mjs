@@ -38,6 +38,8 @@ const redir = await mk((req, res) => { res.writeHead(302, { Location: `http://12
 const silent = await mk(() => { /* never answers */ });
 const huge = await mk((req, res) => res.end('z'.repeat(200 * 1024)));
 const notFound = await mk((req, res) => { res.writeHead(404); res.end('no'); });
+const BIN = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80, 0xc3]);   // row B-98ea unit 2d: bytes no UTF-8 decoder keeps
+const bin = await mk((req, res) => { res.setHeader('x-made-up', 'yes'); res.end(BIN); });
 const P = (s) => s.address().port;
 try {
   let asked = 0;
@@ -78,6 +80,18 @@ try {
   ok(gateOf(rC.ok) && rC.cut !== true && Buffer.byteLength(rC.body) === 200 * 1024, 'row B-98ea: under `command` a 200 KiB answer is read whole (past the reply set\'s 64 KiB, under 512 KiB)', { cut: rC.cut, len: rC.body && rC.body.length });
   const rN = await EF.fenceFetch(`http://127.0.0.1:${P(okSrv)}/`, { allowPrivate: true, bounds: 'nope' });
   ok(!rN.ok && rN.code === 'bad-bounds' && rN.sent === false && !rN.address, 'row B-98ea: an unknown bound set is refused before anything resolves or leaves', rN);
+  // row B-98ea unit 2d C4b: THE PICTURE SET (75 s, 4 MiB + 64 KiB — the covered picture as it leaves, and slack) and BYTES MODE (the body as
+  // its bytes, the answer's headers); text mode as before
+  const pic = EF.boundsOf({ bounds: 'picture' });
+  const rB = await EF.fenceFetch(`http://127.0.0.1:${P(bin)}/`, { allowPrivate: true, bounds: 'picture', as: 'bytes' });
+  const rT = await EF.fenceFetch(`http://127.0.0.1:${P(bin)}/`, { allowPrivate: true });
+  ok(pic.maxBytes === 4 * 1024 * 1024 + 64 * 1024 && pic.timeoutMs === 75000 && gateOf(rB.ok) && Buffer.isBuffer(rB.body) && rB.body.equals(BIN) && !!rB.headers && rB.headers['x-made-up'] === 'yes' && typeof rT.body === 'string' && !('headers' in rT),
+    'row B-98ea unit 2d: the picture set (75 s, 4 MiB + 64 KiB); bytes mode answers the body as its bytes and the answer\'s headers — text mode unchanged', { pic, bytes: rB.body && rB.body.length, text: typeof rT.body });
+  { const REPO = path.resolve(new URL('..', import.meta.url).pathname), MC = mutantCopies('egress-fence-bytes', REPO);
+    const src = fs.readFileSync(path.join(REPO, 'src/egress-fence.js'), 'utf8');
+    const mut = MC.load('src/egress-fence.js', anchored(src, "const bodyOf = (b) => (bytes ? b : b.toString('utf-8'));", "const bodyOf = (b) => b.toString('utf-8');", 'bytes-as-text'), 'bytes-as-text');
+    const rM = await mut.fenceFetch(`http://127.0.0.1:${P(bin)}/`, { allowPrivate: true, bounds: 'picture', as: 'bytes' });
+    ok(typeof rM.body === 'string' && !Buffer.from(rM.body, 'utf-8').equals(BIN), 'RED: a copy that decodes every body as text loses the picture\'s bytes (the leg above can fail)'); }
   { const REPO = path.resolve(new URL('..', import.meta.url).pathname), MC = mutantCopies('egress-fence', REPO);
     const src = fs.readFileSync(path.join(REPO, 'src/egress-fence.js'), 'utf8'), from = 'command: Object.freeze({ timeoutMs: 75 * 1000, maxBytes: 512 * 1024 })';
     const mut = MC.load('src/egress-fence.js', anchored(src, from, 'command: Object.freeze({ timeoutMs: FENCE_TIMEOUT_MS, maxBytes: FENCE_MAX_BYTES })', 'command-as-reply'), 'command-as-reply');
@@ -106,6 +120,6 @@ try {
     const mut3 = MC2.load('src/egress-fence.js', anchored(src3, "  if (g[0] === 0x2002) return machineVerdict(v4(g[1], g[2]));\n", '', 'no-6to4'), 'no-6to4');
     ok(mut3.machineVerdict('2002:a9fe:a9fe::1') === null, 'RED: a copy that does not unwrap 6to4 admits a link-local address inside it (the leg above can fail)'); }
 } catch (e) { fail++; console.error('  ✗ threw:', e.stack || e.message); }
-finally { for (const s of [okSrv, second, redir, silent, huge, notFound]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
+finally { for (const s of [okSrv, second, redir, silent, huge, notFound, bin]) { try { s.closeAllConnections && s.closeAllConnections(); s.close(); } catch { } } }
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);
 process.exit(fail ? 1 : 0);

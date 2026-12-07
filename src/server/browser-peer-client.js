@@ -31,6 +31,8 @@ const PV = require('../browser-peer-verbs.js');
 const GM = require('../grant-model.js');
 const EF = require('../egress-fence.js');
 const { toAgentText } = require('../peer-text.js');
+const PNG = require('../browser-peer-png.js');        // row B-98ea unit 2d C4b: a picture's header read before anything else
+const PP = require('../browser-peer-picture.js');     // …and its bounds
 
 const FILE_NAME = 'peer-link-copies.json';
 const ENTRY_PREFIX = 'peer-link:';
@@ -45,6 +47,19 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 const SHAPE = (v) => isObj(v) && (v.links === undefined || Array.isArray(v.links));
 const refused = (code, error, extra = {}) => ({ ok: false, code, error, ...extra });
+/** row B-98ea unit 2d C4b: THE OWNING SIDE's PICTURE judged here before anything reaches the agent — image/png, its line read from ONE
+ *  header (exactly its fields), the PNG's own header matching that line, within the covered picture's bounds; a cut answer is too large.
+ *  → {ok:true, picture, width, height, at} | {ok:false, code, error} */
+function pictureAnswer(a) {
+  const hd = (a && a.headers) || {};
+  if (a.cut) return { ok: false, code: 'picture_too_large', error: 'the picture passed this side\'s bound and was cut: nothing was written' };
+  const line = PL.readPictureHeader(hd[PL.PICTURE_HEADER]);
+  const h = PNG.headerOf(a.body);
+  if (!/^image\/png(?:;|$)/i.test(String(hd['content-type'] || '')) || !line || !h.ok || h.width !== line.width || h.height !== line.height) return { ok: false, code: 'picture_unreadable', error: 'the answer is not a picture this side can read: nothing was written' };
+  const sv = PP.sizeVerdict({ width: h.width, height: h.height, bytes: a.body.length, covered: true });
+  if (!sv.ok || h.width * h.height > PP.PICTURE_BOUNDS.maxPixels) return { ok: false, code: 'picture_too_large', error: 'the picture is larger than a linked picture may be: nothing was written' };
+  return { ok: true, picture: a.body, width: h.width, height: h.height, at: line.at };
+}
 
 /** a handle `peer:<link id>/<profile id>` → { link, profile } | null */
 function handleOf(h) { const m = HANDLE_RE.exec(String(h || '')); return m ? { link: m[1], profile: m[2] } : null; }
@@ -252,8 +267,12 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (!g || !g.ok) return isLocked(g) ? lockedRefusal() : refused('no_link_secret', 'this side\'s link secret cannot be read: Remove the link and add it again');
     if (!g.value) return refused('no_link_secret', 'this side\'s link secret is gone: Remove the link and add it again');
     const bearer = Buffer.from(g.value).toString('utf8'); try { g.value.fill(0); } catch { }
+    const pictured = what === 'browser.run' && Array.isArray(argv) && argv[0] === 'screenshot';   // row B-98ea unit 2d C4b: its own bound set, its bytes
     const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}) });
-    let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, bounds: what === 'browser.run' ? 'command' : 'reply', allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
+    let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, ...(pictured ? { bounds: 'picture', as: 'bytes' } : { bounds: what === 'browser.run' ? 'command' : 'reply' }), allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
+    // row B-98ea unit 2d C4b: A PICTURE's ANSWER — its bytes and one header, judged before anything reaches the agent; a refusal is JSON text
+    if (pictured && a && a.ok && Buffer.isBuffer(a.body)) { const pa = pictureAnswer(a); r.last = { at: now(), outcome: pa.ok ? 'answered' : pa.code }; sync.set(r.id, pub(r)); return pa.ok ? { ok: true, code: 0, out: null, picture: pa.picture, width: pa.width, height: pa.height, at: pa.at } : refused(pa.code, pa.error); }
+    if (pictured && a && Buffer.isBuffer(a.body)) a = { ...a, body: a.body.toString('utf-8') };
     let j = null; try { j = a && a.body ? JSON.parse(a.body) : null; } catch { j = null; }
     // the row's state: answered, the other side's refusal by a code the closed table knows, or this side's fence code
     const unreadable = !!(a && a.ok && !isObj(j));   // r7199 (c): a 2xx this side could not read (cut at its bound, or not JSON) — it ran there, or not
@@ -285,4 +304,4 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   };
 }
 
-module.exports = { create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };
+module.exports = { pictureAnswer, create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };

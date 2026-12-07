@@ -832,9 +832,21 @@ async function runPage(c) {
   const rest = cls.argv;
   // B-98ea: a linked profile — the hub asks the linked VibeSpace; nothing runs here, nothing is audited here (its own side audits)
   if (peerHandle) {
-    const pr = await call('POST', '/api/agent/browser/peer-run', { handle, argv: rest.map(String) }, { soft: true, ms: PEER_RUN_WAIT_MS });
+    // row B-98ea unit 2d C4b: A LINKED PICTURE — its path word (judged above, in THE FRAME) is stripped before the ask; the bytes the hub
+    // hands back are written at that path (none given: a new file in a folder of its own under this machine's temp folder)
+    const peerArgv = rest.map(String);
+    const shot = peerArgv[V.verbAt(peerArgv)] === 'screenshot' ? V.pathSlots(peerArgv).filter((x) => x.kind === 'write' && !x.prefix) : null;
+    let shotPath = null;
+    if (shot && shot.length === 1) { const rw = resolveWord(shot[0].word); if (!rw.ok) refuseLocally({ code: 'write_path_refused', error: `\`${String(shot[0].word).slice(0, 120)}\` could not be resolved (${rw.error}); nothing was asked` }); shotPath = rw.path; peerArgv.splice(shot[0].i, 1); }
+    const pr = await call('POST', '/api/agent/browser/peer-run', { handle, argv: peerArgv }, { soft: true, ms: PEER_RUN_WAIT_MS });
     // the hub's own words: a refusal names what did not run, a lost answer says the outcome is unknown
     if (pr._failed) { console.error(`${pr.error || 'HTTP ' + pr._status}${pr.code ? ` [${pr.code}]` : ''}`); process.exit(pr.code === 'peer_verb_refused' ? 2 : 1); }
+    if (shot && typeof pr.picture === 'string') {
+      const out = shotPath || path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vs-peer-shot-')), 'screenshot.png');
+      try { fs.writeFileSync(out, Buffer.from(pr.picture, 'base64')); } catch (e) { console.error(`the linked page's picture could not be written at ${out} (${(e && e.code) || 'error'}) [write_failed]`); process.exit(1); }
+      console.log(`${out} — the linked page's viewport, ${pr.width}×${pr.height}, every field covered`);
+      process.exit(0);
+    }
     if (typeof pr.out === 'string' && pr.out) console.log(pr.out);
     if (pr.cut) console.error('note: the linked VibeSpace\'s record was cut at its bound [peer_record_cut]');
     process.exit(Number.isInteger(pr.code) && pr.code >= 0 && pr.code < 256 ? pr.code : 1);

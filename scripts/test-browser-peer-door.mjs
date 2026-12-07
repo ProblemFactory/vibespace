@@ -30,6 +30,7 @@ const PD = require('../src/server/browser-peer-door.js');
 const PK = require('../src/browser-passkey.js'), ST = require('../src/browser-stuck.js');
 const B = require('../src/browser-profiles.js'), T = require('../src/browser-takeover.js');   // 主开发 r7813 (2): the grant and the paused answer by their makers   // 主开发 r7813 (2): the dialog answer's blocks by their OWN makers
 const M = mutantCopies('browser-peer-door', REPO);
+const PNG4 = require('../src/browser-peer-png.js').encode({ width: 4, height: 3, channels: 4, pixels: Buffer.alloc(48, 90) });   // row B-98ea unit 2d C4b: a real picture for the meeting
 const { ok, report } = checker();
 let clock = Date.UTC(2026, 11, 1, 12, 0, 0);
 const now = () => clock;
@@ -509,7 +510,7 @@ await (async () => {
   const E = require('../src/server/peer-link-engine.js'), PC = require('../src/server/browser-peer-client.js'), RT = require('../src/routes/peer-link.js');
   const RSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
   const writerOf = () => { const W = { produce: null, file: null, dirty(file, o) { W.file = file; W.produce = o.produce; }, async durable(file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, W.produce()); if (W.onW) W.onW(); return true; } }; return W; };
-  const loopback = async (url, o = {}) => { try { const r = await fetch(url, { method: o.method || 'GET', headers: o.headers, body: o.body }); return { ok: r.ok, status: r.status, body: await r.text(), cut: false, sent: true }; } catch (e) { return { ok: false, code: 'unreachable', sent: false, error: String(e && e.message) }; } };
+  const loopback = async (url, o = {}) => { try { const r = await fetch(url, { method: o.method || 'GET', headers: o.headers, body: o.body }); return o.as === 'bytes' ? { ok: r.ok, status: r.status, body: Buffer.from(await r.arrayBuffer()), headers: Object.fromEntries(r.headers), cut: false, sent: true } : { ok: r.ok, status: r.status, body: await r.text(), cut: false, sent: true }; } catch (e) { return { ok: false, code: 'unreachable', sent: false, error: String(e && e.message) }; } };
   const meet = async (routeMod, tag) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-meet-' + tag + '-'));
     const state = { w: null, asks: 0 };
@@ -534,6 +535,8 @@ await (async () => {
         const refusedThere = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: OTHER, argv: ARGV });
         state.w = world({ linkId, execFailed: true });
         const failed = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
+        state.w = world({ linkId, picture: { ok: true, png: PNG4, width: 4, height: 3, ratio: 1, painted: 1 } });   // row B-98ea unit 2d C4b: one picture, end to end
+        const pic = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ['screenshot'] });
         state.w = world({ linkId, paused: clock - 2 * 60000 });
         const paused = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
         state.w = world({ linkId });
@@ -541,13 +544,14 @@ await (async () => {
         if (bk && typeof e.noteHandback === 'function') e.noteHandback(bk.browserKey, { at: clock - 3 * 60000, heldMs: 4 * 60000, text: 'the cart is ready' });
         const told = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
         const after = await c.ask(linkId, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV });
-        return { pair: !!(pr && pr.ok), verbs: pr && pr.link ? pr.link.verbs.length : 0, status: st.ok, profiles: pf.ok && JSON.stringify(pf.profiles || []).includes(PID), run: run.ok && run.code === 0 && /Orders/.test(String(run.out)), refused: refusedThere.code,
+        return { picture: !!(pic && pic.ok && Buffer.isBuffer(pic.picture) && pic.picture.equals(PNG4) && pic.width === 4 && pic.height === 3), pair: !!(pr && pr.ok), verbs: pr && pr.link ? pr.link.verbs.length : 0, status: st.ok, profiles: pf.ok && JSON.stringify(pf.profiles || []).includes(PID), run: run.ok && run.code === 0 && /Orders/.test(String(run.out)), refused: refusedThere.code,
           exit: failed.ok ? failed.code : `refused ${failed.code}`, paused: { code: paused.code, said: /has been driving this browser for 2 min/.test(String(paused.error)) }, told: /took this browser over and handed it back 3 min ago, after 4 min — read the page before acting; the owner's note: «the cart is ready»/.test(String(told.out)), once: !/handed it back/.test(String(after.out)), asks: state.asks, firstRun: run };
       } finally { await new Promise((r) => srv.close(() => r())); }
     } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* */ } }
   };
   const g = await meet(RT, 'real');
   ok(g.pair && g.verbs > 10 && g.status && g.profiles && g.run, `the pair (its line states ${g.verbs} verbs), the status, the profiles and ONE COMMAND THAT RUNS — the real client against the real route, engine and door`, g);
+  ok(g.picture === true, 'row B-98ea unit 2d C4b: ONE PICTURE end to end — the real route\'s bytes and header, read by the real client as the covered picture with its size', g.picture);
   ok(g.refused === 'not_granted', `one the owning side refuses reaches the asking side by its code (${g.refused})`, g);
   ok(g.exit === 1, `a command that failed there reads exit 1 here (the run line's \`exit\` — \`code\` was read and never written) (${g.exit})`, g);
   ok(g.paused.code === 'browser_paused' && g.paused.said && g.told && g.once, '2c on the train: the paused line says who and for how long; a hand-back\'s note is told once, with the owner\'s words', g);
