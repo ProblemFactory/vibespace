@@ -59,18 +59,26 @@ const srv = http.createServer((req, res) => { const u = new URL(req.url, 'http:/
 const PORT = await freePort();
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
 PAGES['/iframe-other'] = page(`<p>a frame of another site</p><iframe src="http://localhost:${PORT}/form" width="300" height="80"></iframe>`);
-const CDP_PORT = await freePort();
-const chromeDir = scratch('picture-real-chrome');
-const { child: chrome } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none', `--user-data-dir=${chromeDir}`, 'about:blank'], { suite: 'test-browser-picture-real' });
-const cleanup = () => { try { chrome.kill('SIGKILL'); } catch {} try { srv.close(); } catch {} try { fs.rmSync(chromeDir, { recursive: true, force: true }); } catch {} };
+// r9854: A REAL DEVICE RATIO, as a holder's page has it — one Chrome a ratio (its window 600 × 900, its device scale its own: the
+// browser's switch, never a session's emulation — the taker captures on a session of ITS own, where another session's emulation does
+// not govern the capture: the first reading refused every page by the ratio)
+const browsers = [];
+async function launch(dpr) {
+  const port = await freePort(), dir = scratch(`picture-real-chrome-${String(dpr).replace('.', '_')}`);
+  const { child } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${port}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--font-render-hinting=none', '--window-size=600,900', `--force-device-scale-factor=${dpr}`, `--user-data-dir=${dir}`, 'about:blank'], { suite: 'test-browser-picture-real' });
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const b = { dpr, port, dir, child, ws: version.webSocketDebuggerUrl };
+  browsers.push(b);
+  return b;
+}
+const cleanup = () => { for (const b of browsers) { try { b.child.kill('SIGKILL'); } catch {} try { fs.rmSync(b.dir, { recursive: true, force: true }); } catch {} } try { srv.close(); } catch {} };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
-const version = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/version`)).json();
-const BROWSER_WS = version.webSocketDebuggerUrl;
+const B1 = await launch(1), B2 = await launch(2), B15 = await launch(1.5);
 
 /** this suite's own tab on a page (its own session: the viewport's size and ratio, its own read of the fields' boxes) */
-async function tab(pathname, { w = 600, h = 900, dpr = 2 } = {}) {
-  const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
+async function tab(pathname, b = B1) {
+  const tg = await (await fetch(`http://127.0.0.1:${b.port}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
   let seq = 0; const pend = new Map();
@@ -78,15 +86,16 @@ async function tab(pathname, { w = 600, h = 900, dpr = 2 } = {}) {
   const cdp = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}${pathname}` });
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result && r.result.result ? r.result.result.value : undefined; };
   for (let i = 0; i < 100 && (await ev('document.readyState')) !== 'complete'; i++) await sleep(50);
   await sleep(300);
-  return { id: tg.id, ev, cdp, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${tg.id}`).catch(() => {}); } };
+  return { id: tg.id, b, ev, cdp, close: () => { try { ws.close(); } catch {} fetch(`http://127.0.0.1:${b.port}/json/close/${tg.id}`).catch(() => {}); } };
 }
 /** THE PRODUCT's taker on its hub road (the worker, a real socket, the real cover worker) */
-const take = (targetId) => PT.createTaker({ log: { warn() {}, log() {} }, noteCapture: () => () => {} }).take({ road: async () => ({ ok: true, url: BROWSER_WS, targetId }) });
+const take = (t) => PT.createTaker({ log: { warn() {}, log() {} }, noteCapture: () => () => {} }).take({ road: async () => ({ ok: true, url: t.b.ws, targetId: t.id }) });
+/** a refusal's own numbers (the owning side's detail), said */
+const said = (r) => (r.ok ? `taken ${r.width}×${r.height}, ratio ${r.ratio}` : `NOT TAKEN ${r.why || r.code}${r.detail ? ' ' + JSON.stringify(r.detail) : ''}`);
 /** every pixel of a box (CSS px × ratio, the edges rounded INWARD: the field's own pixels) — how many are not the cover's grey */
 function uncovered(img, box, ratio) {
   const x0 = Math.ceil(box.x * ratio), y0 = Math.ceil(box.y * ratio), x1 = Math.floor((box.x + box.w) * ratio), y1 = Math.floor((box.y + box.h) * ratio);
@@ -99,7 +108,7 @@ const SHOWN = ['checkbox', 'radio', 'button'];
 
 // r9834: THE REAL BROWSER's OWN SHAPE, said — which nodes of a page with no frame carry a frame id or a document, and the frame tree's children
 {
-  const t = await tab('/fields', { dpr: 1 });
+  const t = await tab('/fields', B1);
   try {
     const d = await t.cdp('DOM.getDocument', { depth: -1, pierce: true }), ft = await t.cdp('Page.getFrameTree');
     const withId = [], withDoc = [];
@@ -113,11 +122,13 @@ const SHOWN = ['checkbox', 'radio', 'button'];
 }
 
 console.log('① one of every field kind, in the light tree and an open shadow root — every pixel of each field\'s box is the cover\'s');
-for (const dpr of [2, 1.5]) {
-  const t = await tab('/fields', { dpr });
+for (const b of [B2, B15]) {
+  const dpr = b.dpr;
+  const t = await tab('/fields', b);
   try {
     const b = await t.ev(BOXES);
-    const r = await take(t.id);
+    const r = await take(t);
+    console.log(`  · ① MEASURE at device ratio ${dpr}: ${said(r)}; the page's own ratio ${await t.ev('devicePixelRatio')}, its visual viewport ${await t.ev('visualViewport.width + "×" + visualViewport.height')}`);
     const img = r.ok ? PNG.decode(r.png) : null;
     const covered = (b.boxes || []).filter((x) => !SHOWN.includes(x.t));
     const bad = img ? covered.map((x) => [x.t, uncovered(img, x, r.ratio)]).filter(([, n]) => n > 0) : [['no picture', r.why || r.code]];
@@ -130,36 +141,36 @@ for (const dpr of [2, 1.5]) {
 
 console.log('② frames of every kind — NOT TAKEN (frame)');
 for (const p of ['/object', '/embed', '/iframe-same', '/iframe-other']) {
-  const t = await tab(p);
-  try { const r = await take(t.id); ok(!r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && !r.png, `${p}: NOT TAKEN (frame) — no picture`, r); } finally { t.close(); }
+  const t = await tab(p, B1);
+  try { const r = await take(t); ok(!r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && !r.png, `${p}: NOT TAKEN (frame) — no picture`, r); } finally { t.close(); }
 }
 
 console.log('③ a horizontal scroll bar — measured');
 {
-  const t = await tab('/wide', { dpr: 1 });
+  const t = await tab('/wide', B1);
   try {
     const b = await t.ev(BOXES);
     const vv = await t.ev('({ h: visualViewport.height, ih: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, ch: document.documentElement.clientHeight })');
-    const r = await take(t.id);
+    const r = await take(t);
     const img = r.ok ? PNG.decode(r.png) : null;
     const bad = img ? (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).map((x) => uncovered(img, x, r.ratio)).reduce((a, n) => a + n, 0) : 0;
-    console.log(`  · ③ MEASURE: the page ${vv.sw} CSS px wide in a viewport of ${vv.cw}; the visual viewport ${vv.h} px high, innerHeight ${vv.ih}, the layout's client height ${vv.ch} — ${r.ok ? `TAKEN, ${r.width}×${r.height}, ratio ${r.ratio}, ${bad} field pixels uncovered` : `NOT TAKEN (${r.why || r.code})`}`);
+    console.log(`  · ③ MEASURE: the page ${vv.sw} CSS px wide in a viewport of ${vv.cw}; the visual viewport ${vv.h} px high, innerHeight ${vv.ih}, the layout's client height ${vv.ch} — ${r.ok ? `TAKEN, ${r.width}×${r.height}, ratio ${r.ratio}, ${bad} field pixels uncovered` : said(r)}`);
     ok((!r.ok && r.why === 'ratio') || (r.ok && bad === 0), 'a page with a scroll bar across its bottom: NOT TAKEN by the ratio, or taken with every field covered — never a picture whose cover missed a field', { r: r.ok ? 'taken' : r.why, bad });
   } finally { t.close(); }
 }
 
 console.log('④ the loop — a large page taken while the hub\'s loop is watched');
 {
-  const t = await tab('/large', { dpr: 1 });
+  const t = await tab('/large', B1);
   try {
     const n = await t.ev('document.getElementsByTagName("*").length');
     const h = monitorEventLoopDelay({ resolution: 10 }); h.enable();
     const t0 = process.hrtime.bigint();
-    const r = await take(t.id);
+    const r = await take(t);
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     h.disable();
     const worst = h.max / 1e6;
-    console.log(`  · ④ MEASURE: ${n} elements; the take ${ms.toFixed(0)} ms (${r.ok ? 'taken' : 'NOT TAKEN ' + (r.why || r.code)}); the hub's loop's worst delay meanwhile ${worst.toFixed(1)} ms (the socket's work, every pierced document and the capture's base64, in the take's worker)`);
+    console.log(`  · ④ MEASURE: ${n} elements; the take ${ms.toFixed(0)} ms (${said(r)}); the hub's loop's worst delay meanwhile ${worst.toFixed(1)} ms (the socket's work, every pierced document and the capture's base64, in the take's worker)`);
     ok(n >= 20000 && (r.ok === true || r.why === 'slow'), `a large page (${n} elements) on the hub's road: ${r.ok ? 'taken' : 'NOT TAKEN by its read\'s bound (slow) — said, never a picture'}`, r.ok ? { width: r.width } : r);
     ok(worst < 250, `the hub's loop held at most ${worst.toFixed(1)} ms while it was taken — under the loop's own law (250 ms)`, { worst });
   } finally { t.close(); }
