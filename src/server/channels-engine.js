@@ -165,7 +165,7 @@ const Rx = require('../channel-reactions.js');
 // the agent's line (PURE; the schema + bounds are channel-record's)
 const Facts = require('../channel-facts.js');
 const Rev = require('../channel-revisions.js');   // lane channel-record-revisions: the versions fold + the recheck plan (PURE)
-const { validateSide, inertFrames, inertFrameLine, peerName } = require('../channel-record.js');   // verify r2: peerName = THE ONE door for a NAME
+const { validateSide, inertFrames, inertFrameLine, peerName, accountOfKey } = require('../channel-record.js');   // verify r2: peerName = THE ONE door for a NAME
 const { toAgentText: agentText } = require('../peer-text.js');   // lane peer-census: THE belt on every record's text as it leaves the store toward an agent (read / thread / search)
 // verify r1 F2: a conversation TITLE the index holds (written by discovery through peerName — before the line rule for a
 // title stored earlier) is answered to an agent by read / thread read / list / search and the CLI prints it before the
@@ -4480,12 +4480,12 @@ function create(deps = {}) {
     const hotKeys = new Set(hot.rows.map((r) => r.key)), olderKeys = {}, states = new Map();
     for (const k of new Set(args.keys)) {
       if (typeof k !== 'string' || hotKeys.has(k) || store.index.has(k)) continue;
-      const acct = ChannelsAccess.accountOfKey(k, byId), rec = acct ? byId.get(acct) : null;   // r10017 (R4): the one split (the longest known id)
+      const acct = accountOfKey(k, byId), rec = acct ? byId.get(acct) : null;   // r10017 (R4): the one split (the longest known id)
       if (!rec || !cd.has(rec)) continue;
       if (!states.has(rec.id)) states.set(rec.id, coldListState(cd, rec));
       const st = states.get(rec.id);
       if (st.state !== 'ready') { olderKeys[k] = coldCodeOf(st); continue; }
-      const pr = store.cold.probe(rec.id, k.slice(i + 1));
+      const pr = store.cold.probe(rec.id, k.slice(acct.length + 1));
       if (pr && pr.live) olderKeys[k] = 'older';
     }
     return states.size ? { answer: { ...hot, olderKeys } } : null;

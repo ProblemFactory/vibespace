@@ -20,7 +20,7 @@ const ACL = require('../channel-acl.js');
 const { toAgentText: agentText } = require('../peer-text.js');
 const { searchRowOf } = require('../channels/index.js');
 const SR = require('../channel-search.js');
-const { draftsOf } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
+const { draftsOf, accountOfKey } = require('../channel-record.js');   // lane gmail-draft-not-a-message: the agent reads a draft apart, never as a message
 
 /** THE FAMILY'S FACTORY — `engineCtx` is the engine's ONE context object (channels-engine.js, the composition root): every
  *  field this family reads is named in the destructure below (test-architecture §79 pins the list), and what it answers
@@ -38,14 +38,6 @@ function signinNoteOf(labels) {
   return { signinNote: `note: ${names}: sign-in expired — the owner must re-authorize ${labels.length > 1 ? 'them' : 'it'} in Channels (rail → Channels → the account's Reconnect); nothing new arrives from ${labels.length > 1 ? 'them' : 'it'} until then — what you read is what was stored before` };
 }
 const signinDead = (rec) => !!(rec && rec.signinDead && rec.enabled !== false);
-/** B-f37d C5 unit C's third follow (主开发 r10017 (R4)): A CONVERSATION KEY's ACCOUNT, SPLIT IN ONE PLACE — the LONGEST known account id
- *  that prefixes `key` before a slash (an id may hold a slash); null when none does. `ids`: anything with has(id) (a Set, a Map). */
-function accountOfKey(key, ids) {
-  const k = String(key);
-  let at = -1;
-  for (let j = k.indexOf('/'); j > 0; j = k.indexOf('/', j + 1)) if (ids.has(k.slice(0, j))) at = j;
-  return at > 0 ? k.slice(0, at) : null;
-}
 function create(engineCtx) {
   const {
     agentTitle, agentId, INBOX_KEY, i18nKey, INBOX_SOURCE, RESOLVED_BY, RECONCILE_SECONDS, ESTIMATE_CAP, registry, liveSessions, log, now, userTodos,
@@ -4239,4 +4231,4 @@ function create(engineCtx) {
   };
 }
 
-module.exports = { create, accountOfKey };
+module.exports = { create };
