@@ -8,7 +8,7 @@
 // section its marks (a declared SKIP stands in for one); the two sources hold disjoint halves of the headings, whole, and no
 // other heading; the marks sum to the suite's 208 before the split (none lost). controls() plants each fault once (its RED).
 export const FILES = Object.freeze({ fast: 'scripts/test-agy-harness.mjs', heavy: 'scripts/test-agy-harness-wrappers.mjs' });
-export const TOTAL = 255;   // + ㉓ (B-f3d9 W1, 主开发 r9903: 10; its follow r9985: +7 — the put-back's three reds, the peer's one hand-back, a rejection caught, two reds — written and its ids, removed, stop, steered-over, ended-before-written, exit, the closed list; two reds); + ㉒ (B-2063, 主开发 r9724: 8 — the measured 1.5.25 start's row, card and silence; the line once; the unseen type's log line; two reds; its follow r9901: +9 — the task, the late adopt, the exit, the page half, five reds)
+export const TOTAL = 276;   // + ㉔ (W1's second follow, r10015: 21); + ㉓ (B-f3d9 W1, 主开发 r9903: 10; its follow r9985: +7 — the put-back's three reds, the peer's one hand-back, a rejection caught, two reds — written and its ids, removed, stop, steered-over, ended-before-written, exit, the closed list; two reds); + ㉒ (B-2063, 主开发 r9724: 8 — the measured 1.5.25 start's row, card and silence; the line once; the unseen type's log line; two reds; its follow r9901: +9 — the task, the late adopt, the exit, the page half, five reds)
 // (was 221: + ⑳ (B-882d, 3; its follow r7701 (5): +5 — the three exclusions, the last line and the exit before the result, each with its red) + ㉑ (B-882d's wider gap, 3: exit 3, SIGKILL, the release's red; its follow r9208 (1): +2 — the wrapper's own signal, its red)
 export const LEGS = Object.freeze([
   { id: '①', file: 'fast', marks: 16 },
@@ -35,7 +35,8 @@ export const LEGS = Object.freeze([
   { id: '⑳', file: 'heavy', marks: 8 },   // B-882d (lane nl-mounts, 主开发 r7552): an exit after the vendor's error
   { id: '㉑', file: 'heavy', marks: 5 },   // B-882d's wider gap (lane bl-chat-c, 主开发 r9147 (3)): agy ends by itself — the pair in its last record; r9208 (1): its own signal, no pair
   { id: '㉒', file: 'heavy', marks: 17 },   // B-2063 (lane bl-windows, 主开发 r9720 / r9724; its follow r9901: +9): agy 1.5.25's start in a step of its own — the card, the line once
-  { id: '㉓', file: 'heavy', marks: 17 }   // B-f3d9 W1 (lane bl-windows, 主开发 r9903): written and not written, by name — the one write, every other way out with its why
+  { id: '㉓', file: 'heavy', marks: 17 },   // B-f3d9 W1 (lane bl-windows, 主开发 r9903): written and not written, by name — the one write, every other way out with its why
+  { id: '㉔', file: 'heavy', marks: 21 }   // B-f3d9 W1's second follow (主开发 r10015): the pair table (14 formed cells) + two reds, the one setter, R1 + red, R4 + red
 ].map((l) => Object.freeze(l)));
 const HEAD_RE = /^— (\S+) /;
 /** counts each printed mark («  ✓ » / «  ✗ », the suite's ok()) under the last section heading printed («— <id> …») */

@@ -11,6 +11,8 @@
 //                  ($AGY_STUB_AUTH_RELEASE, r6869: the sign-in request is HELD until that file exists — a suite PLACES the
 //                  order between it and the wrapper's first line; stdin is read from the start, so a line written while held
 //                  is logged as the pasted code it would be)
+//                  ($AGY_STUB_AUTH_DEAF_MS, W1 r10015 R1: a SIGTERM is answered that long LATER — the wrapper's sign-in gate
+//                  reads the failure while agy still lives; with no knob agy's own exit comes first, against the gate's tick)
 //   --input-format stream-json    → init once (conversation_id = --conversation or a fresh uuid), then per stdin line:
 //       not JSON / no `event`     → result ERROR, exit 1        · an unknown event → a stderr warning, skipped
 //       control_request/_response → result ERROR, exit 2
@@ -132,6 +134,8 @@ if (process.env.AGY_STUB_AUTH === 'wait') { // the MEASURED start on a character
   };
   process.stdin.on('data', (d) => { logLine({ authCodeLine: String(d).slice(0, 200) }); });
   process.stdin.on('end', () => { clearTimeout(t); process.exit(1); });
+  const deaf = Number(process.env.AGY_STUB_AUTH_DEAF_MS || 0);
+  if (deaf) process.on('SIGTERM', () => { setTimeout(() => process.exit(1), deaf); });
   // r6869: $AGY_STUB_AUTH_RELEASE holds the request until that file exists (15 s cap: a stand-in never lingers)
   const held = process.env.AGY_STUB_AUTH_RELEASE || '';
   if (!held) speak();

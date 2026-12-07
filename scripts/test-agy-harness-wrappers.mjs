@@ -1602,7 +1602,7 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   const NO_WRITTEN = mut('nowritten', "  record('written', ids);", '  void 0;');   // the release: no «written»
   const NO_RECHECK = mut('norecheck', '  { const g = gone(); if (g) return g; }\n', '', { count: 2 });   // the release: no re-check after the waits
   // W1's follow (r9985): TODAY's form at 74f698392 — a person's line that left unwritten is not put back; the drain's chain cut by a comment
-  const NO_PUT = mut('noput', '  const o = mine && mine.opts;\n  if (!o || o.peer', '  return null; const o = mine && mine.opts;\n  if (!o || o.peer');
+  const NO_PUT = mut('noput', 'function requeuePerson(mine, { drain = false, why = null, after = null } = {}) {\n  const o = mine && mine.opts;\n', 'function requeuePerson(mine, { drain = false, why = null, after = null } = {}) {\n  return null; const o = mine && mine.opts;\n');
   const CHAIN = '  runPrompt(next.text, { ...(next.opts || {}), qid: next.id }).then(';
   const CUT_CHAIN = mut('cutchain', CHAIN, '  runPrompt(next.text, { ...(next.opts || {}), qid: next.id }); // .then(');
   const PLANT_AT = '  const authed = await authGate();\n', PLANT = "  const authed = await authGate();\n  if (/\\breject-me\\b/.test(text)) throw new Error('planted rejection');\n";   // a run that REJECTS (planted, the leg's only plant)
@@ -1751,6 +1751,147 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   const LIST = (/const NOT_WRITTEN = Object\.freeze\((\[[^\]]*\])\)/.exec(src) || [])[1] || '[]';
   const list = JSON.parse(LIST.replace(/'/g, '"')), saidWhys = [B, C, D, E, F].flatMap((x) => (x.says || []).map((s) => s.why));
   ok('THE CLOSED LIST: the eight whys of r9903, and every why these scenes said is one of them', JSON.stringify(list) === JSON.stringify(['removed', 'stop', 'exit', 'exit-while-sending', 'steered-over', 'ended-before-written', 'not-signed-in', 'not-running']) && saidWhys.length >= 7 && saidWhys.every((x) => list.includes(x)), { list, saidWhys });
+}
+
+console.log('— ㉔ B-f3d9 W1 second follow (主开发 r10015): THE PAIR TABLE — two causes on ONE held wait, the words in exactly ONE place, said once');
+{
+  // CAUSES that can land on one prompt during ONE held wait: stop, steer (a steer over it), exit, result (a result that ends it), signin
+  // (a sign-in that fails). For a PERSON's line and a PEER's frame each: the words end in EXACTLY ONE place — written once, or in the
+  // box once, or handed back once — never two and never none, and the leaving is said once. A cell the stand-in cannot form is SAID.
+  const http = await import('node:http');
+  const waiting = new Map(), holding = new Set();
+  const door = http.createServer((req, res) => {
+    if (!req.url.startsWith('/api/agent/prompt-context')) { res.writeHead(404); res.end(); return; }
+    const tok = String(req.headers.authorization || '').replace(/^Bearer /, ''), go = () => { try { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"context":""}'); } catch { } };
+    if (!holding.has(tok)) { go(); return; }
+    if (!waiting.has(tok)) waiting.set(tok, []);
+    waiting.get(tok).push(go);
+  });
+  await new Promise((r) => door.listen(0, '127.0.0.1', r));
+  const API2 = `http://127.0.0.1:${door.address().port}`;
+  const held = (tok) => (waiting.get(tok) || []).length, goOne = (tok) => { const f = (waiting.get(tok) || []).shift(); if (f) f(); };
+  const goAll = (tok) => { holding.delete(tok); while (held(tok)) goOne(tok); };
+  const P0 = '00000001-0000-4000-8000-000000000001';
+  const src = fs.readFileSync(WRAPPER, 'utf8');
+  const mut = (n, from, to) => { const f = path.join(MUTBIN, `agy-wrapper-w1t-${n}.js`); fs.writeFileSync(f, anchored(src, from, to, `W1 table ${n}`)); return f; };
+  const TODAY_SETTER = mut('setter', '  if ((CANCEL_RANK[p.cancelled] || 0) < CANCEL_RANK[why]) p.cancelled = why;\n', '  p.cancelled = why;\n');   // 12b05ce26: the last cause wins
+  const NO_EPOCH = mut('noepoch', "    if (mine.epoch !== stopEpoch) { leave(mine, 'stop', { promptId }); boxPerson(mine); return { ...stopped, left: 'stop' }; }", '    void 0;');   // 12b05ce26: a Stop that spans the wait does not count
+  const NO_GUARD = mut('noguard', '  if (activePrompt || !promptQueue.length || restarting || !child || authFailed || shuttingDown) return;', '  if (activePrompt || !promptQueue.length || restarting || !child) return;');   // 12b05ce26: the drain runs on
+  const NO_EMPTY = mut('noempty', '  if (dying.length) publishQueue();', '  void 0;');   // 12b05ce26: the last listing names a line that is gone
+  const TEXT = { person: 'A-words of the person', peer: 'F-words of the peer' };
+  const placesOf = (w, kind) => { const t = TEXT[kind]; return {
+    written: w.stub().filter((x) => (x.stdin && String(x.stdin).includes(t)) || (x.authCodeLine && String(x.authCodeLine).includes(t))).length,
+    box: w.all('queue_dropped').flatMap((r) => r.items || []).filter((x) => String(x.text || '').includes(t)).length,
+    handed: w.all('peer_result', (r) => r.ok === false && String(r.text || '').includes(t)).length,
+    said: w.all('not_written', (r) => (kind === 'person' ? r.msgId === 'a' : r.msgId === null)).length } };
+  const closed = async (w) => { w.child.kill('SIGTERM'); await w.until(() => w.closed, 8000, 'the wrapper ended (its records whole)'); };
+  const steerB = async (w) => { w.send({ type: 'chat-input', text: 'measured1525 B-words', msgId: 'b' }); const q = await w.until(() => w.all('queue_changed').map((r) => (r.items || []).find((x) => x.msgId === 'b')).find(Boolean), 8000, 'B queued'); w.send({ type: 'queue-op', op: 'steer', id: q.id }); await w.until(() => w.find('queue_op_result', (r) => r.op === 'steer'), 8000, 'the steer taken'); };
+  const act = async (w, cause) => { if (cause === 'stop') { const n = w.all('queue_changed').length; w.send({ type: 'interrupt' }); await w.until(() => w.all('queue_changed').length > n || w.all('queue_dropped').length > 0 || w.all('not_written').length > 0, 3000, 'the Stop taken').catch(() => null); } else if (cause === 'steer') await steerB(w); };
+  const settle = async (w, kind, expect) => {   // the leaving said, then an absence window for a SECOND place (a write after the steering turn)
+    await w.until(() => placesOf(w, kind).said >= 1, 20000, `the ${kind}'s leaving record`).catch(() => null);
+    await w.until(() => { const p = placesOf(w, kind); return p.written + p.box + p.handed >= 2; }, 3000, 'a second place (none)').catch(() => null);
+  };
+  // THE SCENES: a person's line waits at the held context door (door), after a stray result (stray), or in a held sign-in (unauth); a peer's
+  // frame waits in a restarted agy's sign-in gate that stalls (stall), or in a held sign-in (unauth)
+  const doorScene = async (name, wrapper, first, second) => {
+    const tok = `vsst_w1t${name}`, home = path.join(ROOT, `w1t-${name}`); fs.mkdirSync(home, { recursive: true }); holding.add(tok);
+    const w = startWrapper({ wrapper, env: { HOME: home, AGY_WEBUI_RESUME_ID: P0, VIBESPACE_API: API2, VIBESPACE_SESSION_TOKEN: tok, AGY_WEBUI_CTX_WAIT_MS: '60000' } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      if (first === 'result') {
+        w.send({ type: 'chat-input', text: 'a stray one', msgId: 'e1' });
+        await w.until(() => held(tok) >= 1, 8000, 'e1 in its wait');
+        w.send({ type: 'chat-input', text: `measured1525 ${TEXT.person}`, msgId: 'a' });
+        await w.until(() => w.all('queue_changed').some((r) => (r.items || []).some((x) => x.msgId === 'a')), 8000, 'A queued');
+        goOne(tok);   // e1 goes; A's own ask (at e1's result) is held while the stray result ends it
+        await w.until(() => w.all('prompt_end').length >= 2, 12000, 'e1 ended, then A by the stray result');
+      } else {
+        w.send({ type: 'chat-input', text: `measured1525 ${TEXT.person}`, msgId: 'a' });
+        await w.until(() => held(tok) >= 1, 8000, 'A in its context wait');
+        await act(w, first);
+      }
+      if (second === 'exit') await closed(w);
+      else { await act(w, second); goAll(tok); await settle(w, 'person'); }
+      const qs = w.all('queue_changed');
+      return { ...placesOf(w, 'person'), lastQueue: qs.length ? (qs[qs.length - 1].items || []).map((x) => x.msgId) : null };
+    } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); }
+  };
+  const unauthScene = async (name, wrapper, kind, first, { lines = null } = {}) => {
+    const release = path.join(ROOT, `w1t-auth-${name}`); fs.mkdirSync(path.join(ROOT, `w1t-${name}`), { recursive: true });
+    const w = startWrapper({ wrapper, env: { HOME: path.join(ROOT, `w1t-${name}`), AGY_STUB_AUTH: 'wait', AGY_STUB_AUTH_WAIT_MS: '20000', AGY_STUB_AUTH_RELEASE: release, AGY_WEBUI_AUTH_GRACE_MS: '600000', ...(lines ? { AGY_STUB_AUTH_DEAF_MS: '600' } : {}) } });   // R1: agy outlives its SIGTERM 600 ms — the gate reads the failure first (the order PLACED)
+    try {
+      if (lines) {   // R1: two person's lines in flight when the sign-in fails
+        for (const [i, t] of lines.entries()) w.send({ type: 'chat-input', text: t, msgId: `l${i + 1}` });
+        await w.until(() => w.all('queue_changed').some((r) => (r.items || []).some((x) => x.msgId === 'l2')), 8000, 'the second line queued');
+      } else {
+        if (kind === 'person') w.send({ type: 'chat-input', text: TEXT.person, msgId: 'a' });
+        else w.send({ type: 'peer-message', text: TEXT.peer, fromName: 'session F', kind: 'peer' });
+        await w.until(() => w.find('user', (r) => (kind === 'person' ? r.msgId === 'a' : !!r.peer)), 8000, 'the wrapper took it (it waits at the sign-in gate)');
+        await act(w, first);
+      }
+      fs.writeFileSync(release, '');   // the sign-in request: it fails
+      const exitedInTime = await w.until(() => w.exited || (lines && w.all('prompt_end').length > 1), 8000, 'the wrapper exit').then(() => !!w.exited, () => false);   // a lap seen: judged at once (a spinning copy is not watched for 8 s)
+      await w.until(() => w.closed, 3000, 'its records whole').catch(() => null);
+      const out = lines ? { notWritten: w.all('not_written').map((r) => [r.msgId, r.why]), ends: w.all('prompt_end').length, box: w.all('queue_dropped').flatMap((r) => r.items || []).map((x) => x.msgId), exitedInTime } : { ...placesOf(w, kind), exitedInTime };
+      return out;
+    } catch (e) { return { err: e.message }; } finally { fs.writeFileSync(release, ''); try { w.child.kill('SIGKILL'); } catch { } await w.stop(); }   // a spinning red copy answers no SIGTERM
+  };
+  const stallScene = async (name, wrapper, first, second) => {   // a peer frame steered over a running turn: the restarted agy stalls before its first word
+    fs.mkdirSync(path.join(ROOT, `w1t-${name}`), { recursive: true });
+    const w = startWrapper({ wrapper, env: { HOME: path.join(ROOT, `w1t-${name}`), AGY_STUB_SLOW_MS: '1500', AGY_STUB_RESTART_STALL_MS: '8000', AGY_WEBUI_AUTH_GRACE_MS: '60000' } });
+    try {
+      await w.until(() => w.find('session'), 8000, 'session');
+      w.send({ type: 'chat-input', text: 'a slow one', msgId: 's0' });
+      await w.until(() => w.find('prompt_start'), 8000, 'the slow turn written');
+      w.send({ type: 'peer-message', text: TEXT.peer, fromName: 'session F', kind: 'peer' });
+      const q = await w.until(() => w.all('queue_changed').map((r) => (r.items || []).find((x) => x.kind === 'peer')).find(Boolean), 8000, 'the frame queued');
+      const nq = w.all('queue_changed').length;
+      w.send({ type: 'queue-op', op: 'steer', id: q.id });
+      await w.until(() => w.all('queue_changed').slice(nq).some((r) => (r.items || []).length === 0), 8000, 'the frame drained into its sign-in wait');
+      await act(w, first);
+      if (second === 'exit') await closed(w);
+      else { await act(w, second); await settle(w, 'peer'); }
+      return placesOf(w, 'peer');
+    } catch (e) { return { err: e.message }; } finally { await w.stop(); }
+  };
+  const CAUSES = ['stop', 'steer', 'exit', 'result', 'signin'];
+  const why = (kind, a, b) => {   // the cell the stand-in cannot form, said by name
+    if (a === 'exit') return 'the exit ends the wrapper: nothing lands after it';
+    if (a === 'signin') return 'a failed sign-in ends the wrapper (it stops agy): nothing lands after it';
+    if (b === 'result') return 'a result is placed only right after the previous turn\'s own (the stand-in\'s stray turn), before any act of the leg';
+    if (a === 'result' && kind === 'peer') return 'a peer frame has no context wait, and its sign-in wait on a spoken agy ends before the stray result is read';
+    if (a === 'result' && b === 'steer') return 'after a result ended it the prompt is neither queued nor active: a steer cannot land on it';
+    if (a === 'result' && b === 'signin') return 'the stray turn\'s agy is signed in: its sign-in cannot fail';
+    return null;
+  };
+  const cells = [];
+  for (const kind of ['person', 'peer']) for (const a of CAUSES) for (const b of CAUSES) if (a !== b) cells.push({ kind, a, b, named: why(kind, a, b) });
+  const run = (c, wrapper = WRAPPER, tag = '') => {
+    const name = `${c.kind[1]}${c.a.slice(0, 2)}${c.b.slice(0, 2)}${tag}`;
+    if (c.kind === 'person') return c.b === 'signin' ? unauthScene(name, wrapper, 'person', c.a) : doorScene(name, wrapper, c.a, c.b);
+    return c.b === 'signin' ? unauthScene(name, wrapper, 'peer', c.a) : stallScene(name, wrapper, c.a, c.b);
+  };
+  const formed = cells.filter((c) => !c.named);
+  const results = [];
+  for (let i = 0; i < formed.length; i += 7) results.push(...await Promise.all(formed.slice(i, i + 7).map((c) => run(c))));
+  const pick = (k, a, b) => formed.findIndex((c) => c.kind === k && c.a === a && c.b === b);
+  const [SETTER_RED, EPOCH_RED, R1, R1R, R4R] = await Promise.all([
+    run(formed[pick('person', 'stop', 'steer')], TODAY_SETTER, 'r'), run(formed[pick('person', 'result', 'stop')], NO_EPOCH, 'r'),
+    unauthScene('r1', WRAPPER, 'person', null, { lines: ['L1-words', 'L2-words'] }), unauthScene('r1r', NO_GUARD, 'person', null, { lines: ['L1-words', 'L2-words'] }),
+    run(formed[pick('person', 'steer', 'exit')], NO_EMPTY, 'q')]);
+  door.close();
+  const place = (kind) => (kind === 'person' ? 'box' : 'handed');
+  const one = (r, kind) => !!r && !r.err && r[place(kind)] === 1 && r.written + r.box + r.handed === 1 && r.said === 1;
+  console.log('    THE TABLE (cause, then cause; the person\'s words / the peer\'s): ' + cells.map((c) => `${c.kind} ${c.a}→${c.b}: ${c.named ? 'NOT FORMED — ' + c.named : 'formed'}`).join(' · '));
+  formed.forEach((c, i) => ok(`${c.kind}'s ${c.kind === 'person' ? 'line' : 'frame'} — ${c.a}, then ${c.b}: its words in EXACTLY ONE place (${place(c.kind)}), never written twice, never lost; its leaving said ONCE`, one(results[i], c.kind), results[i]));
+  ok('RED CONTROL — today\'s setter (12b05ce26: the last cause wins): a person\'s line Stopped, then a steer in the same wait — its words in the box AND written to agy', !SETTER_RED.err && SETTER_RED.box === 1 && SETTER_RED.written === 1, SETTER_RED);
+  ok('RED CONTROL — a Stop that spans the wait not counted (12b05ce26): the person\'s line a result ended, then Stop — it is WRITTEN, not in the box', !EPOCH_RED.err && EPOCH_RED.written === 1 && EPOCH_RED.box === 0, EPOCH_RED);
+  ok('THE ONE SETTER: the wrapper writes a prompt\'s cancel mark in ONE place (markCancelled, its rank: a Stop is never replaced)', (src.match(/\.cancelled = /g) || []).length === 1 && /function markCancelled\(p, why\) \{[^}]*p\.cancelled = why;/.test(src.replace(/\n/g, ' ')), (src.match(/[^\n]*\.cancelled = [^\n]*/g) || []));
+  ok('(R1) two person\'s lines in flight when the sign-in fails: NO lap of put-backs — each said once (2 records), both in the exit\'s own put-back, one prompt_end, the wrapper ends', !R1.err && R1.exitedInTime && R1.notWritten.length === 2 && R1.box.includes('l1') && R1.box.includes('l2') && R1.ends <= 1, R1);
+  ok('RED CONTROL — 12b05ce26\'s drain (no stop while signed out): the lines lap — a line run again after the failure (more prompt ends than one), more leaving records, or a wrapper that spins past its end', !!R1R && !R1R.err && (!R1R.exitedInTime || (R1R.notWritten || []).length > 2 || R1R.ends > 1), R1R);
+  const T4 = results[pick('person', 'steer', 'exit')];
+  ok('(R4) at the exit the queue is said EMPTY: the last listing names no line that is gone', !!T4 && !T4.err && Array.isArray(T4.lastQueue) && T4.lastQueue.length === 0, T4 && T4.lastQueue);
+  ok('RED CONTROL — 12b05ce26\'s exit (no empty listing): the last listing still names the lines', !R4R.err && Array.isArray(R4R.lastQueue) && R4R.lastQueue.length > 0, R4R && R4R.lastQueue);
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
