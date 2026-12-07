@@ -395,19 +395,45 @@ try {
     await sp.land('acct-qb', range(0, 3)); await sp.settled('acct-qa'); await sp.settled('acct-qb');
 
     const progress = async () => {
-      // (2) a slow archive that MOVES (a reader copy taking 250 ms over each segment) under a STEP's bound of 600 ms; the second
-      // account asked while the first one's build runs: its walk waits in the reader's queue, uncharged
-      const slowW = workerCopy(anchored(WORKER_SRC, ONE_STEP, '      await new Promise((z) => setTimeout(z, 250));\n' + ONE_STEP, 'a slow segment'), 'slow');
-      const both = async (mod = CS) => {
-        const s = storeAt('p', { workerPath: slowW, deadlineMs: 600 }, mod).start(), t0 = Date.now();
-        const a = codeOf(s.ready('acct-qa', KNOWN)); await sleep(50); const b = codeOf(s.ready('acct-qb', KNOWN));
-        const [ra, rb] = await Promise.all([a, b]);
-        return { ra, rb, ms: Date.now() - t0, c: s.counts('acct-qa'), d: s.counts('acct-qb') };
+      // (2) A SLOW ARCHIVE THAT MOVES, JUDGED BY ORDER (主开发 r9798: the copy's red read «answered» on a loaded box — it hung on the
+      // second account's 600 ms bound firing before the first one's 750 ms build ended, a margin a stalled main thread outran). Now:
+      // account qa's build is HELD at its first segment while a gate file stands, a progress beat every 100 ms (it MOVES: its bound
+      // starts again at each beat — never cut); account qb asked behind it: its walk waits in the reader's queue. The product's walk
+      // and the copy's are posted IN ORDER — the copy's only once the product's has reached its reader — so when the copy's bound
+      // (from its post) cuts its queued walk, the product's, queued LONGER, still stands: a bound from the post would have cut it
+      // first (one main thread, its timers in order). No margin of time decides either side; the gates fall after the copy's cut.
+      const heldW = (tag) => {
+        const gate = path.join(ROOT, `held-gate-${tag}`), held = `${gate}.held`, queued = `${gate}.queued`;
+        fs.writeFileSync(gate, '');
+        const src = anchored(anchored(WORKER_SRC, ONE_STEP,
+          `      if (m.dir.includes('/acct-qa/')) { const fs_ = require('fs'); fs_.writeFileSync(${JSON.stringify(held)}, ''); while (fs_.existsSync(${JSON.stringify(gate)})) { await new Promise((z) => setTimeout(z, 100)); beat(m); } }\n` + ONE_STEP, 'a held segment'),
+          '  chain = chain.then(() => { beat(m);', `  if (String(m.dir || '').includes('/acct-qb/')) require('fs').writeFileSync(${JSON.stringify(queued)}, '');   // its walk reached the reader\n  chain = chain.then(() => { beat(m);`, 'a walk received');
+        return { path: workerCopy(src, `held-${tag}`), gate, held, queued };
       };
-      const [g, r] = await Promise.all([both(), both(storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op) && w.coldUp) c.arm();', '      c.arm();', 'the bound from the post'), 'whole-call'))]);
-      ok(g.ra === 'answered' && g.rb === 'answered' && g.c.live === 9 && g.d.live === 3 && g.ms > 600,
-        `THE BOUND IS PROGRESS: three slow segments (250 ms each, a step's bound 600 ms) read whole, and the account asked behind it is not charged its wait — both ready in ${g.ms} ms`);
-      ok(r.ra !== 'answered' && r.rb !== 'answered', `RED (one bound over the whole call from its post, in a copy): the slow archive never becomes ready («${r.ra}») and the account behind it is cut with it («${r.rb}»)`);
+      const until = async (done, capMs = 30000) => { const t0 = Date.now(); while (!done() && Date.now() - t0 < capMs) await sleep(20); return done(); };   // a wait: its end is the evidence
+      const settledOf = (p) => { const s = { done: false, code: null }; p.then((c) => { s.done = true; s.code = c; }); return s; };
+      const wg = heldW('g'), wr = heldW('r');
+      // the copy: a WALK bound from its post (a keyed call keeps the product's rule — bound from the thread's «up»)
+      const WALK_FROM_POST = storeCopy(anchored(STORE_SRC, '      if (KEYED.has(op) && w.coldUp) c.arm();', '      if (!KEYED.has(op) || w.coldUp) c.arm();', 'a walk bound from its post'), 'walk-from-post');
+      const sg = storeAt('p', { workerPath: wg.path, deadlineMs: 600 }).start(), sr = storeAt('p', { workerPath: wr.path, deadlineMs: 600 }, WALK_FROM_POST).start();
+      const gaP = codeOf(sg.ready('acct-qa', KNOWN)), raP = codeOf(sr.ready('acct-qa', KNOWN));
+      const notFormed = [];
+      if (!(await until(() => fs.existsSync(wg.held) && fs.existsSync(wr.held)))) notFormed.push('a held build never reached its first segment');
+      const gbP = codeOf(sg.ready('acct-qb', KNOWN)), gb = settledOf(gbP);
+      if (!notFormed.length && !(await until(() => fs.existsSync(wg.queued)))) notFormed.push('the product\'s queued walk never reached its reader');
+      const rbP = codeOf(sr.ready('acct-qb', KNOWN)), rb = settledOf(rbP);
+      if (!notFormed.length && !(await until(() => rb.done))) notFormed.push('the copy\'s queued walk was never cut');
+      const stood = !gb.done;   // read AT the copy's cut: the product's walk, posted first, still waiting
+      fs.rmSync(wg.gate); fs.rmSync(wr.gate);
+      const [ga, gbc, ra, rbc] = await Promise.all([gaP, gbP, raP, rbP]);
+      const c = sg.counts('acct-qa'), d = sg.counts('acct-qb');
+      if (notFormed.length) ok(false, `THE BOUND IS PROGRESS: the scene did not form — ${notFormed.join('; ')} (product ${ga} / ${gbc}, copy ${ra} / ${rbc})`);
+      else {
+        ok(stood && ga === 'answered' && gbc === 'answered' && c.live === 9 && d.live === 3,
+          `THE BOUND IS PROGRESS: a build held at its first segment (moving: a beat every 100 ms, a step's bound 600 ms) and the account asked behind it — its walk queued LONGER than the copy's walk the copy's bound cut, still standing at that cut (${stood}); once the hold ends both are read whole (${c.live}, ${d.live})`);
+        ok(rbc === 'archive-unreadable' && ra === 'cold-reader-ended',
+          `RED (a walk bound from its post, in a copy): its queued walk cut while it waited («${rbc}»), and the held build with it — the thread ended by the cut («${ra}»)`);
+      }
     };
     const bound = async () => {
       // (2)+(3) a step that makes no progress: the bound met, THIS thread ended through its own handle; at once a need and a forget on
