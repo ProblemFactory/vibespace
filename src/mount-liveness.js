@@ -334,7 +334,7 @@ function wordsFor(key, lang, vars, { clock = null } = {}) {
 
 const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
 const answered = (b) => b === 'ok' || b === 'error';   // an auth error is an ANSWER: the vendor is reachable
-const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0, strikeDoor: 0 });
+const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0, strikeDoor: 0, strikeList: 0 });
 
 /**
  * One sweep's verdict for one mount.
@@ -435,7 +435,9 @@ function livenessStep(state, w, row) {
       // the other's kind, as the release did), so a root and a listing hanging by turns are torn down, never promised a restart for ever
       const bound = pastEpisode ? `the episode's ${mins(LIMITED.boundMs)} min bound` : `«unanswered»'s ${mins(UNANSWERED.boundMs)} min bound`;
       // its read: two strikes of the chain never closer than one sweep, whichever road struck last (`strikeAt`, the listing's too past the bound)
-      const prevN = pastEpisode ? Math.max(s.silent, s.wedged) : s.silent;
+      // r9865 (a): a listing's strike counts here only when it was itself made past the bound (`strikeList`) — one made before it never
+      // joins the chain, so the first sweep past the bound is never a second strike
+      const prevN = pastEpisode && s.strikeList === 1 ? Math.max(s.silent, s.wedged) : s.silent;
       const soon = prevN >= 1 && now - (s.strikeAt || 0) < STRIKE_GAP_MS, n = soon ? prevN : prevN + 1;
       // r9782 MUST TWO (M5, M7; its read): the provider's SILENCE is the cause when the state COUNTED it (`unreachableSince`) and this
       // check is still silent — «gone», that silence's own minutes; otherwise the cause the run showed. The strike says THIS sweep's
@@ -530,7 +532,7 @@ function livenessStep(state, w, row) {
     }
     return out('slow', `the listing took over ${secs(P.listMs)} s; the backend answered (strike ${n} of ${P.wedgedStrikes})`, {
       blockMs: P.slowBlockMs, words: { key: 'slow', vars: { s: secs(P.listMs) } }, strikes: { n, N: P.wedgedStrikes },
-      state: { ...s, silent: 0, wedged: n, slow: s.slow + 1, unreachableSince: 0, ...(pastB ? { strikeAt: heldC ? s.strikeAt : now } : {}) } });
+      state: { ...s, silent: 0, wedged: n, slow: s.slow + 1, unreachableSince: 0, strikeList: pastB ? 1 : 0, ...(pastB ? { strikeAt: heldC ? s.strikeAt : now } : {}) } });
   }
   // backend unknown (no fresh-process probe for this row, or an inconclusive answer): slow, and the wedged chain breaks —
   // UNLESS the listing is the SAME hung probe as before (`held`: «hung (still)»): one listing hung across sweeps is no slow

@@ -108,7 +108,7 @@ const rowOf = (m) => PROVIDERS.rowOf(m && m.type);                 // lane clust
  *  read in this file goes through here (test-mount-providers' census); `x` = the manager whose records hold the parent. */
 const rowFor = (x, m) => rowOf((m && !m.type && m.parentId && x?._state?.mounts?.find((r) => r.id === m.parentId)) || m);
 const clusterPresets = require('./server/cluster-presets.js');              // the presets DIRECTORY's reader (the file rung, live)
-const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, httpFormOf, cutMountSecret } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
+const { rcloneMountArgs, rcSocketPath, LOG_ROTATE_BYTES, cutMountSecret, httpFormOf } = require('./mount-argv.js');   // lane mount-argv-dir-cache: THE mount argv (hub + device twin)
 const { ensureSocketDir } = require('./sock-path.js');
 
 const SHARE_PREFIX = 'vibespace-share:v1:';
@@ -1144,6 +1144,7 @@ class MountManager {
     this._unmountNotOnDisk?.delete(id);   // B-574d (r4853): …and its «not on disk yet» mark
     this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
     this.unblockPath(mpRemoved);   // r9718 M3: the sweep's block (a hung root's hold) leaves with its record
+    this._holdForget(id);   // r9865 (its read): and its holds' entries
     this._rates?.delete(id);   // 主开发 r9302 (4): its daemon's kept rate («paced») leaves with it
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
@@ -1657,7 +1658,7 @@ class MountManager {
     // the mount loose instead of serving a folder that would wedge us.
     // The same TWO QUESTIONS as the sweep (lane mount-liveness): a slow cold listing keeps the path blocked and says so;
     // only the table's teardown verdicts cut the mount loose (the first sweep after a mount starts from strike 0).
-    const lv = await this._probeLiveness(m, mp);
+    const g0 = this._mountGen?.get(m.id), lv = await this._probeLiveness(m, mp).catch((e) => { this._holdForget(m.id, g0); throw e; });   // r9865: a probe that throws leaves no hold's entry
     if (lv.teardown) return false;
     // B-91aa (its read, M2): no answer at connect (the starter dead or slow) is no witness: the connect's block is re-armed to ONE
     // sweep, so the next sweep decides — never a healthy mount refused for the connect block's whole length
@@ -1696,10 +1697,11 @@ class MountManager {
   /** 主开发 r9782 MUST ONE (M3's other half): THE HOLD ENDS WITH THE MOUNT DOWN, WHOEVER TOOK IT DOWN — a daemon that died by itself, a
    *  kernel mount that left the table: the hold gives way to the release's own short block (the last verdict's slowBlockMs, counted from
    *  it), so the reconnect is tried as the release tried it; a block another road set since (a mount's start, a teardown's own, a park)
-   *  stands. `lastAt`: the last verdict's time before the mount went down */
-  _endHold(m, lastAt) {
+   *  stands. `lastAt`: the last verdict's time before the mount went down; `at` ({hold}, r9865): the hold that stood before the road's
+   *  await, by its value (the moved road's own test) — a newer mount's own hold set meanwhile (a Connect, its root check hung) stands */
+  _endHold(m, lastAt, at = null) {
     const mp = this.pathOf(m);
-    if (!this._holdStands(mp)) return;
+    if (!this._holdStands(mp) || (at && this._blockedPaths?.get(mp) !== at.hold)) return;
     this.unblockPath(mp);
     const left = (Number(lastAt) || 0) + LIVENESS.probeCell(rowFor(this, m)).slowBlockMs - Date.now();
     if (left > 0) this.blockPath(mp, left);
@@ -1708,7 +1710,14 @@ class MountManager {
    *  sweep began with, so a dropped verdict lifts only its own hold, never one a newer mount's check set since. */
   _holdNow(m, mp, gen0) {
     this.blockPath(mp, LIVENESS.ROOT_HOLD.blockMs);
+    this._holdForget(m.id);   // r9865 (its read): one entry a record — an older generation's (its probe gone) leaves
     (this._holdSet = this._holdSet || new Map()).set(`${m.id}:${gen0}`, this._blockedPaths.get(mp));
+  }
+  /** r9865 (its read): a hold's entry never outlives its probe or its record — a generation named: that one's entry, else the record's all */
+  _holdForget(id, ...gen) {
+    const hs = this._holdSet; if (!hs) return;
+    if (gen.length) { hs.delete(`${id}:${gen[0]}`); return; }
+    for (const k of [...hs.keys()]) if (k.startsWith(`${id}:`)) hs.delete(k);
   }
   /** B-edbe: is `mp` the path a PARKED record blocked? (an array walk, no fs) */
   _parkHolds(mp) { for (const m of this._state?.mounts || []) { if (!m.parked) continue; let pmp = m.parked.mp || ''; if (!pmp) { try { pmp = this.pathOf(m); } catch { continue; } } if (pmp === mp) return true; } return false; }
@@ -2390,8 +2399,9 @@ class MountManager {
           if (this._starting?.has(m.id) || this._connecting?.has(m.id) || !this.isMounted(m) || this._mountGen?.get(m.id) !== gen0) continue;
           const lastAt = this._liveness?.get(m.id)?.at;   // r9782: the last verdict before this one — the release's short block counts from it
           this._livenessApply(m, mp, { daemonAlive: false, now: Date.now() });
+          const hold = this._blockedPaths?.get(mp);   // r9865: the hold standing before the await
           await this.unmount(m.id, { internal: true }); // clears the zombie entry
-          this._endHold(m, lastAt);   // r9782 MUST ONE: the daemon died by itself — the hold ends with the mount down
+          this._endHold(m, lastAt, { hold });   // r9782 MUST ONE: the daemon died by itself — the hold ends with the mount down (r9865: that hold, by its value)
           if (m.desired === 'mounted') await this._maybeAutoRemount(m);
           this._notify();
           continue;
@@ -2399,7 +2409,7 @@ class MountManager {
         // THE TWO QUESTIONS (lane mount-liveness, 2026-10-09): one slow `ls` tore the owner's OneDrive down 37× in 7 days.
         // The sweep only GATHERS witnesses; src/mount-liveness.js's table decides (strike · block · teardown — no second
         // decision site). A slow listing is never a teardown; the daemon's own silence (or a wedge the backend proves) is.
-        const lv = await this._probeLiveness(m, mp);
+        const g1 = this._mountGen?.get(m.id), lv = await this._probeLiveness(m, mp).catch((e) => { this._holdForget(m.id, g1); throw e; });   // r9865: a probe that throws leaves no hold's entry
         if (lv.verdict !== 'alive') continue;
         const health = lv.health;
         {
@@ -2901,9 +2911,11 @@ class MountManager {
     // account (it cannot be asked of that daemon again) goes only when nothing else is left to cut; each cut at a section's start
     if (Buffer.byteLength(next) > E.capBytes) {
       const parts = next.split(/(?=^=== )/m), isWedge = (x) => x.includes("--- end of this wedge's account");
-      // its read: a strike one's stacks are part of the wedge's account that follows it (hung roots' sections between them aside)
+      // its read: a strike one's stacks are part of the wedge's account that follows it — r9865 (e): over every section the product writes
+      // between them: a hung root's, the strike one's own log-level section (DEBUG asked) and the DEBUG log's bound (NOTICE asked)
       const isRoot = (x) => /^=== \S+ the root check hung/.test(x), owned = parts.map(() => false);
-      for (let i = 0; i < parts.length; i++) if (/^=== \S+ strike 1\//.test(parts[i])) { let j = i + 1; while (j < parts.length && isRoot(parts[j])) j++; owned[i] = j < parts.length && isWedge(parts[j]); }
+      const between = (x) => isRoot(x) || /^=== \S+ (?:strike 1\/\d+: [^\n]* — the daemon asked to log at DEBUG |its log at DEBUG grew past )/.test(x);
+      for (let i = 0; i < parts.length; i++) if (/^=== \S+ strike 1\//.test(parts[i])) { let j = i + 1; while (j < parts.length && between(parts[j])) j++; owned[i] = j < parts.length && isWedge(parts[j]); }
       let size = Buffer.byteLength(next);
       for (let i = 0; i < parts.length && size > E.capBytes; i++) if (!isWedge(parts[i]) && !owned[i]) { size -= Buffer.byteLength(parts[i]); parts[i] = ''; }
       for (let i = 0; i < parts.length && size > E.capBytes; i++) if (parts[i]) { size -= Buffer.byteLength(parts[i]); parts[i] = ''; }

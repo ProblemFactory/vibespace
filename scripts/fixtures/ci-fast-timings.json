@@ -1050,6 +1050,7 @@
   "test-start-door-census": 7483,
   "test-connection-engine": 3210,
   "test-mount-park-tries": 9327,
+  "test-mount-root-check": 1731,
   "test-channel-index-pieces": 1764,
   "test-attachments-auto": 6510,
   "test-branch-markers": 24259,
