@@ -940,12 +940,12 @@ function contextCarried(d) {
     .catch((e) => log(`prompt-context confirm not sent: ${e.message} — the hub composes it again next turn`));
 }
 const CTX_WAIT_MS = Number(process.env.AGY_WEBUI_CTX_WAIT_MS) > 0 ? Number(process.env.AGY_WEBUI_CTX_WAIT_MS) : 3000;   // the context fetch's bound (the env: a suite's seam)
-async function fetchContextPrefix() {
+async function fetchContextPrefix(turn = '') {   // turn 'peer' = the peer ask (B-ea39): only what waits for the next turn
   const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
   ctxDelivery = null;
   if (!api || !token) return '';
   try {
-    const res = await fetch(api + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(CTX_WAIT_MS) });
+    const res = await fetch(api + '/api/agent/prompt-context' + (turn ? '?turn=' + turn : ''), { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(CTX_WAIT_MS) });
     if (!res.ok) return '';
     const d = await res.json();
     ctxDelivery = d && typeof d.delivery === 'string' && d.context ? d.delivery : null;
@@ -1130,7 +1130,11 @@ async function runPrompt(text, opts = {}) {
   meta.streaming = true; meta.activePromptId = promptId; scheduleMeta();
   let body = text;
   let carriedId = null;
-  if (!opts.nudge && !opts.peer) { const ctx = await fetchContextPrefix(); carriedId = ctxDelivery; ctxDelivery = null; if (ctx) body = '<vibespace-context>\n' + ctx + '\n</vibespace-context>\n' + body; }
+  // B-ea39 (主开发 r10055 / r10064): a turn of ANY origin carries what waits for the next turn, under the same confirm — a
+  // peer's frame or a delivered notification by the PEER ASK (the waiting stores only; nothing waiting ⇒ no prefix, the text
+  // as before). The stop-check nudge asks nothing. A hand-over's or a stash-wake's frame repeats nothing: it claimed its own
+  // entries before it was posted, and the drains pass a claimed entry by (agent-routes.js drainStashUnderCap).
+  if (!opts.nudge) { const ctx = await fetchContextPrefix(opts.peer ? 'peer' : ''); carriedId = ctxDelivery; ctxDelivery = null; if (ctx) body = '<vibespace-context>\n' + ctx + '\n</vibespace-context>\n' + body; }
   const stopped = { mode: null, reason: 'stopped before it reached Antigravity' };
   // W1: after EACH wait the prompt checks it is still THE active one — a result (or an exit) may have ended it meanwhile: then it
   // writes nothing (today's road wrote it after its own prompt_end, with no turn open). r9985 (3): that check comes BEFORE the cancel

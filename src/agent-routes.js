@@ -204,6 +204,17 @@ function turnIsUserInitiated(s) {
   const m = Number(s && s._machineInputAt) || 0;
   return !(m > u);
 }
+/** THE PEER ASK (B-ea39, 主开发 r10064 Road A) — the ONE place prompt-context judges which road an ask takes. A wrapper that
+ *  fetches the context itself because its harness declares no hook (data/bin/agy-wrapper.js, data/bin/acp-wrapper.js) asks
+ *  with ?turn=peer for a turn nobody typed: a peer's frame, a delivered notification. That answer composes ONLY what waits
+ *  for the next turn — the message stash, the job notices, the retry park, the group reports (the four the strip counts:
+ *  stash-handover summaryFor) — under the same caps and the same confirm, the repeat line included. Nothing else is
+ *  composed, consumed or staged for it: no per-turn reminder or extra, no preamble, no status notice, no task-context
+ *  delta or mark, no intro, no jobs update, no cwd notice — those ride the next typed turn exactly as before. Nothing
+ *  waiting ⇒ an empty answer (the wrapper adds no prefix: the turn's text is the release's). Its unconfirmed answer is its
+ *  OWN route's (turn-carry law B: 'PeerTurn'), so it never drops a typed turn's unconfirmed one. Any other value of the
+ *  parameter, or none, is the typed road, as before. */
+function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'peer'; }
 // `keep` (notify-retry verify r2, reproduced): WHICH END rides when the budget cuts. A drain / a hand-over keeps the
 // NEWEST (the latest event is the actionable one; the rest are held for the next turn). The delivery ladder's retry park
 // keeps the OLDEST: its entries expire 60 min after their first miss, and a frame that kept the newest left the oldest —
@@ -826,9 +837,10 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
     if (readTurnSigs(req, res, promptContextRoute, s, ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
+    const waitingOnly = peerAskOf(req);   // B-ea39: the peer ask, judged here once — every producer below that is not a waiting store asks it
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
-    const carry = openCarry(s, { owner: key, route: 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
+    const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
     const parts = [];
     // Recreated-cwd safety notice (B-7812, user-mandated defense): a resume
     // whose working directory was DELETED got it recreated EMPTY on explicit
@@ -836,14 +848,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // its files still exist. One-shot; meta keeps the flag until delivered,
     // so a restart before the first prompt re-arms it (duplicate on that rare
     // edge is the SAFE direction).
-    if (s._cwdRecreated) {
+    if (s._cwdRecreated && !waitingOnly) {
       carry.stage('cwd-notice', () => { s._cwdRecreated = false; });
       parts.push(`<vibespace-cwd-notice>\nYour working directory (${s.cwd || ''}) did NOT exist when this session was resumed — the user chose to recreate it as an EMPTY directory. Files from earlier in this conversation are GONE from disk. Re-verify every assumption about existing files/state before acting, and tell the user what is missing if it affects the task.\n</vibespace-cwd-notice>`);
     }
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)
-    const injectGroups = ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle
+    const injectGroups = !waitingOnly && ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle (B-ea39: none for a peer ask — no delta, no mark, no backlog nudge)
     // ── THE ROOM (channel-jump verify r7, 2026-09-27) ──
     // Every producer below rides only when it FITS WHOLE under the cap beside what is already committed, or it WAITS
     // for the next prompt — and a producer that waits CONSUMES NOTHING. r5 taught the drains, r6 counted the tail
@@ -862,7 +874,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     const rescueLine = tasks._persistRescueLine();
     const rescueReserve = () => (parts.some((p) => p.includes('persisted-output')) ? 0 : B(rescueLine) + 2);
     let tailHeld = carry.againBytes;   // bytes of the tail producers decided so far and not yet in `parts` (+ the «sent again» line's, lane report-mark-on-ack)
-    const heldLine = typeof tasks.unreadHookLine === 'function' ? tasks.unreadHookLine() : null;   // THE STORE HELD UNREAD (lane bl-windows): its room HELD like a tail producer's — every fit below counts it
+    const heldLine = !waitingOnly && typeof tasks.unreadHookLine === 'function' ? tasks.unreadHookLine() : null;   // THE STORE HELD UNREAD (lane bl-windows): its room HELD like a tail producer's — every fit below counts it
     if (heldLine) tailHeld += B(heldLine) + 2;
     const committed = () => B(parts.join('\n\n')) + pendingPreambleBytes(s) + (extraBlock ? B(extraBlock) + 2 : 0) + rescueReserve() + tailHeld;
     const roomLeft = () => Math.max(0, INLINE_CAP - INLINE_TAIL_MARGIN - committed());
@@ -1045,7 +1057,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       // the report's held room (B-c198): a re-delivery that still would take it gives up its tail here, never the report
       if (rep && rep.text && blocks.length && blocksOver() > 0) parts.push(capInline(blocks.join('\n\n'), multi, Math.max(CUT_PTR_MAX, blockCap)));
       else parts.push(...blocks);
-    } else if (!s._toolsIntroSeen) {
+    } else if (!s._toolsIntroSeen && !waitingOnly) {
       // No injectable group → baseline tools intro once (see task-context note).
       // In no group: deliver the baseline tools intro on the FIRST prompt (covers
       // codex — its app-server runs the hook but ignores SessionStart output).
@@ -1055,7 +1067,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     }
     // Designated Group MANAGER: teach the admin verbs once (this route is
     // codex's ONLY delivery path; claude usually gets it via task-context). r7: whole or it waits, unstamped.
-    if (!s._mgrIntroSeen && isManagerSession(key)) {
+    if (!s._mgrIntroSeen && isManagerSession(key) && !waitingOnly) {
       if (fits(MANAGER_INTRO)) { parts.push(MANAGER_INTRO); carry.stage('manager-intro', () => { s._mgrIntroSeen = true; }); }
       else console.log(`[inject] ${key}: the manager intro (${B(MANAGER_INTRO)} B) waits for the next prompt — it does not fit the ${roomLeft()} B left under the inline cap`);
     }
@@ -1074,8 +1086,8 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     let jm = null, caller = null;
     try {
       jm = getJobs && getJobs();
-      if (jm && jm.ready) {
-        caller = jobsCaller(s, id);
+      if (jm && jm.ready) caller = jobsCaller(s, id);   // the job notices' drain below reads it on every ask
+      if (caller && !waitingOnly) {   // B-ea39: the jobs update is no waiting store — a peer ask leaves it, and its marker, to the next typed turn (a caller exists only past the gate above)
         const u = jm.updatesFor(caller, s._jobsEventsSeenTs || 0);
         if (u.text && typeof u.plain === 'string' && !fits(u.text)) u.text = u.plain;   // lane jobs-addressed-push r3: the own lines never wait for the count
         if (!u.text) s._jobsEventsSeenTs = u.lastTs;   // nothing to say: the marker moves as it always did
@@ -1089,7 +1101,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // whole (a restart's first prompt put the takeover notice behind a full context and cut it after the consume).
     // whole, oldest first: the longest PREFIX of the queue whose rendered text fits rides and is consumed; the rest stays.
     const noticeTexts = [];
-    try {
+    if (!waitingOnly) try {   // B-ea39: a peer ask reads, drops and consumes no status notice
       const keys = [key, `webui:${id}`];
       // a late-hooks note queued for ANOTHER process of this conversation is stale here (lane hooks-create): a Terminate +
       // Resume started with the hooks in place — it never reads "Terminate and Resume it"
@@ -1180,14 +1192,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // agents.perTurnToolReminder setting (default on).
     // User preamble rides on top of whatever this prompt delivers (or alone,
     // when newly set/changed) — codex's only delivery path is this route.
-    const outParts = withPreamble(s, parts, carry.stage);
+    const outParts = waitingOnly ? parts : withPreamble(s, parts, carry.stage);   // B-ea39: no preamble on a peer ask (nor the extra, the reminder, the held-store line below)
     const extra = customExtra('agents.perTurnExtra', 500);
     // "Per turn" means per turn: on prompts that already carry a bigger
     // delivery the extra still rides at the very top as its own block.
-    if (outParts.length && extraBlock) outParts.unshift(extraBlock);
+    if (outParts.length && extraBlock && !waitingOnly) outParts.unshift(extraBlock);
     // the backlog cleanup nudge, decided above (verify r6/r7) — pushed where it always rode
     if (outParts.length && nudgeBlock) outParts.push(nudgeBlock);
-    if (!outParts.length) {
+    if (!outParts.length && !waitingOnly) {
       const multi = injectGroups.length > 1;
       // the line itself: perTurnToolsLine (module scope since lane channels-teach — the prompt census renders it)
       const std = perTurnReminderEnabled() ? perTurnToolsLine(toolFlags, { multi, manager: isManagerSession(key) }) : '';

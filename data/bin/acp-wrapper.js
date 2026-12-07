@@ -353,12 +353,12 @@ function contextCarried(d) {
   fetch(api + '/api/agent/prompt-context/carried', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ delivery: d }), signal: AbortSignal.timeout(10000) })
     .catch((e) => log(`prompt-context confirm not sent: ${e.message} — the hub composes it again next turn`));
 }
-async function fetchContextPrefix() {
+async function fetchContextPrefix(turn = '') {   // turn 'peer' = the peer ask (B-ea39): only what waits for the next turn
   const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
   ctxDelivery = null;
   if (!api || !token) return '';
   try {
-    const res = await fetch(api + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(3000) });
+    const res = await fetch(api + '/api/agent/prompt-context' + (turn ? '?turn=' + turn : ''), { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(3000) });
     if (!res.ok) return '';
     const data = await res.json();
     ctxDelivery = data && typeof data.delivery === 'string' && data.context ? data.delivery : null;
@@ -572,8 +572,10 @@ async function runPrompt(blocks, opts = {}) {
   meta.streaming = true; meta.activePromptId = promptId; scheduleMeta();
   const prompt = [...blocks];
   let carriedId = null;
-  if (!opts.nudge && !opts.peer) {
-    const ctx = await fetchContextPrefix();
+  // B-ea39 (主开发 r10064 (b), the twin of the agy wrapper's — its harness declares no hook either: src/harnesses/acp.js
+  // hookEvents []): a turn of ANY origin carries what waits, a peer's frame by the PEER ASK; the stop-check nudge asks nothing
+  if (!opts.nudge) {
+    const ctx = await fetchContextPrefix(opts.peer ? 'peer' : '');
     carriedId = ctxDelivery; ctxDelivery = null;   // this turn's own (a prompt Stopped before dispatch confirms nothing)
     if (ctx) prompt.unshift({ type: 'text', text: '<vibespace-context>\n' + ctx + '\n</vibespace-context>' });
   }
