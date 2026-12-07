@@ -912,7 +912,8 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     // B-ca30 unit 2 (主开发 r9427 fork (a), r9429, r9382 (3)) — THE PRESS «Move now…» on the terminal notice. The plan (read-only) names the
     // target the pool chose; the press judges it AGAIN and hands ONE restart to the PRESSING page alone (the page road: ONE TERMINAL_PRESS_ROW
     // authorized and noted, the in-flight stamp, the carry); nothing ends at the hub; the item STAYS until the pass sees it moved.
-    const pressWorld = (E = engMod, scene = { D: PAYING, Q: LIVE }) => { const w = termWorld(scene, E), sid = 'sess-term-press-' + (++tdN); conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); return { w, sid, key: 'claude:c-' + sid }; };
+    const BILLS_NONE = { u5: 0.1, u7: 0.4, refused: true };   // r9719 MUST 1: its overage DISABLED — the pin's one answer is «bills nothing» (a reading silent on overage is «unknown»)
+    const pressWorld = (E = engMod, scene = { D: PAYING, Q: BILLS_NONE }, extra = null) => { const w = extra ? cold(E, { scene, extra: { getUserTodos: () => td.m, ...extra } }) : termWorld(scene, E), sid = 'sess-term-press-' + (++tdN); conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); return { w, sid, key: 'claude:c-' + sid }; };
     const spendAsks = (w) => { const a = []; const g = w.eng.spendGuard, oa = g.authorize, on = g.note; g.authorize = (q) => { const v = oa.call(g, q); if (q && q.session) a.push({ reason: q.reason, ok: !!(v && v.ok) }); return v; }; g.note = (q) => { if (q && q.session) a.push({ note: q.reason }); return on.call(g, q); }; return a; };
     const fillCap = (w, to) => { for (let i = 0; i < 400 && countOfKey(w, to) < 30; i++) w.eng.spendGuard.note({ reason: 'pool-restart', session: null, identity: { key: to, name: 'x' }, hold: null }); };
     const PTM = require(path.join(REPO, 'src/pool-terminal-move.js'));
@@ -922,13 +923,16 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       const again = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
       const words = PTM.moveLines(plan).map((l) => l.key).join(' | ');
       ck(`B-ca30 unit 2 ① the press restarts it ONCE on the pressing page: the plan names the target the pool chose and says it first (${words}); the answer carries ONE pool-auto-switched restart of it; ONE pool-restart authorized and noted; nothing ended at the hub; the item STAYS; a second press is refused, in flight (${JSON.stringify({ to: plan.to, r: r && { ok: r.ok, code: r.code }, a, again: again && again.code })})`,
-        plan.ok === true && plan.to === w.id.Q && plan.toBillsOverage === false && plan.counted === true && plan.turnSeen === false
+        plan.ok === true && plan.to === w.id.Q && plan.toPays === null && plan.toBillsOverage === false && plan.counted === true && plan.turnSeen === false
         && /^It stops billing paid overage on acct-d\.$/.test(PTM.moveLines(plan)[2].key.replace('{member}', plan.memberName)) && PTM.moveLines(plan).length === 4
-        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].byPerson === true
+        && r && r.ok === true && r.restart && r.restart.type === 'pool-auto-switched' && r.restart.poolId === w.P && r.restart.affected.length === 1 && r.restart.affected[0].serverId === sid && r.restart.affected[0].to === w.id.Q && r.restart.affected[0].byPerson === true && r.restart.affected[0].mode === 'terminal'
         && a.filter((x) => x.reason === 'pool-restart' && x.ok).length === 1 && a.filter((x) => x.note === 'pool-restart').length === 1
         && w.sessions.has(sid) && itemsOf(sid).length === 1 && again && again.ok === false && again.code === 'in-flight', { plan, r, a, again }); }
     // a target that bills paid overage too: never «stops billing»
-    { const { w, key } = pressWorld(engMod, { D: PAYING, Q: PAYING }); const plan = w.eng.terminalMovePlan(key);
+    { const off = pressWorld(engMod, { D: PAYING, Q: PAYING }), refused = off.w.eng.terminalMovePlan(off.key);
+      ck(`B-ca30 unit 2 follow (r9719 (c)) a target billing paid overage while the owner's setting refuses unattended turns: the plan refuses it BY NAME, its own sentence (${refused.code}: ${PTM.refusalLine(refused.code, refused).key})`,
+        refused.ok === false && refused.code === 'overage-in-use' && /«Allow unattended turns while an account bills paid overage» is off/.test(PTM.refusalLine(refused.code, refused).key), refused); }
+    { const { w, key } = pressWorld(engMod, { D: PAYING, Q: PAYING }, { serverSetting: (k) => (k === 'spend.allowOverageTurns' ? true : undefined) }); const plan = w.eng.terminalMovePlan(key);
       const lines = plan.ok ? PTM.moveLines(plan).map((l) => l.key) : [];
       ck(`B-ca30 unit 2 ① a target that bills paid overage too: the confirm never says «stops billing» — it says the turns go on billing paid overage there (${plan.code || lines.join(' | ')})`,
         plan.ok === true && plan.toBillsOverage === true && !lines.some((k) => /stops billing/.test(k)) && lines.some((k) => /^\{target\} bills paid overage too/.test(k)), plan); }
@@ -962,8 +966,9 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       ck(`B-ca30 unit 2 ③ the row is chosen in ONE place: its A copy (that one line naming an attended row) is not refused at the cap (${r && (r.code || 'moved')}) and its confirm drops the count (counted ${plan.counted})`,
         plan.ok === true && plan.counted === false && r && r.ok === true, { plan, r }); }
     // THE POOL NEVER PRESSES IT: only the route calls the press
-    { const calls = engText.split('\n').filter((l) => /pressTerminalMove\(/.test(l) && !/^\s*(\/\*\*|\*)/.test(l) && !/^function pressTerminalMove\(/.test(l));
-      ck(`B-ca30 unit 2 ④ nothing presses it by itself: the engine calls pressTerminalMove nowhere — only its definition and its hand to the routes (${calls.length} calls)`, calls.length === 0 && /terminalMovePlan, pressTerminalMove,/.test(engText), calls); }
+    { const files = require('node:child_process').execFileSync('git', ['-C', REPO, 'ls-files', '--', 'src', 'server.js'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(m?js|cjs)$/.test(f));   // r9719 (g): the tracked source tree
+      const calls = files.flatMap((f) => fs.readFileSync(path.join(REPO, f), 'utf8').split('\n').filter((l) => /pressTerminalMove\(/.test(l) && !/^\s*(\/\*\*|\*|\/\/)/.test(l) && !/^function pressTerminalMove\(/.test(l)).map((l) => f + ': ' + l.trim().slice(0, 80))).filter((x) => !/^src\/server\/account-usage-routes\.js: /.test(x));
+      ck(`B-ca30 unit 2 ④ nothing presses it by itself: over the tracked source tree (${files.length} files) only the press route calls pressTerminalMove (${calls.length} other calls)`, files.length > 100 && calls.length === 0 && /terminalMovePlan, pressTerminalMove,/.test(engText), calls); }
     // REDS: the release (the item with no press); a press that skips the re-judge (it moves a conversation that stopped billing)
     { const engBare = M.load(ENG_REL, anchored(engText, " itemKey, action: { type: 'pool-terminal-move', poolId, member, kind },", " itemKey,", 'the release: a notice with no press'), 'terminal-press-bare');
       const w = termWorld({ D: PAYING, Q: LIVE }, engBare), sid = 'sess-term-bare'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const one = itemsOf(sid);
@@ -1023,6 +1028,53 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const w = termWorld({ D: PAYING, Q: LIVE }), sid = 'sess-term-fields'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const a = (itemsOf(sid)[0] || {}).action || {};
       ck(`B-ca30 unit 2 (r9539 (5)) the episode by its STORED fields: the action holds its pool, member and kind (${JSON.stringify(a)}); no key is split on a colon`,
         a.poolId === w.P && a.member === w.id.D && a.kind === 'pass' && !/itemKey\.split\(/.test(engText), a); }
+    // B-ca30 unit 2's FOLLOW (主开发 r9719) — MUST 1: THE TARGET's MONEY BY THE PIN's ONE ANSWER (ignorance is never «bills nothing»): a target
+    // whose usage credits are allowed, and one whose reading says nothing of overage, never read «It stops billing paid overage»; they say the
+    // pin's own words. RED: the tip's money line (paid overage in use or else «stops billing»)
+    const NEW_MONEY = "  // r9719 MUST 1: the target's money by the pin's one answer; «stops billing» only when it bills nothing (a plan without it is «unknown»)\n";
+    const ptmText = fs.readFileSync(path.join(REPO, 'src/pool-terminal-move.js'), 'utf8');
+    const PTM_TIP = require(M.write('src/pool-terminal-move.js', ptmText.replace(/  \/\/ r9719 MUST 1[^\n]*\n  const pays = [^\n]*\n(  (else )?if \(pays[^\n]*\n|  else lines\.push[^\n]*\n)+/, "  lines.push(p && p.toBillsOverage\n    ? { key: i18nKey('{target} bills paid overage too: its turns go on billing paid overage there.'), params: { target } }\n    : { key: i18nKey('It stops billing paid overage on {member}.'), params: { member } });\n"), 'terminal-money-tip'));
+    const moneyOf = (scene, drop = null) => { const { w, key } = pressWorld(engMod, scene); if (drop) fs.rmSync(path.join(w.cacheDir, w.id[drop] + '.json'), { force: true }); const plan = w.eng.terminalMovePlan(key); return { plan, now: plan.ok ? PTM.moveLines(plan).map((l) => l.key) : [], tip: plan.ok ? PTM_TIP.moveLines(plan).map((l) => l.key) : [] }; };
+    { const g = moneyOf({ D: PAYING, Q: CREDITS_LIVE });
+      ck(`B-ca30 unit 2 follow (r9719 MUST 1) a target whose usage CREDITS are allowed: the plan answers 'credits' (${g.plan.toPays}) and the confirm says the pin's own words — never «stops billing» (${g.now.join(' | ')})`,
+        ptmText.includes(NEW_MONEY) && g.plan.ok === true && g.plan.toPays === 'credits' && g.now.some((k) => /^\{member\} can bill usage credits past its quota/.test(k)) && !g.now.some((k) => /stops billing/.test(k)), g);
+      ck(`B-ca30 unit 2 follow RED (r9719 MUST 1, the tip's money line): the same credits target is told the move stops the paying (${g.tip.join(' | ')})`, g.tip.some((k) => /^It stops billing paid overage/.test(k)), g.tip); }
+    { const g = moneyOf({ D: PAYING, Q: LIVE });
+      ck(`B-ca30 unit 2 follow (r9719 MUST 1) a target whose reading says NOTHING of overage: 'unknown' (${g.plan.toPays}) — the pin's own words, never «stops billing» (${g.now.join(' | ')})`,
+        g.plan.ok === true && g.plan.toPays === 'unknown' && g.now.some((k) => /^It is not known yet whether \{member\} bills past its quota/.test(k)) && !g.now.some((k) => /stops billing/.test(k)), g);
+      ck(`B-ca30 unit 2 follow RED (r9719 MUST 1, the tip's money line): the same unread target is told the move stops the paying (${g.tip.join(' | ')})`, g.tip.some((k) => /^It stops billing paid overage/.test(k)), g.tip); }
+    { const g = moneyOf({ D: PAYING, Q: BILLS_NONE }, 'Q');
+      ck(`B-ca30 unit 2 follow (r9719 MUST 1) a target with NO reading file at all: never offered as «stops billing» (${g.plan.code || g.now.join(' | ')})`, !g.now.some((k) => /stops billing/.test(k)), g); }
+    // (r9719 (c)) a conversation with NO resume id: the plan refuses it by name, never a press that waits «no-id»
+    { const w = termWorld({ D: PAYING, Q: BILLS_NONE }), sid = 'sess-term-noid'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const s = w.sessions.get(sid); delete s.claudeSessionId; delete s.backendSessionId;
+      const p = w.eng.terminalMovePlan('claude:c-' + sid);
+      ck(`B-ca30 unit 2 follow (r9719 (c)) no resume id: refused by name (${p.code}: ${PTM.refusalLine(p.code, p).key})`, p.ok === false && (p.code === 'no-id' || p.code === 'ended') && !/the hub refused it/.test(PTM.refusalLine(p.code, p).key), p); }
+    // (r9719 (b)) A CROSS WISH SURVIVES A KIND FLIP: the re-file at the flip carries it — the plan still refuses «cross-move»
+    { const w = termWorld({ D: PAYING, Q: BILLS_NONE }), sid = 'sess-term-xflip'; conv(w, sid, { mode: 'terminal' });
+      quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q, go: () => 'no-page' })));   // the pass's own cross wish (its go)
+      fs.rmSync(w.am.sessionPoolLinkPath(w.P, sid), { force: true }); quietSync(() => w.eng.closeTerminalPayingItems());   // the kind flips
+      const p = w.eng.terminalMovePlan('claude:c-' + sid);
+      ck(`B-ca30 unit 2 follow (r9719 (b)) a cross wish survives a kind flip: the plan still refuses «cross-move» (${p.code})`, p.ok === false && p.code === 'cross-move', p); }
+    // (r9719 (d)) the second press says WHEN a press comes back; the re-judge's red; the once-an-episode warn's red
+    { const { w, key } = pressWorld(); const plan = w.eng.terminalMovePlan(key); quietSync(() => w.eng.pressTerminalMove(key, { expectTo: plan.to }));
+      const again = w.eng.terminalMovePlan(key), line = PTM.refusalLine(again.code, again, { fmtTime: (ms) => 'T' + ms });
+      ck(`B-ca30 unit 2 follow (r9719 (d)) the second press: in flight, and it says when a press comes back (${line.key} ${JSON.stringify(line.params)})`, again.code === 'in-flight' && Number(again.until) > Date.now() && line.params.when === 'T' + again.until && /If it has not restarted by then, press again\.$/.test(line.key), again); }
+    { const engNoJudge = M.load(ENG_REL, anchored(engText, "  if (expectTo !== p.to) return { ...p, ok: false, code: 'target-changed', status: 409 };\n", "  /* RED: the re-judge of the target shown, dropped */\n", 'the press without its target re-judge'), 'terminal-press-nojudge');
+      const { w, key } = pressWorld(engNoJudge); const r = quietSync(() => w.eng.pressTerminalMove(key, { expectTo: 'acct-other' }));
+      ck(`B-ca30 unit 2 follow RED (the re-judge dropped): a press naming another target than the plan's moves anyway (${r && (r.code || 'moved')})`, r && r.ok === true, r); }
+    { const engWarnAlways = M.load(ENG_REL, anchored(engText, "  for (const k of _terminalPayingWarned) if (!terminalWarnHolds(k)) _terminalPayingWarned.delete(k);", "  /* RED: the mark held for the conversation's whole life */", 'the warned mark never dropped'), 'terminal-warn-life');
+      const w = termWorld({ D: PAYING, Q: BILLS_NONE }, engWarnAlways), sid = 'sess-term-warnred'; conv(w, sid, { mode: 'terminal' });
+      const said = [], addReal = td.m.add; td.m.add = () => { throw new Error('refused (a stand-in)'); };
+      const hear = (fn) => { const o = console.warn, l = console.log; console.warn = (m) => { if (/could not be filed/.test(String(m))) said.push(String(m)); }; console.log = () => { }; try { return fn(); } finally { console.warn = o; console.log = l; } };
+      hear(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(LIVE))); hear(() => w.eng.closeTerminalPayingItems());
+      fs.writeFileSync(path.join(w.cacheDir, w.id.D + '.json'), JSON.stringify(reading(PAYING))); hear(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q })));
+      td.m.add = addReal;
+      ck(`B-ca30 unit 2 follow RED (the release's once-a-life mark): the next episode's failed filing goes unsaid (${said.length})`, said.length === 1, said); }
+    // the store's own end mark: an OPEN item is refused by name
+    { const w = termWorld({ D: PAYING, Q: BILLS_NONE }), sid = 'sess-term-mark'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const it = itemsOf(sid)[0];
+      let code = null; try { td.m.markEnded(it.id, 'pool'); } catch (e) { code = e.code || e.message; }
+      ck(`B-ca30 unit 2 follow: the store's markEnded refuses an OPEN item by name (${code}); it stays open`, code === 'item_open' && itemsOf(sid).length === 1, code); }
     const engNoItem = M.load(ENG_REL, anchored(engText, " if (no === 'terminal') terminalPayingItem(poolId, t, s); }", ' }', 'the release: the wait alone'), 'terminal-paying-release');
     { const w = termWorld({ D: PAYING, Q: LIVE }, engNoItem), sid = 'sess-term-red1'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid);
       ck('B-ca30 RED (the release): the same terminal conversation on a paying member waits and NOBODY is told For you', itemsOf(sid).length === 0 && w.notices.some((n) => /-waitsTerminal-\d+$/.test(n.key))); }

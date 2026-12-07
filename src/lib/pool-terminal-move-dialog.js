@@ -41,7 +41,7 @@ export async function openTerminalMoveDialog(app, rec) {
           settle('moved'); close();
           return;
         }
-        showToast(words(refusalLine(r && r.code, { ...p, ...(r || {}) }, { fmtTime })), { type: 'error' });
+        showToast(words(refusalLine(r && typeof r.code === 'string' ? r.code : 'no-answer', { ...p, ...(r || {}) }, { fmtTime })), { type: 'error' });   // r9719 (d): no answer is said as such
         settle('refused'); close();
       };
       footer.appendChild(go);
