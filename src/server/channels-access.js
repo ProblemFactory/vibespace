@@ -772,13 +772,17 @@ function create(engineCtx) {
     const SLN = (() => { try { return engineCtx.searchLane || null; } catch { return null; } })();
     const c = SLN && from ? SLN.cursorOf(String(from)) : null;
     if (SLN && from && (!c || !c.acct)) return { ok: false, code: 'bad-request', error: 'that search cursor is not one this hub handed on — search again without --from' };
+    // 主开发 r10021 R4: a cursor that fits nothing in THIS ask (its account removed or switched off, or another --account asked with it) is
+    // refused by name — never answered «nothing is shared»
+    if (SLN && c && c.acct && !adapterRecords().adapters.some((r) => r.id === c.acct && r.enabled !== false && (!adapterId || r.id === adapterId))) return { ok: false, code: 'bad-request', error: 'that search cursor belongs to an account this search does not read now (removed, switched off, or another --account) — search again without --from' };
     // the agents' lane is taken at the slice's FIRST store read (the reach walk before it runs as the release's, in its own turns)
     let release = null;
     const BUSY = { ok: false, code: 'search-busy', retryAfterSec: 2, error: "the search is busy — another agent's search is reading now; ask again in a moment" };
-    const lane = async () => { if (SLN && !release) release = await SLN.agentSlot(); return !SLN || !!release; };
-    try {
     const sliced = !!SLN;
     const budget = { bytes: sliced ? SLN.SLICE_BYTES : 0, until: sliced ? Date.now() + SLN.SLICE_MS : 0 };
+    // r10021 R7: the slice's two seconds start when the lane is taken, never while it waits in the lane
+    const lane = async () => { if (SLN && !release) { release = await SLN.agentSlot(); if (release) budget.until = Date.now() + SLN.SLICE_MS; } return !SLN || !!release; };
+    try {
     let nextOut = null, unreadN = 0, begun = !c;
     let covered = 0, accounts = 0;
     const results = [];
@@ -795,7 +799,6 @@ function create(engineCtx) {
       if (rec.enabled === false || (adapterId && rec.id !== adapterId)) continue;
       if (sliced && !begun) { if (rec.id !== c.acct) continue; begun = true; }   // step 4: the accounts before the cursor's were read
       const curHere = sliced && c && rec.id === c.acct ? c.cur : null;
-      if (sliced && !curHere && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id); break; }   // the slice spent: this account from its first log, next ask
       if (view && searchKnowsNothing(ctx, rec, view, reachOf, () => ownByAcct || (ownByAcct = ownKeysByAccount()))) continue;
       // kept (checked again in THIS run, after the await) ⇒ the account's kept keys, a SNAPSHOT of keys, each row read as the walk
       // reaches it (主开发 r4520: rowsOf copied every row of the account out of the index in one turn — 15–17 ms of the search's longest
@@ -815,6 +818,9 @@ function create(engineCtx) {
         else if (counts) { kept.set(en.id, lv); knows = knows || ACL.canRequest(lv) || directoryLists(rec, en); }
       }
       if (!knows) continue;
+      // the slice spent: this account from its first log, next ask — r10021 R3: only past the reach walk, so the cursor never names
+      // an account the asker cannot reach
+      if (sliced && !curHere && (budget.bytes <= 0 || Date.now() >= budget.until)) { nextOut = SLN.nextOf(null, rec.id); break; }
       accounts++;
       if (visible.size) {
         if (rec.namesReadable && rec.namesReadable.ok === false) blind.push(rec.label || rec.id);   // lane channel-names-readable
@@ -882,7 +888,7 @@ function create(engineCtx) {
     }
     results.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
     const fullOffered = adapterRecords().adapters.some((r) => r.enabled !== false && (!adapterId || r.id === adapterId) && searchRowOf(registry.capsOf(r.kind)));
-    const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts });   // lane search-no-group-log: a KEY, never the caller's query
+    const saidKind = SR.searchSaidKind({ hitsSeen: results.length, hiddenMatch: hidden.match, capped: hidden.capped && !hidden.match, accounts, more: !!(sliced && nextOut) });   // r10021 M2: never «nothing matches» while more remains   // lane search-no-group-log: a KEY, never the caller's query
     const sl = sliced ? { next: nextOut, slice: { read: covered, unread: unreadN } } : {};   // step 4: the place to go on from (opaque), what this slice read
     if (older) return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl, older: olderWords(older) };   // C4d: the release's reply + the older search's words
     return { ok: true, results, truncated, covered, fullOffered, match: SR.STORE_MATCH, hiddenMatch: hidden.match, saidKind, ...namesNoteOf(blind), ...signinNoteOf(dead), ...sl };

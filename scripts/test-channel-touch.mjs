@@ -464,9 +464,9 @@ await section('⑥', async () => {
   ok(gateOf(/const v = T\.openVerdict\(row, \{ filter, recordOf: heldProposalLookup\(\) \}\);\n  if \(v\.open === 'search' && typeof app\.openChannelSearch === 'function'\) app\.openChannelSearch\(\{ adapterIds: \[v\.adapterId\], q: v\.query, convId: v\.convId/.test(tv2)) && gateOf(/T\.tailVerdict\(more\._rows \|\| \[\], \{ max: more\._shown \?\? T\.FOLD_SHOWN \}\)/.test(tv2)) && gateOf(/T\.tailVerdict\(rows, \{ max: shown \}\)/.test(tv2))
     && verdictOf(/openChannelSearch\(opts\) \{ return openSearchResults\(this, opts \|\| \{\}\); \}/.test(app)),
     'the row opens through T.openVerdict → app.openChannelSearch (the ONE door to the results); the tail through T.tailVerdict');
-  ok(gateOf(/\$\{sc \? `&conv=\$\{encodeURIComponent\(sc\.convId\)\}` : ''\}/.test(cp)) && gateOf(/app\.openChannel\(hit\.adapterId, hit\.convId, \{ jump: \{ vid: hit\.record\.vendorId/.test(cp)) && gateOf(/if \(sc && String\(h\.convId\) !== sc\.convId\) continue;/.test(cp))
+  ok(gateOf(/\$\{sc \? `&conv=\$\{encodeURIComponent\(sc\.convId\)\}` : ''\}/.test(cp)) && gateOf(/app\.openChannel\(hit\.adapterId, hit\.convId, \{ jump: \{ vid: hit\.record\.vendorId/.test(cp)) && gateOf(/SR\.vendorRowsToDraw\(x\.hits, \{ accId: st\.acc\.id, scopeConv: sc \? sc\.convId : null, savedKeys, shown \}\)/.test(cp)) && gateOf(/if \(!h \|\| \(scopeConv && String\(h\.convId\) !== String\(scopeConv\)\)\) continue;/.test(read('src/channel-search.js')))
     && gateOf(/winInfo\._chanJump = \(j\) => queue\.then/.test(cw)) && verdictOf(/w\._chanJump\(opts\.jump\)/.test(cw)),
-    'the dialog: the saved search scoped by `conv`, the vendor hits filtered to it, a hit opens the window AT the message (the window\'s jump, open or new)');
+    'the dialog: the saved search scoped by `conv`, the vendor hits filtered to it (主开发 r10021: in section two\'s one pure table, SR.vendorRowsToDraw), a hit opens the window AT the message (the window\'s jump, open or new)');
 });
 
 // ═══ ⑦ THE PROPOSALS ONE CALL FILED (lane chat-proposal-card — the owner, 2026-10-23: 「最下面那个是 outbox 请求吗？我视觉上

@@ -135,7 +135,8 @@ function purgeLeftLine(p) {
 import { enterSubmits } from './chat-enter-keys.js';
 // B-5ab4 step 4 (lane lg-providers): THIS PAGE's OWN ID for the message search — one scan a requester and an account (two devices,
 // two scans; a newer ask of this page supersedes only its own)
-const searchWho = (() => { try { return crypto.randomUUID().replace(/-/g, '').slice(0, 16); } catch { return Math.random().toString(36).slice(2, 14); } })();
+// 主开发 r10021 (M1): ONE id a DIALOG, never one a page — two dialogs side by side never share, stop or supersede each other's scan
+const newSearchWho = () => { try { return crypto.randomUUID().replace(/-/g, '').slice(0, 16); } catch { return Math.random().toString(36).slice(2, 14); } };
 
 /** A short, honest freshness chip. The server sends `{kind, state, seconds}`
  *  and `freshnessText` turns it into words: a claim whose `state` we do not
@@ -627,6 +628,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
   input.spellcheck = false;
   const go = btn(t('Search'), null, 'mounts-btn-primary');
   // B-5ab4 step 4: STOP while the slices run (hidden otherwise); this page's own id, one scan a requester (`who`)
+  const searchWho = newSearchWho();   // r10021 M1: this dialog's own id
   let stopNow = () => {};
   const stopBtn = btn(t('Stop'), () => stopNow());
   stopBtn.classList.add('chan-search-stop'); stopBtn.hidden = true;
@@ -718,7 +720,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     // line («Searching… N of M conversations read») until every account's last log — «No message matches.» ONLY then. Stop (its own
     // button while it runs; the dialog closed; new words — the engine supersedes this requester's scan) ends it between two windows.
     // At the hits' bound (the newest hundred: the hundredth's instant at or after every account's next log) nothing further is read.
-    const sliceUrl = (acc, from) => `/api/channels/search?adapter=${encodeURIComponent(acc.id)}&q=${encodeURIComponent(q)}${sc ? `&conv=${encodeURIComponent(sc.convId)}` : ''}&slice=1&who=${encodeURIComponent(searchWho)}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
+    const sliceUrl = (acc, from) => `/api/channels/search?adapter=${encodeURIComponent(acc.id)}&q=${encodeURIComponent(q)}${sc ? `&conv=${encodeURIComponent(sc.convId)}` : ''}&slice=1&who=${encodeURIComponent(searchWho)}&press=${my}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
     const answers = await Promise.all(accounts.map((acc) => fetchJson(sliceUrl(acc, null)).then((x) => ({ acc, x }))));
     if (my !== gen) return;
     go.disabled = false;
@@ -730,13 +732,15 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     const take = (acc, x) => {
       const p = per.get(acc.id) || { read: 0, total: 0, unread: 0, next: null, nextAt: null };
       per.set(acc.id, p);
-      if (!x || x.error) { p.next = null; return; }
+      // 主开发 r10021 (M3): an answer that failed (the hub restarted, the network dropped, any refusal) is never «that account done»: it is
+      // said with its cause, the coverage bounded to what was read, and «No message matches.» never drawn while any account failed
+      if (!x || x.error) { p.failed = routeErrorText(x); p.next = null; return; }
       const c0 = x.files === undefined && x.coverage ? SR.coverageOf(x.coverage) : null;   // an answer of the release's shape (one whole pass, its own coverage)
       p.read += c0 ? c0.scanned : Number(x.files) || 0; p.total = Math.max(p.total, c0 ? c0.total : Number(x.total) || 0); p.unread += Number(x.unread) || 0;
       if (c0 && c0.capped) p.capped = true;
       p.next = x.next || null; p.nextAt = x.nextAt == null ? null : Number(x.nextAt);
       // a log changed under the scan is read again whole: a hit seen twice is dropped by its key
-      for (const hit of x.results || []) { const k = `${acc.id}\u0000${hit.convId}\u0000${(hit.record && hit.record.vendorId) || ''}\u0000${atOf(hit)}`; if (!seen.has(k)) { seen.add(k); hits.push({ ...hit, adapterId: acc.id }); savedKeys.add(`${acc.id}\u0000${hit.convId}\u0000${hit.record && hit.record.vendorId}`); } }
+      for (const hit of x.results || []) { const k = `${acc.id}\u0000${hit.convId}\u0000${(hit.record && hit.record.vendorId) || ''}\u0000${atOf(hit)}`; if (!seen.has(k)) { seen.add(k); hits.push({ ...hit, adapterId: acc.id }); savedKeys.add(SR.searchHitKey(acc.id, hit.convId, hit.record && hit.record.vendorId)); } }
     };
     for (const { acc, x } of answers) take(acc, x);
     let ended = null;   // 'stop' | 'bound'
@@ -744,7 +748,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
       if (hits.length < LIMIT) return false;
       hits.sort((m, n) => atOf(n) - atOf(m));
       const edge = atOf(hits[LIMIT - 1]);
-      for (const p of per.values()) if (p.next && (p.nextAt == null || p.nextAt > edge)) return false;
+      for (const p of per.values()) if (p.next && p.nextAt != null && p.nextAt > edge) return false;   // r10021 R8: a log with no time is older than every hit
       return true;
     };
     // lane ui-plain-words (channels-accounts-1): «No message matches.» only when NOTHING more is coming — an account that also
@@ -765,15 +769,17 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     const draw = (running) => {
       hits.sort((m, n) => atOf(n) - atOf(m));
       const shown = hits.slice(0, LIMIT);
-      const more = hits.length > LIMIT || ended === 'bound';
+      const more = hits.length > LIMIT;   // r10021 R8: «more exist» only when more are held; at the bound the coverage says what was read
+      const failed = [...per.values()].filter((p) => p.failed);
       const cov = { read: 0, total: 0, unread: 0 };
       for (const p of per.values()) { cov.read += p.read; cov.total += p.total; cov.unread += p.unread; }
-      status.textContent = shown.length ? (more ? t('{n} results — more exist; narrow the words', { n: shown.length }) : t('{n} results', { n: shown.length })) : running ? t('Searching…') : vendorAsked ? '' : t('No message matches.');
+      status.textContent = shown.length ? (more ? t('{n} results — more exist; narrow the words', { n: shown.length }) : t('{n} results', { n: shown.length })) : running ? t('Searching…') : failed.length ? t('The search could not finish: {why}', { why: failed[0].failed }) : vendorAsked ? '' : t('No message matches.');
       // lane channel-names-readable: nothing matched words with letters on an account whose people's names cannot be read
       const blind = !running && !shown.length && /\p{L}/u.test(q) ? accounts.find((acc) => acc && acc.namesReadable && acc.namesReadable.ok === false) : null;
       if (blind) status.textContent = chanCaps.namesSearchText(blind.namesReadable, { t });
-      s1.note.textContent = SR.sliceText({ ...cov, running, bounded: ended !== null || [...per.values()].some((p) => p.capped) }, { t });
-      if (!running && !shown.length && vendorAsked) s1.note.textContent = [t('No saved message matches'), s1.note.textContent].filter(Boolean).join(' · ');
+      s1.note.textContent = SR.sliceText({ ...cov, running, bounded: ended !== null || failed.length > 0 || [...per.values()].some((p) => p.capped) }, { t });
+      if (!running && failed.length && shown.length) s1.note.textContent = [s1.note.textContent, t('The search could not finish: {why}', { why: failed[0].failed })].join(' · ');
+      if (!running && !shown.length && vendorAsked && !failed.length) s1.note.textContent = [t('No saved message matches'), s1.note.textContent].filter(Boolean).join(' · ');
       stopBtn.hidden = !running;
       s1.rows.textContent = '';
       let ordered = shown;
@@ -863,10 +869,8 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
         return;
       }
       st.match = x.match || st.match; st.adds = x.adds || st.adds;
-      for (const h of x.hits || []) {
-        if (sc && String(h.convId) !== sc.convId) continue;   // .212: scoped to one conversation
-        const key = `${st.acc.id}\u0000${h.convId}\u0000${h.vendorId}`;
-        if (shown.has(key) || savedKeys.has(key)) continue;   // a hit section one already holds appears once (V6)
+      // .212: scoped to one conversation; a hit section one already holds appears once (V6) — r10021: the rows from the ONE pure table
+      for (const { h, key } of SR.vendorRowsToDraw(x.hits, { accId: st.acc.id, scopeConv: sc ? sc.convId : null, savedKeys, shown })) {
         shown.add(key);
         const chip = document.createElement('span'); chip.className = 'chan-search-chip'; chip.textContent = t('Not saved here');
         const it = hitRow(st.acc, h.known ? `${h.title || chanCaps.untitledText(null, { t })}${h.known === 'archived' ? ` · ${t('older mail')}` : ''}` : t('A conversation not yet synced'), `${h.author && h.author.name ? `${h.author.name} · ` : ''}${rowTime(h.at)}`, String(h.snippet || ''), chip);   // B-f37d C4b: a hit in an older thread says so

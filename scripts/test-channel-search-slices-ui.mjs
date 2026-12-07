@@ -6,7 +6,12 @@
 // shown; ② the END — the next slice asked by itself, its hits added, «Searched the M conversations saved here», Stop gone; ③ a search
 // with no match says «No message matches.» only after its last slice; ④ Stop while a slice runs posts the stop for this page's own
 // id and the line says what was read; desk (1100 px) and phone (390 px), en and zh; ⑤ CONTROL (the bundle rebuilt from a copy whose
-// dialog asks no next slice): ② is red. VS_UI_SHOTS_DIR=<dir> (the kit's --shots) writes, in its test-channel-search-slices-ui folder,
+// dialog asks no next slice): ② is red. 主开发 r10021 (the full round wf_d10c3b71-311): ⑥ (M3) a slice that FAILS — the hub's refusal,
+// an answer cut short — never ends the scan as finished: said with its cause, the coverage bounded to what was read, never «No message
+// matches.» (CONTROL: a copy that takes a failed answer as «that account done» says it); ⑦ (R8) at the hits' bound the words say only
+// what is known — «100 results», «the 10 most recently active of 40» — and a log with no time still ends there (CONTROL: a copy that
+// reads a log with no time as newer than every hit asks on); ④ and ⑤ wait on the stub's own reply and the page's taking of it, never an
+// absence after a sleep. VS_UI_SHOTS_DIR=<dir> (the kit's --shots) writes, in its test-channel-search-slices-ui folder,
 // running-en-desk.png … end-zh-phone.png (the pictures of the line, 主开发 r7403 (1)).
 import fs from 'node:fs';
 import http from 'node:http';
@@ -32,6 +37,8 @@ const dir = scratch('chan-search-slices-ui');
 async function bundle(name, patch = null) {
   const entry = `import { renderChannelsPanel, openSearchResults } from ${JSON.stringify(path.join(repo, 'src/lib/channels-panel.js'))};
 const hs = new Set();
+window.__settled = 0;   // r10021: the search answers the page has TAKEN (its fetch settled, its handlers run in the turns before)
+{ const f0 = window.fetch.bind(window); window.fetch = (u, o) => { const pr = f0(u, o); if (String(u).includes('/api/channels/search?')) { const mark = () => setTimeout(() => { window.__settled++; }, 0); pr.then((r) => r.clone().text().then(mark, mark), mark); } return pr; }; }
 const app = { ws: { onGlobal: (h) => { hs.add(h); return () => hs.delete(h); }, offGlobal: (h) => hs.delete(h), onStateChange() {}, offStateChange() {} },
   wm: { windows: new Map(), createWindow() { throw new Error('no wm in this harness'); } }, openChannel: (a, id) => { window.__opened = [a, id]; } };
 renderChannelsPanel(app, document.getElementById('host'));
@@ -41,6 +48,8 @@ window.__search = (q) => openSearchResults(app, { adapterIds: ['acct'], q });`;
 }
 await bundle('after.js');
 await bundle('nonext.js', { from: '      while (my === gen && !ended && going()) {', to: '      while (false) {' }).catch((e) => ok(false, 'CONTROL bundle (no next slice)', e.message));
+await bundle('nofail.js', { from: '      if (!x || x.error) { p.failed = routeErrorText(x); p.next = null; return; }', to: '      if (!x || x.error) { p.next = null; return; }' }).catch((e) => ok(false, 'CONTROL bundle (a failed answer taken as done)', e.message));
+await bundle('nobound.js', { from: 'if (p.next && p.nextAt != null && p.nextAt > edge) return false;', to: 'if (p.next && (p.nextAt == null || p.nextAt > edge)) return false;' }).catch((e) => ok(false, 'CONTROL bundle (a log with no time newer than every hit)', e.message));
 
 // ── the stub server: one account, its message search answered in slices (made up — never anyone's data)
 const NOW = Date.now(), H = 3600e3;
@@ -51,9 +60,14 @@ const SLICES = {
   budget: [{ results: [hit(1), hit(2), hit(3)], files: 10, total: 40, unread: 0, next: 'n1', nextAt: NOW - 5 * H }, { results: [hit(6), hit(7)], files: 30, total: 40, unread: 0, next: null, nextAt: null }],
   nomatch: [{ results: [], files: 20, total: 40, unread: 0, next: 'm1', nextAt: NOW - 9 * H }, { results: [], files: 20, total: 40, unread: 0, next: null, nextAt: null }],
   stopme: [{ results: [hit(1)], files: 10, total: 40, unread: 0, next: 's1', nextAt: NOW - 5 * H }, { results: [hit(4)], files: 30, total: 40, unread: 0, next: null, nextAt: null }],
+  // r10021 (M3): the second slice REFUSED by the hub (500, its words) / CUT SHORT (an answer that does not parse — the network dropped)
+  failme: [{ results: [], files: 20, total: 40, unread: 0, next: 'f1', nextAt: NOW - 9 * H }, { fail: 500 }],
+  cutme: [{ results: [hit(1)], files: 10, total: 40, unread: 0, next: 'k1', nextAt: NOW - 5 * H }, { cut: true }],
+  // r10021 (R8): the hits' bound reached in the first slice, the next log carrying no time
+  bound: [{ results: Array.from({ length: 100 }, (_, i) => hit(i + 1)), files: 10, total: 40, unread: 0, next: 'b1', nextAt: null }, { results: [], files: 30, total: 40, unread: 0, next: null, nextAt: null }],
 };
-let held = [];   // the held second slices: resolvers
-const release = () => { const h = held; held = []; for (const r of h) r(); };
+let held = [];   // the held second slices: each answers when called, its promise settled once the reply is WRITTEN (r10021)
+const release = () => { const h = held; held = []; return Promise.all(h.map((r) => r())); };
 const stops = [], asks = [];
 const files = { '/style.css': [path.join(repo, 'public/style.css'), 'text/css'] };
 const srv = http.createServer((req, res) => {
@@ -73,7 +87,13 @@ const srv = http.createServer((req, res) => {
     const s = SLICES[q];
     if (!s) return json({ ok: true, results: [], files: 0, total: 0, unread: 0, next: null });
     if (!from) return json({ ok: true, ...s[0], vendorSearch: null });
-    held.push(() => json({ ok: true, ...s[1] }));   // the second slice waits for the suite
+    held.push(() => new Promise((z) => {   // the second slice waits for the suite
+      res.on('finish', z); res.on('close', z);
+      const b = s[1];
+      if (b.fail) json({ ok: false, error: 'a made-up hub fault (this suite)' }, b.fail);
+      else if (b.cut) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":tr'); }
+      else json({ ok: true, ...b });
+    }));
     return;
   }
   json({ error: 'not in this harness' }, 404);
@@ -116,8 +136,11 @@ async function page(w, h, query) {
 const READ = `(() => { const d = document.getElementById('chan-search-dialog'); if (!d) return null; const st = d.querySelector('.chan-flow-status'); const note = d.querySelector('.chan-search-saved .chan-search-cov'); const stop = d.querySelector('.chan-search-stop');
   return { status: st ? st.textContent.trim() : null, note: note ? note.textContent.trim() : null, hits: d.querySelectorAll('.chan-search-saved .chan-search-hit').length, stop: !!(stop && !stop.hidden && stop.offsetParent !== null), w: d.getBoundingClientRect().width }; })()`;
 const until = async (p, fn, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await p.ev(READ).catch(() => null); if (v && fn(v)) return v; await sleep(120); } return null; };   // its bound run out: null (a timed-out mark — test-ci-gate's census), never its last read
+/** r10021: the page TOOK an answer after `n0` (its search fetch settled and its handlers ran) — false when its bound ran out */
+const takenPast = async (p, n0, ms = 12000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.ev('window.__settled').catch(() => 0) > n0) return true; await sleep(60); } return false; };
 const WORDS = {
-  en: { running: 'Searching… 10 of 40 conversations read', end: 'Searched the 40 conversations saved here', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here' },
+  en: { running: 'Searching… 10 of 40 conversations read', end: 'Searched the 40 conversations saved here', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
+    bounded20: 'Searched the 20 most recently active of 40 conversations saved here', failed: (why) => `The search could not finish: ${why}`, hub: 'a made-up hub fault (this suite)', net: 'Could not reach the server' },
   zh: { running: '正在搜索… 已读 40 个对话中的 10 个', end: '搜了本机保存的 40 个对话' },
 };
 try {
@@ -150,20 +173,70 @@ try {
       await p.ev(`(() => { const b = document.querySelector('#chan-search-dialog .chan-search-stop'); if (b) b.click(); return !!b; })()`);
       const st = await until(p, (v) => !v.stop && v.note === WORDS.en.bounded);
       ok(stops.length > s0 && !!stops[stops.length - 1] && !!st && !st.stop && st.note === WORDS.en.bounded && st.hits === 1, `④ STOP while a slice runs: the stop posted for this page's own id, Stop gone, the line says what was read («${WORDS.en.bounded}»)`, JSON.stringify({ st, stops: stops.slice(s0) }));
-      release();
-      await sleep(400);
+      const n4 = await p.ev('window.__settled');
+      await release();   // the held slice ANSWERED (the stub's reply written) …
+      const took4 = await takenPast(p, n4);   // … and TAKEN by the page (its fetch settled, its handlers run) — never a sleep
       const after = await p.ev(READ);
-      ok(after && after.hits === 1, '④ the held slice answered AFTER Stop adds nothing', JSON.stringify(after));
+      ok(took4 && after && after.hits === 1 && !after.stop, '④ the held slice answered AFTER Stop (the stub\'s reply written, the page\'s fetch settled) adds nothing', JSON.stringify({ took4, after }));
+      // ── ⑥ (M3) A SLICE THAT FAILS: the hub's refusal, then an answer cut short (with a hit already shown) ──
+      console.log('§ ⑥ (M3) a slice that fails: said with its cause, the coverage bounded, never «No message matches.»');
+      const failScene = async (pg, q) => {
+        await pg.ev(`document.querySelectorAll('#chan-search-dialog').forEach((x) => { const c = x.closest('.modal-overlay') || x; c.remove(); })`);
+        const n0 = await pg.ev('window.__settled');
+        await pg.ev(`window.__search(${JSON.stringify(q)})`);
+        const out = await until(pg, (v) => v.stop);   // the first slice drawn, the second asked and HELD
+        await release();
+        const took = await takenPast(pg, n0 + 1);   // the first slice's answer and the failed one both taken
+        const v = await until(pg, (x) => !x.stop);
+        return { out: !!out, took, v };
+      };
+      const f1 = await failScene(p, 'failme');
+      ok(f1.took && f1.v && f1.v.status === WORDS.en.failed(WORDS.en.hub) && f1.v.status !== WORDS.en.none && f1.v.note === WORDS.en.bounded20 && f1.v.hits === 0,
+        `⑥ the second slice REFUSED by the hub (500): «${WORDS.en.failed(WORDS.en.hub)}», the coverage «${WORDS.en.bounded20}» — never «No message matches.», never «Searched the 40»`, JSON.stringify(f1));
+      await p.shot('failed-en-desk.png');
+      const f2 = await failScene(p, 'cutme');
+      ok(f2.took && f2.v && f2.v.hits === 1 && f2.v.note === `${WORDS.en.bounded} · ${WORDS.en.failed(WORDS.en.net)}`,
+        `⑥ the second slice CUT SHORT (the network dropped) after a hit was shown: the hit kept, the coverage bounded and the failure said beside it («${WORDS.en.bounded} · ${WORDS.en.failed(WORDS.en.net)}»)`, JSON.stringify(f2));
+      // ── ⑦ (R8) THE HITS' BOUND: only what is known, and a log with no time ends there too ──
+      console.log('§ ⑦ (R8) at the hits\' bound: «100 results», «the 10 most recently active of 40» — a log with no time ends there too');
+      await p.ev(`document.querySelectorAll('#chan-search-dialog').forEach((x) => { const c = x.closest('.modal-overlay') || x; c.remove(); })`);
+      const a7 = asks.length;
+      await p.ev(`window.__search('bound')`);
+      const b7 = await until(p, (v) => v.hits === 100 && !v.stop && v.note === WORDS.en.bounded);   // the dialog's own END at the bound
+      const next7 = asks.slice(a7).filter((a) => a.q === 'bound' && a.from);
+      ok(!!b7 && b7.status === '100 results' && !/more exist/.test(b7.status) && next7.length === 0 && held.length === 0,
+        `⑦ the bound in the first slice, the next log with no time: «${b7 && b7.status}» (never «more exist»), «${WORDS.en.bounded}», no next slice asked (it ENDED, said by the dialog)`, JSON.stringify({ b7, next: next7.length }));
     }
     p.close();
   }
   console.log('§ ⑤ CONTROL: the dialog asks no next slice');
   const c = await page(1100, 900, 'lang=en&b=nonext.js');
+  const a5 = asks.length;
   await c.ev(`window.__search('budget')`);
-  await sleep(600); release();
-  const ce = await until(c, (v) => v.hits === 5 && v.note === WORDS.en.end, 2500);
-  ok(!(ce && ce.hits === 5 && ce.note === WORDS.en.end), `⑤ CONTROL (a copy whose dialog asks no next slice): the END never comes (${ce ? ce.hits : '?'} hits, «${ce && ce.note}») — ② would go red`, JSON.stringify(ce));
+  // r10021: never an absence after a sleep — the copy's dialog ENDS by itself at its first slice (Stop gone, its three hits), and only then
+  // is the stub asked whether a next slice came
+  const ce = await until(c, (v) => v.hits === 3 && !v.stop);
+  const next5 = asks.slice(a5).filter((a) => a.q === 'budget' && a.from);
+  ok(!!ce && ce.note !== WORDS.en.end && next5.length === 0 && held.length === 0, `⑤ CONTROL (a copy whose dialog asks no next slice): it ENDED at its first slice (${ce ? ce.hits : '?'} hits, «${ce && ce.note}»), no next slice asked — ② would go red`, JSON.stringify({ ce, next: next5.length }));
   c.close();
+  console.log('§ ⑥ CONTROL: a failed answer taken as «that account done»');
+  const cf = await page(1100, 900, 'lang=en&b=nofail.js');
+  const n6 = await cf.ev('window.__settled');
+  await cf.ev(`window.__search('failme')`);
+  await until(cf, (v) => v.stop);
+  await release();
+  const took6 = await takenPast(cf, n6 + 1);
+  const cfe = await until(cf, (v) => !v.stop);
+  ok(took6 && !!cfe && cfe.status === WORDS.en.none, `⑥ CONTROL (a copy that takes a failed answer as «that account done»): «${cfe && cfe.status}» — ⑥ would go red`, JSON.stringify(cfe));
+  cf.close();
+  console.log('§ ⑦ CONTROL: a log with no time read as newer than every hit');
+  const cb = await page(1100, 900, 'lang=en&b=nobound.js');
+  const a8 = asks.length;
+  await cb.ev(`window.__search('bound')`);
+  const cbe = await until(cb, (v) => v.hits === 100 && v.stop && asks.slice(a8).some((a) => a.q === 'bound' && a.from === 'b1'));
+  ok(!!cbe, `⑦ CONTROL (a copy that reads a log with no time as newer than every hit): past the bound it asks on (Stop shown, the next slice asked) — ⑦ would go red`, JSON.stringify(cbe));
+  await release();
+  cb.close();
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 release();
 report();

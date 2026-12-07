@@ -3659,25 +3659,32 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     const keyOf = (n) => ({ has: sLastAt.has(n) ? 1 : 0, at: sLastAt.get(n) || 0, n });
     const cmpKey = (a, b) => (b.has - a.has) || (b.at - a.at) || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0);
     sNames.sort((a, b) => cmpKey(keyOf(a), keyOf(b)));
-    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { has: from.has ? 1 : 0, at: Number(from.at) || 0, n: from.n, end: Math.max(0, Math.floor(Number(from.end) || 0)), t: Number(from.t) || 0 } : null;
-    // THIS SLICE's ORDER: the log the slice before stopped inside (from its byte), the logs changed since (again, whole), then every log
-    // after the cursor
+    const cur = from && typeof from === 'object' && typeof from.n === 'string' ? { has: from.has ? 1 : 0, at: Number(from.at) || 0, n: from.n, end: Math.max(0, Math.floor(Number(from.end) || 0)), t: Number(from.t) || 0,
+      ak: from.ak && typeof from.ak === 'object' && typeof from.ak.n === 'string' ? { has: from.ak.has ? 1 : 0, at: Number(from.ak.at) || 0, n: from.ak.n } : null, ta: Number(from.ta) || 0 } : null;
+    // THIS SLICE's ORDER (主开发 r10021 R1 + R2): the logs CHANGED since the slice before FIRST ('again': each read whole — one log may
+    // overrun, as the first may — but none begun once the slice's bound is spent; a changed log hands only its lines after the instant
+    // it was last read whole, never one twice), then the log the slice before stopped inside (from its byte), then every log after
+    // the cursor. A slice that ends among the changed logs keeps the cursor where it was, its OLD instant, and names the last changed
+    // log it read (ak; ta = the instant this round of changed logs began): the next slice reads the rest, and one it read again only
+    // if that changed once more since ta — a conversation changed while a large log is paused is never skipped
     const plan = [];
+    const againTa = cur && cur.ak ? cur.ta : t1;
     if (cur) {
+      for (const n of sNames) { if (n !== cur.n) { const k = keyOf(n); const readThisRound = !!cur.ak && cmpKey(k, cur.ak) <= 0; if (cmpKey(k, cur) < 0 && k.at > cur.t && (!readThisRound || k.at > cur.ta)) plan.push({ n, again: true, since: readThisRound ? cur.ta : cur.t }); } }
       if (cur.end > 0 && sNames.includes(cur.n)) plan.push({ n: cur.n, endAt: cur.end });
-      for (const n of sNames) { if (n !== cur.n) { const k = keyOf(n); if (cmpKey(k, cur) < 0 && k.at > cur.t) plan.push({ n, again: true }); } }
       for (const n of sNames) { if (n !== cur.n && cmpKey(keyOf(n), cur) > 0) plan.push({ n }); }
     } else for (const n of sNames) plan.push({ n });
     let read = 0, files = 0, unread = 0, matched = 0, stopped = false, oldestAt = null, next = null, nextAt = null;
     let lastDone = cur ? { has: cur.has, at: cur.at, n: cur.n } : null;
+    let lastAgain = null, pausedAt = null;   // r10021: the last changed log read whole; where a log paused (its plan index, its byte, its key)
     const found = [];
     const over = () => read >= maxBytes || Date.now() - t1 >= sliceMs;
     const atOf = (n) => (sLastAt.has(n) ? sLastAt.get(n) || 0 : null);
     let idx = 0;
     for (; idx < plan.length; idx++) {
-      const { n, endAt = 0, again = false } = plan[idx];
+      const { n, endAt = 0, again = false, since = 0 } = plan[idx];
       if (stop && stop()) { stopped = true; break; }
-      if (idx > 0 && !again && over()) break;   // the budget spent between two logs: the next slice begins at this one
+      if (idx > 0 && over()) break;   // the budget spent between two logs (a changed log too — r10021 R2): the next slice begins at this one
       const logPath0 = path.join(sDir, n);
       let stat0; try { stat0 = await fs.promises.stat(logPath0); } catch { unread++; if (!again) lastDone = keyOf(n); continue; }
       if (endAt > stat0.size) { unread++; continue; }   // rewritten shorter since the slice before: what is left is not what was there (the cursor keeps its key)
@@ -3689,8 +3696,12 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
         if (wanted.length && !((lower) => wanted.every((w) => lower.includes(w)))(ln.toLowerCase())) return;
         let row; try { row = JSON.parse(ln); } catch { return; }
         const haystack = `${row.text || ''}\n${(row.author && (row.author.name || '')) || ''}\n${(row.attachments || []).map((a) => (isFileRow(a) ? a.name : '')).join(' ')}`.toLowerCase();
-        if (wanted.every((w) => haystack.includes(w))) { matched++; found.push(row.convId ? patchedOne(adapterId, String(row.convId), row) : row); }
+        if (wanted.every((w) => haystack.includes(w))) { const hitRow = row.convId ? patchedOne(adapterId, String(row.convId), row) : row; if (again) pend.push(hitRow); else { matched++; found.push(hitRow); } }
       };
+      // r10021 R2: a CHANGED log's hits wait until it is read whole — handed whole if it was never read in this scan (before its
+      // change it sorted after the cursor: its newest line older than `since` places it), else only its lines after `since`
+      const pend = [];
+      let prevOld = null;
       let paused = 0, changed = false;
       try {
         let wEnd = endAt > 0 ? endAt : stat0.size, wCarry = Buffer.alloc(0);
@@ -3703,7 +3714,10 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
           if (wStart > 0) { const cut = wChunk.indexOf(0x0a); wCarry = cut < 0 ? wChunk : wChunk.subarray(0, cut); wChunk = cut < 0 ? Buffer.alloc(0) : wChunk.subarray(cut + 1); } else wCarry = Buffer.alloc(0);
           const wText = wChunk.toString('utf-8');
           if (wStart === 0) { const cut = wText.indexOf('\n'); try { const row0 = JSON.parse(cut < 0 ? wText : wText.slice(0, cut)); const at0 = Number(row0 && row0.at); if (at0 > 0 && (oldestAt === null || at0 < oldestAt)) oldestAt = at0; } catch { } }
-          for (const ln of wText.split('\n')) judgeLine(ln);
+          for (const ln of wText.split('\n')) {
+            if (again) { const m = /,"at":(\d+)/.exec(ln); const a = m ? Number(m[1]) : 0; if (a > 0 && a <= since && (prevOld === null || a > prevOld)) prevOld = a; }
+            judgeLine(ln);
+          }
           wEnd = wStart;
           if (wEnd > 0) {
             // between two windows: Stop, or the budget spent — the lines before `wEnd + wCarry` are not read yet (they wEnd before a
@@ -3716,13 +3730,28 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
       // the log the slice before stopped inside keeps the CURSOR's key (its lastAt may have moved since: never a jump in the order)
       const ownKey = endAt > 0 ? { has: cur.has, at: cur.at, n } : keyOf(n);
       if (changed) { unread++; if (!again && !endAt) lastDone = ownKey; }
-      else if (paused > 0) { next = { ...ownKey, end: paused, t: t1 }; nextAt = ownKey.has ? ownKey.at : null; idx = plan.length + 1; }
-      else if (!again) { files++; if (!endAt) lastDone = ownKey; }
+      else if (paused > 0) { pausedAt = { idx, end: paused, key: ownKey }; break; }
+      else if (again) {
+        lastAgain = keyOf(n);
+        const wasRead = prevOld !== null && cmpKey({ has: 1, at: prevOld, n }, cur) < 0;
+        for (const r0 of pend) if (!wasRead || Number(r0.at) > since) { matched++; found.push(r0); }
+      }
+      else { files++; if (!endAt) lastDone = ownKey; }
       if (found.length > limit * 4) { found.sort((a, b) => cmpRecord(b, a)); found.length = limit * 2; }
-      if (idx > plan.length || stopped) break;
+      if (stopped) break;
     }
-    if (!next && !stopped && idx < plan.length) { next = lastDone ? { ...lastDone, end: 0, t: t1 } : null; nextAt = atOf(plan[idx].n); }
-    if (stopped && !next && idx < plan.length) next = lastDone ? { ...lastDone, end: 0, t: t1 } : null;
+    // WHERE THE NEXT SLICE BEGINS: the first entry not read whole
+    const firstLeft = pausedAt ? pausedAt.idx : idx;
+    if (firstLeft < plan.length && plan.slice(firstLeft).some((e) => e.again)) {
+      // r10021 R1/R2: the slice ended among the changed logs — the cursor stays, its OLD instant, the last changed log read named
+      next = { has: cur.has, at: cur.at, n: cur.n, end: cur.end, t: cur.t, ak: lastAgain || cur.ak || null, ta: againTa };
+      nextAt = atOf(plan[firstLeft].n);
+    } else if (pausedAt) { next = { ...pausedAt.key, end: pausedAt.end, t: t1 }; nextAt = pausedAt.key.has ? pausedAt.key.at : null; }
+    else if (firstLeft < plan.length) {
+      // the log the slice before stopped inside, not begun in this one, goes on from its own byte
+      next = plan[firstLeft].endAt ? { has: cur.has, at: cur.at, n: cur.n, end: cur.end, t: t1 } : lastDone ? { ...lastDone, end: 0, t: t1 } : null;
+      nextAt = atOf(plan[firstLeft].n);
+    }
     found.sort((a, b) => cmpRecord(b, a));
     const truncated = found.length > limit;
     return { results: found.slice(0, limit), matched, truncated, files, unread, scannedBytes: read, total: sNames.length, next, nextAt, stopped, oldestAt };
