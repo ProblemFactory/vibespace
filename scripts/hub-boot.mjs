@@ -77,6 +77,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { stampScratchRun } from './scratch-run.mjs';
 import { withoutVendorKeys, daemonNamed, insideRoot as insideRootOf, cwdTarget, birthRecordsUnder } from './scratch.mjs';   // r8010: the ONE tie rule lives in scratch.mjs, beside daemonNamed; r8020 (1): the agent's birth records, read by the same rule
+import { driverEnv, SESSION_NAMES } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9627 / r9629, lane bl-ci): THE ONE SCRUB at the shared starter
 import { signalRoad, graceOnRoad } from './lib/ends-by-identity.mjs';   // r7620 (5): ONE deadline on a signal's road, shared by every graced end
 const require = createRequire(import.meta.url);
 const { FIXTURE_CWD_PREFIX, TMP_ROOTS } = require('../src/fixture-guard.js');
@@ -559,6 +560,18 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const keep = keepLog ? path.resolve(String(keepLog)) : null;
   if (keep && (isIn(keep, r) || insideRoot(keep, r))) throw new Error(`hub-boot: keepLog ${keep} lies in the minted root ${r} — it would go with the root`);
   if (MINTED.get(r).hubs.some((h) => !h.stopped && h.logFile === logFile)) throw new Error(`hub-boot: a running hub of this root still writes ${logFile} — name another log`);
+  // THE ONE SCRUB AT THE SHARED STARTER (B-1279, 主开发 r9627 / r9629, lane bl-ci — this file granted for this ONE change): the hub is
+  // handed the caller's env THROUGH driverEnv (scripts/lib/keeper-record-ends.mjs) — the session's display, bus, session type and
+  // XAUTHORITY never — with a temp folder and a runtime folder of the minted root's own: <root>/tmp and <root>/xr (the shortest names
+  // the tree already uses under a root; 0700; gone with the root, which this helper ends and removes). THE CALLER'S OWN NAMES SURVIVE:
+  // the starter cannot see which name a suite set, so it tells them by value — a session name whose value DIFFERS from this process's
+  // own was SET by the caller and is handed as set; one EQUAL to this process's own was INHERITED and is dropped; a TMPDIR or an
+  // XDG_RUNTIME_DIR the caller names under the root stands as named (no folder of the starter's own is made for it).
+  const setByCaller = Object.fromEntries(SESSION_NAMES.filter((k) => env[k] != null && env[k] !== process.env[k]).map((k) => [k, env[k]]));
+  const named = (k) => setByCaller[k] != null || (env[k] != null && insideRoot(String(env[k]), r));
+  const hubTmp = named('TMPDIR') ? null : path.join(r, 'tmp'), hubXr = named('XDG_RUNTIME_DIR') ? null : path.join(r, 'xr');
+  for (const d of [hubTmp, hubXr]) if (d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); fs.chmodSync(d, 0o700); }
+  const hubEnv = { ...setByCaller, ...driverEnv(env, { roots: [r], tmp: hubTmp, xdg: hubXr }) };   // the caller's own first: the scrub drops what lies outside the root, so what the caller set stands as set
   let from = null, childFrom = 0, child, reboots = 0;
   // A PIPED hub (the separation, 主开发 r1341): `startLine` = the ONE line of its start pipe — handed on fd 3, named by the start
   // word VIBESPACE_START_FD, written at once (the hub reads it at its line 5 and closes its end); its value is on no argv and in
@@ -567,7 +580,7 @@ export function startHub({ root, tree, port, env = process.env, nodeArgs = [], a
   const spawnChild = () => {   // one start of the hub; a re-boot after «address in use» starts it again the same way, on the same port
     const fd = fs.openSync(logFile, 'a');
     childFrom = fs.fstatSync(fd).size; if (from == null) from = childFrom;
-    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...env, HOST: env.HOST || HUB_HOST, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
+    try { child = spawn(process.execPath, [...nodeArgs, 'server.js', ...args], { cwd: t, env: { ...hubEnv, HOST: hubEnv.HOST || HUB_HOST, PORT: String(port), ...(piped ? { VIBESPACE_START_FD: '3' } : {}) }, stdio: piped ? ['ignore', fd, fd, 'pipe'] : ['ignore', fd, fd] }); }
     finally { fs.closeSync(fd); }
     if (piped && child.stdio[3]) { const line = String(startLine); child.stdio[3].on('error', () => { }); child.stdio[3].write(line.endsWith('\n') ? line : line + '\n'); }
   };

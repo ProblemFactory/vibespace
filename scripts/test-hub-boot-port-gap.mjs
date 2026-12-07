@@ -118,7 +118,7 @@ console.log('④ THE LOOPBACK BY DEFAULT (B-5139): a hub booted through the door
     const r = await hub.ready({ ms: 5000 }), lo = await reach('127.0.0.1', port), out = await Promise.all(outer.map((a) => reach(a, port)));
     ok(r === true && lo === 'open' && out.every((x) => x === 'ECONNREFUSED'), `④ a stand-in hub booted through the door (its env names no host) answers on the loopback (${lo}) and REFUSES a connect on each of the machine's own ${outer.length} non-loopback address(es) (${out.join(', ')})`);
     hub.stop(); HB.endRooted(root);
-    const NODEF = await mutant('no-loopback-default', patch('HOST: env.HOST || HUB_HOST, ', ''));
+    const NODEF = await mutant('no-loopback-default', patch('HOST: hubEnv.HOST || HUB_HOST, ', ''));
     const port2 = await freePort(), root2 = plantRoot(NODEF, 'hbport-loop-red', SAYS), hub2 = startIn(NODEF, root2, port2);
     const r2 = await hub2.ready({ ms: 5000 }), out2 = await Promise.all(outer.map((a) => reach(a, port2)));
     ok(r2 === true && out2.every((x) => x === 'open'), `④ RED (the door's loopback default removed): the same stand-in listens on every interface — a connect on each of the machine's own ${outer.length} non-loopback address(es) is ANSWERED (${out2.join(', ')})`);
