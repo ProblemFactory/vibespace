@@ -23,6 +23,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // file's own text holds no start (lane bl-ci's own suite's form); each planted text's value is the same at run time
 const PL_SPAWN = 'sp' + 'awn';
 const PL_DOOR_LAUNCH = 'doorLaunch' + 'Chrome';
+const PL_EXEC_FILE = 'exec' + 'File';   // B-1279 (主开发 r9624): a planted start leaves the temp-folder count too
+const PL_EXEC_FILE_SYNC = 'execFile' + 'Sync';   // B-1279 (主开发 r9624): a planted start leaves the temp-folder count too
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -1045,7 +1047,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     console.log(`  · THE SCRUB (r8722 / r8939): ${starts} start(s) of the driver or a browser in the ${ROWS.length} box-row suites; without the one scrub: ${raw.length}`);
     ok(raw.length === 0 && starts > 0, `THE SCRUB IS TOTAL (B-1279, 主开发 r8722 / r8939 (2)): every start of the driver or of a browser in the ${ROWS.length} box-row suites (its binary, the CLI, a hub, an in-process runtime, a Chrome) takes an environment built through driverEnv (${starts} starts)`, raw);
     const CLI = 'data/bin/' + 'vibespace-browser';
-    ok(unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`execFile(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
+    ok(unscrubbed(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: process.env });")).length === 1 && unscrubbed(plantText(`${PL_EXEC_FILE}(process.execPath, [path.join(INST, '${CLI}')], { env: { ...process.env } });`)).length === 1 && unscrubbed(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { encoding: 'utf8' });")).length === 1 && unscrubbed(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 0,
       'RED (a planted start of the driver with the process\'s own environment, a CLI handed a copy of it, a probe handed none) — each counted; one through driverEnv is not');
     // r8939 (1): THE LOOPBACK — every scratch hub a box-row suite starts (a start of server.js) names HOST: '127.0.0.1' in its own
     // environment: the server's default is every interface, and the box suites' hubs run with sign-in off. 7 hub starts named none at 9848e7656
@@ -1064,7 +1066,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const LV2 = 'scripts/test-browser-live.mjs';
     ok(hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT) } });" }).length === 1 && hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '0.0.0.0' } });" }).length === 1 && hubOpen({ [LV2]: PL_SPAWN + "('node', ['server.js'], { cwd: wt, env: { ...baseEnv, PORT: String(PORT), HOST: '127.0.0.1' } });" }).length === 0,
       'RED (a planted hub start naming no host, one naming every interface) — each counted; one on the loopback is not');
-    ok(unscrubbed(plantText(PL_SPAWN + "(CHROME, ['about:blank'], { stdio: 'ignore' });")).length === 1 && unscrubbed(plantText(PL_DOOR_LAUNCH + "(bin, ['about:blank'], { env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });")).length === 1 && unscrubbed(plantText("doorLaunchChrome(bin, ['about:blank'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'h') }) });")).length === 0,
+    ok(unscrubbed(plantText(PL_SPAWN + "(CHROME, ['about:blank'], { stdio: 'ignore' });")).length === 1 && unscrubbed(plantText(PL_DOOR_LAUNCH + "(bin, ['about:blank'], { env: { ...withoutSession(process.env), NO_AT_BRIDGE: '1' } });")).length === 1 && unscrubbed(plantText(PL_DOOR_LAUNCH + "(bin, ['about:blank'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'h') }) });")).length === 0,
       'RED (a planted Chrome started with the whole environment, a viewer handed the session-less copy beside the one scrub) — each counted; one through driverEnv is not');
     // r8939 (2)/(3): ONE HOME — every browser start and every probe of the driver (--version, --help) names its HOME: the env's own HOME, or
     // driverEnv's home (a folder under the run's own roots, refused by name elsewhere); the end's asks get theirs inside the helper (the leg below)
@@ -1092,7 +1094,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     };
     const homes = homeless(rowTexts);
     ok(homes.length === 0, `ONE HOME (B-1279, 主开发 r8939 (2)/(3)): every browser start and every probe of the driver in the ${ROWS.length} box-row suites names its HOME (the env's own, or driverEnv's home under the run's roots)`, homes);
-    ok(homeless(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText("spawn(CHROME, ['about:blank'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 0,
+    ok(homeless(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText(PL_SPAWN + "(CHROME, ['about:blank'], { env: driverEnv(process.env) });")).length === 1 && homeless(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 0,
       'RED (a planted probe and a planted Chrome on the process\'s own home) — each counted; one handed a home under the run is not');
     // r8939 (2)/(3): driverEnv's home and runnerNames — the home under the roots made and set, one outside them REFUSED by name; the runner's own names dropped
     const dIn2 = { PATH: '/stand-in/bin', HOME: '/stand-in/home', VIBESPACE_API: 'http://stand-in', AGENT_BROWSER_CONFIG: '/stand-in/c.json', DISPLAY: ':9' };
@@ -1193,10 +1195,10 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     };
     const kept = runnerKept(rowTexts);
     ok(kept.length === 0, `THE RUNNER's OWN NAMES (B-1279, 主开发 r8964 (A)): every environment that reaches a hub, a browser, the driver or a probe in the ${ROWS.length} box-row suites is built with the runner's VIBESPACE_* names dropped (runnerNames:false, or the filter where the runner's environment is taken)`, kept);
-    ok(runnerKept(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 1
-      && runnerKept(plantText("const pEnvK = driverEnv({ ...process.env, PATH: '/stand-in/bin' }, { roots: [ROOT] }); spawn(CHROME, ['about:blank'], { env: { ...pEnvK, HOME: H } });")).length === 1
-      && runnerKept(plantText("execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p'), runnerNames: false }) });")).length === 0
-      && runnerKept(plantText("const pEnvF = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }); spawn(CHROME, ['about:blank'], { env: { ...pEnvF, HOME: H } });")).length === 0,
+    ok(runnerKept(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p') }) });")).length === 1
+      && runnerKept(plantText("const pEnvK = driverEnv({ ...process.env, PATH: '/stand-in/bin' }, { roots: [ROOT] }); " + PL_SPAWN + "(CHROME, ['about:blank'], { env: { ...pEnvK, HOME: H } });")).length === 1
+      && runnerKept(plantText(PL_EXEC_FILE_SYNC + "(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'p'), runnerNames: false }) });")).length === 0
+      && runnerKept(plantText("const pEnvF = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VIBESPACE_'))), { roots: [ROOT] }); " + PL_SPAWN + "(CHROME, ['about:blank'], { env: { ...pEnvF, HOME: H } });")).length === 0,
       'RED (a planted probe on the runner\'s whole environment, a planted Chrome on a copy spread from it) — each counted; one with runnerNames:false, one filtered where taken, are not');
     // 主开发 r9004 (2) / r9008 (2): THE DRIVER's SOCKET ROOT — a lease's daemon asked through the helper's ask is handed the folder ABOVE
     // namespaces: a keeper record's socketDir is the session's run folder itself (the driver's own answer), and the driver adds

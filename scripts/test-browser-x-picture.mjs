@@ -49,6 +49,9 @@ import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-targe
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDesktopRecords, endHeld, holdSocketDaemons, verdict as endVerdict, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 // the suite's own copy of its WHOLE output (VIBESPACE_XPIC_LOG=<file>): ci.mjs keeps a GREEN suite's output nowhere, and the hotfix's
 // step seven is READ by its lines at the cut — every console line is also appended there
@@ -150,7 +153,7 @@ if (!fs.existsSync(path.join(REPO, 'public', 'bundle.js'))) { ok(false, 'public/
 // ── the machine's facts ──
 const envNoAb = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_')));
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', envNoAb); return r ? r() : null; } catch { return null; } })();
-const PROBE_ENV = driverEnv(envNoAb, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false });   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
+const PROBE_ENV = driverEnv(envNoAb, { roots: [ROOT], tmp: ownTmp(ROOT), home: path.join(ROOT, 'probe-home'), runnerNames: false });   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
 let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: PROBE_ENV, encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find((p) => fs.existsSync(p)) || null;
 const binOf = (n) => DD.binOnPath(n, { env: envNoAb });

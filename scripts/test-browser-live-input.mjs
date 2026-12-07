@@ -47,6 +47,9 @@ import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip
 import { idOf } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a process by its pid AND its start time
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const S = require('../src/browser-stream.js');
@@ -206,7 +209,7 @@ const done = async () => {
 
 // ── the machine's facts ──
 const REAL_AB = (() => { try { const noAbEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))); const r = F.binaryResolver('agent-browser', noAbEnv); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
 const BROWSERS = path.join(os.homedir(), '.agent-browser', 'browsers');
 const INNER_CHROME = (() => { try { const d = fs.readdirSync(BROWSERS).filter((x) => /^chrome-\d/.test(x)).sort((a, b) => Number(b.split('-')[1].split('.')[0]) - Number(a.split('-')[1].split('.')[0])); for (const x of d) { const p = path.join(BROWSERS, x, 'chrome'); if (fs.existsSync(p)) return p; } } catch { } return null; })();
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p)) || null;

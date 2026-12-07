@@ -113,6 +113,9 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
@@ -260,7 +263,7 @@ function driverDaemonOf(env, sessionEnv, roots = [ROOT]) {
   let bin = null; try { bin = F.binaryResolver('agent-browser', env)(); } catch { }
   if (!bin || !sessionEnv || !sessionEnv.AGENT_BROWSER_SESSION) return null;
   const e = { ...env, ...sessionEnv, AGENT_BROWSER_JSON: '1' };
-  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots }), encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+  let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots, tmp: ownTmp(roots[0]) }), encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
   let d = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); d = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
   return ownDaemon(d, roots);
 }
@@ -373,7 +376,8 @@ async function legAttach() {
   // B-8695 (主开发 r4612): the harness's OWN Chrome program, written into this world's folder and first on the KEEPER env's PATH alone
   // (the display, the driver, the viewer and the control's spawn keep `env`): the attach road's Chrome resolves no name off the box,
   // and the keeper's argv is the product's, unchanged
-  const NP = chromeNamesProgram(path.join(R9, 'chrome-bin'), env), kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB] });
+  const NP = chromeNamesProgram(path.join(R9, 'chrome-bin'), env);
+  const kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB], tmp: ownTmp(ROOT) });   // B-1279 (主开发 r9624): its own statement, so the temp census follows it
   // (kenv also reaches the keeper's runtime and facts: a driver road that looked up google-chrome there would get the program, and its own
   // DRIVER_NAMES comes after the program's rule — Chrome keeps the last copy of a switch, so the driver's one rule still wins: no conflict)
   const mkK = (o = {}) => K9.create({ daemonTable: heldTable(runHeld), dataDir: path.join(R9, o.data || 'data'), homeDir: env.HOME, env: () => kenv, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env: kenv }), facts: F.createBrowserFacts({ env: kenv }), log: hidden, install: false, tickMs: 3600e3, attachSocketBase: SB, ...o.k });
@@ -568,7 +572,7 @@ async function legSharedFreeze() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); let held = false; const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
+    const t0 = Date.now(); let held = false; const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT], tmp: ownTmp(ROOT) }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { held = true; c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0, held }); });
@@ -829,7 +833,7 @@ async function legTypedKinds() {
   const API = `http://127.0.0.1:${srv.address().port}`;
   const PASSWD = path.join(RT, 'passwd.cjs'); fs.writeFileSync(PASSWD, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(KH)} });\n`);
   const run = (bin, args, e, timeoutMs) => new Promise((resolve) => {
-    const t0 = Date.now(); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT] }), cwd: CWD });
+    const t0 = Date.now(); const c = spawn(bin, args, { env: driverEnv(e, { roots: [ROOT], tmp: ownTmp(ROOT) }), cwd: CWD });
     let out = '', err = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
     const t = setTimeout(() => { c.kill('SIGKILL'); }, timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); resolve({ code, out, err, ms: Date.now() - t0 }); });
@@ -1676,7 +1680,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
     emit([{ type: 'assistant', message: { id: 'msg_laneh_' + tag, type: 'message', role: 'assistant', model: 'claude-fable-5', content: [{ type: 'tool_use', id: 'toolu_laneh_' + tag, name: 'Bash', input: { command: 'vibespace-browser open ' + URL1, description: 'Open the page' } }], stop_reason: 'tool_use', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: SID2, uuid: crypto.randomUUID() }]);
     await sleep(700);
     const t0 = Date.now();
-    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
+    const cliRun = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1], { env: driverEnv(agentEnv, { tmp: ownTmp(ROOT), roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err, stdout, stderr) => resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') })); });
     obs.cli = { status: cliRun.status, stderr: cliRun.stderr.slice(0, 600) };
     // the stream server mirrors the command the daemon ran (the captured shapes), frames keep flowing (fps 4)
     const cmdId = 'r' + Date.now();
@@ -1747,7 +1751,7 @@ async function ephemeralLeg({ tag, mutate = false, clientPrefix = false, away = 
       const asksAtGrey = streamAsks();
       obs.daemons = (() => { try { return fs.readFileSync(path.join(AB2, 'vs-' + bk + '.json'), 'utf8'); } catch { return null; } })();
       // its next verb: the holder row returns ⇒ the SAME view reconnects (no second window)
-      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: driverEnv(agentEnv, { roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
+      const again = await new Promise((resolve) => { const { execFile } = require('child_process'); execFile(process.execPath, [path.join(wt2, 'data/bin/vibespace-browser'), 'open', URL1 + '/again'], { env: driverEnv(agentEnv, { tmp: ownTmp(ROOT), roots: [ROOT] }), cwd: R2, encoding: 'utf8', timeout: 30000 }, (err) => resolve(err ? err.code : 0)); });
       obs.again = again;
       obs.reconnected = await untilA(() => W(`const s = live()._browserLive.state(); return s.connected && byType('browser-live').length === 1;`), 10000, 200);
       obs.resumed = await W(`const s = live()._browserLive.state(); return { stopped: s.stopped, badge: s.badge };`);
@@ -1821,7 +1825,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 {
   // the REAL binary, resolved the way the server resolves it (the VibeSpace shim is first on every session's PATH and
   // exits 2 — a bare `agent-browser --version` made this leg SKIP whenever the suite ran inside a VibeSpace session)
-  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
+  let ver = null; try { const rb = F.binaryResolver('agent-browser', process.env)(); ver = rb ? execFileSync(rb, ['--version'], { env: driverEnv(process.env, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim() : null; } catch { }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
   const CHROME_ANY = CHROME || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
   // lane P verify (finding 2, 2026-09-26): the live view of a conversation that has NOT opened its browser yet — the
   // REAL binary, the REAL keeper, no record: `no-browser` (not-started) and `session info` under its pairs still says
@@ -1888,7 +1892,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
       const env = { ...envBase, HOME: driverHome(path.join(D, 'home')) }; // never the user's ~/.agent-browser; B-8695 follow (r4974 (1)): the driver's line in this home from its first launch (probe row 1024's three temporary-profile Chromes were this leg's)
       const calls = [];
       const { execFile } = require('child_process');
-      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { roots: [ROOT] }) }, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
+      const rt = F.createBrowserRuntime({ cmd: realBin, env, execFileImpl: (bin, args, opts, cb) => { const c = { args: args.join(' '), begin: Date.now(), end: null, out: '' }; calls.push(c); return execFile(bin, args, { ...opts, env: driverEnv(opts.env, { tmp: ownTmp(ROOT), roots: [ROOT] }) }, (err, so, se) => { c.end = Date.now(); c.out = String(so || ''); cb(err, so, se); }); } });
       const KEY = 'bk-' + crypto.randomBytes(4).toString('hex');
       const pairs = [...B.browserEnvFor({ browserKey: KEY, variant: B.VARIANTS.N, idleMs: pairIdle }), `AGENT_BROWSER_SOCKET_DIR=${path.join(D, 'sock')}`];
       // B-1279 (主开发 r8061): the session's daemon by the DRIVER's own word (session info under the spawn pairs, through a runtime that
@@ -2058,7 +2062,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
 console.log('— ⑤ lane J: the real rung — a real agent browser (headless and headed), the live view as the owner\'s client, a click on grid cell (10,5)');
 await (async () => {
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: driverEnv(process.env, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names
   const XVFB = ['/usr/bin/Xvfb', '/usr/local/bin/Xvfb'].find((p) => fs.existsSync(p)) || null;
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
   if (!CHROME) return skip('⑤ no chrome/chromium for the client');
@@ -2634,7 +2638,7 @@ await (async () => {
 async function legLinkedHolder() {
   console.log('— ⑭ row B-98ea unit 2c: a REAL linked holder — its frame in the owner\'s watch, take over, hand back with a note (the linked side told)');
   const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000, env: driverEnv(process.env, { roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }) }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3), r9083): the version probe through the one scrub, a home under the run (test-pid-identity's THE SCRUB / ONE HOME)
+  let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 10000, env: driverEnv(process.env, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home'), runnerNames: false }) }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3), r9083): the version probe through the one scrub, a home under the run (test-pid-identity's THE SCRUB / ONE HOME)
   if (!REAL_AB || !abVer) return skip(`${DRIVER.skip} ⑭ the real agent-browser is not resolvable here (${REAL_AB || 'nothing on PATH'})`);
   const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
   // 主开发 r9083 (FOR THIS BLOCK ONLY: §57b and §57d cannot both hold for a suite with one boot through the helper and three outside

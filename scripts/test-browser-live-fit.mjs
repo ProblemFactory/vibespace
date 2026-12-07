@@ -51,6 +51,9 @@ import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDe
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { gitEnvFrom } from './git-env.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const S = require('../src/browser-stream.js');
@@ -77,7 +80,7 @@ const saidOnce = new Set();
 const held = createHeld({ say: (m) => { if (!saidOnce.has(m)) { saidOnce.add(m); console.error(`  ${m}`); } } });
 const ROAD = nameRoad(held, "the hub's own stop of every browser its keeper names (hubStopAll), before the hub is ended");   // B-1279 (主开发 r8789): the product road that ends every browser this run starts, named before any starts
 const REAL_AB = (() => { try { const r = F.binaryResolver('agent-browser', process.env); return r ? r() : null; } catch { return null; } })();
-let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: (() => { const r = scratch('browser-live-fit'); fs.mkdirSync(r, { recursive: true, mode: 0o700 }); return driverEnv(process.env, { roots: [r], home: path.join(r, 'probe-home'), runnerNames: false }); })(), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names (ROOT's own path, made before ROOT is set)
+let abVer = null; if (REAL_AB) { try { abVer = execFileSync(REAL_AB, ['--version'], { env: (() => { const r = scratch('browser-live-fit'); fs.mkdirSync(r, { recursive: true, mode: 0o700 }); return driverEnv(process.env, { tmp: ownTmp(r), roots: [r], home: path.join(r, 'probe-home'), runnerNames: false }); })(), encoding: 'utf8', timeout: 10000 }).trim(); } catch { } }   // B-1279 (主开发 r8939 (2)/(3)): through the one scrub, a home under the run's own folder, none of the runner's names (ROOT's own path, made before ROOT is set)
 const realBrowsers = path.join(os.homedir(), '.agent-browser', 'browsers');
 let dtachOk = false; try { execFileSync('which', ['dtach'], { stdio: 'ignore' }); dtachOk = true; } catch { }
 if (!CHROME) { skip('no chrome/chromium for the client'); done(); }
