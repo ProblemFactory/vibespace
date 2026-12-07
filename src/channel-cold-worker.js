@@ -178,6 +178,7 @@ const OPS = {
     // slice (a keyed read posted during the merge is answered before it ends); the store is told the sorting began (its onStep)
     parentPort.postMessage({ id: m.id, step: 'merge-sorting' });
     const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));
+    parentPort.postMessage({ id: m.id, step: 'merge-sorted' });   // the sort ended (a suite reads the order of the thread's own messages)
     if (HOLD_MS) { parentPort.postMessage({ id: m.id, step: 'merge-built' }); await new Promise((z) => setTimeout(z, HOLD_MS)); }
     return { gen };
   },
