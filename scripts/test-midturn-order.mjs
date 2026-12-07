@@ -545,6 +545,57 @@ await guard('§14 steer', () => {
   const o = aOrder(mm), i = o.indexOf('I');
   ok(i === 5 && gateOf(String(o[i + 1]).startsWith('sys:Steered')) && S(o.slice(i + 2)) === S(['M', 'said:reply to M']), 'a STEER where the steer is a stop: the bubble waits below the stop\'s «Interrupted» and the wrapper\'s notice, then lands at the head of the turn that takes it (RED: today it sits between the subagent cards, above the stop it caused)', o);
 });
+await guard('§14 chip (U1b)', async () => {
+  const BC = require(path.join(REPO, 'src/backend-caps.js'));
+  const AM = await import(path.join(REPO, 'src/lib/agent-meta.js'));
+  const pageCaps = (h, served) => BC.doorCapsOf(AM.getBackendMeta(h).caps.inputModes, served);
+  const agy = pageCaps('antigravity', AGY_VERBS), cx = pageCaps('codex', null), cl = pageCaps('claude', ['remove', 'steer', 'steer-all', 'reorder', 'edit']);
+  const srv = BC.doorCapsOf(BC.capsOf('antigravity').inputModes, AGY_VERBS);
+  ok(agy.steer === true && agy.steerJoinsTurn === false && srv.steerJoinsTurn === false && !('steerJoinsTurn' in cx) && !('steerJoinsTurn' in cl), 'THE DECLARED FACT RIDES: the doors\' caps (backend-caps doorCapsOf — the page\'s chat-view `_queueCaps`, the server\'s typing path) carry `steerJoinsTurn: false` where the harness row declares its steer is a stop (the page\'s mirror and the server row alike), nothing for claude / codex — no new field, no harness name (RED: doorCapsOf dropped it)', { agy, cx, cl });
+  // THE ONE WRITER of a queue op (src/lib/chat-view.js `_sendQueueOp`: the strip's ⚡, row Enter, the bubble's chip, the composer's
+  // steer), lifted with its own words; the dialog is a stand-in that records the question and answers it
+  const cv = read('src/lib/chat-view.js');
+  const a = cv.indexOf('\n  _sendQueueOp(op, id, extra'), b = cv.indexOf('\n  /** Steer the queued message a bubble belongs to', a);
+  ok(a > 0 && b > a, 'chat-view\'s `_sendQueueOp` is found whole (its head, then the next method\'s doc)', { a, b });
+  const asked = []; let answer = true;
+  const V = new Function('showConfirmDialog', 't', `return class { ${cv.slice(a, b)} }`)((o) => { asked.push(o); return Promise.resolve(answer); }, (k) => k);
+  const press = async (caps, op = 'steer', yes = true) => {
+    const v = new V(), sent = []; asked.length = 0; answer = yes;
+    Object.assign(v, { sessionId: 's-agy', ws: { send: (f) => sent.push(f) }, _queueOpsLive: () => true, _queueCaps: () => caps });
+    const back = v._sendQueueOp(op, 'q-m-m');
+    const atOnce = sent.length;
+    await new Promise((r) => setImmediate(r));
+    return { back, atOnce, asked: asked.map((o) => ({ title: o.title, danger: o.danger === true, enterKeeps: o.cancelDefault === true, confirm: o.confirmText })), sent: sent.map((f) => `${f.op}:${f.id}`) };
+  };
+  const yes = await press(agy), no = await press(agy, 'steer', false), join = await press(cx), rm = await press(agy, 'remove');
+  ok(yes.back === false && yes.atOnce === 0 && yes.asked.length === 1 && yes.asked[0].title === 'Stop the running turn and send this now?' && yes.asked[0].danger === true && yes.asked[0].enterKeeps === true && S(yes.sent) === S(['steer:q-m-m']), 'THE PRESS WHERE THE STEER IS A STOP: nothing goes at once (the strip\'s pending mark is undone), it asks ONCE «Stop the running turn and send this now?» — an Enter keeps (the composer\'s steer may open it while the person types), only the button stops — and the yes sends the steer once (RED: today the press steers at once, unasked)', yes);
+  ok(no.atOnce === 0 && no.asked.length === 1 && no.sent.length === 0, '…and the person\'s no sends nothing', no);
+  ok(join.back === true && join.atOnce === 1 && join.asked.length === 0 && S(join.sent) === S(['steer:q-m-m']) && rm.asked.length === 0 && S(rm.sent) === S(['remove:q-m-m']), '…a steer that JOINS the turn (codex / claude: no such fact) goes at once, unasked — their pins stand; and a remove never asks', { join, rm });
+  // the words: the strip's ⚡ and the chip's title (PURE renderers; the chip over a two-method element stand-in)
+  const { ChatInput } = await import(path.join(REPO, 'src/lib/chat-input.js'));
+  const { ChatRenderers } = await import(path.join(REPO, 'src/lib/chat-renderers.js'));
+  const row = [{ id: 'q-m-m', msgId: 'm-m', preview: 'M', text: 'M', kind: 'user', from: null }];
+  const boltTitle = (html) => (/data-queue-op="steer"[^>]*?title="([^"]*)"/.exec(html) || [])[1] || null;
+  const strip = { stop: boltTitle(ChatInput.queueStripHtml(row, agy)), join: boltTitle(ChatInput.queueStripHtml(row, cx)) };
+  ok(strip.stop === 'Stop the running turn and send this now' && strip.join === 'Steer now — the agent sees it at its next reply', 'the strip\'s ⚡ names the stop where the steer is a stop, and keeps its inject words elsewhere (RED: «Steer now — the agent sees it at its next reply» on every harness)', strip);
+  const mkEl = () => { const kids = []; return { className: '', type: '', title: '', innerHTML: '', dataset: {}, disabled: false, onclick: null, children: kids, appendChild(c) { kids.push(c); c.parent = this; return c; }, remove() { const p = this.parent; if (p) p.children.splice(p.children.indexOf(this), 1); }, querySelector(sel) { const q = /^:scope > \.([\w-]+)$/.exec(sel); return q ? kids.find((k) => String(k.className).split(/\s+/).includes(q[1])) || null : null; } }; };
+  const hadDoc = 'document' in globalThis, doc = globalThis.document;
+  globalThis.document = { createElement: () => mkEl() };
+  let chips = null;
+  try {
+    const chip = (words) => ChatRenderers.applyQueueChip(mkEl(), { id: 'x', role: 'user', queueState: 'queued' }, () => { }, null, words);
+    chips = { stop: chip({ steerStops: true }).title, join: chip({ steerStops: false }).title, none: chip(undefined).title };
+  } finally { if (hadDoc) globalThis.document = doc; else delete globalThis.document; }
+  ok(chips.stop === 'Waiting for the running turn to end — pressing it stops that turn and sends this now' && chips.join === chips.none && gateOf(/injects it now/.test(chips.none)), 'the queued chip says the TRUE thing on its harness: where the steer is a stop, pressing it stops the running turn and sends this now; claude / codex keep their inject words (RED: «steering it injects it now» on every harness)', chips);
+  const ci = read('src/lib/chat-input.js'), cvs = read('src/lib/chat-view.js'), cr = read('src/lib/chat-renderers.js');
+  ok(gateOf(/\.\.\.\(caps\.steerJoinsTurn === false \? \{ steerJoinsTurn: false \} : \{\}\)/.test(ci)) && cvs.split('{ steerStops: this._queueCaps().steerJoinsTurn === false }').length === 3 && cr.split('this._queueChipWords())').length === 3,
+    '…the composer\'s copy of the caps carries the fact, and every chip draw hands the words its harness\'s fact (chat-view\'s two redraws, the renderer\'s two first draws)');
+  const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
+  const KEYS = ['Waiting for the running turn to end — pressing it stops that turn and sends this now', 'Stop the running turn and send this now', 'Stop the running turn and send this now?', 'This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.', 'Stop and send'];
+  const row1 = (dict, k) => dict.split('\n').filter((l) => l.startsWith(`  ${JSON.stringify(k)}: `) || l.startsWith(`  '${k.replace(/'/g, "\\'")}': `)).length;
+  const missing = KEYS.flatMap((k) => [['zh', zh], ['ja', ja]].filter(([, d]) => row1(d, k) !== 1).map(([n]) => `${n}: ${k}`));
+  ok(missing.length === 0, 'every new word has ONE zh and ONE ja row (either quote style)', missing);
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

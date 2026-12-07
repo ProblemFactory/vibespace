@@ -990,7 +990,9 @@ function sendDoors(caps) {
 function doorCapsOf(inputModes, servedVerbs) {
   const row = inputModes || {};
   const verbs = (row.queueVerbs || []).filter((v) => !Array.isArray(servedVerbs) || servedVerbs.includes(v));
-  return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}) };
+  // B-f3d9 U1b (主开发 r9904): the row's DECLARED «its steer is a stop» (`steerJoinsTurn: false` — agy: the running turn is
+  // stopped and the message runs first) rides to the doors that word the steer and ask before it; absent = a steer that joins
+  return { queue: !!row.queue, steer: verbs.includes('steer'), queueOps: verbs.length > 0, queueVerbs: verbs, ...(row.enterDoor === 'steer' ? { enterDoor: 'steer' } : {}), ...(row.steerJoinsTurn === false ? { steerJoinsTurn: false } : {}) };
 }
 
 module.exports = { SEND_DOOR_TABLE, sendDoors, doorCapsOf, BACKEND_CAPS, capsOf, imageLimitsOf, harnessOfRecord, SUBAGENT_VIEWS, subagentView, globalUsageKeyOf, oauthUsageAccount, contributeCaps, setVerifiedCap, QUEUE_VERBS, LEGACY_QUEUE_VERBS, deriveInputModes, notificationDelivery,

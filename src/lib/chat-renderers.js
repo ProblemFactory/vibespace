@@ -998,7 +998,7 @@ class ChatRenderers {
       : parts;
 
     this.wrapMsg(el, 'user', t('You'), textHtml);
-    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null);
+    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._queueChipWords());
     return el;
   }
 
@@ -1015,7 +1015,7 @@ class ChatRenderers {
       // B-51dd: the pictures the reply carried — the plain bubble's own media card (a picture alone is a reply)
       + content.filter((b) => b && b.type === 'image' && !b.gone && b.data).map((b) => imageMediaHtml({ dataUrl: `data:${b.mediaType || 'image/png'};base64,${b.data}`, mediaType: b.mediaType || 'image/png', name: t('Image') })).join('');
     this.wrapMsg(el, 'user', t('You'), html);
-    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null);
+    ChatRenderers.applyQueueChip(el, msg, this._canSteerQueue() ? this._onQueueChipClick : null, this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, this._queueChipWords());
     return el;
   }
 
@@ -1025,6 +1025,8 @@ class ChatRenderers {
    *  built without it (view-only history) renders the chip inert, which is
    *  exactly right: a dead session steers nothing. */
   _canSteerQueue() { return !!this._getQueueCaps?.()?.steer; }
+  /** B-f3d9 U1b: the chip's words on THIS harness — its row declares its steer is a stop (`steerJoinsTurn: false`). */
+  _queueChipWords() { return { steerStops: this._getQueueCaps?.()?.steerJoinsTurn === false }; }
 
   /** THE QUEUE CHIP on a user bubble — 'queued' (waiting behind the running
    *  turn, clickable to steer where the harness allows it), 'steered' (injected
@@ -1045,7 +1047,7 @@ class ChatRenderers {
     return !!msg && ((msg.noticeKind === 'unknown-record' && msg.content?.[0]?.type === 'unknown_record') || (msg.noticeKind === 'unknown-fields' && msg.content?.[0]?.type === 'unknown_fields'));
   }
 
-  static applyQueueChip(el, msg, onSteer, acts = null) {
+  static applyQueueChip(el, msg, onSteer, acts = null, { steerStops = false } = {}) {
     if (!el) return null;
     const prev = el.querySelector(':scope > .chat-queue-chip');
     if (prev) prev.remove();
@@ -1073,7 +1075,10 @@ class ChatRenderers {
         : settling.why === 'handover' ? t('The turn ended before Claude took a message you handed over — it runs that one first; this message waits for it, and goes if it does not start in time')
           : settling.hook ? t('The stopped turn is running its prompt hook — this message waits until the turn settles') : t('The stopped turn is settling — this message waits for it; if the turn does not answer in time it is delivered then'))
       : state === 'queued'
-      ? t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply')
+      // B-f3d9 U1b (主开发 r9904): A CONTROL's WORDS NAME WHAT IT DOES ON THIS HARNESS — where the steer is a stop (the
+      // harness row's `steerJoinsTurn: false`, carried by the view's caps) the press ends the running turn: it says so, and
+      // it asks once before it does (chat-view `_sendQueueOp`); claude and codex keep their inject words
+      ? (steerStops && typeof onSteer === 'function' ? t('Waiting for the running turn to end — pressing it stops that turn and sends this now') : t('Waiting behind the running turn — steering it injects it now, at the agent’s next reply'))
       : state === 'steered' ? t('Injected into the running turn')
         : state === 'stopped' ? t('It had already started when Stop cut it off — its words are back in the input box')
         // B-5a4d root unit 3: the words say the road that is open HERE — the two acts beside the chip (a live conversation whose agent

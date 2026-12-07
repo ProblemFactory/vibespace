@@ -2135,7 +2135,7 @@ class ChatView {
     if (!queued.size) return;   // nothing on screen claims a queue state
     for (const [id, el] of this._elements) {
       const msg = queued.get(id);
-      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null);
+      if (msg && el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._queueCaps().steerJoinsTurn === false });
     }
   }
 
@@ -2164,7 +2164,20 @@ class ChatView {
    *  RETURNS whether a frame actually went out: the strip marks the row
    *  pending BEFORE dispatching, and a dispatch that sends nothing must undo
    *  that mark (nothing will ever answer it — round-2 verifier). */
-  _sendQueueOp(op, id, extra) {
+  _sendQueueOp(op, id, extra, { asked = false } = {}) {
+    // A STEER THAT IS A STOP ASKS ONCE (B-f3d9 U1b, 主开发 r9904 — «a control's words name what it does on this harness, and
+    // a stop asks once»): where the harness row declares its steer does NOT join the running turn (`steerJoinsTurn: false`
+    // — agy ends the running turn, starts its process again on the conversation and runs the message first), every steer
+    // door through here — the strip's ⚡, row Enter, the bubble's chip, the composer's steer — asks before the frame goes.
+    // Nothing is sent until the person says yes (false: the strip's pending mark is undone); the yes sends the same op once.
+    // `cancelDefault` (B-3b03's form): the composer's steer opens it a moment after the send, while the person may be typing —
+    // an Enter never stops a running turn; only a press on the button does
+    if (op === 'steer' && !asked && this._queueCaps().steerJoinsTurn === false) {
+      if (!this._queueOpsLive()) return false;   // a window that cannot send says so (the choke point's toast) and asks nothing
+      showConfirmDialog({ title: t('Stop the running turn and send this now?'), message: t('This agent takes no new message during a turn: sending it now stops the running turn (what it already did stays) and runs this message first.'), confirmText: t('Stop and send'), danger: true, cancelDefault: true })
+        .then((yes) => { if (yes) this._sendQueueOp(op, id, extra, { asked: true }); });
+      return false;
+    }
     if (!this._queueOpsLive()) return false;
     const frame = { type: 'queue-op', sessionId: this.sessionId, op, id: id || null };
     if (extra && 'afterId' in extra) frame.afterId = extra.afterId === null ? null : String(extra.afterId);
@@ -5564,7 +5577,7 @@ class ChatView {
     // the whole bubble (markdown, images, fold state) for a one-word badge.
     if ('queueState' in fields || 'settling' in fields) {
       const el = this._elements.get(id);
-      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null);
+      if (el) ChatRenderers.applyQueueChip(el, msg, this._queueChipSteer(msg), this._undeliveredActsOf ? this._undeliveredActsOf(msg) : null, { steerStops: this._queueCaps().steerJoinsTurn === false });
     }
 
     // Status transitions
