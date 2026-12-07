@@ -101,6 +101,9 @@ const readJson = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join
 const onDisk = (dir, f, cid, needle) => { const j = readJson(dir, f); const q = j && Array.isArray(j[cid]) ? j[cid] : []; return q.filter((e) => e && String(e.text || '').includes(needle)).length; };
 const inList = (r, cid, needle) => r.deliver.stashEntries(cid).filter((e) => e && String(e.text || '').includes(needle)).length;
 
+/** r9846: the park's copy leaves on its OWN write after the list's landing (since U4 an urgent job on the writer's thread): a leg reads
+ *  both files once both LANDED — the list's write, the loop turn its waiters run on, then the park's write — never after a margin */
+const landed = async (r) => { await r.deliver.whenStashOnDisk({ timeoutMs: 8000 }); await new Promise((res) => setImmediate(res)); await r.deliver.whenRetryOnDisk({ timeoutMs: 8000 }); };
 /** a park entry that was being posted when the last process stopped: handed to the list at the first sweep (may-have-landed) */
 const NEEDLE_P = 'a made-up notice that may have landed';
 const plantPark = (dir, cid) => fs.writeFileSync(path.join(dir, PARK), JSON.stringify({ [cid]: [{ id: 'rt-order-1', cid, text: NEEDLE_P, fromName: 'Background Work · job', kind: 'notification', spendReason: 'job-notification', producer: 'test', inflight: true, firstAt: T0, attempts: [{ at: T0, reason: 'posted' }], nextAt: T0, retries: 0 }] }));
@@ -139,7 +142,7 @@ console.log('O2 the list lands later — the park\'s copy leaves then');
   try { r = rig(dir); await sweep(r, C); } finally { FAIL.delete(STASH); }
   const held = onDisk(dir, PARK, C, NEEDLE_P);
   r.deliver.stashFor(X, { source: 'agent', kind: 'peer', fromName: 'a made-up peer', text: 'a made-up message that makes the list land' });
-  await sleep(20);
+  await landed(r);   // r9846: the landings as facts (was a 20 ms margin)
   const o2 = { heldBefore: held, park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
   kill(r);
   ok(o2.heldBefore === 1 && o2.park === 0 && o2.list === 1, `O2 THE LIST's LATER LANDING: the park's file held the copy until then (${o2.heldBefore}), then let it go (${o2.park}); on disk once, in the list (${o2.list})`, o2);
@@ -163,7 +166,7 @@ console.log('O4 a park entry falls while the list is HELD — the park keeps its
     const held = !!r.deliver.stashHeld();
     await sweep(r, C);
     const before = { held, park: onDisk(dir, PARK, C, NEEDLE_P), list: onDisk(dir, STASH, C, NEEDLE_P) };
-    await r.deliver.stashReadAgain(); await sleep(20);
+    await r.deliver.stashReadAgain(); await landed(r);   // r9846: the lift's landing and the park's own write, as facts (was a 20 ms margin)
     const out = { ...before, liftedHeld: !!r.deliver.stashHeld(), park2: onDisk(dir, PARK, C, NEEDLE_P), list2: onDisk(dir, STASH, C, NEEDLE_P) };
     kill(r); return out;
   };
