@@ -702,7 +702,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
       let t = SRC;
       for (let i = 0; i < pairs.length; i += 2) t = anchored(t, pairs[i], pairs[i + 1], `the planted ${name} copy`);
       const f = path.join(KR, `planted-${name}.mjs`);
-      fs.writeFileSync(f, t.split("from './ends-by-identity.mjs'").join(`from ${JSON.stringify(EBI)}`).split("require('../../src/fixture-guard.js')").join(`require(${JSON.stringify(FG)})`));
+      fs.writeFileSync(f, t.split("from './ends-by-identity.mjs'").join(`from ${JSON.stringify(EBI)}`).split("from '../scratch-run.mjs'").join(`from ${JSON.stringify(path.join(REPO, 'scripts', 'scratch-run.mjs'))}`).split("require('../../src/fixture-guard.js')").join(`require(${JSON.stringify(FG)})`));
       return f;
     };
     const pRoot = plant('root', "    for (const seg of path.relative(p, r).split(path.sep)) {   // EVERY segment from <tmp> down to the root (r8285 (b))", "    for (const seg of [path.relative(p, r).split(path.sep)[0]]) {   // PLANTED: the first folder only");
@@ -1281,7 +1281,7 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const attd = ATLc.ensureSocketDir(ATT.attachSocketDir({ base: SBs, uid: UIDs, profileId: OWNA }));   // the attach road: the run's config
     fs.mkdirSync(path.join(SHD, 'namespaces', `vs-${OWNN}`), { recursive: true, mode: 0o700 });   // the driver road's namespace of the run's profile
     fs.mkdirSync(path.join(SHD, THEIRS), { mode: 0o700 });   // the OWNER's browser, started while the row runs
-    const shq = { ...q, shared: { dir: SHD } };
+    const shq = { ...q, shared: { dir: SHD, runBase: null } };
     const hSh = K.createHeld(shq); hSh.ownName(OWNA); hSh.ownName(OWNN); const vSh = K.verdict(hSh), jSh = K.verdictJudged(vSh);
     const hOk = K.createHeld(shq); hOk.ownName('bp-0000a0c3'); const vOk = K.verdict(hOk), jOk = K.verdictJudged(vOk);   // a run whose starts each had a place of its own
     const keptS = SDR.decideSocketRoot({ names: BPR.KEEPER_SOCKET_NAMES, env: { HOME: LONGH, XDG_RUNTIME_DIR: '/x' }, base: path.join(KR, 's2'), uid: UIDs });   // its own short runtime folder
@@ -1300,6 +1300,21 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const hSA = KSA.createHeld(shq); const vSA = KSA.verdict(hSA);
     ok(jSN.pass === true && vSA.shared >= 2 && vSA.line.includes(THEIRS),
       "r9806 / r9809 REDs: a copy whose verdict never counts the shared folder passes over the run's entry (a plain green); a copy that takes every entry there for the run's counts the owner's own browser", { jSN, sa: vSA.line });
+    // 主开发 r9818 (4) (B-1279): THE RUN's OWN SOCKET FOLDER — a socket of the run still standing under it at the end is a CROSS (named), and
+    // the folder is removed ONLY by the run that made it, at its exit, and only when no socket stands under it (else LEFT and said)
+    const RB = path.join(KR, 'rb'); fs.mkdirSync(RB, { recursive: true, mode: 0o700 });
+    const lsn = (await import('node:net')).createServer(); await new Promise((r) => lsn.listen(path.join(RB, 'x.sock'), r));
+    const hRB = K.createHeld({ ...q, shared: { dir: SHD, runBase: RB } }); const vRB = K.verdict(hRB), jRB = K.verdictJudged(vRB);
+    await new Promise((r) => lsn.close(r));
+    const hRB0 = K.createHeld({ ...q, shared: { dir: SHD, runBase: RB } }); const vRB0 = K.verdict(hRB0);
+    const child = (listen) => spawnSync(process.execPath, ['--input-type=module', '-e', `import * as K from ${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts/lib/keeper-record-ends.mjs')).href)}; import net from 'node:net'; const d = K.runSocketBase(); console.log(d); ${listen ? "net.createServer().listen(d + '/held.sock', () => process.exit(0));" : 'process.exit(0);'}`], { encoding: 'utf8', timeout: 20000 });
+    const c0 = child(false), d0 = String(c0.stdout || '').trim(), c1 = child(true), d1 = String(c1.stdout || '').trim();
+    const left1 = !!d1 && fs.existsSync(d1);
+    if (left1) fs.rmSync(d1, { recursive: true, force: true });   // the leg's own child's folder, left by the rule — removed by the leg that made it
+    ok(vRB.runBaseSockets === 1 && jRB.pass === false && /STILL LISTENING UNDER THE RUN's OWN SOCKET FOLDER .*: 1 — x\.sock$/.test(vRB.line) && vRB0.runBaseSockets === 0
+      && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d0) && !fs.existsSync(d0) && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d1) && d0 !== d1 && left1 && /is LEFT — 1 socket\(s\) of the run still stand under it/.test(String(c1.stderr || '')),
+      "主开发 r9818 (4) (B-1279): the run's OWN socket folder — a socket still standing there at the end is a cross, named; the run that made the folder removes it at its exit when nothing stands under it, and LEAVES it, said, when a socket does; each run's folder a fresh random name",
+      { rb: vRB.line, d0, d1, err1: String(c1.stderr || '').slice(0, 300) });
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
     const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index), s)); return !!first && first.index < m.index; }).map(([f]) => f);

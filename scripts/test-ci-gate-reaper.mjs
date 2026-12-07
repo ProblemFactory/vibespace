@@ -20,7 +20,8 @@ import { REPO, GIT_ENV, ok, tmpDirs, mktmp, git, makeRepo, commit, STUB_SLICE, s
 // dir's: the built-in shape must not claim them), where no directory sweep looks — so a signal to the suite removes every
 // fixture too, then is raised again (only a SIGKILL can leave them)
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => { for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } } process.kill(process.pid, sig); });
-import { REHOME_PREFIX } from './scratch.mjs';   // B-ba47 B2: the re-home root's prefix (§9b')
+import { REHOME_PREFIX } from './scratch.mjs';
+import { SOCKET_BASE_PREFIX, PRODUCT_TMP_NAMES } from './scratch-run.mjs';   // 主开发 r9818 (3): the run's socket folder's prefix   // B-ba47 B2: the re-home root's prefix (§9b')
 
 try {
 
@@ -397,6 +398,15 @@ console.log("\n§9b' a re-homed suite's home is every child's: it decides only f
   const CI = await import('./ci.mjs');
   for (const l of legs(CI)) ok(l.good, l.name);
   ok(REHOME_PREFIX === '/tmp/vs-rehome-' && SCRATCH_ROOT_RE.test(hLive), "the re-home root is the scratch-root shape the reaper reads (/tmp/vs-rehome-…, scripts/scratch.mjs's REHOME_PREFIX)");
+  // 主开发 r9818 (3) (B-1279): THE RUN's OWN SHORT SOCKET FOLDER's prefix is the GATE's own — the reaper's scratch shape, no product row's
+  // (PRODUCT_TMP_NAMES), and no file of the product names it (src/ and server.js, read whole); RED: a product row of that prefix is seen
+  const skMade = SOCKET_BASE_PREFIX + 'Ab3dEf', skHead = SOCKET_BASE_PREFIX.slice('/tmp/'.length);
+  const prodNames = (rows) => rows.filter((r) => r.prefix.startsWith(skHead) || skHead.startsWith(r.prefix));
+  const srcFiles = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).map((f) => path.join('src', String(f)))].filter((f) => /\.(c?js|mjs|json)$/.test(f));
+  const srcNaming = srcFiles.filter((f) => { try { return fs.readFileSync(path.join(REPO, f), 'utf8').includes(skHead); } catch { return false; } });
+  ok(SOCKET_BASE_PREFIX === '/tmp/vs-sk-' && SCRATCH_ROOT_RE.test(skMade) && prodNames(PRODUCT_TMP_NAMES).length === 0 && srcNaming.length === 0 && srcFiles.length > 200
+    && prodNames([...PRODUCT_TMP_NAMES, { prefix: 'vs-sk-', name: /vs-sk-[A-Za-z0-9]{6}/ }]).length === 1,
+    `主开发 r9818 (3): the run's own short socket folder (${SOCKET_BASE_PREFIX}<random>) is the reaper's scratch shape and no prefix of the product's (no row of PRODUCT_TMP_NAMES, none of ${srcFiles.length} product files names it); RED: a product row of that prefix is seen`, { srcNaming });
   // CONTROL: the rule taken out (a copy) — the re-home root spares the hosted red's shape and the root variable's: RED as it must
   const Mr = mutantCopies('cigate9r', REPO);
   const srcR = fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf-8');

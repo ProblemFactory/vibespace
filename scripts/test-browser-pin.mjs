@@ -1151,6 +1151,24 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
   } finally { try { fs.rmSync(SB8, { recursive: true, force: true }); } catch { } }
 }
 
+// ⑨ 主开发 r9818 (6) (B-1279): A KEEPER WITH THE ONE EXPORT (scripts/lib/keeper-record-ends.mjs socketPlaces) on a home too long for its
+// names decides its socket root under THE RUN's OWN short socket folder (made at the first ask: exclusive, 0700, /tmp/vs-sk-<random>),
+// never the machine's shared one; both places are that folder. RED: the same keeper handed nothing decides the machine's folder
+// (/tmp/vs-ab-<uid> — where production's keeper keeps it; that folder only looked at, nothing made in it)
+{
+  const KRE9 = await import('./lib/keeper-record-ends.mjs');
+  const HOME9 = path.join(ROOT, 'home9-' + 'h'.repeat(40)); fs.mkdirSync(HOME9, { recursive: true });
+  const env9 = () => ({ PATH: PATH_ENV, HOME: HOME9, FAKE_AB_STATE: AB_STATE });
+  const places9 = KRE9.socketPlaces(), base9 = KRE9.runSocketBaseMade(), st9 = base9 ? fs.lstatSync(base9) : null;
+  const k9 = mkKeeper(new Set(), { env: env9, homeDir: HOME9, ...places9 }), r9 = k9.socketRootOf(null);
+  const k9r = mkKeeper(new Set(), { env: env9, homeDir: HOME9 }), r9r = k9r.socketRootOf(null);
+  ok(/^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(base9 || '') && !!st9 && st9.isDirectory() && !st9.isSymbolicLink() && (st9.mode & 0o777) === 0o700
+    && places9.socketDirBase === base9 && places9.attachSocketBase === base9
+    && r9.socketDir === `${base9}/vs-ab-${process.getuid()}` && r9.via === 'AGENT_BROWSER_SOCKET_DIR' && fs.existsSync(r9.socketDir),
+    `⑨ r9818 (6): a keeper with the one export (socketPlaces) on a long home decides its socket root under the run's OWN short socket folder (${base9}), both places that folder — never the machine's shared one`);
+  ok(r9r.socketDir === `/tmp/vs-ab-${process.getuid()}`, '⑨ RED (the same keeper handed nothing) — its socket root is the machine\'s shared folder; the leg above is red on it');
+  k9.shutdown(); k9r.shutdown();
+}
 reapAll();
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
