@@ -26,6 +26,10 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, vncEnv, endRootedProcesses } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-engine-fleet-live'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ti = process.argv.indexOf('--tree'), TREE = ti > 0 ? path.resolve(process.argv[ti + 1]) : null;
@@ -87,7 +91,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 console.log(`— the server: ${TREE ? `--tree ${TREE}` : 'a scratch checkout of this tree'}`);
 project(secretAt(sha1));
 const journal = [];
-srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), ...(await vncEnv()), PORT: String(PORT), HOME: home, PATH: `${FX.bin}:${process.env.PATH}`, VIBESPACE_PRESETS_DIR: PRE, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv(process.env), TMPDIR: SCRUB_TMP, ...(await vncEnv()), PORT: String(PORT), HOME: home, PATH: `${FX.bin}:${process.env.PATH}`, VIBESPACE_PRESETS_DIR: PRE, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const s of [srv.stdout, srv.stderr]) s.on('data', (b) => journal.push(...String(b).split('\n').filter(Boolean)));
 const pid0 = srv.pid;
 const manifests = async () => { const r = await fetch(`http://127.0.0.1:${PORT}/api/plugins/manifests`); return r.ok ? r.json() : null; };

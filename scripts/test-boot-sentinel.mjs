@@ -26,6 +26,10 @@ import { ONBOARDED_SOURCE, vncEnv, scratch, scratchHome, freePort, endRootedProc
 import * as RM from './reach-model.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-boot-sentinel'); fs.chmodSync(SCRUB_TMP, 0o700);
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -78,7 +82,7 @@ fs.writeFileSync(path.join(wt, 'sentinel-dir', 'a.png'), Buffer.from('iVBORw0KGg
 const FILLS = { path: path.join(wt, 'sentinel.md'), txt: path.join(wt, 'sentinel-dir', 'a.txt'), png: path.join(wt, 'sentinel-dir', 'a.png'), dir: path.join(wt, 'sentinel-dir'), cwd: wt, sid: 'sentinel-view', task: '' }; // {sid}: a view of no conversation — the chat window opens on nothing (no transcript written, none discovered)
 const filled = (v) => (typeof v === 'string' ? v.replace(/\{(path|txt|png|dir|cwd|sid|task)\}/g, (_, k) => FILLS[k]) : v);
 const fillSpec = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, filled(v)]));
-const env = driverEnv({ ...withoutVendorKeys(process.env), ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' });
+const env = { ...driverEnv({ ...withoutVendorKeys(process.env), ...VNC_ENV, HOME: home, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }), TMPDIR: SCRUB_TMP };
 const srvLog = [];
 srv = spawn(process.execPath, ['server.js'], { cwd: wt, env, stdio: ['ignore', 'pipe', 'pipe'] });
 for (const s of [srv.stdout, srv.stderr]) s.on('data', (d) => { if (srvLog.length < 400) srvLog.push(String(d)); });
@@ -124,7 +128,7 @@ if (!CHROME) { console.log(`④ SKIP: no chrome/chromium — the window half is 
 console.log(`④ every window type opened once (${openable.length}) — headless chrome`);
 const CDP_PORT = await freePort();
 const profile = path.join(home, 'chrome');
-chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,900', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false }) });
+chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,900', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', env: driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }) });
 let target = null;
 for (let i = 0; i < 120 && !target; i++) { try { target = (await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json()).find((t) => t.type === 'page'); } catch { } if (!target) await sleep(250); }
 ok(!!target, 'chrome exposes a page target');

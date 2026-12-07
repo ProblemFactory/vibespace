@@ -51,6 +51,10 @@ import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out sa
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { idOf } from './lib/ends-by-identity.mjs';   // B-1279: a job's processes by its own record (pid + start)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
+import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+// B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
+// /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
+const SCRUB_TMP = scrubTmpOf('stmp-dead-bridge'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BL = require(path.join(REPO, 'src/bridge-liveness.js'));
@@ -552,10 +556,10 @@ if (EP) setInterval(() => {
 const PORT = await freePort();
 const SETTINGS = path.join(wt, 'data', 'settings.json');
 const setMinutes = (m) => fs.writeFileSync(SETTINGS, JSON.stringify({ 'session.deadBridgeMinutes': m }));
-const bootEnv = driverEnv({
+const bootEnv = { ...driverEnv({
   ...process.env, ...VNC_ENV, PORT: String(PORT), HOME: HOMEDIR, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '',
   CLAUDE_CMD: path.join(BIN, 'claude'), PATH: [BIN, path.dirname(process.execPath), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),
-});
+}), TMPDIR: SCRUB_TMP };
 for (const k of Object.keys(bootEnv)) if (/^(VIBESPACE_API|VIBESPACE_SESSION_TOKEN|VIBESPACE_JOB_TOKEN|CLAUDE_WEBUI_|AGENT_BROWSER_)/.test(k)) delete bootEnv[k];
 let journal = '';
 function boot(src = FIXED_SERVER, jobs = FIXED_JOBS) {
