@@ -29,6 +29,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9983 (e) (B-1279): its keeper on the run's own short socket folder
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { startLoginPages } from './fixtures/login-pages.mjs';
@@ -245,7 +246,7 @@ async function world(tag) {
   let lastFence = null;
   const origSetLoginFence = med.setLoginFence.bind(med);
   med.setLoginFence = (f) => { lastFence = f; return origSetLoginFence(f); };
-  const kk = Kk.create({
+  const kk = Kk.create({ ...socketPlaces(),   // 主开发 r9983 (e): the run's own short socket folder, both places
     dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: HEADLESS_SETTING, liveKeys: () => live,
     runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }),
     log: { log: (l) => logs.push(String(l)), warn: (l) => logs.push(String(l)), error: (l) => logs.push(String(l)) },

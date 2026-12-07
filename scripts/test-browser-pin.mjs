@@ -1120,10 +1120,12 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const LINK8 = path.join(SB8, 'ln'); fs.symlinkSync(SB8, LINK8); const link8 = W8.browserSocketBaseOf({ [N8]: LINK8 });
     const LONG8 = path.join(SB8, 'l'.repeat(60)); const long8 = W8.browserSocketBaseOf({ [N8]: LONG8 });
     const ORPH8 = path.join(SB8, 'no', 'parent'); const orph8 = W8.browserSocketBaseOf({ [N8]: ORPH8 });
+    // r9983 (g): THE JUDGE ONLY LOOKS — a real folder of this user NOT at 0700 is refused by name and its mode stays as it was (never re-moded)
+    const M755 = path.join(SB8, 'm755'); fs.mkdirSync(M755, { mode: 0o755 }); fs.chmodSync(M755, 0o755); const m755 = W8.browserSocketBaseOf({ [N8]: M755 });
     const relDrv8 = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid: UID8 }).dir, relAtt8 = AT8.attachSocketDir({ uid: UID8, profileId: 'bp-0000a0c8' }).parent;
     const wSrc8 = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     const both8 = wSrc8.includes('    const sockBase = hubSocketBase();\n') && wSrc8.includes('      ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),')
-      && wSrc8.includes("browserEnvMemo = require('./browser-env').create({ ...(hubSocketBase().base ? { socketDirBase: hubSocketBase().base } : {}), ")   // r9827: the third, the conversations' environment
+      && wSrc8.includes("browserEnvMemo = require('./browser-env').create({ ...browserEnvSocketPlace(), ")   // r9827: the third, the conversations' environment
       && W8.hubSocketBase === W8.hubSocketBase && typeof W8.hubSocketBase === 'function';
     const agent8 = AE8.agentEnv({ [N8]: SB8, PATH: '/usr/bin' });
     // r9828: the THIRD door, the conversations' browser environment — before any judgement and UNSET it is handed nothing, so its place is
@@ -1134,13 +1136,31 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
     const saved8 = process.env[N8]; process.env[N8] = SB8; const judged8 = W8.hubSocketBase(); if (saved8 === undefined) delete process.env[N8]; else process.env[N8] = saved8;
     const place1 = W8.browserEnvSocketPlace(), be1 = BE8.create({ ...beOpts8('be1'), ...place1 });
     const wc8 = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8');
+    // r9983 (g) / r9986: THE REMOTE ROAD keeps the release's place — browser-env's two remote reads (a paired machine's prelude, the base the
+    // host rung is told) read remoteSocketDirBase, else today's socketDirBase: unset, a paired shell is handed exactly what the release
+    // hands; set, the release's place too, never the hub-local folder. RED: a copy whose host rung reads the local base hands it the hub's
+    const beSrc8 = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
+    const REMOTE_READ8 = '    socketDirBase: B.socketDirBaseOf(remoteSocketDirBase || socketDirBase),';
+    const PRELUDE_READ8 = 'remotePrelude: B.remoteBrowserPrelude({ browserKey: key, socketDirBase: remoteSocketDirBase || socketDirBase }),';
+    const reads8 = beSrc8.includes(PRELUDE_READ8) && beSrc8.includes(REMOTE_READ8);
+    const BEr8 = mutantCopies('browser-pin-remote-base', REPO).load('src/server/browser-env.js', anchored(anchored(beSrc8, REMOTE_READ8, '    socketDirBase: B.socketDirBaseOf(socketDirBase),', 'the planted browser environment whose host rung reads the local base'),
+      PRELUDE_READ8, 'remotePrelude: B.remoteBrowserPrelude({ browserKey: key, socketDirBase }),', 'the planted browser environment whose paired prelude reads the local base'), 'local-base');
+    const be1r = BEr8.create({ ...beOpts8('be1r'), ...place1 });
+    // r9986 (1): WHAT A PAIRED MACHINE's SHELL IS HANDED, BY ITS BYTES — a conversation's remote prelude (envFor, remote: true): unset, exactly
+    // the release's; set, the release's place too, never the hub-local folder. RED: the copy whose prelude reads the local base hands it
+    const RK8 = 'bk-0000c8b1', preOf8 = (be) => String(be.envFor({ browserKey: RK8, integrationOn: true, remote: true }).remotePrelude || '');
+    const preRel8 = B.remoteBrowserPrelude({ browserKey: RK8, socketDirBase: B.SOCKET_DIR_BASE }), pre0 = preOf8(be0), pre1 = preOf8(be1), pre1r = preOf8(be1r);
+    ok(reads8 && preRel8.includes(`${B.SOCKET_DIR_BASE}/vs-ab-`) && pre0 === preRel8 && pre1 === preRel8 && !pre1.includes(SB8) && pre1r !== preRel8 && pre1r.includes(`${SB8}/vs-ab-`),
+      "⑧ 主开发 r9986 (1): what a paired machine's shell is handed, by its bytes — with the name unset, exactly the release's prelude; with it set, the release's place too, never the hub-local folder; RED: the copy whose prelude reads the local base hands that folder to the other machine",
+      { pre0: pre0 === preRel8, pre1: pre1 === preRel8, redHandsLocal: pre1r.includes(SB8) });
     const door8 = wc8.split('\n').filter((l) => l.includes('browserEnvSocketPlace')), wcEnv8 = /process\.env\.VIBESPACE_BROWSER_SOCKET_BASE|browserSocketBaseOf|hubSocketBase\(/.test(wc8);
     ok(own8.base === SB8 && own8.why === null && unset8.base === null && unset8.why === null
       && rel8.base === null && /absolute, shell-safe/.test(rel8.why) && odd8.base === null
-      && link8.base === null && /SYMLINK/.test(link8.why) && long8.base === null && /too long .* bytes/.test(long8.why) && !fs.existsSync(LONG8)
+      && link8.base === null && /not a real folder/.test(link8.why) && m755.base === null && /mode 755, not 0700 — it is never re-moded/.test(m755.why) && (fs.statSync(M755).mode & 0o777) === 0o755 && long8.base === null && /too long .* bytes/.test(long8.why) && !fs.existsSync(LONG8)
       && orph8.base === null && !fs.existsSync(path.dirname(ORPH8))
       && relDrv8 === `/tmp/vs-ab-${UID8}` && relAtt8 === `/tmp/vs-ab-${UID8}` && both8 && !(N8 in agent8) && agent8.PATH === '/usr/bin'
-      && JSON.stringify(place0) === '{}' && be0.socketDirBase === B.SOCKET_DIR_BASE && judged8.base === SB8 && place1.socketDirBase === SB8 && be1.socketDirBase === SB8
+      && JSON.stringify(place0) === '{}' && be0.socketDirBase === B.SOCKET_DIR_BASE && judged8.base === SB8 && place1.socketDirBase === SB8
+      && place1.remoteSocketDirBase === B.SOCKET_DIR_BASE && be1.socketDirBase === B.SOCKET_DIR_BASE && reads8 && be1r.socketDirBase === SB8
       && door8.length === 1 && /try \{ return require\('\.\/server\/mounts-plugins-wiring\.js'\)\.browserEnvSocketPlace\(\); \} catch/.test(door8[0]) && !wcEnv8,
       `⑧ 主开发 r9806 / r9809 (B-1279): the hub's ONE browser socket base (${N8}) — honoured for a short real folder of this user (0700); refused with its reason for a relative or shell-unsafe path, a link, a folder too long for the keeper's names (never made), one whose parent is absent (never made); handed to the keeper as BOTH places and to the conversations' browser environment (r9827: all three, one judgement at boot); UNSET — production — nothing is handed and both roads keep the release's place (/tmp/vs-ab-<uid>); the name never reaches an agent's environment (the one sanitizer)`);
     // its RED: a copy that hands the keeper the name UNJUDGED (any value, no folder check) honours a link and a too-long folder
@@ -1153,20 +1173,22 @@ console.log('— ⑦ B-ae3c: a named profile on a long home with no runtime fold
 
 // ⑨ 主开发 r9818 (6) (B-1279): A KEEPER WITH THE ONE EXPORT (scripts/lib/keeper-record-ends.mjs socketPlaces) on a home too long for its
 // names decides its socket root under THE RUN's OWN short socket folder (made at the first ask: exclusive, 0700, /tmp/vs-sk-<random>),
-// never the machine's shared one; both places are that folder. RED: the same keeper handed nothing decides the machine's folder
-// (/tmp/vs-ab-<uid> — where production's keeper keeps it; that folder only looked at, nothing made in it)
+// never the machine's shared one; both places are that folder. RED (主开发 r9983 (a)): the same keeper handed a STAND-IN for the machine's
+// base (a scratch folder of the run's, where production's /tmp would stand) decides <stand-in>/vs-ab-<uid> — the machine's own folder is
+// never looked at, made or re-moded by a suite, the product's check included
 {
   const KRE9 = await import('./lib/keeper-record-ends.mjs');
   const HOME9 = path.join(ROOT, 'home9-' + 'h'.repeat(40)); fs.mkdirSync(HOME9, { recursive: true });
   const env9 = () => ({ PATH: PATH_ENV, HOME: HOME9, FAKE_AB_STATE: AB_STATE });
   const places9 = KRE9.socketPlaces(), base9 = KRE9.runSocketBaseMade(), st9 = base9 ? fs.lstatSync(base9) : null;
   const k9 = mkKeeper(new Set(), { env: env9, homeDir: HOME9, ...places9 }), r9 = k9.socketRootOf(null);
-  const k9r = mkKeeper(new Set(), { env: env9, homeDir: HOME9 }), r9r = k9r.socketRootOf(null);
+  const MB9 = scratch('pin-mb'); fs.mkdirSync(MB9, { recursive: true, mode: 0o700 });   // the stand-in for the machine's base
+  const k9r = mkKeeper(new Set(), { env: env9, homeDir: HOME9, socketDirBase: MB9, attachSocketBase: MB9 }), r9r = k9r.socketRootOf(null);
   ok(/^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(base9 || '') && !!st9 && st9.isDirectory() && !st9.isSymbolicLink() && (st9.mode & 0o777) === 0o700
     && places9.socketDirBase === base9 && places9.attachSocketBase === base9
     && r9.socketDir === `${base9}/vs-ab-${process.getuid()}` && r9.via === 'AGENT_BROWSER_SOCKET_DIR' && fs.existsSync(r9.socketDir),
     `⑨ r9818 (6): a keeper with the one export (socketPlaces) on a long home decides its socket root under the run's OWN short socket folder (${base9}), both places that folder — never the machine's shared one`);
-  ok(r9r.socketDir === `/tmp/vs-ab-${process.getuid()}`, '⑨ RED (the same keeper handed nothing) — its socket root is the machine\'s shared folder; the leg above is red on it');
+  ok(r9r.socketDir === `${MB9}/vs-ab-${process.getuid()}`, '⑨ RED (the same keeper handed the stand-in for the machine\'s base) — its socket root is that stand-in\'s short folder, as production\'s is the machine\'s; the leg above is red on it');
   k9.shutdown(); k9r.shutdown();
 }
 reapAll();

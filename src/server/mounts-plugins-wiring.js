@@ -27,8 +27,8 @@ const { personOnlyDoor } = require('../routes/account-tails.js');   // B-ee0a: t
  *  production's base is the literal /tmp, the machine's SHARED short socket folder (its own hub's live browsers listen there). A hub a
  *  suite starts is handed ONE name at its boot, read here and handed to the keeper as BOTH places (socketDirBase, attachSocketBase).
  *  Honoured only when it is absolute and shell-safe (src/browser-profiles.js socketDirBaseOf keeps it as it is), a real folder of this
- *  user with mode 0700 read through no link (src/socket-dir.js ownedSocketDir — the socket folder module's own judge, called as it is:
- *  a link or another user's folder is refused; an absent one is made 0700 only where its parent stands), and short enough for the keeper's names under it (a named session's socket in its short folder and an attach
+ *  user ALREADY at mode 0700, read through no link — ONE LOOK (主开发 r9983 (g): the judge never makes, never re-modes a folder it was
+ *  handed; an operator's folder set by mistake is refused by name, untouched), and short enough for the keeper's names under it (a named session's socket in its short folder and an attach
  *  config's, each within the driver's bound); otherwise NOTHING is handed — exactly today's place — and the reason is said once in the
  *  journal. Production sets nothing, so nothing changes there. The name never reaches an agent's or a job's environment: the one
  *  sanitizer (src/agent-env.js) drops every VIBESPACE_ name it does not keep. → { base, why } (base null = today's place; why null =
@@ -43,8 +43,10 @@ function browserSocketBaseOf(env = process.env, { uid = (typeof process.getuid =
   const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });
   const a = AT.attachSocketDir({ base: v, uid, profileId: B.KEEPER_SOCKET_NAMES.ns.replace(/^vs-/, '') });
   if (!d.fits || !a.fits) return { base: null, why: `${JSON.stringify(v)} is too long for the keeper's names under it (${Math.max(d.dirBytes, a.bytes)} bytes; the driver allows ${B.SOCKET_PATH_MAX})` };
-  const own = require('../socket-dir.js').ownedSocketDir(v, { recursive: false, uid });
-  if (!own.ok) return { base: null, why: `${JSON.stringify(v)}: ${own.why}` };
+  let st = null; try { st = fs.lstatSync(v); } catch (e) { return { base: null, why: `${JSON.stringify(v)} cannot be looked at (${(e && e.code) || 'unreadable'}) — it is never made` }; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return { base: null, why: `${JSON.stringify(v)} is not a real folder (a link, or not a directory)` };
+  if (uid != null && st.uid !== uid) return { base: null, why: `${JSON.stringify(v)} is owned by uid ${st.uid}, not this user (${uid})` };
+  if ((st.mode & 0o777) !== 0o700) return { base: null, why: `${JSON.stringify(v)} has mode ${(st.mode & 0o777).toString(8)}, not 0700 — it is never re-moded` };
   return { base: v, why: null };
 }
 
@@ -63,7 +65,7 @@ function hubSocketBase() {
 /** 主开发 r9828 (B-1279): THE CONVERSATIONS' BROWSER ENVIRONMENT's PLACE, READ from the boot judgement — never a second judge, never a
  *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
  *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
-function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base } : {}; }
+function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base, remoteSocketDirBase: require('../browser-profiles.js').SOCKET_DIR_BASE } : {}; }   // r9983 (g): a hub-local path never reaches a paired machine's shell
 function create({ deliveryWakeDeps = () => ({}), app, server, rootDir, HOST, PORT, BUFFERS_DIR, PERMISSION_MODES,
   auth, wss, WS_OPEN, bcastAll, serverSetting, mountTokens, persistenceRouter, instanceUrl,
   hosts, agentdDials, agentdDialDevices = null, agentdHostToken, agentdMintDialPair, deviceForDial, lockOutDialHolder = () => false,
@@ -1556,7 +1558,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // instance reads the same objects); B-f7ab's late key composes through it too
     const browserEnvFn = () => {
       if (browserEnvMemo !== undefined) return browserEnvMemo;
-      try { browserEnvMemo = require('./browser-env').create({ ...(hubSocketBase().base ? { socketDirBase: hubSocketBase().base } : {}), dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
+      try { browserEnvMemo = require('./browser-env').create({ ...browserEnvSocketPlace(), dataDir: path.join(rootDir, 'data'), serverSetting, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null), serverNotice: null, telemetry: null, keptKeys: () => (browserKept ? browserKept.keyVerdict() : undefined), keptNoted: () => (browserKept ? browserKept.notedKeys() : undefined), keptReady: () => (browserKept ? browserKept.reconciled() : Promise.resolve({ done: true, code: null })) }); }   // r3786 (LAW 4): the kept store's own verdict
       catch (e) { console.warn('[browser] pin re-point unavailable — ' + (e && e.message)); browserEnvMemo = null; }
       return browserEnvMemo;
     };

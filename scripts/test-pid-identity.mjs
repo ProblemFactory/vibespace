@@ -10,6 +10,7 @@
 // SHIPPED TWIN parity pin, the REAL keeper's stop over a stub child (true birth / wrong birth / legacy meta + rerecord),
 // the serve record's birth through stop({killRecorded}), and mutant copies (compare nothing / signal an unprovable record).
 import './scratch.mjs';
+import { SOCKET_BASE_PREFIX } from './scratch-run.mjs';   // the run socket folder's ONE prefix (never a /tmp literal here: test-ci-gate-tiers §6)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1311,10 +1312,60 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const c0 = child(false), d0 = String(c0.stdout || '').trim(), c1 = child(true), d1 = String(c1.stdout || '').trim();
     const left1 = !!d1 && fs.existsSync(d1);
     if (left1) fs.rmSync(d1, { recursive: true, force: true });   // the leg's own child's folder, left by the rule — removed by the leg that made it
-    ok(vRB.runBaseSockets === 1 && jRB.pass === false && /STILL LISTENING UNDER THE RUN's OWN SOCKET FOLDER .*: 1 — x\.sock$/.test(vRB.line) && vRB0.runBaseSockets === 0
-      && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d0) && !fs.existsSync(d0) && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d1) && d0 !== d1 && left1 && /is LEFT — 1 socket\(s\) of the run still stand under it/.test(String(c1.stderr || '')),
+    ok(vRB.runBaseSockets === 1 && jRB.pass === false && /A SOCKET FILE STANDS UNDER THE RUN's OWN SOCKET FOLDER .*: 1 — x\.sock$/.test(vRB.line) && vRB0.runBaseSockets === 0
+      && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d0) && !fs.existsSync(d0) && /^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(d1) && d0 !== d1 && left1 && /is LEFT — 1 socket file\(s\) of the run still stand under it/.test(String(c1.stderr || '')),
       "主开发 r9818 (4) (B-1279): the run's OWN socket folder — a socket still standing there at the end is a cross, named; the run that made the folder removes it at its exit when nothing stands under it, and LEAVES it, said, when a socket does; each run's folder a fresh random name",
       { rb: vRB.line, d0, d1, err1: String(c1.stderr || '').slice(0, 300) });
+    // 主开发 r9983 (b): THE RUN's OWN SOCKET FOLDER IS A ROOT OF THE END — a daemon whose record puts its socket under it is HELD (ended by
+    // identity), never left; RED: the same record read with no run folder (runBase: null) is LEFT, its socket «not under» the roots
+    const RBO = fs.mkdtempSync(SOCKET_BASE_PREFIX), DRB = path.join(KR, 'rb-data'), SRB = path.join(RBO, 'namespaces', 'vs-bp-0000a0d1', 'run');
+    fs.mkdirSync(DRB, { recursive: true }); fs.mkdirSync(SRB, { recursive: true, mode: 0o700 });
+    const dRB = put(n(86), 108300);
+    reg({ 'bp-0000a0d1': rec(dRB.pid, dRB.starttime, SRB) }, DRB);
+    const hRBin = held(); K.holdBrowserRecords(hRBin, KR, [DRB], { ...q, runBase: RBO });
+    const hRBout = held(); K.holdBrowserRecords(hRBout, KR, [DRB], { ...q, runBase: null });
+    // gate fdfadf1d3: A ROOT LIST HANDED BACK (holdSocketDaemons hands runRoots' answer to askDriverDaemon, which reads it again) keeps the
+    // run's own socket folder, judged by its own look; RED: a copy that judges every handed root as a scratch folder refuses it by name
+    const rr1 = K.runRoots(KR, { ...q, runBase: RBO }); let rr2 = null; try { rr2 = K.runRoots(rr1, { ...q, runBase: RBO }); } catch (e) { rr2 = (e && e.code) || String(e); }
+    const KHB = await import(pathToFileURL(plant('handback', "  const rs = all.filter((r) => r !== rbR);\n", "  const rs = all;\n")).href);
+    let rrH = null; try { rrH = KHB.runRoots(rr1, { ...q, runBase: RBO }); } catch (e) { rrH = (e && e.code) || String(e); }
+    fs.rmSync(RBO, { recursive: true, force: true });
+    ok(hRBin.ids.has(dRB.pid) && !hRBout.ids.has(dRB.pid) && /is not under/.test(whyOf(hRBout, dRB.pid)),
+      "主开发 r9983 (b): the run's OWN socket folder is a root of the end — a daemon whose record puts its socket there is held and ended by identity; RED: without it (runBase: null) the same record is LEFT",
+      { in: [...hRBin.ids.keys()], out: whyOf(hRBout, dRB.pid) });
+    ok(rr1.includes(RBO) && Array.isArray(rr2) && JSON.stringify(rr2) === JSON.stringify(rr1) && rrH === 'not-own-root',
+      "gate fdfadf1d3 (r9983 (b)): a root list handed back keeps the run's own socket folder — judged by its own look, never as a scratch folder; RED: a copy that judges every handed root as a scratch folder refuses it (not-own-root)",
+      { rr1, rr2, rrH });
+    // 主开发 r9983 (c): THE FOLDER IS NEVER MADE DURING THE PROCESS's EXIT (a listener added inside the 'exit' emit is never called): a first
+    // ask inside the exit gets nothing and nothing is left; RED: a copy without that guard makes it there and it is never removed
+    const KREu = pathToFileURL(path.join(REPO, 'scripts/lib/keeper-record-ends.mjs')).href;
+    const atExit = (url) => spawnSync(process.execPath, ['--input-type=module', '-e', `import * as K from ${JSON.stringify(url)}; process.on('exit', () => { console.log(JSON.stringify(K.runSocketBase())); });`], { encoding: 'utf8', timeout: 20000 });
+    const xg0 = atExit(KREu), xg0d = String(xg0.stdout || '').trim();
+    const KNX = pathToFileURL(plant('exit-make', "  if (runExiting || process._exiting === true) return null;   // r9983 (c)\n", "")).href;
+    const xg1 = atExit(KNX); let xg1d = null; try { xg1d = JSON.parse(String(xg1.stdout || '').trim()); } catch { xg1d = null; }
+    const xg1left = typeof xg1d === 'string' && xg1d.startsWith(SOCKET_BASE_PREFIX) && fs.existsSync(xg1d);
+    if (typeof xg1d === 'string' && xg1d.startsWith(SOCKET_BASE_PREFIX)) fs.rmSync(xg1d, { recursive: true, force: true });   // the red child's folder, left by the red — removed by the leg that made it
+    ok(xg0.status === 0 && xg0d === 'null' && xg1left,
+      "主开发 r9983 (c): the run's own socket folder is never made during the process's exit — a first ask inside the exit gets nothing, nothing left; RED: a copy without the guard makes it there and it is never removed",
+      { xg0d, xg1d, xg1left, err: String(xg0.stderr || xg1.stderr || '').slice(0, 300) });
+    // 主开发 r9818 (5) / r9983 (f): THE SOCKET BASE's DEBT ROWS IN THE TREE (scripts/fixtures/socket-base-debt.json) — every hub start outside
+    // the one scrub and the shared starter, one row a file, read against the scrub debt table's hub column: a start with NO row, or above its
+    // row, is red; a row above the scrub's count stands, printed, until lowered; the ratchet [rows, starts] only falls and ends at the rows
+    const SBD = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/socket-base-debt.json'), 'utf8'));
+    const SSD = JSON.parse(fs.readFileSync(path.join(REPO, 'scripts/fixtures/start-scrub-debt.json'), 'utf8'));
+    const hubCol = (ssd) => Object.fromEntries(Object.values(ssd.rows || {}).flatMap((blk) => Object.entries(blk)).filter(([, r]) => (r && r.hub) > 0).map(([f, r]) => [f, r.hub]));
+    const sbdReds = (rows, col) => Object.entries(col).filter(([f, n]) => !(f in rows) || n > rows[f]).map(([f, n]) => `${f}: ${n} hub start(s) outside the scrub and the starter, its row ${f in rows ? rows[f] : 'NONE'}`);
+    const sbdStanding = (rows, col) => Object.entries(rows).filter(([f, n]) => (col[f] || 0) < n).map(([f, n]) => `${f}: ${col[f] || 0} now, its row ${n} — lower it`);
+    const sbdTot = (rows) => [Object.keys(rows).length, Object.values(rows).reduce((a, b) => a + b, 0)];
+    const sbdFalls = (rat) => rat.every((e, i) => i === 0 || e.every((v, j) => v <= rat[i - 1][j]));
+    const colS = hubCol(SSD), ratS = SBD.ratchet || [];
+    const standS = sbdStanding(SBD.rows, colS); if (standS.length) console.log(`  · the socket base's debt rows standing above their counts (printed, lowered by their lane): ${standS.join('; ')}`);
+    ok(sbdReds(SBD.rows, colS).length === 0 && JSON.stringify(ratS[ratS.length - 1]) === JSON.stringify(sbdTot(SBD.rows)) && sbdFalls(ratS) && Object.keys(colS).length > 0,
+      `主开发 r9983 (f): the socket base's debt rows — ${sbdTot(SBD.rows)[1]} hub start(s) outside the scrub and the starter in ${sbdTot(SBD.rows)[0]} files, each a row of scripts/fixtures/socket-base-debt.json, none above its row; the ratchet only falls`,
+      sbdReds(SBD.rows, colS));
+    const fS = Object.keys(colS)[0], noRowS = { ...SBD.rows }; delete noRowS[fS];
+    ok(sbdReds(noRowS, colS).length === 1 && sbdReds({ ...SBD.rows, [fS]: colS[fS] - 1 }, colS).length === 1 && !sbdFalls([...ratS, ratS[ratS.length - 1].map((v) => v + 1)]),
+      "r9983 (f) REDs: a hub start outside the scrub with no row is red; one above its row is red; a ratchet entry that rises is red");
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
     const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index), s)); return !!first && first.index < m.index; }).map(([f]) => f);

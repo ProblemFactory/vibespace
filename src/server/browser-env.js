@@ -173,6 +173,9 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // long path being escaped); a suite hands in a scratch base so the fast tier
   // never claims the real per-uid name (a machine-global fixture).
   socketDirBase = B.SOCKET_DIR_BASE,
+  // 主开发 r9983 (g) / r9986 (B-1279): THE REMOTE socket base — what a PAIRED machine's prelude and the host rung are told (a hub-local
+  // folder means nothing on another machine); null = today's socketDirBase, so every caller that sets nothing is the release byte for byte
+  remoteSocketDirBase = null,
   // INJECTED so the read-back guard has a control: the failure it exists for is
   // "our writer produced a file the CLI will refuse", which cannot be staged by
   // breaking the filesystem (that also breaks the write). The suite passes a
@@ -417,7 +420,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // (see `journal`).
       return {
         variant: B.VARIANTS.H, configPath: null, profileDir: null, fallbacks: [],
-        remote: true, remotePrelude: B.remoteBrowserPrelude({ browserKey: key, socketDirBase }),
+        remote: true, remotePrelude: B.remoteBrowserPrelude({ browserKey: key, socketDirBase: remoteSocketDirBase || socketDirBase }),
         why: 'the generated config and the scratch dir are LOCAL objects, so the rung is decided ON THE HOST at spawn by its own config: a per-key scratch dir under ~/.vibespace/browser-profiles (rung C, swept there once stale and unlocked) when that config names a profile — the names alone would put every session on ONE user-data-dir and the second browser would fail to launch (measured) — else the names alone (rung N, already ephemeral per daemon there)',
       };
     }
@@ -1008,7 +1011,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     _cwdDrop: (key) => { const f = cwdPathFor(key); CWD_MEMO.delete(f); try { require('../store-writer.js').storeWriter().forget(f); } catch { /* nothing owed */ } },
     // takeover r2: the base the remote prelude's short socket dir is built on — `/resolve` names it to a
     // rung-H CLI, which keeps a shell AGENT_BROWSER_SOCKET_DIR only when it is `<base>/vs-ab-<its uid>`
-    socketDirBase: B.socketDirBaseOf(socketDirBase),
+    socketDirBase: B.socketDirBaseOf(remoteSocketDirBase || socketDirBase),   // r9983 (g): read by the host rung (routes/browser.js hostSocketBase) — the remote base
     _facts: bf,
   };
 }

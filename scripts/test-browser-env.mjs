@@ -467,7 +467,8 @@ await (async () => {
 // ═══ 主开发 r9827 / r9818 (6) (B-1279): A CONVERSATION's OWN BROWSER ENVIRONMENT on the run's own short socket folder ═══
 // The REAL module, with the one export (scripts/lib/keeper-record-ends.mjs socketPlaces — its socketDirBase), on a home too long for the
 // driver's names: the conversation's socket folder is decided under THE RUN's OWN short socket folder (made at the first ask: exclusive,
-// 0700, /tmp/vs-sk-<random>), never the machine's shared one. RED: the same environment handed nothing decides /tmp/vs-ab-<uid>.
+// 0700, /tmp/vs-sk-<random>), never the machine's shared one. RED (主开发 r9983 (a)): the same environment handed a STAND-IN for the
+// machine's base decides <stand-in>/vs-ab-<uid> — the machine's own folder is never touched by a suite, the product's check included.
 console.log('— r9827: a conversation\'s own browser environment on the run\'s own short socket folder');
 {
   const KREc = await import('./lib/keeper-record-ends.mjs');
@@ -475,10 +476,11 @@ console.log('— r9827: a conversation\'s own browser environment on the run\'s 
   fs.writeFileSync(path.join(hc, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }));   // rung D; its driver line built by driverArgs (test-architecture §47e)
   const mkc = (tag, extra) => BE.create({ ...extra, dataDir: path.join(dc, 'data-' + tag), homeDir: hc, serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {}, facts: { floor: async () => ({ state: 'ok' }) } });
   const pc = KREc.socketPlaces(), basec = KREc.runSocketBaseMade();
-  const rc = mkc('own', pc).envFor({ browserKey: 'bk-0000c9a1' }), rr = mkc('none', {}).envFor({ browserKey: 'bk-0000c9a2' });
+  const MBc = scratch('env-mb'); fs.mkdirSync(MBc, { recursive: true, mode: 0o700 });   // the stand-in for the machine's base
+  const rc = mkc('own', pc).envFor({ browserKey: 'bk-0000c9a1' }), rr = mkc('stand-in', { socketDirBase: MBc }).envFor({ browserKey: 'bk-0000c9a2' });
   ok(/^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(basec || '') && rc.variant === B.VARIANTS.D && !!rc.socket && rc.socket.needed === true && rc.socketDir === `${basec}/vs-ab-${process.getuid()}` && fs.existsSync(rc.socketDir),
     `r9827: a conversation's own browser environment with the one export, on a home too long for the names, decides its socket folder under the run's OWN short socket folder (${basec}) — never the machine's shared one`, { socket: rc.socket, socketDir: rc.socketDir });
-  ok(rr.socketDir === `/tmp/vs-ab-${process.getuid()}`, 'r9827 RED (the same environment handed nothing) — its socket folder is the machine\'s shared one; the leg above is red on it', rr.socketDir);
+  ok(rr.socketDir === `${MBc}/vs-ab-${process.getuid()}`, 'r9827 RED (the same environment handed the stand-in for the machine\'s base) — its socket folder is that stand-in\'s short folder, as production\'s is the machine\'s; the leg above is red on it', rr.socketDir);
 }
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);
