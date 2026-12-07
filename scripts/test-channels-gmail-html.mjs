@@ -304,7 +304,7 @@ try {
   // ── 主开发 r9001 / r9003: THE KEPT BODY ──
   const MK = mutantCopies('chan-gmail-kept', REPO);
   const READ_NOW = "  const read = parts.html ? readHtml(parts.html, { cids, room: Math.max(0, MAX_ATTACHMENTS - parts.attachments.length), max: MAX_TEXT }) : null;\n";
-  const MARK_NOW = "to: header(headers, 'To') || null, textForm: 2 },";
+  const MARK_NOW = "to: header(headers, 'To') || null, ...(textForm ? { textForm } : {}) },";   // r9873 U0: the mark where the text came from
   const OLD_SRC = editAnchor(editAnchor(SRC28, READ_NOW, "  const read = parts.html ? readHtml(parts.html, { cids, room: 0, max: MAX_TEXT, bare: true }) : null;\n", 'src/channels/gmail.js'), MARK_NOW, "to: header(headers, 'To') || null },", 'src/channels/gmail.js'); const gOld = MK.load('src/channels/gmail.js', OLD_SRC, 'the-release-ingest');   // stale-pins: kept — the release's ingest (old text, no mark): an old record made by the product's own road
   const ESRCK = engineSource(REPO);
   const DERIVE = "    if (pg && Array.isArray(pg.records) && typeof keptRecordsFor === 'function') pg.records = await keptRecordsFor(adapterId, convId, pg.records, { since, signal });\n";
@@ -557,6 +557,43 @@ try {
   const g22 = await goneLeg(ENG, 'old-held-gone'), g22r = await goneLeg(ENG_goneUsed, 'old-held-gone-red');
   ok(g22.a.text.startsWith(OLD_TEXT) && g22.a.text.endsWith(NOT_KEPT_LINE) && !g22.a.text.includes('[image') && g22.memo === 0 && g22r.memo === 1 && g22r.a.text.includes(MARK_QR),
     `㉒ (b) the held body's keep answered nothing (the account went meanwhile): nothing derived («not kept»), no memo entry (${g22.memo}) — RED (the bytes in hand used anyway): derived, ${g22r.memo} memo entry for the dead account`);
+  // ㉓ 主开发 r9873 U0 (M8): AN HTML PART THE VENDOR SERVES BY ATTACHMENT ID — never read at ingest, so its text never came from the HTML
+  // (the snippet, or the sender's plain part) and the record is never marked as readHtml's: the agent's read says the formatted part is
+  // not kept (never the snippet as if whole); once the part is kept (a person's open — planted here on the cache road it lands on), the
+  // read gives readHtml's: the snippet REPLACED; a plain part kept as written with the pictures' block after it
+  const SNIP23 = 'Parking confirmed for booking 123, scan the code at the gate';   // a snippet that is NOT the formatted part's opening words
+  const BYID = { ...QMSG, snippet: SNIP23, payload: { ...QMSG.payload, parts: [{ partId: '0', mimeType: 'text/html', headers: [], body: { attachmentId: 'att-html', size: QHTML.length } }, QMSG.payload.parts[1]] } };
+  const PLAIN23 = 'Your parking is confirmed. Scan the code at the gate.';
+  const BYID_PLAIN = { ...QMSG, payload: { ...QMSG.payload, mimeType: 'multipart/alternative', parts: [{ partId: '0', mimeType: 'text/plain', headers: [], body: { data: Buffer.from(PLAIN23).toString('base64url'), size: PLAIN23.length } }, { partId: '1', mimeType: 'text/html', headers: [], body: { attachmentId: 'att-html', size: QHTML.length } }] } };
+  const PLAIN_ONLY = { ...QMSG, payload: { mimeType: 'text/plain', partId: '', headers: QMSG.payload.headers, body: { data: Buffer.from(PLAIN23).toString('base64url'), size: PLAIN23.length } } };
+  const MARK_U0 = "to: header(headers, 'To') || null, ...(textForm ? { textForm } : {}) },";
+  const SNIP_U0 = "  const wasHtml = (rec && rec.raw && rec.raw.textForm === 1) || stored === old || (stored.length > 0 && old.startsWith(stored));";
+  ok(verdictOf([MARK_U0, SNIP_U0].every((x) => SRC28.split(x).length === 2)), '㉓ control setup: the mark\'s line and the read\'s snippet rule are present ONCE each in the adapter');
+  const gMark2 = MK.load('src/channels/gmail.js', editAnchor(SRC28, MARK_U0, "to: header(headers, 'To') || null, textForm: 2 },", 'src/channels/gmail.js'), 'u0-mark-always-2');
+  const gNoSnip = MK.load('src/channels/gmail.js', editAnchor(SRC28, SNIP_U0, '  const wasHtml = stored === old || (stored.length > 0 && old.startsWith(stored));', 'src/channels/gmail.js'), 'u0-snippet-kept');
+  const rB = gmail.toRecord('gmail', CQ, BYID, {}), rP = gmail.toRecord('gmail', CQ, BYID_PLAIN, {}), rI = gmail.toRecord('gmail', CQ, QMSG, {}), rO = gmail.toRecord('gmail', CQ, PLAIN_ONLY, {});
+  const rBred = gMark2.toRecord('gmail', CQ, BYID, {});
+  ok(rB.raw.textForm === 1 && rB.text === SNIP23 && gmail.keptTextNeeded(rB) === true && rB.attachments.some((a) => a.id === 'part:0' && a.role === 'body')
+    && !('textForm' in rP.raw) && rP.text === PLAIN23 && gmail.keptTextNeeded(rP) === true
+    && rI.raw.textForm === 2 && gmail.keptTextNeeded(rI) === false && rO.raw.textForm === 2 && gmail.keptTextNeeded(rO) === false
+    && rBred.raw.textForm === 2 && gmail.keptTextNeeded(rBred) === false,
+    `㉓ the mark says where the text came from: an HTML part served by attachment id — the snippet «${rB.text}» marked 1, the plain part beside it no mark, both OWED; an HTML part carried inline, and a mail with no formatted part, marked 2 (not owed) — RED (the release's mark on every record): marked ${rBred.raw.textForm}, owed ${gmail.keptTextNeeded(rBred)} — no run would ever owe it`);
+  const u0Leg = async (mod, tag, msg, att) => {
+    const rig = await qrRig(mod, tag, ENG, { msgs: [msg] });
+    const c0 = rig.calls.length;
+    const before = await agentText(rig);
+    await rig.e2.store.attachmentPut('gmail', CQ, att, { msg: MQ, data: Buffer.from(QHTML), mime: 'text/html' });
+    const after = await agentText(rig);
+    return { stored: storedOf(rig), before: before.text, after: after.text, calls: vCalls(rig, c0) };
+  };
+  const u0 = await u0Leg(gmail, 'u0-byid', BYID, 'part:0'), u0p = await u0Leg(gmail, 'u0-byid-plain', BYID_PLAIN, 'part:1'), u0r = await u0Leg(gNoSnip, 'u0-byid-red', BYID, 'part:0');
+  ok(u0.stored && u0.stored.raw && u0.stored.raw.textForm === 1 && u0.before.startsWith(SNIP23) && u0.before.endsWith(NOT_KEPT_LINE)
+    && u0.after.includes('Manage booking (https://parking.example/b/123?x=1&y=2)') && u0.after.includes(MARK_QR) && !u0.after.includes('Pictures in the formatted mail:') && !u0.after.endsWith(NOT_KEPT_LINE)
+    && u0p.before.startsWith(PLAIN23) && u0p.before.endsWith(NOT_KEPT_LINE) && u0p.after.startsWith(PLAIN23) && u0p.after.includes('Pictures in the formatted mail:') && u0p.after.includes(MARK_QR)
+    && u0.calls.length === 0 && u0p.calls.length === 0
+    && u0r.after.startsWith(SNIP23) && u0r.after.includes('Pictures in the formatted mail:') && !u0r.after.includes('Manage booking (https://parking.example'),
+    `㉓ an AGENT's read of such a mail, through the real engine: before the part is kept «…${u0.before.slice(-60)}» (the snippet said not whole); once kept, the snippet REPLACED by readHtml's (the booking's address, «${MARK_QR}»); the plain part kept with the pictures' block after it; ZERO vendor calls by the reads (${J(u0.calls)}) — RED (a read that keeps the snippet as if it were the sender's text): «${u0r.after.slice(0, 50).replace(/\n/g, ' / ')}…» with the pictures' block, no address`,
+    J({ before: u0.before.slice(0, 80), after: u0.after.slice(0, 120), plain: u0p.after.slice(0, 120) }));
   for (const x of copiesCensus(MK.files, MK.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(M28.files, M28.dir, REPO, { minCopies: 4, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
   for (const x of copiesCensus(ME28.files, ME28.dir, REPO, { minCopies: 1, label: '' })) ok(verdictOf(x.pass), x.name + (x.pass ? '' : ' — ' + x.detail));
