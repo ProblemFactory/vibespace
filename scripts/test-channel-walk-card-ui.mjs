@@ -78,7 +78,7 @@ const SCENES = [
 let adapters = SCENES;
 const rowsOf = (id, n) => Array.from({ length: n }, (_, i) => ({ key: `${id}/c${i}`, adapterId: id, id: 'c' + i, title: `Room ${i + 1}`, kind: 'group', lastAt: NOW - (i + 1) * 0.7 * H, lastText: `note ${i + 1}`, unread: 0, freshness: { state: 'live', seconds: 30 } }));
 let convs = adapters.flatMap((a) => rowsOf(a.id, 2));
-const digestNow = () => ({ adapters, kinds: [], counts: { all: convs.length, byAdapter: Object.fromEntries(adapters.map((a) => [a.id, 2])) }, heads: Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).map((c) => c.key)])), conversations: convs });
+const digestNow = () => ({ adapters, kinds: [], counts: { all: convs.length, byAdapter: Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).length])) }, heads: Object.fromEntries(adapters.map((a) => [a.id, convs.filter((c) => c.adapterId === a.id).map((c) => c.key)])), conversations: convs });
 const files = { '/style.css': [path.join(repo, 'public/style.css'), 'text/css'] };
 const posts = [];   // every write the page made: [method, path]
 const HELD_ROWS = new Set(['mail:unread', 'mail:allold']), heldRes = [];   // ④: the not-read cards' pages, answered only at the leg's end
