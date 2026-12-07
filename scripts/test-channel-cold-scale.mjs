@@ -34,6 +34,11 @@
 //      more archived account walks no more of them. RED today's walk (every own key for each account), in a copy.
 //   C4 (unit C, r9321) THE START's KICK: the first screen over two archived accounts kicks no read; a page of one account kicks that one.
 //      RED: today's first screen — every archive kicked before anybody asked.
+//   D1 (unit D, r9321) THE TWO JOURNAL LINES: a merge says its rows, its ms and the generation's size; the next start's build says the
+//      threads, segments, bytes read, its ms, the shadow pass and the arrays' sum against the ceiling; a store never started says nothing.
+//      RED: today's store (no line) in a copy — a presence red.
+//   D2 (unit D) THE CENSUS ROWS of the ten lines' line 7: the reader's segment, the tail, the kept searches, an agent's pages — each with
+//      its bound (the format's maxima) and an enforcer its file defines; the hub's memory census asks the engine's coldCensus.
 // Run: node scripts/test-channel-cold-scale.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -422,6 +427,53 @@ try {
     ok(r.afterScreen.kicks >= 2, `RED (today's first screen, in a copy): the digest kicks ${r.afterScreen.kicks} archives' reads before anybody asked`, r);
   }
 
+  console.log('D1 THE TWO JOURNAL LINES (unit D, 主开发 r9321): one line at an account\'s ready and one at a merge — the hub\'s own words, dark until the switch');
+  {
+    const th = (i) => ({ id: `d${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
+    const leg = async (tag, mod = CS) => {
+      const said = [], log = { log: (l) => said.push(String(l)), warn() {}, error() {} };
+      const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
+      const s1 = mod.createColdStore({ dir, writer: Wr, log, segOf: safeSeg }).start(); stores.push(s1);
+      await s1.ready(ACCT, KNOWN);   // a new archive: nothing built, nothing said
+      await s1.land(ACCT, Array.from({ length: 300 }, (_, i) => th(i))); await s1.settled(ACCT);
+      await s1.land(ACCT, Array.from({ length: 200 }, (_, i) => th(300 + i))); await s1.settled(ACCT);
+      const merged = said.filter((l) => /a cold archive merged a landing/.test(l));
+      const s2 = mod.createColdStore({ dir, writer: Wr, log, segOf: safeSeg }).start(); stores.push(s2);
+      await s2.ready(ACCT, KNOWN);   // the next start BUILDS the archive of two segments: the ready line
+      const ready = said.filter((l) => /a cold archive is ready/.test(l));
+      const dark = [], s3 = mod.createColdStore({ dir: path.join(ROOT, `${tag}-dark`), writer: Wr, log: { log: (l) => dark.push(l), warn() {}, error() {} }, segOf: safeSeg }); stores.push(s3);
+      let refused = null;
+      try { await s3.ready(ACCT, KNOWN); } catch (e) { refused = e && e.code; }   // never started: the switch off
+      return { merged, ready, dark: dark.length, refused };
+    };
+    const g = await leg('journal');
+    ok(g.merged.length === 2 && /merged a landing: acct-made-up — 200 threads in \d+ ms; its generation now 500 threads in 2 segments$/.test(g.merged[1])
+      && g.ready.length === 1 && /is ready: acct-made-up — 500 threads in 2 segments, \d+ bytes read, built in \d+ ms; 0 hot keys shadowed in \d+ ms; the arrays' sum [\d.]+ of \d+ MB$/.test(g.ready[0]) && g.dark === 0 && !!g.refused,
+      `D1 a merge says «${g.merged[1]}»; the next start's build says «${g.ready[0]}»; a store never started says nothing (${g.dark} lines, its ready refused «${g.refused}»)`, g);
+    const QUIET = MC.load(STORE_REL, anchored(fs.readFileSync(path.join(REPO, STORE_REL), 'utf8'), '  const note = (line) => { try { (log.info || log.log || console.log).call(log, line); } catch { } };\n', '  const note = () => { };\n', "today's store: no line"), 'no-lines');
+    const r = await leg('journal-red', QUIET);
+    ok(r.ready.length === 0 && r.merged.length === 0, `RED (today's store, in a copy — a presence red, no count to grow): ${r.ready.length} ready lines, ${r.merged.length} merge lines`, r);
+  }
+
+  console.log('D2 THE CENSUS ROWS (unit D, the ten lines\' line 7): the reader\'s segment and the tail, the kept searches and an agent\'s pages — each with its bound, the format\'s maxima the worst case, and what enforces it; the hub asks them');
+  {
+    const SRC = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+    const defined = (q) => { const m = /^(src\/[\w./-]+\.js)#([\w$]+)$/.exec(String(q)); if (!m) return false; return new RegExp(`(?:function\\s+${m[2]}\\b|\\b${m[2]}\\s*=\\s*(?:function|\\())`).test(SRC(m[1])); };
+    const th = (i) => ({ id: `q${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
+    const dir = path.join(ROOT, 'census'); fs.mkdirSync(dir, { recursive: true });
+    const s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg }).start(); stores.push(s);
+    await s.ready(ACCT, KNOWN);
+    await s.land(ACCT, Array.from({ length: 300 }, (_, i) => th(i))); await s.settled(ACCT);
+    await s.land(ACCT, Array.from({ length: 200 }, (_, i) => th(300 + i))); await s.settled(ACCT);
+    const files = fs.readdirSync(dir, { recursive: true }).map(String).filter((x) => /seg-\d+\.vsc$/.test(x)).map((x) => fs.statSync(path.join(dir, x)).size);
+    const rows = s.cacheCensus(), seg = rows.find((x) => x.name === 'channel cold reader segment'), tail = rows.find((x) => x.name === 'channel cold tail');
+    const w = await engineWorld('census-eng', 30);
+    const erows = w.e.coldCensus(), kept = erows.find((x) => x.name === 'channel cold kept scans'), ag = erows.find((x) => x.name === 'channel cold agent pages');
+    const four = [seg, tail, kept, ag], bad = four.filter((x) => !(x && x.ceiling > 0 && x.enforced && x.enforced.by.length && x.enforced.by.every(defined)));
+    const wired = /ch\.coldCensus\(\)/.test(SRC('server.js'));
+    ok(!bad.length && seg.bytes === Math.max(...files) && seg.count === files.length && tail.count === 0 && seg.ceiling > Math.max(...files) && erows.some((x) => x.name === 'channel cold arrays') && wired,
+      `D2 the reader's segment ${seg && seg.bytes} bytes of ${seg && seg.ceiling} (the largest of ${files.length}), the tail ${tail && tail.count} (all merged), the kept searches ${kept && kept.count}, an agent's pages bound ${ag && ag.ceiling} — each enforced by a function its file defines; the hub's census asks the engine (server.js)`, { bad: bad.map((x) => x && x.name), wired });
+  }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
   await Promise.all(stores.map((s) => s.stop().catch(() => { })));
