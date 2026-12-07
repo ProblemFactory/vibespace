@@ -34,6 +34,9 @@ import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedPro
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
+// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
+// private, removed with the suite (never the machine's shared temp folder)
+const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
 const Ff = require('../src/browser-facts.js'), B = require('../src/browser-profiles.js'), O = require('../src/browser-orphans.js');
@@ -112,7 +115,7 @@ async function census(worlds, rowsP = null) {
 const PORT = await freePort();
 const pages = http.createServer((req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(`<!doctype html><title>EL ${req.url}</title><p>the page at ${req.url}</p>`); }).listen(PORT, '127.0.0.1');
 const U = (p) => `http://127.0.0.1:${PORT}${p}`;
-const ab = (args, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT] }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
+const ab = (args, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); execFile(REAL_AB, args, { env: driverEnv(env, { tmp: ownTmp(ROOT), roots: [ROOT] }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
 
 // ── a world: a private home, runtime dir, temp dir and data dir under the root ──
 const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3' };
@@ -144,7 +147,7 @@ function tapRuntime(rt, calls) {
   return proxy;
 }
 const tmpOnce = (w) => () => { if (!w.tmp) w.tmp = Ff.makeBrowserTmpDir({ dataDir: w.dataDir, log: w.log }); return w.tmp; };
-const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
+const composer = (w) => BE.create({ dataDir: w.dataDir, serverSetting: w.setting, homeDir: w.KH, env: w.env, log: w.log, socketDirBase: path.join(w.D, 's'), facts: Ff.createBrowserFacts({ env: driverEnv(w.env, { tmp: ownTmp(ROOT), roots: [ROOT] }), pinned: Ff.cliPinReader(w.dataDir) }) });
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
