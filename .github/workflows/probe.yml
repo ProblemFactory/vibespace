@@ -1,0 +1,155 @@
+# THE HAND-STARTED HOSTED PROBE (主开发 r9859 (5), lane bl-ci, 2026-12-07). A hosted-only red that needs one print used to wait a day
+# for the next daily run. This workflow runs NAMED heavy suites a counted number of times (1 to 5) on the hosted runner, through the
+# tree's own heavy form (scripts/ci.mjs --heavy --probe-args=<file>: the names and the count, each run in a markers folder of its own), at the ref it is
+# started on. STARTED BY HAND ONLY (workflow_dispatch): nothing on a push, nothing on a timer, no fast job, no mirror (the push road's
+# verdicts read ci.yml's runs alone, scripts/ci.mjs judgeMirrorRun). ONE PROBE AT A TIME (its concurrency group: one running and at most
+# one pending; a probe started while another is pending REPLACES the pending one, GitHub's rule — never two at once).
+# Used on a branch outside ci/ (probe/<name>), pushed and started by the integrator on the coordinator's word.
+# Every name is judged by ci.mjs before anything runs (probeRefusals): a fast row, the one real-turn row, a by-word or never row, a
+# self-hosted row and an unknown name are each refused by name, and the probe starts nothing.
+# THE ENVIRONMENT: no secret. The setup steps are the heavy shards' own (ci.yml heavy-shards, copied, Node 22); the suite step carries
+# what the heavy shards' suite step carries (VS_UI_SHOTS_DIR, VS_NO_REAL_CLI '1', VS_REAL_CLI_SANCTIONED), never the CI sign-in, plus
+# nothing else: the two inputs are written to a file by a step of their own and read by ci.mjs from it — never into a command line,
+# never into the suite step's environment.
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: 'the heavy suites, comma-joined: each a hosted heavy row of this tree'
+        required: true
+        type: string
+      count:
+        description: 'how many times each runs, 1 to 5'
+        required: true
+        type: choice
+        options: ['1', '2', '3', '4', '5']
+        default: '1'
+permissions:
+  contents: read
+concurrency:
+  group: probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    name: probe
+    runs-on: ubuntu-26.04
+    # 30 (r9859 (iii)): a probe is a few named suites, a few times — a longer one is two probes
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 3
+      - uses: actions/setup-node@v4
+        timeout-minutes: 3
+        with:
+          node-version: 22
+      - name: Install dtach (session persistence layer the boot smokes need)
+        run: bash scripts/ci-apt.sh dtach
+        # 7 (B-4a3b, B-3f60, r3181's small): the worst path fits — a stalled first update (40 s), the second mirror's (80 s), once more after a 20 s pause (80 s), the install and its one more try (80 s each): 380 s
+        timeout-minutes: 7
+      # CJK fonts (lane-mirror-197, 2.369.198): the runner image ships DejaVu +
+      # Liberation and NO CJK family, so every zh / ja glyph the chrome suites
+      # measure was DejaVu's fallback box — narrower than the glyph a Chinese or
+      # Japanese user sees. The zh / ja "drawn whole" censuses were blind here
+      # (a box that fits under tofu can be cut under Noto Sans CJK, what users
+      # and this project's own machine render), and a control whose premise was
+      # "the pre-fix rule cuts this ja line at 360 px" went red for the font
+      # alone. Users have CJK fonts; the runner gets the same family. The
+      # controls stay font-independent regardless (test-channel-threads-ui ⑥).
+      # THE ONE FONTS ROAD (lane ci-cjk-fonts, 2.369.346): `apt install fonts-noto-cjk` took 3–6 s where the azure mirror
+      # served it and 11–21 min where it did not (2026-10-23: 4 of 6 shards on a branch run, 2 of 6 on the .345 master
+      # mirror — its heavy 4/6 cancelled at 45 with 22 min left for 25 min of suites).
+      # scripts/ci-fonts.sh fetches the SAME bytes — the four TTCs at the noto-cjk tag the runner's .deb repacks, each
+      # sha256-pinned and verified before install; this cache keeps them, keyed on that file, so a hit is a sha256 check
+      # (a stalled restore is a miss after 2 min, never a wait). --system makes them every HOME's, as apt's were (the
+      # suites' servers run under scratch HOMEs). No apt fallback: a second road would hide the first one's failure.
+      - name: Cache the pinned CJK fonts
+        uses: actions/cache@v4
+        timeout-minutes: 3
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
+        with:
+          path: ~/.local/share/fonts/noto-cjk
+          key: noto-cjk-${{ hashFiles('scripts/ci-fonts.sh') }}
+      - name: Install CJK fonts (the runner measures zh / ja text as users see it)
+        run: bash scripts/ci-fonts.sh --system
+        timeout-minutes: 6
+      # THE gh GRAMMAR CENSUS IS REQUIRED HERE TOO (主开发 r2300): test-vault-run-model-gh (heavy, the census moved from the fast
+      # suite by r2048) re-parses the LIVE gh against the pin; the fast job's two steps below, copied unchanged (their why is there).
+      - name: Cache the pinned gh
+        uses: actions/cache@v4
+        timeout-minutes: 3
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
+        with:
+          path: ~/.cache/vs-gh-pinned
+          key: gh-pinned-2.102.0-linux-amd64-bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386
+      - name: Install the pinned gh 2.102.0 (the gh grammar census is reviewed at it)
+        timeout-minutes: 3
+        env:
+          GH_PIN_VERSION: 2.102.0
+          GH_PIN_SHA256: bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386
+        run: |
+          set -euo pipefail
+          had=$( (gh --version 2>/dev/null || true) | sed -n 's/^gh version \([^ ]*\).*/\1/p')
+          tgz="gh_${GH_PIN_VERSION}_linux_amd64.tar.gz"; c="$HOME/.cache/vs-gh-pinned"; mkdir -p "$c"
+          [ -s "$c/$tgz" ] || curl -fsSL --retry 5 --connect-timeout 20 --max-time 120 -o "$c/$tgz" "https://github.com/cli/cli/releases/download/v${GH_PIN_VERSION}/${tgz}"
+          echo "${GH_PIN_SHA256}  $c/$tgz" | sha256sum -c --strict - || { rm -f "$c/$tgz"; echo "::error::the gh ${GH_PIN_VERSION} tarball is not the pinned sha256"; exit 1; }
+          d="$RUNNER_TOOL_CACHE/vs-gh-pinned/$GH_PIN_VERSION"; rm -rf "$d"; mkdir -p "$d"; tar -xzf "$c/$tgz" -C "$d" --strip-components=1
+          [ "$("$d/bin/gh" --version | sed -n 's/^gh version \([^ ]*\).*/\1/p')" = "$GH_PIN_VERSION" ] || { echo "::error::the unpacked gh is not ${GH_PIN_VERSION}"; exit 1; }
+          echo "$d/bin" >> "$GITHUB_PATH"
+          echo "gh pinned ${GH_PIN_VERSION} (runner had ${had:-none})"
+      - name: Install claude CLI, the tree's pinned build (B-28b1, scripts/ci-claude.mjs pin, as the fast job)
+        run: pin="$(node scripts/ci-claude.mjs pin)" && bash scripts/ci-npm.sh install -g "@anthropic-ai/claude-code@$pin"
+        timeout-minutes: 5
+      # B-ba47 pick B (the coordinator's r1139): the run NAMES the claude it installed, by the handed VS_CLAUDE_BIN — the fenced
+      # legs (test-claude-steer-chrome §A, test-claude-wrapper-queue §A) that do not find a NAMED program are RED, never a skip
+      - name: Name the installed claude
+        run: echo "VS_CLAUDE_BIN=$(command -v claude)" >> "$GITHUB_ENV"
+        timeout-minutes: 1
+      # the ONE npm door (see the fast job): installs retried, suites never
+      - name: npm ci (3 attempts on a registry blip)
+        run: bash scripts/ci-npm.sh ci
+        timeout-minutes: 6
+      # Runner images ship Chrome; the chrome suites SKIP with a reason if a
+      # future image drops it, so this never becomes a silent pass.
+      #
+      # --dirty-ok (round 2): here the EXIT CODE is the signal — the runner is
+      # thrown away, so the `data/ci-heavy/<sha>` marker nobody will ever read
+      # is not what this job is for. Locally that refusal is the point (it
+      # stops a developer spending 16 minutes to be told the run could not
+      # produce the verdict they were told to produce); in Actions it would
+      # only turn "some step touched a tracked file" into a red gate.
+      #
+      # BECAUSE THE EXIT CODE IS THE SIGNAL, no "no verdict" path may return 0
+      # (round 4): 0 green · 1 red · 2 refused · 3 never got the machine lock ·
+      # 4 ABORTED. A suite that CRASHES (a V8 heap-limit OOM is SIGABRT, the
+      # kernel OOM killer is SIGKILL) is a RED here, not a supersession — that
+      # confusion is what once showed this job a green tick for a tier that
+      # crashed and then ran nothing.
+      # the chrome suites' pictures folder, made before the first suite (B-ba47: /tmp, off the account home — see VS_UI_SHOTS_DIR below)
+      - name: Make the chrome suites' pictures folder
+        run: mkdir -p /tmp/ci-ui-shots
+        timeout-minutes: 1
+      - name: Write the probe's names and count to a file (the inputs reach no command line and no suite's environment)
+        run: printf '%s\n%s\n' "$PROBE_SUITES" "$PROBE_COUNT" > "$RUNNER_TEMP/probe.args"
+        env:
+          PROBE_SUITES: ${{ inputs.suites }}
+          PROBE_COUNT: ${{ inputs.count }}
+        timeout-minutes: 1
+      - run: node scripts/ci.mjs --heavy --dirty-ok --host=hosted --probe-args="$RUNNER_TEMP/probe.args"
+        env:
+          VS_UI_SHOTS_DIR: /tmp/ci-ui-shots
+          VS_NO_REAL_CLI: '1'
+          VS_REAL_CLI_SANCTIONED: 'test-claude-steer-chrome §A; test-claude-wrapper-queue §A'
+      - name: Upload the probe's fail and skip logs + chrome-suite screenshots (every run, green or red)
+        if: always()
+        uses: actions/upload-artifact@v4
+        timeout-minutes: 5
+        with:
+          name: probe-${{ github.sha }}-attempt${{ github.run_attempt }}
+          path: |
+            data/ci-heavy/**/fail-logs/*.log
+            /tmp/ci-ui-shots/
+          if-no-files-found: ignore
+          retention-days: 7
