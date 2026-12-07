@@ -1053,7 +1053,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
     { const engNoId = M.load(ENG_REL, anchored(engText, "  if (!(s.claudeSessionId || s.backendSessionId)) return { ok: false, code: 'no-id', status: 409, ...base };", "  /* RED: no id refusal */", 'the plan without its no-id refusal'), 'terminal-plan-noid');
       const w = termWorld({ D: PAYING, Q: BILLS_NONE }, engNoId), sid = 'sess-term-noid-red'; conv(w, sid, { mode: 'terminal' }); waitOnce(w, sid); const s = w.sessions.get(sid); delete s.claudeSessionId; delete s.backendSessionId;
       const p = w.eng.terminalMovePlan('webui:' + sid);
-      ck(`B-ca30 unit 2 follow RED (r9776 (2), the plan without its no-id line): a conversation with no id is offered a move (${p.code || 'ok'})`, p.code !== 'no-id', p); }
+      ck(`B-ca30 unit 2 follow RED (r9776 (2), the plan without its no-id line): a conversation with no id is offered a move (${p.code || 'ok'} onto ${p.to})`, p.ok === true && p.to === w.id.Q, p); }   // r9868 (a): the plan stands
     // (r9719 (b)) A CROSS WISH SURVIVES A KIND FLIP: the re-file at the flip carries it — the plan still refuses «cross-move»
     { const w = termWorld({ D: PAYING, Q: BILLS_NONE }), sid = 'sess-term-xflip'; conv(w, sid, { mode: 'terminal' });
       quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q, go: () => 'no-page' })));   // the pass's own cross wish (its go)
@@ -1096,7 +1096,7 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
       quietSync(() => w.eng.sendColdRestart(w.P, target(sid, { to: w.id.Q, go: () => 'no-page' })));
       fs.rmSync(w.am.sessionPoolLinkPath(w.P, sid), { force: true }); quietSync(() => w.eng.closeTerminalPayingItems());
       const p = w.eng.terminalMovePlan('claude:c-' + sid);
-      ck(`B-ca30 unit 2 follow RED (r9776 (5), the wish dropped at the flip): the plan offers that member with no «cross-move» (${p.code || 'ok'})`, p.code !== 'cross-move', p); }
+      ck(`B-ca30 unit 2 follow RED (r9776 (5), the wish dropped at the flip): the plan offers that member with no «cross-move» (${p.code || 'ok'} onto ${p.to})`, p.ok === true && p.to === w.id.Q, p); }   // r9868 (a): the plan stands, offering the wished member
     // r9776 (d) + (6): THE WORDS FOR AN ANSWER THAT NEVER CAME — what the dialog shows for a null answer promises no restart; an in-flight
     // with no time known says only that nothing more is asked
     { const dlg = fs.readFileSync(path.join(REPO, 'src/lib/pool-terminal-move-dialog.js'), 'utf8');
