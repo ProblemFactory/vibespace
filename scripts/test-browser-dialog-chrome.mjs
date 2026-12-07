@@ -56,9 +56,9 @@ const skip = (n) => { skipped++; console.log('  ⊘ SKIP ' + n); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 5000, step = 20) { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return null; await sleep(step); } }
 const ROOT = scratch('bstuck-chrome');
-const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ownTmp(ROOT) });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders (each world hands its own HOME and runtime folder)
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-BASE_ENV.TMPDIR = path.join(ROOT, 'tmp'); fs.mkdirSync(BASE_ENV.TMPDIR, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
+const ROOT_TMP = path.join(ROOT, 'tmp'); fs.mkdirSync(ROOT_TMP, { recursive: true, mode: 0o700 });   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's — the scrub on the next line sets it as TMPDIR (driverEnv's tmp), the shipped CLI's run directory included
+const BASE_ENV = driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ROOT_TMP });   // B-1279 (主开发 r8537 F4): never the session's bus, displays, runtime or temp folders (each world hands its own HOME and runtime folder)   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays
 // B-1279 (主开发 r8217 / r8222): EVERY KIND this suite starts, by a fact the run holds — never a listing of the machine's processes.
 // - each world's keeper record (ROOT/<world>/data/browser-profiles.json, tied by its socket folder under ROOT): the driver's daemon
 //   with its process group, the browser it recorded, and their own children read while they live (the product's own stop leaves no crash handler
@@ -113,7 +113,7 @@ armSignalEnd(() => { cleanup(); return endDone; });   // B-1279 (主开发 r8537
 // the push shell's PATH has data/bin first, where `agent-browser` is the shim (exit 2), so a bare-name probe skipped this
 // whole suite on every post-push heavy run while the keeper under test resolved the real CLI itself
 const REAL_AB = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+let ver = null; try { ver = REAL_AB ? execFileSync(REAL_AB, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
 if (!ver) { skip(`${DRIVER.skip} no real agent-browser resolves on PATH past the shim (PATH=${BASE_ENV.PATH || ''})`); console.log(`\nALL PASS (${pass}, ${skipped} skipped)`); process.exit(0); }
 console.log(`agent-browser: ${REAL_AB} (${ver})`);
 

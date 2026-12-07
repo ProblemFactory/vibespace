@@ -110,9 +110,6 @@ import { tiedUnder, createHeld, holdBrowserRecords, endHeld, holdSocketDaemons, 
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { frontState, becameFront, frontShot } from './cdp-front-shot.mjs';   // a picture is of the page in front (r1125)
 import { verdictOf, gateOf } from './lib/check.mjs';
-// B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
-// private, removed with the suite (never the machine's shared temp folder)
-const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const M = require('../src/browser-mediation.js');
@@ -149,7 +146,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const XDG0 = scratch('mcx'); fs.mkdirSync(XDG0, { recursive: true, mode: 0o700 });
 const FACTS = require('../src/browser-facts.js');   // B-1279: the module's own reference (each leg's `Ff` is block-scoped)
 const ROOT = scratch('browser-mediation-chrome');
-const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: ownTmp(ROOT) }), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own
 /** B-1279 (主开発 r8537 F3): a keeper's stop with the suite's own bound (30 s), said when it runs out or fails; `must` keeps a leg's
  *  own red (a late or failed stop throws into the leg, as an unbounded throwing stop did) */
 async function stopBounded(k, id, opts, { must = false } = {}) {
@@ -160,7 +156,7 @@ async function stopBounded(k, id, opts, { must = false } = {}) {
 }
 function cliTmpOf(root) { const d = path.join(root, 'cli-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; } // B-2241 (主开发 r5680): the shipped CLI's TMPDIR is this suite's own, so its run directory <TMPDIR>/vibespace-browser-cwd-<uid> is never the machine-shared /tmp one
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
-BASE_ENV.TMPDIR = cliTmpOf(ROOT);   // B-1279 (主开发 r8537 F4) with B-2241: the temp folder every program of the run is handed is the run's own, never the session's
+const BASE_ENV = { ...driverEnv(Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('AGENT_BROWSER_') && !k.startsWith('VIBESPACE_'))), { roots: [ROOT], tmp: cliTmpOf(ROOT) }), XDG_RUNTIME_DIR: XDG0 };   // B-1279 (主开发 r8537 F4): never the session's bus, displays or temp folder; the runtime folder the run's own   // 主开发 r9710: ONE folder — the root cleared first, then the scrub handed the temp folder that stays (its cli-tmp, B-2241)
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });
 // r4 (takeover finding 2): vibespace-browser reads the ACCOUNT's home off its passwd entry, never $HOME — a
 // run whose scratch HOME stands in for the account's injects the passwd answer with a preload (the path baked
@@ -247,7 +243,7 @@ function driverDaemonsUnder(roots, env = BASE_ENV) {
       for (const d of [path.join(nd, ns, 'run'), path.join(nd, ns)]) { let fsn = []; try { fsn = fs.readdirSync(d); } catch { } for (const f of fsn) { const b = f.replace(/\.[^.]*$/, ''); if (b) names.add(b); } }
       for (const sn of names) {
         const e = { ...env, HOME, AGENT_BROWSER_SOCKET_DIR: path.dirname(nd), AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_SESSION: sn, AGENT_BROWSER_JSON: '1' };
-        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots, tmp: ownTmp(roots[0]) }), encoding: 'utf8', timeout: ASK_MS, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
+        let out = ''; try { out = execFileSync(bin, ['session', 'info', '--json'], { env: driverEnv(e, { roots }), encoding: 'utf8', timeout: ASK_MS, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (x) { out = String((x && x.stdout) || ''); }
         let a = null; try { const j = JSON.parse(String(out).trim().split('\n').pop()); a = j && j.data && typeof j.data === 'object' ? j.data : null; } catch { }
         const id = ownDaemon(a, roots); if (id && !ids.some((x) => x.pid === id.pid)) ids.push(id);
       }
@@ -1244,7 +1240,7 @@ console.log('— ④ naive study 2: the real keeper + the real binary — two se
       holdWorld(KR); await stopBounded(kk, bank.id);
       const HUMAN = fs.existsSync('/opt/google/chrome/chrome') ? '/opt/google/chrome/chrome' : CHROME;
       const lockPid = (dir) => { try { return Number((/-(\d+)$/.exec(fs.readlinkSync(path.join(dir, 'SingletonLock'))) || [])[1]) || null; } catch { return null; } };
-      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'human-home'), runnerNames: false }) }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
+      const humanOn = async (dir) => { const h = spawn(HUMAN, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', `--user-data-dir=${dir}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(process.env, { tmp: cliTmpOf(ROOT), roots: [ROOT], home: path.join(ROOT, 'human-home'), runnerNames: false }) }); procs.add(h); for (let i = 0; i < 200 && lockPid(dir) !== h.pid; i++) await sleep(25); return h; };
       const killHuman = async (h) => { holdKid(h, 'the person\'s Chrome'); endChild(h, 'SIGKILL', { group: true }); for (let i = 0; i < 100 && Ff.pidAlive(h.pid); i++) await sleep(30); procs.delete(h); };
       const h1 = await humanOn(bank.dir);
       let eH = null; try { await kk.start(bank.id, { why: 'the agent\'s next verb' }); } catch (e) { eH = e; }
@@ -1459,7 +1455,7 @@ console.log('— ⑨ lane browser-surfaces: the real agent-browser on the FAKE K
   const D9 = require('../src/server/browser-dialogs.js');
   // the product's own resolver (past the VibeSpace shim — the push shell's PATH has data/bin first)
   const REAL9 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  let ver9 = null; try { ver9 = REAL9 ? execFileSync(REAL9, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver9) skip(`${DRIVER.skip} ⑨ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the surfaces leg needs it`);
   else await (async () => {
     const KR = scratch('mc9'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1545,7 +1541,7 @@ console.log('— ⑨b lane engine-spi-egress: the real agent-browser on the fake
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D9 = require('../src/server/browser-dialogs.js');
   const REALg = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  let verg = null; try { verg = REALg ? execFileSync(REALg, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!verg) skip(`${DRIVER.skip} ⑨b no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the egress leg needs it`);
   else await (async () => {
     const KR = scratch('mc9g'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
@@ -1637,7 +1633,7 @@ console.log('— ⑩ lane browser-login (r22): the real agent-browser on the FAK
   const Kk = require('../src/server/browser-keeper.js'), Ff = require('../src/browser-facts.js');
   const D10 = require('../src/server/browser-dialogs.js'), BL10 = require('../src/browser-login.js'), VE10 = require('../src/server/vault-engine.js');
   const REAL10 = (() => { try { return Ff.binaryResolver('agent-browser', BASE_ENV)(); } catch { return null; } })();
-  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { tmp: ownTmp(ROOT), roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
+  let ver10 = null; try { ver10 = REAL10 ? execFileSync(REAL10, ['--version'], { encoding: 'utf8', timeout: 8000, env: driverEnv(BASE_ENV, { roots: [ROOT], home: path.join(ROOT, 'probe-home') }) }).trim() : null; } catch { }
   if (!ver10) skip(`${DRIVER.skip} ⑩ no real agent-browser resolves past the shim (PATH=${BASE_ENV.PATH || ''}) — the login leg needs it`);
   else await (async () => {
     const KR = scratch('mc10'); fs.rmSync(KR, { recursive: true, force: true }); WORLD_ROOTS.push(KR);
