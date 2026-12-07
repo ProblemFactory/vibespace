@@ -496,7 +496,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // 主开发 r7397 (3): a new conversation placed on an account a person marked reset, as that mark's one proof — said where it starts
         if (msg.billing && msg.billing.proof) { try { showToast(t('Started on {name}: you marked it reset, not yet confirmed — its first turn tells.', { name: String(msg.billing.proof.name || '').slice(0, 80) }), { duration: 9000 }); } catch { } }
         // B-4373 unit C (主开发 r7362): the line after a create on a member-bound pool — which account was picked, on what reading and how old
-        if (msg.billing && msg.billing.pool && msg.billing.pick) { try { const w = boundPickWords(msg.billing.pick, { t, member: msg.billing.name || '', pool: msg.billing.pool.name || '' }); if (w) showToast(w, { duration: 9000 }); } catch { } }
+        if (msg.billing && msg.billing.pool && msg.billing.pick) { try { const w = boundPickWords(msg.billing.pick, { t, member: msg.billing.name || '', pool: msg.billing.pool.name || msg.billing.pool.id || '' }); if (w) showToast(w, { duration: 9000 }); } catch { } }
         // The pre-resume sweep STOPPED another process that was writing this
         // conversation (2.276.0). That is destructive by design — say it, so a
         // terminal that just died elsewhere is explained rather than mysterious.

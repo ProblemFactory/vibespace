@@ -137,6 +137,9 @@ export function keptAccountOf(rows, backend, id) {
 export function i18nParams(i) {
   const p = { ...((i && i.params) || {}) };
   for (const k of (i && Array.isArray(i.words) ? i.words : [])) if (typeof p[k] === 'string') p[k] = t(p[k]);
+  // B-4373 unit C (主开发 r10031 R3): `instants` = the param names that hold an INSTANT (ms) — said in the page's own near-date words
+  // (its clock, and its day when it is not today), never a raw time string
+  for (const k of (i && Array.isArray(i.instants) ? i.instants : [])) if (Number(p[k]) > 0) p[k] = stampAt(Number(p[k]), { words: true });
   return p;
 }
 /** THE ONE ACCOUNT A RESUME GOES TO (r2 — the Resume press's verdict, the create, the create-failure re-check all read
