@@ -9,6 +9,9 @@
 //   ④ the REAL MountManager over stubbed probes: the verdict line + metric per strike, a named teardown, list().probe;
 //     the child resolver (a drive child never reads the s3 row's flag)
 //   ⑤ patched-copy controls: the verdict line removed ⇒ red · strikes 1 ⇒ red · the child resolver reverted ⇒ red
+//   ⑧ 主开发 r9711 / r9714 / r9718: a HUNG ROOT CHECK whose daemon's own door answered the sweep's one ask is not dead (limited · paced ·
+//     unreachable · unanswered, every verdict on the episode's one clock, the path held, the words true); a held check is one check; no
+//     door (a kernel mount, an absent socket) keeps the release's count
 //   (主开发 r8973: the legs count only the hub's own VERDICT lines — LIVENESS.verdictLine's form — and keep everything else the
 //   sweep caught to print it: a stray warning at a loaded moment neither fills the count nor hides in it)
 import fs from 'node:fs';
@@ -116,8 +119,8 @@ const oldRule = (w, row) => w.list.state === 'hung' && !(w.cpuTicks >= 30) && 1 
   ok(u.verdict === 'paced' && u.words.key === 'pacedQueue' && JSON.stringify(u.words.vars) === '{"m":41}' && /^\[mounts\] od paced: attr 4ms · list hung · backend 2000ms · cpu \+0 · strike 0\/2 — paced by its own request limit: 41 calls waiting in the daemon's rate limit \(2 a second\)/.test(line),
     `① the rate NOT read ⇒ the words without it (${u.words.key}, never a typed rate); the journal line names the count and the rate: «${line}»`);
   const en = L.wordsFor('paced', 'en', { r: 2, m: 41 }), zh = L.wordsFor('paced', 'zh', { r: 2, m: 41 }), ja = L.wordsFor('paced', 'ja', { r: 2, m: 41 });
-  ok(en.includes('paced at 2 a second, with 41 waiting their turn; it goes on by itself') && L.wordsFor('paced', 'en', { r: 2, m: 1 }).includes('with 1 waiting their turn') && zh.includes('每秒 2 个') && zh.includes('41 个') && ja.includes('毎秒 2 件') && ja.includes('41 件'),
-    `① the row says it in the person's language — «${en}» · «${zh}» · «${ja}»`);
+  ok(en.includes('paced at 2 a second, with 41 waiting their turn; kept connected') && !/by itself/.test(en) && L.wordsFor('paced', 'en', { r: 2, m: 1 }).includes('with 1 waiting their turn') && zh.includes('每秒 2 个') && zh.includes('41 个') && ja.includes('毎秒 2 件') && ja.includes('41 件'),
+    `① the row says it in the person's language, promising nothing (主开发 r9718 M5: no «by itself») — «${en}» · «${zh}» · «${ja}»`);
 }
 {
   // 主开发 r9278 (5): THE FRAMES' NAMES PINNED against the published source's own text, quoted in the kb WITH THE VERSION — each name in
@@ -601,6 +604,206 @@ async function killedLegs(MM, tag) {   // the merged B-f230: a hung process stop
   const LC = require(MC.write('src/mount-liveness.js', editAnchor(lsrc, fromC, '  const still = false;', "src/mount-liveness.js"), 'noheld'));
   const hc = heldSeq(LC);
   ok(hc[1].state.wedged === 0 && hc[1].strikes.n === 0 && !hc[3].teardown, '⑦ CONTROL: the held chain removed ⇒ «hung (still)» resets to 0/0 and the wedge never parks (red)', JSON.stringify(hc.map((v) => [v.verdict, v.strikes])));
+}
+
+// ── ⑧ 主开发 r9711 / r9714 / r9718: a HUNG ROOT CHECK whose daemon's own DOOR (its control socket) answered the sweep's one ask (its
+// profile) is NOT DEAD — the owner's OneDrive on 2.369.436: ONE `ls -d` child, still asleep in the kernel at the second sweep («hung
+// (still)»), made both strikes 54 s apart and its «cpu +0» witnessed nothing ⇒ torn down while its daemon lived. Each RED is the RELEASE's
+// road in a copy (the door's road out of the table), the release's own words quoted from 7a58503bd, or an untrue rule named in its leg.
+console.log('⑧ r9711 / r9718: a hung root check whose door answered is not dead — every verdict on a clock, the path held, the words true');
+{
+  const T0 = 1e6, M = 60e3, BOTH = { waiter: true, sleeper: true }, NONE8 = { waiter: false, sleeper: false };
+  const RH = (now, { held = false, door = 'answered', backend = 'skipped', pacer = null, paced = null, cpu = 0, win = null, cut = false } = {}) => ({ daemonAlive: true, now, cpuTicks: cpu, ...(win != null ? { cpuWindowMs: win } : {}),
+    attr: { state: 'hung', ms: held ? 54000 : 6000, held }, list: { state: 'skipped', ms: 0 }, backend: { state: backend, ms: backend === 'skipped' ? 0 : 2000 }, door, pacer, paced, cut });
+  const vs = (seq) => seq.map((x) => x.verdict + (x.teardown ? '+TEARDOWN' : '')).join(' · ');
+  const lsrc8 = fs.readFileSync(path.join(REPO, 'src/mount-liveness.js'), 'utf8');
+  const tableCopy = (from, to, tag) => require(MC.write('src/mount-liveness.js', editAnchor(lsrc8, from, to, 'src/mount-liveness.js'), tag));
+  const REL = tableCopy("    if (w && w.door === 'answered') {", '    if (false) {', 'r9711-release');   // THE RELEASE's road: the door never read
+  const HOLD = L.ROOT_HOLD.blockMs;
+  const seqOf = (n, f) => Array.from({ length: n }, (_, k) => f(k));
+
+  // (a) THE SCENE: the provider throttles; the root check hangs (fresh, then held four sweeps), the door's profile shows the pacer waiting —
+  // «limited», ONE sentence wherever it is reached (r9718 M5: the release's, «it does not answer for now»), the path held (M3)
+  const scene = [RH(T0, { pacer: BOTH }), ...[1, 2, 3, 4].map((k) => RH(T0 + 54e3 + (k - 1) * M, { held: true, pacer: BOTH }))];
+  const a = run(L, scene), ar = run(REL, scene);
+  ok(a.every((x) => x.verdict === 'limited' && !x.teardown && !x.park && x.blockMs === HOLD && x.strikes.n === 0 && x.words.key === 'limited') && a[4].state.limitedSince === T0 && a[4].state.rootSince === T0,
+    `⑧ (a) the root check hung five sweeps (fresh, then held), the door answered with the pacer waiting ⇒ ${vs(a)} — no strike, no teardown, no park, the path held ${HOLD / M} min at each, ONE episode clock`);
+  ok(vs(ar) === 'dead · dead+TEARDOWN · dead · dead+TEARDOWN · dead', `⑧ (a) RED (the release's road, a copy): ${vs(ar)} — the held check's second strike tore a live daemon down 54 s after the first`);
+
+  // (b) «UNANSWERED» (M1 «answered»): the door answered, nothing waits, the provider ANSWERED a fresh check — its 15 min, then TODAY's
+  // strike road past the bound: strike 1 («the next check»), the teardown naming its cause and minutes (M7); the row's minutes are the
+  // ONE deadline the code acts on (M6): the first sweep says 16, and the teardown comes at the 16th minute
+  const quiet = seqOf(17, (k) => RH(T0 + k * M, { held: k > 0, backend: 'ok', pacer: NONE8 }));
+  const b = run(L, quiet), br = run(REL, quiet);
+  const left = b.slice(0, 15).map((x) => x.words.vars.min);
+  ok(b.slice(0, 15).every((x) => x.verdict === 'unanswered' && !x.teardown && x.strikes.n === 0 && x.blockMs === HOLD && x.words.key === 'unanswered') && left.join() === '16,15,14,13,12,11,10,9,8,7,6,5,4,3,2'
+    && b[15].verdict === 'dead' && !b[15].teardown && b[15].strikes.n === 1 && b[15].words.key === 'unansweredNext' && b[15].blockMs === HOLD
+    && b[16].teardown === true && !b[16].park && b[16].words.key === 'waitedOut' && b[16].words.vars.min === left[0] && /^the root check hung while the daemon's own door answered — the folder not answering 16 min, past «unanswered»'s 15 min bound, 2 sweeps past it$/.test(b[16].reason),
+    `⑧ (b) unanswered (the row's minutes ${left.join(' ')}), «the next check», then torn down at minute ${b[16].words.vars.min} — the first row's number — never parked: «${b[16].reason}»`);
+  ok(br[1].verdict === 'dead' && br[1].teardown === true, `⑧ (b) RED (the release's road, a copy): ${vs(br.slice(0, 3))} — torn down at the second sweep`);
+
+  // (b2) r9718 M1: EVERY OUTCOME OF THE FRESH ASK has a verdict under a bound — refused and nothing proved (the fresh process throttled,
+  // inconclusive, its starter silent) hold on «unanswered»'s clock like an answer, never dead, never unbounded; only SILENCE is «unreachable»
+  const outcome = (backend) => run(L, seqOf(17, (k) => RH(T0 + k * M, { held: k > 0, backend, pacer: NONE8 })));
+  const oe = outcome('error'), os = outcome('skipped'), oh = run(L, seqOf(3, (k) => RH(T0 + k * M, { held: k > 0, backend: 'hung', pacer: NONE8 })));
+  const osr = run(REL, seqOf(3, (k) => RH(T0 + k * M, { held: k > 0, backend: 'skipped', pacer: NONE8 })));
+  const held15 = (o) => o.slice(0, 15).every((x) => x.verdict === 'unanswered' && !x.teardown && x.blockMs === HOLD) && o[16].teardown === true && o[16].words.key === 'waitedOut';
+  ok(held15(oe) && held15(os) && vs(oh) === 'unreachable · unreachable · unreachable' && oh[0].words.key === 'unreachableRoot' && oh.every((x) => x.strikes.n === 0 && x.blockMs === HOLD),
+    `⑧ (b2) the fresh check REFUSED ⇒ ${oe[0].verdict} ×15 then the bound; it PROVED NOTHING ⇒ ${os[0].verdict} ×15 then the bound (never dead, never unbounded); it got NO ANSWER ⇒ ${vs(oh)}`);
+  ok(osr[1].teardown === true, `⑧ (b2) RED (the release's road, a copy): the fresh check proved nothing ⇒ ${vs(osr)} — the provider's own «slow down» made a teardown`);
+
+  // (c) ONE CLOCK: «limited» for 25 min, then nothing waits — «unanswered» never stretches the episode past LIMITED.boundMs (30 + 15 never);
+  // the run waited on its provider, so its teardown says so (M7)
+  const mixed = [0, 5, 10, 15, 20, 25].map((k) => RH(T0 + k * M, { held: k > 0, pacer: BOTH })).concat([26, 27, 28, 29, 30, 31].map((k) => RH(T0 + k * M, { held: true, backend: 'ok', pacer: NONE8 })));
+  const c = run(L, mixed);
+  const OWN = tableCopy('pastEpisode = now - episode >= LIMITED.boundMs;', 'pastEpisode = false;', 'r9711-ownclock');
+  const cr = run(OWN, mixed);
+  ok(c.slice(0, 6).every((x) => x.verdict === 'limited') && c[6].verdict === 'unanswered' && c[6].words.vars.min === 5 && c[10].verdict === 'dead' && !c[10].teardown && c[11].teardown === true
+    && c[11].words.key === 'waitedProvider' && c[11].words.vars.min === 31 && c[11].reason.includes('and calls waited on its provider'),
+    `⑧ (c) one episode, one clock: limited 25 min, unanswered with ${c[6].words.vars.min} min left, torn down at minute 31 — «${L.wordsFor('waitedProvider', 'en', c[11].words.vars)}»`);
+  ok(cr[10].verdict === 'unanswered' && cr[11].verdict === 'unanswered', `⑧ (c) RED («unanswered» on its own clock only, a copy): ${vs(cr.slice(5))} — the episode believed past its ${L.LIMITED.boundMs / M} min`);
+
+  // (d) THE DOOR SILENT in its bound (law 3): «dead» as today — the strike's second witness is this sweep's own silence, so the held check
+  // counts it — THE RELEASE's OWN VERDICTS, quoted from 7a58503bd's livenessStep (its hung root check's two returns), the reason saying the door
+  const RELEASE_ROOT = [['dead', false, 1, 'silent', "the mount's own process did not answer a root check (strike 1 of 2)"],
+    ['dead', true, 2, 'dead', "the mount's own process did not answer a root check 2 sweeps in a row (no CPU progress)"]];
+  const shape = (seq, tail = '') => JSON.stringify(seq.map((x) => [x.verdict, x.teardown, x.strikes.n, x.words.key, x.reason.endsWith(tail) ? x.reason.slice(0, x.reason.length - tail.length) : x.reason]));
+  const silent = [RH(T0, { door: 'silent' }), RH(T0 + 54e3, { held: true, door: 'silent' })];
+  const d = run(L, silent), SOCK = '; its control socket did not answer either';
+  ok(shape(d, SOCK) === JSON.stringify(RELEASE_ROOT) && d.every((x) => x.reason.endsWith(SOCK)) && d[0].blockMs === HOLD,
+    `⑧ (d) the door silent at both sweeps ⇒ ${vs(d)} — the RELEASE's verdicts word for word (quoted from 7a58503bd), the reason saying the door: «${d[1].reason}»`);
+
+  // (e) THE HELD CHECK IS ONE CHECK: a door that answers between two silent sweeps breaks the chain — never a second strike from the held check
+  const between = [RH(T0, { door: 'silent' }), RH(T0 + M, { held: true, pacer: NONE8 }), RH(T0 + 2 * M, { held: true, door: 'silent' })];
+  const e = run(L, between), er = run(REL, between);
+  ok(vs(e) === 'dead · unanswered · dead' && e[2].strikes.n === 1 && !e.some((x) => x.teardown), `⑧ (e) silent, answered, silent ⇒ ${vs(e)} (strike ${e[2].strikes.n} of ${e[2].strikes.N}) — the held check made no strike while the door answered`);
+  ok(er[1].teardown === true, `⑧ (e) RED (the release's road, a copy): ${vs(er)}`);
+
+  // (f) NO DOOR — a kernel mount (CephFS: no daemon, no control socket), or an rclone daemon whose socket is ABSENT (r9718: never read as
+  // a silent door): TODAY's COUNT, KEPT ON PURPOSE (主开发 r9714 (4): no second witness exists; a hung kernel mount must still come down).
+  // A LIMIT, named — its oracle the release's own words; the journal says which of the two it was
+  const ceph = PROVIDERS.rowOf('cephfs');
+  const f = run(L, [RH(T0, { door: null }), RH(T0 + 54e3, { held: true, door: null })], ceph);
+  const NONE_TAIL = '; it has no control socket to ask';
+  const fn = run(L, [RH(T0, { door: 'none' }), RH(T0 + 54e3, { held: true, door: 'none' })]);
+  ok(shape(f) === JSON.stringify(RELEASE_ROOT) && shape(fn, NONE_TAIL) === JSON.stringify(RELEASE_ROOT) && fn.every((x) => x.reason.endsWith(NONE_TAIL)),
+    `⑧ (f) NO door — CephFS's kernel mount ⇒ ${vs(f)}, an rclone daemon with no socket ⇒ ${vs(fn)} («${fn[0].reason}»): the RELEASE's verdicts word for word (a LIMIT, kept on purpose)`);
+
+  // (g) r9718 M2 — THE CPU of a held check over the whole interval: the guard's bar is a RATE (30 ticks over the root check's own 6 s ⇒
+  // 300 over a minute), and CPU buys patience ONLY INSIDE the episode's one clock: a daemon burning ticks with its door silent is «busy»
+  // to the bound, then struck and torn down. RED (CPU progress before the clock, a copy): «busy» for ever — at minute 40 still
+  const cpuSeq = (cpu) => run(L, [RH(T0, { door: 'silent' }), RH(T0 + M, { held: true, door: 'silent', cpu, win: M })]);
+  const g1 = cpuSeq(400), g2 = cpuSeq(250), g3 = run(L, [RH(T0, { door: 'silent', cpu: 30 })]);
+  ok(vs(g1) === 'dead · slow' && g1[1].words.key === 'busy' && g1[1].blockMs === HOLD && vs(g2) === 'dead · dead+TEARDOWN' && vs(g3) === 'slow',
+    `⑧ (g) a held check's minute: +400 ticks ⇒ ${vs(g1)} (working), +250 ⇒ ${vs(g2)} (under the bar's 300); a fresh check's +30 over its own 6 s ⇒ ${vs(g3)}`);
+  const burn = [RH(T0, { door: 'silent' }), ...seqOf(40, (k) => RH(T0 + (k + 1) * M, { held: true, door: 'silent', cpu: 400, win: M }))];
+  const gb = run(L, burn), gbr = run(tableCopy('    if (progress && !pastEpisode) {', '    if (progress) {', 'r9711-busyforever'), burn);
+  const firstDead = gb.findIndex((x, k) => k > 0 && x.verdict === 'dead');
+  ok(gb.slice(1, 30).every((x) => x.verdict === 'slow') && firstDead === 30 && gb[31].teardown === true, `⑧ (g) burning ticks, the door silent: busy to the episode's ${L.LIMITED.boundMs / M} min, struck at minute ${firstDead}, torn down at ${firstDead + 1}`);
+  ok(gbr[40].verdict === 'slow' && !gbr.some((x) => x.teardown), `⑧ (g) RED (CPU progress before the clock, a copy): ${gbr[40].verdict} at minute 40 — held for ever`);
+  // and the DOOR's witness comes FIRST: a door that answered is never «busy», whatever the CPU
+  const g4 = run(L, [RH(T0, { pacer: NONE8, cpu: 900 }), RH(T0 + M, { held: true, pacer: NONE8, cpu: 900, win: M })]);
+  ok(vs(g4) === 'unanswered · unanswered', `⑧ (g) the door answered, the daemon burning ticks ⇒ ${vs(g4)} — the door's witness first, CPU never outranks it`);
+
+  // (h) «paced» at a hung root check: calls waiting in the daemon's own rate limit and the provider answering ⇒ paced (its one sentence);
+  // the provider silent ⇒ unreachable, never paced; the unreachable row's minutes the deadline acted on, «the next check» under a minute
+  const pq = (backend) => run(L, [RH(T0, { backend, pacer: NONE8, paced: { waiting: 41, rate: 2 } }), RH(T0 + M, { held: true, backend, pacer: NONE8, paced: { waiting: 12, rate: 2 } })]);
+  const h1 = pq('ok'), h2 = pq('hung');
+  const h3 = run(L, [{ ...W('ok', 'hung', 'hung', 0, T0) }, RH(T0 + 29.5 * M, { pacer: NONE8, backend: 'hung' })]);
+  ok(vs(h1) === 'paced · paced' && h1[0].words.key === 'paced' && JSON.stringify(h1[0].words.vars) === '{"r":2,"m":41}' && vs(h2) === 'unreachable · unreachable' && h2[0].words.key === 'unreachableRoot' && h2[0].words.vars.min === 30 && h2[1].words.vars.min === 29
+    && h3[1].verdict === 'unreachable' && h3[1].words.key === 'unreachableRootNext' && h2.every((x) => x.strikes.n === 0),
+    `⑧ (h) its own rate limit, the provider answering ⇒ ${vs(h1)}; the provider silent ⇒ ${vs(h2)} (${h2[0].words.vars.min}, ${h2[1].words.vars.min} min); under a minute to its ceiling ⇒ «${h3[1].words.key}»`);
+  // its read 2's MUST: the provider silent from the first sweep — the ceiling and the episode's bound fall on ONE sweep; the ceiling is
+  // judged FIRST: torn down at minute 30, as the row said, its cause the provider's silence («gone»). RED (the bound judged first, a copy)
+  const silentRun = seqOf(31, (k) => RH(T0 + k * M, { held: k > 0, backend: 'hung', pacer: NONE8 }));
+  const hs = run(L, silentRun), hsr = run(tableCopy("      if (backend === 'hung' && now >= ceilingAt) {", "      if (backend === 'hung' && now >= ceilingAt && !pastEpisode) {", 'r9711-boundfirst'), silentRun);
+  ok(hs[0].words.vars.min === 30 && hs[29].words.key === 'unreachableRootNext' && hs[30].teardown === true && hs[30].words.key === 'gone' && hs[30].words.vars.min === 30 && hs.slice(0, 30).every((x) => !x.teardown),
+    `⑧ (h) the provider silent throughout: the row says 30 min, «within a minute» at minute 29, torn down at minute 30 — «${L.wordsFor('gone', 'en', hs[30].words.vars)}»`);
+  ok(hsr[30].verdict === 'dead' && !hsr[30].teardown && hsr[30].words.key === 'unansweredNext', `⑧ (h) RED (the bound judged before the ceiling, a copy): minute 30 is a strike («${hsr[30].words.key}»), the teardown a minute after the row said, «its process ran» as its cause`);
+
+  // (i) THE WORDS (r9718 M5–M8), en / zh / ja: every key, every var filled, every English sentence whole on the row (its 300-character cut);
+  // no cause past the witness, no «by itself», no promised effect; «unanswered» names the row's OWN two controls in the reader's language
+  // (src/lib/sidebar-mounts.js: a mounted row's tr('Disconnect'), then the row's tr('Connect'); the i18n tables' own words) WITH what they
+  // do to the bare folder (M8); one sentence for «limited» wherever it is reached
+  const label = (f, k) => { const m = new RegExp(`^\\s*"${k}":\\s*"([^"]*)"`, 'm').exec(fs.readFileSync(path.join(REPO, f), 'utf8')); return m ? m[1] : null; };
+  const SBX = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');
+  const ctl = { en: ['Disconnect', 'Connect'], zh: [label('src/lib/i18n-zh.js', 'Disconnect'), label('src/lib/i18n-zh.js', 'Connect')], ja: [label('src/lib/i18n-ja.js', 'Disconnect'), label('src/lib/i18n-ja.js', 'Connect')] };
+  const keys = { limited: {}, paced: { r: 2, m: 41 }, pacedQueue: { m: 41 }, busy: { s: 6 }, unanswered: { min: 16 }, unansweredNext: {}, unreachableRoot: { min: 30 }, unreachableRootNext: {}, waitedOut: { min: 16 }, waitedProvider: { min: 31 }, remountHeld: {} };
+  const filled = Object.entries(keys).every(([k, v]) => ['en', 'zh', 'ja'].every((lang) => { const s = L.wordsFor(k, lang, v); return s.length > 20 && !/[{}]/.test(s) && (!v.min || s.includes(String(v.min))) && (lang !== 'en' || s.length <= 300); }));
+  const promise = Object.keys(keys).filter((k) => /by itself|does not help|helps|lets it|catch up|goes on/.test(L.wordsFor(k, 'en', keys[k])));
+  const caution = { en: ['stop programs working in it', 'stays on this machine', 'moved aside at the next connect'], zh: ['停止在其中工作的程序', '留在本机', '移到一旁'], ja: ['プログラムを止めて', 'このマシンに残り', '別の場所へ移されます'] };
+  const U = (k, lang) => L.wordsFor(k, lang, { min: 16 });
+  const named = ['unanswered', 'unansweredNext'].every((k) => U(k, 'en').includes('Disconnect and Connect') && ['zh', 'ja'].every((lang) => ctl[lang].every((x) => !!x && U(k, lang).includes(`「${x}」`)))
+    && ['en', 'zh', 'ja'].every((lang) => caution[lang].every((x) => U(k, lang).includes(x))));
+  ok(filled && named && promise.length === 0 && SBX.includes("tr('Disconnect')") && SBX.includes("tr('Connect')") && !('limitedRoot' in L.WORDS) && L.wordsFor('limited', 'en', {}).includes('so it does not answer for now'),
+    `⑧ (i) ${Object.keys(keys).length} sentences in en / zh / ja, every number filled, every English one whole on the row; none promises (${promise.join() || 'none'}); «unanswered» names the row's own controls (${['en', 'zh', 'ja'].map((l) => ctl[l].join('/')).join(' · ')}) and the bare folder's caution; «limited» one sentence: «${L.wordsFor('limited', 'en', {})}»`);
+
+  // (j) WHY 15 MIN — a POLICY the coordinator rules: the hub's own argv for a cloud mount bounds ONE call's longest wait on a silent provider
+  // (its low-level tries × (its connect bound + its idle bound)); the bound covers that one call (a listing of many pages can wait longer).
+  // RED (an argv whose idle bound is 5 min, a copy): the bound no longer covers one call
+  const ARGV = require(path.join(REPO, 'src/mount-argv.js'));
+  const longest = (A) => { const av = A.rcloneMountArgs({ row: cloud, remote: 'VS:', mountpoint: '/m', cacheDir: '/c' }), val = (f) => av[av.indexOf(f) + 1];
+    const sec = (x) => { const m = /^(\d+)(s|m)$/.exec(String(x)); return m ? Number(m[1]) * (m[2] === 'm' ? 60 : 1) : NaN; };
+    return Number(val('--low-level-retries')) * (sec(val('--timeout')) + sec(val('--contimeout'))); };
+  const asrc = fs.readFileSync(path.join(REPO, 'src/mount-argv.js'), 'utf8');
+  const A5 = require(MC.write('src/mount-argv.js', editAnchor(asrc, "'--timeout', '60s', '--contimeout', '15s',", "'--timeout', '5m', '--contimeout', '15s',", 'src/mount-argv.js'), 'r9711-argv5m'));
+  const l0 = longest(ARGV), l5 = longest(A5);
+  ok(Number.isFinite(l0) && l0 > 0 && l0 * 1000 <= L.UNANSWERED.boundMs && !(l5 * 1000 <= L.UNANSWERED.boundMs),
+    `⑧ (j) one call's longest wait by the hub's own argv: ${l0} s ≤ «unanswered»'s ${L.UNANSWERED.boundMs / 1000} s; RED (an idle bound of 5 min, a copy): ${l5} s — not covered`);
+
+  // (k) ITS READ's MUST: an episode clock only the LISTING kept (limited 75 min ago, the listing slow since) never tears down at once — a
+  // root check that hangs with the door answering, past the bound, takes TODAY's strike road: strike 1, and no CPU patience past the bound
+  // (M2). RED (past the bound torn down at that sweep, the first form, a copy)
+  const LL = (now) => ({ ...W('ok', 'hung', 'skipped', 0, now), pacer: BOTH });
+  const stale = [LL(T0), { ...W('ok', 'hung', 'skipped', 0, T0 + 40 * M) }, RH(T0 + 75 * M, { pacer: NONE8 })];
+  const k1 = run(L, stale), k2 = run(L, [stale[0], stale[1], RH(T0 + 75 * M, { pacer: NONE8, cpu: 900 })]);
+  const FIRST = tableCopy('      if (n >= P.strikes && !soon) {', '      if (true) {', 'r9711-firstform');
+  const kr = run(FIRST, stale);
+  ok(vs(k1) === 'limited · slow · dead' && k1[2].strikes.n === 1 && k1[2].words.key === 'unansweredNext' && k2[2].verdict === 'dead' && k2[2].strikes.n === 1,
+    `⑧ (k) a listing's episode 75 min old, then ONE hung root check with the door answering ⇒ ${vs(k1)} (strike ${k1[2].strikes.n}, «the next check»); burning CPU changes nothing past the bound (${k2[2].verdict})`);
+  ok(vs(kr.slice(2)) === 'dead+TEARDOWN', `⑧ (k) RED (past the bound torn down at that sweep, the first form, a copy): ${vs(kr)} — an answering door punished harder than a silent one`);
+
+  // (l) ITS READ's S2: «unanswered»'s quiet clock runs only across CONSECUTIVE sweeps of the root road — the listing's own verdicts end it.
+  // RED (the quiet clock carried through them, a copy)
+  const LH = (now) => ({ ...W('ok', 'hung', 'skipped', 0, now), pacer: BOTH });
+  const ql = [RH(T0, { pacer: NONE8 }), ...seqOf(14, (k) => LH(T0 + (k + 1) * M)), RH(T0 + 15 * M, { pacer: NONE8 })];
+  const l1 = run(L, ql), lr = run(tableCopy("verdict !== 'unanswered' && !r.keepQuiet", 'false', 'r9711-quietcarried'), ql);
+  ok(l1[0].verdict === 'unanswered' && l1[15].verdict === 'unanswered' && l1[15].state.unansweredSince === T0 + 15 * M && lr[15].verdict === 'dead',
+    `⑧ (l) unanswered, 14 sweeps of the listing's own «limited», unanswered again ⇒ its quiet clock starts anew (${l1[15].words.vars.min} min left); RED (the clock carried through, a copy): ${lr[15].verdict} at once`);
+
+  // (m) ITS READ's S3: the root road holds no listing — the wedged chain is reset there, as the release's root strike reset it. RED (the
+  // chain held through «unanswered», a copy): wedged and parked
+  const wq = [W('ok', 'hung', 'ok', 0, T0), ...seqOf(14, (k) => RH(T0 + (k + 1) * M, { held: k > 0, backend: 'ok', pacer: NONE8 })), W('ok', 'hung', 'ok', 0, T0 + 15 * M)];
+  const m1 = run(L, wq), mr = run(tableCopy("state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: answered(backend) ? 0 : s.unreachableSince", "state: { ...s, silent: 0, slow: s.slow + 1, unreachableSince: answered(backend) ? 0 : s.unreachableSince", 'r9711-wedgeheld'), wq);
+  ok(m1[0].verdict === 'slow' && m1[0].strikes.n === 1 && m1[15].verdict === 'slow' && m1[15].strikes.n === 1 && !m1[15].teardown && mr[15].verdict === 'wedged' && mr[15].park === true,
+    `⑧ (m) a listing's strike, 14 min unanswered, the listing hung again ⇒ ${m1[15].verdict} (strike ${m1[15].strikes.n}); RED (the chain held, a copy): ${mr[15].verdict}, parked`);
+
+  // (n) r9718 M3: every verdict that keeps a hung root holds its path ROOT_HOLD (longer than the episode's whole bound — no late sweep
+  // outruns it), and the alive verdict after ANY of them lifts it
+  const kept = [a[0], b[0], b[15], c[10], d[0], g1[1], h1[0], h2[0]];
+  const after = (seq) => L.livenessStep(seq[seq.length - 1].state, W('ok', 'ok', 'skipped', 0, T0 + 99 * M), cloud);
+  ok(kept.every((x) => x.blockMs === HOLD) && HOLD > L.LIMITED.boundMs && [a, b.slice(0, 16), d.slice(0, 1), g1, h1, h2].every((seq) => after(seq).unblock === true),
+    `⑧ (n) every verdict keeping a hung root holds the path ${HOLD / M} min (renewed at each; past the episode's ${L.LIMITED.boundMs / M}); the alive verdict after each lifts it`);
+
+  // (o) S (r9718): ABSENCE is claimed only from a WHOLE profile — a cut one keeps the episode's longer clock, never «unanswered»'s 15
+  const cut = run(L, seqOf(18, (k) => RH(T0 + k * M, { held: k > 0, backend: 'ok', pacer: NONE8, cut: true })));
+  ok(cut[0].words.vars.min === 31 && cut.slice(0, 18).every((x) => x.verdict === 'unanswered') && cut[0].reason.includes('its profile cut: absence not claimed'),
+    `⑧ (o) a CUT profile with no call seen ⇒ ${cut[0].verdict} on the episode's clock (${cut[0].words.vars.min} min left), still unanswered at minute 17 — absence never read off a cut profile`);
+
+  // (p) its read 2: TWO STRIKES NEVER CLOSER THAN ONE SWEEP — past the bound, a sweep out of turn (the fs canary's, at a stalled pool) 10 s
+  // after strike 1 counts nothing; the next sweep a minute later tears down. RED (no gap, a copy): torn down 10 s after the strike
+  const gapSeq = [...quiet.slice(0, 16), RH(T0 + 15 * M + 10e3, { held: true, backend: 'ok', pacer: NONE8 }), RH(T0 + 16 * M, { held: true, backend: 'ok', pacer: NONE8 })];
+  const gp = run(L, gapSeq), gpr = run(tableCopy('const STRIKE_GAP_MS = 50e3;', 'const STRIKE_GAP_MS = 0;', 'r9711-nogap'), gapSeq);
+  ok(gp[15].strikes.n === 1 && !gp[16].teardown && gp[16].strikes.n === 1 && gp[17].teardown === true, `⑧ (p) strike 1, a sweep out of turn 10 s later ⇒ ${vs([gp[16]])} (still strike ${gp[16].strikes.n}), the next sweep ⇒ ${vs([gp[17]])}`);
+  ok(gpr[16].teardown === true, `⑧ (p) RED (no gap, a copy): ${vs([gpr[16]])} 10 s after the strike — sooner than the row said`);
+
+  // (q) its read 2: «paced» at a hung root is calls in the daemon's OWN limit — no wait on the provider witnessed: a later teardown says
+  // «while its process ran», never «while it waited on its provider». RED (paced marking the provider, a copy)
+  const pqSeq = [...seqOf(3, (k) => RH(T0 + k * M, { held: k > 0, backend: 'ok', pacer: NONE8, paced: { waiting: 41, rate: 2 } })), ...seqOf(17, (k) => RH(T0 + (k + 3) * M, { held: true, backend: 'ok', pacer: NONE8 }))];
+  const qp = run(L, pqSeq), qpr = run(tableCopy("unreachableSince: 0, ...run() } });   // its own limit: no wait on the provider witnessed", "unreachableSince: 0, ...run(true) } });", 'r9711-pacedwaited'), pqSeq);
+  const qd = qp.find((x) => x.teardown), qdr = qpr.find((x) => x.teardown);
+  ok(qp[0].verdict === 'paced' && !!qd && qd.words.key === 'waitedOut' && !!qdr && qdr.words.key === 'waitedProvider',
+    `⑧ (q) paced, then unanswered past its bound ⇒ torn down «${qd && qd.words.key}» (its process ran); RED (paced marking the provider, a copy): «${qdr && qdr.words.key}»`);
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);

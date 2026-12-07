@@ -16,8 +16,11 @@
 //      reader's language, with «Show in Remote»; nothing runs in the bare folder
 //   ⑥ «limited»: its row and words — a PLANT in the page's own answer (no hub reaches «limited» without a real daemon's profile), its
 //      connected row with NO «Couldn't connect:» head; a control row that is not connected keeps it
-//   ⑥b «paced» (主开发 r9278 (3)): its row says it in the reader's language — the rate and the calls waiting, «it goes on by itself» — the
-//      same PLANT's form (no hub reaches «paced» without a real daemon's profile), drawn like «limited»
+//   ⑥b «paced» (主开发 r9278 (3)): its row says it in the reader's language — the rate and the calls waiting, kept connected (主开发 r9718
+//      M5: no «by itself») — the same PLANT's form (no hub reaches «paced» without a real daemon's profile), drawn like «limited»
+//   ⑥c a HUNG ROOT CHECK's rows (主开发 r9711 / r9714 / r9718): «unanswered» (its minutes) and its «next check» form in the reader's
+//      language, drawn like «limited», each offering the control its words name first (Disconnect) WITH the bare folder's caution; the
+//      teardown's own words (its cause and minutes, M7) on a row not connected, which offers the second control (Connect)
 // NOT FORMED HERE: ⑤ the row after the mount is back — the sweep's alive verdict on a MOUNTED storage, and no mount of any kind runs on
 // the kit; test-mount-park-tries (c) and (M3) prove it on the real manager.
 // Run: node scripts/test-mount-park-chrome.mjs [--shots <dir>]   (SKIPs without chrome)
@@ -116,9 +119,11 @@ const WORDS = {
 // «limited» (⑥): a PLANT in the page's own answer — rclone available, ONE connected row coded liveness_limited and a control row not connected
 const LIMITED_PLANT = `(() => { const F = window.fetch; window.fetch = async function (input, init) { const r = await F.apply(this, arguments); try {
   const u = new URL(typeof input === 'string' ? input : input.url, location.href), m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant)) return r;
+  if (m !== 'GET' || u.pathname !== '/api/mounts' || !r.ok || !(window.__vsLimitedPlant || window.__vsPacedPlant || window.__vsRootPlant)) return r;
   const j = await r.clone().json(); j.rcloneAvailable = true;
-  j.mounts = [window.__vsPacedPlant ? { id: 'vs-pace', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage slow because its requests to the provider are paced', errorCode: 'liveness_paced', errorParams: { r: 2, m: 41 }, probe: { verdict: 'paced', strikes: 0 } }
+  j.mounts = window.__vsRootPlant ? [{ id: 'vs-unans', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unanswered', errorParams: { min: 16 }, probe: { verdict: 'unanswered', strikes: 0 } },
+    { id: 'vs-next', name: 'Work drive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage not answering', errorCode: 'liveness_unansweredNext', errorParams: {}, probe: { verdict: 'dead', strikes: 1 } },
+    { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_waitedOut', errorParams: { min: 16 } }] : [window.__vsPacedPlant ? { id: 'vs-pace', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage slow because its requests to the provider are paced', errorCode: 'liveness_paced', errorParams: { r: 2, m: 41 }, probe: { verdict: 'paced', strikes: 0 } }
     : { id: 'vs-lim', name: 'OneDrive', type: 'onedrive', desired: 'mounted', mounted: true, error: 'storage waiting on its provider', errorCode: 'liveness_limited', errorParams: {}, probe: { verdict: 'limited', strikes: 0 } },
     { id: 'vs-ctl', name: 'Drive', type: 'drive', desired: 'mounted', mounted: false, error: 'storage stopped answering', errorCode: 'liveness_dead', errorParams: { N: 2 } }];
   return new Response(JSON.stringify(j), { status: r.status, statusText: r.statusText, headers: r.headers }); } catch { return r; } }; })();`;
@@ -224,7 +229,7 @@ try {
   }
   // ⑥b «paced» (主开发 r9278 (3)): the row SAYS it in the reader's language — the table's own words with the rate and the count (the page
   // words the code from src/mount-liveness.js); drawn like «limited» (no head, the warning colour)
-  console.log('⑥b «paced»: its row says it — the rate and the calls waiting, it goes on by itself (the same PLANT\'s form)');
+  console.log('⑥b «paced»: its row says it — the rate and the calls waiting, kept connected (the same PLANT\'s form)');
   const LT = require(path.join(repo, 'src/mount-liveness.js'));
   for (const lang of ['en', 'zh', 'ja']) {
     for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
@@ -238,6 +243,35 @@ try {
       await shot(`6b-paced-row.${tag}.png`);
       ok(typeof pace === 'string' && pace.startsWith(want) && !!ink && ink.line === ink.warn,
         `⑥b ${tag}: the row says it, its words first (no «Couldn’t connect:» head) — «${pace}» (the table's «${want}»), in the warning colour (${ink && ink.line} = --warn-text ${ink && ink.warn})`, ink);
+    }
+  }
+  // ⑥c 主开发 r9711 / r9714 / r9718: a HUNG ROOT CHECK's rows — «unanswered» (the minutes to the one deadline the code acts on, M6) and
+  // its «next check» form, each naming the row's OWN first control WITH the bare folder's caution (M8), drawn like «limited» (no head, the
+  // warning colour); the teardown's own words (its cause and minutes, M7) on a row not connected, which offers the second control — each in
+  // the reader's language (the i18n tables' own words)
+  console.log('⑥c r9711: a hung root check\'s rows — unanswered, its next-check form, the teardown\'s words — with the controls they name');
+  const label = (f, k) => { const mm = new RegExp(`^\\s*"${k}":\\s*"([^"]*)"`, 'm').exec(fs.readFileSync(path.join(repo, f), 'utf8')); return mm ? mm[1] : null; };
+  const CTL = { en: ['Disconnect', 'Connect'], zh: [label('src/lib/i18n-zh.js', 'Disconnect'), label('src/lib/i18n-zh.js', 'Connect')], ja: [label('src/lib/i18n-ja.js', 'Disconnect'), label('src/lib/i18n-ja.js', 'Connect')] };
+  const CAUTION = { en: 'stays on this machine', zh: '留在本机', ja: 'このマシンに残り' };
+  for (const lang of ['en', 'zh', 'ja']) {
+    for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
+      await size();
+      await cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__vsRootPlant = true;' });
+      await load(lang); const tag = `${lang}.${form}`;
+      const wantU = LT.wordsFor('unanswered', lang, { min: 16 }), wantN = LT.wordsFor('unansweredNext', lang, {}), wantD = LT.wordsFor('waitedOut', lang, { min: 16 });
+      ok(await openRemote(), `⑥c ${tag}: the Remote column opens with the planted rows`);
+      const un = await rowLine('OneDrive'), nx = await rowLine('Work drive'), gone = await rowLine('Drive');
+      const ctl = await evalJs(`(() => { const titles = (name) => { const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === name); return r ? [...r.querySelectorAll('.mounts-icon-btn')].map((b) => b.title) : null; };
+        const r = [...document.querySelectorAll('.mounts-row[data-mount-name]')].find((x) => x.dataset.mountName === 'OneDrive'), e = r && r.querySelector('.mounts-errline');
+        const p = document.createElement('span'); p.style.color = 'var(--warn-text)'; document.body.appendChild(p); const warn = getComputedStyle(p).color; p.remove();
+        return { un: titles('OneDrive'), nx: titles('Work drive'), off: titles('Drive'), ink: e ? getComputedStyle(e).color : null, warn }; })()`);
+      await shot(`6c-root-rows.${tag}.png`);
+      const [dis, con] = CTL[lang];
+      ok(typeof un === 'string' && un.startsWith(wantU) && typeof nx === 'string' && nx.startsWith(wantN) && !!ctl && ctl.ink === ctl.warn,
+        `⑥c ${tag}: the rows say it whole, their words first (no head) — «${(un || '').slice(0, 70)}…» · «${(nx || '').slice(0, 70)}…», in the warning colour (${ctl && ctl.ink} = ${ctl && ctl.warn})`, ctl);
+      ok(!!dis && !!con && un.includes(dis) && un.includes(con) && un.includes(CAUTION[lang]) && Array.isArray(ctl.un) && ctl.un.includes(dis) && Array.isArray(ctl.nx) && ctl.nx.includes(dis) && Array.isArray(ctl.off) && ctl.off.includes(con),
+        `⑥c ${tag}: «unanswered» names the row's own controls with the bare folder's caution — its row offers «${dis}» (${JSON.stringify(ctl.un)}), the row not connected «${con}» (${JSON.stringify(ctl.off)})`, ctl);
+      ok(typeof gone === 'string' && gone.includes(wantD), `⑥c ${tag}: the teardown's row names its cause and minutes — «${(gone || '').slice(0, 110)}»`);
     }
   }
 } catch (e) {

@@ -1142,7 +1142,8 @@ class MountManager {
     try { this.onRemoved?.(m); } catch { }   // its stranded-files notice too (the cap counts live records)
     this._unmountWhy?.delete(id);   // its follow: a press's reason leaves with the record
     this._unmountNotOnDisk?.delete(id);   // B-574d (r4853): …and its «not on disk yet» mark
-    this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
+    this._mountGen?.delete(id); this._cantTell?.delete(mpRemoved);
+    this.unblockPath(mpRemoved);   // r9718 M3: the sweep's block (a hung root's hold) leaves with its record   // B-e783: its generation and any «can't tell» wait leave with the record (after the unmount, which moves it)
     this._rates?.delete(id);   // 主开发 r9302 (4): its daemon's kept rate («paced») leaves with it
     this._state.mounts = this._state.mounts.filter(x => x.id !== id);
     setTimeout(() => this._cleanupEmptyMountpoint(mpRemoved), 1500);
@@ -2085,7 +2086,11 @@ class MountManager {
     const sig = (id) => {
       if (!id || hit.includes(id.pid)) return;
       const r = PI.signalIdentity(id, 'SIGKILL', opts);
-      if (r.ok) { hit.push(id.pid); (this._killed || (this._killed = new Map())).set(id.pid + ':' + id.starttime, Date.now()); }
+      if (r.ok) {
+        hit.push(id.pid); (this._killed || (this._killed = new Map())).set(id.pid + ':' + id.starttime, Date.now());
+        // 主开发 r9714 (8): kept by its mount point until it has ended — a remount never starts over it (_killedStanding)
+        const at = (this._killedAt = this._killedAt || new Map()); at.set(mp, [...(at.get(mp) || []).filter((x) => x.pid !== id.pid), { pid: id.pid, starttime: id.starttime }]);
+      }
     };
     if (!hasProc(this._procOpts)) return hit;
     sig(this._daemonIds && this._daemonIds.get(mp));
@@ -2111,29 +2116,57 @@ class MountManager {
     // B-91aa: a probe that got NO ANSWER (the starter dead or slow) is no witness at all — the table is not asked, the
     // verdict stands as it was (a false «down» would strike, heal or remount a healthy mount)
     if (attr.state === 'unknown' || list.state === 'unknown') return { verdict: 'unknown', unknown: true, health: 'unknown', teardown: false };
-    let backend = st('skipped'), pacer = null, stacks = null, paced = null;
-    if (list.state === 'hung' && row.rclone !== false) {
+    if (attr.state === 'hung') this.blockPath(mp, LIVENESS.ROOT_HOLD.blockMs);   // r9718 M3 (_doorOf)
+    let backend = st('skipped'), pacer = null, stacks = null, paced = null, door = null;
+    const rootHung = attr.state === 'hung' && row.rclone !== false;
+    if ((list.state === 'hung' || rootHung) && row.rclone !== false) {
       // B-edbe «limited» (主开发 r7275 / r7276): FIRST the daemon's own profile — ONE request to its control socket, no provider
       // request. Not answered in its bound, or unreadable: no «limited», today's verdicts. While «limited» stands (the table's
       // one rule), NO fresh backend process: it would ask the same account and client, against the very limit; and no new
       // listing either — the held one stays the witness (_probeMountpoint never stacks a second while it is held)
       stacks = await this._rcStacks(m);
+      if (rootHung) door = this._doorOf(m, stacks);
       pacer = stacks.ok ? LIVENESS.pacerWitness(stacks.out) : null;
-      if (!LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { list, pacer, now: this._nowMs() })) {
+      if ((!rootHung || door === 'answered') && !LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { attr, list, pacer, now: this._nowMs() })) {
         const t0 = Date.now();
         const said = await this._probeBackendAccess(m);   // ok · denied (an answer: the vendor is reachable) · hung · unknown (inconclusive)
         backend = { state: said === 'ok' ? 'ok' : said === 'denied' ? 'error' : said === 'hung' ? 'hung' : 'skipped', ms: Date.now() - t0, held: false };
         // 主开发 r9278 «paced»: the SAME profile counts the calls waiting in the daemon's own rate limit; the rate the daemon itself
         // was given is asked only when the table's one rule holds for this sweep (the provider answered the fresh listing)
         const waiting = stacks.ok ? LIVENESS.pacedWitness(stacks.out).waiting : 0;
-        if (waiting > 0) paced = { waiting, rate: LIVENESS.pacedNow(this._liveness?.get(m.id)?.state, { list, backend, paced: { waiting }, now: this._nowMs() }) ? await this._pacedRate(m) : null };
+        if (waiting > 0) paced = { waiting, rate: LIVENESS.pacedNow(this._liveness?.get(m.id)?.state, { attr, list, backend, paced: { waiting }, now: this._nowMs() }) ? (rootHung ? this._keptRate(m) : await this._pacedRate(m)) : null };
       }
     }
     const cpu1 = pid ? await this._cpuTicks(pid) : null;
     const T = this._startingT || MountManager.STARTING;
-    const w = { daemonAlive: true, attr, list, backend, pacer, paced, stacks, cpuTicks: cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, progressTicks: T.progressTicks, now: this._nowMs(), gen0 };
+    const cw = this._cpuWindow(m, { pid, gen0, cpu0, cpu1, held: attr.held });
+    const w = { daemonAlive: true, attr, list, backend, pacer, paced, stacks, door, cut: !!(stacks && stacks.ok && stacks.cut), cpuTicks: cw.ticks, cpuWindowMs: cw.windowMs, progressTicks: T.progressTicks, now: cw.now, gen0 };
     const v = await this._livenessApply(m, mp, w);
     return { ...v, health: list.state };
+  }
+
+  /** 主开发 r9711 / r9714 (3) / r9718: THE HUNG ROOT CHECK's ROAD in _probeLiveness — M3: a root check known hung blocks its path at once,
+   *  BEFORE any further witness is asked (LIVENESS.ROOT_HOLD; only a verdict ends it); it then asks the daemon's door ONCE (the same profile
+   *  a hung listing reads; no stats, no listing, no rate ask); a door that did not answer gets no backend ask (its verdict is today's, the
+   *  strikes), one that answered gets the listing road's fresh check. Its door — the profile the sweep read: answered (a profile) · silent
+   *  (a socket that gave no answer in its bound, or no profile: «dead» as today) · none (no socket path, no socket file, or refused — an
+   *  ABSENT door, never read as a silent one: the rule of rows with no door). */
+  _doorOf(m, stacks) {
+    if (!this._rcSocketPick(m).path || /^(ENOENT|ECONNREFUSED)$|^no control socket/.test(String((stacks && stacks.error) || ''))) return 'none';
+    return stacks && stacks.ok && LIVENESS.isProfile(stacks.out) ? 'answered' : 'silent';
+  }
+  /** 主开发 r9714 (3): a hung ROOT check's sweep asks the door ONCE — «paced»'s rate only as already kept for this daemon (no options ask). */
+  _keptRate(m) { const k = this._rates?.get(m.id); return k && k.gen === (this._mountGen?.get(m.id) ?? 0) ? k.rate : null; }
+  /** 主开发 r9714 (4) / r9718 M2: the CPU the table reads. A HELD root check answers at once — its CPU is read over the WHOLE interval since
+   *  the last sweep's read of the SAME process (its pid, its start time, the record's generation), never the instant around a check that
+   *  returned at once (the owner's «cpu +0»); the table's bar is a rate stated for that window. → { ticks, windowMs, now } */
+  _cpuWindow(m, { pid, gen0, cpu0, cpu1, held }) {
+    const seen = (this._cpuSeen = this._cpuSeen || new Map()), prev = seen.get(m.id), now = this._nowMs();
+    const start = pid ? PI.starttimeOf(pid, this._procOpts && this._procOpts.procRoot ? { procRoot: this._procOpts.procRoot } : undefined) : null;
+    let ticks = cpu0 != null && cpu1 != null ? cpu1 - cpu0 : null, windowMs = null;
+    if (held && prev && pid && prev.pid === pid && prev.start === start && prev.gen === gen0 && prev.ticks != null && cpu1 != null && now > prev.at) { ticks = cpu1 - prev.ticks; windowMs = now - prev.at; }
+    if (pid && cpu1 != null) seen.set(m.id, { pid, start, gen: gen0, ticks: cpu1, at: now }); else seen.delete(m.id);
+    return { ticks, windowMs, now };
   }
 
   /** Apply a verdict: the journal line + `mount-probe-ms` metric on every strike / teardown, the block, the row's words,
@@ -2142,8 +2175,10 @@ class MountManager {
     this._liveness = this._liveness || new Map();
     const prev = this._liveness.get(m.id), was = prev?.verdict;   // B-edbe: «limited» is said ONCE an episode (r9302 (2): a new daemon's state is empty — a new one)
     const v = LIVENESS.livenessStep(this._liveness.get(m.id)?.state, w, rowFor(this, m));
+    // r9718 M3: the hold's block, set before the witnesses, ends with a mount the person removed or disconnected meanwhile
+    { const live0 = this._state.mounts.find((x) => x.id === m.id); if (w && w.attr && w.attr.state === 'hung' && !(live0 && live0.desired === 'mounted')) this.unblockPath(mp); }
     if (!this._state.mounts.some((x) => x.id === m.id) || (w && 'gen0' in w && this._mountGen?.get(m.id) !== w.gen0)) return { ...v, verdict: 'moved', teardown: false, park: false, dropped: true };   // B-e783: removed, or moved while its witnesses were gathered — dropped whole (no strikes, no words, no teardown; its callers see no verdict to act on)
-    this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
+    this._liveness.set(m.id, { state: v.state, verdict: v.verdict, strikes: v.strikes.n, door: (w && w.door) || null, lastMs: Math.round((w.list && w.list.state !== 'skipped' ? w.list.ms : w.attr?.ms) || 0), at: Date.now(), seq: (this._livenessSeq = (this._livenessSeq || 0) + 1) });   // `seq`: B-5ce7's Reconnect reads only a verdict of THIS connect (a counter, never the clock: two verdicts in one millisecond are told apart)
     // B-edbe (主开发 r7243 (a)): THE WEDGE's EVIDENCE, strike one — the listing hung once while the provider answered: the daemon is asked
     // to log at DEBUG through its own control socket (rclone rc options/set, as rclone's rc documentation names it); the chain
     // broken (an alive verdict), it is set back to NOTICE (the hub's level) — the level is the daemon's own and ends with it
@@ -2161,11 +2196,14 @@ class MountManager {
     // r7383 (the must, M2's own law): the mark is cleared ONLY when the daemon REPLIED to NOTICE — a failed ask leaves it (the record's
     // and the one in memory), and the next alive verdict asks again: one ask a sweep, never a tight loop
     if (v.verdict === 'alive' && (this._wedgeDebug?.has(dkey) || m.wedgeDebug)) { if (await this._wedgeLogLevel(m, 'NOTICE', 'the chain broken: the listing answered').catch(() => false)) this._wedgeDebugDrop(m, dkey, { stats: false }); }
-    else if (v.verdict !== 'alive' && m.wedgeDebug) await this._wedgeDebugBound(m, dkey);
+    // 主开发 r9718 M4: the HUNG ROOT's road waits on no pool thread — the DEBUG mark's log bound (a stat of the log) waits for a sweep whose
+    // root check answers; readers that went into the mount before its block may hold every pool thread
+    else if (v.verdict !== 'alive' && m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);
     if (v.verdict === 'alive') {
       // B-edbe: a parked mount's TRY counts back at the sweep's first alive verdict (the root check AND a listing answered) — the
       // park ends (path unblocked, item resolved), its ladder kept for the probation; a probation of PARK_RETRY.probationMs of alive
       // sweeps returns the count to 0
+      { const rs = this._reconnects?.get(m.id); if (rs && rs.afterSweep != null) delete rs.afterSweep; }   // r9714 (8): its next-sweep mark ends at an answer
       if (m.parked) this._parkBack(m);   // the cure (r7301 M3): an alive verdict on a parked record IS the back, whatever «trying» says (a restart mid-try)
       else if (m.ladder && this._nowMs() - Number(m.ladder.backAt || 0) >= LIVENESS.PARK_RETRY.probationMs) { delete m.ladder; this._save(); }
       if (v.unblock) this.unblockPath(mp);
@@ -2176,10 +2214,17 @@ class MountManager {
       if ((first || (was && was !== 'alive') || this._wentDown?.has(m.id)) && m.desired === 'mounted' && !m.parked) this._backSignal(m, 'answered');   // 主开发 r7317 (5) / r8170 (1): THE storage's back — its first answer, EVERY alive verdict after one that was not, and the first while a turn's mark stands (its read)
       return v;
     }
-    if (!((v.verdict === 'limited' || v.verdict === 'paced') && prev?.state && was === v.verdict)) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» and «paced» once an episode (the row keeps the count)
+    if (!((v.verdict === 'limited' || v.verdict === 'paced' || v.verdict === 'unanswered') && prev?.state && was === v.verdict)) console.warn(LIVENESS.verdictLine(m.id, v, w));   // the record id, never its name (the journal ring outlives a clear); «limited» and «paced» once an episode (the row keeps the count)
     if (m.ladder && !m.parked) { m.ladder.backAt = this._nowMs(); this._save(); }   // the cure (r7301 S5): the probation is two hours of ALIVE sweeps — any other verdict starts it again
     try { global.__vsMetric?.('mount-probe-ms', Math.round((w.list?.state === 'hung' ? w.list.ms : w.attr?.ms) || 0), `mount=${m.id} verdict=${v.verdict}`); } catch {}
     if (v.blockMs) this.blockPath(mp, v.blockMs);
+    // 主开发 r9714 (9): THE STACKS KEPT — the profile this sweep read at the FIRST sweep of a run of hung root checks whose door answered
+    // (whatever the episode showed before; a new daemon's state is empty: a new run), and at the teardown that ends one: the capture the
+    // watch missed (why a root check hangs is not known). Bounded (the evidence file's cap), private (0600, the hub's own log folder) —
+    // and NEVER AWAITED, after the block (r9718 M4): a write waits for the libuv pool, which readers asleep on a hung mount can hold; one
+    // write at a time a file (a section met while its file's write is pending is counted, said in the next); their own keep (S: a routine
+    // episode never pushes a wedge's account out)
+    if (w && w.door === 'answered' && w.stacks && w.stacks.ok && (v.teardown || !prev?.state || prev.door !== 'answered')) this._rootEvidence(m, v, w);
     const words = this._sayCoded(m.id, LIVENESS.wordsFor(v.words.key, 'en', v.words.vars), MW.LIVE + v.words.key, v.words.vars);   // B-af94: the page words the verdict from the same table
     if (this._errors.get(m.id) !== words) { this._errors.set(m.id, words); if (!v.teardown) this._notify(); }
     if (v.teardown && v.verdict === 'died') this._wedgeDebugDrop(m, dkey);   // r7383 (b): a died daemon's marks leave with it (it meets no teardown below)
@@ -2198,7 +2243,7 @@ class MountManager {
       const live = this._state.mounts.find((x) => x.id === m.id);
       if (live && live.desired === 'mounted') {
         if (v.park) this._park(live, v, w, evidence);
-        else this._noteReconnectBackoff(m.id);
+        else this._noteReconnectBackoff(m.id, { sweep: this._sweepN || 0 });   // 主开发 r9714 (8): its first try at the NEXT sweep
         // B-5ce7 (merged B-f230): its process was stopped (silent, or its storage unreachable past the ceiling) — the person
         // KNOWS it until it answers again
         if (v.verdict === 'dead' || v.verdict === 'unreachable') this._saidKilled(live);
@@ -2295,6 +2340,7 @@ class MountManager {
     if (this._sweepBusy) return;
     try { const { pruneSignIns } = require('./gmail-sync'); pruneSignIns(this._driveSignIns); pruneSignIns(this.gmail && this.gmail._signIns); } catch { }   // B-e40d: a sign-in's client leaves at its day's end
     this._sweepBusy = true;
+    this._sweepN = (this._sweepN || 0) + 1;   // 主开发 r9714 (8): a teardown's first try comes at the sweep after its own
     try {
       for (const m of [...this._state.mounts]) {
         if (this._kindOf(m) === 'credential') continue;
@@ -2454,6 +2500,7 @@ class MountManager {
     }
     if ((Number(pk.nextAt) || 0) - now > LIVENESS.parkWaitMs(pk.n)) pk.nextAt = now;   // the cure (r7301 S4): a clock that went back — a next time further ahead than its own step is due now
     if (now < (Number(pk.nextAt) || 0)) return;
+    if (this._remountHeld(m, mp)) return;   // 主开发 r9714 (8): the park's try never starts over a daemon not yet gone either
     pk.trying = true; pk.triedAt = now; this._save();
     this._errors.set(m.id, this._sayCoded(m.id, LIVENESS.wordsFor('parkedTrying', 'en', { n: pk.n || 1 }), MW.LIVE + 'parkedTrying', { n: pk.n || 1 }));
     console.warn(`[mounts] ${m.id} parked: try ${pk.n || 1} — mounting it again`);
@@ -2510,18 +2557,46 @@ class MountManager {
   }
   _parkedWordsFor(id) { return this._parkedSaid?.get(id); }
 
-  _noteReconnectBackoff(id) {
+  _noteReconnectBackoff(id, { sweep = null } = {}) {
     const r = (this._reconnects = this._reconnects || new Map());
     const st = r.get(id) || { attempts: 0, nextAt: 0 };
     st.attempts++;
     st.nextAt = Date.now() + [60, 120, 300, 600][Math.min(st.attempts - 1, 3)] * 1000;
+    // 主开发 r9714 (8): a TEARDOWN's first try is at the NEXT sweep (`afterSweep`, the sweep's own number) — its first step was counted
+    // from the teardown's END (the lazy unmount's wait for the daemon to leave, the kill), so the next sweep came a few seconds early and
+    // the remount one sweep late: the owner's 2 minutes of a bare mount point. A try's own failure keeps the clock (120 · 300 · 600 s)
+    if (sweep != null) st.afterSweep = sweep; else delete st.afterSweep;
     r.set(id, st);
+  }
+  /** 主开发 r9714 (8): A REMOUNT NEVER STARTS OVER A DAEMON NOT YET GONE — a daemon this manager KILLED at `mp` (_killMountDaemon's record)
+   *  that still stands: its stat line says the same process, not a zombie (a kill meets a process asleep in the kernel only when it
+   *  wakes). The ended are forgotten; «can't tell» (no /proc, a read that says nothing) holds nothing, as the release. */
+  _killedStanding(mp) {
+    const ids = this._killedAt?.get(mp);
+    if (!ids || !ids.length) return false;
+    const o = this._procOpts && this._procOpts.procRoot ? { procRoot: this._procOpts.procRoot } : undefined;
+    const left = ids.filter((x) => PI.aliveIdentity(x, o) === true);
+    if (left.length) this._killedAt.set(mp, left); else this._killedAt.delete(mp);
+    return left.length > 0;
+  }
+  /** 主开发 r9714 (8): the ONE hold of both remount roads (the sweep's reconnect, the park's own try): a daemon this manager killed at
+   *  `mp` still stands ⇒ the try waits for the next sweep, said once a mount point. → whether it is held */
+  _remountHeld(m, mp) {
+    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }
+    if (!(this._heldSaid = this._heldSaid || new Set()).has(mp)) {
+      this._heldSaid.add(mp); console.warn(`[mounts] ${m.id} remount held: the daemon this hub killed at its mount point has not ended yet — tried again at the next sweep`);
+      this._errors.set(m.id, this._sayCoded(m.id, LIVENESS.wordsFor('remountHeld', 'en', {}), MW.LIVE + 'remountHeld', {})); this._notify();   // its read 2: said on the row
+    }
+    return true;
   }
 
   async _maybeAutoRemount(m) {
     if (m.parked) return this._parkTry(m);   // B-5ce7 + B-edbe: a parked mount is never in the remount loop — it is tried by its own ladder
     const mp = this.pathOf(m);
-    if (this.pathBlocked(mp) || this._connecting?.has(m.id) || this._starting?.has(m.id)) return; // connect/start/teardown in flight
+    // 主开发 r9714 (8): a teardown's own block (its 90 s, for the hub's readers of the bare folder — the remount blocks it again at its
+    // start) is no bar to its next-sweep try
+    const torn = this._reconnects?.get(m.id)?.afterSweep != null;
+    if ((!torn && this.pathBlocked(mp)) || this._connecting?.has(m.id) || this._starting?.has(m.id)) return; // connect/start/teardown in flight
     if (m.expiresAt && Date.now() > m.expiresAt) return;             // expired — user must re-import
     const err = this._errors.get(m.id) || '', said = this._errorCodes && this._errorCodes.get(m.id);
     // B-323e (its re-read): a mount point's OWN refusal (mp_*) is never an auth verdict — its words carry paths and a destination's
@@ -2530,7 +2605,8 @@ class MountManager {
     const mpOwn = !!said && said.words === err && /^(?:mp_|liveness_)/.test(String(said.code || ''));
     if (!mpOwn && /denied|revoked|expired|AccessDenied|SignatureDoesNotMatch|self-mount|bucket-scoped|credential|log ?in|invalid_grant|unauthorized|401|403/i.test(err)) return;
     const st = this._reconnects?.get(m.id);
-    if (st && Date.now() < st.nextAt) return;
+    if (st && (st.afterSweep != null ? !((this._sweepN || 0) > st.afterSweep) : Date.now() < st.nextAt)) return;
+    if (this._remountHeld(m, mp)) return;   // 主开发 r9714 (8): never over a daemon not yet gone
     this._noteReconnectBackoff(m.id);
     const n = this._reconnects.get(m.id).attempts;
     this._errors.set(m.id, this._sayW(m.id, 'reconnecting', { n }));
@@ -2658,7 +2734,7 @@ class MountManager {
   // the stats are asked `statsPerDaemon` (1) time a daemon, at strike two of a wedge, right before its teardown ends it — never at
   // strike one, never on a timer, never by a row's status. The other caller at the release (_mountInner: a STALE daemon's vfs/queue)
   // asks once, right before that daemon is killed. test-mount-park-tries pins every caller of the socket.
-  static EVIDENCE = Object.freeze({ keep: 3, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024, debugLogBytes: 8 * 1024 * 1024 });
+  static EVIDENCE = Object.freeze({ keep: 3, rootKeep: 2, answerBytes: 32 * 1024, stacksBytes: 128 * 1024, askMs: 3000, statsPerDaemon: 1, capBytes: 1536 * 1024, debugLogBytes: 8 * 1024 * 1024 });
   _evidenceFile(id) { return path.join(this._logDir, `${id}.evidence`); }
   /** The cure (r7301 M2): the daemon's own log's size (data/mount-logs/<id>.log — the data folder, never the mount point), async. */
   async _mountLogSize(id) { try { return (await fs.promises.stat(path.join(this._logDir, `${id}.log`))).size; } catch { return 0; } }
@@ -2766,13 +2842,46 @@ class MountManager {
     text += "--- end of this wedge's account\n";
     return this._evidenceWrite(m, text, { wedge: true });
   }
+  /** 主开发 r9714 (9) / r9718 M4: a HUNG ROOT CHECK's stacks, kept — the profile the sweep already read (its one ask), at the first sweep of a
+   *  run of door-answered hung root checks and before the teardown that ends one; a section of the mount's evidence file (0600, the hub's
+   *  log folder, function names only, never sent anywhere). BESIDE the road: never awaited by the sweep, ONE write at a time a file (a
+   *  section met while its file's write is pending waits as the next — the newest kept, the others counted), at most EVIDENCE.rootKeep a file —
+   *  their own keep, so a routine episode never pushes a wedge's account out. A late or failed write changes no verdict. → its promise */
+  _rootEvidence(m, v, w) {
+    const busy = (this._rootWriting = this._rootWriting || new Map()), next = (this._rootNext = this._rootNext || new Map()), missed = (this._rootMissed = this._rootMissed || new Map());
+    if (busy.has(m.id)) {   // pending: this section waits as the NEXT one (the newest replaces an older waiting one, counted)
+      if (next.has(m.id)) missed.set(m.id, (missed.get(m.id) || 0) + 1);
+      next.set(m.id, { v, w }); return busy.get(m.id);
+    }
+    const E = MountManager.EVIDENCE, st = w.stacks, gone = missed.get(m.id) || 0; missed.delete(m.id);
+    const head = `=== ${new Date().toISOString()} the root check hung${w.attr && w.attr.held ? ' (the same check, still hung)' : ''} while the daemon's control socket answered — ${v.teardown ? 'before the teardown' : "the run's first"} (${v.verdict}: ${v.reason})${gone ? ` — ${gone} section(s) not written while this file's last write was pending` : ''}`;
+    const p = this._evidenceWrite(m, `${head}\n--- its goroutine stacks (/debug/pprof/goroutine?debug=1: answered in ${st.ms} ms${st.cut ? `; cut at ${E.stacksBytes} bytes` : ''})\n${String(st.out).replace(/\n?$/, '')}\n`, { rootKeep: E.rootKeep })
+      .catch(() => null).finally(() => {
+        if (busy.get(m.id) === p) busy.delete(m.id);
+        const n = next.get(m.id); if (n) { next.delete(m.id); this._rootEvidence(m, n.v, n.w); }   // the waiting one, now
+      });
+    busy.set(m.id, p);
+    return p;
+  }
   /** B-edbe: the evidence file, ONE per mount beside its log, mode 0600, never sent anywhere: a wedge's account opens a section
    *  («=== … strike n/N, before the teardown»); only the last `keep` wedges are kept (a strike one's line belongs to the wedge it
    *  precedes). Off the loop: fs.promises, a temp then a rename. → the path */
-  async _evidenceWrite(m, text, { wedge = false } = {}) {
+  async _evidenceWrite(m, text, { wedge = false, rootKeep = 0, queued = false } = {}) {
+    if (!queued) {   // r9718 (its read 2): ONE writer a file at a time — each write of this mount's file waits for the one before it
+      const q = (this._evidenceQ = this._evidenceQ || new Map()), prior = q.get(m.id) || Promise.resolve();
+      const run = prior.catch(() => null).then(() => this._evidenceWrite(m, text, { wedge, rootKeep, queued: true }));
+      q.set(m.id, run); run.catch(() => null).finally(() => { if (q.get(m.id) === run) q.delete(m.id); });
+      return run;
+    }
+    if (!this._state.mounts.some((x) => x.id === m.id)) return null;   // removed meanwhile: its evidence left with it
     const f = this._evidenceFile(m.id), E = MountManager.EVIDENCE;
     let old = ''; try { old = await fs.promises.readFile(f, 'utf8'); } catch { }
     let next = old + text;
+    if (rootKeep) {   // r9718: a hung root check's sections keep only the newest `rootKeep` — their own keep, never a wedge's account
+      const parts = next.split(/(?=^=== )/m), isRoot = (x) => /^=== \S+ the root check hung/.test(x);
+      let roots = parts.filter(isRoot).length;
+      next = parts.filter((x) => { if (!isRoot(x)) return true; if (roots > rootKeep) { roots--; return false; } return true; }).join('');
+    }
     if (wedge) {
       const ends = [...next.matchAll(/^--- end of this wedge's account$/gm)].map((x) => x.index + x[0].length + 1);   // each wedge's end
       if (ends.length > E.keep) next = next.slice(ends[ends.length - E.keep - 1]);
@@ -3122,6 +3231,7 @@ class MountManager {
       // the empty-dir sweep. Internal teardowns keep the dir (auto-remount
       // re-creates it anyway, but skipping avoids churn).
       if (ok && !opts.internal) setTimeout(() => this._cleanupEmptyMountpoint(mp), 1500);
+      if (ok && !opts.internal) this.unblockPath(mp);   // r9718 M3: the person's Disconnect took the mount down — the sweep's block ends with it (a park keeps its own)
       this._notify();
       return ok;
     };

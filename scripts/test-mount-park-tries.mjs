@@ -20,6 +20,11 @@
 //   «paced» (主开发 r9278): (P0) the calls waiting by the frames' names, their order and each stack's count; (P1) a call waiting in the
 //   daemon's OWN rate limit while the provider answers is no strike, said on the row with the rate read through the socket; (P2) no
 //   reply to the fresh ask is today's; (P3) no call waiting is today's; (P4) limited's 30-min bound, on its clock; (P5) the rate unread
+//   «a hung root check whose door answers» (主开发 r9711 / r9714 / r9718): (R1) the owner's scene — limited, the path blocked before the
+//   door is asked, one ask a sweep, the stacks kept; (R2) unanswered, its bound, the teardown's cause, the notice; (R3) a silent door is
+//   dead as today; (R4) a held check is one check; (R5) its CPU over the interval; (R6) the remount at the next sweep; (R7) never over a
+//   daemon not yet gone (R7b the real kill's record); (R8) «Disconnect and Connect» work while blocked; (R9) one ask on the root road;
+//   (R10) every outcome of the fresh ask; (R11) the block has no gap; (R12) no pool thread on the hung road; (R13) the evidence's own keep
 // Each with its RED, a copy through anchored(). Run: node scripts/test-mount-park-tries.mjs
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';
@@ -380,7 +385,7 @@ console.log('THE CURE (主开发 r7301): the item\'s times are instants; DEBUG s
     try { await R.sweep(); R.mm._probeBackendAccess = async () => 'unknown'; fs.truncateSync(log, 9 * 1024 * 1024); R.at(1); await R.sweep(); R.at(1); await R.sweep(); return { levels: asked(), kept: !!R.rec().wedgeDebug }; }
     finally { srv.close(); rc.answer = 'none'; }
   });
-  const NOBOUND = copyMM(anchored(MOUNTS_SRC, "    else if (v.verdict !== 'alive' && m.wedgeDebug) await this._wedgeDebugBound(m, dkey);\n", '', 'the bound while raised'), 'cure-nobound');
+  const NOBOUND = copyMM(anchored(MOUNTS_SRC, "    else if (v.verdict !== 'alive' && m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);\n", '', 'the bound while raised'), 'cure-nobound');
   const B = await bound(MM, 'cure-bound'), RB = await bound(NOBOUND, 'cure-nobound');
   ok(B.levels.join() === 'DEBUG,NOTICE' && !B.kept && MM.EVIDENCE.debugLogBytes === 8 * 1024 * 1024 && RB.levels.join() === 'DEBUG', `(M2) the log grew 9 MiB at DEBUG (the bound ${MM.EVIDENCE.debugLogBytes / 1048576} MiB): ${B.levels.join(' → ')}, ONCE across two sweeps; RED (no bound, in a copy): ${RB.levels.join(' → ')}`);
   // (M3) AN ALIVE VERDICT ON A PARKED RECORD IS THE BACK, whatever «trying» says (a restart mid-try: the daemon came up after it)
@@ -607,7 +612,7 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
 
   // (L4) THE SWEEP's COST while limited: no fresh backend process, no new listing child — the held one stays the witness
   ok(L1.n.lsf === 0 && L1.lists === 1 && L1.asked === 4, `(L4) while limited: ${L1.n.lsf} backend checks, ${L1.lists} listing child (the held one), the profile asked ${L1.asked} times (the socket: no provider request)`);
-  const RC = await scene(copyMM(anchored(MOUNTS_SRC, 'if (!LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { list, pacer, now: this._nowMs() })) {', 'if (true) {', 'the back-off'), 'lim-rc'), 'lim-rc', FOUR);
+  const RC = await scene(copyMM(anchored(MOUNTS_SRC, "if ((!rootHung || door === 'answered') && !LIVENESS.limitedNow(this._liveness?.get(m.id)?.state, { attr, list, pacer, now: this._nowMs() })) {", 'if (true) {', 'the back-off'), 'lim-rc'), 'lim-rc', FOUR);
   ok(RC.n.lsf === 4 && V(RC).startsWith('limited'), `RED (the back-off cut, in a copy): the backend asked ${RC.n.lsf} times in ${RC.seen.length} limited sweeps — against the very limit`);
 
   // (L5) THE EPISODE's END: strike one (an unreadable profile: DEBUG), then limited (the chain HELD at 1), then the held listing answers
@@ -797,6 +802,282 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
   const r = await unk(NOTERM, 'unknown-turn-red');
   ok(g.first === 1 && g.back && g.mounts === 1 && g.remount === 0 && g.next === 1 && g.after === 0 && r.first === 1 && r.back && r.remount === 0 && r.next === 0,
     `r8170 (1), its second read: a remount whose first check got no answer signals nothing (${g.remount}); the sweep's next alive verdict ends the turn — once (${g.next}), then nothing (${g.after}) — RED (the first cure's rule, a copy): ${r.next}`, { g, r });
+}
+
+// 主开发 r9711 / r9714 / r9718: THE OWNER's SCENE ON THE REAL MANAGER — the provider throttles, the ROOT CHECK hangs (its REAL `ls -d`
+// through the stand-in starter: a hung one is HELD — this very process stands in for the child asleep in the kernel — and read «hung
+// (still)» at the next sweep), the daemon's DOOR a stand-in socket serving profiles written from the function names at the pin. Each RED
+// the release's road in a copy (the table's door road out — the release never reads the door at a hung root check), or the line named.
+{
+  console.log('r9711 / r9718: a hung root check whose daemon\'s door answers is NOT dead — the REAL manager, the REAL root check, a stand-in door');
+  const http = require('node:http');
+  const PI = require(path.join(REPO, 'src/proc-identity.js'));
+  const fr = (fn) => `#\t0x4a1b2c\t${fn}+0x5c\t/src/${fn.replace(/[^A-Za-z]+/g, '_')}.go:1`;
+  const PACER = 'github.com/rclone/rclone/lib/pacer.(*Pacer)';
+  const WAITER = ['runtime.gopark', 'runtime.chanrecv', 'runtime.chanrecv1', `${PACER}.beginCall`, `${PACER}.call`, `${PACER}.Call`, 'github.com/rclone/rclone/backend/onedrive.(*Fs).listAll'];
+  const SLEEPER = ['runtime.gopark', 'time.Sleep', `${PACER}.beginCall.func1`];
+  const ON_LOCK = ['runtime.gopark', 'sync.runtime_SemacquireMutex', 'sync.(*Mutex).lockSlow', 'sync.(*Mutex).Lock', 'github.com/rclone/rclone/vfs.(*Dir).stat'];
+  const profile = (...stacks) => `goroutine profile: total ${stacks.length + 11}\n` + stacks.map((s) => `1 @ 0x43a1e5 0x40b9cd\n${s.map(fr).join('\n')}\n`).join('\n');
+  const BOTH = profile(WAITER, SLEEPER, ON_LOCK), QUIET = profile(ON_LOCK);
+  const LIVSRC9 = read('src/mount-liveness.js');
+  const table9 = (livText, tag) => copyMM(anchored(MOUNTS_SRC, "const LIVENESS = require('./mount-liveness.js');", `const LIVENESS = require(${JSON.stringify(MC.write('src/mount-liveness.js', livText, tag))});`, 'the table the manager reads'), tag);
+  const RELEASE = table9(anchored(LIVSRC9, "    if (w && w.door === 'answered') {", '    if (false) {', 'the door road'), 'r9711-rel');
+  const mpOf = (R) => R.mm.pathOf(R.rec());
+  const rootScene = async (M, tag, steps, { cpu = null, plant = null } = {}) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock'), page = { text: QUIET, how: 'ok', asked: 0, backend: 'ok', blockedAtAsk: [] };
+    const srv = http.createServer((req, res) => {
+      page.asked++; page.blockedAtAsk.push(!!R.mm.pathBlocked(mpOf(R)));   // r9718 M3: the path is blocked BEFORE the door is asked
+      if (page.how === 'refused') { res.writeHead(500); return res.end(); }   // a door that does not answer a profile
+      res.writeHead(200, { 'content-type': 'text/plain' }); res.end(page.text);
+    });
+    await new Promise((r) => srv.listen(sock, r));
+    R.mm._rcSocketPick = () => ({ path: sock });
+    delete R.mm._probeMountpoint;   // the REAL root check and listing
+    if (cpu) { R.mm._daemonPids = async () => [4242]; R.mm._cpuTicks = async () => cpu.ticks; }
+    if (plant) plant(R);
+    R.st.rootHung = true;
+    let late = null;   // the held child's own end (the starter's late-exit word): a heal ends it, as the kernel ends a child the daemon answered
+    rc.ls = async (a, o) => {
+      if (a[0] === '-d' && R.st.rootHung) { late = o.onLateExit; if (o.onTimeout) o.onTimeout(process.pid); return { started: true, timedOut: true }; }
+      return { started: true, code: 0, stdout: '' };
+    };
+    const n = { lsf: 0, teardowns: 0, killed: 0, answered: 0 };
+    R.mm._probeBackendAccess = async () => { n.lsf++; return page.backend; };   // the stand-in fresh check of the provider: ok · denied · unknown · unanswered · hung
+    R.mm.onKilled = () => { n.killed++; }; R.mm.onAnswered = () => { n.answered++; };   // the stopped notice: filed, resolved (M7)
+    const un = R.mm.unmount; R.mm.unmount = async (id, o) => { n.teardowns++; return un(id, o); };
+    const journal = [], seen = [];
+    rc.order = []; rc.answer = 'json'; kids.length = 0;
+    try {
+      for (const s of steps) {
+        if (s.text) { page.text = s.text; page.how = 'ok'; }
+        if (s.how) page.how = s.how;
+        if (s.backend) page.backend = s.backend;
+        if (s.ticks != null && cpu) cpu.ticks = s.ticks;
+        if (s.heal) { R.st.rootHung = false; const f = late; late = null; if (f) f(); }
+        if (s.plant) s.plant(R);
+        if (s.at) R.at(s.at);
+        const cw = console.warn; console.warn = (...a) => journal.push(a.join(' '));
+        try { await R.sweep(); } finally { console.warn = cw; }
+        const row = R.mm.list().find((x) => x.id === 'od'), lv = R.mm._liveness.get('od') || {};
+        seen.push({ verdict: lv.verdict, strikes: lv.strikes, code: (row && row.errorCode) || null, error: (row && row.error) || '', blocked: !!R.mm.pathBlocked(mpOf(R)), until: (R.mm._blockedPaths && R.mm._blockedPaths.get(mpOf(R))) || 0, parked: !!R.rec().parked, mounts: R.st.mounts });
+      }
+    } finally { srv.close(); rc.answer = 'none'; rc.ls = null; }
+    await Promise.all([...((R.mm._rootWriting && R.mm._rootWriting.values()) || [])]);   // the sweep never awaits a kept section (M4); the scene reads the file once they landed
+    let evidence = ''; try { evidence = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8'); } catch { }
+    const sections = evidence.split('\n').filter((l) => l.startsWith('=== '));
+    return { R, seen, n, journal, asked: page.asked, blockedAtAsk: page.blockedAtAsk, order: rc.order.slice(), sections, evidence,
+      lists: kids.filter((k) => k.cmd === 'ls' && k.args[0] !== '-d').length, roots: kids.filter((k) => k.cmd === 'ls' && k.args[0] === '-d').length };
+  });
+  const V9 = (S) => S.seen.map((x) => x.verdict).join(' · ');
+  const lines = (S, re) => S.journal.filter((l) => re.test(l));
+
+  // (R1) THE SCENE: five sweeps (the second 54 s after the first), the root check hung throughout, the door showing the pacer waiting —
+  // «limited» (its ONE sentence, M5), the path blocked BEFORE the door is asked (M3), one ask a sweep, the stacks kept once (r9714 (9))
+  const R1 = await rootScene(MM, 'root-lim', [{ text: BOTH }, { at: 0.9 }, { at: 1 }, { at: 1 }, { at: 1 }]);
+  ok(R1.seen.every((x) => x.verdict === 'limited' && x.code === 'liveness_limited' && x.blocked && !x.parked && x.strikes === 0) && R1.n.teardowns === 0 && R1.roots === 1,
+    `(R1) the root check hung five sweeps (ONE child, then held), the door answered with the pacer waiting ⇒ ${V9(R1)} — no strike, no teardown, no park, the path blocked`);
+  ok(R1.asked === 5 && R1.order.length === 0 && R1.lists === 0 && R1.n.lsf === 0 && lines(R1, / od limited: /).length === 1 && R1.blockedAtAsk.every(Boolean),
+    `(R1) ONE ask a sweep (${R1.asked} profiles in ${R1.seen.length} sweeps; the path blocked at each: ${R1.blockedAtAsk.join()}), no other ask of the door (${JSON.stringify(R1.order)}), no listing, no fresh check while limited; said once`);
+  ok(R1.sections.length === 1 && /the root check hung while the daemon's control socket answered — the run's first/.test(R1.sections[0]) && R1.evidence.includes(`${PACER}.beginCall`),
+    `(r9714 (9)) THE STACKS KEPT: ONE section at the run's first hung root check, the profile whole — «${(R1.sections[0] || '').slice(0, 110)}…»`);
+  const R1r = await rootScene(RELEASE, 'root-lim-rel', [{ text: BOTH }, { at: 0.9 }]);
+  ok(R1r.seen[1].verdict === 'dead' && R1r.n.teardowns === 1, `RED (the release's road, a copy): ${V9(R1r)} — the held check's second strike tore the live daemon down (${R1r.n.teardowns} teardown)`);
+  const NOPRE = copyMM(anchored(MOUNTS_SRC, "    if (attr.state === 'hung') this.blockPath(mp, LIVENESS.ROOT_HOLD.blockMs);", '', 'the block before the witnesses'), 'r9711-nopre');
+  const R1b = await rootScene(NOPRE, 'root-lim-nopre', [{ text: BOTH }]);
+  ok(R1b.blockedAtAsk[0] === false, `RED (r9718 M3: the block set only with the verdict, a copy): the door asked with the path OPEN (${R1b.blockedAtAsk.join()}) — readers let in while the root is known hung`);
+
+  // (R2) «UNANSWERED»: the door answers, nothing waits, the provider answers — 15 sweeps, then TODAY's strike road past the bound («the
+  // next check»), then the teardown naming its cause and minutes (M7), the stacks kept before it, the stopped notice filed (M7)
+  const R2 = await rootScene(MM, 'root-quiet', [{ text: QUIET }, ...Array.from({ length: 16 }, () => ({ at: 1 }))]);
+  ok(R2.seen.slice(0, 15).every((x) => x.verdict === 'unanswered' && x.code === 'liveness_unanswered' && x.blocked && x.strikes === 0) && lines(R2, / od unanswered: /).length === 1
+    && R2.seen[15].verdict === 'dead' && R2.seen[15].strikes === 1 && R2.seen[15].code === 'liveness_unansweredNext'
+    && R2.seen[16].verdict === 'dead' && R2.n.teardowns === 1 && !R2.seen[16].parked && R2.seen[16].code === 'liveness_waitedOut' && R2.seen[16].error.includes('did not answer for 16 min while its process ran')
+    && lines(R2, /TEARDOWN: the root check hung while the daemon's own door answered — the folder not answering 16 min, past «unanswered»'s 15 min bound, 2 sweeps past it$/).length === 1 && R2.n.killed === 1,
+    `(R2) ${R2.seen.slice(0, 15).length} sweeps unanswered (said once), «the next check», then torn down — its cause on the row («${R2.seen[16].error.slice(0, 90)}…») and in the journal; the stopped notice filed (${R2.n.killed})`);
+  ok(R2.sections.length === 2 && /before the teardown/.test(R2.sections[1]), `(r9714 (9)) the stacks kept at the run's first sweep and before its teardown (${R2.sections.length} sections)`);
+  const R2r = await rootScene(RELEASE, 'root-quiet-rel', [{ text: QUIET }, { at: 1 }]);
+  ok(R2r.seen[1].verdict === 'dead' && R2r.n.teardowns === 1, `RED (the release's road, a copy): ${V9(R2r)}`);
+
+  // (R3) THE DOOR SILENT (law 3): «dead» as today — the RELEASE's codes and strikes (quoted from 7a58503bd: «silent» 1, then «dead» 2), the
+  // journal line the release's with the door said
+  const SIL = [{ how: 'refused' }, { at: 0.9 }];
+  const R3 = await rootScene(MM, 'root-silent', SIL);
+  ok(V9(R3) === 'dead · dead' && R3.n.teardowns === 1 && R3.seen.map((x) => x.code).join() === 'liveness_silent,liveness_dead' && R3.seen.map((x) => x.strikes).join() === '1,2'
+    && lines(R3, /TEARDOWN: the mount's own process did not answer a root check 2 sweeps in a row \(no CPU progress\); its control socket did not answer either$/).length === 1,
+    `(R3) the door silent at both sweeps ⇒ ${V9(R3)}, torn down — the release's own codes and strikes, the line saying the door`);
+
+  // (R4) THE HELD CHECK IS ONE CHECK: the door answering between two silent sweeps — never a teardown
+  const BETWEEN = [{ how: 'refused' }, { at: 1, text: QUIET }, { at: 1, how: 'refused' }];
+  const R4 = await rootScene(MM, 'root-between', BETWEEN), R4r = await rootScene(RELEASE, 'root-between-rel', BETWEEN);
+  ok(V9(R4) === 'dead · unanswered · dead' && R4.n.teardowns === 0 && R4.seen[2].strikes === 1, `(R4) silent · answered · silent ⇒ ${V9(R4)} (strike ${R4.seen[2].strikes}), no teardown`);
+  ok(R4r.n.teardowns === 1 && R4r.seen[1].verdict === 'dead', `RED (the release's road, a copy): ${V9(R4r)} — torn down at the held check's second strike`);
+
+  // (R5) THE CPU OF A HELD CHECK over the whole interval, ONE process (pid and start time; r9718 M2): +400 ticks across the minute (the
+  // instant around the held check: +0) — busy inside the episode's clock
+  const CPU = [{ how: 'refused', ticks: 1000 }, { at: 1, ticks: 1400 }];
+  const R5 = await rootScene(MM, 'root-cpu', CPU, { cpu: { ticks: 1000 } });
+  const NOWIN = copyMM(anchored(MOUNTS_SRC, 'if (held && prev && pid && prev.pid === pid', 'if (false && held && prev && pid && prev.pid === pid', 'the held check\'s window'), 'r9711-nowin');
+  const R5r = await rootScene(NOWIN, 'root-cpu-rel', CPU, { cpu: { ticks: 1000 } });
+  ok(V9(R5) === 'dead · slow' && R5.n.teardowns === 0 && R5.seen[1].code === 'liveness_busy' && V9(R5r) === 'dead · dead' && R5r.n.teardowns === 1,
+    `(R5) the held check's CPU over its minute: ${V9(R5)} (working, on the episode's clock); RED (the instant around the held check, the release's window, a copy): ${V9(R5r)} — «cpu +0» witnessed nothing`);
+
+  // (R6) THE REMOUNT AT THE NEXT SWEEP (r9714 (8)): BOTH gates named and passed — the first try marked by the sweep's number (no
+  // millisecond race with a 60 s step), the teardown's own 90 s block no bar to it (the block stays for the hub's readers until the mount
+  // takes it over); the stopped notice resolved at the next answer (M7)
+  const NEXT = [{ how: 'refused' }, { at: 0.9 }, { at: 1, heal: true }];
+  const R6 = await rootScene(MM, 'root-next', NEXT);
+  const OLDSTEP = copyMM(anchored(MOUNTS_SRC, 'else this._noteReconnectBackoff(m.id, { sweep: this._sweepN || 0 });', 'else this._noteReconnectBackoff(m.id);', 'the teardown\'s first step'), 'r9711-oldstep');   // stale-pins: kept — the red rebuilds the release's line
+  const R6r = await rootScene(OLDSTEP, 'root-next-rel', NEXT);
+  ok(R6.n.teardowns === 1 && R6.seen[2].mounts === 1 && R6.seen[2].verdict === 'alive' && R6.n.killed === 1 && R6.n.answered >= 1 && R6r.n.teardowns === 1 && R6r.seen[2].mounts === 0,
+    `(R6) torn down, mounted again at the NEXT sweep (${R6.seen[2].mounts} mount, ${R6.seen[2].verdict}), the stopped notice filed (${R6.n.killed}) and resolved at its answer (${R6.n.answered}); RED (the release's step and block, a copy): ${R6r.seen[2].mounts} mounts at that sweep`);
+
+  // (R7) A REMOUNT NEVER STARTS OVER A DAEMON NOT YET GONE: a daemon this hub killed at the mount point still stands (this very process's
+  // identity stands in for it) ⇒ the try is held, said once; once it has ended the next sweep mounts
+  const standing = (R) => { R.mm._killedAt = new Map([[mpOf(R), [{ pid: process.pid, starttime: PI.starttimeOf(process.pid) }]]]); };
+  const ended = (R) => { R.mm._killedAt = new Map([[mpOf(R), [{ pid: process.pid, starttime: -1 }]]]); };
+  const HOLD = [{ how: 'refused' }, { at: 0.9 }, { at: 1, heal: true, plant: standing }, { at: 1 }, { at: 1, plant: ended }];
+  const R7 = await rootScene(MM, 'root-hold', HOLD);
+  const NOHOLD = copyMM(anchored(MOUNTS_SRC, '    if (!this._killedStanding(mp)) { this._heldSaid?.delete(mp); return false; }', '    { this._heldSaid?.delete(mp); return false; }', 'the hold'), 'r9711-nohold');
+  const R7r = await rootScene(NOHOLD, 'root-hold-rel', HOLD.slice(0, 3));
+  ok(R7.seen[2].mounts === 0 && R7.seen[3].mounts === 0 && R7.seen[4].mounts === 1 && lines(R7, /remount held: the daemon this hub killed/).length === 1 && R7.seen[2].code === 'liveness_remountHeld' && R7r.seen[2].mounts === 1,
+    `(R7) a killed daemon still standing holds the remount (${R7.seen[2].mounts}, ${R7.seen[3].mounts} mounts; said once, on the row: «${R7.seen[2].error.slice(0, 80)}…»), the sweep after its end mounts (${R7.seen[4].mounts}); RED (the hold out, a copy): mounted over it (${R7r.seen[2].mounts})`);
+  // (R7c) …and the PARK's own try asks the same hold: a parked mount whose try is due, the killed daemon standing ⇒ no try, said on the row;
+  // ended ⇒ the try. RED (the hold out, a copy): the try starts over the standing daemon
+  const parkHold = (M, tag) => quiet(async () => {
+    const R = rig(M, tag), mp = mpOf(R); R.st.mounted = false; R.st.hung = false;
+    R.rec().parked = { at: R.clock.t - 10 * MIN, verdict: 'wedged', reason: 'the listing hung 2 sweeps in a row while the backend answered each time', strikes: 2, n: 1, nextAt: R.clock.t - MIN, provider: 'OneDrive', mp };
+    standing(R); await R.sweep();
+    const held = R.st.mounts, code = (R.mm.list().find((x) => x.id === 'od') || {}).errorCode;
+    ended(R); R.at(1); await R.sweep();
+    return { held, code, after: R.st.mounts };
+  });
+  const PH = await parkHold(MM, 'root-parkhold'), PHr = await parkHold(NOHOLD, 'root-parkhold-rel');
+  ok(PH.held === 0 && PH.code === 'liveness_remountHeld' && PH.after === 1 && PHr.held === 1,
+    `(R7c) the park's own try, due, a killed daemon standing ⇒ ${PH.held} tries (the row: ${PH.code}); ended ⇒ ${PH.after}; RED (the hold out, a copy): ${PHr.held} — the try over the standing daemon`);
+
+  // (R7b) the RECORD the hold reads is written by the REAL kill: _killMountDaemon over a stand-in /proc (the scene's own folder) and a
+  // stand-in kill — the identity it signalled is kept by its mount point, standing while its stat line says so, forgotten at a zombie.
+  // RED (the record not kept on the manager, a copy): nothing holds
+  const killRec = (M, tag) => quiet(async () => {
+    const R = rig(M, tag), mp = mpOf(R), proc = path.join(R.D, 'proc'), sent = [];
+    const statLine = (st) => `4242 (rclone) ${[st, '1', '4242', '4242', '0', '-1', ...Array(13).fill('0'), '777', '0', '0'].join(' ')}\n`;
+    for (const d of ['self', '4242']) { fs.mkdirSync(path.join(proc, d), { recursive: true }); fs.writeFileSync(path.join(proc, d, 'stat'), statLine('S')); }
+    delete R.mm._killMountDaemon;   // the REAL kill
+    R.mm._procOpts = { procRoot: proc, kill: (pid, sig) => sent.push([pid, sig]) };
+    R.mm._walk = async () => ({ ids: [], unread: 0 });
+    R.mm._daemonIds = new Map([[mp, { pid: 4242, starttime: 777 }]]);
+    await R.mm._killMountDaemon(mp);
+    const standingNow = R.mm._killedStanding(mp);
+    fs.writeFileSync(path.join(proc, '4242', 'stat'), statLine('Z'));
+    return { sent, standing: standingNow, after: R.mm._killedStanding(mp), kept: R.mm._killedAt ? R.mm._killedAt.has(mp) : false };
+  });
+  const KR = await killRec(MM, 'root-killrec');
+  const NOREC = copyMM(anchored(MOUNTS_SRC, 'const at = (this._killedAt = this._killedAt || new Map()); at.set(mp,', 'const at = new Map(); at.set(mp,', 'the kill\'s record'), 'r9711-norec');
+  const KRr = await killRec(NOREC, 'root-killrec-rel');
+  ok(JSON.stringify(KR.sent) === '[[4242,"SIGKILL"]]' && KR.standing === true && KR.after === false && KR.kept === false && KRr.sent.length === 1 && KRr.standing === false,
+    `(R7b) the REAL kill keeps what it killed by its mount point: standing ${KR.standing} while its stat line says so, ${KR.after} at a zombie (the record forgotten); RED (not kept, a copy): standing ${KRr.standing}`);
+
+  // (R8) THE PERSON's DOORS the row names («Disconnect and Connect»): in the «unanswered» state, the path BLOCKED, the REAL Disconnect
+  // (the person's press: the lazy unmount's road through the stand-in starter) ends the mount, and the Connect starts it again — both
+  // pressed while the path is blocked
+  const R8 = await rootScene(MM, 'root-doors', [{ text: QUIET }, { at: 1 }]);
+  const doors = await quiet(async () => {
+    const R = R8.R, mp = mpOf(R), blockedAtDisconnect = !!R.mm.pathBlocked(mp);
+    delete R.mm.unmount;   // the REAL unmount road
+    rc.fuse = async () => { R.st.mounted = false; };   // the lazy detach ends the kernel mount
+    let off; try { off = await R.mm.unmount('od', { press: true }); } finally { rc.fuse = null; }
+    const desired = R.rec().desired, blockedAtConnect = !!R.mm.pathBlocked(mp), before = R.st.mounts;
+    const on = await R.mm.mount('od').catch((e) => String(e && e.message));
+    return { blockedAtDisconnect, off, desired, blockedAtConnect, started: R.st.mounts - before, on };
+  });
+  ok(R8.seen[1].verdict === 'unanswered' && doors.blockedAtDisconnect && doors.off === true && doors.desired === 'unmounted' && !doors.blockedAtConnect && doors.started === 1,
+    `(R8) «Disconnect and Connect» work: Disconnect pressed with the path blocked ⇒ ${doors.off} (desired ${doors.desired}); the hold's block ends with the mount (M3, blocked ${doors.blockedAtConnect}); Connect started a new daemon (${doors.started})`, doors);
+
+  // (R9) ONE ASK A SWEEP on the root road (主开发 r9714 (3)): calls waiting in the daemon's own rate limit while the root check hangs ⇒
+  // «paced», its words without a rate not already kept — no options ask in that sweep. RED (the listing road's rate ask on the root road,
+  // a copy): a second ask of the door in the same sweep
+  const TPS = ['golang.org/x/time/rate.(*Limiter).wait', 'golang.org/x/time/rate.(*Limiter).WaitN', 'golang.org/x/time/rate.(*Limiter).Wait', 'github.com/rclone/rclone/fs/accounting.LimitTPS', 'github.com/rclone/rclone/fs/fshttp.(*Transport).RoundTrip', 'net/http.send'];
+  const QP = `goroutine profile: total 52\n41 @ 0x43a1e5 0x40b9cd\n${TPS.map(fr).join('\n')}\n\n2 @ 0x43a1e5 0x40b9cd\n${ON_LOCK.map(fr).join('\n')}\n`;
+  const R9 = await rootScene(MM, 'root-paced', [{ text: QP }, { at: 1 }]);
+  const ASKRATE = copyMM(anchored(MOUNTS_SRC, '(rootHung ? this._keptRate(m) : await this._pacedRate(m))', 'await this._pacedRate(m)', 'the root road\'s rate'), 'r9711-askrate');
+  const R9r = await rootScene(ASKRATE, 'root-paced-rel', [{ text: QP }, { at: 1 }]);
+  ok(V9(R9) === 'paced · paced' && R9.seen.every((x) => x.code === 'liveness_pacedQueue' && x.strikes === 0) && R9.asked === 2 && R9.order.length === 0 && R9r.order.includes('options/get'),
+    `(R9) the root check hung, 41 calls in the daemon's own rate limit, the provider answering ⇒ ${V9(R9)} — ${R9.asked} profiles in ${R9.seen.length} sweeps and no other ask; RED (the rate asked on the root road, a copy): ${JSON.stringify(R9r.order)}`);
+
+  // (R10) r9718 M1 — EVERY OUTCOME OF THE FRESH ASK, one leg each, through the manager's own reading of it: refused (denied), nothing proved
+  // (unknown: the provider's «slow down» to the fresh process), no answer from its starter — each «unanswered», never dead; only SILENCE
+  // (hung) is «unreachable». RED (the release's road, a copy): the throttled fresh ask's sweep a strike, the next a teardown
+  const OUT = {};
+  for (const said of ['denied', 'unknown', 'unanswered', 'hung']) OUT[said] = await rootScene(MM, `root-out-${said}`, [{ text: QUIET, backend: said }, { at: 1 }, { at: 1 }]);
+  const OUTr = await rootScene(RELEASE, 'root-out-rel', [{ text: QUIET, backend: 'unknown' }, { at: 1 }]);
+  ok(['denied', 'unknown', 'unanswered'].every((k) => V9(OUT[k]) === 'unanswered · unanswered · unanswered' && OUT[k].n.teardowns === 0 && OUT[k].seen.every((x) => x.blocked))
+    && V9(OUT.hung) === 'unreachable · unreachable · unreachable' && OUT.hung.seen[0].code === 'liveness_unreachableRoot' && OUT.hung.n.teardowns === 0 && OUTr.n.teardowns === 1,
+    `(R10) the fresh check refused ⇒ ${OUT.denied.seen[0].verdict}; it proved nothing ⇒ ${OUT.unknown.seen[0].verdict}; its starter silent ⇒ ${OUT.unanswered.seen[0].verdict}; it got no answer ⇒ ${OUT.hung.seen[0].verdict} — no teardown; RED (the release, a copy): ${V9(OUTr)}`);
+
+  // (R11) r9718 M3 — THE PATH BLOCK HAS NO GAP: at a hung root the block outlasts any late or skipped sweep (renewed at every verdict,
+  // lifted by the alive one). RED (the hold as the release's 65 s, a copy of the table): a sweep 70 s late finds the path open
+  const late = (S) => Math.round((S.seen[0].until - Date.now()) / 1000);
+  const R11 = await rootScene(MM, 'root-gap', [{ text: QUIET }, { at: 1 }, { at: 1, heal: true }]);
+  const R11r = await rootScene(table9(anchored(LIVSRC9, 'const ROOT_HOLD = Object.freeze({ blockMs: LIMITED.boundMs + 10 * 60e3 });', 'const ROOT_HOLD = Object.freeze({ blockMs: 65000 });', 'the hold'), 'r9711-hold65'), 'root-gap-rel', [{ text: QUIET }]);
+  ok(late(R11) > 30 * 60 && R11.seen[2].verdict === 'alive' && !R11.seen[2].blocked && late(R11r) < 70,
+    `(R11) the hold's block reaches ${late(R11)} s ahead (no late sweep outruns it); the alive verdict lifts it (blocked ${R11.seen[2].blocked}); RED (the release's 65 s, a copy): ${late(R11r)} s — a sweep 70 s late finds it open`);
+
+  // (R12) r9718 M4 — THE HUNG ROOT's ROAD WAITS ON NO POOL THREAD: readers inside the mount hold every pool thread (here: every file read
+  // and stat never answers) and a wedge's DEBUG mark stands — the sweep still gives its verdict and its block. REDs (copies): the kept
+  // stacks awaited by the road; the DEBUG mark's log bound read on the hung road — the sweep never ends
+  const turns = (k) => new Promise((r) => { const step = (j) => (j ? setImmediate(() => step(j - 1)) : r()); step(k); });
+  const stalled = async (M, tag) => quiet(async () => {
+    const R = rig(M, tag), sock = path.join(R.D, 'od.sock');
+    const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(QUIET); });
+    await new Promise((r) => srv.listen(sock, r));
+    R.mm._rcSocketPick = () => ({ path: sock }); delete R.mm._probeMountpoint;
+    rc.ls = async (a, o) => { if (a[0] === '-d') { if (o.onTimeout) o.onTimeout(process.pid); return { started: true, timedOut: true }; } return { started: true, code: 0, stdout: '' }; };
+    R.mm._probeBackendAccess = async () => 'ok';
+    R.rec().wedgeDebug = { at: R.clock.t, size0: 0 };
+    const names = ['readFile', 'stat', 'open', 'mkdir', 'rename', 'writeFile', 'chmod', 'rm'], keep = Object.fromEntries(names.map((k) => [k, fs.promises[k]])); let calls = 0;
+    const never = () => { calls++; return new Promise(() => { }); };
+    for (const k of names) fs.promises[k] = never;
+    try {
+      const watch = (async () => { for (let i = 0; i < 2000 && !calls; i++) await turns(1); await turns(200); return 'stuck'; })();
+      const r = await Promise.race([R.sweep().then(() => 'done'), watch]);
+      const lv = R.mm._liveness.get('od') || {};
+      return { r, calls, verdict: lv.verdict, blocked: !!R.mm.pathBlocked(mpOf(R)) };
+    } finally { Object.assign(fs.promises, keep); srv.close(); rc.ls = null; }
+  });
+  const S12 = await stalled(MM, 'root-pool');
+  const AWAITED = copyMM(anchored(MOUNTS_SRC, ') this._rootEvidence(m, v, w);', ') await this._rootEvidence(m, v, w);', 'the kept stacks beside the road'), 'r9711-awaited');
+  const BOUNDED = copyMM(anchored(MOUNTS_SRC, "m.wedgeDebug && !(w && w.attr && w.attr.state === 'hung')) await this._wedgeDebugBound(m, dkey);", 'm.wedgeDebug) await this._wedgeDebugBound(m, dkey);', 'the DEBUG bound off the hung road'), 'r9711-bounded');   // stale-pins: kept — the red rebuilds the release's line
+  const S12a = await stalled(AWAITED, 'root-pool-awaited'), S12b = await stalled(BOUNDED, 'root-pool-bounded');
+  ok(S12.r === 'done' && S12.verdict === 'unanswered' && S12.blocked && S12.calls >= 1 && S12a.r === 'stuck' && S12b.r === 'stuck',
+    `(R12) every file read and stat stalled (${S12.calls} asked, none answered), a DEBUG mark standing: the sweep ${S12.r} — «${S12.verdict}», the path blocked; REDs (copies): the stacks awaited ⇒ ${S12a.r}; the DEBUG bound on the hung road ⇒ ${S12b.r}`);
+
+  // (R13) the evidence file's OWN KEEP for hung-root sections (r9718): routine runs never push a wedge's account out — five root sections
+  // written after one wedge's account: the account stands, at most EVIDENCE.rootKeep root sections stay
+  const keepE = await quiet(async () => {
+    const R = rig(MM, 'root-keep'), E = R.mm.constructor.EVIDENCE;
+    await R.mm._evidenceWrite(R.rec(), `=== 2026-12-07T00:00:00.000Z strike 2/2, before the teardown — the daemon's own account of itself\n--- its stats\n{}\n--- end of this wedge's account\n`, { wedge: true });
+    for (let k = 0; k < 5; k++) await R.mm._rootEvidence(R.rec(), { verdict: 'unanswered', reason: `run ${k}`, teardown: false }, { attr: { held: false }, stacks: { ok: true, ms: 3, out: QUIET } });
+    const text = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8');
+    return { wedge: text.includes("--- end of this wedge's account"), roots: text.split('\n').filter((l) => / the root check hung/.test(l) && l.startsWith('=== ')).length, keep: E.rootKeep, newest: text.includes('(unanswered: run 4)') };
+  });
+  const oneWriter = (M, tag) => quiet(async () => {
+    const R = rig(M, tag), real = fs.promises.readFile; let release = null, first = true;
+    const gate = new Promise((r) => { release = r; });
+    fs.promises.readFile = (...a) => { if (!first) return real(...a); first = false; const got = real(...a).catch(() => null); return gate.then(() => got).then((x) => { if (x == null) throw Object.assign(new Error('none'), { code: 'ENOENT' }); return x; }); };
+    try {
+      const p1 = R.mm._rootEvidence(R.rec(), { verdict: 'unanswered', reason: 'the root', teardown: false }, { attr: { held: false }, stacks: { ok: true, ms: 3, out: QUIET } });
+      await turns(5);
+      const p2 = R.mm._evidenceWrite(R.rec(), '=== 2026-12-07T00:00:00.000Z strike 1/2: the listing hung while the provider answered — its goroutine stacks\n', {});
+      await turns(5); release(); await Promise.all([p1, p2]);
+    } finally { fs.promises.readFile = real; }
+    const text = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8');
+    return { root: / the root check hung/.test(text), strike: /strike 1\/2: the listing hung/.test(text) };
+  });
+  const OW = await oneWriter(MM, 'root-onewriter');
+  const NOQ = copyMM(anchored(MOUNTS_SRC, '    if (!queued) {', '    if (false) {', 'one writer a file'), 'r9711-noqueue');
+  const OWr = await oneWriter(NOQ, 'root-onewriter-rel');
+  ok(OW.root && OW.strike && !(OWr.root && OWr.strike), `(R14) ONE writer a file: a hung root's section pending on a stalled read, then a strike one's — both land (${OW.root}, ${OW.strike}); RED (no queue, a copy): one rewritten over the other (${OWr.root}, ${OWr.strike})`);
+  ok(keepE.wedge && keepE.roots === keepE.keep && keepE.newest, `(R13) five hung-root sections after a wedge's account: the account stands (${keepE.wedge}), ${keepE.roots} root sections kept (their own keep ${keepE.keep}), the newest among them`);
 }
 
 report();

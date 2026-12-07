@@ -12,8 +12,9 @@
 // kept mounted, blocked, said; torn down only at unreachableCeilingMs) · dead (attr hung `strikes` sweeps in a row, no
 // CPU progress) · died (the daemon is gone) · limited (B-edbe: the listing hung while the daemon's own profile shows its
 // pacer waiting on the provider — a throttle, never a strike) · paced (主开发 r9278: the listing hung while the provider answered a
-// fresh listing and calls wait in the daemon's OWN request rate limit — never a strike). A teardown always names its cause (`reason`)
-// — no silent teardown.
+// fresh listing and calls wait in the daemon's OWN request rate limit — never a strike) · unanswered (主开发 r9711 / r9714: the ROOT
+// CHECK hung while the daemon's own door — its control socket — answered the sweep's one ask with no call waiting in its pacer or its
+// own limit: not answered is not dead — never a strike, bounded). A teardown always names its cause (`reason`) — no silent teardown.
 'use strict';
 
 /** The table's defaults for a row that declares no `probe` cell (every cloud row). */
@@ -81,11 +82,14 @@ function pacerWitness(text) {
   }
   return out;
 }
+/** 主开发 r9711: the probe that hung — the root's listing, OR the root check itself (its folder's attributes: the listing is then never
+ *  asked) — both rules below stand on either. */
+const hungOf = (x) => !!(x && x.state === 'hung');
 /** THE rule, in one place (the table's verdict and the sweep's back-off both ask it): «limited» stands for this sweep — the listing
- *  hung, BOTH frames in the profile, the episode younger than its bound. PURE. */
+ *  (or the root check) hung, BOTH frames in the profile, the episode younger than its bound. PURE. */
 function limitedNow(state, w) {
   const p = w && w.pacer, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);
-  const witnessed = !!(w && w.list && w.list.state === 'hung' && p && p.waiter === true && p.sleeper === true);
+  const witnessed = !!(w && (hungOf(w.list) || hungOf(w.attr)) && p && p.waiter === true && p.sleeper === true);
   return witnessed && !(since > 0 && now - since >= LIMITED.boundMs);
 }
 
@@ -124,9 +128,33 @@ function pacedWitness(text) {
  *  shows the same frames — so past the bound the strikes count again and the park's ladder takes over. PURE. */
 function pacedNow(state, w) {
   const p = w && w.paced, now = Number.isFinite(w && w.now) ? w.now : 0, since = Number((state && state.limitedSince) || 0);
-  const witnessed = !!(w && w.list && w.list.state === 'hung' && w.backend && w.backend.state === 'ok' && p && Number.isInteger(p.waiting) && p.waiting >= 1);
+  const witnessed = !!(w && (hungOf(w.list) || hungOf(w.attr)) && w.backend && w.backend.state === 'ok' && p && Number.isInteger(p.waiting) && p.waiting >= 1);
   return witnessed && !(since > 0 && now - since >= LIMITED.boundMs);
 }
+
+/** 主开发 r9711 / r9714 «UNANSWERED» — the owner's OneDrive on 2.369.436: a program in the mount burst, the provider throttled, and the
+ *  ROOT CHECK hung two sweeps 54 s apart — ONE `ls -d` child, still asleep in the kernel at the second sweep («hung (still)»: never a
+ *  second child), made both strikes, its «cpu +0» read over the instant between two reads around a check that returned at once ⇒ torn
+ *  down while the daemon lived. NOT ANSWERED IS NOT DEAD: the daemon's own DOOR (its control socket) answered the sweep's one ask (its
+ *  goroutine profile) — its runtime runs and serves. No call waiting in its pacer («limited») nor in its own rate limit («paced»): what
+ *  the folder waits on is NOT in that profile — debug=1 carries no goroutine's wait reason, a call reading its answer's body stands
+ *  under no transport frame of rclone's, a backend that does not speak HTTP (sftp) under none at all — so «nothing waits» is never
+ *  claimed from it: the patience is BOUNDED (主开发 r9714 (3): «where you cannot witness it truly, keep your 15 minutes»), `boundMs`
+ *  from the first of CONSECUTIVE such sweeps, inside the episode's one clock (`limitedSince`, LIMITED.boundMs). WHY 15 min: by the
+ *  hub's own argv for a cloud mount (src/mount-argv.js: --contimeout 15s, --timeout 60s, --low-level-retries 10) ONE call of the
+ *  daemon waits at most 10 × 75 s = 12.5 min on a silent provider (the pacer's sleeps between its tries show as «limited»); a
+ *  listing of many pages under one folder's lock can wait longer — the bound covers one call and is a POLICY beyond it. Past a
+ *  bound, today's verdicts: the release's strike road, its CPU guard first — torn down at its second sweep past the bound. */
+const UNANSWERED = Object.freeze({ boundMs: 15 * 60e3 });
+/** 主开发 r9718 M3: THE PATH BLOCK HAS NO GAP — from the instant a root check is known hung (src/mounts.js sets it BEFORE asking any
+ *  further witness) until a verdict says alive (it lifts it) or the mount is down (a teardown's own block replaces it): longer than the
+ *  episode's whole bound, renewed at every verdict of the hung root, so a late or skipped sweep never lets the hub's readers in. */
+const ROOT_HOLD = Object.freeze({ blockMs: LIMITED.boundMs + 10 * 60e3 });
+/** r9711 (its read 2): two strikes of the strike road past a bound are never closer than one sweep (60 s, less a margin) — a sweep run
+ *  out of turn (the fs canary's, at a stalled pool) never counts the second one sooner than the row said. */
+const STRIKE_GAP_MS = 50e3;
+/** Is this text a goroutine profile (debug=1: at least one «<count> @» stack)? A door that answered anything else did not answer. */
+function isProfile(text) { return stacksOf(text).some((x) => x.count > 0 && x.fns.length > 0); }
 
 /** A row's effective probe cell: the row's `probe` over the table's defaults; strikes never below 2. */
 function probeCell(row) {
@@ -157,9 +185,9 @@ const WORDS = Object.freeze({
     ja: 'ストレージの応答が遅い — 一覧に {s} 秒以上かかりました。接続を維持し、毎分再確認します',
   },
   busy: {
-    en: 'storage busy — its process is working and the listing took over {s} s; kept connected, re-checked every minute',
-    zh: '存储忙 — 其进程正在工作，列目录超过 {s} 秒；保持连接，每分钟复查',
-    ja: 'ストレージが処理中 — プロセスは動作中で、一覧に {s} 秒以上かかりました。接続を維持し、毎分再確認します',
+    en: 'storage busy — its process is working and its folder took over {s} s to answer; kept connected, re-checked every minute',
+    zh: '存储忙 — 其进程正在工作，文件夹超过 {s} 秒没有回应；保持连接，每分钟复查',
+    ja: 'ストレージが処理中 — プロセスは動作中で、フォルダーの応答に {s} 秒以上かかりました。接続を維持し、毎分再確認します',
   },
   // B-edbe «limited» (主開发 r7276 (4)): said ONCE an episode (the row keeps it while it lasts, cleared at the first alive verdict);
   // no For-you item — there is nothing for the person to do
@@ -167,22 +195,64 @@ const WORDS = Object.freeze({
     // 主开发 r7823 (a): the two frames stand when the provider LIMITS requests and also when it or the network FAILS them fast (the
     // pacer sleeps longer after errors too): the words say what is known — the provider slows or refuses, the mount waits — and
     // promise no recovery
-    en: 'storage waiting on its provider — the provider is slowing down or refusing its requests, so listings wait (this follows many folders listed in a short time, or the provider or the network failing); kept connected',
-    zh: '存储在等待服务商 — 服务商正在放慢或拒绝它的请求，所以列目录在等待（短时间内列出大量文件夹之后，或服务商、网络出错时会这样）；保持连接',
-    ja: 'ストレージがプロバイダーを待っています — プロバイダーがリクエストを遅らせているか拒否しているため、一覧は待っています（短時間に多くのフォルダーを一覧した後、またはプロバイダーやネットワークの障害時に起こります）。接続は維持しています',
+    en: 'storage waiting on its provider — the provider is slowing down or refusing its requests, so it does not answer for now (this follows many folders listed in a short time, or the provider or the network failing); kept connected',
+    zh: '存储在等待服务商 — 服务商正在放慢或拒绝它的请求，所以它暂时没有回应（短时间内列出大量文件夹之后，或服务商、网络出错时会这样）；保持连接',
+    ja: 'ストレージがプロバイダーを待っています — プロバイダーがリクエストを遅らせているか拒否しているため、いまは応答していません（短時間に多くのフォルダーを一覧した後、またはプロバイダーやネットワークの障害時に起こります）。接続は維持しています',
   },
   // 主开发 r9278 (3) «paced»: the row says it (no card, no notice): slow because its requests are paced at {r} a second (the daemon's
   // own option, read through its control socket) and {m} are waiting (the profile); it goes on by itself. `pacedQueue`: the
   // option not read — the rate is never typed
   paced: {
-    en: 'storage slow because its requests to the provider are paced at {r} a second, with {m} waiting their turn; it goes on by itself, kept connected',
-    zh: '存储较慢：它对服务商的请求限速为每秒 {r} 个，有 {m} 个在排队等候；会自行继续，保持连接',
-    ja: 'ストレージが遅いのは、プロバイダーへのリクエストが毎秒 {r} 件に制限され、{m} 件が順番を待っているためです。自動で続行し、接続は維持しています',
+    en: 'storage slow because its requests to the provider are paced at {r} a second, with {m} waiting their turn; kept connected',
+    zh: '存储较慢：它对服务商的请求限速为每秒 {r} 个，有 {m} 个在排队等候；保持连接',
+    ja: 'ストレージが遅いのは、プロバイダーへのリクエストが毎秒 {r} 件に制限され、{m} 件が順番を待っているためです。接続は維持しています',
   },
   pacedQueue: {
-    en: 'storage slow because its requests to the provider are paced, with {m} waiting their turn; it goes on by itself, kept connected',
-    zh: '存储较慢：它对服务商的请求受到限速，有 {m} 个在排队等候；会自行继续，保持连接',
-    ja: 'ストレージが遅いのは、プロバイダーへのリクエストの速度が制限され、{m} 件が順番を待っているためです。自動で続行し、接続は維持しています',
+    en: 'storage slow because its requests to the provider are paced, with {m} waiting their turn; kept connected',
+    zh: '存储较慢：它对服务商的请求受到限速，有 {m} 个在排队等候；保持连接',
+    ja: 'ストレージが遅いのは、プロバイダーへのリクエストの速度が制限され、{m} 件が順番を待っているためです。接続は維持しています',
+  },
+  // 主开发 r9711 / r9714 / r9718 (M5–M8): the ROOT CHECK hung while the daemon's own door answered. «limited» and «paced» there say their
+  // one sentence (above). «unanswered» — {min}: the ONE deadline the code acts on (to its bound, then the strike road's sweeps); its
+  // «Next» form under a minute («within a minute»: a sweep out of turn never makes it sooner); its door (Disconnect, then Connect: both on a mounted row,
+  // both working while the path is blocked) offered WITH what it does to the bare folder (M8). «unreachableRoot» the same for silence.
+  // A teardown past a bound names its cause and its minutes (M7): «waitedOut» (its process ran), «waitedProvider» (it waited on its provider)
+  unanswered: {
+    en: 'storage not answering — its process runs but its folder does not; kept connected, restarted in {min} min if still so. To restart now: stop programs working in it, then Disconnect and Connect (what they write meanwhile stays on this machine, moved aside at the next connect)',
+    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在 {min} 分钟后重启。如需立即重启：先停止在其中工作的程序，再点「断开」和「连接」（其间写入的内容会留在本机，并在下次连接时被移到一旁）',
+    ja: 'ストレージが応答しません — プロセスは動作していますが、フォルダーが応答しません。接続を維持し、このままなら {min} 分後に再起動します。今すぐ再起動するには、そこで作業中のプログラムを止めてから「切断」と「接続」を押してください（その間に書き込まれたものはこのマシンに残り、次の接続時に別の場所へ移されます）',
+  },
+  unansweredNext: {
+    en: 'storage not answering — its process runs but its folder does not; kept connected, restarted within a minute if still so. To restart now: stop programs working in it, then Disconnect and Connect (what they write meanwhile stays on this machine, moved aside at the next connect)',
+    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在一分钟内重启。如需立即重启：先停止在其中工作的程序，再点「断开」和「连接」（其间写入的内容会留在本机，并在下次连接时被移到一旁）',
+    ja: 'ストレージが応答しません — プロセスは動作していますが、フォルダーが応答しません。接続を維持し、このままなら1分以内に再起動します。今すぐ再起動するには、そこで作業中のプログラムを止めてから「切断」と「接続」を押してください（その間に書き込まれたものはこのマシンに残り、次の接続時に別の場所へ移されます）',
+  },
+  unreachableRoot: {
+    en: 'storage unreachable — its folder and a fresh check both got no answer; kept connected, re-checked every minute, disconnected in {min} min if neither answers',
+    zh: '存储无法访问 — 文件夹和一次全新检查都没有回应；保持连接，每分钟复查，若仍无回应将在 {min} 分钟后断开',
+    ja: 'ストレージに到達できません — フォルダーも新しい確認も応答がありません。接続を維持して毎分再確認し、応答がないままなら {min} 分後に切断します',
+  },
+  unreachableRootNext: {
+    en: 'storage unreachable — its folder and a fresh check both got no answer; kept connected, disconnected within a minute if neither answers',
+    zh: '存储无法访问 — 文件夹和一次全新检查都没有回应；保持连接，若仍无回应将在一分钟内断开',
+    ja: 'ストレージに到達できません — フォルダーも新しい確認も応答がありません。接続を維持し、応答がないままなら1分以内に切断します',
+  },
+  // 主开发 r9714 (8) (its read 2): a remount HELD because a process this hub ended at the mount point has not ended yet — said on the row
+  // (never a silent «will retry»), the code's own act named, no promise beyond it
+  remountHeld: {
+    en: 'storage disconnected — the process it ran on has not ended yet; it is connected again at the first check after that process ends',
+    zh: '存储已断开 — 它原来运行的进程尚未结束；该进程结束后的第一次检查时会重新连接',
+    ja: 'ストレージは切断されています — 実行していたプロセスがまだ終了していません。そのプロセスが終了した後の最初の確認で再接続します',
+  },
+  waitedOut: {
+    en: 'storage stopped answering — its folder did not answer for {min} min while its process ran; disconnected to protect the server; will retry',
+    zh: '存储停止响应 — 其进程仍在运行，但文件夹 {min} 分钟没有回应；为保护服务器已断开，将自动重试',
+    ja: 'ストレージが応答を停止 — プロセスは動作していましたが、フォルダーが {min} 分間応答しませんでした。サーバー保護のため切断しました。再試行します',
+  },
+  waitedProvider: {
+    en: 'storage stopped answering — its folder did not answer for {min} min while it waited on its provider; disconnected to protect the server; will retry',
+    zh: '存储停止响应 — 它在等待服务商时，文件夹 {min} 分钟没有回应；为保护服务器已断开，将自动重试',
+    ja: 'ストレージが応答を停止 — プロバイダーを待つ間、フォルダーが {min} 分間応答しませんでした。サーバー保護のため切断しました。再試行します',
   },
   unreachable: {
     en: 'storage unreachable — its listing and a fresh check both got no answer; kept connected, re-checked every minute (disconnected after {min} min)',
@@ -255,14 +325,17 @@ function wordsFor(key, lang, vars, { clock = null } = {}) {
 
 const STATES = Object.freeze(['ok', 'error', 'hung', 'skipped']);
 const answered = (b) => b === 'ok' || b === 'error';   // an auth error is an ANSWER: the vendor is reachable
-const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0 });
+const EMPTY = Object.freeze({ silent: 0, wedged: 0, slow: 0, unreachableSince: 0, limitedSince: 0, unansweredSince: 0, rootSince: 0, rootWaited: 0, strikeAt: 0 });
 
 /**
  * One sweep's verdict for one mount.
  *   state     — the previous step's `state` (or undefined): { silent, wedged, slow, unreachableSince, limitedSince }
  *   w         — witnesses: { daemonAlive, attr: {state, ms}, list: {state, ms}, backend: {state, ms}, cpuTicks (Δ|null), now,
  *               pacer: {waiter, sleeper} | null (B-edbe: the daemon's profile, read only when the listing hung),
- *               paced: {waiting, rate} | null (主开发 r9278: the calls waiting in its own rate limit, its rate read through its socket) }
+ *               paced: {waiting, rate} | null (主开发 r9278: the calls waiting in its own rate limit, its rate read through its socket),
+ *               door: 'answered' | 'silent' | null (主开发 r9711: a HUNG ROOT CHECK's one ask of the daemon's control socket — its profile
+ *               answered, not answered in its bound or no profile, or no door at all), cpuWindowMs (r9714 (4): a HELD root check's
+ *               CPU is read over the whole interval since the last sweep's read — its length; absent: the probes' own window) }
  *   row       — the record's EFFECTIVE provider row (its `probe` cell; a child reads its parent's row)
  * → { verdict, reason, teardown, park, blockMs, unblock, words: {key, vars}, strikes: {n, N}, state }
  *   park — B-5ce7: a teardown that must NOT be followed by an automatic reconnect (a wedge: the reconnect re-wedges); the
@@ -275,31 +348,117 @@ function livenessStep(state, w, row) {
   const attr = (w && w.attr && w.attr.state) || 'skipped';
   const list = (w && w.list && w.list.state) || 'skipped';
   const backend = (w && w.backend && w.backend.state) || 'skipped';
-  const progress = w && w.cpuTicks != null && w.cpuTicks >= (Number.isFinite(w.progressTicks) ? w.progressTicks : P.progressTicks);
+  // 主开发 r9714 (4): the guard's bar is a RATE — its ticks over the root check's own bound — so a HELD check's whole interval
+  // (`cpuWindowMs`, longer than that bound) needs as many more ticks; the probes' own window keeps the bar as it was
+  const progress = w && w.cpuTicks != null && w.cpuTicks >= (Number.isFinite(w.progressTicks) ? w.progressTicks : P.progressTicks) * Math.max(1, (Number(w.cpuWindowMs) || 0) / P.attrMs);
   const still = !!(w && w.list && w.list.state === 'hung' && w.list.held);   // B-5ce7: the listing hung SINCE an earlier sweep («hung (still)»)
-  const out = (verdict, reason, o) => ({ verdict, reason, teardown: false, park: false, blockMs: 0, unblock: false, strikes: { n: 0, N: 0 }, ...o });
+  const out = (verdict, reason, o) => {
+    const r = { verdict, reason, teardown: false, park: false, blockMs: 0, unblock: false, strikes: { n: 0, N: 0 }, ...o };
+    // r9711 (its read's S2): «unanswered»'s own quiet clock runs only across CONSECUTIVE sweeps of the root road's patience (and its strike
+    // past the bound) — any other verdict ends it, so a quiet stretch never counts minutes the root check answered or calls waited
+    if (r.state && r.state.unansweredSince && verdict !== 'unanswered' && !r.keepQuiet) r.state = { ...r.state, unansweredSince: 0 };
+    // r9718: the run of hung root checks ends at the first verdict whose root check answered
+    if (r.state && attr !== 'hung' && (r.state.rootSince || r.state.rootWaited)) r.state = { ...r.state, rootSince: 0, rootWaited: 0 };
+    delete r.keepQuiet;
+    return r;
+  };
 
   if (w && w.daemonAlive === false) {
     return out('died', 'the mount daemon is gone', { teardown: true, words: { key: 'died', vars: {} }, state: { ...EMPTY } });
   }
   if (attr === 'hung') {
-    if (progress) {   // the 10-04 guard as a witness: a process burning CPU is working, never dead
-      return out('slow', `the root check hung but the daemon made +${w.cpuTicks} CPU ticks`, {
-        blockMs: P.slowBlockMs, words: { key: 'busy', vars: { s: secs(P.attrMs) } }, strikes: { n: 0, N: P.strikes },
-        state: { ...s, silent: 0, slow: s.slow + 1 } });
+    const held = !!(w && w.attr && w.attr.held);   // r9711 (5): the SAME check as an earlier sweep's, still asleep in the kernel — ONE check
+    const still = held ? ' (the same check, still hung)' : '';
+    // 主开发 r9718 M2: NO VERDICT AT A HUNG ROOT CHECK IS WITHOUT A CLOCK — the episode's ONE clock (`limitedSince`, LIMITED.boundMs) runs
+    // for every verdict of this branch (busy and a first silent strike too); `rootSince` / `rootWaited`: the run of hung root checks (its
+    // start: the teardown's minutes; whether calls waited on the provider in it: the teardown's cause, M7). M3: every verdict that keeps
+    // the mount blocks its path for ROOT_HOLD.blockMs — a block a late or skipped sweep never outruns, lifted by the alive verdict
+    const M = 60e3, episode = s.limitedSince || now, rootSince = s.rootSince || now, pastEpisode = now - episode >= LIMITED.boundMs;
+    const hold = ROOT_HOLD.blockMs;
+    const run = (waited) => ({ limitedSince: episode, rootSince, rootWaited: waited || s.rootWaited ? 1 : 0 });
+    // 主开发 r9711 / r9714: THE DOOR ANSWERED the sweep's ONE ask (the daemon's profile over its control socket): its runtime runs and
+    // serves — NOT ANSWERED IS NOT DEAD; the door's witness comes FIRST (r9718 M2: CPU never outranks it). Its pacer waiting ⇒ «limited»;
+    // calls in its own rate limit with the provider answering ⇒ «paced»; else, by the fresh ask's outcome (M1): silence ⇒ «unreachable»,
+    // an answer, a refusal or nothing proved ⇒ «unanswered» — never dead, never unbounded. Past a bound: TODAY's VERDICTS, the release's
+    // strike road (no CPU patience past it, M2) — torn down at its second sweep past the bound, its cause named (M7)
+    if (w && w.door === 'answered') {
+      const quiet = s.unansweredSince || now;
+      // S (r9718): absence is claimed only from a WHOLE profile — a cut one keeps the longer clock (the episode's), never the quiet one
+      const pastQuiet = !w.cut && now - quiet >= UNANSWERED.boundMs;
+      // M6: the row's minutes are the ONE deadline the code acts on — to the bound, then the strike road's sweeps (the teardown at its last)
+      const left = (at) => Math.max(1, Math.ceil((at - now) / M)) + (P.strikes - 1);
+      const lim = limitedNow(s, w), pac = !lim && pacedNow(s, w);   // the ONE rule each (their own place), read once
+      if (lim) {
+        return out('limited', `limited by its provider: the root check hung${still} while the daemon's door answered and its pacer waits on the provider (a call in its begin-call, its sleeper asleep) — no strike counted`, {
+          blockMs: hold, words: { key: 'limited', vars: {} }, strikes: { n: 0, N: P.strikes },
+          state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: s.unreachableSince || now, ...run(true) } });
+      }
+      if (pac) {
+        const m = w.paced.waiting, r = Number.isFinite(w.paced.rate) && w.paced.rate > 0 ? w.paced.rate : null;
+        return out('paced', `paced by its own request limit: the root check hung${still} while ${m} call${m === 1 ? '' : 's'} wait in the daemon's rate limit (${r ? `${r} a second` : 'its rate not read'}), the provider answered a fresh listing — no strike counted`, {
+          blockMs: hold, words: r ? { key: 'paced', vars: { r, m } } : { key: 'pacedQueue', vars: { m } }, strikes: { n: 0, N: P.strikes },
+          state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: 0, ...run() } });   // its own limit: no wait on the provider witnessed
+      }
+      // M1: only SILENCE is «unreachable» — its own ceiling judged FIRST (its read 2: the ceiling and the episode's bound fall on one
+      // sweep when both clocks start together; the provider's silence is the cause said, never «its process ran»)
+      const since = s.unreachableSince || now, ceilingAt = since + P.unreachableCeilingMs;
+      if (backend === 'hung' && now >= ceilingAt) {
+        return out('unreachable', `the storage gave no answer for ${mins(now - since)} min (the root check and a fresh check both silent; the daemon's door answered)`, {
+          teardown: true, blockMs: 90000, words: { key: 'gone', vars: { min: mins(now - since) } }, state: { ...EMPTY } });
+      }
+      if (!pastEpisode && !pastQuiet) {
+        if (backend === 'hung') {
+          const boundAt = episode + LIMITED.boundMs, min = ceilingAt <= boundAt ? Math.max(1, Math.ceil((ceilingAt - now) / M)) : left(boundAt);
+          return out('unreachable', `the root check hung${still} and a fresh check got no answer; the daemon's own door answers`, {
+            blockMs: hold, words: min <= 1 ? { key: 'unreachableRootNext', vars: {} } : { key: 'unreachableRoot', vars: { min } }, strikes: { n: 0, N: P.strikes },
+            state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: since, ...run() } });
+        }
+        // M1: answered, refused, or nothing proved (the fresh ask throttled, inconclusive, its starter silent): all on «unanswered»'s clock
+        const min = left(w.cut ? episode + LIMITED.boundMs : Math.min(episode + LIMITED.boundMs, quiet + UNANSWERED.boundMs));
+        return out('unanswered', `not answered, not dead: the root check hung${still} while the daemon's own door answered with no call waiting in its pacer or its own limit${w.cut ? ' (its profile cut: absence not claimed)' : ''}; the fresh check ${backend === 'ok' ? 'answered' : backend === 'error' ? 'was refused' : 'proved nothing'} — no strike counted (restarted in ${min} min if it still does not answer)`, {
+          blockMs: hold, words: { key: 'unanswered', vars: { min } }, strikes: { n: 0, N: P.strikes },
+          state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, unreachableSince: answered(backend) ? 0 : s.unreachableSince, unansweredSince: quiet, ...run() } });
+      }
+      // PAST A BOUND: today's verdicts — the strike road; the door's answer is no witness of silence, so each strike stands on the bound:
+      // never a teardown at the first sweep past it (strikes ≥ 2), never at once on a clock the listing alone kept; no CPU patience (M2);
+      // its read 2: two strikes never closer than one sweep (STRIKE_GAP_MS — an extra sweep, the fs canary's, never counts one sooner)
+      const bound = pastEpisode ? `the episode's ${mins(LIMITED.boundMs)} min bound` : `«unanswered»'s ${mins(UNANSWERED.boundMs)} min bound`;
+      const soon = s.silent >= 1 && now - (s.strikeAt || 0) < STRIKE_GAP_MS, n = soon ? s.silent : s.silent + 1;
+      if (n >= P.strikes && !soon) {
+        // M7: the cause the witnesses showed — the provider silent to the fresh check («gone»), calls waiting on its provider in the run
+        // («waitedProvider»), else its process ran («waitedOut»); the minutes from the episode's first sweep (the folder's whole trouble)
+        const from = Math.min(episode, rootSince), min = Math.max(1, mins(now - from));
+        const why = backend === 'hung' ? ' and a fresh check got no answer' : s.rootWaited ? ' and calls waited on its provider' : '';
+        return out('dead', `the root check hung while the daemon's own door answered${why} — the folder not answering ${min} min, past ${bound}, ${n} sweeps past it`, {
+          teardown: true, blockMs: 90000, words: backend === 'hung' ? { key: 'gone', vars: { min } } : { key: s.rootWaited ? 'waitedProvider' : 'waitedOut', vars: { min } }, strikes: { n, N: P.strikes }, state: { ...EMPTY } });
+      }
+      return out('dead', `the root check hung${still} past ${bound} while the daemon's own door answered (strike ${n} of ${P.strikes})`, {
+        blockMs: hold, words: { key: 'unansweredNext', vars: {} }, strikes: { n, N: P.strikes }, keepQuiet: true,
+        state: { ...s, silent: n, wedged: 0, strikeAt: soon ? s.strikeAt : now, ...run() } });
+    }
+    // the door SILENT in its bound, or no profile (r9711 (3): «dead» as today — its silence is this sweep's own witness, so a HELD check's
+    // second strike stands on it) — or NO DOOR: a row with no control socket at all (CephFS's kernel mount), or an rclone daemon whose
+    // socket is absent or refused (`none`). 主开发 r9714 (4): no second witness exists there, so TODAY's COUNT is kept on purpose — the held
+    // check counts its second strike one sweep later, the release's own verdict — a hung kernel mount must still come down: a LIMIT, named.
+    // r9718 M2: CPU progress buys patience only INSIDE the episode's clock, its bar a rate over its window (`cpuWindowMs`)
+    const door = w && w.door === 'silent' ? '; its control socket did not answer either' : w && w.door === 'none' ? '; it has no control socket to ask' : '';
+    if (progress && !pastEpisode) {   // the 10-04 guard as a witness: a process burning CPU is working, never dead — on the clock
+      return out('slow', `the root check hung but the daemon made +${w.cpuTicks} CPU ticks${door}`, {
+        blockMs: hold, words: { key: 'busy', vars: { s: secs(P.attrMs) } }, strikes: { n: 0, N: P.strikes },
+        state: { ...s, silent: 0, wedged: 0, slow: s.slow + 1, ...run() } });
     }
     const n = s.silent + 1;
     if (n >= P.strikes) {
-      return out('dead', `the mount's own process did not answer a root check ${n} sweeps in a row (no CPU progress)`, {
+      return out('dead', `the mount's own process did not answer a root check ${n} sweeps in a row (no CPU progress)${door}`, {
         teardown: true, blockMs: 90000, words: { key: 'dead', vars: { N: n } }, strikes: { n, N: P.strikes }, state: { ...EMPTY } });
     }
-    return out('dead', `the mount's own process did not answer a root check (strike ${n} of ${P.strikes})`, {
-      blockMs: P.slowBlockMs, words: { key: 'silent', vars: { n, N: P.strikes } }, strikes: { n, N: P.strikes },
-      state: { ...s, silent: n, wedged: 0 } });
+    return out('dead', `the mount's own process did not answer a root check (strike ${n} of ${P.strikes})${door}`, {
+      blockMs: hold, words: { key: 'silent', vars: { n, N: P.strikes } }, strikes: { n, N: P.strikes },
+      state: { ...s, silent: n, wedged: 0, ...run() } });
   }
   // the process answers its root check (ok, or an error the kernel returned — responsive either way)
   if (list !== 'hung') {
-    return out('alive', 'the root check and the listing answered', { unblock: s.silent + s.wedged + s.slow > 0 || s.unreachableSince > 0, state: { ...EMPTY } });
+    return out('alive', 'the root check and the listing answered', { unblock: s.silent + s.wedged + s.slow > 0 || s.unreachableSince > 0 || s.rootSince > 0, state: { ...EMPTY } });
   }
   // B-edbe «limited» (主开发 r7275 / r7276): the listing hung while the daemon's own profile shows its pacer waiting on the provider —
   // a THROTTLE, never a wedge: no strike, no teardown, no park; the wedged chain HELD (never advanced, never reset); the path
@@ -356,8 +515,8 @@ const fmt = (x) => (!x || x.state === 'skipped') ? 'skipped' : x.state === 'hung
 function verdictLine(name, v, w) {
   const b = !w.backend || w.backend.state === 'skipped' ? 'skipped' : w.backend.state === 'hung' ? 'silent' : fmt(w.backend);
   const cpu = w.cpuTicks == null ? '?' : `+${w.cpuTicks}`;
-  const tail = v.teardown ? ` — TEARDOWN: ${v.reason}` : v.verdict === 'limited' || v.verdict === 'paced' ? ` — ${v.reason}` : '';
+  const tail = v.teardown ? ` — TEARDOWN: ${v.reason}` : v.verdict === 'limited' || v.verdict === 'paced' || v.verdict === 'unanswered' ? ` — ${v.reason}` : '';
   return `[mounts] ${name} ${v.verdict}: attr ${fmt(w.attr)} · list ${fmt(w.list)} · backend ${b} · cpu ${cpu} · strike ${v.strikes.n}/${v.strikes.N}${tail}`;
 }
 
-module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow };
+module.exports = { DEFAULTS, probeCell, cellProblems, WORDS, wordsFor, clockOf, livenessStep, verdictLine, STATES, PARK_RETRY, parkWaitMs, LIMITED, pacerWitness, limitedNow, PACED, pacedWitness, pacedNow, UNANSWERED, ROOT_HOLD, STRIKE_GAP_MS, isProfile };
