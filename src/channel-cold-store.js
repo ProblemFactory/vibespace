@@ -613,7 +613,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     // C5's follow (主开发 r9483 must 5): THE RUN's LINES THE READER COULD NOT READ come back counted (`bad`: on every page whose order was
     // built now — such an order is never kept, so the next page tries them again), each judged as a page's line: left out and COUNTED,
     // a segment that says it is not what was built marked TORN (out of every page and count from now) — never a silent short order
-    const all = r.bad && r.bad.length ? r.items.concat(r.bad) : r.items;
+    const shown = r.bad && r.bad.length ? r.bad : [], all = shown.length ? r.items.concat(shown) : r.items;   // r9640 (1): at most a page of them handed
     for (let k = 0; k < all.length; k++) {
       const { ord, text, code } = all[k];
       if (gen.F[ord] & X.DEAD) continue;   // torn since its order was built: said and counted at its tear, out of every page now
@@ -627,7 +627,8 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     }
     if (unread) sayOnce(`unread-run:${acct}`, '[channels] lines of a long run of one time could not be read for a list page: each left out and counted');
     if (tears.size) tearAt(A, tears);   // r9483 (should): as the rows road marks them
-    return { rows, unread, lastKey: r.lastKey == null ? null : String(r.lastKey), more: !!r.more };
+    unread += Math.max(0, (Number(r.badCount) || 0) - shown.length);   // r9640 (1): the rest the reader could not read, counted (never handed)
+    return { rows, unread, lastKey: r.lastKey == null ? null : String(r.lastKey), more: !!r.more, badHanded: shown.length };
   }
   /** C5's follow (主开发 r9483 required 7): the KEY of an ord inside a long run, from the order the reader KEEPS for that generation (a
    *  place whose segment was found torn keeps its spot in the run that way) → `${acct}/${id}` | null (not kept: the caller says so) */
@@ -641,6 +642,15 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
     return r && typeof r.runId === 'string' ? `${acct}/${r.runId}` : null;
   }
   /** C5's follow (r9483): is `at` a long run's time in the account's generation (more places than RUN_CAP) */
+  /** C5's second follow (主开发 r9640 (2)): the PLACE of a long run's last line in T (a hop bound's cursor: the walk goes on from that run) */
+  function runTailPlace(acct, at) {
+    const A = accts.get(acct), g = A && !A.gone ? A.gen : null;
+    if (!g) return null;
+    const p = X.seekBelow(g, Number(at)) - 1;
+    if (p < 0 || g.A[g.T[p]] !== Number(at)) return null;
+    const o = g.T[p], t = g.table.find((x) => o >= x.first && o < x.first + x.rows);
+    return t ? { seg: t.seg, line: o - t.first, lastAt: g.A[o] } : null;
+  }
   function runAt(acct, at) { const A = accts.get(acct), g = A && !A.gone ? A.gen : null; return !!g && X.seekBelow(g, Number(at)) - X.seek(g, Number(at)) > RUN_CAP; }
   async function newest(acct) { const A = await readyOf(acct); if (!A.gen) return null; const r = await call('newest', { dir: A.folder, acct, owner: A.manifest.owner, segs: listed(A) }); if (A.gone || r.forgotten) throw goneErr(); return r.at; }
   async function scan(acct, query) {
@@ -785,7 +795,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
         basis: `each account at most ${HEADS_MAX} rows or ${HEADS_MAX_BYTES / 1024} KB, whichever first — the newest live older threads, refilled at a change of the live set`, enforced: { by: ['src/channel-cold-store.js#fillHeads'], when: 'at each fill: rows past the count or the bytes are not kept' } }); })(),
       // C5 unit B (ii) (主开发 r9406): THE LONG RUNS' ORDERS — kept on the reader thread (never whole on the main thread), as its last answer said
       CB.cacheRow('channel cold run orders', { bytes: runKept.bytes, count: runKept.runs, unit: `long runs of one time (over ${RUN_CAP} threads), their order by key`, ceiling: RUN_KEEP_BYTES, kind: 'heap',
-        basis: `on the reader thread: at most ${RUN_KEEP} runs or ${RUN_KEEP_BYTES / 1048576} MiB kept (each id's string, its slot and its ord), the oldest dropped first; a run past it, or one with lines that could not be read, is ordered again for each page (a slower page, never a wrong one); ONE build a run at a time, holding the run's ids and ONE segment's lines at once (at most ${SEG_BYTES_MAX} bytes) beside what is kept; the main thread holds one page of ${RUN_CAP} lines at most`,
+        basis: `on the reader thread: at most ${RUN_KEEP} runs or ${RUN_KEEP_BYTES / 1048576} MiB kept (each id's string, its slot and its ord), the oldest dropped first; a run past it, or one with lines that could not be read, is ordered again for each page (a slower page, never a wrong one); ONE build a run at a time, holding the run's ids and ONE segment's lines at once (at most ${SEG_BYTES_MAX} bytes) beside what is kept; the main thread holds one page of ${RUN_CAP} lines at most — the run's lines the reader could not read come back as a count and at most one page of them`,
         enforced: { by: ['src/channel-cold-worker.js#runPage'], when: 'at each run ordered: past the count or the bytes the oldest kept run is dropped; a run alone past the bytes is not kept' } })];
   }
   const verdictOf = (acct) => { const A = accts.get(acct); return A ? answerOf(A) : null; };
@@ -793,7 +803,7 @@ function createColdStore({ dir, writer = null, now = () => Date.now(), log = con
   /** the account's live generation, READ ONLY (its suite's look at the arrays: who writes them, their buffers) */
   const genOf = (acct) => { const A = accts.get(acct); return A ? A.gen : null; };
 
-  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, forgetAccount, verdictOf, cacheCensus, stats, genOf,
+  const api = { start, stop, ready, land, shadow, lookup, page, counts, newest, scan, settled, placeOf, atPlace, tornSeg, runKeyOf, runAt, runTailPlace, forgetAccount, verdictOf, cacheCensus, stats, genOf,
     holds, probe, promoting, lookupMany, forgetMemory, bornOverCold,   // + C3's (the promote doors)
     candidates, linesAt, onChange, fillHeads, heads,   // + C4a's (the lists)
     runPage,   // + C5 unit B's (a long run's page, its order the reader's)
