@@ -4825,10 +4825,11 @@ function terminalMovePlan(key, now = Date.now()) {
 /** pressTerminalMove(key, { expectTo }) — the press: the plan again (expectTo = the target the confirm SHOWED; another one now is refused
  *  by name, nothing ended), then the page road with the pressing page as its page -> { ok, restart } (the message the page runs) |
  *  { ok: false, code, status, retryAfter?, limits? } (the wait code; a cap names its bound and when it frees). */
-function pressTerminalMove(key, { expectTo = null } = {}, now = Date.now()) {
+function pressTerminalMove(key, { expectTo = null, expectPays } = {}, now = Date.now()) {
   const p = terminalMovePlan(key, now);
   if (!p.ok) return p;
   if (expectTo !== p.to) return { ...p, ok: false, code: 'target-changed', status: 409 };
+  if (expectPays !== undefined && expectPays !== p.toPays) return { ...p, ok: false, code: 'pays-changed', status: 409 };   // r9776 (1): the money a person read is the money at the press (nothing counted)
   const sid = p.sid, s = activeSessions.get(sid);
   let msg = null;
   const t = { serverId: sid, backend: s.backend || 'claude', backendSessionId: s.claudeSessionId || s.backendSessionId || null, cwd: s.cwd || null, name: s.name || null, host: s.host || null, to: p.to, mode: s.mode || null, byPerson: true, toPage: (m) => { msg = m; } };   // r9719 (a): the mode rides with what the hub sends back
@@ -4838,8 +4839,8 @@ function pressTerminalMove(key, { expectTo = null } = {}, now = Date.now()) {
     console.log(`[pool] ${sid}: a person pressed Move now on its terminal notice — its restart onto ${p.toName || p.to} goes to the pressing page (one ${TERMINAL_PRESS_ROW})`);
     return { ...p, ok: true, restart: JSON.parse(msg) };
   }
-  const w = (out && out.waits[0]) || { why: 'in-flight' };
-  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}) };
+  const at = Number(s._heldRestartAskedAt) || 0, w = (out && out.waits[0]) || { why: 'in-flight', until: at ? at + HELD_RESTART_GAP_MS : 0 };   // r9776 (6): its time, when known
+  return { ...p, ok: false, code: w.why, status: 409, ...(w.limits ? { retryAfter: w.retryAfter, limits: w.limits } : {}), ...(w.why === 'in-flight' ? { until: Number(w.until) || 0 } : {}) };
 }
 function restartRoadNow() { try { return getRestartRoad(); } catch { return null; } }
 /** (r5961 (c)) THE RESUME LANDS WHERE IT WAS JUDGED AND CHARGED: its member is left in the carry the resume's own chooser reads
