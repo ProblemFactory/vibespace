@@ -2301,7 +2301,12 @@ function create(engineCtx) {
           if (store.cold.tornSeg(rec.id, Number(m[2]))) {
             // C5's follow (主开发 r9483 required 7): INSIDE A LONG RUN «every key at that time» would jump the rest of the run — the place keeps
             // its spot by the order the reader keeps for the run (its key, never handed out); that order gone: the place moved, said so
-            if (store.cold.runAt(rec.id, at.lastAt)) { const k = await store.cold.runKeyOf(rec.id, at.gen, at.lastAt, at.ord).catch(() => null); return k ? { cur: { lastAt: Number(at.lastAt) || 0, key: k } } : { refusal: PLACE_MOVED }; }
+            if (store.cold.runAt(rec.id, at.lastAt)) {
+              const k = await store.cold.runKeyOf(rec.id, at.gen, at.lastAt, at.ord).catch(() => null);
+              if (k) return { cur: { lastAt: Number(at.lastAt) || 0, key: k } };
+              // r9640 (2): no live line is left at that run's time (its segments torn) — nothing of it is skipped by passing it whole
+              return store.cold.runGone(rec.id, at.lastAt) ? { cur: { lastAt: Number(at.lastAt) || 0, key: '\uffff' } } : { refusal: PLACE_MOVED };
+            }
             return { cur: { lastAt: Number(at.lastAt) || 0, key: '\uffff' } };
           }
           return { refusal: NOT_READ };

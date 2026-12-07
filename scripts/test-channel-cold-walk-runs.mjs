@@ -56,7 +56,10 @@ try {
     const { at, th, run, span, chunk, ALL, PA, PB, TA, block, tear, born, spoil, CDo, PERSON0, ENG_HOPEND, ENG_LATEBACK } = O;
     const LAYOUTS = [
       { name: 'L14 six long runs back to back, each read to its end with nothing to show (r9640 (2): a hop bound is never an end)', lists: ['agent'],
-        A: () => { const runs = [0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)); return { chunks: chunk([...runs, ...span('o', 20, 26, { ops: true })], [1203, 1203]), hot: runs.map((x) => ({ ...x })) }; }, B: () => ({ chunks: [] }),
+        // each run its own segment, every one torn before the first page (a page reads its lines, none read: torn, counted) — so each run is
+        // NAMED while still live and read to its end with no row; the bound is met at the fifth
+        A: () => ({ chunks: chunk([0, 1, 2, 3, 4, 5].flatMap((k) => run(`h${k}`, at(10 + k), 401)).concat(span('o', 20, 26, { ops: true })), [401, 401, 401, 401, 401, 401]) }), B: () => ({ chunks: [] }), need: ['agent'],
+        between: (p, W) => { if (p === 0) for (let k = 0; k < 6; k++) tear(W, PA, k); },
         red: { name: 'the hop bound an end', lists: ['agent'], eng: ENG_HOPEND } },
       { name: 'L15 a run\'s segment that cannot be read for one page, then back — its threads come in order (r9640 (3): never kept short)', lists: ALL, need: ALL,
         A: () => ({ chunks: chunk([...run('r', at(20), 450, (i) => ({ ops: i % 5 === 0 })), ...span('o', 30, 40, (i) => ({ ops: i % 2 === 0 }))], [200, 150]) }),
