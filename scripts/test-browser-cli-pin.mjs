@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { mutantCopies, keeperWithInstalls } from './mutant-copy.mjs';
 import { scratch } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -123,7 +124,7 @@ console.log('— ② the keeper: the setting live, ONE install in THE slot, the 
 const K = require('../src/server/browser-keeper.js');
 const PATH_ENV = `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
 const settings = {};
-const mkKeeper = (dataDir, extraEnv = {}) => { fs.mkdirSync(dataDir, { recursive: true }); return K.create({ dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), ...extraEnv }), serverSetting: (k) => settings[k], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false }); };
+const mkKeeper = (dataDir, extraEnv = {}) => { fs.mkdirSync(dataDir, { recursive: true }); return K.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: path.join(ROOT, 'ab-state'), ...extraEnv }), serverSetting: (k) => settings[k], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false }); };
 const DATA = path.join(ROOT, 'data-2');
 const TOOLS = path.join(DATA, 'browser-tools');
 const pinFile = path.join(TOOLS, 'cli-pin.json');
@@ -238,7 +239,7 @@ let k = mkKeeper(DATA, { FAKE_NPM_DELAY_MS: '600' });
 /** verify r1 (F8): the slot's bound, over a keeper module (`KK` = the real one or a patched copy). → what each leg saw. */
 async function slotBoundLeg(KK) {
   const Fb = require('../src/browser-facts.js');
-  const mk8 = (dataDir, extra = {}) => { fs.mkdirSync(dataDir, { recursive: true }); return KK.create({ dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, ...extra }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, installTimeoutMs: 1200 }); };
+  const mk8 = (dataDir, extra = {}) => { fs.mkdirSync(dataDir, { recursive: true }); return KK.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, ...extra }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false, installTimeoutMs: 1200 }); };
   const out = {};
   { // in-process: npm hangs
     const k8 = mk8(path.join(ROOT, 'data-8a-' + Math.random().toString(36).slice(2, 7)), { FAKE_NPM_HANG: '1' });
@@ -417,7 +418,7 @@ async function h1Leg(KK, tag, { cliSrc = null } = {}) {
   fs.mkdirSync(D, { recursive: true }); fs.mkdirSync(AB, { recursive: true });
   const log1 = (name) => { try { return fs.readFileSync(path.join(AB, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const st = { 'browser.cli': 'path' };
-  const kh = KK.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_NPM_DELAY_MS: '0' }), serverSetting: (x) => st[x], liveKeys: () => new Set([H1_KEY, H1_KEY2]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kh = KK.create({ ...socketPlaces(), dataDir: D, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_NPM_DELAY_MS: '0' }), serverSetting: (x) => st[x], liveKeys: () => new Set([H1_KEY, H1_KEY2]), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   kh.installCli({ version: '0.38.0' });
   out.installed = await waitFor(async () => { const x = await kh.cliFacts(); return !x.install.running && x.pinned === null && fs.existsSync(path.join(T, 'agent-browser-0.38.0', 'verified.json')); }, 8000);
   st['browser.cli'] = '0.38.0';
@@ -486,7 +487,7 @@ async function sameVersionLeg(KK, RR, tag) {
   const reinstall = (n) => { fs.writeFileSync(wrap, `#!/bin/sh\nFAKE_AB_VERSION=0.38.1 exec ${fake.bin} "$@"\n`, { mode: 0o755 }); const t = new Date(Date.now() + n * 5000); fs.utimesSync(wrap, t, t); };
   reinstall(0);
   const journal = [];
-  const kh = KK.create({ dataDir: D, homeDir: HOME, env: () => ({ PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB }), serverSetting: (x) => (x === 'browser.cli' ? 'path' : undefined), liveKeys: () => new Set([SV_KEY]), install: false, tickMs: 3600e3, log: { log: (...a2) => journal.push(a2.join(' ')), warn: (...a2) => journal.push(a2.join(' ')), error() { } }, hostKnown: () => false });
+  const kh = KK.create({ ...socketPlaces(), dataDir: D, homeDir: HOME, env: () => ({ PATH: `${PB}:${PATH_ENV}`, HOME, FAKE_AB_STATE: AB }), serverSetting: (x) => (x === 'browser.cli' ? 'path' : undefined), liveKeys: () => new Set([SV_KEY]), install: false, tickMs: 3600e3, log: { log: (...a2) => journal.push(a2.join(' ')), warn: (...a2) => journal.push(a2.join(' ')), error() { } }, hostKnown: () => false });
   const r1 = await kh.ensureEphemeral({ browserKey: SV_KEY, sessionId: 'sess-sv', envPairs: h1Pairs(SV_KEY), sessionName: 'SV' });
   out.launch = { cli: r1.browser.cli && r1.browser.cli.version, journal: journal.filter((l) => /started/.test(l)).map((l) => l.slice(0, 240)) };
   // the re-install: the same version, a new identity
@@ -570,7 +571,7 @@ console.log('— ⑥ controls');
   ok(twice !== kci, 'control (b): the patch (a CLI install that ignores THE slot) applies');
   const Kt = keeperWithInstalls(MUT, REPO, { [CLI_ROW]: twice }, 'two');
   const Dt = path.join(ROOT, 'data-ct'); fs.mkdirSync(Dt, { recursive: true });
-  const kt = Kt.create({ dataDir: Dt, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_DELAY_MS: '400' }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kt = Kt.create({ ...socketPlaces(), dataDir: Dt, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_DELAY_MS: '400' }), serverSetting: () => undefined, liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   const n0 = npmCalls().length;
   kt.installCli({ version: '0.38.1' });
   let second = null; try { kt.installCli({ version: '0.39.2' }); } catch (e) { second = e; }
@@ -583,7 +584,7 @@ console.log('— ⑥ controls');
   const Kw = MUT.load('src/server/browser-keeper.js', noWitness, 'no-witness');
   const Dw = path.join(ROOT, 'data-cw'); fs.mkdirSync(Dw, { recursive: true });
   const sw = {};
-  const kw = Kw.create({ dataDir: Dw, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_EARLY: '1', FAKE_NPM_DELAY_MS: '1500' }), serverSetting: (k2) => sw[k2], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const kw = Kw.create({ ...socketPlaces(), dataDir: Dw, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_EARLY: '1', FAKE_NPM_DELAY_MS: '1500' }), serverSetting: (k2) => sw[k2], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   sw['browser.cli'] = 'path';
   kw.installCli({ version: '0.40.0' });
   await waitFor(() => fs.existsSync(path.join(Dw, 'browser-tools', 'agent-browser-0.40.0', 'node_modules', 'agent-browser', 'bin', 'agent-browser.js')), 4000);
@@ -597,7 +598,7 @@ console.log('— ⑥ controls');
   const Km = MUT.load('src/server/browser-keeper.js', memoOnly, 'memo-only');
   const Dm = path.join(ROOT, 'data-cm'); fs.mkdirSync(Dm, { recursive: true });
   const sm = { 'browser.cli': '0.40.0' };
-  const km = Km.create({ dataDir: Dm, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_DELAY_MS: '200' }), serverSetting: (k2) => sm[k2], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
+  const km = Km.create({ ...socketPlaces(), dataDir: Dm, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_NPM_DELAY_MS: '200' }), serverSetting: (k2) => sm[k2], liveKeys: () => new Set(), install: false, tickMs: 3600e3, log: { log() { }, warn() { }, error() { } }, hostKnown: () => false });
   km.installCli({ version: '0.40.0' });
   await waitFor(async () => { const x = await km.cliFacts(); return !x.install.running && x.pinned.installed; }, 6000);
   fs.rmSync(path.join(Dm, 'browser-tools', 'agent-browser-0.40.0'), { recursive: true, force: true });

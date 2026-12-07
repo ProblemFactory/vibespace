@@ -28,7 +28,7 @@ import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, holdBrowserRecords, holdSocketDaemons, endHeld, verdict, verdictJudged , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
@@ -100,7 +100,7 @@ function world(tag) {
   const journal = []; const jl = (m) => journal.push(String(m));
   const mine = (r) => (r.argv || []).some((x) => String(x).includes(D)) || Object.values(r.env || {}).some((x) => String(x).includes(D));
   const daemonTable = async () => { const rows = await Ff.daemonRows(); const keep = new Set(rows.filter(mine).map((r) => r.pid)); for (let n = 0; n < 3; n++) for (const r of rows) if (keep.has(r.ppid)) keep.add(r.pid); return rows.filter((r) => keep.has(r.pid)); };
-  const make = (Km = K, x = {}) => Km.create({ dataDir: path.join(D, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env }), facts: Ff.createBrowserFacts({ env }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false, tickMs: 3600e3, daemonTable, ...x });
+  const make = (Km = K, x = {}) => Km.create({ ...socketPlaces(), dataDir: path.join(D, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => SET[k], liveKeys: () => live, runtime: Ff.createBrowserRuntime({ env }), facts: Ff.createBrowserFacts({ env }), log: { log: jl, warn: jl, error: jl, info: jl }, install: false, tickMs: 3600e3, daemonTable, ...x });
   const store = path.join(D, 'data', 'browser-profiles.json');
   const edit = (fn) => { const doc = JSON.parse((landedU5b(), fs).readFileSync(store, 'utf8')); fn(doc); (landedU5b(), fs).writeFileSync(store, JSON.stringify(doc)); };
   return { D, env, journal, make, edit, daemonTable };

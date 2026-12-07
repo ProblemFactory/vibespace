@@ -32,6 +32,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -172,7 +173,7 @@ const sB = mkSession('sess-b', 'bk-0000b2b2', 'Statements');
 const sC = mkSession('sess-c', 'bk-0000c3c3', 'Third one');
 const sR = mkSession('sess-r', 'bk-0000d4d4', 'Remote one', { hostId: 'dev-1' });
 const cardOps = (sid, id) => opsOf.get(sid).filter((o) => (o.op === 'create' && o.message && o.message.id === `${sid}:bp:${id}`) || (o.op === 'edit' && o.id === `${sid}:bp:${id}`));
-const keeper = K.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 }); // one driver at a time (owner ruling A): the claim lapses after 0.2 s quiet here, 90 s in the product
+const keeper = K.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 }); // one driver at a time (owner ruling A): the claim lapses after 0.2 s quiet here, 90 s in the product
 const holdersOf = (profileId) => { const out = (keeper.list().leases || []).filter((l) => l && l.profileId === profileId && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral })); return out; };
 let worldQuietMs; // verify r1: one block shortens the watch's quiet rule (the product's 8 s) — every other row keeps it
 const agentTabSeen = []; // row B-1202 (r7948): what the route hands the live view's bridge (production: mounts-plugins-wiring → noteAgentTab)
@@ -530,7 +531,7 @@ try {
     const htA3 = keeper.holderTabs(shared.id, sA._browserKey), htB3 = keeper.holderTabs(shared.id, sB._browserKey);
     ok(htA3.includes('S10') && !htB3.includes('S10') && !htA3.includes('S11') && (keeper.list().leases.find((l) => l.profileId === shared.id && l.browserKey === sA._browserKey) || {}).tabs?.includes('S10'), 'verify r3 #2: the witnessed tab is WRITTEN on A\'s lease record (holderTabs names it; never on B\'s; a nobody\'s tab on neither)', { htA3, htB3 });
     const rebuilt = async (Kmod) => {
-      const k2 = Kmod.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
+      const k2 = Kmod.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
       const h2 = (pid) => (k2.list().leases || []).filter((l) => l && l.profileId === pid && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral }));
       const d2 = D.create({ keeper: k2, log: quiet, holdersOf: h2, leaseCountOf: (pid) => new Set(h2(pid).map((h) => h.browserKey)).size, tabsOf: (q) => k2.holderTabs(q && q.profileId, q && q.browserKey) || [] });
       const armed = await d2.arm(shared.id);
@@ -562,7 +563,7 @@ try {
       const before = { a: keeper.holderTabs(shared.id, sA._browserKey), b: keeper.holderTabs(shared.id, sB._browserKey) };
       // (主开发 r183/r215: a RESTART states its stop — the store as the running keeper left it LANDS first, never left to the next keeper's load)
       { const r0 = require('../src/store-writer.js').storeWriter().flushSync(); if (r0.deferred || (r0.left && r0.left.length)) throw new Error('the registry did not land before the restart: ' + JSON.stringify(r0.left)); }
-      const k3 = K.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
+      const k3 = K.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
       const h3 = (pid) => (k3.list().leases || []).filter((l) => l && l.profileId === pid && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral }));
       const d3 = D.create({ keeper: k3, log: quiet, holdersOf: h3, leaseCountOf: (pid) => new Set(h3(pid).map((h) => h.browserKey)).size, tabsOf: (q) => k3.holderTabs(q && q.profileId, q && q.browserKey) || [] });
       const armed3 = await d3.arm(shared.id, { budgetMs: 3000 });
@@ -575,7 +576,7 @@ try {
       const Kc3 = MUT.load('src/server/browser-keeper.js', editAnchor(ksrc3, pn, '      const kept = l.tabs;', "src/server/browser-keeper.js"), 'r4-no-prune');
       keeper.noteOwnTab(shared.id, sA._browserKey, 'GHOST3');
       { const r0 = require('../src/store-writer.js').storeWriter().flushSync(); if (r0.deferred || (r0.left && r0.left.length)) throw new Error('the registry did not land before the restart: ' + JSON.stringify(r0.left)); }
-      const kc = Kc3.create({ dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
+      const kc = Kc3.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME, FAKE_AB_STATE: AB, FAKE_AB_CDP_PORT: String(chrome.port) }), serverSetting: (k) => settings[k], liveKeys: () => new Set([...active.values()].map((s) => s._browserKey)), install: false, log: quiet, hostKnown: () => false, driveHoldMs: 200 });
       const hc = (pid) => (kc.list().leases || []).filter((l) => l && l.profileId === pid && l.browserKey).map((l) => ({ browserKey: l.browserKey, sessionId: l.sessionId || null, ephemeral: !!l.ephemeral }));
       const dc = D.create({ keeper: kc, log: quiet, holdersOf: hc, leaseCountOf: (pid) => new Set(hc(pid).map((h) => h.browserKey)).size, tabsOf: (q) => kc.holderTabs(q && q.profileId, q && q.browserKey) || [] });
       await dc.arm(shared.id, { budgetMs: 3000 });

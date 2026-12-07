@@ -60,7 +60,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)): the one scrub
+import { driverEnv , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8939 (2)): the one scrub
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -1363,7 +1363,7 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   const sdir = path.join(SOCKBASE, `vs-ab-${uid}`);
   fs.rmSync(sdir, { recursive: true, force: true });
   const l = [];
-  const e = BE.create({ dataDir: path.join(ROOT, 'data-sock'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => l.push(String(s)), log() { } } });
+  const e = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => l.push(String(s)), log() { } } });
   const r = e.envFor({ browserKey: 'bk-18181801', integrationOn: true });
   const m = pairsMap(r.pairs);
   ok(r.variant === 'D' && m.AGENT_BROWSER_SOCKET_DIR === sdir, `THE FIX: a ${HL.length}-char HOME ⇒ AGENT_BROWSER_SOCKET_DIR=<scratch base>/vs-ab-${uid} as a FIFTH pair (${r.pairs.length} pairs)`);
@@ -1376,18 +1376,18 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
     'ONE journal line says what would have happened and what was set, of a declared kind');
   for (let i = 0; i < 5; i++) e.envFor({ browserKey: `bk-1818180${i + 2}`, integrationOn: true });
   ok(l.filter((x) => /AGENT_BROWSER_SOCKET_DIR=/.test(x)).length === 1, '…and once only: a long home is permanent while this runs once per create');
-  const eX = BE.create({ dataDir: path.join(ROOT, 'data-sock-x'), homeDir: HL, env: { XDG_RUNTIME_DIR: '/run/user/' + uid }, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
+  const eX = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-x'), homeDir: HL, env: { XDG_RUNTIME_DIR: '/run/user/' + uid }, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
   ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(eX.envFor({ browserKey: 'bk-18181811', integrationOn: true }).pairs)),
     'a session whose env carries a short $XDG_RUNTIME_DIR gets no fifth pair (agentEnv passes it through and the CLI uses it — the systemd shape)');
   const HS = path.join(SHORT, 'hs'); fs.mkdirSync(path.join(HS, '.agent-browser'), { recursive: true });
   fs.writeFileSync(path.join(HS, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', headed: false }));
-  const rS = BE.create({ dataDir: path.join(ROOT, 'data-sock-s'), homeDir: HS, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181812', integrationOn: true });
+  const rS = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-s'), homeDir: HS, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181812', integrationOn: true });
   ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rS.pairs)) && gateOf(rS.socket) && rS.socket.needed === false && rS.pairs.length === 4,
     `NEGATIVE CONTROL: a ${HS.length}-char HOME ⇒ the four pairs of round 3, nothing more`);
   // HIJACK: the fixed name pre-created as a SYMLINK ⇒ no variable, and the journal names why
   fs.rmSync(sdir, { recursive: true, force: true }); fs.symlinkSync(SHORT, sdir);
   const lh = [];
-  const eh = BE.create({ dataDir: path.join(ROOT, 'data-sock-h'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => lh.push(String(s)), log() { } } });
+  const eh = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-sock-h'), homeDir: HL, env: {}, socketDirBase: SOCKBASE, log: { warn: (s) => lh.push(String(s)), log() { } } });
   const rh = eh.envFor({ browserKey: 'bk-18181813', integrationOn: true });
   ok(!('AGENT_BROWSER_SOCKET_DIR' in pairsMap(rh.pairs)) && !!rh.socket.refused && verdictOf(/SYMLINK/.test(rh.socket.refused)),
     'a planted SYMLINK at the fixed name ⇒ NO variable (a socket may not live in somebody else\'s directory)');
@@ -1405,7 +1405,7 @@ console.log('\n⑱ AGENT_BROWSER_SOCKET_DIR when the CLI\'s own root is over 103
   fs.writeFileSync(path.join(HP, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', profile: '/shared' }));
   const roP = path.join(ROOT, 'readonly-p'); fs.mkdirSync(roP, { recursive: true });
   fs.writeFileSync(path.join(roP, 'browser-env'), 'not a directory'); fs.writeFileSync(path.join(roP, 'browser-profiles'), 'not a directory');
-  const rn = BE.create({ dataDir: roP, homeDir: HP, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181815', integrationOn: true });
+  const rn = BE.create({ ...socketPlaces(), dataDir: roP, homeDir: HP, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } }).envFor({ browserKey: 'bk-18181815', integrationOn: true });
   ok(rn.variant === 'none' && rn.pairs.length === 0 && rn.socket === null, '`none` (a profile-naming config with neither D nor C) still emits ZERO pairs — no socket dir for a session that gets nothing');
 }
 
@@ -1444,7 +1444,7 @@ console.log('\n⑨ the installed binary (skips with evidence when absent)');
     const H9 = path.join(ROOT, 'home-long-enough-for-the-cli');
     fs.mkdirSync(path.join(H9, '.agent-browser'), { recursive: true });
     fs.writeFileSync(path.join(H9, '.agent-browser', 'config.json'), JSON.stringify({ args: '--no-sandbox', headed: false }));
-    const e9 = BE.create({ dataDir: path.join(ROOT, 'data-9'), homeDir: H9, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
+    const e9 = BE.create({ ...socketPlaces(), dataDir: path.join(ROOT, 'data-9'), homeDir: H9, env: {}, socketDirBase: SOCKBASE, log: { warn() { }, log() { } } });
     const K9 = 'bk-09090901';
     const r9 = e9.envFor({ browserKey: K9, integrationOn: true });
     const env9 = driverEnv({ PATH: process.env.PATH, HOME: H9 });   // B-1279 (主开发 r8939 (2)): the one scrub (an allow list already: PATH and the leg's own HOME)
@@ -1787,7 +1787,7 @@ console.log('\n㉓ lane new-session-form: mayAttach at create (the form\'s profi
   // way the 2026-10-grants-unify migration carries them (scripts/grant-fixtures.mjs), so the keeper reads what the leg meant
   const { seedBrowserProfiles } = await import(path.join(REPO, 'scripts/grant-fixtures.mjs'));
   seedBrowserProfiles(D, NS_PROFILES);
-  const k = K.create({ dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } } });
+  const k = K.create({ ...socketPlaces(), dataDir: D, homeDir: H, env: () => ({ HOME: H }), serverSetting: () => undefined, log: { log() { }, warn() { }, error() { } } });
   const okIds = (taskIds) => k.admitsAtCreate({ taskIds }).filter((x) => x.ok).map((x) => x.id).join(',');
   ok(okIds([]) === 'bp-0000a001', 'no Task Group picked ⇒ only the profiles every conversation may use');
   ok(okIds(['T-261023-ir']) === 'bp-0000a001,bp-0000a002,bp-0000a003', 'a group the profile lists admits it (its own list, read by B.mayAttach)');

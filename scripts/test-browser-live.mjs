@@ -108,7 +108,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, deadPort, CHROME_STORE, CHROME_QUIET, driverArgs, chromeNamesProgram, driverHome, endRootedProcesses, withoutVendorKeys, CSP_REPORTS_ENV } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
-import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable, driverSocketRoot } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
+import { tiedUnder, createHeld, holdBrowserRecords, holdDesktopRecords, holdVncRecord, holdSessionMetas, askDriverDaemon, endHeld, holdSocketDaemons, verdict as endVerdict, ownProcesses, ownEnvOf, boundedStop, armSignalEnd, verdictJudged, SESSION_NAMES, driverEnv, nameRoad, heldTable, driverSocketRoot , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8061 / r8217 / r8222): the run's own facts, ended by identity
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
@@ -377,7 +377,7 @@ async function legAttach() {
   const kenv = driverEnv(NP ? NP.env : env, { roots: [ROOT, SB] });   // B-1279 (主开发 r9624 / r9721): its own statement (a census follows a declaration); its temp folder env's own, RUN_TMP
   // (kenv also reaches the keeper's runtime and facts: a driver road that looked up google-chrome there would get the program, and its own
   // DRIVER_NAMES comes after the program's rule — Chrome keeps the last copy of a switch, so the driver's one rule still wins: no conflict)
-  const mkK = (o = {}) => K9.create({ daemonTable: heldTable(runHeld), dataDir: path.join(R9, o.data || 'data'), homeDir: env.HOME, env: () => kenv, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env: kenv }), facts: F.createBrowserFacts({ env: kenv }), log: hidden, install: false, tickMs: 3600e3, attachSocketBase: SB, ...o.k });
+  const mkK = (o = {}) => K9.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(R9, o.data || 'data'), homeDir: env.HOME, env: () => kenv, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env: kenv }), facts: F.createBrowserFacts({ env: kenv }), log: hidden, install: false, tickMs: 3600e3, attachSocketBase: SB, ...o.k });
   const abRun = (args, pairsEnv, timeout = 30000) => new Promise((resolve) => require('node:child_process').execFile(realBin, args, { env: { ...env, ...pairsEnv }, encoding: 'utf8', timeout }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || '').trim() })));
   const x = (args, xenv, timeout = 10000) => { try { return execFileSync(args[0], args.slice(1), { env: { ...env, ...xenv }, encoding: 'utf8', timeout }).trim(); } catch (e) { return null; } };
   let k = null, viewerX = null, viewer = null;
@@ -557,7 +557,7 @@ async function legSharedFreeze() {
   const quiet = { log() { }, warn() { }, error() { }, info() { } };
   const KA = 'bk-0000fa01', KB = 'bk-0000fb02', KC = 'bk-0000fc03', TA = 'vsst_bfreeze_a', TB = 'vsst_bfreeze_b';
   const med = MED10.create({ log: quiet });
-  const kk = K10.create({ daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => (k === 'browser.headed' ? 'yes' : undefined), liveKeys: () => new Set([KA, KB]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, mediator: med });
+  const kk = K10.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => (k === 'browser.headed' ? 'yes' : undefined), liveKeys: () => new Set([KA, KB]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, mediator: med });
   const prof = kk.createProfile({ label: 'Work' }, { owner: { kind: 'instance', id: null } });
   const sessions10 = new Map([['sess-fa', { agentToken: TA, _browserKey: KA, _browserVariant: 'D', _browserEnv: null, name: 'Chat A', cwd: CWD }], ['sess-fb', { agentToken: TB, _browserKey: KB, _browserVariant: 'D', _browserEnv: null, name: 'Chat B', cwd: CWD }]]);
   const dialogs = D10.create({ keeper: kk, log: quiet, leaseCountOf: (pid) => new Set(((kk.list().leases) || []).filter((l) => l && l.profileId === pid && l.browserKey).map((l) => l.browserKey)).size, holdersOf: () => [] });
@@ -661,7 +661,7 @@ async function legPasskeyRoads() {
   await new Promise((r) => pages.listen(0, '127.0.0.1', r));
   const PKURL = (n) => `http://localhost:${pages.address().port}/pk?n=${n}`;
   const settings = { 'browser.headed': 'no', 'browser.idleTimeoutMs': 600000 };
-  const kk = K11.create({ daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, tickMs: 3600e3 });
+  const kk = K11.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (x) => settings[x], runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, tickMs: 3600e3 });
   const prof = kk.createProfile({ label: 'Shared (pk roads)' }, { owner: { kind: 'instance', id: null } });
   const PID = prof.id, KA = 'bk-0000d0a1';
   // the keeper as the watch reads it — (d) stubs the attach road's display record on this headless browser
@@ -818,7 +818,7 @@ async function legTypedKinds() {
   const quiet = { log() { }, warn() { }, error() { }, info() { } };
   const KA = 'bk-0000d2a1', TA = 'vsst_btyped_a';
   const med = MED12.create({ log: quiet });
-  const kk = K12.create({ daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => (k === 'browser.headed' ? 'yes' : undefined), liveKeys: () => new Set([KA]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, mediator: med });
+  const kk = K12.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(RT, 'data'), homeDir: KH, env: () => env, serverSetting: (k) => (k === 'browser.headed' ? 'yes' : undefined), liveKeys: () => new Set([KA]), runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), log: quiet, install: false, mediator: med });
   const prof = kk.createProfile({ label: 'Typed' }, { owner: { kind: 'instance', id: null } });
   const sessions12 = new Map([['sess-ta', { agentToken: TA, _browserKey: KA, _browserVariant: 'D', _browserEnv: null, name: 'Chat T', cwd: CWD }]]);
   const dialogs = D12.create({ keeper: kk, log: quiet, leaseCountOf: (pid) => new Set(((kk.list().leases) || []).filter((l) => l && l.profileId === pid && l.browserKey).map((l) => l.browserKey)).size, holdersOf: () => [] });
@@ -1842,7 +1842,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
     const underD = async () => (await underDIds()).map((x) => x.pid);
     const reap = async () => { for (const id of await underDIds()) { runHeld.add(id, 'driver daemon (asked)', `the driver's own session info`, { group: true }); endId(id, 'SIGTERM', { group: true }); } };   // r8537: joined to the run's held set — the end's hard signal and its verdict reach it
     try {
-      const keeper = K.create({ daemonTable: heldTable(runHeld), dataDir: path.join(D, 'data'), homeDir: H4a, env: () => env, runtime: rt, facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+      const keeper = K.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(D, 'data'), homeDir: H4a, env: () => env, runtime: rt, facts: F.createBrowserFacts({ env }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
       const v = await keeper.streamPortFor({ ok: true, kind: 'ephemeral', sessionName: ns, envPairs: pairs });
       await sleep(500);
       const info = await rt.info(null, { extraEnv: S.pairsToEnv(pairs) });
@@ -1897,7 +1897,7 @@ console.log('— ④ the real agent-browser: one headless chromium, the real str
       // a listing that opens every process's environment
       const rtq = F.createBrowserRuntime({ cmd: realBin, env });
       const underD = async () => { const i = await rtq.info(null, { extraEnv: S.pairsToEnv(pairs) }).catch(() => null); const id = ownDaemon(i, [path.join(D, 'sock')]); if (!id) return []; let exe = ''; try { exe = path.basename(fs.readlinkSync(`/proc/${id.pid}/exe`)); } catch { } const ie = ownEnvOf(id, { what: '④b: the idle the launch handed to the one daemon the driver names', values: ['AGENT_BROWSER_IDLE_TIMEOUT_MS'] }), idle = ie.ok ? ie.values.AGENT_BROWSER_IDLE_TIMEOUT_MS || null : null; return stillThat(id) ? [{ pid: id.pid, exe, idle, id }] : []; };
-      const keeper = Kmod.create({ daemonTable: heldTable(runHeld), dataDir: path.join(D, 'data'), homeDir: env.HOME, env: () => env, runtime: rt, facts: F.createBrowserFacts({ env }), serverSetting: (k) => ({ 'browser.idleTimeoutMs': 600000 })[k], log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, liveKeys: () => new Set([KEY]) });
+      const keeper = Kmod.create({ ...socketPlaces(), daemonTable: heldTable(runHeld), dataDir: path.join(D, 'data'), homeDir: env.HOME, env: () => env, runtime: rt, facts: F.createBrowserFacts({ env }), serverSetting: (k) => ({ 'browser.idleTimeoutMs': 600000 })[k], log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3, liveKeys: () => new Set([KEY]) });
       try {
         const pend = keeper.ensureEphemeral({ browserKey: KEY, sessionId: 'sess-r2', envPairs: pairs, sessionName: 'r2' });
         await until(() => calls.some((c) => /^open /.test(c.args)), 15000, 10);

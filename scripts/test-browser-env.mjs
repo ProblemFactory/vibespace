@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { scratch, chromeEnv } from './scratch.mjs';
+import { scratch, chromeEnv, driverArgs } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { wired, FIXTURE_ID } from './fixtures/browser-switcher-views.mjs';
@@ -464,5 +464,21 @@ await (async () => {
     'B-fbbe site G — the suites\' shared Chrome starts (scratch.mjs chromeReach, cdp-page-target.mjs launchChrome / startChrome) hand chromeEnv: no locale ⇒ LC_CTYPE=C.UTF-8 alone (unverified: never beside a real LANG); the env handed in is not changed; nothing is rewritten at import', { g1: pick(g1), g2: pick(g2) });
 })();
 
+// ═══ 主开发 r9827 / r9818 (6) (B-1279): A CONVERSATION's OWN BROWSER ENVIRONMENT on the run's own short socket folder ═══
+// The REAL module, with the one export (scripts/lib/keeper-record-ends.mjs socketPlaces — its socketDirBase), on a home too long for the
+// driver's names: the conversation's socket folder is decided under THE RUN's OWN short socket folder (made at the first ask: exclusive,
+// 0700, /tmp/vs-sk-<random>), never the machine's shared one. RED: the same environment handed nothing decides /tmp/vs-ab-<uid>.
+console.log('— r9827: a conversation\'s own browser environment on the run\'s own short socket folder');
+{
+  const KREc = await import('./lib/keeper-record-ends.mjs');
+  const dc = fs.mkdtempSync(path.join(ROOT, 'envsk-')), hc = path.join(dc, 'h'.repeat(60)); fs.mkdirSync(path.join(hc, '.agent-browser'), { recursive: true });
+  fs.writeFileSync(path.join(hc, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs() }));   // rung D; its driver line built by driverArgs (test-architecture §47e)
+  const mkc = (tag, extra) => BE.create({ ...extra, dataDir: path.join(dc, 'data-' + tag), homeDir: hc, serverSetting: () => undefined, log: { log() {}, warn() {}, error() {} }, env: {}, facts: { floor: async () => ({ state: 'ok' }) } });
+  const pc = KREc.socketPlaces(), basec = KREc.runSocketBaseMade();
+  const rc = mkc('own', pc).envFor({ browserKey: 'bk-0000c9a1' }), rr = mkc('none', {}).envFor({ browserKey: 'bk-0000c9a2' });
+  ok(/^\/tmp\/vs-sk-[A-Za-z0-9]{6}$/.test(basec || '') && rc.variant === B.VARIANTS.D && !!rc.socket && rc.socket.needed === true && rc.socketDir === `${basec}/vs-ab-${process.getuid()}` && fs.existsSync(rc.socketDir),
+    `r9827: a conversation's own browser environment with the one export, on a home too long for the names, decides its socket folder under the run's OWN short socket folder (${basec}) — never the machine's shared one`, { socket: rc.socket, socketDir: rc.socketDir });
+  ok(rr.socketDir === `/tmp/vs-ab-${process.getuid()}`, 'r9827 RED (the same environment handed nothing) — its socket folder is the machine\'s shared one; the leg above is red on it', rr.socketDir);
+}
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass}${fail ? ` passed, ${fail} failed` : ''})`);
 process.exit(fail ? 1 : 0);

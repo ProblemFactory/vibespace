@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch, deadPort, anchored } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -186,7 +187,7 @@ const rtEnv = { PATH: `${FAKE_BIN}:/usr/bin:/bin`, HOME, FAKE_STATE: STATE, XDG_
 const settings = { 'browser.idleTimeoutMs': 600000 };
 const journal = [];
 const jlog = { log(m) { journal.push(String(m)); }, warn(m) { journal.push(String(m)); }, error() { } };
-const mk = (extra = {}) => K.create({ dataDir: DATA, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE, ...extra });
+const mk = (extra = {}) => K.create({ ...socketPlaces(), dataDir: DATA, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE, ...extra });
 let k = mk();
 const pA = k.createProfile({ label: 'Work' }, { owner: { kind: 'instance', id: null } });
 const pB = k.createProfile({ label: 'Bank' }, { owner: { kind: 'instance', id: null } });
@@ -535,7 +536,7 @@ console.log('— ⑦ lane browser-display-holders: the display record carries it
     const DKU = { ...DU.DK, onBrowserDisplayStop: (fn) => { hooks.stop.push(fn); return () => { hooks.stop = hooks.stop.filter((x) => x !== fn); }; }, setBrowserHolders: (fn) => { hooks.holders.push(fn); }, browserHoldersMoved: () => { hooks.moved++; return false; } };
     const liveU = new Set(['bk-00000021', 'bk-00000022']);
     const jr = [];
-    const ku = Kmod.create({ dataDir: path.join(S, 'data-' + tag), homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => liveU, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log(m) { jr.push(String(m)); }, warn(m) { jr.push(String(m)); }, error() { } }, install: false, tickMs: 3600e3, displaySessions: DKU, attachSocketBase: SOCKBASE });
+    const ku = Kmod.create({ ...socketPlaces(), dataDir: path.join(S, 'data-' + tag), homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => liveU, runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log(m) { jr.push(String(m)); }, warn(m) { jr.push(String(m)); }, error() { } }, install: false, tickMs: 3600e3, displaySessions: DKU, attachSocketBase: SOCKBASE });
     const evs = []; ku.onLease((ev) => { if (ev && ev.kind === 'browser-user-stopped') evs.push(ev); });
     const pP = ku.createProfile({ label: 'personal-life' }, { owner: { kind: 'instance', id: null } });
     setMode('ok');
@@ -643,7 +644,7 @@ setMode('ok');
   kMod.filename = kFile; kMod.paths = Mod._nodeModulePaths(path.dirname(kFile)); kMod._compile(editAnchor(kSrc, kFrom, 'engineArgs.push(rec.proxyRoad.arg);', "src/server/browser-keeper.js", 'join'), kFile);
   const KU = kMod.exports;
   const DATA_U = path.join(S, 'data-udp-red'); fs.mkdirSync(DATA_U, { recursive: true });
-  const kU = KU.create({ dataDir: DATA_U, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
+  const kU = KU.create({ ...socketPlaces(), dataDir: DATA_U, homeDir: HOME, env: () => rtEnv, serverSetting: (x) => settings[x], serverNotice: () => 1, liveKeys: () => new Set(), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: jlog, install: false, tickMs: 3600e3, displaySessions: DK, attachSocketBase: SOCKBASE });
   const aU = await attachProxied(kU, 'Proxied attach red');
   ok(gateOf(aU.args.some((a) => /^--proxy-server=/.test(a))) && !aU.args.includes(UDP), 'RED: an attach road that pushes the switch alone — the policy is missing (the leg above goes red on it)', aU.args.filter((a) => /proxy|webrtc/.test(a)));
   kU.shutdown?.(); kP2.shutdown?.();

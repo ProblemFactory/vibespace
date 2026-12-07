@@ -49,6 +49,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { scratch, freePort } from './scratch.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -559,7 +560,7 @@ console.log('— ③ the keeper: setViewportFor never starts a browser; captureF
     exec: async (ns, argv, opts) => { execs.push({ ns, argv, opts }); return { ok: true, json: { success: true, data: {} } }; },
     cmd: 'agent-browser',
   };
-  const keeper = K.create({ dataDir: path.join(D, 'data'), homeDir: path.join(D, 'home'), env: () => ({ PATH: '/usr/bin:/bin', HOME: path.join(D, 'home') }), runtime: rt, facts: F.createBrowserFacts({ env: { PATH: '/usr/bin:/bin' } }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
+  const keeper = K.create({ ...socketPlaces(), dataDir: path.join(D, 'data'), homeDir: path.join(D, 'home'), env: () => ({ PATH: '/usr/bin:/bin', HOME: path.join(D, 'home') }), runtime: rt, facts: F.createBrowserFacts({ env: { PATH: '/usr/bin:/bin' } }), log: { log() { }, warn() { }, error() { } }, install: false, tickMs: 3600e3 });
   cleanups.push(() => keeper.shutdown());
   const KEY = 'bk-0000c0de';
   const pairs = [`AGENT_BROWSER_SESSION=vs-${KEY}`, `AGENT_BROWSER_NAMESPACE=vs-${KEY}`, 'AGENT_BROWSER_IDLE_TIMEOUT_MS=600000'];
@@ -727,7 +728,7 @@ console.log('— ⑤ verify r1: the order-judged outcome of our own set, the def
     const K = require('../src/server/browser-keeper.js');
     const dir = path.join(ROOT, 'keeper-note'); fs.mkdirSync(dir, { recursive: true });
     let notifies = 0;
-    const kp = K.create({ dataDir: dir, homeDir: dir, env: () => ({}), broadcast: () => { notifies++; }, log: { log() { }, warn() { } } });
+    const kp = K.create({ ...socketPlaces(), dataDir: dir, homeDir: dir, env: () => ({}), broadcast: () => { notifies++; }, log: { log() { }, warn() { } } });
     const eph = kp.list().profiles.length; // nothing yet
     ok(kp.viewportNoteFor({ ok: true, kind: 'ephemeral', ns: 'vs-bk-nobody', envPairs: ['AGENT_BROWSER_SESSION=vs-bk-nobody'] }) === null && kp.noteViewport({ ok: true, kind: 'ephemeral', ns: 'vs-bk-nobody' }, { agent: null }) === false, `no browser record ⇒ no note, and nothing written (${eph} profiles)`);
     ok(typeof kp.setViewportFor === 'function' && typeof kp.noteViewport === 'function' && typeof kp.viewportNoteFor === 'function', 'the keeper exposes setViewportFor / noteViewport / viewportNoteFor');
@@ -877,7 +878,7 @@ console.log('— ⑥ verify r1 (continuation): late mirrors, a size the page did
       profiles: [{ id: 'bp-0000000b', label: '(ephemeral) s1', ephemeral: true, owner: { kind: 'conversation', id: 'bk-0000000b' }, createdAt: 1 }, { id: 'bp-0000000c', label: 'Work', createdAt: 1 }],
       browsers: { 'bp-0000000b': recOf('bp-0000000b', { ephemeral: true }), 'bp-0000000c': recOf('bp-0000000c') } }));
     let notifies = 0;
-    const mk = () => K.create({ dataDir: dir, homeDir: dir, env: () => ({}), broadcast: () => { notifies++; }, log: { log() { }, warn() { } } });
+    const mk = () => K.create({ ...socketPlaces(), dataDir: dir, homeDir: dir, env: () => ({}), broadcast: () => { notifies++; }, log: { log() { }, warn() { } } });
     const k1 = mk();
     const tE = { ok: true, kind: 'ephemeral', ns: 'vs-bk-0000000b', sessionName: 'vs-bk-0000000b', envPairs: [] };
     const tA = { ok: true, kind: 'attachment', profileId: 'bp-0000000c', ns: 'vs-bp-0000000c' };

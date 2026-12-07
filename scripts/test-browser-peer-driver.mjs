@@ -45,6 +45,7 @@
 // driver present is RED. Every child the suite starts (its Xvfb, its xclip, its loopback server) is its own and ends through the
 // identity end. The lane BUILDS this suite and does not run its real-driver legs (r6912 line 7).
 import { scratch, freePort, driverHome, DRIVER, freeDisplay } from './scratch.mjs';   // FIRST (§113)
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r9818 (B-1279): every keeper of this suite on the run's own short socket folder
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -156,7 +157,7 @@ driverHome(KH, { args: ['--no-sandbox'], config: { headed: true } });   // the d
 const kenv = { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, ...(DISP ? { DISPLAY: DISP } : {}) };
 const quiet = { log() { }, warn() { }, error() { } };
 const KEY = 'bk-0000be98';
-const kk = Kk.create({ dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY]),
+const kk = Kk.create({ ...socketPlaces(), dataDir: KD, homeDir: KH, env: () => kenv, serverSetting: () => undefined, liveKeys: () => new Set([KEY]),
   runtime: Ff.createBrowserRuntime({ env: kenv }), facts: Ff.createBrowserFacts({ env: kenv }), log: quiet, install: false, tickMs: 3600e3 });
 const prof = kk.createProfile({ label: 'Peer measure' }, { owner: { kind: 'instance', id: null } });
 const L = await keeperLaunch({ kk, profileId: prof.id, browserKey: KEY });   // scripts/lib/peer-driver-premise.mjs — read by scripts/test-browser-peer-driver-premise.mjs over the fake driver
