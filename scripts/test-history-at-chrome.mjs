@@ -110,8 +110,9 @@ const PARA = 'The outline keeps its sections in the order the team reads them, e
 const many = (sid, tag, n, paras) => Array.from({ length: n }, (_, k) => { const i = k + 1; return rec(sid, tag, i, i % 2 ? 'user' : 'assistant', `${i % 2 ? 'Question' : 'Answer'} ${i} of ${tag}: ${PARA.repeat(paras)}`); });
 // E past the page's 2000 lines an older page asks (its first page by the anchor's id, the next by line); F and G short
 // H1–H5r: 40 records — the whole of each in its window (the window at the hub's first card); «mt» / «mv» / «mu» 700 short ones (a jump to
-// line 5 lands past the window, the jumped slab 0–599 has a newer page)
-const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), ...Object.fromEntries(['h1', 'h2', 'h3', 'h3r', 'h4', 'h4r', 'h5', 'h5r', 'r', 'rr', 'k1', 'k2', 'jo', 'jr', 'ma', 'mb', 'mc', 'md', 'me', 'mf', 'mi', 'mj', 'mn'].map((k) => [k, many(SIDS[k], k, 40, 8)])), ...Object.fromEntries(['mt', 'mv', 'mu'].map((k) => [k, many(SIDS[k], k, 700, 1)])) };
+// line 5 lands past the window, the jumped slab 0–599 has a newer page); «ma» / «mb» 700 short ones too (their windows start past the first
+// message: a window that holds the file's first line asks nothing older — the road's own rule)
+const RECS = { e: many(SIDS.e, 'e', 2600, 2), f: many(SIDS.f, 'f', 240, 8), g: many(SIDS.g, 'g', 240, 8), ...Object.fromEntries(['h1', 'h2', 'h3', 'h3r', 'h4', 'h4r', 'h5', 'h5r', 'r', 'rr', 'k1', 'k2', 'jo', 'jr', 'mc', 'md', 'me', 'mf', 'mi', 'mj', 'mn'].map((k) => [k, many(SIDS[k], k, 40, 8)])), ...Object.fromEntries(['ma', 'mb', 'mt', 'mv', 'mu'].map((k) => [k, many(SIDS[k], k, 700, 1)])) };
 // the files the two adopted ids write: their own records, with OTHER ids than the parents' (the hex block «9»)
 fs.writeFileSync(path.join(projDir, M_NEW.ma + '.jsonl'), many(M_NEW.ma, 'na', 40, 8).map((r) => JSON.stringify(r)).join('\n') + '\n');
 fs.writeFileSync(path.join(projDir, M_NEW.mb + '.jsonl'), many(M_NEW.mb, 'nb', 40, 8).map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -282,8 +283,8 @@ try {
   // counted (the hub's own)
   // `before` (node, given the scene): run after the plant and before the first wheel — an adoption, a redraw, a press (r9822)
   // `stopOn` (node: (S0, t) → a page expression): the wheels stop when it holds (r9822's scenes: a row, the road's end, an ask)
-  const sentBack = async (key, plant, answer = REFUSE_ID, { onInfo = null, before = null, stopOn = null } = {}) => {
-    const H = await open(key, { whole: true });
+  const sentBack = async (key, plant, answer = REFUSE_ID, { onInfo = null, before = null, stopOn = null, whole = true } = {}) => {
+    const H = await open(key, { whole });
     if (!H.S0 || !H.drawn) return { H, back: 0 };
     // the seek row at the window's top stands again as the probe left it (an earlier automatic read may have ended it at line 0)
     await P.ev(`(() => { const v = ${VIEW(H.S0)}; v._atStart = false; const s = v._installSeekSentinel(); if (s) { s._gapCursor = null; s._gapLoading = false; s._gapRetryAt = 0; } ${plant}; const real = v._gapFetch.bind(v); window.__sentBack = 0; window.__info = 0; window.__moved = 0; window.__once = 0; const ans = (${answer}); v._gapFetch = (u) => { const a = ans(u); if (!a) return real(u).then((r) => { if (r && r.data && r.data.refused === 'file-moved') window.__moved++; return r; }); if (/[?&]before=/.test(u)) window.__sentBack++; if (/[?&]info=1/.test(u)) window.__info++; window.__fetches.push({ url: u, at: Date.now(), stub: 1 }); const out = { ok: true, data: a.__data || a }; return a.__delay ? new Promise((res) => setTimeout(() => { if (/[?&]info=1/.test(u)) window.__infoDone = (window.__infoDone || 0) + 1; res(out); }, a.__delay)) : Promise.resolve(out); }; window.__infoDone = 0; return true; })()`);
@@ -403,27 +404,27 @@ try {
   // ── THE FOLLOW (主开发 r9822) ──
   const NONE = '() => null';   // every ask goes to the hub
   const startOf = (bsid) => P.ev(`fetch('/api/session-history-gap?backend=claude&backendSessionId=${bsid}&cwd=' + encodeURIComponent(${JSON.stringify(CWD)}) + '&info=1&at=1').then((r) => r.json()).then((j) => (j && j.gap && Number.isInteger(j.gap.tailStartLine) ? j.gap.tailStartLine : null)).catch(() => null)`);
-  const ERR_OR_END = (S0) => `(() => { const v = ${VIEW(S0)}; const el = v._historyStatus; return !!(el && el.isConnected && el.dataset.kind === 'error') || v._atStart === true; })()`;
   // MUST ONE — THE ROAD's FIRST PAGE, NO PLANTED MARK: the probe seeds the road's mark from the file its start came from; the stand-in's
   // resume of «ma» then speaks under a NEW id (the hub's own adoption road) whose file holds OTHER ids; the first scroll up asks by id WITH
   // the probe's mark and the hub refuses it by name — the road goes on by id in the present file, which does not hold the id: the row with
   // its press. RED (M1r, «mb»): today's line planted — the road's mark only its own answers' (nothing seeded from the probe): the first ask
   // carries no mark, the hub refuses nothing, and the move is said by nothing
   const adoptBefore = (key) => async (H) => {
-    const seeded = await P.ev(`${VIEW(H.S0)}._gapStartFile || null`), hubMark = await markOf(SIDS[key]);
+    const seeded = await waitFor(`the probe of ${key} (the road's seed)`, () => P.ev(`${VIEW(H.S0)}._gapStartFile || null`), 30000, 100), hubMark = await markOf(SIDS[key]);
     fs.writeFileSync(path.join(ADOPT_DIR, SIDS[key] + '.go'), '1');
     const adopted = await waitFor(`the hub's adoption of ${key}'s new id`, () => P.ev(`(() => { const v = ${VIEW(H.S0)}; const ids = v && v._getSessionIds(); return ids && ids.backendSessionId === ${JSON.stringify(M_NEW[key])} ? ids.backendSessionId : null; })()`), 30000, 200);
     H.m = { seeded, hubMark, adopted, atWheel: await P.ev(`${VIEW(H.S0)}._gapStartFile || null`) };
   };
   const firstById = (X) => (X.asks || []).find((u) => /[?&]before=/.test(u)) || null;
   const newFileDrawn = (X) => (X.H.S0 ? P.ev(`${VIEW(X.H.S0)}._messageList.textContent.includes(' of na:') || ${VIEW(X.H.S0)}._messageList.textContent.includes(' of nb:')`) : null);
-  const M1 = await sentBack('ma', 'window.__forgot = 0', NONE, { before: adoptBefore('ma'), stopOn: ERR_OR_END });
+  const M1_STOP = (S0, t) => `(() => { const v = ${VIEW(S0)}; const el = v._historyStatus; return !!(el && el.isConnected && el.dataset.kind === 'error') || v._atStart === true || window.__fetches.some((x) => x.at >= ${t} && /[?&](offset|endLine)=/.test(x.url)); })()`;
+  const M1 = await sentBack('ma', 'window.__forgot = 0', NONE, { whole: false, before: adoptBefore('ma'), stopOn: M1_STOP });
   const mm1 = M1.H.m || {}, m1First = firstById(M1), m1New = await newFileDrawn(M1);
   check(`M1 (r9822 MUST ONE, NO PLANTED MARK): the probe SEEDED the road's mark from the file its start came from (${mm1.seeded && mm1.seeded === mm1.hubMark ? 'the hub\'s own mark of that file' : 'NOT the hub\'s'}); the stand-in's resume spoke under a new id and the hub adopted it (${mm1.adopted === M_NEW.ma ? 'the page names the new id' : 'NOT adopted'}); the first scroll up asked by id WITH that mark (${m1First && mm1.seeded && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) ? 'carried' : 'NOT carried'}) and the hub refused it by name (${M1.moved} file-moved); the present file does not hold the id — the row says the history moved («${M1.row}») with its press «${M1.press}»; no card of the new file drawn (${m1New ? 'DRAWN' : 'none'})`,
     typeof mm1.seeded === 'string' && mm1.seeded.length === 16 && mm1.seeded === mm1.hubMark && mm1.adopted === M_NEW.ma && !!m1First && m1First.includes('file=' + encodeURIComponent(mm1.seeded)) && M1.moved >= 1 && typeof M1.row === 'string' && /^error: Couldn't load more of this conversation: its saved history moved/.test(M1.row) && M1.press === 'Open again' && m1New === false,
     { m: mm1, m1First, moved: M1.moved, row: M1.row, press: M1.press, asks: (M1.asks || []).slice(0, 6) });
   if (M1.H.S0) await shotOf(P, 'history-at-adopted-row.en.png', M1.H.S0);
-  const M1r = await sentBack('mb', 'window.__forgot = 0; v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { before: adoptBefore('mb'), stopOn: ERR_OR_END });
+  const M1r = await sentBack('mb', 'window.__forgot = 0; v._atHeldFile = (m) => (m && m._gapFile) || null', NONE, { whole: false, before: adoptBefore('mb'), stopOn: M1_STOP });
   const mmr = M1r.H.m || {}, m1rFirst = firstById(M1r);
   check(`M1r — RED CONTROL (today's line planted: the road's mark only its own answers', nothing seeded from the probe): after the same adoption (${mmr.adopted === M_NEW.mb ? 'adopted' : 'NOT adopted'}) the first ask by id carries NO mark (${m1rFirst && /[?&]file=/.test(m1rFirst) ? 'a mark' : 'none'}), the hub refuses nothing (${M1r.moved} file-moved), and the move is said by nothing (row ${M1r.row ? '«' + M1r.row + '»' : 'none'}, press ${M1r.press})`,
     mmr.adopted === M_NEW.mb && !!m1rFirst && !/[?&]file=/.test(m1rFirst) && M1r.moved === 0 && M1r.press !== 'Open again', { m: mmr, m1rFirst, moved: M1r.moved, row: M1r.row, press: M1r.press });
@@ -434,7 +435,7 @@ try {
   // move (a re-attach the page heals by a full reset). RED (M2ar / M2br): the forget planted away — the line road asks from 20
   const FORGET_COUNTED = 'window.__forgot = 0; { const f0 = v._forgetResident.bind(v); v._forgetResident = () => { window.__forgot++; f0(); }; }';
   const FORGET_NONE = 'window.__forgot = 0; v._forgetResident = () => { window.__forgot++; }';
-  const LINE_OR_END = (S0, t) => `(() => { const v = ${VIEW(S0)}; return window.__sentBack >= 1 && (v._atStart === true || window.__fetches.some((x) => x.at >= ${t} && /[?&]endLine=/.test(x.url))); })()`;
+  const LINE_OR_END = (S0, t) => `(() => { const v = ${VIEW(S0)}; return v._atStart === true || (window.__sentBack >= 1 && window.__fetches.some((x) => x.at >= ${t} && /[?&]endLine=/.test(x.url))); })()`;
   const redrawBefore = (how) => async (H) => {
     const tP = await P.ev('Date.now()');
     let focused = null;
@@ -456,8 +457,8 @@ try {
     const X = await sentBack(key, `${TAIL20}; ${red ? FORGET_NONE : FORGET_COUNTED}`, REFUSE_ID, { before: redrawBefore(how), stopOn: LINE_OR_END });
     const j = await redrawJudge(X, key);
     const name = `${how === 'press' ? 'M2a' : 'M2b'}${red ? 'r' : ''}`;
-    if (!red) check(`${name} (r9822 MUST TWO — ${how === 'press' ? 'the press «Open again», pressed by the keyboard (' + (j.p.focused ? 'focused' : 'NOT focused') + '), then the first scroll up' : 'a redraw with no move (a re-attach healed by a full reset), then the first scroll up'}): the redraw ran (${j.p.redrawn ? 'its attach answer taken' : 'NOT taken'}) and forgot the start the page held (${j.forgot} forget), learned it again before a line was asked by it (${j.learnedFirst ? 'the probe asked first' : 'NOT asked first'}); no line asked by the old start 20 (asked: ${JSON.stringify(X.anyLines)}); its start now the hub's own (${j.pageStart} = ${j.hubStart})`,
-      X.back >= 1 && j.p.redrawn === true && (how !== 'press' || j.p.focused === true) && j.forgot >= 1 && j.learnedFirst && !X.anyLines.includes(20) && Number.isInteger(j.hubStart) && j.pageStart === j.hubStart, { ...j, anyLines: X.anyLines, back: X.back, row: X.row });
+    if (!red) check(`${name} (r9822 MUST TWO — ${how === 'press' ? 'the press «Open again», pressed by the keyboard (' + (j.p.focused ? 'focused' : 'NOT focused') + '), then the first scroll up' : 'a redraw with no move (a re-attach healed by a full reset), then the first scroll up'}): the redraw ran (${j.p.redrawn ? 'its attach answer taken' : 'NOT taken'}) and forgot the start the page held (${j.forgot} forget), learned it again before a line was asked by it (${j.learnedFirst ? 'the probe asked first' : 'NOT asked first'}); no line asked by the old start 20 (asked: ${JSON.stringify(X.anyLines)}); its start now the hub's own (${j.pageStart} = ${j.hubStart}) — the window holds the file's first line, so the first scroll up ends the road there (${X.hasEarlier === false ? 'nothing earlier' : 'NOT ended'})`,
+      j.p.redrawn === true && (how !== 'press' || j.p.focused === true) && j.forgot >= 1 && j.learnedFirst && !X.anyLines.includes(20) && Number.isInteger(j.hubStart) && j.pageStart === j.hubStart && X.hasEarlier === false, { ...j, anyLines: X.anyLines, back: X.back, row: X.row, hasEarlier: X.hasEarlier });
     else check(`${name} — RED CONTROL (the forget planted away): the redraw ran (${j.forgot} forget asked, nothing forgotten) and the line road asks from the start of the window before it (asked: ${JSON.stringify(X.anyLines)})`,
       X.back >= 1 && j.p.redrawn === true && j.forgot >= 1 && X.anyLines.includes(20), { ...j, anyLines: X.anyLines, back: X.back, row: X.row });
   }
