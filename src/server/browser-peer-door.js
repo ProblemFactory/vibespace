@@ -44,7 +44,7 @@ function pictureFence(a) {
   return null;
 }
 /** the codes a picture's refusal crosses with (every other the keeper answers is picture_unreadable; its own code said on this side) */
-const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind']);
+const PICTURE_ANSWERS = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'peer_profile_kind', 'scope_unavailable', 'grant_ended']);   // r9750 (f): the keeper's own refusal by its name
 /** 主开发 r7996 (1): THE VAULT's FILL FENCE BY THE PERSON's ROAD's OWN VERDICT (src/routes/browser.js liveFillRefusal): the re-check after a
  *  lift, then the live fill's verdict with the verb, its arguments and the fill's frame — reading verbs refused while a fill stands, acting
  *  verbs as the person's road has them (a wait for a text refused, a click inside a fill's frame refused). → true when it refuses */

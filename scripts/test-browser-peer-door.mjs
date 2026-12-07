@@ -602,8 +602,8 @@ await (async () => {
   const wgr = world({ picture: TAKEN, pictureLeaseGone: true }); const rgr = await shot(wgr, AFTERRED);
   ok(rgr.ok === true && Buffer.isBuffer(rgr.picture), 'RED (a door that does not read the lease again after the capture): the bytes of a page whose lease was taken away leave — ⑰ reads it', { ok: rgr.ok });
   const codes = [];
-  for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
-  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 5,
+  for (const c of ['picture_busy', 'picture_too_large', 'picture_unreadable', 'browser_interrupted', 'scope_unavailable', 'grant_ended', 'browser_no_cdp', 'not_attached']) { const wc = world({ picture: { ok: false, code: c, why: 'moved' } }); const rc = await shot(wc); codes.push([c, rc.code, rc.why || null]); }
+  ok(codes.every(([c, got, why]) => got === (PD.PICTURE_ANSWERS.includes(c) ? c : 'picture_unreadable') && why === null) && PD.PICTURE_ANSWERS.length === 7,
     `the keeper's refusal crosses by its closed code (${PD.PICTURE_ANSWERS.join(', ')}); any other is picture_unreadable — the why never crosses`, codes);
   // r9077 (1): THE NOTE NEVER RIDES A PICTURE — a note waiting, a picture asked, the note still there, then told ONCE with the next answer with words
   const N = { at: clock - 60000, heldMs: 120000, text: 'the blue one, please' };

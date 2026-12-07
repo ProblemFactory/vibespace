@@ -15,6 +15,14 @@ import { anchored, deadUrl } from './scratch.mjs';   // FIRST (§113): the scrat
 //   ⑥ ONE AT A TIME HUB-WIDE: a second ask while one stands ⇒ picture_busy; the hold is let go after. RED: a copy without the hold.
 //   ⑦ THE SIZE BEFORE ANY DECODE: a header past 2048² px ⇒ picture_too_large; a capture past the socket's payload bound ⇒
 //      picture_too_large; the bound handed to the socket. A road refusal is answered as it is, no socket opened.
+//   ⑨ (主开发 r9750, THE MUST) FRAMES OF EVERY KIND: the frame tree's children, a frame owner in the pierced document (an object, an
+//      embed), the read's own element list — each NOT TAKEN (frame) before any capture; A FRAME THE BROWSER SAID CAME inside the bracket
+//      (its frame or target event on the session — F3's scene: both reads «no frame») ⇒ taken again once, then NOT TAKEN; an event of
+//      another session is not ours; no events to be had ⇒ read_failed. REDS: no frame tree count; no owners; no events.
+//   ⑩ (r9750 (a)) THE SECOND READ JUDGED: a list that opened, a field turned invalid, a field whose type changed, design mode — each by
+//      its name (red: a copy that only compares the second read); the cover paints BOTH reads' boxes, padded by the slack.
+//   ⑪ (r9750 (d)) THE HUB's ROAD: the socket's work in ONE worker (a local socket server as the stand-in Chrome): the picture, the frame
+//      claim settled by message, the worker's heap bound; a silent Chrome ⇒ slow at the take's bound.
 //   ⑧ THE KEEPER: pictureForLease hands the GRANT's url (leaseUrlFor), refuses one equal to the browser's own, never reads rawCdpOf;
 //      the current tab by its own session (only with a tab of its own); the interruption and the input state read after.
 // Run: node scripts/test-browser-picture-take.mjs
@@ -43,11 +51,12 @@ const READ = (o = {}) => ({ viewport: { w: 100, h: 60, scale: 1, x: 0, y: 0 }, d
 
 /** THE STAND-IN CHROME behind a scoped url: answers by method; `on[method]` may return a result, {error}, a promise (held), or
  *  {tooLarge: true} (the socket's own payload refusal) */
-function chrome({ reads = [READ()], doc = { nodeName: '#document', children: [] }, scale = 1, png = picture(100, 60), on = {} } = {}) {
+function chrome({ reads = [READ()], doc = { nodeName: '#document', children: [] }, scale = 1, png = picture(100, 60), on = {}, childFrames = [] } = {}) {
   const st = { calls: [], sockets: [], evals: 0, T: 0 };
   const base = {
     'Target.attachToTarget': () => ({ sessionId: 'S1' }),
-    'Page.getFrameTree': () => ({ frameTree: { frame: { id: 'F1' } } }),
+    'Page.getFrameTree': () => ({ frameTree: { frame: { id: 'F1' }, childFrames } }),
+    'Page.enable': () => ({}), 'Target.setAutoAttach': () => ({}),
     'Page.createIsolatedWorld': () => ({ executionContextId: 7 }),
     'Runtime.evaluate': () => ({ result: { type: 'object', value: reads[Math.min(st.evals++, reads.length - 1)] } }),
     'DOM.getDocument': () => ({ root: doc }),
@@ -62,7 +71,9 @@ function chrome({ reads = [READ()], doc = { nodeName: '#document', children: [] 
       Promise.resolve((on[m.method] || base[m.method] || (() => ({ error: 'no such method' })))(m, st)).then((r) => {
         if (this.closed) return;
         if (r && r.tooLarge) { this.emit('error', Object.assign(new RangeError('Max payload size exceeded'), { code: 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH' })); this.close(); return; }
-        this.emit('message', Buffer.from(JSON.stringify(r && r.error ? { id: m.id, error: { message: r.error } } : { id: m.id, result: r || {} })));
+        for (const e of (r && r.__events) || []) this.emit('message', Buffer.from(JSON.stringify(e)));   // the browser's own events, before the answer
+        const { __events, ...res } = r || {};
+        this.emit('message', Buffer.from(JSON.stringify(r && r.error ? { id: m.id, error: { message: r.error } } : { id: m.id, result: res })));
       });
     }
     close() { if (this.closed) return; this.closed = true; setImmediate(() => this.emit('close', 1000)); }
@@ -103,8 +114,11 @@ console.log('① the green road: one socket on the scoped url, one world, read �
   ok(JSON.stringify(order) === JSON.stringify(['Runtime.evaluate', 'Page.getLayoutMetrics', 'Page.captureScreenshot', 'Runtime.evaluate']), 'THE BRACKET in its order: read, the metrics, the capture, read', order);
   ok(shot && shot.params.format === 'png' && shot.params.fromSurface === true && shot.params.captureBeyondViewport === false, 'the capture: png, from the surface, the viewport only', shot && shot.params);
   ok(seen.claims === 1 && seen.settled.length === 1 && seen.settled[0] === true, 'the capture claimed its frame for the tab\'s watches (B-4de8) and settled it', seen);
-  ok(seen.covers.length === 1 && seen.covers[0].ratio === 1 && JSON.stringify(seen.covers[0].boxes) === JSON.stringify([{ x: 10, y: 10, w: 30, h: 8 }]), 'the cover handed read 1\'s boxes (the password) and the capture\'s ratio', seen.covers);
+  ok(seen.covers.length === 1 && seen.covers[0].ratio === 1 && JSON.stringify(seen.covers[0].boxes) === JSON.stringify([{ x: 9, y: 9, w: 32, h: 10 }, { x: 9, y: 9, w: 32, h: 10 }]), 'the cover handed BOTH reads\' boxes (the password), each padded by the slack (r9750), and the capture\'s ratio', seen.covers);
   ok(m.includes('Target.detachFromTarget') && c.sockets[0].closed, 'the session let go, the socket closed', m);
+  const pe = c.calls.find((x) => x.method === 'Page.enable'), aa = c.calls.find((x) => x.method === 'Target.setAutoAttach');
+  ok(!!pe && pe.sessionId === 'S1' && !!aa && aa.sessionId === 'S1' && aa.params.autoAttach === true && aa.params.waitForDebuggerOnStart === false && aa.params.flatten === true && m.indexOf('Target.setAutoAttach') < m.indexOf('Runtime.evaluate'),
+    'r9750: the browser\'s own frame and target events are asked on the tab\'s session BEFORE the bracket (the Page domain; frames auto-attached, never paused)', { pe, aa });
   ok(t.busy() === false, 'the hold let go');
 }
 
@@ -119,7 +133,7 @@ console.log('② the pinch (F1): scale 2, the visual viewport panned — the box
   const px = (x, y) => (img ? [...img.pixels.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)] : null);
   ok(r.ok && r.ratio === 2, 'the ratio is the scale × the device ratio (F1: a pinch ×2 pictured the visual viewport at twice its CSS px)', r.ok ? r.ratio : r);
   ok(img && JSON.stringify(px(20, 20)) === JSON.stringify([...PNG.COVER_RGBA]) && JSON.stringify(px(39, 29)) === JSON.stringify([...PNG.COVER_RGBA]), 'the field\'s box is covered WHERE THE PICTURE SHOWS IT (device px 20..39 × 20..29)', { a: px(20, 20), b: px(39, 29) });
-  ok(img && JSON.stringify(px(19, 20)) === JSON.stringify([10, 200, 30, 255]) && JSON.stringify(px(70, 50)) === JSON.stringify([10, 200, 30, 255]), 'beside it the page as painted — and nothing at the unpanned spot (70, 50), where a box read in the layout viewport would land', { beside: px(19, 20), unpanned: px(70, 50) });
+  ok(img && JSON.stringify(px(18, 18)) === JSON.stringify([...PNG.COVER_RGBA]) && JSON.stringify(px(17, 20)) === JSON.stringify([10, 200, 30, 255]) && JSON.stringify(px(42, 20)) === JSON.stringify([10, 200, 30, 255]) && JSON.stringify(px(70, 50)) === JSON.stringify([10, 200, 30, 255]), 'the slack\'s pad covered too (18, 18); beside it the page as painted — and nothing at the unpanned spot (70, 50), where a box read in the layout viewport would land', { pad: px(18, 18), beside: px(17, 20), unpanned: px(70, 50) });
 }
 
 console.log('③ the bracket: moved once ⇒ taken again; moved twice ⇒ NOT TAKEN (moved)');
@@ -203,12 +217,91 @@ console.log('⑦ the size before any decode; a road refusal answered as it is');
   ok(!r3.ok && r3.code === 'browser_no_cdp' && c3.sockets.length === 0, 'a road refusal (no scoped url) is answered as it is — no socket opened', r3);
 }
 
+console.log('⑨ r9750 THE MUST: frames of every kind; a frame the browser said came inside the bracket');
+{
+  const none = (r, seen, c) => !r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && seen.covers.length === 0 && !c.methods().includes('Page.captureScreenshot');
+  const cT = chrome({ childFrames: [{ frame: { id: 'C1', parentId: 'F1' } }] }); const tT = taker(cT); const rT = await tT.t.take({ road: road() });
+  ok(none(rT, tT.seen, cT), 'the frame tree holds a child (a frame the read\'s elements did not name): NOT TAKEN (frame), no capture made', rT);
+  for (const [label, kid] of [['an EMBED owner in the pierced document', { nodeName: 'EMBED' }], ['an OBJECT holding a document', { nodeName: 'OBJECT', contentDocument: { nodeName: '#document', children: [{ nodeName: 'INPUT' }] } }], ['a node the browser names a frame for', { nodeName: 'X-VIEWER', frameId: 'C2' }]]) {
+    const c = chrome({ doc: { nodeName: '#document', children: [kid] } }); const t = taker(c); const r = await t.t.take({ road: road() });
+    ok(none(r, t.seen, c), `${label}: NOT TAKEN (frame) by the browser's own word, no capture made`, r);
+  }
+  const cE = chrome({ reads: [READ({ frames: [{ x: 0, y: 0, w: 300, h: 200, src: 'http://x.test' }] })] }); const tE = taker(cE); const rE = await tE.t.take({ road: road() });
+  ok(none(rE, tE.seen, cE), 'an object, an embed, a fenced frame or a portal the read names by its element: NOT TAKEN (frame)', rE);
+  // F3's scene as a stand-in: both reads «no frame», the browser says a frame came between them (its event on our session)
+  const came = (n) => { let k = 0; return { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: k++ < n ? [{ method: 'Page.frameAttached', params: { frameId: 'C9', parentFrameId: 'F1' }, sessionId: 'S1' }] : [] }) }; };
+  const cA = chrome({ on: came(9) }); const tA = taker(cA); const rA = await tA.t.take({ road: road() });
+  ok(!rA.ok && rA.why === 'frame' && cA.methods().filter((x) => x === 'Page.captureScreenshot').length === PT.ATTEMPTS && tA.seen.covers.length === 0, 'F3\'s scene — both reads «no frame», the browser\'s event says one came between them: taken again ONCE, then NOT TAKEN (frame)', rA);
+  const cB = chrome({ on: came(1) }); const rB = await taker(cB).t.take({ road: road() });
+  ok(rB.ok && cB.methods().filter((x) => x === 'Page.captureScreenshot').length === 2, 'the event in the first bracket only: the picture taken again, the second taken', { ok: rB.ok });
+  let k2 = 0; const cO = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: k2++ < 1 ? [{ method: 'Target.attachedToTarget', params: { sessionId: 'S7', targetInfo: { type: 'iframe', targetId: 'T7' } }, sessionId: 'S1' }] : [] }) } }); const rO = await taker(cO).t.take({ road: road() });
+  ok(rO.ok && cO.methods().filter((x) => x === 'Page.captureScreenshot').length === 2, 'a frame of another site (the browser\'s target event for it) is a move as well: taken again', { ok: rO.ok });
+  const cX = chrome({ on: { 'Page.captureScreenshot': () => ({ data: picture(100, 60).toString('base64'), __events: [{ method: 'Page.frameAttached', params: { frameId: 'Z', parentFrameId: 'Q' }, sessionId: 'S-OTHER' }] }) } }); const rX = await taker(cX).t.take({ road: road() });
+  ok(rX.ok && cX.methods().filter((x) => x === 'Page.captureScreenshot').length === 1, 'an event of another session is not this tab\'s: the picture stands', { ok: rX.ok });
+  const cN = chrome({ on: { 'Target.setAutoAttach': () => ({ error: 'not allowed' }) } }); const tN = taker(cN); const rN = await tN.t.take({ road: road() });
+  ok(!rN.ok && rN.why === 'read_failed' && !cN.methods().includes('Page.captureScreenshot'), 'no events to be had (the auto-attach refused): no frame can be witnessed — NOT TAKEN, nothing captured', rN);
+  const red = (at, to, tag) => MC.load('src/server/browser-picture-take.js', anchored(TSRC, at, to, tag), tag);
+  const R1 = red("  const kids = Array.isArray(ft.result.frameTree.childFrames) ? ft.result.frameTree.childFrames.length : 0;\n", "  const kids = 0;\n", 'no-tree-count');
+  const R2 = red("  return { ok: true, read: { ...value, childFrames: kids, closed: pf.closed, owners: pf.owners }, ms: clock() - t0 };\n", "  return { ok: true, read: { ...value, childFrames: kids, closed: pf.closed, owners: 0 }, ms: clock() - t0 };\n", 'no-owners');
+  const R3 = red("  if (events.length > mark) return { ...unreadable('frame'), again: true };   // the browser's own word: a frame came, went or navigated\n", '', 'no-events');
+  const r1 = await taker(chrome({ childFrames: [{ frame: { id: 'C1' } }] }), { Mod: R1 }).t.take({ road: road() });
+  const r2 = await taker(chrome({ doc: { nodeName: '#document', children: [{ nodeName: 'EMBED' }] } }), { Mod: R2 }).t.take({ road: road() });
+  const r3 = await taker(chrome({ on: came(9) }), { Mod: R3 }).t.take({ road: road() });
+  ok(r1.ok === true && r2.ok === true && r3.ok === true, 'REDS (a copy without the frame tree\'s count; without the owners; without the browser\'s events): each pictures a page whose frame holds what the cover cannot reach — ⑨ reads them', { r1: r1.ok, r2: r2.ok, r3: r3.ok });
+}
+
+console.log('⑩ r9750 (a): the second read JUDGED, not only compared');
+{
+  const second = [
+    ['a list that opened', READ({ fields: [{ kind: 'select', type: null, box: { x: 10, y: 10, w: 30, h: 8 }, open: true, invalid: false, focused: false }] }), 'open_field', [{ kind: 'select', type: null, box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: false }]],
+    ['a focused field turned invalid', READ({ focus: 'f0', fields: [{ kind: 'input', type: 'email', box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: true, focused: true }] }), 'invalid_focus', [{ kind: 'input', type: 'email', box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: true }]],
+    ['a field whose type changed in the same box', READ({ fields: [{ kind: 'input', type: 'text', box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: false }] }), 'field_changed', [{ kind: 'input', type: 'checkbox', box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: false }]],
+    ['a page turned editable', READ({ designMode: true }), 'design_mode', null],
+  ];
+  for (const [label, b, why, aFields] of second) {
+    const a = aFields ? READ({ focus: b.focus, fields: aFields }) : READ();
+    const c = chrome({ reads: [a, b] }); const t = taker(c); const r = await t.t.take({ road: road() });
+    ok(!r.ok && r.why === why && t.seen.covers.length === 0, `${label} between the first read and the capture: NOT TAKEN (${why})`, r);
+  }
+  const RED = MC.load('src/server/browser-picture-take.js', anchored(TSRC, "  const vb = P.readVerdict(b.read);   // r9750 (a): THE SECOND READ JUDGED — a list that opened, a field turned invalid, a frame, design mode\n  if (!vb.ok) return unreadable(vb.why);\n", "  const vb = { ok: true, cover: [] };\n", 'no-second-judge'), 'no-second-judge');
+  const rr = await taker(chrome({ reads: [READ({ fields: [{ kind: 'select', type: null, box: { x: 10, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: false }] }), second[0][1]] }), { Mod: RED }).t.take({ road: road() });
+  ok(rr.ok === true, 'RED (a copy that only compares the second read): a list that opened inside the bracket is pictured — ⑩ reads it', { ok: rr.ok });
+  const moved1 = READ({ fields: [{ kind: 'input', type: 'password', box: { x: 11, y: 10, w: 30, h: 8 }, open: false, invalid: false, focused: false }] });
+  const cU = chrome({ reads: [READ(), moved1] }); const tU = taker(cU); const rU = await tU.t.take({ road: road() });
+  ok(rU.ok && JSON.stringify(tU.seen.covers[0].boxes) === JSON.stringify([{ x: 9, y: 9, w: 32, h: 10 }, { x: 10, y: 9, w: 32, h: 10 }]), 'a box that moved within the slack: BOTH reads\' boxes painted, each padded — an edge of glyphs never left showing', tU.seen.covers);
+}
+
+console.log('⑪ r9750 (d): the hub\'s road — the socket\'s work in ONE worker');
+await (async () => {
+  const { WebSocketServer } = require('ws');
+  const png = picture(100, 60);
+  const answers = { 'Target.attachToTarget': { sessionId: 'S1' }, 'Page.enable': {}, 'Target.setAutoAttach': {}, 'Page.getFrameTree': { frameTree: { frame: { id: 'F1' } } }, 'Page.createIsolatedWorld': { executionContextId: 7 },
+    'Runtime.evaluate': { result: { type: 'object', value: READ() } }, 'DOM.getDocument': { root: { nodeName: '#document', children: [] } }, 'Page.getLayoutMetrics': { cssVisualViewport: { scale: 1 } }, 'Page.captureScreenshot': { data: png.toString('base64') }, 'Target.detachFromTarget': {} };
+  const serve = (silent) => new Promise((res) => { const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 }, () => res(wss)); wss.on('connection', (sock) => sock.on('message', (d) => { if (silent) return; const m = JSON.parse(String(d)); sock.send(JSON.stringify({ id: m.id, result: answers[m.method] || {} })); })); });
+  const wss = await serve(false);
+  const claims = [];
+  try {
+    const t = PT.createTaker({ log: { warn() {}, log() {} }, noteCapture: (tid) => { claims.push(['claim', tid]); return (okd) => claims.push(['settled', okd]); }, cover: async (p, boxes, ratio) => ({ ok: true, png: p, painted: boxes.length, width: 100, height: 60, ratio }) });
+    const r = await t.take({ road: async () => ({ ok: true, url: `ws://127.0.0.1:${wss.address().port}/devtools/browser/x`, targetId: TAB }) });
+    ok(r.ok === true && Buffer.isBuffer(r.png) && r.png.equals(png) && r.painted === 2, 'THE HUB\'s ROAD: the socket, the reads and the capture in ONE worker — the picture\'s bytes back (transferred), the cover on the hub\'s side', { ok: r.ok, painted: r.painted });
+    ok(JSON.stringify(claims) === JSON.stringify([['claim', TAB], ['settled', true]]), 'the frame claim for the tab\'s live watches made and settled from the worker, by message (the watches live on the hub)', claims);
+  } finally { await new Promise((res) => wss.close(() => res())); }
+  const quiet = await serve(true);
+  try {
+    const t2 = PT.createTaker({ log: { warn() {}, log() {} }, takeMs: 1500, noteCapture: () => () => {}, cover: async () => ({ ok: false }) });
+    const r2 = await t2.take({ road: async () => ({ ok: true, url: `ws://127.0.0.1:${quiet.address().port}/devtools/browser/x`, targetId: TAB }) });
+    ok(!r2.ok && r2.code === 'picture_unreadable' && ['slow', 'read_failed'].includes(r2.why) && t2.busy() === false, 'a Chrome that never answers: the worker is ended at the take\'s bound — NOT TAKEN, the hold let go', r2);
+  } finally { for (const c of quiet.clients) { try { c.terminate(); } catch { /* */ } } await new Promise((res) => quiet.close(() => res())); }
+  ok(TSRC.includes('resourceLimits: { maxOldGenerationSizeMb: P.PICTURE_BOUNDS.workerHeapMb.take }') && src('src/server/browser-picture-cover.js').includes('resourceLimits: { maxOldGenerationSizeMb: P.PICTURE_BOUNDS.workerHeapMb.cover }') && P.PICTURE_BOUNDS.workerHeapMb.take > 0 && P.PICTURE_BOUNDS.workerHeapMb.cover > 0,
+    `the two workers' heap bound in ONE place (PICTURE_BOUNDS.workerHeapMb: take ${P.PICTURE_BOUNDS.workerHeapMb.take} MB, cover ${P.PICTURE_BOUNDS.workerHeapMb.cover} MB) — r9750 (f)`);
+})().catch((e) => ok(false, '⑪ threw', e && (e.stack || e.message)));
+
 console.log('⑧ the keeper: the grant\'s url only, the current tab by its own session, the input state read after');
 {
   const K = src('src/server/browser-keeper.js');
   const at = K.indexOf('  async function pictureForLease(');
   const fn = at >= 0 ? K.slice(at, K.indexOf('\n  }\n', at)) : '';
-  ok(fn.includes('await leaseUrlFor(p, bk, raw)') && fn.includes("if (!url || url === raw) return { ok: false, code: 'browser_no_cdp' }") && !fn.includes('rawCdpOf'), 'pictureForLease hands the GRANT\'s url (leaseUrlFor) and refuses one equal to the browser\'s own; rawCdpOf (the whole tab set) is never read there', fn.slice(0, 200));
+  ok(fn.includes('await leaseUrlFor(p, bk, raw)') && fn.includes("if (!url || url === raw) return { ok: false, code: raw ? 'scope_unavailable' : 'browser_no_cdp' }") && !fn.includes('rawCdpOf'), 'pictureForLease hands the GRANT\'s url (leaseUrlFor) and refuses one equal to the browser\'s own by the keeper\'s own name (scope_unavailable, r9750 (f)); rawCdpOf (the whole tab set) is never read there', fn.slice(0, 200));
   ok(fn.includes('holderTabs(pid, bk).length') && fn.includes('await currentTabOf({ profileId: pid, browserKey: bk })'), 'the current tab by the lease\'s own session (currentTabOf), asked only once the lease has a tab of its own');
   ok(fn.includes("interruptionFor({ browserKey: bk, profileId: pid, since: t0, verb: 'screenshot' })") && fn.includes("inputStateFor(bk, pid).input === 'user'") && fn.includes('peerRoadOf(pid, bk)'), 'the scope road judged first (peerRoadOf); after the capture the interruption since the ask and the input state are read');
   ok(/\n {4}pictureForLease,/.test(K), 'the keeper exports pictureForLease (the door\'s road, C4)');
