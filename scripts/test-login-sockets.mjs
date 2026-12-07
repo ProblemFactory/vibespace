@@ -59,7 +59,10 @@ function cut(rel, from, to, tag) {
 }
 
 // ── a world: the real sign-in table, its routes, a /ws road and two /svc mounts (one private, one public) ──
-const echoOn = (wss) => wss.on('connection', (c) => c.on('message', (d) => { try { c.send('echo:' + String(d)); } catch { } }));
+const echoOn = (wss) => wss.on('connection', (c, req) => {
+  c.on('message', (d) => { if (!c.tag) c.tag = String(d); try { c.send('echo:' + String(d)); } catch { } });
+  c.rawEnded = false; const raw = req && req.socket; if (raw) { raw.on('end', () => { c.rawEnded = true; }); raw.on('close', () => { c.rawEnded = true; }); }   // r10036 (b): the service's own side
+});
 async function world({ authMod = require(path.join(REPO, 'src/auth.js')), pmMod = require(path.join(REPO, 'src/server/path-mounts.js')), clerk = null } = {}) {
   const dataDir = scratch('login-sockets-auth'); fs.mkdirSync(dataDir, { recursive: true });
   const auth = new authMod.Auth(dataDir, { clerk });
@@ -100,17 +103,19 @@ async function world({ authMod = require(path.join(REPO, 'src/auth.js')), pmMod 
     q.on('error', (e) => resolve({ status: 0, error: String(e && e.message) })); q.write(data); q.end();
   });
   const close = async () => { for (const s of made) { try { s.ws.terminate(); } catch { } } for (const c of wss.clients) { try { c.terminate(); } catch { } } for (const c of svc.clients) { try { c.terminate(); } catch { } } const shut = new Promise((r) => srv.close(r)); srv.closeAllConnections(); await shut; svc.close(); try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { } };
-  return { auth, port, wss, sock, post, close, issue: (ua) => auth.issueToken(ua) };
+  return { auth, port, wss, svc, sock, post, close, issue: (ua) => auth.issueToken(ua), svcSide: (tag) => [...svc.clients].find((c) => c.tag === tag) || null };
 }
-// a socket that STAYS: an echo comes back over it now (after the act) — one the act ended cannot answer
-async function answers(s, word) {
-  if (!s.opened || s.ended) return false;
-  const got = new Promise((r) => { const f = (d) => { if (String(d) === 'echo:' + word) { s.ws.off('message', f); r(true); } }; s.ws.on('message', f); });
-  try { s.ws.send(word); } catch { return false; }
-  return (await within(Promise.race([got, s.closed.then(() => false)]))) === true;
+// ONE ROUND TRIP after the act, settled by an EVENT: 'echo' (it answered: it STAYS), 'closed' (its own close came: it ENDED), or «the
+// bound» — which is neither: never read as ended (主开发 r10036 (c))
+async function roundTrip(s, word) {
+  if (!s.opened) return 'never opened';
+  if (s.ended) return 'closed';
+  const got = new Promise((r) => { const f = (d) => { if (String(d) === 'echo:' + word) { s.ws.off('message', f); r('echo'); } }; s.ws.on('message', f); });
+  try { s.ws.send(word); } catch { /* a socket going: its close answers */ }
+  return within(Promise.race([got, s.closed.then(() => 'closed')]));
 }
-// a socket the act ENDED: the same round trip fails (its close comes instead) — settled by an event either way, never by waiting the bound
-const gone = async (s, word) => s.opened && !(await answers(s, word));
+const answers = async (s, word) => (await roundTrip(s, word)) === 'echo';
+const gone = async (s, word) => (await roundTrip(s, word)) === 'closed';
 
 // ── L2: A SIGN-OUT ends both tabs of that login; another login stays ──
 async function signOutLeg(authMod) {
@@ -150,15 +155,17 @@ async function changeLeg(authMod) {
   ok(g.opened && g.ch === 200 && g.fresh && g.oEnded && g.cStay && g.out === 200 && g.cEndedLater, 'L2 + L3 A CHANGED WORD: the other device\'s socket ENDS; the changer\'s own two tabs STAY (they answer after the change) — moved to its fresh login, whose later sign-out ends them', g);
   const all = await changeLeg(cut('src/auth.js', "      this.revokeAllTokens(null, { keepSocketsOf: was });", "      this.revokeAllTokens();", 'a change that ends them all'));
   ok(all.ch === 200 && all.oEnded && !all.cStay, 'L3 RED «a change that ends them all» (the changer not spared): the changer\'s own page is thrown out with the rest', all);
-  const dead = await changeLeg(cut('src/auth.js', "      if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token));", '', 'kept on a dead login'));
+  const dead = await changeLeg(cut('src/auth.js', "        if (was) { if (token) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); else this.sockets.revokeOne(tokenDigest(was)); }", '', 'kept on a dead login'));
   ok(dead.ch === 200 && dead.cStay && dead.out === 200 && !dead.cEndedLater, 'L3 RED «kept on a dead login» (spared, never moved): the changer\'s sockets outlive the sign-out of its fresh login', dead);
+  const noAll = await changeLeg(cut('src/auth.js', '    this.sockets.revokeAll(d || (keepSocketsOf ? tokenDigest(keepSocketsOf) : null));\n', '', 'the revoke-all ends nothing'));
+  ok(noAll.ch === 200 && !noAll.oEnded, 'L2 RED «the revoke-all ends nothing» (revokeAllTokens\' socket line cut, 主开发 r10036 (d)): the other device\'s socket outlives the changed word', noAll);
 }
 
 // ── L2 THE LOCK (the CONTROL: its own /ws close still comes, with its code) + every other road of every login ends ──
-{
+async function lockLeg(hooksPath = path.join(REPO, 'src/server/vault-hooks.js')) {
   const W = await world();
   const VE = require(path.join(REPO, 'src/server/vault-engine.js'));
-  const { wireVaultHooks, SIGNED_OUT_CODE } = require(path.join(REPO, 'src/server/vault-hooks.js'));
+  const { wireVaultHooks, SIGNED_OUT_CODE } = require(hooksPath);
   const vd = scratch('login-sockets-vault'); fs.mkdirSync(vd, { recursive: true });
   const v = VE.create({ dataDir: vd, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false });
   wireVaultHooks({ vault: v, auth: W.auth, wss: W.wss, log: quiet });
@@ -168,9 +175,18 @@ async function changeLeg(authMod) {
   const opened = (await Promise.all([p1.open, m1.open, u1.open])).every(Boolean);
   v.lock('door');
   const r = { set: !!(set && set.ok), opened, pCode: await within(p1.closed), mEnded: await gone(m1, 'private-after-the-lock'), uAnswers: await answers(u1, 'public-after-the-lock'), kept: W.auth.sockets.count() };
-  ok(r.set && r.opened && r.pCode === SIGNED_OUT_CODE, `L2 THE LOCK — CONTROL: the lock's own release still comes first, the page's /ws closed with ${SIGNED_OUT_CODE} (code read: ${r.pCode})`, r);
-  ok(r.mEnded && r.uAnswers && r.kept === 0, 'L2 THE LOCK: a private mount\'s socket of another login ENDS with it; a PUBLIC mount\'s socket still answers (never kept: L5)', r);
   v.close(); await W.close(); try { fs.rmSync(vd, { recursive: true, force: true }); } catch { }
+  return { ...r, code: SIGNED_OUT_CODE };
+}
+{
+  const r = await lockLeg();
+  ok(r.set && r.opened && r.pCode === r.code, `L2 THE LOCK — CONTROL: the lock's own release still comes first, the page's /ws closed with ${r.code} (code read: ${r.pCode})`, r);
+  ok(r.mEnded && r.uAnswers && r.kept === 0, 'L2 THE LOCK: a private mount\'s socket of another login ENDS with it; a PUBLIC mount\'s socket still answers (never kept: L5)', r);
+  const H = 'src/server/vault-hooks.js', hooks = fs.readFileSync(path.join(REPO, H), 'utf8');
+  const CLOSE_LOOP = "      if (wss) for (const c of wss.clients) { try { c.close(SIGNED_OUT_CODE, 'signed out: the vault was locked'); } catch { } }\n", REVOKE = '      const n = auth.revokeAllTokens();\n';
+  const swapped = hooks.includes(CLOSE_LOOP + REVOKE) ? hooks.replace(CLOSE_LOOP + REVOKE, REVOKE + CLOSE_LOOP) : (ok(false, `ANCHOR (${H}): the lock's close loop then its revoke, found 0 times — the copy is not the control it says`), hooks);
+  const rr = await lockLeg(M.write(H, swapped, 'the lock ends before its close'));
+  ok(rr.opened && rr.pCode !== rr.code, `L2 RED «the ends before the close code» (the lock's two lines in their old order, 主开发 r10036 (d)): the raw socket is ended before its release is written — the page reads ${rr.pCode}, not ${rr.code}`, rr);
 }
 
 // ── L2 AN IMPORTED SIGN-IN, L2 / L4 A REMOVAL (with and without single sign-on) ──
@@ -194,55 +210,70 @@ async function removalLeg({ authMod, clerk = null, act }) {
   const CLERK = { enabled: true, emailAllowed: () => true, verifyToken: async () => ({ email: 'o@example.test' }) };
   const sso = await removalLeg({ clerk: CLERK, act: (a) => a.removePassword() });
   ok(sso.opened && sso.enabledAfter === true && !sso.a1Answers && sso.kept === 0, 'L2 A REMOVAL UNDER SINGLE SIGN-ON (sign-in stays on, every login wiped): the page\'s socket ENDS', sso);
+  const impR = await removalLeg({ authMod: cut('src/auth.js', '    this.sockets.revokeAll();   // B-2c22 U1 (L2): an imported sign-in ends every login — and every login\'s live sockets\n', '', 'the import ends nothing'), act: (a) => a.importPasswordRecord(a.exportPasswordRecord()) });
+  ok(impR.opened && impR.a1Answers, 'L2 RED «the import ends nothing» (importPasswordRecord\'s socket line cut, 主开发 r10036 (d)): the page\'s socket outlives an imported sign-in', impR);
+  const ssoR = await removalLeg({ clerk: CLERK, authMod: cut('src/auth.js', '    if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();', '    this.sockets.forgetAll();', 'a removal under single sign-on ends nothing'), act: (a) => a.removePassword() });
+  ok(ssoR.opened && ssoR.enabledAfter === true && ssoR.a1Answers, 'L2 RED «a removal under single sign-on ends nothing» (主开发 r10036 (d)): every login wiped, the page\'s socket still answers', ssoR);
 }
 
-// ── L5: a PUBLIC mount and a head with a BEARER are never kept ──
+// ── L5: a PUBLIC mount is never kept. 主开发 r10036 (e): THE KEEP GOES BY WHAT ADMITTED THE SOCKET — a cookie-admitted head that also
+//    carries a bearer's line is kept, and ends with the cookie's sign-out. (b): a private mount's SERVICE side ends with its client ──
 async function survivorLeg({ authMod, pmMod }) {
   const W = await world({ authMod, pmMod });
   const A = W.issue('a page');
   const priv = W.sock('/svc/priv/', A), pub = W.sock('/svc/pub/', A), bear = W.sock('/ws', A, { Authorization: 'Bearer vsst_a-stand-in-agent-token' });
   const opened = (await Promise.all([priv.open, pub.open, bear.open])).every(Boolean);
+  const tagged = (await answers(priv, 'tag-private')) && !!W.svcSide('tag-private');   // the service's side of the private mount, by its first word
   const out = await W.post('/api/logout', A);
-  const r = { opened, out: out.status, privEnded: await gone(priv, 'private-after-the-sign-out'), pubAnswers: await answers(pub, 'public-after-the-sign-out'), bearAnswers: await answers(bear, 'bearer-after-the-sign-out') };
+  const r = { opened, tagged, out: out.status, privEnded: await gone(priv, 'private-after-the-sign-out'), pubAnswers: await answers(pub, 'public-after-the-sign-out'), bearEnded: await gone(bear, 'bearer-after-the-sign-out') };
+  const side = W.svcSide('tag-private'); r.serviceSideEnded = !!side && side.rawEnded === true;   // read after the public round trip through the same service: ordered after the revoke's end
   await W.close();
   return r;
 }
 {
   const g = await survivorLeg({});
-  ok(g.opened && g.out === 200 && g.privEnded && g.pubAnswers && g.bearAnswers, 'L5 a sign-out ends the PRIVATE mount\'s socket of that login; its PUBLIC mount\'s socket and a head that carries a bearer still answer', g);
+  ok(g.opened && g.tagged && g.out === 200 && g.privEnded && g.serviceSideEnded && g.pubAnswers && g.bearEnded, 'L5 a sign-out ends the PRIVATE mount\'s socket of that login AND the service\'s side of it (r10036 (b)); its PUBLIC mount\'s socket still answers; a cookie-admitted head that also carries a bearer\'s line ENDS with the cookie (r10036 (e))', g);
+  const upR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', "    socket.on('close', () => { try { up.destroy(); } catch { } });", '', 'the upstream left open') });
+  ok(upR.opened && upR.privEnded && !upR.serviceSideEnded, 'RED «the upstream left open» (path-mounts\' close line cut, r10036 (b)): the page\'s socket ended, but the service\'s side stays open', upR);
   const pubR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', '    if (!t.rec?.pathPublic) holdSocket(req, socket);', '    holdSocket(req, socket);', 'a public mount kept') });
   ok(pubR.opened && !pubR.pubAnswers, 'L5 RED «a public mount kept»: the public mount\'s socket ends with the page\'s sign-out', pubR);
-  const bearR = await survivorLeg({ authMod: cut('src/auth.js', "    if (/^Bearer\\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;\n", '', 'a bearer kept') });
-  ok(bearR.opened && !bearR.bearAnswers, 'L5 RED «a bearer kept»: a head that carries a bearer ends with the cookie\'s sign-out', bearR);
+  const bearR = await survivorLeg({ authMod: cut('src/auth.js', '    const t = Auth.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;', "    if (/^Bearer\\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;\n    const t = Auth.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;", 'kept by the header') });
+  ok(bearR.opened && !bearR.bearEnded, 'RED «kept by the header, not by what admitted it» (the bearer exemption as it was, r10036 (e)): a cookie-admitted head with a bearer\'s line outlives the cookie\'s sign-out', bearR);
 }
 
-// ── THE CENSUS (L1 / L5): the hub's own dispatcher keeps every PAGE road, in its judge's turn, and never a device's dial; the keep reads
-//    the login nowhere a second time ──
+// ── THE CENSUS (L1 / L5; 主开发 r10036 (a)): EVERY branch of the hub's upgrade dispatcher, from its head to its last else, either keeps
+//    its socket (auth.holdSocket) or is exempt BY NAME — so a new road that keeps nothing is red; the exempt ones keep nothing at the
+//    dispatcher; the private mount is kept through path-mounts' one callback after its judge; the keep reads the login nowhere a second time ──
+const EXEMPT = {
+  "pathname.startsWith('/svc/')": "a mount: path-mounts keeps a PRIVATE one after its own judge (its callback), never a public one",
+  "pathname === '/api/device-dial' || pathname === '/api/agentd-dial'": "a device's dial: no cookie, never kept (L5)",
+  else: 'no road: the socket is destroyed',
+};
 function dispatcherCensus(serverText, authText, pmText) {
-  const i0 = serverText.indexOf("hub.attachToServers('upgrade',"), i1 = serverText.indexOf("pathname === '/api/device-dial' || pathname === '/api/agentd-dial'", i0);
-  const i2 = i1 < 0 ? -1 : serverText.indexOf('} else', i1 + 1);
-  const pages = i0 < 0 || i1 < 0 ? '' : serverText.slice(i0, i1), dial = i1 < 0 || i2 < 0 ? '' : serverText.slice(i1, i2);
-  const branch = (from, call) => { const a = pages.indexOf(from), b = a < 0 ? -1 : pages.indexOf(call, a); const h = a < 0 ? -1 : pages.indexOf('auth.holdSocket(req, socket);', a); return a >= 0 && b > a && h > a && h < b; };
-  const roads = {
-    ws: branch("if (pathname === '/ws') {", 'wss.handleUpgrade('),
-    proxy: branch("pathname.startsWith('/proxy/')", 'unblocker.onUpgrade('),
-    desktop: branch('desktopStream.upgradeId(pathname)) {', 'desktopStream.handleUpgrade('),
-    browser: branch("pathname === '/api/browser/stream' && browserStream", 'browserStream.handleUpgrade('),
-  };
+  const i0 = serverText.indexOf("hub.attachToServers('upgrade',"), i1 = i0 < 0 ? -1 : serverText.indexOf('\n});', i0);
+  const body = i0 < 0 || i1 < 0 ? '' : serverText.slice(i0, i1);
+  const heads = [...body.matchAll(/^  (?:\} else )?if \((.+?)\) \{|^  \} else \{/gm)];
+  const branches = heads.map((m, k) => {
+    const text = body.slice(m.index, k + 1 < heads.length ? heads[k + 1].index : body.length), cond = m[1] || 'else';
+    return { cond, keeps: text.includes('auth.holdSocket(req, socket)'), exempt: Object.prototype.hasOwnProperty.call(EXEMPT, cond) };
+  });
+  const missing = branches.filter((b) => !b.keeps && !b.exempt).map((b) => b.cond), exemptKeeping = branches.filter((b) => b.exempt && b.keeps).map((b) => b.cond);
   const svcWired = /require\('\.\/src\/server\/path-mounts\.js'\)\.create\(\{[^\n]*holdSocket: \(req, socket\) => auth\.holdSocket\(req, socket\)/.test(serverText);
   const pmOnce = pmText.split('holdSocket(req, socket)').length - 1 === 1 && /if \(!t\.rec\?\.pathPublic && !requestAuthed\(req\)\)[^\n]*\n\s*if \(!t\.rec\?\.pathPublic\) holdSocket\(req, socket\);/.test(pmText);
   const k0 = authText.indexOf('  holdSocket(req, socket) {'), k1 = k0 < 0 ? -1 : authText.indexOf('\n  }\n', k0);
   const keep = k0 < 0 || k1 < 0 ? '' : authText.slice(k0, k1);
   const noSecondRead = !!keep && !/checkToken|_login\(|loginAlive|requestAuthed/.test(keep);
-  return { found: !!pages && !!dial, roads, dialNever: !!dial && !dial.includes('holdSocket'), svcWired, pmOnce, noSecondRead };
+  return { branches: branches.map((b) => `${b.cond}: ${b.keeps ? 'keeps' : b.exempt ? 'exempt' : 'NOTHING'}`), missing, exemptKeeping, svcWired, pmOnce, noSecondRead };
 }
 {
   const S = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), A = fs.readFileSync(path.join(REPO, 'src/auth.js'), 'utf8'), P = fs.readFileSync(path.join(REPO, 'src/server/path-mounts.js'), 'utf8');
   const c = dispatcherCensus(S, A, P);
-  ok(c.found && Object.values(c.roads).every(Boolean) && c.dialNever && c.svcWired && c.pmOnce && c.noSecondRead, 'CENSUS (L1 / L5): server.js\'s dispatcher keeps /ws, /proxy/, the desktop and the browser streams before each handler, in the judge\'s turn; a private /svc mount through path-mounts\' one callback after its judge; never a device\'s dial; the keep reads no login a second time', c);
-  const r1 = dispatcherCensus(S.replace("    auth.holdSocket(req, socket);\n    desktopStream.handleUpgrade(", '    desktopStream.handleUpgrade('), A, P);
-  const r2 = dispatcherCensus(S.replace("    const { deviceId } = gate;", "    const { deviceId } = gate; auth.holdSocket(req, socket);"), A, P);
-  ok(r1.roads.desktop === false && r2.dialNever === false, 'CENSUS RED: a dispatcher whose desktop road keeps nothing, and one that keeps a device\'s dial, are each named', { desktop: r1.roads.desktop, dialNever: r2.dialNever });
+  ok(c.branches.length >= 7 && c.missing.length === 0 && c.exemptKeeping.length === 0 && c.svcWired && c.pmOnce && c.noSecondRead, `CENSUS (L1 / L5, r10036 (a)): every one of the dispatcher's ${c.branches.length} branches keeps its socket in its judge's turn or is exempt by name (the mount, the device's dial, the last else), and the exempt ones keep nothing there; a private mount kept through path-mounts' one callback after its judge; the keep reads no login a second time`, c);
+  const sub = (from, to) => { const n = S.split(from).length - 1; if (n !== 1) ok(false, `ANCHOR (server.js): ${JSON.stringify(from).slice(0, 80)} found ${n} times, one meant — the census red is not the control it says`); return S.replace(from, to); };
+  const r1 = dispatcherCensus(sub("  } else if (pathname.startsWith('/svc/')) {", "  } else if (pathname === '/api/a-new-road') {\n    newRoad.handleUpgrade(req, socket, head);\n  } else if (pathname.startsWith('/svc/')) {"), A, P);
+  const r2 = dispatcherCensus(sub("    auth.holdSocket(req, socket);\n    desktopStream.handleUpgrade(", '    desktopStream.handleUpgrade('), A, P);
+  const r3 = dispatcherCensus(sub("    const { deviceId } = gate;", "    const { deviceId } = gate; auth.holdSocket(req, socket);"), A, P);
+  ok(JSON.stringify(r1.missing) === JSON.stringify(["pathname === '/api/a-new-road'"]) && r2.missing.includes('desktopStream.upgradeId(pathname)') && r3.exemptKeeping.includes("pathname === '/api/device-dial' || pathname === '/api/agentd-dial'"), 'CENSUS RED: a NEW fifth road that keeps nothing, a desktop road that keeps nothing, and a device\'s dial that is kept — each named by its branch', { r1: r1.missing, r2: r2.missing, r3: r3.exemptKeeping });
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

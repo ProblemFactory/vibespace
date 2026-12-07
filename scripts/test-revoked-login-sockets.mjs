@@ -70,11 +70,11 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   const beforeOk = m.heard.includes('echo:before');
   auth.revokeToken(tokM);   // the sign-out (src/auth.js revokeToken: the login's own token)
   const judgedAfter = auth.checkToken(tokM);   // the table's own word on that login now
-  await sleep(200);   // a placed settle: the revoke has ended whatever it ends by now (it runs in the same turn as the sign-out today)
+  const mClosed = (await until(() => (m.ended ? true : null), 5000)) === true;   // 主开发 r10036 (c): an END is the socket's OWN close event, never a sleep
   const n1 = m.heard.length; if (alive(m)) m.ws.send('after'); await until(() => m.heard.length > n1, 3000);
   const afterEcho = m.heard.includes('echo:after');
   check(`③ A PRIVATE MOUNT's TAB (LAW: its socket ends with its login) — before the sign-out the socket carried bytes (${beforeOk}); the login is then signed out (the table now says ${judgedAfter}); after it the socket is ${alive(m) ? 'STILL OPEN' : 'ended'} and ${afterEcho ? 'STILL CARRIES bytes both ways' : 'carries nothing'} — THE HARM WHEN RED: a page open on a private service keeps using it after its sign-out`,
-    beforeOk === true && judgedAfter === false && !alive(m) && !afterEcho, { opened: m.opened, refused: m.refused, ended: m.ended, endCode: m.endCode, heard: m.heard.slice(0, 6) });
+    beforeOk === true && judgedAfter === false && mClosed && !alive(m) && !afterEcho, { mClosed, opened: m.opened, refused: m.refused, ended: m.ended, endCode: m.endCode, heard: m.heard.slice(0, 6) });
   try { m.ws.terminate(); } catch { }
   // ④ THE FORWARDED DESKTOP TARGET: the forward is a stand-in that HOLDS until the leg lets it go; the upstream speaks the RFB banner
   const rfb = net.createServer((c) => { c.on('error', () => { }); c.write('RFB 003.008\n'); });
@@ -91,7 +91,7 @@ const alive = (s) => s.opened && !s.ended && s.ws.readyState === WebSocket.OPEN;
   auth.revokeToken(tokD);   // the sign-out lands WHILE the forward is held
   const judgedD = auth.checkToken(tokD);
   if (letGo) letGo();       // the forward answers after the revoke
-  await settled(d, 5000); await sleep(200);
+  await settled(d, 5000);   // r10036 (c): its open, its refusal or its own close — no placed settle after it
   check(`④ THE FORWARDED DESKTOP TARGET (LAW: a viewer whose login was revoked before its join never joins) — the viewer was judged and parked on the held forward (${!!parked}); the login was signed out meanwhile (the table now says ${judgedD}); when the forward answered the viewer ${d.opened ? 'JOINED (101, a live desktop socket)' : d.refused != null ? `was refused ${d.refused}` : 'did not join'} — THE HARM WHEN RED: keyboard and mouse on a whole desktop for a login already signed out`,
     parked === true && judgedD === false && d.opened === false, { opened: d.opened, refused: d.refused, ended: d.ended, endCode: d.endCode });
   try { d.ws.terminate(); } catch { }
@@ -132,10 +132,10 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
   const opened = alive(tab1) && alive(tab2) && alive(wit);
   const out = await req('POST', '/api/logout', { cookie: c });
   const homeAfter = (await req('GET', '/api/home', { cookie: c })).status;   // the table's word on that login now
-  await sleep(200);   // a placed settle after the sign-out's own answer
+  const tab2Closed = (await until(() => (tab2.ended ? true : null), 5000)) === true;   // r10036 (c): the end is its own close event
   const tab2Open = alive(tab2), taken = await draftAct(tab2, wit, 'u1-harm-signout-' + PORT);
   check(`① A SIGN-OUT WITH A SECOND TAB (LAW: the second tab's connection ends with the login) — two tabs of one login and a second, valid login, all open (${opened}); the first tab signed out (${out.status}; the home route now answers that login ${homeAfter}); the second tab's connection is ${tab2Open ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the valid login heard it)' : 'not taken'} — THE HARM WHEN RED: after «Sign out» another tab of that sign-in keeps typing into terminals, feeding conversations and answering permission asks`,
-    opened === true && out.status === 200 && homeAfter === 401 && !tab2Open && !taken, { tab2: { ended: tab2.ended, endCode: tab2.endCode }, out: out.status, homeAfter });
+    opened === true && out.status === 200 && homeAfter === 401 && tab2Closed && !tab2Open && !taken, { tab2Closed, tab2: { ended: tab2.ended, endCode: tab2.endCode }, out: out.status, homeAfter });
   for (const s of [tab1, tab2, wit]) { try { s.ws.terminate(); } catch { } }
 }
 // ② A CHANGED SIGN-IN WORD WITH A SECOND LOGIN
@@ -148,10 +148,10 @@ const draftAct = async (from, witness, key) => { if (!alive(from)) return false;
   const fresh = ch.set;   // the changer's fresh login (src/auth.js: the caller stays signed in)
   const otherHome = (await req('GET', '/api/home', { cookie: other })).status;
   const wit = fresh ? pageSocket(WSU, fresh) : null; if (wit) await settled(wit);
-  await sleep(200);
+  const soClosed = (await until(() => (so.ended ? true : null), 5000)) === true;   // r10036 (c): the end is its own close event
   const soOpen = alive(so), taken = wit ? await draftAct(so, wit, 'u1-harm-word-' + PORT) : false;
   check(`② A CHANGED SIGN-IN WORD WITH A SECOND LOGIN (LAW: the other login's connection ends) — two logins open (${opened}); the first changed the word (${ch.status}, a fresh login for it: ${!!fresh}); the home route now answers the other login ${otherHome}; the other login's connection is ${soOpen ? 'STILL OPEN' : 'ended'} and a draft it wrote was ${taken ? 'TAKEN (the changer heard it)' : 'not taken'} — THE HARM WHEN RED: the device the change was meant to throw out keeps working`,
-    opened === true && ch.status === 200 && !!fresh && otherHome === 401 && !soOpen && !taken, { so: { ended: so.ended, endCode: so.endCode }, ch: ch.status, otherHome, witOpen: wit ? alive(wit) : null });
+    opened === true && ch.status === 200 && !!fresh && otherHome === 401 && soClosed && !soOpen && !taken, { soClosed, so: { ended: so.ended, endCode: so.endCode }, ch: ch.status, otherHome, witOpen: wit ? alive(wit) : null });
   // L3 on the real hub (主开发 r9862): THE CHANGER's OWN PAGE STAYS — its socket still acts after the change, heard on its fresh login
   const scOpen = alive(sc), scActs = wit ? await draftAct(sc, wit, 'u1-changer-' + PORT) : false;
   check(`② L3 THE CHANGER's OWN PAGE STAYS (LAW: the person who changed the word is not thrown out by it) — the changer's socket is ${scOpen ? 'still open' : 'ENDED'} and a draft it wrote after the change was ${scActs ? 'TAKEN (heard on its fresh login)' : 'not taken'} — THE HARM WHEN RED: the change signs out the person who made it`,
