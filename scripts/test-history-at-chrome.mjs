@@ -28,6 +28,11 @@
 //       after its probe (RED TR: the landing by time); D the jumped view's newer page on a moved file: the final row, kept over a passing
 //       status (in-place red); RI the release's own first info await crossed by a jump (RED RIr); N an info answer with no start: nothing
 //       said, the road asks again by itself after its 5 s. K2's press pressed by the keyboard, its window read from the drawn page.
+//   THE FOLLOW's FOLLOW (主开发 r10016): THE TABLE — each door (the scroll up on the live road, the scroll up in a jumped view, the minimap
+//       jump, the search jump, the row's press) against each thing that can land during its wait (an adoption, a redraw, a second jump,
+//       nothing), its ask HELD across the landing: what is drawn and what is said, judged (i)–(v); RED: today's judge on the cells the ask's
+//       record decides. D: MUST B (a refused map click over the final row: the row and its press come back; red today's guard), R4 (a
+//       landing ends the row), the row OPAQUE (red: the hover tint); T: R6 (the map's being drawn again said before its probe); TS / TSr: R1.
 //   Every scene of the road says history.rangeCards ON by name (its default is OFF in the release .436).
 // EVERY WAIT IS ON THE FACT IT JUDGES (主开发 r4340 law 1): its bound is generous and its expiry is a named harness line.
 // Run: node scripts/test-history-at-chrome.mjs
@@ -118,6 +123,24 @@ fs.writeFileSync(path.join(projDir, M_NEW.ma + '.jsonl'), many(M_NEW.ma, 'na', 4
 fs.writeFileSync(path.join(projDir, M_NEW.mb + '.jsonl'), many(M_NEW.mb, 'nb', 40, 8).map((r) => JSON.stringify(r)).join('\n') + '\n');
 // «jo»'s fork: the same records under the new id (the fork's own file — whether the CLI keeps the parent's ids is NOT VERIFIED; this one does)
 fs.writeFileSync(path.join(projDir, J_NEW + '.jsonl'), RECS.jo.map((r) => JSON.stringify(r)).join('\n') + '\n');
+// 主开发 r10016 (b) THE TABLE: one 700-record conversation a cell — each door against each thing that can land during its wait — and one
+// a cell the red reading (today's judge) reads; an ADOPT cell's conversation is adopted by the stand-in under a new id whose file holds
+// other ids (its words «of x<key>»)
+const TDOORS = ['UP', 'JUP', 'MAP', 'SEARCH', 'PRESS'], TLANDS = ['ADOPT', 'REDRAW', 'JUMP2', 'NONE'];
+// 主开发 r10016 R1: the search door's two (its leg and its red)
+for (const [k, n, title] of [['sa', 'e7d01e', 'Sierra searches a moved file'], ['sb', 'e7d01f', 'Sierra searches it, no check']]) { SIDS[k] = fixtureSid(n); TITLES[k] = title; HEX[k] = '4'; RECS[k] = many(SIDS[k], k, 700, 1); }
+const TRED = ['JUP:NONE', 'JUP:ADOPT', 'UP:REDRAW', 'UP:JUMP2', 'MAP:REDRAW', 'MAP:JUMP2', 'SEARCH:JUMP2', 'PRESS:REDRAW'];
+const TCELLS = [...TDOORS.flatMap((d) => TLANDS.map((l) => ({ d, l, red: false }))), ...TRED.map((x) => ({ d: x.split(':')[0], l: x.split(':')[1], red: true }))];
+TCELLS.forEach((c, i) => {
+  c.key = `t${i}`; c.sid = fixtureSid('e7a1' + i.toString(16).padStart(2, '0'));
+  SIDS[c.key] = c.sid; TITLES[c.key] = `Table${c.red ? ' red' : ''} ${c.d} x ${c.l}`; HEX[c.key] = 'b';
+  RECS[c.key] = many(c.sid, c.key, 700, 1);
+  if (c.l === 'ADOPT') {
+    c.newSid = fixtureSid('e7a2' + i.toString(16).padStart(2, '0')); HEX['x' + c.key] = '9';
+    fs.writeFileSync(path.join(ADOPT_DIR, c.sid + '.to'), c.newSid);
+    fs.writeFileSync(path.join(projDir, c.newSid + '.jsonl'), many(c.newSid, 'x' + c.key, 40, 2).map((r) => JSON.stringify(r)).join('\n') + '\n');
+  }
+});
 for (const k of Object.keys(RECS)) fs.writeFileSync(path.join(projDir, SIDS[k] + '.jsonl'), RECS[k].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: FAKE_CLAUDE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') } });
@@ -360,7 +383,7 @@ try {
   const LATE_INFO = `(u) => (/[?&]before=/.test(u) ? { refused: 'range-not-ready', why: 'slab', at: true } : /[?&]info=1/.test(u) ? { __delay: 1500, __data: { gap: { tailStartLine: 20, totalLines: 40 } } } : null)`;
   const R = await sentBack('r', 'v._gapBounds = null', LATE_INFO, { onInfo: 'v._resetGapAfterJump()' });
   check(`R (r9479 (5)): a jump during the info ask — the late answer schedules nothing (${R.info} info ask, lines asked after: ${JSON.stringify(R.lines)})`, R.back >= 1 && R.info >= 1 && R.lines.length === 0, R);
-  const Rr = await sentBack('rr', 'v._gapBounds = null; v._atStill = () => true', LATE_INFO, { onInfo: 'v._resetGapAfterJump()' });
+  const Rr = await sentBack('rr', 'v._gapBounds = null; v._atStill = () => true; v._askStill = () => true', LATE_INFO, { onInfo: 'v._resetGapAfterJump()' });   // r10016: the record's check planted away too
   check(`Rr — RED CONTROL (no check after the await): the stale start asked across the jump (${JSON.stringify(Rr.lines)})`, Rr.back >= 1 && Rr.lines.includes(20), Rr);
   // 主开发 r9479, LAW 1 — A POSITION NAMES ITS FILE. PLANTED: the mark the road holds is ANOTHER file's (the switch an adoption or a replaced
   // file makes — the scene J below drives a real adoption); the hub itself refuses the line ask `file-moved`. K1: the road goes on BY ID in
@@ -483,10 +506,11 @@ try {
     return { X, landed, before, after, teleAsk: asks.find((u) => /[?&]startLine=/.test(u)) || null, mapAsk: asks.find((u) => /[?&]fullturnmap=1/.test(u)) || null, hubMark: await markOf(SIDS[key]) };
   };
   const JUMP_SAID = 'Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again';
+  const JUMP_BEING = 'Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again';   // 主开发 r10016 R6
   const T = await mapJump('mt', '');
-  const tSaid = T.after ? T.after.said.find((x) => x.text === JUMP_SAID) : null;
-  check(`T (r9822 (b) (c)): a jump on a map of another file — the hub refused the teleport (${T.after && T.after.moved} file-moved, its ask carrying the map's mark: ${T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') ? 'yes' : 'NO'}); the jump LANDS NOWHERE (${T.landed ? 'LANDED' : 'nothing landed'}, the reader's place ${T.before && T.after && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first ? 'unchanged' : 'MOVED'}, ${T.after && T.after.tele ? 'TELEPORTED' : 'not teleported'}); the map asked again (${T.mapAsk ? 'asked' : 'NOT asked'}; its mark the hub's: ${T.after && T.after.map === T.hubMark ? 'yes' : 'NO'}); the sentence said after that probe answered (${tSaid && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone ? 'after' : 'NOT after'})`,
-    !!T.after && T.landed === false && T.after.refused === true && T.after.moved >= 1 && !!T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') && !T.after.tele && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first && !!T.mapAsk && typeof T.hubMark === 'string' && T.after.map === T.hubMark && T.after.active === true && !!tSaid && tSaid.kind === 'error' && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone,
+  const tSaid = T.after ? T.after.said.find((x) => x.text === JUMP_SAID) : null, tBeing = T.after ? T.after.said.find((x) => x.text === JUMP_BEING) : null;
+  check(`T (r9822 (b) (c)): a jump on a map of another file — the hub refused the teleport (${T.after && T.after.moved} file-moved, its ask carrying the map's mark: ${T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') ? 'yes' : 'NO'}); the jump LANDS NOWHERE (${T.landed ? 'LANDED' : 'nothing landed'}, the reader's place ${T.before && T.after && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first ? 'unchanged' : 'MOVED'}, ${T.after && T.after.tele ? 'TELEPORTED' : 'not teleported'}); the map asked again (${T.mapAsk ? 'asked' : 'NOT asked'}; its mark the hub's: ${T.after && T.after.map === T.hubMark ? 'yes' : 'NO'}); the sentence said after that probe answered (${tSaid && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone ? 'after' : 'NOT after'}), and — r10016 R6 — the map's being drawn again said BEFORE it answered (${tBeing && T.after.mapDone > 0 && tBeing.at <= T.after.mapDone ? 'before' : 'NOT before'})`,
+    !!T.after && T.landed === false && T.after.refused === true && T.after.moved >= 1 && !!T.teleAsk && T.teleAsk.includes('file=x0x0x0x0x0x0x0x0') && !T.after.tele && Math.abs(T.after.st - T.before.st) <= 2 && T.after.first === T.before.first && !!T.mapAsk && typeof T.hubMark === 'string' && T.after.map === T.hubMark && T.after.active === true && !!tSaid && tSaid.kind === 'error' && T.after.mapDone > 0 && tSaid.at >= T.after.mapDone && !!tBeing && tBeing.at <= T.after.mapDone,
     { before: T.before, after: T.after, teleAsk: T.teleAsk, mapAsk: T.mapAsk, hubMark: T.hubMark });
   if (T.X && T.X.S0) await shotOf(P, 'history-at-jump-refused.en.png', T.X.S0);
   const TR = await mapJump('mv', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
@@ -519,9 +543,39 @@ try {
     if (row) await shotOf(P, 'history-at-jumped-moved-row.en.png', D.S0);
     // (d): the passing statuses the page says — «No earlier messages» (its own producer) and the loading pill (_beginHistoryLoad's call)
     const kept = await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._noEarlierSaid = false; v._noEarlier(true); v._showHistoryStatus('Loading earlier messages…', { spinner: true, kind: 'loading' }); const el = v._historyStatus; return el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`);
-    const replaced = await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._historyFinal = false; v._noEarlierSaid = false; v._noEarlier(true); const el = v._historyStatus; return el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`);
+    // 主开发 r10016 MUST B: a refused map click over the final row — its passing sentences (R6: «being drawn again», then the outcome) are
+    // said, and when they hide the moved row and its press come back: the road stays stopped and SAYS why
+    const tsFar = Date.parse(RECS.mu[650].timestamp);
+    const MOVED_ROW = /^error: Couldn't load more of this conversation: its saved history moved/;
+    const rowNow = `(() => { const v = ${VIEW(D.S0)}; const el = v._historyStatus; const b = el && el.isConnected && el.querySelector('[role="button"]'); return el && el.isConnected ? { text: el.dataset.kind + ': ' + el.textContent.trim(), press: b ? b.textContent : null, stopped: v._gapDownIdleUntil === Infinity } : { text: null, press: null, stopped: v._gapDownIdleUntil === Infinity }; })()`;
+    const refusedClick = () => P.ev(`(async () => { const v = ${VIEW(D.S0)}; v._gapMapFile = 'x0x0x0x0x0x0x0x0'; const r = await v._chatMinimap._jumpToTime(${tsFar}, 650); return { landed: !!r, refused: v._lastTeleportRefused === true }; })()`);
+    const b1 = await refusedClick();
+    const during = await P.ev(rowNow);
+    const back = await waitFor('the moved row back once the passing sentence hid', async () => { const x = await P.ev(rowNow); return x && x.text && MOVED_ROW.test(x.text) && x.press === 'Open again' ? x : null; }, 20000, 200);
+    check(`D (r10016 MUST B): a refused map click over the final moved row (${b1 && b1.refused ? 'refused' : 'NOT refused'}, ${b1 && b1.landed ? 'LANDED' : 'nothing landed'}) says its passing sentence («${during && during.text}»), and when it hides the moved row and its press are back («${back && back.text}», «${back && back.press}»; the road stopped and saying why: ${back && back.stopped ? 'yes' : 'NO'})`,
+      !!b1 && b1.refused === true && b1.landed === false && !!during && /^error: Couldn't jump there/.test(during.text || '') && !!back && back.text === row && back.press === 'Open again' && back.stopped === true, { b1, during, back, row });
+    const replaced = await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._historyFinalRow = null; v._historyFinal = false; v._noEarlierSaid = false; v._noEarlier(true); const el = v._historyStatus; return el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; })()`);
     check(`D (r9822 (d)): a final row is not replaced by a passing status — after «No earlier messages» and the loading pill it still says «${kept}»; IN-PLACE RED (the final mark planted away): the same status replaces it («${replaced}»)`,
       typeof kept === 'string' && kept === row && typeof replaced === 'string' && /^info: No earlier messages/.test(replaced), { row, kept, replaced });
+    // MUST B's RED, in place: today's guard planted (a passing error hides and nothing comes back) — the moved row shown again, the same
+    // refused click: once the sentence hides the road is stopped and nothing says why
+    await P.ev(`(() => { const v = ${VIEW(D.S0)}; v._hideHistoryStatus(); v._atMovedRow(); v._passHistoryStatus = () => v._hideHistoryStatus(); return true; })()`);
+    const b2 = await refusedClick();
+    const silent = await waitFor('the passing sentence hidden (today\'s guard)', async () => { const x = await P.ev(rowNow); return x && !(x.text && /Couldn't jump there/.test(x.text)) ? x : null; }, 20000, 200);
+    check(`D — MUST B's RED CONTROL (today's guard planted: the passing error hides, nothing comes back): after the same refused click (${b2 && b2.refused ? 'refused' : 'NOT refused'}) the road is stopped (${silent && silent.stopped ? 'stopped' : 'not stopped'}) and nothing says why (row ${silent && silent.text ? '«' + silent.text + '»' : 'none'})`,
+      !!b2 && b2.refused === true && !!silent && silent.stopped === true && !silent.text, { b2, silent });
+    // 主开发 r10016 R4: a jump that LANDS ends a final row — the moved row shown again (today's guard taken back), a map click on the map
+    // drawn again (its mark the hub's) lands, and the row is gone
+    await P.ev(`(() => { const v = ${VIEW(D.S0)}; delete v._passHistoryStatus; v._atMovedRow(); return true; })()`);
+    // the row over the list is OPAQUE (主开发 r10016, the lane's own find): its pill's background is the theme's dialog surface; IN-PLACE RED:
+    // the release's hover tint planted on the pill — a translucent row (a card's words show through)
+    const pill = await P.ev(`(() => { const v = ${VIEW(D.S0)}; const p = v._historyStatus && v._historyStatus.querySelector('.chat-system'); if (!p) return null; const a = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const parts = m[1].split(',').map((x) => parseFloat(x)); return parts.length > 3 ? parts[3] : 1; }; const own = getComputedStyle(p).backgroundColor; p.style.background = 'var(--bg-hover)'; const tint = getComputedStyle(p).backgroundColor; p.style.background = ''; return { own, ownA: a(own), tint, tintA: a(tint) }; })()`);
+    check(`the row over the list is OPAQUE (主开发 r10016): its background ${pill && pill.own} (alpha ${pill && pill.ownA}); IN-PLACE RED, the release's hover tint: ${pill && pill.tint} (alpha ${pill && pill.tintA}) — a card's words would show through`,
+      !!pill && pill.ownA === 1 && typeof pill.tintA === 'number' && pill.tintA < 1, pill);
+    if (D.S0) await shotOf(P, 'history-at-row-opaque.en.png', D.S0);
+    const landR4 = await P.ev(`(async () => { const v = ${VIEW(D.S0)}; const before = !!(v._historyStatus && v._historyStatus.isConnected); const r = await v._chatMinimap._jumpToTime(${tsFar}, 650); const el = v._historyStatus; return { before, landed: !!r, row: el && el.isConnected ? el.textContent.trim() : null }; })()`);
+    check(`D (r10016 R4): a jump that LANDS ends a final row — the moved row stood (${landR4 && landR4.before ? 'yes' : 'NO'}), the map click on the map drawn again landed (${landR4 && landR4.landed ? 'landed' : 'NOT landed'}), and the row is gone (${landR4 && landR4.row ? '«' + landR4.row + '»' : 'none'})`,
+      !!landR4 && landR4.before === true && landR4.landed === true && !(landR4.row && /saved history moved/.test(landR4.row)), landR4);
   } else check('D: the long conversation «mu» opened past its first message', false, D);
   // r9822 (e): THE RELEASE's OWN FIRST INFO AWAIT — the road closed in this view (the release's tail road: no at=1), its start not known: its
   // info ask answers late (PLANTED: 1.5 s, line 20) and a jump lands meanwhile: the continuation schedules nothing; RED (RIr): no check
@@ -543,6 +597,117 @@ try {
     const times = await P.ev(`window.__fetches.filter((x) => x.stub && x.at >= ${N.t} && /[?&]info=1/.test(x.url)).map((x) => x.at)`);
     check(`N (r9822 (g)): the sentinel asks again BY ITSELF once its wait is over (at the person's wheel: ${again || 0} info asks; ${times && times.length >= 2 ? (times[1] - times[0]) + ' ms after the first' : 'no second'})`, (again || 0) >= 2 && Array.isArray(times) && times.length >= 2 && times[1] - times[0] >= 4900, { again, times });
   }
+  // 主开发 r10016 R1: THE SEARCH DOOR takes the minimap door's line — a search jump on a map of another file is refused and lands nowhere
+  // (never on the nearest card by time); RED (TSr): the check after the teleport planted away — the release's landing by time
+  const searchJump = async (key, plant) => {
+    const X = await open(key);
+    if (!X.S0 || !X.drawn) return { X };
+    const ts5 = Date.parse(RECS[key][5].timestamp);
+    const before = await P.ev(`(() => { const v = ${VIEW(X.S0)}; v._gapMapFile = 'x0x0x0x0x0x0x0x0'; ${plant}; return { st: Math.round(v._messageList.scrollTop), first: (v._messages || [])[0] && v._messages[0].id }; })()`);
+    const landed = await P.ev(`(async () => { const v = ${VIEW(X.S0)}; const r = await v.jumpToFileMatch({ line: 5, ts: ${ts5} }); return !!r; })()`);
+    const after = await P.ev(`(() => { const v = ${VIEW(X.S0)}; return { st: Math.round(v._messageList.scrollTop), first: (v._messages || [])[0] && v._messages[0].id, tele: !!v._teleported, refused: v._lastTeleportRefused === true }; })()`);
+    return { X, landed, before, after };
+  };
+  const TSg = await searchJump('sa', '');
+  check(`TS (r10016 R1): a search jump on a map of another file is refused (${TSg.after && TSg.after.refused ? 'refused' : 'NOT refused'}) and lands nowhere (${TSg.landed ? 'LANDED' : 'nothing landed'}; the reader's place ${TSg.before && TSg.after && Math.abs(TSg.after.st - TSg.before.st) <= 2 && TSg.after.first === TSg.before.first ? 'unchanged' : 'MOVED'}, ${TSg.after && TSg.after.tele ? 'TELEPORTED' : 'not teleported'})`,
+    !!TSg.after && TSg.landed === false && TSg.after.refused === true && !TSg.after.tele && Math.abs(TSg.after.st - TSg.before.st) <= 2 && TSg.after.first === TSg.before.first, { before: TSg.before, after: TSg.after });
+  const TSr = await searchJump('sb', 'Object.defineProperty(v, \'_lastTeleportRefused\', { get: () => false, set: () => { }, configurable: true })');
+  check(`TSr — RED CONTROL (the check after the teleport planted away: the release's search door): the refused search jump LANDED anyway (${TSr.landed ? 'on the nearest card by time' : 'nowhere'})`, TSr.landed === true, { before: TSr.before, after: TSr.after });
+
+  // ── 主开发 r10016 (b): THE TABLE — each DOOR against each thing that can LAND during its wait ──
+  // doors: UP the scroll up on the live road · JUP the scroll up in a jumped view (MUST A's ground, PLANTED: the page's start and map name
+  //   another file — a file that moved since its probe — a first jump to line 400 refused, the map drawn again, a second that landed:
+  //   its slab 100–699, its older page from line 100) · MAP the
+  //   minimap jump · SEARCH the search jump · PRESS the row's press «Open again» (its wait: the redraw's map probe)
+  // landings: ADOPT the stand-in's resume speaks under a new id (the hub's own adoption) · REDRAW a re-attach healed by a full reset ·
+  //   JUMP2 a second jump that lands (to line 50, outside every slab: the window is replaced) · NONE nothing
+  // The door's ask is HELD — its reply fetched at once and handed to the page only after the landing — then judged: (i) never lines of one
+  // file over a window of another with no row; (ii) never a stopped road with nothing said; (iii) never a refusal of a page the hub served
+  // as right; (iv) a reply whose wait a redraw or a jump crossed writes nothing (its window is gone: the order's (a)); (v) a lawful reply
+  // is drawn. RED: today's judge (665a6788b — no record: a reply judged against the view's marks after the wait, nothing stale by count)
+  const TODAY_JUDGE = 'v._askStill = () => true; v._atJudge = (rec, data) => ((data && data.refused === \'file-moved\') ? \'moved\' : (rec && rec.door === \'up\' && data && data.file && v._atHeldFile(v._seekSentinel) && data.file !== v._atHeldFile(v._seekSentinel)) ? \'moved\' : \'read\');';
+  const STALE_CELL = (c) => c.l === 'REDRAW' || (c.l === 'JUMP2' && c.d !== 'PRESS');   // a map probe's facts are the file's: a jump leaves it current
+  const tableCell = async (c) => {
+    const out = { cell: `${c.d} x ${c.l}`, red: c.red, formed: false, why: null, bad: [] };
+    try {
+      const X = await open(c.key);
+      if (!X.S0 || !X.drawn) { out.why = 'the conversation did not open past its first message'; return out; }
+      const V = VIEW(X.S0), ts = (i) => Date.parse(RECS[c.key][i].timestamp);
+      // the window's own map probe has answered (the seed, the map's file) — a hold set before it could catch the page's first probe
+      if (!(await until(() => P.ev(`${V}._gapMinimapActive && !${V}._gapMinimapLoading ? true : null`), 30000, 100))) { out.why = 'the window\'s map probe never answered'; return out; }
+      await P.ev(`(() => { const v = ${V}; window.__t = { hold: null, refusals: 0, said: [], drawnAfter: [], mapsAfter: 0, released: false, heldIds: [], doorDone: false };
+        const real = v._gapFetch.bind(v);
+        v._gapFetch = (u) => { const T = window.__t; const p = real(u).then((r) => { if (r && r.data && r.data.refused === 'file-moved') T.refusals++; return r; });
+          if (T.hold && !T.hold.caught && T.hold.re.test(u)) { T.hold.caught = true; T.hold.url = u; return p.then((r) => { T.heldIds = ((r && r.data && r.data.messages) || []).map((m) => m && m.id).filter(Boolean); return new Promise((res) => { T.hold.go = () => res(r); }); }); }
+          return p; };
+        const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { window.__t.said.push(((o && o.kind) || 'info') + ': ' + text); return s0(text, o); };
+        const g0 = v._renderGapMsg.bind(v); v._renderGapMsg = (m) => { if (window.__t.released && m && m.id) window.__t.drawnAfter.push(m.id); return g0(m); };
+        const f0 = v._chatMinimap.renderFullExtent.bind(v._chatMinimap); v._chatMinimap.renderFullExtent = (a) => { if (window.__t.released) window.__t.mapsAfter++; return f0(a); };
+        ${c.red ? TODAY_JUDGE : ''}
+        return true; })()`);
+      // the door's own ground
+      if (c.d === 'JUP') {
+        const j = await P.ev(`(async () => { const v = ${V}; v._gapStartFile = 'x0x0x0x0x0x0x0x0'; v._gapMapFile = 'x0x0x0x0x0x0x0x0'; await v._chatMinimap._jumpToTime(${ts(400)}, 400); const refused = v._lastTeleportRefused === true; await v._chatMinimap._jumpToTime(${ts(400)}, 400); return { refused, tele: !!v._teleported, file: v._gapTeleFile || null }; })()`);
+        if (!j || !j.refused || !j.tele) { out.why = `the jumped view's ground did not form (${JSON.stringify(j)})`; return out; }
+      }
+      if (c.d === 'PRESS') await P.ev(`(${V}._atMovedRow(), true)`);
+      // the door, its ask held
+      const HOLD = { UP: '/[?&]at=1&before=/', JUP: '/[?&]endLine=\\d+&whole=1/', MAP: '/[?&]startLine=/', SEARCH: '/[?&]startLine=/', PRESS: '/[?&]fullturnmap=1/' }[c.d];
+      const FIRE = {
+        UP: `v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'table' })`,
+        JUP: `v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'table' })`,
+        MAP: `v._chatMinimap._jumpToTime(${ts(5)}, 5)`,
+        SEARCH: `v.jumpToFileMatch({ line: 5, ts: ${ts(5)} })`,
+        PRESS: `(() => { const b = v._historyStatus && v._historyStatus.querySelector('[role="button"]'); if (b) b.click(); return null; })()`,
+      }[c.d];
+      await P.ev(`(() => { const v = ${V}; const T = window.__t; T.refusals = 0; T.said = []; T.hold = { re: ${HOLD}, caught: false }; Promise.resolve(${FIRE}).then(() => { T.doorDone = true; }, () => { T.doorDone = true; }); return true; })()`);
+      const caught = await until(() => P.ev('window.__t.hold && window.__t.hold.caught && window.__t.hold.go ? true : null'), 20000, 50);
+      if (!caught) { out.why = 'the door asked nothing the hold could catch'; return out; }
+      // the landing, during the wait
+      if (c.l === 'ADOPT') {
+        fs.writeFileSync(path.join(ADOPT_DIR, c.sid + '.go'), '1');
+        const ad = await until(() => P.ev(`(() => { const ids = ${V}._getSessionIds(); return ids && ids.backendSessionId === ${JSON.stringify(c.newSid)} ? true : null; })()`), 30000, 200);
+        if (!ad) { out.why = 'the adoption did not land'; return out; }
+      } else if (c.l === 'REDRAW') {
+        const r0 = await P.ev(`${V}._gapRedraws || 0`);
+        await P.ev(`(() => { const v = ${V}; v._seqPoisoned = true; v._reattach(); return true; })()`);
+        const rd = await until(() => P.ev(`(${V}._gapRedraws || 0) > ${r0} ? true : null`), 20000, 100);
+        if (!rd) { out.why = 'the redraw did not land'; return out; }
+      } else if (c.l === 'JUMP2') {
+        const jl = await P.ev(`(async () => { const v = ${V}; const r = await v._chatMinimap._jumpToTime(${ts(50)}, 50); return !!r && !!v._teleported; })()`);
+        if (!jl) { out.why = 'the second jump did not land'; return out; }
+      }
+      // the reply handed over; the door settles (its promise, then the loaders idle twice)
+      await P.ev('(window.__t.released = true, window.__t.hold.go(), true)');
+      const idle = `(() => { const v = ${V}; const s = v._seekSentinel; return !(s && s._gapLoading) && !v._gapMinimapLoading && !v._gapDownLoading; })()`;
+      await until(() => P.ev(`(() => ((${JSON.stringify(c.d)} === 'PRESS' || window.__t.doorDone) && ${idle}) ? true : null)()`), 20000, 100);
+      await sleep(400);
+      await until(() => P.ev(`${idle} ? true : null`), 10000, 100);
+      const st = await P.ev(`(() => { const v = ${V}; const T = window.__t; const el = v._historyStatus; const row = el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; const s = v._seekSentinel; const txt = v._messageList.textContent;
+        return { row, stopped: !!(s && s.isConnected && s._gapRetryAt === Infinity) || v._gapDownIdleUntil === Infinity, refusals: T.refusals, said: T.said.slice(), drawnHeld: T.drawnAfter.filter((id) => T.heldIds.includes(id)).length, mapsAfter: T.mapsAfter, own: txt.includes(' of ${c.key}:'), other: txt.includes(' of x${c.key}:') }; })()`);
+      out.formed = true; out.st = st;
+      const errorRow = !!(st.row && /^error:/.test(st.row));
+      if (st.own && st.other && !errorRow) out.bad.push('(i) lines of another file with no row');
+      if (st.stopped && !errorRow) out.bad.push('(ii) a stopped road, nothing said');
+      if (st.said.some((x) => /saved history moved/.test(x) && /^error: Couldn't load more/.test(x)) && st.refusals === 0) out.bad.push('(iii) a page the hub served refused as moved');
+      if (STALE_CELL(c) && (c.d === 'PRESS' ? st.mapsAfter > 0 : st.drawnHeld > 0)) out.bad.push('(iv) a reply whose window is gone wrote');
+      if (!STALE_CELL(c) && (c.d === 'PRESS' ? st.mapsAfter === 0 : st.drawnHeld === 0)) out.bad.push('(v) a lawful reply drawn nowhere');
+    } catch (e) { out.why = 'the cell threw: ' + String(e && e.message || e).slice(0, 200); }
+    return out;
+  };
+  const table = [];
+  for (const c of TCELLS) table.push(await tableCell(c));
+  const tRow = (x) => `${x.cell}${x.red ? ' (today)' : ''}: ${x.formed ? (x.bad.length ? 'RED — ' + x.bad.join('; ') : 'green') : 'CANNOT FORM — ' + x.why}`;
+  for (const x of table) console.log('    · table ' + tRow(x));
+  const green = table.filter((x) => !x.red), redT = table.filter((x) => x.red);
+  const must = ['JUP x NONE', 'UP x REDRAW', 'MAP x JUMP2', 'PRESS x REDRAW'];
+  const formedG = green.filter((x) => x.formed);
+  check(`THE TABLE (主开发 r10016 (b)): ${formedG.length} of ${green.length} cells formed (each that did not, said by name above), every formed cell keeps (i)–(v): ${formedG.filter((x) => x.bad.length).length} red; the record's own cells formed (${must.filter((m) => formedG.some((x) => x.cell === m)).length} of ${must.length}: ${must.join(', ')})`,
+    formedG.length > 0 && formedG.every((x) => x.bad.length === 0) && must.every((m) => formedG.some((x) => x.cell === m)), green.map(tRow));
+  const redFormed = redT.filter((x) => x.formed), redBroke = redFormed.filter((x) => x.bad.length);
+  const mustA = redFormed.find((x) => x.cell === 'JUP x NONE');
+  check(`THE TABLE — RED CONTROL (today's judge planted, ${redT.length} cells the record decides): ${redBroke.length} of ${redFormed.length} formed cells break a law (MUST A's cell JUP x NONE: ${mustA ? (mustA.bad.join('; ') || 'kept') : 'did not form'})`,
+    redFormed.length > 0 && redBroke.length === redFormed.length && !!mustA && mustA.bad.some((b) => /^\(iii\)/.test(b)), redT.map(tRow));
 
   // ── F: the ONE rollback — history.rangeCards OFF: the attach says no road, the older page is an index ask (the witness's CONTROL) ──
   const off = await P.ev(`fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': false }) }).then((r) => r.ok)`);
