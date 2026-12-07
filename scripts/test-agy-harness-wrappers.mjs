@@ -1568,6 +1568,118 @@ console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subag
   ok('RED CONTROL — a copy that loses the owed line at exit: no card and no line — a start nobody sees', XBR.cards === 0 && XBR.lines.length === 0, XBR);
 }
 
+console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by name — the one write, every other way out with its why');
+{
+  // THE CONTEXT DOOR (VIBESPACE_API's prompt-context): while a scene's token is HELD its asks wait — the prompt waits there,
+  // undispatched — until the leg lets the oldest go: an ORDER (the product's own bound on that wait is 3 s)
+  const http = await import('node:http');
+  const waiting = new Map(), holding = new Set();
+  const door = http.createServer((req, res) => {
+    if (!req.url.startsWith('/api/agent/prompt-context')) { res.writeHead(404); res.end(); return; }
+    const tok = String(req.headers.authorization || '').replace(/^Bearer /, ''), go = () => { try { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"context":""}'); } catch { } };
+    if (!holding.has(tok)) { go(); return; }
+    if (!waiting.has(tok)) waiting.set(tok, []);
+    waiting.get(tok).push(go);
+  });
+  await new Promise((r) => door.listen(0, '127.0.0.1', r));
+  const API1 = `http://127.0.0.1:${door.address().port}`;
+  const held = (tok) => (waiting.get(tok) || []).length;
+  const goOne = (tok) => { const f = (waiting.get(tok) || []).shift(); if (f) f(); };
+  const goAll = (tok) => { holding.delete(tok); while (held(tok)) goOne(tok); };
+  const P0 = '00000001-0000-4000-8000-000000000001';   // the measured conversation (its lines name it)
+  const scene = (name, wrapper = WRAPPER) => {
+    const tok = `vsst_w1${name}`, home = path.join(ROOT, `w1-${name}`);
+    fs.mkdirSync(home, { recursive: true }); holding.add(tok);
+    return { tok, w: startWrapper({ wrapper, env: { HOME: home, AGY_WEBUI_RESUME_ID: P0, VIBESPACE_API: API1, VIBESPACE_SESSION_TOKEN: tok } }) };
+  };
+  const says = (w) => w.all('not_written').map((r) => ({ queueId: r.queueId, msgId: r.msgId, promptId: r.promptId, why: r.why }));
+  const ids = (rs) => rs.map((r) => ({ queueId: r.queueId, msgId: r.msgId, promptId: r.promptId }));
+  const queuedId = async (w, msgId) => (await w.until(() => w.all('queue_changed').map((r) => (r.items || []).find((x) => x.msgId === msgId)).find(Boolean), 8000, `${msgId} queued`)).id;
+  const first = async (w, tok, text, msgId) => { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text, msgId }); await w.until(() => held(tok) >= 1, 8000, `${msgId} in its context wait`); };
+  const stdinLines = (w) => w.stub().filter((x) => x.stdin).length;
+  const src = fs.readFileSync(WRAPPER, 'utf8');
+  const mut = (n, from, to, opts) => { const f = path.join(MUTBIN, `agy-wrapper-w1-${n}.js`); fs.writeFileSync(f, anchored(src, from, to, `W1 ${n}`, opts)); return f; };
+  const NO_WRITTEN = mut('nowritten', "  record('written', ids);", '  void 0;');   // the release: no «written»
+  const NO_RECHECK = mut('norecheck', '  { const g = gone(); if (g) return g; }\n', '', { count: 2 });   // the release: no re-check after the waits
+  const run = async (name, wrapper, fn) => { const { w, tok } = scene(name, wrapper); try { return await fn(w, tok); } catch (e) { return { err: e.message }; } finally { goAll(tok); await w.stop(); } };
+  const written = (name, wrapper) => run(name, wrapper, async (w, tok) => {   // one written at once, one queued behind it and drained
+    await first(w, tok, 'measured1525 first', 'a1');
+    w.send({ type: 'chat-input', text: 'measured1525 second', msgId: 'a2' });
+    const q2 = await queuedId(w, 'a2');
+    goAll(tok);
+    await w.until(() => w.all('prompt_end').length >= 2, 12000, 'both turns');
+    return { q2, written: ids(w.all('written')), starts: ids(w.all('prompt_start')) };
+  });
+  const endedBeforeWritten = (name, wrapper) => run(name, wrapper, async (w, tok) => {   // a result ends a prompt still in its context wait
+    await first(w, tok, 'a stray one', 'e1');   // the stand-in: after this turn's result, ANOTHER result (ERROR) from the same process
+    w.send({ type: 'chat-input', text: 'measured1525 next', msgId: 'e2' });
+    const q2 = await queuedId(w, 'e2');
+    goOne(tok);   // e1 goes; e2's own ask (at e1's result) is held while the stray result ends it
+    await w.until(() => w.all('prompt_end').length >= 2, 12000, 'e1 ended, then e2 by the stray result');
+    goAll(tok);
+    await w.until(() => says(w).length >= 1 || w.all('prompt_start').length >= 2, 8000, 'e2 said, or written');
+    await w.until(() => w.closed || says(w).length >= 1 || stdinLines(w) >= 2, 4000, 'its line read by the stand-in').catch(() => null);
+    return { q2, says: says(w), starts: w.all('prompt_start').map((r) => r.promptId), ends: w.all('prompt_end').map((r) => r.promptId), stdin: stdinLines(w) };
+  });
+  const [A, AR, B, C, D, E, ER, F] = await Promise.all([
+    written('a', WRAPPER), written('ar', NO_WRITTEN),
+    run('b', WRAPPER, async (w, tok) => {   // removed
+      await first(w, tok, 'measured1525 b1', 'b1');
+      w.send({ type: 'chat-input', text: 'measured1525 b2', msgId: 'b2' });
+      const q2 = await queuedId(w, 'b2');
+      w.send({ type: 'queue-op', op: 'remove', id: q2 });
+      await w.until(() => says(w).length >= 1, 8000, 'the removed entry\'s record');
+      goAll(tok);
+      await w.until(() => w.all('prompt_end').length >= 1, 12000, 'b1\'s turn');
+      return { q2, says: says(w) };
+    }),
+    run('c', WRAPPER, async (w, tok) => {   // Stop: the queued entry, and the prompt still in its wait
+      await first(w, tok, 'measured1525 c1', 'c1');
+      w.send({ type: 'chat-input', text: 'measured1525 c2', msgId: 'c2' });
+      const q2 = await queuedId(w, 'c2');
+      w.send({ type: 'interrupt' });
+      await w.until(() => says(w).length >= 1, 8000, 'the queued entry\'s record');
+      goAll(tok);
+      await w.until(() => says(w).length >= 2, 8000, 'the waiting prompt\'s record');
+      return { q2, says: says(w), written: w.all('written').length, stdin: stdinLines(w) };
+    }),
+    run('d', WRAPPER, async (w, tok) => {   // a steer over a prompt still in its wait
+      await first(w, tok, 'measured1525 d1', 'd1');
+      w.send({ type: 'chat-input', text: 'measured1525 d2', msgId: 'd2' });
+      const q2 = await queuedId(w, 'd2');
+      w.send({ type: 'queue-op', op: 'steer', id: q2 });
+      await w.until(() => w.find('queue_op_result', (r) => r.op === 'steer'), 8000, 'the steer taken');
+      goAll(tok);
+      await w.until(() => says(w).length >= 1 && w.all('written').length >= 1, 12000, 'the steered-over record and the steered line written');
+      return { q2, says: says(w), written: ids(w.all('written')) };
+    }),
+    endedBeforeWritten('e', WRAPPER), endedBeforeWritten('er', NO_RECHECK),
+    run('f', WRAPPER, async (w, tok) => {   // agy ends while one waits and one is queued
+      await first(w, tok, 'measured1525 f1', 'f1');
+      w.send({ type: 'chat-input', text: 'measured1525 f2', msgId: 'f2' });
+      const q2 = await queuedId(w, 'f2');
+      w.child.kill('SIGTERM');   // the wrapper closes agy's input: agy exits by its EOF
+      await w.until(() => w.closed, 8000, 'the wrapper ended (its records whole)');
+      return { q2, says: says(w), written: w.all('written').length };
+    }),
+  ]);
+  door.close();
+  const has = (list, o) => (list || []).some((x) => Object.keys(o).every((k) => (typeof o[k] === 'function' ? o[k](x[k]) : x[k] === o[k])));
+  const isP = (v) => /^p\d+-\d+$/.test(String(v || ''));
+  ok('«written» at the ONE write: a line written at once names no queue id (null), its msgId and its prompt; one queued behind it names THE queue id the listing held', !A.err && A.written.length === 2 && has([A.written[0]], { queueId: null, msgId: 'a1', promptId: isP }) && has([A.written[1]], { queueId: A.q2, msgId: 'a2', promptId: isP }), A);
+  ok('…and each prompt_start carries the same three (queue id, msgId, prompt id)', !A.err && JSON.stringify(A.starts) === JSON.stringify(A.written), A);
+  ok('RED CONTROL — the release (no «written» record): nothing says the line was written', !AR.err && AR.written.length === 0, AR);
+  ok('REMOVED: the queued entry leaves with «not_written» {its queue id, its msgId, why removed}', !B.err && B.says.length === 1 && has(B.says, { queueId: B.q2, msgId: 'b2', promptId: null, why: 'removed' }), B);
+  ok('STOP: the queued entry (why stop) AND the prompt still in its wait (its prompt id, why stop) — nothing written', !C.err && C.says.length === 2 && has(C.says, { queueId: C.q2, msgId: 'c2', promptId: null, why: 'stop' }) && has(C.says, { queueId: null, msgId: 'c1', promptId: isP, why: 'stop' }) && C.written === 0 && C.stdin === 0, C);
+  ok('STEERED OVER: the prompt still in its wait leaves (why steered-over); the steered line is then written under ITS queue id', !D.err && D.says.length === 1 && has(D.says, { queueId: null, msgId: 'd1', promptId: isP, why: 'steered-over' }) && D.written.length === 1 && has(D.written, { queueId: D.q2, msgId: 'd2' }), D);
+  ok('ENDED BEFORE IT WAS WRITTEN: a result ends a prompt still in its context wait — it says so (its queue id, its prompt) and writes NOTHING: no prompt_start, one line read by agy', !E.err && E.says.length === 1 && has(E.says, { queueId: E.q2, msgId: 'e2', promptId: isP, why: 'ended-before-written' }) && E.starts.length === 1 && E.stdin === 1, E);
+  ok('RED CONTROL — the release (no re-check after its waits): the ended prompt is STARTED after its own end and its line written anyway', !ER.err && ER.starts.length === 2 && ER.ends.indexOf(ER.starts[1]) >= 0 && ER.stdin === 2, ER);
+  ok('EXIT: the prompt still in its wait (why exit-while-sending, its prompt id) and the queued entry (why exit) — nothing written', !F.err && F.says.length === 2 && has(F.says, { queueId: null, msgId: 'f1', promptId: isP, why: 'exit-while-sending' }) && has(F.says, { queueId: F.q2, msgId: 'f2', promptId: null, why: 'exit' }) && F.written === 0, F);
+  const LIST = (/const NOT_WRITTEN = Object\.freeze\((\[[^\]]*\])\)/.exec(src) || [])[1] || '[]';
+  const list = JSON.parse(LIST.replace(/'/g, '"')), saidWhys = [B, C, D, E, F].flatMap((x) => (x.says || []).map((s) => s.why));
+  ok('THE CLOSED LIST: the eight whys of r9903, and every why these scenes said is one of them', JSON.stringify(list) === JSON.stringify(['removed', 'stop', 'exit', 'exit-while-sending', 'steered-over', 'ended-before-written', 'not-signed-in', 'not-running']) && saidWhys.length >= 7 && saidWhys.every((x) => list.includes(x)), { list, saidWhys });
+}
+
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
 {
   const OWN = fs.readFileSync(path.join(REPO, FILES.heavy), 'utf8'), OTHER = fs.readFileSync(path.join(REPO, FILES.fast), 'utf8');
