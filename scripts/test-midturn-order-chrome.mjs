@@ -42,7 +42,7 @@
 //      whose title names the stop (and its press asks once — Cancel sends nothing); the turn ends ⇒ AFTER the landing it
 //      stands at the head of its own turn, right below the first turn's answer; a reload draws the same (RED on 278f98778: the
 //      bubble by its send time, above the subagent's card and the first answer; the chip's «injects it now», a press unasked)
-// Shots: $VS_MIDTURN_SHOTS (a dir) — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, and ⑩'s three
+// Shots: $VS_MIDTURN_SHOTS (a dir), else the kit's $VS_UI_SHOTS_DIR/test-midturn-order-chrome — the window after ①, ④, ⑤, ⑦, ⑨, the four phone faces, and ⑩'s three
 //      (agy-before-landing, agy-chip-asks, agy-after-landing).
 import fs from 'node:fs';
 import os from 'node:os';
@@ -62,7 +62,7 @@ const skip = (name, why) => { skipped++; console.log(`  ○ SKIP ${name} — ${w
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 10000, step = 100) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch { } await sleep(step); } try { return !!(await fn()); } catch { return false; } };
 const S = JSON.stringify;
-const SHOTS = process.env.VS_MIDTURN_SHOTS || '';
+const SHOTS = process.env.VS_MIDTURN_SHOTS || (process.env.VS_UI_SHOTS_DIR ? path.join(process.env.VS_UI_SHOTS_DIR, 'test-midturn-order-chrome') : '');   // the kit's --shots hands VS_UI_SHOTS_DIR (主开发 r7094): the pictures ride the run back
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 // THIS SUITE'S TEARDOWN RUNS FIRST AT EXIT (registered before any scratch dir is minted — scratch.mjs removes those at exit
 // too, in registration order: a browser still alive then wrote its profile back)
@@ -628,9 +628,13 @@ else {
   await realClick('[data-mto="1"] .chat-queue-chip[data-queue-state="queued"]');
   ok(verdictOf(await until(() => ev(`!!(${DIALOG})`), 5000)), '⑩ U1b: pressing the chip ASKS ONCE «Stop the running turn and send this now?» before anything is sent (RED: today the press steers at once, unasked)', await ev(`(${DIALOG})?.textContent || null`));
   await shot('agy-chip-asks');
-  await realClick('.dialog-footer .btn-cancel');
+  // the press is aimed INSIDE the question: the page shell (public/index.html) holds hidden static dialogs with the same footer
+  // and Cancel (new session, fork, …), and a bare `.dialog-footer .btn-cancel` is the first of them — a hidden button with no
+  // box, which realClick does not press (the heavy read at d2ef9444e: nothing was pressed and the question stayed open)
+  const cancelled = await realClick(`(${DIALOG})?.querySelector('.dialog-footer .btn-cancel')`);
   const closed = await until(() => ev(`!(${DIALOG})`), 5000);
-  ok(gateOf(closed) && (await chipOf('AGM a message')) === 'queued', '⑩ …Cancel: the question closes and the message still waits, «Queued» (nothing was sent)', await chipOf('AGM a message'));
+  const chip10 = await chipOf('AGM a message');
+  ok(gateOf(cancelled) && gateOf(closed) && chip10 === 'queued', '⑩ …Cancel: the question closes and the message still waits, «Queued» (nothing was sent)', { cancelled, closed, chip: chip10, miss: realClick.lastMiss });
   // the turn ends (the fixture's hold), the drain un-lists the message right before its prompt_start, its own turn answers it
   ok(verdictOf(await until(async () => at(await agyRows(), 'said:AGM') >= 0 && !(await streaming()), 60000)), '⑩ the first turn ended and the message ran as the next turn', tags(await agyRows()));
   await sleep(400);
