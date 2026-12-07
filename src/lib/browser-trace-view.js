@@ -1190,11 +1190,14 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
     // row B-456e U1 (r9826 (4)): THE PERSON's END of a browser set aside — ONE confirm that says whose it may be, then the owner's door
     'end-held': async (r) => {
       const h = heldOf(r.id) || {};
-      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : t('VibeSpace could not prove which VibeSpace started it.');
+      const whose = h.whose === 'another' && h.other ? t('It may belong to the VibeSpace at {folder}.', { folder: String(h.other) }) : h.whose === 'pending' ? t('It may belong to the VibeSpace this data folder was copied from, or be this one\'s from before a move.') : h.whose === 'program' ? t('It carries no VibeSpace launch mark: it may be your own browser or another program\'s.') : t('VibeSpace could not prove which VibeSpace started it.');
       const yes = await showConfirmDialog({ title: t('End the browser of {label}?', { label: String(r.label || r.id) }), message: [whose, t('Its processes are ended by their identity; its tabs close, the logins in its folder stay. Nothing else is touched.')].join(' '), confirmText: t('End it') });
       if (!yes) return;
       const res = await act(`/api/browser/profiles/${encodeURIComponent(r.id)}/end-held`, jsonInit('POST'), t('Could not end the browser'));
-      if (res) showToast(t('Ended the browser of {label}', { label: String(r.label || r.id) }), { duration: 4000 });
+      // 主开发 r10005 (4): each answer by name — «already exited» is a success said as such
+      const rs = res && Array.isArray(res.ended) ? res.ended.map((x) => x && x.result) : [];
+      const notEnded = rs.includes('changed') ? t('Not ended — its folder is now held by another process; start it again to see which') : rs.includes('unproven') ? t('Not ended — that process number now belongs to another process') : rs.includes('survived') ? t('Not ended — the browser did not exit') : null;
+      if (res) showToast(notEnded || (rs.length && rs.every((x) => x === 'gone') ? t('That browser had already exited — nothing to end') : t('Ended the browser of {label}', { label: String(r.label || r.id) })), { duration: notEnded ? 6000 : 4000 });
       load();
     },
     'restart-hold': async (r) => {

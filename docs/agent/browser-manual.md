@@ -738,7 +738,8 @@ vibespace-browser blocked --url <u> [--why <code>] [--evidence <text>] [--tier 2
 * **The user may have the profile open themselves.** A start answers
   `profile_locked … is open in a browser VibeSpace did not start (pid N) — it
   may be your own browser — close it first`: that is the USER's browser on
-  that profile's folder. VibeSpace never ends a browser it did not start —
+  that profile's folder. VibeSpace never ends it by itself (the user can, from
+  its row in the Browser panel) —
   tell the user, wait for them to close it, then run the command again; do not
   try to close it yourself. (A `profile_locked` naming "another VibeSpace
   browser" or "a live browser daemon" is VibeSpace's own and clears when that

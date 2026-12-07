@@ -2952,9 +2952,11 @@ function profileLockedRefusal({ label = '', dir = '', verdict = {} } = {}) {
     // two hostnames and the one command (the verdict's `why`), never "held by a browser process"
     : v.host
       ? `${who}'s profile directory ${dir} is locked under another machine's name (${v.host}, pid ${v.pid} there): ${v.why || 'not provably this machine\'s'}. VibeSpace never removes a lock of a machine it did not launch on; then run the command again`
+    // 主开发 r10002 (3): a holder the keeper KEPT (alive on this machine, not proven this hub's) — the words say what to do there: close
+    // it, or the person's End on its row (the same process, checked again); never ended by VibeSpace itself
     : v.user
-      ? `${who}'s profile directory ${dir} is open in a browser VibeSpace did not start (pid ${v.pid}) — it may be your own browser — close it first, then run the command again (VibeSpace never ends a browser it did not start; an agent: ask the user, it may be theirs)`
-      : `${who}'s profile directory ${dir} is held by another browser process (pid ${v.pid}${v.host ? ' on ' + v.host : ''}) — ${v.why || 'not provably VibeSpace\'s'}. VibeSpace does not end it; once it has exited (stop it from the Browser panel if it is VibeSpace's), run the command again`;
+      ? `${who}'s profile directory ${dir} is open in a browser VibeSpace did not start (pid ${v.pid}) — it may be your own browser — close it first${v.endable ? ', or End it from its row in the Browser panel (VibeSpace checks it is still that same process)' : ''}, then run the command again (VibeSpace never ends ${v.endable ? 'it by itself' : 'a browser it did not start'}; an agent: ask the user, it may be theirs)`
+      : `${who}'s profile directory ${dir} is held by another browser process (pid ${v.pid}${v.host ? ' on ' + v.host : ''}) — ${v.why || 'not provably VibeSpace\'s'}. VibeSpace does not end it${v.endable ? ' by itself' : ''}; once it has exited (stop it from the Browser panel if it is VibeSpace's${v.endable ? ', or End it from its row there — VibeSpace checks it is still that same process' : ''}), run the command again`;
   return { code: 'profile_locked', error, holderPid: Number.isInteger(v.pid) ? v.pid : null };
 }
 // ── LANE PROFILE-LOCK-ROLL (2026-10-01): the launch-host lineage, and what a takeover leaves on the profile ──
