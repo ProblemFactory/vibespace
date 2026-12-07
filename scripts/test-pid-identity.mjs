@@ -1243,15 +1243,26 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     const KBB = await import(pathToFileURL(plant('born', "      if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run", "      if (false) { held.leave(`its recorded process was born before this run")).href), hBBp = held(); KBB.holdBrowserRecords(hBBp, KR, [BB], q);
     ok(!hBB.ids.has(oldD.pid) && !hBB.ids.has(oldB.pid) && /born before this run/.test(whyOf(hBB, oldD.pid)) && hBBp.ids.has(oldD.pid),
       'round wf_192948de-8d7: a record naming a process born before this run (a root of the same name and pid an earlier run left) is LEFT and said, never held; RED (a planted copy without the check holds it)');
-    // r8789: THE ROAD NAMED AT START — no words throws (red before any browser starts); a daemon left with its socket outside the
-    // run's roots stands in the verdict while the named road never ran, and not once it ran
+    // r8789: THE ROAD NAMED AT START — no words throws (red before any browser starts). r9727 (主开发, row 2783): THE VERDICT COUNTS WHAT
+    // STANDS, WHOEVER WAS MEANT TO END IT — each daemon the end named and LEFT (its socket outside the run's roots) is looked at again at the
+    // verdict's read (its number and its start): STILL STANDING ⇒ counted and red, also where the named road ran; GONE ⇒ said as ended, not
+    // counted (r8789's road stays the end's law of who signals)
     let noRoad = null; try { K.nameRoad(held(), '  '); } catch (e) { noRoad = e && e.code; }
     const OUT = 'its socket folder "/stand-in/shared/bp-0000a0a9" is not under the root by its own path';
-    const hR = held(), RD = K.nameRoad(hR, 'the stand-in road'); hR.leave(OUT, { pid: n(95) });
+    const lStand = put(n(95), 107000), lGone = { pid: n(96), starttime: '107100' };   // lGone: no row of its number (gone)
+    const hR = held(), RD = K.nameRoad(hR, 'the stand-in road'); hR.leave(OUT, { pid: lStand.pid, starttime: lStand.starttime });
     const vBefore = K.verdict(hR); RD.ran(); const vAfter = K.verdict(hR);
-    const hNone = held(); hNone.leave(OUT, { pid: n(96) }); const vUnnamed = K.verdict(hNone);
-    ok(noRoad === 'no-road' && vBefore.standing.length === 1 && vBefore.outside === 1 && vAfter.standing.length === 0 && /the product road named at start: the stand-in road \(run 1 time/.test(vAfter.line) && vUnnamed.standing.length === 0 && RD.runs === 1,
-      'r8789: nameRoad — a road with no words throws; a daemon left outside the run\'s roots stands while the named road never ran, not once it ran; a held set that named no road is judged as before (the census below makes every box suite name one)');
+    const hG = held(); hG.leave(OUT, lGone); const vGone = K.verdict(hG);
+    const jB = K.verdictJudged(vBefore), jA = K.verdictJudged(vAfter);
+    ok(noRoad === 'no-road' && RD.runs === 1 && vBefore.left === 1 && vAfter.left === 1 && jB.pass === false && jA.pass === false && /STILL STANDING: 1 — \d+$/.test(vAfter.line) && /the product road named at start: the stand-in road \(run 1 time/.test(vAfter.line) && vGone.left === 0 && vGone.leftGone === 1 && /gone since: 1; STILL STANDING: 0$/.test(vGone.line),
+      'r8789 / r9727: nameRoad — a road with no words throws; a daemon the end named and LEFT that STILL STANDS is counted and the verdict red, whether the named road ran or not; one GONE is said as ended and not counted', { b: vBefore.line, a: vAfter.line, g: vGone.line, jB, jA });
+    // its two REDs: the lib as lined (no left count: «standing after its end: 0», a plain green over a daemon that stands) and a copy that counts
+    // every left daemon, gone or not
+    const KN = await import(pathToFileURL(plant('left-none', "  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0),", "  if (v.named > 0) return { judged: true, pass: v.standing.length === 0,", "  const leftWords = leftNow.length ? ", "  const leftWords = false ? ")).href);
+    const hN = KN.createHeld(q); hN.leave(OUT, { pid: lStand.pid, starttime: lStand.starttime }); const vN = KN.verdict(hN), jN = KN.verdictJudged(vN);
+    const KE = await import(pathToFileURL(plant('left-every', "  const leftStanding = leftNow.filter((x) => x.stands), leftGone", "  const leftStanding = leftNow.filter(() => true), leftGone")).href);
+    const hEvery = KE.createHeld(q); hEvery.leave(OUT, lGone); const vE = KE.verdict(hEvery);
+    ok(jN.pass === true && !/LEFT/.test(vN.line) && vE.left === 1, 'r9727 REDs: the lib as lined lets a daemon it left STAND under «standing after its end: 0», a plain green; a copy that counts every left daemon counts the GONE one too', { n: vN.line, jN, e: vE.line });
     // r8789: THE CENSUS of the roads — every box suite names its road (words) BEFORE its first start of the driver, and marks it run
     const ROAD_CALL = /\bnameRoad\(\s*\w+\s*,\s*(?:'([^']+)'|"([^"]+)")/;
     const roadless = (txts) => Object.entries(txts).filter(([, s]) => { const m = ROAD_CALL.exec(s); if (!m || !/\bROAD\.ran\(\)/.test(s)) return true; const first = [...s.matchAll(START)].find((x) => isStart(x[1], callText(s, x.index), s)); return !!first && first.index < m.index; }).map(([f]) => f);

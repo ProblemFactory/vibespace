@@ -185,7 +185,7 @@ export function holdBrowserRecords(held, roots, dataDirs, opts = {}) {
       if (!(Number.isInteger(n) && n > 1)) continue;   // no daemon recorded (a profile never started, or its end recorded)
       if (rec[R.host]) { held.leave(`another machine's (${rec[R.host]}): not judged`, { pid: n, profileId }); continue; }
       if (st == null || String(st) === '') { held.leave('its record has no start: never signalled', { pid: n, profileId }); continue; }
-      if (!under(rec[R.socket])) { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, profileId }); continue; }
+      if (!under(rec[R.socket])) { held.leave(`its socket folder ${JSON.stringify(rec[R.socket] == null ? null : String(rec[R.socket]))} is not under ${rs.join(' or ')} by its own path`, { pid: n, starttime: String(st), profileId }); continue; }   // r9727: its record's start, read again at the verdict
       const id = { pid: n, starttime: String(st) };
       if (!sameIn(o.proc, id)) { held.leave('not held: its pid is no longer the recorded process (gone, or another start)', { pid: n, profileId }); continue; }
       if (!bornIn(o.proc, id)) { held.leave(`its recorded process was born before this run (start ${st}): not judged`, { pid: n, profileId }); continue; }   // round wf_192948de-8d7 (line 3): a root of the same name and pid an earlier run left
@@ -355,7 +355,7 @@ export function askDriverDaemon(held, { bin, env = {}, roots, timeoutMs = 15000,
   if (r.error || !d || typeof d !== 'object') { held.leave(`${what}: the driver did not answer (${(r.error && (r.error.code || r.error.message)) || `exit ${r.status}`}) — its daemon, if any, is left`); return null; }
   if (!d.active || !(Number(d.pid) > 1)) return null;   // no daemon: the ask started none
   const sd = String(d.socketDir || '');
-  if (!rs.some((x) => tiedUnder(sd, x, { lstat: o.lstat }))) { held.leave(`${what}: its daemon's socket folder ${JSON.stringify(sd)} is not under ${rs.join(' or ')}: not judged`, { pid: Number(d.pid) }); return null; }
+  if (!rs.some((x) => tiedUnder(sd, x, { lstat: o.lstat }))) { const id0 = o.proc.idOf(Number(d.pid)); held.leave(`${what}: its daemon's socket folder ${JSON.stringify(sd)} is not under ${rs.join(' or ')}: not judged`, { pid: Number(d.pid), starttime: id0 ? String(id0.starttime) : null }); return null; }   // r9727: its start read now, read again at the verdict
   const id = o.proc.idOf(Number(d.pid));
   if (!bornIn(o.proc, id)) { held.leave(`${what}: the pid the driver named was not born since this run: not judged`, { pid: Number(d.pid) }); return null; }
   held.add(id, 'driver daemon (asked)', what, { group: true }); held.addTree(id, 'driver daemon (asked)', what);
@@ -558,7 +558,7 @@ export function armSignalEnd(endAll, { exitCode = 130, say = (m) => { try { proc
 /** THE VERDICT's COUNT (主开发 r8537): what the run named is judged (M above nought red); a run that named NOTHING while a real driver
  *  ran is red too (a hold that failed is no green); one that ran no driver says it. → { judged, pass, text } */
 export function verdictJudged(v, { ranDriver = false } = {}) {
-  if (v.named > 0) return { judged: true, pass: v.standing.length === 0, text: `THE END's OWN VERDICT (B-1279, 主开发 r8222): ${v.line}` };
+  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0), text: `THE END's OWN VERDICT (B-1279, 主开发 r8222${v.left > 0 ? ' / r9727: a daemon it named and LEFT still stands' : ''}): ${v.line}` };
   if (ranDriver) return { judged: true, pass: false, text: `THE END's OWN VERDICT (B-1279, 主开发 r8537): ${v.line} — it named NOTHING while a real driver ran` };
   return { judged: false, pass: true, text: 'the end: the run named no process (no real driver ran), so its verdict is said and not counted' };
 }
@@ -602,15 +602,23 @@ export function nameRoad(held, road) {
   return { name: road, ran() { held.road.runs++; }, get runs() { return held.road.runs; } };
 }
 
-/** THE SUITE's OWN VERDICT of its end: what the run named, and what of it still stands — and (主开发 r8789), when the run named its
- *  road, each daemon left with its socket folder outside the run's roots while that road never ran */
+/** r9727 (主开发, row 2783): a daemon the end named and LEFT, looked at again at the verdict's read — its number and its start, read only (a
+ *  left entry with no start: a live process of its number counts, since nothing proves it gone) */
+const leftStands = (P, x) => { const pid = Number(x.pid); if (!(pid > 1)) return false; if (x.starttime != null && String(x.starttime) !== '') return sameIn(P, { pid, starttime: String(x.starttime) }); return !!P.idOf(pid); };
+/** THE SUITE's OWN VERDICT of its end: what the run named, what of it still stands, and (r9727) each daemon the end named and left —
+ *  gone (said) or still standing (counted, red) — the product road named at start said beside it */
 export function verdict(held) {
-  const st = held.standing();
+  const P = held.proc || REAL_PROC, st = held.standing();
+  // r9727 (主开发): THE VERDICT COUNTS WHAT STANDS, WHOEVER WAS MEANT TO END IT. A daemon the end named and left (its socket folder outside
+  // the run's roots) is looked at again here: STILL STANDING ⇒ counted, and the verdict is red by its name — also where the product's road
+  // ran (the road did not end it: a stop that says stopped while a daemon stands is the row's find); GONE ⇒ said as ended (by the road or
+  // by itself), not counted. Two counts in the line; only the second makes it red. (r8789's road stays the end's law of who SIGNALS.)
   const outside = (held.left || []).filter((x) => /socket folder .* is not under /.test(String(x.why || '')));
-  const roadless = held.road && held.road.runs === 0 ? outside.map((x) => ({ pid: x.pid || 0, kind: 'left with its socket outside the run\'s roots, the road named at start never run', from: String(x.why || '').slice(0, 120) })) : [];
-  const all = [...st, ...roadless];
+  const leftNow = outside.map((x) => ({ ...x, stands: leftStands(P, x) }));
+  const leftStanding = leftNow.filter((x) => x.stands), leftGone = leftNow.filter((x) => !x.stands);
   const road = held.road ? `; the product road named at start: ${held.road.name} (run ${held.road.runs} time(s))` : '';
-  return { named: held.ids.size, standing: all, outside: outside.length, line: `the run named ${held.ids.size}; standing after its end: ${all.length}${all.length ? ' — ' + all.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}` };
+  const leftWords = leftNow.length ? `; named and LEFT by the end (its socket folder outside the run's roots): ${leftNow.length} — gone since: ${leftGone.length}; STILL STANDING: ${leftStanding.length}${leftStanding.length ? ' — ' + leftStanding.map((x) => String(x.pid)).join(', ') : ''}` : '';
+  return { named: held.ids.size, standing: st, outside: outside.length, left: leftStanding.length, leftGone: leftGone.length, line: `the run named ${held.ids.size}; standing after its end: ${st.length}${st.length ? ' — ' + st.map((i) => `${i.pid} (${i.kind})`).join(', ') : ''}${road}${leftWords}` };
 }
 
 /** the first reader alone, ended: what the suite's own browser keeper recorded under `roots` → { signalled, hard, left } */

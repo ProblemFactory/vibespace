@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, realClicker, CHROME_STORE, CHROME_QUIET, DRIVER, DRIVER_LEFT_ALONE, REHOMED, driverArgs } from './scratch.mjs';
 import { endIds, procIds } from './lib/ends-by-identity.mjs'; // 主开发 r5980 / r6091 (a): a suite signals a process only by its pid AND its start time
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { createHeld, holdBrowserRecords, holdSocketDaemons, holdAgentBirth, endHeld, verdict, verdictJudged, tiedUnder, REAL_PROC } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port (never the machine-global :7/5901 — test-architecture §57)
 const require = createRequire(import.meta.url);
 const V = require('../src/browser-verbs.js');
@@ -158,7 +158,12 @@ const LOG = path.join(stubDir, 'server.log');
 // r9693: the hub is never handed ANOTHER agent's root — the two names the device agent reads before its home are dropped from the hub's
 // environment, so its agent's root is <the suite's own home>/.vibespace/agentd; the end reads the same environment
 const AGENT_ROOT_NAMES = ['VIBESPACE_DEVICE_ROOT', 'VIBESPACE_AGENTD_ROOT'];
-const HUB_BASE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT_ROOT_NAMES.includes(k)));
+// r9727 (1) (row 2783: the hub's driver daemon put its socket under the RUNNER's runtime folder, outside the suite's roots, and the end left
+// it): THE HUB IS HANDED A RUNTIME FOLDER UNDER THE SUITE's OWN ROOT, so every daemon its keeper starts keeps its socket where the end can
+// prove it. A start that converts this hub to the one scrub keeps the same folder (and the two root names dropped); the leg after the
+// hub's first answer reads it under the run's roots
+const HUB_RUN_DIR = path.join(fakeHome, 'run'); fs.mkdirSync(HUB_RUN_DIR, { recursive: true, mode: 0o700 });
+const HUB_BASE_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT_ROOT_NAMES.includes(k))), XDG_RUNTIME_DIR: HUB_RUN_DIR };
 const startServer = () => { const fd = fs.openSync(LOG, 'a'); srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...HUB_BASE_ENV, ...VNC_ENV, PATH: HUB_PATH, PORT: String(PORT), HOME: fakeHome, CLAUDE_CMD: stubPath, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }, stdio: ['ignore', fd, fd] }); fs.closeSync(fd); };
 const waitServer = async () => { for (let i = 0; i < 160; i++) { try { await fetch(`http://127.0.0.1:${PORT}/api/home`); return true; } catch { await sleep(250); } } return false; };
 startServer();
@@ -198,6 +203,7 @@ const cleanup = () => {
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
 check('the worktree server answered', verdictOf(await waitServer()));
+check('r9727 (1): the hub\'s runtime folder lies under the run\'s own roots by its own path — its daemons\' sockets are the end\'s to prove', END_ROOTS.some((r) => tiedUnder(String(HUB_BASE_ENV.XDG_RUNTIME_DIR || ''), r)), HUB_BASE_ENV.XDG_RUNTIME_DIR || null);
 
 // ── raw CDP ──
 const WebSocket = require('ws');
