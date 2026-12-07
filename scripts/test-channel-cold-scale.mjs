@@ -502,26 +502,43 @@ try {
     // turn held 30 ms by the store's test option: the window certain; the ORDER judged, never a clock); RED a reader that merges in one step
     const th = (i) => ({ id: `m${i}`, title: `Made-up thread ${i}`, participants: 'userL, userW', lastAt: T0 - i * 1000 });
     const WK_TXT = fs.readFileSync(path.join(REPO, 'src/channel-cold-worker.js'), 'utf8');
-    const order = async (tag, workerPath = null) => {
+    // A1b BY ORDER (主开发 r9798's form: a red judged against a copy that can tell — never a margin of time). The read of the gate
+    // 2fa5d1a98-20261207140135-both: the copy's red read «read, then merge» in UTC — the merge's mark came after the store's settle (its
+    // own awaits) and the read had to arrive while the merge sorted. Now: ONE STALL PLACED in both copies of the thread — once the store
+    // asks (a mark file), the merge's FIRST TURN waits until a keyed read has been ANSWERED; the copy says «read-answered» on the merge's
+    // own call, the product says «merge-sorted» right after its sort — two messages of one thread on one port, in their order. The sliced
+    // merge gives its turn: the read is answered inside it. The one-step merge has no turn: it sorts whole, then the read is read.
+    const ARM = path.join(ROOT, 'a1-order-arm');
+    const stalled = (src, tag) => MC.write('src/channel-cold-worker.js', anchored(anchored(anchored(src,
+      'const sliceTurn = (m) => () => { beat(m);', 'let __stall = null, __lift = null, __mergeId = null;\nconst sliceTurn = (m) => async () => { if (__stall) { const p = __stall; __stall = null; await p; } beat(m);', 'a stall at the first turn'),
+      "    parentPort.postMessage({ id: m.id, step: 'merge-sorting' });\n", `    parentPort.postMessage({ id: m.id, step: 'merge-sorting' });\n    if (require('fs').existsSync(${JSON.stringify(ARM)})) { __mergeId = m.id; __stall = new Promise((z) => { __lift = z; }); }\n`, 'armed at the sorting'),
+      '  if (KEYED.has(m.op)) { run(m).then((r) => answer(m.id, r), (e) => failed(m.id, e)); return; }',
+      "  if (KEYED.has(m.op)) { run(m).then((r) => { answer(m.id, r); if (__lift) { const z = __lift; __lift = null; parentPort.postMessage({ id: __mergeId, step: 'read-answered' }); z(); } }, (e) => failed(m.id, e)); return; }", 'the read answered, the stall lifted'), tag);
+    const order = async (tag, workerPath) => {
       const dir = path.join(ROOT, tag); fs.mkdirSync(dir, { recursive: true });
       const seen = [];
       let armed = false, readP = null, s = null;
-      s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg, sliceMs: 30, ...(workerPath ? { workerPath } : {}),
-        onStep: (name) => { if (name === 'merge-sorting' && armed && !readP) readP = s.lookup(ACCT, 'm5').then(() => seen.push('read'), () => seen.push('read refused')); } }).start();
+      s = CS.createColdStore({ dir, writer: Wr, log: LOG, segOf: safeSeg, sliceMs: 30, workerPath,
+        onStep: (name) => {
+          if (!armed) return;
+          // the read marked once, by the first of its two marks: the thread's step on the merge's call (inside the merge), or the
+          // read's own answer (after the merge's call ended, its step has no call to ride)
+          if (name === 'merge-sorting' && !readP) readP = s.lookup(ACCT, 'm5').then(() => { if (!seen.includes('read')) seen.push('read'); }, () => seen.push('read refused'));
+          if (name === 'read-answered' && !seen.includes('read')) seen.push('read');
+          if (name === 'merge-sorted') seen.push('merge');
+        } }).start();
       stores.push(s);
       await s.ready(ACCT, KNOWN);
       for (let i = 0; i < 20000; i += 2048) { await s.land(ACCT, Array.from({ length: Math.min(2048, 20000 - i) }, (_, k) => th(i + k))); await s.settled(ACCT); }
-      armed = true;
-      await s.land(ACCT, Array.from({ length: 2048 }, (_, k) => th(20000 + k))); await s.settled(ACCT);
-      seen.push('merge');
-      if (readP) await readP;
+      armed = true; fs.writeFileSync(ARM, '');
+      try { await s.land(ACCT, Array.from({ length: 2048 }, (_, k) => th(20000 + k))); await s.settled(ACCT); if (readP) await readP; } finally { fs.rmSync(ARM, { force: true }); }
       return seen;
     };
-    const g = await order('a1-order');
-    ok(JSON.stringify(g) === '["read","merge"]', `A1b a keyed read posted while a merge of 20 000 threads sorts: answered first (${g.join(', then ')})`, g);
-    const ONE = MC.write('src/channel-cold-worker.js', anchored(WK_TXT, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "today's merge in one step"), 'merge-one-step');
+    const g = await order('a1-order', stalled(WK_TXT, 'merge-sliced-stall'));
+    ok(JSON.stringify(g) === '["read","merge"]', `A1b a keyed read posted while a merge of 20 000 threads sorts: answered INSIDE the merge's own turn — ${g.join(', then ')} (the thread's own order)`, g);
+    const ONE = stalled(anchored(WK_TXT, '    const gen = await X.mergeAsync(m.gen, r.g, X.sharedAlloc, sliceTurn(m));\n', '    const gen = X.merge(m.gen, r.g, X.sharedAlloc);\n', "today's merge in one step"), 'merge-one-step');
     const rg = await order('a1-order-red', ONE);
-    ok(JSON.stringify(rg) === '["merge","read"]', `RED (today's merge in one step, in a copy): ${rg.join(', then ')}`, rg);
+    ok(JSON.stringify(rg) === '["merge","read"]', `RED (today's merge in one step, in a copy — the same stall placed): it sorts whole, then the read — ${rg.join(', then ')}`, rg);
   }
 } catch (e) { ok(false, `the suite itself failed: ${e && e.stack ? e.stack.split('\n').slice(0, 4).join(' · ') : e}`); }
 finally {
