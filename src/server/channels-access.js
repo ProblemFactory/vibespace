@@ -2380,7 +2380,8 @@ function create(engineCtx) {
         if (!x.runRes) return;
         // C5's follow (主开发 r9483 must 2): a run read to its end with nothing of this account after it but the NEXT long run — that run's
         // first page in the same ask (an agent's page holds no cursor that says «from its first key»: an empty page would end the walk)
-        if (x.runRes.more || x.runRes.rows.length || x.c.ords.length || !x.c.stop || !x.c.stop.run || hop >= 4) break;
+        if (x.runRes.more || x.runRes.rows.length || x.c.ords.length || !x.c.stop || !x.c.stop.run) break;
+        if (hop >= 4) { x.hopCap = x.c.run.at; break; }   // r9640 (2): the bound reached — the page carries a place at this run, never an end
         const c2 = store.cold.candidates(x.rec.id, { lastAt: x.c.stop.at, key: '' }, LIST_FOR_MAX);
         if (!c2 || !c2.run) break;
         hopUnread += x.runRes.unread || 0;
@@ -2448,8 +2449,11 @@ function create(engineCtx) {
       // nothing — the walk moves to the run page's last line (the earliest key cut), as a place too: the earlier of the two
       let k0 = null;
       for (const k of kcuts) if (k.key && (!k0 || CA.pageOrder({ lastAt: k.at, key: k.key }, { lastAt: k0.at, key: k0.key }) < 0)) k0 = k;
-      const to = k0 && (!low || CA.pageOrder({ lastAt: k0.at, key: k0.key }, low.row) < 0) ? { acct: k0.rec.id, key: String(k0.key) } : low ? { acct: low.rec.id, key: String(low.row.key) } : null;
-      const p = to ? store.cold.placeOf(to.acct, to.key.slice(to.acct.length + 1), { torn: true }) : null;
+      let to = k0 && (!low || CA.pageOrder({ lastAt: k0.at, key: k0.key }, low.row) < 0) ? { acct: k0.rec.id, key: String(k0.key) } : low ? { acct: low.rec.id, key: String(low.row.key) } : null;
+      let p = to ? store.cold.placeOf(to.acct, to.key.slice(to.acct.length + 1), { torn: true }) : null;
+      // C5's second follow (主开发 r9640 (2)): A HOP BOUND IS NEVER AN END — nothing tried and no key cut, but an account stopped hopping
+      // over long runs read to their end: the place of the last hopped run's last line (the next ask goes on from that run)
+      if (!p) { const hx = reads.find((x) => x.hopCap != null); if (hx) { const tp = store.cold.runTailPlace(hx.rec.id, hx.hopCap); if (tp) { p = tp; to = { acct: hx.rec.id }; } } }
       if (p) { next = agentId(placeToken(to.acct, p)); stretchWithheld = true; }   // a line piece, as every key the list prints
     }
     const { next: _n, archive: _a, ...rest } = hot;
