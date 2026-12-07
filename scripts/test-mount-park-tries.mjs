@@ -864,7 +864,10 @@ console.log('«limited» (主开发 r7275 / r7276): a mount its provider throttl
         seen.push({ verdict: lv.verdict, strikes: lv.strikes, code: (row && row.errorCode) || null, error: (row && row.error) || '', blocked: !!R.mm.pathBlocked(mpOf(R)), until: (R.mm._blockedPaths && R.mm._blockedPaths.get(mpOf(R))) || 0, parked: !!R.rec().parked, mounts: R.st.mounts });
       }
     } finally { srv.close(); rc.answer = 'none'; rc.ls = null; }
-    await Promise.all([...((R.mm._rootWriting && R.mm._rootWriting.values()) || [])]);   // the sweep never awaits a kept section (M4); the scene reads the file once they landed
+    // the sweep never awaits a kept section (M4); the scene reads the file once ALL landed — 主开发 r9882: a section that waited as the
+    // next starts at the pending one's end, so the scene waits until the product's own pending state holds none (one await read the
+    // file a section short at the teardown: the kit's quiet UTC reading at the second follow's first form)
+    while (R.mm._rootWriting && R.mm._rootWriting.size) await Promise.all([...R.mm._rootWriting.values()]);
     let evidence = ''; try { evidence = fs.readFileSync(R.mm._evidenceFile('od'), 'utf8'); } catch { }
     const sections = evidence.split('\n').filter((l) => l.startsWith('=== '));
     return { R, seen, n, journal, asked: page.asked, blockedAtAsk: page.blockedAtAsk, order: rc.order.slice(), sections, evidence,
