@@ -377,7 +377,8 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     return {
       add: d.buttons.includes(ADD),
       row: /data-pooled="1"/.test(r) && r.includes('starts each conversation on the account with the most room') && !/no target/.test(r) && !/not logged in|logged in/.test(r),
-      cells: new RegExp(`data-usage-key="${g1.id}"><i data-u="1"></i></span>`).test(r) && new RegExp(`data-usage-key="${g2.id}"></span>`).test(r) && r.includes('acct-pool-mem-name">Personal Ultra<'),
+      cells: new RegExp(`data-usage-key="${g1.id}"><i data-u="1"></i></span>`).test(r) && new RegExp(`data-usage-key="${g2.id}"></span>`).test(r) && r.includes('acct-pool-mem-name" title="Personal Ultra">Personal Ultra<'),
+      under: /<span class="acct-key-main">[\s\S]*?<span class="acct-key-extra acct-pool-members">[\s\S]*?<\/span><\/span>\s*<span class="acct-key-actions">/.test(r) && !/acct-pool-usage/.test(r),
       menu: d.app._poolMenuItems(poolId, am.list().accounts.find((x) => x.id === poolId), () => { }).map((x) => x.label || x.caption),
       exclude: d.app._excludeFromPoolItems(am.list().accounts.find((x) => x.id === g1.id), am.list().accounts.filter((x) => x.backend === 'antigravity'), () => { }),
       r,
@@ -394,6 +395,7 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     ok('caps say pool: the roster draws «+ Add pooled account…» beside «+ Add Google account…» (the served row, never the name)', L.add, String(L.add));
     ok('the pool\'s row by its own branch: the pool glyph\'s data-pooled, «starts each conversation on the account with the most room» — never «no target», never a login\'s words', L.row, L.r.slice(0, 400));
     ok('…its usage cell lists EACH member\'s own reading as the member\'s row draws it, each a cell the poll repaints by the member\'s key (Personal Ultra read, Work not read: empty)', L.cells, L.r.slice(0, 600));
+    ok('r10031 (the round\'s must): the members\' readings sit UNDER the pool\'s name line, inside the row\'s main column — never on the row\'s line beside its actions (the ⋯ keeps its place)', L.under, L.r.slice(0, 900));
     ok('the pool\'s ⋯: the pools\' ONE block — «Members & placement…» alone (a member-bound pool has no link: no hot item, no caption)', L.menu.join() === 'Members & placement…', L.menu.join(' | '));
     ok('an account\'s ⋯ gains «Exclude from pool “Team”», in the member-bound words (nothing moves off it; new conversations no longer start there)',
       L.exclude.length === 1 && L.exclude[0].label === 'Exclude from pool “Team”' && /new conversations of the pool no longer start on it; conversations already on it stay there/.test(L.exclude[0].title), JSON.stringify(L.exclude.map((x) => [x.label, x.title])));
@@ -415,6 +417,8 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     const imp = async (text, tag) => import(pathToFileURL(RM.write('src/lib/manage-agents.js', text, tag)).href);
     const noBranch = await poolLegs(await imp(editAnchor(SRC, "      if (a.type === 'pooled') return boundPoolRowHtml(a, { isDef, usageOf, login });", '', 'src/lib/manage-agents.js'), 'no-pool-branch'), pool.id);
     ok('RED: the roster without the pool\'s branch draws it as an account row (a login\'s words, no members\' cells) ⇒ the row leg is red', !noBranch.row && !noBranch.cells, noBranch.r.slice(0, 300));
+    const besideCopy = await poolLegs(await imp(editAnchor(SRC, "</span>${uses ? `<span class=\"acct-key-extra acct-pool-members\">${uses}</span>` : ''}</span>\n        <span class=\"acct-key-actions\">", "</span></span>\n        <span class=\"acct-usage-cell acct-pool-usage\">${uses}</span>\n        <span class=\"acct-key-actions\">", 'src/lib/manage-agents.js'), 'r10031-members-beside'), pool.id);   // stale-pins: kept — the red's copy rebuilds unit C's first cut (r10031)
+    ok('RED (r10031): the pool row of unit C\'s first cut (the members\' cell on the row\'s line beside its actions) ⇒ the «under the name line» leg is red', !besideCopy.under && besideCopy.cells, besideCopy.r.slice(0, 600));
     const hot = await poolLegs(await imp(editAnchor(SRC, '    if (a.memberBound) return items;', '', 'src/lib/manage-agents.js'), 'hot-item'), pool.id);
     ok('RED: the pools\' block without the member-bound return draws a hot switch for a pool with no link ⇒ the ⋯ leg is red', hot.menu.join() !== 'Members & placement…' && /Hot switch/.test(hot.menu.join()), hot.menu.join(' | '));
     const partsAll = await imp(editAnchor(SRC, '  return bound ? { placement: false, keys: false, memberActs: false } : { placement: true, keys: true, memberActs: true };', '  return { placement: true, keys: true, memberActs: true };', 'src/lib/manage-agents.js'), 'parts-all');

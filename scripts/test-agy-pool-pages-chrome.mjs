@@ -83,11 +83,15 @@ fs.writeFileSync(AGY, `#!${process.execPath}\nrequire(${JSON.stringify(path.join
 const CLAUDE = path.join(FAKE_BIN, 'claude');
 fs.writeFileSync(CLAUDE, `#!${process.execPath}\nif (process.argv.includes('--version')) { console.log('2.1.300 (Claude Code) stand-in'); process.exit(0); }\nprocess.exit(1);\n`, { mode: 0o755 });
 const ENVELOPE = path.join(fakeHome, 'usage-envelope.json');
+// 主开发 r10031 R7: THE STAND-IN's OWN LOG (scripts/fixtures/antigravity-agy appends every argv to $AGY_STUB_LOG) — a usage ask is a run whose
+// argv says «/usage»: counted around each create, it must not move (the pick reads the readings the hub already holds)
+const AGY_LOG = path.join(fakeHome, 'agy-runs.ndjson');
+const usageAsks = () => { let n = 0; try { for (const l of fs.readFileSync(AGY_LOG, 'utf8').split('\n')) { if (!l) continue; try { const o = JSON.parse(l); if (Array.isArray(o.argv) && o.argv.includes('/usage')) n++; } catch { } } } catch { } return n; };
 fs.writeFileSync(ENVELOPE, JSON.stringify(PL.envelope({}, Date.now())));
 const CWD = path.join(fakeHome, 'work', 'pool'); fs.mkdirSync(CWD, { recursive: true });
 
 const baseEnv = { ...process.env }; delete baseEnv.DISPLAY; delete baseEnv.WAYLAND_DISPLAY; delete baseEnv.DBUS_SESSION_BUS_ADDRESS; delete baseEnv.ANTHROPIC_API_KEY;
-const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: CLAUDE, ANTIGRAVITY_CMD: AGY, AGY_STUB_USAGE: 'file:' + ENVELOPE, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
+const srvEnv = { ...baseEnv, ...VNC_ENV, HOME: fakeHome, XDG_RUNTIME_DIR: RUNTIME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', CLAUDE_CMD: CLAUDE, ANTIGRAVITY_CMD: AGY, AGY_STUB_USAGE: 'file:' + ENVELOPE, AGY_STUB_LOG: AGY_LOG, PATH: FAKE_BIN + ':' + (process.env.PATH || '') };
 const hub = startHub({ root, tree: wt, port: PORT, env: { ...srvEnv, HOME: fakeHome }, log: 'agy-pool-hub' });   // the HOME named in startHub's own env (test-fixture-isolation)
 const { child: client } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--window-size=1280,860', `--user-data-dir=${scratch('agy-pool-client')}`, 'about:blank'], { env: { ...process.env, HOME: fakeHome }, wait: 'browser', suite: 'test-agy-pool-pages-chrome' });
 let cleaned = false;
@@ -167,12 +171,17 @@ try {
   console.log('① THE LINE AFTER A CREATE — five variants, each a real create on the pool (the New Session form\'s road)');
   const convs = {};
   for (const sc of PL.SCENES) {
+    const asks0 = usageAsks();
     const r = await readScene(D, sc);
+    const asks1 = usageAsks();
     const readOk = Object.values(r).every((x) => x && x.ok === true);
     if (sc.readings && !sc.readBy) check(`«${sc.key}»: the readings reached the hub through the product's door (a person's press on ${PL.PAIRS[sc.pair].pool}'s two, the fake agy's envelope)`, readOk, r);
+    const okReads = Object.values(r).filter((x) => x && x.ok === true).length;
+    if (okReads) check(`«${sc.key}»: CONTROL (R7) — the stand-in's log counts the door's reads: each person's press that read is one usage ask (${okReads} read, ${asks1 - asks0} asked)`, asks1 - asks0 === okReads, { asks0, asks1, okReads });
     const sid = await createOn(D, 'pool-' + sc.key, sc.model, ids.pairs[sc.pair].pool);
     convs[sc.key] = sid;
     const toast = sid ? await lineToast(D) : null;
+    check(`«${sc.key}»: the create asked the stand-in for NO usage reading (R7: the pick reads the readings the hub holds) — asks ${asks1} before, ${usageAsks()} after the line`, usageAsks() === asks1, { before: asks1, after: usageAsks() });
     const member = nameOf(sc.want.member, sc.pair), pool = PL.PAIRS[sc.pair].pool;
     check(`«${sc.key}»: the create on ${pool} starts on ${member} and the toast says it — «${toast || '(none)'}»`, !!sid && !!toast && lineRe(sc, tEn, member).test(toast), { sid, toast, want: wantLine(sc, tEn, { member, pool }) });
     keep(await shot(D, `line-${sc.key}-en-1280.png`));
@@ -223,6 +232,30 @@ try {
     keep(await shot(D, 'chips-en-1280.png'));
   }
 
+  // 主开发 r10031 (the round's must): EVERY pool row's ⋯ (the only door to Members & placement…, Rename, Remove) and each member's reading
+  // sit inside the roster at its default width. RED: a copy of each row laid out as unit C's first cut (the members' cell on the row's
+  // line beside its actions, names that never shrink), measured beside it in the same list — the measure must catch it
+  const poolFit = (pg) => pg.ev(`(async () => {
+    for (let i = 0; i < 50 && document.querySelectorAll('.acct-key-row[data-pooled="1"]').length < 3; i++) await new Promise((x) => setTimeout(x, 100));
+    const fits = (row) => {
+      const rr = row.getBoundingClientRect(), list = row.closest('.acct-list') || row.parentElement, box = list.getBoundingClientRect();
+      const right = Math.min(rr.right, box.right), m = row.querySelector('.acct-menu'), mr = m && m.getBoundingClientRect();
+      const menuIn = !!mr && mr.width > 0 && mr.right <= right + 0.5 && mr.left >= rr.left - 0.5;
+      const cells = [...row.querySelectorAll('.acct-pool-mem-use .acct-usage-cell')];
+      const cellsIn = cells.length > 0 && cells.every((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right <= right + 0.5 && c.scrollWidth <= c.clientWidth + 1; });
+      return { name: ((row.querySelector('.acct-key-name') || {}).textContent || '').trim(), menuIn, cellsIn, menuRight: mr ? Math.round(mr.right) : null, right: Math.round(right) };
+    };
+    const rows = [...document.querySelectorAll('.acct-key-row[data-pooled="1"]')];
+    const now = rows.map(fits);
+    if (!document.getElementById('vs-red-first-cut')) { const st = document.createElement('style'); st.id = 'vs-red-first-cut'; st.textContent = '.vs-red-first-cut .acct-usage-cell.acct-pool-usage { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; } .vs-red-first-cut .acct-pool-mem-use { display: flex; align-items: center; gap: 6px; min-width: auto; } .vs-red-first-cut .acct-pool-mem-name { white-space: nowrap; overflow: visible; text-overflow: clip; flex: none; min-width: auto; }'; document.head.appendChild(st); }
+    const red = rows.map((row) => {
+      const c = row.cloneNode(true); c.classList.add('vs-red-first-cut'); c.removeAttribute('data-id');
+      const mem = c.querySelector('.acct-pool-members'), act = c.querySelector('.acct-key-actions');
+      if (mem && act) { const cell = document.createElement('span'); cell.className = 'acct-usage-cell acct-pool-usage'; while (mem.firstChild) cell.appendChild(mem.firstChild); mem.remove(); c.insertBefore(cell, act); }
+      row.parentElement.appendChild(c); const f = fits(c); c.remove(); return f;
+    });
+    return { rows: now, red };
+  })()`);
   WD.section?.('④ the roster');
   console.log('④ THE ROSTER — Manage agents › Antigravity CLI: the add control, the pool\'s row');
   const roster = (pg) => pg.ev(`(async () => {
@@ -247,6 +280,9 @@ try {
     check('the roster draws «+ Add pooled account…» beside «+ Add Google account…»', !!ro && ro.buttons.includes('+ Add pooled account…') && ro.buttons.some((s) => /Add Google account/.test(s)), ro && ro.buttons);
     check('the pool\'s row says what it does — «starts each conversation on the account with the most room» — never «no target»', !!ro && ro.text.includes('starts each conversation on the account with the most room') && !/no target/.test(ro.text), ro && ro.text);
     check('…its usage cell lists each member by name, each its own cell (the member\'s key), both read', !!ro && ro.cells.length === 2 && ro.cells.map((x) => x.name).join('|') === nameOf('P') + '|' + nameOf('W') && ro.cells.every((x, i) => x.key === ids[PL.MEMBERS[i].key] && x.drawn), ro && ro.cells);
+    const fiten = await poolFit(D);
+    check('en: every pool row keeps its ⋯ and each member\'s reading inside the roster at 1280 (r10031: the members under the name line)', !!fiten && fiten.rows.length >= 3 && fiten.rows.every((x) => x.menuIn && x.cellsIn), fiten && fiten.rows);
+    check('en: RED (r10031) — the same rows laid out as unit C\'s first cut lose a ⋯ or a reading past the roster\'s edge: the measure catches it', !!fiten && fiten.red.some((x) => !x.menuIn || !x.cellsIn), fiten && fiten.red);
     keep(await shot(D, 'roster-en-1280.png'));
   }
 
@@ -283,7 +319,7 @@ try {
     for (let i = 0; i < 80; i++) {
       const sel = document.getElementById('input-account');
       const o = sel ? [...sel.options].find((x) => x.value === ${JSON.stringify(ids.pool)}) : null;
-      if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return { text: o.textContent, chosen: sel.value }; }
+      if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); sel.scrollIntoView({ block: 'center' }); return { text: o.textContent, chosen: sel.value }; }
       await new Promise((x) => setTimeout(x, 150));
     }
     return null;
@@ -304,6 +340,9 @@ try {
   {
     const ro = await roster(Z);
     check('zh: the pool\'s row says what it does in Chinese', !!ro && ro.text.includes(tZh('starts each conversation on the account with the most room')) && ro.buttons.includes('+ ' + tZh('Add pooled account…')), ro);
+    const fitzh = await poolFit(Z);
+    check('zh: every pool row keeps its ⋯ and each member\'s reading inside the roster at 1280 (r10031: the members under the name line)', !!fitzh && fitzh.rows.length >= 3 && fitzh.rows.every((x) => x.menuIn && x.cellsIn), fitzh && fitzh.rows);
+    check('zh: RED (r10031) — the same rows laid out as unit C\'s first cut lose a ⋯ or a reading past the roster\'s edge: the measure catches it', !!fitzh && fitzh.red.some((x) => !x.menuIn || !x.cellsIn), fitzh && fitzh.red);
     keep(await shot(Z, 'roster-zh-1280.png'));
     const m = await members(Z);
     check('zh: «所有 Google 账号», the members alone', !!m && m.all === tZh('All {login} accounts', { login: tZh('Google') }) && !m.radio && !m.keys && m.menus === 0, m);
