@@ -180,27 +180,52 @@ function ledgerView(ledger, L, liveLine, marks = null) {
   };
 }
 /** E4 seed unit (主开发 r9555): THE CONVERTER's CARRIED MAPS, ONE TABLE — every map by which a later record reaches an earlier card, each with
- *  its word: «seed» (a resident converted from a stamp below such a card gets the map's keys in its seed, so a later record merges into
- *  the card above — not held there — and draws no second card at the seam) or «window» (window only, by design: its reason said). The
+ *  its word: «seed» (a resident converted from a stamp below such a card gets the map's keys in its seed, so it draws nothing for a later
+ *  record of that card — and the page above takes that record: a seam loses no words and draws nothing twice, 主开发 r9612) or
+ *  «window» (window only, by design: its reason said). The
  *  pass keeps the cards these maps name FULL whatever their age (namedIds reads exactly this table); a map in neither word is red
  *  (test-range-identity §10b) */
 const vals = (m) => [...(m || new Map()).values()];
+const CODE_CHANGE_SEED_MAX = 256;   // 主开发 r9612: the code-change keys a seed carries (the most recent): past it a later record of an older change draws as before
+const FOLD_LINES_MAX = 64;          // the lines a pass keeps a card for its later folds (a hook's, a safety stop's: one or two in practice)
 const CARRIED = [
   { name: 'pendingToolCalls', ids: (mm) => vals(mm.pendingToolCalls).map((v) => v && v.msgId), word: 'window', why: 'a result whose call lies above the stamp is the older page\'s: the range pairs it (stage 1\'s far feed); the resident drops a result with no call of its own' },
   { name: 'taskMsgByToolUse', ids: (mm) => vals(mm.taskMsgByToolUse), word: 'window', why: 'a task card above the stamp closes on its older page through the range\'s live copy (stage 2a); the resident has no card to close and draws none' },
   { name: 'taskMsgByTaskId', ids: (mm) => vals(mm.taskMsgByTaskId), word: 'window', why: 'the same card by its task id: a close or a progress for a card above the stamp reaches no card here and draws none' },
   { name: 'userMessageIds', ids: (mm) => vals(mm.userMessageIds), word: 'window', why: 'a person\'s message drawn above the stamp: its queue chips and frame stamps edit that card only; an edit draws no card' },
-  { name: '_shapeDrift', ids: (mm) => vals(mm._shapeDrift).map((v) => v && v.msgId), word: 'seed', why: 'a record shape that grew, carded once a conversation: a later record of that shape merges into the card above, never a second drift card', take: (mm) => [...(mm._shapeDrift || new Map())].map(([k, e]) => [k, { msgId: e && e.msgId, fields: [...((e && e.fields) || [])], enums: [...((e && e.enums) || [])] }]) },
-  { name: '_codeChangeCards', ids: (mm) => vals(mm._codeChangeCards), word: 'seed', why: 'a code change or a pull request, carded once by its url: a later record of it merges into the card above, never a second card at the seam', take: (mm) => [...(mm._codeChangeCards || new Map())] },
+  { name: '_shapeDrift', ids: (mm) => vals(mm._shapeDrift).map((v) => v && v.msgId), word: 'seed', why: 'a record shape that grew, carded once a conversation: the resident, seeded, draws no second drift card for a later record of that shape, and every page draws the drift card as the whole leaves it (the pass\'s own copy, kept whole: this map names it)', take: (mm) => [...(mm._shapeDrift || new Map())].map(([k, e]) => [k, { msgId: e && e.msgId, fields: [...((e && e.fields) || [])], enums: [...((e && e.enums) || [])] }]) },
+  { name: '_codeChangeCards', ids: (mm) => vals(mm._codeChangeCards), word: 'seed', why: 'a code change or a pull request, carded once by its url: the resident, seeded, draws nothing for a later record of it, and every page draws the card as the whole leaves it (the pass\'s own copy, kept whole: this map names it); the seed carries the last CODE_CHANGE_SEED_MAX keys', take: (mm) => [...(mm._codeChangeCards || new Map())].slice(-CODE_CHANGE_SEED_MAX) },
+  { name: '_notifKeys', ids: () => [], word: 'seed', why: 'a harness notice named again in one turn is dropped (its key seen in that turn): the resident, seeded with this turn\'s keys, drops it too — the whole draws it once, and so does the seam', take: (mm) => [...(mm._notifKeys || new Map())].filter(([, t]) => t === mm.turnIndex) },
   { name: '_autoAllowLines', ids: (mm) => vals(mm._autoAllowLines), word: 'window', why: 'the hub\'s auto-allow line edits its ask\'s card; the ask and its line come in one stretch of records, and an edit draws no card' },
-  { name: '_webuiCopies', ids: (mm) => vals(mm._webuiCopies).map((v) => v && v.id), word: 'window', why: 'the CLI claims a hub-sent copy by the records right after it; the 12-card look back (in the seed) catches a copy drawn just above the stamp' },
+  { name: '_webuiCopies', ids: (mm) => vals(mm._webuiCopies).map((v) => v && v.id), word: 'window', why: 'the hub\'s own live copy of a person\'s mid-turn send (raw._fromWebui), never a transcript record: the pass holds none, so no seed can carry one; it is claimed by its CLI record\'s uuid inside one load, and NO dedupe catches a copy above a stamp whose CLI record lies below it — a named limit (the copies are the running turn\'s, at the tail\'s end)' },
   { name: '_askIds', ids: (mm) => [...(mm._askIds || [])], word: 'window', why: 'a permission ask answered after the stamp settles its card above; a settle draws no card' },
   { name: '_lateWaiting', ids: (mm) => [...(mm._lateWaiting || [])], word: 'window', why: 'a late allow\'s wait ends on its card above; the end draws no card' },
   { name: '_initMsgId', ids: (mm) => [mm._initMsgId], word: 'window', why: 'the init card is the session\'s first frame (a stream record); its command list edits that card, never a second one' },
-  { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'seed', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it; a stamp may fall between the two records, so the last hook card\'s name, time and payload head ride the seed and the second record draws no card', take: (mm) => { const h = mm._lastHookCard; return h && typeof h.name === 'string' && Number.isFinite(h.ts) ? { name: h.name, ts: h.ts, msgId: typeof h.msgId === 'string' ? h.msgId : null, outHead: typeof h.outHead === 'string' ? h.outHead : null } : null; } },
-  { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'seed', why: 'a safety stop is ONE card for its two records, the notice and the nudge; a stamp may fall between them, so the open stop and the half its card holds ride the seed and the other half merges into the card above (its older page draws it whole)', take: (mm) => { const s = mm._openSafetyStop, m = s && mm.messageIndex && mm.messageIndex.get(s.id), b = m && m.content && m.content[0]; return s && b && Number.isFinite(s.turn) ? { id: s.id, turn: s.turn, notice: !!b.notice, nudge: !!b.nudge } : null; } },
+  { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'seed', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it: the resident, seeded, draws nothing for it, and the page above takes that record (pass.folds), so the longer output stands once', take: (mm) => { const h = mm._lastHookCard; return h && typeof h.name === 'string' && Number.isFinite(h.ts) ? { name: h.name, ts: h.ts, msgId: typeof h.msgId === 'string' ? h.msgId : null, outHead: typeof h.outHead === 'string' ? h.outHead : null } : null; } },
+  { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'seed', why: 'a safety stop is ONE card for its notice and its nudge: the resident, seeded with the open stop and the half its card holds, draws nothing for the other half, and the page above takes that record (pass.folds)', take: (mm) => { const s = mm._openSafetyStop; return s && typeof s.id === 'string' && Number.isFinite(s.turn) && (s.half === 'notice' || s.half === 'nudge') ? { id: s.id, turn: s.turn, half: s.half } : null; } },
+  { name: '_farCuts', ids: () => [], word: 'window', why: 'a far cut struck in a view not proven whole joins its twin record inside that view (record 3326, on the train); the pass, proven whole, strikes none — nothing for a seed to carry' },
   { name: '_rewindAsked', ids: (mm) => [mm._rewindAsked && mm._rewindAsked.lastId], word: 'window', why: 'a rewind request is the hub\'s own live record, never in a transcript conversion' },
   { name: '_afloat', ids: (mm) => (mm._afloat || []).map((m) => m && m.id), word: 'window', why: 'an afloat message lands in the same stretch of records; a resident beginning below it holds none' },
+];
+/** 主开发 r9612 (must one): EVERY OTHER MAP OR SET THE CONVERTER CARRIES (src/message-manager.js, src/message-window.js,
+ *  src/codex-message-manager.js), each with why it is not a merge — with CARRIED, WIRING, LET_GO and GLOBAL above, the census
+ *  test-range-identity §10b reads the converter's source against: a map in none of them is red */
+const NOT_A_MERGE = [
+  { name: 'messageIndex', why: 'the cards themselves, by id: the window\'s own index, never a key a later record folds by' },
+  { name: '_peerMsgIds', why: 'the peer notes already drawn: the seed\'s own field (peers), carried by the seed as such' },
+  { name: '_acts', why: 'a count of the acts on a person\'s own message (its chip): a number on a card, never a second card' },
+  { name: '_askStash', why: 'control requests held until their tool card: stream records, never in a transcript, so no stamp falls between them' },
+  { name: '_helperOrphans', why: 'helper asks held until their task card: control requests (stream records), never in a transcript' },
+  { name: '_outcomeDriftStash', why: 'a rebuild\'s pending drift notes, written into the drift card at that rebuild\'s own end; a page draws the drift card as the pass leaves it' },
+  { name: '_queuedMsgIds', why: 'the person\'s sends wearing a queued chip: the running turn\'s live state, never a transcript record\'s' },
+  { name: '_cliPlaced', why: 'the hub\'s own send ids its CLI record placed: read only for the hub\'s live copies, which a transcript never holds' },
+  { name: '_writesLostSeen', why: 'the hub\'s replay of a lost-writes notice against its live twin: one record seen twice at a rebuild, never a fold across records' },
+  { name: '_fedUuids', why: 'the records a view not proven whole was fed while it converts (record 3326, on the train): read by a cut\'s anchor test, cleared at the conversion\'s end — never a fold' },
+  { name: '_addedKinds', why: 'the status bar\'s quiet chip of record kinds added: a count, never a card' },
+  { name: '_floatFacts', why: 'an afloat message\'s placement facts: the afloat row\'s own (window, above), never a key a later record folds by' },
+  { name: '_floatSeq', why: 'the order afloat messages went afloat: the afloat row\'s own (window, above), never a fold' },
+  { name: '_landedFloats', why: 'the afloat messages that took their place: the afloat row\'s own (window, above), never a fold' },
+  ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no seed and no stamp ever meet its maps' })),
 ];
 /** the ids the carried fields name (their cards stay FULL in the window, whatever their age) — exactly the table's */
 function namedIds(mm) {
@@ -285,9 +310,15 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   const marks = new Map();   // E4 stage 2a: ord → { k: the mark, at: the line of the record that set it }
   if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine, marks);
   const checkpoints = [], results = new Map();
+  // 主开发 r9612 (must two): THE LINES THAT FOLDED INTO A CARD (a hook's longer output, a safety stop's other half): a page that draws the
+  // card takes them past its end, as the whole does — the page below (or the seeded resident) draws nothing for them
+  const folds = new Map();
+  mm._noteFold = (card) => { if (!card || typeof card.id !== 'string') return; let a = folds.get(card.id); if (!a) folds.set(card.id, (a = [])); if (a.length < FOLD_LINES_MAX && a[a.length - 1] !== liveLine) a.push(liveLine); };
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
-    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks,
+    backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds,
+    /** the fold lines' bytes, counted in the pass's bound (codex.js passBytes) */
+    foldBytes() { let n = 0; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
     get fed() { return fed; },
     get done() { return done; },
     get lastLine() { return lastLine; },
@@ -335,7 +366,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
 function rangeAt(pass, entryAt, a, b, opts) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b, opts)); }
 /** opts.ceil: the resident's first line — the records at and past it are the resident's; the range never feeds them to close its own
  *  card (r9089 (4): no words twice at the seam); its last card is closed as the whole would close it there */
-function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
+function rangeIn(pass, entryAt, a, b, { ceil = null, seededBelow = false } = {}) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
@@ -373,6 +404,16 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   const minted = mm.messages.filter((m) => inRange.has(m.id));
   const far = [...new Set(minted.filter((m) => m.role === 'tool' && m.status === 'pending' && m.toolCallId && pass.results.has(m.toolCallId)).map((m) => pass.results.get(m.toolCallId)).filter((l) => l >= k))].sort((x, y) => x - y);
   for (const l of far) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
+  // 主开发 r9612 (must two): A SEAM LOSES NO WORDS AND DRAWS NOTHING TWICE. A card of a fold kind drawn here takes the later records that
+  // complete it, as the whole does: a hook's and a safety stop's — the lines that folded into it in the pass (pass.folds), fed once
+  // (they only fold); a code-change card's and a drift card's — the pass's own copy (this page's card with its content as the whole
+  // leaves it: those maps name it, so the pass keeps it whole). The page directly above a resident takes them only when that resident
+  // is SEEDED (it then draws nothing for them); an older page always (the page below it, a checkpoint's, draws nothing for them)
+  const folding = !useCeil || seededBelow === true;
+  if (folding && pass.folds) {
+    const fl = [...new Set(minted.flatMap((m) => pass.folds.get(m.id) || []).filter((l) => l >= k && !far.includes(l)))].sort((x, y) => x - y);
+    for (const l of fl) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
+  }
   // E4 stage 2a (主开发 r9280 (3)): THE CUTS PAST THE RANGE's END — a card the range drew unmarked takes the mark the pass set it by a
   // record at or past b (the whole's final mark)
   if (pass.marks && pass.marks.size) for (const m of minted) {
@@ -387,6 +428,15 @@ function rangeIn(pass, entryAt, a, b, { ceil = null } = {}) {
   // — and only THE SAME CARD: its mint order the range card's (the gate at 010ab004a: a key-less record's notice and its drift card counted
   // as one key — the pass's index named the drift card by the notice's id)
   const messages = minted.map((m) => { const live = atSeam.has(m.id) ? null : pass.mm.messageIndex.get(m.id); return live && Number.isFinite(m.__ord) && live.__ord === m.__ord ? structuredCloneRec(live) : m; });
+  if (folding) for (const m of messages) {
+    if (m.noticeKind === 'code-change-published') { const live = pass.mm.messageIndex.get(m.id); if (live && live !== m && live.noticeKind === m.noticeKind && Array.isArray(live.content)) m.content = structuredCloneRec(live.content); continue; }
+    if (m.noticeKind !== 'unknown-fields' || !m.content || !m.content[0]) continue;
+    // the DRIFT card from the pass's own window (kept whole there: its map names it) — found by kind, shape and the fields this page's
+    // copy holds, never by id (the pass's index may name a drift card by its notice's id: stage 2a's gate at 010ab004a)
+    const b0 = m.content[0], has = Array.isArray(b0.fields) ? b0.fields : [];
+    const live = pass.mm.messages.find((x) => x !== m && x.noticeKind === 'unknown-fields' && Array.isArray(x.content) && x.content[0] && x.content[0].shape === b0.shape && has.every((f) => (x.content[0].fields || []).includes(f)));
+    if (live) m.content = structuredCloneRec(live.content);
+  }
   return { messages, from: a, to: b, cp: cp.line };
 }
 /** a record fed twice (the pass, then a range) must not carry the first feed's marks: a deep copy of its data */
@@ -431,4 +481,4 @@ function passable(backend) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };
