@@ -152,11 +152,11 @@ function create({
   function signInAnswers(df) {
     const st = typeof grants === 'function' ? grants() : grants;
     if (!st || typeof st.rowsOfDoor !== 'function') return [];
-    const GM = require('../grant-model.js');
+    const GM = require('../grant-model.js'), SIN = require('./sign-in-notice.js');
     const out = [];
     for (const row of st.rowsOfDoor('sign-in-place')) {
       const v = GM.admits([row], { conversationKeys: df.conversationKeys });   // THE ENGINE's own facts (its keys alone — r7031 (2)): what is drawn is what passes
-      const base = { door: 'sign-in-place', resource: str(row.resource), name: str(row.resource) };
+      const base = { door: 'sign-in-place', resource: str(row.resource), name: SIN.storeNameOf(str(row.resource)) };   // U3b: the store's own words, never its id
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: str(v.entry.id) } : {}) });
       else if (v.code === 'excepted' || v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code, ...(v.code === 'excepted' && v.entry ? { except: v.entry } : {}) });
     }
