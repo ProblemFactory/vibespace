@@ -940,12 +940,12 @@ function contextCarried(d) {
     .catch((e) => log(`prompt-context confirm not sent: ${e.message} — the hub composes it again next turn`));
 }
 const CTX_WAIT_MS = Number(process.env.AGY_WEBUI_CTX_WAIT_MS) > 0 ? Number(process.env.AGY_WEBUI_CTX_WAIT_MS) : 3000;   // the context fetch's bound (the env: a suite's seam)
-async function fetchContextPrefix() {
+async function fetchContextPrefix(turn = '') {   // turn 'peer' = the peer ask (B-ea39): only what waits for the next turn
   const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN;
   ctxDelivery = null;
   if (!api || !token) return '';
   try {
-    const res = await fetch(api + '/api/agent/prompt-context', { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(CTX_WAIT_MS) });
+    const res = await fetch(api + '/api/agent/prompt-context' + (turn ? '?turn=' + turn : ''), { headers: { Authorization: 'Bearer ' + token, 'X-VibeSpace-Confirm': '1' }, signal: AbortSignal.timeout(CTX_WAIT_MS) });
     if (!res.ok) return '';
     const d = await res.json();
     ctxDelivery = d && typeof d.delivery === 'string' && d.context ? d.delivery : null;
