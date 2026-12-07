@@ -578,10 +578,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
     const rl = readline.createInterface({ input, crlfDelay: Infinity });
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
+    // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
+    // A write the disk refuses (full, failing), or one still in flight when the rescue ends its stream, emitted an 'error' no one heard:
+    // in the hub that is server.js's uncaughtException exit — every person's sessions down. Held, it ends the rescue as said below
+    let outFault = null; out.on('error', (e) => { outFault = outFault || e; });
+    const put = async (s) => { if (outFault) throw outFault; if (out.write(s)) return; await new Promise((res, rej) => { const go = () => { out.off('error', no); res(); }, no = (e) => { out.off('drain', go); rej(e); }; out.once('drain', go); out.once('error', no); }); };   // a drain that never comes (the stream errored) is never waited on
     let lines = 0, replaced = 0, skipped = 0;
+    try {
     for await (const line of rl) {
       lines++;
-      if (line.length <= maxLineBytes) { if (!out.write(line + '\n')) await new Promise((res) => out.once('drain', res)); continue; }
+      if (line.length <= maxLineBytes) { await put(line + '\n'); continue; }
       let stubbed = null;
       try {
         const d = JSON.parse(line);
@@ -591,10 +597,20 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
           JSON.parse(stubbed); // the ONLY rewritten bytes — must be valid
         }
       } catch { /* unparseable monster — drop below */ }
-      if (stubbed) { replaced++; if (!out.write(stubbed + '\n')) await new Promise((res) => out.once('drain', res)); }
+      if (stubbed) { replaced++; await put(stubbed + '\n'); }
       else { skipped++; } // oversized AND unparseable/shape-unknown: dropping is safer than keeping poison
     }
     await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if (outFault) throw outFault;
+    } catch (e) {
+      // r9801: a read or a write that fails mid-way ends the rescue SAID — the temp removed, the transcript untouched, its backup kept;
+      // never an uncaught error (the late completion of a write in flight lands on the listener above)
+      try { out.destroy(); } catch { }
+      try { input.destroy(); } catch { }
+      await fs.promises.unlink(tmp).catch(() => { });
+      const f = outFault || e;
+      throw Object.assign(new Error(`rescue: ${outFault ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(f && f.message) || f}) — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`), { code: (f && f.code) || 'EIO' });
+    }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
     // with, and the file still has that size. Else nothing is replaced — the temp goes, the backup stays, said by name
