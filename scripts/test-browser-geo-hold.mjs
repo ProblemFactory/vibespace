@@ -111,6 +111,10 @@ async function legsOf(G, only = null, { heldIn = null } = {}) {
     f.refuseConnect = true; f.dropAll();
     await until(() => evs.some((e) => e.kind === 'down'), 2000);
     out.down = evs.some((e) => e.kind === 'down' && e.profileId === 'bp-00000001');
+    // B-23e3 unit (a)'s small follow (主开发 r9875 (a)): a hold that is DOWN is answered AT ONCE, said as not placed (no wait that cannot
+    // be won) — judged by ORDER against a profile with no hold, which answers at once by itself
+    { const order = [], pd = h.whenPlaced('bp-00000001', 'TNEW', { ms: 400 }).then((v) => { order.push('down'); return v; }), pn = h.whenPlaced('bp-0000ffff', 'TNEW', { ms: 400 }).then((v) => { order.push('no hold'); return v; });
+      const [vd] = await Promise.all([pd, pn]); out.downAnswered = { vd, order }; out.downAtOnce = order[0] === 'down' && vd.placed === false && vd.why === 'the hold is down'; }
     h.dispose(); await f.close();
   }
   // ③ THE BOUND: a place refused, or not answered inside it ⇒ the tab RELEASED unplaced (it runs denied by the stored setting) and SAID — never held for good
@@ -416,6 +420,7 @@ const R = await legsOf(GH);
 ok(R.armOk && R.firstTabPlaced, '② the tab open at the arm (the start\'s first blank) has its place BEFORE the arm answers', R);
 ok(R.placeOrder, '① a new tab is paused, its place set, THEN released (Runtime.runIfWaitingForDebugger after the override)', R);
 ok(!!R.placedAnswers, 'B-23e3 unit (a) (r9705): the hold\'s own «place set» answer, read only — a placed tab answers placed; a profile with no hold answers null at once; a tab never placed answers false at the bound', R.whenPlaced);
+ok(!!R.downAtOnce, 'B-23e3 unit (a)\'s small follow (r9875 (a)): a hold that is DOWN (its re-arms spent) answers «not placed» AT ONCE — before a profile with no hold answers; never the bound', R.downAnswered);
 ok(R.noPermission && R.held, '① the hold gives NO grant without a listed site — only its every-origin denial on its own socket (the stored denial stands under the place); it names its plan', R);
 ok(R.neverReleased && R.neverNeverClosed && R.neverSaid, `③ THE BOUND: a place not answered within it ⇒ the tab RELEASED unplaced (${R.neverMs} ms for a 300 ms bound) — it runs denied by the stored setting, never closed — and said («not answered»)`, R);
 ok(R.refuseReleased && R.refuseNeverClosed && R.refuseSaid, `③ a place REFUSED by the browser ⇒ the tab released unplaced at once (${R.refuseMs} ms), said («refused»)`, R);

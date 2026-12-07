@@ -905,10 +905,11 @@ console.log('— ⑧ 主开发 r5164 (2), a silence of the release: the hand-bac
 async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
   let X = null;
   const runs = [];
-  const fakeGeo = { whenPlaced: () => new Promise((r) => setTimeout(() => { runs[runs.length - 1].placeAt = Date.now(); runs[runs.length - 1].cmdsAtPlace = X.cmds(); r({ placed: true }); }, placeMs)), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => null, rearmNow() { }, regrant() { }, dispose() { } };
+  let throws = false;   // r9875 (b): the watch and the hold THROW (the keeper's two .catch arms)
+  const fakeGeo = { whenPlaced: () => throws ? Promise.reject(new Error('the hold threw')) : new Promise((r) => setTimeout(() => { runs[runs.length - 1].placeAt = Date.now(); runs[runs.length - 1].cmdsAtPlace = X.cmds(); r({ placed: true }); }, placeMs)), arm: async () => ({ ok: false }), disarm() { }, heldOf: () => null, factOf: () => null, rearmNow() { }, regrant() { }, dispose() { } };
   X = await world(Kmod, tag, { browse: false, opts: { geoHold: () => fakeGeo } });   // the person does not browse here: the door's legs need none (fewer driver runs)
   let arms = true;
-  X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => { const r0 = runs[runs.length - 1]; r0.armAsk = Date.now(); return new Promise((r) => setTimeout(() => { r0.armAt = Date.now(); r0.cmdsAtArm = X.cmds(); r(arms ? { armed: true } : { armed: false, why: 'the bound (never attached)' }); }, arms ? armMs : 20)); } });
+  X.k.setPaintWatch({ paintFacts: () => null, thawPaint: () => null, stillTabs: () => null, frameFillsOf: () => null, whenArmed: () => { const r0 = runs[runs.length - 1]; r0.armAsk = Date.now(); if (throws) return Promise.reject(new Error('the watch threw')); return new Promise((r) => setTimeout(() => { r0.armAt = Date.now(); r0.cmdsAtArm = X.cmds(); r(arms ? { armed: true } : { armed: false, why: 'the bound (never attached)' }); }, arms ? armMs : 20)); } });
   X.winOf.set(X.aTab, 1); X.winOf.set(X.bTab, 2);   // B's window lives: its next tab opens IN it (the keeper's own create)
   const act = async (n, url) => {
     const r0 = { armAsk: null, armAt: null, placeAt: null, cmdsAtArm: null, cmdsAtPlace: null, made: null }; runs.push(r0);
@@ -920,13 +921,15 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
     const lines = fs.readFileSync(path.join(X.DATA, '..', 'ab', 'cmds.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
     const openAt = lines.findIndex((l) => (Array.isArray(l.argv) ? l.argv.join(' ') : String(l.argv || '')).includes('open ' + url));
     const waited = r0.made && (r0.armAt || r0.placeAt) ? Math.max(r0.armAt || 0, r0.placeAt || 0) - r0.made : null;
-    return { ok: !!(res && !res.threw && res.ok !== false), threw: res && res.threw, openAt, ...r0, waited, said: X.journal.slice(j0).filter((l) => /was sent to its address before the passkey watch armed it/.test(l)) };
+    return { ok: !!(res && !res.threw && res.ok !== false), threw: res && res.threw, openAt, ...r0, waited, said: X.journal.slice(j0).filter((l) => /was sent to its address before the passkey watch armed it/.test(l)), saidPlace: X.journal.slice(j0).filter((l) => /was sent to its address before its planned place was set/.test(l)) };
   };
   const g = await act(1, 'https://b.example/door-armed');
   arms = false;
   const b = await act(2, 'https://b.example/door-bound');
+  throws = true;
+  const t = await act(3, 'https://b.example/door-throws');   // r9875 (b)
   X.k.shutdown();
-  return { g, b };
+  return { g, b, t };
 }
 {
   const D = await doorWaitLeg(K, 'door-wait');
@@ -934,6 +937,7 @@ async function doorWaitLeg(Kmod, tag, { armMs = 40, placeMs = 70 } = {}) {
   ok(D.g.ok && D.g.armAsk !== null && D.g.cmdsAtArm !== null && D.g.cmdsAtPlace !== null && D.g.openAt >= Math.max(D.g.cmdsAtArm, D.g.cmdsAtPlace) && D.g.said.length === 0,
     'B-23e3 unit (a) (r9705): the keeper\'s own new tab is sent to its address only AFTER the watch\'s «armed» answer and the hold\'s «place set» answer (both asked, one bound) — nothing said', D.g);
   ok(D.b.ok && D.b.openAt >= 0 && D.b.armAsk !== null && D.b.said.length === 1, 'B-23e3 unit (a): the watch answers «not armed» (its bound) — the tab is sent all the same and the journal SAYS it (never left unsent, never silently unwatched)', D.b);
+  ok(D.t.ok && D.t.openAt >= 0 && D.t.said.length === 1 && D.t.saidPlace.length === 1, 'B-23e3 unit (a)\'s small follow (r9875 (b)): a watch and a hold that THROW — the tab is sent all the same and the journal SAYS both (the keeper\'s two .catch arms: never left unsent, never silent)', D.t);
   // RED: the keeper as lined (the door's wait cut out) — the address goes before the watch or the hold is asked
   let ksD = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
   const i0 = ksD.indexOf('          // B-23e3 unit (a) (主开发 r9690 / r9705'), i1 = i0 < 0 ? -1 : ksD.indexOf('          // lane site-reset-windows: the url is NAVIGATED, never waited for', i0);

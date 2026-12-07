@@ -1415,6 +1415,50 @@ console.log('⑩ the lent passkey\'s clean-up (moved from test-browser-passkey �
     ok(daR.order[0] === 'the door sends' && daR.adds >= 2,
       'B-23e3 unit (a) r9787 RED «the flag alone» (unit (a) as lined): whenArmed answers while the arm\'s pairing is out, and the ask in the first script of the tab then sent meets it with NO authenticator (the gate pairs a second one for it)', daR);
   }
+  // B-23e3 unit (a)'s small follow (主开发 r9875 (b)): NO WAIT THAT CANNOT BE WON in whenArmed — (i) an arm that FAILED (its binding
+  // refused: armHook ends unarmed and nothing arms the tab again until it attaches again) is answered at once, «the arm failed»; (ii) a tab
+  // CLOSED during the wait is answered at once, «the tab went». Judged by ORDER against the world's own clock: each answer comes before
+  // the clock is moved past its bound (moved only after a few looks). RED: unit (a) as lined (both lines cut) waits for the bound
+  {
+    const lateLeg = async (modPath) => {
+      const out = {};
+      {   // (i) the failed arm
+        const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+        X.world.fail = new Map([['Runtime.addBinding', 'refused by the world']]);   // the hook's binding refused: the arm's own first command (only the passkey arm asks it)
+        X.D.arm(PID); await until2(() => X.w() && X.w().state === 'open', 2000);
+        await until2(() => { const e = X.w() && X.w().targets.get('T1'); return X.calls('Runtime.addBinding').length > 0 && !!e && !e.pk.arming; }, 2000);
+        const order = [], p = X.D.whenArmed(PID, 'T1', { ms: 60 }).then((v) => { order.push('answered'); return v; });
+        await until2(() => order.length > 0, 300);   // a few looks; the world's clock has not moved
+        order.push('the clock moved'); X.step(100);
+        out.failed = { v: await p, order };
+        X.D.shutdown();
+      }
+      {   // (ii) the tab closed during the wait (its arm held out)
+        const X = world2({ holders: 'agent', print: false, ...(modPath ? { modPath } : {}) });
+        X.world.hold = new Set(['Runtime.enable']); X.world.held = [];
+        X.D.arm(PID); await until2(() => X.world.held.length > 0, 2000);
+        const order = [], p = X.D.whenArmed(PID, 'T1', { ms: 60 }).then((v) => { order.push('answered'); return v; });
+        await sleep2(30);   // the tab seen by a few looks first
+        X.f.push({ method: 'Target.targetDestroyed', params: { targetId: 'T1' } });
+        await until2(() => order.length > 0, 300);
+        order.push('the clock moved'); X.step(100);
+        out.gone = { v: await p, order };
+        X.world.hold = null; for (const f of X.world.held.splice(0)) f();
+        X.D.shutdown();
+      }
+      return out;
+    };
+    const lt = await lateLeg(null);
+    ok(lt.failed.order[0] === 'answered' && lt.failed.v.armed === false && /the arm failed/.test(String(lt.failed.v.why)) && lt.gone.order[0] === 'answered' && lt.gone.v.armed === false && /the tab went/.test(String(lt.gone.v.why)),
+      'B-23e3 unit (a)\'s small follow (r9875 (b)): no wait that cannot be won — an arm that FAILED answers «not armed: the arm failed» and a tab CLOSED during the wait answers «the tab went», each at once, before the world\'s clock moved past the bound', lt);
+    const dsL2 = fs.readFileSync(path.join(REPO, 'src/server/browser-dialogs.js'), 'utf8');
+    const asLined = mutantCopies('browser-passkey-late-answers', REPO).write('src/server/browser-dialogs.js', anchored(anchored(dsL2,
+      "if (e) seen = true; else if (seen) return done({ armed: false, why: 'the tab went (closed during the wait)' });", '', 'late-answers: the gone tab waited for'),
+      "if (e && e.pk && e.pk.armDone && !e.pk.armed && !e.pk.arming) return done({ armed: false, why: 'the arm failed (nothing arms this tab again until it attaches again)' });", '', 'late-answers: the failed arm waited for'), 'late-answers-as-lined');
+    const ltR = await lateLeg(asLined);
+    ok(ltR.failed.order[0] === 'the clock moved' && ltR.gone.order[0] === 'the clock moved',
+      'B-23e3 unit (a)\'s small follow RED «unit (a) as lined»: the failed arm and the closed tab are each answered only at the bound, after the world\'s clock moved — a wait that cannot be won', ltR);
+  }
 }
 
 clearInterval(keepAlive);
