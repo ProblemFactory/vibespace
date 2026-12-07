@@ -57,6 +57,15 @@ console.log('② the ratio (F1): dpr × scale against the image\'s height over t
   const none = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 0, imageH: 693 });
   ok(base.ok && pinch.ok && Math.abs(pinch.ratio - 2) < 1e-9, 'the measured base (1050×693 at scale 1) and the measured pinch (scale 2, the image twice the viewport) both pass', { base, pinch });
   ok(!off.ok && off.why === 'ratio' && !none.ok && none.why === 'ratio', 'a picture 1 % off its scale, or a number not read, is NOT TAKEN (ratio)', { off, none });
+  // 主开发 r9891: THE WINDOW, both axes — a scroll bar inside the window at each real ratio (the fourth real read: the visual viewport 798,
+  // the window and the picture 813); a true mismatch (another session's emulation) still refused
+  const bar = [1, 2, 1.5].map((d) => P.ratioVerdict({ scale: 1, dpr: d, viewportH: 798, innerH: 813, innerW: 600, imageH: Math.round(813 * d), imageW: 600 * d }));
+  const side = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 600, innerH: 600, innerW: 800, imageH: 600, imageW: 800 });
+  const emu = P.ratioVerdict({ scale: 1, dpr: 2, viewportH: 900, innerH: 900, innerW: 600, imageH: 1200, imageW: 1600 }), wide = P.ratioVerdict({ scale: 1, dpr: 1, viewportH: 813, innerH: 813, innerW: 600, imageH: 813, imageW: 800 });
+  ok(bar.every((v) => v.ok) && bar.map((v) => v.ratio).join() === '1,2,1.5' && side.ok, 'a scroll bar INSIDE the window, on either axis, at ratio 1, 2 and 1.5: taken; each box mapped by the scale × the ratio', { bar, side });
+  ok(!emu.ok && emu.why === 'ratio' && !wide.ok && wide.why === 'ratio', 'a true mismatch — a picture of another size than the window at its ratio (another session\'s emulation), or wider than the window — still NOT TAKEN (ratio)', { emu, wide });
+  const RED = MC.load('src/browser-peer-picture.js', anchored(PSRC, "  const winH = Number(innerH) > 0 ? Number(innerH) : Number(viewportH) * s;", "  const winH = Number(viewportH) * s;", 'the visual viewport'), 'ratio-visual-viewport');
+  ok(!RED.ratioVerdict({ scale: 1, dpr: 1, viewportH: 798, innerH: 813, innerW: 600, imageH: 813, imageW: 600 }).ok, 'RED (a copy judging the visual viewport, as the fourth real read had it): a page that scrolls sideways is refused — ② reads it');
 }
 
 console.log('③ the size before any decode, and as it leaves');

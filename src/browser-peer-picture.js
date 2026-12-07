@@ -69,7 +69,7 @@ const PICTURE_BOUNDS = Object.freeze({
 const PICTURE_CODES = Object.freeze(['picture_busy', 'picture_too_large', 'picture_unreadable']);
 /** why a picture was NOT TAKEN (picture_unreadable's closed reasons: logged and counted on the owning side, never page text) */
 const UNREADABLE_WHYS = Object.freeze({
-  ratio: 'the picture\'s pixels do not match the page\'s own scale (a page with a scroll bar across its bottom is refused here: the picture holds the bar, the page\'s own viewport does not)',
+  ratio: 'the picture\'s pixels do not match the page\'s own window at its device ratio (a scroll bar is inside the window: a page that scrolls sideways is taken)',
   moved: 'the page changed between the reads around the capture',
   slow: 'a read or the bracket passed its bound',
   open_field: 'a list or picker is open — it may paint outside its own box',
@@ -83,13 +83,20 @@ const UNREADABLE_WHYS = Object.freeze({
   secret_on_page: 'a secret the vault filled stands on this profile — the page may paint it where no field\'s box covers it',
 });
 
-/** the ratio of one capture (F1): the layout metrics' scale × the device ratio must equal the image's height over the visual viewport's */
-function ratioVerdict({ scale, dpr, viewportH, imageH } = {}) {
-  const s = Number(scale), d = Number(dpr), vh = Number(viewportH), ih = Number(imageH);
-  if (!(s > 0) || !(d > 0) || !(vh > 0) || !(ih > 0)) return { ok: false, why: 'ratio', error: 'a number of the capture was not read' };
-  const want = s * d, got = ih / vh;
-  const off = Math.abs(got - want) / want;
-  return off <= PICTURE_BOUNDS.ratioTolerance ? { ok: true, ratio: got, want } : { ok: false, why: 'ratio', ratio: got, want, off };
+/** the ratio of one capture (F1; 主开发 r9891): the picture is the WINDOW — the page's inner width and height (a scroll bar on either axis
+ *  INSIDE it) times its device ratio, on BOTH axes, ±0.5 %; a true mismatch (another session's emulation, a picture of something else) is
+ *  refused. A read with no inner size judges the visual viewport × its scale (the measured pinch: 346.5 × 2 = the window's 693). Each
+ *  box is mapped by the scale × the device ratio (`ratio`). The visual viewport alone left a horizontal scroll bar out of the window
+ *  and refused every page that scrolls sideways (the fourth real read: 798 against 813) */
+function ratioVerdict({ scale, dpr, viewportH, imageH, innerH, innerW, imageW } = {}) {
+  const s = Number(scale), d = Number(dpr), ih = Number(imageH);
+  const winH = Number(innerH) > 0 ? Number(innerH) : Number(viewportH) * s;
+  if (!(s > 0) || !(d > 0) || !(winH > 0) || !(ih > 0)) return { ok: false, why: 'ratio', error: 'a number of the capture was not read' };
+  const offH = Math.abs(ih / winH - d) / d;
+  const winW = Number(innerW), iw = Number(imageW);
+  const offW = winW > 0 && iw > 0 ? Math.abs(iw / winW - d) / d : 0;
+  const off = Math.max(offH, offW);
+  return off <= PICTURE_BOUNDS.ratioTolerance ? { ok: true, ratio: s * d, want: d, got: ih / winH } : { ok: false, why: 'ratio', ratio: ih / winH, want: d, off };
 }
 
 /** the size of a capture from its PNG header, BEFORE any decode; and of the covered picture as it leaves */
@@ -134,7 +141,7 @@ function bracketVerdict(before, after, { wholeMs = 0, readsMs = [] } = {}) {
   if (!(Number(wholeMs) <= PICTURE_BOUNDS.wholeMs) || (Array.isArray(readsMs) ? readsMs : []).some((m) => !(Number(m) <= PICTURE_BOUNDS.readMs))) return { ok: false, why: 'slow' };
   const a = before || {}, b = after || {};
   const va = a.viewport || {}, vb = b.viewport || {};
-  if (va.w !== vb.w || va.h !== vb.h || va.scale !== vb.scale || a.dpr !== b.dpr) return { ok: false, why: 'moved' };
+  if (va.w !== vb.w || va.h !== vb.h || va.scale !== vb.scale || a.dpr !== b.dpr || (Number(va.iw) || 0) !== (Number(vb.iw) || 0) || (Number(va.ih) || 0) !== (Number(vb.ih) || 0)) return { ok: false, why: 'moved' };
   if ((Number(va.x) || 0) !== (Number(vb.x) || 0) || (Number(va.y) || 0) !== (Number(vb.y) || 0)) return { ok: false, why: 'moved' };   // C3: a pan of the visual viewport
   if ((Number(a.closed) || 0) !== (Number(b.closed) || 0)) return { ok: false, why: 'moved' };
   if ((Number(a.childFrames) || 0) !== (Number(b.childFrames) || 0) || (Number(a.owners) || 0) !== (Number(b.owners) || 0)) return { ok: false, why: 'frame' };
@@ -193,7 +200,7 @@ function pictureReadSource() {
   return `(() => {
   const vv = window.visualViewport;
   const m = (el, s) => { try { return el.matches(s); } catch (e) { return false; } };
-  const out = { viewport: { w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight, scale: vv ? vv.scale : 1, x: vv ? vv.offsetLeft : 0, y: vv ? vv.offsetTop : 0 }, dpr: devicePixelRatio, designMode: String(document.designMode).toLowerCase() === 'on', focus: null, fields: [], frames: [] };
+  const out = { viewport: { w: vv ? vv.width : innerWidth, h: vv ? vv.height : innerHeight, scale: vv ? vv.scale : 1, x: vv ? vv.offsetLeft : 0, y: vv ? vv.offsetTop : 0, iw: innerWidth, ih: innerHeight }, dpr: devicePixelRatio, designMode: String(document.designMode).toLowerCase() === 'on', focus: null, fields: [], frames: [] };
   let a = document.activeElement;
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
   const roots = [document];

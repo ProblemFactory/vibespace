@@ -9,8 +9,10 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //      (this suite's own read of the page, × the ratio) is the cover's grey; the page's own words beside them are not.
 //   ② FRAMES OF EVERY KIND (r9750's must): an object holding a form, an embed holding a form, an iframe of the same site and one of
 //      another site — each NOT TAKEN (frame), no picture.
-//   ③ A HORIZONTAL SCROLL BAR (r9750 (f)): the page wider than its viewport — measured: NOT TAKEN by the ratio, or taken with every field
-//      covered; never a picture whose cover missed a field (said which, with the numbers).
+//   ③ A PAGE THAT SCROLLS SIDEWAYS (r9891): its scroll bar inside the window — TAKEN at each real ratio (1, 2, 1.5) with every field
+//      covered (the ratio verdict judges the WINDOW on both axes; the visual viewport alone refused every such page).
+//   ⑤ (r9896) A RIGHT-TO-LEFT page with a vertical scroll bar at ratio 1 and 2: where the bar stands (said, by the picture's own
+//      pixels) and every field's box covered there — a box mapped from the wrong edge by a bar's width would leave a strip bare.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, taken or NOT TAKEN by its read's bound, and the loop's worst delay — the loop never held past 250 ms.
 // Run: node scripts/test-browser-picture-real.mjs
@@ -53,6 +55,8 @@ const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.inne
   '/iframe-same': page(`<p>a frame of this site</p><iframe src="/form" width="300" height="80"></iframe>`),
   '/iframe-other': null,   // its other site's address is known once the server listens
   '/wide': page(`<div style="width:3000px;height:20px;background:#ddf"></div><input type="text" value="typed beside a wide page">`),
+  // r9896: a RIGHT-TO-LEFT page with a vertical scroll bar — fields at both edges below an empty band (the band's edge columns say where the bar stands)
+  '/rtl': `<!doctype html><html dir="rtl"><meta name="viewport" content="width=device-width">${STYLE}<body style="margin:0;background:#fff"><div style="height:3000px"></div><input type="text" value="typed at the left edge" style="position:absolute;top:300px;left:0;width:160px"><input type="text" value="typed at the right edge" style="position:absolute;top:360px;right:0;width:160px"><textarea style="position:absolute;top:420px;left:200px">typed in the middle</textarea></body></html>`,
   '/large': page(`<input type="text" value="among many"><div id="many"></div><script>const m = document.getElementById('many'); for (let i = 0; i < 20000; i++) { const s = document.createElement('span'); s.textContent = i % 10; m.appendChild(s); }</script>`),
 };
 const srv = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); const body = PAGES[u.pathname]; if (!body) { res.writeHead(404); res.end(); return; } res.setHeader('content-type', 'text/html'); res.end(body); });
@@ -145,17 +149,36 @@ for (const p of ['/object', '/embed', '/iframe-same', '/iframe-other']) {
   try { const r = await take(t); ok(!r.ok && r.code === 'picture_unreadable' && r.why === 'frame' && !r.png, `${p}: NOT TAKEN (frame) — no picture`, r); } finally { t.close(); }
 }
 
-console.log('③ a horizontal scroll bar — measured');
-{
-  const t = await tab('/wide', B1);
+console.log('③ a page that scrolls sideways (a scroll bar inside the window) at each real ratio — TAKEN with every field covered (r9891)');
+for (const B of [B1, B2, B15]) {
+  const t = await tab('/wide', B);
   try {
     const b = await t.ev(BOXES);
     const vv = await t.ev('({ h: visualViewport.height, ih: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, ch: document.documentElement.clientHeight })');
     const r = await take(t);
     const img = r.ok ? PNG.decode(r.png) : null;
     const bad = img ? (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).map((x) => uncovered(img, x, r.ratio)).reduce((a, n) => a + n, 0) : 0;
-    console.log(`  · ③ MEASURE: the page ${vv.sw} CSS px wide in a viewport of ${vv.cw}; the visual viewport ${vv.h} px high, innerHeight ${vv.ih}, the layout's client height ${vv.ch} — ${r.ok ? `TAKEN, ${r.width}×${r.height}, ratio ${r.ratio}, ${bad} field pixels uncovered` : said(r)}`);
-    ok((!r.ok && r.why === 'ratio') || (r.ok && bad === 0), 'a page with a scroll bar across its bottom: NOT TAKEN by the ratio, or taken with every field covered — never a picture whose cover missed a field', { r: r.ok ? 'taken' : r.why, bad });
+    console.log(`  · ③ MEASURE at device ratio ${B.dpr}: the page ${vv.sw} CSS px wide in a viewport of ${vv.cw}; the visual viewport ${vv.h} px high, innerHeight ${vv.ih}, the layout's client height ${vv.ch} — ${r.ok ? `TAKEN, ${r.width}×${r.height}, ratio ${r.ratio}, ${bad} field pixels uncovered` : said(r)}`);
+    ok(r.ok === true && !!img && bad === 0 && (b.boxes || []).filter((x) => !SHOWN.includes(x.t)).length >= 1, `device ratio ${B.dpr}: a page that scrolls sideways (its scroll bar inside the window) is TAKEN, every field covered`, { r: r.ok ? 'taken' : r, bad });
+  } finally { t.close(); }
+}
+
+console.log('⑤ a right-to-left page with a vertical scroll bar (r9896) — where the bar stands, and every field\'s box still covered');
+for (const B of [B1, B2]) {
+  const t = await tab('/rtl', B);
+  try {
+    const b = await t.ev(BOXES);
+    const geo = await t.ev('({ dir: getComputedStyle(document.documentElement).direction, bar: innerWidth - document.documentElement.clientWidth, htmlLeft: document.documentElement.getBoundingClientRect().left, iw: innerWidth, cw: document.documentElement.clientWidth })');
+    const r = await take(t);
+    const img = r.ok ? PNG.decode(r.png) : null;
+    const rows = img ? (b.boxes || []).map((x) => [x.t, Math.round(x.x), uncovered(img, x, r.ratio)]) : [];
+    // where the bar stands, by the picture's own pixels: the empty band's left and right edge columns (white page, a bar is not white)
+    const notWhite = (x0, x1) => { let n = 0; if (!img) return -1; for (let y = 0; y < Math.min(img.height, Math.round(200 * r.ratio)); y++) for (let x = Math.max(0, x0); x < Math.min(img.width, x1); x++) { const o = (y * img.width + x) * img.channels; if (img.pixels[o] < 240 || img.pixels[o + 1] < 240 || img.pixels[o + 2] < 240) n++; } return n; };
+    const w = img ? img.width : 0, strip = Math.max(1, Math.round(geo.bar * (r.ratio || 1)));
+    const left = notWhite(0, strip), right = notWhite(w - strip, w);
+    const side = !img ? 'not read' : left > right ? 'the LEFT' : right > left ? 'the RIGHT' : 'neither edge (no bar painted)';
+    console.log(`  · ⑤ MEASURE at device ratio ${B.dpr}: direction ${geo.dir}; the bar ${geo.bar} CSS px (innerWidth ${geo.iw}, clientWidth ${geo.cw}), the root's left ${geo.htmlLeft}; by the picture's pixels the bar stands on ${side} (not-white pixels, left strip ${left}, right strip ${right}) — ${said(r)}; fields (kind, left CSS px, uncovered pixels): ${JSON.stringify(rows)}`);
+    ok(r.ok === true && rows.length === 3 && rows.every(([, , n]) => n === 0), `device ratio ${B.dpr}: a right-to-left page with its vertical scroll bar on ${side} is TAKEN and every field's box is covered there (no strip of a field bare)`, { r: r.ok ? 'taken' : r, rows });
   } finally { t.close(); }
 }
 
