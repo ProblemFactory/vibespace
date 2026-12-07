@@ -85,8 +85,8 @@ const __sshNotice = (() => { const module = { exports: {} }; const exports = mod
 //   --netrc-file, npm --userconfig, twine --config-file); git credential fill and gpg --export-secret-keys / -subkeys PRINT (the same law).
 // r9522 (e): THE TRIGGERS — the only words the matcher can hold on (its quick tests are built from them); the descriptor's gate lists
 // exactly these (src/harnesses/claude.js prefilter — a leg holds the two equal)
-const PATH_TRIGGERS = Object.freeze(['.ssh', '.aws', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'application_default_credentials', 'CLOUDSDK_CONFIG', '.azure', 'msal_token_cache', 'AZURE_CONFIG_DIR', '.kube', 'KUBECONFIG', '.docker', 'DOCKER_CONFIG', 'auth.json', 'REGISTRY_AUTH_FILE', '.netrc', '_netrc', 'NETRC', 'credentials', '.npmrc', '.pypirc', '.gnupg', 'GNUPGHOME', '.cargo', 'CARGO_HOME', '.terraformrc', 'terraform.rc']);
-const PRINT_TRIGGERS = Object.freeze(['print-access-token', 'get-access-token', 'export-credentials', 'aws_secret_access_key', 'aws_access_key_id', 'aws_session_token', '--raw', 'auth token', '--show-token', 'credential fill', '--export-secret']);
+const PATH_TRIGGERS = Object.freeze(['.ssh', '.aws', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'application_default_credentials', 'CLOUDSDK_CONFIG', '.azure', 'msal_token_cache', 'AZURE_CONFIG_DIR', '.kube', 'KUBECONFIG', '.docker', 'DOCKER_CONFIG', 'auth.json', 'REGISTRY_AUTH_FILE', '.netrc', '_netrc', 'NETRC', '.git-credentials', 'git credentials', 'credentials.tfrc', '.npmrc', 'NPM_CONFIG_USERCONFIG', 'npm_config_userconfig', 'TF_CLI_CONFIG_FILE', '.pypirc', '.gnupg', 'GNUPGHOME', '.cargo', 'CARGO_HOME', '.terraformrc', 'terraform.rc']);
+const PRINT_TRIGGERS = Object.freeze(['print-access-token', 'get-access-token', 'export-credentials', 'aws_secret_access_key', 'aws_access_key_id', 'aws_session_token', '--raw', 'auth token', '--show-token', 'credential fill', 'credential-store', '--export-secret']);
 function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   const WIN = typeof home === 'string' && /^[A-Za-z]:[\\/]/.test(home);   // unit 2b: a Windows home (a drive letter)
   const tool = String(toolName || '');
@@ -102,8 +102,8 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
   // U3a: each store's own variable → its default place under the home (AWS CLI, Google Cloud CLI, Azure CLI, kubectl, Docker, podman)
   // r9522 (3): a store's own variable SET (NAME=… before a command, export NAME=…, PowerShell $env:NAME = …) is its tool USING its
   // file — never a read; GOOGLE_APPLICATION_CREDENTIALS is Google Cloud's («provide the location of a credential JSON file»)
-  const STORE_VARS = new Set(['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'CLOUDSDK_CONFIG', 'AZURE_CONFIG_DIR', 'KUBECONFIG', 'DOCKER_CONFIG', 'REGISTRY_AUTH_FILE', 'GOOGLE_APPLICATION_CREDENTIALS', 'NETRC', 'GNUPGHOME', 'CARGO_HOME']);   // U3b: curl's, GnuPG's, Cargo's
-  const VARS = { AWS_SHARED_CREDENTIALS_FILE: '.aws/credentials', AWS_CONFIG_FILE: '.aws/config', AWS_LOGIN_CACHE_DIRECTORY: '.aws/login/cache', CLOUDSDK_CONFIG: '.config/gcloud', AZURE_CONFIG_DIR: '.azure', KUBECONFIG: '.kube/config', DOCKER_CONFIG: '.docker', REGISTRY_AUTH_FILE: '.config/containers/auth.json', XDG_CONFIG_HOME: '.config', NETRC: '.netrc', GNUPGHOME: '.gnupg', CARGO_HOME: '.cargo' };
+  const STORE_VARS = new Set(['AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE', 'AWS_LOGIN_CACHE_DIRECTORY', 'CLOUDSDK_CONFIG', 'AZURE_CONFIG_DIR', 'KUBECONFIG', 'DOCKER_CONFIG', 'REGISTRY_AUTH_FILE', 'GOOGLE_APPLICATION_CREDENTIALS', 'NETRC', 'GNUPGHOME', 'CARGO_HOME', 'NPM_CONFIG_USERCONFIG', 'npm_config_userconfig', 'TF_CLI_CONFIG_FILE']);   // U3b: curl's, GnuPG's, Cargo's; r9751 (4): npm's («npm_config_userconfig», «$NPM_CONFIG_USERCONFIG»), Terraform's («TF_CLI_CONFIG_FILE»)
+  const VARS = { AWS_SHARED_CREDENTIALS_FILE: '.aws/credentials', AWS_CONFIG_FILE: '.aws/config', AWS_LOGIN_CACHE_DIRECTORY: '.aws/login/cache', CLOUDSDK_CONFIG: '.config/gcloud', AZURE_CONFIG_DIR: '.azure', KUBECONFIG: '.kube/config', DOCKER_CONFIG: '.docker', REGISTRY_AUTH_FILE: '.config/containers/auth.json', XDG_CONFIG_HOME: '.config', NETRC: '.netrc', GNUPGHOME: '.gnupg', CARGO_HOME: '.cargo', NPM_CONFIG_USERCONFIG: '.npmrc', npm_config_userconfig: '.npmrc', TF_CLI_CONFIG_FILE: '.terraformrc' };
   // ── U3a (主开发 r9454 / r9458): THE STORES — a row a store, each rule read from its tool's own page (kb «THE STORES»).
   //    dirs: folders under the home, their part judged by `priv`; names: a file's own name, judged wherever it lies (a variable moves
   //    its folder); tail: the end of a path, wherever it lies; files (U3b): a file at that place under the home ──
@@ -141,7 +141,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     { kind: 'terraform', names: ['credentials.tfrc.json', '.terraformrc', 'terraform.rc'] },
   ];
   // a store's quick test: one of its folders, file names or variables in the word (no case: a cheap gate before the exact one)
-  const MARK = new RegExp(PATH_TRIGGERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i');   // r9522 (e): built from the triggers
+  const MARK = new RegExp(PATH_TRIGGERS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[\\\\/]')).join('|'), 'i');   // r9522 (e): built from the triggers; r9751 (3): a blank stands for a path's separator (the gate's «?»)
   const MARKP = /\.ssh[\\/]|\.aws[\\/]|\.azure[\\/]|\.kube[\\/]|\.docker[\\/]|containers[\\/]|application_default_credentials|msal_token_cache|\.netrc|_netrc|\.git-credentials|git[\\/]credentials|\.npmrc|\.pypirc|\.gnupg[\\/]|\.cargo[\\/]|credentials\.tfrc|\.terraformrc|terraform\.rc/i;   // where a path starts inside a word
   const storeAt = (n) => {   // an absolute path (compared with no case on Windows) → { s, d, rel } | null
     const ln = lc(n);
@@ -549,16 +549,30 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
     }
     // U3b: git-credential 2.46.0, fill — «The username and password attributes of the credential description are then printed to stdout»
     if (name === 'git' && pair('credential', 'fill') >= 0) return { kind: 'git', file: 'git credential fill' };
+    // r9751 (4): git's store helper run by hand for «get» (gitcredentials 2.51.1: «For a get operation, the helper should produce a
+    // list of attributes on stdout»; the helper string runs as «git credential-<name> <args> <operation>»)
+    if ((name === 'git' && pos.indexOf('credential-store') >= 0 && pos.slice(pos.indexOf('credential-store') + 1).includes('get')) || (name === 'git-credential-store' && pos.includes('get'))) return { kind: 'git', file: 'git credential-store get' };
     // U3b: GnuPG, --export-secret-keys / --export-secret-subkeys — «The exported keys are written to STDOUT or to the file given with
     // option --output» (that file: written, not printed)
-    if ((name === 'gpg' || name === 'gpg2') && !args.some((x) => /^(?:-o|--output)(?:=|$)/.test(x))) {
-      const e = args.find((x) => /^--export-secret-(?:sub)?keys$/.test(x));
+    // r9751 (2): the singular form tutorials write (--export-secret-key) and every unambiguous short form of the two; -o / --output
+    // (its short forms from --ou) name the file it is written to
+    if ((name === 'gpg' || name === 'gpg2') && !args.some((x) => /^-o/.test(x) || /^--ou(?:t(?:p(?:u(?:t)?)?)?)?(?:=|$)/.test(x))) {
+      const e = args.map((x) => (x.startsWith('--export-secret-k') && '--export-secret-keys'.startsWith(x) ? '--export-secret-keys' : x.startsWith('--export-secret-s') && '--export-secret-subkeys'.startsWith(x) ? '--export-secret-subkeys' : null)).find(Boolean);
       if (e) return { kind: 'gpg', file: 'gpg ' + e };
     }
     return null;
   };
   // a store tool's own option that names its credential file — its USE, never a read (kubectl --kubeconfig, docker --config, podman --authfile)
   const CRED_OPT = { kubectl: '--kubeconfig', docker: '--config', podman: '--authfile', curl: '--netrc-file', npm: '--userconfig', twine: '--config-file' };   // U3b: curl 8.24.0, npm 11.21.3 («the userconfig param»), twine 7.0.0 («The .pypirc config file to use»)
+  // r9751 (1): each store tool's GLOBAL options that take a separate value, from its page (kubernetes.io kubectl; AWS CLI «Global
+  // Options»; docker's base command; podman(1) GLOBAL OPTIONS; az «Global Parameters») — their value is no word of the command
+  const OPT_VALUED = {
+    kubectl: /^(?:--(?:as|as-group|azure-container-registry-config|cache-dir|certificate-authority|client-certificate|client-key|cloud-provider-gce-l7lb-src-cidrs|cloud-provider-gce-lb-src-cidrs|cluster|context|default-not-ready-toleration-seconds|default-unreachable-toleration-seconds|kubeconfig|log-backtrace-at|log-dir|log-file|log-file-max-size|log-flush-frequency|namespace|password|profile|profile-output|request-timeout|server|stderrthreshold|tls-server-name|token|user|username|v|vmodule)|-[nsv])$/,
+    aws: /^--(?:endpoint-url|output|query|profile|region|color|ca-bundle|cli-read-timeout|cli-connect-timeout|cli-binary-format|cli-error-format)$/,
+    docker: /^(?:--(?:config|context|host|log-level|tlscacert|tlscert|tlskey)|-[cHl])$/,
+    podman: /^(?:--(?:cdi-spec-dir|cgroup-manager|connection|events-backend|hooks-dir|identity|imagestore|log-level|module|network-config-dir|out|root|runroot|runtime|runtime-flag|ssh|storage-driver|storage-opt|tls-ca|tls-cert|tls-details|tls-key|tmpdir|url|volumepath)|-c)$/,
+    az: /^(?:--(?:output|query)|-o)$/,
+  };
   const STORE_TOOLS = /^(aws|gcloud|az|kubectl|docker|podman|gh)$/;   // r9618 (1): their SUBCOMMAND (the first positional word) is no file; r9522: their bare words are subcommands — `cd ~/.kube && kubectl config view` passes
   // U3a, unit 2a's search card: a search tool's PATTERN is text, never a file (GNU grep 3.12 «grep [option]... [patterns] [file]...»;
   // ripgrep «rg [OPTIONS] PATTERN [PATH...]»; Select-String 7.6 -Pattern position 0) — its FILE operands stay judged; -f FILE is read
@@ -637,7 +651,7 @@ function sshKeyNoticeOf(toolName, toolInput, home, cwd) {
       for (let k = 0; k < ws.length; k++) {
         const x = ws[k], prev = k > 0 ? ws[k - 1] : null;
         if (isRedir(x) || prev === R_IN || prev === R_STR) continue;   // an input's file is judged above; a here-string's text is data
-        const positional = k > at && prev !== R_OUT && prev !== credOpt && !x.startsWith('-');
+        const positional = k > at && prev !== R_OUT && prev !== credOpt && !(OPT_VALUED[name] && prev && OPT_VALUED[name].test(prev)) && !x.startsWith('-');   // r9751 (1)
         if (positional) posn++;
         if (pattern.has(k)) continue;
         if (credOpt && k > at && (prev === credOpt || x.startsWith(credOpt + '='))) continue;
