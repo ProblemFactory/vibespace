@@ -19,6 +19,12 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 //   EVERY TAKEN SCENE (①, ③, ⑤, ⑥) is also judged BY THE SUITE ITSELF (r9999 (1)): the fields' loud text colour counted over the WHOLE
 //      picture reads nought, and the product's ratio equals the page's own device ratio × its scale — a cover shifted by a bar's width
 //      would move the box-by-box check with it and stay green.
+//   ⑦ C6 MEASURE (主开发 r10032 / r10049), a measure only (no product line reads it yet): an object and an embed of each kind (a PNG typed
+//      and untyped, an SVG, an HTML page of this site and of another, a PDF, an unknown plugin type, a missing resource with its fallback
+//      field, no data) — per element the browser's four facts printed side by side (A the pierce's owner mark, B the frame tree's children
+//      by DOM.getFrameOwner, C the attached targets by DOM.getFrameOwner, D the page world's contentWindow) with what was drawn under its
+//      box; an iframe of this site and of another as the CONTROLS (a fact that names neither a document is struck); THE LOADING OBJECT,
+//      its answer held — the facts and the pixels under its box while it loads, the browser's events, then after it came.
 //   ④ THE LOOP (r9750 (d)): a large page (20 000 elements) asked while the hub's own loop is watched (perf_hooks' delay monitor): the
 //      figure said — the take's time, and the loop's worst delay — the loop never held past 250 ms; the picture taken, or (r9999 (2))
 //      NOT TAKEN by its read's bound: the size leg a skip said by name, never a green leg.
@@ -67,13 +73,46 @@ const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.inne
   '/rtl': `<!doctype html><html dir="rtl"><meta name="viewport" content="width=device-width">${STYLE}<body style="margin:0;background:#fff"><div style="height:3000px"></div><input type="text" value="typed at the left edge" style="position:absolute;top:300px;left:0;width:160px"><input type="text" value="typed at the right edge" style="position:absolute;top:360px;right:0;width:160px"><textarea style="position:absolute;top:420px;left:200px">typed in the middle</textarea></body></html>`,
   '/large': page(`<input type="text" value="among many"><div id="many"></div><script>const m = document.getElementById('many'); for (let i = 0; i < 20000; i++) { const s = document.createElement('span'); s.textContent = i % 10; m.appendChild(s); }</script>`),
 };
-const srv = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); const body = PAGES[u.pathname]; if (!body) { res.writeHead(404); res.end(); return; } res.setHeader('content-type', 'text/html'); res.end(body); });
+// ⑦ C6 MEASURE: the resources an object or an embed may hold, each by its own type; the HELD answer (a document that comes late)
+const RAW = {};
+const HELD = [];
+const releaseHeld = () => { for (const r of HELD.splice(0)) { try { r.setHeader('content-type', 'text/html'); r.end(PAGES['/form']); } catch {} } };
+const srv = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); if (u.pathname === '/held.html') { HELD.push(res); return; } const raw = RAW[u.pathname]; if (raw) { res.setHeader('content-type', raw[0]); res.end(raw[1]); return; } const body = PAGES[u.pathname]; if (!body) { res.writeHead(404); res.end(); return; } res.setHeader('content-type', 'text/html'); res.end(body); });
 const PORT = await freePort();
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
 PAGES['/iframe-other'] = page(`<p>a frame of another site</p><iframe src="http://localhost:${PORT}/form" width="300" height="80"></iframe>`);
 // r9999: frames kept inside TEMPLATEs until a click — a video of another site in the light tree's, an embed in an open shadow root's
 PAGES['/template'] = page(`<p id="words">The page's own words</p><input type="text" value="typed beside a template"><textarea>typed lines beside it</textarea><template id="later"><iframe src="http://localhost:${PORT}/form" width="300" height="80"></iframe></template><div id="host"></div><script>
 const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.innerHTML = ${JSON.stringify(STYLE + '<input type="email" value="shadow@example.test"><template><embed src="/form" type="text/html" width="300" height="80"></template>')};</script>`);
+/** a one-page PDF of a few words (its cross-reference offsets counted here) */
+function tinyPdf() {
+  const stream = 'BT /F1 18 Tf 20 40 Td (a page of a document) Tj ET';
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 260 120] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+RAW['/pic.png'] = ['image/png', PNG.encode({ width: 260, height: 120, channels: 4, pixels: Buffer.alloc(260 * 120 * 4).fill(Buffer.from([0, 170, 0, 255])) })];
+RAW['/pic.svg'] = ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="120"><rect width="260" height="120" fill="#0000ff"/><foreignObject x="10" y="10" width="220" height="40"><input xmlns="http://www.w3.org/1999/xhtml" value="typed inside an svg" style="color:#e00;background:#ffe"/></foreignObject></svg>'];
+RAW['/doc.pdf'] = ['application/pdf', tinyPdf()];
+RAW['/plugin.bin'] = ['application/x-vs-unknown', Buffer.from('not a known plugin')];
+const C6_BOX = 'width="260" height="120"';
+const C6_KINDS = [
+  ['png', `<object id="o-png" data="/pic.png" type="image/png" ${C6_BOX}></object><embed id="e-png" src="/pic.png" type="image/png" ${C6_BOX}>`],
+  ['png-untyped', `<object id="o-png-untyped" data="/pic.png" ${C6_BOX}></object><embed id="e-png-untyped" src="/pic.png" ${C6_BOX}>`],
+  ['svg', `<object id="o-svg" data="/pic.svg" type="image/svg+xml" ${C6_BOX}></object><embed id="e-svg" src="/pic.svg" type="image/svg+xml" ${C6_BOX}>`],
+  ['html-same', `<object id="o-html-same" data="/form" type="text/html" ${C6_BOX}></object><embed id="e-html-same" src="/form" type="text/html" ${C6_BOX}>`],
+  ['html-other', `<object id="o-html-other" data="http://localhost:${PORT}/form" type="text/html" ${C6_BOX}></object><embed id="e-html-other" src="http://localhost:${PORT}/form" type="text/html" ${C6_BOX}>`],
+  ['pdf', `<object id="o-pdf" data="/doc.pdf" type="application/pdf" ${C6_BOX}></object><embed id="e-pdf" src="/doc.pdf" type="application/pdf" ${C6_BOX}>`],
+  ['plugin', `<object id="o-plugin" data="/plugin.bin" type="application/x-vs-unknown" ${C6_BOX}><p>no plugin for it</p></object><embed id="e-plugin" src="/plugin.bin" type="application/x-vs-unknown" ${C6_BOX}>`],
+  ['missing', `<object id="o-missing" data="/missing.png" type="image/png" ${C6_BOX}><input type="text" value="a fallback field"></object><embed id="e-missing" src="/missing.png" type="image/png" ${C6_BOX}>`],
+  ['nodata', `<object id="o-nodata" ${C6_BOX}><input type="text" value="a fallback field"></object><embed id="e-nodata" ${C6_BOX}>`],
+  ['control', `<iframe id="c-same" src="/form" ${C6_BOX}></iframe><iframe id="c-other" src="http://localhost:${PORT}/form" ${C6_BOX}></iframe>`],
+];
+for (const [k, body] of C6_KINDS) PAGES[`/c6-${k}`] = page(`<div id="m">${body}</div>`);
+PAGES['/c6-held'] = page('<div id="slot"></div>');
 // r9854: A REAL DEVICE RATIO, as a holder's page has it — one Chrome a ratio (its window 600 × 900, its device scale its own: the
 // browser's switch, never a session's emulation — the taker captures on a session of ITS own, where another session's emulation does
 // not govern the capture: the first reading refused every page by the ratio)
@@ -86,7 +125,7 @@ async function launch(dpr) {
   browsers.push(b);
   return b;
 }
-const cleanup = () => { for (const b of browsers) { try { b.child.kill('SIGKILL'); } catch {} try { fs.rmSync(b.dir, { recursive: true, force: true }); } catch {} } try { srv.close(); } catch {} };
+const cleanup = () => { releaseHeld(); for (const b of browsers) { try { b.child.kill('SIGKILL'); } catch {} try { fs.rmSync(b.dir, { recursive: true, force: true }); } catch {} } try { srv.close(); } catch {} };
 process.on('exit', cleanup);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(143); });
 const B1 = await launch(1), B2 = await launch(2), B15 = await launch(1.5);
@@ -229,6 +268,107 @@ console.log('⑥ a page that keeps a frame inside a TEMPLATE until a click (r999
     ok(tpls.length === 2 && pf.owners === 0 && r.ok === true && !!img && covered.length === 3 && bad === 0, `a page holding an iframe and an embed only inside TEMPLATEs (the light tree's, an open shadow root's) is TAKEN at device ratio 2 (${said(r)}), its ${covered.length} fields covered — a page with no frame is never refused as one`, { templates: tpls.length, owners: pf.owners, r: r.ok ? 'taken' : r, bad });
     await ownJudge(t, r, img, '⑥ the template page');
   } finally { t.close(); }
+}
+
+// ⑦ C6 MEASURE (主开发 r10032 / r10049) — what tells a document from a picture in an object or an embed, by the browser's own facts; a
+// MEASURE only (no product line reads it yet): per element the four facts side by side and what was drawn under its box; the iframe
+// controls (a fact that cannot name a frame a document is struck); the loading object with its answer held.
+/** a session of this suite's own on the browser's endpoint, the taker's own way (flatten; Page events and the auto-attach on) */
+async function sessionOn(b, targetId) {
+  const ws = new WebSocket(b.ws, { maxPayload: 64 * 1024 * 1024 });
+  await new Promise((r, j) => { ws.on('open', r); ws.on('error', j); });
+  let seq = 0, sid = null; const pend = new Map(), events = [], t0 = Date.now();
+  ws.on('message', (d) => { const m = JSON.parse(d); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); return; } if (m.method && sid && m.sessionId === sid) events.push({ at: Date.now() - t0, method: m.method, params: m.params || {} }); });
+  const raw = (method, params, sessionId) => new Promise((r) => { const id = ++seq; const timer = setTimeout(() => { pend.delete(id); r({ error: { message: 'no answer in 3 s' } }); }, 3000); pend.set(id, (m) => { clearTimeout(timer); r(m); }); ws.send(JSON.stringify({ id, method, params: params || {}, ...(sessionId ? { sessionId } : {}) })); });
+  const at = await raw('Target.attachToTarget', { targetId, flatten: true });
+  sid = at.result ? at.result.sessionId : null;
+  const call = (method, params) => raw(method, params, sid);
+  await call('Page.enable'); await call('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  return { call, events, now: () => Date.now() - t0, close: () => { try { ws.close(); } catch {} } };
+}
+/** the pixels under a box (device ratio 1), by colour: white, the fields' loud red, the PNG's green, the SVG's blue, other */
+function c6Colours(img, box) {
+  const c = { white: 0, loud: 0, green: 0, blue: 0, other: 0 };
+  if (!img || !box) return c;
+  const x0 = Math.max(0, Math.ceil(box.x)), y0 = Math.max(0, Math.ceil(box.y)), x1 = Math.min(img.width, Math.floor(box.x + box.w)), y1 = Math.min(img.height, Math.floor(box.y + box.h));
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = (y * img.width + x) * img.channels, r = img.pixels[o], g = img.pixels[o + 1], bl = img.pixels[o + 2]; if (r >= 240 && g >= 240 && bl >= 240) c.white++; else if (r >= 180 && g <= 70 && bl <= 70) c.loud++; else if (g >= 140 && r <= 60 && bl <= 60) c.green++; else if (bl >= 180 && r <= 60 && g <= 60) c.blue++; else c.other++; }
+  return c;
+}
+/** THE FOUR FACTS for each element id: A the pierce's owner mark (a frameId other than the top's), B the frame tree's children by
+ *  DOM.getFrameOwner, C the attached targets (an iframe-type target's owner by DOM.getFrameOwner), D the page world (contentWindow) */
+async function c6Facts(s, ids) {
+  const ft = await s.call('Page.getFrameTree');
+  const tree = ft.result && ft.result.frameTree;
+  const top = tree && tree.frame ? tree.frame.id : null;
+  const kidsOf = (n) => (n.childFrames || []).flatMap((c) => [c, ...kidsOf(c)]);
+  const kids = tree ? kidsOf(tree) : [];
+  const doc = await s.call('DOM.getDocument', { depth: -1, pierce: true });
+  const node = {};
+  for (const st = [doc.result && doc.result.root].filter(Boolean); st.length;) { const x = st.pop(); const a = x.attributes || []; for (let i = 0; i < a.length; i += 2) if (a[i] === 'id' && ids.includes(a[i + 1])) node[a[i + 1]] = x; for (const c of [...(x.children || []), ...(x.shadowRoots || []), ...(x.contentDocument ? [x.contentDocument] : [])]) st.push(c); }
+  const treeOwners = [];
+  for (const k of kids) { const o = await s.call('DOM.getFrameOwner', { frameId: k.frame.id }); treeOwners.push({ url: k.frame.url, mime: k.frame.mimeType, backend: o.result ? o.result.backendNodeId : null, error: o.error ? o.error.message : null }); }
+  const attached = [];
+  for (const e of s.events.filter((x) => x.method === 'Target.attachedToTarget')) { const ti = e.params.targetInfo || {}; const o = ti.type === 'iframe' ? await s.call('DOM.getFrameOwner', { frameId: ti.targetId }) : null; attached.push({ type: ti.type, url: ti.url, at: e.at, backend: o && o.result ? o.result.backendNodeId : null, error: o && o.error ? o.error.message : null }); }
+  const dv = await s.call('Runtime.evaluate', { expression: `(${JSON.stringify(ids)}).map((id) => { const el = document.getElementById(id); if (!el) return [id, null]; const r = el.getBoundingClientRect(); let svg; try { svg = typeof el.getSVGDocument === 'function' ? el.getSVGDocument() !== null : 'no method'; } catch (e) { svg = 'threw ' + e.name; } return [id, { cw: 'contentWindow' in el ? el.contentWindow !== null : 'no property', cd: 'contentDocument' in el ? el.contentDocument !== null : 'no property', svg, box: { x: r.left, y: r.top, w: r.width, h: r.height } }]; })`, returnByValue: true });
+  const world = Object.fromEntries((dv.result && dv.result.result && dv.result.result.value) || []);
+  const shot = await s.call('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
+  const img = shot.result && shot.result.data ? PNG.decode(Buffer.from(shot.result.data, 'base64')) : null;
+  const rows = ids.map((id) => {
+    const n = node[id] || null, d = world[id] || null, be = n ? n.backendNodeId : null;
+    const tb = treeOwners.filter((o) => be && o.backend === be), ca = attached.filter((o) => be && o.backend === be);
+    return {
+      id, aDoc: !!(n && n.frameId && n.frameId !== top), bDoc: tb.length > 0, cDoc: ca.length > 0, dDoc: !!(d && d.cw === true),
+      A: n ? `${n.frameId ? (n.frameId === top ? 'the top\'s own frame id' : 'a frame id of its own') : 'no frame id'}${n.contentDocument ? ', its document in the pierce' : ''}` : 'no node',
+      B: tb.length ? `owner of ${tb.map((o) => `${o.mime || '?'} ${String(o.url).slice(0, 48)}`).join(' + ')}` : 'owner of none',
+      C: ca.length ? `owner of ${ca.map((o) => `${o.type} ${String(o.url).slice(0, 48)}`).join(' + ')}` : 'owner of none',
+      D: d ? `contentWindow ${d.cw}, contentDocument ${d.cd}, svg document ${d.svg}` : 'no element',
+      drawn: d && img ? c6Colours(img, d.box) : null,
+    };
+  });
+  return { rows, treeOwners, attached, failed: [...treeOwners, ...attached].filter((o) => o.error).map((o) => `${String(o.url).slice(0, 40)} ${o.error}`), shot: !!img };
+}
+const c6Say = (label, f) => {
+  for (const r of f.rows) console.log(`  · C6 MEASURE ${label} ${r.id} — A (the pierce's owner mark) ${r.A}; B (the frame tree) ${r.B}; C (the attach word) ${r.C}; D (the page world) ${r.D}; drawn under its box ${JSON.stringify(r.drawn)}`);
+  console.log(`    ${label}: the frame tree's children ${f.treeOwners.length} (${f.treeOwners.map((o) => `${o.mime || '?'} ${String(o.url).slice(0, 48)}`).join(' + ') || 'none'}); attached targets ${f.attached.length} (${f.attached.map((o) => `${o.type} ${String(o.url).slice(0, 48)}`).join(' + ') || 'none'}); a fact's call that failed: ${f.failed.join('; ') || 'none'}; the capture ${f.shot ? 'read' : 'NOT read'}`);
+};
+const c6Facts4 = (r) => ['A', 'B', 'C', 'D'].filter((F) => r && r[`${F.toLowerCase()}Doc`]);
+
+console.log('⑦ C6 MEASURE (r10032 / r10049): an object and an embed of each kind, and the iframe controls — a document or a picture, by the browser\'s own facts');
+{
+  const says = {};
+  for (const [k] of C6_KINDS) {
+    const ids = k === 'control' ? ['c-same', 'c-other'] : [`o-${k}`, `e-${k}`];
+    const t = await tab(`/c6-${k}`, B1);
+    let s = null;
+    try { s = await sessionOn(B1, t.id); await sleep(200); const f = await c6Facts(s, ids); c6Say(k, f); for (const r of f.rows) says[r.id] = r; } finally { if (s) s.close(); t.close(); }
+  }
+  const ctl = [says['c-same'], says['c-other']];
+  const struck = ['A', 'B', 'C', 'D'].filter((F) => !ctl.some((r) => c6Facts4(r).includes(F)));
+  console.log(`  · C6 MEASURE THE CONTROLS (r10049 (1)): this site's iframe a document by ${c6Facts4(ctl[0]).join(' ') || 'NO fact'}; another site's by ${c6Facts4(ctl[1]).join(' ') || 'NO fact'} — a fact that named NEITHER control a document is struck: ${struck.join(', ') || 'none'}`);
+  console.log(`  · C6 MEASURE the kinds, a document by: ${Object.values(says).filter((r) => !r.id.startsWith('c-')).map((r) => `${r.id} ${c6Facts4(r).join('+') || 'none'}`).join(' · ')}`);
+  ok(ctl.every((r) => c6Facts4(r).length > 0), 'C6 measure formed: each iframe control (this site, another site) is named a document by at least one of the browser\'s facts', ctl.map((r) => (r ? { id: r.id, facts: c6Facts4(r) } : null)));
+}
+
+console.log('⑦ C6 MEASURE — THE LOADING OBJECT (r10049 (3)): its answer held — each fact and the pixels under each box while it loads, then after it came');
+{
+  const t = await tab('/c6-held', B1);
+  let s = null;
+  try {
+    s = await sessionOn(B1, t.id);
+    const ids = ['h-o', 'h-e', 'h-x'];
+    const ins = s.now();
+    await s.call('Runtime.evaluate', { expression: `document.getElementById('slot').innerHTML = ${JSON.stringify(`<object id="h-o" data="/held.html" type="text/html" ${C6_BOX}></object><embed id="h-e" src="/held.html" type="text/html" ${C6_BOX}><object id="h-x" data="http://localhost:${PORT}/held.html" type="text/html" ${C6_BOX}></object>`)}; true` });
+    await sleep(500);
+    const waiting = HELD.length;
+    const f1 = await c6Facts(s, ids); c6Say('loading (the answer held)', f1);
+    const rel = s.now(); releaseHeld();
+    await sleep(1000);
+    const f2 = await c6Facts(s, ids); c6Say('after the answer came', f2);
+    const ev = s.events.filter((e) => /^(Page\.frame(Attached|Navigated|Detached|StartedLoading)|Target\.(attachedToTarget|detachedFromTarget))$/.test(e.method)).map((e) => `${e.method} ${e.at < rel ? `+${e.at - ins} ms after the insert` : `+${e.at - rel} ms after the release`}`);
+    const loud = (f) => f.rows.reduce((a, r) => a + (r.drawn ? r.drawn.loud : 0), 0);
+    console.log(`  · C6 MEASURE the loading object: ${waiting} answer(s) held while it loaded; the browser's frame and attach events — ${ev.join('; ') || 'none'}; the late document's loud pixels under the three boxes at the capture WHILE it loaded ${loud(f1)}, after it came ${loud(f2)}`);
+    ok(waiting >= 1 && loud(f2) > 0, 'C6 measure formed: an answer was held while the objects loaded, and the late document once it came drew its loud field under a box (the pixels read while it loaded have their control)', { waiting, before: loud(f1), after: loud(f2) });
+  } finally { if (s) s.close(); t.close(); }
 }
 
 console.log('④ the loop — a large page taken while the hub\'s loop is watched');
