@@ -349,6 +349,36 @@ function historySplice(records, steps, convId) {
   return add.length ? { records: add.concat(list), prepended: add.length, cut } : { records: list, prepended: 0, cut: 0 };
 }
 
+// ── B-2063 (主开发 r9720 law 3, r9724): THE RELEASE'S DOUBLED LINE, READ BACK ──
+// A wrapper older than B-2063 journaled NO row for an agy 1.5.25 start (its step is of type «subagent», not «tool»): only
+// «Antigravity started 1 subagent: <type> (<role>)», said at the start's first update AND again at its DONE. The history reads
+// them back with the kept transcript's starts that no row names (its planner call's TypeName and Role): each start's FIRST line
+// anchors the first such start of its type and role not yet placed (its card goes right after it), its SECOND line is folded —
+// never drawn; the journal keeps both. A line marked `once` (B-2063's wrapper: said only where no card can be made) is never
+// folded nor anchored; a line naming several subagents is not measured: kept as it is. PURE.
+const STARTED_ONE_RE = /^Antigravity started 1 subagent: (.+?)(?: \((.*)\))?$/;
+/** A journal record → {typeName, role} when it is the release's line of ONE start, else null. */
+function startedNoticeOf(r) {
+  if (!r || r.kind !== 'notice' || r.noticeKind !== 'subagents' || r.once) return null;
+  const m = STARTED_ONE_RE.exec(str(r.text));
+  return m ? { typeName: m[1], role: m[2] || '' } : null;
+}
+/** (records, the starts no row names [{toolCallId, typeName, role, …}] in step order) → {anchors: Map(record index → start),
+ *  folded: Set(record index)} — a line is a start's first when no line of its type and role is open, its second (folded) when one is. */
+function noticeSpawnsOf(records, spawns) {
+  const anchors = new Map(), folded = new Set(), open = new Set(), used = new Set();
+  (Array.isArray(records) ? records : []).forEach((r, i) => {
+    const n = startedNoticeOf(r);
+    if (!n) return;
+    const k = `${n.typeName}\u0000${n.role}`;
+    if (open.has(k)) { open.delete(k); folded.add(i); return; }
+    open.add(k);
+    const sp = (Array.isArray(spawns) ? spawns : []).find((x) => x && !used.has(x.toolCallId) && str(x.typeName) === n.typeName && str(x.role) === n.role);
+    if (sp) { used.add(sp.toolCallId); anchors.set(i, sp); }
+  });
+  return { anchors, folded };
+}
+
 // ── THE SUBAGENT ROWS ──
 /** subagents/<id>.json → {id, typeName, role, state, alive, spawnStep, workspaces} | null. */
 function subagentRowOf(j) {
@@ -485,7 +515,7 @@ function snapshotOf(read, { parentId, toolCallId, step, now = 0, max = 4000, max
   return { subId: row.id, card, subs, final };
 }
 
-module.exports = {
+module.exports = { startedNoticeOf, noticeSpawnsOf,
   TOKEN_FILE, isId, storeReadable, storePaths, SUMMARIES, SUMMARY_SQL, summaryRowOf,
   pbFields, pbTree, pbAll, pbStrings, dbStepOf, DB_STEP_TYPES, DB_STATUS,
   transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,

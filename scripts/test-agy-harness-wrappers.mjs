@@ -30,6 +30,10 @@
 //   ⑥ Stop = restart on the same conversation, the turn ends cancelled; the queue's remove / edit
 //   ⑦ resume (--conversation from the start), an agent error (AGY_ERROR + result ERROR), a text-only stream
 //   ⑧ THE AUTH GATE: an unauthenticated agy is refused in seconds by name, and never gets a user line as its code
+//   ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25's start in a step of its own (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson,
+//     spoken verbatim by the fake agy): the row opened and closed, the card linked by the stream's own id, no line; no store row ⇒
+//     the line once, after the look; a step type never named ⇒ one log line a process — RED CONTROLS: the release's branch (no card,
+//     the line twice a start), a copy that logs nothing
 //   ⑫ THE SUBAGENT CARD (lane agy-subagent-cards): over a fixture agy store (scripts/fixtures/agy-store), the
 //     invoke_subagent row → the `subagent` card record (linked by the task's spawning step), the sub's steps as `sub`
 //     records, the row's own end, the card ending on the sub's answer (elapsed, files), the tail ON only while a sub
@@ -1460,6 +1464,56 @@ console.log('— ㉑ B-882d\'s wider gap (lane bl-chat-c, 主开发 r9147 (3)): 
     [hup, hupL].every((x) => !!x.meta && !x.has && x.wrapperSignal === 'SIGHUP' && Number.isFinite(x.at) && readAs(x.meta).signal === 'SIGHUP') && hupL.ms < 5000, { hup, hupL });
   ok('RED (the unit\'s wrapper, a copy that writes the pair after its own signal and records none): childExitCode 0 — the row would read «Its program exited … with exit code 0», the form of no fault, for a conversation whose holder was killed',
     hupR.has && hupR.childExitCode === 0 && !hupR.wrapperSignal && readAs(hupR.meta).code === 0, hupR);
+}
+
+console.log('— ㉒ B-2063 (主开发 r9720 / r9724): agy 1.5.25 starts a subagent in a step of its own — the card, the line once');
+{
+  // THE MEASURED TURN (scripts/fixtures/antigravity-stream-1.5.25-subagents.ndjson — one real turn of the installed CLI 1.5.25 that
+  // started two subagents, ids and paths made up): the fake agy speaks its lines VERBATIM on «measured1525» (its init excepted)
+  const P0 = '00000001-0000-4000-8000-000000000001', S1 = '00000002-0000-4000-8000-000000000002', S2 = '00000003-0000-4000-8000-000000000003';
+  const ROLES = { [S1]: 'Probe part00', [S2]: 'Probe part01' }, SG = '.system_generated';
+  const plant = (name, { rows = true } = {}) => {   // a HOME whose agy store holds the parent's subagents rows (the measured shape)
+    const home = path.join(ROOT, name), dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', P0, SG, 'subagents');
+    fs.mkdirSync(dir, { recursive: true });
+    if (rows) for (const [id, role] of Object.entries(ROLES)) fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ conversationId: id, subagentDescriptor: { typeName: 'self', role }, state: 'SUBAGENT_STATE_ALIVE', spawnStepIndex: id === S1 ? 2 : 3, workspaceUris: ['file:///work/probe'] }));
+    return home;
+  };
+  const wlog = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
+  const env = (home, more = {}) => ({ HOME: home, AGY_WEBUI_RESUME_ID: P0, AGY_WEBUI_SUB_TAIL_MS: '200', AGY_WEBUI_SUB_LOOK_MS: '3000', ...more });
+  const lines = (w) => w.all('notice', (r) => r.noticeKind === 'subagents');
+  const rowOf = (w, k) => ({ open: !!w.find('update', (r) => r.update?.sessionUpdate === 'tool_call' && r.update.toolCallId === k && r.update.title === 'invoke_subagent'), closed: !!w.find('update', (r) => r.update?.sessionUpdate === 'tool_call_update' && r.update.toolCallId === k && r.update.status === 'completed') });
+  const run = async (w, { cards = 0, lineN = 0 } = {}) => {
+    await w.until(() => w.find('session'), 8000, 'session');
+    w.send({ type: 'chat-input', text: 'measured1525', msgId: 'm1525' });
+    await w.until(() => w.find('prompt_end'), 8000, 'the measured turn');
+    if (cards) await w.until(() => w.all('subagent').length >= cards, 8000, 'the cards');
+    if (lineN) await w.until(() => lines(w).length >= lineN, 8000, 'the lines');
+    await sleep(400);   // two more ticks of the 200 ms tail: nothing later is said
+  };
+  const src = fs.readFileSync(WRAPPER, 'utf8');
+  const OPEN = "      if (s.tool_name === 'invoke_subagent' && !spawns.has(key)) {\n";
+  const ONCE = "      if (!toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents', { once: true });\n";
+  const RELEASE = path.join(MUTBIN, 'agy-wrapper-b2063-release.js');   // the release's branch: no row from this step, the line at the first update AND at DONE
+  fs.writeFileSync(RELEASE, anchored(anchored(src, OPEN, "      if (false) {\n", 'B-2063 release open'), ONCE, "      if (s.state === 'DONE' || !toolSeen.has(key)) {\n        toolSeen.set(key, true);\n        if (!spawns.has(key)) notice('info', startedLine(started), 'subagents');\n", 'B-2063 release line'));
+  const UNSEEN = "      log(`agy step type not drawn: ";
+  const QUIET = path.join(MUTBIN, 'agy-wrapper-b2063-quiet.js');   // the release: a step type it does not name says nothing anywhere
+  fs.writeFileSync(QUIET, anchored(src, UNSEEN, "      if (false) log(`agy step type not drawn: ", 'B-2063 quiet'));
+  const [A, B, R, D, DQ] = await Promise.all([
+    (async () => { const w = startWrapper({ env: env(plant('b2063-a')) }); try { await run(w, { cards: 2 }); return { rows: [rowOf(w, `${P0}:2`), rowOf(w, `${P0}:3`)], cards: [...new Map(w.all('subagent').map((r) => [r.toolCallId, [r.toolCallId, r.subId, r.role]])).values()],   // a card re-sent when it changes is one card
+ lines: lines(w).map((r) => r.text), log: wlog(w) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-b', { rows: false }), { AGY_WEBUI_SUB_LOOK_MS: '1000' }) }); try { await run(w, { lineN: 2 }); await sleep(1200); return { rows: [rowOf(w, `${P0}:2`), rowOf(w, `${P0}:3`)], cards: w.all('subagent').length, lines: lines(w).map((r) => [r.text, r.once === true]) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-r')), wrapper: RELEASE }); try { await run(w, { lineN: 4 }); return { rows: w.all('update', (r) => r.update?.sessionUpdate === 'tool_call' && r.update.title === 'invoke_subagent').length, cards: w.all('subagent').length, lines: lines(w).map((r) => r.text) }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-d', { rows: false })) }); try { await w.until(() => w.find('session'), 8000, 'session'); for (const m of ['d1', 'd2']) { const n = w.all('prompt_end').length; w.send({ type: 'chat-input', text: 'hello there', msgId: m }); await w.until(() => w.all('prompt_end').length > n, 8000, 'a plain turn'); } return { log: wlog(w), kinds: [...new Set(w.records.filter((r) => r.type === 'acp').map((r) => r.kind))] }; } finally { await w.stop(); } })(),
+    (async () => { const w = startWrapper({ env: env(plant('b2063-dq', { rows: false })), wrapper: QUIET }); try { await w.until(() => w.find('session'), 8000, 'session'); w.send({ type: 'chat-input', text: 'hello there', msgId: 'q1' }); await w.until(() => w.find('prompt_end'), 8000, 'a plain turn'); return { log: wlog(w) }; } finally { await w.stop(); } })(),
+  ]);
+  ok('the measured 1.5.25 turn: each «subagent» step that names invoke_subagent IS a row — opened at its first update, closed at its DONE (two steps, two rows)', A.rows.every((r) => r.open && r.closed), A.rows);
+  ok('…each row\'s CARD, linked to its sub by the id the stream itself names at DONE (the store holds the two rows): step 2 → part00\'s sub, step 3 → part01\'s', A.cards.length === 2 && A.cards.some(([k, id, role]) => k === `${P0}:2` && id === S1 && role === 'Probe part00') && A.cards.some(([k, id, role]) => k === `${P0}:3` && id === S2 && role === 'Probe part01'), A.cards);
+  ok('…and NO «Antigravity started» line: both starts carry their card (the release said it twice a start)', A.lines.length === 0, A.lines);
+  ok('the three step types the handler draws nothing for, MEASURED (user_input, system_message, error_message), stay silent — not even this log names them', !/not drawn: (user_input|system_message|error_message)/.test(A.log), A.log.split('\n').filter((l) => /not drawn/.test(l)));
+  ok('a start whose store holds NO row for its sub: no card can be made — the row still opens and closes, and its line is said ONCE, after the look, marked once', B.cards === 0 && B.rows.every((r) => r.open && r.closed) && B.lines.length === 2 && B.lines.every(([, once]) => once) && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part00)') && B.lines.some(([t]) => t === 'Antigravity started 1 subagent: self (Probe part01)'), B);
+  ok('RED CONTROL — the release\'s branch over the same lines and the same store: no row, no card, and the line TWICE a start (the owner\'s twenty grey lines)', R.rows === 0 && R.cards === 0 && R.lines.length === 4 && R.lines.filter((t) => /Probe part00/.test(t)).length === 2 && R.lines.filter((t) => /Probe part01/.test(t)).length === 2, R);
+  ok('a step type the handler does not name (the fake agy\'s «checkpoint», twice over two turns): ONE line in the wrapper\'s log a process, nothing on the page', (D.log.match(/agy step type not drawn: checkpoint /g) || []).length === 1 && !D.kinds.includes('step'), { lines: D.log.split('\n').filter((l) => /not drawn/.test(l)), kinds: D.kinds });
+  ok('RED CONTROL — a copy that says nothing of it (the release): the same turn leaves no line anywhere', !/not drawn/.test(DQ.log), DQ.log.split('\n').filter((l) => /not drawn/.test(l)));
 }
 
 console.log('— ⓣ THE ONE TABLE (B-7e49, 主开发 r2347): this file and its twin run disjoint halves of one table of legs, whole');
