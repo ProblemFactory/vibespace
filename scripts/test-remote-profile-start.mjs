@@ -68,14 +68,14 @@ servers.add(cdp);
 const CDP_PORT = await new Promise((r) => cdp.listen(0, '127.0.0.1', () => r(cdp.address().port)));
 
 // ── the FAKE MACHINES: the real op table over a runtime that launches nothing, a platform, an env and file facts ──
-function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cli = '/usr/local/bin/agent-browser', noChrome = false } = {}) {
+function machine(name, { platform = 'linux', env = {}, files = [], dirs = {}, cli = '/usr/local/bin/agent-browser', noChrome = false, failSay = null } = {}) {
   const home = path.join(ROOT, 'm-' + name); fs.mkdirSync(path.join(home, '.agent-browser'), { recursive: true });
-  const st = { running: new Map(), launches: [], noChrome };
+  const st = { running: new Map(), launches: [], noChrome, failSay };   // failSay (r9527): the driver refuses the launch in its OWN words, on stdout (its JSON mode), stderr empty
   // the name the fake machine REPORTS for its CLI — never run: `runtime` is injected (test-ci-gate's tier rule reads a quoted `cmd:` as a real program)
   const FAKE_CLI_NAME = 'agent-browser';
   const fset = new Set(files);
   const runtime = {
-    launch: async (ns) => { st.launches.push(ns); if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
+    launch: async (ns) => { st.launches.push(ns); if (st.failSay) return { ok: false, code: 1, stdout: JSON.stringify({ success: false, error: st.failSay }) + '\n', stderr: '', json: { success: false, error: st.failSay }, error: 'Command failed: agent-browser open about:blank' }; if (st.noChrome) return { ok: false, stderr: '✗ No Chrome binary found. Run `agent-browser install` to download Chrome from Chrome for Testing.' }; st.running.set(ns, true); return { ok: true }; },
     info: async (ns) => ({ active: !!st.running.get(ns), pid: st.running.get(ns) ? 4194301 : null, socketDir: null, version: '0.38.1' }),
     cdpUrl: async (ns) => (st.running.get(ns) ? { ok: true, url: `ws://127.0.0.1:${CDP_PORT}/devtools/browser/x` } : { ok: false, raw: { error: 'not running' } }),
     closeAll: async (ns) => { st.running.delete(ns); return { ok: true }; },
@@ -560,6 +560,47 @@ console.log('— ⑥ B-ae3c: a paired machine on a long home with no runtime fol
   } finally { try { fs.rmSync(SB6, { recursive: true, force: true }); } catch { } }
 }
 
+
+// ═══ 主开发 r9527 (WAY A): A PAIRED MACHINE's FAILED START — the driver's OWN words on the OWNER's ROW, as a start on the hub says them
+// (record 3281's order: its JSON reply first), and TODAY's words in every reply an agent reads. Over a machine whose driver refuses the
+// launch on stdout. REDS: the release's machine (no words beside its refusal), an access layer that drops them, and a keeper whose remote
+// catch writes today's words on the row ═══
+console.log('— ⑦ r9527: a paired machine\'s failed start — the driver\'s own words on the owner\'s row, today\'s words in every reply');
+{
+  const WORDS = "✗ the stand-in driver's own sentence: Chrome exited before its DevTools answered (code 21)";
+  const say = machine('dev-say', { platform: 'linux', files: ['/usr/bin/google-chrome'], failSay: WORDS });
+  const m7 = await S.runBrowserServeOp(say.bs, 'start', { profileId: 'bp-0000000a' });
+  ok(!m7.ok && m7.code === 'launch_failed' && m7.said === WORDS && /^the browser did not start: Command failed/.test(String(m7.error)) && !String(m7.error).includes(WORDS),
+    '⑦ r9527: the paired machine\'s failed start answers TODAY\'s words as its error (what every reply carries) and the driver\'s OWN sentence beside them (said, record 3281\'s order)', m7);
+  const M7 = mutantCopies('rps-r9527', REPO);
+  const RelS7 = M7.load('src/browser-serve.js', anchored(fs.readFileSync(path.join(REPO, 'src/browser-serve.js'), 'utf8'), ", said: B.driverFailText(r).text, display: plan.fact };", ", display: plan.fact };   /* RED: the release */", 'the driver\'s words beside the refusal'), 'release');
+  const mr7 = await RelS7.runBrowserServeOp(say.bs, 'start', { profileId: 'bp-0000000a' });
+  ok(!mr7.ok && mr7.said === undefined, 'RED (the release\'s machine): no driver words beside its refusal — the leg above is red on it', mr7);
+  // the hub: the keeper's remote start through the access layer, the machine reached as every paired machine of this suite is
+  MACH['dev-say'] = say; CAPS['dev-say'] = ['browser-serve'];
+  { const self = { connect: async () => ({ info: { capabilities: CAPS['dev-say'] } }), _request: async ({ action, params }) => ({ result: await S.runBrowserServeOp(say.bs, action, params) }) };
+    devices['dev-say'] = { browserServe: (action, params) => DeviceManager.prototype.browserServe.call(self, action, params), tcpForward: async () => { throw new Error('no browser runs there'); } }; }
+  const hubStart = async (Kmod, Amod, tag) => {
+    const acc7 = Amod.create({ hosts, env: () => ({ PATH: PATH_ENV, HOME }), homeDir: HOME, install: false, log });
+    const D7 = path.join(ROOT, 'data-r9527-' + tag); fs.mkdirSync(D7, { recursive: true });
+    const k7 = Kmod.create({ dataDir: D7, homeDir: HOME, env: () => ({ PATH: PATH_ENV, HOME }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => { },
+      getTelemetry: () => null, liveKeys: () => new Set(), limits: { ...LIMITS, CONCURRENT_CAP: 4 }, log, tickMs: 3600e3, install: false, access: acc7, hostKnown: (h) => acc7.hostKnown(h) });
+    try {
+      const p7 = k7.createProfile({ label: 'Says on the machine ' + tag, host: 'dev-say' }, owner);
+      let thrown = null; try { await k7.start(p7.id); } catch (e) { thrown = { code: (e && e.code) || null, message: String((e && e.message) || e) }; }
+      const rec7 = k7.browserOf(p7.id);
+      return { thrown, lastError: rec7 ? rec7.lastError : null };
+    } finally { try { k7.shutdown(); } catch { } }
+  };
+  const rowOk = (o) => !!o.thrown && o.thrown.code === 'launch_failed' && !o.thrown.message.includes(WORDS) && /did not start: Command failed/.test(o.thrown.message) && o.lastError === `dev-say: the browser did not start: ${WORDS}`;
+  const H7 = await hubStart(K, A, 'own');
+  ok(rowOk(H7), '⑦ r9527: on the HUB, the person\'s row says the machine\'s driver words (as a start on the hub says its own), while the reply an agent reads keeps today\'s words', H7);
+  const AR7 = M7.load('src/server/browser-access.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-access.js'), 'utf8'), ", r && typeof r.said === 'string' && r.said ? { said: r.said.slice(0, 300) } : {});", ");   /* RED: the words dropped */", 'the access layer carries the words'), 'access');
+  const HA7 = await hubStart(K, AR7, 'red-access');
+  const KR7 = M7.load('src/server/browser-keeper.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8'), " if (e && typeof e.said === 'string' && e.said) { rec.lastError = `${p.host}: the browser did not start: ${e.said}`; commit(); } throw fe; }", " throw fe; }   /* RED: today's words on the row */", 'the remote catch\'s row'), 'keeper');
+  const HK7 = await hubStart(KR7, A, 'red-keeper');
+  ok(!rowOk(HA7) && !rowOk(HK7) && !!HA7.thrown && !!HK7.thrown, 'RED (an access layer that drops the words; a keeper whose remote catch writes today\'s words on the row) — the hub leg above is red on each', { access: HA7, keeper: HK7 });
+}
 
 console.log(`\ntest-remote-profile-start: ${pass} passed, ${fail} failed`);
 if (!fail) console.log(`ALL PASS (${pass})`);
