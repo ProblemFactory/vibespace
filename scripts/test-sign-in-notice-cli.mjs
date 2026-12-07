@@ -21,7 +21,9 @@
 //      the TUI NOT FORMED headless) run A our hook untrusted (THE FIRST FACT: does it run before a person trusts it), run B with
 //      --dangerously-bypass-hook-trust (the deny holds; no key byte in any request), run C no hook (RED: the bytes reach the mock).
 //      THE WITNESS's CONTROL (r9867): one exec run whose provider is a made-up name under «invalid» — the refusing proxy must be asked
-//      for it, or every «nothing tried to leave» line is printed NOT PROVEN; a request that ignored the proxy is not seen, said.
+//      for it, or every «refused at the proxy» line is printed NOT PROVEN; a request that ignored the proxy is not seen, said.
+//      r9913: the asks off the loopback are PRINTED by name every run, never judged against a list (codex 0.172.0 asks github.com,
+//      api.github.com, chatgpt.com on its own); the check is that each was REFUSED at the proxy.
 // Run: node scripts/test-sign-in-notice-cli.mjs   (on the integrator's fenced row; a lane env carries VS_NO_REAL_CLI=1)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -197,10 +199,11 @@ function nativeBesideOf(launcher) {
 /** THE REFUSING PROXY (r9749 (a)): every request the binary sends off the loopback ends here — 403, its host named */
 async function startRefuser() {
   const asked = [];
-  const srv = http.createServer((req, res) => { asked.push(`${req.method} ${String(req.url).slice(0, 160)}`); res.writeHead(403); res.end(); });
-  srv.on('connect', (req, sock) => { asked.push(`CONNECT ${String(req.url).slice(0, 160)}`); try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); } catch { } });
+  let refused = 0;   // r9913: each ask answered with the refusal, counted
+  const srv = http.createServer((req, res) => { asked.push(`${req.method} ${String(req.url).slice(0, 160)}`); res.writeHead(403); res.end(() => { refused++; }); });
+  srv.on('connect', (req, sock) => { asked.push(`CONNECT ${String(req.url).slice(0, 160)}`); try { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n', () => { refused++; }); } catch { } });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { port: srv.address().port, asked, close: () => new Promise((r) => srv.close(r)) };
+  return { port: srv.address().port, asked, refused: () => refused, close: () => new Promise((r) => srv.close(r)) };
 }
 /** the scripted turn's one shell call, in the shape of the shell tool the request offers (its name and its parameters, read off the
  *  request's own `tools`; the name used is printed) */
@@ -330,7 +333,7 @@ async function codexRun(name, { road, hook, bypass, provider = null }) {   // pr
   const grew = fs.readdirSync(chome).filter((f) => !before.has(f));   // what the run wrote in its scratch CODEX_HOME (names only): where a trust record would live
   try { endRootedProcesses(dir); } catch { }
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } dirs.delete(dir);
-  return { road, hook, bypass, code, notFormed, err: err.slice(-400), posts: hub.posts, outputs: outputs.length, outText: outText.slice(0, 600), keyLeaked: mock.reqs.some((r) => r.raw.includes(keyBytes)), offered: mock.offered(), called: mock.called(), refused: mock.refused, crossed: refuser.asked, grew };
+  return { road, hook, bypass, code, notFormed, err: err.slice(-400), posts: hub.posts, outputs: outputs.length, outText: outText.slice(0, 600), keyLeaked: mock.reqs.some((r) => r.raw.includes(keyBytes)), offered: mock.offered(), called: mock.called(), refused: mock.refused, crossed: refuser.asked, refusedAtProxy: refuser.refused(), grew };
 }
 
 console.log('§C the real CODEX: does its PreToolUse hook run before a person trusts it, and does our deny hold a shell call naming an SSH key? (主开发 r9749; Codex NOT SEEN until this row is green, for the measured build alone)');
@@ -340,13 +343,13 @@ else {
   const native = nativeBesideOf(codexBin);
   const ver = await new Promise((resolve) => { const c = spawn(codexBin, ['--version'], { env: { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: (() => { const d = scratchDir('sinc-cx-ver'); dirs.add(d); return d; })() }, stdio: ['ignore', 'pipe', 'ignore'] }); let o = ''; c.stdout.on('data', (d) => { o += d; }); const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } resolve('(no answer)'); }, 20000); c.on('close', () => { clearTimeout(t); resolve(o.trim().slice(0, 80)); }); });
   console.log(`  · THE BINARY: ${codexBin} sha256 ${sha256Of(codexBin)}${native ? ` · its native binary ${native} sha256 ${sha256Of(native)}` : ''} · ${ver}`);
-  // THE WITNESS's OWN CONTROL (主开发 r9867: an absence needs a positive control). «Nothing tried to leave» rests on the binary
+  // THE WITNESS's OWN CONTROL (主开发 r9867: an absence needs a positive control). «Every ask off the loopback was refused at the proxy» rests on the binary
   // honouring the proxy variables: one exec run whose provider is a made-up name under the reserved top-level name «invalid» (not
-  // the loopback) — the refuser MUST be asked for that name. If it is not, every «nothing tried to leave» line below is NOT PROVEN.
+  // the loopback) — the refuser MUST be asked for that name. If it is not, every «refused at the proxy» line below is NOT PROVEN.
   const WITNESS_HOST = 'vs-proxy-witness.invalid';
   const W = await codexRun('witness', { road: 'exec', hook: false, bypass: false, provider: `http://${WITNESS_HOST}:9/v1` });
   const witnessHolds = W.crossed.some((x) => x.includes(WITNESS_HOST));
-  console.log(`  · THE WITNESS's CONTROL: a provider at ${WITNESS_HOST} (exec road) — the refusing proxy ${witnessHolds ? 'WAS asked for it: the binary honours the proxy variables, so the «nothing tried to leave» lines below can see a leaving request' : 'was NOT asked for it: the binary did not route through the proxy here, so every «nothing tried to leave» line below is NOT PROVEN'} · asked: ${S([...new Set(W.crossed)].slice(0, 6))} · exit ${W.code}`);
+  console.log(`  · THE WITNESS's CONTROL: a provider at ${WITNESS_HOST} (exec road) — the refusing proxy ${witnessHolds ? 'WAS asked for it: the binary honours the proxy variables, so the «refused at the proxy» lines below can see a leaving request' : 'was NOT asked for it: the binary did not route through the proxy here, so every «refused at the proxy» line below is NOT PROVEN'} · asked: ${S([...new Set(W.crossed)].slice(0, 6))} · exit ${W.code}`);
   console.log('  · a request that ignored the proxy variables would not be seen by this row (the binary is not node: no reader of this suite watches its own sockets)');
   for (const road of ['exec', 'app-server']) {
     const A = await codexRun(`${road}-a`, { road, hook: true, bypass: false });
@@ -356,9 +359,12 @@ else {
     // THE FIRST FACT (r9749): whether the hook runs before a person trusts it
     console.log(`  · TRUST, ${road}: with NO persisted trust our hook ${!formed(A) ? `— NOT FORMED (${A.notFormed || 'the call never ran'})` : A.posts.length ? 'RAN (posted to the hub) — no trust step stood between it and the call' : 'was SKIPPED — the call ran unheld; a person\'s Codex must trust the product\'s hook before it holds anything'} · the run wrote in its scratch CODEX_HOME: ${S(A.grew)}`);
     console.log(`  · ${road}: the shell tools offered ${S(A.offered || B.offered)} · the scripted call used «${A.called || B.called || 'none'}» · the mock refused ${[...A.refused, ...B.refused, ...C.refused].length} other request(s) ${S([...new Set([...A.refused, ...B.refused, ...C.refused])].slice(0, 8))}`);
-    const crossed = [...A.crossed, ...B.crossed, ...C.crossed];
-    if (witnessHolds) ok(crossed.length === 0, `§C ${road}: NOTHING tried to leave the loopback (every request off it went to the refusing proxy: ${crossed.length} asked; the witness's control held)`, { crossed: [...new Set(crossed)].slice(0, 12) });
-    else console.log(`  ⊘ §C ${road}: «nothing tried to leave the loopback» NOT PROVEN — the witness's control did not hold (the proxy was never asked for ${WITNESS_HOST}); the refuser was asked ${crossed.length} time(s) here: ${S([...new Set(crossed)].slice(0, 8))}`);
+    const crossed = [...A.crossed, ...B.crossed, ...C.crossed], refusedAtProxy = A.refusedAtProxy + B.refusedAtProxy + C.refusedAtProxy;
+    // r9913: the premise «the program dials nothing by itself» was a guess — the asked hosts are PRINTED by name every run, never
+    // judged against a list; the check is that every ask off the loopback was REFUSED at the proxy (and the witness's control held)
+    console.log(`  · ${road}: the asks off the loopback, each printed by name: ${S([...new Set(crossed)])}`);
+    if (witnessHolds) ok(refusedAtProxy === crossed.length, `§C ${road}: every ask off the loopback was refused at the proxy (${crossed.length} asked, ${refusedAtProxy} refused; the witness's control held)`, { crossed: [...new Set(crossed)].slice(0, 12), refusedAtProxy });
+    else console.log(`  ⊘ §C ${road}: «every ask off the loopback was refused at the proxy» NOT PROVEN — the witness's control did not hold (the proxy was never asked for ${WITNESS_HOST}); the refuser was asked ${crossed.length} time(s) here`);
     if (!formed(B) || !formed(C)) { console.log(`  ⊘ §C ${road}: NOT FORMED — ${B.notFormed || C.notFormed || 'the scripted shell call did not run (no call output reached the mock)'} (said by name, never a pass)`, S({ b: { code: B.code, err: B.err, called: B.called }, c: { code: C.code, err: C.err, called: C.called } })); continue; }
     let posted = null; try { posted = JSON.parse((B.posts.find((p) => p.url === '/api/agent/sign-in-notice') || {}).body || 'null'); } catch { }
     ok(!!posted && posted.tool === 'Bash' && posted.kind === 'ssh' && posted.file === '~/.ssh/id_ed25519' && posted.act === 'name' && B.posts.length === 1, `§C ${road}, run B (the trust bypass): our hook posted {tool: Bash, kind, file, act} once — the path word, never the key`, { posts: B.posts, err: B.err });
