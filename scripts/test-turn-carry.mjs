@@ -20,6 +20,12 @@
 //   ⑦ the REAL chat-wrapper + the stand-in running the REAL hook: the turn carries the reply; under a stall the wrapper's
 //      log says «this turn carries no hub context: the hub did not answer within 3 s» and the next turn carries it
 //   ⑧ the three wrappers that call prompt-context themselves confirm only after their own write (source pins)
+//   ⑩ B-ea39 (主开发 r10055 / r10064, Road A): a turn NOBODY TYPED carries what waits — the REAL agy and acp wrappers over their
+//      stand-ins ask with ?turn=peer on a peer's frame; the REAL route composes only the waiting stores (the message stash, the
+//      job notices, the group reports; the retry park rides the stash's drain) under the same confirm and «sent again» line; a
+//      hand-over's or a stash-wake's frame repeats nothing (the claim door); nothing waiting ⇒ empty, the release's text byte for byte; the
+//      stop-check nudge asks nothing; a peer ask reads no status notice and moves no mark. Reds: the release's guard (both
+//      wrappers), a route copy calling the full composer, a route copy whose drain takes a claimed entry
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -346,7 +352,7 @@ console.log('⑧ the three wrappers that call prompt-context themselves confirm 
 {
   const rd = (f) => fs.readFileSync(path.join(REPO, 'data/bin', f), 'utf8');
   const codex = rd('codex-chat-wrapper.js'), acp = rd('acp-wrapper.js'), agy = rd('agy-wrapper.js');
-  const sends = (s) => /'\/api\/agent\/prompt-context', \{[^}]*'X-VibeSpace-Confirm': '1'/.test(s.replace(/\n\s*/g, ' '));
+  const sends = (s) => /'\/api\/agent\/prompt-context'(?: \+ \(turn \? '\?turn=' \+ turn : ''\))?, \{[^}]*'X-VibeSpace-Confirm': '1'/.test(s.replace(/\n\s*/g, ' '));   // B-ea39: agy and acp name a peer turn's ask (?turn=peer)
   ok(verdictOf([codex, acp, agy].every(sends)), 'each asks with X-VibeSpace-Confirm (the hub stages its marks)');
   ok(codex.indexOf("contextCarried(data.delivery)") > codex.indexOf("await request('thread/inject_items'") && codex.indexOf("await request('thread/inject_items'") > 0,
     'codex-chat: confirmed only after thread/inject_items answered (the thread holds it)');
@@ -355,6 +361,295 @@ console.log('⑧ the three wrappers that call prompt-context themselves confirm 
   const gw = agy.indexOf("child.stdin.write(JSON.stringify({ event: 'user', message: { content: body } }) + '\\n');"), gc = agy.indexOf('if (carriedId) contextCarried(carriedId);');
   ok(gw > 0 && gc > gw && verdictOf(/carriedId = ctxDelivery; ctxDelivery = null;/.test(agy)), 'agy: the turn\'s own id, confirmed only after its text (which carries the context) is on the agent\'s stdin');
   ok(verdictOf([codex, acp, agy].every((s) => /fetch\(api \+ '\/api\/agent\/prompt-context\/carried', \{ method: 'POST'/.test(s))), 'each returns it to the confirm door (/api/agent/prompt-context/carried)');
+}
+
+console.log('⑩ B-ea39 (主开发 r10055 / r10064, Road A): a turn NOBODY TYPED carries what waits — the REAL agy and acp wrappers\' peer ask over their stand-ins, the REAL ladder, jobs engine, groups engine, hand-over and prompt-context route');
+{
+  const AR = require(path.join(REPO, 'src/agent-routes.js'));
+  const SH = require(path.join(REPO, 'src/server/stash-handover.js'));
+  const { JobManager } = require(path.join(REPO, 'src/jobs.js'));
+  const JMOD = require(path.join(REPO, 'src/job-model.js'));
+  const D = path.join(ROOT, 'ea39'), BUF = path.join(D, 'session-buffers');
+  fs.mkdirSync(BUF, { recursive: true }); fs.mkdirSync(path.join(D, 'jobs'), { recursive: true });
+  const AGY = path.join(REPO, 'data/bin/agy-wrapper.js'), AGY_STUB = path.join(REPO, 'scripts/fixtures/antigravity-agy');
+  const ACP = path.join(REPO, 'data/bin/acp-wrapper.js'), ACP_MOCK = path.join(REPO, 'scripts/dev/mock-acp-agent.mjs');
+  // THE RELEASE'S GUARD (b7a8539bc: a peer turn asked nothing) — a COPY of each wrapper beside a src link (its requires resolve)
+  fs.mkdirSync(path.join(D, 'rel', 'data', 'bin'), { recursive: true });
+  fs.symlinkSync(path.join(REPO, 'src'), path.join(D, 'rel', 'src'));
+  const AGY_REL = path.join(D, 'rel', 'data', 'bin', 'agy-wrapper.js'), ACP_REL = path.join(D, 'rel', 'data', 'bin', 'acp-wrapper.js');
+  fs.writeFileSync(AGY_REL, editAnchor(fs.readFileSync(AGY, 'utf8'), "  if (!opts.nudge) { const ctx = await fetchContextPrefix(opts.peer ? 'peer' : '');", "  if (!opts.nudge && !opts.peer) { const ctx = await fetchContextPrefix();", 'data/bin/agy-wrapper.js'));
+  fs.writeFileSync(ACP_REL, editAnchor(fs.readFileSync(ACP, 'utf8'), "  if (!opts.nudge) {\n    const ctx = await fetchContextPrefix(opts.peer ? 'peer' : '');", "  if (!opts.nudge && !opts.peer) {\n    const ctx = await fetchContextPrefix();", 'data/bin/acp-wrapper.js'));
+  // the route's copies: the judging line OFF (every producer composes, as at the release — r10064 (d)'s red) and the stash drain
+  // that takes a CLAIMED entry too (⑩b's red: the claim door gone)
+  const MUT = mutantCopies('turn-carry-ea39', REPO);
+  const arSrc = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
+  const ARfull = MUT.load('src/agent-routes.js', editAnchor(arSrc, "function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'peer'; }", 'function peerAskOf(req) { return false; }', 'src/agent-routes.js'), 'full-composer');
+  const ARopen = MUT.load('src/agent-routes.js', editAnchor(arSrc, "deliver.stashEntries(cid).filter((e) => e && typeof e === 'object' && !e.ho)", "deliver.stashEntries(cid).filter((e) => e && typeof e === 'object')", 'src/agent-routes.js'), 'claim-door-open');
+  const env0 = { ...process.env };
+  for (const k of Object.keys(env0)) if (/^VIBESPACE_|^ACP_WEBUI_|^AGY_|^CLAUDE_CODE_|^CLAUDE_WEBUI_/.test(k)) delete env0[k];
+  const CID = 'ea39ea39-1111-4222-8333-000000000001', RCID = 'ea39ea39-1111-4222-8333-000000000002';    // agy: the cure · the release's guard
+  const XCID = 'ea39ea39-1111-4222-8333-000000000003', XRCID = 'ea39ea39-1111-4222-8333-000000000004';  // acp: the cure · the release's guard
+  const WID = 'sess-ea1-1000', RWID = 'sess-ea2-1000', XWID = 'sess-ea3-1000', XRWID = 'sess-ea4-1000';
+  const kids = {};
+  const mk = (backend, cid, wid, name) => ({ backend, mode: 'chat', backendSessionId: cid, claudeSessionId: null, name, host: null, buffer: '', socketPath: path.join(D, 'cw-' + wid), agentToken: 'vsst_' + wid.replace(/-/g, '_'), cwd: D, _toolsIntroSeen: true, _mgrIntroSeen: true, pty: { write: (x) => { kids[wid].stdin.write(x); } } });
+  const sessions = new Map([[WID, mk('antigravity', CID, WID, 'agy')], [RWID, mk('antigravity', RCID, RWID, 'agy-release')], [XWID, mk('opencode', XCID, XWID, 'acp')], [XRWID, mk('opencode', XRCID, XRWID, 'acp-release')]]);
+  const S = sessions.get(WID), RS = sessions.get(RWID);
+  const cards = [];
+  const L = DELIVER.create({ dataDir: D, activeSessions: sessions, getHosts: () => null, getConvIndex: () => null, serverSetting: () => false,
+    peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: false, reason: 'unused' }), postChannelEvent: async () => ({ ok: false }) },
+    emitPeerCard: (cid, c) => { cards.push({ cid, ...c }); return true; }, authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'A' }, hold: { id: 'h' } }), noteSpend: () => {}, releaseSpend: () => {}, log: () => {} });
+  const jm = new JobManager({ dataDir: path.join(D, 'jobs'), broadcast: () => {}, notifyUser: () => {}, log: () => {} });
+  jm.init(); for (const t of jm._timers || []) clearInterval(t); jm._timers = [];
+  const store = createChannelStore({ dir: path.join(D, 'channels') });
+  const roster = [{ cid: A, name: 'alpha', groups: ['tg1'], reachability: null }, ...[[CID, 'agy'], [RCID, 'agy-release'], [XCID, 'acp'], [XRCID, 'acp-release']].map(([cid, name]) => ({ cid, name, groups: ['tg1'], reachability: null }))];
+  const eng = GE.create({ store, deliver: L, broadcast: () => {}, roster: () => roster, groupSetting: () => 'none', log: { info() {}, warn() {}, log() {} } });
+  const wire = (ARx) => {
+    const r = {};
+    ARx.setupAgentRoutes({ app: { get: (p, h) => { r['GET ' + p] = h; }, post: (p, h) => { r['POST ' + p] = h; }, put() {}, delete() {}, use() {} }, activeSessions: sessions,
+      tasks: { groupsForSession: () => [], _persistRescueLine: () => '', backlogNudgeFor: () => '' },
+      sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() {}, dropNotices() {} }, SessionStatusManager: { renderNotices: () => '', renderNotice: () => '' },
+      userTodos: {}, sessionStatusKey: (s) => 'agy:' + (s.backendSessionId || s.claudeSessionId), serverSetting: (k) => (k === 'agents.perTurnToolReminder' ? true : undefined),
+      integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jm, deliver: L, getGroups: () => eng });
+    return r;
+  };
+  const box = { routes: wire(AR), dropConfirm: 0, nudge: null };
+  const routesOpen = wire(ARopen);
+  const asks = [], said = [];
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const send = (o) => { try { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); } catch { } };
+    if (req.method === 'GET' && u.pathname === '/api/agent/stop-check') {   // the stop-time nudge: ONCE, to its conversation's first stop-check after the line it waits for (an earlier turn's late check never takes it)
+      const n = box.nudge, tok = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      if (n && tok === n.tok && lines(n.wid).some((l) => l.endsWith(n.after))) { box.nudge = null; send({ block: true, reason: n.reason }); } else send({ block: false });
+      return;
+    }
+    const h = box.routes[req.method + ' ' + u.pathname];
+    if (!h) { res.writeHead(404); res.end('{}'); return; }
+    let raw = ''; req.on('data', (d) => { raw += d; });
+    req.on('end', () => {
+      let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch { }
+      if (req.method === 'POST' && box.dropConfirm > 0) { box.dropConfirm--; said.push('a confirm dropped'); res.destroy(); return; }   // the confirm never reaches the door
+      const tok = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const l = console.log, w = console.warn; console.log = (...a) => said.push(a.join(' ')); console.warn = console.log;
+      try { h({ headers: req.headers, query: Object.fromEntries(u.searchParams), body }, { status(c) { res.statusCode = c; return this; }, json(o) { if (req.method === 'GET') asks.push({ tok, turn: u.searchParams.get('turn'), context: String((o && o.context) || ''), delivery: (o && o.delivery) || null }); send(o); } }); }
+      finally { console.log = l; console.warn = w; }
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const api = `http://127.0.0.1:${srv.address().port}`;
+  const stubLog = (wid) => path.join(D, wid + '.stub.log'), mockLog = (wid) => path.join(D, wid + '.mock.log');
+  const jsonl = (f) => { try { return fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; } };
+  // what agy READ, turn by turn (the stand-in logs every stdin line) · what the ACP agent was sent (session/prompt's blocks)
+  const lines = (wid) => jsonl(stubLog(wid)).filter((x) => x.stdin).map((x) => { try { const m = JSON.parse(x.stdin); return m && m.message ? m.message.content : null; } catch { return null; } }).filter((t) => typeof t === 'string');
+  const prompts = (wid) => jsonl(mockLog(wid)).filter((c) => c.method === 'session/prompt').map((c) => ((c.params && c.params.prompt) || []).map((b) => b.text));
+  const spawnKid = (wid, args, env) => { const c = spawn(process.execPath, args, { env: { ...env0, HOME: D, VIBESPACE_API: api, VIBESPACE_SESSION_TOKEN: sessions.get(wid).agentToken, ...env }, stdio: ['pipe', 'pipe', 'pipe'] }); c.stderr.on('data', () => {}); kids[wid] = c; atExit.push(() => { try { c.kill('SIGKILL'); } catch { } }); return c; };
+  const startAgy = (wrapper, wid, cid) => spawnKid(wid, [wrapper, path.join(BUF, wid + '.buf'), path.join(BUF, wid + '.json'), AGY_STUB], { AGY_WEBUI_CWD: D, AGY_WEBUI_BACKEND: 'antigravity', AGY_WEBUI_RESUME_ID: cid, AGY_WEBUI_AUTH_GRACE_MS: '400', AGY_STUB_LOG: stubLog(wid) });
+  const startAcp = (wrapper, wid) => { const c = spawnKid(wid, [wrapper, path.join(BUF, wid + '.buf'), path.join(BUF, wid + '.json'), process.execPath, ACP_MOCK], { ACP_WEBUI_CWD: D, ACP_WEBUI_BACKEND: 'opencode', MOCK_ACP_LOG: mockLog(wid) }); c.out = ''; c.stdout.setEncoding('utf8'); c.stdout.on('data', (d) => { c.out += d; }); return c; };
+  startAgy(AGY, WID, CID); startAgy(AGY_REL, RWID, RCID);
+  // the REAL consumer over each agy wrapper's stdout (its session record, its turn state, the ladder's settle)
+  const C = require(path.join(REPO, 'src/server/stdout/acp-events.js')).create({ engine: { noteTurnEnd: () => { } }, noteHarnessModels: () => { }, deliverRef: L, permissionRulesRef: null });
+  const noop = () => { };
+  for (const [s, wid] of [[S, WID], [RS, RWID]]) C.attach(s, wid, { onData: (cb) => { kids[wid].stdout.setEncoding('utf8'); kids[wid].stdout.on('data', cb); } }, { feedLive: noop, broadcastToSession: noop, broadcastActiveSessions: noop, readSessionMeta: () => null, writeSessionMeta: noop, updateSessionTodos: noop });
+  const notif = (cid, t) => { const q = jm.pendingNotifs.get(cid) || []; q.push({ jobId: 'jb-ea39', jobName: 'nightly', text: t, ts: Date.now(), urgency: 'low' }); jm.pendingNotifs.set(cid, q); };
+  const inStash = (cid, t) => L.stashEntries(cid).filter((e) => String(e.text || '').includes(t)).length;
+  const inJobs = (cid, t) => (jm.pendingNotifs.get(cid) || []).filter((n) => n.text === t).length;
+  const cardsOf = (t) => cards.filter((c) => String(c.text || '').includes(t)).length;
+  const marker = (gid, cid) => G.memberOf(eng.get(gid), cid).reportedUpTo;
+  const count = (s, t) => s.split(t).length - 1;
+  // THREE THAT WAIT, one in each store a peer turn now carries: the message stash, the job notices, the group reports
+  const three = async (cid, tag) => {
+    L.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'alpha', text: `MSG-${tag}` });
+    notif(cid, `JOB-${tag}`);
+    const p = await eng.sendToAgent({ from: A, to: cid, text: `GROUP-${tag}` });
+    return { gid: p.group.id, at: p.message.at };
+  };
+  const idle = () => until(() => S._isStreaming === false && RS._isStreaming === false, 10000);
+  const ready = await until(() => L.peerReachable(CID) === true && L.peerReachable(RCID) === true, 15000);
+  ok(gateOf(ready), '⑩ the two agy wrappers are up and reachable on the ladder\'s live lane (their sidecars advert the peer message)', { cid: L.peerReachable(CID), rel: L.peerReachable(RCID) });
+
+  // ⑩a THREE WAITING ENTRIES ride a peer's turn and leave at its confirm — RED: the release's guard, the three stay
+  const ga = await three(CID, 'A'), gr = await three(RCID, 'R');
+  const n0 = lines(WID).length, r0 = lines(RWID).length;
+  const d1 = await L.deliverToConversation(CID, 'PEER-A', { fromName: 'alpha', cardText: 'PEER-A' });
+  const d1r = await L.deliverToConversation(RCID, 'PEER-R', { fromName: 'alpha', cardText: 'PEER-R' });
+  await until(() => lines(WID).length > n0 && lines(RWID).length > r0, 15000);
+  await until(() => !inStash(CID, 'MSG-A') && !inJobs(CID, 'JOB-A') && marker(ga.gid, CID) === ga.at, 5000);
+  await idle();
+  const la = lines(WID)[n0] || '', lr = lines(RWID)[r0] || '';
+  const askA = asks.filter((q) => q.tok === S.agentToken);
+  ok(d1.ok === true && d1.lane === 'rpc-queue' && gateOf(la.startsWith('<vibespace-context>\n')) && gateOf(['MSG-A', 'JOB-A', 'GROUP-A'].every((t) => count(la, t) === 1)) && verdictOf(la.endsWith('\n</vibespace-context>\nMessage from alpha:\nPEER-A')),
+    '⑩a a peer\'s frame through the REAL ladder opens a turn whose text carries the three that waited — the message stash, the job notice, the group report — ahead of the frame', la.slice(0, 600));
+  ok(askA.length === 1 && askA[0].turn === 'peer' && gateOf(!!askA[0].delivery) && !inStash(CID, 'MSG-A') && !inJobs(CID, 'JOB-A') && marker(ga.gid, CID) === ga.at && cardsOf('MSG-A') === 1 && cardsOf('JOB-A') === 1,
+    '⑩a …asked as the PEER ASK (?turn=peer) and confirmed after the write: the three LEFT their stores — the entry and the notice taken (one card each), the group marker moved to the message', { asks: askA.map((q) => [q.turn, !!q.delivery]), cards: cards.map((c) => c.text) });
+  ok(d1r.ok === true && lr === 'Message from alpha:\nPEER-R' && !asks.some((q) => q.tok === RS.agentToken) && inStash(RCID, 'MSG-R') === 1 && inJobs(RCID, 'JOB-R') === 1 && marker(gr.gid, RCID) === null,
+    '⑩a RED CONTROL the release\'s guard (a copy of the wrapper): the same frame\'s turn asked nothing — its text is the frame alone, and the three STAY', { lr, stash: inStash(RCID, 'MSG-R'), jobs: inJobs(RCID, 'JOB-R'), marker: marker(gr.gid, RCID) });
+
+  // ⑩c A CONFIRM THAT NEVER REACHES THE DOOR: nothing moves; the next peer turn composes them AGAIN under the «sent again» line
+  const gc = await three(CID, 'C');
+  box.dropConfirm = 1;
+  const n1 = lines(WID).length;
+  await L.deliverToConversation(CID, 'PEER-C1', { fromName: 'alpha' });
+  await until(() => lines(WID).length > n1 && said.includes('a confirm dropped'), 15000);
+  await idle();
+  const c1 = lines(WID)[n1] || '';
+  const heldAll = inStash(CID, 'MSG-C') === 1 && inJobs(CID, 'JOB-C') === 1 && marker(gc.gid, CID) === ga.at;
+  ok(gateOf(['MSG-C', 'JOB-C', 'GROUP-C'].every((t) => c1.includes(t))) && verdictOf(heldAll),
+    '⑩c the turn carried the three, its confirm was lost on the way: NOTHING moved — all three still wait (no card)', { stash: inStash(CID, 'MSG-C'), jobs: inJobs(CID, 'JOB-C'), marker: marker(gc.gid, CID), cards: cardsOf('MSG-C') });
+  await L.deliverToConversation(CID, 'PEER-C2', { fromName: 'alpha' });
+  await until(() => lines(WID).length > n1 + 1, 15000);
+  await until(() => !inStash(CID, 'MSG-C') && !inJobs(CID, 'JOB-C') && marker(gc.gid, CID) === gc.at, 5000);
+  await idle();
+  const c2 = lines(WID)[n1 + 1] || '';
+  ok(gateOf(c2.startsWith('<vibespace-context>\n' + TC.AGAIN_LINE + '\n\n')) && gateOf(['MSG-C', 'JOB-C', 'GROUP-C'].every((t) => count(c2, t) === 1)) && c2.endsWith('Message from alpha:\nPEER-C2') && cardsOf('MSG-C') === 1 && cardsOf('JOB-C') === 1 && marker(gc.gid, CID) === gc.at,
+    '⑩c …the next peer turn composes the three AGAIN under «sent again — the previous turn did not confirm it», and its confirm takes them ONCE (one card each, the marker moved)', c2.slice(0, 400));
+  ok(verdictOf(said.some((l) => /^\[inject\] not carried: agy:ea39ea39-1111-4222-8333-000000000001 — the \w+ turn's PeerTurn answer \(\d+ B: [a-z, -]+\) was not confirmed before the next call/.test(l))),
+    '⑩c …and the hub\'s journal said the lost one by name (the PeerTurn answer, never its words)', said.filter((l) => /not carried/.test(l)));
+
+  // ⑩b A HAND-OVER'S FRAME AND A STASH-WAKE'S FRAME REPEAT NOTHING. The REAL hand-over claims what it carries before it posts and,
+  // on the live lane, drains it as soon as the frame is written — before the frame's own turn asks. The stash-wake (the ladder's
+  // owed wake, producer 'stash-wake') claims its entry at render and drains it at its LANDING — where the landing waits on the post,
+  // after the frame's turn asked: there the claim door decides. Its own two calls are made here on the REAL ladder (conversation-deliver.js
+  // registerOwedWake('stash-wake'): render → claimStash 'owed:<id>', landed → drainStash), in the order where the door decides: the
+  // landing AFTER the frame's turn asked (a post that waits for its answer — the stash-wake's own comment measures one in its 150-ms
+  // grace). Through the park on THIS live lane that order never forms: the retry round posts 30 s past the conversation's last post
+  // (RETRY_FLOOR_MS) and books the landing right after the write returns, before the turn asks (measured: both wakes in one frame,
+  // no drain saw either entry).
+  // RED: a route copy whose drain takes a claimed entry too (the words twice)
+  const sh = SH.create({ activeSessions: sessions, getDeliver: () => L, getJobs: () => jm, getGroups: () => eng, renderMsgStash: AR.renderMsgStash, renderNotifStash: JMOD.renderNotifStash, log: { log() {}, info() {}, warn() {}, error() {} }, dataDir: D });
+  const handed = async (tag) => {
+    L.stashFor(CID, { source: 'agent', kind: 'peer', fromName: 'alpha', text: `HO-${tag}-ONE` });
+    L.stashFor(CID, { source: 'agent', kind: 'peer', fromName: 'alpha', text: `HO-${tag}-TWO` });
+    const n = lines(WID).length, k = asks.length;
+    const hr = await sh.handOver(WID);
+    await until(() => lines(WID).length > n, 15000);
+    await idle();
+    return { hr, line: lines(WID)[n] || '', ask: asks.slice(k).find((q) => q.tok === S.agentToken) || null };
+  };
+  const hb = await handed('B');
+  ok(hb.hr && hb.hr.ok === true && gateOf(!!hb.ask && hb.ask.turn === 'peer' && hb.ask.context === '') && !hb.line.includes('<vibespace-context>') && count(hb.line, 'HO-B-ONE') === 1 && count(hb.line, 'HO-B-TWO') === 1 && !inStash(CID, 'HO-B-'),
+    '⑩b the hand-over\'s frame opens a turn that asks (the peer ask) and is answered EMPTY: its entries are its own — each word ONCE, in the frame; the hand-over drained them', { hr: hb.hr, ask: hb.ask, line: hb.line.slice(0, 300) });
+  const owedWake = async (tag) => {
+    L.stashFor(CID, { source: 'agent', kind: 'notification', fromName: 'Channels', text: `RECEIPT-${tag}` });
+    const ent = L.stashEntries(CID).find((e) => e && e.text === `RECEIPT-${tag}`);
+    const n = lines(WID).length, k = asks.length;
+    const release = L.claimStash(CID, [ent], `owed:ea39-${tag}`);   // the render: the frame CLAIMS its entry
+    const posted = await L.deliverToConversation(CID, `VibeSpace held this wake for the wake pace:\n\n${ent.text}`, { kind: 'notification', fromName: 'Channels', cardText: ent.text });
+    await until(() => lines(WID).length > n, 15000);
+    await idle();
+    L.drainStash(CID, new Set([ent]));   // the landing (after the frame's own turn asked and was written)
+    if (typeof release === 'function') release();
+    return { posted, claimed: !!ent, line: lines(WID)[n] || '', ask: asks.slice(k).find((q) => q.tok === S.agentToken) || null };
+  };
+  const ow = await owedWake('B');
+  ok(gateOf(ow.claimed && !!ow.posted && ow.posted.ok === true) && gateOf(!!ow.ask && ow.ask.turn === 'peer' && ow.ask.context === '') && count(ow.line, 'RECEIPT-B') === 1 && !inStash(CID, 'RECEIPT-B'),
+    '⑩b the stash-wake\'s frame (its entry CLAIMED until the landing) opens a turn that asks and is answered EMPTY — the receipt\'s words ONCE, in the frame; drained at the landing', { posted: ow.posted, ask: ow.ask, line: ow.line.slice(0, 300) });
+  box.routes = routesOpen;
+  const owr = await owedWake('X');
+  box.routes = wire(AR);   // the product's route again (a fresh wiring of the same module: nothing of the copy's is left in flight)
+  ok(gateOf(!!owr.ask && owr.ask.context.includes('RECEIPT-X')) && count(owr.line, 'RECEIPT-X') === 2,
+    '⑩b RED CONTROL the claim door OPEN (a route copy whose drain takes a claimed entry): the stash-wake\'s own turn repeats the receipt — twice in one turn', { line: owr.line.slice(0, 400) });
+  await until(() => !L.stashEntries(CID).length, 5000);
+
+  // ⑩d NOTHING WAITING ⇒ the peer ask answers EMPTY and the turn's text is the release's, byte for byte
+  const n3 = lines(WID).length, r3 = lines(RWID).length, k3 = asks.length;
+  await L.deliverToConversation(CID, 'PEER-D', { fromName: 'alpha' });
+  await L.deliverToConversation(RCID, 'PEER-D', { fromName: 'alpha' });
+  await until(() => lines(WID).length > n3 && lines(RWID).length > r3, 15000);
+  await idle();
+  const dd = asks.slice(k3).filter((q) => q.tok === S.agentToken);
+  ok(lines(WID)[n3] === lines(RWID)[r3] && lines(WID)[n3] === 'Message from alpha:\nPEER-D' && dd.length === 1 && dd[0].turn === 'peer' && dd[0].context === '' && !dd[0].delivery,
+    '⑩d nothing waiting: the peer ask was answered EMPTY (no delivery to confirm) and the turn\'s text is the release copy\'s, byte for byte', { cured: lines(WID)[n3], release: lines(RWID)[r3], asks: dd });
+
+  // ⑩n THE STOP-CHECK NUDGE ASKS NOTHING (r10064 (c)): its turn's text is the reminder alone; what waits stays for a later turn
+  const n4 = lines(WID).length, k4 = asks.length;
+  box.nudge = { tok: S.agentToken, wid: WID, after: '\nPEER-N', reason: 'NUDGE-EA39' };
+  await L.deliverToConversation(CID, 'PEER-N', { fromName: 'alpha' });
+  await until(() => lines(WID).length > n4, 15000);
+  L.stashFor(CID, { source: 'agent', kind: 'peer', fromName: 'alpha', text: 'MSG-N' });   // after the peer turn's ask: only the nudge's turn could take it
+  await until(() => lines(WID).length > n4 + 1, 15000);
+  await idle();
+  ok(lines(WID)[n4 + 1] === '<vibespace-reminder>NUDGE-EA39</vibespace-reminder>' && asks.slice(k4).filter((q) => q.tok === S.agentToken).length === 1 && inStash(CID, 'MSG-N') === 1,
+    '⑩n the stop-check nudge\'s turn asked nothing — its text is the reminder alone, and the entry that arrived before it still waits', { lines: lines(WID).slice(n4), asks: asks.slice(k4).map((q) => q.turn) });
+
+  // ⑩x THE TWIN (r10064 (b)): the acp wrapper's peer turn carries what waits the same way — RED: its release guard, the entry stays
+  startAcp(ACP, XWID); startAcp(ACP_REL, XRWID);
+  const acpUp = await until(() => [XWID, XRWID].every((w) => /"kind":"session"/.test(kids[w].out)), 15000);   // its session record: the wrapper holds a session id
+  L.stashFor(XCID, { source: 'agent', kind: 'peer', fromName: 'alpha', text: 'MSG-X' });
+  L.stashFor(XRCID, { source: 'agent', kind: 'peer', fromName: 'alpha', text: 'MSG-XR' });
+  const frame = (t) => JSON.stringify({ type: 'peer-message', text: t, fromName: 'alpha', cardText: t, kind: 'peer' }) + '\n';
+  kids[XWID].stdin.write(frame('PEER-X')); kids[XRWID].stdin.write(frame('PEER-XR'));
+  await until(() => prompts(XWID).length >= 1 && prompts(XRWID).length >= 1, 15000);
+  await until(() => !inStash(XCID, 'MSG-X'), 5000);
+  const px = prompts(XWID)[0] || [], pxr = prompts(XRWID)[0] || [];
+  ok(gateOf(acpUp) && px.length === 2 && gateOf(px[0].startsWith('<vibespace-context>\n') && count(px[0], 'MSG-X') === 1) && px[1] === 'Message from alpha:\nPEER-X' && !inStash(XCID, 'MSG-X') && cardsOf('MSG-X') === 1,
+    '⑩x the acp wrapper (its harness declares no hook either): a peer\'s turn carries the waiting entry in a context block ahead of the frame, and the entry leaves at the confirm (one card)', { px, stash: inStash(XCID, 'MSG-X') });
+  ok(pxr.length === 1 && pxr[0] === 'Message from alpha:\nPEER-XR' && inStash(XRCID, 'MSG-XR') === 1,
+    '⑩x RED CONTROL the acp wrapper\'s release guard (a copy): the frame alone, the entry STAYS', { pxr, stash: inStash(XRCID, 'MSG-XR') });
+
+  // ⑩e–g THE ROUTE ITSELF (in-process, the REAL route over the same ladder): what a peer ask composes, consumes and stages
+  const notices = new Map(), nCalls = { drop: 0, consume: 0 };
+  let bare = false;   // ⑩g2: no group, no preamble — a typed turn's answer is the per-turn reminder alone
+  const sessE = new Map();
+  const wireE = (ARx) => {
+    const r = {};
+    ARx.setupAgentRoutes({ app: { get: (p, h) => { r['GET ' + p] = h; }, post: (p, h) => { r['POST ' + p] = h; }, put() {}, delete() {}, use() {} }, activeSessions: sessE,
+      tasks: { groupsForSession: () => (bare ? [] : [{ id: 'tg-e', title: 'E', injectContext: true }]), contextSignature: () => 'sig-e', contentAtOf: () => 1000, renderContext: () => '<vibespace-task-context>GROUP-CONTEXT-E</vibespace-task-context>', snapshotForDiff: () => ({ at: 1000 }), _persistRescueLine: () => '', backlogNudgeFor: () => '' },
+      sessionStatus: { pendingNotices: (k) => notices.get(k) || [], consumeNotices: (k, n) => { nCalls.consume++; const q = notices.get(k) || []; notices.set(k, q.slice(n || q.length)); return []; }, dropNotices: (k, pred) => { nCalls.drop++; notices.set(k, (notices.get(k) || []).filter((x) => !pred(x))); }, get: () => null, rekey() {} },
+      SessionStatusManager: { renderNotice: (n) => `NOTICE ${n.text}`, renderNotices: (ns) => ns.map((n) => `<vibespace-status-notice>${n.text}</vibespace-status-notice>`).join('\n') },
+      userTodos: {}, sessionStatusKey: (s) => 'claude:' + s.claudeSessionId, serverSetting: (k) => (k === 'agents.perTurnToolReminder' ? true : k === 'agents.injectPreamble' && !bare ? 'PREAMBLE-E' : undefined),
+      integrationEnabled: () => true, scheduleCtxSync() {}, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => null, deliver: L, getGroups: () => null });
+    return r;
+  };
+  const RE = wireE(AR), REfull = wireE(ARfull);
+  let eSeq = 0;
+  /** a conversation with everything a TYPED turn carries pending (a status notice, the recreated cwd, a group never told, the
+   *  preamble, the tools intro) and — `waiting` — one stash entry (its time fixed: two twins render the same bytes) */
+  const twin = (waiting, { owed = true } = {}) => {
+    const n = ++eSeq, cid = `ea39e000-1111-4222-8333-${String(n).padStart(12, '0')}`, wid = `w-e${n}`;
+    const s = { claudeSessionId: cid, name: 'e' + n, mode: 'chat', agentToken: `vsst_e${n}`, cwd: D, _cwdRecreated: owed, _toolsIntroSeen: !owed, _mgrIntroSeen: true };
+    sessE.set(wid, s);
+    notices.set('claude:' + cid, owed ? [{ kind: 'status-override', text: 'NOTICE-E', at: 1 }] : []);
+    if (waiting) L.stashFor(cid, { source: 'agent', kind: 'peer', fromName: 'alpha', text: 'MSG-E', ts: 1765000000000 });
+    return { s, cid, tok: s.agentToken };
+  };
+  const askIn = (r, tok, query = {}) => { let out = null; const l = console.log, w = console.warn; console.log = () => {}; console.warn = () => {}; try { r['GET /api/agent/prompt-context']({ headers: { authorization: 'Bearer ' + tok, 'x-vibespace-confirm': '1' }, query, body: {} }, { json: (o) => { out = o; }, status: () => ({ json: (o) => { out = o; } }) }); } finally { console.log = l; console.warn = w; } return out || {}; };
+  const confirmIn = (r, tok, delivery) => { let code = 200; const res = { json: () => {}, status: (c) => { code = c; return res; } }; r['POST ' + TC.CONFIRM_ROUTE]({ headers: { authorization: 'Bearer ' + tok }, query: {}, body: { delivery } }, res); return code; };
+  const TYPED_ONLY = ['NOTICE-E', 'PREAMBLE-E', 'GROUP-CONTEXT-E', 'did NOT exist'];
+  // ⑩e
+  const e = twin(true), d0 = { ...nCalls };
+  const pe = askIn(RE, e.tok, { turn: 'peer' });
+  const kindsE = (TC.pendingOf(e.s, 'PeerTurn') || {}).kinds || null;
+  const consumedAtAsk = nCalls.drop !== d0.drop || nCalls.consume !== d0.consume;
+  const ce = confirmIn(RE, e.tok, pe.delivery);
+  ok(gateOf(String(pe.context || '').includes('MSG-E')) && TYPED_ONLY.every((t) => !String(pe.context).includes(t)) && JSON.stringify(kindsE) === '["msg-stash"]' && !TC.pendingOf(e.s),
+    '⑩e the peer ask composes the waiting entry and NOTHING a typed turn carries (no status notice, no preamble, no task context, no cwd notice) — its one delivery (route PeerTurn) stages the msg-stash rider alone', { context: String(pe.context || '').slice(0, 300), kinds: kindsE });
+  ok(ce === 200 && !consumedAtAsk && nCalls.drop === d0.drop && nCalls.consume === d0.consume && (notices.get('claude:' + e.cid) || []).length === 1 && e.s._cwdRecreated === true && e.s._toolsIntroSeen === false && !(e.s._groupSeenAt && 'tg-e' in e.s._groupSeenAt) && e.s._preambleSeen === undefined && !inStash(e.cid, 'MSG-E'),
+    '⑩e …and at its confirm the entry is taken while NO status notice was read, dropped or consumed and NO mark moved (the group unseen, the preamble untold, the cwd notice and the tools intro still owed)', { calls: nCalls, notices: notices.get('claude:' + e.cid), marks: { cwd: e.s._cwdRecreated, tools: e.s._toolsIntroSeen, seen: e.s._groupSeenAt, pre: e.s._preambleSeen } });
+  const er = twin(true), r0c = { ...nCalls };
+  const per = askIn(REfull, er.tok, { turn: 'peer' });
+  confirmIn(REfull, er.tok, per.delivery);
+  ok(TYPED_ONLY.every((t) => String(per.context || '').includes(t)) && nCalls.drop > r0c.drop && (notices.get('claude:' + er.cid) || []).length === 0 && !!(er.s._groupSeenAt && 'tg-e' in er.s._groupSeenAt),
+    '⑩e RED CONTROL a copy that calls the full composer for the peer ask: the status notice is CONSUMED, the task-context mark moved, the preamble and the cwd notice ride a turn nobody typed', { context: String(per.context || '').slice(0, 300), calls: nCalls });
+  // ⑩f a TYPED turn's context is the release's byte for byte — and an unknown value of the parameter is the typed road
+  const f1 = twin(true), f2 = twin(true), f3 = twin(true), f4 = twin(true);
+  const tf = askIn(RE, f1.tok), tfull = askIn(REfull, f2.tok), tunk = askIn(RE, f3.tok, { turn: 'PEER' }), tunk2 = askIn(RE, f4.tok, { turn: ['peer', 'peer'] });
+  ok(gateOf(TYPED_ONLY.every((t) => String(tf.context).includes(t)) && String(tf.context).includes('MSG-E')) && tf.context === tfull.context && tf.context === tunk.context && tf.context === tunk2.context && JSON.stringify((TC.pendingOf(f1.s) || {}).kinds) === JSON.stringify((TC.pendingOf(f2.s) || {}).kinds),
+    '⑩f a typed turn\'s context is byte for byte the one the release\'s composer gives (the judging line off: every producer as at the release), riders alike — and ?turn=PEER or a repeated parameter is the typed road', { typed: String(tf.context).slice(0, 200), same: [tf.context === tfull.context, tf.context === tunk.context, tf.context === tunk2.context] });
+  // ⑩g the parameter set, nothing waiting ⇒ an EMPTY answer (no delivery, nothing read)
+  const g1 = twin(false), g0 = { ...nCalls };
+  const pg = askIn(RE, g1.tok, { turn: 'peer' });
+  ok(pg.success === true && pg.context === '' && !('delivery' in pg) && !TC.pendingOf(g1.s, 'PeerTurn') && nCalls.drop === g0.drop && nCalls.consume === g0.consume && (notices.get('claude:' + g1.cid) || []).length === 1,
+    '⑩g a peer ask with nothing waiting answers EMPTY — no delivery, the status notice not read, everything a typed turn carries still owed', pg);
+  bare = true;
+  const g2 = twin(false, { owed: false }), g3 = twin(false, { owed: false });
+  const tg2 = askIn(RE, g2.tok), pg3 = askIn(RE, g3.tok, { turn: 'peer' });
+  bare = false;
+  ok(gateOf(/^<vibespace-reminder>[\s\S]+<\/vibespace-reminder>$/.test(String(tg2.context))) && pg3.context === '' && !('delivery' in pg3),
+    '⑩g …and where a typed turn would get the per-turn reminder alone (nothing else owed), the peer ask still answers EMPTY: no reminder rides a turn nobody typed', { typed: String(tg2.context).slice(0, 160), peer: pg3.context });
+
+  for (const w of [WID, RWID, XWID, XRWID]) { try { kids[w].kill('SIGTERM'); } catch { } }
+  await until(() => [WID, RWID, XWID, XRWID].every((w) => kids[w].exitCode !== null || kids[w].signalCode !== null), 5000);
+  try { srv.close(); } catch { } try { L.flush(); } catch { } try { store.close(); } catch { }
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
