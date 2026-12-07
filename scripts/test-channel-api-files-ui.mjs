@@ -61,6 +61,7 @@ const WORDS = (lang) => ({
 const root = mintRoot('chan-api-files-ui'), wt = path.join(root, 't');
 const fakeHome = path.join(root, 'home'); for (const d of ['.claude/projects', '.claude/sessions', '.config', '.vibespace']) fs.mkdirSync(path.join(fakeHome, d), { recursive: true });
 const chromeHome = path.join(root, 'chrome-home'); fs.mkdirSync(chromeHome, { recursive: true });   // the suite's browser carries a HOME in the root
+const chromeTmp = path.join(root, 'chrome-tmp'); fs.mkdirSync(chromeTmp, { recursive: true, mode: 0o700 });   // B-1279's temp folders (主开发 r9695, lane bl-ci's census): the browser's OWN temp folder, in the run's root — private, removed with it
 const chromeDir = path.join(root, 'chrome');
 const STUB = path.join(root, 'stub'); fs.mkdirSync(STUB, { recursive: true });
 const hubTmp = path.join(root, 'tmp'); fs.mkdirSync(hubTmp, { recursive: true, mode: 0o700 });   // B-1279's temp folders (主开发 r9625 / r9628, lane bl-ci's census): the hub's OWN temp folder, in the run's root — private, removed with it
@@ -111,7 +112,7 @@ const orph = await getJson('/api/channels/api/files/orphans');
 ok(!!orph && orph.files === EXPECT.orphans.files && orph.bytes === EXPECT.orphans.bytes && orph.conversations === EXPECT.orphans.conversations, `the owner's door lists the agents' files of conversations that no longer exist: ${orph && orph.files} files, ${orph && orph.bytes} bytes`, orph);
 
 // ── the browser ──
-const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { env: driverEnv(process.env, { roots: [root], home: chromeHome, runnerNames: false }) });   // B-1279 (r9516): the one scrub — the session's names never, its HOME in the root
+const { child: chrome, target } = await startChrome(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { env: driverEnv(process.env, { roots: [root], home: chromeHome, tmp: chromeTmp, runnerNames: false }) });   // B-1279 (r9516): the one scrub — the session's names never, its HOME in the root
 process.on('exit', () => { try { chrome.kill('SIGKILL'); } catch { /* gone */ } });
 const WebSocket = require('ws');
 ok(!!(target && target.webSocketDebuggerUrl), 'chrome exposed a page target (the browser door)');
