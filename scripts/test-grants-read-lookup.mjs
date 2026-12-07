@@ -309,15 +309,20 @@ console.log('— ⑤ a search that awaits: a row granted INSIDE one of its await
   const run = async (E) => {
     const [a, b, c] = E.recs.map((r) => r.id), calls = [];
     let phase = 'A', granted = false, revoked = false;
-    const s0 = E.store.search;
+    const s0 = E.store.search, ss0 = E.store.searchSlice;   // B-5ab4 step 4 (lane lg-providers): the visible logs are read through a slice now — the same record of each call
     E.store.search = async (acct, q, o = {}) => {
+      calls.push(`${acct}|${o.limit}|${(o.convIds || []).length}|${(o.convIds || []).slice().sort().join(',').length}|${(o.convIds || []).includes('k0004')}`);
+      if (acct === a && !granted) { granted = true; phase = 'B'; E.G.set('channel-reach', `conversation:${c}/k0004`, { to: [{ kind: 'conversation', key: 'walker', name: 'w' }] }, 'user'); }
+      return { results: [], coverage: { scanned: 0 }, truncated: false };
+    };
+    E.store.searchSlice = async (acct, q, o = {}) => {
       calls.push(`${acct}|${o.limit}|${(o.convIds || []).length}|${(o.convIds || []).slice().sort().join(',').length}|${(o.convIds || []).includes('k0004')}`);
       if (acct === a && !granted) { granted = true; phase = 'B'; E.G.set('channel-reach', `conversation:${c}/k0004`, { to: [{ kind: 'conversation', key: 'walker', name: 'w' }] }, 'user'); }
       return { results: [], coverage: { scanned: 0 }, truncated: false };
     };
     const si0 = globalThis.setImmediate;
     globalThis.setImmediate = (fn, ...x) => si0(() => { if (phase === 'B' && !revoked) { revoked = true; E.G.remove('channel-reach', `account:${b}`, 'user'); } fn(...x); });
-    let r; try { r = await E.eng.searchFor(agent('walker', ['GB']), 'thread', { limit: 50 }); } finally { globalThis.setImmediate = si0; E.store.search = s0; }
+    let r; try { r = await E.eng.searchFor(agent('walker', ['GB']), 'thread', { limit: 50 }); } finally { globalThis.setImmediate = si0; E.store.search = s0; if (ss0) E.store.searchSlice = ss0; }
     return { calls, granted, revoked, ok: r && r.ok };
   };
   // the rows before the call, as the old engine reads them (a copy now) — and after it (a copy then)

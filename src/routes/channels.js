@@ -897,9 +897,20 @@ router.get('/api/channels/adapters', (req, res) => {
 router.get('/api/channels/search', async (req, res) => {
   try {
     forHost(req);
-    const r = await engine().search(String(req.query.adapter || ''), String(req.query.q || ''), { limit: Number(req.query.limit) || 100, convId: req.query.conv ? String(req.query.conv) : null });   // .212: `conv` = one conversation (an agent's search row)
+    // B-5ab4 step 4 (lane lg-providers, 主开发 r9583): `slice=1` = ONE SLICE of the scan (the dialog asks on by itself with `from` = the
+    // previous answer's `next`); `who` = the page's own id — one scan a requester and an account, a newer ask supersedes it
+    const sl = req.query.slice === '1' ? { slice: true, from: req.query.from ? String(req.query.from) : null, who: String(req.query.who || '').slice(0, 64) } : {};
+    const r = await engine().search(String(req.query.adapter || ''), String(req.query.q || ''), { ...sl, limit: Number(req.query.limit) || 100, convId: req.query.conv ? String(req.query.conv) : null });   // .212: `conv` = one conversation (an agent's search row)
     if (!r.ok) return res.status(r.code === 'not-found' ? 404 : 400).json({ error: r.error, code: r.code });
     res.json(r);
+  } catch (e) { fail(res, e); }
+});
+/** B-5ab4 step 4 (lane lg-providers): STOP — the dialog's Stop, its close, its new words: every slice of that requester (`who`) ends
+ *  between two windows; nothing more is read. Declared BEFORE `/api/channels/:adapterId/:convId`. */
+router.post('/api/channels/search/stop', (req, res) => {
+  try {
+    forHost(req);
+    res.json(engine().stopSearches(String((req.body && req.body.who) || req.query.who || '').slice(0, 64)));
   } catch (e) { fail(res, e); }
 });
 /** THE VENDOR'S OWN SEARCH (design 010, B-c9be): the owner's Search press (no `page`: ≤ the row's pages per press) or

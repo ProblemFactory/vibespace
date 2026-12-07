@@ -667,6 +667,12 @@ question about another machine is the failure the rule exists to stop.
     no-store`; a remembered one says `remembered:true`.
   - `GET /api/channels/search?adapter=<id>&q=` → `{ok, results:[{convId,
     title, record}], truncated, scannedBytes}` (≤ 64 MB read, ≤ 100 results).
+  - **B-5ab4 step 4 (lane lg-providers, 主开发 r9495 / r9583) — THE SEARCH IN SLICES:** `&slice=1&who=<the page's own id>[&from=<next>]`
+    answers ONE slice of the account's scan (≤ 64 MiB read or 2 s, newest conversation first) → `{ok, results, truncated, files, unread,
+    total, next (opaque; null after the last log), nextAt, stopped, vendorSearch (first slice only)}`; one scan a requester and an account
+    (other words supersede it, the same slice joins it). `POST /api/channels/search/stop {who}` ends that requester's scans between two
+    windows. The agents' `GET /api/agent/channels/search?…&from=<next>` reads ONE slice an ask in the agents' lane (one slice hub-wide;
+    waited past 5 s ⇒ 429 `search-busy`, «ask again») and answers `next` + `slice {read, unread}`; at the hits' bound no `next`.
   - **R4 (2026-09-27) — ACCESS and NOTIFICATION, two operations, access first
     (design §24):** at every grain `PUT …/access {access:[{principal:{kind:
     'agent'|'group', id, name?}, authority:'draft'|'send'}]}` (GRANT ACCESS —

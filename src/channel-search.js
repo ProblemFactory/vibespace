@@ -336,6 +336,20 @@ function coverageText(cov, { t = defaultT } = {}) {
   if (c.capped) return t('Searched the {n} most recently active of {total} conversations saved here', { n: c.scanned, total: c.total });
   return t('Searched the {n} conversations saved here', { n: c.scanned });
 }
+/** B-5ab4 STEP 4 (lane lg-providers, 主开发 r9495 / r9583): THE SLICED SCAN's COVERAGE LINE — only what was read, never a time or a
+ *  percentage: while it runs «Searching… N of M conversations read»; at its end the release's «Searched the N conversations saved here»; ended at
+ *  the hits' bound (r9583 (c): nothing further read) the release's «the N most recently active of M»; and the logs that could not be
+ *  read, COUNTED and said — never passed over in silence, never read as empty. `s` = {read, total, unread, running, bounded}. */
+function sliceText(s, { t = defaultT } = {}) {
+  const v = s && typeof s === 'object' ? s : {};
+  const num = (x) => Math.max(0, Math.floor(Number(x) || 0));
+  const read = num(v.read), total = num(v.total), unread = num(v.unread);
+  if (!total) return t('Nothing is saved here for this account yet');
+  const head = v.running ? t('Searching… {n} of {total} conversations read', { n: read, total })
+    : v.bounded ? t('Searched the {n} most recently active of {total} conversations saved here', { n: read, total })
+      : t('Searched the {n} conversations saved here', { n: read });   // the release's own words at the end (test-channels-aggregate-ui pins them)
+  return unread ? `${head} · ${t('{n} conversations could not be read now — the rest was searched', { n: unread })}` : head;
+}
 /**
  * Section two's status line for ONE account. `s` = `{state: 'asking'|'done'|'refused'|'failed', code, retryAfterSec,
  * found, match, adds, error}`; `vendor` = the channel's own name (Lark / Gmail). VS3: only `match: 'substring'` says
@@ -466,7 +480,7 @@ function searchAnswer(facts = {}) { return CT.searchSaid(searchSaidKind(facts), 
 module.exports = {
   matchParts,
   SNIPPET_MAX, SNIPPET_READ_MAX, SNIPPET_KEYS, SEARCH_VIA, SEARCH_CONTEXT, SEARCH_MATCH, SEARCH_ADDS, OWNER_FLOOR_MS, AGENT_FLOOR_MS, AROUND_MAX, QUERY_MAX,
-  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, statusText, sectionHead,
+  snippetOf, snippetShape, holdsQuery, isCjk, mergeVendorHits, coverageOf, fullSearchVerdict, coverageText, sliceText, statusText, sectionHead,   // sliceText: B-5ab4 step 4
   SEARCH_MEMO_MAX, SEARCH_MEMO_BYTES, SEARCH_MEMO_FAN, SEARCH_MEMO_LIFE_MS, MEMO_ALL, memoQuery, memoScope, memoConv, isMemoScope, searchMemo, memoToDisk, memoFromDisk,
   memoWhen, memoText, forgottenText,
   searchAnswer, searchSaidKind, SHARE_DOOR, HIDDEN_TEXT, STORE_MATCH, unshownOf,
