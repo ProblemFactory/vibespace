@@ -71,11 +71,12 @@ parentPort.on('message', (m) => {
     for (let k = 0; k < (c.holdTurns || 2000) && !fs.existsSync(P.join(dir, 'release')); k++) Atomics.wait(nap, 0, 0, 5);
   }
   let err = null, own = null;
-  if (m.ev === 'piece') { const r = pieceJob(m, cur, fs); cur = r.cur; if (!r.done) return; err = r.done.err ? { code: r.done.err.code || null, message: r.done.err.message } : null; note(m.file, { ev: 'end', kind, name }); end(m, err, r.done.ms, r.done.own || null); return; }
+  if (m.ev === 'piece') { const r = pieceJob(m, cur, fs); cur = r.cur; if (!r.done) return; err = r.done.err ? { code: r.done.err.code || null, message: r.done.err.message } : null; note(m.file, { ev: 'end', kind, name }); end(m, err, r.done.ms, r.done.own || null); note(m.file, { ev: 'answered', kind, name }); return; }
   if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } }
   else { try { own = (writeJob(m, fs) || {}).own || null; } catch (e) { err = { code: e.code || null, message: e.message }; if (!m.append) { try { fs.unlinkSync(m.tmp); } catch { } } } }
   note(m.file, { ev: 'end', kind, name });
   end(m, err, 0, own);
+  note(m.file, { ev: 'answered', kind, name });   // r10063: after end() has set the lane's cells — a leg reading the cells waits on THIS, never a count of milliseconds
 });
 `);
     const srcW = fs.readFileSync(path.join(REPO, 'src/store-writer.js'), 'utf8');
@@ -100,7 +101,7 @@ parentPort.on('message', (m) => {
         const out = { answered, heldStill: !fs.existsSync(path.join(dir, 'release')), acts: fs.existsSync(acts) ? fs.readFileSync(acts, 'utf8') : null, actsBegun: evs(dir).some((e) => e.ev === 'begin' && e.name === 'acts.ndjson') };
         fs.writeFileSync(path.join(dir, 'release'), '1');
         out.bigLanded = await w.durable(big, { timeoutMs: 8000 }); out.actsLanded = await d;
-        out.order = evs(dir).map((e) => `${e.ev} ${e.name}`).join(' · ');
+        out.order = evs(dir).filter((e) => e.ev !== 'answered').map((e) => `${e.ev} ${e.name}`).join(' · ');
         return out;
       } finally { try { w.stop(); } catch { } }
     };
@@ -121,7 +122,7 @@ parentPort.on('message', (m) => {
         const begun = evs(dir).filter((e) => e.ev === 'begin').length;
         fs.writeFileSync(path.join(dir, 'release'), '1');
         await until(() => !w.pending(f), 'the journal landed');
-        return { begun, order: evs(dir).map((e) => `${e.ev} ${e.kind}`).join(' · '), bytes: fs.readFileSync(f, 'utf8') };
+        return { begun, order: evs(dir).filter((e) => e.ev !== 'answered').map((e) => `${e.ev} ${e.kind}`).join(' · '), bytes: fs.readFileSync(f, 'utf8') };
       } finally { try { w.stop(); } catch { } }
     };
     // (g) THE APPEND THREAD's FAILURES
@@ -367,7 +368,7 @@ parentPort.on('message', (m) => {
         const begun = evs(dir).filter((e) => e.ev === 'begin').length;
         fs.writeFileSync(path.join(dir, 'release'), '1');
         await until(() => !w.pending(f), 'the stash landed');
-        return { begun, order: evs(dir).map((e) => `${e.ev} ${e.kind}`).join(' · '), bytes: fs.readFileSync(f, 'utf8') };
+        return { begun, order: evs(dir).filter((e) => e.ev !== 'answered').map((e) => `${e.ev} ${e.kind}`).join(' · '), bytes: fs.readFileSync(f, 'utf8') };
       } finally { try { w.stop(); } catch { } }
     };
     const rewriteLost = async (SWx, tag) => {
@@ -590,7 +591,7 @@ parentPort.on('message', (m) => {
         // SOFT (gate 10 at c7e625b40: the no-fence RED's two jobs of one file never both answered and its throw ended the suite): the green judges it
         out.settled = await until(() => !w.pending(hung) && !w.pending(stash), 'both answered after the release', settleMs).then(() => true, () => false);
         out.hungDisk = fs.existsSync(hung) ? fs.readFileSync(hung, 'utf8') : null;
-        out.order = evs(dir).filter((e) => e.name === 'hung.json').map((e) => e.ev).join(' ');
+        out.order = evs(dir).filter((e) => e.name === 'hung.json' && e.ev !== 'answered').map((e) => e.ev).join(' ');   // r10063: the stand-in's reply note is no job event
         return out;
       } finally { try { w.stop(); } catch { } }
     };
@@ -697,7 +698,9 @@ parentPort.on('message', (m) => {
         fs.writeFileSync(path.join(dir, 'release'), '1');
         const nap = new Int32Array(new SharedArrayBuffer(4));
         for (let k = 0; k < 1600 && !fs.existsSync(hung); k++) Atomics.wait(nap, 0, 0, 5);   // SYNCHRONOUS: its bytes landed, the loop never turned
-        Atomics.wait(nap, 0, 0, 30);   // its cells set right after its rename
+        // r10063 (主开发): its cells are set by the thread right after its rename — waited on BY ORDER (the stand-in notes its answer after
+        // end() set them), never a count of milliseconds (a 30 ms margin read the cells unset once, the UTC zone at a load of 62.9)
+        for (let k = 0; k < 1600 && !evs(dir).some((e) => e.ev === 'answered' && e.name === 'hung.json'); k++) Atomics.wait(nap, 0, 0, 5);
         T = 1500;
         w.dirty(stash, { name: 'msg-stash.write', produce: () => '{"a-made-up-conversation":[]}', urgent: true });
         const r = w.flushSync([stash], { budgetMs: 60000, waitedBy: 'the suite' });
