@@ -668,7 +668,7 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off (one reading of the switch, src/transcript-service.js rangeCardsOn, which asks src/history-at.js) AND the resident is seeded — E4 line 8 (主开发 r9600): an unseeded resident takes E1 for every older page of its load, said «unseeded»; its word said, OFF none');
 }
 
-console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and ONE road passes one: the shown attach\'s, asked within its bound (主开发 r9600 line 7; r9089: no act of its own ever seeds a resident)');
+console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and a seed rides only a shown attach: the live window\'s rebuild and a view\'s conversion, each asked within its bound (主开发 r9600 line 7; r9089: no act of its own ever seeds a resident)');
 {
   const NZ = require(path.join(REPO, 'src/normalizers.js')), SS = require(path.join(REPO, 'src/session-store.js'));
   // THE REBUILD: a seed taken for its stamp numbers the resident as the whole does; a seed of another stamp is not taken
@@ -690,8 +690,10 @@ console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and ONE road pas
   const calls = srcs.flatMap(([f, t]) => callsOf(t).map((c) => [f, c]));
   const seededCall = calls.filter(([, c]) => /\bseed\b/.test(c)).map(([f]) => f);
   const WSs = read('src/ws-handler.js'), closeBlock = WSs.slice(WSs.indexOf("ws.on('close', () => {"), WSs.indexOf("ws.on('close', () => {") + 1200);
-  ok(calls.length >= 3 && seededCall.length === 1 && seededCall[0] === 'src/ws-handler.js' && /\.\.\.\(attachSeedAsk && attachSeedAsk\.seed \? \{ seed: attachSeedAsk\.seed \} : \{\}\)/.test(calls.find(([, c]) => /\bseed\b/.test(c))[1]) && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js')),
-    `ONE road hands a rebuild a seed — the shown attach's, its seed asked within the bound (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
+  ok(calls.length >= 3 && seededCall.length === 1 && seededCall[0] === 'src/ws-handler.js' && /\.\.\.\(attachSeedAsk && attachSeedAsk\.seed \? \{ seed: attachSeedAsk\.seed \} : \{\}\)/.test(calls.find(([, c]) => /\bseed\b/.test(c))[1]) && callsOf('function rebuildHistory(a, { seed = null } = {}) { } x.rebuildHistory(s, id, r, { seed })').length === 1 && !fs.existsSync(path.join(REPO, 'src/server/history-reseed.js')) && !/reseed|rebuildHistory/i.test(closeBlock) && !/residentSeed/.test(read('src/transcript-service.js'))
+    && /const viewSeedAsk = data\.seen === true \? await require\('\.\/transcript-service'\)\.attachSeed\(\{[^\n]*stamp: require\('\.\/session-store'\)\.residentStartOf\(sm\.raw\(\)\) \}\)\.catch\(\(\) => null\) : null;/.test(WSs)
+    && WSs.includes("const viewSeeded = !!(viewSeed && viewStart && typeof mm.applySeed === 'function' && Number(viewSeed.byte) === viewStart.byte && String(viewSeed.ino) === String(viewStart.ino));") && (WSs.match(/\.applySeed\(/g) || []).length === 1 && WSs.includes('if (viewSeeded) mm.applySeed(viewSeed);'),
+    `ONE road hands a rebuild a seed — the shown attach's, its seed asked within the bound; and a VIEW's conversion takes one the same way (its seed asked only for a shown view, taken only for its own stamp's byte and file, the one applySeed of src/ws-handler.js) (${calls.length} calls read: ${seededCall.join(', ') || 'none'} with one; the reader finds a planted one), the background reseed is gone, and a page socket's close rebuilds nothing (a dropped socket is never «nobody looks»)`);
 }
 
 
@@ -1237,8 +1239,10 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       && VV.pageSeen(false, 'visible') === true && VV.pageSeen(true, 'visible') === false && VV.pageSeen(false, 'hidden') === false && VV.pageSeen(false, null) === false
       && CVs.includes("if (pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null)) attachFrame.seen = true;")
       && SLs.includes("}, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
-      && /attachWalk\(\{[^\n]*seen: data\.seen, rangeOn: require\('\.\/transcript-service'\)\.rangeCardsOn\(serverSetting\)/.test(WSs),
-      `(a) SHOWN IS THE PAGE's OWN WORD: an attach that states nothing walks ${a.nothing}, «not shown» ${a.notShown}, a word that is not «true» ${a.aString}, «seen» ${a.seen}; both attach frames say it only when a person can see the window (the page in front, the window not held off-screen) and the hub reads data.seen alone — RED (a copy reading «not false» as shown): an attach that stated nothing walks ${aRed.nothing}`, { a, aRed });
+      && SLs.includes("this.ws.request(Object.assign({}, viewSpec, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
+      && CVs.includes("this._historyReloadCancel = this.ws.request(Object.assign({}, spec, pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
+      && (WSs.match(/attachWalk\(\{[^\n]*seen: data\.seen, rangeOn: require\('\.\/transcript-service'\)\.rangeCardsOn\(serverSetting\)/g) || []).length === 2,
+      `(a) SHOWN IS THE PAGE's OWN WORD: an attach that states nothing walks ${a.nothing}, «not shown» ${a.notShown}, a word that is not «true» ${a.aString}, «seen» ${a.seen}; the live window's attach frames and a VIEW's (its first send and its reload, each the word at its own time; the kept spec carries none) say it only when a person can see the window (the page in front, the window not held off-screen) and the hub's two walk calls (the live attach, the view's) read data.seen alone — RED (a copy reading «not false» as shown): an attach that stated nothing walks ${aRed.nothing}`, { a, aRed });
 
     // (b) ONE WALK A CONVERSATION: an attach's walk in flight; the page, the seed and a first turn of that conversation join it
     const oneWalk = async (T) => {
@@ -1313,7 +1317,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     };
     const eOn = await start(TSM, true), eOff = await start(TSM, false), eRed = await start(copyOf([['return seen === true && rangeOn === true', 'return seen === true']]), false);
     ok(eOn.walks === 3 && eOn.pass === 3 && eOn.pages && eOff.walks === 0 && !eOff.rangeOn && eRed.walks === 3 && /if \(session\.mode === 'chat'\) require\('\.\/transcript-service'\)\.attachWalk\(/.test(WSs),
-      `(e) THE HUB's START IS COUNTED: fifty attaches, three saying «seen» — ${eOn.walks} walks (each page asked as a page: ${eOn.pages}), forty-seven none; the same start with history.rangeCards OFF — ${eOff.walks}; every chat attach goes through this one call (src/ws-handler.js) — RED (a copy blind to the switch): ${eRed.walks} walks with it off`, { eOn, eOff, eRed });
+      `(e) THE HUB's START IS COUNTED: fifty attaches, three saying «seen» — ${eOn.walks} walks (each page asked as a page: ${eOn.pages}), forty-seven none; the same start with history.rangeCards OFF — ${eOff.walks}; every attach goes through one call of its kind (src/ws-handler.js: the live chat attach's, a view's) — RED (a copy blind to the switch): ${eRed.walks} walks with it off`, { eOn, eOff, eRed });
   } finally { CX.transcriptConvertAsync = real; TSM._walksForTest.reset(); }
   // LINE 8 by the route's own lines (§11 reads them too) and LINE 7 by the attach's: the seed asked before the join, handed to the rebuild
   const RSs = read('src/routes/sessions.js'), WSs2 = read('src/ws-handler.js');
