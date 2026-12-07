@@ -6,6 +6,8 @@
 //   ⑥ round 2's laws — (A) every byte or nothing on every road · (C i–iv) the order, the pace floor, an act's own bytes, a
 //      no-op act · (E i–v) the thread's death, forget, bad bytes, the temp sweep, an outage · (F) a failed act said ·
 //      (smaller 3) the journal's load says what it dropped · (D) the exit calls, by an AST walk
+//   ⑩ B-574d (主开发 r9666, lane bl-jobs' unit 2): the writer's two features — a store's folder made EXACTLY its mode; a file removed on
+//      the thread after other stores land (and at the exit after the last pass) — and a store that asks neither is untouched
 //   ⑧ round 3 — law 1: THE QUEUE HAS TWO STATED BOUNDS (a seeded walk of the pure scheduler); law 2: THE EXIT never
 //      writes a moved store on the main thread and always ends; law 4: the journal's tail is whole before the next append
 // Run: node scripts/test-store-writer-laws.mjs
@@ -517,6 +519,131 @@ console.log('⑨ B-dfa4 cut 3b — a producer answering LATER: nothing written, 
   spin = await leg9(M9.load('src/store-writer.js', anchored(src9, '(s) => s.dirty && !s.later && s.produce', '(s) => s.dirty && s.produce', 'the queue asks a LATER store again at once'), 'later-spin'));
   ok(spin.asked > 1, `⑨ RED CONTROL: a queue that asks a store answered LATER again at once spins (${spin.asked} asks in 25 timer turns) — the leg above would go red`, { asked: spin.asked });
   } finally { try { fs.rmSync(T9, { recursive: true, force: true }); } catch { } }
+}
+
+
+// ── ⑩ B-574d (主开发 r9666; lane bl-jobs' unit 2, lines 2–3): THE WRITER's TWO FEATURES — a store's folder made EXACTLY its mode; a file
+// removed on the writer's thread AFTER other stores land — and a store that asks neither is untouched. Each with its red (a copy) ────────
+console.log('⑩ B-574d: a store\'s folder made exactly its mode; a removal on the thread after its stores land; a store that asks neither is untouched');
+{
+  const SW = require(path.join(REPO, 'src/store-writer.js')), WK = require(path.join(REPO, 'src/store-writer-worker.js'));
+  const STAND10 = require(path.join(REPO, 'scripts/fixtures/store-stand-writer.cjs'));
+  const T10 = fs.mkdtempSync(path.join(os.tmpdir(), 'store-feat-'));
+  const REAL_WORKER = path.join(REPO, 'src/store-writer-worker.js');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const modeOf = (d) => fs.statSync(d).mode & 0o777;
+  // a COPY of a writer module with its anchors edited (each found once, else a red of this suite), its relative requires made absolute
+  const copyOf = (rel, name, patches) => {
+    let t = fs.readFileSync(path.join(REPO, rel), 'utf8');
+    for (const [a, b] of patches) { const n = t.split(a).length - 1; if (n !== 1) { ok(false, `⑩ ANCHOR (${rel}): ${JSON.stringify(a).slice(0, 90)} found ${n} times — the copy is not the control it says`); return null; } t = t.replace(a, b); }
+    t = t.replace(/require\('\.\/([^']+)'\)/g, (m0, q) => `require(${JSON.stringify(path.join(REPO, 'src', q))})`);
+    const f = path.join(T10, `${name}-${path.basename(rel)}`); fs.writeFileSync(f, t); return f;
+  };
+  const writerCopy = (name, patches) => { const f = copyOf('src/store-writer.js', name, patches); return f ? require(f) : null; };
+  try {
+    // FEATURE ONE — a folder that stood 0755, and one made under the umask 0277, read EXACTLY 0700 after a write of a store that asks
+    const one = async (workerPath, tag) => {
+      const d1 = path.join(T10, tag + '-stood'); fs.mkdirSync(d1); fs.chmodSync(d1, 0o755);
+      const d2 = path.join(T10, tag + '-made', 'sub');
+      const w = SW.create({ log: { warn() { } }, ...(workerPath ? { workerPath } : {}) });
+      try {
+        w.dirty(path.join(d1, 'spec.json'), { name: tag + '-stood', produce: () => '{"a":1}', debounceMs: 0, dirMode: 0o700 });
+        const ok1 = await w.durable(path.join(d1, 'spec.json'), { timeoutMs: 4000 });
+        const was = process.umask(0o277); let ok2 = false;
+        try { w.dirty(path.join(d2, 'spec.json'), { name: tag + '-made', produce: () => '{"b":1}', debounceMs: 0, dirMode: 0o700 }); ok2 = await w.durable(path.join(d2, 'spec.json'), { timeoutMs: 4000 }); }
+        finally { process.umask(was); }
+        let m2 = null, p2 = null; try { m2 = modeOf(d2); } catch { m2 = null; } try { p2 = modeOf(path.dirname(d2)); } catch { p2 = null; }
+        return { ok1, ok2, stood: modeOf(d1), made: m2, parent: p2 };
+      } finally { try { w.stop(); } catch { } try { fs.chmodSync(path.join(T10, tag + '-made'), 0o700); fs.chmodSync(d2, 0o700); } catch { } }
+    };
+    const g1 = await one(null, 'f1');
+    ok(g1.ok1 && g1.ok2 && g1.stood === 0o700 && g1.made === 0o700 && g1.parent === 0o700, `⑩ FEATURE ONE: a store's folder that stood 0755 reads ${g1.stood.toString(8)}; one made under the umask 0277 two levels deep reads ${g1.made == null ? '—' : g1.made.toString(8)}, its made parent ${g1.parent == null ? '—' : g1.parent.toString(8)} — EXACTLY its mode 0700 (on the writer's thread), both writes landed`, g1);
+    const noChmod = copyOf('src/store-writer-worker.js', 'no-chmod', [['  try { fs.chmodSync(d, mode); }\n  catch (e) {', '  try { /* mkdir\'s mode alone */ }\n  catch (e) {']]);
+    const r1 = noChmod ? await one(noChmod, 'f1r') : null;
+    ok(gateOf(r1) && (r1.stood !== 0o700 || r1.made !== 0o700), `⑩ FEATURE ONE RED CONTROL (mkdir's mode alone): the folder that stood keeps ${r1 && r1.stood.toString(8)}, the made one reads ${r1 && r1.made != null ? r1.made.toString(8) : '—'}`, r1);
+    // a refused set fails THIS write by name (the thread's own writeJob over a storage that refuses chmod)
+    const refusing = { ...fs, chmodSync: () => { throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' }); } };
+    const fR = path.join(T10, 'refused', 'spec.json'); let thrown = null;
+    try { WK.writeJob({ file: fR, tmp: fR + '.t', parts: ['{"c":1}'], dirMode: 0o700 }, refusing); } catch (e) { thrown = { code: e.code, message: e.message }; }
+    ok(!!thrown && thrown.code === 'EFOLDERMODE' && /its folder could not be set to mode 0700 \(EPERM\)/.test(thrown.message) && !fs.existsSync(fR), '⑩ FEATURE ONE: a refused set fails the write BY NAME (EFOLDERMODE, «its folder could not be set to mode 0700 (EPERM)») — nothing renamed', thrown);
+    const swallow = copyOf('src/store-writer-worker.js', 'swallow', [["  catch (e) { throw Object.assign(new Error(`its folder could not be set to mode", "  catch (e) { if (false) throw Object.assign(new Error(`its folder could not be set to mode"]]);
+    let thrownR = null; if (swallow) { const WKr = require(swallow); const fR2 = path.join(T10, 'refused2', 'spec.json'); try { WKr.writeJob({ file: fR2, tmp: fR2 + '.t', parts: ['{"c":1}'], dirMode: 0o700 }, refusing); } catch (e) { thrownR = e.code; } }
+    ok(!!swallow && thrownR == null, `⑩ FEATURE ONE RED CONTROL (a refusal swallowed): the write goes on with the folder at another mode (${thrownR})`);
+    // FEATURE TWO — a removal waits its stores: the stand-in thread holds the store's write; the file stands until that landing
+    const two = async (SWm, tag) => {
+      const dir = path.join(T10, tag); fs.mkdirSync(dir); const S = STAND10.make(path.join(dir, 'ctl'));
+      const store = path.join(dir, 'jobs.json'), lock = path.join(dir, 'jobs.lock'); fs.writeFileSync(lock, 'pid');
+      const w = SWm.create({ log: { warn() { } }, workerPath: S.path }); const answers = [];
+      try {
+        S.hold('jobs.json', 400);
+        w.dirty(store, { name: tag, produce: () => '{"jobs":[]}', debounceMs: 0, urgent: true });
+        const pr = w.removeAfter(lock, { after: [store], answer: (r) => answers.push(r) });
+        await sleep(120);
+        const during = fs.existsSync(lock), storeDuring = fs.existsSync(store);
+        const res = await Promise.race([pr, sleep(5000).then(() => 'timeout')]);
+        return { during, storeDuring, res, after: fs.existsSync(lock), storeAfter: fs.existsSync(store), answers };
+      } finally { try { w.stop(); } catch { } }
+    };
+    const g2 = await two(SW, 'f2');
+    ok(g2.during === true && g2.storeDuring === false && g2.res && g2.res.removed === true && g2.after === false && g2.storeAfter === true && g2.answers.length === 1 && g2.answers[0].removed === true, '⑩ FEATURE TWO: removeAfter(lock, { after: [the store] }) WAITS — the file stands while the store\'s write is held, and is removed on the thread once it landed; answer called ONCE with { removed: true }, the promise the same', g2);
+    const SWr2 = writerCopy('no-after', [['      if (r.posted || r.done || r.after.some((f) => pending(f))) continue;', '      if (r.posted || r.done) continue;']]);
+    const r2 = SWr2 ? await two(SWr2, 'f2r') : null;
+    ok(gateOf(r2) && r2.during === false, '⑩ FEATURE TWO RED CONTROL (a removal that ignores its stores): the file is gone at the call, before the store landed', r2);
+    // at the EXIT: it runs after the last pass lands its stores — the store's bytes are made while the lock still stands
+    const three = async (SWm, tag) => {
+      const dir = path.join(T10, tag); fs.mkdirSync(dir);
+      const store = path.join(dir, 'jobs.json'), lock = path.join(dir, 'jobs.lock'); fs.writeFileSync(lock, 'pid');
+      const w = SWm.create({ log: { warn() { } }, workerPath: REAL_WORKER }); const answers = [];
+      w.dirty(store, { name: tag, produce: () => JSON.stringify({ lockStood: fs.existsSync(lock) }), debounceMs: 60000 });
+      w.removeAfter(lock, { after: [store], answer: (r) => answers.push(r) });
+      w.exitFlush();
+      let body = null; try { body = JSON.parse(fs.readFileSync(store, 'utf8')); } catch { body = null; }
+      try { w.stop(); } catch { }
+      return { body, lockGone: !fs.existsSync(lock), answers };
+    };
+    const g3 = await three(SW, 'f3');
+    ok(!!g3.body && g3.body.lockStood === true && g3.lockGone && g3.answers.length === 1 && g3.answers[0].removed === true, '⑩ FEATURE TWO AT THE EXIT: the last pass lands the store first (its bytes made with the lock still standing), then the removal runs on the thread in the same synchronous run; answer once { removed: true }', g3);
+    const SWr3 = writerCopy('exit-first', [["    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });", "    if (!rank0) { startWorker(LW); for (const r0 of removals.slice()) { if (!r0.done) exitRemoval(r0); } }\n    const r = flushSync(null, { deadline: Infinity, only: rank0 ? (s) => s.rank === 0 : null, waitedBy: 'the exit' });"]]);
+    const r3 = SWr3 ? await three(SWr3, 'f3r') : null;
+    ok(gateOf(r3) && !!r3.body && r3.body.lockStood === false, '⑩ FEATURE TWO AT THE EXIT RED CONTROL (the removal before the flush): the store\'s last bytes were made with the lock already gone', r3);
+    // an absent file is said so; a file whose stores did not land at the exit stays
+    {
+      const w = SW.create({ log: { warn() { } } });
+      const ab = await w.removeAfter(path.join(T10, 'never-there.lock'));
+      const dir = path.join(T10, 'f4'); fs.mkdirSync(dir); const S = STAND10.make(path.join(dir, 'ctl')); S.failOn('jobs.json', true);
+      const w2 = SW.create({ log: { warn() { } }, workerPath: S.path }); const store = path.join(dir, 'jobs.json'), lock = path.join(dir, 'jobs.lock'); fs.writeFileSync(lock, 'pid');
+      w2.dirty(store, { name: 'f4', produce: () => '{}', debounceMs: 60000 }); const ans = []; w2.removeAfter(lock, { after: [store], answer: (r) => ans.push(r) }); w2.exitFlush();
+      try { w.stop(); } catch { } try { w2.stop(); } catch { }
+      ok(ab.removed === false && ab.why === 'absent' && ans.length === 1 && ans[0].removed === false && /did not land at the exit/.test(ans[0].why) && fs.existsSync(lock), '⑩ FEATURE TWO: an absent file answers { removed: false, why: «absent» }; at the exit a removal whose store did not land never runs — its file stays, the answer says why', { ab, ans });
+    }
+    // A STORE THAT ASKS NEITHER IS UNTOUCHED: its jobs carry no new field (a thread of this leg's own logs each job's keys, the real writeJob)
+    {
+      const dir = path.join(T10, 'plain'); fs.mkdirSync(dir); const logf = path.join(dir, 'keys.ndjson');
+      const REC = path.join(dir, 'rec.cjs');
+      fs.writeFileSync(REC, `'use strict';
+const { parentPort, workerData } = require('worker_threads'); const fs = require('fs');
+const { writeJob } = require(${JSON.stringify(REAL_WORKER)});
+const S = new Int32Array(workerData.sab);
+parentPort.on('message', (m) => {
+  if (!m || (m.ev !== 'write' && m.ev !== 'unlink')) return;
+  fs.appendFileSync(${JSON.stringify(logf)}, JSON.stringify({ file: require('path').basename(m.file), keys: Object.keys(m) }) + '\\n');
+  Atomics.store(S, 0, m.id); let err = null;
+  if (m.ev === 'unlink') { try { fs.unlinkSync(m.file); } catch { } } else { try { writeJob(m); } catch (e) { err = { code: e.code || null, message: e.message }; } }
+  Atomics.store(S, 2, err ? 2 : 1); Atomics.store(S, 1, S[1] + 1); Atomics.store(S, 0, 0); Atomics.notify(S, 1);
+  parentPort.postMessage({ ev: m.ev === 'unlink' ? 'unlinked' : 'written', id: m.id, ms: 0, err });
+});
+`);
+      const w = SW.create({ log: { warn() { } }, workerPath: REC });
+      w.dirty(path.join(dir, 'plain.json'), { name: 'plain', produce: () => '{"p":1}', debounceMs: 0 });
+      await w.durable(path.join(dir, 'plain.json'), { timeoutMs: 4000 });
+      w.dirty(path.join(dir, 'asks', 'spec.json'), { name: 'asks', produce: () => '{"s":1}', debounceMs: 0, dirMode: 0o700 });
+      await w.durable(path.join(dir, 'asks', 'spec.json'), { timeoutMs: 4000 });
+      try { w.stop(); } catch { }
+      const rows = fs.readFileSync(logf, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      const plain = rows.filter((r) => r.file === 'plain.json'), asks = rows.filter((r) => r.file === 'spec.json');
+      ok(plain.length >= 1 && plain.every((r) => !r.keys.includes('dirMode') && !r.keys.includes('removal')) && asks.length >= 1 && asks.every((r) => r.keys.includes('dirMode')), '⑩ A STORE THAT ASKS NEITHER IS UNTOUCHED: its jobs carry no dirMode and no removal field (the writer\'s road as before); a store that asks carries dirMode', { plain: plain.map((r) => r.keys.length), asks: asks.map((r) => r.keys.includes('dirMode')) });
+    }
+  } finally { try { fs.rmSync(T10, { recursive: true, force: true }); } catch { } }
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
