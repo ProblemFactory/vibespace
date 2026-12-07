@@ -660,7 +660,7 @@ try {
         SEARCH: `v.jumpToFileMatch({ line: 5, ts: ${ts(5)} })`,
         PRESS: `(() => { const b = v._historyStatus && v._historyStatus.querySelector('[role="button"]'); if (b) b.click(); return null; })()`,
       }[c.d];
-      await P.ev(`(() => { const v = ${V}; const T = window.__t; T.refusals = 0; T.said = []; T.hold = { re: ${HOLD}, caught: false }; Promise.resolve(${FIRE}).then(() => { T.doorDone = true; }, () => { T.doorDone = true; }); return true; })()`);
+      await P.ev(`(() => { const v = ${V}; const T = window.__t; T.refusals = 0; T.said = []; T.seq0 = v._traceSeq || 0; T.hold = { re: ${HOLD}, caught: false }; Promise.resolve(${FIRE}).then(() => { T.doorDone = true; }, () => { T.doorDone = true; }); return true; })()`);
       const caught = await until(() => P.ev('window.__t.hold && window.__t.hold.caught && window.__t.hold.go ? true : null'), 20000, 50);
       if (!caught) { out.why = 'the door asked nothing the hold could catch'; return out; }
       // the landing, during the wait
@@ -684,7 +684,9 @@ try {
       await sleep(400);
       await until(() => P.ev(`${idle} ? true : null`), 10000, 100);
       const st = await P.ev(`(() => { const v = ${V}; const T = window.__t; const el = v._historyStatus; const row = el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; const s = v._seekSentinel; const txt = v._messageList.textContent;
-        return { row, stopped: !!(s && s.isConnected && s._gapRetryAt === Infinity) || v._gapDownIdleUntil === Infinity, refusals: T.refusals, said: T.said.slice(), drawnHeld: T.drawnAfter.filter((id) => T.heldIds.includes(id)).length, mapsAfter: T.mapsAfter, own: txt.includes(' of ${c.key}:'), other: txt.includes(' of x${c.key}:') }; })()`);
+        const trace = (v._traceRing || []).filter((e) => e.seq > (T.seq0 || 0) && /^(gap|tele|atUp|seek|probe|jump|land)/.test(e.tag)).map((e) => e.tag + (e.why ? '/' + e.why : '') + (e.after ? '/' + e.after : '') + (e.record ? '/record' : '') + (e.epoch != null ? '/epoch ' + e.epoch + '>' + e.now : '') + (e.n != null ? '/n ' + e.n : '') + (e.cursor != null ? '/cursor ' + e.cursor : '')).slice(-24);
+        return { row, stopped: !!(s && s.isConnected && s._gapRetryAt === Infinity) || v._gapDownIdleUntil === Infinity, refusals: T.refusals, said: T.said.slice(), drawnHeld: T.drawnAfter.filter((id) => T.heldIds.includes(id)).length, mapsAfter: T.mapsAfter, own: txt.includes(' of ${c.key}:'), other: txt.includes(' of x${c.key}:'),
+          diag: { held: String((T.hold && T.hold.url) || '').replace(/^.*\\?/, '').slice(0, 160), heldN: T.heldIds.length, drawnAfterN: T.drawnAfter.length, tele: !!v._teleported, s: s ? { conn: s.isConnected, cursor: s._gapCursor, loading: !!s._gapLoading, retry: s._gapRetryAt === Infinity ? 'inf' : s._gapRetryAt, epoch: s._gapEpoch || 0 } : null, trace } }; })()`);
       out.formed = true; out.st = st;
       const errorRow = !!(st.row && /^error:/.test(st.row));
       if (st.own && st.other && !errorRow) out.bad.push('(i) lines of another file with no row');
@@ -697,7 +699,7 @@ try {
   };
   const table = [];
   for (const c of TCELLS) table.push(await tableCell(c));
-  const tRow = (x) => `${x.cell}${x.red ? ' (today)' : ''}: ${x.formed ? (x.bad.length ? 'RED — ' + x.bad.join('; ') : 'green') : 'CANNOT FORM — ' + x.why}`;
+  const tRow = (x) => `${x.cell}${x.red ? ' (today)' : ''}: ${x.formed ? (x.bad.length ? 'RED — ' + x.bad.join('; ') + ' — its facts: ' + JSON.stringify({ row: x.st.row, said: x.st.said, refusals: x.st.refusals, ...x.st.diag }).slice(0, 1400) : 'green') : 'CANNOT FORM — ' + x.why}`;
   for (const x of table) console.log('    · table ' + tRow(x));
   const green = table.filter((x) => !x.red), redT = table.filter((x) => x.red);
   const must = ['JUP x NONE', 'UP x REDRAW', 'MAP x JUMP2', 'PRESS x REDRAW'];
