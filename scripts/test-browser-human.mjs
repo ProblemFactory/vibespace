@@ -1549,6 +1549,10 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // (FRAME_CLEAR_IS_USERS) — derived since that unit, walked from 主开发 r6285 (2.369.426's candidate was red here without it); the
       // body names a tab the route's own check accepts, so only its guard stands between a token and the clear
       ['POST', '/api/browser/profiles/:id/frame-fill/clear', `/api/browser/profiles/${liveP.id}/frame-fill/clear`, { targetId: '0123456789ABCDEF' }],
+      // row B-456e U1 (主开发 r9826 / r10005, lane bl-vault): the person's word on THE DOUBT (this data folder moved, or a copy) and the
+      // person's End of a browser set aside or of a folder's refused holder — the owner's cookie door only (refuseAgentBearer)
+      ['POST', '/api/browser/hub-doubt', '/api/browser/hub-doubt', { answer: 'move' }],
+      ['POST', '/api/browser/profiles/:id/end-held', `/api/browser/profiles/${liveP.id}/end-held`, {}],
     ];
     const table = WALK_H.map(([m, p]) => m + ' ' + p).sort();
     ok(J(derived) === J(table), `the human-route census: the routes that serve HIS browsing, derived from the routers (${derived.length}), are exactly the walk's table — a new one is RED until it is walked`, { derived, table });

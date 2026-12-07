@@ -1385,8 +1385,8 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   // ITS RED: a keeper copy with the release's lock door (a bare mark and the pre-mark fallback read as ours with no proved record)
   {
     const ksrcU1 = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
-    const kmutU1 = editAnchor(editAnchor(ksrcU1, 'const markHere = ownRec(prev) ? markOf(p) : null;', 'const markHere = markOf(p);   /* RED: the release */', "src/server/browser-keeper.js", 'all'),
-      'preMarkAllowed: ownRec(prev) && !(prev && prev.mark)', 'preMarkAllowed: !(prev && prev.mark)', "src/server/browser-keeper.js", 'all');
+    const kmutU1 = editAnchor(editAnchor(ksrcU1, 'const markHere = launchedHere(prev) ? markOf(p) : null;', 'const markHere = markOf(p);   /* RED: the release */', "src/server/browser-keeper.js", 'all'),
+      'preMarkAllowed: PRE_MARK_SHAPE', 'preMarkAllowed: !(prev && prev.mark)', "src/server/browser-keeper.js", 'all');
     if (kmutU1 !== ksrcU1) {
       clear6();
       const MU = mutantCopies('browser-ephemeral-u1', REPO);
@@ -1790,12 +1790,14 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   const k7 = await lockGateLeg(K, 'lockgate');
   ok(!k7.threw && k7.t1.closed === 'profile_locked' && gateOf(k7.t1.text.includes(String(k7.human))) && gateOf(Number.isFinite(k7.at1)) && k7.at2 === k7.at1 && k7.said === 1, `⑥ r5 LOW 5: somebody else's browser (pid ${k7.human}) on a leased profile's directory — refused by name, said ONCE, and the close keeps its FIRST time (${k7.at1} → ${k7.at2}: a re-judged refusal never re-writes it)`, k7);
   ok(!k7.threw && k7.cdp === 1 && k7.chromes.length === 1 && k7.after.browser === k7.chromes[0] && !k7.after.closed, `⑥ r5 LOW 5: the human closes it ⇒ the VERY NEXT tick heals (ONE chrome ${k7.chromes[0]}) — the gate counts from a relaunch attempt's close, never from a refusal that attempted nothing`, k7);
-  // (k5) r5 LOW 3 — the pre-mark fallback belongs to a record launched BEFORE the mark: a record launched WITH it never adopts
+  // (k5) r5 LOW 3 — the pre-mark fallback belonged to a record launched BEFORE the mark: a record launched WITH it never adopts
   //      an unmarked `--remote-debugging-port=0` holder (a hand-launched Chrome copying the binary's flag) — not even after a
-  //      refused start (the failed record inherits the lineage)
-  const premarkLeg = async (tag) => {
+  //      refused start (the failed record inherits the lineage). 主开发 r10045 (row B-456e U1): a record from before the mark stands
+  //      ONLY AS IDENTITY — the recorded process holding the folder is ended (the identity door: ⑥ r3 M1 (a) above, the r3 tables)
+  //      — NEVER AS SHAPE: another unmarked process beside that same record is refused by name, left running, its End on the row
+  const premarkLeg = async (tag, Kmod = K) => {
     clear6();
-    const kk = mk6(K, tag, new Set());
+    const kk = mk6(Kmod, tag, new Set());
     const bank = kk.createProfile({ label: 'Marked ' + tag }, { owner: { kind: 'instance', id: null } });
     const r = { tag };
     let pre = null;
@@ -1809,6 +1811,7 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
       kk._reg().browsers[bank.id].mark = null;                   // the record as one launched BEFORE the mark (the upgrade window)
       try { await kk.start(bank.id, { why: 'a pre-mark record' }); r.e3 = 'started'; } catch (e) { r.e3 = (e.code || '') + ' ' + e.message; }
       r.gone3 = await waitGone(pre.pid, 2500);
+      const hv3 = ((kk.list().browsers || {})[bank.id] || {}).held; r.held3 = hv3 ? { whose: hv3.whose, endable: hv3.endable } : null;
     } catch (e) { r.threw = String((e && (e.code || '')) + ' ' + (e && e.stack)); }
     try { if (pre) pre.kill('SIGKILL'); } catch { }
     try { await kk.stop(bank.id).catch(() => { }); } catch { }
@@ -1817,7 +1820,18 @@ out({ success: false, error: 'fake: unknown verb ' + process.argv.slice(2).join(
   };
   const k8 = await premarkLeg('premark-marked');
   ok(!k8.threw && gateOf(k8.mark) && gateOf(/^profile_locked /.test(k8.e1 || '')) && gateOf(k8.e1.includes(String(k8.pre))) && gateOf(/may be your own browser/.test(k8.e1)) && gateOf(k8.alive1) && gateOf(/^profile_locked /.test(k8.e2 || '')) && verdictOf(k8.alive2), `⑥ r5 LOW 3: a record launched WITH the mark (${k8.mark}) never adopts an unmarked --remote-debugging-port=0 chrome (pid ${k8.pre}) — refused "may be your own browser", ALIVE, and again after the refused start`, k8);
-  ok(!k8.threw && k8.e3 === 'started' && verdictOf(k8.gone3), `⑥ r5 LOW 3: …a record from BEFORE the mark (mark: null) still ends it and starts (the upgrade window: ${k8.e3})`, k8);
+  ok(!k8.threw && gateOf(/^profile_locked /.test(k8.e3 || '')) && gateOf(k8.e3.includes(String(k8.pre))) && !k8.gone3 && verdictOf(!!k8.held3 && k8.held3.endable === true), `⑥ r5 LOW 3 under 主开发 r10045: a record from BEFORE the mark (mark: null) beside ANOTHER unmarked process on its folder (not the process it recorded) proves nothing about it — refused by name, left running, kept for the row's End (${String(k8.e3).slice(0, 60)})`, k8);
+  // ITS RED: today's SHAPE rule (the unmarked CLI shape on the minted folder read as the record's own) — it ends that process
+  {
+    const ksrcSh = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
+    const kmutSh = editAnchor(ksrcSh, 'preMarkAllowed: PRE_MARK_SHAPE', 'preMarkAllowed: launchedHere(prev) && !(prev && prev.mark)   /* RED: the shape rule */', "src/server/browser-keeper.js", 'all');
+    if (kmutSh !== ksrcSh) {
+      const MSh = mutantCopies('browser-ephemeral-r10045', REPO);
+      const kr8 = await premarkLeg('premark-shape-red', MSh.load('src/server/browser-keeper.js', kmutSh, 'shape-rule'));
+      ok(!kr8.threw && kr8.e3 === 'started' && kr8.gone3, `RED (the shape rule, r10045's «never as shape» undone): the record from before the mark ENDS another unmarked process on its folder and starts — the leg above is red on it`, kr8);
+      for (const r of copiesCensus(MSh.files, MSh.dir, REPO, { minCopies: 1, label: '⑥ r10045 ' })) ok(verdictOf(r.pass), r.name + (r.pass ? '' : ' — ' + r.detail));
+    }
+  }
   // (k6) r5 PURE: the budget, the ledger, the words; a greyed view's resume rule; the panel row says so and offers the Stop
   {
     const t0 = 10000000;

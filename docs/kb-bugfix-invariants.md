@@ -11679,3 +11679,8 @@ INVARIANTS:
   lock now names another process, the start changed, the process already exited (a success). Guards: never looked after on a timer (read again only at
   a start's lock read or the End); its number reaches no agent's view (the held view carries none); a lock written under ANOTHER machine's name is never
   kept (its number means nothing here). Legs: test-browser-ephemeral ⑥ (c3), with the reds of the release's lock door and of an End by number alone.
+- **What proves a mark, and a record from before it (主开发 r10045).** The lock door hands the launch mark to the verdict only beside a record of
+  this hub that LAUNCHED (its process or a launch host recorded): the failed record a refused start leaves launched nothing and proves nothing
+  (read as proof, it made the refused holder this hub's own at the next start — a copied hub's two steps; the way-on leg found it). A record
+  from before the mark stands ONLY AS IDENTITY — its recorded process and start ARE the holder (the verdict's own compare) — NEVER AS SHAPE:
+  another unmarked process on its folder is refused by name, left running, its End on the row (test-browser-ephemeral ⑥ (k5), red: the shape rule).
