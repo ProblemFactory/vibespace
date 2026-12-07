@@ -4312,6 +4312,46 @@ export function handedHostProblem(want) {
 }
 /** the --host words, or null: a runner (HOST_ARG) or an askable handed class */
 export const hostArgProblem = (want) => (isHandedClass(want) ? handedHostProblem(want) : HOST_ARG.includes(want) ? null : `--host wants ${HOST_ARG.join(' | ')} or a handed class handed:<door>[+<door>…] (got '${want === null || want === undefined ? '' : want}')`);
+// ── THE HAND-STARTED HOSTED PROBE (主开发 r9859 (5), lane bl-ci, 2026-12-07) ────────────────────────────────────────────────────
+// A hosted-only red that needs one print used to wait a day for the next daily run. .github/workflows/probe.yml, started by hand only,
+// runs NAMED heavy suites a counted number of times (1 to PROBE_MAX_COUNT) on the hosted runner through THIS file's heavy form:
+// `--heavy --only=<names> --repeat=<n>` (or --probe-args=<file>, the workflow's road), each run in a markers folder of its own
+// (probe-<k>), so every try's files are kept. Every name is
+// judged HERE, by the tree's own table and code, before anything runs; each refusal names the row and why: a name with no row; the one
+// real-turn row; a row of another tier; a by-word or never row (its handed doors: the hosted runner never runs it); a heavy row the
+// hosted runner does not run (HOSTS: the self-hosted batch's).
+export const PROBE_MAX_COUNT = 5;
+export const PROBE_REAL_TURN = 'test-chat-e2e';
+/** PURE: does a run's exit code stop the probe's next run? A red (1) runs on — the probe exists to see it again; a refusal (2), no
+ *  machine (3) or an abort (4: a signal, superseded) stops it: the next run would only repeat that. */
+export const probeStops = (code) => code === 2 || code === 3 || code === 4;
+/** PURE: a probe count as given — digits only, 1 to PROBE_MAX_COUNT («0x3», «1e0», «3.0», «+3», «03» are refused, never read as a number). */
+export const probeCountOk = (s) => /^[1-9][0-9]*$/.test(String(s)) && Number(s) <= PROBE_MAX_COUNT;
+/** The probe's n runs, one after another: `runOne(k)` → that run's exit code. A red (1) runs on; a code probeStops names ends the probe and
+ *  run k + 1 is never started (`say` tells which run and why). → { codes, code }: code = the first non-zero, else 0. */
+export async function probeRuns(n, runOne, say = () => { }) {
+  const codes = [];
+  for (let k = 1; k <= n; k++) {
+    const last = codes[codes.length - 1];
+    if (codes.some(probeStops)) { say(`run ${k} of ${n} not started: run ${codes.length} ended ${last === 4 ? 'ABORTED (a signal, or superseded)' : last === 3 ? 'without the machine' : 'REFUSED'}`); break; }
+    codes.push(await runOne(k));
+  }
+  return { codes, code: codes.find((c) => c !== 0) || 0 };
+}
+/** PURE: the probe's refusals over the names it is handed → [{ name, why }]; [] = every name is a hosted heavy row it may run. */
+export function probeRefusals(names, { suites = SUITES, sourceOf = () => '' } = {}) {
+  const heavy = suites.filter((s) => s.tier === 'heavy'), hosted = new Set(hostFilter(heavy, 'hosted', { sourceOf }).map((s) => s.name));
+  return names.map((name) => {
+    const row = suites.find((s) => s.name === name);
+    if (!row) return { name, why: 'no row of that name in this tree' };
+    if (name === PROBE_REAL_TURN) return { name, why: 'the one real-turn row: a probe starts no real agent turn' };
+    if (row.tier !== 'heavy') return { name, why: `a ${row.tier} row: the probe runs the heavy tier only` };
+    const cls = handedClassOf(row);
+    if (cls && /^(?:by-word|never):/.test(cls)) return { name, why: `a ${cls.split(':')[0]} row (${cls}): the hosted runner never runs it` };
+    if (!hosted.has(name)) return { name, why: 'a self-hosted row (HOSTS): the hosted runner does not run it' };
+    return null;
+  }).filter(Boolean);
+}
 /** The suites of `suites` one runner runs: 'desktop' | 'binary' | 'hosted' | 'self' (= desktop + binary). */
 export function hostFilter(suites, want, { sourceOf = () => '' } = {}) {
   if (isHandedClass(want)) {   // r9477: the push road's handed row, asked as what it is — EXACT class only
@@ -7523,10 +7563,10 @@ export function exitFlushed(code) {
 // THE FLAGS ci.mjs KNOWS (lane claude-steer-inject r6, the acceptance's «node scripts/ci.mjs --help»: ci.mjs ignored an unknown
 // flag and ran the WHOLE fast tier — test-chat-e2e billed a real turn on the CI OAT in a shared scratch). Anything else —
 // --help included — prints the usage and exits 2 before a suite starts.
-const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'range', 'reap', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
+const CI_FLAGS = Object.freeze(['affected', 'allow-hub-full', 'census', 'check-heavy', 'dirty-ok', 'dry-run', 'every-gate', 'false-rows', 'fast-only', 'fast-part', 'gh-run', 'head', 'heavy', 'heavy-affected', 'heavy-launch', 'heavy-verdict', 'host', 'hosted-reading', 'hosts', 'isolate', 'keep-going', 'list-affected', 'lock', 'lock-wait-ms', 'markers', 'only', 'pid-file', 'placed-delta', 'probe-args', 'range', 'reap', 'repeat', 'rules', 'self-hosted', 'serial-overlap', 'sha', 'shard', 'shard-timings', 'status', 'tier', 'why']);
 const CI_USAGE = `usage: node scripts/ci.mjs [mode] [options]
   (no mode)            the FAST tier on this working tree (--isolate [--sha=<x>]: on a commit · --keep-going: every red listed, not the first · --fast-part=<i>/<n>: one part, the hosted fast jobs · --fast-only=<a,b>: a NAMED set of fast suites through the same lane — its own lines, never the tier, no marker)
-  --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why)
+  --heavy              the heavy tier (--only=a,b · --affected --range=<old>..<new> · --shard=<i>/<n> · --host=<name> · --why · --only=a,b --repeat=<1..5>, or --probe-args=<file> holding both: the hand-started hosted probe, each name judged first)
   --heavy-launch <x>   a heavy run handed to a background child · --check-heavy / --status: the markers' verdict
   --heavy-verdict <sha> --gh-run <id> --markers=<dir>   the CI mirror's green run of exactly <sha>, verified through gh, as the HOSTED half's listed green (B-e381)
   --hosted-reading --gh-run <id>   EVERY job of a hosted run read from its own words: jobs red, suites red on every try, suites red on a first try only, the names (never GREEN; exit 3: a job not read)
@@ -7566,6 +7606,9 @@ function main(argv) {
   // before anything runs: it never falls back to the whole tier, never runs beside another mode, and its lines are of their own kind.
   const fastOnly = fastOnlyArgs(argv);
   if (fastOnly.refusal) { console.error(`✗ --fast-only: ${fastOnly.refusal} — nothing started (a named set never falls back to the whole tier)`); return exitFlushed(2); }
+  // the probe's two flags (r9859 (5)) take their value after «=» and go with --heavy only: never dropped in silence (a bare «--repeat 3»
+  // would run the named suites once, a bare «--probe-args file» the whole heavy tier)
+  if ((arg('repeat') !== undefined || arg('probe-args') !== undefined) && (arg('repeat') === true || arg('probe-args') === true || !arg('heavy'))) { console.error('✗ --repeat=<n> and --probe-args=<file> go with --heavy, their value after «=» — nothing started'); return exitFlushed(2); }
   // The machine lock is real infrastructure, so a TEST must be able to drive
   // its own instead of contending with (or waiting 40 minutes for) the box's
   // actual heavy run — scripts/test-ci-heavy-launch.mjs passes both.
@@ -7636,6 +7679,35 @@ function main(argv) {
     if (affected && !rangeArg) { console.error('✗ --affected needs --range=<old>..<new> (or --range=<sha> for its whole unpublished range)'); return exitFlushed(2); }
     if (shard && (only || affected)) { console.error('✗ --shard slices the FULL tier — it does not combine with --only or --affected'); return exitFlushed(2); }
     if (shard && arg('dry-run')) return exitFlushed(shardDryRun(shard, { host }));
+    // THE HAND-STARTED HOSTED PROBE (r9859 (5)): --only=<names> --repeat=<n> — every name judged before anything runs, then n runs
+    // --probe-args=<file>: the workflow's own road — its first line the names (comma-joined), its second the count; the inputs never
+    // reach a command line nor the suite step's environment (probe.yml writes the file in a step of its own)
+    let probeOnly = only, probeCount = str('repeat');
+    if (str('probe-args') !== null) {
+      let txt = null; try { txt = fs.readFileSync(path.resolve(str('probe-args')), 'utf-8'); } catch { txt = null; }
+      if (txt === null || only || probeCount !== null) { console.error(`✗ --probe-args=<file> holds the names and the count; ${txt === null ? `the file ${str('probe-args')} cannot be read` : 'it does not combine with --only or --repeat'}`); return exitFlushed(2); }
+      const lines = txt.replace(/\r?\n$/, '').split(/\r?\n/);   // EXACTLY two lines: a line break inside the names never makes a count of its own
+      if (lines.length !== 2) { console.error(`✗ --probe-args=<file> holds two lines, the names then the count; ${str('probe-args')} holds ${lines.length} — the probe started nothing`); return exitFlushed(2); }
+      probeOnly = lines[0].split(',').map((x) => x.trim()).filter(Boolean); probeCount = lines[1].trim();
+    }
+    if (probeCount !== null) {
+      const names = [...new Set(probeOnly || [])];   // a name given twice runs once a try: the count is the count
+      if (!names.length || shard || affected || !probeCountOk(probeCount)) { console.error(`✗ --repeat=<1..${PROBE_MAX_COUNT}> runs NAMED heavy suites (--only=a,b) that many times; it does not combine with --shard or --affected (got count ${probeCount}${names.length ? '' : ', no names: --only is empty or missing'})`); return exitFlushed(2); }
+      const only = names, n = Number(probeCount);
+      const refused = probeRefusals(only, { sourceOf: (name) => { try { return fs.readFileSync(path.join(repo, 'scripts', name + '.mjs'), 'utf-8'); } catch { return ''; } } });
+      if (refused.length) { for (const r of refused) console.error(`✗ probe REFUSED ${r.name}: ${r.why}`); console.error('✗ the probe started nothing'); return exitFlushed(2); }
+      if (arg('dry-run')) { console.log(`[ci:probe] ${only.join(', ')} × ${n}: every name is a hosted heavy row — nothing run (--dry-run)`); return exitFlushed(0); }
+      const base = dir || path.join(repo, 'data', 'ci-heavy');
+      (async () => {
+        const { codes, code } = await probeRuns(n, (k) => {
+          console.log(`\n[ci:probe] run ${k} of ${n}: ${only.join(', ')} (markers ${path.join(base, `probe-${k}`)})`);
+          return heavyGate({ sha: str('sha'), isolate: !!arg('isolate'), dir: path.join(base, `probe-${k}`), only, dirtyOk: !!arg('dirty-ok'), lock, lockWaitMs, why: !!arg('why'), host, serialOverlap });
+        }, (line) => console.log(`[ci:probe] ${line}`));   // a red runs on; a refusal, no machine or an abort stops the probe
+        console.log(`\n[ci:probe] ${codes.length} of ${n} run(s) of ${only.join(', ')}: ${codes.map((c, k) => `run ${k + 1} ${c === 0 ? 'green' : `exit ${c}`}`).join(' · ')} — ${codes.length === n && codes.every((c) => c === 0) ? 'GREEN' : 'RED'}`);
+        return code;
+      })().then((code) => exitFlushed(code), (e) => { console.error('[ci:probe] crashed: ' + (e && e.stack || e)); exitFlushed(1); });
+      return;
+    }
     heavyGate({ sha: str('sha'), isolate: !!arg('isolate'), dir, only, dirtyOk: !!arg('dirty-ok'), lock, lockWaitMs, pidFile: str('pid-file') || undefined, range: affected ? rangeArg : undefined, shard, why: !!arg('why'), host, allowHubFull: !!arg('allow-hub-full'), serialOverlap })
       .then((code) => exitFlushed(code), (e) => { console.error('[ci:heavy] crashed: ' + (e && e.stack || e)); exitFlushed(1); });
     return;
