@@ -3358,6 +3358,8 @@ console.log('\n㉒ a reset that LANDED is shown reset (unconfirmed); a member on
   const VIA22 = /\bbucketView\(|\bwindowDisplay\(|\b(?:v|v5|v7|vSc|cv5|cv7)\.reading\b/;
   const ALLOW22 = {
     'account-wall-words.js': [["return group ? t('Started on {member}: {pct} % left for {group} (read {age} ago).'", 'B-4373 unit C (r7362): the line after a create — the PICK\'s own percent (memberBoundPick over the readings held), its age said beside it; never a stored bucket drawn'],
+      ["if (!age) return group ? t('Started on {member}: {pct} % left for {group} (when it was read is not known).'", 'B-4373 unit C (主开发 r9926): the same pick\'s own percent where its reading\'s hour is not known — said so, never a stored bucket drawn'],
+      ["case 'tightest': return age ? t('Started on {member}: {pct} % left by its tightest limit (read {age} ago).'", 'B-4373 unit C (主开发 r9926): the pick\'s own percent by its tightest limit (the model\'s group not known), its age said beside it or said not known; never a stored bucket drawn'],
       ["if (o.state === 'reset-seen') return t(", 'lane account-reset-door: an OUTCOME\'s words — the percents the hub\'s settle recorded from a READING newer than the claim (usage-reset-claim settle / noteResetSeen), never a stored bucket drawn'],
       ["if (o.state === 'contradicted') return t(", '…the contradicted claim: its reading\'s own percent, said once'],
       ["if (o.state === 'confirmed') return t(", '…the confirmed claim: its reading\'s own percent, said once'],
