@@ -262,7 +262,7 @@ try {
       return JSON.stringify(out);
     };
     const RW = (R) => (from, to) => runFar(R.__scs({ from, to, rnd: 'bcd', replace: `a folder stands at ${to}: a file is not copied over it`, shqp: Q }));
-    const NOLINKRULE = routes(anchored(FILES, "    '{ [ ! -L \"$T\" ] || [ ! -d \"$T\" ] || rm -f -- \"$T\"; }; b=${S##*/}; say VS-NAMING; mv -f", "    'b=${S##*/}; say VS-NAMING; mv -f", 'the Replace\'s link rule'), 'nolinkrule');
+    const NOLINKRULE = routes(anchored(FILES, "    'say VS-NAMING; { [ ! -L \"$T\" ] || [ ! -d \"$T\" ] || rm -f -- \"$T\"; }; stall removed; b=${S##*/}; mv -f", "    'say VS-NAMING; stall removed; b=${S##*/}; mv -f", 'the Replace\'s link rule'), 'nolinkrule');
     const mineR = await nameIsLink(RW(LIVE)), relR = await nameIsLink((from, to) => runFar(relReplace(from, to, `${to}.vs-partial-0123abcd`))), redR = await nameIsLink(RW(NOLINKRULE));
     ok(mineR === relR && JSON.parse(mineR)[0][2] === 'the new bytes\n' && JSON.parse(mineR)[1][2] === 'the new bytes\n' && JSON.parse(mineR)[2][1] === 'the target\n' && JSON.parse(mineR)[2][2] === 'in.txt' && redR !== relR,
       `(f2) a Replace whose name is a link: the far script's Replace form and the release's own command meet it the same (${mineR}) — RED (the link rule cut, in a copy): ${redR}`);

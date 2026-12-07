@@ -14,7 +14,7 @@
 //      purpose's sweep; ⑭ the cancelled row's class and words
 //   ⑮ row B-420a (主开发 r9362 / r9363): a Cancel INSIDE one large file — THIS MACHINE's legs: its pieces over the real thread ((a), (a2),
 //      (a3), (l), (l2), (q)), the route's and the page's words ((b), (c)), a device's copy and move held and said ((d)), a move's mark handed
-//      to the worker ((t)), a folder landing after a press said as a folder ((z4 c))
+//      to the worker ((t)), a folder landing after a press said as a folder ((z4 c)), this machine's move said as one rename ((z5 2b), r9783)
 //   主开发 r10871 / r10887 (THE SPLIT, AS MEASURED): every leg that runs the far script under a real sh moved VERBATIM to the heavy tier —
 //      test-transfer-cancel-far (the far-script legs (e) to (i)) and test-transfer-cancel-walk (the walk of cut points and its oracles,
 //      (u) to (z4)). This part starts NO shell and so NO whole-file-system sync (its closing check counts every child it starts); its
@@ -498,7 +498,7 @@ try {
     const folderPieced = async (workerPath, tag) => { const Pl = new SF15({ poolSize: 1, name: 'transfer-cancel-end', ...(workerPath ? { workerPath } : {}) }); pools.push(Pl);
       const d = scene(), src = path.join(d, 'tree'); big(path.join(src, 'big.bin')); fs.writeFileSync(path.join(src, 'small.txt'), 's\n');
       return Pl.call('copy', { src, dest: path.join(d, 'tree-copy'), overwrite: false, tag: `t${tag}`, cancel: path.join(d, `mark-${tag}`), shown: path.join(d, 'tree-copy'), piece: PIECE_FREE }).then((x) => x, (e) => ({ failed: e && e.message })); };
-    const fp1 = await folderPieced(null, 'fp1'), fp1r = await folderPieced(MC.write(SFW_REL, anchored(SFW, "return PIECED && PIECED === payload.src && r && r.result ?", 'return PIECED && r && r.result ?', 'the item only'), 'w-anypiece'), 'fp1r');   // stale-pins: kept — the RED restores the earlier any-file rule
+    const fp1 = await folderPieced(null, 'fp1'), fp1r = await folderPieced(MC.write(SFW_REL, anchored(SFW, "...(PIECED && PIECED === payload.src ? { pieces: true } : {})", '...(PIECED ? { pieces: true } : {})', 'the item only'), 'w-anypiece'), 'fp1r');   // stale-pins: kept — the RED restores the earlier any-file rule
     ok(!!fp1 && fp1.success === true && !fp1.pieces && !!fp1r && fp1r.pieces === true,
       `(l2) a folder holding a file in pieces is not said «pieces» (${fp1 && fp1.pieces}) — RED (any file of the op, in a copy): ${fp1r && fp1r.pieces}`, JSON.stringify({ fp1, fp1r }));
     // (q) THIS MACHINE's Replace stopped INSIDE a large file (the round's should, lens three): a folder holding one 4 MiB file merged over one that
@@ -535,8 +535,13 @@ try {
       return { status: st.status, words: speak('en', () => P.en.cancelEndWords(P.en.cancelEndOf({ ok: true, pressed: true, uncarried: !!st.cancelUncarried, road: st.cancelRoad || null }), 'srcdir')), whole: fs.existsSync(path.join(to, 'f01.txt')) }; };
     const LOCCUT = routes(anchored(FILES, "    if (op && op.cancelAsked && !op.cancelRoad && await landedFolder(req, d)) op.cancelRoad = 'folder';   // 主开发 r9689 (c): a folder's late Cancel said as a folder\n    res.json({ success: true, dest: d });\n", '    res.json({ success: true, dest: d });\n', 'this machine\'s folder said'), 'loccut');   // stale-pins: kept — the RED cuts the tip's line
     const lc = await localLate(LIVE, 'copy'), lm = await localLate(LIVE, 'move'), lcr = await localLate(LOCCUT, 'copy'), lateFolderZh = speak('zh', () => P.zh.cancelEndWords('uncarried-folder', 'srcdir'));
-    ok(lc.status === 'done' && lc.whole && /every file of srcdir had been carried/.test(lc.words) && lm.status === 'done' && lm.whole && /every file of srcdir/.test(lm.words) && /one piece/.test(lcr.words) && lateFolderZh && !/every file/.test(lateFolderZh),
+    ok(lc.status === 'done' && lc.whole && /every file of srcdir had been carried/.test(lc.words) && lm.status === 'done' && lm.whole && /one rename/.test(lm.words) && /one piece/.test(lcr.words) && lateFolderZh && !/every file/.test(lateFolderZh),
       `(z4 c) THIS MACHINE's folder landing after a press is said as a folder: «${lc.words}» (a move too) — RED (its line cut): «${lcr.words}»`, JSON.stringify({ lc, lm, lcr }));
+    // (z5 2b) the follow (主开发 r9783 (2)), THIS MACHINE's half (the ssh half and the other z5 legs: test-transfer-cancel-walk): a move on this
+    // disk pressed before it lands says a RENAME (the z4 c line above reads it) — RED (that line cut, a copy): not said
+    const LRENCUT = routes(anchored(FILES, "    if (op && moved && moved.renamed && op.cancelAsked && !op.cancelRoad) op.cancelRoad = 'renamed';   // 主开发 r9783 (2): one rename on this disk — nothing was written\n", '', 'this machine\'s rename said'), 'lrencut');   // stale-pins: kept — the RED cuts the tip's line
+    const lmr = await localLate(LRENCUT, 'move');
+    ok(/one rename/.test(lm.words) && !/one rename/.test(lmr.words), `(z5 2b) THIS MACHINE's move pressed before it lands says a RENAME («${lm.words}») — RED (its line cut): «${lmr.words}»`, JSON.stringify({ lm, lmr }));
     const shells = started.filter((x) => x.shell), sayKid = (x) => `${x.k} ${x.prog}${x.args.length ? ` ${x.args.join(' ')}` : ''} (${x.where})`;
     ok(shells.length === 0, `the fast part started ${shells.length} shell(s) or sync(s)${shells.length ? `: ${shells.map(sayKid).join(' · ')}` : ''} — no far script, no whole-file-system sync; its per-file syncs are the worker's own. Every other child, said: ${started.filter((x) => !x.shell).map(sayKid).join(' · ') || 'none'}`);
   }

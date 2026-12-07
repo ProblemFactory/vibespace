@@ -4262,6 +4262,8 @@ export default {
   "a name was made at {name} while it was moved: nothing was moved": "移动期间有人在 {name} 建了同名项：什么都没有移动",
   "{name} stands at its new place, but the link was lost before its source's removal was heard: the source may still stand": "{name} 已在新位置，但在听到源的删除结果之前连接断了：源可能仍然存在",
   "the Cancel came after every file of {name} had been carried — it has landed whole": "取消到达时 {name} 的每个文件都已搬运完毕——它已完整落地",
+  "{name} was moved by one rename on its own disk — nothing was copied, and a rename is never stopped halfway: it stands at its new place": "{name} 是在同一块磁盘上用一次重命名移动的——没有复制任何内容，重命名不会停在半途：它已在新位置",
+  "{name} landed, but the disk at «{dest}» refused its owner: it stands owned by the login that put it there": "{name} 已落地，但「{dest}」所在的磁盘拒绝了它的所有者：它现在归放置它的登录用户所有",
   "{name} landed, but its source changed while it was copied — a file was gone before its permissions were read: that copy stands readable by its owner only": "{name} 已落地，但复制期间源发生了变化——有文件在读取其权限之前已消失：那份副本只有其所有者可读",
   "the link to that machine ended while {name} was taking its name there: whether it landed is not known — look in «{dest}»": "{name} 在那边占用名字时与那台机器的连接结束了：不知道它是否已落地——请查看「{dest}」",
   "the link to that machine ended while {name} was taking its new name there: whether it was moved is not known — look in «{dest}» and at its source": "{name} 在那边占用新名字时与那台机器的连接结束了：不知道它是否已移动——请查看「{dest}」及其源",

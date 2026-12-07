@@ -103,6 +103,7 @@ const pieceOf = (o) => { const p = o && o.piece; return p && Number(p.at) > 0 &&
 /** ONE FILE into its stage (`d`, the paste's own): in pieces when it is large and a Cancel can be carried (`o.cancel`), else in one copy.
  *  `l` is the caller's own lstat of `s`. A Cancel between pieces throws the CANCELLED stop with how much of THIS file had landed (`bytes`
  *  of `size`); the stage is removed by its owner's catch (the paste's record, never a name's looks) */
+let RENAMED = false;   // 主开发 r9783 (2): the ITEM of this move taken by ONE rename (its path): nothing was written — the row's words after a late Cancel
 let PIECED = false;   // the ITEM of this op written in pieces, its path (runOp says it in the answer of copy and move: the row's words after a late Cancel); an inner file of a folder is not the item
 function copyOneCarried(s, d, o, l) {
   const pc = pieceOf(o);
@@ -719,7 +720,7 @@ const OPS = {
     // merged into, and a file onto a file is one rename — both the move-over road below
     if (held && !fs.lstatSync(dest).isSymbolicLink() && (fs.lstatSync(src).isDirectory() || fs.lstatSync(dest).isDirectory())) { const r = moveMerge(src, dest, tag, { cancel, shown, plain: true }); return { result: { success: true, ...(r.kept.length ? { notes: [{ code: 'source_kept', name: path.basename(src), dest }] } : {}) } }; }
     if (held) { const kept = moveOver(src, dest, tag); return { result: { success: true, ...(kept ? { asideKept: kept.aside, asideWhy: kept.why } : {}) } }; }   // B-ddf3: the destination kept until its replacement landed · r6651 (7): a set-aside left, said · the 427 form: B-1db4's held test and B-e0df's set-aside in ONE line
-    try { fs.renameSync(src, dest); }
+    try { fs.renameSync(src, dest); RENAMED = src; }
     catch (e) {
       if (e.code !== 'EXDEV') throw e;
       // EXDEV fallback = copy+rm, staged like copy() (stageCopy: through `.vs-partial`, every file synced before the rename) so a crash
@@ -875,7 +876,7 @@ const OPS = {
 function runOp(op, payload) {
   const fn = OPS[op];
   if (!fn) throw new Error('unknown fs op: ' + op);
-  if (op === 'copy' || op === 'move') { PIECED = false; const r = fn(payload || {}); return PIECED && PIECED === payload.src && r && r.result ? { ...r, result: { ...r.result, pieces: true } } : r; }   // row B-420a (b); r9578: the item itself, never a folder by an inner file
+  if (op === 'copy' || op === 'move') { PIECED = false; RENAMED = false; const r = fn(payload || {}); const said = { ...(PIECED && PIECED === payload.src ? { pieces: true } : {}), ...(RENAMED && RENAMED === payload.src ? { renamed: true } : {}) }; return r && r.result && Object.keys(said).length ? { ...r, result: { ...r.result, ...said } } : r; }   // row B-420a (b); r9578: the item itself, never a folder by an inner file
   return fn(payload || {});
 }
 

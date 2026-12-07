@@ -4262,6 +4262,8 @@ export default {
   "a name was made at {name} while it was moved: nothing was moved": "移動中に {name} に同じ名前が作られたため、何も移動しませんでした",
   "{name} stands at its new place, but the link was lost before its source's removal was heard: the source may still stand": "{name} は新しい場所にありますが、元の削除の結果を聞く前に接続が切れました。元はまだ残っている可能性があります",
   "the Cancel came after every file of {name} had been carried — it has landed whole": "キャンセルが届いたのは {name} のすべてのファイルを運び終えた後でした — 完全に配置されました",
+  "{name} was moved by one rename on its own disk — nothing was copied, and a rename is never stopped halfway: it stands at its new place": "{name} は同じディスク上で一度の名前変更により移動されました — 何もコピーされておらず、名前変更は途中で止まりません。新しい場所にあります",
+  "{name} landed, but the disk at «{dest}» refused its owner: it stands owned by the login that put it there": "{name} は配置されましたが、「{dest}」のディスクは所有者を受け付けませんでした。配置したログインの所有になっています",
   "{name} landed, but its source changed while it was copied — a file was gone before its permissions were read: that copy stands readable by its owner only": "{name} は配置されましたが、コピー中にソースが変わりました — 権限を読む前に消えたファイルがあります。そのコピーは所有者だけが読めます",
   "the link to that machine ended while {name} was taking its name there: whether it landed is not known — look in «{dest}»": "{name} がそちらで名前を取っている間にそのマシンとの接続が終わりました。配置されたかどうかは分かりません — 「{dest}」を確認してください",
   "the link to that machine ended while {name} was taking its new name there: whether it was moved is not known — look in «{dest}» and at its source": "{name} がそちらで新しい名前を取っている間にそのマシンとの接続が終わりました。移動されたかどうかは分かりません — 「{dest}」とソースを確認してください",
