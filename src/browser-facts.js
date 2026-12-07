@@ -610,6 +610,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
   };
   const runWith = (args, extra, { timeout = 15000, cli = null, attach = null } = {}, ctype = null) => new Promise((resolve) => {
     let e = { ...base, ...(sockRootOf() || {}), ...extra, AGENT_BROWSER_JSON: '1' };
+    for (const k of Object.keys(e)) if (e[k] === null) delete e[k];   // 主开发 r9757 (2): a key a call names as null is dropped (a browser started under the release's root keeps it)
     if (ctype) e = VERBS.withUtf8Ctype(e, ctype.locale, platform, { verified: ctype.verified });   // B-fbbe: the character type alone (a UTF-8 name), nothing else of the person's locale
     // lane one-browser-b1: a call on the ATTACH road (the keeper spawned Chrome; src/browser-attach.js) — `--cdp <its ws
     // url>` first, no launch key in the env, the config's own socket root: it can reach that Chrome and never start one

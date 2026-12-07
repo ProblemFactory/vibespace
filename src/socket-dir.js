@@ -65,9 +65,14 @@ function decideSocketRoot({ names = null, env = null, homeDir = null, platform =
 /** 主开发 r9635: THE LOOK at each start, off the main loop. The decision stays the one made at creation (its root, its folder);
  *  only the folder is looked at again, under the same checks: a folder that is gone is made again, one that is no longer ours
  *  is refused by name, and a refusal is never kept (the next look tries again). Nothing to look at: the decision as it is. */
-async function lookSocketRoot(d, { uid = (typeof process.getuid === 'function' ? process.getuid() : null), warn = null } = {}) {
+/** 主开发 r9757 (1): NO WAIT THAT CANNOT BE WON — a look the temp folder does not answer within LOOK_MS is a refusal by name (kind
+ *  'unanswered'), nothing kept: the start that asked is refused at once, and the next start looks again. `check` is the leg's seam. */
+const LOOK_MS = 5000;
+async function lookSocketRoot(d, { uid = (typeof process.getuid === 'function' ? process.getuid() : null), warn = null, check = ownedSocketDirAsync, boundMs = LOOK_MS } = {}) {
   if (!d || !d.needed || d.fits === false || !d.dir) return d;
-  const r = await ownedSocketDirAsync(d.dir, { recursive: true, uid });
+  let timer = null;
+  const late = new Promise((res) => { timer = setTimeout(() => res({ ok: false, kind: 'unanswered', why: `the temp folder did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && typeof timer.unref === 'function') timer.unref(); });
+  const r = await Promise.race([Promise.resolve().then(() => check(d.dir, { recursive: true, uid })), late]).finally(() => clearTimeout(timer));
   const base = { ...d }; delete base.use; delete base.refused; delete base.refusedKind;   // the folder's last answer is not carried: this look answers for it
   if (r.ok) return { ...base, use: d.dir };
   const out = { ...base, refused: r.why, refusedKind: r.kind || 'unwritable' };
@@ -75,4 +80,4 @@ async function lookSocketRoot(d, { uid = (typeof process.getuid === 'function' ?
   return out;
 }
 
-module.exports = { ownedSocketDir, ownedSocketDirAsync, decideSocketRoot, lookSocketRoot, DIR_MODE };
+module.exports = { ownedSocketDir, ownedSocketDirAsync, decideSocketRoot, lookSocketRoot, DIR_MODE, LOOK_MS };

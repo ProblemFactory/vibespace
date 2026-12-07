@@ -49,11 +49,12 @@ function install({ env = process.env, homeDir = os.homedir(), log = null, cmd = 
   // lane remote-profile-start: the machine's platform + env + file reads (injectable: the gate's fake win32 / darwin machines)
   return Object.assign(bs, { facts, runtime, homeDir: String(homeDir), cmd, displayProbe: typeof displayProbe === 'function' ? displayProbe : () => F.probeDisplay({ env }), platform: String(platform), env, fsx: fsx || FSX });
 }
-/** 主开发 r9426 (row B-ae3c): THIS MACHINE's SOCKET ROOT, decided at install — a refusal decided again at the next start (r9530 (1)).
+/** 主开发 r9426 (row B-ae3c): THIS MACHINE's SOCKET ROOT, decided at install; its folder LOOKED AT AGAIN at each start (r9635:
+ *  src/socket-dir.js lookSocketRoot, off the main loop and bounded, r9757) — gone: made again; no longer ours: refused by name, never kept.
  *  The hub's keeper decides its own by the SAME function (src/socket-dir.js decideSocketRoot: socketDirDecision by the keeper's
  *  longest names, and the one folder check). Set ONLY when this machine's own root ($XDG_RUNTIME_DIR/agent-browser, else $HOME/.agent-browser) would put
  *  a profile's socket past the driver's 103 bytes: otherwise every op hands the driver exactly the release's environment.
- *  → socketDirDecision's answer + `use` (the folder, verified) | `refused` (why it cannot be used: a start refuses by name, then decides again). */
+ *  → socketDirDecision's answer + `use` (the folder, verified) | `refused` (why it cannot be used: a start refuses by name, and the next start's look tries again). */
 function machineSocketRoot({ env = process.env, homeDir = os.homedir(), platform = process.platform, base = null, log = null } = {}) {
   return require('./socket-dir.js').decideSocketRoot({ names: B.KEEPER_SOCKET_NAMES, env, homeDir, platform, base, warn: (t) => { try { if (log) (log.warn || log.log || log).call(log, `[browser-serve] ${t}`); } catch { /* a journal line only */ } } });
 }
@@ -264,7 +265,8 @@ async function runBrowserServeOp(bs, action, params = {}) {
     // lane remote-profile-start: the CLI's OWN verdict that it found no Chrome (never guessed from a list) ⇒ by name, with the step
     if (!r.ok && /No Chrome binary found/i.test([r.stderr, r.error, r.stdout].filter(Boolean).join('\n'))) { const step = stepFor('browser_missing', bs.platform || process.platform); return { ok: false, code: 'browser_missing', error: 'no browser can start on this machine: there is no Chrome here for it to run — the user installs one once on this machine (the Agent browser panel names the one command)', step, display: plan.fact }; }
     // 主开发 r9527 (WAY A): `error` keeps today's words (every reply an agent reads); `said` = the driver's OWN words in record 3281's order
-    // (its JSON reply first) — the hub puts them on the OWNER's row only, as it does for a start on the hub
+    // (its JSON reply first) — the hub keeps them in the record's lastError (the owner's row and an agent's status read it, r9767), as it does
+    // for a start on the hub
     if (!r.ok) return { ok: false, code: 'launch_failed', error: `the browser did not start: ${(r.stderr || r.error || r.stdout || '').trim().slice(0, 300)}`, said: B.driverFailText(r).text, display: plan.fact };
     const info = await bs.runtime.info(ns, { dir });
     if (!info.active) return { ok: false, code: 'launch_failed', error: 'the daemon did not report itself active after open', display: plan.fact };
