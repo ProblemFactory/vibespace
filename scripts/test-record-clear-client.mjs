@@ -228,10 +228,10 @@ async function connect(wsUrl) {
   // app.ready read once on the loaded page
   const READ_MS = 2000;
   // r9613 (2): the quick read KEEPS the last error it caught (a read lost, the page's own throw) and waitApp's red says it — a «no app» names
-  // why its reads came back empty
+  // why its reads came back empty. r9709 (3): reset where each wait begins, so the error it says is that wait's own
   const quick = { last: null };
   const evalQuick = async (expr) => { try { const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true }, READ_MS); if (r.exceptionDetails) { quick.last = 'the page threw: ' + String(r.exceptionDetails.exception?.description || r.exceptionDetails.text).slice(0, 160); return null; } return r.result.value; } catch (e) { quick.last = String((e && e.message) || e).slice(0, 160); return null; } };
-  const waitApp = async () => { const t0 = Date.now(); while (!(await evalQuick('!!window.app'))) { if (Date.now() - t0 > 20000) throw new Error(`no app after 20s (the last read's error: ${quick.last || 'none — every read answered, no app'})`); await sleep(200); } return evalJs('app.ready'); };
+  const waitApp = async () => { quick.last = null; const t0 = Date.now(); while (!(await evalQuick('!!window.app'))) { if (Date.now() - t0 > 20000) throw new Error(`no app after 20s (the last read's error: ${quick.last || 'none — every read answered, no app'})`); await sleep(200); } return evalJs('app.ready'); };
   // the release's form, kept for the red alone: ONE read bounded `ms`
   const waitAppOnce = (ms) => cdp('Runtime.evaluate', { expression: 'new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })', awaitPromise: true, returnByValue: true }, ms);
   return { sock, cdp, evalJs, waitFor, waitApp, waitAppOnce, lost, quick, errors, on };
