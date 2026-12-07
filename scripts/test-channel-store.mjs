@@ -22,6 +22,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { judgeInChild } from './work-meter.mjs';   // 主开发 r9921: ⑫ (c) and its CONTROL (ii) count the store's work, never the clock
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -1024,10 +1025,11 @@ console.log('§r3 a BLOCKED family refuses the ACTION, not only the write (r3 fi
 //      at most one window per event after the first, the SAME bytes whatever the log's size — with a working
 //      compaction and with one that FAILS (its temp path refused: verify r2 — it used to be retried per event, each
 //      attempt reading the whole growing file).
-//  (c) TIME: the same 100 events, 2× the log ⇒ ≤ 2.5× the time (n / 2n interleaved, median, ≤ 3 attempts), on the
-//      compaction's worst case (one message's distinct keys).
+//  (c) WORK (主开发 r9921 — it was a ratio of wall times, red ×2.21 on a two-core hosted runner): the store's counted work for
+//      the append that compacts a log of the compaction's worst case (one message's distinct keys), the log ×1.4 inside the
+//      window cap, reads ≤ the work meter's linear bound at that step (scripts/work-meter.mjs: exact on any box).
 //  CONTROLS: the pre-r2 store (whole-file reads, a failed compaction retried per event) reads MORE per event as the
-//  log grows (b red); a store bound to the pre-r1 quadratic compactSide reads ×4 per doubling (c red).
+//  log grows (b red); a store bound to the pre-r1 quadratic compactSide counts past the linear bound per doubling (c red).
 console.log('\n⑫ the side-log cost census — bounded reads, append-only writes, O(1) amortised per event');
 {
   const R = require(path.join(REPO, 'src/channel-record.js'));
@@ -1113,7 +1115,6 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
     const rf = fs.readFileSync, rs = fs.readSync;
     fs.readFileSync = function (q, ...a) { const o = rf.call(this, q, ...a); if (String(q) === fp) read += Buffer.byteLength(o); return o; };
     fs.readSync = function (...a) { const n = rs.apply(this, a); read += n; return n; };
-    const t0 = process.hrtime.bigint();
     try {
       for (let n = 0; n < 100; n++) {
         st.appendSide('a', 'c', [evDelta(msgOf(n), n)]);
@@ -1121,10 +1122,9 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
         if (n === 0) first = read;
       }
     } finally { fs.readFileSync = rf; fs.readSync = rs; }
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     if (failing) { try { fs.rmdirSync(`${fp}.tmp-${process.pid}`); } catch { } }
     st.close && st.close();
-    return { ms, perEvent: (read - first) / 99, read };
+    return { perEvent: (read - first) / 99, read };
   };
   const bytesLeg = (SM, failing) => [1, 2, 4].map((mib) => ({ mib, ...costRun(SM, mib, { failing }) }));
   const W = S.SIDE_READ_BYTES;
@@ -1134,24 +1134,49 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   const fmt = (rows) => rows.map((r) => `${r.mib} MiB: ${(r.perEvent / 1024).toFixed(0)} KiB/event`).join(', ');
   ok(verdictOf(flat(good)), `(b) 100 events with a working compaction read ≤ one window per event, the same whatever the log's size (${fmt(good)})`);
   ok(verdictOf(inWindow(bad)), `(b) …and with a compaction that FAILS every attempt (the log grows): never more than ONE WINDOW per event whatever its size — a failed compaction is retried SIDE_KEEP_BYTES later, never per event (${fmt(bad)})`);
-  // (c) time, interleaved n / 2n, median of 5 pairs, ≤ 3 attempts, on the compaction's worst case
-  const timeLeg = (SM) => {
-    const out = [];
-    for (const [a, b] of [[1, 2], [2, 4]]) {
-      const tries = [];
-      for (let t = 0; t < 3; t++) {
-        const rs = [];
-        for (let k = 0; k < 5; k++) { const x = costRun(SM, a, { shape: 'hot' }).ms, y = costRun(SM, b, { shape: 'hot' }).ms; rs.push(y / x); }
-        rs.sort((p, q) => p - q);
-        tries.push(rs[2]);
-        if (rs[2] <= 2.5) break;
-      }
-      out.push({ from: a, to: b, r: tries[tries.length - 1], tries });
-    }
-    return out;
+  // (c) WORK, not time (主开发 r9921: the hosted run read CONTROL (ii)'s wall-time ratio ×2.21 on a two-core runner): the work of the
+  // append that COMPACTS a log of the compaction's worst case (one message's distinct keys), counted by the work meter (blocks and
+  // native element work, scripts/work-meter.mjs: exact, the same on any box) in a child that starts the meter before the store is
+  // loaded; the seed laid OUTSIDE the measured call, each measured run a fresh store over a fresh copy of it. The log grows ×1.4,
+  // 1.05 → 1.47 MiB: both past SIDE_COMPACT_BYTES (the append compacts once) and inside SIDE_WINDOW_CAP (the compaction reads the
+  // whole log) — a doubling would cross the cap, where the compaction reads one bounded window an event, (b)'s law, and the ratio
+  // would measure that change of regime, not the compaction (the first count, 1 → 2 MiB with 20 events, read ×2.74 so)
+  const SIDE_COST_FROM_MIB = 1.05, SIDE_COST_STEP = 1.4;
+  const sideCostJudge = (storePath, reactionsPath, tag) => {
+    const helper = path.join(ROOT, `side-cost-${tag}.cjs`);
+    fs.writeFileSync(helper, `'use strict';
+const fs = require('fs'), path = require('path');
+const S = require(${JSON.stringify(storePath)}), R = require(${JSON.stringify(path.join(REPO, 'src/channel-record.js'))});
+const quiet = { log() {}, warn() {}, error() {} };
+const id24 = (p, i) => p + String(i).padStart(24, '0');
+const keyDelta = (i) => R.validateSide({ k: 'rx', msg: 'hot', at: 1e12 + i, form: 'delta', op: 'add', key: 'K_' + 'x'.repeat(48) + i, actor: { id: 'u' + (i % 300) }, src: 'event' }).side;
+const evDelta = (n) => R.validateSide({ k: 'rx', msg: 'hot', at: 2e12 + n, form: 'delta', op: 'add', key: 'PARTY', actor: { id: id24('ou_z', n) }, src: 'event' }).side;
+let seq = 0;
+function mk(mib) {
+  const dir = path.join(${JSON.stringify(ROOT)}, 'side-cost-${tag}-' + (++seq));
+  const st0 = S.createChannelStore({ dir, log: quiet });
+  const fp = st0.sidePath('a', 'c');
+  if (st0.close) st0.close();
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  const lines = []; let bytes = 0, i = 0;
+  while (bytes < mib * 1048576) { const l = JSON.stringify(keyDelta(i)); i++; lines.push(l); bytes += l.length + 1; }
+  const seed = fp + '.seed';
+  fs.writeFileSync(seed, lines.length ? lines.join('\\n') + '\\n' : '');
+  return { dir, fp, seed };
+}
+function run(x) {
+  fs.copyFileSync(x.seed, x.fp);
+  const st = S.createChannelStore({ dir: x.dir, log: quiet });
+  st.appendSide('a', 'c', [evDelta(0)]);
+  if (st.close) st.close();
+}
+globalThis.__sideCost = { mk, run };
+module.exports = { mk, run };
+`);
+    return judgeInChild({ module: helper, run: '(M, x) => M.run(x)', mk: '(n) => globalThis.__sideCost.mk(n)', n: SIDE_COST_FROM_MIB, kind: 'linear', files: [storePath, reactionsPath], opts: { factor: SIDE_COST_STEP } }, { timeout: 300000 });
   };
-  const tl = timeLeg(S);
-  ok(verdictOf(tl.every((x) => x.r <= 2.5)), `(c) 100 events on the compaction's worst case (one message's distinct keys): 2× the log ⇒ ≤ 2.5× the time — ${tl.map((x) => `${x.from}→${x.to} MiB ×${x.r.toFixed(2)}${x.tries.length > 1 ? ` (attempts ${x.tries.map((r) => '×' + r.toFixed(2)).join(', ')})` : ''}`).join(', ')}`);
+  const cT = sideCostJudge(path.join(REPO, STORE), path.join(REPO, 'src/channel-reactions.js'), 'tree');
+  ok(!cT.err && verdictOf(cT.ok), `(c) WORK, not time (r9921): the append that compacts a log of the compaction's worst case (one message's distinct keys), the log ×${SIDE_COST_STEP} (${SIDE_COST_FROM_MIB} → ${(SIDE_COST_FROM_MIB * SIDE_COST_STEP).toFixed(2)} MiB) — the store's counted work ×${Number(cT.r).toFixed(2)} (≤ ${Number(cT.bound).toFixed(2)}, the work meter's linear bound at that step: blocks + native element work, exact)${cT.err ? ` — ${cT.err}` : ''}`, JSON.stringify(cT));
   // CONTROL (i): the pre-r2 store — the whole-file window reader and the per-event retry of a failed compaction
   const PRE_WIN = "    try { tail = sideTail(sidePath(adapterId, convId), SIDE_READ_BYTES, { strict }); } catch (e) { if (strict) throw e; return { lines: [], cut: false }; }";
   const PRE_GATE = '    if (size > SIDE_COMPACT_BYTES && !(failedAt !== undefined && size < failedAt + SIDE_KEEP_BYTES) && !(keptAt !== undefined && size < Math.min(keptAt + SIDE_KEEP_BYTES, SIDE_WINDOW_CAP)) && rewriteTake()) {';   // B-574d (r5680 / r5834): + the bound by the kept bytes and the pace — the pre-r2 store below has none of them
@@ -1170,9 +1195,9 @@ console.log('\n⑫ the side-log cost census — bounded reads, append-only write
   const qPath = MUTCS.write('src/channel-reactions.js', qSrc, 'compact-quadratic');
   const IMP = "const { compactSide } = require('./channel-reactions.js');";
   ok(srcS.split(IMP).length === 2, 'CONTROL (ii) setup: the store imports compactSide once');
-  const QS = require(MUTCS.write(STORE, srcS.replace(IMP, `const { compactSide } = require(${JSON.stringify(qPath)});`), 'side-quadratic'));
-  const qt = timeLeg(QS);
-  ok(qt[0].tries.length === 3 && verdictOf(qt[0].tries.every((r) => r > 2.5)), `CONTROL (ii): bound to the pre-r1 quadratic compaction the same leg reads ${qt[0].tries.map((r) => '×' + r.toFixed(2)).join(', ')} per doubling (1→2 MiB) on every attempt — (c) would be red`);
+  const qStorePath = MUTCS.write(STORE, srcS.replace(IMP, `const { compactSide } = require(${JSON.stringify(qPath)});`), 'side-quadratic');
+  const cQ = sideCostJudge(qStorePath, qPath, 'quadratic');
+  ok(!cQ.err && !cQ.ok && Number(cQ.r) > Number(cQ.bound), `CONTROL (ii): bound to the pre-r1 quadratic compaction the same count reads ×${Number(cQ.r).toFixed(2)} for the log ×${SIDE_COST_STEP} (the bound ${Number(cQ.bound).toFixed(2)}) — (c) would be red${cQ.err ? ` — ${cQ.err}` : ''}`, JSON.stringify(cQ));
 }
 
 // ⑫b verify r2 (MONEY): the custom-emoji picture cache's BOUND — the pictures live in the account's attachment LRU
