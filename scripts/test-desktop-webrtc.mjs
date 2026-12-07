@@ -57,12 +57,13 @@
 //       retransmits reach the second socket, none the first (its log says so); an older ICE generation's nomination moves
 //       nothing — RED CONTROLS: the module as werift alone runs it (a copy: the offer's SDP untouched, no pair followed) keeps a=ice-lite inside
 //       the media sections and sends to the FIRST socket for good; a copy without the generation guard moves back to the old pair
-//   B-2c87 (主开发 r9541 — no silent drop on the relay road): §9 relayDropsOf (PURE) — the machine's drops by cause and the hub's
-//       upstream gate, nothing said for a half too old to count; §12 THE UPSTREAM GATE COUNTED — a write the device link refused
+//   B-2c87 (主开发 r9541 — no silent drop on the relay road; r9650): §9 relayDropsOf (PURE) — three parts, each its own direction (the
+//       machine's packets to the viewer, the viewer's it could not hand on, the hub's gate), nothing said for a half too old to count; §12 THE UPSTREAM GATE COUNTED — a write the device link refused
 //       drops the browser's next datagrams for STALL_MS, each counted (`stalled`, `stalls`) on the record the page reads — RED
-//       CONTROL: a copy without the counts drops the same three and says nothing; §16 THE DIAL'S NO-DELAY (src/agentd/ws-min.js —
-//       Node's own page: a TCP connection starts with Nagle on): the dial's socket turns it off before it opens, by its own call —
-//       RED CONTROL: a copy without the line opens with nothing turned off
+//       CONTROL: a copy without the counts drops the same three and says nothing; §16 THE DIAL'S NO-DELAY CALL (src/agentd/ws-min.js):
+//       the product's OWN setNoDelay(true) on the dial's socket before it opens — what the leg can see; the default client agent's own
+//       no-delay (Node ≥ 18.0.0) goes to the socket's handle, not through the method, and is said, not judged — RED CONTROL: a copy
+//       without the line makes no call of its own
 import fs from 'node:fs';
 import path from 'node:path';
 import dgram from 'node:dgram';
@@ -183,12 +184,13 @@ console.log('§8 statsOf · §9 the relay');
   ok(SM.relayFrame('::1', 1, new Uint8Array(1)) === null && SM.relayFrame('1.2.3.4', 1, new Uint8Array(1501)) === null && SM.relayUnframe(new Uint8Array([255, 255, 0, 0])).bad === true, 'an IPv6 peer, a datagram over 1500 bytes and an out-of-bounds length are refused (the stream is closed, never resynced by guessing)');
   const lines = SM.relayCandidates(['192.168.1.9', 'bad', '127.0.0.1'], 4000);
   const prio = (l) => Number(l.split(' ')[3]);
-  // B-2c87 (主开发 r9541): relayDropsOf — what the relay's two halves COUNTED; a half too old to count says nothing (never a zero)
+  // B-2c87 (主开发 r9541 / r9650 (2)): relayDropsOf — what the relay COUNTED, each part its own direction; a half too old to count says nothing
   const dr = SM.relayDropsOf({ drops: { full: 5, noForward: 1, oversize: 0, noShim: 2 } }, { stalled: 3, stalls: 1 });
-  ok(same(dr, { machine: { full: 5, noForward: 1, oversize: 0, noShim: 2, total: 8 }, hub: { stalled: 3, stalls: 1 } }), 'relayDropsOf: the machine\'s drops by cause (and their total) beside the hub\'s upstream gate', dr);
+  ok(same(dr, { toViewer: { n: 6, full: 5, noForward: 1, oversize: 0 }, fromViewer: { n: 2 }, hub: { stalled: 3, stalls: 1 } }), 'relayDropsOf: the machine\'s own packets toward the viewer (full + no forward + oversize), the viewer\'s it could not hand to its stream (no shim) APART, and the hub\'s gate', dr);
   ok(SM.relayDropsOf(null, null) === null && SM.relayDropsOf({ forwarded: 9 }, { up: 1, down: 2, dropped: 4 }) === null && SM.relayDropsOf({ drops: { full: 0, noForward: 0, oversize: 0, noShim: 0 } }, { stalled: 0, stalls: 0 }) === null, 'relayDropsOf: nothing dropped, or an agent and a hub too old to count (no drops row, no stalled count) ⇒ nothing to say');
   const dr1 = SM.relayDropsOf({ drops: { full: 'x', noForward: -2, oversize: 1.9, noShim: NaN } }, { stalled: 2 }), dr2 = SM.relayDropsOf({ drops: { full: 4 } }, { up: 3 });
-  ok(same(dr1, { machine: { full: 0, noForward: 0, oversize: 1, noShim: 0, total: 1 }, hub: { stalled: 2, stalls: 0 } }) && same(dr2, { machine: { full: 4, noForward: 0, oversize: 0, noShim: 0, total: 4 }, hub: null }), 'relayDropsOf: a count that is not a positive number reads 0 (a fraction floored); an older hub beside a counting agent: the machine\'s alone', { dr1, dr2 });
+  const dr3 = SM.relayDropsOf({ drops: { full: 0, noForward: 0, oversize: 0, noShim: 7 } }, { stalled: 0, stalls: 0 });
+  ok(same(dr1, { toViewer: { n: 1, full: 0, noForward: 0, oversize: 1 }, fromViewer: null, hub: { stalled: 2, stalls: 0 } }) && same(dr2, { toViewer: { n: 4, full: 4, noForward: 0, oversize: 0 }, fromViewer: null, hub: null }) && same(dr3, { toViewer: null, fromViewer: { n: 7 }, hub: null }), 'relayDropsOf: a count that is not a positive number reads 0 (a fraction floored); an older hub beside a counting agent: the machine\'s alone; the viewer\'s packets alone are never the machine\'s toward it', { dr1, dr2, dr3 });
   ok(lines.length === 2 && gateOf(lines.every((l) => / typ relay /.test(l))) && prio(lines[0]) < 2113937151 && prio(lines[0]) > prio(lines[1]), 'the relay\'s candidates: one per hub IPv4, typ relay, under any host candidate\'s priority', lines);
 }
 
@@ -339,7 +341,7 @@ console.log('§12 the hub\'s half');
   // browser for STALL_MS (its key-frame requests may be among them); each one is counted on the record the page reads. The hub's
   // clock is held (the `now` seam), so the three that follow the refused write are inside the gate however slow this machine is
   const DW_SRC = read('src/server/desktop-webrtc.js'), DW_FILE = path.join(REPO, 'src/server/desktop-webrtc.js');
-  const COUNTS = ['if (h) r.stalled++; ', 'r.stalls++; '];
+  const COUNTS = ['if (h && !legCarried) r.stalled++; ', 'r.stalls++; '];
   ok(COUNTS.every((c) => DW_SRC.split(c).length === 2), 'the hub\'s gate carries its two counts (the copy below takes exactly them out)');
   const dwCopy = (tag, src) => { const Mod = require('module'), fn = DW_FILE.replace(/\.js$/, `.${tag}.js`), m = new Mod(fn, null); m.filename = fn; m.paths = Mod._nodeModulePaths(path.dirname(DW_FILE)); m._compile(src, fn); return m.exports; };
   async function gateScene(DWX) {
@@ -361,7 +363,7 @@ console.log('§12 the hub\'s half');
     return { written: hx ? hx.written.length : null, dropped: rf.dropped, stalled: rf.stalled, stalls: rf.stalls, said: SM.relayDropsOf(null, rf) };
   }
   const gs = await gateScene(DW);
-  ok(gs.written === 1 && gs.dropped === 3 && gs.stalled === 3 && gs.stalls === 1 && gateOf(same(gs.said, { machine: null, hub: { stalled: 3, stalls: 1 } })), 'THE UPSTREAM GATE COUNTED: one write the device link refused, then the browser\'s next three datagrams dropped inside STALL_MS — each counted (stalled 3, the gate closed once) and said', gs);
+  ok(gs.written === 1 && gs.dropped === 3 && gs.stalled === 3 && gs.stalls === 1 && gateOf(same(gs.said, { toViewer: null, fromViewer: null, hub: { stalled: 3, stalls: 1 } })), 'THE UPSTREAM GATE COUNTED: one write the device link refused, then the browser\'s next three datagrams dropped inside STALL_MS — each counted (stalled 3, the gate closed once) and said', gs);
   const gr = await gateScene(dwCopy('uncounted', COUNTS.reduce((t, c) => t.replace(c, ''), DW_SRC)));
   ok(gr.written === 1 && gr.dropped === 3 && gr.stalled === 0 && gr.said === null, 'RED CONTROL: a copy without the counts drops the same three and has nothing to say (the release\'s gate)', gr);
 }
@@ -835,9 +837,10 @@ console.log('§15 THE BROWSER\'S CHOICE (lane werift-lite-multihomed — a brows
 }
 console.log('§16 THE DIAL\'S NO-DELAY (src/agentd/ws-min.js)');
 {
-  // B-2c87 (主开发 r9541 (3)): Node's own page — net.html socket.setNoDelay (v22, v24): «When a TCP connection is created, it will have
-  // Nagle's algorithm enabled»; a client request gets no noDelay of its own. Read by the product's OWN CALL: every net.Socket
-  // setNoDelay in this process is recorded (its argument, the socket's remote port), the dial's socket known by the port it dials
+  // B-2c87 (主开发 r9541 (3), r9650 (1)): THE PRODUCT's OWN CALL — every net.Socket setNoDelay through the method in this process is
+  // recorded (its argument, the socket's remote port), the dial's socket known by the port it dials. What this leg can NOT see: the
+  // default client agent's own no-delay (Node ≥ 18.0.0: its constructor sets options.noDelay, net applies it on the socket's handle,
+  // not through the method) — said beside the result, never judged. The call is the belt for a runtime below 18
   const http = require('node:http'), crypto = require('node:crypto'), net = require('node:net');
   const WS = path.join(REPO, 'src/agentd/ws-min.js'), wsSrc = read('src/agentd/ws-min.js');
   const LINE = '    try { socket.setNoDelay(true); } catch { }\n';
@@ -853,8 +856,9 @@ console.log('§16 THE DIAL\'S NO-DELAY (src/agentd/ws-min.js)');
   const real = await dial(require(WS)), nagle = await dial(wsCopy('nagle', wsSrc.replace(LINE, '')));
   net.Socket.prototype.setNoDelay = orig;
   srv.close();
-  ok(Array.isArray(real) && real.length >= 1 && real.every((x) => x.on === true), `the dial's own socket turned Nagle OFF before it opened (${Array.isArray(real) ? real.length : 'no'} call${Array.isArray(real) && real.length === 1 ? '' : 's'} on it, every one ON)`, { real });
-  ok(Array.isArray(nagle) && nagle.length === 0, 'RED CONTROL: ws-min without its line — the dial opens and nothing on its socket turned Nagle off (the release\'s dial: Nagle on, as the page says)', { nagle });
+  const agentAsks = http.globalAgent && http.globalAgent.options ? http.globalAgent.options.noDelay : undefined;
+  ok(Array.isArray(real) && real.length >= 1 && real.every((x) => x.on === true), `the dial's OWN CALL: setNoDelay(true) on its socket before it opened (${Array.isArray(real) ? real.length : 'no'} call${Array.isArray(real) && real.length === 1 ? '' : 's'}, every one ON) — the call, not the socket's state; this runtime (${process.version}) default agent's own noDelay option reads ${agentAsks} (said, not judged)`, { real, agentAsks });
+  ok(Array.isArray(nagle) && nagle.length === 0, 'RED CONTROL: ws-min without its line — the dial opens with no setNoDelay call of its own (the release\'s dial; on Node ≥ 18 the default agent still turns Nagle off through the handle, which no spy here sees)', { nagle });
 }
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

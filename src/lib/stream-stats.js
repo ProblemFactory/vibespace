@@ -31,13 +31,15 @@ export function streamNumbersText(n) {
     + (n.encoder ? ' · ' + (n.encodeMs != null ? t('{encoder} · encode {ms} ms', { encoder: n.encoder, ms: n.encodeMs }) : n.encoder) : ''); // lane stream-p1b-screen: the machine's encoder
 }
 
-/** B-2c87 (主开发 r9541 — no silent drop on the relay road): src/stream-model.js relayDropsOf's counts → the chip title's lines ('' when
- *  nothing was dropped or counted): the machine's (the picture's packets it could not send on) and the hub's (the viewer's packets to the
- *  machine, which can hold its key-frame requests). */
+/** B-2c87 (主开发 r9541 — no silent drop on the relay road; r9650 (2): each part its own sentence): src/stream-model.js relayDropsOf's
+ *  parts → the chip title's lines ('' when nothing was dropped or counted): the machine's packets toward this viewer, the viewer's
+ *  packets the machine could not hand to its stream, and the viewer's packets the hub dropped (which can hold its key-frame requests).
+ *  A count, never a cause. */
 export function relayDropsText(d) {
   if (!d) return '';
   return [
-    ...(d.machine ? [t('On the relay the machine dropped {n} picture packets ({full} because the device link was full)', { n: d.machine.total, full: d.machine.full })] : []),
+    ...(d.toViewer ? [t('On the relay the machine dropped {n} of its packets to this viewer ({full} because the device link was full)', { n: d.toViewer.n, full: d.toViewer.full })] : []),
+    ...(d.fromViewer ? [t('On the relay the machine dropped {n} of this viewer’s packets before they reached its stream', { n: d.fromViewer.n })] : []),
     ...(d.hub ? [t('On the relay the hub dropped {n} of this viewer’s packets to the machine, which can include its key-frame requests ({k} times the device link was full)', { n: d.hub.stalled, k: d.hub.stalls })] : []),
   ].join('\n');
 }
