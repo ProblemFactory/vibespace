@@ -751,7 +751,7 @@ class Auth {
     if (!this.enabled || this.shut || !req || !socket) return false;
     if (/^Bearer\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;
     const t = Auth.cookieToken(req);
-    return t ? this.sockets.add(socket, tokenDigest(t)) : false;
+    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;
   }
 
   /** true when this request carries a valid token (or auth is disabled) — and, a write or a WebSocket handshake, came
