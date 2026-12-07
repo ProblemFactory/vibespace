@@ -33,8 +33,8 @@
 // history-search-not-searched-en.png, history-search-found-zh.png (1280×900).
 // Requires google-chrome (SKIP without). Run: node scripts/test-history-search-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, fixtureSid, realClicker } from './scratch.mjs';
-import { buildClientBundle } from './client-bundle.mjs';
-import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (test-start-scrub-debt's two laws): the browser starts through THE ONE SCRUB, with a temp folder of its own   // 主开发 r1291: a suite's client is built as the product builds its own
+import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a suite's client is built as the product builds its own
+import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (test-start-scrub-debt's two laws): the browser starts through THE ONE SCRUB, with a temp folder of its own
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

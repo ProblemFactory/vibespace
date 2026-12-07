@@ -60,6 +60,12 @@
 //      said too — REDS: the file road for every device conversation, today's _revealNearest fallback, the silent id compare (d)
 //      — the pick form (主开发 r9687 (a)): a late jump's sentence judged by its PRESS — two presses, the first's jump slow and empty, the
 //      second landed on a drawn hit: no miss sentence — RED: today's guard (the search only)
+//      — THE PICK FORM's FOLLOW (主开发 r9914): (i) the index road judged by its press too — the first press's window jump held, the
+//      second landed on a drawn hit: nothing of the older hit revealed — RED: a copy without the index road's check; (ii) a stale press
+//      moves nothing, the newer landing made again — over a stand-in view kept in order: a teleport back stale (the file road), a window
+//      jump back stale (the index road), the newest hit revealed after the swap — REDS: today's form (cb0082d65: the view left at the
+//      older press's place); the newest press still out: nothing made again, it lands once by itself — RED: a copy that makes it again
+//      whatever the newest press
 //   ⑲ ENTER TRIES AGAIN — in the failed state, and stopped past AGAIN_MAX, the box's Enter asks the first page again — RED: today's Enter
 //   ⑳ ONE ASK AN ASKER AND A FILE — two askers of one file both answer; the same asker's newer ask supersedes; the route hands the
 //      checked token down (another shape ignored); the page sends one token a bar — RED: the file-only key
@@ -73,7 +79,8 @@
 // THE PICK FORM (主开发 r9687): (a) in ⑱, (b) (c) in ⑰, (d) in ㉒, and
 //   ㉔ ONE NUMBER — the hub loop's longest turn at a first-page ask over a live list of about 2000 cards (a tenth of them tool cards
 //      with a 512 KiB result, made up): the seam's text pass, the release's card-list search beside it, one pass each; PRINTED in a
-//      NOTE line, judged nothing by the clock — only that both ran and their hits agree in count
+//      NOTE line, judged nothing by the clock — only that both ran and their hits agree in count; the follow (主开发 r9914 (v)): the same
+//      NOTE says how much of a tool card's 512 KiB result stood in the text pass (its search text as the seam reads it), judged only read
 import './scratch.mjs';   // FIRST (B-ba47): a temp home of its own before any of its code
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1071,10 +1078,70 @@ SECT.push(['⑱', Date.now()]);
   };
   const LATE = await bundleSearch(anchored(CS_SRC, '      if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while this jump was out — its words stand\n', '', "today's guard: the search only"));
   const a1 = await lateScene(CS), a1r = await lateScene(LATE);
-  ok(a1.landed === '2/2' && a1.status === '2/2' && J(a1.seen) === J([['in', DRAWN.id]]),
-    `(a) a late jump writes nothing: the second press landed on its drawn hit («${a1.landed}»), the first press's jump came back empty after it — the bar still says «${a1.status}», nothing more revealed`, a1);
+  ok(a1.landed === '2/2' && a1.status === '2/2' && J(a1.seen) === J([['in', DRAWN.id], ['in', DRAWN.id]]),
+    `(a) a late jump writes nothing: the second press landed on its drawn hit («${a1.landed}»), the first press's jump came back empty after it — the bar still says «${a1.status}», nothing of the older hit revealed (r9914 (ii): the newer landing made again, its own hit once more)`, a1);
   ok(a1r.landed === '2/2' && a1r.status === `2/2 · ${W1}: this window cannot open that part of the conversation`,
     `RED (today's guard, the search only): the first press's empty jump writes «${a1r.status}» beside a hit that IS shown`, a1r);
+  // 主开发 r9914 (i) (ii): THE INDEX ROAD JUDGED BY ITS PRESS, AND A STALE PRESS MOVES NOTHING — over a stand-in view that keeps, IN ORDER, each
+  // jump as it goes out, the view it leaves as it comes back (a teleport replaces the view with the hit's slab, no window card drawn; a
+  // window jump moves the window) and each reveal; the first jump (or the first two) held until the scene lets it go, in its press's
+  // order; every landing the page makes kept and awaited — judged by the order, never a clock
+  const FAR = { id: `${SIDKEY}:m:msg_e5h000000c`, index: 40, line: 160, ts: T0 + 160, role: 'assistant', preview: 'lantern' };   // in the hub's list, outside the window 0–10
+  const HITY = { id: `${SIDKEY}:m:msg_e5h000000d`, line: 99, ts: T0 + 99, role: 'assistant', preview: 'lantern' };              // past what the hub holds: by line
+  const short = (id) => (id === DRAWN.id ? 'D' : id === FAR.id ? 'FAR' : id === HITX.id ? 'X' : id === HITY.id ? 'Y' : String(id));
+  const raceScene = async (CSm, results, { held = 1, keep = false } = {}) => {
+    const log = [], gates = [], lands = [];
+    const V = { cards: [drawnEl], win: [drawnEl], bounds: { windowStart: 0, windowEnd: 10 } };   // the window 0–10, hit D drawn in it
+    const cardOf = (h) => (h === DRAWN ? drawnEl : { dataset: { msgId: h.id }, isConnected: true });
+    const named = (e) => short(e && e.dataset ? e.dataset.msgId : e);
+    const hold = async () => { if (gates.length < held) await new Promise((r) => { gates.push(r); }); };
+    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: (sel) => (/chat-gap-msg/.test(sel) ? V.win : V.cards) }, _getWindowBounds: () => V.bounds,
+      _serverSearchResults: results, _searchResultIdx: 0, _expandEl() { }, _onNav: () => { }, _jumpMissOf: () => null,
+      _revealInEl: (e) => log.push(`in ${named(e)}`), _revealNearest: (e) => log.push(`near ${named(e)}`),
+      _jumpToFileMatch: async (m) => { log.push(`jump line ${m.line}`); await hold(); const el = cardOf(m); V.cards = [el]; V.win = []; log.push(`teleport ${named(el)}`); return el; },
+      _jumpToIndex: async (i) => {
+        log.push(`jump index ${i}`); await hold(); const el = cardOf(results.find((h) => h.index === i));
+        if (keep) { V.cards = [drawnEl, el]; V.bounds = { windowStart: 0, windowEnd: 50 }; } else { V.cards = [el]; V.bounds = { windowStart: i, windowEnd: i + 10 }; }
+        V.win = V.cards; log.push(`window ${named(el)}`);
+      } });
+    const real = cs._jumpToSearchResult;
+    cs._jumpToSearchResult = function (i) { const p = real.call(this, i); lands.push(p); return p; };   // every landing the page makes, counted
+    cs._jumpToSearchResult(0);   // the first press: its jump held
+    cs._searchNav(1);            // the second press
+    const landed = cs._searchStatus.textContent;
+    for (let k = 0; k < gates.length; k++) { gates[k](); await lands[k]; }   // each held jump let go in its press's order, its landing (and what it makes) awaited
+    for (let k = 0; k < lands.length; k++) await lands[k];
+    return { log, landed, status: cs._searchStatus.textContent, landings: lands.length };
+  };
+  const ICHECK = '      if (press !== this._landPress) return;   // r9914 (i): the index road judged by its press too — a window jump back after a newer press reveals nothing\n';
+  const AGAIN = '    const again = () => (press !== this._landPress && !out.has(this._landPress) ? this._jumpToSearchResult(this._searchResultIdx) : null);\n';
+  const NOCHECK = await bundleSearch(anchored(CS_SRC, ICHECK, '', 'the index road with no press check'));
+  const TODAY = await bundleSearch(anchored(anchored(CS_SRC, AGAIN, '    const again = () => null;\n', "today's form: no landing made again"), ICHECK, '', "today's form: the index road with no press check"));
+  const ALWAYS = await bundleSearch(anchored(CS_SRC, ' && !out.has(this._landPress)', '', 'made again whatever the newest press'));
+  // (i) the first press's hit in the hub's list outside the window: its window jump held; the second press lands on drawn hit D; the
+  // first's jump comes back (the window now holds both)
+  const i1 = await raceScene(CS, [FAR, DRAWN], { keep: true }), i1r = await raceScene(NOCHECK, [FAR, DRAWN], { keep: true });
+  ok(i1.landed === '2/2' && i1.status === '2/2' && J(i1.log) === J(['jump index 40', 'in D', 'window FAR', 'in D']),
+    `(i) the index road judged by its press: the second press landed on its drawn hit, the first press's window jump came back after it — nothing of the older hit revealed (the newer made again), the bar says «${i1.status}» — ${i1.log.join(' → ')}`, i1);
+  ok(i1r.log.includes('in FAR'), `RED (a copy without the index road's check): the older hit revealed after the newer landed — ${i1r.log.join(' → ')}`, i1r);
+  // (ii) the file road: the first press's jump held, the second lands on drawn hit D and finishes, the first comes back having teleported
+  const f1 = await raceScene(CS, [HITX, DRAWN]), f1r = await raceScene(TODAY, [HITX, DRAWN]);
+  ok(J(f1.log) === J(['jump line 88', 'in D', 'teleport X', 'jump index 3', 'window D', 'in D']) && f1.landings === 3 && f1.status === '2/2',
+    `(ii) a stale press moves nothing (the file road): the first press's jump came back stale having teleported — the newer landing made again, hit D revealed after the swap — ${f1.log.join(' → ')}`, f1);
+  ok(J(f1r.log) === J(['jump line 88', 'in D', 'teleport X']) && f1r.landings === 2,
+    `RED (today's form, cb0082d65): the view left at the first press's slab, no reveal after the swap — ${f1r.log.join(' → ')}`, f1r);
+  // (ii) the index road: the same scene, the first press's window jump comes back having moved the window off D
+  const w1 = await raceScene(CS, [FAR, DRAWN]), w1r = await raceScene(TODAY, [FAR, DRAWN]);
+  ok(J(w1.log) === J(['jump index 40', 'in D', 'window FAR', 'jump index 3', 'window D', 'in D']) && w1.landings === 3 && w1.status === '2/2',
+    `(ii) a stale press moves nothing (the index road): the first press's window jump came back stale — the newer landing made again, hit D revealed after the swap — ${w1.log.join(' → ')}`, w1);
+  ok(J(w1r.log) === J(['jump index 40', 'in D', 'window FAR', 'in FAR']) && w1r.landings === 2,
+    `RED (today's form, cb0082d65): the window left at the first press's place, its older hit revealed — ${w1r.log.join(' → ')}`, w1r);
+  // (ii) the newer press still out when the older comes back: both by line, both held; the first let go, then the second
+  const s1 = await raceScene(CS, [HITX, HITY], { held: 2 }), s1r = await raceScene(ALWAYS, [HITX, HITY], { held: 2 });
+  ok(J(s1.log) === J(['jump line 88', 'jump line 99', 'teleport X', 'teleport Y', 'in Y']) && s1.landings === 2 && s1.status === '2/2',
+    `(ii) the newest press still out when the older came back stale: nothing made again — the newer lands once, by itself — ${s1.log.join(' → ')}`, s1);
+  ok(s1r.landings > 2 && s1r.log.filter((x) => x === 'in Y').length > 1,
+    `RED (a copy that makes the newest landing again whatever its press): ${s1r.landings} landings, hit Y revealed ${s1r.log.filter((x) => x === 'in Y').length} times — ${s1r.log.join(' → ')}`, s1r);
 }
 
 console.log('§⑲ ENTER TRIES AGAIN (主开发 r9484 (a)): «press Enter to try again» is true — in the failed state, and stopped past AGAIN_MAX, Enter searches again');
@@ -1376,9 +1443,17 @@ SECT.push(['㉔', Date.now()]);
     const seam = await longest(() => svc.searchPage(ref6(), fp6, WORD, { prefix: SIDKEY6 }));
     const rel = await longest(() => svc.searchIndexed(ref6(), WORD));
     const hits = Array.isArray(seam.r && seam.r.hits) ? seam.r.hits : [], matches = Array.isArray(rel.r && rel.r.matches) ? rel.r.matches : [];
-    console.log(`  NOTE ⏱ the seam's text pass on a first page: the loop's longest turn ${seam.ms} ms over ${LMM.messages.length} cards (the release's card-list search: ${rel.ms} ms)`);
+    // 主开发 r9914 (v): WHETHER THE WHOLE 512 KiB STOOD IN THE TEXT PASS — a tool card's search text as the seam reads it (card-search-text
+    // cardSearchText in the list's own form), its length printed in the same NOTE; judged only that it was read
+    const tool = LMM.messages.find((m) => Array.isArray(m && m.content) && m.content.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_call')));
+    let toolText = null;
+    try { toolText = tool ? String(CT.cardSearchText(tool, CT.formOf(LMM)) || '') : null; } catch { toolText = null; }
+    const RESULT_BYTES = Buffer.byteLength(OUT);
+    const toolSaid = toolText == null ? 'not read' : toolText.includes(OUT) ? `${toolText.length} characters, the whole ${RESULT_BYTES}-byte result` : `${toolText.length} characters of the ${RESULT_BYTES}-byte result`;
+    console.log(`  NOTE ⏱ the seam's text pass on a first page: the loop's longest turn ${seam.ms} ms over ${LMM.messages.length} cards (the release's card-list search: ${rel.ms} ms) — a tool card's text in the pass: ${toolSaid}`);
     ok(hits.length > 0 && hits.length === matches.length,
       `(e) both ran over the same live list (${LMM.messages.length} cards): the first page's seam found ${hits.length} from memory, the release's card-list search ${matches.length} — the same count`, { hits: hits.length, matches: matches.length, covered: seam.r && seam.r.covered });
+    ok(toolText != null, `(e) 主开发 r9914 (v): a tool card's search text read as the seam reads it — ${toolSaid} (printed, judged nothing by the clock)`, { tool: tool ? tool.id : null });
   } finally { ACTIVE.delete(SIDKEY6); fs.rmSync(fp6, { force: true }); }
 }
 
