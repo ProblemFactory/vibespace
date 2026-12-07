@@ -5871,7 +5871,6 @@ await section(async () => {
     'test-auto-resume.mjs': ['dV'],
     'test-channel-api-cards.mjs': ['dir', 'tmp'],
     'test-channel-manifest.mjs': ['dataDir'],
-    'test-chat-frame-guard.mjs': ['home'],
     'test-ci-gate-reaper.mjs': ['sGone', 'sGone2', 'sGone5', 'sLive'], // §9 (the gate's split, lane fast-tier-ratchet)
     'test-codex-0153.mjs': ['home'],
     'test-codex-p2-client.mjs': ['dir'],

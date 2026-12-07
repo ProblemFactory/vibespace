@@ -610,6 +610,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     fs.copyFileSync(fp, backup);
     const tmp = fp + '.rescue-tmp';
     const input = fs.createReadStream(fp);   // r7308: kept — the bytes it carried are counted before the swap
+    input.on('error', () => { });   // 主开发 r9884 (1): the READ side holds its errors from its creation too — a read still in flight when the rescue ends it fails where nobody hears it once the loop has left (the iteration hears its fault through its own)
     const out = fs.createWriteStream(tmp, { mode: 0o600 });
     // 主开发 r9799 / r9801 (a hotfix — one person's Rescue took the whole hub down): THE TEMP WRITER's ERRORS ARE HELD FROM ITS CREATION.
     // A write the disk refuses (full, failing), or one still in flight when the rescue ends its stream, emitted an 'error' no one heard:
@@ -618,7 +619,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     let lines = 0, replaced = 0, skipped = 0;
     const notRead = { records: 0, bytes: 0 };
     const carry = lineCarry({ bound: rescueLineBound });
-    const put = async (b) => { if (outFault) throw outFault; if (out.write(b)) return; await new Promise((res, rej) => { const go = () => { out.off('error', no); res(); }, no = (e) => { out.off('drain', go); rej(e); }; out.once('drain', go); out.once('error', no); }); };   // a drain that never comes (the stream errored) is never waited on
+    const writeSide = new WeakSet(), wrote = (e) => { if (e && typeof e === 'object') writeSide.add(e); return e; };   // r9884 (2): a fault of the WRITE side, marked where it is thrown
+    const put = async (b) => { if (outFault) throw wrote(outFault); if (out.write(b)) return; await new Promise((res, rej) => { const go = () => { out.off('error', no); res(); }, no = (e) => { out.off('drain', go); rej(wrote(e)); }; out.once('drain', go); out.once('error', no); }); };   // a drain that never comes (the stream errored) is never waited on
     const NL = Buffer.from('\n');
     const one = async (f) => {
       lines++;
@@ -645,16 +647,16 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     try {
       for await (const chunk of input) { const facts = carry.push(chunk, at); at += chunk.length; for (const f of facts) await one(f); }
       for (const f of carry.end()) await one(f);   // the last line with no line end: the file's end ends it (the rescue refuses a written file)
-      await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));   // r9801: the end inside the try — a write fault at the end is this rescue's fault, said
-      if (outFault) throw outFault;
+      await new Promise((res, rej) => out.end((e) => (e ? rej(wrote(e)) : res())));   // r9801: the end inside the try — a write fault at the end is this rescue's fault, said
+      if (outFault) throw wrote(outFault);
     } catch (e) {
       // r9291 (4): a read (or a write) that throws mid-stream leaves no temp behind — the transcript untouched, its backup kept, said;
-      // r9801: never an uncaught error (the late completion of a write in flight lands on the listener above)
+      // r9801: never an uncaught error (the late completion of a write or a read in flight lands on their listeners above)
       try { out.destroy(); } catch { }
       await fs.promises.unlink(tmp).catch(() => { });
       try { input.destroy(); } catch { }
-      const f = outFault || e;
-      throw Object.assign(new Error(`rescue: ${outFault ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(f && f.message) || f}) — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`), { code: (f && f.code) || 'EIO' });
+      const f = e, written = writeSide.has(e);   // r9884 (2): the words follow the error this catch RECEIVED — never whether the listener has already run
+      throw Object.assign(new Error(`rescue: ${written ? 'the rewritten transcript could not be written' : 'the transcript could not be read to its end'} (${(f && f.message) || f}) — nothing was replaced, the transcript is as it was (its backup: ${path.basename(backup)})`), { code: (f && f.code) || 'EIO' });
     }
     // r7308 (主开发 r7297 / r7308 / r7322, lane card-door-in-chat — THE WHOLE-BYTES LAW, lane lg-rewind's r7287): a rewrite never puts its
     // temp in the transcript's place unless the bytes it carried are the WHOLE: the stream read exactly the size the rescue began
